@@ -22,6 +22,10 @@ export const TREE_SAID = {
   unread: 'it could not be read',
   slow: 'it took too long to read',
   busy: 'too much is being read at once',
+  'too big': 'it is too big to edit here',
+  'kept here':
+    'it holds what looks like a key, or names where this machine keeps things, and neither leaves it',
+  'line ends': 'its lines end in more than one way',
 }
 
 /** A why as a sentence: the machine's own words for one, or somebody else's as they came. */

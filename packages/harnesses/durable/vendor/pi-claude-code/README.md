@@ -1,0 +1,33 @@
+# pi-claude-code, vendored
+
+Armin Ronacher's `@earendil-works/pi-claude-code` (MIT, `LICENSE` beside this file): a pi-ai provider that
+reaches Claude through the Claude Code CLI a person is signed in to, so a Claude Pro or Max plan pays.
+
+Taken from commit `d5b5e04c314d3452d357174d16d10dda34daa2d2` with Ultimate's patch applied
+(`~/ultimate/patches/@earendil-works__pi-claude-code@0.1.0.patch` at Ultimate `707e2bdb`, MIT, Daniel
+Griesser): retries on a reset connection, a Fable 5.2 context window, a probe that exits early no longer
+crashing the host, no `kill(-1)`, and the replay fixes listed in Ultimate's `pnpm-workspace.yaml`.
+
+Why vendored rather than a dependency:
+
+- it is published only on GitHub, ships TypeScript, and Node will not strip types under `node_modules`;
+- `tade-sh` is installed with npm, where a pnpm patch never applies;
+- the trial needs Ultimate's fixes.
+
+Tade's own changes:
+
+- every file starts `// @ts-nocheck` (it is not held to Tade's compiler settings), and the constructors'
+  parameter properties are written out, so Node can strip the types;
+- `index.ts`, pi's own extension entry, is left out;
+- the status check in `claude-cli.ts` (Tade `dfb3ba0a8`, held by `test/status.test.ts`): a good
+  `claude auth status` answer is reused (`READY_STATUS_TTL_MS`) and stands while it is asked again in the
+  background (`KNOWN_GOOD_MS`); with none, it is retried with backoff (`STATUS_ATTEMPTS`,
+  `STATUS_BACKOFF_MS`) under a 60 s deadline (`STATUS_TIMEOUT_MS`); `captureProcess` runs its child in a
+  process group of its own and says a deadline as `CaptureTimeout` rather than a bare SIGKILL; and every
+  check that did not answer is told to `onStatusTrouble`, which `src/heal.ts` declares a harness fault.
+- one process holding many agents (the agent host, `src/host.ts`): `createClaudeCodeProvider(fixed)` takes
+  one agent's own environment — its `CLAUDE_CONFIG_DIR`, and `PI_CLAUDE_CODE_CWD`, the folder `stream.ts`
+  starts `claude` in — laid over the process's for every check and request, and
+  `MAX_CACHED_CLAUDE_PROCESSES` is read from `PI_CLAUDE_CODE_WARM` (at least upstream's 2).
+
+Upgrading means taking upstream again and reapplying all of them.

@@ -222,7 +222,7 @@ export function queueTools(
         most: {
           type: 'number',
           description:
-            'at most this many new things one look acts on; the rest wait for the next. Left out, it is what the watch says is right for it, and two otherwise — a ceiling on agents started, which is the wrong ceiling for a watch that only tells you something',
+            'at most this many agents one look starts; the rest wait for the next. Left out, it is what the watch says is right for it, and two otherwise. Refused where the watch only tells you something: that tells everything new it finds',
         },
         decides: {
           type: 'string',

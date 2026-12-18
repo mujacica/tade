@@ -168,8 +168,6 @@ export class Live {
   private readonly opts: LiveOptions
   private readonly journal: TadeEvent[] = []
   private snapshots: TaskSnapshot[] = []
-  /** Tade's own tool servers, as the last poll that could look found them. */
-  servers: Workspace['toolServers'] = { looked: false, alive: 0 }
   /**
    * What the last look said, kept whole rather than only taken apart.
    *
@@ -247,6 +245,8 @@ export class Live {
   private readonly opened: number
   /** The last spend fold, and the day and the event count it was of. */
   private spent: { since: number; of: number; report: SpendReport } | null = null
+  /** The last whole-journal fold by task, and the event count it was of. */
+  private spentEver: { of: number; byTask: SpendReport['byTask'] } | null = null
   /** The last runtime fold: the day, the run events and the moment it was of. */
   private ran: { since: number; of: number; at: number; report: RuntimeReport } | null = null
   /**
@@ -965,6 +965,31 @@ export class Live {
   }
 
   /**
+   * What each task has spent over its whole life: every `usage` line the
+   * journal holds for it, whenever it was written.
+   *
+   * An agent's row is about that agent, and an agent is not a day. Read off
+   * `spendToday`, one that ran across midnight lost the hours before it, and
+   * its row said 9.9M while its own lane — which reads the whole conversation
+   * out of the harness's store — said 19M, two answers to one question. The
+   * day's figure stays the strip's and the Spend page's, which say their range.
+   * Kept as `spendToday` is, by the count of lines folded; null until the
+   * lists are read, which is unknown and never nought.
+   */
+  spendByTask(): SpendReport['byTask'] | null {
+    if (!this.read) return null
+    const kept = this.spentEver
+    if (kept && kept.of === this.usage.size) return kept.byTask
+    const { byTask } = spendFrom(this.usage.events, {
+      since: 0,
+      prices: pricesFrom(this.opts.config.prices),
+      accounts: this.opts.config.accounts,
+    })
+    this.spentEver = { of: this.usage.size, byTask }
+    return byTask
+  }
+
+  /**
    * How long the agents have run since midnight, in total and by task.
    *
    * Kept as `spendToday` is, over every run event there has ever been: the
@@ -1128,7 +1153,6 @@ export class Live {
       else if (answer.processes) this.opts.onProcesses?.(answer.processes)
       const workspace = answer.known ? answer.workspace : this.seen
       if (!workspace) return
-      this.servers = workspace.toolServers
       this.seen = workspace
       this.approvals = pending
       for (const project of workspace.projects) {
@@ -1192,6 +1216,7 @@ export class Live {
             worked: this.worked.has(task.id),
             settled: this.settled.has(task.id),
             turning: task.agents.some((a) => a.turn === 'running' && a.alive !== false),
+            idle: task.agents.some((a) => a.turn === 'idle' && a.alive !== false),
           }
           if (ruleMet(rule, facts)) this.met.push({ task: task.id, rule })
         }
@@ -1278,6 +1303,14 @@ export class Live {
     await Promise.resolve()
       .then(() => this.opts.client.lookAtChecks())
       .catch(() => {})
+    // A worktree's setup stopped at its deadline, as its lane wrote it: a read per agent lane.
+    await Promise.resolve()
+      .then(() => this.opts.client.lookAtSetups())
+      .catch((err: unknown) =>
+        this.opts.onWarning?.(
+          `Could not look for worktree setups stopped at their deadline, so one would not be written down: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      )
     // An agent working with nobody listening for its calls, found and mended
     // on the same minute: a `stat` per agent lane (`unheard.ts`).
     await Promise.resolve()

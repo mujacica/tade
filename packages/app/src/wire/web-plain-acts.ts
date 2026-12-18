@@ -3,7 +3,6 @@ import {
   editWorkflow,
   type Note,
   noteKey,
-  type Race,
   readDraft,
   removeWorkflowStep,
   scopesOf,
@@ -22,7 +21,6 @@ import {
   NotThere,
   type OpenCall,
   type Outcome,
-  type PickCall,
   type SetCall,
   type TemplateCall,
   type ToolCall,
@@ -40,15 +38,8 @@ import {
 import { why } from './context.ts'
 import type { Settings } from './settings.ts'
 import type { PlainFace } from './web-plain.ts'
-import {
-  chatsRev,
-  closedChatKey,
-  foldersRev,
-  openChatKey,
-  otherChatKey,
-  raceRev,
-} from './web-plain-rest.ts'
-import { heldAtMachine, settingRev } from './web-plain-settings.ts'
+import { chatsRev, closedChatKey, foldersRev, openChatKey, otherChatKey } from './web-plain-rest.ts'
+import { settingRev } from './web-plain-settings.ts'
 import { templateRev } from './web-plain-templates.ts'
 import { onRev } from './web-plain-tools.ts'
 import { updatesRev } from './web-plain-updates.ts'
@@ -81,8 +72,6 @@ export interface PlainDoors {
     again: boolean
   }>
   openAt(req: { path: string; name?: string; create: boolean; by: string }): Promise<string>
-  races(): readonly Race[]
-  pick(task: string, by: string): Promise<string>
   /** What a project is now, as the row a page pressed had it. */
   projectRev(name: string): string | null
   work: WorkDoors
@@ -100,7 +89,6 @@ export type PlainActing = Pick<
   | 'enable'
   | 'publish'
   | 'agent'
-  | 'pick'
   | 'timer'
   | 'retell'
   | 'branch'
@@ -130,14 +118,16 @@ export function plainActing(doors: PlainDoors): PlainActing {
     enable: (call, from) => alone(() => enable(doors, call, from, said)),
     publish: (call) => alone(() => publish(doors, call, said)),
     agent: (call, from) => alone(() => agent(doors, call, from, said)),
-    pick: (call, from) => alone(() => pick(doors, call, from, said)),
     timer: (call, from) => alone(() => timer(doors.work, call, from, said)),
     retell: (call, from) => alone(() => retell(doors.work, call, from, said)),
     branch: (call, from) => alone(() => branch(doors.work, call, from, said)),
   }
 }
 
-/** Change one setting. Refused where it decides what this page may do. */
+/**
+ * Change one setting, any of them, through the one path the window's own
+ * Settings page writes; `config_changed` names the device (`byOf`).
+ */
 async function set(
   doors: PlainDoors,
   call: SetCall,
@@ -153,8 +143,6 @@ async function set(
   if (now !== call.was)
     throw new Moved(`${found.one.title} has changed since that screen was drawn`, now)
   const secret = isCredential(found.group, found.one)
-  const held = heldAtMachine(call.setting, secret)
-  if (held !== '') throw new NotOffered(held)
   try {
     const words = await doors.settings.write(call.setting, call.value, byOf(from))
     const after = settingRev(
@@ -313,37 +301,6 @@ async function agent(
     said: said(made.past === null ? `${made.id} is ready.` : `${made.id} is ready, ${made.past}.`),
   }
 }
-
-/** Pick one of a race that nobody has picked yet. */
-async function pick(
-  doors: PlainDoors,
-  call: PickCall,
-  from: From,
-  said: (words: string) => string,
-): Promise<Outcome> {
-  const find = () =>
-    doors
-      .races()
-      .find(
-        (one) =>
-          one.project === call.project && one.racers.some((each) => each.facts.task === call.task),
-      )
-  const race = find()
-  if (race === undefined) throw new NotThere(`${call.task} is not in a race any more`)
-  const now = raceRev(racing(race))
-  if (now !== call.was)
-    throw new Moved(`${race.name} has moved on since that screen was drawn`, now)
-  if (race.won) throw new Moved(`${race.won.task} was picked already`, now)
-  const words = await doors.pick(call.task, byOf(from))
-  const after = find()
-  return { did: true, rev: after === undefined ? now : raceRev(racing(after)), said: said(words) }
-}
-
-/** A race, as its revision reads it. */
-const racing = (race: Race) => ({
-  won: race.won,
-  racers: race.racers.map((one) => ({ task: one.facts.task, closed: one.closed })),
-})
 
 async function open(
   doors: PlainDoors,

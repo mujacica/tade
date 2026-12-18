@@ -23,7 +23,6 @@ const facts = (over: Partial<ReadinessFacts> = {}): ReadinessFacts => ({
   orchestratorModel: 'claude-opus-5',
   driver: 'pty',
   driverOk: true,
-  driverChosen: true,
   talkChosen: true,
   micOk: true,
   speechOk: true,
@@ -69,22 +68,17 @@ describe('readiness', () => {
     expect(isReady(readiness(facts({ loggedIn: true, apiKeys: [] })))).toBe(true)
   })
 
-  it('asks where agents should live until somebody has said', () => {
-    // Whether a night's work stops when you shut your laptop is not a thing to
-    // decide by default and never mention.
-    const steps = readiness(facts({ driverChosen: false }))
-    const workspace = steps.find((s) => s.id === 'workspace')
-    expect(workspace).toMatchObject({ done: false, required: false })
-    expect(workspace?.detail).toContain('agents stop when Tade does')
-    // Not required: a working driver is enough to run, so this never blocks.
-    expect(isReady(steps)).toBe(true)
+  it('asks nothing about where agents live: they keep working in their agent host', () => {
+    // There is one driver, and an agent is never in its lane, so nothing is left to choose.
+    const workspace = readiness(facts()).find((s) => s.id === 'workspace')
+    expect(workspace).toMatchObject({ done: true, required: false, detail: '' })
   })
 
   it('notices a driver this machine cannot provide', () => {
-    const steps = readiness(facts({ driver: 'tmux', driverOk: false }))
+    const steps = readiness(facts({ driver: 'pty', driverOk: false }))
     expect(nextStep(steps)?.id).toBe('workspace')
     // Naming the driver is what makes it fixable.
-    expect(nextStep(steps)?.detail).toContain('tmux')
+    expect(nextStep(steps)?.detail).toContain('pty')
   })
 
   it('never lets speech block anything', () => {

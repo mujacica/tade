@@ -132,7 +132,8 @@ describe('livenessFrom', () => {
   })
 
   afterEach(async () => {
-    await client.close().catch(() => {})
+    // Stopped, not let go of: a window that closes hands its agents to their agent host.
+    await client.stopEverything().catch(() => {})
   })
 
   it('has nothing running, and supervises nothing, when an agent could not be written down', async () => {
@@ -190,6 +191,39 @@ describe('livenessFrom', () => {
     const signals = await livenessFrom(work as never).lanes('app/refunds')
     // Its screen changing says nothing: an agent waiting on you is idle.
     expect(signals.map((signal) => signal.turn)).toEqual(['idle', 'idle'])
+  })
+
+  it('carries what an agent left running past its turn onto its signal, where it is alive', async () => {
+    const record = (alive: boolean) => ({
+      id: 'app/refunds/agent',
+      task: 'app/refunds',
+      kind: 'agent',
+      alive,
+      spec: { id: 'app/refunds/agent', cwd: '/src/app', command: 'claude', args: [] },
+      pid: 1,
+      title: null,
+      startedAt: 1,
+      exitCode: null,
+      lastOutputAt: 2,
+    })
+    const left = [{ kind: 'command' as const, id: 'bmpdy2jeu', until: null }]
+    const work = (alive: boolean) => ({
+      lanes: () => [record(alive)],
+      runs: () => [],
+      pendingApprovals: () => [],
+      turnOf: () => 'idle' as const,
+      backgroundOf: (run: string) => (run === 'app/refunds/agent' ? left : undefined),
+    })
+    const [live] = await livenessFrom(work(true) as never).lanes('app/refunds')
+    expect(live?.background).toEqual(left)
+    // Nothing of a dead one's survives it.
+    const [dead] = await livenessFrom(work(false) as never).lanes('app/refunds')
+    expect(dead?.background).toBeUndefined()
+    // And where the work cannot say, the signal says nothing either.
+    const [unsaid] = await livenessFrom({ ...work(true), backgroundOf: undefined } as never).lanes(
+      'app/refunds',
+    )
+    expect(unsaid).not.toHaveProperty('background')
   })
 
   it('returns nothing rather than failing when the workbench goes away', async () => {

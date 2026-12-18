@@ -20,14 +20,15 @@ export const PANE_VIEWS = [
   'docs',
   'terminals',
   'machine',
+  'timeline',
   ...TREE_VIEWS,
   ...PLAIN_VIEWS,
 ]
 
 /** The screen that draws each: a tree's five are one, and so are the plain ones. */
-const DRAWN = ['projects', 'project', 'docs', 'terminals', 'machine', 'tree', 'plain']
+const DRAWN = ['projects', 'project', 'docs', 'terminals', 'machine', 'timeline', 'tree', 'plain']
 /** Read when they are opened. */
-const LATER = ['project', 'terminals', 'machine', 'tree', 'plain']
+const LATER = ['project', 'terminals', 'machine', 'timeline', 'tree', 'plain']
 const drawnBy = (view) =>
   TREE_VIEWS.includes(view) ? 'tree' : PLAIN_VIEWS.includes(view) ? 'plain' : view
 
@@ -44,13 +45,13 @@ const readProject = async () =>
   (await Promise.all([import('./project-screen.js'), import('./queue-part.js'), ...treeFiles()]))[0]
     .projectScreen
 const readMachine = async () => (await import('./machine-screen.js')).machineScreen
+const readTimeline = async () => (await import('./timeline-screen.js')).timelineScreen
 const readTree = async () => (await Promise.all(treeFiles()))[0].treeScreen
 const readPlain = async () =>
   (
     await Promise.all([
       import('./plain-screen.js'),
       import('./plain-own.js'),
-      import('./proof.js'),
       import('./settings-home.js'),
       import('./settings-groups.js'),
     ])
@@ -78,6 +79,7 @@ export function screensOf(ctx) {
     docs: docsScreen(ctx, shellOf('docs-screen', 'Documents'), filterBar(ctx)),
     terminals: later('terminals-screen', 'Shells', readShells, () => 'Shells'),
     machine: later('machine-screen', '', readMachine, () => 'This machine'),
+    timeline: later('timeline-screen', 'Timeline', readTimeline, () => 'Timeline'),
     tree: later('tree-screen', '', readTree, (place) => place.project),
     plain: later('plain-screen', '', readPlain, (place) => PLAIN_WORDS[place.view].name),
   }

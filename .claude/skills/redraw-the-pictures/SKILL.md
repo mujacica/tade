@@ -105,7 +105,14 @@ What makes the bytes the same everywhere, and each is load-bearing:
 - **The stage refuses what is not the page**: a boot that threw, the pairing screen, a page that
   never went live and *Nothing here* each throw rather than becoming a picture. A selector the
   stand-in cannot read throws too, and `packages/web/test/still.test.ts` reads every one the
-  page asks, offline.
+  page asks, offline. The passkey login is the one page off the Desk a visit may ask for
+  (`outside: 'login'`), from a device at a public https name whose login ran out — the door is
+  the device's (`doorOf`), never written into the visit.
+- **What opens only on a press is pressed** (`Visit.presses`: a button by its name, or words
+  typed into what has focus, on a visit of one path); a name no button has throws. A modal is
+  drawn last and over the page with its veil (`data-still-modal`), as the top layer would. The
+  screens tade.sh asks for by name — Find, another machine on the rail, a confirm, the login —
+  are `PageStill`s in `pictures.ts`, held by `packages/app/test/page-stills.test.ts`.
 
 Whether the stand-in builds what a browser builds is the one thing it cannot say about itself:
 
@@ -124,6 +131,20 @@ Without it every screen is `unrun` and it exits 2.
 
 A new screen in the reel is a path on `PAGE_REEL.desk` or `.phone` (`pictures.test.ts` holds
 each to a route the page knows), and whatever it reads added to the world.
+
+## Tade Server's desk
+
+`server-desk.svg` (`SERVER_REEL`) is drawn the same way, through the same `stillsOf` and
+`pageReel`: a world whose `WorldAt.page` is `server-desk` boots the desk's own `desk.js`
+(`packages/server/scripts/desk-still-visit.ts`), its modules loaded through the server's own
+`deskScript`, `desk.html`'s body parsed into the stand-in and its inline stylesheet and sprite
+drawn into the picture. The page's real `LinkClient` talks to a stand-in socket, so the world —
+build-box, `packages/cli/test/screens/server-desk.ts`, the Tade Server the away view's rail
+already shows — is `tade/1` frames and route answers, each made by the server's own code
+(`glanceOf`, `placeOfReport` + `deskPlaces`, `intakeRead`, `wizardOf`). A route it has nothing
+for answers `notInPicture`, and a screen showing that is refused rather than drawn. A new screen
+is a path on `SERVER_REEL` and its routes added to the world's `read`; the named ones tade.sh asks
+for are `SERVER_*_PAGE`, held by `packages/app/test/server-stills.test.ts`.
 
 ## Adding a picture
 

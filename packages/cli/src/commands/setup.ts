@@ -17,7 +17,7 @@ import {
   tadeHome,
   worksStep,
 } from '@tade/core'
-import { usableModels } from '@tade/harnesses-pi'
+import { usableModels } from '@tade/harnesses-durable/pi-models'
 import { makeJudge } from '@tade/workbench'
 import { proveALane } from '@tade/workbench/prove'
 import type { Command } from 'commander'

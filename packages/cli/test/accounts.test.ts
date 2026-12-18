@@ -43,19 +43,14 @@ describe('tade accounts', () => {
   it('lists each harness’s own sign-in, and the accounts added beside it', async () => {
     writeFileSync(
       join(home, 'config.yaml'),
-      'accounts:\n  work:\n    harness: claude-code\nworkers:\n  accounts:\n    claude-code: work\n',
+      'accounts:\n  work:\n    harness: durable\nworkers:\n  accounts:\n    durable: work\n',
     )
     const result = await tade('accounts', '--json', '-c', join(home, 'config.yaml'))
     expect(result.code).toBe(0)
     const views = JSON.parse(result.stdout) as Array<Record<string, unknown>>
     expect(views.map((view) => [view.harness, view.name, view.forNewAgents])).toEqual([
-      ['pi', null, true],
-      ['claude-code', null, false],
-      ['claude-code', 'work', true],
-      ['codex', null, true],
-      ['acp', null, true],
-      ['grok', null, true],
-      ['opencode', null, true],
+      ['durable', null, false],
+      ['durable', 'work', true],
     ])
     for (const view of views)
       expect(typeof (view.status as { signedIn: unknown }).signedIn).toBe('boolean')
@@ -65,54 +60,52 @@ describe('tade accounts', () => {
     const repo = mkrepo()
     writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
     const config = () => parseYaml(readFileSync(join(home, 'config.yaml'), 'utf8'))
-    const added = await tade('accounts', 'add', 'claude-code', 'work')
+    const added = await tade('accounts', 'add', 'durable', 'work')
     expect(added.code).toBe(0)
     // Nobody at a keyboard here, so its sign-in is said rather than run.
-    expect(added.stdout).toContain('tade accounts sign-in claude-code work')
-    expect(config().accounts.work).toMatchObject({ harness: 'claude-code' })
+    expect(added.stdout).toContain('tade accounts sign-in durable work')
+    expect(config().accounts.work).toMatchObject({ harness: 'durable' })
 
-    const used = await tade('accounts', 'use', 'claude-code', 'work', '--project', 'app')
+    const used = await tade('accounts', 'use', 'durable', 'work', '--project', 'app')
     expect(used.code).toBe(0)
     expect(used.stdout).toContain('in app run as work')
-    expect(config().projects.app.accounts).toEqual({ 'claude-code': 'work' })
+    expect(config().projects.app.accounts).toEqual({ durable: 'work' })
     const listed = await tade('accounts', '-c', join(home, 'config.yaml'))
     expect(listed.stdout).toContain('new agents in app')
 
-    expect((await tade('accounts', 'use', 'claude-code', '--unset')).code).toBe(1)
-    await tade('accounts', 'use', 'claude-code', '--project', 'app', '--unset')
-    expect(config().projects.app.accounts?.['claude-code']).toBeUndefined()
+    expect((await tade('accounts', 'use', 'durable', '--unset')).code).toBe(1)
+    await tade('accounts', 'use', 'durable', '--project', 'app', '--unset')
+    expect(config().projects.app.accounts?.['durable']).toBeUndefined()
 
-    await tade('accounts', 'use', 'claude-code', 'work')
-    expect(config().workers.accounts['claude-code']).toBe('work')
+    await tade('accounts', 'use', 'durable', 'work')
+    expect(config().workers.accounts['durable']).toBe('work')
     const removed = await tade('accounts', 'remove', 'work')
     expect(removed.code).toBe(0)
     expect(config().accounts ?? {}).toEqual({})
-    expect(config().workers?.accounts?.['claude-code']).toBeUndefined()
+    expect(config().workers?.accounts?.['durable']).toBeUndefined()
   })
 
   it('names a harness’s own sign-in, lists it by that name, and takes it as that sign-in', async () => {
     const repo = mkrepo()
     writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
     const config = () => parseYaml(readFileSync(join(home, 'config.yaml'), 'utf8'))
-    const named = await tade('accounts', 'name', 'claude-code', 'sentry')
+    const named = await tade('accounts', 'name', 'durable', 'sentry')
     expect(named.code).toBe(0)
     expect(named.stdout).toContain('own sign-in is called sentry')
-    expect(config().workers.default_names).toEqual({ 'claude-code': 'sentry' })
+    expect(config().workers.default_names).toEqual({ durable: 'sentry' })
     const listed = await tade('accounts', '-c', join(home, 'config.yaml'))
-    expect(listed.stdout).toContain('claude-code · sentry')
+    expect(listed.stdout).toContain('durable · sentry')
     // Chosen by it, it is the own sign-in, written as one.
-    expect((await tade('accounts', 'use', 'claude-code', 'sentry', '--project', 'app')).code).toBe(
-      0,
-    )
-    expect(config().projects.app.accounts).toEqual({ 'claude-code': 'default' })
+    expect((await tade('accounts', 'use', 'durable', 'sentry', '--project', 'app')).code).toBe(0)
+    expect(config().projects.app.accounts).toEqual({ durable: 'default' })
     // With no account at all, it is said back by its name too.
-    const own = await tade('accounts', 'use', 'claude-code', '--project', 'app')
+    const own = await tade('accounts', 'use', 'durable', '--project', 'app')
     expect(own.stdout).toContain('in app run as sentry;')
-    const bad = await tade('accounts', 'name', 'claude-code', 'Not A Name')
+    const bad = await tade('accounts', 'name', 'durable', 'Not A Name')
     expect(bad.code).not.toBe(0)
     expect(bad.stderr).toContain('cannot name a sign-in')
-    expect((await tade('accounts', 'name', 'claude-code')).stdout).toContain('has no name')
-    expect(config().workers.default_names?.['claude-code']).toBeUndefined()
+    expect((await tade('accounts', 'name', 'durable')).stdout).toContain('has no name')
+    expect(config().workers.default_names?.['durable']).toBeUndefined()
   })
 
   it('hands add, use, name and remove to the window holding the home — `tade serve` — which does them and answers', async () => {
@@ -135,32 +128,32 @@ describe('tade accounts', () => {
       return running
     }
     try {
-      const added = await beside('accounts', 'add', 'claude-code', 'Work')
+      const added = await beside('accounts', 'add', 'durable', 'Work')
       expect(added.stderr).toBe('')
       expect(added.code).toBe(0)
       // Its sign-in needs no window, and nobody is at a keyboard here: said as a command.
       expect(added.stdout).toContain(
-        'added work: sign it in with `tade accounts sign-in claude-code work`',
+        'added work: sign it in with `tade accounts sign-in durable work`',
       )
-      expect(config().accounts.work).toMatchObject({ harness: 'claude-code' })
+      expect(config().accounts.work).toMatchObject({ harness: 'durable' })
       // Written down by the window, which numbers the journal, as yours.
       const [line] = await window.events({ types: ['state_change'] })
       expect(line?.detail).toMatchObject({ account: 'work', added: true, by: 'you' })
 
-      const used = await beside('accounts', 'use', 'claude-code', 'work', '--project', 'app')
+      const used = await beside('accounts', 'use', 'durable', 'work', '--project', 'app')
       expect(used.code).toBe(0)
       expect(used.stdout).toContain('in app run as work')
-      expect(config().projects.app.accounts).toEqual({ 'claude-code': 'work' })
+      expect(config().projects.app.accounts).toEqual({ durable: 'work' })
 
-      const named = await beside('accounts', 'name', 'claude-code', 'sentry')
+      const named = await beside('accounts', 'name', 'durable', 'sentry')
       expect(named.stdout).toContain('own sign-in is called sentry')
       // The machine's own answer, said back by the name it now has.
-      const own = await beside('accounts', 'use', 'claude-code')
+      const own = await beside('accounts', 'use', 'durable')
       expect(own.stderr).toBe('')
       expect(own.stdout).toContain('run as sentry;')
 
       // What the window refuses is the terminal's answer, exit and all.
-      const twice = await beside('accounts', 'add', 'claude-code', 'work')
+      const twice = await beside('accounts', 'add', 'durable', 'work')
       expect(twice.code).toBe(1)
       expect(twice.stderr).toContain('there is already an account called work')
 
@@ -174,15 +167,8 @@ describe('tade accounts', () => {
   })
 
   it('says which account it does not know, rather than signing in to another', async () => {
-    const result = await tade(
-      'accounts',
-      'sign-in',
-      'claude-code',
-      'nope',
-      '-c',
-      join(home, 'c.yaml'),
-    )
+    const result = await tade('accounts', 'sign-in', 'durable', 'nope', '-c', join(home, 'c.yaml'))
     expect(result.code).toBe(2)
-    expect(result.stderr).toContain('no claude-code account called nope')
+    expect(result.stderr).toContain('no durable account called nope')
   })
 })

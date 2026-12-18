@@ -311,6 +311,9 @@ export const HARNESS_FACTS: Readonly<Record<string, HarnessFacts>> = {
   // guess — what the endpoint reported, or its catalog's price — and a plan's
   // turn (ChatGPT, Copilot, Go) says so on the turn itself (`plan`).
   opencode: { provider: null, usd: 'estimate' },
+  // A router too: Claude on a Claude Code plan, OpenAI on a ChatGPT one, anything by key. A
+  // plan's turn says so (`plan`) and carries no dollars; a key's is priced at list by pi-ai.
+  durable: { provider: null, usd: 'estimate' },
 }
 
 /**

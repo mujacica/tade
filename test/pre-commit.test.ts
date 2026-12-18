@@ -294,6 +294,33 @@ describe('the commit hook’s smoke tests', () => {
     expect(commits(r)).toBe(before + 2)
   }, 60_000)
 
+  // What `scripts/smoke.ts` picks its tests by: told it is in a commit, and
+  // there the index differs from HEAD in exactly what is being committed —
+  // never what somebody else staged beside it.
+  it('are told they are in a commit, and can see what it is', () => {
+    const r = smoked()
+    r.write({
+      'package.json':
+        '{ "private": true, "type": "module", "scripts": { "test:smoke": "node test/said.mjs" } }\n',
+      'test/said.mjs': [
+        "import { execFileSync } from 'node:child_process'",
+        "const diff = execFileSync('git', ['diff', '--cached', '--name-only', 'HEAD'], { encoding: 'utf8' })",
+        "const told = process.env.TADE_SMOKE_COMMITTED ?? 'whole'",
+        "process.stderr.write('smoke: ' + told + ' [' + diff.trim().split('\\n').join(',') + ']\\n')",
+        '',
+      ].join('\n'),
+    })
+    r.git('add', 'package.json', 'test/said.mjs')
+    r.git('commit', '-q', '--no-verify', '-m', 'Said')
+    expect(run(r, 'sh', HOOK)).toContain('smoke: whole')
+
+    r.write({ 'packages/app/src/a.ts': TIDY, 'packages/app/src/b.ts': TIDY })
+    // b staged by somebody else, and not in this commit.
+    r.git('add', 'packages/app/src/a.ts', 'packages/app/src/b.ts')
+    const said = run(r, 'git', 'commit', '-q', '-m', 'A', '--only', '--', 'packages/app/src/a.ts')
+    expect(said).toContain('smoke: 1 [packages/app/src/a.ts]')
+  }, 60_000)
+
   it('fail a commit of a broken test', () => {
     const r = smoked()
     r.write({ [BROKEN]: HALF })

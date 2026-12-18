@@ -205,9 +205,6 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   // Makes work, parked for the person: it is still work, and work is theirs to ask for.
   tade_propose_check: { kind: 'local', because: EXECUTES },
   tade_template_use: { kind: 'local', because: EXECUTES },
-  tade_race: { kind: 'local', because: EXECUTES },
-  // Spends real money on work that already landed, on a line of theirs (`REPLAY_START`).
-  tade_replay: { kind: 'local', because: EXECUTES },
   tade_schedule: { kind: 'local', because: EXECUTES },
   // Starts the work a schedule or a watch proposed, or drops it.
   tade_proposal_decide: { kind: 'local', because: EXECUTES },
@@ -269,23 +266,25 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   tade_run_list: { kind: 'local', because: READS_WIDE },
   tade_queue: { kind: 'local', because: READS_WIDE },
   tade_templates: { kind: 'local', because: READS_WIDE },
+  tade_personas: { kind: 'local', because: READS_WIDE },
+  // A persona proposed or decided is a decision about what every later agent is told.
+  tade_persona_propose: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
+  tade_persona_decide: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
   tade_template_dry_run: { kind: 'local', because: READS_WIDE },
-  // What every entrant was asked, verbatim, and what each cost: the request and
-  // the money are each a grant of their own on the away view.
-  tade_race_standing: { kind: 'local', because: READS_WIDE },
-  // Every replayed task's words, verbatim, and what each cost: the same two grants.
-  tade_replay_standing: { kind: 'local', because: READS_WIDE },
 
   // Its own clause, because it is the only one here that is not about what a
   // call can reach.
   tade_document_triage: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
+  // Answering a question settles it for whoever asked, and passing one on says
+  // who decides it: from away, both are decisions the person never saw waiting.
+  tade_ask: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
+  tade_answer: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
+  // An agent's own words, and what was answered: wider than a device's view.
+  tade_inbox: { kind: 'local', because: READS_WIDE },
   // Takes the person's own words out of what every agent is told, on a line of
   // theirs the window checks — a decision about their notes they never saw
   // proposed, if a phone could make it.
   tade_notes_retire: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
-  // Which entrant a race keeps is the person's, and the window holds even the
-  // orchestrator to a line of theirs (`RACE_PICK`).
-  tade_race_pick: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
   // Deleting a document cannot be asked back, and the one who decides it is
   // the person at this machine — the second press is theirs, like `tade_done`.
   tade_document_delete: { kind: 'local', because: CONFIRMS },
@@ -405,6 +404,9 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   'queue/list': never(READS_WIDE),
   'documents/list': never(READS_WIDE),
   'documents/triage': never(DECIDES_FOR_SOMEBODY),
+  'inbox/ask': never(DECIDES_FOR_SOMEBODY),
+  'inbox/answer': never(DECIDES_FOR_SOMEBODY),
+  'inbox/list': never(READS_WIDE),
   'documents/delete': never(CONFIRMS),
   'documents/cleanup': never(CONFIRMS),
   'queue/change': never(PUBLISHES),
@@ -413,11 +415,9 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   'template/list': never(READS_WIDE),
   'template/dry-run': never(READS_WIDE),
   'template/use': never(EXECUTES),
-  'race/start': never(EXECUTES),
-  'race/standing': never(READS_WIDE),
-  'race/pick': never(DECIDES_FOR_SOMEBODY),
-  'replay/start': never(EXECUTES),
-  'replay/standing': never(READS_WIDE),
+  'persona/list': never(READS_WIDE),
+  'persona/propose': never(DECIDES_FOR_SOMEBODY),
+  'persona/decide': never(DECIDES_FOR_SOMEBODY),
   'intake/list': never(GRANTS),
   'intake/show': never(GRANTS),
   'config/settings': never(GRANTS),

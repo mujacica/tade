@@ -7,6 +7,7 @@ import type { Workbench } from '@tade/workbench'
 import { recordConfigChanges } from '@tade/workbench/config-changes'
 import { describe, expect, it } from 'vitest'
 import { stringify } from 'yaml'
+import { durableLaunchOf } from '../../../../test/fixtures/durable.ts'
 import { asPaste } from '../../src/input.ts'
 import type { Thinker } from '../../src/wire/context.ts'
 import { type FakeTerminal, type Repo, screenOf, until, windowUnderTest } from './harness.ts'
@@ -71,13 +72,13 @@ describe('the window, and its settings', () => {
   })
 
   it('reads which account new agents run as back from the workbench after the Accounts page sets it', async () => {
-    await client.addAccount({ name: 'work', harness: 'claude-code' })
+    await client.addAccount({ name: 'work', harness: 'durable' })
     // Tall enough that the Accounts category is drawn without scrolling to it.
     terminal.resize(120, 60)
     const app = await start({
       config: ConfigSchema.parse({
         projects: { app: { root: repo.root } },
-        accounts: { work: { harness: 'claude-code' } },
+        accounts: { work: { harness: 'durable' } },
       }),
     })
     await until('the first frame', () => terminal.written.includes('Settings'))
@@ -91,19 +92,88 @@ describe('the window, and its settings', () => {
     terminal.written = ''
     click(use.col + 1, use.row)
     await until('it said so', () => terminal.written.includes('agents run as work'))
-    expect(client.config.workers.accounts['claude-code']).toBe('work')
+    expect((client.config.workers.accounts as Record<string, string>).durable).toBe('work')
     // The row the orchestrator and the Models page read is the same answer,
     // not the one the window was opened with — once the action has read the
     // accounts back, which is after the page has said what it did.
     const row = async () => app.configTools().settings('account')
     await until('the row to say so', async () =>
-      (await row()).includes('workers.accounts.claude-code = work'),
+      (await row()).includes('workers.accounts.durable = work'),
     )
   })
 
-  // Signing Claude Code in again from Accounts left the window dark when the
+  // "I click remove, it says click again to remove, I click again and it goes
+  // back to remove and doesn't get removed." It was being removed: signing out
+  // and deleting a folder of gigabytes takes seconds, and the page went back
+  // to Remove meanwhile with the row still there — so it was pressed again,
+  // and the account was removed twice at once. Clicked on the drawn frame.
+  const removeAccountWindow = async () => {
+    await client.addAccount({ name: 'work', harness: 'durable' })
+    const config = ConfigSchema.parse({
+      projects: { app: { root: repo.root } },
+      accounts: { work: { harness: 'durable' } },
+    })
+    client.config = config
+    terminal.resize(120, 60)
+    await start({ config })
+    await until('the first frame', () => terminal.written.includes('Settings'))
+    const button = find('Settings ')
+    click(button.col + 1, button.row)
+    await until('the settings', () => terminal.written.includes('Accounts'))
+    const accounts = find('Accounts')
+    click(accounts.col + 1, accounts.row)
+    await until('the account to remove', () => shown(terminal).includes('Remove'))
+    const remove = find('Remove')
+    terminal.written = ''
+    click(remove.col + 1, remove.row)
+    await until('it asked again', () => shown(terminal).includes('Press again to remove'))
+    return find('Press again to remove')
+  }
+
+  it('removes an account on the second click, saying so while it takes its time', async () => {
+    const removing = client.removeAccount.bind(client)
+    const removed: string[] = []
+    let finish = () => {}
+    const held = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    client.removeAccount = async (name: string) => {
+      removed.push(name)
+      await held
+      await removing(name)
+    }
+    const again = await removeAccountWindow()
+    terminal.written = ''
+    click(again.col + 1, again.row)
+    await until('it said it is removing', () => shown(terminal).includes('Removing work'))
+    expect(shown(terminal)).toContain('Removing…')
+    expect(shown(terminal)).not.toContain('Press again to remove')
+    // Pressed again while it works: nothing, rather than asking again.
+    const busy = find('Removing…')
+    terminal.written = ''
+    click(busy.col + 1, busy.row)
+    click(busy.col + 1, busy.row)
+    finish()
+    await until('it said so', () => shown(terminal).includes('work is gone'))
+    expect(client.config.accounts.work).toBeUndefined()
+    expect(removed).toEqual(['work'])
+  })
+
+  it('says why on the page when removing an account fails, and offers it again', async () => {
+    client.removeAccount = async () => {
+      throw new Error('builder runs as work: stop it first')
+    }
+    const again = await removeAccountWindow()
+    terminal.written = ''
+    click(again.col + 1, again.row)
+    await until('it said why', () => shown(terminal).includes('builder runs as work'))
+    expect(shown(terminal)).not.toContain('Removing…')
+    expect(shown(terminal)).toContain('Remove')
+  })
+
+  // Signing one harness in again from Accounts left the window dark when the
   // sign-in closed, and Enter on the dark window pressed the row the keyboard
-  // was on — pi's sign-in, first on the page — which opened pi's /login.
+  // was on — another harness's sign-in, first on the page — which opened its /login.
   it('comes back from a sign-in drawn, with Enter on the sign-in that was clicked', async () => {
     const view = (harness: string, canAdd: boolean) => ({
       harness,
@@ -117,7 +187,7 @@ describe('the window, and its settings', () => {
       forNewAgents: true,
       canSignIn: true,
     })
-    const views = [view('pi', false), view('claude-code', true)]
+    const views = [view('solo', false), view('durable', true)]
     const signedIn: string[] = []
     Object.assign(client, {
       accounts: async () => views,
@@ -137,28 +207,28 @@ describe('the window, and its settings', () => {
     await until('the settings', () => terminal.written.includes('Accounts'))
     const accounts = find('Accounts')
     click(accounts.col + 1, accounts.row)
-    await until('both sign-ins', () => screenOf(terminal.written).join('\n').includes('pi@'))
-    // Found from the bottom: Claude Code's, under pi's.
+    await until('both sign-ins', () => screenOf(terminal.written).join('\n').includes('solo@'))
+    // Found from the bottom: Pi Durable's, under the other's.
     const again = find('Sign in again')
     terminal.written = ''
     click(again.col + 1, again.row)
     await until('the window drawn again after the sign-in', () =>
       terminal.written.includes('signed in, as far as'),
     )
-    expect(signedIn).toEqual(['claude-code'])
+    expect(signedIn).toEqual(['durable'])
     terminal.press('\r')
     await until('a second sign-in', () => signedIn.length === 2)
-    expect(signedIn).toEqual(['claude-code', 'claude-code'])
+    expect(signedIn).toEqual(['durable', 'durable'])
   })
 
   it('moves the orchestrator to another account from the Accounts page, and starts it again there', async () => {
     // The way off a plan it has used up: with no turns left it cannot be asked.
-    await client.addAccount({ name: 'work', harness: 'claude-code' })
-    writeSetting(join(home, 'config.yaml'), 'orchestrator.harness', 'claude-code')
+    await client.addAccount({ name: 'work', harness: 'durable' })
+    writeSetting(join(home, 'config.yaml'), 'orchestrator.harness', 'durable')
     const config = ConfigSchema.parse({
       projects: { app: { root: repo.root } },
-      orchestrator: { harness: 'claude-code' },
-      accounts: { work: { harness: 'claude-code' } },
+      orchestrator: { harness: 'durable' },
+      accounts: { work: { harness: 'durable' } },
     })
     client.config = config
     let restarts = 0
@@ -189,16 +259,16 @@ describe('the window, and its settings', () => {
   })
 
   it('says the orchestrator moves back to its own sign-in by the name somebody gave it', async () => {
-    await client.addAccount({ name: 'work', harness: 'claude-code' })
+    await client.addAccount({ name: 'work', harness: 'durable' })
     const file = join(home, 'config.yaml')
-    writeSetting(file, 'orchestrator.harness', 'claude-code')
+    writeSetting(file, 'orchestrator.harness', 'durable')
     writeSetting(file, 'orchestrator.account', 'work')
-    writeSetting(file, 'workers.default_names.claude-code', 'sentry')
+    writeSetting(file, 'workers.default_names.durable', 'sentry')
     const config = ConfigSchema.parse({
       projects: { app: { root: repo.root } },
-      orchestrator: { harness: 'claude-code', account: 'work' },
-      accounts: { work: { harness: 'claude-code' } },
-      workers: { default_names: { 'claude-code': 'sentry' } },
+      orchestrator: { harness: 'durable', account: 'work' },
+      accounts: { work: { harness: 'durable' } },
+      workers: { default_names: { durable: 'sentry' } },
     })
     client.config = config
     terminal.resize(120, 60)
@@ -226,16 +296,16 @@ describe('the window, and its settings', () => {
   })
 
   it('hears nothing more from the orchestrator it stopped to move it, whose TERM ends it with 143', async () => {
-    // Claude Code ends on the TERM a restart sends it with code 143, after the
-    // one on the new account is up: said by the one it replaced, that read as
-    // the new one stopping — `The orchestrator stopped: Claude Code exited
-    // with code 143` under `orchestrator ready`.
-    await client.addAccount({ name: 'work', harness: 'claude-code' })
-    writeSetting(join(home, 'config.yaml'), 'orchestrator.harness', 'claude-code')
+    // An orchestrator ends on the TERM a restart sends it with code 143, after
+    // the one on the new account is up: said by the one it replaced, that read
+    // as the new one stopping — `The orchestrator stopped: … exited with code
+    // 143` under `orchestrator ready`.
+    await client.addAccount({ name: 'work', harness: 'durable' })
+    writeSetting(join(home, 'config.yaml'), 'orchestrator.harness', 'durable')
     const config = ConfigSchema.parse({
       projects: { app: { root: repo.root } },
-      orchestrator: { harness: 'claude-code' },
-      accounts: { work: { harness: 'claude-code' } },
+      orchestrator: { harness: 'durable' },
+      accounts: { work: { harness: 'durable' } },
     })
     client.config = config
     type Listener = Parameters<NonNullable<Thinker['onEvent']>>[0]
@@ -281,7 +351,7 @@ describe('the window, and its settings', () => {
     const done = find('Done')
     click(done.col + 2, done.row)
     await until('the page to close', () => !shown(terminal).includes('Use for new agents'))
-    old.says({ type: 'failed', reason: 'Claude Code exited with code 143' })
+    old.says({ type: 'failed', reason: 'Pi Durable exited with code 143' })
     old.says({ type: 'exited', code: 143 })
     moved.says({ type: 'message', text: 'still here as work' })
     await until('the one it runs as now', () => shown(terminal).includes('still here as work'))
@@ -327,12 +397,12 @@ describe('the window, and its settings', () => {
     expect(lines).toContainEqual(expect.objectContaining(change))
   })
 
-  it('clears the model when the harness is reselected, so the new one decides', async () => {
+  it('keeps the model when the harness it is on is chosen again', async () => {
     terminal.columns = 140
     terminal.rows = 50
     // In the file as well as in the window: a setting is written by reading
     // that file, changing it and writing it back, so what is only in memory
-    // is not what is being cleared.
+    // is what would survive a write that cleared it.
     const yaml = [
       'projects:',
       '  app:',
@@ -340,7 +410,7 @@ describe('the window, and its settings', () => {
       'workers:',
       '  routes:',
       '    default:',
-      '      harness: pi',
+      '      harness: durable',
       '      provider: openrouter',
       '      model: anthropic/claude-opus-5',
       '',
@@ -352,47 +422,28 @@ describe('the window, and its settings', () => {
     await until('the first frame', () => terminal.written.includes('Settings'))
     const button = find('Settings ')
     click(button.col + 1, button.row)
-    await until('the settings', () => terminal.written.includes('Where agents run'))
+    await until('the settings', () => terminal.written.includes('Where agents work'))
     const models = find('Models')
     click(models.col + 1, models.row)
     await until('the agent model', () =>
       screenOf(terminal.written).some((row) => row.includes('Agent harness')),
     )
-    // There are more harnesses than radios, so it is a list: opened on its
-    // value, and chosen from by typing. Found while the whole screen is still
-    // in the buffer: what is written after it is cleared is only what changed.
+    // Found while the whole screen is still in the buffer: what is written
+    // after it is cleared is only what changed.
     const rows = screenOf(terminal.written)
     const row = rows.findIndex((line) => line.includes('Agent harness'))
     const label = rows[row]?.indexOf('Agent harness') ?? -1
-    const control = { row, col: rows[row]?.indexOf('pi', label + 'Agent harness'.length) ?? -1 }
-    const choose = async (typed: string) => {
-      terminal.written = ''
-      click(control.col + 1, control.row)
-      await until('the list', () =>
-        screenOf(terminal.written).some((line) => line.includes('codex')),
-      )
-      terminal.written = ''
-      terminal.press(typed)
-      terminal.press('\r')
-      await until('saved', () => terminal.written.includes('Saved'))
-    }
+    const col = rows[row]?.indexOf('durable', label + 'Agent harness'.length) ?? -1
+    expect(col).toBeGreaterThan(label)
+    terminal.written = ''
+    click(col + 1, row)
+    await until('saved', () => terminal.written.includes('Saved'))
     // Choosing the harness it is already on is not a new choice, and may not
-    // quietly take the model away.
-    await choose('pi')
+    // quietly take the model, or the provider beside it, away.
     expect(client.config.workers.routes.default?.model).toBe('anthropic/claude-opus-5')
-
-    await choose('claude')
-    // A model chosen for pi is not Claude Code's to start on, and `routeIn`
-    // reads a route's own model as its own harness's — so it goes, and the
-    // harness decides until somebody chooses again.
-    expect(client.config.workers.routes.default?.harness).toBe('claude-code')
-    expect(client.config.workers.routes.default?.model).toBeUndefined()
-    expect(client.config.workers.routes.default?.provider).toBeUndefined()
-    expect(readFileSync(join(home, 'config.yaml'), 'utf8')).not.toContain('claude-opus-5')
-    // Said, because a choice that disappears without a word reads as a bug.
-    expect(screenOf(terminal.written).join('\n')).toContain(
-      'The agent model is cleared: claude-code decides.',
-    )
+    expect(client.config.workers.routes.default?.provider).toBe('openrouter')
+    expect(readFileSync(join(home, 'config.yaml'), 'utf8')).toContain('claude-opus-5')
+    expect(screenOf(terminal.written).join('\n')).not.toContain('is cleared')
   })
 
   it('pastes a key from Settings into the config, and reads it back after a restart', async () => {
@@ -476,7 +527,7 @@ describe('the window, and its settings', () => {
     await until('the first frame', () => terminal.written.includes('Settings'))
     const button = find('Settings ')
     click(button.col + 1, button.row)
-    await until('the settings', () => terminal.written.includes('Where agents run'))
+    await until('the settings', () => terminal.written.includes('Where agents work'))
     const category = find('Telemetry')
     click(category.col + 1, category.row)
     await until('the field', () =>
@@ -509,7 +560,7 @@ describe('the window, and its settings', () => {
     await until('the first frame', () => terminal.written.includes('Settings'))
     const again = find('Settings ')
     click(again.col + 1, again.row)
-    await until('the settings', () => terminal.written.includes('Where agents run'))
+    await until('the settings', () => terminal.written.includes('Where agents work'))
     const telemetry = find('Telemetry')
     click(telemetry.col + 1, telemetry.row)
     await until('the field', () =>
@@ -672,7 +723,7 @@ describe('the window, and its settings', () => {
     await until('the first frame', () => terminal.written.includes('Settings'))
     const button = find('Settings ')
     click(button.col + 1, button.row)
-    await until('the settings', () => terminal.written.includes('Where agents run'))
+    await until('the settings', () => terminal.written.includes('Where agents work'))
     const category = find('Telemetry')
     click(category.col + 1, category.row)
     await until('the field', () =>
@@ -711,7 +762,7 @@ describe('the window, and its settings', () => {
     await until('the first frame', () => terminal.written.includes('Settings'))
     const button = find('Settings ')
     click(button.col + 1, button.row)
-    await until('the settings', () => terminal.written.includes('Where agents run'))
+    await until('the settings', () => terminal.written.includes('Where agents work'))
     const category = find('Telemetry')
     click(category.col + 1, category.row)
     await until('the field', () =>
@@ -722,7 +773,7 @@ describe('the window, and its settings', () => {
     await until('Sentry’s page, offering the open project as a row', () =>
       screenOf(terminal.written).some((row) => row.includes('+ vrolta-platform ]')),
     )
-    expect(screenOf(terminal.written).join('\n')).not.toContain('Where agents run')
+    expect(screenOf(terminal.written).join('\n')).not.toContain('Where agents work')
   })
 
   it('writes a key that is a key to the same file, as the setting it is', async () => {
@@ -766,13 +817,14 @@ describe('the window, and its settings', () => {
     expect(readFileSync(join(home, 'config.yaml'), 'utf8')).toContain('Never force-push.')
   })
 
-  it('drops the models and levels of the harness just chosen, under it', async () => {
+  it('drops the models and levels of the orchestrator’s harness, under it', async () => {
     terminal.columns = 140
     terminal.rows = 50
-    // What each harness says it runs, as the workbench would ask it.
+    // What each harness says it runs, as the workbench would ask it: a model
+    // filed under a harness Tade no longer has is never offered here.
     const runs: Record<string, string> = {
+      durable: 'openai/gpt-5.5-codex',
       pi: 'openrouter/moonshotai/kimi-k2.6',
-      codex: 'openai/gpt-5.5-codex',
     }
     await start({
       models: async (harness) => {
@@ -801,20 +853,13 @@ describe('the window, and its settings', () => {
     await until('the orchestrator page', () => field('Thinking').row >= 0)
     const model = field('Model')
     const thinking = field('Thinking')
-
-    // Choosing a harness leaves the keyboard on the Harness row, where the
-    // category put it: the list each field below dropped was that row's.
-    // Five harnesses can orchestrate, so the row is a list to open, not radios.
-    const harness = find('[pi ')
-    click(harness.col + 1, harness.row)
-    await until('the harnesses', () => shown().some((row) => row.includes('codex')))
-    const codex = find('codex')
-    click(codex.col + 1, codex.row)
-    await until('saved', () => shown().some((row) => row.includes('applies when Tade next starts')))
-    expect(client.config.orchestrator.harness).toBe('codex')
+    // The keyboard is on the Harness row, where the category put it: the list
+    // each field below dropped was that row's.
+    expect(shown().some((row) => row.includes('◉ durable'))).toBe(true)
 
     click(model.col + 1, model.row)
-    await until('codex’s models', () => shown().some((row) => row.includes('gpt-5.5-codex')))
+    await until('its models', () => shown().some((row) => row.includes('gpt-5.5-codex')))
+    expect(shown().some((row) => row.includes('kimi-k2.6'))).toBe(false)
     const offered = find('gpt-5.5-codex')
     click(offered.col + 1, offered.row)
     await until('the model saved', () => client.config.orchestrator.model === 'gpt-5.5-codex')
@@ -825,13 +870,13 @@ describe('the window, and its settings', () => {
       shown().some((row) => row.includes('openai/gpt-5.5-codex')),
     )
 
-    // `minimal` is a level codex has and Claude Code does not.
+    // `minimal` is a level Pi Durable has, and never a harness's name.
     click(thinking.col + 1, thinking.row)
-    await until('codex’s levels', () => shown().some((row) => row.includes('minimal')))
+    await until('its levels', () => shown().some((row) => row.includes('minimal')))
     const level = find('minimal')
     click(level.col + 1, level.row)
     await until('the level saved', () => client.config.orchestrator.thinking === 'minimal')
-    expect(readFileSync(join(home, 'config.yaml'), 'utf8')).not.toMatch(/model: (pi|codex)\b/)
+    expect(readFileSync(join(home, 'config.yaml'), 'utf8')).not.toMatch(/model: (pi|durable)\b/)
   })
 
   it('clears the provider a route keeps when another provider’s model is chosen, and starts on it', async () => {
@@ -839,8 +884,8 @@ describe('the window, and its settings', () => {
     terminal.rows = 50
     // What the old route-keeping wrote: the provider apart from the model. A
     // model row writes its own key alone, so choosing OpenRouter's here once
-    // left `anthropic` beside it, and pi made up an anthropic model of that
-    // name for every new agent (`route-model.test.ts` in the pi harness).
+    // left `anthropic` beside it, and the harness made up an anthropic model
+    // of that name for every new agent.
     const yaml = [
       'projects:',
       '  app:',
@@ -848,7 +893,7 @@ describe('the window, and its settings', () => {
       'workers:',
       '  routes:',
       '    default:',
-      '      harness: pi',
+      '      harness: durable',
       '      provider: anthropic',
       '      model: claude-opus-5',
       '',
@@ -913,10 +958,13 @@ describe('the window, and its settings', () => {
       ['workers.routes.default.provider', 'anthropic', ''],
     ])
 
-    // And the next agent starts on that model, named as pi has it.
+    // And the next agent starts on that model, on OpenRouter: what its lane
+    // is handed is the launch file beside its run.
     const task = await client.createTask({ project: 'app', slug: 'fresh', intent: 'a new one' })
     const lane = await client.startAgent({ task: task.id, cwd: task.worktree, prompt: '' })
-    expect(lane.spec.args.join(' ')).toContain('--model openrouter/anthropic/claude-opus-4.5')
-    expect(lane.spec.args).not.toContain('--provider')
+    expect(durableLaunchOf(lane.spec.args).model).toEqual({
+      provider: 'openrouter',
+      modelId: 'anthropic/claude-opus-4.5',
+    })
   }, 60_000)
 })

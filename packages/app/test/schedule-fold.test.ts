@@ -185,14 +185,15 @@ describe('a watch’s doorbell, folded', () => {
 })
 
 describe('what deliveries named for a look, folded', () => {
-  // A Sentry issue Seer finished with, which no poll of issues can see: a
-  // delivery names it (`HookRung.item`), its next look is handed it, and a look
-  // that read it to the end lets go of it — so a window closed before a look
-  // could read one hands it to the first look after it opens.
+  // A Notion page that changed, which no poll can see: a delivery names it
+  // (`HookRung.item`), its next look is handed it, and a look that read it to
+  // the end lets go of it — so a window closed before a look could read one
+  // hands it to the first look after it opens.
   const mention = (minutes: number, item: string, woke = ['mentions']) =>
-    line('hook_rung', minutes, { source: 'sentry', delivery: 'd', verified: true, woke, item })
-  const A = '1170820242'
-  const B = '1170820243'
+    line('hook_rung', minutes, { source: 'notion', delivery: 'd', verified: true, woke, item })
+  const page = (n: number) => `153104cd-477e-809d-8dc4-${n.toString(16).padStart(12, '0')}`
+  const A = page(1)
+  const B = page(2)
 
   it('hands every look what was named until one says it read it', () => {
     const fold = folded([
@@ -217,10 +218,10 @@ describe('what deliveries named for a look, folded', () => {
   })
 
   it('is held for the schedules it woke and no other, and only so many', () => {
-    const lines = Array.from({ length: OWED + 4 }, (_, n) => mention(n, `${1727445000 + n}`))
+    const lines = Array.from({ length: OWED + 4 }, (_, n) => mention(n, page(100 + n)))
     const rang = folded([...lines, mention(99, A, ['other'])]).watchedOf('mentions').rang
     expect(rang).toHaveLength(OWED)
-    expect(rang?.[0]).toBe(`${1727445000 + 4}`)
+    expect(rang?.[0]).toBe(page(100 + 4))
     expect(rang).not.toContain(A)
   })
 })

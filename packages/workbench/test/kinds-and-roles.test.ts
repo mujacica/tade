@@ -12,11 +12,14 @@ import { FakeAdapter } from './workers-harness.ts'
 // whoever asks, and a task whose work is a document runs on the `plan` role's
 // route, under its project's own route and over the default.
 
-/** A fake whose lane has something alive in it, so a start is a start. */
+/** A fake whose lane has something alive in it, so a start is a start, and what each started on. */
 class Standing extends FakeAdapter {
   readonly launched: string[] = []
+  /** Each start's task and the model its route gave it, `-` for none. */
+  readonly on: string[] = []
   override launchSpec(spec: WorkerSpec) {
     this.launched.push(spec.task)
+    this.on.push(`${spec.task} ${spec.model?.id ?? '-'}`)
     return {
       command: process.execPath,
       args: ['-e', 'setInterval(() => {}, 60_000)', spec.run],
@@ -43,8 +46,7 @@ async function open(config: string) {
     home,
     harnessHome: tmp('tade-kinds-own-'),
     harnesses: {
-      pi: () => (adapters.pi ??= new Standing()),
-      'claude-code': () => (adapters['claude-code'] ??= new Standing()),
+      durable: () => (adapters.durable ??= new Standing()),
     },
   })
   opened.push(client)
@@ -68,7 +70,7 @@ it('keeps an operate task’s kind and never starts an agent for it', async () =
   await expect(
     client.startAgent({ task: task.id, cwd: task.worktree, prompt: 'pause it' }),
   ).rejects.toThrow(/operate work .* no agent starts for/)
-  expect(adapters.pi?.launched ?? []).toEqual([])
+  expect(adapters.durable?.launched ?? []).toEqual([])
 
   // A change task is written as every task before kinds was: no kind at all.
   await client.createTask({ project: 'app', slug: 'fix', intent: 'fix it', kind: 'change' })
@@ -85,10 +87,10 @@ it('starts a document’s agent on the plan role’s route, and a change’s on 
       '    plan: deep',
       '  routes:',
       '    cheap:',
-      '      harness: pi',
+      '      harness: durable',
       '      model: small',
       '    deep:',
-      '      harness: claude-code',
+      '      harness: durable',
       '      model: large',
       'projects:',
       '  app:',
@@ -105,8 +107,8 @@ it('starts a document’s agent on the plan role’s route, and a change’s on 
   await client.startAgent({ task: plan.id, cwd: plan.worktree, prompt: 'write it' })
   const change = await client.createTask({ project: 'app', slug: 'build', intent: 'build it' })
   await client.startAgent({ task: change.id, cwd: change.worktree, prompt: 'build it' })
-  expect(adapters['claude-code']?.launched).toEqual([plan.id])
-  expect(adapters.pi?.launched).toEqual([change.id])
+  // One harness, two routes: told apart by what each start was put on.
+  expect(adapters.durable?.on).toEqual([`${plan.id} large`, `${change.id} small`])
 })
 
 it('never starts an agent for an answer, and starts research on the plan role, told it changes nothing', async () => {
@@ -118,9 +120,11 @@ it('never starts an agent for an answer, and starts research on the plan role, t
       '    plan: deep',
       '  routes:',
       '    cheap:',
-      '      harness: pi',
+      '      harness: durable',
+      '      model: small',
       '    deep:',
-      '      harness: claude-code',
+      '      harness: durable',
+      '      model: large',
       'projects:',
       '  app:',
       '    root: ROOT',
@@ -144,6 +148,5 @@ it('never starts an agent for an answer, and starts research on the plan role, t
     kind: 'research',
   })
   await client.startAgent({ task: research.id, cwd: research.worktree, prompt: 'read it' })
-  expect(adapters['claude-code']?.launched).toEqual([research.id])
-  expect(adapters.pi?.launched ?? []).toEqual([])
+  expect(adapters.durable?.on).toEqual([`${research.id} large`])
 })

@@ -54,7 +54,7 @@ export function canRunAgents(provider: SandboxProvider): string | null {
 /**
  * What every sandbox provider says it runs, in the shape the other ports'
  * declarations are folded in (`programsNeeded`, as `also`): so runsc is a row
- * on the Programs list a person reads, like tmux or gh, rather than a
+ * on the Programs list a person reads, like git or gh, rather than a
  * declaration nothing folds in.
  *
  * In use where a node has been linked in `home` — its `master` folder is

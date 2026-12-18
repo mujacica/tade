@@ -162,6 +162,42 @@ it('links a node to a server on this machine through its socket, with no code to
   expect(server.linked!.devicesOf(server.owner)).toHaveLength(devices.length)
 }, 60_000)
 
+it('links a second node with no name as node-2, keeps that name, and says why', async () => {
+  const serverHome = tmp('tade-node-names-server-')
+  const server = await Server.open({
+    home: serverHome,
+    journal: { batch: { events: 64, ms: 1 } },
+    link: { port: 0 },
+  })
+  servers.push(server)
+  const { readLinked } = await import('@tade/protocol/linked')
+  const homes = [tmp('tade-node-names-one-'), tmp('tade-node-names-two-')]
+  const said: Array<{ name: string; device: string }> = []
+  const errs: string[] = []
+  for (const home of homes) {
+    const ran = tade(['node', 'link', '--local', serverHome, '--home', home, '--json'])
+    expect(await ran.exited).toBe(0)
+    said.push(JSON.parse(ran.out()) as { name: string; device: string })
+    errs.push(ran.err())
+  }
+  expect(said.map((one) => one.name)).toEqual(['node', 'node-2'])
+  expect(errs[0]).not.toContain('linked to that server already')
+  expect(errs[1]).toContain(
+    'A node called node is linked to that server already, so this one is called node-2 there.',
+  )
+  // What the node calls itself is what its server does, so its journal is taken as its own.
+  expect(await readLinked(join(homes[1] as string, 'master'))).toMatchObject({
+    name: 'node-2',
+    device: said[1]?.device,
+  })
+  expect(
+    server.linked
+      ?.devicesOf(server.owner)
+      .filter((one) => one.kind === 'node')
+      .map((one) => one.label),
+  ).toEqual(['node', 'node-2'])
+}, 60_000)
+
 it('runs a node linked through the socket of a server with a public origin', async () => {
   // ipax: the server is reached at https://next… behind Caddy and checks every
   // proof against that origin, while its node dials it on loopback. A node that

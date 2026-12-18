@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentSignal, GitSnapshot, TaskState, TestSignal } from '../src/model.ts'
+import type {
+  AgentSignal,
+  BackgroundWork,
+  GitSnapshot,
+  TaskState,
+  TestSignal,
+} from '../src/model.ts'
 import { deriveState, type ProbeBundle } from '../src/state.ts'
 
 const NOW = Date.parse('2026-09-11T12:00:00Z')
@@ -39,6 +45,14 @@ function lane(over: Partial<AgentSignal> = {}): AgentSignal {
     ...over,
   }
 }
+
+// Work an agent left running, as the claude adapter reads it out of a real
+// transcript (`harnesses/claude/test/outstanding.test.ts` holds the shapes).
+const command = (id: string): BackgroundWork => ({ kind: 'command', id, until: null })
+const helper = (id: string): BackgroundWork => ({ kind: 'helper', id, until: null })
+const call = (id: string): BackgroundWork => ({ kind: 'call', id, until: null })
+const watch = (id: string, until: number | null): BackgroundWork => ({ kind: 'watch', id, until })
+const wakeup = (until: number): BackgroundWork => ({ kind: 'wakeup', id: 'wakeup', until })
 
 function adopted(over: Partial<AgentSignal> = {}): AgentSignal {
   return lane({ source: 'adopted', alive: null, ...over })
@@ -294,6 +308,102 @@ const cases: Case[] = [
     want: 'blocked',
     reason: /failing tests/,
   },
+  // --- its turn ended with work of its own still running (unsampled, 16 Dec 2026)
+  {
+    name: 'idle agent with a background command running is working, not waiting',
+    agents: [lane({ turn: 'idle', background: [command('buv40t35c')] })],
+    want: 'working',
+    reason: /^waiting on its background command$/,
+  },
+  {
+    name: 'idle agent waiting on its background tests, dirty, is not blocked on its files',
+    agents: [lane({ turn: 'idle', background: [command('b4fz0a8f7')] })],
+    git: git({ dirty: files(3) }),
+    want: 'working',
+    reason: /background command/,
+  },
+  {
+    name: 'idle agent with clean commits and a helper still running is not yet review',
+    agents: [lane({ turn: 'idle', background: [helper('a253a77f9228b87e2')] })],
+    git: git({ ahead: 2 }),
+    tests: 'pass',
+    want: 'working',
+    reason: /^waiting on its helper agent$/,
+  },
+  {
+    name: 'idle agent with failing tests and its fix still running in the background',
+    agents: [lane({ turn: 'idle', background: [call('kv8zvbmt2')] })],
+    git: git({ ahead: 1 }),
+    tests: 'fail',
+    want: 'working',
+    reason: /backgrounded tool call/,
+  },
+  {
+    name: 'idle agent with a wakeup still to come is working',
+    agents: [lane({ turn: 'idle', background: [wakeup(NOW + 20 * MIN)] })],
+    want: 'working',
+    reason: /^waiting for its scheduled wakeup$/,
+  },
+  {
+    name: 'idle agent whose wakeup time has passed is waiting for input again',
+    agents: [lane({ turn: 'idle', background: [wakeup(NOW - 1 * MIN)] })],
+    want: 'blocked',
+    reason: /waiting for input/,
+  },
+  {
+    name: 'idle agent whose watch timed out is waiting for input again',
+    agents: [lane({ turn: 'idle', background: [watch('bh3atg5dm', NOW - 1)] })],
+    want: 'blocked',
+    reason: /waiting for input/,
+  },
+  {
+    name: 'idle agent with several things running counts them',
+    agents: [
+      lane({
+        turn: 'idle',
+        background: [command('b1'), watch('b2', NOW + MIN), wakeup(NOW - MIN), helper('a3')],
+      }),
+    ],
+    want: 'working',
+    reason: /^waiting on 3 background tasks$/,
+  },
+  {
+    name: 'idle agent with nothing left running is waiting for input',
+    agents: [lane({ turn: 'idle', background: [] })],
+    want: 'blocked',
+    reason: /waiting for input/,
+  },
+  {
+    name: 'a question up in its lane is still yours, background work or not',
+    agents: [
+      lane({
+        turn: 'idle',
+        background: [command('b1')],
+        upInLane: { kind: 'question', says: 'Which branch?' },
+      }),
+    ],
+    want: 'blocked',
+    reason: /Which branch/,
+  },
+  {
+    name: 'an approval waiting is still yours, background work or not',
+    agents: [lane({ turn: 'idle', background: [command('b1')], pendingPermissions: ['rm -rf x'] })],
+    want: 'blocked',
+    reason: /wants approval/,
+  },
+  {
+    name: 'a dead agent’s background work died with it',
+    agents: [lane({ alive: false, exitCode: 0, turn: 'idle', background: [command('b1')] })],
+    git: git({ ahead: 2 }),
+    want: 'review',
+  },
+  {
+    name: 'a running turn says what it is doing, not its background work',
+    agents: [lane({ turn: 'running', background: [command('b1')] })],
+    git: git({ dirty: files(2) }),
+    want: 'working',
+    reason: /2 files touched/,
+  },
   {
     name: 'recently active adopted session, idle',
     agents: [adopted({ turn: 'idle', lastActivityAt: NOW - 2 * MIN })],
@@ -471,6 +581,16 @@ describe('a task sharing the checkout', () => {
       'failed',
     )
     expect(deriveState(shared({ parked: true })).state).toBe('parked')
+  })
+
+  it('is working between turns while its own background work runs, as a worktree is', () => {
+    const busy = lane({ turn: 'idle', background: [command('buv40t35c')] })
+    expect(deriveState(shared({ agents: [busy] }))).toMatchObject({
+      state: 'working',
+      reason: 'waiting on its background command',
+    })
+    const over = lane({ turn: 'idle', background: [wakeup(NOW - MIN)] })
+    expect(deriveState(shared({ agents: [over] })).state).toBe('blocked')
   })
 
   // vrolta, 2026-10-21: git ran LFS's clean filter over 1,008 files past its

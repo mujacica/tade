@@ -11,8 +11,8 @@ import { ask, closeAll, pair, type Running, start } from './harness.ts'
 afterEach(closeAll)
 
 const ONE: AccountAway = {
-  harness: 'claude-code',
-  title: 'Claude Code',
+  harness: 'durable',
+  title: 'Pi Durable',
   name: null,
   ownName: null,
   kind: 'subscription',
@@ -74,11 +74,11 @@ describe('a machine’s accounts, asked from the person’s own phone', () => {
     const phone = await theirs(one)
     const calls = [
       { do: 'look' },
-      { do: 'use', harness: 'claude-code', account: null },
-      { do: 'sign-out', harness: 'claude-code', account: 'work' },
-      { do: 'add', harness: 'claude-code', name: 'work', kind: 'subscription' },
+      { do: 'use', harness: 'durable', account: null },
+      { do: 'sign-out', harness: 'durable', account: 'work' },
+      { do: 'add', harness: 'durable', name: 'work', kind: 'subscription' },
       { do: 'remove', account: 'work' },
-      { do: 'name', harness: 'claude-code', name: '' },
+      { do: 'name', harness: 'durable', name: '' },
       { do: 'key', account: 'ci', key: 'sk-test' },
     ]
     for (const body of calls) {
@@ -97,9 +97,9 @@ describe('a machine’s accounts, asked from the person’s own phone', () => {
       {},
       { do: 'look', extra: 1 },
       { do: 'run', command: 'sh' },
-      { do: 'use', harness: 'claude-code' },
-      { do: 'add', harness: 'claude-code', name: 'work', kind: 'token' },
-      { do: 'add', harness: 'claude-code', name: '', kind: 'subscription' },
+      { do: 'use', harness: 'durable' },
+      { do: 'add', harness: 'durable', name: 'work', kind: 'token' },
+      { do: 'add', harness: 'durable', name: '', kind: 'subscription' },
       { do: 'remove', account: 'x'.repeat(65) },
       { do: 'key', account: 'ci', key: 'k'.repeat(4097) },
       { machine: 'ipax', do: 'look' },

@@ -1,7 +1,7 @@
 import type { Rights } from '@tade/forges-core'
 import { mayRead } from './grants.ts'
-import type { People } from './home.ts'
-import { activeUser, type Mode } from './people.ts'
+import type { People, Role } from './home.ts'
+import { activeIn, activeUser, type Mode } from './people.ts'
 import { githubLogins } from './start-gate.ts'
 
 // What one user of a team's server may read of its knowledge (design §13.1:
@@ -70,6 +70,64 @@ export async function readableFor(opts: {
     project: (project) => mayRead(people, mode, user, project),
     documents: () => true,
   }
+}
+
+/** One person's row of Records' "Who may read what": `readableFor`'s rule, said without asking the forge. */
+export interface WhoReads {
+  id: string
+  name: string | null
+  role: Role
+  /** Why they read everything, where they do (personal mode, the owner); null otherwise. */
+  all: string | null
+  /** The server's projects whose notes and tasks they may read: every one where `all`. */
+  projects: string[]
+  /** The projects they may not read: restricted, and they are not named on them. */
+  not: string[]
+  /** The GitHub accounts whose rights decide which repositories they read; none is no repository. */
+  github: string[]
+  /** Whether the team's documents (Notion) are theirs to read. */
+  documents: boolean
+}
+
+/**
+ * Who may read what of the server's knowledge, for everybody using it now
+ * (Records, the Server spike's §3.4): the same rule as `readableFor`, but a
+ * repository is said as whose GitHub rights decide it rather than asked of the
+ * forge, so the page costs no request. Somebody taken off reads nothing, and
+ * is not listed. Pure.
+ */
+export function whoReadsWhat(opts: {
+  people: People
+  mode: Mode
+  owner: string
+  projects: readonly string[]
+}): WhoReads[] {
+  const { people, mode } = opts
+  const projects = [...new Set(opts.projects)].sort()
+  return activeIn(people, mode).map((person) => {
+    const base = { id: person.id, name: person.name ?? null, role: person.role }
+    if (mode !== 'team' || person.id === opts.owner)
+      return {
+        ...base,
+        all:
+          mode !== 'team'
+            ? 'the server is personal, and its one user reads everything'
+            : 'the owner reads everything: theirs is the App that made every mirror',
+        projects,
+        not: [],
+        github: githubLogins(people, person.id),
+        documents: true,
+      }
+    const reads = projects.filter((project) => mayRead(people, mode, person.id, project))
+    return {
+      ...base,
+      all: null,
+      projects: reads,
+      not: projects.filter((project) => !reads.includes(project)),
+      github: githubLogins(people, person.id),
+      documents: true,
+    }
+  })
 }
 
 /**

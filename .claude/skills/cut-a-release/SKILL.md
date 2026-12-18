@@ -136,8 +136,9 @@ make that work, `pnpm tade` still runs the `.ts`, and there is still no build.
 1. a `@tade/…` specifier becomes `tade-sh/…`;
 2. a relative path ending `.ts` becomes the same path ending `.js`.
 
-The second is **not only the imports**: `new URL('./hook.ts', import.meta.url)` is how Claude Code,
-Codex and pi are told which file to run, and those paths have to move with the files. A bare
+The second is **not only the imports**: `new URL('./view.ts', import.meta.url)` is how a durable
+agent's lane, its agent host and the orchestrator's tool server are told which file to run
+(`LANE_PATH`, `TOOLS_MCP`), and those paths have to move with the files. A bare
 `'extension.ts'` is left alone on purpose — that one names a file in somebody's own
 `~/.tade/extensions`, which is not in the tarball and not under `node_modules`, so Node strips its
 types the ordinary way.
@@ -328,8 +329,8 @@ The native dependencies are not the reason. node-pty ships win32 prebuilds and b
 ships prebuilds everywhere, so the install would succeed — and then the product would not run.
 Four things, each of which has to change first:
 
-- **A lane is `/bin/sh`.** `workbench.ts`, the Claude adapter and the Codex adapter all spawn it by
-  path, and the drivers' conformance suite is written in it.
+- **A lane is `/bin/sh`.** `workbench.ts` falls back to it, the host commands and a server's
+  terminals spawn it by path, and the drivers' conformance suite is written in it.
 - **Setup can only offer brew, apt and dnf** (`programs.ts`): there is no winget, choco or scoop,
   so every missing program on Windows is a `cannot`.
 - **The resources extension says in as many words** that reading processes is not supported there.
@@ -419,10 +420,10 @@ What it does flag in the contents is the product, and the first four are one ale
 - **`hasNativeCode` (high)** — node-pty and better-sqlite3, the two native dependencies.
   **The tarball carries no binary of its own**: 374 `.js`, 2 `.mjs`, 8 `.md`, a `package.json` and
   `LICENSE`, no `eval`, nothing minified, nothing obfuscated.
-- **`deprecated` (low)** — `node-domexception`, five deep under the pi harness
+- **`deprecated` (low)** — `node-domexception`, five deep under Pi Durable
   (`pi-coding-agent` → `@google/genai` → `gaxios` → `node-fetch` → `fetch-blob`). **0.99.2 still
   carries it**, so it is ours to report upstream and nobody's to fix here.
-- **220 packages resolve for `npm i tade-sh`**, 146 of them nested under the pi harness.
+- **220 packages resolve for `npm i tade-sh`**, 146 of them nested under `pi-coding-agent`.
   Dependency count is a real input and the only lever here with a real cost: dropping
   `@sentry/node` would take 8 packages of OpenTelemetry with it and lose Tade reporting its own
   trouble, which is a worse trade than a number.

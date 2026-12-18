@@ -1,12 +1,14 @@
 import type { AgentMark } from '@tade/core'
 import { listedThere, type RemoteProject } from '../machines.ts'
+import { type AgentPane, type AppState, markOf } from '../model.ts'
 
 // What a project's tab says is happening in it, counted: the marks its agents
 // wear, in the order a tab reads them and gives them up. One rule for a
-// project here (`projectStandings`, `top.ts`, out of the panes) and one on
-// another machine (`remoteStanding`, out of the marks that machine drew), so
-// the two tabs can never count differently — shared by the top row, the side
-// standing in a remote project, and the menus that list projects.
+// project here (`projectStandings`, out of the panes) and one on another
+// machine (`remoteStanding`, out of the marks that machine drew), so the two
+// tabs can never count differently — shared by every machine's view of itself
+// (`machine-view.ts`), the side standing in a remote project, and the menus
+// that list projects.
 
 /**
  * What a project tab counts: every mark an agent can have, and queued work,
@@ -85,4 +87,42 @@ export function remoteStanding(project: RemoteProject): ProjectStanding | undefi
   for (const agent of project.agents)
     if (listedThere(agent) || agent.mark === 'done') counts[agent.counts] += 1
   return standingOf(counts)
+}
+
+/**
+ * What is happening in every project, in one pass over the panes.
+ *
+ * Derived and never kept: the panes are what status last said, so a tally held
+ * anywhere would be a second answer to a question `deriveState` has already
+ * answered, and wrong the moment an agent finished. One pass because this is
+ * drawn every frame, for every project, whether or not you are in it.
+ */
+export function projectStandings(state: AppState): Map<string, ProjectStanding> {
+  const tallies = new Map<string, Record<ProjectMark, number>>()
+  const stalled = new Map<string, number>()
+  for (const pane of state.panes) {
+    const tally = tallies.get(pane.project) ?? noneYet()
+    tallies.set(pane.project, tally)
+    const mark = projectMark(pane)
+    tally[mark] += 1
+    if (mark === 'working' && pane.stalled === true)
+      stalled.set(pane.project, (stalled.get(pane.project) ?? 0) + 1)
+  }
+  const standings = new Map<string, ProjectStanding>()
+  for (const [project, counts] of tallies)
+    standings.set(project, standingOf(counts, stalled.get(project) ?? 0))
+  return standings
+}
+
+/**
+ * What one task counts as. Queued work is what `markOf` cannot answer for — it
+ * reads as stopped, which is why the queue draws its own glyph — so it is
+ * named here: held, somebody has to decide about it, which is what `!` means
+ * everywhere else and what `markOf` already says; paused, it has been set
+ * aside, which is what `‖` means; otherwise it has not started.
+ */
+function projectMark(pane: AgentPane): ProjectMark {
+  const mark = markOf(pane)
+  if (!pane.queued || mark === 'needs-you') return mark
+  return pane.queued.state.kind === 'paused' ? 'parked' : 'queued'
 }

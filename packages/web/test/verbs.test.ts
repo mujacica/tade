@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { From, Outcome, ParkCall, WebActing } from '../src/acting.ts'
 import { BOUNDS, projectRev, taskRev } from '../src/acting.ts'
 import { clockRev, queueRev } from '../src/desk.ts'
+import { BODY_MAX } from '../src/request.ts'
 import {
   ACTS,
   CONNECTS,
@@ -10,6 +11,7 @@ import {
   routeFor,
   routesFor,
 } from '../src/routes.ts'
+import { SOURCE_MOST } from '../src/trees.ts'
 import {
   ACCOUNT,
   ADD,
@@ -24,12 +26,12 @@ import {
   MODEL,
   PARK,
   PLACE,
-  provedFor,
   QUEUE,
   QUEUES,
   REMOVE,
   RENAME,
-  REPLY,
+  SAVE,
+  SAVE_BODY_MOST,
   START,
   STEER,
   STOP,
@@ -83,7 +85,6 @@ const BODY = { ...EVERY, parked: true }
 const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   park: { ...EVERY, parked: true },
   answer: { ...EVERY, approval: 'req-1', allow: true },
-  reply: { ...EVERY, asked: 'prompt-1', picks: [[0]] },
   steer: { ...EVERY, said: 'try the other migration' },
   queue: { ...EVERY, change: 'pause' },
   done: { ...EVERY, confirm: true, summary: 'the migration runs' },
@@ -117,6 +118,7 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   },
   merge: { ...PROJECT, review: 412, confirm: true },
   comment: { ...PROJECT, review: 412, thread: 'PRRT_x', as: 'mona', words: 'the words typed' },
+  save: { ...PROJECT, task: '', path: 'src/a.ts', text: 'the file typed\n', was: 'b'.repeat(40) },
   set: { ...MACHINE, setting: 'workers.harness', value: 'the value typed' },
   note: { ...MACHINE, change: 'add', note: '', words: 'the note typed', scope: '' },
   tool: { ...MACHINE, kind: 'server', name: 'linear', on: false },
@@ -139,6 +141,43 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   retell: { ...PROJECT, task: 'tade/one', change: 'told', words: 'do it' },
   move: { ...PROJECT, task: 'tade/one', to: 'vps' },
   branch: { ...PROJECT, change: 'switch', branch: 'main' },
+  // The presses a device was missing (`verbs-presses.ts`).
+  harness: { ...EVERY, harness: 'claude-code' },
+  proposal: {
+    ...PROJECT,
+    task: 'tade/plan',
+    decision: 'leave',
+    because: 'the reason typed',
+    on: '',
+    message: '',
+  },
+  finished: { ...MACHINE, confirm: true },
+  schedule: {
+    ...PROJECT,
+    name: 'the schedule typed',
+    does: 'agent',
+    words: 'the brief typed',
+    when: 'every 2h',
+  },
+  hush: { ...PROJECT, clock: 'sentry-new-errors' },
+  where: { ...PROJECT, task: '', check: 'lint', here: false },
+  discard: { ...PROJECT, task: 'tade/plan', name: 'plan.md', why: 'the why typed', confirm: true },
+  skill: { ...MACHINE, name: 'small-commits', change: 'activate' },
+  server: {
+    ...MACHINE,
+    name: 'linear',
+    transport: 'stdio',
+    command: 'npx',
+    args: '-y linear-mcp',
+    url: '',
+    about: 'the about typed',
+  },
+  run: { ...MACHINE, extension: 'deps', action: 'update', project: '' },
+  push: { ...PROJECT, task: 'tade/plan', confirm: true },
+  approve: { ...PROJECT, review: 412, confirm: true },
+  resolve: { ...PROJECT, review: 412, thread: 'PRRT_x' },
+  question: { ...MACHINE, id: 'ask-1', picked: null, words: 'the answer typed' },
+  persona: { ...MACHINE, name: 'reviewer', decision: 'use' },
 }
 
 /** That verb's own valid body, with whatever a test wants changed. */
@@ -161,10 +200,27 @@ const TYPED = [
   'the name typed',
   'the title typed',
   'the agent’s words',
+  'the reason typed',
+  'the schedule typed',
+  'the brief typed',
+  'the why typed',
+  'the about typed',
+  'the file typed',
+  'the answer typed',
 ]
 
 /** The fields among those below that a person decided one verb takes. */
-const DELIBERATE = ['set setting', 'open path']
+const DELIBERATE = [
+  'set setting',
+  'open path',
+  // A tool server of the person's own is the program or address it is reached
+  // at, as `tade mcp add` writes it — and it is written off (`SERVER`).
+  'server command',
+  'server url',
+  // A file edited in the page (decided 16 Dec, the spike's P11): a path inside
+  // the tree, which the window follows and confines at the act (`web-save.ts`).
+  'save path',
+]
 
 function asked(over: Record<string, unknown> = {}) {
   const got = PARK.read({ ...BODY, ...over })
@@ -210,8 +266,6 @@ describe('the verb table', () => {
       new Map([
         ['park', 'steer'],
         ['answer', 'steer'],
-        // Answering what is already up in a lane, as `answer` answers what Tade holds.
-        ['reply', 'steer'],
         ['steer', 'steer'],
         ['queue', 'steer'],
         ['done', 'steer'],
@@ -240,12 +294,17 @@ describe('the verb table', () => {
         // What is decided of a document: words to an agent that runs already, or
         // work somebody planned to wait for exactly this.
         ['decide', 'steer'],
+        // A question put with tade_ask, answered as `answer` answers an
+        // approval: what is already waiting.
+        ['question', 'steer'],
         // Finishing: the machine put to work, a push let past a rule, and work
         // joined with everybody's.
         ['check', 'agents'],
         ['overrule', 'projects'],
         ['merge', 'projects'],
         ['comment', 'projects'],
+        // A project's files are what everybody's work is made of.
+        ['save', 'projects'],
         // About this machine, and two more about a project.
         ['set', 'projects'],
         ['note', 'steer'],
@@ -257,10 +316,29 @@ describe('the verb table', () => {
         ['enable', 'projects'],
         ['publish', 'projects'],
         ['agent', 'agents'],
-        ['pick', 'agents'],
         ['timer', 'agents'],
         ['retell', 'agents'],
         ['branch', 'agents'],
+        // The presses a device was missing. Moving an agent to another harness
+        // is its menu's, at the agents scope; deciding proposed work and quieting
+        // a watch answer what is already there, as `decide` does; the rest change
+        // what a project is or what this machine has, as `overrule` and `set` do.
+        ['harness', 'agents'],
+        ['proposal', 'steer'],
+        // A persona the orchestrator proposed, used or left, as `proposal` is.
+        ['persona', 'steer'],
+        ['finished', 'agents'],
+        ['schedule', 'agents'],
+        ['hush', 'steer'],
+        ['where', 'projects'],
+        ['discard', 'projects'],
+        ['skill', 'projects'],
+        ['server', 'projects'],
+        ['run', 'projects'],
+        ['push', 'projects'],
+        // A verdict and a settled conversation on a review, as `comment` is.
+        ['approve', 'projects'],
+        ['resolve', 'projects'],
       ]),
     )
     // And none of them is `read`, which would skip what an act is asked.
@@ -524,13 +602,22 @@ describe('the lifecycle verbs', () => {
       'overrule',
       'merge',
       'comment',
+      'save',
       'agent',
-      'pick',
       'timer',
       'retell',
       'branch',
+      'proposal',
+      'schedule',
+      'hush',
+      'where',
+      'discard',
+      'push',
+      'approve',
+      'resolve',
     ])
     expect(VERBS.filter((verb) => verb.on === 'machine').map((verb) => verb.name)).toEqual([
+      'question',
       'set',
       'note',
       'tool',
@@ -540,6 +627,11 @@ describe('the lifecycle verbs', () => {
       'template',
       'enable',
       'publish',
+      'persona',
+      'finished',
+      'skill',
+      'server',
+      'run',
     ])
     const got = CLOSE.read({ ...PROJECT, confirm: true })
     if (!got.ok) throw new Error('that body did not parse')
@@ -620,6 +712,54 @@ describe('the Desk\u2019s verbs', () => {
     expect(CLOCK.read({ ...PROJECT, clock: 'x'.repeat(201), change: 'pause' }).ok).toBe(false)
   })
 
+  it('saves all of a file where it is still the blob that was shown, and nothing else', () => {
+    const body = bodyFor(SAVE)
+    const ok = (over: object) => SAVE.read({ ...body, ...over }).ok
+    expect(ok({})).toBe(true)
+    // A task's own tree, an emptied file, and as much as may be opened.
+    expect(ok({ task: 'tade/plan' })).toBe(true)
+    expect(ok({ text: '' })).toBe(true)
+    expect(ok({ text: 'x'.repeat(SOURCE_MOST) })).toBe(true)
+    for (const [field, value] of [
+      ['text', 'x'.repeat(SOURCE_MOST + 1)],
+      ['text', 'é'.repeat(SOURCE_MOST / 2 + 1)],
+      ['text', 'a\r\nb'],
+      ['text', 'a\0b'],
+      ['was', 'p0'],
+      ['was', 'B'.repeat(40)],
+      ['task', 'shop/plan'],
+      ['path', '../x'],
+      ['path', '.git/config'],
+      ['path', '/etc/passwd'],
+      ['path', 'a//b'],
+      ['path', ''],
+    ] as const)
+      expect(ok({ [field]: value }), `${field} ${value.slice(0, 20)}`).toBe(false)
+    for (const more of ['mode', 'create', 'append', 'from', 'confirm'])
+      expect(ok({ [more]: 'x' }), more).toBe(false)
+    // The words are bound, so other words under one key are another act; the
+    // journal says which file and never what is in it.
+    const got = SAVE.read(body)
+    if (!got.ok) throw new Error('that body did not parse')
+    expect(got.asked.payload).toBe('task=\npath=src/a.ts\ntext=the file typed\n')
+    expect(got.asked.said).toBe('saved src/a.ts')
+    const other = SAVE.read({ ...body, text: 'other\n' })
+    expect(other.ok && boundTo('00112233445566aa', other.asked)).not.toBe(
+      boundTo('00112233445566aa', got.asked),
+    )
+  })
+
+  it('takes a body as long as all of a file, and only for a save', () => {
+    const route = ACTS.find((one) => one.verb === 'save')
+    expect(route?.most).toBe(SAVE_BODY_MOST)
+    // Every byte of a file escaped, at its longest, still fits.
+    expect(JSON.stringify({ text: '\u0001'.repeat(SOURCE_MOST) }).length).toBeLessThan(
+      SAVE_BODY_MOST,
+    )
+    for (const one of ACTS) if (one.verb !== 'save') expect(one.most, one.name).toBeUndefined()
+    expect(SAVE_BODY_MOST).toBeGreaterThan(BODY_MAX)
+  })
+
   it('writes a comment as it was typed, bound to its review, conversation and account', () => {
     const body = bodyFor(COMMENT)
     const ok = (over: object) => COMMENT.read({ ...body, ...over }).ok
@@ -641,9 +781,10 @@ describe('the Desk\u2019s verbs', () => {
     for (const review of [0, -1, 1.5, '412']) expect(ok({ review })).toBe(false)
     for (const more of ['approve', 'resolve', 'event', 'confirm', 'task', 'was2'])
       expect(ok({ [more]: 'x' }), more).toBe(false)
+    // What a receipt binds the key to, with the screen it was pressed on: each change is another act.
     const bound = (over: object) => {
       const got = COMMENT.read({ ...body, ...over })
-      return got.ok ? provedFor('00112233445566aa', got.asked) : null
+      return got.ok ? `${boundTo('00112233445566aa', got.asked)}\n${got.asked.was}` : null
     }
     const all = [
       {},
@@ -656,7 +797,8 @@ describe('the Desk\u2019s verbs', () => {
       { thread: '', words: 'PRRT_x' },
     ]
     expect(new Set(all.map(bound)).size).toBe(all.length)
-    expect(COMMENT).toMatchObject({ proof: 'public' })
+    // No passkey of its own (two doors): its door asked it, at the login.
+    expect(COMMENT).not.toHaveProperty('proof')
   })
 
   it('decides about a document of that project, by a word and never a path', () => {
@@ -798,7 +940,6 @@ describe('the route table', () => {
     expect(ACTS.map((route) => route.path)).toEqual([
       '/api/act/park',
       '/api/act/answer',
-      '/api/act/reply',
       '/api/act/steer',
       '/api/act/queue',
       '/api/act/done',
@@ -816,10 +957,12 @@ describe('the route table', () => {
       '/api/act/queues',
       '/api/act/clock',
       '/api/act/decide',
+      '/api/act/question',
       '/api/act/check',
       '/api/act/overrule',
       '/api/act/merge',
       '/api/act/comment',
+      '/api/act/save',
       '/api/act/set',
       '/api/act/note',
       '/api/act/tool',
@@ -830,10 +973,23 @@ describe('the route table', () => {
       '/api/act/enable',
       '/api/act/publish',
       '/api/act/agent',
-      '/api/act/pick',
       '/api/act/timer',
       '/api/act/retell',
       '/api/act/branch',
+      '/api/act/harness',
+      '/api/act/proposal',
+      '/api/act/persona',
+      '/api/act/finished',
+      '/api/act/schedule',
+      '/api/act/hush',
+      '/api/act/where',
+      '/api/act/discard',
+      '/api/act/skill',
+      '/api/act/server',
+      '/api/act/run',
+      '/api/act/push',
+      '/api/act/approve',
+      '/api/act/resolve',
     ])
     for (const route of ACTS) {
       expect(route.method).toBe('POST')
@@ -955,31 +1111,8 @@ describe('a project\u2019s own revision', () => {
   })
 })
 
-describe('answering what is up in an agent’s lane', () => {
-  const body = { ...EVERY, asked: 'prompt-1', picks: [[1], [0, 2]] }
-
-  it('picks options by their place, and takes no words', () => {
-    expect(REPLY.read(body).ok).toBe(true)
-    // Words would be a message typed into its lane: that is `steer`, never this.
-    expect(REPLY.read({ ...body, picks: [['Yes']] }).ok).toBe(false)
-    expect(REPLY.read({ ...body, said: 'yes' }).ok).toBe(false)
-    // No answer at all, a place past any key, and a question too many are not answers.
-    expect(REPLY.read({ ...body, picks: [] }).ok).toBe(false)
-    expect(REPLY.read({ ...body, picks: [[9]] }).ok).toBe(false)
-    expect(REPLY.read({ ...body, picks: [[-1]] }).ok).toBe(false)
-    expect(REPLY.read({ ...body, picks: Array.from({ length: 9 }, () => [0]) }).ok).toBe(false)
-    expect(REPLY.read({ ...body, asked: '' }).ok).toBe(false)
-  })
-
-  it('binds its key to what is up and to the answer, so a replay answers nothing else', () => {
-    const one = REPLY.read(body)
-    const other = REPLY.read({ ...body, asked: 'prompt-2' })
-    const changed = REPLY.read({ ...body, picks: [[0], [0, 2]] })
-    if (!one.ok || !other.ok || !changed.ok) throw new Error('a body that reads')
-    expect(one.asked.payload).toBe('asked=prompt-1\npicks=1;0,2')
-    expect(one.asked.said).toBe('answered in its lane')
-    const bound = (asked: typeof one.asked) => boundTo('00112233445566aa', asked)
-    expect(bound(one.asked)).not.toBe(bound(other.asked))
-    expect(bound(one.asked)).not.toBe(bound(changed.asked))
+describe('answering what an agent put up in its lane', () => {
+  it('is no verb: an older page’s reply is never read as one', () => {
+    expect(verbFor('reply')).toBeNull()
   })
 })

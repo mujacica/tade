@@ -1,4 +1,9 @@
-import { CLOSE_WHEN_DONE_MEANS, CLOSE_WHEN_DONE_WORDS } from './close-when-done.ts'
+import { ORG_MONTH_USD, PERSON_DAY_USD } from './boxes.ts'
+import {
+  CLOSE_WHEN_DONE_MEANS,
+  CLOSE_WHEN_DONE_SAID,
+  CLOSE_WHEN_DONE_WORDS,
+} from './close-when-done.ts'
 import {
   AGENT_WORKSPACES,
   COMMIT_RULES,
@@ -23,6 +28,7 @@ import { findableBy, KEY_BINDINGS, settingFound, settingLabel, stepped } from '.
 import { windowGroup } from './settings-window.ts'
 import { KEEP_AWAKE_MEANS } from './sleep.ts'
 
+export { rowToAdd } from './settings-models.ts'
 export { findableBy, KEY_BINDINGS, settingFound, settingLabel, stepped }
 
 // The settings a person actually changes, and what each one means.
@@ -113,8 +119,25 @@ export interface Setting {
   type: SettingKind
   /** Whether a change takes effect at once; one that waits for a restart says so, honestly. */
   live: boolean
-  /** Other words that should find it, for what its title and `means` do not happen to say. */
+  /**
+   * Other words that should find it, for what its title and `means` do not
+   * happen to say. They find it on the panel and never name it: a search word
+   * is a synonym, and a synonym is an ordinary word (`wordsFor`).
+   */
   keywords?: readonly string[]
+  /**
+   * What a person says to name it when they do not say its title: each a
+   * phrase no ordinary sentence of theirs says (`wordsFor`, held by the
+   * audit in `reach-words.test.ts`). A line saying one of these is their say-so for
+   * changing it, so a word goes here only if it says *this* setting.
+   */
+  saidAs?: readonly string[]
+  /**
+   * Words that name it when a line says every one of a set, in any order:
+   * "github … template", "my phone … offline" — where each word alone is
+   * ordinary and both together are only this setting (`wordsTogether`).
+   */
+  saidTogether?: readonly (readonly string[])[]
   /**
    * What this setting is one of, where a group holds the same settings over
    * and over (`SettingGroup.scoped`): a project's name, an intake source's id.
@@ -209,6 +232,7 @@ export function settingsOf(
       settings: [
         {
           path: 'agents.workspace',
+          saidAs: ['where agents work'],
           title: 'Where agents work',
           means: 'checkout: all in the project’s own checkout at once; worktree: one each',
           value: config.agents.workspace,
@@ -218,6 +242,13 @@ export function settingsOf(
         },
         {
           path: 'agents.commit',
+          saidAs: [
+            'when agents commit',
+            'commit rule',
+            'agents commit',
+            'commit as they go',
+            'commit when done',
+          ],
           title: 'When agents commit',
           means:
             'own-files: its own files; when-done: everything; as-you-go: small ones; never: you',
@@ -233,6 +264,7 @@ export function settingsOf(
           // it differently in each (`PUSH_BY_DEFAULT`), and it is the only way
           // back to that after somebody has chosen a mode.
           path: 'agents.push',
+          saidAs: ['what agents push', 'agents push', 'push mode', 'branch-and-review'],
           title: 'What agents push',
           means: `never: nothing leaves the machine; branch: the branch they are on; branch-and-review: their own branch, with a review opened on it. Unset follows where agents work — ${PUSH_BY_DEFAULT}`,
           value: config.agents.push ?? '',
@@ -252,6 +284,8 @@ export function settingsOf(
           // — when an agent has to ask before it acts — is asked by somebody
           // already reading what agents may do.
           path: 'approvals.mode',
+          // `Approvals` is the section's own name, which names nothing alone.
+          saidAs: ['approvals mode', 'approval mode', 'approvals to policy', 'approvals to bypass'],
           title: 'Approvals',
           means: 'bypass never interrupts; policy holds risky commands until you answer',
           value: config.approvals.mode,
@@ -328,7 +362,55 @@ export function settingsOf(
           keywords: ['burst', 'budget', 'hosted', 'cloud', 'money', 'dollars', 'box', 'boxes'],
         },
         {
+          // A Tade Server's (`boxes.ts`): handed to every node on its next
+          // report, so it holds within seconds. `never` to the orchestrator
+          // with the rest of `boxes`: raising it spends more of your money.
+          path: 'boxes.budgets.person_day_usd',
+          title: 'What one person may spend a day',
+          means:
+            'the most one person’s agents on a Tade Server may spend on models in a UTC day, in dollars, every node together; past it their calls are refused until the day turns',
+          short: 'dollars one person’s agents may spend in a UTC day',
+          value: String(config.boxes.budgets.person_day_usd),
+          fallback: String(PERSON_DAY_USD),
+          type: { kind: 'number', unit: 'dollars a day' },
+          live: true,
+          keywords: [
+            'budget',
+            'person',
+            'daily',
+            'day',
+            'limit',
+            'money',
+            'dollars',
+            'team',
+            'box',
+          ],
+        },
+        {
+          path: 'boxes.budgets.month_usd',
+          title: 'What a server may spend a month',
+          means:
+            'the most every agent on a Tade Server may spend on models in a UTC month, in dollars, every node and person together; past it every call is refused until the month turns',
+          short: 'dollars every agent may spend in a UTC month',
+          value: String(config.boxes.budgets.month_usd),
+          fallback: String(ORG_MONTH_USD),
+          type: { kind: 'number', unit: 'dollars a month' },
+          live: true,
+          keywords: [
+            'budget',
+            'monthly',
+            'month',
+            'limit',
+            'money',
+            'dollars',
+            'team',
+            'org',
+            'box',
+          ],
+        },
+        {
           path: 'agents.instructions',
+          saidAs: ['rules for every agent', 'agent instructions', 'instructions for every agent'],
           title: 'Rules for every agent',
           means: 'told to each agent as it starts, in your words',
           value: config.agents.instructions ?? '',
@@ -338,6 +420,7 @@ export function settingsOf(
         },
         {
           path: 'agents.close_when_done',
+          saidAs: CLOSE_WHEN_DONE_SAID,
           title: 'Close agents when done',
           means: CLOSE_WHEN_DONE_MEANS,
           short:
@@ -350,6 +433,13 @@ export function settingsOf(
         },
         {
           path: 'agents.keep_awake',
+          saidAs: [
+            'keep the machine awake',
+            'machine awake',
+            'machine sleep',
+            'caffeinate',
+            'anti-sleep',
+          ],
           title: 'Keep the machine awake',
           means: KEEP_AWAKE_MEANS,
           value: String(config.agents.keep_awake),
@@ -362,6 +452,13 @@ export function settingsOf(
         },
         {
           path: 'agents.give_way',
+          saidAs: [
+            'how much agents give way',
+            'give way',
+            'niceness',
+            'priority of the agents',
+            'agents priority',
+          ],
           title: 'How much agents give way',
           means: GIVE_WAY_MEANS,
           value: String(config.agents.give_way),
@@ -374,9 +471,8 @@ export function settingsOf(
           // refused as a value, off was unreachable.
           type: { kind: 'number', unit: `steps below the window, up to ${GIVE_WAY_MAX}`, from: 0 },
           live: true,
-          // `wordsFor` would only ever find this as `give_way`, which is not
-          // how anybody says it — and this is a setting people reach for while
-          // complaining about the symptom rather than by its name.
+          // The panel finds it by the symptom people complain about; it is
+          // named only by what says this setting (`saidAs`), never by `slow`.
           keywords: [
             'give way',
             'niceness',
@@ -414,6 +510,7 @@ export function settingsOf(
           // project's agents together and the orchestrator's turns, held at
           // each start (`budget.ts`). Empty until somebody writes an amount.
           path: 'budget.usd_per_day',
+          saidAs: ['machine budget', 'dollars a day', 'budget for this machine'],
           title: 'Budget a day, this machine',
           means:
             'dollars a day across every project, the orchestrator included; agents are warned at 80% and refused past it',
@@ -425,6 +522,7 @@ export function settingsOf(
         },
         {
           path: 'budget.tokens_per_day',
+          saidAs: ['tokens a day', 'token cap', 'daily tokens'],
           title: 'Tokens a day, this machine',
           means:
             'tokens a day across every project — the cap that holds on a plan, where nobody is billed; warned at 80%, refused past it',
@@ -434,33 +532,6 @@ export function settingsOf(
           type: { kind: 'number' },
           live: true,
           keywords: ['budget', 'tokens', 'cap', 'plan', 'subscription', 'machine', 'overnight'],
-        },
-        {
-          path: 'workspace.driver',
-          title: 'Where agents run',
-          means: 'tmux keeps agents working after you close Tade; pty stops them with it',
-          value: config.workspace.driver,
-          fallback: 'pty',
-          type: { kind: 'choice', options: ['pty', 'tmux'] },
-          live: false,
-        },
-        {
-          path: 'workspace.fallback',
-          title: 'Fallback',
-          means: 'where lanes go if the driver is not on this machine',
-          value: config.workspace.fallback,
-          fallback: 'pty',
-          type: { kind: 'choice', options: ['pty', 'tmux'] },
-          live: false,
-        },
-        {
-          path: 'workspace.adopt',
-          title: 'Adopt other agents',
-          means: 'show Claude Code and Codex sessions started outside Tade',
-          value: String(config.workspace.adopt),
-          fallback: 'true',
-          type: { kind: 'flag' },
-          live: false,
         },
       ],
     },
@@ -475,6 +546,12 @@ export function settingsOf(
       settings: [
         {
           path: 'checks.before',
+          saidAs: [
+            'checks needed before',
+            'needed before a push',
+            'needed before a commit',
+            'checks.before',
+          ],
           title: 'Needed before',
           // Honest about what it can hold where somebody chooses it: a setting
           // that reads like a promise Tade does not keep is worse than none.
@@ -487,6 +564,7 @@ export function settingsOf(
         },
         {
           path: 'checks.full',
+          saidAs: ['full run rule', 'batch the full run'],
           title: 'Full run',
           means:
             'every agent, or the window once a batch on HEAD (none while checks.before is off); a push needs a green full run',
@@ -506,6 +584,7 @@ export function settingsOf(
         },
         {
           path: 'checks.parallel',
+          saidAs: ['checks at once', 'parallel checks', 'checks in parallel'],
           title: 'At once',
           means:
             'how many of one run\u2019s checks may go side by side; one that needs the machine to itself still goes alone',
@@ -521,6 +600,12 @@ export function settingsOf(
           // turn (`test/one-suite.ts`), so this is the whole machine's bound
           // and not only the bound on what Tade starts.
           path: 'checks.suites',
+          saidAs: [
+            'suites on this machine',
+            'suites at once',
+            'one suite at a time',
+            'suites at a time',
+          ],
           title: 'Suites on this machine',
           means:
             'how many runs of checks may go at once across every project and worktree; the rest wait their turn, and so does a full suite started from a shell',
@@ -529,6 +614,25 @@ export function settingsOf(
           type: { kind: 'number' },
           live: true,
           keywords: ['suite', 'suites', 'machine', 'tests', 'test runs', 'one at a time', 'queue'],
+        },
+        {
+          path: 'checks.only',
+          title: 'Only these checks',
+          means:
+            'run only these check ids in every project; everything a project defines when empty',
+          value: config.checks.only.join(' '),
+          fallback: 'every check',
+          type: { kind: 'text', placeholder: 'types tests', list: true },
+          live: true,
+        },
+        {
+          path: 'checks.keep',
+          title: 'Runs kept',
+          means: 'how many finished runs a worktree keeps a record of',
+          value: String(config.checks.keep),
+          fallback: '200',
+          type: { kind: 'number' },
+          live: true,
         },
         {
           path: 'checks.ci',
@@ -557,6 +661,7 @@ export function settingsOf(
         },
         {
           path: 'surfaces.voice.talk.mode',
+          saidAs: ['talk mode', 'push to talk mode'],
           title: 'Mode',
           means: 'hold needs a terminal that reports key releases; toggle works in any',
           value: voice.talk.mode,
@@ -591,7 +696,30 @@ export function settingsOf(
           live: false,
         },
         {
+          path: 'surfaces.voice.stt.language',
+          // Short, so the Voice page's names keep the column they had; the
+          // longer words are still how a line names it.
+          saidAs: ['spoken language', 'language you talk in'],
+          title: 'Language',
+          means: 'the language you talk in, as its two-letter code; the engine guesses when unset',
+          value: voice.stt.language ?? '',
+          fallback: 'the engine guesses',
+          type: { kind: 'text', placeholder: 'en' },
+          live: false,
+        },
+        {
+          path: 'surfaces.voice.stt.model',
+          saidAs: ['whisper model file', 'whisper model'],
+          title: 'Whisper model',
+          means: 'the local model whisper-cpp listens with, as a path to its file',
+          value: voice.stt.model ?? '',
+          fallback: 'base.en',
+          type: { kind: 'text', placeholder: '~/models/ggml-base.en.bin' },
+          live: false,
+        },
+        {
           path: 'surfaces.voice.mic.device',
+          saidAs: ['microphone device', 'which microphone', 'mic device', 'input device'],
           title: 'Microphone',
           means: "the input device, in the system's own terms; the default when unset",
           value: voice.mic.device ?? '',
@@ -601,6 +729,7 @@ export function settingsOf(
         },
         {
           path: 'surfaces.voice.muted',
+          saidAs: ['orchestrator muted'],
           title: 'Muted',
           means: 'no speech and no sounds; the conversation still shows everything',
           value: String(voice.muted),
@@ -619,6 +748,7 @@ export function settingsOf(
         },
         {
           path: 'surfaces.voice.attention.budget',
+          saidAs: ['spoken interruptions', 'interruptions an hour', 'interruption budget'],
           title: 'Interruptions',
           means: 'spoken interruptions an hour; beyond it they wait and come back as one',
           value: voice.attention.budget === undefined ? '' : String(voice.attention.budget),
@@ -683,6 +813,7 @@ export function settingsOf(
         },
         {
           path: 'telemetry.driver',
+          saidAs: ['telemetry reporter', 'sentry reporter', 'reporting to sentry'],
           title: 'Reporter',
           means:
             'sentry sends through Sentry’s own SDK, imported only when there is a DSN; none sends nothing',
@@ -716,6 +847,7 @@ export function settingsOf(
         },
         {
           path: 'telemetry.metrics',
+          saidAs: ['telemetry numbers', 'telemetry metrics', 'sentry metrics', 'metrics to sentry'],
           title: 'Numbers',
           means:
             'tokens, dollars, agents running and what failed, by model and task name: numbers, not the work',
@@ -727,6 +859,13 @@ export function settingsOf(
         },
         {
           path: 'telemetry.agents',
+          saidAs: [
+            'telemetry agents',
+            'agent traces',
+            'traces of agents',
+            'agents to sentry',
+            'what agents do in telemetry',
+          ],
           title: 'What agents do',
           means:
             'every turn as a trace: tools, model, tokens — never a prompt, an answer or a tool’s input',
@@ -827,17 +966,6 @@ export function settingsOf(
           type: { kind: 'flag' },
           live: true,
           keywords: ['sentry', 'brief', 'telemetry'],
-        },
-        {
-          path: 'extensions.sentry.seer',
-          title: 'Ask Seer',
-          means:
-            "ask Seer for the root cause of each issue the new-errors watch finds; it spends Sentry's own credits",
-          value: sentry.seer === false ? 'false' : 'true',
-          fallback: 'true',
-          type: { kind: 'flag' },
-          live: true,
-          keywords: ['sentry', 'seer', 'root cause', 'telemetry'],
         },
         {
           path: 'extensions.sentry.brief_query',
@@ -946,11 +1074,20 @@ export function settingsOf(
             fallback: binding.fallback,
             type: binding.printable ? { kind: 'key', printable: true } : { kind: 'key' },
             live: true,
+            // A key's title is what it does — Settings, Search, Reload, Allow
+            // — and somebody saying that is asking for the act, not the key.
+            saidAs: keySaidAs(binding.title),
           }),
         ),
       ],
     },
   ])
+}
+
+/** What names a key's row: the key or shortcut for what it does, never what it does alone. */
+function keySaidAs(title: string): string[] {
+  const does = title.toLowerCase()
+  return [`${does} key`, `${does} shortcut`, `key for ${does}`, `shortcut for ${does}`]
 }
 
 /** The modifiers a number is held with to go to an agent or a project. */

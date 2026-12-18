@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ github-bug ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮×   
-    │ github-bug                   │                                                                              █│────
- ▌ !│                              │ github-bug › fix ─────────────────────────────────────────────────  v4 draft █│    
- ▌  │   A reported bug, reproduce… │ Name             fix                                                         █│    
-    │   reproduce                  │ Persona          implementer                                                 █│    
-   ⠋│                              │ Told             Make the failing test pass.                                 █│    
+ ▌ !│ github-bug                   │                                                                              █│────
+ ▌  │                              │ github-bug › fix ─────────────────────────────────────────────────  v4 draft █│    
+    │   A reported bug, reproduce… │ Name             fix                                                         █│    
+   ⠋│   reproduce                  │ Persona          implementer                                                 █│    
+    │                              │ Told             Make the failing test pass.                                 █│    
     │   fix                        │ Finished when     committed ▾                                                █│    
-    │▌                             │ Produces                                                                     █│    
+ ▸ S│▌                             │ Produces                                                                     █│    
  ▸ S│   read                       │                 a document it writes in the task’s own folder, never in      █│    
- ▸ S│                              │                 the repository                                               █│    
- ▾ C│ release-notes                │ Touches          src/export.ts                                               █│    
-  M │                              │ Reads                                                                        █│    
-  A │                              │ Leaves checks     green ▾                                                    █│    
-  M │                              │ After reproduce ■ yes                                                        █│    
-    │                              │   why it waits   there is no fix until the failure is reproduced             █│    
- ▾ F│                              │ After read      □ no                                                         █│    
-   ▾│                              │                                                                              █│    
+ ▾ C│                              │                 the repository                                               █│    
+  M │ release-notes                │ Touches          src/export.ts                                               █│    
+  A │                              │ Reads                                                                        █│    
+  M │                              │ Leaves checks     green ▾                                                    █│    
+    │                              │ After reproduce ■ yes                                                        █│    
+ ▾ F│                              │   why it waits   there is no fix until the failure is reproduced             █│    
+   ▾│                              │ After read      □ no                                                         █│    
+    │                              │                                                                              █│    
     │                              │ WHAT IT WOULD MAKE ───────────────────────────────────────────────────────── █│    
-    │                              │  reproduce                                                                   █│    
-   ▸│                              │  ╰─fix                                                                       █│    
+   ▸│                              │  reproduce                                                                   █│    
+    │                              │  ╰─fix                                                                       █│    
     │                              │    │after reproduce — there is no fix until the failure is reproduced        █│    
 ━   │                              │    ╰─read                                                                    █│   ━
     │                              │  after fix — no reason given, and a wait with no reason is one nobody can…   ▕│    

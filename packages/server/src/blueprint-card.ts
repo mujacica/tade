@@ -2,7 +2,7 @@ import type { Button } from '@tade/integrations-core'
 
 // A blueprint waiting for its owner's Apply, as a card on a platform that
 // talks to the owner alone (Slack's DM, `Integration.tell`) — the same card
-// the desk's Setup draws (`setup-view.js`), with the same two presses (design
+// the desk's Inbox draws (`for-you-view.js`), with the same two presses (design
 // §14.2). Pure: the words, the buttons and what a press's value names.
 //
 // **A press is a verb, never a message**: Apply and Dismiss go straight to

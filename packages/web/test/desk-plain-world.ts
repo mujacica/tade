@@ -4,6 +4,8 @@ import {
   askOf,
   type PlainName,
   type PlainPage,
+  type PlainPress,
+  type PlainRow,
   type PlainWanted,
   partOf,
   plainNone,
@@ -24,6 +26,40 @@ const fact = (name: string, words: string, tone: '' | 'bad' | 'good' | 'warn' = 
   words,
   tone,
 })
+
+/** Proposed work to decide, with its four decisions, as `proposalRow` draws one. */
+function proposed(task: string, title: string, over: Partial<PlainRow>) {
+  const because = askOf('because', 'Why, in a sentence', { kind: 'text' })
+  const about = task.slice(0, task.indexOf('/'))
+  const press = (decision: string, words: string, more: Partial<PlainPress> = {}) =>
+    pressOf('proposal', words, 'p1', {
+      about,
+      typed: { task, decision, on: '', message: '' },
+      asks: [because],
+      ...more,
+    })
+  return rowOf(task, title, {
+    tone: 'warn',
+    ...over,
+    facts: [fact('Task', task), ...(over.facts ?? [])],
+    presses: [
+      press('start', 'Start it'),
+      press('after', 'Wait on…', {
+        typed: { task, decision: 'after', message: '' },
+        asks: [askOf('on', 'The task it waits on', { value: `${about}/checkout-form` }), because],
+      }),
+      press('steer', 'Hand to an agent…', {
+        typed: { task, decision: 'steer' },
+        asks: [
+          askOf('on', 'The task whose agent takes it', { value: `${about}/checkout-form` }),
+          askOf('message', 'What it is told', { kind: 'text' }),
+          because,
+        ],
+      }),
+      press('leave', 'Leave it'),
+    ],
+  })
+}
 
 /** All of a tool server before it is turned on, and one not all of which can be shown. */
 const LINEAR = [
@@ -79,8 +115,7 @@ const turnOn = (name: string) => {
           pressOf('enable', 'Turn it on', off ? '' : 'w1', {
             typed: { kind: 'server', name },
             off: off ? 'Do it at the machine.' : '',
-            sure: 'Press again, then use your passkey',
-            proof: 'always',
+            sure: 'Press again',
           }),
         ],
       }),
@@ -129,20 +164,21 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
     parts: [
       partOf('agents', find === '' ? 'Agents' : `Found for ${find}`, {
         rows: [
-          rowOf('workers.harness', 'Which harness new agents use', {
-            said: 'claude-code',
-            facts: [fact('When nothing is set', 'pi')],
-            long: 'What an agent runs in. An agent that is running keeps the one it has.',
+          rowOf('orchestrator.thinking', 'How hard the orchestrator thinks', {
+            said: 'medium',
+            facts: [fact('When nothing is set', 'the harness decides')],
+            long: 'How hard it thinks before it answers. It moves from its next reply.',
             presses: [
               pressOf('set', 'Change', 's1', {
-                typed: { setting: 'workers.harness' },
+                typed: { setting: 'orchestrator.thinking' },
                 asks: [
-                  askOf('value', 'Which harness new agents use', {
+                  askOf('value', 'How hard the orchestrator thinks', {
                     kind: 'pick',
-                    value: 'claude-code',
+                    value: 'medium',
                     options: [
-                      { value: 'pi', words: 'pi', note: 'Its own models' },
-                      { value: 'claude-code', words: 'Claude Code', note: 'On your plan' },
+                      { value: 'low', words: 'low', note: 'Answers sooner' },
+                      { value: 'medium', words: 'medium', note: 'Pi Durable’s own' },
+                      { value: 'high', words: 'high', note: 'Thinks longer' },
                     ],
                   }),
                 ],
@@ -179,7 +215,7 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
     parts: [
       partOf('plans', 'Plan limits', {
         rows: [
-          rowOf('claude', 'Claude Code', {
+          rowOf('durable', 'Pi Durable', {
             facts: [fact('5 hours', '42% used'), fact('Week', '91% used', 'bad')],
           }),
         ],
@@ -249,7 +285,6 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
               pressOf('tool', 'Turn it off', 'e-on', {
                 typed: { kind: 'extension', name: 'sentry', on: false },
                 sure: 'Turn it off? Press again',
-                proof: 'public',
               }),
             ],
           }),
@@ -300,8 +335,7 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
               presses: [
                 pressOf('publish', 'Publish it', 'w2', {
                   typed: { name: 'fix-a-bug' },
-                  sure: 'Press again, then use your passkey',
-                  proof: 'always',
+                  sure: 'Press again',
                 }),
               ],
             }),
@@ -533,6 +567,73 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
     ],
   }),
   evaluations: () => plainNone('evaluations', 'early'),
+  // As the window draws them (`web-plain-presses.ts`): every decision, and one each way.
+  proposals: () => ({
+    ...plainNone('proposals', null),
+    tabs: [tab('', 'To decide', true), tab('settled', 'Settled', false)],
+    parts: [
+      partOf('proposals', '', {
+        rows: [
+          proposed('harbor-web/flaky-upload-retry', 'Retry the upload that fails one time in ten', {
+            said: 'From a schedule',
+            facts: [fact('Made by', 'Every morning, read what came in')],
+            long: 'https://github.com/acme/harbor-web/issues/412\nhttps://github.com/acme/harbor-web/actions/runs/99887766',
+          }),
+          proposed(
+            'parcel-api/a-proposal-whose-name-is-much-longer-than-any-phone-is-wide',
+            'Move the label printer off the old queue',
+            { said: 'Proposed', facts: [fact('Left by', 'parcel-api/refill-limiter')] },
+          ),
+        ],
+      }),
+    ],
+  }),
+  finished: () => {
+    const tasks = ['harbor-web/card-errors', 'parcel-api/webhook-retries', 'atlas-docs/search-plan']
+    return {
+      ...plainNone('finished', null),
+      parts: [
+        partOf('finished', '', {
+          presses: [
+            pressOf('finished', `Close all ${tasks.length}`, 'f1', {
+              typed: { confirm: true },
+              sure: `1 left a document nobody has read. Close all ${tasks.length}? Press again`,
+            }),
+          ],
+          rows: tasks.map((task, at) =>
+            rowOf(task, task.slice(task.indexOf('/') + 1), {
+              said: at === 2 ? 'A document nobody has read' : 'Finished',
+              tone: at === 2 ? 'warn' : 'quiet',
+              facts: [fact('Project', task.slice(0, task.indexOf('/')))],
+            }),
+          ),
+        }),
+      ],
+    }
+  },
+  skills: () => ({
+    ...plainNone('skills', null),
+    parts: [
+      partOf('skills', '', {
+        rows: [
+          rowOf('run-the-related-tests', 'run-the-related-tests', {
+            said: 'Proposed',
+            tone: 'warn',
+            long: `# Run the related tests\n\n${'Run only the tests a change touches, by the import graph, and say which ones ran. '.repeat(6)}`,
+            presses: [
+              pressOf('skill', 'Let it count', 'k1', {
+                typed: { name: 'run-the-related-tests', change: 'activate' },
+                sure: 'It is in the prompt from the next start. Press again',
+              }),
+              pressOf('skill', 'Turn it down', 'k1', {
+                typed: { name: 'run-the-related-tests', change: 'reject' },
+              }),
+            ],
+          }),
+        ],
+      }),
+    ],
+  }),
   intake: () => ({
     ...plainNone('intake', null),
     parts: [
@@ -556,8 +657,8 @@ export const ACCOUNTS: AccountsAnswer = {
   keys: 'An agent runs as you and can read every key Tade keeps.',
   accounts: [
     {
-      harness: 'claude-code',
-      title: 'Claude Code',
+      harness: 'durable',
+      title: 'Pi Durable',
       name: null,
       ownName: null,
       kind: 'subscription',
@@ -575,8 +676,8 @@ export const ACCOUNTS: AccountsAnswer = {
       install: null,
     },
     {
-      harness: 'claude-code',
-      title: 'Claude Code',
+      harness: 'durable',
+      title: 'Pi Durable',
       name: 'work',
       ownName: null,
       kind: 'api-key',
@@ -615,6 +716,8 @@ export const AWAY = (at: number): AwayAnswer => ({
   ],
   codes: [],
   code: null,
+  asking: null,
+  linking: null,
   streams: 1,
   problem: null,
   cannot: null,

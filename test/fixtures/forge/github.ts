@@ -442,6 +442,17 @@ export function githubReplay(options: ReplayOptions = {}): GithubReplay {
         full_name: repo[1],
         private: (options.privateRepos ?? []).includes(repo[1] ?? ''),
       })
+    // An approval, GitHub's review with the `APPROVE` event, at the commit read.
+    const approving = /\/repos\/[^/]+\/[^/]+\/pulls\/(\d+)\/reviews$/.exec(url)
+    if (approving && method === 'POST') {
+      const sent = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+      const pull = nodes.find((one) => String(one.number) === approving[1])
+      if (pull === undefined) return answer({ message: 'Not Found' }, 404)
+      if (sent.commit_id !== pull.headRefOid) {
+        return answer({ message: 'Unprocessable Entity: commit_id is not the head' }, 422)
+      }
+      return answer({ id: 7001, state: 'APPROVED', commit_id: sent.commit_id })
+    }
     // A commit status, GitHub's mark beside a commit's checks.
     if (/\/repos\/[^/]+\/[^/]+\/statuses\/[0-9a-f]+$/.test(url) && method === 'POST') {
       const sent = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>

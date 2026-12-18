@@ -24,7 +24,6 @@ import {
   reloadSaid,
   toldOf,
 } from './plain-own.js'
-import { NO_PASSKEY, proofNeed, prover } from './proof.js'
 import { siblingsOf } from './settings-groups.js'
 import { settingsHome } from './settings-home.js'
 
@@ -68,7 +67,12 @@ export function plainScreen(ctx, shell) {
   let wanted = ''
   let open = null
   let lost = null
-  const proving = prover({ ask: ctx.ask })
+  /**
+   * The presses sent and not yet answered, by what they send: drawn off until
+   * they are. Removing an account takes seconds while it says Sending…, and a
+   * press meanwhile sent a second removal.
+   */
+  const sending = new Set()
 
   const where = () => ({ at: place?.at ?? '', find: wanted })
 
@@ -215,27 +219,9 @@ export function plainScreen(ctx, shell) {
 
   const isOf = (press, filled) =>
     JSON.stringify([press.verb, press.about, press.was, press.typed, filled])
+  /** A press by everything it sends: own presses differ only in their `post`. */
+  const sentOf = (press) => JSON.stringify([isOf(press, {}), press.post ?? null])
   const keyFor = (is) => (lost !== null && lost.is === is ? lost.key : keyOf())
-
-  /** The first press of one that uses the passkey: what the second needs is fetched now. */
-  async function readyFor(press) {
-    const is = isOf(press, {})
-    const body = bodyOf(press, {}, keyFor(is), ctx.revOf())
-    const refused = await proving.ready(is, press.verb, body)
-    if (refused !== null) say(ctx.sentence(refused), false)
-  }
-
-  /** The second press: the passkey, and then the act with its answer. */
-  async function sendProved(press) {
-    const is = isOf(press, {})
-    const used = await proving.use(is)
-    if (used.body === undefined) {
-      say(used.said, false)
-      if (used.again === true) void readyFor(press)
-      return
-    }
-    await sendBody(press, is, used.body.key, { ...used.body, rev: ctx.revOf() }, null)
-  }
 
   async function send(press, filled, node) {
     if (press.post !== undefined) return sendOwn(press, filled)
@@ -271,8 +257,6 @@ export function plainScreen(ctx, shell) {
       link.setAttribute('href', pathOf({ ...HOME, view: press.to.page, at: press.to.at }))
       return link
     }
-    const need = proofNeed(press, ctx.session())
-    if (press.off === '' && need === 'off') return pressNode({ ...press, off: NO_PASSKEY }, holder)
     if (press.off !== '' && press.tade !== '' && press.tade !== undefined && handing()) {
       // Off here, and Tade can do it: the press asks Tade, and what came of it follows.
       const ask = handButtonOf(ctx, `Ask Tade: ${press.words}`)
@@ -310,13 +294,21 @@ export function plainScreen(ctx, shell) {
       )
       return made
     }
-    if (need === 'yes') {
-      return sureButton(press.words, () => void sendProved(press), {
-        sure: press.sure,
-        asked: () => void readyFor(press),
+    const is = sentOf(press)
+    if (sending.has(is)) {
+      const busy = button(press.words)
+      busy.disabled = true
+      return busy
+    }
+    const does = () => {
+      if (sending.has(is)) return
+      sending.add(is)
+      draw()
+      void send(press, {}, null).finally(() => {
+        sending.delete(is)
+        draw()
       })
     }
-    const does = () => void send(press, {}, null)
     return press.sure === ''
       ? button(press.words, { does })
       : sureButton(press.words, does, { sure: press.sure })
@@ -431,8 +423,9 @@ export function plainScreen(ctx, shell) {
 
   function pressesIn(box, presses, holder) {
     const is = JSON.stringify([
-      presses.map((press) => [press, proofNeed(press, ctx.session())]),
+      presses,
       open === holder ? holder.tadePress : null,
+      presses.map((press) => sending.has(sentOf(press))),
     ])
     if (box.tadeIs === is) return
     box.tadeIs = is
@@ -585,7 +578,8 @@ const EMPTY = { tabs: [], by: [], said: '', parts: [], next: null, why: null }
 
 /**
  * Whether a fact is the machine saying a row is changed only there: the row
- * has no press, and its `Change` fact is why (`heldAtMachine`).
+ * has no press, and its `Change` fact is why. None does today: every setting
+ * has its press (two doors), so this only reads a machine that still sends one.
  */
 const isHeld = (row, fact) => fact.name === 'Change' && row.presses.length === 0
 /** Why a row is changed only at the machine, or the empty string. */

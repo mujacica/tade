@@ -390,7 +390,7 @@ export class Files implements Subject {
    * chose that file, though: another program coming forward is an answer to that.
    */
   openFile(path: string, line: number | null = null, inline = false, chosen = true): void {
-    this.viewed.open(path, !this.deps.skin.colour)
+    this.viewed.open(path, this.deps.skin)
     const file = this.viewed.file()
     if (chosen && file && shownByItsApp(file)) {
       void this.openInItsApp(path, line, inline)
@@ -431,7 +431,7 @@ export class Files implements Subject {
     return this.viewed.showing(
       width,
       this.deps.size().rows,
-      !this.deps.skin.colour,
+      this.deps.skin,
       panel?.kind === 'file' ? panel.edit : null,
     )
   }
@@ -449,7 +449,7 @@ export class Files implements Subject {
     if (!edit || !this.viewed.has(panel.path)) return
     const about = this.viewed.about()
     try {
-      const lines = this.viewed.save(edit, !this.deps.skin.colour)
+      const lines = this.viewed.save(edit, this.deps.skin)
       this.wire.put({
         ...this.wire.state,
         panel: savedFile(panel, lines, `Saved ${basename(panel.path)}.`),
@@ -837,7 +837,7 @@ export class Files implements Subject {
       inline: showsDiff(panel),
       width: size.columns,
       height: size.rows,
-      plain: !this.deps.skin.colour,
+      skin: this.deps.skin,
     })
   }
 

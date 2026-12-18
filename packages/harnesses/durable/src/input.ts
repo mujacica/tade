@@ -1,0 +1,100 @@
+// By file rather than from the package's root, which loads all of pi-tui: a lane starts lighter.
+import { Editor } from '@earendil-works/pi-tui/dist/components/editor.js'
+import { CURSOR_MARKER } from '@earendil-works/pi-tui/dist/tui.js'
+import { stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui/dist/utils.js'
+import type { Typed } from './draw.ts'
+
+// The box you type in, in a lane Tade draws itself: pi's own editor, the one behind the
+// orchestrator's line in the window, rather than a second one written here. It wraps what is
+// typed over as many rows as it needs, up to three in ten of the terminal's rows and never fewer
+// than five, and scrolls past that; shift+enter (or alt+enter, or ctrl+j) starts a new line; a
+// long paste becomes `[paste #1 +40 lines]` and is sent whole; the arrows, home and end, word
+// moves and deleting by word all work as they do on the orchestrator's line.
+//
+// The editor draws its own rules and paints its own cursor. Neither is wanted here: the rules
+// are the lane's to draw (`boxLines` in `draw.ts`, amber while it has the keyboard, with the keys
+// on them), and the cursor is the terminal's own, put where the editor's marker was. So this
+// hands the drawing what the editor laid out — its rows, where the cursor is, and how much is out
+// of view — and nothing of how the editor would have painted it.
+
+/** The least the editor is drawn: what it is handed is the lane's width less the `❯ ` before it. */
+const LEAST = 8
+
+/** What the editor's rules say of what is out of view: `↑ 3 more`. */
+const MORE = /([↑↓]) (\d+) more/
+
+export class LaneInput {
+  private readonly editor: Editor
+
+  /** `rows` is the terminal's height, which is what the editor grows against. */
+  constructor(rows: () => number, submit: (text: string) => void) {
+    // The editor asks its TUI two things: how tall the terminal is, and to draw again. The lane
+    // draws after every key it is handed anyway, so the second is nothing.
+    const tui = {
+      terminal: {
+        get rows() {
+          return rows()
+        },
+      },
+      requestRender() {},
+    }
+    const plain = (text: string) => text
+    this.editor = new Editor(tui as never, {
+      borderColor: plain,
+      selectList: {
+        selectedPrefix: plain,
+        selectedText: plain,
+        description: plain,
+        scrollInfo: plain,
+        noMatch: plain,
+      },
+    })
+    // Focused, so it marks where the cursor is (`CURSOR_MARKER`).
+    this.editor.focused = true
+    this.editor.onSubmit = (text) => {
+      if (text.trim()) submit(text)
+    }
+  }
+
+  /** A key, as the terminal sent it: one whole sequence. */
+  key(data: string): void {
+    this.editor.handleInput(data)
+  }
+
+  /** Text pasted, all of it at once, as pi takes a paste. */
+  paste(text: string): void {
+    this.editor.handleInput(`\x1b[200~${text}\x1b[201~`)
+  }
+
+  /** Everything typed thrown away. */
+  clear(): void {
+    this.editor.setText('')
+  }
+
+  /** Whether anything is typed. */
+  get empty(): boolean {
+    return this.editor.getText() === ''
+  }
+
+  /** What is typed, laid out `width` cells wide. */
+  typed(width: number): Typed {
+    const drawn = this.editor.render(Math.max(LEAST, width))
+    // Its top rule, a row per line in view, its bottom rule; then a menu, which is never opened.
+    const bottom = drawn.findIndex((line, i) => i > 0 && /^─/.test(stripTerminalSequences(line)))
+    const rows = drawn.slice(1, bottom < 0 ? undefined : bottom)
+    let cursor = { row: 0, col: 0 }
+    const plain = rows.map((row, i) => {
+      const at = row.indexOf(CURSOR_MARKER)
+      if (at >= 0) cursor = { row: i, col: visibleWidth(row.slice(0, at)) }
+      return stripTerminalSequences(row).trimEnd()
+    })
+    const more = (line: string | undefined) =>
+      Number(MORE.exec(stripTerminalSequences(line ?? ''))?.[2] ?? 0)
+    return {
+      rows: plain.length > 0 ? plain : [''],
+      cursor,
+      above: more(drawn[0]),
+      below: bottom < 0 ? 0 : more(drawn[bottom]),
+    }
+  }
+}

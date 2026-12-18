@@ -212,3 +212,27 @@ async function countFiles(dir: string): Promise<number> {
   }
   return n
 }
+
+/**
+ * Every file under `dir`, by its path there with `/` between the parts: as
+ * text where it reads back as the same bytes, base64 where it does not. What an
+ * export written by `exportFiles` is handed to a browser as.
+ */
+export async function readBundle(
+  dir: string,
+  under = '',
+): Promise<Record<string, { text: string } | { base64: string }>> {
+  const out: Record<string, { text: string } | { base64: string }> = {}
+  for (const entry of await readdir(join(dir, under), { withFileTypes: true })) {
+    const at = under === '' ? entry.name : `${under}/${entry.name}`
+    if (entry.isDirectory()) Object.assign(out, await readBundle(dir, at))
+    else if (entry.isFile()) {
+      const bytes = await readFile(join(dir, at))
+      const text = bytes.toString('utf8')
+      out[at] = Buffer.from(text, 'utf8').equals(bytes)
+        ? { text }
+        : { base64: bytes.toString('base64') }
+    }
+  }
+  return out
+}

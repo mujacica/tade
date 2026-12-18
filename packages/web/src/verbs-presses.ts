@@ -1,0 +1,489 @@
+import { TaskId } from '@tade/core'
+import { z } from 'zod'
+import { BOUNDS, projectOf } from './acting.ts'
+import {
+  PERSONA_CHOICES,
+  PROPOSAL_CHOICES,
+  SCHEDULE_DOES,
+  SERVER_TRANSPORTS,
+  SKILL_CHANGES,
+} from './presses.ts'
+import type { Scope } from './surface.ts'
+import type { Asked, Reading, Verb } from './verbs.ts'
+
+// The verbs of the presses a device was missing (`presses.ts`), in the shape
+// every other verb has: a closed body, the target, the state it expects, and a
+// closure that reaches one method. Pure, like `verbs.ts`.
+//
+// **What a body names is a name the machine offered, never a thing to run**: a
+// harness, a check, a schedule, an extension's action and a lesson are each
+// looked up again at the act among what the machine has. The one exception is
+// the tool server a person writes down (`server`), which carries the program
+// or address it is reached at, as `tade mcp add` does — and is written off,
+// so nothing of it runs until somebody turns it on with `enable`, which shows
+// all of it first.
+
+const KEY = /^[A-Za-z0-9_-]{8,64}$/
+const Was = z.string().min(1).max(64)
+const Common = { was: Was, key: z.string().regex(KEY), rev: z.int().nonnegative() }
+const OnTask = { task: TaskId, ...Common }
+const OnProject = {
+  project: z
+    .string()
+    .max(200)
+    .regex(/^[a-z0-9][a-z0-9-]*$/),
+  ...Common,
+}
+const OnMachine = { machine: z.literal('here'), ...Common }
+
+/** Typed by a person, bounded, and something rather than spaces. */
+const authored = (bound: number) =>
+  z
+    .string()
+    .max(bound)
+    .refine((text) => text.trim() !== '')
+
+/** A name out of what the machine offered: a harness, an extension, an action, a lesson. */
+const Named = z
+  .string()
+  .min(1)
+  .max(120)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/)
+
+const HarnessBody = z.strictObject({ ...OnTask, harness: Named })
+
+const ProposalBody = z
+  .strictObject({
+    ...OnProject,
+    task: TaskId,
+    decision: z.enum(PROPOSAL_CHOICES),
+    because: authored(BOUNDS.reason),
+    on: z.union([z.literal(''), TaskId]).default(''),
+    message: z.string().max(BOUNDS.said).default(''),
+  })
+  .refine((body) => (body.decision === 'after' || body.decision === 'steer') === (body.on !== ''))
+  .refine((body) => (body.decision === 'steer') === (body.message.trim() !== ''))
+  .refine((body) => body.on !== body.task)
+  .refine((body) => projectOf(body.task) === body.project)
+
+const FinishedBody = z.strictObject({ ...OnMachine, confirm: z.literal(true) })
+
+/** A persona's name, as `decidePersona` takes one: compared with the proposed ones. */
+const PersonaBody = z.strictObject({
+  ...OnMachine,
+  name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/),
+  decision: z.enum(PERSONA_CHOICES),
+})
+
+const ScheduleBody = z.strictObject({
+  ...OnProject,
+  name: authored(120).refine((name) => !/\p{Cc}/u.test(name)),
+  does: z.enum(SCHEDULE_DOES),
+  words: authored(BOUNDS.words),
+  when: authored(200).refine((when) => !/\p{Cc}/u.test(when)),
+})
+
+/** A schedule's id, compared with the ids this machine's own have and never parsed. */
+const Clock = z.string().min(1).max(200)
+
+const HushBody = z.strictObject({ ...OnProject, clock: Clock })
+
+const WhereBody = z
+  .strictObject({
+    ...OnProject,
+    task: z.union([z.literal(''), TaskId]),
+    /** A check's id is a step's name through `slug`: one segment, always. */
+    check: z
+      .string()
+      .min(1)
+      .max(100)
+      .regex(/^[a-z0-9-]+$/),
+    here: z.boolean(),
+  })
+  .refine((body) => body.task === '' || projectOf(body.task) === body.project)
+
+const DiscardBody = z
+  .strictObject({
+    ...OnProject,
+    task: TaskId,
+    /** Compared with the documents the journal says were written, and never opened. */
+    name: z.string().min(1).max(300),
+    why: authored(BOUNDS.reason),
+    confirm: z.literal(true),
+  })
+  .refine((body) => projectOf(body.task) === body.project)
+
+const SkillBody = z.strictObject({
+  ...OnMachine,
+  name: Named,
+  change: z.enum(SKILL_CHANGES),
+})
+
+/** What `tade mcp add` takes, and the schema refuses what does not go with its transport. */
+const ServerBody = z
+  .strictObject({
+    ...OnMachine,
+    name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/),
+    transport: z.enum(SERVER_TRANSPORTS),
+    command: z
+      .string()
+      .max(500)
+      .regex(/^[^\p{Cc}]*$/u),
+    args: z
+      .string()
+      .max(2_000)
+      .regex(/^[^\p{Cc}]*$/u),
+    url: z
+      .string()
+      .max(500)
+      .regex(/^(|https?:\/\/[^\s\p{Cc}]+)$/u),
+    about: z
+      .string()
+      .max(200)
+      .regex(/^[^\p{Cc}]*$/u),
+  })
+  .refine((body) =>
+    body.transport === 'stdio'
+      ? body.command.trim() !== '' && body.url === ''
+      : body.url !== '' && body.command === '' && body.args === '',
+  )
+
+const RunBody = z.strictObject({
+  ...OnMachine,
+  extension: Named,
+  action: Named,
+  project: z.union([z.literal(''), OnProject.project]),
+})
+
+const PushBody = z
+  .strictObject({ ...OnProject, task: TaskId, confirm: z.literal(true) })
+  .refine((body) => projectOf(body.task) === body.project)
+
+/** A review by its number in the project's own repository, and never an address. */
+const Review = z.int().positive()
+
+const ApproveBody = z.strictObject({ ...OnProject, review: Review, confirm: z.literal(true) })
+
+/** A conversation's id, as its forge wrote it. Compared with the review's own, never parsed. */
+const ResolveBody = z.strictObject({
+  ...OnProject,
+  review: Review,
+  thread: z
+    .string()
+    .min(1)
+    .max(200)
+    .regex(/^[\w:./+=-]+$/),
+})
+
+/** One verb whose body parses to a call, and whose closure reaches one method. */
+function verbOf<T extends { was: string; key: string; rev: number }>(spec: {
+  name: string
+  needs: Scope
+  about: string
+  on: Verb['on']
+  body: z.ZodType<T>
+  target: (call: T) => { task: string; project: string }
+  /** The verb's own fields, in a fixed order: what a key is bound to. */
+  fields: (call: T) => Record<string, unknown>
+  said: (call: T) => string
+  run: (call: T) => Asked['run']
+}): Verb {
+  return {
+    name: spec.name,
+    needs: spec.needs,
+    about: spec.about,
+    on: spec.on,
+    read(sent): Reading {
+      const got = spec.body.safeParse(sent)
+      if (!got.success) return { ok: false }
+      const call = got.data
+      return {
+        ok: true,
+        asked: {
+          verb: spec.name,
+          ...spec.target(call),
+          ...(spec.on === 'machine' ? { machine: true as const } : {}),
+          was: call.was,
+          key: call.key,
+          rev: call.rev,
+          payload: JSON.stringify(spec.fields(call)),
+          said: spec.said(call),
+          run: spec.run(call),
+        },
+      }
+    },
+  }
+}
+
+const onTask = (call: { task: string }) => ({ task: call.task, project: projectOf(call.task) })
+const onProject = (call: { project: string }) => ({ task: '', project: call.project })
+const onMachine = () => ({ task: '', project: '' })
+
+/** Run an agent in another harness from its next start; a running one is started again there. */
+export const HARNESS: Verb = verbOf({
+  name: 'harness',
+  needs: 'agents',
+  about: 'run an agent in another harness the machine offers, started again there if it runs',
+  on: 'task',
+  body: HarnessBody,
+  target: onTask,
+  fields: ({ harness }) => ({ harness }),
+  said: () => 'moved an agent to another harness',
+  run:
+    ({ task, was, harness }): Asked['run'] =>
+    (acting, from) =>
+      acting.harness({ task, was, harness }, from),
+})
+
+const PROPOSAL_SAID = {
+  start: 'started proposed work',
+  after: 'made proposed work wait',
+  steer: 'handed proposed work to an agent',
+  leave: 'left proposed work',
+}
+
+/**
+ * Decide about work a schedule, a watch or a check put to the person, as
+ * `tade_proposal_decide` does: start it, make it wait on a task, hand it to a
+ * running agent, or leave it. `steer` and not `agents`, as `decide` is: it
+ * answers what is already waiting.
+ */
+export const PROPOSAL: Verb = verbOf({
+  name: 'proposal',
+  needs: 'steer',
+  about: 'decide about proposed work: start it, make it wait, hand it to an agent, or leave it',
+  on: 'project',
+  body: ProposalBody,
+  target: onProject,
+  fields: ({ task, decision, because, on, message }) => ({ task, decision, because, on, message }),
+  said: ({ decision }) => PROPOSAL_SAID[decision],
+  run:
+    ({ project, task, was, decision, because, on, message }): Asked['run'] =>
+    (acting, from) =>
+      acting.proposal({ project, task, was, decision, because, on, message }, from),
+})
+
+/**
+ * Use a persona the orchestrator proposed, or leave it, as DECISIONS' Use it
+ * and Leave do: the person's word, written down as the device's. `steer`, as
+ * `proposal` is: it answers what is already waiting.
+ */
+export const PERSONA: Verb = verbOf({
+  name: 'persona',
+  needs: 'steer',
+  about: 'use a persona the orchestrator proposed, or leave it',
+  on: 'machine',
+  body: PersonaBody,
+  target: onMachine,
+  fields: ({ name, decision }) => ({ name, decision }),
+  said: ({ decision }) =>
+    decision === 'use' ? 'used a proposed persona' : 'left a proposed persona',
+  run:
+    ({ was, name, decision }): Asked['run'] =>
+    (acting, from) =>
+      acting.persona({ was, name, decision }, from),
+})
+
+/** Close every finished agent, as the window's Close finished does. Two presses and a literal. */
+export const FINISHED: Verb = verbOf({
+  name: 'finished',
+  needs: 'agents',
+  about: 'close every agent that has finished, as the window’s Close finished does',
+  on: 'machine',
+  body: FinishedBody,
+  target: onMachine,
+  fields: () => ({ confirm: true }),
+  said: () => 'closed the finished agents',
+  run:
+    ({ was }): Asked['run'] =>
+    (acting, from) =>
+      acting.finished({ was }, from),
+})
+
+/** Put work on a clock in a project: a new schedule, or the one of that name changed. */
+export const SCHEDULE: Verb = verbOf({
+  name: 'schedule',
+  needs: 'agents',
+  about: 'make a schedule in a project: an agent, a question or a watch, on a clock',
+  on: 'project',
+  body: ScheduleBody,
+  target: onProject,
+  fields: ({ name, does, words, when }) => ({ name, does, words, when }),
+  said: () => 'made a schedule',
+  run:
+    ({ project, was, name, does, words, when }): Asked['run'] =>
+    (acting, from) =>
+      acting.schedule({ project, was, name, does, words, when }, from),
+})
+
+/** Quiet a watch's trouble on its row for as long as it is the same trouble. */
+export const HUSH: Verb = verbOf({
+  name: 'hush',
+  needs: 'steer',
+  about: 'quiet a watch’s trouble on its row, for as long as it is the same trouble',
+  on: 'project',
+  body: HushBody,
+  target: onProject,
+  fields: ({ clock }) => ({ clock }),
+  said: () => 'hushed a watch',
+  run:
+    ({ project, was, clock }): Asked['run'] =>
+    (acting, from) =>
+      acting.hush({ project, was, clock }, from),
+})
+
+/** Whether one check runs on this machine or is left to CI, as the window's ACTIONS tab says. */
+export const WHERE: Verb = verbOf({
+  name: 'where',
+  needs: 'projects',
+  about: 'choose whether one of a project’s checks runs on this machine or is left to CI',
+  on: 'project',
+  body: WhereBody,
+  target: onProject,
+  fields: ({ task, check, here }) => ({ task, check, here }),
+  said: ({ here }) => (here ? 'ran a check here' : 'left a check to CI'),
+  run:
+    ({ project, task, was, check, here }): Asked['run'] =>
+    (acting, from) =>
+      acting.where({ project, task, was, check, here }, from),
+})
+
+/** Delete a document a task wrote, for a reason the journal keeps. Two presses and a literal. */
+export const DISCARD: Verb = verbOf({
+  name: 'discard',
+  needs: 'projects',
+  about: 'delete a document a task wrote, for a reason the journal keeps',
+  on: 'project',
+  body: DiscardBody,
+  target: onProject,
+  fields: ({ task, name, why }) => ({ task, name, why }),
+  said: () => 'deleted a document',
+  run:
+    ({ project, task, was, name, why }): Asked['run'] =>
+    (acting, from) =>
+      acting.discard({ project, task, was, name, why }, from),
+})
+
+/** Let a lesson Tade proposed count from its next start, or turn it down. */
+export const SKILL: Verb = verbOf({
+  name: 'skill',
+  needs: 'projects',
+  about: 'let a lesson Tade proposed for itself count, or turn it down',
+  on: 'machine',
+  body: SkillBody,
+  target: onMachine,
+  fields: ({ name, change }) => ({ name, change }),
+  said: ({ change }) => (change === 'activate' ? 'let a lesson count' : 'turned a lesson down'),
+  run:
+    ({ was, name, change }): Asked['run'] =>
+    (acting, from) =>
+      acting.skill({ was, name, change }, from),
+})
+
+/** Write down a tool server of the person's own, off: turning it on is `enable`. */
+export const SERVER: Verb = verbOf({
+  name: 'server',
+  needs: 'projects',
+  about: 'write down a tool server of your own, off until it is turned on',
+  on: 'machine',
+  body: ServerBody,
+  target: onMachine,
+  fields: ({ name, transport, command, args, url, about }) => ({
+    name,
+    transport,
+    command,
+    args,
+    url,
+    about,
+  }),
+  said: () => 'wrote down a tool server',
+  run:
+    ({ was, name, transport, command, args, url, about }): Asked['run'] =>
+    (acting, from) =>
+      acting.server({ was, name, transport, command, args, url, about }, from),
+})
+
+/** Run one of an extension's own actions, as its button in the window does. */
+export const RUN: Verb = verbOf({
+  name: 'run',
+  needs: 'projects',
+  about: 'run one of an extension’s own actions, as its button in the window does',
+  on: 'machine',
+  body: RunBody,
+  target: onMachine,
+  fields: ({ extension, action, project }) => ({ extension, action, project }),
+  said: () => 'ran an extension’s action',
+  run:
+    ({ was, extension, action, project }): Asked['run'] =>
+    (acting, from) =>
+      acting.run({ was, extension, action, project }, from),
+})
+
+/** Push a task's branch to its remote, never forced. Two presses and a literal. */
+export const PUSH: Verb = verbOf({
+  name: 'push',
+  needs: 'projects',
+  about: 'push a task’s branch to its remote, never forced',
+  on: 'project',
+  body: PushBody,
+  target: onProject,
+  fields: ({ task }) => ({ task }),
+  said: () => 'pushed a branch',
+  run:
+    ({ project, task, was }): Asked['run'] =>
+    (acting, from) =>
+      acting.push({ project, task, was }, from),
+})
+
+/**
+ * Approve a review as whoever Tade is signed in as there, at the head the
+ * screen read (`was`): the person's own verdict, never Tade's. Two presses and a literal.
+ */
+export const APPROVE: Verb = verbOf({
+  name: 'approve',
+  needs: 'projects',
+  about: 'approve a review as you, at the commit the screen showed',
+  on: 'project',
+  body: ApproveBody,
+  target: onProject,
+  fields: ({ review }) => ({ review }),
+  said: () => 'approved a review',
+  run:
+    ({ project, was, review }): Asked['run'] =>
+    (acting, from) =>
+      acting.approve({ project, was, review }, from),
+})
+
+/** Mark one conversation on a review settled, where it is still as the screen showed it. */
+export const RESOLVE: Verb = verbOf({
+  name: 'resolve',
+  needs: 'projects',
+  about: 'mark one conversation on a review settled',
+  on: 'project',
+  body: ResolveBody,
+  target: onProject,
+  fields: ({ review, thread }) => ({ review, thread }),
+  said: () => 'resolved a conversation',
+  run:
+    ({ project, was, review, thread }): Asked['run'] =>
+    (acting, from) =>
+      acting.resolve({ project, was, review, thread }, from),
+})
+
+/** The presses' verbs, after the rest in `VERBS`. */
+export const PRESS_VERBS: readonly Verb[] = [
+  HARNESS,
+  PROPOSAL,
+  PERSONA,
+  FINISHED,
+  SCHEDULE,
+  HUSH,
+  WHERE,
+  DISCARD,
+  SKILL,
+  SERVER,
+  RUN,
+  PUSH,
+  APPROVE,
+  RESOLVE,
+]

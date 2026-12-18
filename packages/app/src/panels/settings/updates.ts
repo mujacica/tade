@@ -12,7 +12,7 @@ import { type SettingsPanel, updateActions } from './state.ts'
  * The Updates page: the programs Tade runs, and Tade itself.
  *
  * Which programs those are is read off what every driver, harness and forge
- * declares, so nothing here knows there is such a thing as tmux. Each says
+ * declares, so nothing here knows any one program by name. Each says
  * what is here, how it got here — because that is what decides how it moves
  * forward — and what is current, once somebody has pressed the one button
  * that touches the network. A version nobody could read is drawn as a version

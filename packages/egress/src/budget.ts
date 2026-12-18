@@ -1,4 +1,5 @@
 import type { EventInput, TadeEvent } from '@tade/core'
+import { ORG_MONTH_USD, PERSON_DAY_USD } from '@tade/core/boxes'
 import { priceFor } from '@tade/core/prices'
 import { modelIn, spendFrom } from '@tade/core/spend'
 
@@ -27,8 +28,18 @@ export interface BudgetLimits {
   orgMonthUsd: number
 }
 
-/** Amir's numbers for the first server (context file): $10 a task, $40 a person a day, $600 a month. */
-export const DEFAULT_LIMITS: BudgetLimits = { taskUsd: 10, personDayUsd: 40, orgMonthUsd: 600 }
+/**
+ * $10 a task, and a person's day and the month as `boxes.budgets` is unless
+ * somebody wrote one: what a node holds until its server says (`limiting`).
+ */
+export const DEFAULT_LIMITS: BudgetLimits = {
+  taskUsd: 10,
+  personDayUsd: PERSON_DAY_USD,
+  orgMonthUsd: ORG_MONTH_USD,
+}
+
+/** What a server says of its budgets (`boxes.budgets`), handed to each node's proxy. */
+export type SaidLimits = Pick<BudgetLimits, 'personDayUsd' | 'orgMonthUsd'>
 
 export interface Spent {
   usd: number

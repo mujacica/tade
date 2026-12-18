@@ -1,5 +1,8 @@
 import type { AgentMark, QueueState, TadeEvent } from '@tade/core'
 import { printable, printableLines, refusalOf, refusedReason } from '@tade/core/pure'
+import type { PlaceReadAsk } from '@tade/web/places'
+import type { HereReport } from '@tade/web/reported'
+import type { HereView } from '@tade/web/viewed'
 import type { FileEntry } from './files.ts'
 import type { Change, NoteShown } from './frame.ts'
 import type { ScheduleThere } from './machine-there.ts'
@@ -218,22 +221,29 @@ export function forgotSays(forgot: ServerForgot): string {
   return `Forgot ${forgot.server} on this machine: ${there}. Nothing on ${forgot.server} was deleted.`
 }
 
+/** A link asked for and not yet approved: where, and the code the person compares. */
+export interface ServerLinking {
+  /** What this machine will call it. */
+  server: string
+  /** The desk's page where it is approved with the person's passkey. */
+  approve: string
+  /** The short code the desk shows beside it. */
+  code: string
+  /** The device key's fingerprint, as the desk shows it. */
+  fingerprint: string
+  /** How long the code is good for. */
+  minutes: number
+}
+
 export interface ServerSource {
   open(changed: () => void): void
   held(): readonly ServerHeld[]
   /**
    * One of the away view's verbs, asked of the server named: `body` carries
-   * its target, `was`, projection `rev` and key. `press` is given for a verb
-   * that asks for the person's passkey on the very press (`actPressedAt`): it
-   * is handed the page where they press it. Rejects only where nothing can
+   * its target, `was`, projection `rev` and key. Rejects only where nothing can
    * have been asked.
    */
-  act(
-    server: string,
-    verb: string,
-    body: Record<string, unknown>,
-    press?: (at: string) => void,
-  ): Promise<ServerActed>
+  act(server: string, verb: string, body: Record<string, unknown>): Promise<ServerActed>
   /**
    * Words said into the person's orchestrator conversation on the server
    * named, once per `key`: resolves once the server took them, and rejects
@@ -257,6 +267,15 @@ export interface ServerSource {
   /** A server a terminal forgot (`tade server unlink`), let go of here: its tabs go. */
   forgotten(server: string): Promise<void>
   /**
+   * Link this machine to the Tade Server at `url` (`tade server link`'s act),
+   * asked from the person's own page: answers at once with where to approve it
+   * with their passkey and the code to compare, and keeps waiting on its own
+   * until the server says yes, then keeps the device key and opens it here like
+   * any other. Rejects where it is no server's address or one by that name is
+   * linked already. Absent where nothing here can link one.
+   */
+  link?(url: string, label: string): Promise<ServerLinking>
+  /**
    * How a terminal here takes the keyboard of a lane on the server named:
    * the command to run in a lane of this window's, or why there is none.
    */
@@ -267,7 +286,68 @@ export interface ServerSource {
    * why where it does not say, or nothing could be asked.
    */
   peek(server: string, ask: PeekAskThere): Promise<PeekThere>
+  /**
+   * This machine as a place on each linked server's rail (the Server as hub,
+   * R2): what it reports of itself, and how it runs a verb a server relays
+   * down. Handed over once, by the window that holds the away view; a server
+   * whose link offers it nothing is told nothing and relayed nothing. Absent
+   * on a source that offers no place.
+   */
+  offer?(place: PlaceOffer): void
   close(): Promise<void>
+}
+
+/** This machine as a place on its linked servers' rails, as the window offers it (`ServerSource.offer`). */
+export interface PlaceOffer {
+  /** What it says of itself now (`@tade/web`'s `hereReport`); null where it cannot say yet. */
+  report(): HereReport | null
+  /**
+   * A verb the server named relayed down, run by this machine's own table,
+   * `was` check and receipts (`@tade/web`'s `carryRelayed`): its answer, or a
+   * refusal in its words. `by` is the server's id for the device that pressed it.
+   */
+  act(server: string, verb: string, body: unknown, by: string): Promise<PlaceAnswer>
+  /**
+   * The person's own words the server named relayed down from a device of
+   * theirs (`tell`), handed to this machine's orchestrator as theirs once per
+   * `key` — as the away view hands a paired phone's: its answer, or a refusal
+   * in its words. `by` is the server's id for that device.
+   */
+  tell(server: string, text: string, key: string, by: string): Promise<PlaceAnswer>
+  /**
+   * A look at one of this machine's agents the server named relayed down for
+   * a device of the person's (`view`): this machine's own away view's answer
+   * about it (`@tade/web`'s `hereView`), its screen and conversation cleaned
+   * here, or why there is none in words. A read: nothing is done or kept.
+   * `seen` is the conversation's revision that device holds.
+   */
+  view(server: string, task: string, seen: string | null, by: string): Promise<PlaceLook>
+  /**
+   * One read of this machine's own halves the server named relayed down for a
+   * device of the person's (`read`): the JSON its own route would answer a
+   * paired phone (`@tade/web`'s `readHere`), made and cleaned here and cut to
+   * a frame, or why there is none in words. A read: nothing is done or kept.
+   */
+  read(server: string, ask: PlaceReadAsk, by: string): Promise<PlaceRead>
+}
+
+/** What a read of this machine's own halves came to, as the server is answered. */
+export interface PlaceRead {
+  body: string | null
+  refused: string | null
+}
+
+/** What a look at one of this machine's agents came to, as the server is answered. */
+export interface PlaceLook {
+  agent: HereView | null
+  refused: string | null
+}
+
+/** What a relayed verb came to, as the server is answered. */
+export interface PlaceAnswer {
+  outcome: { did: boolean; rev: string; said: string } | null
+  again: boolean
+  refused: string | null
 }
 
 /** What a window asks a server of one project's checkout and notes (`@tade/protocol`'s `PeekAsk`). */

@@ -425,7 +425,7 @@ export function testSandboxProvider(
     })
 
     // The line a process here holds the streams of: a client kept and asked
-    // many times (the sandbox driver's tmux), or a person's terminal.
+    // many times, or a person's terminal.
     it('hands over the line that runs a program inside it, from here, on pipes or a terminal', async (ctx) => {
       skipUnlessReady(ctx)
       const b = await box({ env: { SAID: 'from the spec' } })

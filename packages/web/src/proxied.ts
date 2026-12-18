@@ -23,6 +23,27 @@ export function peerOf(socket: object): string | undefined {
   return told.get(socket)
 }
 
+/** The connections a proxy made on somebody's behalf: every one on Caddy's socket. */
+const relayed = new WeakSet<object>()
+
+/**
+ * Whether a connection is a proxy's (Caddy's socket), whose own end is the
+ * proxy and never the person: **it is never this machine's own door**, however
+ * near its PROXY header says the client is (`Asking.peer`).
+ */
+export function isRelayed(socket: object): boolean {
+  return relayed.has(socket)
+}
+
+/**
+ * The client's address for a connection whose socket cannot say it: the home
+ * network's TLS half, which is handed a stream rather than the socket
+ * (`network-listener.ts`). The socket's own address, never a header's.
+ */
+export function peerIs(socket: object, address: string): void {
+  told.set(socket, address)
+}
+
 /** What a socket needs to be read here: Node's own, narrowed to what is used. */
 interface Socket {
   on(event: 'data', listener: (chunk: Buffer) => void): unknown
@@ -50,6 +71,7 @@ export function readsProxyHeaders(server: Server, tell: (said: string) => void):
   }
 
   server.on('connection', (socket: Socket) => {
+    relayed.add(socket)
     waiting.add(socket)
     let bytes = Buffer.alloc(0)
     const timer = setTimeout(() => drop(), HEADER_MS)

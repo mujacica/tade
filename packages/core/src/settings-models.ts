@@ -1,4 +1,10 @@
-import { type Config, HARNESS_IDS, type ThinkingLevel } from './config.ts'
+import {
+  type Config,
+  HARNESS_IDS,
+  ROUTE_ROLES,
+  THINKING_LEVELS,
+  type ThinkingLevel,
+} from './config.ts'
 import { HARNESS_CHOICES } from './model.ts'
 import { ownSignInName } from './project.ts'
 import type { Setting, SettingGroup } from './settings.ts'
@@ -12,13 +18,12 @@ import type { Setting, SettingGroup } from './settings.ts'
 // Switching one running agent writes none of them. Its own file because
 // `settings.ts` is at its budget, the reason `settings-keep.ts` gives.
 //
-// **No `provider` row, on purpose.** Which provider a route sends work to is
-// the person's, in `config.yaml`, and never the orchestrator's (`NEVER`); a
-// model row writes its own key alone, as `provider/id` where the harness names
+// **The `provider` row is not here** but beside what only the person's own
+// words reach (`settings-opened.ts`); a model row writes its own key alone, as `provider/id` where the harness names
 // a model that way — so the default route, which sets no provider, is given a
 // model without anything written beside it. A provider an older route keeps
 // beside it is cleared by the person's own press of another provider's model,
-// and never by the orchestrator's (`providerBeside`).
+// or by the orchestrator on their words naming the provider (`providerBeside`).
 
 /** `thinksAt` is what a harness can be told to think at, least to most: none is no row. */
 export function modelsGroup(
@@ -33,10 +38,13 @@ export function modelsGroup(
     id: 'models',
     title: 'Models',
     about:
-      'What new agents start on, unless a project says otherwise. Switching one agent changes that agent alone.',
+      'What new agents start on, unless a project says otherwise. Switching one agent changes that agent alone. A route that is not here yet is added by setting its harness — workers.routes.<name>.harness — and a project’s Route names it.',
     settings: [
       ...[main, ...others].flatMap((name) => routeRows(config, name, name === main, thinksAt)),
+      ...routeChoiceRows(config),
+      ...priceRows(config),
       ...accountRows(config),
+      ...swapRows(config),
     ],
   }
 }
@@ -71,9 +79,179 @@ function accountRows(config: Config): Setting[] {
         },
         live: true,
         keywords: [`${harness.title} sign-in`, `${harness.title} subscription`],
+        saidAs: accountSaidAs(harness.title),
       },
     ]
   })
+}
+
+/**
+ * Moving work off a plan about to run out (`workers.swap`, `swap.ts`): beside
+ * the account rows, because it is the same question — which of your sign-ins
+ * agents run as — answered by a threshold instead of a press. Always drawn,
+ * so it can be found and turned off before there is a second account to
+ * move to; with one sign-in it has nowhere to send anything and does nothing.
+ * `asked` like the account rows: it only ever moves work among accounts the
+ * person added and signed in, and never signs one in.
+ */
+function swapRows(config: Config): Setting[] {
+  const swap = config.workers.swap
+  const keywords = [
+    'swap',
+    'switch account',
+    'account swapping',
+    'plan',
+    'plan window',
+    'limit',
+    'quota',
+    'run out',
+    'subscription',
+  ]
+  return [
+    {
+      path: 'workers.swap.enabled',
+      saidAs: ['swap accounts when a plan runs low', 'swap accounts', 'account swapping'],
+      title: 'Swap accounts when a plan runs low',
+      means: `on: once a plan window of the account agents run as is ${swap.at}% used, new agents run as another signed-in account of the same harness that has room, and running ones move there as each finishes its turn, their conversations carried; off: work stays on the account you chose`,
+      short: 'move work to another of your accounts as a plan runs out',
+      value: String(swap.enabled),
+      fallback: 'true',
+      type: { kind: 'flag' },
+      live: true,
+      keywords,
+    },
+    {
+      path: 'workers.swap.at',
+      saidAs: ['swap accounts at', 'swap threshold'],
+      title: 'Swap accounts at',
+      means: 'how full a plan window may get, in percent, before its work moves to another account',
+      value: String(swap.at),
+      fallback: '90',
+      type: { kind: 'number', unit: '% of a window used', from: 50 },
+      live: true,
+      keywords: [...keywords, 'threshold', 'percent'],
+    },
+    {
+      path: 'workers.swap.back',
+      saidAs: ['swap accounts back', 'swap back'],
+      title: 'Swap accounts back',
+      means:
+        'on: once the window that moved work resets, new agents run as the first account again and the agents moved off it go back between turns; off: work stays where it was moved',
+      value: String(swap.back),
+      fallback: 'true',
+      type: { kind: 'flag' },
+      live: true,
+      keywords: [...keywords, 'reset', 'move back'],
+    },
+  ]
+}
+
+/**
+ * Which route new agents run on where a project names none (`workers.default`)
+ * and which one each step runs on (`workers.roles`): a choice among the routes
+ * there are, so a name nobody wrote is refused by the schema, and drawn only
+ * where there is a second route to choose. Each route keeps the provider a
+ * person wrote on it, so choosing among them moves nothing nobody chose
+ * (`ALLOWED_UNDER` says why that is `asked`).
+ */
+function routeChoiceRows(config: Config): Setting[] {
+  const routes = Object.keys(config.workers.routes).sort()
+  if (routes.length < 2) return []
+  // Never `route` or `default` alone, which every one of these and every
+  // route's own rows share (`ROUTE_CHOICE_ROW` in `reach.ts`).
+  return [
+    {
+      path: 'workers.default',
+      title: 'Default route',
+      means:
+        'which route new agents run on where neither their project nor their step names one; an agent already working stays on its own',
+      value: config.workers.default,
+      fallback: 'default',
+      type: { kind: 'choice', options: routes },
+      live: true,
+    },
+    ...ROUTE_ROLES.map(
+      (role): Setting => ({
+        path: `workers.roles.${role}`,
+        title: role === 'act' ? 'Route for changing code' : 'Route for writing plans',
+        means: `which route an agent that ${role === 'act' ? 'changes code' : 'writes a plan or a document'} runs on where its project names none; empty is the default route`,
+        value: config.workers.roles[role] ?? '',
+        fallback: config.workers.default,
+        type: { kind: 'choice', options: ['', ...routes] },
+        live: true,
+        saidAs:
+          role === 'act'
+            ? ['route for changing code', 'act route', 'coding route', 'route for code']
+            : ['route for writing plans', 'plan route', 'planning route', 'route for plans'],
+        keywords:
+          role === 'act'
+            ? ['act route', 'coding route', 'route for code']
+            : ['plan route', 'planning route', 'route for plans'],
+      }),
+    ),
+  ]
+}
+
+/** The four figures a price is written as, and what each is called. */
+const PRICE_FIGURES = [
+  ['input', 'input'],
+  ['output', 'output'],
+  ['cache_read', 'cache read'],
+  ['cache_write', 'cache write'],
+] as const
+
+/**
+ * What a model costs per million tokens, for each model somebody has written
+ * a rate for (`prices`, `prices.ts`): figures on a page, so `asked` like any
+ * other — the worst a wrong one does is a wrong figure on the Spend page.
+ * Adding a model is `tade config`, because a rate needs input and output both.
+ */
+function priceRows(config: Config): Setting[] {
+  // A model whose name has a dot in it is no path a row can write by.
+  return Object.keys(config.prices)
+    .filter((model) => !model.includes('.'))
+    .sort()
+    .flatMap((model) =>
+      PRICE_FIGURES.map(
+        ([key, said]): Setting => ({
+          path: `prices.${model}.${key}`,
+          title: `${model} ${said} price`,
+          means: `dollars per million ${said} tokens of ${model}, where the harness that spent them prices nothing`,
+          value: String(config.prices[model]?.[key] ?? ''),
+          fallback: key.startsWith('cache') ? 'the input rate' : 'none',
+          type: { kind: 'number', unit: 'dollars a million tokens', from: 0 },
+          live: true,
+        }),
+      ),
+    )
+}
+
+/** A route not written yet, by one of its own rows' paths. */
+const NEW_ROUTE_ROW = /^workers\.routes\.([a-z0-9][a-z0-9-]*)\.(model|thinking|harness)$/
+
+/**
+ * The row a route that is not in the config yet would have at `path` — which
+ * is how one is added: by setting its harness, model or thinking, the same
+ * write and the same reach as a route that is there (`ALLOWED_UNDER`) — or
+ * null where the path is no such row.
+ */
+export function rowToAdd(config: Config, path: string): Setting | null {
+  const found = NEW_ROUTE_ROW.exec(path)
+  if (!found?.[1] || Object.hasOwn(config.workers.routes, found[1])) return null
+  const name = found[1]
+  const added = {
+    ...config,
+    workers: { ...config.workers, routes: { [name]: { harness: 'durable' as const } } },
+  }
+  const row = routeRows(added, name, false, () => THINKING_LEVELS).find((one) => one.path === path)
+  return row
+    ? { ...row, means: `${row.means}; there is no ${name} route yet, and this adds it` }
+    : null
+}
+
+/** What names a harness's account row, the machine's or a project's: its account, sign-in or subscription. */
+export function accountSaidAs(title: string): string[] {
+  return [`${title} account`, `${title} sign-in`, `${title} subscription`]
 }
 
 /** A harness's own sign-in as a choice says it: by the name somebody gave it, where they did. */
@@ -84,8 +262,9 @@ export function ownSignInSaid(title: string, called: string | null): string {
 /**
  * What a harness's own sign-in is called (`workers.default_names`): a label,
  * so it is a row beside the account rows, offered where there is another
- * sign-in to tell it from or a name is already given. It is `asked`, not
- * `never` like `accounts` (`reach.ts`): naming one signs nothing in.
+ * sign-in to tell it from or a name is already given. It is `asked` with no
+ * sentence of its own, unlike `accounts` (`ASKED` in `reach.ts`): naming one
+ * signs nothing in.
  */
 function nameRow(harness: { id: string; title: string }, called: string | null): Setting {
   return {
@@ -97,6 +276,7 @@ function nameRow(harness: { id: string; title: string }, called: string | null):
     type: { kind: 'text', placeholder: 'work' },
     live: true,
     keywords: [`${harness.title} default account name`],
+    saidAs: [`${harness.title} own sign-in name`, `${harness.title} default account name`],
   }
 }
 
@@ -121,7 +301,7 @@ function routeRows(
   thinksAt: (harness: string) => readonly ThinkingLevel[],
 ): Setting[] {
   const route = config.workers.routes[name]
-  const harness = route?.harness ?? 'pi'
+  const harness = route?.harness ?? 'durable'
   const at = `workers.routes.${name}`
   // The default route's rows keep the names they have always had; another
   // route's say which, and whose new agents it is.
@@ -152,9 +332,9 @@ function routeRows(
     {
       path: `${at}.harness`,
       title: `${title} harness`,
-      means: `what runs ${whose}; each agent can be moved to another from its pane`,
+      means: `the harness ${whose} start in and run in; each agent can be moved to another from its pane`,
       value: harness,
-      fallback: 'pi',
+      fallback: 'durable',
       type: { kind: 'choice', options: [...HARNESS_IDS] },
       live: true,
     },

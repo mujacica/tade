@@ -1,4 +1,5 @@
 import type { AppState } from './model.ts'
+import type { Skin } from './skin.ts'
 
 // A heart takes any number of faces (`heart.ts`), and this is what is whose.
 //
@@ -28,10 +29,13 @@ import type { AppState } from './model.ts'
 export const FACE_OWN = [
   'project',
   'elsewhere',
+  'machine',
+  'standingSince',
   'focused',
   'transcriptScroll',
   'paneScroll',
   'actionsScroll',
+  'railScroll',
   'terminalScroll',
   'historySearch',
   'chose',
@@ -41,6 +45,9 @@ export const FACE_OWN = [
   'folded',
   'opened',
   'hidingDone',
+  'side',
+  'decision',
+  'ticked',
   'there',
   'queueViews',
   'showingPlan',
@@ -237,4 +244,22 @@ export function cannot(
   what: Exclude<keyof FaceCapabilities, 'why'>,
 ): string | null {
   return face[what] ? null : (face.why[what] ?? `this face cannot do that (${what})`)
+}
+
+/**
+ * What a face is painted in, asked every frame: the skin whoever made it
+ * declared for the terminal it draws on, and otherwise the window's as it is
+ * now — the designed palette until the window's terminal says its colours, then
+ * the greys stepped from its ground.
+ *
+ * Asked every frame rather than taken when the face comes, because taking it
+ * then made the palette a race with the terminal's answer: a face attached
+ * before it kept the designed palette for good. The derived greys are steps off
+ * the window's own terminal's ground, so a face on a terminal unlike it — a
+ * light one, or one that shows only the 256 — says so with a skin of its own.
+ * Whatever a subject paints into the face's frame, the line you type on
+ * included, is in this one skin (`FaceScreenDeps.paint`).
+ */
+export function faceSkin(declared: Skin | undefined, window: Skin): Skin {
+  return declared ?? window
 }

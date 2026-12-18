@@ -26,6 +26,20 @@
 /** automake's and meson's "skipped", which Tade reads as a related run that stood aside (`stoodAside`). */
 export { STANDS_ASIDE } from '../packages/checks/core/src/related.ts'
 
+/**
+ * Paths every test runs under: touching one is touching all of them. The
+ * commit hook's smoke run reads it too (`smoke.ts`), and runs its whole set.
+ */
+export const EVERYTHING: readonly RegExp[] = [
+  /^vitest\.config\.ts$/,
+  /^test\/(no-gui|own-home|one-suite|own-tmp)\.ts$/,
+  // Any manifest, as vitest's own `forceRerunTriggers` has it.
+  /(^|\/)package\.json$/,
+  /^pnpm-lock\.yaml$/,
+  /^pnpm-workspace\.yaml$/,
+  /^tsconfig(\.[^/]*)?\.json$/,
+]
+
 /** Past this share of the suite, the tests a change reaches are the full checks' question. */
 export const MOST = 0.5
 

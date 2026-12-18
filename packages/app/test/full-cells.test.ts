@@ -6,6 +6,7 @@ import { colour256, glyphAt, runsOf, THEME } from '../../web/src/assets/full-cel
 import { JOINED, UNICODE, WIDTHS } from '../../web/src/assets/full-widths.js'
 import { joinedTable, points, restrict, widthTable } from '../scripts/full-widths.ts'
 import { THEME as PICTURES, paintOf, colour256 as pictured, toCells } from '../scripts/terminal.ts'
+import { DESIGNED_GROUND } from '../src/skin.ts'
 
 // The Desk's terminals paint a row as the README's pictures do: `full-cells.js` is `scripts/terminal.ts`'s SGR rules written again in
 // the page's own JavaScript, because a browser cannot import a `.ts` file. So
@@ -121,6 +122,13 @@ describe('a row as the Desk’s terminals paint it', () => {
     expect(THEME.foreground).toBe(PICTURES.foreground)
     expect(THEME.ansi).toEqual(PICTURES.ansi)
     for (let n = 0; n < 256; n++) expect(colour256(n), String(n)).toBe(pictured(n))
+  })
+
+  it('is on the ground the window was designed on, never one a terminal answered', () => {
+    // The window's derived greys are steps from its own terminal's ground; the
+    // Desk is handed none of them, so its ground is the designed one.
+    const designed = `#${DESIGNED_GROUND.map((c) => c.toString(16).padStart(2, '0')).join('')}`
+    expect(THEME.background).toBe(designed)
   })
 
   it('is painted cell for cell as the picture of it is, over every golden row', () => {

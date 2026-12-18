@@ -1,4 +1,4 @@
-import { THINKING_LEVELS, windowUsed } from '@tade/core/pure'
+import { signsInAs, THINKING_LEVELS, windowUsed } from '@tade/core/pure'
 import type { WorkerCapabilities } from '@tade/harnesses-core'
 import { type Offer, offer } from '@tade/harnesses-core/offer'
 import { close, type PanelOutcome, stay } from '../outcome.ts'
@@ -41,9 +41,11 @@ export type MenuSubject =
   /**
    * The projects the row along the top had no room for. `hidden` is them, in
    * the order the tabs are arranged in: which ones those are is the drawing's
-   * to say, so the drawing says it (`tabsShown`, `view/top.ts`).
+   * to say, so the drawing says it (`tabsShown`, `view/top.ts`). `on` names
+   * this machine where the row is standing on another one, and they are every
+   * project here.
    */
-  | { kind: 'projects'; hidden: string[] }
+  | { kind: 'projects'; hidden: string[]; on?: string }
   /** Another machine's name along the top: its projects, each one a place to stand. */
   | { kind: 'machine'; machine: string }
   /** A project's tab on another machine, along the top: what that machine lets be done to it. */
@@ -53,8 +55,11 @@ export type MenuSubject =
    * machine's own menu for it offers: `id` is its id here (`there.ts`).
    */
   | { kind: 'model-there'; id: string }
-  /** Where the `+` opens what it opens, once there is a second machine: this one first. */
-  | { kind: 'new-where'; what: 'agent' }
+  /**
+   * Where the `+` opens what it opens, once there is a second machine: this
+   * one first — or, `on` a machine you stand on alone, only its projects.
+   */
+  | { kind: 'new-where'; what: 'agent'; on?: string }
   /**
    * A file, a folder, a change or the branch in a project on another machine
    * you stand in: its FILES, CHANGES and GIT, as the side there named them
@@ -595,7 +600,13 @@ export function menuItems(
   ]
   return [
     { id: 'open', label: 'Open', note: 'enter' },
-    { id: 'start', label: 'Start agent', ...(running ? { off: 'running' } : {}) },
+    // Stopped before it finished, starting it again is picking its
+    // conversation back up, and says so: the answer to a stopped agent.
+    {
+      id: 'start',
+      label: !running && task.state === 'review' && !task.finished ? 'Resume agent' : 'Start agent',
+      ...(running ? { off: 'running' } : {}),
+    },
     { id: 'stop', label: 'Stop agent', ...(running ? {} : { off: 'not running' }) },
     // Whatever its rule, a person can say it is done: what waits on it starts.
     {
@@ -640,17 +651,19 @@ export function menuItems(
 }
 
 /**
- * The accounts an agent could run as: its harness's, the one it is on marked,
- * and one not signed in to said so — choosing it would start an agent that
- * cannot think.
+ * The accounts an agent could run as: its harness's — or, for one that runs on
+ * another harness's sign-ins (`signsInAs`), that harness's: Pi Durable's are
+ * Claude Code's — the one it is on marked, and one not signed in to said so:
+ * choosing it would start an agent that cannot think.
  */
 export function accountMenuItems(
   accounts: readonly AccountShown[],
   harness: string,
   current: string,
 ): MenuItem[] {
+  const signIn = signsInAs(harness)
   return accounts
-    .filter((one) => one.harness === harness)
+    .filter((one) => one.harness === signIn)
     .map((one) => {
       const id = one.name ?? ''
       return {

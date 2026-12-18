@@ -34,7 +34,6 @@ function worldOf(tasks: readonly Task[]): Workspace {
     generatedAt: new Date(NOW).toISOString(),
     projects: [{ name: 'app', root: '/nowhere', brief: null, untracked: [], tasks: [...tasks] }],
     elsewhere: [],
-    toolServers: { looked: true, alive: 0 },
     warnings: [],
   } as unknown as Workspace
 }
@@ -97,7 +96,10 @@ describe('an agent’s state on the away view', () => {
     expect(by.get('app/stuck')?.mark).toBe('needs-you')
     expect(by.get('app/stuck')?.wantsYou).toBe(true)
     expect(by.get('app/working')?.mark).toBe('working')
-    expect(by.get('app/review')?.mark).toBe('done')
+    // Its turn over with nothing saying it is finished: stopped, never done —
+    // a phone drawing it `✓` would offer to clear away unfinished work.
+    expect(by.get('app/review')?.mark).toBe('stopped')
+    expect(by.get('app/review')?.finished).toBe(false)
     // `deriveState`'s answer is still carried as itself, and drawn by nothing.
     expect(by.get('app/finished')?.state).toBe('blocked')
   })

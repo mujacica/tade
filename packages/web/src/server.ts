@@ -4,11 +4,13 @@ import { networkInterfaces } from 'node:os'
 import { AWAY_REQUEST_SAID, publicSocket, routesOf } from '@tade/core'
 import { accountsHere } from './accounts.ts'
 import { carryOut, type Did } from './acted.ts'
+import { activityHere, activityWanted } from './activity.ts'
 import { type MenuStanding, menuHere } from './agent-menu.ts'
 import { answerHere } from './answering.ts'
 import { carryAsk } from './asked.ts'
 import { assetsDir } from './assets.ts'
 import { awayThereHere } from './away-there.ts'
+import type { NetworkTls } from './certificates.ts'
 import { connectTicketHolds } from './connect-tickets.ts'
 import { ConnectStates, carryConnect } from './connected.ts'
 import {
@@ -47,6 +49,8 @@ import { headersFor } from './headers.ts'
 import { keepingOf } from './installable.ts'
 import { listenAll, listenPublic } from './listeners.ts'
 import { carryLooking } from './looking.ts'
+import { caUrlOf } from './network-listener.ts'
+import { NETWORK_TLS_DIR, networkTls } from './network-tls.ts'
 import { carryPairing } from './paired.ts'
 import { wantsParts } from './parts.ts'
 import { Passkeys } from './passkeyed.ts'
@@ -186,6 +190,8 @@ export function webServer(opts: ServerOptions): WebServer {
   const boundHosts: string[] = []
   let publicAt: string | null = null
   let publicTrouble: string | null = null
+  let networkAt: string | null = null
+  let networkCa: { fingerprint: string; page: string } | null = null
   let stopping = false
   let lastSkipped = 0
   let lastUnread = false
@@ -278,6 +284,12 @@ export function webServer(opts: ServerOptions): WebServer {
       saidUnread(unread)
     }
     saidSkipped(devices.skipped)
+    // Asked only where it can matter — a `lan` bind, or a listener anybody can
+    // reach (`ownDoor`) — so the loopback listener asks the machine nothing.
+    const interfaces =
+      opts.surface.bind === 'lan' || listener === 'public'
+        ? (opts.interfaces ?? networkInterfaces)()
+        : {}
     const guarding: Guarding = {
       surface: opts.surface,
       // **A wildcard answers on every address this machine has**, so on a
@@ -288,10 +300,11 @@ export function webServer(opts: ServerOptions): WebServer {
       // read once is a 403 the morning after. Only ever a host the guard
       // allows: on a `lan` bind every listener is public, so none of them is
       // ever this machine, and a session minted on one only reads.
-      bound:
-        opts.surface.bind === 'lan'
-          ? [...boundHosts, ...routesOf((opts.interfaces ?? networkInterfaces)())]
-          : boundHosts,
+      bound: opts.surface.bind === 'lan' ? [...boundHosts, ...routesOf(interfaces)] : boundHosts,
+      // **Every address this machine has, at this request** (`ownDoor`): a
+      // browser here at the `.local` name or its own address connects from one
+      // of them, and is this machine's own door — the terminal — as loopback is.
+      own: Object.values(interfaces).flatMap((each) => (each ?? []).map((one) => one.address)),
       session:
         host === null ? null : sessionOf(asking.cookie, devices.devices, asking.host ?? '', now()),
       now: now(),
@@ -440,8 +453,14 @@ export function webServer(opts: ServerOptions): WebServer {
         return stream(req, res, device)
       case 'agent': {
         const task = taskIn(found.params)
+        const query = queryOf(req.url ?? '/')
+        const wanted = activityWanted(query)
+        if (wanted.kind === 'malformed') return answer(res, refuse('malformed'))
+        if (wanted.kind === 'activity') {
+          return json(res, await activityHere(task, wanted.before, reachOf(device), opts))
+        }
         // The conversation this page already holds, so an unmoved one is not sent again.
-        const seen = queryOf(req.url ?? '/').get('seen')
+        const seen = query.get('seen')
         return json(res, opts.readingFor(reachOf(device)).agent(task, seen))
       }
       case 'agent work': {
@@ -797,10 +816,12 @@ export function webServer(opts: ServerOptions): WebServer {
       (body) =>
         carryOut(route, body, {
           acting,
-          prove: (act, proof) => passkeys.proveAct(at.origin, device, act, proof),
+          // A verb naming another place on the rail is carried there (`places.ts`).
+          ...(opts.places ? { places: opts.places } : {}),
           ...standing(device, at, () => acting.unlocked()),
         }),
       ({ task, ...detail }) => ({ type: 'web_did', ...(task === '' ? {} : { task }), detail }),
+      route.most,
     )
   }
 
@@ -876,8 +897,9 @@ export function webServer(opts: ServerOptions): WebServer {
     at: At,
     carry: (body: unknown) => Promise<Carried>,
     line: (did: Did) => Told,
+    most?: number,
   ): Promise<void> {
-    const got = await readBody(at.req)
+    const got = await readBody(at.req, most)
     if (!got.read) return answer(res, got.refusal)
     carried(res, at, await carry(got.body), line)
   }
@@ -914,7 +936,6 @@ export function webServer(opts: ServerOptions): WebServer {
       origin: at.origin,
       clear: device.clear,
       device: device.id,
-      proved: device.passkey?.proved ?? null,
       now: now(),
       request: at.request,
     }
@@ -1046,6 +1067,12 @@ export function webServer(opts: ServerOptions): WebServer {
     get public() {
       return publicAt
     },
+    get network() {
+      return networkAt
+    },
+    get networkCa() {
+      return networkCa
+    },
     get publicTrouble() {
       return publicTrouble
     },
@@ -1088,12 +1115,39 @@ export function webServer(opts: ServerOptions): WebServer {
           },
         })
       }
-      const up = await listenAll(opts.surface, handle, opts.publicSocket ?? publicSocket(), warn)
+      // **The home network's certificate, made or read before it listens**
+      // (`network-tls.ts`): one that cannot be is a warning, and that listener
+      // does not come up — never one over plain http in its place.
+      let tls: NetworkTls | null = null
+      const network = opts.surface.network ?? null
+      if (network !== null) {
+        try {
+          tls = await networkTls(opts.home, network.name, now())
+        } catch (error) {
+          warn(
+            `the away view could not make its home network certificate, so it listens on this machine alone — ${String(error).slice(0, 200)}`,
+            NETWORK_TLS_DIR,
+          )
+        }
+      }
+      const up = await listenAll(
+        opts.surface,
+        handle,
+        opts.publicSocket ?? publicSocket(),
+        warn,
+        tls,
+        opts.networkAt,
+      )
       servers.push(...up.servers)
       bound.push(...up.bound)
       boundHosts.push(...up.hosts)
       publicAt = up.public
       publicTrouble = up.trouble
+      networkAt = up.network
+      networkCa =
+        up.network === null || tls === null || network === null
+          ? null
+          : { fingerprint: tls.fingerprint, page: caUrlOf(up.network) }
       // **Live reload, from the repository and asked for** (`reloading.ts`):
       // the folder changed on disk, so what was read is dropped and every
       // open page is told. An installed Tade is never this, and neither is a
@@ -1150,6 +1204,8 @@ export function webServer(opts: ServerOptions): WebServer {
       boundHosts.length = 0
       publicAt = null
       publicTrouble = null
+      networkAt = null
+      networkCa = null
     },
   }
 }

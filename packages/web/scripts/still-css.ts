@@ -43,8 +43,34 @@ export function sheetsLinked(): string[] {
   )
 }
 
+/**
+ * Tade Server's desk (`packages/server/src/desk/desk.html`): one page, its
+ * stylesheet inline and its sprite the body's first element.
+ */
+const SERVER_DESK = fileURLToPath(new URL('../../server/src/desk/desk.html', import.meta.url))
+
+/** Which page a picture is of: the away view's (absent), or the server's desk. */
+export type PageOf = 'server-desk' | undefined
+
+/** The stylesheets a page is drawn with, in the order it has them, as text. */
+function sheetsOf(page: PageOf): string[] {
+  if (page === 'server-desk') {
+    const found = /<style>([\s\S]*?)<\/style>/.exec(readFileSync(SERVER_DESK, 'utf8'))
+    if (found === null) throw new Error('desk.html has no stylesheet for the pictures to draw with')
+    return [found[1] ?? '']
+  }
+  return sheetsLinked().map((file) => readFileSync(`${ASSETS}${file}`, 'utf8'))
+}
+
 /** The sprite's symbols, which a picture draws once for every frame to `<use>`. */
-export function spriteOf(): string {
+export function spriteOf(page?: PageOf): string {
+  if (page === 'server-desk') {
+    const found = /<body>\s*<svg [^>]*class="sr"[^>]*>([\s\S]*?)<\/svg>/.exec(
+      readFileSync(SERVER_DESK, 'utf8'),
+    )
+    if (found === null) throw new Error('desk.html has no sprite for the pictures to draw from')
+    return (found[1] ?? '').trim()
+  }
   const shell = readFileSync(`${ASSETS}next/index.html`, 'utf8')
   const found = /<svg class="sprite"[^>]*>([\s\S]*?)<\/svg>\s*<!--/.exec(shell)
   if (found === null) throw new Error('next/index.html has no sprite for the pictures to draw from')
@@ -66,12 +92,9 @@ type Node =
   | { kind: 'raw'; text: string }
 
 /** Every rule in the page's stylesheets, for one size and only the classes its frames have. */
-export function sheetFor(size: Size, has: ReadonlySet<string>): string {
+export function sheetFor(size: Size, has: ReadonlySet<string>, page?: PageOf): string {
   const out: string[] = []
-  for (const file of sheetsLinked()) {
-    const parsed = parse(stripped(readFileSync(`${ASSETS}${file}`, 'utf8')))
-    out.push(written(parsed, size, has))
-  }
+  for (const sheet of sheetsOf(page)) out.push(written(parse(stripped(sheet)), size, has))
   return out.filter((one) => one !== '').join('')
 }
 

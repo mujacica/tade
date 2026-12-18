@@ -3,23 +3,22 @@ import { homedir } from 'node:os'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  defaultConfigPath,
   LOG,
   lastingNode,
   lingerCommand,
-  loadConfig,
+  resolveCommand,
   SERVICE,
   type ServiceState,
   START,
   servicePath,
   serviceTrouble,
   serviceUnit,
+  stringEnv,
   tadeHome,
   type Unattended,
 } from '@tade/core'
 import { heldBy } from '@tade/workbench/lock'
 import { lookAtService, serviceUnitPath } from '@tade/workbench/machine'
-import { drivers } from '@tade/workbench/registry'
 
 // Tade on a machine of its own: a Linux server, kept running by the person's
 // own service manager.
@@ -71,26 +70,17 @@ export function unitHere(env: NodeJS.ProcessEnv = process.env): UnitHere {
 }
 
 /**
- * Why the agents would not outlive the service, in the configured driver's
- * own terms, or null when they would. Read off `capabilities.detach`, never
- * the driver's name: a driver whose lanes are Tade's children ends them with
- * every restart.
+ * Why the agents would not outlive the service, or null when they would.
+ * Every agent is held by the agent host, which the service starts in a scope
+ * of its own (`systemd-run --user --scope`, `startHost` in
+ * `harnesses/durable`), where stopping the service cannot reach it; a lane is
+ * only a view, and the next Tade opens it again. With no `systemd-run` the
+ * host starts in the service's own cgroup, and the stop ends it.
  */
-export async function lanesWouldStop(): Promise<string | null> {
-  const loaded = await loadConfig(defaultConfigPath())
-  // A config that does not read is not one that says pty: which driver runs
-  // the agents is then something nobody can tell, and that is what is said.
-  if (!loaded.ok) {
-    return `${loaded.path} does not read (\`tade config --check\` says why), so whether agents outlive the service cannot be told`
-  }
-  const name = loaded.config.workspace.driver
-  const made = drivers[name]?.(tadeHome())
-  if (!made) return `workspace.driver is ${name}, which is not a driver here`
-  const detach = made.capabilities.detach
-  await made.detach()
-  return detach
+export async function lanesWouldStop(env: NodeJS.ProcessEnv = process.env): Promise<string | null> {
+  return resolveCommand('systemd-run', stringEnv(env))
     ? null
-    : `agents run under the ${name} driver, so they stop whenever the service does — set workspace.driver: tmux (\`tade setup\` asks)`
+    : `systemd-run is not on this PATH, so the agent host starts inside ${SERVICE} and every agent stops whenever the service does`
 }
 
 /**

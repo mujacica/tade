@@ -156,6 +156,27 @@ describe('what a press sends', () => {
     }
   })
 
+  it('retells queued work from its menu with the queued work’s revision, and the verb reads it', () => {
+    // The menu item carries the revision (`queuedRev`), not the row's: the
+    // retelling is refused when what it is told moved, not when the row did.
+    for (const [change, words] of [
+      ['told', 'do it in two steps'],
+      ['waits', ''],
+    ]) {
+      const body = bodyFor('retell', ROW, 'abcdefgh12345678', 7, { was: 'w-1', change, words })
+      expect(body).toEqual({
+        project: 'sentry',
+        was: 'w-1',
+        key: 'abcdefgh12345678',
+        rev: 7,
+        task: 'sentry/away-steer',
+        change,
+        words,
+      })
+      expect(verbFor('retell')?.read(body).ok, change).toBe(true)
+    }
+  })
+
   it('toggles the park the way the row says it is', () => {
     expect(bodyFor('park', { ...ROW, parked: false }, 'k'.repeat(8), 0, {}).parked).toBe(true)
     expect(bodyFor('park', { ...ROW, parked: true }, 'k'.repeat(8), 0, {}).parked).toBe(false)

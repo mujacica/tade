@@ -1,9 +1,10 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { png, pngSize } from '../../../test/fixtures/png.ts'
 import {
   asPaste,
   type ClipboardCopy,
@@ -84,6 +85,34 @@ describe('files handed to an agent', () => {
       `Attachments are in ${dir}/: shot.png, notes.txt. Also attached, but gone before it could be copied: deleted.png.`,
     )
     expect(handed.images.map((image) => image.mimeType)).toEqual(['image/png'])
+  })
+
+  it('carry a copy that fits beside a picture too large for a model, and send that copy', async () => {
+    const from = tmp('tade-attached-')
+    const shot = join(from, 'wide.png')
+    writeFileSync(shot, png(3384, 222))
+    const dir = join(tmp('tade-own-'), 'attachments')
+    const handed = await handOffFiles([shot], dir)
+    const copy = join(dir, 'wide.fitted.png')
+    expect(handed.note).toBe(
+      `An attachment is at ${join(dir, 'wide.png')}. Shrunk to fit a model, beside it: ${copy}.`,
+    )
+    expect(pngSize(readFileSync(copy)).width).toBe(2000)
+    expect(handed.images.map((image) => image.path)).toEqual([copy])
+  })
+
+  it('say a picture that could not be shrunk, and send the original', async () => {
+    const from = tmp('tade-attached-')
+    const shot = join(from, 'wide.png')
+    writeFileSync(shot, png(3384, 222))
+    const dir = join(tmp('tade-own-'), 'attachments')
+    const handed = await handOffFiles([shot], dir, () =>
+      Promise.reject(new Error('not shrunk within 10 s')),
+    )
+    expect(handed.note).toBe(
+      `An attachment is at ${join(dir, 'wide.png')}. Could not be shrunk, so may be too large to read: wide.png (not shrunk within 10 s).`,
+    )
+    expect(handed.images.map((image) => image.path)).toEqual([shot])
   })
 
   it('are nothing at all when nothing was attached', async () => {

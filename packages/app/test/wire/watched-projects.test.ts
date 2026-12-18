@@ -17,8 +17,8 @@ import { type FakeTerminal, type Repo, screenOf, until, windowUnderTest } from '
 //
 // Its other half is the opposite case. A watch outlives the project it names —
 // closing one leaves its schedules exactly where they are — so a look at a
-// closed project is a look at nothing. That is not a failed look either: it is
-// a watch with nothing to watch, said once, in Tade's own voice.
+// closed project is a look at nothing. That is not a failed look, and not a
+// quiet one either: it is skipped, unsaid, until the project is opened again.
 
 /** What the watch did, for a test to read. */
 interface Sky {
@@ -122,8 +122,8 @@ describe('the window, and the projects its watches look at', () => {
     expect((await looks()).filter((event) => event.detail.problem)).toEqual([])
   })
 
-  it('is quiet about a project that is closed, and says so once rather than every look', async () => {
-    const sky: Sky = { looked: [], found: [], said: null }
+  it('neither looks nor speaks for a project that is closed, and picks up where it was', async () => {
+    const sky: Sky = { looked: [], found: [], said: 'nothing pushed yet' }
     const { clock, window } = await watching(sky)
     const opened = mkrepo()
     opened.commit('first')
@@ -137,11 +137,27 @@ describe('the window, and the projects its watches look at', () => {
       watch: 'weather.rain',
       by: 'you',
     })
+    // The same watch over a project that stays open: what paces the hour
+    // below, so "nothing happened" is counted against looks that did.
+    await window.queueTools().schedule({
+      name: 'Drizzle',
+      project: 'app',
+      said: 'watch the rain here',
+      watch: 'weather.rain',
+      by: 'you',
+    })
+    const rain = client.schedules().find((one) => one.project === 'zahlenzauber')?.id
+    const of = (project: string) => sky.looked.filter((name) => name === project).length
+    const rainLines = async () =>
+      (await client.events({ types: ['watch_checked', 'schedule_fired'] })).filter(
+        (event) => event.detail.schedule === rain,
+      ).length
     clock.at += TICK
-    await until('it looked once', () => sky.looked.length === 1)
+    await until('it looked once', () => of('zahlenzauber') === 1)
+    await until('and said so', () => times('Rain in zahlenzauber: nothing pushed yet') === 1)
 
     // Closed. Its watch stays where it is — closing a project is not
-    // forgetting its work — so from here every look is a look at nothing.
+    // forgetting its work — and from here it is skipped rather than looked with.
     await theySaid('close zahlenzauber, we are done with it')
     expect(
       await window.configTools().closeProject({
@@ -149,33 +165,35 @@ describe('the window, and the projects its watches look at', () => {
         said: 'close zahlenzauber, we are done with it',
       }),
     ).toContain('Closed zahlenzauber')
-    expect(client.schedules().map((one) => one.id)).toEqual(['rain'])
+    const before = await rainLines()
 
-    const quiet = 'Rain: zahlenzauber is not open, so there is nothing to watch'
-    clock.at += TICK
-    await until('said where a person would read it', () => times(quiet) === 1)
-    // Never as trouble: nobody has anything to do about a project somebody
-    // closed on purpose, so there is no `could not look` and no `!` beside it.
-    expect(times('could not look')).toBe(0)
-    expect((await looks()).filter((event) => event.detail.problem)).toEqual([])
-    expect(screenOf(terminal.written).some((row) => /! Rain/.test(row))).toBe(false)
-
-    // An hour of it, and it is still said once. It also never asks the
-    // extension anything: there is nothing to ask about.
+    // An hour of looks over `app`, and none over zahlenzauber: nothing fired,
+    // nothing written, nothing asked of the extension, and nothing said — not
+    // even once that it is closed, which is what somebody closing it just did.
     for (let n = 0; n < 4; n++) {
-      const written = (await looks()).length
+      const paced = of('app')
       clock.at += TICK
-      await until('another look went by', async () => (await looks()).length > written)
+      await until('another look over app went by', () => of('app') > paced)
     }
-    expect(times(quiet)).toBe(1)
-    expect(sky.looked).toEqual(['zahlenzauber'])
+    expect(await rainLines()).toBe(before)
+    expect(of('zahlenzauber')).toBe(1)
+    expect(times('not open')).toBe(0)
+    expect(times('could not look')).toBe(0)
+    expect(client.schedules().find((one) => one.id === rain)?.paused).toBe(false)
 
-    // Opened again, and it picks up where it was: the same schedule, looking.
+    // Opened again: the same schedule looks, once, and finding what it found
+    // before the close it says nothing new — the last look is the last real one.
     await window
       .configTools()
       .openProject({ path: opened.root, name: 'zahlenzauber', create: false })
+    const written = (await looks()).length
     clock.at += TICK
-    await until('looking again', () => sky.looked.length === 2)
+    await until('looking again', () => of('zahlenzauber') === 2)
+    await until('that look written down', async () => (await looks()).length >= written + 2)
+    const paced = of('app')
+    clock.at += TICK
+    await until('one more look over app', () => of('app') > paced)
+    expect(times('Rain in zahlenzauber: nothing pushed yet')).toBe(1)
     expect(times('could not look')).toBe(0)
   })
 
@@ -194,7 +212,10 @@ describe('the window, and the projects its watches look at', () => {
       by: 'you',
     })
     clock.at += TICK
-    await until('it said so, in Tade’s own voice', () => times('Rain: app has no remote') === 1)
+    await until(
+      'it said so, in Tade’s own voice',
+      () => times('Rain in app: app has no remote') === 1,
+    )
     // A project with no forge and no CI is a fact about that project, not a
     // failure to look at one: written down as a look that said something,
     // never as a look that could not happen.
@@ -212,6 +233,6 @@ describe('the window, and the projects its watches look at', () => {
       clock.at += TICK
       await until('another look went by', async () => (await looks()).length > count)
     }
-    expect(times('Rain: app has no remote')).toBe(1)
+    expect(times('Rain in app: app has no remote')).toBe(1)
   })
 })

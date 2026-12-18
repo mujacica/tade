@@ -49,9 +49,7 @@ export function kvmUsable(): boolean {
  * under `tade-node.service`, `systemctl restart` ended every one of them
  * (`KillMode=mixed`), and with `KillMode=process` the unit could not start
  * again at all, because a cgroup whose controllers are handed down to boxes
- * cannot take its new main process (EBUSY; both tried on systemd 259). The
- * lanes' tmux is kept out of a service's way for the same reason
- * (`drivers/tmux/src/scope.ts`).
+ * cannot take its new main process (EBUSY; both tried on systemd 259).
  *
  * That needs a user manager to ask and cpu, memory and pids handed to it; where
  * either is missing the answer is no limits, with that reason.

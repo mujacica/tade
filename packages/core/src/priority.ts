@@ -48,10 +48,9 @@ export { GIVE_WAY_DEFAULT, GIVE_WAY_MAX, GIVE_WAY_MEANS }
 // Looked for, never decided by platform (`caffeineHold`'s argument): the
 // question is whether the program is here.
 //
-// **Not `os.setPriority`**, which looks tidier and cannot do the job: the
-// tmux driver has no pid to set it on at the moment it opens a lane
-// (`handle.pid` is null until tmux is asked), setting it after the spawn
-// races the shell forking its first child, and Node has no QoS call at all.
+// **Not `os.setPriority`**, which looks tidier and cannot do the job:
+// setting it after the spawn races the shell forking its first child, and
+// Node has no QoS call at all.
 // The wrapper is applied before the program starts, by the kernel, and there
 // is no window to race.
 //

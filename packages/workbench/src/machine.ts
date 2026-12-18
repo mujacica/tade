@@ -153,8 +153,8 @@ export async function keptByServiceHere(look: HostLook = {}): Promise<'systemd' 
  * oldest that works, with the exact command for each.
  *
  * A program only something unused needs is still listed, marked optional: a
- * person switching to tmux wants to know whether tmux is there before they
- * switch. Optional is also what keeps it from being installed behind their
+ * person switching to what needs it wants to know whether it is there before
+ * they switch. Optional is also what keeps it from being installed behind their
  * back — nothing here installs anything, and only what something in use
  * requires is ever a reason to stop.
  */

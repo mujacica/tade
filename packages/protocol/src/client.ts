@@ -1,12 +1,10 @@
 import type {
   Capability,
-  Challenge,
   ClientFrame,
   ConversationId,
   Cursor,
   Item,
   Outcome,
-  Proof,
   ServerFrame,
   Session,
 } from './frames.ts'
@@ -21,6 +19,8 @@ import type {
   ToolCall,
 } from './node.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
+// Types only, like every import here: `place.ts` is zod, and the desk's browser loads this file alone.
+import type { PlaceHandler, PlaceReport, ReadAsk, Readed, Relayed, Viewed } from './place.ts'
 import type { ProjectStanding } from './standing.ts'
 
 /**
@@ -60,13 +60,22 @@ export const LEAVE_AT = '/v1/devices/leave'
  * Why `/v1/sessions` (or its challenge) refused, as the server says it in `why`. Only `device` —
  * the server no longer knows this device, or it was revoked — is the end. A nonce that lapsed or
  * was lost (a server restart between challenge and session) and a signature it would not take
- * are asked again with a fresh challenge, because a 401 is not a revocation.
+ * are asked again with a fresh challenge, because a 401 is not a revocation. `login` is a
+ * browser whose passkey login is older than `passkey_hours` (`LinkServerOptions.loginUntil`):
+ * its key still holds, and only the person's passkey gives it a session again.
  */
 export const SESSION_REFUSED = {
   device: 'no such device',
   nonce: 'stale_nonce',
   signature: 'bad_signature',
+  login: 'login_lapsed',
 } as const
+
+/**
+ * What the link says while its device's passkey login has run out (`SESSION_REFUSED.login`):
+ * the `why` of its `offline`, which the desk reads to put the passkey in front of the person.
+ */
+export const LOGIN_LAPSED = 'this browser’s passkey login ran out: sign in with your passkey again'
 
 /** Why a turn is not stopped where a server says no turns (its welcome lacks `turns`). */
 export const NO_TURNS = 'this server says no turns of its orchestrator, so it stops none'
@@ -80,6 +89,21 @@ export const NO_GLANCES = 'this server does not say what waits on you or how its
 
 /** Why a project's checkout and notes are not asked where a server's welcome does not say `peeks`. */
 export const NO_PEEKS = 'this server does not say what a project’s checkout and notes hold'
+
+/** Why words are not taken for a place where a server's welcome does not say `tells`. */
+export const NO_TELLS = 'this server relays nothing said to another machine’s Tade'
+
+/** Why an agent of another place is not looked at where a server's welcome does not say `views`. */
+export const NO_VIEWS = 'this server relays no look at another machine’s agents'
+
+/**
+ * The most of a read's answer, in bytes as it rides in a frame: `place.ts`'s `READ_MOST`, said again because
+ * this file imports types only, and held equal by `test/linked.test.ts`.
+ */
+export const READ_ANSWER_MOST = 56 * 1024
+
+/** Why another place's halves are not read where a server's welcome does not say `reads`. */
+export const NO_READS = 'this server relays no read of another machine’s agents’ work'
 
 /** The constructor of a WebSocket, as the platform has it. */
 export type SocketMaker = new (url: string) => WebSocket
@@ -111,6 +135,12 @@ export interface ClientOptions {
    * boxes and carry their lanes' terminals.
    */
   node?: NodeHandler
+  /**
+   * For a local Tade: itself as a place on its server's rail (`place.ts`).
+   * With one, the hello says `hub`, and a server that is a hub is told what it
+   * reports and relays its owner's acts down to it.
+   */
+  place?: PlaceHandler
   /** How long `open` waits for the server to say a terminal opened, or why not. */
   openMs?: number
   /** For a node: how long it gives itself to open a lane it was asked for before it says it could not. */
@@ -438,21 +468,66 @@ export class LinkClient {
   }
 
   /**
-   * Ask for one of the away view's verbs. `body` carries its own `key`; `proof`
-   * is the person's passkey for exactly this act, where its verb asks for one.
+   * Ask for one of the away view's verbs. `body` carries its own `key`. No verb
+   * asks for a passkey of its own: the device's session is the whole of it.
    */
-  async act(verb: string, body: unknown, proof?: Proof): Promise<Acted> {
-    const answer = await this.request({
-      t: 'act',
-      id: this.id('a'),
-      verb,
-      body,
-      ...(proof ? { proof } : {}),
-    })
+  async act(verb: string, body: unknown): Promise<Acted> {
+    const answer = await this.request({ t: 'act', id: this.id('a'), verb, body })
     if (answer.t === 'acted')
       return { outcome: answer.outcome, again: answer.again, refused: answer.refused }
     if (answer.t === 'refused') return { outcome: null, again: false, refused: answer.why }
     throw new Error(`the server answered an act with ${answer.t}`)
+  }
+
+  /**
+   * The person's own words for the orchestrator of another place on their
+   * rail (`place.ts`'s `tell`), relayed down by the server and handed over
+   * there as theirs, once per `key`: that Tade's answer, or a refusal in its
+   * words. Rejects without asking a server whose welcome does not say `tells`.
+   */
+  /**
+   * A look at one agent of another place on the person's rail (`place.ts`'s
+   * `view`), relayed down by the server and answered by that Tade with its own
+   * screen and conversation of it, cleaned there: its answer, or why there is
+   * none in words. `seen` is the conversation's `rev` already held, so its
+   * turns come only when they moved. Rejects without asking a server whose
+   * welcome does not say `views`.
+   */
+  async view(place: string, task: string, seen: string | null = null): Promise<Viewed> {
+    const welcome = this.welcomed
+    if (welcome !== null && welcome.caps.views !== true)
+      throw new Error(welcome.why.views ?? NO_VIEWS)
+    const answer = await this.request({ t: 'view', id: this.id('v'), place, task, seen })
+    if (answer.t === 'viewed') return { agent: answer.agent, refused: answer.refused }
+    if (answer.t === 'refused') return { agent: null, refused: answer.why }
+    throw new Error(`the server answered a look at another place with ${answer.t}`)
+  }
+
+  /**
+   * A read of another place on the person's rail by name (`place.ts`'s
+   * `READS`), relayed down by the server and answered by that Tade with the
+   * JSON its own route answers: its body, or why there is none in words.
+   * Rejects without asking a server whose welcome does not say `reads`.
+   */
+  async read(place: string, ask: ReadAsk): Promise<Readed> {
+    const welcome = this.welcomed
+    if (welcome !== null && welcome.caps.reads !== true)
+      throw new Error(welcome.why.reads ?? NO_READS)
+    const answer = await this.request({ t: 'read', id: this.id('d'), place, ask })
+    if (answer.t === 'readed') return { body: answer.body, refused: answer.refused }
+    if (answer.t === 'refused') return { body: null, refused: answer.why }
+    throw new Error(`the server answered a read of another place with ${answer.t}`)
+  }
+
+  async tell(place: string, text: string, key: string): Promise<Acted> {
+    const welcome = this.welcomed
+    if (welcome !== null && welcome.caps.tells !== true)
+      throw new Error(welcome.why.tells ?? NO_TELLS)
+    const answer = await this.request({ t: 'tell', id: this.id('w'), place, text, key })
+    if (answer.t === 'told')
+      return { outcome: answer.outcome, again: answer.again, refused: answer.refused }
+    if (answer.t === 'refused') return { outcome: null, again: false, refused: answer.why }
+    throw new Error(`the server answered words for another place with ${answer.t}`)
   }
 
   /**
@@ -499,7 +574,12 @@ export class LinkClient {
 
   /** One lane's agent as this node supervises it now, told its server; nothing while not linked. */
   doing(lane: string, now: LaneDoing | null): void {
-    if (this.state === 'open') this.raw({ t: 'doing', lane, now })
+    if (this.state !== 'open') return
+    // What it left running goes only to a server that takes it: an older one would end the socket.
+    if (now?.background && this.welcomed?.caps.background !== true) {
+      const { background: _, ...rest } = now
+      this.raw({ t: 'doing', lane, now: rest })
+    } else this.raw({ t: 'doing', lane, now })
   }
 
   /** What this node is and how full it is, told its server; nothing while not linked. */
@@ -508,44 +588,16 @@ export class LinkClient {
   }
 
   /**
-   * A passkey ceremony for exactly this act, which its verb asks for on the very
-   * press. A browser hands `options` to its authenticator and acts with the
-   * answer; a device that holds no passkey uses `actPressedAt`. Throws why not.
+   * What this local Tade says of itself as a place, told a server that took
+   * it as one (`hub`); nothing while not linked, or to a server that is no
+   * hub — an older one would end the socket on it. Sent as it is given: it is
+   * cut to fit a frame before it gets here (`linked.ts`'s `clientOf`), since
+   * `fitPlaceReport` is `place.ts`'s, and a value from there is zod in the
+   * desk's browser.
    */
-  async prove(verb: string, body: unknown): Promise<Challenge> {
-    const answer = await this.request({ t: 'prove', id: this.id('p'), verb, body })
-    if (answer.t === 'challenge')
-      return {
-        ceremony: answer.ceremony,
-        options: answer.options,
-        at: answer.at,
-        until: answer.until,
-      }
-    if (answer.t === 'refused') throw new Error(answer.why)
-    throw new Error(`the server answered a prove with ${answer.t}`)
-  }
-
-  /**
-   * An act whose verb asks for the person's passkey, from a device that holds
-   * none — local Tade, whose keys are the server's verbs. The challenge is set
-   * for exactly this act; `open` puts the page it names in front of the person
-   * (a browser, a link to follow), and the act is sent with the ceremony alone:
-   * the server answers it once they pressed their passkey there, or says it ran
-   * out. Never a way round the press — nothing here can answer a challenge.
-   */
-  async actPressedAt(verb: string, body: unknown, open: (at: string) => void): Promise<Acted> {
-    let set: Challenge
-    try {
-      set = await this.prove(verb, body)
-    } catch (cause) {
-      return {
-        outcome: null,
-        again: false,
-        refused: cause instanceof Error ? cause.message : String(cause),
-      }
-    }
-    open(set.at)
-    return this.act(verb, body, { ceremony: set.ceremony })
+  reportPlace(report: PlaceReport): void {
+    if (this.state !== 'open' || this.welcomed?.caps.hub !== true) return
+    this.raw({ t: 'report', place: report })
   }
 
   /** Watch a lane's terminal, or take its keyboard. */
@@ -704,6 +756,8 @@ export class LinkClient {
     if (gone(minted)) return null
     if (minted.status === 401 && whyOf(minted) === SESSION_REFUSED.nonce)
       throw new Error('the server’s session nonce lapsed or was lost; asking for a fresh one')
+    if (minted.status === 401 && whyOf(minted) === SESSION_REFUSED.login)
+      throw new Error(LOGIN_LAPSED)
     const session = minted.json as Session | null
     if (minted.status !== 201 || typeof session?.token !== 'string')
       throw new Error(`the server would not mint a session (${minted.status})`)
@@ -767,6 +821,10 @@ export class LinkClient {
         caps: {
           ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),
           ...(this.opts.node ? { node: true } : {}),
+          ...(this.opts.place ? { hub: true } : {}),
+          ...(this.opts.place?.tell ? { tells: true } : {}),
+          ...(this.opts.place?.view ? { views: true } : {}),
+          ...(this.opts.place?.read ? { reads: true } : {}),
         },
         why: this.opts.why ?? {},
       })
@@ -955,7 +1013,9 @@ export class LinkClient {
       case 'glanced':
       case 'peeked':
       case 'acted':
-      case 'challenge':
+      case 'told':
+      case 'viewed':
+      case 'readed':
         this.answered(frame.id, frame)
         return
       case 'opened':
@@ -1007,6 +1067,126 @@ export class LinkClient {
       case 'resume':
         this.carried.get(frame.channel)?.resume?.()
         return
+      case 'act':
+        void this.relayed(frame)
+        return
+      case 'tell':
+        void this.toldDown(frame)
+        return
+      case 'view':
+        void this.viewedDown(frame)
+        return
+      case 'read':
+        void this.readDown(frame)
+        return
+    }
+  }
+
+  /**
+   * A verb the server relayed down to this local Tade: run by its own table,
+   * and answered in its words. A device that is no place runs nothing.
+   */
+  private async relayed(frame: Extract<ServerFrame, { t: 'act' }>): Promise<void> {
+    const place = this.opts.place
+    const refused = (why: string) =>
+      this.raw({
+        t: 'acted',
+        id: frame.id,
+        outcome: null,
+        again: false,
+        refused: why.trim().slice(0, 300) || 'not done',
+      })
+    if (!place) return refused('this device runs no verb its server relays')
+    try {
+      const done = await place.act(frame.verb, frame.body, frame.by)
+      this.raw({
+        t: 'acted',
+        id: frame.id,
+        outcome: done.outcome,
+        again: done.again,
+        refused: done.refused === null ? null : done.refused.trim().slice(0, 300) || 'not done',
+      })
+    } catch (cause) {
+      refused(words(cause))
+    }
+  }
+
+  /**
+   * A look at one of this local Tade's agents its server relayed down for the
+   * person: answered by its own place with what its away view would answer,
+   * cleaned there. A device that shows none answers with why.
+   */
+  private async viewedDown(frame: Extract<ServerFrame, { t: 'view' }>): Promise<void> {
+    const view = this.opts.place?.view
+    const answer = (viewed: Viewed) =>
+      this.raw({
+        t: 'viewed',
+        id: frame.id,
+        agent: viewed.agent,
+        refused: viewed.refused === null ? null : viewed.refused.trim().slice(0, 300) || 'not said',
+      })
+    if (!view) return answer({ agent: null, refused: 'this device shows its server no agent' })
+    try {
+      answer(await view(frame.task, frame.seen, frame.by))
+    } catch (cause) {
+      answer({ agent: null, refused: words(cause) })
+    }
+  }
+
+  /**
+   * A read of this local Tade's own halves its server relayed down for the
+   * person: answered by its own place with what its route would answer,
+   * cleaned there. A device that answers none says why.
+   */
+  private async readDown(frame: Extract<ServerFrame, { t: 'read' }>): Promise<void> {
+    const read = this.opts.place?.read
+    const answer = (readed: Readed) =>
+      this.raw({
+        t: 'readed',
+        id: frame.id,
+        body: readed.body,
+        refused: readed.refused === null ? null : readed.refused.trim().slice(0, 300) || 'not said',
+      })
+    if (!read) return answer({ body: null, refused: 'this device answers its server no read' })
+    try {
+      const readed = await read(frame.ask, frame.by)
+      // Past a frame is refused here, in words, rather than sent and read there as malformed.
+      answer(
+        readed.body !== null &&
+          new TextEncoder().encode(JSON.stringify(readed.body)).length > READ_ANSWER_MOST
+          ? { body: null, refused: 'that answer is too long to carry; ask for less of it' }
+          : readed,
+      )
+    } catch (cause) {
+      answer({ body: null, refused: words(cause) })
+    }
+  }
+
+  /**
+   * The person's words its server relayed down for this local Tade's
+   * orchestrator: handed over by its own place, and answered in its words. A
+   * device that takes none hands nothing over.
+   */
+  private async toldDown(frame: Extract<ServerFrame, { t: 'tell' }>): Promise<void> {
+    const tell = this.opts.place?.tell
+    const answer = (told: Relayed) =>
+      this.raw({
+        t: 'told',
+        id: frame.id,
+        outcome: told.outcome,
+        again: told.again,
+        refused: told.refused === null ? null : told.refused.trim().slice(0, 300) || 'not said',
+      })
+    if (!tell)
+      return answer({
+        outcome: null,
+        again: false,
+        refused: 'this device takes no words from its server',
+      })
+    try {
+      answer(await tell(frame.text, frame.key, frame.by))
+    } catch (cause) {
+      answer({ outcome: null, again: false, refused: words(cause) })
     }
   }
 
@@ -1190,6 +1370,16 @@ export class LinkClient {
           call: (call, signal) => this.call(call, signal),
           doing: (lane, now) => this.doing(lane, now),
           report: (report) => this.report(report),
+        }),
+      )
+    }
+    // A local Tade a hub took as a place is told so, and reports itself again from the start.
+    if (frame.caps.hub && this.opts.place?.linked) {
+      const { linked } = this.opts.place
+      void Promise.resolve().then(() =>
+        linked({
+          report: (report) => this.reportPlace(report),
+          tells: frame.caps.tells === true,
         }),
       )
     }

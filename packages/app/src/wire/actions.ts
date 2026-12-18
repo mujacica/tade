@@ -1,6 +1,6 @@
 import { matchActions, parseCommand } from '../commands.ts'
 import { sameTarget, type Target } from '../hits.ts'
-import { elsewhereOf } from '../machines.ts'
+import { elsewhereOf, machineAlone } from '../machines.ts'
 import { focusTask } from '../model.ts'
 import type { ExtensionViewPanel } from '../panels/extensions/setup.ts'
 import { type MenuSubject, menuPanel } from '../panels/menu/state.ts'
@@ -302,9 +302,13 @@ export class Router {
     return table
   }
 
-  /** The actions that are another machine's while you stand in one of its projects. */
+  /**
+   * The actions that are another machine's while you stand on it: in one of
+   * its projects, or on it alone (`machineAlone`), where the side and the pane
+   * are that machine's too, so their `+` and Open project are never this one's.
+   */
   private elsewhere(): Actions {
-    if (elsewhereOf(this.wire.state) === null) return {}
+    if (elsewhereOf(this.wire.state) === null && machineAlone(this.wire.state) === null) return {}
     let table: Actions = {}
     for (const subject of this.deps.subjects()) {
       if (subject.elsewhere) table = { ...table, ...subject.elsewhere() }

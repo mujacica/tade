@@ -108,7 +108,8 @@ describe('what changed', () => {
     expect(Object.keys(delta?.set.tasks ?? {})).toEqual(['sentry/away-projection'])
     expect(delta?.set.tasks?.['sentry/away-projection']).toEqual({
       state: 'review',
-      mark: 'done',
+      // Its turn over with nothing saying it is finished: stopped, never done.
+      mark: 'stopped',
       reason: '2 commits, tests unknown',
     })
   })

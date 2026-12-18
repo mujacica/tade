@@ -67,7 +67,20 @@ async function serve(home: string) {
         device: 'new',
         secondsLeft: 540,
       }
-      return { ...AWAY(Date.now()), code: 'press' in call && call.press === 'code' ? code : null }
+      const pressed = 'press' in call ? call.press : ''
+      // Linking a Tade Server: what to approve at its desk, and the code to compare there.
+      const linking = {
+        server: 'tade.example.com',
+        approve: `https://tade.example.com/desk/link#${'c'.repeat(64)}`,
+        code: '4821-7730',
+        fingerprint: `SHA256:${'Zm9vYmFy'.repeat(5)}`,
+        minutes: 10,
+      }
+      return {
+        ...AWAY(Date.now()),
+        code: pressed === 'code' ? code : null,
+        linking: pressed === 'link' ? linking : null,
+      }
     },
     readingFor: (reach: Reach) => {
       const made = held.get(reach.device) ?? projector(deskInput({ reach }), NOW)
@@ -83,8 +96,10 @@ async function serve(home: string) {
   return { server, origin: `http://${at}`, tickets }
 }
 
-/** Only the looks with this in their name: `--look=settings`. */
-const LOOK = process.argv.find((one) => one.startsWith('--look='))?.slice('--look='.length) ?? ''
+/** Only the looks with one of these in their name: `--look=settings` or `--look=a,b`. */
+const LOOK = (
+  process.argv.find((one) => one.startsWith('--look='))?.slice('--look='.length) ?? ''
+).split(',')
 
 /**
  * A device whose passkey works here. This check is served on the loopback
@@ -182,7 +197,28 @@ const LOOKS: Look[] = [
     does: (page) => press(page, 'Publish it', true),
   },
   { name: 'plain-account', path: '?v=accounts', does: (page) => press(page, 'Add an account') },
+  // The presses a device was missing (the Away spike's piece 4).
+  { name: 'plain-proposal-start', path: '?v=proposals', does: (page) => press(page, 'Start it') },
+  { name: 'plain-proposal-hand', path: '?v=proposals', does: (page) => press(page, 'Hand to') },
+  { name: 'plain-finished-sure', path: '?v=finished', does: (page) => press(page, 'Close all') },
+  { name: 'plain-skill-sure', path: '?v=skills', does: (page) => press(page, 'Let it count') },
+  { name: 'plain-link', path: '?v=devices', does: (page) => press(page, 'Link one', true) },
+  { name: 'plain-linking', path: '?v=devices', does: (page) => linked(page) },
 ]
+
+/** A Tade Server linked: its address given, and what to approve at its desk drawn. */
+async function linked(page: Page): Promise<void> {
+  // Devices is the machine's own answer, which a loaded machine can be slow to give.
+  await page.waitForSelector('.plain-screen button:has-text("Link one")', { timeout: 8_000 })
+  await press(page, 'Link one')
+  await page.waitForSelector('.plain-form input', { timeout: 8_000 })
+  await page.fill('.plain-form input', 'https://tade.example.com')
+  await press(page, 'Save')
+  await page.waitForTimeout(400)
+  await page.evaluate(
+    `[...document.querySelectorAll('.plain-row')].find((one) => one.textContent.includes('desk'))?.scrollIntoView({ block: 'center' })`,
+  )
+}
 
 async function press(page: Page, words: string, into = false): Promise<void> {
   await page.evaluate(
@@ -213,7 +249,7 @@ async function go(page: Page, origin: string, path: string): Promise<void> {
 }
 
 async function looked(made: Engine, origin: string, state: object, size: Size, dark: boolean) {
-  const looks = LOOKS.filter((one) => one.name.includes(LOOK))
+  const looks = LOOKS.filter((one) => LOOK.some((part) => one.name.includes(part)))
   await lookedAs(
     made,
     origin,
@@ -279,11 +315,11 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   await firstGroup(page)
   await press(page, 'Change')
   await page.evaluate(
-    `{ const pick = document.querySelector('.plain-form select'); pick.value = 'pi'; pick.form.requestSubmit() }`,
+    `{ const pick = document.querySelector('.plain-form select'); pick.value = 'high'; pick.form.requestSubmit() }`,
   )
   await page.waitForTimeout(400)
   const set = asked.at(-1) ?? {}
-  note('set', 'used', set.verb === 'set' && set.value === 'pi', JSON.stringify(set))
+  note('set', 'used', set.verb === 'set' && set.value === 'high', JSON.stringify(set))
   // Something in between answers: it may have been done, and by hand it is the same press.
   const keys: string[] = []
   await context.route('**/api/act/set', async (route) => {
@@ -296,7 +332,7 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   await press(page, 'Change')
   for (const turn of ['first', 'second']) {
     await page.evaluate(
-      `{ const pick = document.querySelector('.plain-form select'); pick.value = 'pi'; pick.form.requestSubmit() }`,
+      `{ const pick = document.querySelector('.plain-form select'); pick.value = 'high'; pick.form.requestSubmit() }`,
     )
     await page.waitForTimeout(500)
     const came = String(await page.evaluate(`document.querySelector('.plain-screen').innerText`))
@@ -306,7 +342,8 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   await go(page, origin, '?v=notes')
   await press(page, 'Forget it')
   note('asks twice', 'used', asked.at(-1)?.verb === 'set', 'one press forgets nothing')
-  await press(page, 'Forget it? Press again')
+  // The confirm's own press: what it asks, and on which machine.
+  await page.evaluate(`document.querySelector('dialog.confirm[open] .btn.main')?.click()`)
   await page.waitForTimeout(300)
   note('forgot', 'used', asked.at(-1)?.change === 'forget', JSON.stringify(asked.at(-1)))
   await press(page, 'Show more')
@@ -373,27 +410,77 @@ async function proved(made: Engine, origin: string, state: object): Promise<void
   await press(page, 'Turn it on')
   const before = await page.evaluate('globalThis.tadeGot')
   note('asks twice', 'proved', sent.length === 0 && before === 0, 'one press turns nothing on')
-  await press(page, 'Press again, then use your passkey')
+  await page.evaluate(`document.querySelector('dialog.confirm[open] .btn.main')?.click()`)
   await page.waitForTimeout(500)
   const body = JSON.parse(sent[0] ?? '{}') as Record<string, unknown>
+  // Two doors (decided 16 Dec): the press asks no passkey of its own.
   note(
-    'the passkey goes with it',
+    'the second press sends it',
     'proved',
-    (await page.evaluate('globalThis.tadeGot')) === 1 &&
+    (await page.evaluate('globalThis.tadeGot')) === 0 &&
       body.name === 'linear' &&
       body.was === 'w1' &&
-      typeof body.proof === 'object',
+      !('proof' in body),
     sent[0]?.slice(0, 120) ?? 'nothing was sent',
   )
-  const came = String(await page.evaluate(`document.querySelector('.plain-screen').innerText`))
-  // The machine is asked on an address with no passkey, so it says where instead.
-  note(
-    'the machine decides',
-    'proved',
-    came.includes('Do this at the machine') && !asked.some((one) => one.verb === 'enable'),
-    'refused at an address with no passkey',
-  )
   await context.close()
+}
+
+/** The presses a device was missing, pressed: what reaches the machine, and only on the confirm. */
+async function missing(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of [SIZES[0], SIZES[6]]) {
+    asked.length = 0
+    const where = `missing ${size.name}`
+    const context = await contextOf(made, size, false, state)
+    const page = await context.newPage()
+    const sure = () =>
+      page.evaluate(`document.querySelector('dialog.confirm[open] .btn.main')?.click()`)
+    await go(page, origin, '?v=proposals')
+    await press(page, 'Start it')
+    await page.fill('.plain-form textarea', 'It fails every tenth upload')
+    await press(page, 'Save')
+    await page.waitForTimeout(300)
+    const started = asked.at(-1) ?? {}
+    note(
+      'proposal',
+      where,
+      started.verb === 'proposal' &&
+        started.decision === 'start' &&
+        started.because === 'It fails every tenth upload' &&
+        started.task === 'harbor-web/flaky-upload-retry',
+      JSON.stringify(started),
+    )
+    await go(page, origin, '?v=finished')
+    await press(page, 'Close all 3')
+    note('finished asks first', where, asked.length === 1, `${asked.length} sent by one press`)
+    await sure()
+    await page.waitForTimeout(300)
+    note('finished', where, asked.at(-1)?.verb === 'finished', JSON.stringify(asked.at(-1)))
+    await go(page, origin, '?v=skills')
+    await press(page, 'Let it count')
+    note('lesson asks first', where, asked.length === 2, `${asked.length} sent by one press`)
+    await sure()
+    await page.waitForTimeout(300)
+    const lesson = asked.at(-1) ?? {}
+    note(
+      'lesson',
+      where,
+      lesson.verb === 'skill' && lesson.change === 'activate',
+      JSON.stringify(lesson),
+    )
+    await go(page, origin, '?v=devices')
+    await linked(page)
+    const link = asked.find((one) => one.press === 'link') ?? {}
+    note('link', where, link.url === 'https://tade.example.com', JSON.stringify(link))
+    const drawn = String(await page.evaluate(`document.querySelector('.plain-screen').innerText`))
+    note(
+      'linking',
+      where,
+      drawn.includes('4821-7730') && drawn.includes('tade.example.com’s desk'),
+      'the code to compare and where to approve it are drawn',
+    )
+    await context.close()
+  }
 }
 
 async function run(): Promise<void> {
@@ -409,6 +496,7 @@ async function run(): Promise<void> {
       for (const dark of [true, false]) await looked(made, origin, state, size, dark)
     await used(made, origin, state)
     await proved(made, origin, state)
+    await missing(made, origin, state)
   } finally {
     await made.close()
     await server.close()

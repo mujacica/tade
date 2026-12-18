@@ -16,7 +16,7 @@ import {
 } from '@tade/core'
 import type { Declared } from '@tade/core/programs'
 import type { DeclaredSecret } from '@tade/extensions-core'
-import { loggedInProviders } from '@tade/harnesses-pi'
+import { loggedInProviders } from '@tade/harnesses-durable/pi-models'
 import { loadExtensions } from '@tade/orchestrator'
 import { makeRecorder, makeTranscriber, voiceDeclared } from '@tade/voice-stt'
 import { drivers } from '@tade/workbench'
@@ -46,7 +46,7 @@ import { nativeTrouble } from '../native.ts'
 // Every list here is read off a declaration: the programs from what the
 // drivers, harnesses and forges say they need, the sign-ins from the harnesses
 // themselves, the keys from what each extension says it is missing. Nothing in
-// this file knows that tmux is a thing.
+// this file knows any one program by name.
 
 /** Provider keys the harness can use without being signed in. */
 const API_KEYS = [
@@ -145,22 +145,23 @@ export function speechDeclared(
 
 /**
  * What Tade Server's own steps declare — gVisor's runsc for the node's boxes,
- * cloudflared for its tunnel — folded into the same Programs list as every
- * port's, where Tade Server is installed: its home or its node's is on this
+ * Claude Code and Codex for its sign-ins, cloudflared for its tunnel —
+ * folded into the same Programs list as every port's, where Tade Server is installed: its home or its node's is on this
  * machine. Elsewhere nothing, as speech is nothing on a server: a laptop has
  * no box to run and no tunnel to keep. Imported only when asked, so neither
  * package is loaded for a question about anything else.
  */
 export async function serverDeclared(env: NodeJS.ProcessEnv = process.env): Promise<Declared[]> {
-  const [{ nodeHome, sandboxesDeclared }, { serverHome }, { tunnelDeclared }] = await Promise.all([
-    import('@tade/node'),
-    import('@tade/server/home'),
-    import('@tade/server/tunnel'),
-  ])
+  const [{ nodeHome, sandboxesDeclared, signInsDeclared }, { serverHome }, { tunnelDeclared }] =
+    await Promise.all([
+      import('@tade/node'),
+      import('@tade/server/home'),
+      import('@tade/server/tunnel'),
+    ])
   const server = serverHome(env)
   const node = nodeHome(env)
   if (!existsSync(server) && !existsSync(node)) return []
-  return [...sandboxesDeclared(node), ...tunnelDeclared(server)]
+  return [...sandboxesDeclared(node), ...signInsDeclared(node), ...tunnelDeclared(server)]
 }
 
 /**
@@ -247,7 +248,6 @@ export async function gather(
     driverNeeds: workspace.needs,
     // Read from the file rather than the parsed config, which supplies a
     // default: the question is whether a person chose, not what is in effect.
-    driverChosen: /^\s*driver:/m.test(text),
     talkChosen: /^\s*talk:/m.test(text),
     micOk: mic.ok,
     speechOk: speech.ok,

@@ -35,17 +35,25 @@ export interface MenuExtras {
    * (`Workbench.budgetOf`), which is where the "+$10" is offered; null elsewhere.
    */
   budgetUsd: number | null
+  /**
+   * The harnesses it could run in, the one it is in marked, as the window's
+   * picker lists them (`HARNESS_CHOICES`); empty where it was not asked.
+   */
+  harnesses?: readonly MenuChoiceIn[]
+  /**
+   * Queued work's own words, for its Wait on… and Retell…: what its agent is
+   * told, the tasks it waits for, and the revision a `retell` echoes as `was`
+   * (`queuedRev`). Absent or null where it is not queued, or was not read.
+   */
+  queued?: QueuedWords | null
 }
 
-/** Why an item that is the machine's own is never sent: its words, by the window's id. */
-const AT_THE_MACHINE: Readonly<Record<string, string>> = {
-  editor: 'it opens an editor on the machine’s own screen',
-  'queue-after': 'what it waits on is changed at the machine',
-  'queue-retell': 'what it is told is changed at the machine',
+/** What a retelling starts from, and the revision it must still find true. */
+export interface QueuedWords {
+  was: string
+  prompt: string
+  waits: readonly string[]
 }
-
-/** What only the machine's own screen can show, so nobody can be asked for it in words. */
-const ON_ITS_SCREEN: ReadonlySet<string> = new Set(['editor'])
 
 /** The queue's own choices, by the window's item id (`queueMenuItems`). */
 const QUEUE: Readonly<Record<string, string>> = {
@@ -63,7 +71,11 @@ const QUEUE: Readonly<Record<string, string>> = {
  */
 export function awayMenuOf(items: readonly MenuItem[], extras: MenuExtras): MenuItemIn[] {
   const made = items.flatMap((item) =>
-    item.id === 'model' ? [itemOf(item, extras), thinkingOf(extras)] : [itemOf(item, extras)],
+    item.id === 'model'
+      ? [itemOf(item, extras), thinkingOf(extras)]
+      : item.id === 'account' && (extras.harnesses ?? []).length > 0
+        ? [itemOf(item, extras), harnessOf(extras)]
+        : [itemOf(item, extras)],
   )
   return extras.budgetUsd === null ? made : [...made, budgetOf(extras.budgetUsd)]
 }
@@ -81,6 +93,23 @@ function budgetOf(usd: number): MenuItemIn {
     danger: false,
     divider: false,
     act: { kind: 'verb', verb: 'budget' },
+  }
+}
+
+/**
+ * Run in another harness… (`tade_agent_harness`), put after the account it
+ * runs as: the window's own row has no such item, and its orchestrator does it
+ * on your word, so a phone offers it here as the press it is.
+ */
+function harnessOf(extras: MenuExtras): MenuItemIn {
+  return {
+    id: 'harness',
+    label: 'Run in harness…',
+    off: null,
+    note: extras.offers?.harness ?? null,
+    danger: false,
+    divider: false,
+    act: { kind: 'choose', verb: 'harness', choices: [...(extras.harnesses ?? [])], why: null },
   }
 }
 
@@ -119,6 +148,9 @@ function itemOf(item: MenuItem, extras: MenuExtras): MenuItemIn {
     case 'changes':
       // Its own screen on a phone: every file and its diff, on `lanes`.
       return { ...base, act: { kind: 'page', does: 'changes' } }
+    case 'editor':
+      // Its files on a phone, where each is opened and edited in the page (`save`).
+      return { ...base, act: { kind: 'page', does: 'files' } }
     case 'start':
     case 'stop':
     case 'park':
@@ -130,6 +162,9 @@ function itemOf(item: MenuItem, extras: MenuExtras): MenuItemIn {
       return { ...base, act: { kind: 'verb', verb: 'done' } }
     case 'rename':
       return { ...base, act: { kind: 'type', verb: 'rename', value: extras.title } }
+    case 'queue-retell':
+    case 'queue-after':
+      return retellOf(base, item.id === 'queue-retell', extras.queued ?? null)
     case 'model': {
       const models = extras.models
       return {
@@ -162,11 +197,35 @@ function itemOf(item: MenuItem, extras: MenuExtras): MenuItemIn {
       return {
         ...base,
         // Already off with the window's word, or off with why it stays here.
-        off: base.off ?? AT_THE_MACHINE[item.id] ?? 'only at the machine',
-        // Tade can be asked for it in words, where the window did not turn it off
-        // and it is not something drawn on the machine's own screen.
-        act: { kind: 'here', asks: base.off === null && !ON_ITS_SCREEN.has(item.id) },
+        off: base.off ?? 'only at the machine',
+        // Tade can be asked for it in words, where the window did not turn it off.
+        act: { kind: 'here', asks: base.off === null },
       }
+  }
+}
+
+/**
+ * Wait on… and Retell… on queued work: the `retell` verb, as the Queued page's
+ * own two presses send it (`web-plain-work.ts`), starting from what it says now.
+ */
+function retellOf(
+  base: Omit<MenuItemIn, 'act'>,
+  told: boolean,
+  queued: QueuedWords | null,
+): MenuItemIn {
+  const change = told ? 'told' : 'waits'
+  return {
+    ...base,
+    off:
+      base.off ?? (queued === null ? 'what it waits on and is told could not be read now' : null),
+    act: {
+      kind: 'type',
+      verb: 'retell',
+      value: queued === null ? '' : told ? queued.prompt : queued.waits.join('\n'),
+      with: { change, was: queued?.was ?? '' },
+      lines: true,
+      ...(told ? {} : { empty: true }),
+    },
   }
 }
 

@@ -118,6 +118,20 @@ export const RELOADING_SAID =
   'Reloading in a moment. Agents keep working, and this conversation carries on where it is.'
 
 /** Why `tade_updates_run` is refused with no screen: an update is typed where somebody watches it. */
+/**
+ * The `updates` lane with no screen: the one of that name in the first project,
+ * or one opened there — the size a phone's Shells draws well. Null with no
+ * project, and so no folder to open a shell in.
+ */
+export async function laneForUpdates(wire: Wiring, name: string): Promise<string | null> {
+  const client = wire.opts.client
+  const project = Object.keys(wire.opts.config.projects)[0] ?? null
+  if (project === null) return null
+  const open = client.terminals(project).find((one) => one.name === name)
+  if (open !== undefined) return open.id
+  return (await client.openTerminal({ project, name, cols: 100, rows: 30 })).id
+}
+
 export const RUN_NEEDS_A_SCREEN =
   'Running an update is not done by `tade serve`, which has no screen: each one is typed into a terminal put in front of somebody, and nothing is in front of anybody here. `tade update` run on this machine does it, or `tade app` does it from the orchestrator.'
 
@@ -314,7 +328,10 @@ export class Updates implements Subject {
       look: this.look,
       busy: this.busy,
       running: going ? { done: going.done, of: going.steps.length } : null,
-      runs: this.deps.faceless !== true,
+      // With no screen too: the lane is the workbench's, and a phone follows it
+      // on the Desk's Shells (`laneForUpdates`). Only the orchestrator's own
+      // turn is refused one there (`RUN_NEEDS_A_SCREEN`): nobody asked in front.
+      runs: true,
     }
   }
 
@@ -332,7 +349,9 @@ export class Updates implements Subject {
     const steps = what === 'all' ? behindIn(this.look) : stepsNamed(this.look, [what])
     if (steps.length === 0) return 'There is nothing to update there.'
     void this.run(steps)
-    return `Updating ${steps.map((one) => one.title).join(', ')} in a terminal at the machine.`
+    return this.deps.faceless
+      ? `Updating ${steps.map((one) => one.title).join(', ')} in the ${UPDATES_TERMINAL} terminal: Shells shows it, and takes keys.`
+      : `Updating ${steps.map((one) => one.title).join(', ')} in a terminal at the machine.`
   }
 
   /**

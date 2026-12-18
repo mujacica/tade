@@ -13,8 +13,7 @@ import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 // in to in a box on this machine's node — Claude's, or ChatGPT's for Codex.
 // Cloudflare is a fake of its v4 API and the node a fake that answers the two
 // sign-in verbs as `@tade/node` does (whose own half runs a fake `claude
-// setup-token` and a fake `codex login --device-auth` in a box:
-// `packages/node/test/sign-in.test.ts`, `sign-in-codex.test.ts`) — never a
+// setup-token` in a box: `packages/node/test/sign-in.test.ts`) — never a
 // real account, token or subscription.
 
 // biome-ignore lint/suspicious/noExplicitAny: JSON answers, read field by field as the test reads them
@@ -93,6 +92,11 @@ class Person {
     })
     this.token = signed.json.token as string
   }
+
+  /** A write as the signed-in session: no act asks for the passkey again (the two doors). */
+  act(path: string, body: Record<string, unknown> = {}) {
+    return this.post(path, body)
+  }
 }
 
 /** Cloudflare's v4 API, holding the zone example.com and nothing at the name. */
@@ -130,7 +134,7 @@ function fakeCloudflare() {
 function fakeNode(nodeHome: string) {
   const ask = (async (verb: string, body: Loose) => {
     if (verb === 'sign-in')
-      return body.harness === 'codex'
+      return body.account === 'chatgpt'
         ? {
             id: 'signin-0123456789ac',
             link: 'https://auth.openai.com/codex/device',
@@ -184,20 +188,25 @@ async function open() {
 }
 
 describe('step 3, a Cloudflare tunnel made on the desk', () => {
-  it('makes the tunnel with the passkey, keeps its token apart, and says the line that moves to it', async () => {
+  it('makes the tunnel for the signed-in owner, keeps its token apart, and says the line that moves to it', async () => {
     const { home, server, person, cloudflare, changes } = await open()
     const address = () => person.steps().then((steps) => steps.find((one) => one.id === 'address'))
     expect(await address()).toMatchObject({ done: false })
     expect((await address()).says).toContain('make a Cloudflare tunnel here')
 
-    // Not without the passkey, and not with a session alone.
+    // Not for anybody who is not signed in: the session is the passkey login.
     expect(
-      (await person.post('/v1/setup/address/tunnel', { name: 'tade.example.com', token: CF_TOKEN }))
-        .status,
-    ).toBe(403)
+      (
+        await person.post(
+          '/v1/setup/address/tunnel',
+          { name: 'tade.example.com', token: CF_TOKEN },
+          '',
+        )
+      ).status,
+    ).toBe(401)
     expect(cloudflare.heard).toEqual([])
 
-    const refused = await person.prove('/v1/setup/address/tunnel', '/v1/setup/address/challenge', {
+    const refused = await person.act('/v1/setup/address/tunnel', {
       name: 'tade.example.com',
       token: 'cf-WRONG-token-0123456789abcdefghijklmn',
     })
@@ -205,7 +214,7 @@ describe('step 3, a Cloudflare tunnel made on the desk', () => {
     expect(refused.json.why).toContain('Authentication error')
     expect(existsSync(join(home, 'tunnel.env'))).toBe(false)
 
-    const made = await person.prove('/v1/setup/address/tunnel', '/v1/setup/address/challenge', {
+    const made = await person.act('/v1/setup/address/tunnel', {
       name: 'Tade.Example.com',
       token: CF_TOKEN,
     })
@@ -234,10 +243,11 @@ describe('step 3, a Cloudflare tunnel made on the desk', () => {
 describe('step 5, signing in to a subscription in a box', () => {
   it('hands on the node’s link, carries the code back, and never sees the token', async () => {
     const { nodeHome, person, changes } = await open()
-    const bare = await person.post('/v1/setup/models/sign-in', {})
-    expect(bare.status).toBe(403)
+    // Nobody signed in begins nothing; signed in, the session is the whole of it (the two doors).
+    const bare = await person.post('/v1/setup/models/sign-in', {}, '')
+    expect(bare.status).toBe(401)
 
-    const begun = await person.prove('/v1/setup/models/sign-in', '/v1/setup/models/challenge')
+    const begun = await person.act('/v1/setup/models/sign-in')
     expect(begun.status).toBe(200)
     expect(begun.json.link).toBe('https://claude.ai/oauth/authorize?state=s')
     const wrong = await person.post('/v1/setup/models/sign-in/code', {
@@ -253,7 +263,7 @@ describe('step 5, signing in to a subscription in a box', () => {
     })
     expect(again.json.why).toContain('begin again')
 
-    const second = await person.prove('/v1/setup/models/sign-in', '/v1/setup/models/challenge')
+    const second = await person.act('/v1/setup/models/sign-in')
     const done = await person.post('/v1/setup/models/sign-in/code', {
       handle: second.json.handle,
       code: 'good#s',
@@ -273,23 +283,23 @@ describe('step 5, signing in to a subscription in a box', () => {
   })
 })
 
-describe('step 5, signing in to Codex’s subscription in a box', () => {
-  it('offers Claude and Codex, hands on the link and the code to enter there, and shows the sign-in kept', async () => {
+describe('step 5, signing in to a ChatGPT subscription in a box', () => {
+  it('offers Claude and ChatGPT, hands on the link and the code to enter there, and shows the sign-in kept', async () => {
     const { nodeHome, person, changes } = await open()
     const said = await fetch(new URL('/v1/setup', person.url), {
       headers: { authorization: `Bearer ${person.token}` },
     }).then((response) => response.json() as Promise<Loose>)
     expect(said.signIns).toEqual([
-      { harness: 'claude-code', title: 'Claude' },
-      { harness: 'codex', title: 'ChatGPT (Codex)' },
+      { account: 'claude', title: 'Claude' },
+      { account: 'chatgpt', title: 'ChatGPT' },
     ])
-    const nobody = await person.prove('/v1/setup/models/sign-in', '/v1/setup/models/challenge', {
-      harness: 'pi',
+    const nobody = await person.act('/v1/setup/models/sign-in', {
+      account: 'pi',
     })
     expect(nobody.status).toBe(400)
 
-    const begun = await person.prove('/v1/setup/models/sign-in', '/v1/setup/models/challenge', {
-      harness: 'codex',
+    const begun = await person.act('/v1/setup/models/sign-in', {
+      account: 'chatgpt',
     })
     expect(begun.status).toBe(200)
     expect(begun.json).toMatchObject({
@@ -304,7 +314,7 @@ describe('step 5, signing in to Codex’s subscription in a box', () => {
       CODEX_AUTH,
     )
     const models = (await person.steps()).find((one) => one.id === 'models')
-    expect(models).toMatchObject({ done: true, says: 'subscriptions: ChatGPT (Codex)' })
+    expect(models).toMatchObject({ done: true, says: 'subscriptions: ChatGPT' })
     expect(await changes()).toContainEqual({
       path: 'node.subscription.openai',
       was: '',

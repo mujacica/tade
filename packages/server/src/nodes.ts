@@ -15,7 +15,7 @@ import {
   place,
   type Want,
 } from '@tade/core/router'
-import { Ledger } from '@tade/egress'
+import { Ledger, type SaidLimits } from '@tade/egress'
 import {
   type BoxExtras,
   type BoxHeld,
@@ -167,6 +167,80 @@ export interface AgentStart {
  */
 export type AnswerTool = (call: ToolCall, signal?: AbortSignal) => Promise<string>
 
+/**
+ * A node lost now, as the desk's Inbox draws it (`Nodes.lost`): the boxes it
+ * held when it went silent, and where each went — started again on another
+ * node (`moved`, `to` that node's name once a report says it holds it), being
+ * started again now (`moving`), or waiting for somebody (`waits`, with the
+ * words the warning wrote of why).
+ */
+export interface LostNode {
+  name: string
+  /** When it was taken as lost (ISO). */
+  lostAt: string
+  provider: string
+  boxes: {
+    task: string
+    state: 'moved' | 'moving' | 'waits'
+    to: string | null
+    why: string | null
+  }[]
+}
+
+/**
+ * A box as Boxes & nodes draws it (`Nodes.fleetNow`): what its node last
+ * reported of it, whose task it is as the Tades that claim tasks say, what
+ * its agent was last told doing, and the lost node it was started again from.
+ */
+export interface FleetBox {
+  box: string
+  task: string
+  working: boolean
+  /** Whether any Tade says the task is its own; where none does, `person` says nothing. */
+  claimed: boolean
+  /** Whose Tade claims it: a person's id, or null for the owner's (as `claim` is told). */
+  person: string | null
+  /** Its agent as its node last told it; null where no node told one. */
+  doing: {
+    turn: 'running' | 'idle' | 'unknown'
+    /** The last tool it ran, as its node said it; null where it ran none. */
+    last: string | null
+  } | null
+  /** The lost node it was started again from, by its name; null where it was never moved. */
+  movedFrom: string | null
+}
+
+/** A node as Boxes & nodes draws it (`Nodes.fleetNow`): its last report, read, and what became of it. */
+export interface FleetNode {
+  name: string
+  /** Whether its socket is held now. */
+  linked: boolean
+  /** How long since its last report. */
+  heardMs: number
+  /** When it last reported (ISO): for a lost node, when it was last seen. */
+  heardAt: string
+  /** When it was taken as lost (ISO); null while it is not. */
+  lostAt: string | null
+  /** Whether it runs on this server's machine; null where either cannot say. */
+  local: boolean | null
+  provider: NodeReport['provider']
+  labels: string[]
+  draining: boolean
+  maxBoxes: number
+  load: number
+  cpus: number
+  memoryFree: number
+  diskFree: number
+  /** The environments it holds, by hash. */
+  environments: string[]
+  version: string
+  /** What its boxes spent this month, from the server's journal; null where the server reads none. */
+  spent: { usd: number; unpriced: number } | null
+  boxes: FleetBox[]
+  /** Where each box it held went, while it is lost (`lost`); null while it is not. */
+  lost: LostNode['boxes'] | null
+}
+
 /** What the server was last told of a lane's agent, and by which node. */
 interface Told {
   device: string
@@ -226,6 +300,8 @@ export class Nodes implements Lanes {
 
   /** What each node last reported, and which are lost (`reported`, `sweepLost`). */
   readonly fleet: Fleet
+  /** The nodes that could not be told the budgets: said once each, not every report. */
+  private readonly limitsUnsaid = new Set<string>()
   /** What every node spent this month, a fold over the server's journal (`ledger`). */
   private readonly ledgerOf = new Ledger()
   private readonly opts: NodesOptions
@@ -235,10 +311,14 @@ export class Nodes implements Lanes {
   private readonly startsKept = new Map<string, AgentStart>()
   /** Whether a hosted node may take a box, and its month's budget (`boxes.burst`), as the owner's config says now. */
   private burstLimit: (() => { allowed: boolean; monthUsd: number }) | null = null
+  /** A person's day and the month as the owner's config says them now (`boxes.budgets`, `limitsFrom`). */
+  private limitsSource: (() => Promise<SaidLimits>) | null = null
   /** The weakest walls a box may have now: a team's server's never `none` (`boundaryFrom`). */
   private boundaryNow: () => Boundary = () => 'none'
   /** Tasks started again elsewhere because their node was lost, by task: the lost node's device. */
   private readonly movedFrom = new Map<string, string>()
+  /** Tasks whose lost node's box could not be started again elsewhere, by task: that node's device, and why. */
+  private readonly notMoved = new Map<string, { device: string; why: string }>()
 
   constructor(opts: NodesOptions) {
     this.opts = opts
@@ -248,6 +328,9 @@ export class Nodes implements Lanes {
     this.machine = opts.machine === undefined ? machineOf() : opts.machine
     this.fleet = new Fleet({ append: opts.append, clock: this.clock })
     this.fleet.onBack((member) => {
+      // Back, it holds its boxes again: none of them waits on anybody now.
+      for (const [task, not] of this.notMoved)
+        if (not.device === member.device) this.notMoved.delete(task)
       void this.putRight(member).catch((cause: unknown) =>
         this.append({
           type: 'warning',
@@ -579,6 +662,19 @@ export class Nodes implements Lanes {
     }
   }
 
+  /**
+   * Where `boxes.budgets` is read from on every node's report: the owner's
+   * Tade's config as it reads then, handed to the node (`limits`) beside the
+   * ledger, so a change holds on every node within a report. Until something
+   * says, each node holds its own (`DEFAULT_LIMITS`).
+   */
+  limitsFrom(limits: () => Promise<SaidLimits>): () => void {
+    this.limitsSource = limits
+    return () => {
+      if (this.limitsSource === limits) this.limitsSource = null
+    }
+  }
+
   /** The node a task's box goes on, by the router, or a refusal saying why none can take it. */
   private chosen(agent: AgentStart): { node: NodeSession; why: string } {
     if (this.held.size === 0) throw new Error(NO_NODE)
@@ -603,6 +699,7 @@ export class Nodes implements Lanes {
     const node = this.held.get(device)
     if (!node) return
     await this.fleet.heard(device, name, report)
+    await this.limitsTo(node, name)
     if (!this.opts.usage) return
     try {
       this.ledgerOf.take(await this.opts.usage(this.ledgerOf.cursor), this.clock())
@@ -620,6 +717,27 @@ export class Nodes implements Lanes {
     }
   }
 
+  /** The server's budgets handed to a node (`limitsFrom`); a node older than the verb keeps its own, said once. */
+  private async limitsTo(node: NodeSession, name: string): Promise<void> {
+    const source = this.limitsSource
+    if (source === null) return
+    try {
+      await node.ask('limits', await source(), WHERE_MS)
+      this.limitsUnsaid.delete(name)
+    } catch (cause) {
+      // A node older than `limits` holds its own; anything else is said, once a node.
+      if (cause instanceof NodeRefused || this.limitsUnsaid.has(name)) return
+      this.limitsUnsaid.add(name)
+      await this.append({
+        type: 'warning',
+        actor: 'system',
+        detail: {
+          message: `${name} could not be told this server's budgets, so it holds its own for now: ${(cause as Error).message}`,
+        },
+      })
+    }
+  }
+
   /** What every other node spent, as `name` is handed it now (`ledger`): for tests and `tade server nodes`. */
   async spentBesides(name: string): Promise<ReturnType<Ledger['elsewhere']>> {
     if (this.opts.usage)
@@ -627,14 +745,81 @@ export class Nodes implements Lanes {
     return this.ledgerOf.elsewhere(name, this.clock())
   }
 
-  /** A node drained — no new box goes on it, its boxes work on — or taken back into use, by its name. */
-  async drain(name: string, draining: boolean): Promise<void> {
+  /**
+   * A node drained — no new box goes on it, its boxes work on — or taken back
+   * into use, by its name: written as `by`'s where a person asked (the desk's
+   * Drain), and as the node's own where nobody is named (`tade server drain`).
+   */
+  async drain(name: string, draining: boolean, by?: string): Promise<void> {
     const member = this.fleet.named(name)
     const node = member ? this.held.get(member.device) : this.held.get(name)
     if (!node) throw new Error(`no node called ${name} is linked to this server now`)
     await node.ask('drain', { draining })
     // Heard at once rather than at its next report, so nothing is placed on it meanwhile.
-    if (member) await this.fleet.heard(member.device, member.name, { ...member.report, draining })
+    if (member)
+      await this.fleet.heard(member.device, member.name, { ...member.report, draining }, by)
+  }
+
+  /**
+   * Every node this server has heard from, as Boxes & nodes draws them
+   * (`FleetNode`, `/v1/nodes`): each one's last report, what its boxes spent
+   * this month, each box with whose task it is, what its agent is doing and
+   * the lost node it moved from, and for a lost node where each of its boxes
+   * went — one whose boxes all moved too, which the Inbox leaves out because
+   * it needs nobody.
+   */
+  async fleetNow(): Promise<FleetNode[]> {
+    const now = this.clock()
+    if (this.opts.usage) this.ledgerOf.take(await this.opts.usage(this.ledgerOf.cursor), now)
+    const lost = new Map(this.lost().map((one) => [one.name, one.boxes]))
+    const nameOf = (device: string) => this.fleet.of(device)?.name ?? device
+    return this.fleet.all().map((member) => {
+      const { report } = member
+      return {
+        name: member.name,
+        linked: this.held.has(member.device),
+        heardMs: now - member.heard,
+        heardAt: new Date(member.heard).toISOString(),
+        lostAt: member.lostAt === null ? null : new Date(member.lostAt).toISOString(),
+        local:
+          this.machine === null || report.machine === null
+            ? null
+            : !elsewhereThan(this.machine, report.machine),
+        provider: report.provider,
+        labels: report.labels,
+        draining: report.draining,
+        maxBoxes: report.maxBoxes,
+        load: report.load,
+        cpus: report.cpus,
+        memoryFree: report.memoryFree,
+        diskFree: report.diskFree,
+        environments: report.environments,
+        version: report.version,
+        spent: this.opts.usage ? this.ledgerOf.spentOn(new Set([member.name]), now) : null,
+        boxes: report.boxes.map((box) => {
+          const claims = [...this.claimers].filter(([claimer]) => claimer(box.task) === true)
+          const told = this.lanesTold.get(agentLane(box.task))
+          const doing = told?.device === member.device ? told.now : null
+          const from = this.movedFrom.get(box.task)
+          return {
+            box: box.box,
+            task: box.task,
+            working: box.working,
+            claimed: claims.length > 0,
+            person: claims[0]?.[1] ?? null,
+            doing:
+              doing === null
+                ? null
+                : {
+                    turn: doing.turn,
+                    last: doing.did.at(-1)?.about || doing.did.at(-1)?.tool || null,
+                  },
+            movedFrom: from !== undefined && from !== member.device ? nameOf(from) : null,
+          }
+        }),
+        lost: lost.get(member.name) ?? null,
+      }
+    })
   }
 
   /** Every node this server has heard from, as `tade server nodes` lists them. */
@@ -683,6 +868,52 @@ export class Nodes implements Lanes {
   }
 
   /**
+   * The nodes lost now, each with the boxes it held when it went silent and
+   * where each went (`LostNode`): what the desk's Inbox draws as *Node lost*
+   * (`/v1/nodes/lost`). A box is `moved` where this server started its task
+   * again elsewhere, `waits` where it could not and said why (`recover`), and
+   * `moving` until one of the two is known.
+   */
+  lost(): LostNode[] {
+    const members = this.fleet.all()
+    return members
+      .filter((member) => member.lostAt !== null)
+      .map((member) => ({
+        name: member.name,
+        lostAt: new Date(member.lostAt ?? member.heard).toISOString(),
+        provider: member.report.provider.name,
+        boxes: member.report.boxes.map(({ task }) => {
+          if (this.movedFrom.get(task) === member.device) {
+            // Named once a node's report says it holds the box: until then, started but not yet heard of.
+            const there = members.find(
+              (other) =>
+                other.lostAt === null &&
+                other.device !== member.device &&
+                other.report.boxes.some((box) => box.task === task),
+            )
+            return { task, state: 'moved' as const, to: there?.name ?? null, why: null }
+          }
+          const not = this.notMoved.get(task)
+          return not?.device === member.device
+            ? { task, state: 'waits' as const, to: null, why: not.why }
+            : { task, state: 'moving' as const, to: null, why: null }
+        }),
+      }))
+  }
+
+  /** The device of a lost node whose last report held `task`'s box; null where none does. */
+  private lostHolding(task: string): string | null {
+    return (
+      this.fleet
+        .all()
+        .find(
+          (member) =>
+            member.lostAt !== null && member.report.boxes.some((box) => box.task === task),
+        )?.device ?? null
+    )
+  }
+
+  /**
    * A task whose node was lost, started again on another (design §11): from
    * its branch as it was last brought back — after every turn its agent ended
    * — with what it was first told and a word on what happened, because its
@@ -697,6 +928,10 @@ export class Nodes implements Lanes {
     const told = this.lanesTold.get(lane)
     if (told?.device === lost.device) this.told(lost.device, lane, null)
     if (!kept) {
+      this.notMoved.set(task, {
+        device: lost.device,
+        why: 'this server did not start it in this run, so it is not started again by itself',
+      })
       await this.append({
         type: 'warning',
         task,
@@ -720,9 +955,11 @@ export class Nodes implements Lanes {
     }
     try {
       await this.start(again, lost.device)
+      this.notMoved.delete(task)
       return true
     } catch (cause) {
       this.movedFrom.delete(task)
+      this.notMoved.set(task, { device: lost.device, why: (cause as Error).message })
       await this.append({
         type: 'warning',
         task,
@@ -896,10 +1133,19 @@ export class Nodes implements Lanes {
     // After the first, the second finds its agent working and takes it up.
     // How the first ended is its own caller's, who was told: here it is only waited for.
     const before = this.startsOf.get(agent.task) ?? Promise.resolve()
-    const mine = before.catch(() => {}).then(() => this.starting(agent, span, movedFrom))
+    // Started again by a person while a lost node still holds its box (the
+    // Inbox's Start it again): moved from that node as `recover` moves one, so
+    // if it comes back its box there is stopped and one task has one agent.
+    const from = movedFrom ?? this.lostHolding(agent.task) ?? undefined
+    const mine = before.catch(() => {}).then(() => this.starting(agent, span, from))
     this.startsOf.set(agent.task, mine)
     try {
-      return await mine
+      const started = await mine
+      if (from !== undefined && from !== movedFrom) {
+        this.movedFrom.set(agent.task, from)
+        this.notMoved.delete(agent.task)
+      }
+      return started
     } catch (cause) {
       // A node's refusal is said where the start goes on, in its words, and
       // the node reports its own trouble: reported here too, it was TADE-17.
@@ -1177,13 +1423,6 @@ export class Nodes implements Lanes {
     const node = await this.holding(task)
     if (!node) throw new Error(`no node holds ${task}'s agent`)
     await node.ask('steer', { lane: agentLane(task), message })
-  }
-
-  /** What a task's agent has up in its lane, answered by the options picked, as `by`'s. */
-  async answer(task: string, id: string, picks: number[][], by: string): Promise<void> {
-    const node = await this.holding(task)
-    if (!node) throw new Error(`no node holds ${task}'s agent`)
-    await node.ask('answer', { lane: agentLane(task), id, picks, by })
   }
 
   /**

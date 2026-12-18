@@ -74,6 +74,29 @@ export const AwayAnswerSchema = z.object({
       secondsLeft: z.int().nonnegative(),
     })
     .nullable(),
+  /**
+   * A device at the door asking to pair with this machine's own code, and when
+   * it began to: the label it suggested and where it came from are its own
+   * words, never a path. Absent from an older Tade's answer, which is none.
+   */
+  asking: z
+    .object({ label: z.string().max(200), from: z.string().max(200), at: z.number() })
+    .nullable()
+    .default(null),
+  /**
+   * A Tade Server this machine asked to be linked to, on that press alone: where
+   * the person approves it with their passkey and the code to compare there.
+   */
+  linking: z
+    .object({
+      server: z.string().max(64),
+      approve: z.string().max(2048),
+      code: z.string().max(20),
+      fingerprint: z.string().max(200),
+      minutes: z.int().nonnegative(),
+    })
+    .nullable()
+    .default(null),
   /** How many streams are open now. */
   streams: z.int().nonnegative(),
   /** What went wrong in the away view here, in this Tade's words. */
@@ -90,6 +113,18 @@ export const AwayAskSchema = z.union([
   z.strictObject({ press: z.literal('code') }),
   z.strictObject({ press: z.literal('revoke'), device: Id }),
   z.strictObject({ press: z.literal('revoke all') }),
+  // Let in the device asking at the door, or turn it away: the one that began
+  // asking at `at`, so a press meant for one never answers the next.
+  z.strictObject({ press: z.literal('allow'), at: z.number().nonnegative(), allow: z.boolean() }),
+  // Link this machine to a Tade Server, as `tade server link <url>` does: approved
+  // at that server's desk with the person's passkey, never here.
+  z.strictObject({
+    press: z.literal('link'),
+    url: z
+      .string()
+      .max(300)
+      .regex(/^https?:\/\/[^\s\p{Cc}]+$/u),
+  }),
 ])
 export type AwayAsk = z.infer<typeof AwayAskSchema>
 

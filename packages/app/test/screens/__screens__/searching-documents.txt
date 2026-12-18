@@ -1,14 +1,13 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS ╭─ Search ──────────────────────────────────────────────────────────────────────────────── ctrl+k ─╮▾     ×   
-          │ ⌕ stripe▏-V15-RESEARCH.md                                                                        │──────────
- ▌ ! strip│     @ agents     # in files     > actions                                file:42 goes to a line  │          
- ▌   wants│                                                                                                  │          
-          │ DOCUMENTS  3                                                                                    ▕│          
-   ⠋ refun│▌ ¶ STRIPE-V15-RESEARCH.md  stripe-v15-research · checkout                        waiting on you ▕│          
-     worki│  ¶ REFUND-AUDIT.md  stripe-refund-audit · checkout                                      decided ▕│          
-          │  ¶ notes.md  old-stripe-spike · checkout                                                        ▕│          
- ▸ SMART Q│                                                                                                 ▕│          
+ ▌ ! strip│ ⌕ stripe▏-V15-RESEARCH.md                                                                        │──────────
+ ▌   wants│     @ agents     # in files     > actions                                file:42 goes to a line  │          
+          │                                                                                                  │          
+   ⠋ refun│ DOCUMENTS  3                                                                                    ▕│          
+     worki│▌ ¶ STRIPE-V15-RESEARCH.md  stripe-v15-research · checkout                        waiting on you ▕│          
+          │  ¶ REFUND-AUDIT.md  stripe-refund-audit · checkout                                      decided ▕│          
+ ▸ SMART Q│  ¶ notes.md  old-stripe-spike · checkout                                                        ▕│          
  ▸ SCHEDUL│                                                                                                 ▕│          
  ▾ CHANGES│                                                                                                 ▕│          
   M packag│                                                                                                 ▕│          
@@ -21,6 +20,7 @@
        web│                                                                                                 ▕│          
    ▸ test/│                                                                                                 ▕│          
      packa│                                                                                                 ▕│          
+     READM│                                                                                                 ▕│          
 ━   orches│                                                                                                 ▕│     ↓   ━
           │                                                                                                 ▕│          
           │                                                                                                 ▕│         ▕

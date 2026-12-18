@@ -9,13 +9,18 @@ import {
   noSpend,
   onPlanOf,
   type PlanPeak,
+  type PlanStanding,
   PRICES_TAKEN,
   planLabel,
   planPeaksFrom,
+  planPressure,
+  planStandings,
+  plansSaidFrom,
   pricedOf,
   pricesFrom,
   RUNTIME_EVENTS,
   type Runtime,
+  resetsIn,
   runFactsFrom,
   runtimeFrom,
   runtimeSays,
@@ -24,6 +29,7 @@ import {
   spendFrom,
   startOfToday,
   statsFrom,
+  type TadeEvent,
   tadeHome,
   UNRECORDED,
   workedSays,
@@ -100,10 +106,14 @@ export function registerSpend(program: Command, io: Io, setExit: (code: number) 
       const made = statsFrom(await readJournal(tadeHome(), { types: [...STATS_EVENTS] }), { since })
       // How close each plan ran to its ceiling: the fullest every window was
       // seen, out of the readings written down as turns ended.
-      const plans = planPeaksFrom(await readJournal(tadeHome(), { types: ['plan_said'] }), {
-        since,
-        runs: facts,
-      })
+      const planSaid = await readJournal(tadeHome(), { types: ['plan_said'] })
+      const plans = planPeaksFrom(planSaid, { since, runs: facts })
+      // And where each sign-in stands now, out of the last thing it said —
+      // the same reading the window recalls (`plansSaidFrom`), projected to
+      // now by the same rule. Not windowed by the range: the last reading is
+      // the last one, however long ago it was, and between conversations it
+      // is the only one there is.
+      const lastSaid = lastReadings(planSaid, now)
 
       if (opts.json) {
         io.out(
@@ -114,6 +124,7 @@ export function registerSpend(program: Command, io: Io, setExit: (code: number) 
               runtime: ran,
               produced: made,
               plans,
+              lastSaid,
             },
             null,
             2,
@@ -130,6 +141,8 @@ export function registerSpend(program: Command, io: Io, setExit: (code: number) 
       )
       if (projects.length === 0) {
         io.out(days === 1 ? 'nothing spent or run today' : `nothing spent or run in ${days} days`)
+        // Nothing running is exactly when a plan's last reading is all there is.
+        for (const said of lastSaidSays(lastSaid, now)) io.out(said)
         return
       }
 
@@ -221,6 +234,7 @@ export function registerSpend(program: Command, io: Io, setExit: (code: number) 
           io.out(`  ${peakLine(one, wide, now)}`)
         }
       }
+      for (const said of lastSaidSays(lastSaid, now)) io.out(said)
       // What it produced. Kept beside what it cost rather than in a command of
       // its own: the two numbers are only worth anything together.
       if (made.produced.commits > 0) {
@@ -367,6 +381,62 @@ function shownPlan(peak: PlanPeak): string {
 function peakLine(peak: PlanPeak, width: number, now: number): string {
   const pressed = peak.pressure === 'fine' ? '' : `  ← ${peak.pressure}`
   return `${shownPlan(peak).padEnd(width)}  ${peak.label.padStart(4)}  ${`${Math.round(peak.used)}%`.padStart(4)}  ${ago(Math.max(0, now - peak.at))}${pressed}`
+}
+
+/**
+ * Each sign-in's last reading in the journal, projected to now
+ * (`planStandings`): a window still running keeps its share, one past its
+ * reset is listed as reset. Every one is remembered, since a question reads
+ * the journal and no harness. By label, so the list reads the same each time.
+ */
+function lastReadings(events: readonly TadeEvent[], now: number): PlanStanding[] {
+  const sources = [...plansSaidFrom(events)].map(([key, said]) => {
+    const [harness = '', account = ''] = key.split('\u0000')
+    return {
+      harness,
+      account: account === '' ? null : account,
+      can: 'while-working' as const,
+      pays: 'plan' as const,
+      why: null,
+      said,
+    }
+  })
+  return planStandings(sources, now).sort((a, b) => planLabel(a).localeCompare(planLabel(b)))
+}
+
+/**
+ * Where each sign-in stands now, as `claude-code  5h  ≥93%  resets in 1h 0m
+ * recalled 2h ago  ← tight`: at least what it last said, since nothing has
+ * said more, and a window that started over since as `reset 3h ago`, never
+ * as its old figure. Nothing at all where no sign-in has said anything.
+ */
+function lastSaidSays(standings: readonly PlanStanding[], now: number): string[] {
+  if (standings.length === 0) return []
+  const out = ['', 'plans now, as each sign-in last said']
+  const wide = Math.max(...standings.map((one) => planLabel(one).length), 7)
+  for (const standing of standings) {
+    const when = standing.at === null ? '' : `  recalled ${ago(Math.max(0, now - standing.at))}`
+    let first = true
+    const name = () => {
+      const it = first ? planLabel(standing) : ''
+      first = false
+      return it.padEnd(wide)
+    }
+    for (const window of standing.windows) {
+      const pressure = planPressure(window.used)
+      const left = resetsIn(window, now)
+      const tail = first ? when : ''
+      out.push(
+        `  ${name()}  ${window.label.padStart(4)}  ${`≥${Math.round(window.used)}%`.padStart(5)}  ${(left === null ? 'no reset given' : `resets in ${duration(left)}`).padEnd(17)}${tail}${pressure === 'fine' ? '' : `  ← ${pressure}`}`.trimEnd(),
+      )
+    }
+    for (const reset of standing.reset ?? []) {
+      out.push(
+        `  ${name()}  ${reset.label.padStart(4)}  reset ${ago(Math.max(0, now - reset.resetAt))}`,
+      )
+    }
+  }
+  return out
 }
 
 function line(name: string, width: number, spend?: Spend, ran?: Runtime): string {

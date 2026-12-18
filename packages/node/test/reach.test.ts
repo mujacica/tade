@@ -189,7 +189,7 @@ describe('a node reaching into its boxes', () => {
         id: 'box-r',
         task: 'demo/preview',
         person: 'u_amir',
-        harness: 'claude-code',
+        harness: 'durable',
         route: { kind: 'anthropic' },
       })
       expect(

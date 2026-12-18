@@ -119,7 +119,7 @@ async function twoProjects() {
     home,
     tadeHome: home,
     pr: false,
-    processes: async () => ({ processes: [], servers: { looked: true, alive: 0 }, warnings: [] }),
+    processes: async () => ({ processes: [], warnings: [] }),
   })
   return { home, client, world, shop: first.id, app: second.id }
 }
@@ -262,7 +262,7 @@ describe('two projects, as a phone reads them over the wire', () => {
       home,
       tadeHome: home,
       pr: false,
-      processes: async () => ({ processes: [], servers: { looked: true, alive: 0 }, warnings: [] }),
+      processes: async () => ({ processes: [], warnings: [] }),
     })
     expect(world.warnings.join('\n')).toContain(gone)
 

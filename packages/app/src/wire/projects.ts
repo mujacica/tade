@@ -14,6 +14,7 @@ import {
 import { ATTACHED } from '@tade/workbench/attached'
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
+import { elsewhereOf, machineAlone } from '../machines.ts'
 import {
   moveProject,
   notice,
@@ -50,7 +51,9 @@ import {
   whatIsAt,
 } from '../projects.ts'
 import { addProject } from '../settings.ts'
-import { projectSays, projectStandings } from '../view/top.ts'
+import { OPEN_PROJECT_THERE } from '../side.ts'
+import { projectStandings } from '../view/standing.ts'
+import { projectSays } from '../view/top.ts'
 import {
   type Actions,
   configPathOf,
@@ -111,15 +114,13 @@ export interface ProjectsDeps {
 
 /**
  * The per-project settings Configure reaches, by the short name the
- * orchestrator's tool takes — and `root` is deliberately not among them.
- *
- * Moving a root moves where every agent in the project works, which is the one
- * thing `settingReach` refuses outright; it is named here with that reason
- * rather than left to fall through as "no such setting", because a refusal
- * that says what to do instead is the difference between a model asking a
- * person and a model trying the next thing.
+ * orchestrator's tool takes. `root` is among them since 2026-12-17: moving it
+ * moves where every agent in the project works, so it takes the person's own
+ * words naming where the repository is, as every row here does (`ROOT` in
+ * `reach.ts`).
  */
 const CONFIGURABLE = [
+  'root',
   'title',
   'brief',
   'workspace',
@@ -132,6 +133,10 @@ const CONFIGURABLE = [
   'checks.before',
   'checks.on_red',
   'checks.parallel',
+  'checks.full',
+  'checks.ci',
+  'checks.only',
+  'checks.keep',
 ] as const
 
 /** Whether one of those, or an override for a named check, which is any id. */
@@ -170,6 +175,23 @@ export class Projects implements Subject {
         this.wire.put({ ...this.wire.state, panel: openProjectPanel(homedir()) })
         this.wire.draw()
       },
+      // Open project in a pane drawn from a server you stand on, alone or in
+      // one of its projects (`side.ts`): said, never this machine's folders —
+      // a project there is opened on that machine, and the orchestrator below
+      // is that machine's. Where you have since come back, it is this one's.
+      [OPEN_PROJECT_THERE]: (rest, from) => {
+        const state = this.wire.state
+        const machine = elsewhereOf(state)?.machine ?? machineAlone(state)
+        if (machine === null) return this.actions()['open-project']?.(rest, from)
+        this.wire.put(
+          notice(
+            state,
+            `a project on ${machine} is opened on ${machine}: ask its orchestrator, below`,
+            this.wire.now(),
+          ),
+        )
+        this.wire.draw()
+      },
       // The `×` on a tab. It asks nothing first, because there is nothing to
       // ask about: closing destroys nothing, and the notice says so — down to
       // the agents that went on working, which is the only part of it anybody
@@ -180,6 +202,17 @@ export class Projects implements Subject {
       // typed, a direction chosen or a page opened belongs.
       'close-project:': (project) => this.closeFromWindow(project),
     }
+  }
+
+  /**
+   * Open project by its key or from search while you stand on a server, alone
+   * or in one of its projects: that machine's, as the pane's is — the top row
+   * there draws no `+`, and neither ctrl+o nor search opens this machine's
+   * folders from a window drawing another's.
+   */
+  elsewhere(): Actions {
+    const there = this.actions()[OPEN_PROJECT_THERE]
+    return there === undefined ? {} : { 'open-project': there }
   }
 
   submits(): Submits {
@@ -205,9 +238,11 @@ export class Projects implements Subject {
       // carrying what its tab was saying, and choosing one goes there.
       projects: {
         title: (subject) =>
-          subject.hidden.length === 1
-            ? 'one more project'
-            : `${subject.hidden.length} more projects`,
+          subject.on !== undefined
+            ? `projects on ${subject.on}`
+            : subject.hidden.length === 1
+              ? 'one more project'
+              : `${subject.hidden.length} more projects`,
         items: (subject) => {
           const standings = projectStandings(this.wire.state)
           const now = this.wire.now()
@@ -372,11 +407,6 @@ export class Projects implements Subject {
       configureProject: async (req) => {
         const project = this.mustHave(req.project)
         const setting = req.setting.trim().replace(/^projects\.[a-z0-9-]+\./, '')
-        if (setting === 'root') {
-          throw new Error(
-            `Where ${project} lives is not mine to change: moving a root moves where every agent in it works. A person moves it in Settings (ctrl+,) or with \`tade config\`, or it is closing it and opening it again, which is two acts each asked for.`,
-          )
-        }
         if (!configurable(setting)) {
           throw new Error(
             `${project} has no setting called ${setting}. It has ${CONFIGURABLE.join(', ')}, and checks.run_here.<check> for one check; tade_settings lists them with what each one is now.`,

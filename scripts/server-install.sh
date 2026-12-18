@@ -29,7 +29,9 @@
 #
 #   - the `tade-server` system user (no sudo, no login shell), its home
 #     `/var/lib/tade-server` and its node's `/var/lib/tade-node`;
-#   - Node, `tade-sh`, the harnesses its boxes run and pnpm, in `/opt/tade-server`;
+#   - Node, `tade-sh` (which carries Pi Durable, the one harness its boxes
+#     run), Claude Code and Codex for the node's subscription sign-ins, and
+#     pnpm, in `/opt/tade-server`;
 #   - gVisor's `runsc`, and the AppArmor profile that lets that one binary make
 #     user namespaces (Ubuntu restricts them; rootless gVisor needs them);
 #   - the two user units, `tade-server` and `tade-node`, as `tade server unit`
@@ -52,6 +54,11 @@
 #     tunnel, whose `trycloudflare.com` name becomes the origin — for setting
 #     up, because the name changes whenever cloudflared starts again, and a
 #     passkey is held to the name it was made at;
+#   - with `--mode team`, the server a team's once it is up, asked of it over
+#     its own socket as `tade server mode team` asks (the setup wizard's Mode
+#     step): users with roles, an orchestrator each, nobody but the owner on the
+#     owner's subscription. Without `--mode` a server keeps the mode it has, so
+#     installing again never takes a team's people off it unasked;
 #   - `/etc/tade-server/install.env`, what was installed and how.
 #
 # **Installing again at another name moves the server**, and a passkey is held
@@ -65,7 +72,7 @@
 #
 #   sudo sh server-install.sh --origin https://next.tade.example [--caddy | --tunnel]
 #   sudo sh server-install.sh --quick-tunnel
-#        [--from tade-sh-X.tgz | --version X.Y.Z] [--beside --channel dev]
+#        [--mode personal | team] [--from tade-sh-X.tgz | --version X.Y.Z] [--beside --channel dev]
 #        [--port 7480] [--dry-run]
 
 set -eu
@@ -79,9 +86,14 @@ GVISOR_SHA512_X64='8f8f9763dc3dc7df0962ad1cd694d06542154f9b56bfc5d385d94efb698a5
 CLOUDFLARED_VERSION='2026.11.2'
 CLOUDFLARED_SHA256_X64='56f13335143ec0e22772963290683a84a04114a35ec64cbc794a4d39ff9bb8cf'
 CLOUDFLARED_SHA256_ARM64='04a7b7f08bce85d56b26ffe1fdbfbb21a074495a363d16f0783c40e25b5c5281'
-# The harnesses a box runs, pinned as Tade declares them.
+# Pi Durable, the one harness a box runs, is `tade-sh`'s own dependency (pi's
+# libraries with it), so nothing of pi's is installed beside it. What is, is
+# the two programs the node signs a person in to a subscription with, each
+# run in a box of its own (`CLAUDE_SIGN_IN`, `CHATGPT_SIGN_IN` in
+# packages/node/src/harnesses.ts, which declares them): Claude Code's `claude
+# setup-token` and Codex's `codex login --device-auth`.
 CLAUDE_CODE='@anthropic-ai/claude-code@2.1.337'
-PI='@earendil-works/pi-coding-agent@1.8.0'
+CODEX='@openai/codex@0.179.0'
 # pnpm, which a box's checks and its project's setup run (`pnpm install`), in
 # the Node every box is given: a box sees `/usr` and this Node's folder and no
 # home, so a pnpm the machine's user installed is not there. Its own copy and
@@ -120,7 +132,9 @@ usage() {
   say '  --quick-tunnel      a trycloudflare.com name with no account, to set up with: it changes when cloudflared restarts'
   say '  --from FILE.tgz     install this tade-sh tarball (default: tade-sh from npm)'
   say '  --version X.Y.Z     install this version of tade-sh from npm'
-  say '  --mode personal     one owner, subscriptions allowed (team mode is not built yet)'
+  say '  --mode personal     one owner, subscriptions allowed (a new server is personal)'
+  say '  --mode team         users with roles, an orchestrator each, each on their own seat or a key'
+  say '                      (without --mode, a server installed again keeps the mode it has)'
   say '  --beside            install beside a Tade already here: the dev channel only'
   say '  --channel dev       the dev channel'
   say '  --port N            where the server listens, on loopback (default 7480)'
@@ -160,7 +174,9 @@ preflight() {
   esac
   [ -d "$R/run/systemd/system" ] || die 'Tade Server runs under systemd, and this machine was not started by it.'
   [ -n "$dry" ] || [ "$(id -u)" = 0 ] || die 'Run it as root (sudo sh …), or with --dry-run to see the plan.'
-  [ "$mode" = personal ] || die "--mode $mode: team mode is phase 6 and not built yet. Install personal."
+  # The mode the server is in, where it was installed before: what is kept without --mode.
+  now_mode="$(sed -n 's/^ *"mode": *"\([a-z]*\)".*/\1/p' "$R/var/lib/tade-server/server.json" 2>/dev/null | head -n 1)"
+  mode_is="${mode:-${now_mode:-personal}}"
   if [ -n "$beside" ] && [ "$channel" != dev ]; then
     die '--beside is the dev channel only: one Tade per machine is the rule (pass --channel dev to build one beside another).'
   fi
@@ -214,29 +230,44 @@ moves() {
   [ "$tunnel" = quick ] || [ "$was_origin" != "$origin" ]
 }
 
+# Whether this install switches the server's mode: only where --mode asks for
+# one it is not in. A server with no home yet is personal.
+switches() {
+  [ -n "$mode" ] && [ "$mode" != "${now_mode:-personal}" ]
+}
+
 # --- the plan --------------------------------------------------------------
 
 plan() {
   say ''
   if [ "$tunnel" = quick ]; then
-    say "Tade Server, personal, for a quick tunnel's trycloudflare.com name (listening on 127.0.0.1:$port), on $(uname -m) with $cpus CPUs."
+    say "Tade Server, $mode_is, for a quick tunnel's trycloudflare.com name (listening on 127.0.0.1:$port), on $(uname -m) with $cpus CPUs."
   else
-    say "Tade Server, personal, for $origin (listening on 127.0.0.1:$port), on $(uname -m) with $cpus CPUs."
+    say "Tade Server, $mode_is, for $origin (listening on 127.0.0.1:$port), on $(uname -m) with $cpus CPUs."
   fi
   say "Boxes run under gVisor, platform $platform."
   say 'It installs, each pinned and checked:'
   say "  Node $NODE_VERSION                  $OPT/node"
   say "  ${from:-tade-sh${version:+@$version}}  $OPT/node (the command is $OPT/node/bin/tade)"
-  say "  $CLAUDE_CODE and $PI, the harnesses its boxes run"
+  say "  $CLAUDE_CODE and $CODEX, which the node signs in to Claude and ChatGPT with"
   say "  gVisor runsc $GVISOR_VERSION           /usr/local/lib/gvisor-$GVISOR_VERSION, and AppArmor's tade-runsc"
   [ -z "$tunnel" ] || say "  cloudflared $CLOUDFLARED_VERSION         /usr/local/lib/cloudflared-$CLOUDFLARED_VERSION"
   missing=''
-  for program in git tmux; do have "$program" || missing="$missing $program"; done
+  for program in git; do have "$program" || missing="$missing $program"; done
   [ -z "$missing" ] || say "  from this machine's packages:$missing"
   say "It makes the $USER_NAME user, /var/lib/tade-server, /var/lib/tade-node, and their two units."
   [ -z "$caddy" ] || say "It adds $name to Caddy's file, which then asks for its certificate, and moves Caddy's admin API off localhost:2019."
   [ "$tunnel" != named ] || say "It runs the Cloudflare tunnel made on the desk for $name, as the unit tade-tunnel."
   [ "$tunnel" != quick ] || say 'It runs a quick tunnel as the unit tade-tunnel: its name lasts until cloudflared starts again.'
+  if switches; then
+    if [ "$mode" = team ]; then
+      say "It makes the server a team's once it is up (tade server mode team): each user their own orchestrator,"
+      say "and nobody on the owner's subscription but the owner."
+    else
+      say "It makes the server personal once it is up (tade server mode personal): everybody but the owner off it,"
+      say "their records kept until it is a team's again."
+    fi
+  fi
   if moves; then
     say "It moves the server from $was_origin. A passkey is held to the name it was made at, so it ends with a"
     say 'one-time link that makes the owner one at the new name (tade server owner-link); the old ones are kept.'
@@ -267,12 +298,13 @@ install_node() {
 
 install_tade() {
   npm="$OPT/node/bin/npm"
-  # The tarball, or the package, the two harnesses and pnpm, into the server's
-  # own Node: nothing of the machine's global npm, and none of their install
-  # scripts but Claude Code's own, run by path below, which fetches nothing —
-  # it links the binary its platform package already brought.
+  # The tarball, or the package, the two sign-in programs and pnpm, into the
+  # server's own Node: nothing of the machine's global npm, and none of their
+  # install scripts but Claude Code's own, run by path below, which fetches
+  # nothing — it links the binary its platform package already brought.
+  # Codex has none: its `bin` finds the binary its platform package brought.
   run env PATH="$OPT/node/bin:/usr/bin:/bin" "$npm" install --global --ignore-scripts \
-    "${from:-tade-sh${version:+@$version}}" "$CLAUDE_CODE" "$PI" "$PNPM"
+    "${from:-tade-sh${version:+@$version}}" "$CLAUDE_CODE" "$CODEX" "$PNPM"
   run env PATH="$OPT/node/bin:/usr/bin:/bin" "$OPT/node/bin/node" \
     "$OPT/node/lib/node_modules/@anthropic-ai/claude-code/install.cjs"
   tade="$OPT/node/bin/tade"
@@ -432,7 +464,7 @@ write_units() {
     chown "$USER_NAME:$USER_NAME" "$units/tade-server.service" "$units/tade-node.service"
   fi
   # What its services and their children find on PATH: the server's own Node,
-  # pi and Claude Code first, then the machine's.
+  # Claude Code and Codex first, then the machine's.
   say "+ write /var/lib/tade-server/.config/environment.d/tade-server.conf"
   if [ -z "$dry" ]; then
     install -d -o "$USER_NAME" -g "$USER_NAME" -m 0755 /var/lib/tade-server/.config/environment.d
@@ -481,6 +513,29 @@ start() {
   as_server "$tade" node link --local /var/lib/tade-server --home /var/lib/tade-node \
     --name "$(hostname -s | tr 'A-Z' 'a-z')"
   start_unit tade-node.service
+}
+
+# The mode --mode asks for, asked of the running server over its socket as its
+# own user, as `tade server mode` is: the server decides, and refuses a team's
+# while a node it sees runs boxes with no walls. Tried for half a minute while
+# the socket comes up; a refusal is said, and the install ends red.
+set_mode() {
+  switches || return 0
+  say "+ runuser -u $USER_NAME -- $tade server mode $mode --home /var/lib/tade-server"
+  [ -n "$dry" ] && return 0
+  tries=0
+  until said="$(runuser -u "$USER_NAME" -- env HOME=/var/lib/tade-server PATH="$OPT/node/bin:/usr/local/bin:/usr/bin:/bin" \
+    "$tade" server mode "$mode" --home /var/lib/tade-server 2>&1)"; do
+    tries=$((tries + 1))
+    case "$said" in *'cannot be a team'*) tries=30 ;; esac
+    if [ "$tries" -ge 30 ]; then
+      mode_refused="$said"
+      mode_is="${now_mode:-personal}"
+      return 0
+    fi
+    sleep 1
+  done
+  say "$said"
 }
 
 # The site's own lines, below `<name> {`.
@@ -613,7 +668,7 @@ record() {
   was_switched="$(switched_at)"
   mkdir -p /etc/tade-server
   printf 'TADE_SERVER_CHANNEL=%s\nTADE_SERVER_BESIDE=%s\nTADE_SERVER_MODE=%s\nTADE_SERVER_ORIGIN=%s\nTADE_SERVER_TUNNEL=%s\nTADE_SERVER_INSTALLED=%s\nTADE_SERVER_PACKAGE=%s\n' \
-    "$channel" "${beside:+yes}" "$mode" "$origin" "$tunnel" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    "$channel" "${beside:+yes}" "$mode_is" "$origin" "$tunnel" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     "$(basename "${from:-tade-sh${version:+@$version}}")" >/etc/tade-server/install.env
   [ -z "$was_switched" ] || printf 'TADE_SERVER_SWITCHED=%s\n' "$was_switched" >>/etc/tade-server/install.env
 }
@@ -647,6 +702,15 @@ report() {
     say 'name it was made at. Give the server a name that stays: a Cloudflare tunnel on the desk (Setup, step 3),'
     say 'then install again with --origin https://<that name> --tunnel.'
   fi
+  if [ -n "$mode_refused" ]; then
+    say ''
+    say "It is $mode_is, not the $mode --mode asked for: $mode_refused"
+    say "Once that is put right, on this machine: sudo -u $USER_NAME $tade server mode $mode --home /var/lib/tade-server"
+  elif [ "$mode_is" = team ] && [ -z "$dry" ]; then
+    say ''
+    say "It is a team's. Once the owner has a passkey, invite people on the desk's People page, or on this machine:"
+    say "  sudo -u $USER_NAME $tade server people invite member --home /var/lib/tade-server"
+  fi
   say ''
   say "Its log: journalctl --user -M $USER_NAME@ -u tade-server -u tade-node${tunnel:+ -u tade-tunnel}"
 }
@@ -672,10 +736,10 @@ owner_link() {
 }
 
 main() {
-  was_origin='' mode=personal origin='' caddy='' tunnel='' from='' version='' beside='' channel=stable port=7480 dry=''
+  was_origin='' mode='' mode_refused='' origin='' caddy='' tunnel='' from='' version='' beside='' channel=stable port=7480 dry=''
   while [ $# -gt 0 ]; do
     case "$1" in
-      --mode) mode="${2:?--mode wants personal}"; shift ;;
+      --mode) mode="${2:?--mode wants personal or team}"; shift ;;
       --origin) origin="${2:?--origin wants https://<name>}"; shift ;;
       --caddy) caddy=yes ;;
       --tunnel) tunnel=named ;;
@@ -693,6 +757,7 @@ main() {
   done
   case "$port" in '' | *[!0-9]*) die "--port is a number, not $port" ;; esac
   case "$channel" in stable | dev) ;; *) die "--channel is stable or dev, not $channel" ;; esac
+  case "$mode" in '' | personal | team) ;; *) die "--mode is personal or team, not $mode" ;; esac
   [ -z "$from" ] || [ -z "$version" ] || die '--from and --version both say what to install: give one.'
   origin_given="$origin"
   origin="${origin:-http://localhost:$port}"
@@ -709,9 +774,11 @@ main() {
   start_tunnel
   write_units
   start
+  set_mode
   add_caddy
   record
   report
+  [ -z "$mode_refused" ] || die "the server stayed $mode_is: it refused --mode $mode."
 }
 
 main "$@"

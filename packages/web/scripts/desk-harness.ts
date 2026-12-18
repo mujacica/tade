@@ -54,7 +54,12 @@ export interface Page {
   screenshot(opts: object): Promise<unknown>
   on(
     event: string,
-    hear: (what: { message?: string; type?: () => string; text?: () => string }) => void,
+    hear: (what: {
+      message?: string
+      type?: () => string
+      text?: () => string
+      accept?: () => Promise<void>
+    }) => void,
   ): void
   keyboard: { press(key: string): Promise<void>; type(text: string): Promise<void> }
   mouse: { move(x: number, y: number): Promise<void>; wheel(x: number, y: number): Promise<void> }
@@ -76,6 +81,7 @@ export interface Route {
   request(): { postData(): string | null }
   fetch(): Promise<{ text(): Promise<string>; status(): number }>
   fulfill(opts: object): Promise<void>
+  fallback(): Promise<void>
   abort(): Promise<void>
 }
 export interface Engine {
@@ -120,8 +126,16 @@ export async function paired(made: Engine, origin: string, tickets: Tickets): Pr
 /** Every stylesheet, which `contextOf` rewrites for the foldable's insets. */
 export const STYLESHEETS = '**/assets/**/*.css'
 
-export async function contextOf(made: Engine, size: Size, dark: boolean, state: object) {
+export async function contextOf(
+  made: Engine,
+  size: Size,
+  dark: boolean,
+  state: object,
+  /** More of the browser's own options: a proxy, a certificate it is to take. */
+  more: object = {},
+) {
   const context = await made.newContext({
+    ...more,
     viewport: { width: size.width, height: size.height },
     deviceScaleFactor: 2,
     hasTouch: size.touch,
@@ -295,7 +309,9 @@ const ROOMS = `(() => {
 
 /**
  * How far in from each side of an open dialog what is in it starts, and how much
- * of that side one of the phone's bands covers.
+ * of that side one of the phone's bands covers. A child's own padding counts only
+ * where it draws no box: inside a border or a background, what is drawn starts
+ * at the box (the confirm's `.confirm-what`).
  */
 const KEPT = (insets: { top: number; right: number; left: number }) => `(() => {
   const dialog = document.querySelector('dialog[open]')
@@ -303,10 +319,12 @@ const KEPT = (insets: { top: number; right: number; left: number }) => `(() => {
   const box = dialog.getBoundingClientRect()
   const all = [...dialog.children].filter((one) => one.checkVisibility()).map((one) => {
     const [r, style] = [one.getBoundingClientRect(), getComputedStyle(one)]
+    const framed = parseFloat(style.borderLeftWidth) > 0 || style.backgroundColor !== 'rgba(0, 0, 0, 0)'
+    const pad = (side) => (framed ? 0 : parseFloat(style['padding' + side]))
     return {
-      top: r.top - box.top + parseFloat(style.paddingTop),
-      left: r.left - box.left + parseFloat(style.paddingLeft),
-      right: box.right - r.right + parseFloat(style.paddingRight),
+      top: r.top - box.top + pad('Top'),
+      left: r.left - box.left + pad('Left'),
+      right: box.right - r.right + pad('Right'),
     }
   })
   const most = (side) => Math.max(0, ...all.map((one) => one[side]))

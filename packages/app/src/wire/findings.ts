@@ -1,8 +1,8 @@
 import type { JudgeFinding } from '@tade/extensions-core'
 import type { Wiring } from './context.ts'
 
-// What the judges last said, held for whoever draws it: the races, a replay,
-// Evaluations and the away view's findings.
+// What the judges last said, held for whoever draws it: Evaluations and the
+// away view's findings.
 //
 // A free function over the wiring rather than a subject or a member of it, so
 // two readers share one poll and nothing that builds a `Wiring` by hand has to

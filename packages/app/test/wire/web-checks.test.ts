@@ -46,7 +46,6 @@ function worldOf(tasks: { id: string; workspace: 'checkout' | 'worktree' }[]): W
       },
     ],
     elsewhere: [],
-    toolServers: { looked: true, alive: 0 },
     warnings: [],
   } as unknown as Workspace
 }

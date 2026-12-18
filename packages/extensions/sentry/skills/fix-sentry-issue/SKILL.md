@@ -22,5 +22,3 @@ that led up to it, the request, the release and environment, and the trace id.
    value was missing is not a fix; say in the commit why it happened.
 5. **Commit with `Fixes <SHORT-ID>`** in the message (for example `Fixes SHOP-1A`), so Sentry marks
    the issue resolved when the release containing it is deployed.
-6. If Seer has looked at the issue, `sentry_root_cause` says what it found. Treat it as a lead to
-   check, not an answer.

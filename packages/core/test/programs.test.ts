@@ -30,7 +30,7 @@ import {
 describe('reading a version out of whatever a program prints', () => {
   it('reads the versions the programs Tade runs actually print', () => {
     expect(parseVersion('git version 2.39.5 (Apple Git-154)')).toBe('2.39.5')
-    expect(parseVersion('tmux 3.4')).toBe('3.4')
+    expect(parseVersion('restic 0.17.3 compiled with go1.23.3 on darwin/arm64')).toBe('0.17.3')
     expect(parseVersion('v22.18.0')).toBe('22.18.0')
     expect(
       parseVersion('gh version 2.62.0 (2024-11-14)\nhttps://github.com/cli/cli/releases'),
@@ -52,6 +52,13 @@ describe('reading a version out of whatever a program prints', () => {
     expect(compareVersions('1.0.0-rc1', '1.0.0')).toBe(-1)
     expect(compareVersions('1.0.0', '1.0.0-rc1')).toBe(1)
     expect(compareVersions('1.10.0', '1.9.0')).toBe(1)
+  })
+
+  it('orders a prerelease label by its numbers, not its characters', () => {
+    expect(compareVersions('1.0.0-beta.9', '1.0.0-beta.10')).toBe(-1)
+    expect(compareVersions('1.0.0-beta.10', '1.0.0-beta.9')).toBe(1)
+    expect(compareVersions('1.0.0-rc9', '1.0.0-rc10')).toBe(-1)
+    expect(compareVersions('1.0.0-alpha.12', '1.0.0-beta.1')).toBe(-1)
   })
 
   it('is never behind on a version nobody could read', () => {
@@ -139,11 +146,11 @@ describe('how a program got onto this machine', () => {
 
   it('reads an Intel-Mac Homebrew, whose bin is /usr/local', () => {
     const install = installOf({
-      path: '/usr/local/bin/tmux',
-      realPath: '/usr/local/Cellar/tmux/3.5a/bin/tmux',
+      path: '/usr/local/bin/restic',
+      realPath: '/usr/local/Cellar/restic/3.5a/bin/restic',
     })
     expect(install.manager).toBe('homebrew')
-    expect(install.name).toBe('tmux')
+    expect(install.name).toBe('restic')
   })
 
   it('reads a global npm package as the package it is, not the command it answers to', () => {
@@ -276,7 +283,7 @@ describe('how a program got onto this machine', () => {
   })
 
   it('says it cannot tell for a binary somebody dropped on their PATH', () => {
-    const install = installOf({ path: '/Users/x/bin/tmux', realPath: '/Users/x/bin/tmux' })
+    const install = installOf({ path: '/Users/x/bin/restic', realPath: '/Users/x/bin/restic' })
     expect(install.manager).toBe('path')
     const update = updateWith(install, undefined, MAC)
     expect(update).toMatchObject({ cannot: expect.stringContaining('nothing here claims') })
@@ -320,11 +327,11 @@ describe('how a program got onto this machine', () => {
 })
 
 describe('folding what the ports declare into one list', () => {
-  const tmux: RequiredProgram = {
-    command: 'tmux',
-    title: 'tmux',
-    why: 'holding every lane',
-    versionArgs: ['-V'],
+  const restic: RequiredProgram = {
+    command: 'restic',
+    title: 'restic',
+    why: 'backing up Tade’s home',
+    versionArgs: ['version'],
   }
   const git: RequiredProgram = {
     command: 'git',
@@ -336,14 +343,14 @@ describe('folding what the ports declare into one list', () => {
   it('says a program once, with every reason it is needed under it', () => {
     const needs = neededPrograms([
       { what: 'Tade', inUse: true, programs: [git] },
-      { what: 'the tmux driver', inUse: false, programs: [tmux, git] },
+      { what: 'backups', inUse: false, programs: [restic, git] },
     ])
-    expect(needs.map((need) => need.command)).toEqual(['git', 'tmux'])
-    expect(needs[0]?.needed.map((one) => one.what)).toEqual(['Tade', 'the tmux driver'])
+    expect(needs.map((need) => need.command)).toEqual(['git', 'restic'])
+    expect(needs[0]?.needed.map((one) => one.what)).toEqual(['Tade', 'backups'])
   })
 
   it('keeps a program nothing in use needs, and says so', () => {
-    const needs = neededPrograms([{ what: 'the tmux driver', inUse: false, programs: [tmux] }])
+    const needs = neededPrograms([{ what: 'backups', inUse: false, programs: [restic] }])
     expect(needs[0]?.inUse).toBe(false)
   })
 
@@ -413,22 +420,22 @@ describe('what would install a program that is not here', () => {
   const machine = (managers: string[], platform = 'darwin') => ({ platform, managers })
 
   it('prefers the machine’s own package manager over a global npm install', () => {
-    const how = { brew: 'tmux', apt: 'tmux', npm: 'tmux-but-not-really' }
-    expect(installWith(how, machine(['brew', 'npm']))).toEqual({ command: 'brew install tmux' })
+    const how = { brew: 'restic', apt: 'restic', npm: 'restic-but-not-really' }
+    expect(installWith(how, machine(['brew', 'npm']))).toEqual({ command: 'brew install restic' })
     expect(installWith(how, machine(['apt-get', 'npm'], 'linux'))).toEqual({
-      command: 'sudo apt-get update && sudo apt-get install -y tmux',
+      command: 'sudo apt-get update && sudo apt-get install -y restic',
     })
     // npm is the fallback and the only one that is the same everywhere.
     expect(installWith(how, machine(['npm'], 'linux'))).toEqual({
-      command: 'npm install --global tmux-but-not-really',
+      command: 'npm install --global restic-but-not-really',
     })
   })
 
   it('gives a server the exact line it can run: the package lists first, and sudo only where it is needed', () => {
     // A fresh box's lists are stale, and a container's are empty, so an install
     // on its own fails to find a package that is there.
-    expect(installWith({ apt: 'tmux' }, machine(['apt-get'], 'linux'))).toEqual({
-      command: 'sudo apt-get update && sudo apt-get install -y tmux',
+    expect(installWith({ apt: 'restic' }, machine(['apt-get'], 'linux'))).toEqual({
+      command: 'sudo apt-get update && sudo apt-get install -y restic',
     })
     // Root has no use for sudo, and a container's root usually has none.
     expect(
@@ -437,9 +444,9 @@ describe('what would install a program that is not here', () => {
       command: 'apt-get update && apt-get install -y git',
     })
     expect(
-      installWith({ dnf: 'tmux' }, { platform: 'linux', managers: ['dnf'], root: true }),
+      installWith({ dnf: 'restic' }, { platform: 'linux', managers: ['dnf'], root: true }),
     ).toEqual({
-      command: 'dnf install -y tmux',
+      command: 'dnf install -y restic',
     })
   })
 
@@ -464,7 +471,7 @@ describe('what would install a program that is not here', () => {
     expect(installWith({ brew: 'gh' }, machine([], 'linux'))).toEqual({
       cannot: 'cannot be installed here: nothing says how on Linux',
     })
-    expect(installWith({ apt: 'tmux' }, machine(['brew']))).toEqual({
+    expect(installWith({ apt: 'restic' }, machine(['brew']))).toEqual({
       cannot: 'cannot be installed here: nothing says how on macOS',
     })
     // A cask is a macOS application: Homebrew on Linux has none to install.
@@ -476,8 +483,8 @@ describe('what would install a program that is not here', () => {
     ).toEqual({ command: 'npm install --global claude' })
     // Homebrew on Linux is still Homebrew, where it is what the machine has.
     expect(
-      installWith({ brew: 'tmux', apt: 'tmux' }, machine(['brew', 'apt-get'], 'linux')),
-    ).toEqual({ command: 'brew install tmux' })
+      installWith({ brew: 'restic', apt: 'restic' }, machine(['brew', 'apt-get'], 'linux')),
+    ).toEqual({ command: 'brew install restic' })
   })
 
   it('says what to do instead where there is nothing to run, on the platform it is true on', () => {
@@ -510,22 +517,22 @@ describe('what would install a program that is not here', () => {
   })
 
   it('carries a declaration’s install through the fold, and never loses one', () => {
-    const tmux = {
-      command: 'tmux',
-      title: 'tmux',
-      why: 'holding lanes',
-      versionArgs: ['-V'],
-      install: { brew: 'tmux' },
+    const restic = {
+      command: 'restic',
+      title: 'restic',
+      why: 'backing up',
+      versionArgs: ['version'],
+      install: { brew: 'restic' },
     }
     // Two ports needing one program is one row, and the row keeps the way to
     // install it whichever of them declared it.
     const both = neededPrograms([
-      { what: 'a driver with no idea', inUse: false, programs: [{ ...tmux, install: undefined }] },
-      { what: 'the tmux driver', inUse: true, programs: [tmux] },
+      { what: 'a port with no idea', inUse: false, programs: [{ ...restic, install: undefined }] },
+      { what: 'backups', inUse: true, programs: [restic] },
     ])
     expect(both).toHaveLength(1)
     expect(installWith(both[0]?.install, machine(['brew']))).toEqual({
-      command: 'brew install tmux',
+      command: 'brew install restic',
     })
   })
 
@@ -552,15 +559,15 @@ describe('what would install a program that is not here', () => {
 describe('a program that is here and too old', () => {
   // The same program, the same floor, on two machines: what is too old is
   // read off the declaration, and what brings it up to date off the machine.
-  const how = { brew: 'tmux', apt: 'tmux', dnf: 'tmux' }
+  const how = { brew: 'restic', apt: 'restic', dnf: 'restic' }
   const linux = { platform: 'linux', managers: ['apt-get'] }
   const mac = { platform: 'darwin', managers: ['brew', 'npm'] }
-  const debian = { manager: 'system' as const, name: 'tmux', where: '/usr/bin/tmux', said: '' }
+  const debian = { manager: 'system' as const, name: 'restic', where: '/usr/bin/restic', said: '' }
   const brewed = {
     manager: 'homebrew' as const,
-    name: 'tmux',
+    name: 'restic',
     brew: 'formula' as const,
-    where: '/opt/homebrew/Cellar/tmux/3.1c/bin/tmux',
+    where: '/opt/homebrew/Cellar/restic/3.1c/bin/restic',
     said: 'Homebrew',
   }
 
@@ -568,7 +575,7 @@ describe('a program that is here and too old', () => {
     expect(belowOldest('3.1c', '3.2')).toBe(true)
     expect(belowOldest('3.2a', '3.2')).toBe(false)
     expect(belowOldest('3.4', '3.2')).toBe(false)
-    // `tmux master` names no version, and nothing declared no floor.
+    // A build that names no version, and nothing declared no floor.
     expect(belowOldest(null, '3.2')).toBe(false)
     expect(belowOldest('3.1c', undefined)).toBe(false)
   })
@@ -577,15 +584,15 @@ describe('a program that is here and too old', () => {
     // The system's own copy has no update of its own; installing over it
     // moves it to the newest the manager has — never the macOS line.
     expect(upgradeWith(debian, how, linux)).toEqual({
-      command: 'sudo apt-get update && sudo apt-get install -y tmux',
+      command: 'sudo apt-get update && sudo apt-get install -y restic',
     })
     expect(upgradeWith(debian, how, { ...linux, root: true })).toEqual({
-      command: 'apt-get update && apt-get install -y tmux',
+      command: 'apt-get update && apt-get install -y restic',
     })
-    expect(upgradeWith(brewed, how, mac)).toEqual({ command: 'brew upgrade tmux' })
+    expect(upgradeWith(brewed, how, mac)).toEqual({ command: 'brew upgrade restic' })
     // dnf's install leaves an installed package alone, so its line is upgrade.
     expect(upgradeWith(debian, how, { platform: 'linux', managers: ['dnf'] })).toEqual({
-      command: 'sudo dnf upgrade -y tmux',
+      command: 'sudo dnf upgrade -y restic',
     })
     // A Mac's own copy moves only with macOS, so a newer one goes beside it.
     expect(upgradeWith({ ...debian, where: '/usr/bin/git' }, { brew: 'git' }, mac)).toEqual({
@@ -599,28 +606,43 @@ describe('a program that is here and too old', () => {
       cannot: 'it installs with apt or dnf, and this machine has none of them',
     })
     // Nothing anybody claims is offered nothing, however many managers there are.
-    const dropped = { manager: 'path' as const, name: 'tmux', where: '/home/me/bin/tmux', said: '' }
+    const dropped = {
+      manager: 'path' as const,
+      name: 'restic',
+      where: '/home/me/bin/restic',
+      said: '',
+    }
     expect(upgradeWith(dropped, how, linux)).toEqual(updateWith(dropped, how, linux))
   })
 
   it('folds every floor into the highest, because one version has to satisfy them all', () => {
-    const tmux = { command: 'tmux', title: 'tmux', why: 'lanes', versionArgs: ['-V'] }
+    const restic = {
+      command: 'restic',
+      title: 'restic',
+      why: 'backing up',
+      versionArgs: ['version'],
+    }
     const [row] = neededPrograms([
-      { what: 'one', inUse: true, programs: [{ ...tmux, oldest: '3.0' }] },
-      { what: 'two', inUse: true, programs: [{ ...tmux, oldest: '3.2' }] },
-      { what: 'three', inUse: true, programs: [tmux] },
+      { what: 'one', inUse: true, programs: [{ ...restic, oldest: '3.0' }] },
+      { what: 'two', inUse: true, programs: [{ ...restic, oldest: '3.2' }] },
+      { what: 'three', inUse: true, programs: [restic] },
     ])
     expect(row?.oldest).toBe('3.2')
-    expect(neededPrograms([{ what: 'one', inUse: true, programs: [tmux] }])[0]).not.toHaveProperty(
-      'oldest',
-    )
+    expect(
+      neededPrograms([{ what: 'one', inUse: true, programs: [restic] }])[0],
+    ).not.toHaveProperty('oldest')
   })
 
   it('refuses a floor that is not a version', () => {
-    const tmux = { command: 'tmux', title: 'tmux', why: 'lanes', versionArgs: ['-V'] }
-    expect(declarationProblems([{ ...tmux, oldest: '3.2' }])).toEqual([])
-    expect(declarationProblems([{ ...tmux, oldest: 'three' }])).toHaveLength(1)
-    expect(declarationProblems([{ ...tmux, oldest: 'v3.2' }])).toHaveLength(1)
+    const restic = {
+      command: 'restic',
+      title: 'restic',
+      why: 'backing up',
+      versionArgs: ['version'],
+    }
+    expect(declarationProblems([{ ...restic, oldest: '3.2' }])).toEqual([])
+    expect(declarationProblems([{ ...restic, oldest: 'three' }])).toHaveLength(1)
+    expect(declarationProblems([{ ...restic, oldest: 'v3.2' }])).toHaveLength(1)
   })
 
   // `merge-tree --write-tree` is 2.38's and `worktree list -z` 2.36's. Setup
@@ -667,12 +689,17 @@ describe('a program that is here and too old', () => {
   })
 
   it('refuses a clause for apt’s package being too old where there is no apt package', () => {
-    const tmux = { command: 'tmux', title: 'tmux', why: 'lanes', versionArgs: ['-V'] }
+    const restic = {
+      command: 'restic',
+      title: 'restic',
+      why: 'backing up',
+      versionArgs: ['version'],
+    }
     expect(
-      declarationProblems([{ ...tmux, install: { apt: 'tmux', aptTooOld: 'build it' } }]),
+      declarationProblems([{ ...restic, install: { apt: 'restic', aptTooOld: 'build it' } }]),
     ).toEqual([])
     expect(
-      declarationProblems([{ ...tmux, install: { dnf: 'tmux', aptTooOld: 'build it' } }]),
-    ).toEqual(['tmux: says what to do where apt’s package is too old, and names none'])
+      declarationProblems([{ ...restic, install: { dnf: 'restic', aptTooOld: 'build it' } }]),
+    ).toEqual(['restic: says what to do where apt’s package is too old, and names none'])
   })
 })

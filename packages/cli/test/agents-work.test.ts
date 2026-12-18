@@ -1,36 +1,85 @@
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 import type { WorkJob } from '@tade/app/wire/work'
-import { sessionIdFor } from '@tade/harnesses-claude'
+import { storePath } from '@tade/harnesses-durable'
 import type { WorkBatch, WorkOut, WorkPageOut } from '@tade/web'
 import type { WorkSource } from '@tade/workbench'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { calling, type Stored, stored } from '../../harnesses/durable/test/stored.ts'
 import { agentsWork } from '../src/agents-work.ts'
 
-// The real thread, started as the window starts it, over records Claude Code
-// would have written. Measured whole, over a record of 413 MB, by the commit
-// that added it: a page was 0.3 s and the window was held up 9 ms at most.
+// The real thread, started as the window starts it, over Pi Durable stores a
+// real Harness wrote on a faux model, where the agent host would have. Measured
+// whole, over a record of 413 MB, by the commit that added it: a page was 0.3 s
+// and the window was held up 9 ms at most.
 
-const open: { close(): void }[] = []
-afterEach(() => {
-  for (const one of open.splice(0)) one.close()
+const open: { close(): void | Promise<void> }[] = []
+afterEach(async () => {
+  for (const one of open.splice(0)) await one.close()
 })
 
 const KEY = 'zz-secret-value-4411'
 const never = new AbortController().signal
 
+type Step = Parameters<typeof stored>[2][number]
+
+/** pi-ai's faux answer, as `fauxAssistantMessage` makes one, so this package needs no pi-ai of its own. */
+const answer = (content: unknown[], stopReason: 'stop' | 'toolUse' = 'stop'): Step =>
+  ({
+    role: 'assistant',
+    content,
+    api: 'faux',
+    provider: 'faux',
+    model: 'm',
+    usage: {
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+    stopReason,
+    timestamp: Date.now(),
+  }) as Step
+const call = (id: string, name: string, args: Record<string, unknown>) =>
+  ({ type: 'toolCall', id, name, arguments: args }) as Parameters<typeof calling>[0]
+/** One answer reading `path` `count` times at once — two events each, the call and what it got. */
+const reads = (id: string, count: number, path: string) =>
+  answer(
+    Array.from({ length: count }, (_, n) => call(`${id}-${n}`, 'read', { path })),
+    'toolUse',
+  )
+const said = (text: string) => answer([{ type: 'text', text }])
+
+/**
+ * `steps` in order, whatever else the Harness asks its model: a long record runs past the faux
+ * model's context, and the summary Pi Durable asks for then is answered as one rather than with
+ * the next of `steps`.
+ */
+function answering(steps: Step[]): Step[] {
+  let at = 0
+  const next = ((context: { messages: unknown[] }) =>
+    JSON.stringify(context.messages.at(-1)).includes('conversation to summarize')
+      ? said('What came before, in short.')
+      : steps[at++]) as unknown as Step
+  return Array.from({ length: steps.length * 2 }, () => next)
+}
+
 function here() {
   const root = tmp('tade-agents-work-')
+  const cwd = tmp('tade-agents-work-shop-')
+  const runDir = join(root, 'runs')
   const door = agentsWork()
   open.push(door)
   const source = (task: string): WorkSource => ({
-    harness: 'claude-code',
+    harness: 'durable',
     task,
-    cwd: '/work/shop',
+    cwd,
     options: {
-      runDir: join(root, 'runs'),
+      runDir,
       socketDir: join(root, 'sockets'),
       approvals: 'bypass',
       account: { name: 'mine', dir: join(root, 'account'), kind: 'subscription' },
@@ -40,13 +89,15 @@ function here() {
   })
   const on = (task: string) => ({
     source: source(task),
-    cleaning: { known: [KEY], places: { work: '/work/shop', tade: null, home: null } },
+    cleaning: { known: [KEY], places: { work: cwd, tade: null, home: null } },
   })
   return {
-    file(task: string) {
-      const file = join(root, 'account', 'projects', '-work-shop', `${sessionIdFor(task)}.jsonl`)
-      mkdirSync(dirname(file), { recursive: true })
-      return file
+    /** The agent's store, where its host keeps it, with a Harness answering `steps` in turn. */
+    cwd,
+    async agent(task: string, steps: Step[]): Promise<Stored> {
+      const one = await stored(storePath(runDir, task), cwd, answering(steps))
+      open.push(one)
+      return one
     },
     page: async (task: string, wanted: object = {}) =>
       JSON.parse(
@@ -73,19 +124,6 @@ function here() {
   }
 }
 
-const line = (n: number, content: unknown[], type = 'assistant') =>
-  `${JSON.stringify({
-    parentUuid: null,
-    isSidechain: false,
-    type,
-    message: { id: `m${n}`, content },
-    uuid: `u${type}${n}`,
-    timestamp: '2026-11-30T10:00:00.000Z',
-  })}\n`
-/** A call and what it answered: two events. */
-const call = (n: number, answer: string) =>
-  line(n, [{ type: 'tool_use', id: `t${n}`, name: 'Bash', input: { command: `test ${n}` } }]) +
-  line(n, [{ type: 'tool_result', tool_use_id: `t${n}`, content: answer }], 'user')
 const numbers = (events: readonly WorkOut[]) => events.map((one) => one.n)
 const eventsIn = (batch: WorkBatch): WorkOut[] =>
   (JSON.parse(batch.json ?? '{"events":[]}') as { events: WorkOut[] }).events
@@ -93,64 +131,112 @@ const eventsIn = (batch: WorkBatch): WorkOut[] =>
 describe('reading agents’ own records', () => {
   it('reads each through the harness its agent runs in, with every key out', async () => {
     const it = here()
-    writeFileSync(it.file('shop/refunds'), call(1, `the key is ${KEY}`))
-    const page = await it.page('shop/refunds')
-    expect(page).toMatchObject({ harness: 'claude-code', why: null, earlier: null })
-    expect(page.events).toMatchObject([
-      { kind: 'call', call: 't1', tool: 'Bash', input: { words: 'command: test 1' } },
-      { kind: 'result', call: 't1', text: { words: 'the key is …' } },
+    const one = await it.agent('shop/refunds', [
+      calling(call('t1', 'bash', { command: `echo the key is ${KEY}` })),
+      said('Done.'),
     ])
+    await one.turn('look')
+    const page = await it.page('shop/refunds')
+    expect(page).toMatchObject({ harness: 'durable', why: null, earlier: null })
+    expect(page.events).toMatchObject([
+      { kind: 'sent', text: { words: 'look' } },
+      { kind: 'call', call: 't1', tool: 'bash', input: { words: 'command: echo the key is …' } },
+      { kind: 'result', call: 't1', text: { words: 'the key is …' } },
+      { kind: 'reply', text: { words: 'Done.' } },
+      { kind: 'turn', state: 'done' },
+    ])
+    expect(JSON.stringify(page)).not.toContain(KEY)
     expect(await it.page('shop/nobody')).toMatchObject({ record: '', events: [] })
   })
 
   it('reads ten thousand events, and follows ten agents at once, and holds nothing up', async () => {
     const it = here()
-    const answer = 'what a command printed, a line of it\n'.repeat(40)
+    // One short line, named from where the agent works: ten thousand calls of
+    // anything longer are past the faux model's context, which then compacts.
+    const printed = 'printed.txt'
+    writeFileSync(join(it.cwd, printed), 'ok\n')
     const tasks = Array.from({ length: 10 }, (_, n) => `shop/agent-${n}`)
-    for (const task of tasks) {
-      const pairs = task === tasks[0] ? 5_000 : 100
-      writeFileSync(
-        it.file(task),
-        Array.from({ length: pairs }, (_, n) => call(n, answer)).join(''),
-      )
-    }
-    // The thread starting is not what is measured.
-    await it.page(tasks[1] ?? '')
-    const delay = monitorEventLoopDelay({ resolution: 5 })
-    delay.enable()
-
-    const all: number[] = []
-    let after = -1
-    for (;;) {
-      const page = await it.page(tasks[0] ?? '', { after, limit: 500 })
-      all.push(...numbers(page.events))
-      after = page.next
-      if (!page.more) break
-    }
-    expect(all).toHaveLength(10_000)
-    expect(all.every((n, at) => at === 0 || n > (all[at - 1] ?? 0))).toBe(true)
-
-    const got = await Promise.all(
+    // Five more turns of each, said after it is first read, then followed.
+    const later = () =>
+      Array.from({ length: 5 }, (_, n) => [reads(`m${n}`, 1, printed), said('Again.')]).flat()
+    const agents = await Promise.all(
       tasks.map(async (task) => {
-        const { record, next } = await it.page(task, { limit: 1 })
-        const seen: WorkOut[] = []
-        let cursor = { record, after: next }
-        for (let n = 0; n < 5; n++) {
-          appendFileSync(it.file(task), call(90_000 + n, answer))
-          while (seen.length < (n + 1) * 2) {
-            const batch = await it.follow(task, cursor)
-            seen.push(...eventsIn(batch))
-            cursor = { record: batch.record, after: batch.next }
-          }
-        }
-        return seen
+        // The first is the long one: 5,000 calls, each answered, in one turn.
+        const first = task === tasks[0]
+        const steps = first
+          ? Array.from({ length: 10 }, (_, s) => reads(`c${s}`, 500, printed))
+          : [reads('c', 50, printed)]
+        const one = await it.agent(task, [...steps, said('Done.'), ...later()])
+        await one.turn('begin')
+        return one
       }),
     )
-    delay.disable()
-    for (const seen of got) {
-      expect(seen).toHaveLength(10)
-      expect(new Set(numbers(seen)).size).toBe(10)
+    // The thread starting is not what is measured.
+    await it.page(tasks[1] ?? '')
+    // How long the window's thread was held up, read over each stretch that is
+    // the reading alone: one histogram turned off and on again counts the gap.
+    const held: number[] = []
+    const measured = async <T>(read: () => Promise<T>): Promise<T> => {
+      const delay = monitorEventLoopDelay({ resolution: 5 })
+      delay.enable()
+      try {
+        return await read()
+      } finally {
+        delay.disable()
+        held.push(delay.percentile(99) / 1e6)
+      }
     }
-    expect(delay.percentile(99) / 1e6).toBeLessThan(50)
-  }, 60_000)
+
+    const all: WorkOut[] = []
+    await measured(async () => {
+      let after = -1
+      for (;;) {
+        const page = await it.page(tasks[0] ?? '', { after, limit: 500 })
+        all.push(...page.events)
+        after = page.next
+        if (!page.more) break
+      }
+    })
+    // What it was sent, 5,000 calls and their answers, its reply and the turn's end.
+    expect(all.filter((one) => one.kind === 'call')).toHaveLength(5_000)
+    expect(all.filter((one) => one.kind === 'result')).toHaveLength(5_000)
+    expect(all.filter((one) => one.kind === 'reply')).toMatchObject([{ text: { words: 'Done.' } }])
+    const order = numbers(all)
+    expect(order.every((n, at) => at === 0 || n > (order[at - 1] ?? 0))).toBe(true)
+
+    // Each round is written first and then followed, ten agents at once: the
+    // Harness writing is the agent host's work, on a process of its own in
+    // Tade, so it is kept out of what the window is measured as held up by.
+    const cursors = await Promise.all(
+      tasks.map(async (task) => {
+        const { record, next } = await it.page(task, { limit: 1 })
+        return { record, after: next }
+      }),
+    )
+    const got: WorkOut[][] = tasks.map(() => [])
+    for (let n = 0; n < 5; n++) {
+      await Promise.all(agents.map((agent) => agent.turn(`more ${n}`)))
+      await measured(() =>
+        Promise.all(
+          tasks.map(async (task, at) => {
+            const seen = got[at] as WorkOut[]
+            while (seen.filter((one) => one.kind === 'turn').length < n + 1) {
+              const batch = await it.follow(task, cursors[at] as { record: string; after: number })
+              expect(batch.reset).toBe(false)
+              seen.push(...eventsIn(batch))
+              cursors[at] = { record: batch.record, after: batch.next }
+            }
+          }),
+        ),
+      )
+    }
+    for (const seen of got) {
+      // Each turn's call followed once, never twice, in the order it was written.
+      expect(seen.filter((one) => one.kind === 'call')).toHaveLength(5)
+      expect(seen.filter((one) => one.kind === 'sent')).toHaveLength(5)
+      const n = numbers(seen)
+      expect(n.every((one, at) => at === 0 || one > (n[at - 1] ?? 0))).toBe(true)
+    }
+    expect(Math.max(...held)).toBeLessThan(50)
+  }, 120_000)
 })

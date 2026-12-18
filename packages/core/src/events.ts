@@ -136,31 +136,6 @@ export const EventType = z.enum([
    * made in March reads as having come from whatever the file says today.
    */
   'template_used',
-  /**
-   * A race was decided: which of the agents given the same request is the
-   * one kept, who chose it, the sentence they gave, and the others, which
-   * were stopped and marked finished with their branches kept. Told, like a
-   * note — a person's choice, or the orchestrator's on a line of theirs — so
-   * nothing can derive it again; the race itself is the fold of the task
-   * files that name it (`race.ts`).
-   */
-  'race_won',
-  /**
-   * A replay was started (`replay.ts`): landed work asked for again on a
-   * candidate model or harness, with the ceiling the person set, and every
-   * case it took — its entrant, or why it could not be replayed. Told, because
-   * which cases were taken and what was refused before anything ran is not in
-   * any task file.
-   */
-  'replay_started',
-  /**
-   * One replay entrant's grading run: the project's checks at its head with the
-   * original change's tests laid over it. Written once, because the run it
-   * describes is undone as soon as it ends.
-   */
-  'replay_graded',
-  /** A replay reached its ceiling, and the entrants that were stopped for it. */
-  'replay_stopped',
   'state_change',
   /**
    * A task finished: its agent said so, a person marked it, or Tade saw its
@@ -212,6 +187,22 @@ export const EventType = z.enum([
    */
   'document_triaged',
   /**
+   * The person answered an agent directly, in its own lane, rather than
+   * through the orchestrator: `words`, exactly as they typed them, and `how`
+   * Tade knows — `lane`, its harness heard them typed and told them apart from
+   * Tade's own (`typed_in_lane`), or `agent`, its agent said so
+   * (`tade_person_answered`) where the harness cannot tell, with `asked`, what
+   * it says they answered. `clipped`, the full length, where the words were
+   * longer than a line keeps.
+   *
+   * Told rather than derived because the orchestrator never sees a lane: it
+   * put a question to the person, and without this it goes on treating it as
+   * open. It answers a document handed over and waiting (`documentsIn`), and
+   * is news (`eventNews`). Never a `said` line: it authorises nothing
+   * (`namedBy` reads only those), since the second kind is an agent's word.
+   */
+  'person_answered',
+  /**
    * A document a task produced was moved to where documents are kept now —
    * out of its task's own folder, which goes when the task does, into the
    * project's documents folder. `from` and `into`, so the fold follows it and
@@ -228,6 +219,25 @@ export const EventType = z.enum([
    * telemetry's allow-list, and a sentence about somebody's work stays here.
    */
   'document_deleted',
+  /**
+   * A document nobody had decided about was looked for and its file was not
+   * there: `path`, and `what` went — `file`, deleted outside Tade, or
+   * `project`, its project's whole folder in Tade's home removed. Written by
+   * the look (`lookForGoneDocuments`), never by a person, so it is not a
+   * decision: the document is said to be gone (`documentsIn`), may be closed
+   * with one decision, and stops being listed once it is old
+   * (`waitingDocuments`) rather than waiting on somebody for ever.
+   */
+  'document_gone',
+  /**
+   * The person answered a document's decision in the Inbox, in their own
+   * words, and it was handed to the orchestrator to act on: `path`, `words`,
+   * `by`. **Not a decision**: the orchestrator steers the agent that asked,
+   * queues what follows or says nothing does, and records the decision once
+   * with `tade_document_triage`. Until it has, the document is with Tade
+   * rather than waiting on the person (`waitingItems`).
+   */
+  'document_answered',
   /**
    * Somebody added to what a task's agent is told.
    *
@@ -262,6 +272,30 @@ export const EventType = z.enum([
    */
   'conflict_forecast',
   /**
+   * A judge read a plan by itself after it was kept, or queued work again
+   * after the tree moved under it (`advise.ts`): the `project`, the `act`
+   * (`plan` or `held`), the `pairs` it flagged by task with each question's
+   * probability, the tasks it flagged on their own (`agents`), what it could
+   * not read (`unread`) and the `version` that answered. Advice, never a
+   * decision: nothing reads it to hold or order anything. It is written so
+   * whether a flag came true — a wait added between the two later, a
+   * conflict forecast, a hold — is a fold (`planCheckScore`), not a verdict.
+   */
+  'plan_checked',
+  /**
+   * The orchestrator proposed a persona from how past tasks ran
+   * (`persona-proposals.ts`): its `name`, `title`, `why`, whether it
+   * `replaces` one of that name, and `by`. Its words are in
+   * `<TADE_HOME>/personas/proposed/<name>.md`, never here.
+   */
+  'persona_proposed',
+  /**
+   * A proposed persona was decided: `name`, `decision` (`use` or `leave`),
+   * `because` — a sentence somebody wrote — and `by`. The Inbox's trace of
+   * who decided it (`answeredFrom`).
+   */
+  'persona_decided',
+  /**
    * Work has stopped moving and somebody should know (`stalls.ts`): its
    * `kind` (`queue_stalled`, `slots_held_idle`, `waits_never_end`,
    * `work_unpushed`), `key`, `project`, `tasks` and the sentence that `says`
@@ -269,6 +303,14 @@ export const EventType = z.enum([
    * Written once per occurrence, and the line is what tells the orchestrator.
    */
   'stall_found',
+  /**
+   * Work moved off a plan about to run out (`swap.ts`, `workers.swap`): with
+   * no task, a sign-in's — `harness`, `from`, `to`, `until` — or, with `back`
+   * or `settled`, the end of one; with a task, one agent moved between turns,
+   * `from`, `to` and the `home` it came back to. `says` is the sentence the
+   * orchestrator is told, and the line is what tells it.
+   */
+  'account_swapped',
   /** A schedule came due: what it did then — or that it skipped runs Tade was closed for. */
   'schedule_fired',
   /** A schedule was made, renamed, paused, resumed or removed, and by whom. */
@@ -300,6 +342,33 @@ export const EventType = z.enum([
    * proposal (`proposalsIn`), decided with `proposal_decided` like a watch's.
    */
   'leftovers_reported',
+  // the Inbox: what waits on somebody (`waiting.ts`)
+  /**
+   * A question put with `tade_ask`, by the orchestrator or an agent: `id`,
+   * `question`, `options` and `recommended` (an index into them) where it has
+   * some, `by` (`orchestrator` or `agent`, the agent of the task it is on) and
+   * `to` — `orchestrator`, which answers what it can, or `person`. Written
+   * again under the same `id` when the orchestrator passes one on to the
+   * person, with `passing` in its words — never `why`, which telemetry keeps
+   * (`KEPT`); `about`
+   * names the Inbox item it is about (`Waiting.key`), so a proposal it cannot
+   * decide becomes the person's with the question on it. An open one is an
+   * Inbox item until a `question_answered` (`askedIn`).
+   */
+  'question_asked',
+  /**
+   * A `question_asked` answered: `id`, `answer` in the answerer's own words,
+   * `picked` (the option's index) where one was pressed, and `by`. What the
+   * Inbox's trace of who answered what is read from (`answeredFrom`).
+   */
+  'question_answered',
+  /**
+   * Somebody looked at the Inbox: `items`, each `key@rev` of what was in view
+   * (`seenMark`), `surface` and `by`. One line per look that showed something
+   * new. The one thing about an Inbox item that cannot be asked again, so it
+   * is written, and never compacted: dropped, old items would be new again.
+   */
+  'inbox_seen',
   // intake: work that came from outside this machine
   /**
    * An external request was handed to this machine — a labelled issue, a
@@ -387,6 +456,14 @@ export const EventType = z.enum([
    */
   'turn_started',
   'turn_done',
+  /**
+   * What an agent left running past its turn changed, as its harness said
+   * (`capabilities.background`): `detail.work` is all of it as it now stands,
+   * `[]` once nothing is left. An idle agent with any of it outstanding is
+   * working, and `tade status` in another terminal can only know that from
+   * here (`backgroundFrom`): the window hears it from the run itself.
+   */
+  'background_work',
   'failed',
   /**
    * An agent whose turn the machine cut off was told to carry on where it
@@ -412,12 +489,45 @@ export const EventType = z.enum([
    */
   'agent_unheard',
   /**
+   * A tool call failed because of the harness or Tade, not the agent's own
+   * command, as the harness declared it (`faults.ts`): `kind` (one of
+   * `HARNESS_FAULTS`), `harness`, `tool`, and `healed` where the harness
+   * applied a remedy in place. Never the agent's words, a path or what a file
+   * held. Reported as Tade's own trouble, and each kind made one proposal.
+   */
+  'harness_fault',
+  /**
+   * A new worktree's setup was stopped at its deadline and the agent started on
+   * whatever it had installed by then (`SetupEnded`, `core/src/prepare.ts`):
+   * the command, the deadline, how long it ran and where its log is. Written
+   * by the window when it finds the ending the lane wrote, once per ending —
+   * the lane is the only thing there when it happens. The agent was told in
+   * its opening (`cutShortTold`). A new box's setup the same, written as it
+   * ends (`Workbench.readyBox`) and told in its agent's instructions, with no
+   * `lane`: its log is in the box.
+   */
+  'setup_cut_short',
+  /**
    * Words for an agent that were not said to it: kept and tried again, perhaps
    * typed and so not sent again, or never delivered because it ended. The words
    * are in `said`, the one place they still are once its lane is let go of
    * (`unsent.ts`), and telemetry never sends them.
    */
   'message_unsent',
+  /**
+   * Words Tade said to a running agent — a steer, an answer, a queued message
+   * — handed to its harness: `how` (steer, queue, prompt, typed) and the
+   * words in `said`, like `message_unsent`. Whether its agent read them is
+   * `message_delivered`, from a harness that can say; neither is written for
+   * an opening, which `run_started` is.
+   */
+  'message_sent',
+  /**
+   * Words in `message_sent` are in the agent's conversation, where its model
+   * reads them: said by a harness that can tell (Pi Durable). With
+   * `message_sent` and `message_unsent`, what answers "did it get my message".
+   */
+  'message_delivered',
   /** What a turn consumed, in tokens and money. */
   'usage',
   /**
@@ -519,6 +629,12 @@ export const EventType = z.enum([
   'blueprint_applied',
   /** A person set a proposed blueprint aside without applying it: its project, `id`, `by`. */
   'blueprint_dismissed',
+  /**
+   * A person pressed Build again on an environment whose build failed (Boxes &
+   * nodes): its project and who (`by`). Written once the build is started;
+   * how it went is the node's `environment_built`.
+   */
+  'environment_retried',
   /**
    * How much of a plan's windows was used as a turn ended, as the service told
    * the harness: each window's length, share used and reset, and when it said.
@@ -1026,6 +1142,14 @@ export const EventType = z.enum([
    * `files`: counts). The journal's lines about them stay: they hold no words.
    */
   'retention_swept',
+  /**
+   * Tade Server: a request from outside answered by a person (`act`:
+   * `approve`, `start`, `refuse` or `retry`; `item`, `source:externalId`;
+   * `tasks` it changed), by `actor` — whoever pressed on the desk, or the
+   * owner over the server's socket. The held Tade's own lines say what became
+   * of the work; this says who decided. Never the reason they gave.
+   */
+  'intake_answered',
   // the workbench itself
   'tade_opened',
   'tade_closing',
@@ -1056,11 +1180,6 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   task_handing: 'notable',
   effort_named: 'notable',
   template_used: 'notable',
-  race_won: 'notable',
-  replay_started: 'notable',
-  replay_graded: 'routine',
-  // Notable: money stopped something somebody asked for.
-  replay_stopped: 'notable',
   state_change: 'notable',
   task_done: 'notable',
   // Routine: what it means is the `task_done` the rule writes after it.
@@ -1073,9 +1192,16 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Notable: a record nobody can reconstruct, so it is worth the fsync that
   // `notable` is the threshold for. Never `blocking` — nothing waits on it.
   document_triaged: 'notable',
+  // Routine, as `said` is: the person did it themselves, so nothing about it
+  // is worth a sound, and it is the end of a wait rather than the start of one.
+  person_answered: 'routine',
   // Notable for the same reason: nothing else will ever say where it went.
   document_moved: 'notable',
   document_deleted: 'notable',
+  // Notable: nothing else will ever say the file went, and nobody is waited on.
+  document_gone: 'notable',
+  // Notable: the orchestrator is told it at once (`eventTell`); nobody else waits.
+  document_answered: 'notable',
   // Notable: what an agent is told changes what it does, so somebody coming
   // back wants to see that it was changed and by whom. Never `blocking` —
   // nothing is waiting on it.
@@ -1090,9 +1216,15 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Notable and never blocking, as a hold is: nobody is stopped yet, and the
   // orchestrator is told in words.
   conflict_forecast: 'notable',
+  plan_checked: 'routine',
+  persona_proposed: 'notable',
+  persona_decided: 'notable',
   // Notable, not blocking: nothing new is waiting on the person because of
   // the line, which only says what has been waiting already.
   stall_found: 'notable',
+  // Notable: the person asked not to have to do this, and still has to be
+  // able to find where their work went and why.
+  account_swapped: 'notable',
   schedule_fired: 'notable',
   schedule_changed: 'notable',
   // Routine: it looks on a clock, and a look that found nothing is not news.
@@ -1106,6 +1238,13 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Notable: something is waiting on a decision, and the orchestrator is told
   // at once. Never blocking — the agent that left it is not waiting on anybody.
   leftovers_reported: 'notable',
+  // Blocking: somebody is waited on from this moment, and the line must never
+  // be dropped under a subscriber's backpressure.
+  question_asked: 'blocking',
+  // Notable: who answered, which nothing else will say again.
+  question_answered: 'notable',
+  // Routine: kept for the record and read back by the fold, never a sound.
+  inbox_seen: 'routine',
   // Notable, all four of them, and none is `routine`: an outside request is
   // the one kind of news nobody at this machine asked for, so somebody coming
   // back wants to see that it arrived, what was decided and what is waiting.
@@ -1136,6 +1275,9 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // agent's working time silently reading as unknown.
   turn_started: 'routine',
   turn_done: 'notable',
+  // Routine, never trace: it is read back out of the journal (`backgroundFrom`),
+  // and never notable, since work an agent left running is not news.
+  background_work: 'routine',
   failed: 'blocking',
   // Notable: somebody back at their laptop wants to see that Tade noticed and
   // what it did about it. Once per sleep per agent, which is as often as
@@ -1145,7 +1287,16 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Notable, not blocking: the window has already mended it, or tried to and
   // tells the orchestrator now (`eventTell`) — nothing waits on a person.
   agent_unheard: 'notable',
+  // Notable: Tade's own trouble, which the orchestrator is told about at once
+  // as a proposal (`faults.ts`); never blocking, the agent carries on.
+  harness_fault: 'notable',
+  // Notable: a half-installed tree fails every check for a reason that is not
+  // the change, and whoever reads the failure should be able to find why.
+  setup_cut_short: 'notable',
   message_unsent: 'notable',
+  // Routine: kept for the record, read back when somebody asks whether it was told.
+  message_sent: 'routine',
+  message_delivered: 'routine',
   // Routine rather than trace: spend is read back out of the journal, and
   // trace is the first thing dropped when a subscriber falls behind.
   usage: 'routine',
@@ -1172,6 +1323,7 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   blueprint_proposed: 'notable',
   blueprint_applied: 'notable',
   blueprint_dismissed: 'routine',
+  environment_retried: 'routine',
   // Routine, for the reason `usage` is: it is read back to answer how full a
   // plan ran, and a reading dropped under backpressure is one nobody has.
   plan_said: 'routine',
@@ -1302,6 +1454,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   user_exported: 'notable',
   user_erased: 'notable',
   retention_swept: 'routine',
+  // Notable, as every person's act on a server is: an audit asks who answered a request.
+  intake_answered: 'notable',
   tade_opened: 'notable',
   tade_closing: 'notable',
   warning: 'notable',
@@ -1311,6 +1465,7 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
 export {
   type LegacyEventType,
   RENAMED_TYPES,
+  RETIRED_TYPES,
   type ReadableEventType,
   typeNames,
   typeNow,
@@ -1345,6 +1500,8 @@ export type { EventInput } from './event-input.ts'
 export interface EventFilter {
   /** Only events with `seq` greater than this. */
   since?: number
+  /** Only events with `seq` less than this: a page further back than one already read. */
+  before?: number
   task?: string
   lane?: string
   /** Matched by what a type means now, so an old name answers for the new one. */
@@ -1361,6 +1518,7 @@ export interface EventFilter {
 
 export function matchesFilter(e: TadeEvent, f: EventFilter): boolean {
   if (f.since !== undefined && e.seq <= f.since) return false
+  if (f.before !== undefined && e.seq >= f.before) return false
   if (f.task !== undefined && e.task !== f.task) return false
   if (f.lane !== undefined && e.lane !== f.lane) return false
   if (f.types && !f.types.some((type) => typeNow(type) === typeNow(e.type))) return false

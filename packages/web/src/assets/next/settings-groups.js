@@ -14,13 +14,13 @@ export const SECTIONS = [
     key: 'agents',
     word: 'Agents and models',
     groups: ['agents', 'models', 'orchestrator'],
-    screens: ['accounts', 'templates', 'evaluations'],
+    screens: ['accounts', 'templates', 'evaluations', 'finished'],
   },
   {
     key: 'work',
     word: 'Work, queue and checks',
     groups: ['queue', 'checks', 'projects', 'intake'],
-    screens: ['schedules', 'branches', 'folders', 'intake'],
+    screens: ['schedules', 'proposals', 'branches', 'folders', 'intake'],
   },
   {
     key: 'reach',
@@ -32,7 +32,7 @@ export const SECTIONS = [
     key: 'tade',
     word: 'Tade itself',
     groups: ['credentials', 'extension-settings', 'telemetry', 'journal'],
-    screens: ['updates', 'extensions', 'usage'],
+    screens: ['updates', 'extensions', 'skills', 'usage'],
   },
 ]
 

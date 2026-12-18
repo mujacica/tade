@@ -6,9 +6,11 @@ import {
   ENVIRONMENT_WORD,
   explain,
   lineDiff,
+  linkAnother,
   SCREENS,
   screenAfter,
   screenOf,
+  setupCount,
   signInStages,
   stepLine,
   waitsSaid,
@@ -87,14 +89,14 @@ describe('the screens', () => {
 describe('a refusal', () => {
   it('says what happened and what to do, with the program’s own words under Details', () => {
     const raw = 'claude setup-token ended (127) before a link to sign in at: sh: claude: not found'
-    expect(explain(raw, { harness: 'claude-code' })).toEqual({
+    expect(explain(raw, { account: 'claude' })).toEqual({
       said: 'Claude Code isn’t installed on this server.',
       fix: 'Install Claude Code on the server, then press Try again.',
       details: raw,
     })
-    expect(explain('codex ended (127): codex: command not found', { harness: 'codex' }).said).toBe(
-      'Codex isn’t installed on this server.',
-    )
+    expect(
+      explain('codex ended (127): codex: command not found', { account: 'chatgpt' }).said,
+    ).toBe('Codex isn’t installed on this server.')
   })
 
   it('names a refused key, an unreachable provider and a wrong shape plainly', () => {
@@ -106,7 +108,7 @@ describe('a refusal', () => {
     expect(explain('that is not the shape of an OpenRouter key').said).toContain(
       'doesn’t look right',
     )
-    expect(explain('not approved').said).toBe('Your passkey didn’t approve it.')
+    expect(explain('not signed in').said).toBe('You’re not signed in any more.')
     expect(explain('The server did not answer within 150 seconds.').said).toBe(
       'The server didn’t answer in time.',
     )
@@ -127,7 +129,7 @@ describe('a sign-in being finished', () => {
     signInStages(at).map((one) => `${one.state} ${one.label}${one.note ? ` · ${one.note}` : ''}`)
 
   it('draws each stage its node saw, with how long the one under way has had of its own deadline', () => {
-    expect(states({ harness: 'claude-code', at: 'checking', ms: 3_400, within: 60_000 })).toEqual([
+    expect(states({ account: 'claude', at: 'checking', ms: 3_400, within: 60_000 })).toEqual([
       'done Code sent to the box',
       'now Claude checking the code · 3 s of 60 s',
       'later Token received',
@@ -135,20 +137,18 @@ describe('a sign-in being finished', () => {
       'later Signed in',
     ])
     // Before the node has said anything, the code is on its way.
-    expect(states({ harness: 'claude-code', at: 'waiting' })[0]).toBe(
-      'now Code sent to the box · 0 s',
+    expect(states({ account: 'claude', at: 'waiting' })[0]).toBe('now Code sent to the box · 0 s')
+    expect(states({ account: 'claude', at: 'done' }).every((one) => one.startsWith('done'))).toBe(
+      true,
     )
-    expect(
-      states({ harness: 'claude-code', at: 'done' }).every((one) => one.startsWith('done')),
-    ).toBe(true)
     // A device sign-in pastes nothing: the box is told the person entered the code.
     expect(
-      states({ harness: 'codex', device: true, at: 'checking', ms: 0, within: 60_000 })[1],
+      states({ account: 'chatgpt', device: true, at: 'checking', ms: 0, within: 60_000 })[1],
     ).toBe('now ChatGPT finishing the sign-in · 0 s of 60 s')
   })
 
   it('marks where it stopped, and nothing after it as done', () => {
-    expect(states({ harness: 'claude-code', at: 'checking', failed: true })).toEqual([
+    expect(states({ account: 'claude', at: 'checking', failed: true })).toEqual([
       'done Code sent to the box',
       'failed Claude checking the code',
       'later Token received',
@@ -160,7 +160,7 @@ describe('a sign-in being finished', () => {
   it('says why it stopped and what to do, the program’s screen under Details', () => {
     const screen = 'Its screen:\nPaste code here if prompted > ****'
     const deaf = `claude setup-token did not take the code: nothing on its screen changed within 10 seconds of Enter. ${screen}`
-    expect(explain(deaf, { harness: 'claude-code' })).toEqual({
+    expect(explain(deaf, { account: 'claude' })).toEqual({
       said: 'Claude Code didn’t take the code.',
       fix: 'Start again, and paste the whole code from the sign-in page in one go.',
       details: deaf,
@@ -168,30 +168,30 @@ describe('a sign-in being finished', () => {
     expect(
       explain(
         "claude setup-token says the code was refused: That code wasn't accepted. It may be incomplete, expired, already used. Its screen:\n…",
-        { harness: 'claude-code' },
+        { account: 'claude' },
       ).said,
     ).toBe('Claude refused the code.')
     // Not a refusal at all where the program could not reach its vendor to ask.
     expect(
       explain(
         "claude setup-token says the code was refused: Couldn't get an answer from the sign-in service (EAI_AGAIN). Check your internet connection, then try again. Its screen:\n…",
-        { harness: 'claude-code' },
+        { account: 'claude' },
       ).said,
     ).toBe('Claude Code couldn’t reach Claude from its box to check the code.')
     expect(
       explain(`claude setup-token did not give a token within 60 seconds. ${screen}`, {
-        harness: 'claude-code',
+        account: 'claude',
       }).fix,
     ).toContain('check the server’s internet connection')
     expect(
       explain('claude setup-token ended (1) before a token. Its screen:\nboom', {
-        harness: 'claude-code',
+        account: 'claude',
       }).said,
     ).toBe('Claude Code stopped before it signed in.')
     // A device code that ran out is still said as running out.
     expect(
       explain('codex login ended (1) before it was signed in. Its screen:\ndevice code expired', {
-        harness: 'codex',
+        account: 'chatgpt',
       }).said,
     ).toBe('The sign-in ran out.')
   })
@@ -228,6 +228,43 @@ describe('an app’s steps', () => {
     const sentry = appSteps(wizardOf({ ...FACTS, origin }).apps.find((one) => one.id === 'sentry')!)
     expect(sentry[0]?.copy).toBe(`${origin}/hooks/sentry`)
     expect(sentry[2]?.field?.name).toBe('hooks.sentry')
+  })
+
+  it('give Notion’s token first, and its webhook and verification token only where there is a name', () => {
+    const fields = (steps: ReturnType<typeof appSteps>) =>
+      steps.flatMap((one) => [one.field?.name, one.also?.name]).filter(Boolean)
+    const notion = (facts: Partial<SetupFacts>) =>
+      appSteps(wizardOf({ ...FACTS, ...facts }).apps.find((one) => one.id === 'notion')!)
+    const here = notion({})
+    expect(fields(here)).toEqual(['notion.token'])
+    expect(here.some((one) => one.copy)).toBe(false)
+
+    const origin = 'https://next.tade.example'
+    const named = notion({ origin })
+    expect(fields(named)).toEqual(['notion.token', 'hooks.notion'])
+    expect(named[2]?.copy).toBe(`${origin}/hooks/notion`)
+    expect(named[3]?.copy).toBeUndefined()
+    const sent = notion({ origin, offered: { notion: 'secret_FAKEFAKEFAKEFAKEFAKEFAKE' } })
+    expect(sent[3]?.copy).toBe('secret_FAKEFAKEFAKEFAKEFAKEFAKE')
+  })
+
+  it('give Jira’s account, its token and its webhook, every one a field the desk keeps', () => {
+    const origin = 'https://next.tade.example'
+    const jira = wizardOf({ ...FACTS, origin }).apps.find((one) => one.id === 'jira')!
+    const steps = appSteps(jira)
+    expect(steps[0]?.open).toContain('id.atlassian.com')
+    expect(steps.flatMap((one) => [one.field?.name, one.also?.name]).filter(Boolean)).toEqual([
+      'jira.site',
+      'jira.email',
+      'jira.account',
+      'jira.token',
+      'hooks.jira',
+    ])
+    expect(steps[3]?.copy).toBe(`${origin}/hooks/jira`)
+    // Every field is one the tile says it holds or not.
+    expect(Object.keys(jira.held).sort()).toEqual(
+      ['hooks.jira', 'jira.account', 'jira.email', 'jira.site', 'jira.token'].sort(),
+    )
   })
 })
 
@@ -361,5 +398,29 @@ describe('the checklist', () => {
         'this server was not told where the node on this machine lives (TADE_NODE_HOME), so there is no box to sign in from',
       ).said,
     ).toBe('This server doesn’t know of a node on its machine.')
+  })
+})
+
+describe('Server › Setup in the sidebar and Boxes & nodes', () => {
+  it('counts the steps done until all of them are, then says nothing', () => {
+    expect(setupCount(wizardOf(FACTS))).toBe(`${wizardOf(FACTS).done} of 6`)
+    expect(setupCount({ ...wizardOf(FACTS), done: 2 })).toBe('2 of 6')
+    expect(setupCount({ ...wizardOf(FACTS), done: 6 })).toBe('')
+    // A count that could not be read is no count, never "0 of 6".
+    expect(setupCount(null)).toBe('')
+  })
+
+  it('links another machine to the address the page was opened at, the one way a node is linked', () => {
+    const how = linkAnother('https://ipax.example/')
+    expect(how.run).toBe('tade node link https://ipax.example')
+    expect(how.refused).toBeNull()
+    expect(how.steps.join(' ')).toMatch(/approve it there with your passkey/)
+    expect(how.steps.join(' ')).toMatch(/`tade node run`/)
+    // `tade node link` refuses plain http anywhere but this machine itself, so no such line is handed over.
+    expect(linkAnother('http://127.0.0.1:7480').run).toBe('tade node link http://127.0.0.1:7480')
+    expect(linkAnother('http://[::1]:7480').run).toBe('tade node link http://[::1]:7480')
+    const plain = linkAnother('http://10.0.0.4:7480')
+    expect(plain.run).toBeNull()
+    expect(plain.refused).toMatch(/links over https.*give the server a name first/)
   })
 })

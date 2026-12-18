@@ -1,5 +1,6 @@
 import { IDLE_REASON, type PlanStanding } from '@tade/core'
 import { describe, expect, it } from 'vitest'
+import { deltaBetween } from '../src/delta.ts'
 import { BUDGET, type Budget, pageOf, textOf } from '../src/page.ts'
 import { reasonOf, snapshotOf, wantsYou } from '../src/snapshot.ts'
 import { finding, input, NOW, note, plan, project, queued, reach, task } from './fixtures.ts'
@@ -325,6 +326,27 @@ describe('the projection', () => {
     expect(snapshot.plans[0]?.windows[0]?.resetsAt).toBeNull()
     expect(snapshot.plans[0]?.at).toBeNull()
     expect(snapshot.plans[0]?.id).toBe('pi/0')
+  })
+
+  it('says a remembered reading and a window that started over, and takes both back in a delta', () => {
+    const recalled = plan({
+      remembered: true,
+      reset: [{ label: '7d', resetAt: NOW - 2 * 3_600_000 }],
+    })
+    const was = snapshotOf(input({ reach: reach(), plans: [recalled] }), NOW)
+    expect(was.plans[0]).toMatchObject({
+      remembered: true,
+      reset: [{ label: '7d', resetAt: new Date(NOW - 2 * 3_600_000).toISOString() }],
+    })
+    // A fresh reading says false and nothing reset, rather than leaving the
+    // keys out: a delta never sends a key that went away, and a page would
+    // keep drawing the old reading as remembered.
+    const is = snapshotOf(input({ reach: reach(), plans: [plan()] }), NOW)
+    expect(is.plans[0]).toMatchObject({ remembered: false, reset: [] })
+    expect(deltaBetween(was, is)?.set.plans?.[is.plans[0]?.id ?? '']).toEqual({
+      remembered: false,
+      reset: [],
+    })
   })
 
   it('says who runs as a sign-in, as the window says it', () => {

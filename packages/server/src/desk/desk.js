@@ -4,21 +4,29 @@
 // reads every conversation the person may see and carries any of them on.
 //
 // A browser is a device like any other: it makes its own key pair here
-// (WebCrypto, the private half never extractable and never sent), proves the
-// owner's passkey once to be enrolled, and from then on mints its sessions by
-// signing, so closing the tab and coming back asks for nothing.
+// (WebCrypto, the private half never extractable and never sent), logs in with
+// its person's passkey to be enrolled, and mints its sessions by signing for as
+// long as that login lasts (`passkey_hours`) — closing the tab and coming back
+// inside it asks for nothing. Once it runs out the server mints nothing more
+// (`LOGIN_LAPSED`), and the passkey logs this same browser in again. Inside a
+// login nothing asks for the passkey again: an act that cannot be undone asks
+// for one more press in the `confirm` sheet instead.
 //
-// Four pages: `/setup#k=…` makes the owner's passkey (wizard step 1),
-// `/link#CODE` approves a device's code, `/prove#c=…` presses the passkey for
-// one act a device with no passkey of its own asked for (local Tade's keys),
-// and everything else is the desk — `/desk/tasks/<project>/<task>` (what a
-// boxed commit's `Tade-Session:` names) the desk opened on that task's agent.
+// Three pages: `/setup#k=…` makes the owner's passkey (wizard step 1),
+// `/link#CODE` approves a device's code, and everything else is the desk —
+// `/desk/tasks/<project>/<task>` (what a boxed commit's `Tade-Session:` names)
+// the desk opened on that task's agent.
 
-import { LinkClient, newKey } from '/desk/client.js'
-import { placeFrom } from '/desk/for-you.js'
-import { forYouScreens, searchOf } from '/desk/for-you-view.js'
+import { LinkClient, LOGIN_LAPSED, newKey } from '/desk/client.js'
+import { agentsOf, MARK_LOOK, MARK_WORDS, nameOf, placeFrom } from '/desk/for-you.js'
+import { agoOf, forYouScreens, searchOf } from '/desk/for-you-view.js'
+import { grantsScreen } from '/desk/grants-view.js'
+import { intakeScreen } from '/desk/intake-view.js'
+import { nodesScreen } from '/desk/nodes-view.js'
 import { answerOf, creationIn, refusedBy, requestIn, textOf } from '/desk/passkey.js'
-import { joinPage, peoplePage, youPage } from '/desk/people-view.js'
+import { joinPage, peopleScreen, youScreen } from '/desk/people-view.js'
+import { mountRail } from '/desk/rail-view.js'
+import { recordsScreen } from '/desk/records-view.js'
 import { settingsScreen } from '/desk/settings-view.js'
 import { setupScreens } from '/desk/setup-view.js'
 import { shownCard } from '/desk/shown-view.js'
@@ -26,6 +34,8 @@ import { shownCard } from '/desk/shown-view.js'
 const main = document.getElementById('main')
 const stateChip = document.getElementById('state')
 const nav = document.getElementById('nav')
+const tabs = document.getElementById('tabs')
+const more = document.getElementById('more')
 
 /** Make an element: `h('li', {class: 'x'}, 'text', child)`. Text is always text, never markup. */
 function h(tag, attrs = {}, ...children) {
@@ -43,7 +53,11 @@ function h(tag, attrs = {}, ...children) {
 }
 
 function show(...children) {
-  main.replaceChildren(...children)
+  // Putting back what is already shown would detach it, and a box typed in would lose its focus.
+  const same =
+    children.length === main.childNodes.length &&
+    children.every((child, at) => child === main.childNodes[at])
+  if (!same) main.replaceChildren(...children)
 }
 
 /**
@@ -114,7 +128,11 @@ async function signWith(me, text) {
   return textOf(signature)
 }
 
-/** A bearer session for the desk's own HTTP routes, minted the way the client mints one. */
+/**
+ * A bearer session for the desk's own HTTP routes, minted the way the client
+ * mints one; null where none is. A login that ran out puts the passkey in front
+ * of the person (`lapsed`) rather than answering as if nobody were signed in.
+ */
 async function sessionOf(me) {
   const asked = await post('/v1/sessions/challenge', { device: me.device })
   if (asked.status !== 200) return null
@@ -124,13 +142,32 @@ async function sessionOf(me) {
     nonce: asked.json.nonce,
     signature: await signWith(me, proof),
   })
+  if (minted.status === 401 && minted.json?.why === 'login_lapsed') lapsed()
   return minted.status === 201 ? minted.json.token : null
 }
 
-// --- passkey ceremonies ---
+/** The link this page has open, if any: what a login running out closes. */
+let linked = null
 
-async function proveFor(challengePath, body = {}, token) {
-  const asked = await post(challengePath, body, token)
+/**
+ * This browser's passkey login ran out (`passkey_hours`): the link is closed,
+ * and the passkey logs this same browser in again, back where the page was.
+ */
+function lapsed() {
+  if (signingIn) return
+  linked?.close()
+  linked = null
+  nav.hidden = true
+  void signInPage(
+    'Your sign-in ran out. Sign in with your passkey to carry on where you were.',
+    async () => location.reload(),
+  )
+}
+
+// --- passkey ceremonies: the login, and approving a link code; never an act of a login ---
+
+async function proveFor(challengePath) {
+  const asked = await post(challengePath, {})
   if (asked.status !== 200) throw new Error(asked.json?.why ?? 'the server set no challenge')
   let made
   try {
@@ -141,7 +178,7 @@ async function proveFor(challengePath, body = {}, token) {
   return { asked: asked.json, ceremony: asked.json.ceremony, assertion: answerOf(made, 'get') }
 }
 
-// --- the three pages ---
+// --- the two pages: making the owner's passkey, and approving a link code ---
 
 async function setupPage() {
   const secret = new URLSearchParams(location.hash.slice(1)).get('k')
@@ -254,7 +291,7 @@ async function linkPage() {
           h(
             'p',
             {},
-            'It can read and carry on your conversations now. Revoke it under Devices if it is ever lost.',
+            'It can read and carry on your conversations now. Revoke it under You if it is ever lost.',
           ),
           h('a', { href: '/' }, 'Open the desk'),
         ),
@@ -292,65 +329,24 @@ async function linkPage() {
   }
 }
 
-/**
- * The passkey pressed for one act a device asked for: what it is for first —
- * the verb, its target and what the press is good for, each as text — then the
- * press. The ceremony comes in the link's fragment and goes in a body, never a path.
- */
-async function provePage() {
-  const ceremony = new URLSearchParams(location.hash.slice(1)).get('c') ?? ''
-  const said = h('p', { class: 'said' })
-  const card = (...children) => show(h('div', { class: 'card center' }, ...children))
-  const look = await post('/v1/acts/proof/look', { ceremony })
-  if (look.status !== 200) {
-    card(
-      h('h2', {}, 'Approve an act'),
-      h('p', { class: 'said' }, 'Nothing is waiting for this link: it was pressed, or it ran out.'),
-    )
-    return
-  }
-  const shown = look.json
-  const button = h('button', { class: 'primary' }, 'Approve with my passkey')
-  button.addEventListener('click', async () => {
-    button.disabled = true
-    said.textContent = ''
-    let made
-    try {
-      made = await navigator.credentials.get({ publicKey: requestIn(shown.options) })
-    } catch (error) {
-      said.textContent = refusedBy(error)
-      button.disabled = false
-      return
-    }
-    const done = await post('/v1/acts/proof', { ceremony, assertion: answerOf(made, 'get') })
-    if (done.status === 200)
-      card(
-        h('h2', {}, 'Approved'),
-        h('p', {}, `${shown.verb} on ${shown.target} goes ahead now. You can close this page.`),
-      )
-    else said.textContent = 'Not approved: ask for it again from the device.'
-  })
-  card(
-    h('h2', {}, `Approve: ${shown.verb}`),
-    h(
-      'p',
-      {},
-      `On ${shown.target}, asked by device ${shown.device}. Your passkey is for this and nothing else:`,
-    ),
-    h('pre', { class: 'mono' }, shown.payload || '(no words)'),
-    button,
-    said,
-  )
-}
+/** Whether the sign-in card is up: a second lapse while it is says nothing new. */
+let signingIn = false
 
-/** Sign this browser in, then carry on with `then` — the desk where nothing else was waiting. */
+/**
+ * Sign this browser in, then carry on with `then` — the desk where nothing else
+ * was waiting. A browser that has its device already logs that same device in
+ * again, so a login running out never adds a device; the key made here is used
+ * only where the server enrols a new one.
+ */
 async function signInPage(why, then = deskPage) {
+  signingIn = true
   const said = h('p', { class: 'said' }, why ?? '')
   const button = h('button', { class: 'primary' }, 'Sign in with my passkey')
   button.addEventListener('click', async () => {
     button.disabled = true
     said.textContent = ''
     try {
+      const me = await held('get')
       const key = await makeKey()
       const proved = await proveFor('/v1/desk/passkey/options')
       const done = await post('/v1/desk/passkey', {
@@ -358,14 +354,17 @@ async function signInPage(why, then = deskPage) {
         assertion: proved.assertion,
         key: key.publicKey,
         label: browserLabel(),
+        ...(me ? { device: me.device } : {}),
       })
       if (done.status !== 201) throw new Error('That passkey did not sign you in.')
-      await held('put', {
-        device: done.json.device,
-        user: done.json.user,
-        algorithm: key.algorithm,
-        privateKey: key.privateKey,
-      })
+      if (me?.device !== done.json.device)
+        await held('put', {
+          device: done.json.device,
+          user: done.json.user,
+          algorithm: key.algorithm,
+          privateKey: key.privateKey,
+        })
+      signingIn = false
       await then()
     } catch (error) {
       said.textContent = error.message
@@ -419,11 +418,82 @@ const STATES = {
   closed: 'closed',
 }
 
+/** The views a tab on a phone opens; every other is under More. */
+const TABS = ['inbox', 'tade', 'agents', 'projects']
+
+/** One of the page's icons (`desk.html`'s sprite), by name. */
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('class', 'i')
+  svg.setAttribute('aria-hidden', 'true')
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use')
+  use.setAttribute('href', `#i-${name}`)
+  svg.append(use)
+  return svg
+}
+
+/**
+ * One more press before an act that cannot be undone, or that changes more
+ * than the press says: the confirm sheet, naming what changes and what does
+ * not. Answers whether it was given; Escape, the backdrop and the other button
+ * all say no.
+ */
+function confirmAct({
+  title,
+  from,
+  to,
+  note,
+  bullets = [],
+  yes,
+  no = 'Keep it as it is',
+  tone = 'danger',
+}) {
+  const sheet = document.getElementById('confirm')
+  document.getElementById('confirm-h').textContent = title
+  const what = document.getElementById('confirm-what')
+  what.replaceChildren(
+    ...[
+      from ? h('span', { class: 'from' }, from) : null,
+      to ? h('span', { class: 'to' }, to) : null,
+      note ? h('span', { class: 'dim' }, note) : null,
+    ].filter(Boolean),
+  )
+  what.dataset.tone = tone
+  what.hidden = what.childNodes.length === 0
+  document.getElementById('confirm-bul').replaceChildren(...bullets.map((one) => h('li', {}, one)))
+  const press = document.getElementById('confirm-yes')
+  press.textContent = yes
+  press.className = tone
+  document.getElementById('confirm-no').textContent = no
+  sheet.returnValue = ''
+  return new Promise((resolve) => {
+    sheet.addEventListener('close', () => resolve(sheet.returnValue === 'yes'), { once: true })
+    sheet.showModal()
+  })
+}
+
+/** A sheet closes when its backdrop is pressed, as Escape closes it. */
+for (const sheet of document.querySelectorAll('dialog.sheet'))
+  sheet.addEventListener('click', (event) => {
+    if (event.target === sheet) sheet.close('')
+  })
+
 function titleOf(conversation, user) {
   if (conversation === `orchestrator:${user}`) return 'Your Tade'
   if (conversation.startsWith('agent:')) return `Agent · ${conversation.slice(6)}`
   if (conversation.startsWith('thread:')) return `Thread · ${conversation.slice(7)}`
   return conversation
+}
+
+/**
+ * Who said a message, in words: you, your Tade, an agent by its task's name, or
+ * whoever a surface named — never a server's own id for them.
+ */
+function whoSaid(m, user) {
+  if (m.author === user) return 'You'
+  if (m.author === `orchestrator:${user}` || m.role === 'tade') return 'Tade'
+  if (m.author.startsWith('agent:')) return nameOf(m.author.slice('agent:'.length))
+  return m.author
 }
 
 function streamOf(conversation) {
@@ -452,19 +522,23 @@ function taskOfPage(path) {
   }
 }
 
-async function deskPage(start = 'talk', task = null, returned = null) {
+async function deskPage(start = 'tade', task = null, returned = null) {
   const me = await held('get')
   if (!me) return signInPage()
   nav.hidden = false
+  // The server's own name, at the head of the sidebar and the More sheet: this page knows only itself.
+  for (const at of document.querySelectorAll('#place, #more-place'))
+    at.textContent = location.hostname
   const client = new LinkClient({
     url: location.origin,
     device: me.device,
     sign: (text) => signWith(me, text),
     caps: { streams: true, says: true, acts: true, terminal: false },
     why: { terminal: 'the desk shows conversations; a terminal is local Tade’s' },
-    onState: async (state) => {
+    onState: async (state, why) => {
       stateChip.textContent = STATES[state] ?? state
       stateChip.className = `state is-${state}`
+      if (why === LOGIN_LAPSED) return lapsed()
       if (state === 'revoked') {
         await held('delete')
         nav.hidden = true
@@ -472,6 +546,7 @@ async function deskPage(start = 'talk', task = null, returned = null) {
       }
     },
   })
+  linked = client
   client.connect()
 
   const user = me.user
@@ -480,13 +555,17 @@ async function deskPage(start = 'talk', task = null, returned = null) {
   const tasks = new Map()
   let open = task ? `agent:${task}` : `orchestrator:${user}`
   let openSub = null
-  let view = 'talk'
+  let view = 'tade'
+  /** Whether a row was pressed, so a phone shows its pane rather than the list. */
+  let picked = task !== null
   // Where the page is — a view, the projects it is filtered to, the project open —
   // said in its address (`for-you.js`), so a link, a reload and Back keep it.
   let place = placeFrom(location.search)
-  if (start === 'talk' && task === null) start = place.view
+  if (task !== null) start = 'agents'
+  else if (start === 'tade') start = place.view
 
-  const list = h('ul', { class: 'list', role: 'listbox' })
+  // --- a conversation, in the pane: Tade's and every agent's ---
+
   const messages = h('div', { class: 'messages', 'aria-live': 'polite' })
   const title = h('h2')
   const words = h('textarea', { placeholder: 'Say something…', 'aria-label': 'Say something' })
@@ -495,7 +574,7 @@ async function deskPage(start = 'talk', task = null, returned = null) {
     'form',
     { class: 'say' },
     words,
-    h('button', { class: 'primary', type: 'submit' }, 'Send'),
+    h('button', { class: 'primary send', type: 'submit', 'aria-label': 'Send' }, icon('up')),
   )
   form.addEventListener('submit', async (event) => {
     event.preventDefault()
@@ -531,7 +610,17 @@ async function deskPage(start = 'talk', task = null, returned = null) {
         : null
       return got?.ok ? got.json() : null
     },
-    post: async (path, body) => post(path, body, await sessionOf(me)),
+    /** A read whose refusal is said: its status, and the server's answer. */
+    read: async (path) => {
+      const token = await sessionOf(me)
+      if (!token) return { status: 401, json: { why: 'not signed in' } }
+      const got = await fetch(path, { headers: { authorization: `Bearer ${token}` } })
+      // A body that says it is JSON and is not throws, and the screen says so.
+      const json = got.headers.get('content-type')?.includes('json') ? await got.json() : null
+      return { status: got.status, json }
+    },
+    /** A press as the session; `ms` is how long it is waited for, where it is not the browser's own. */
+    post: async (path, body, ms) => post(path, body, await sessionOf(me), ms),
     /** A file fetched with the session, as a `blob:` address this page can play; null where it was not. */
     blob: async (path) => {
       const token = await sessionOf(me)
@@ -543,77 +632,343 @@ async function deskPage(start = 'talk', task = null, returned = null) {
   }
   // What an agent's box showed — its previews and recordings — under its conversation (`shown-view.js`).
   const shownAt = h('div')
-  const talk = h(
+  const talkBody = h('div', { class: 'pane-body' }, messages, shownAt)
+  const talkPane = h(
     'div',
-    { class: 'desk' },
-    h('div', { class: 'card' }, list),
-    h('div', {}, h('div', { class: 'card' }, title, messages, form, said), shownAt),
+    { class: 'pane' },
+    h(
+      'div',
+      { class: 'pane-head' },
+      h(
+        'button',
+        {
+          class: 'icon back',
+          type: 'button',
+          'aria-label': 'Back',
+          onclick: () => {
+            picked = false
+            drawSplit()
+          },
+        },
+        icon('back'),
+      ),
+      title,
+    ),
+    talkBody,
+    form,
+    said,
   )
-  const taskTable = h('tbody')
-  const taskTableAt = h(
-    'table',
-    {},
-    h('thead', {}, h('tr', {}, h('th', {}, 'Task'), h('th', {}, 'Last'), h('th', {}, 'When'))),
-    taskTable,
-  )
-  const noTasks = h(
-    'div',
-    { class: 'empty' },
-    h('p', { class: 'what' }, 'No tasks yet'),
-    h('p', { class: 'muted' }, 'Each piece of work your Tade starts shows here, newest first.'),
-    h('button', { class: 'quiet', onclick: () => go('talk') }, 'Ask Tade for something'),
-  )
-  const taskView = h('div', { class: 'card' }, h('h2', {}, 'Tasks'), taskTableAt, noTasks)
-  // --- For you, Projects and one project's screen (`for-you-view.js`), over `glance` ---
 
+  // --- Tade: your conversation with the server's Tade, and the threads it holds; Agents: each agent's ---
+
+  /**
+   * The glance Agents tells live work from finished by: the Inbox's own
+   * (`client.glance()`), the last one read — handed over when the Inbox reads
+   * one, and read here when a task moves with no Inbox open. One that could
+   * not be read leaves the last that could, and says why.
+   */
+  let agentsGlance = null
+  let agentsGlanceSaid = null
+  let agentsSettle = null
+  /** Whether the finished agents' fold is open: kept across drawing. */
+  let finishedOpen = false
+  async function readAgents() {
+    try {
+      agentsGlance = await client.glance()
+      agentsGlanceSaid = null
+    } catch (error) {
+      agentsGlanceSaid = error.message
+    }
+    drawList()
+  }
+
+  const tadeList = h('section', { class: 'list' })
+  const agentList = h('section', { class: 'list' })
+  const tadeView = h('div', { class: 'split' })
+  const agentView = h('div', { class: 'split' })
+  const agentNone = h(
+    'div',
+    { class: 'pane' },
+    h('div', { class: 'pane-empty' }, 'Choose an agent to read its conversation and carry it on.'),
+  )
+
+  /** A row in a conversation list: pressed anywhere, its conversation opens in the pane. */
+  function talkRow({ conversation, glyph, tone, name, age, line, meta = [] }) {
+    return h(
+      'div',
+      {
+        class: 'row',
+        'data-conversation': conversation,
+        'aria-current': conversation === open ? 'true' : null,
+        onclick: (event) => {
+          if (event.target.closest('.pill')) return
+          picked = true
+          choose(conversation)
+        },
+      },
+      h('span', { class: `g t-${tone}`, 'aria-hidden': 'true' }, glyph),
+      h('button', { class: 'title', type: 'button' }, name),
+      h('span', { class: 'age' }, age),
+      h('span', { class: 'line' }, line),
+      meta.length > 0 ? h('span', { class: 'meta' }, ...meta) : null,
+    )
+  }
+
+  function drawList() {
+    const talks = [...heads.entries()]
+      .filter(([conversation]) => !conversation.startsWith('agent:'))
+      .sort(([a, x], [b, y]) => {
+        if (a === `orchestrator:${user}`) return -1
+        if (b === `orchestrator:${user}`) return 1
+        return (y?.seq ?? 0) - (x?.seq ?? 0)
+      })
+    tadeList.replaceChildren(
+      h(
+        'div',
+        { class: 'list-head' },
+        h('h1', {}, 'Tade'),
+        h('span', { class: 'sub' }, 'the server’s own'),
+      ),
+      ...talks.map(([conversation, last]) =>
+        talkRow({
+          conversation,
+          glyph: conversation.startsWith('thread:') ? '#' : '›',
+          tone: conversation.startsWith('thread:') ? 'idle' : 'here',
+          name: titleOf(conversation, user),
+          age: agoOf(last?.ts),
+          line: last?.message?.text ?? 'nothing said yet',
+        }),
+      ),
+    )
+    // Every task the `tasks` stream told of, and every agent somebody spoke with, newest first.
+    const agents = new Map()
+    for (const [one, last] of tasks)
+      agents.set(one, { seq: last.seq, ts: last.ts, type: last.type, text: null })
+    for (const [conversation, last] of heads) {
+      if (!conversation.startsWith('agent:') || last === null) continue
+      const one = conversation.slice('agent:'.length)
+      const known = agents.get(one)
+      agents.set(one, {
+        seq: Math.max(known?.seq ?? 0, last.seq ?? 0),
+        ts: known && (known.seq ?? 0) > (last.seq ?? 0) ? known.ts : last.ts,
+        type: known?.type ?? null,
+        text: last.message?.text ?? null,
+      })
+    }
+    const named = [...agents.entries()]
+      .sort(([, a], [, b]) => (b.seq ?? 0) - (a.seq ?? 0))
+      .map(([task, last]) => ({ task, ...last }))
+    // Live and finished, told apart by the glance the Inbox reads: finished behind a fold.
+    const split = agentsOf(named, agentsGlance)
+    for (const at of document.querySelectorAll('[data-count="agents"]'))
+      at.textContent = split.count ? String(split.count) : ''
+    const agentRow = (one, finished) => {
+      const [glyph, tone] = finished
+        ? [one.type === 'task_done' ? '✓' : '–', one.type === 'task_done' ? 'done' : 'idle']
+        : one.mark
+          ? (MARK_LOOK[one.mark] ?? ['·', 'idle'])
+          : ['⠿', 'work']
+      return talkRow({
+        conversation: `agent:${one.task}`,
+        glyph,
+        tone,
+        name: one.title ?? nameOf(one.task),
+        age: agoOf(one.ts),
+        line:
+          one.text ??
+          (one.type
+            ? one.type.replace(/_/g, ' ')
+            : finished
+              ? 'no longer running'
+              : 'nothing said yet'),
+        meta: [
+          one.mark && !finished
+            ? h('span', { class: `pill ${tone}` }, MARK_WORDS[one.mark] ?? one.mark)
+            : null,
+          one.unsure ? h('span', { class: 'pill quiet' }, 'cannot tell if running') : null,
+          h(
+            'button',
+            {
+              class: 'pill proj',
+              type: 'button',
+              onclick: () => goTo({ ...place, view: 'project', project: one.task.split('/')[0] }),
+            },
+            one.task.split('/')[0],
+          ),
+        ].filter(Boolean),
+      })
+    }
+    const finishedFold =
+      split.finished.length === 0
+        ? null
+        : h(
+            'details',
+            {
+              class: 'finished',
+              'data-group': 'finished',
+              open: finishedOpen || split.finished.some((one) => `agent:${one.task}` === open),
+              ontoggle: (event) => {
+                finishedOpen = event.target.open
+              },
+            },
+            h('summary', {}, `Finished · ${split.finished.length}`),
+            ...split.finished.map((one) => agentRow(one, true)),
+          )
+    // `h` drops a child that is null; `replaceChildren` would draw it as the word "null".
+    agentList.replaceChildren(
+      ...[
+        h(
+          'div',
+          { class: 'list-head' },
+          h('h1', {}, 'Agents'),
+          split.count !== null
+            ? h(
+                'span',
+                { class: 'sub' },
+                split.count === 0 ? 'none running' : `${split.count} running`,
+              )
+            : named.length > 0
+              ? h('span', { class: 'sub' }, `${named.length}`)
+              : null,
+        ),
+        agentsGlanceSaid
+          ? h(
+              'p',
+              { class: 'said is-error', role: 'alert' },
+              `What runs could not be read now: ${agentsGlanceSaid}`,
+            )
+          : null,
+        ...(named.length === 0 && split.live.length === 0
+          ? [
+              h(
+                'div',
+                { class: 'empty' },
+                h('p', { class: 'what' }, 'No agents yet'),
+                h(
+                  'p',
+                  { class: 'muted' },
+                  'Each piece of work your Tade starts shows here, newest first.',
+                ),
+                h(
+                  'button',
+                  { class: 'quiet', onclick: () => go('tade') },
+                  'Ask Tade for something',
+                ),
+              ),
+            ]
+          : [
+              split.live.length === 0
+                ? h('p', { class: 'nothing' }, 'Nothing is running now.')
+                : null,
+              // Before a glance is read nothing is split, and a finished one says so by its own line.
+              ...split.live.map((one) => agentRow(one, one.type === 'task_done')),
+              finishedFold,
+            ]),
+      ].filter(Boolean),
+    )
+  }
+
+  /** Tade's and Agents' two columns, the list and the conversation open, as they are now. */
+  function drawSplit() {
+    drawList()
+    if (view === 'tade') {
+      tadeView.replaceChildren(tadeList, talkPane)
+      tadeView.classList.toggle('picked', picked)
+    } else if (view === 'agents') {
+      const agent = open.startsWith('agent:')
+      agentView.replaceChildren(agentList, agent ? talkPane : agentNone)
+      agentView.classList.toggle('picked', picked && agent)
+    }
+  }
+
+  // --- Inbox, Projects and one project, and History (`for-you-view.js`), over `glance` ---
+
+  /** The machine rail, once it is mounted below: what this server's Inbox count is handed to. */
+  let rail = null
   const screens = forYouScreens({
     h,
+    icon,
     client,
-    authed: {
-      get: async (path) => {
-        const token = await sessionOf(me)
-        const got = token
-          ? await fetch(path, { headers: { authorization: `Bearer ${token}` } })
-          : null
-        return got?.ok ? got.json() : null
-      },
-      post: async (path, body) => post(path, body, await sessionOf(me)),
-    },
+    authed,
     place: () => place,
-    go: (next) => {
-      place = next
-      go(next.view)
-    },
+    go: (next) => goTo(next),
     openTask: (one) => {
-      go('talk')
+      go('agents')
+      picked = true
       choose(`agent:${one}`)
+    },
+    confirm: confirmAct,
+    count: (n) => {
+      for (const at of document.querySelectorAll('[data-count="inbox"]'))
+        at.textContent = n > 0 ? String(n) : ''
+      rail?.here(n)
+    },
+    glanced: (glance) => {
+      agentsGlance = glance
+      agentsGlanceSaid = null
+      drawList()
     },
   })
 
-  // --- Setup, guided (`setup-view.js`): each write the passkey pressed for exactly that step ---
+  // The machine rail (R2, `rail-view.js`): this server, then your own linked
+  // laptops, each drawn from its last report, and a press on one relayed down.
+  rail = mountRail({
+    h,
+    get: authed.get,
+    act: (verb, body) => client.act(verb, body),
+    tell: (at, text, key) => client.tell(at, text, key),
+    // A look at an agent there: its screen and conversation, relayed up as that laptop cleaned them.
+    view: (at, task, seen) => client.view(at, task, seen),
+    // A read of its own halves there: its agent's work, as its own route answers it, made there.
+    read: (at, ask) => client.read(at, ask),
+    confirm: confirmAct,
+    newKey,
+    main,
+    back: () => go(view, false),
+    ago: (at) => agoOf(at),
+    // The laptop chosen is in the address (`?m=`), so a reload and a shared link keep it.
+    initial: place.machine,
+    moved: (id) => {
+      place = { ...place, machine: id === 'here' ? null : id }
+      const path = view === 'agents' ? location.pathname : '/'
+      const address = `${path}${searchOf(place)}`
+      if (address !== `${location.pathname}${location.search}`) history.pushState(null, '', address)
+    },
+  })
+
+  /** Move to a place the address can say: its view, its filter, its project. */
+  function goTo(next) {
+    place = next
+    go(next.view)
+  }
+
+  // --- Setup, guided (`setup-view.js`): each write an act of the signed-in session ---
 
   /**
-   * A step's write, with the owner's passkey set for exactly that step;
-   * `proved` is told once it is pressed, and `ms` is how long the write is
-   * waited for after that.
+   * A step's write, as the signed-in session: `proved` is told as it is sent
+   * (no step asks for the passkey again), and `ms` is how long it is waited for.
    */
-  async function setupWrite(step, path, body, { proved: pressed, ms } = {}) {
+  async function setupWrite(_step, path, body, { proved: sent, ms } = {}) {
     const token = await sessionOf(me)
     if (!token) throw new Error('not signed in')
-    const proved = await proveFor(`/v1/setup/${step}/challenge`, {}, token)
-    pressed?.()
-    const done = await post(
-      path,
-      { ceremony: proved.ceremony, assertion: proved.assertion, ...body },
-      token,
-      ms,
-    )
+    sent?.()
+    const done = await post(path, body, token, ms)
     if (done.status >= 300) throw new Error(done.json?.why ?? `the server answered ${done.status}`)
     return done.json
   }
 
   const setup = setupScreens({
     h,
+    icon,
+    origin: location.origin,
+    count: (said, why = null) => {
+      for (const at of document.querySelectorAll('[data-count="setup"]')) {
+        at.textContent = said
+        // Why there is no count, where the steps could not be read: on the row, for whoever points at it.
+        if (why) at.parentElement?.setAttribute('title', why)
+        else at.parentElement?.removeAttribute('title')
+      }
+    },
     read: async () => {
       const token = await sessionOf(me)
       const got = token
@@ -629,10 +984,7 @@ async function deskPage(start = 'talk', task = null, returned = null) {
     write: setupWrite,
     post: async (path, body, ms) => post(path, body, await sessionOf(me), ms),
     place: () => place,
-    go: (next) => {
-      place = next
-      go(next.view)
-    },
+    go: (next) => goTo(next),
     leave: (next) => {
       place = { ...place, step: null }
       go(next)
@@ -640,7 +992,82 @@ async function deskPage(start = 'talk', task = null, returned = null) {
   })
   if (returned !== null) setup.returned(returned)
 
-  // --- Settings (`settings-view.js`): the server's own config, each change with the passkey ---
+  // --- Intake (`intake-view.js`): requests from outside and each source's grant, for whoever manages the server ---
+
+  const intake = intakeScreen({
+    h,
+    icon,
+    authed,
+    confirm: confirmAct,
+    count: (n) => {
+      for (const at of document.querySelectorAll('[data-count="intake"]'))
+        at.textContent = n > 0 ? String(n) : ''
+    },
+  })
+  // --- Grants (`grants-view.js`): who may work where, and Could … start here?, for whoever manages the server ---
+
+  const grants = grantsScreen({ h, icon, authed, confirm: confirmAct })
+
+  // --- Boxes & nodes (`nodes-view.js`): the fleet, your boxes on it, the environments, and Drain ---
+
+  const nodes = nodesScreen({
+    h,
+    icon,
+    authed,
+    go: (next) => chosen(next),
+    // Link a node is Setup's node step, where this machine's node and another one are linked: one way of linking.
+    link: () => goTo({ ...place, view: 'setup', step: 'node' }),
+    openTask: (one) => {
+      go('agents')
+      picked = true
+      choose(`agent:${one}`)
+    },
+    // The sidebar's row and, on a phone, the More tab: a lost node is marked wherever Boxes & nodes can be reached from.
+    count: (n) => {
+      for (const at of document.querySelectorAll('[data-count="nodes"]'))
+        at.textContent = n > 0 ? String(n) : ''
+    },
+  })
+
+  // --- Records (`records-view.js`): the audit, Keeping, and Export & erase, for whoever manages the server ---
+
+  const records = recordsScreen({ h, authed, confirm: confirmAct })
+
+  // --- People and You (`people-view.js`): who uses the server, for whoever may change it; and yourself ---
+
+  const people = peopleScreen({ h, icon, authed, confirm: confirmAct })
+  const you = youScreen({
+    h,
+    icon,
+    authed,
+    confirm: confirmAct,
+    device: me.device,
+    here: location.hostname,
+    go: (next, step = null) => (step ? goTo({ ...place, view: next, step }) : go(next)),
+  })
+
+  // Their rows are shown to a role that may see them; the server refuses anybody else whatever is shown.
+  void authed.get('/v1/me').then((who) => {
+    for (const at of document.querySelectorAll(
+      '[data-view="intake"], [data-more="intake"], [data-view="grants"], [data-more="grants"], [data-view="records"], [data-more="records"]',
+    ))
+      at.hidden = who?.may?.manage !== true
+    for (const at of document.querySelectorAll('[data-view="people"], [data-more="people"]'))
+      at.hidden = who?.may?.manage !== true && who?.may?.invite !== true
+    // Whoever may start work is placed on a node; a viewer is not, and sees none.
+    const placed = who?.may?.manage === true || (who?.role !== 'viewer' && who?.role != null)
+    for (const at of document.querySelectorAll('[data-view="nodes"], [data-more="nodes"]'))
+      at.hidden = !placed
+    if (who?.may?.manage === true) intake.peek()
+    if (placed) nodes.peek()
+    // Setting the server up is an owner's or an admin's (`setup.ts`): only they see its row, which
+    // says how far it is. A member keeps their own key on You, and a viewer nothing.
+    for (const at of document.querySelectorAll('[data-view="setup"], [data-more="setup"]'))
+      at.hidden = who?.may?.settings !== true
+    if (who?.may?.settings === true) setup.peek()
+  })
+
+  // --- Settings (`settings-view.js`): the server's own config, each change an act of the session ---
 
   const settings = settingsScreen({
     h,
@@ -656,72 +1083,12 @@ async function deskPage(start = 'talk', task = null, returned = null) {
     write: async (path, value) => {
       const token = await sessionOf(me)
       if (!token) throw new Error('not signed in')
-      const proved = await proveFor('/v1/settings/challenge', { path, value }, token)
-      const done = await post(
-        '/v1/settings',
-        { path, value, ceremony: proved.ceremony, assertion: proved.assertion },
-        token,
-      )
+      const done = await post('/v1/settings', { path, value }, token)
       if (done.status !== 200)
         throw new Error(done.json?.why ?? `the server answered ${done.status}`)
       return done.json.told
     },
   })
-
-  const deviceTable = h('tbody')
-  const deviceSaid = h('p', { class: 'said' })
-  const deviceView = h(
-    'div',
-    { class: 'card' },
-    h('h2', {}, 'Devices'),
-    h(
-      'p',
-      { class: 'muted' },
-      'Every browser and computer that can reach your server. To link another, run ',
-      h('code', {}, `tade server link ${location.origin}`),
-      ' on it, then approve the code it shows here.',
-    ),
-    h(
-      'table',
-      {},
-      h(
-        'thead',
-        {},
-        h(
-          'tr',
-          {},
-          h('th', {}, 'Device'),
-          h('th', {}, 'Kind'),
-          h('th', {}, 'Linked'),
-          h('th', {}, ''),
-        ),
-      ),
-      deviceTable,
-    ),
-    deviceSaid,
-  )
-
-  function drawList() {
-    const rows = [...heads.entries()].sort(([a, x], [b, y]) => {
-      if (a === `orchestrator:${user}`) return -1
-      if (b === `orchestrator:${user}`) return 1
-      return (y?.seq ?? 0) - (x?.seq ?? 0)
-    })
-    list.replaceChildren(
-      ...rows.map(([conversation, last]) =>
-        h(
-          'li',
-          {
-            role: 'option',
-            'aria-selected': conversation === open,
-            onclick: () => choose(conversation),
-          },
-          h('div', { class: 'what' }, titleOf(conversation, user)),
-          h('div', { class: 'last' }, last?.message?.text ?? 'nothing said yet'),
-        ),
-      ),
-    )
-  }
 
   function choose(conversation) {
     open = conversation
@@ -733,7 +1100,7 @@ async function deskPage(start = 'talk', task = null, returned = null) {
     )
     messages.replaceChildren()
     title.textContent = titleOf(conversation, user)
-    drawList()
+    drawSplit()
     openSub = client.subscribe(streamOf(conversation), null, {
       item: (item) => {
         if (!item.message) return
@@ -746,7 +1113,7 @@ async function deskPage(start = 'talk', task = null, returned = null) {
               'div',
               { class: 'who' },
               [
-                m.author === user ? 'You' : m.author,
+                whoSaid(m, user),
                 m.surface === 'desk' ? null : `on ${m.surface}`,
                 item.ts.slice(11, 16),
               ]
@@ -756,108 +1123,29 @@ async function deskPage(start = 'talk', task = null, returned = null) {
             m.text ?? '(no longer kept)',
           ),
         )
-        messages.scrollTop = messages.scrollHeight
+        talkBody.scrollTop = talkBody.scrollHeight
       },
       resync: () => messages.replaceChildren(),
       refused: (why) => messages.replaceChildren(h('p', { class: 'said' }, why)),
     })
   }
 
-  function drawTasks() {
-    taskTableAt.hidden = tasks.size === 0
-    noTasks.hidden = tasks.size > 0
-    taskTable.replaceChildren(
-      ...[...tasks.entries()]
-        .sort(([, a], [, b]) => b.seq - a.seq)
-        .map(([task, last]) =>
-          h(
-            'tr',
-            {},
-            h(
-              'td',
-              {},
-              h(
-                'a',
-                {
-                  href: '#',
-                  onclick: (event) => {
-                    event.preventDefault()
-                    go('talk')
-                    choose(`agent:${task}`)
-                  },
-                },
-                task,
-              ),
-            ),
-            h('td', {}, last.type.replace(/_/g, ' ')),
-            h('td', { class: 'muted' }, last.ts.slice(0, 16).replace('T', ' ')),
-          ),
-        ),
-    )
-  }
-
-  async function drawDevices() {
-    deviceSaid.textContent = ''
-    const token = await sessionOf(me)
-    const got = token
-      ? await fetch('/v1/devices', { headers: { authorization: `Bearer ${token}` } })
-      : null
-    const devices = got?.ok ? await got.json() : []
-    deviceTable.replaceChildren(
-      ...devices.map((one) =>
-        h(
-          'tr',
-          {},
-          h(
-            'td',
-            {},
-            one.label,
-            one.id === me.device ? h('span', { class: 'muted' }, ' (this browser)') : null,
-          ),
-          h('td', {}, one.kind),
-          h('td', { class: 'muted' }, one.revoked ? 'revoked' : one.linked.slice(0, 10)),
-          h(
-            'td',
-            {},
-            one.revoked
-              ? null
-              : h(
-                  'button',
-                  {
-                    class: 'quiet',
-                    onclick: async () => {
-                      try {
-                        const fresh = await sessionOf(me)
-                        const proved = await proveFor(
-                          `/v1/devices/${one.id}/revoke/challenge`,
-                          {},
-                          fresh,
-                        )
-                        const done = await post(
-                          `/v1/devices/${one.id}/revoke`,
-                          { ceremony: proved.ceremony, assertion: proved.assertion },
-                          fresh,
-                        )
-                        if (done.status !== 200) throw new Error('Not revoked.')
-                        await drawDevices()
-                      } catch (error) {
-                        deviceSaid.textContent = error.message
-                      }
-                    },
-                  },
-                  'Revoke',
-                ),
-          ),
-        ),
-      ),
-    )
+  /** The view open, lit wherever it can be chosen: its sidebar row, its tab, or More. */
+  function light(lit) {
+    for (const button of nav.querySelectorAll('[data-view]'))
+      button.setAttribute('aria-current', button.dataset.view === lit ? 'page' : 'false')
+    const tab = TABS.includes(lit) ? lit : 'more'
+    for (const button of tabs.querySelectorAll('[data-tab]'))
+      button.setAttribute('aria-current', button.dataset.tab === tab ? 'page' : 'false')
+    for (const button of more.querySelectorAll('[data-more]'))
+      button.setAttribute('aria-current', button.dataset.more === lit ? 'page' : 'false')
   }
 
   function go(next, remember = true) {
     view = next
     place = { ...place, view: next }
-    // A task's own page keeps its address while its conversation is open.
-    const path = view === 'talk' ? location.pathname : '/'
+    // A task's own page keeps its address while its agent's conversation is open.
+    const path = view === 'agents' ? location.pathname : '/'
     const address = `${path}${searchOf(place)}`
     if (remember && address !== `${location.pathname}${location.search}`)
       history.pushState(null, '', address)
@@ -865,34 +1153,63 @@ async function deskPage(start = 'talk', task = null, returned = null) {
       place = { ...place, step: null }
       setup.close()
     }
-    const lit = view === 'project' ? 'projects' : view
-    for (const button of nav.querySelectorAll('button'))
-      button.setAttribute('aria-current', button.dataset.view === lit ? 'page' : 'false')
+    light(view === 'project' ? 'projects' : view)
+    // Tade is your own conversation first: an agent's goes back to Agents.
+    if (view === 'tade') {
+      picked = true
+      if (open.startsWith('agent:')) choose(`orchestrator:${user}`)
+    }
     show(
       screens.open(view) ??
-        (view === 'talk'
-          ? talk
-          : view === 'tasks'
-            ? taskView
+        (view === 'tade'
+          ? tadeView
+          : view === 'agents'
+            ? agentView
             : view === 'setup'
               ? setup.open()
               : view === 'settings'
                 ? settings.open()
-                : deviceView),
+                : view === 'intake'
+                  ? intake.open()
+                  : view === 'grants'
+                    ? grants.open()
+                    : view === 'nodes'
+                      ? nodes.open()
+                      : view === 'records'
+                        ? records.open()
+                        : view === 'people'
+                          ? people.open()
+                          : you.open()),
     )
-    if (view === 'devices') void drawDevices()
-    if (view === 'tasks') drawTasks()
+    if (view === 'tade' || view === 'agents') drawSplit()
+  }
+
+  /** A view chosen from the sidebar, a tab or More, as it is first met: Setup on its first screen. */
+  function chosen(next) {
+    // A view of this server's own: no laptop is chosen on the rail any more.
+    place = { ...place, step: null, machine: null }
+    if (next === 'agents' && !open.startsWith('agent:')) picked = false
+    if (next !== 'tade' && next !== 'agents') picked = false
+    go(next)
   }
   nav.onclick = (event) => {
-    const view = event.target?.dataset?.view
-    if (!view) return
-    // A tab opens its view as it is first met: Setup on its first screen, not the one left open.
-    place = { ...place, step: null }
-    go(view)
+    const next = event.target.closest('[data-view]')?.dataset.view
+    if (next) chosen(next)
   }
+  tabs.onclick = (event) => {
+    const next = event.target.closest('[data-tab]')?.dataset.tab
+    if (next === 'more') more.showModal()
+    else if (next) chosen(next)
+  }
+  more.addEventListener('close', () => {
+    const next = more.returnValue
+    more.returnValue = ''
+    if (next) chosen(next)
+  })
   window.addEventListener('popstate', () => {
     place = placeFrom(location.search)
     go(place.view, false)
+    rail?.choose(place.machine)
   })
 
   client.subscribe('conversations', null, {
@@ -906,14 +1223,19 @@ async function deskPage(start = 'talk', task = null, returned = null) {
   client.subscribe('tasks', null, {
     item: (item) => {
       tasks.set(item.task, item)
-      if (view === 'tasks') drawTasks()
-      screens.moved()
+      if (view === 'agents') drawList()
+      // The Inbox reads a glance when it is open, and hands it over; otherwise Agents asks once they settle.
+      if (!screens.moved()) {
+        clearTimeout(agentsSettle)
+        agentsSettle = setTimeout(() => void readAgents(), 400)
+      }
     },
-    caught: () => drawTasks(),
+    caught: () => drawList(),
     resync: () => tasks.clear(),
   })
   go(start)
   choose(open)
+  void readAgents()
 }
 
 /**
@@ -974,31 +1296,17 @@ async function githubBack() {
   return onGithub({ made: made.json })
 }
 
-/**
- * On a page that is not the desk's own, the desk's nav is still the way back: shown, no tab
- * current, and each leaves for the desk at the view it names.
- */
-function navAway(nav, leave) {
-  nav.hidden = false
-  for (const button of nav.querySelectorAll('button')) button.setAttribute('aria-current', 'false')
-  nav.onclick = (event) => {
-    const view = event.target?.dataset?.view
-    if (view) leave(`/${searchOf({ view, only: [] })}`)
-  }
-}
-
 const page = location.pathname
 if (page === '/setup/github/made' || page === '/setup/github/installed') void githubBack()
 else if (page === '/setup') void setupPage()
 else if (page === '/link') void linkPage()
-else if (page === '/prove') void provePage()
-else if (page === '/join' || page === '/you' || page === '/people') {
-  // The pages about people, handed the desk's own ways to post, prove and sign in.
+else if (page === '/join') {
+  // Taking an invitation up, handed the desk's own ways to post, sign in and confirm.
   const d = {
     h,
     show,
     post,
-    proveFor,
+    confirm: confirmAct,
     held,
     makeKey,
     sessionOf,
@@ -1007,9 +1315,9 @@ else if (page === '/join' || page === '/you' || page === '/people') {
     creationIn,
     refusedBy,
     answerOf,
+    desk: (start) => deskPage(start),
   }
-  void (page === '/join' ? joinPage(d) : page === '/you' ? youPage(d) : peoplePage(d))
-  // Somebody signed in on their own pages keeps the desk's nav; somebody joining has no desk yet.
-  if (page !== '/join')
-    void held('get').then((me) => me && navAway(nav, (to) => location.assign(to)))
-} else void deskPage('talk', taskOfPage(page))
+  void joinPage(d)
+} else if (page === '/you' || page === '/devices') void deskPage('me')
+else if (page === '/people') void deskPage('people')
+else void deskPage('tade', taskOfPage(page))

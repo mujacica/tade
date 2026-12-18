@@ -82,40 +82,28 @@ const decide = (over: Partial<DecideCall> = {}) =>
 const ready = (more = {}) => say('document_ready', { produces: PATH, ...more })
 const written = () => lines.filter((one) => one.type === 'document_triaged')
 
+const answers = () => lines.filter((one) => one.type === 'document_answered')
+
 describe('approving one', () => {
-  it('is the person’s own, and is what work that waits for it waits for', async () => {
+  it('is the person’s own, written once, and is what work that waits for it waits for', async () => {
     ready({ asked: 'A or B?' })
     const came = await decide({ said: '  B, please ' })
     expect(written().map((one) => [one.task, one.detail])).toEqual([
-      [TASK, { path: PATH, by: 'person', decided: 'B, please', approved: true }],
+      [TASK, { path: PATH, by: 'person', decided: 'B, please', approved: true, via: 'inbox' }],
     ])
     expect(approvedFrom(lines).has(TASK)).toBe(true)
     expect(waitingDocuments(documentsHeld(lines), Date.now())).toEqual([])
-    expect(told).toEqual(['The person approved plan.md. They said: B, please'])
-    expect(came).toEqual({ did: true, rev: rev(), said: 'approved, and its agent was told' })
+    // Tade is told by the line itself (`inboxAnswerTold`); nothing here steers anybody.
+    expect(told).toEqual([])
+    expect(came).toEqual({ did: true, rev: rev(), said: 'Approved, and Tade was told.' })
   })
 
-  it('needs no words, and tells nobody where its task is finished or nobody can hear', async () => {
+  it('needs no words, whether or not its agent is there to hear', async () => {
     ready()
     say('task_done', { produces: PATH })
-    expect(await decide()).toMatchObject({ said: 'approved' })
+    agents = 0
+    expect(await decide()).toMatchObject({ did: true })
     expect(written()[0]?.detail).toMatchObject({ decided: 'Approved', approved: true })
-    expect(told).toEqual([])
-    for (const deaf of [
-      () => (agents = 0),
-      () => {
-        agents = 1
-        how = null
-      },
-      () => {
-        how = 'now'
-        fails = 'its lane has gone'
-      },
-    ]) {
-      ready()
-      deaf()
-      expect(await decide(), String(deaf)).toMatchObject({ did: true, said: 'approved' })
-    }
     expect(told).toEqual([])
   })
 
@@ -130,18 +118,19 @@ describe('approving one', () => {
 })
 
 describe('closing it, with nothing to do', () => {
-  it('is written down as the person’s, and approves nothing', async () => {
+  it('is written down once as the person’s, approves nothing, and steers nobody', async () => {
     ready()
     expect(await decide({ decision: 'nothing' })).toMatchObject({
-      said: 'closed: nothing to do, and its agent was told',
+      said: 'Closed: nothing to do, and Tade was told.',
     })
     expect(written()[0]?.detail).toEqual({
       path: PATH,
       by: 'person',
       decided: 'Closed: nothing to do',
+      via: 'inbox',
     })
     expect(approvedFrom(lines).size).toBe(0)
-    expect(told).toEqual(['The person read plan.md and decided that nothing follows from it.'])
+    expect(told).toEqual([])
   })
 
   it('is all that can be said of one with no file', async () => {
@@ -152,28 +141,30 @@ describe('closing it, with nothing to do', () => {
   })
 })
 
-describe('answering its agent', () => {
-  it('is said to it, and written down in the same words', async () => {
-    ready()
-    expect(await decide({ decision: 'answer', said: 'The second one.' })).toMatchObject({
-      said: 'told its agent, and written down',
+describe('answering it in words', () => {
+  it('hands them to Tade to act on, and records no decision of its own', async () => {
+    ready({ asked: 'A or B?' })
+    expect(await decide({ decision: 'answer', said: ' The second one. ' })).toMatchObject({
+      did: true,
+      said: 'Handed to Tade: it tells its agent or queues what follows, and writes down what was decided.',
     })
-    expect(told).toEqual(['The second one.'])
-    expect(written()[0]?.detail).toEqual({ path: PATH, by: 'person', decided: 'The second one.' })
+    expect(answers().map((one) => one.detail)).toEqual([
+      { path: PATH, words: 'The second one.', by: 'person' },
+    ])
+    // Recorded once, by whoever acts on it: not here, and its agent is not told from here.
+    expect(written()).toEqual([])
+    expect(told).toEqual([])
+    expect(documentsHeld(lines).at(-1)?.answered?.words).toBe('The second one.')
   })
 
-  it('writes nothing down where nobody heard it', async () => {
+  it('goes to Tade whether or not its agent is running, and only once', async () => {
     ready()
-    const answer = () => decide({ decision: 'answer', said: 'B' })
     agents = 0
-    await expect(answer()).rejects.toThrow('no agent is running')
-    agents = 1
     how = null
-    await expect(answer()).rejects.toThrow('takes no message')
-    how = 'now'
-    fails = 'its lane has gone'
-    await expect(answer()).rejects.toThrow('its lane has gone')
-    expect(written()).toEqual([])
+    await decide({ decision: 'answer', said: 'B' })
+    await expect(decide({ decision: 'answer', said: 'C' })).rejects.toThrow('answered already')
+    await expect(decide({ decision: 'nothing' })).rejects.toThrow('answered already')
+    expect(answers()).toHaveLength(1)
   })
 })
 

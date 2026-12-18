@@ -173,5 +173,16 @@ export function boxesOf(ctx, changed) {
       for (const key of loose.keys()) if (isOf(key, name, but)) loose.delete(key)
       of(name).forget(but)
     },
+    /** The boxes under `name` that have words in them, oldest first: `{ name, words }`. */
+    under(name) {
+      const mine = ctx.session()?.device ?? null
+      const talks = mine === null || isOver() ? null : readNow(mine)
+      const found = new Map()
+      for (const [key, talk] of talks ?? []) found.set(key, talk.draft.words)
+      for (const [key, words] of loose) found.set(key, words)
+      return [...found]
+        .filter(([key, words]) => key !== name && isOf(key, name) && words.trim() !== '')
+        .map(([key, words]) => ({ name: key, words }))
+    },
   }
 }

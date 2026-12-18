@@ -4,8 +4,8 @@ import { z } from 'zod'
 //
 // A harness that prices its own turns is the only thing that knows what was
 // actually charged, and where one does, nothing here is used. This is for the
-// other case — Codex counts tokens and never prices them, and a journal is
-// full of turns whose harness said `none` — where the alternative to a price
+// other case — a harness that counts tokens and never prices them, and a journal
+// is full of turns whose harness said `none` — where the alternative to a price
 // taken off a published page is a money column with a hole in it and nothing
 // saying so. `ccusage` exists because that hole is real; the answer is to
 // price it here rather than to send people to a second program.

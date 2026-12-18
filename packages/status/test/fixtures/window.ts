@@ -7,7 +7,7 @@ import { lookInChild } from '../../src/forked.ts'
 
 const look = lookInChild()
 const answer = await look.collect({
-  config: ConfigSchema.parse({ workspace: { adopt: false } }),
+  config: ConfigSchema.parse({}),
   now: Date.now(),
   home: process.argv[2] ?? '/nowhere',
   tadeHome: process.argv[2] ?? '/nowhere',

@@ -6,9 +6,18 @@ import { taskDir } from '@tade/core'
 import { lockHome, readTaskFile, Workbench } from '@tade/workbench'
 import { takeTaskRequests } from '@tade/workbench/task-requests'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { endDurableHost } from '../../../test/fixtures/durable.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 
 const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
+
+async function until(what: () => Promise<boolean>, ms = 20_000): Promise<void> {
+  const end = Date.now() + ms
+  while (!(await what())) {
+    if (Date.now() > end) throw new Error('it never happened')
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+}
 const INTENT = 'the refund flow double-charges when the webhook retries'
 
 // The CLI is spawned for real rather than called in-process: each invocation
@@ -47,20 +56,22 @@ describe('tade task and run commands', () => {
   beforeEach(async () => {
     repo = mkrepo()
     home = tmp('tade-cli-tasks-')
-    // tmux, because the point of the run commands is that the agent is still
-    // there when the next command runs: three invocations, three processes.
+    // The point of the run commands is that the agent is still there when the
+    // next command runs: three invocations, three processes, each lane ending
+    // with its own under `pty` — the agent is its agent host's, not theirs.
     writeFileSync(
       join(home, 'config.yaml'),
       // Worktrees, because what these commands report and refuse is a worktree's.
-      `workspace:\n  driver: tmux\nagents:\n  workspace: worktree\nprojects:\n  app:\n    root: ${repo.root}\n`,
+      `agents:\n  workspace: worktree\nprojects:\n  app:\n    root: ${repo.root}\n`,
     )
     env = { TADE_HOME: home, TADE_NO_GH: '1', HOME: home }
   })
 
   afterEach(async () => {
-    // These are real processes in a real tmux session: leave none behind.
+    // These are real processes, the agent host among them: leave none behind.
     const tade = await Workbench.open({ home }).catch(() => null)
     await tade?.stopEverything().catch(() => {})
+    endDurableHost(home)
   })
 
   it('creates a task and reports where it lives', async () => {
@@ -87,14 +98,16 @@ describe('tade task and run commands', () => {
     expect(started.code).toBe(0)
     expect(started.stdout).toContain('app/refunds/agent  started')
     // It says how to go and look at it, which is the whole idea.
-    expect(started.stdout).toContain('tmux')
+    expect(started.stdout).toContain('tade attach app/refunds/agent')
 
-    // A different process entirely, and the agent is still working.
+    // A different process entirely, the lane that started it gone with its
+    // own, and the agent is still working: its agent host holds it.
     const listed = await tade('run', 'list')
     expect(listed.stdout).toContain('app/refunds/agent')
 
     expect((await tade('run', 'stop', 'app/refunds')).stdout).toBe('app/refunds stopped')
-    expect((await tade('run', 'list')).stdout).toBe('no agents running')
+    // Ended on the host, not just forgotten here: it lets go of it as it closes.
+    await until(async () => (await tade('run', 'list')).stdout === 'no agents running')
   }, 60_000)
 
   it('refuses to start an agent for a task that does not exist', async () => {

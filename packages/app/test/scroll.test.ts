@@ -1,8 +1,9 @@
 import { stripTerminalSequences } from '@earendil-works/pi-tui'
+import { waitingCounts } from '@tade/core/pure'
 import { describe, expect, it } from 'vitest'
 import { toCells } from '../scripts/terminal.ts'
 import type { Hit } from '../src/hits.ts'
-import { resolveLayout } from '../src/layout.ts'
+import { railShown, resolveLayout } from '../src/layout.ts'
 import { type AppState, scrollBy } from '../src/model.ts'
 import {
   AxisLock,
@@ -523,20 +524,29 @@ describe('scrolling the side', () => {
       const moved = scrollBy(scenario.state, 'sidebar', NOTCH, reach)
       if (moved === scenario.state) continue
       const after = draw(moved, scenario.frame)
-      const { sidebarWidth, mainWidth } = resolveLayout(
+      // Laid out as `draw` lays it out, rail and all: a window with anything
+      // waiting draws the rail down the left, and the side starts past it.
+      const rail = railShown(
+        scenario.frame.machines?.remotes.length ?? 0,
+        waitingCounts(scenario.frame.waiting ?? []).total,
+        scenario.state.side === 'decisions',
+      )
+      const { railWidth, sidebarWidth, mainWidth } = resolveLayout(
         {
           ...scenario.frame.layout,
           ...scenario.state.sizes,
           bottom: scenario.state.bottomMode,
+          rail,
         },
         scenario.frame,
       )
+      const from = (railWidth > 0 ? railWidth + 1 : 0) + sidebarWidth + 1
       // In cells, not in bytes: a slice of a row carries in whatever paint
       // was live at the column it starts on, which is the side's, and that
       // says nothing about what the cell after it ends up looking like.
       const beside = (rows: readonly string[], row: number) =>
         toCells(rows[row] ?? '')
-          .slice(sidebarWidth + 1, sidebarWidth + 1 + mainWidth)
+          .slice(from, from + mainWidth)
           .map((cell) => `${cell.ch}|${cell.fg}|${cell.bg}|${cell.bold}`)
           .join(' ')
       for (let row = 0; row < before.rows.length; row++) {

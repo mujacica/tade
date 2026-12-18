@@ -233,12 +233,28 @@ describe('a device that may not', () => {
 })
 
 describe('off this machine', () => {
-  /** A device paired over the trusted name, as a phone through a tunnel is. */
+  /**
+   * A device paired over the trusted name, as a phone through a tunnel is, and
+   * logged in with its passkey: off this machine's door nothing is answered
+   * without one (two doors, d55eab214). The line a login leaves, as
+   * `pairing.test.ts` writes it; `passkey-routes.test.ts` holds the ceremony.
+   */
   async function throughTheTunnel(acting: WebActing) {
-    const one = await start({ acting: true }, { acting })
+    const one = await start({ acting: true, passkeyMs: 12 * 3_600_000 }, { acting })
     const host = 'studio.yak-bebop.ts.net'
     const paired = await pair(one, {
       headers: { host, origin: `https://${host}` },
+    })
+    await appendDevice(one.home, {
+      kind: 'passkey',
+      device: paired.device,
+      at: new Date().toISOString(),
+      id: 'a'.repeat(43),
+      key: 'b'.repeat(120),
+      alg: -7,
+      counter: 0,
+      synced: true,
+      transports: ['internal'],
     })
     return { one, host, ...paired }
   }

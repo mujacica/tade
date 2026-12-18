@@ -5,6 +5,7 @@ import { pathIn } from './fields.ts'
 import type { TaskIn } from './input.ts'
 import type {
   ActivityKind,
+  ActivityOut,
   ActivityRow,
   AgentOut,
   CONVERSATION_WHY,
@@ -89,15 +90,19 @@ export type ConversationIn =
     }
   | { kind: 'none'; why: (typeof CONVERSATION_WHY)[number] }
 
-/** Everything the window hands over about one agent. */
-export interface AgentIn {
-  /** Its newest moments, newest first, as many as the window held of them. */
+/** A stretch of one task's moments, and where the ones before it are. */
+export interface MomentsIn {
+  /** Newest first. */
   activity: readonly ActivityIn[]
   /**
    * The window's cursor the moments before these are read from, or null
    * where these reach its first.
    */
   earlier: string | null
+}
+
+/** Everything the window hands over about one agent. */
+export interface AgentIn extends MomentsIn {
   lane: LaneIn
   /** Its conversation as last read. Absent is not read yet. */
   conversation?: ConversationIn
@@ -225,6 +230,24 @@ export function agentOf(
     why: null,
     ...talked,
   }
+}
+
+/**
+ * One agent's moments alone, for one device: the stretch `held` names —
+ * the newest the window holds, or one read further back — and nothing of its
+ * screen or conversation, which are neither read nor sent for this.
+ */
+export function activityOf(
+  tasks: readonly TaskIn[],
+  task: string,
+  held: MomentsIn | null,
+  budget: AgentBudget = AGENT,
+): ActivityOut {
+  const here = tasks.some((one) => one.id === task)
+  const { activity, earlier } = here
+    ? rowsOf(held?.activity ?? [], held?.earlier ?? null, budget.activity)
+    : { activity: [], earlier: null }
+  return { v: PROTOCOL_VERSION, task, here, activity, earlier, unread: null }
 }
 
 /**

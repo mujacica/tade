@@ -41,7 +41,6 @@ function fixture(): { config: Config; opts: () => StatusOptions } {
     if (i % 2 === 0) r.commit(`work ${i}`, { [`f${i}.ts`]: 'x\n' }, wt)
   }
   const config = ConfigSchema.parse({
-    workspace: { adopt: false },
     projects: { app: { root: r.root } },
   })
   return {
@@ -52,7 +51,7 @@ function fixture(): { config: Config; opts: () => StatusOptions } {
       home: tmp('tade-home-'),
       tadeHome: r.home,
       pr: false,
-      processes: async () => ({ processes: [], servers: { looked: true, alive: 0 }, warnings: [] }),
+      processes: async () => ({ processes: [], warnings: [] }),
     }),
   }
 }
@@ -119,7 +118,7 @@ describe('what a status beat costs', () => {
     const projects: Record<string, { root: string }> = { p0: { root: first.root } }
     for (let i = 1; i < WORKTREES; i++)
       projects[`p${i}`] = { root: mkrepo({ home: first.home }).root }
-    const config = ConfigSchema.parse({ workspace: { adopt: false }, projects })
+    const config = ConfigSchema.parse({ projects })
     const gate = newProbeGate()
     const conflicts = newConflictsHeld()
     const beat = () =>
@@ -133,7 +132,6 @@ describe('what a status beat costs', () => {
         conflicts,
         processes: async () => ({
           processes: [],
-          servers: { looked: true, alive: 0 },
           warnings: [],
         }),
       })

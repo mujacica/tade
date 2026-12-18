@@ -60,6 +60,16 @@ export function activeIn(people: People, mode: Mode): Person[] {
   )
 }
 
+/**
+ * Who an id is, as a page says it: their name where people.yaml gives one, an
+ * owner with none as `owner` (an owner made by `tade server` alone is
+ * nameless, and `u_1` reads as nobody), and the id otherwise.
+ */
+export function calledIn(people: People, id: string): string {
+  const person = people.users.find((one) => one.id === id)
+  return person?.name ?? (person?.role === 'owner' ? 'owner' : id)
+}
+
 /** A person by id, using the server now; null for nobody, somebody taken off, or anybody but the owner in personal mode. */
 export function activeUser(people: People, mode: Mode, user: string): Person | null {
   return activeIn(people, mode).find((one) => one.id === user) ?? null
@@ -93,6 +103,21 @@ function overrules(people: People, by: string, target: Person, act: Act): Person
   if (target.role === 'admin' && asker.role !== 'owner')
     throw new Error('only the owner changes an admin')
   return asker
+}
+
+/**
+ * Why `by` may not change what is `user`'s — their role, their devices, their
+ * Tade — in the words `overrules` throws; null where they may.
+ */
+export function mayChange(people: People, by: string, user: string): string | null {
+  const target = people.users.find((one) => one.id === user)
+  if (!target) return `${user} does not use this server`
+  try {
+    overrules(people, by, target, 'manage')
+    return null
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err)
+  }
 }
 
 const ACT_WORDS: Record<Act, string> = {
@@ -278,23 +303,17 @@ export function unlinkIdentity(people: People, by: string, user: string, identit
  *
  * - `unbounded`: the linked nodes whose boxes have no walls (`none`), which a
  *   team's work never runs in.
- * - `ownerSeatFor`: who besides the owner has work that would run on the
- *   owner's own subscription — a schedule or a queued task filed as the
- *   owner's (`person: null`) on somebody else's behalf. A subscription is one
- *   person's, and a seat of a member's own is theirs alone (`subscription:<id>`).
+ *
+ * Nothing here asks whose seat a member's work runs on: a box is on the
+ * owner's subscription only when the owner's own Tade started it
+ * (`server-tade.ts`), and a member's seat never falls back to the owner's
+ * (`subscriptionSecret`).
  */
-export function teamRefusals(facts: {
-  unbounded: readonly string[]
-  ownerSeatFor?: readonly string[]
-}): string[] {
+export function teamRefusals(facts: { unbounded: readonly string[] }): string[] {
   const refusals: string[] = []
   if (facts.unbounded.length > 0)
     refusals.push(
       `${facts.unbounded.join(', ')} ${facts.unbounded.length === 1 ? 'runs' : 'run'} boxes with no walls (the none sandbox), which a team’s work never runs in: run ${facts.unbounded.length === 1 ? 'it' : 'them'} on gvisor, or unlink ${facts.unbounded.length === 1 ? 'it' : 'them'}`,
-    )
-  if (facts.ownerSeatFor && facts.ownerSeatFor.length > 0)
-    refusals.push(
-      `work for ${facts.ownerSeatFor.join(', ')} would run on the owner’s own subscription, which is one person’s: move it to a key route, or to their own seat`,
     )
   return refusals
 }

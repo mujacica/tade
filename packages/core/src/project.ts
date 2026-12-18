@@ -1,4 +1,7 @@
+import { signsInAs } from './borrows.ts'
 import { type AgentWorkspace, type Config, type HarnessId, OWN_SIGN_IN } from './config.ts'
+
+export { signsInAs }
 
 // What one project answers for itself, with the machine's answer under it.
 //
@@ -50,10 +53,16 @@ export function closeWhenDoneFor(config: Config, project: string | null): boolea
  * stays on it when somebody changes this underneath it.
  */
 export function accountFor(config: Config, project: string | null, harness: string): string | null {
-  const own = project ? config.projects[project]?.accounts?.[harness as HarnessId] : undefined
-  const chosen = own ?? config.workers.accounts[harness as HarnessId]
-  if (!chosen || isOwnSignIn(config, harness, chosen)) return null
-  return config.accounts[chosen]?.harness === harness ? chosen : null
+  const signs = signsInAs(harness)
+  const own = project ? config.projects[project]?.accounts?.[signs as HarnessId] : undefined
+  const chosen = own ?? config.workers.accounts[signs as HarnessId]
+  if (!chosen || isOwnSignIn(config, signs, chosen)) return null
+  return isAccountOf(config, chosen, harness) ? chosen : null
+}
+
+/** Whether an added account is one this harness can run as: its own, or the one it borrows. */
+export function isAccountOf(config: Config, name: string, harness: string): boolean {
+  return config.accounts[name]?.harness === signsInAs(harness)
 }
 
 /**
@@ -61,7 +70,7 @@ export function accountFor(config: Config, project: string | null, harness: stri
  * where nobody has named it. A label: it signs in where it always did.
  */
 export function ownSignInName(config: Config, harness: string): string | null {
-  return config.workers.default_names[harness as HarnessId] ?? null
+  return config.workers.default_names[signsInAs(harness) as HarnessId] ?? null
 }
 
 /**

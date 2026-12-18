@@ -1,6 +1,8 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { type Asked, waitingItems } from '@tade/core/pure'
 import type { Outcome, WebActing } from '../src/acting.ts'
+import type { TaskIn } from '../src/input.ts'
 import type { Reach } from '../src/reach.ts'
 import { projector } from '../src/reading.ts'
 import { webServer } from '../src/server.ts'
@@ -71,7 +73,6 @@ const acting: WebActing = {
   unlocked: () => true,
   park: (call) => did('park', call),
   answer: (call) => did('answer', call),
-  reply: (call) => did('reply', call),
   steer: (call) => did('steer', call),
   queue: (call) => did('queue', call),
   done: (call) => did('done', call),
@@ -93,6 +94,7 @@ const acting: WebActing = {
   overrule: (call) => did('overrule', call),
   merge: (call) => did('merge', call),
   comment: (call) => did('comment', call),
+  save: (call) => did('save', call),
   set: (call) => did('set', call),
   note: (call) => did('note', call),
   tool: (call) => did('tool', call),
@@ -103,10 +105,119 @@ const acting: WebActing = {
   enable: (call) => did('enable', call),
   publish: (call) => did('publish', call),
   agent: (call) => did('agent', call),
-  pick: (call) => did('pick', call),
   timer: (call) => did('timer', call),
   retell: (call) => did('retell', call),
   branch: (call) => did('branch', call),
+  harness: (call) => did('harness', call),
+  proposal: (call) => did('proposal', call),
+  finished: (call) => did('finished', call),
+  schedule: (call) => did('schedule', call),
+  hush: (call) => did('hush', call),
+  where: (call) => did('where', call),
+  discard: (call) => did('discard', call),
+  skill: (call) => did('skill', call),
+  server: (call) => did('server', call),
+  run: (call) => did('run', call),
+  push: (call) => did('push', call),
+  approve: (call) => did('approve', call),
+  resolve: (call) => did('resolve', call),
+  question: (call) => did('question', call),
+  persona: (call) => did('persona', call),
+}
+
+/** A question put with `tade_ask`, for the person, unanswered. */
+const question = (id: string, over: Partial<Asked>): Asked => ({
+  id,
+  question: '',
+  options: [],
+  recommended: null,
+  by: 'orchestrator',
+  to: 'person',
+  about: null,
+  task: null,
+  why: null,
+  at: NOW - 240_000,
+  answered: null,
+  ...over,
+})
+
+/**
+ * What waits on the person as the window folds it (`waitingItems`, the Inbox's
+ * groups): the world's own tasks, two questions put with `tade_ask` — one whose
+ * options fit on its row and one whose do not — and a persona proposed.
+ */
+function inboxOf(tasks: readonly TaskIn[]) {
+  const said = (one: TaskIn) => (one.reason?.kind === 'clause' ? one.reason.said : undefined)
+  const waiting = waitingItems({
+    tasks: tasks.map((one) => ({
+      task: one.id,
+      title: one.title,
+      mark:
+        one.state === 'failed'
+          ? 'failed'
+          : one.state === 'blocked' && one.approval == null && one.question !== true
+            ? 'needs-you'
+            : one.state === 'working' || one.doing != null || one.stalled === true
+              ? 'working'
+              : null,
+      reason: said(one),
+      approval:
+        one.approval == null
+          ? null
+          : {
+              id: one.approval.id,
+              tool: one.approval.tool,
+              command: one.approval.command,
+              since: one.approval.sinceAt,
+            },
+      stalled: one.stalled === true,
+      since: one.movedAt,
+    })),
+    asked: [
+      question('q1', {
+        question: 'Ship the release tonight, or wait for the Windows run?',
+        options: ['Ship it tonight', 'Wait for Windows'],
+        recommended: 1,
+      }),
+      question('q2', {
+        question: 'Which label size should the printer use when nobody says?',
+        options: [
+          'A6 (105 by 148 mm), which most European carriers take',
+          '4 by 6 inches, as the US carriers print them',
+          'Letter, folded twice',
+          'Ask each time',
+        ],
+        by: 'agent',
+        task: 'parcel-api/refill-limiter',
+        at: NOW - 120_000,
+      }),
+    ],
+    personas: [
+      {
+        name: 'researcher',
+        title: 'Researcher',
+        why: 'reads the code and the history before it writes a line',
+        replaces: false,
+        at: NOW - 1_800_000,
+        by: 'orchestrator',
+        settled: null,
+      },
+    ],
+    now: NOW,
+  })
+  const answered = [
+    {
+      key: 'approval:parcel-api/webhook-retries:req_old',
+      kind: 'approval' as const,
+      task: 'parcel-api/webhook-retries',
+      says: 'allow npm ci',
+      answer: 'Allowed',
+      by: 'person' as const,
+      device: 'phone1',
+      at: NOW - 600_000,
+    },
+  ]
+  return { waiting: waiting.map((one) => ({ ...one, doc: null })), answered }
 }
 
 /** The world, with a command of many screens. */
@@ -115,18 +226,16 @@ function worldIn(reach: Reach) {
   const held = world.tasks.find((one) => one.approval !== null)
   if (held?.approval == null) throw new Error('no agent waits in the world')
   const command = Array.from({ length: 160 }, (_, at) => `echo "line ${at + 1}" >> notes.txt`)
-  return {
-    ...world,
-    tasks: [
-      ...world.tasks,
-      {
-        ...held,
-        id: 'lumen-cli/very-long',
-        project: 'lumen-cli',
-        approval: { ...held.approval, id: 'req_very-long', command: command.join('\n') },
-      },
-    ],
-  }
+  const tasks = [
+    ...world.tasks,
+    {
+      ...held,
+      id: 'lumen-cli/very-long',
+      project: 'lumen-cli',
+      approval: { ...held.approval, id: 'req_very-long', command: command.join('\n') },
+    },
+  ]
+  return { ...world, tasks, inbox: inboxOf(tasks) }
 }
 
 async function serve(home: string) {
@@ -160,7 +269,8 @@ async function run(): Promise<void> {
   try {
     const state = await paired(made, origin, tickets)
 
-    for (const size of SIZES) {
+    const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : SIZES
+    for (const size of only) {
       for (const dark of size.touch && size.name !== 'phone' && size.name !== 'duo-large'
         ? [true]
         : [false, true]) {
@@ -375,9 +485,37 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
   note('old queue address', 'phone', hand.url().includes('v=project&j=harbor-web'), hand.url())
   await hand.goto(`${origin}/`)
   await hand.waitForSelector('a.row')
+  // What waits on you opens its card (`inbox-card.js`): where it came from, its answers numbered.
   await hand.click('a.row')
   await hand.waitForTimeout(300)
-  note('open', 'phone', hand.url().includes('t='), hand.url())
+  const front = (await hand.evaluate(
+    `[document.querySelector('.icard-from')?.textContent ?? '', document.querySelectorAll('.icard-answer').length]`,
+  )) as [string, number]
+  note(
+    'open',
+    'phone',
+    hand.url().includes('i=') && front[0].includes('›'),
+    `${hand.url()} ${front[0]}`,
+  )
+  // An answer puts the next one in front, and says over it what was done.
+  await hand.goto(`${origin}/?i=parcel-api/webhook-retries`)
+  await hand.waitForSelector('.icard-answer')
+  const answers = (await hand.evaluate(
+    `document.querySelectorAll('.icard-answer').length`,
+  )) as number
+  if (answers > 0) {
+    const was = hand.url()
+    await hand.click('.icard-answer')
+    await hand.waitForTimeout(500)
+    const after = (await hand.evaluate(
+      `document.querySelector('.card-did')?.textContent ?? ''`,
+    )) as string
+    note('next', 'phone', hand.url() !== was && after !== '', `${hand.url()} ${after}`)
+  } else note('next', 'phone', false, 'an approval’s card has no answers to press')
+  // Back from an agent opened off the list is the list again.
+  await hand.goto(`${origin}/`)
+  await hand.waitForSelector('a.row')
+  await hand.goto(`${origin}/?t=parcel-api/webhook-retries`)
   await hand.goBack()
   await hand.waitForTimeout(300)
   const list = await hand.evaluate(`getComputedStyle(document.querySelector('.list')).display`)
@@ -504,8 +642,15 @@ async function timed(made: Engine, origin: string, state: object): Promise<void>
     // (`later.js`). 240 KB until 2026-12-06, when it stood at 241 and the Inbox, its press
     // a row and where things stand (`installable.test.ts` says the same) made it 251;
     // 256 KB until 2026-12-07, when it stood at 258 only because its stylesheets were
-    // weighed uncompressed. Weighed as sent, it was 201 KB.
-    Number(bytes) < 206 * 1024,
+    // weighed uncompressed. Weighed as sent, it was 201 KB. 206 KB until 2026-12-17,
+    // when the Ledger restyle (the spike's piece 8, asked for by the person) made it
+    // 221: 15 KB of it was Plex, fetched for one glyph of a row's mark, and is gone
+    // (`desk.css`'s `.mk`), and ⌘K's items are read when Find opens (`findable.js`).
+    // What is left is the restyle's own, loaded with the page: answers on a row, the
+    // confirm drawer and the login a remote device opens on. 206.07 KB then.
+    // 207 KB until the Inbox's card the same day (`inbox-card.js`, `inbox.css`,
+    // asked for by the person; `installable.test.ts` says the same): 213 KB then.
+    Number(bytes) < 214 * 1024,
     `${Math.round(Number(bytes) / 1024)} KB of files`,
   )
   await context.close()

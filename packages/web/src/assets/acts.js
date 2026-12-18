@@ -63,6 +63,7 @@ export const NEEDS = {
   overrule: 'projects',
   merge: 'projects',
   comment: 'projects',
+  save: 'projects',
   // The plain screens'.
   set: 'projects',
   note: 'steer',
@@ -74,10 +75,26 @@ export const NEEDS = {
   enable: 'projects',
   publish: 'projects',
   agent: 'agents',
-  pick: 'agents',
   timer: 'agents',
   retell: 'agents',
   branch: 'agents',
+  // The presses a device was missing.
+  harness: 'agents',
+  proposal: 'steer',
+  finished: 'agents',
+  schedule: 'agents',
+  hush: 'steer',
+  where: 'projects',
+  discard: 'projects',
+  skill: 'projects',
+  server: 'projects',
+  run: 'projects',
+  push: 'projects',
+  approve: 'projects',
+  resolve: 'projects',
+  // The Ledger's Inbox rows.
+  question: 'steer',
+  persona: 'steer',
 }
 
 /**
@@ -157,6 +174,22 @@ export function bodyFor(verb, row, key, rev, typed) {
     return { ...whole, was: doc.rev, task: doc.task, name: doc.name, decision, said: said ?? '' }
   }
   if (verb === 'check') return { ...whole, was: typed.tree.rev, task: typed.tree.task }
+  if (verb === 'approve') {
+    return { ...whole, was: typed.review.rev, review: typed.review.number, confirm: true }
+  }
+  if (verb === 'resolve') {
+    const { review, thread } = typed
+    return { ...whole, was: thread.rev, review, thread: thread.id }
+  }
+  if (verb === 'where') {
+    const { tree, check, here } = typed
+    return { ...whole, was: tree.rev, task: tree.task, check, here: here === true }
+  }
+  if (verb === 'discard') {
+    const { doc, why } = typed
+    const asked = { was: doc.rev, task: doc.task, name: doc.name, why: why ?? '' }
+    return { ...whole, ...asked, confirm: true }
+  }
   if (verb === 'overrule') {
     const { tree, scope, hours, reason } = typed
     return { ...whole, was: tree.rev, task: tree.task, scope, hours, reason }
@@ -165,14 +198,18 @@ export function bodyFor(verb, row, key, rev, typed) {
     return { ...whole, was: typed.review.rev, review: typed.review.number, confirm: true }
   }
   const every = { task: row.id, was: row.rev, key, rev }
+  // Queued work, retold from its menu: about its project, and its revision is
+  // the queued work's own (`queuedRev`), which the menu item carries.
+  if (verb === 'retell') {
+    const project = row.id.slice(0, row.id.indexOf('/'))
+    const { was, change, words } = typed
+    return { project, was: was ?? '', key, rev, task: row.id, change, words: words ?? '' }
+  }
   switch (verb) {
     case 'park':
       return { ...every, parked: !row.parked }
     case 'answer':
       return { ...every, approval: row.approval?.id ?? '', allow: typed.allow === true }
-    // What is up in its lane, by its own id, and the options picked by their place.
-    case 'reply':
-      return { ...every, asked: typed.asked ?? '', picks: typed.picks ?? [] }
     case 'steer':
       return { ...every, said: typed.said ?? '' }
     case 'queue':
@@ -192,6 +229,8 @@ export function bodyFor(verb, row, key, rev, typed) {
       return { ...every, level: typed.choice ?? '' }
     case 'account':
       return { ...every, account: typed.choice ?? '' }
+    case 'harness':
+      return { ...every, harness: typed.choice ?? '' }
     default:
       return every
   }

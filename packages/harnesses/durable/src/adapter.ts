@@ -1,0 +1,1128 @@
+import { type ChildProcess, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { basename, join } from 'node:path'
+import { createInterface } from 'node:readline'
+import { fileURLToPath } from 'node:url'
+import {
+  lastingNode,
+  type RequiredProgram,
+  type TaskId,
+  THINKING_LEVELS,
+  type ThinkingLevel,
+  type ToolEffect,
+  type Unsubscribe,
+} from '@tade/core'
+import {
+  type AccountStatus,
+  type ConversationRecord,
+  endHeadless,
+  forgetRunFiles,
+  type HarnessAccount,
+  type HarnessModel,
+  type HarnessProbe,
+  type HarnessSession,
+  type HarnessSpend,
+  type HistoryAsk,
+  type HistoryPage,
+  type LaunchSpec,
+  type ModelFound,
+  NO_WORK,
+  openingWords,
+  type PermissionDecision,
+  PermissionNotPendingError,
+  type PlanLimits,
+  promptWithImages,
+  type RunId,
+  reaped,
+  SignalChannel,
+  type SignIn,
+  type SignInHere,
+  steeredWords,
+  type ToolAnswer,
+  WORKER_ENV,
+  type WorkAsk,
+  type WorkerAdapter,
+  type WorkerCapabilities,
+  type WorkerCommand,
+  type WorkerHandle,
+  type WorkerImage,
+  type WorkerModel,
+  WorkerNotFoundError,
+  WorkerRefusedError,
+  type WorkerSignal,
+  type WorkerSignalListener,
+  type WorkerSpec,
+  type WorkPage,
+  type WorkThread,
+} from '@tade/harnesses-core'
+import { ClaudeSignIn } from './claude-sign-in.ts'
+import { hostPaths, type LaneToHost } from './host-wire.ts'
+import { endOnHost, gaveUpSaid, heldOnHost, reachHost } from './lane-view.ts'
+import type { DurableLaunch } from './launch.ts'
+import { keptLimits, limitsIn, newer } from './limits.ts'
+import { CLAUDE_CODE, FAMILIES, type Offered, OPENAI_CODEX, resolveSaid, wanted } from './models.ts'
+import { availableModels } from './pi-models.ts'
+import { conversationKey, DURABLE, forgetConversation, storePath } from './record.ts'
+import {
+  answerInStore,
+  conversationInStore,
+  historyInStore,
+  limitsInStore,
+  sessionInStore,
+  spentInStore,
+} from './store-history.ts'
+import { workInStore } from './store-read.ts'
+import { HeadlessOut, lineOf } from './wire.ts'
+
+// Drives an agent on Pi Durable (`@earendil-works/pi-durable`): Earendil's durable harness, where
+// every message, model turn and tool call is committed to storage before anything is shown, so
+// an agent cut off mid-step carries on from the last one.
+//
+// What runs in the lane is Tade's own program (`lane.ts`), holding the Harness on the task's own
+// store, standing where an agent's terminal would be. Claude is reached
+// through the Claude Code a person is signed in to (pi-claude-code, vendored): the plan pays, and
+// the account is the lane's `CLAUDE_CONFIG_DIR`, so a durable agent runs as whichever Claude Code
+// account Tade picks for it — the same names, the same settings, the same moves. Everything else
+// pi-ai reaches is signed in pi's own way (`auth.json`): Codex by a ChatGPT login, any key.
+
+/**
+ * What a durable agent's lane runs: a view onto the agent host (`view.ts`), which holds the agent,
+ * so it works on when the window closes under any driver. Lanes launched before the host keep
+ * the line they were written down with, `lane.ts`, which holds its agent itself.
+ */
+export const LANE_PATH = fileURLToPath(new URL('./view.ts', import.meta.url))
+/** The orchestrator's: the same agent with no lane, as Tade's own child. */
+export const HEADLESS_PATH = fileURLToPath(new URL('./headless.ts', import.meta.url))
+
+export interface DurableAdapterOptions {
+  /** Directory for per-run files, and where each task's store and record are kept. */
+  runDir: string
+  /** Where supervision sockets go; a short path, because a long one fails to bind. */
+  socketDir?: string
+  approvals?: 'bypass' | 'policy'
+  /** The Claude Code account its agents run as: the harness's own sign-in when absent. */
+  account?: HarnessAccount
+  /** pi's sign-ins for every other provider: pi's own `auth.json` when absent. */
+  auth?: string
+  /** For tests: whose home Claude Code's own sign-in is found in. */
+  home?: string
+  env?: NodeJS.ProcessEnv
+  onWarning?: (message: string) => void
+  /** How long a steer waits for its lane to say it has the words (`RECEIVED_MS`). */
+  receivedMs?: number
+  /**
+   * Whether letting go (`detach`) hands the host the agents whose lanes had not reached it: on
+   * for a window's agents, whose lanes end with it. Never for a box's, which would run on the
+   * node's own host outside its box (`BOX_ENV`, said only in the lane's own environment).
+   */
+  handOver?: boolean
+}
+
+interface Run {
+  handle: WorkerHandle
+  spec: WorkerSpec
+  /** A lane's supervision socket; null for a headless run, which talks over its pipes. */
+  channel: SignalChannel | null
+  /** A headless run: the process, and its requests waiting on a reply (`wire.ts`). */
+  child: ChildProcess | null
+  pending: Map<number, { resolve: () => void; reject: (err: Error) => void }>
+  asked: number
+  stderr: string
+  model: string | null
+  thinking: string | null
+  /** Permission requests it is held on, so a decision for one it is not is refused. */
+  held: Set<string>
+  /** Its lane says when it has Tade's words (`received`): said first thing as it connects. */
+  hears: boolean
+  /**
+   * What its lane will say to the host (`open`), until its agent has said anything: for a window
+   * that closes before its lane reached the host (`detach`). Null for a headless run.
+   */
+  opens: Extract<LaneToHost, { type: 'open' }> | null
+  /** Words for a lane's agent, by id, until they are in its conversation (`inbox.ts`). */
+  words: Map<string, Words>
+}
+
+/** Words sent to a lane, from the moment they are asked for until its agent has them. */
+interface Words {
+  id: string
+  type: 'steer' | 'queue'
+  message: string
+  /** Written to the lane's socket. */
+  posted: boolean
+  /** The lane said it has them: owed until it says they are in the conversation. */
+  received: boolean
+  settle: ((err?: Error) => void) | null
+  timer: NodeJS.Timeout | null
+}
+
+/**
+ * How long a steer waits for its lane to say it has the words: its lane may still be starting,
+ * and it dials Tade before it loads anything heavy, so this is the room a loaded machine needs.
+ */
+const RECEIVED_MS = 30_000
+
+/** How long a closing window waits for the host to take the agents whose lanes had not reached it. */
+const HAND_MS = 10_000
+
+/** How the policy reads pi's own tools: the same four every pi agent has. */
+const EFFECTS: Readonly<Record<string, ToolEffect>> = {
+  read: 'read',
+  write: 'write',
+  edit: 'write',
+  bash: 'exec',
+}
+
+export class DurableAdapter implements WorkerAdapter {
+  readonly id = DURABLE
+  /** It routes: Claude through Claude Code, OpenAI through a ChatGPT login, anything by key. */
+  readonly provider = null
+  readonly capabilities: WorkerCapabilities = {
+    permissionGate: true,
+    steer: 'live',
+    queue: 'live',
+    abort: 'live',
+    model: 'live',
+    thinking: 'live',
+    thinkingLevels: THINKING_LEVELS,
+    rename: 'none',
+    images: 'path',
+    visibleUi: true,
+    resume: true,
+    resumeKeeps: true,
+    continues: true,
+    // Its lane is Tade's own program, so the line a person types on is ours to hear: what they
+    // send there is said as `typed_in_lane`, and the agent needs no `tade_person_answered`.
+    typed: true,
+    background: false,
+    done: true,
+    nativeExtensions: true,
+    skills: true,
+    tools: true,
+    mcp: false,
+    headless: true,
+    withoutOwnTools: true,
+    commands: null,
+    spend: { usd: 'estimate', tokens: true, limits: 'while-working' },
+    accounts: true,
+    compact: 'idle',
+    pins: false,
+    scratch: false,
+    work: {
+      messages: true,
+      calls: true,
+      thinking: true,
+      helpers: false,
+      todo: false,
+      progress: false,
+      // A question waits on its answer, which its result says (`ask.ts`).
+      questions: true,
+      parts: false,
+      everyMs: 500,
+    },
+    why: {
+      rename: 'names a conversation by its task, and keeps that name',
+      images: 'is shown a picture as a file it is told about, which its read tool opens',
+      background:
+        'runs every command to its end inside the turn, so nothing it starts is left running after it',
+      mcp: 'is handed no MCP servers to start itself: the tools of every MCP server you turn on reach it through Tade’s tool list, and each call is made by Tade',
+      spend:
+        'prices a turn by its model’s list price, and a plan’s turn — Claude Code, ChatGPT — at nothing, since a plan has no price per turn',
+      limits:
+        'hears a Claude Code plan’s windows with every answer, so there is nothing to say until one of its agents has replied',
+      compact:
+        'compacts only between turns when asked, and by itself as its context fills: an agent in a lane only by itself',
+      pins: 'is told its instructions again at every start, and they reach the model from its next request',
+      scratch:
+        'gives a conversation no temporary folder of its own: its commands use the system’s, which is nobody’s to delete',
+      'work.helpers': 'starts no helpers of its own',
+      'work.todo': 'keeps no list of what there is to do',
+      'work.progress': 'writes down what a call came to, not what it printed on the way',
+      'work.parts':
+        'hands over the words it is writing whole as far as they have got, a few times a second, rather than piece by piece',
+    },
+  }
+
+  readonly programs: readonly RequiredProgram[] = [
+    {
+      command: 'claude',
+      title: 'Claude Code',
+      why: 'reaching Claude on a Claude Code plan, for durable agents on a Claude model',
+      versionArgs: ['--version'],
+      install: { npm: '@anthropic-ai/claude-code' },
+      optional: true,
+      // pi-claude-code runs `claude -p` (vendor/pi-claude-code/claude-cli.ts), which bare mode
+      // would stop reading the plan sign-in from.
+      breaks: {
+        log: 'https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md',
+        words: [['--bare', 'bare mode'], ['default']],
+        what: 'running `claude -p` in bare mode by default, which does not use your plan sign-in, so durable agents on a Claude Code plan may stop working',
+      },
+    },
+  ]
+
+  /** The Claude Code sign-in this adapter's agents run as: asked who it is, signed in, signed out. */
+  private readonly claude: ClaudeSignIn
+  private readonly runs = new Map<string, Run>()
+  private readonly listeners = new Map<string, Set<WorkerSignalListener>>()
+  private readonly opts: DurableAdapterOptions & {
+    socketDir: string
+    approvals: 'bypass' | 'policy'
+    onWarning: (message: string) => void
+  }
+  private planLimits: PlanLimits | null = null
+  /** Whether the reading its agents kept has been read back once (`limits`). */
+  private limitsRead = false
+
+  constructor(opts: DurableAdapterOptions) {
+    this.opts = {
+      ...opts,
+      socketDir: opts.socketDir ?? opts.runDir,
+      approvals: opts.approvals ?? 'bypass',
+      onWarning: opts.onWarning ?? (() => {}),
+    }
+    this.claude = new ClaudeSignIn({
+      ...(opts.account ? { account: opts.account } : {}),
+      ...(opts.onWarning ? { onWarning: opts.onWarning } : {}),
+      ...(opts.home ? { home: opts.home } : {}),
+      ...(opts.env ? { env: opts.env } : {}),
+    })
+  }
+
+  /**
+   * The store a conversation is, which Tade measures to go on fresh (`recordBytes`). Pi Durable
+   * reads only what its context needs at a start and compacts by itself, so this is not what a
+   * start reads whole, as it is for pi or Claude Code: it is a file that keeps every entry it ever
+   * had, and past `FRESH_FROM_BYTES` the orchestrator goes on in the next store, told a summary.
+   */
+  readonly conversation: ConversationRecord = {
+    recordFor: async (task) => storePath(this.opts.runDir, task),
+  }
+
+  /** Where it keeps its agents' conversations: every task's store and record. */
+  records(): readonly string[] {
+    return [join(this.opts.runDir, DURABLE)]
+  }
+
+  /**
+   * It ships with Tade, so it can always run; Claude Code is what a Claude model needs, and is
+   * asked about but never required — an agent on a ChatGPT plan or a key runs without it.
+   */
+  async probe(): Promise<HarnessProbe> {
+    const claude = await this.claude.probe().catch(() => null)
+    return {
+      ok: true,
+      version: claude?.version
+        ? `Pi Durable 1.10.0, Claude Code ${claude.version}`
+        : 'Pi Durable 1.10.0',
+      problems: [],
+    }
+  }
+
+  effectOf(tool: string): ToolEffect {
+    return EFFECTS[tool] ?? 'other'
+  }
+
+  conversationKey(task: string): string {
+    return conversationKey(task)
+  }
+
+  // Every reader below reads the task's own Pi Durable store, beside the host that writes it
+  // (`store-history.ts`): the conversation is kept once, where it is.
+
+  async hasConversation(task: string, _cwd: string): Promise<boolean> {
+    return conversationInStore(this.storeOf(task))
+  }
+
+  async spent(task: string, _cwd: string): Promise<HarnessSpend> {
+    return spentInStore(this.storeOf(task))
+  }
+
+  async history(task: string, _cwd: string, ask: HistoryAsk): Promise<HistoryPage> {
+    return historyInStore(this.storeOf(task), ask)
+  }
+
+  async callAnswer(task: string, _cwd: string, call: string): Promise<ToolAnswer | null> {
+    return answerInStore(this.storeOf(task), call)
+  }
+
+  /**
+   * Out of the task's own Pi Durable store, beside the host that writes it: every entry as it was
+   * committed, and the words being written now out of `pi.live` (`store-read.ts`). Read on the
+   * thread that reads agents' work, never on the window's: the read is SQLite's, and synchronous.
+   */
+  async work(task: string, _cwd: string, ask: WorkAsk): Promise<WorkPage> {
+    if ((ask.thread ?? null) !== null) return NO_WORK
+    return workInStore(this.storeOf(task), ask)
+  }
+
+  /** None: `why['work.helpers']`. */
+  async workThreads(): Promise<WorkThread[]> {
+    return []
+  }
+
+  /**
+   * The families first, then the models each plan reaches, from pi-ai's own catalog: Claude's as
+   * Claude Code offers them, OpenAI's as a ChatGPT login does. Not asked whether each is signed in —
+   * that is a `claude` and a token refresh, and a picker asks this every time it opens; a model
+   * with no sign-in falls back when its agent starts (`fallbackFor`), and says so. Then what pi's
+   * own `models.json` and model store add (`availableModels`) — an OpenRouter or a local endpoint
+   * somebody set up — which a route or the orchestrator may name; left out, a name like that was
+   * refused and the agent fell back to Claude Code with nothing said.
+   */
+  async models(): Promise<HarnessModel[]> {
+    const families: HarnessModel[] = Object.entries(FAMILIES).map(([name, family]) => ({
+      id: `family/${name}`,
+      provider: 'family',
+      name: `${name}: ${family.about}`,
+    }))
+    const { getBuiltinModels } = await import('@earendil-works/pi-ai/providers/all')
+    const claude = getBuiltinModels('anthropic' as never)
+      .filter((model) => model.id.startsWith('claude-'))
+      .map((model) => ({
+        id: `${CLAUDE_CODE}/${model.id}`,
+        provider: CLAUDE_CODE,
+        name: `${model.name} on a Claude Code plan`,
+        contextWindow: model.contextWindow,
+      }))
+    const codex = getBuiltinModels(OPENAI_CODEX as never).map((model) => ({
+      id: `${OPENAI_CODEX}/${model.id}`,
+      provider: OPENAI_CODEX,
+      name: `${model.name} on a ChatGPT plan`,
+      contextWindow: model.contextWindow,
+    }))
+    const offered = [...families, ...claude, ...codex]
+    const ids = new Set(offered.map((one) => one.id))
+    const configured = (
+      await availableModels(this.opts.home ?? homedir(), this.opts.env ?? process.env)
+    ).filter((one) => !ids.has(one.id))
+    return [...offered, ...configured]
+  }
+
+  async resolveModel(said: string): Promise<ModelFound> {
+    const offered: Offered[] = (await this.models()).map((one) => ({
+      provider: one.provider,
+      id: one.id.slice(one.provider.length + 1),
+      name: one.name,
+    }))
+    return resolveSaid(said, offered)
+  }
+
+  /** Who the Claude Code account it runs as is signed in as: Claude Code's own answer. */
+  account(): Promise<AccountStatus> {
+    return this.claude.status()
+  }
+
+  /** Claude Code's own sign-in, for the account its agents run as. */
+  signIn(here?: SignInHere): SignIn | null {
+    return this.claude.signIn(here)
+  }
+
+  signOut(): Promise<void> {
+    return this.claude.signOut()
+  }
+
+  /**
+   * The newest plan reading heard on this account. Read back from where its agents keep it the
+   * first time it is asked, so a window opened in a quiet hour says the plan it last heard rather
+   * than nothing until an agent answers again.
+   */
+  limits(): PlanLimits | null {
+    if (!this.limitsRead) {
+      this.limitsRead = true
+      try {
+        this.planLimits = newer(this.planLimits, limitsIn(this.limitsFile()) ?? this.storedLimits())
+      } catch (err) {
+        // A file that is there and could not be read: said, and the next answer brings a reading.
+        this.opts.onWarning(`could not read the plan its agents kept: ${(err as Error).message}`)
+      }
+    }
+    return this.planLimits
+  }
+
+  /** Nothing: a Claude Code plan is said only with an answer (`why.limits`). */
+  async askLimits(): Promise<PlanLimits | null> {
+    return null
+  }
+
+  prepareAccount(share: boolean): Promise<void> {
+    return this.claude.prepareAccount(share)
+  }
+
+  /**
+   * Nothing to carry: a durable conversation is the task's, in Tade's own folder, whichever
+   * account it runs as — moving it is starting its lane again with another `CLAUDE_CONFIG_DIR`.
+   */
+  async carryConversation(task: string, cwd: string, _to: WorkerAdapter): Promise<boolean> {
+    return this.hasConversation(task, cwd)
+  }
+
+  /** The store and the record, which are Tade's own and go with the task. */
+  forgetRecord(task: string): Promise<boolean> {
+    return forgetConversation(this.opts.runDir, task)
+  }
+
+  /** None: `why.scratch`. */
+  async scratch(): Promise<null> {
+    return null
+  }
+
+  /** Each run's launch file and the pictures it was pointed at: never the conversation. */
+  forgetRuns(runs: readonly RunId[]): Promise<RunId[]> {
+    return forgetRunFiles(join(this.opts.runDir, DURABLE), runs, (run) => [
+      basename(this.launchFile(run)),
+      basename(this.filesDir(run)),
+    ])
+  }
+
+  /**
+   * Each asked task whose store holds a conversation — a closed chat to bring back — with when it
+   * was last written to and what was first sent in it. Never a folder's other conversations: a
+   * durable conversation is a task's, kept in its own store.
+   */
+  async sessions(_cwd: string, tasks: readonly TaskId[]): Promise<HarnessSession[]> {
+    const found: HarnessSession[] = []
+    for (const task of tasks) {
+      const kept = sessionInStore(this.storeOf(task))
+      if (kept) found.push({ id: conversationKey(task), task, ...kept })
+    }
+    return found
+  }
+
+  async carrySession(_session: string, _task: TaskId, _cwd: string): Promise<boolean> {
+    return false
+  }
+
+  /**
+   * Tade's lane program, handed what it needs in a file beside the run: the same line every time,
+   * so it is safe to write down and launch again — and launched again, it comes back to the store.
+   */
+  launchSpec(spec: WorkerSpec): LaunchSpec {
+    const chosen = wanted(spec.model, spec.thinking)
+    const said: DurableLaunch = {
+      store: storePath(this.opts.runDir, spec.task),
+      limits: this.limitsFile(),
+      model: chosen.model,
+      family: chosen.family,
+      thinking: chosen.thinking,
+      instructions: spec.extras?.instructions?.trim() ?? '',
+      skills: [...(spec.extras?.skills ?? [])],
+      auth: this.opts.auth ?? null,
+      // A lane takes Tade's tools over its socket, and always has its own.
+      modules: [],
+      withoutOwnTools: false,
+    }
+    mkdirSync(join(this.opts.runDir, DURABLE), { recursive: true, mode: 0o700 })
+    writeFileSync(this.launchFile(spec.run), `${JSON.stringify(said, null, 2)}\n`, { mode: 0o600 })
+    const env = this.runEnv(spec)
+    const opening = spec.prompt
+      ? promptWithImages(
+          openingWords(spec.prompt, this.capabilities),
+          spec.images,
+          this.filesDir(spec.run),
+        )
+      : ''
+    // What its lane will say to the host, kept until its agent says anything (`detach`).
+    const entry = this.opts.handOver ? this.runs.get(spec.run) : undefined
+    if (entry && !entry.child) {
+      const lane: Record<string, string> = {}
+      for (const [key, value] of Object.entries({ ...(this.opts.env ?? process.env), ...env })) {
+        if (value !== undefined) lane[key] = value
+      }
+      const launch = this.launchFile(spec.run)
+      entry.opens = { type: 'open', launch, cwd: spec.cwd, env: lane, opening }
+    }
+    return {
+      command: lastingNode(),
+      args: [LANE_PATH, this.launchFile(spec.run)],
+      env,
+      ...(opening ? { opening: [opening] } : {}),
+    }
+  }
+
+  async supervise(spec: WorkerSpec): Promise<WorkerHandle> {
+    if (this.runs.has(spec.run)) throw new Error(`run already started: ${spec.run}`)
+    // A host that gave up handing its agents on left word, and only Tade can open them again.
+    const gaveUp = await gaveUpSaid(hostPaths(join(this.opts.runDir, DURABLE)))
+    if (gaveUp) this.opts.onWarning(gaveUp)
+    const channel = await SignalChannel.listen({
+      path: runSocket(this.opts.socketDir, spec.run),
+      run: spec.run,
+      onSignal: (signal) => this.dispatch(spec.run, signal),
+      onWarning: this.opts.onWarning,
+    })
+    const handle: WorkerHandle = {
+      run: spec.run,
+      task: spec.task,
+      sessionId: null,
+      startedAt: Date.now(),
+      lane: spec.lane ?? null,
+      harness: DURABLE,
+    }
+    const chosen = wanted(spec.model, spec.thinking)
+    this.runs.set(spec.run, {
+      handle,
+      spec,
+      channel,
+      child: null,
+      pending: new Map(),
+      asked: 0,
+      stderr: '',
+      model: chosen.model ? `${chosen.model.provider}/${chosen.model.modelId}` : null,
+      thinking: chosen.thinking,
+      held: new Set(),
+      hears: false,
+      words: new Map(),
+      // Filled in by `launchSpec`, which says what the lane will say.
+      opens: null,
+    })
+    return { ...handle }
+  }
+
+  /**
+   * The thing you talk to: the same Pi Durable agent with no lane, as this process's child
+   * (`headless.ts`), on the task's own store — so started again for any reason, it opens the
+   * same conversation and carries on from its last committed step. Tade's own tools come as the
+   * modules it is handed (`extras.extensions`), loaded there as pi would load them.
+   */
+  async start(spec: WorkerSpec): Promise<WorkerHandle> {
+    if (this.runs.has(spec.run)) throw new Error(`run already started: ${spec.run}`)
+    const chosen = wanted(spec.model, spec.thinking)
+    const said: DurableLaunch = {
+      store: storePath(this.opts.runDir, spec.task),
+      limits: this.limitsFile(),
+      model: chosen.model,
+      family: chosen.family,
+      thinking: chosen.thinking,
+      instructions: spec.extras?.instructions?.trim() ?? '',
+      skills: [...(spec.extras?.skills ?? [])],
+      auth: this.opts.auth ?? null,
+      modules: [...(spec.extras?.extensions ?? [])],
+      withoutOwnTools: spec.ownTools === false,
+    }
+    mkdirSync(join(this.opts.runDir, DURABLE), { recursive: true, mode: 0o700 })
+    writeFileSync(this.launchFile(spec.run), `${JSON.stringify(said, null, 2)}\n`, { mode: 0o600 })
+    // It has no lane to carry on in and nobody could find it again, so it never outlives Tade.
+    const watched = reaped({
+      command: lastingNode(),
+      args: [HEADLESS_PATH, this.launchFile(spec.run)],
+    })
+    const child = spawn(watched.command, watched.args, {
+      cwd: spec.cwd,
+      env: { ...(this.opts.env ?? process.env), ...this.runEnv(spec), ...spec.env },
+      stdio: ['pipe', 'pipe', 'pipe'],
+      // Its own group, like everything Tade starts; `endHeadless` ends the group.
+      detached: true,
+    })
+    const handle: WorkerHandle = {
+      run: spec.run,
+      task: spec.task,
+      sessionId: null,
+      startedAt: Date.now(),
+      lane: null,
+      harness: DURABLE,
+    }
+    const entry: Run = {
+      handle,
+      spec,
+      channel: null,
+      child,
+      pending: new Map(),
+      asked: 0,
+      stderr: '',
+      model: chosen.model ? `${chosen.model.provider}/${chosen.model.modelId}` : null,
+      thinking: chosen.thinking,
+      held: new Set(),
+      hears: false,
+      words: new Map(),
+      opens: null,
+    }
+    this.runs.set(spec.run, entry)
+    let ready: () => void = () => {}
+    let refused: (err: Error) => void = () => {}
+    const opened = new Promise<void>((resolve, reject) => {
+      ready = resolve
+      refused = reject
+    })
+    child.stdout?.setEncoding('utf8')
+    child.stderr?.setEncoding('utf8')
+    createInterface({ input: child.stdout as NodeJS.ReadableStream }).on('line', (line) => {
+      const message = lineOf(HeadlessOut, line)
+      if (!message) return
+      if (message.type === 'ready') ready()
+      else if (message.type === 'signal') {
+        if (message.signal.type === 'failed') refused(new Error(message.signal.error))
+        this.dispatch(spec.run, message.signal)
+      } else {
+        const waiting = entry.pending.get(message.id)
+        entry.pending.delete(message.id)
+        if (message.ok) waiting?.resolve()
+        else waiting?.reject(new Error(message.error ?? 'it did not say why'))
+      }
+    })
+    child.stderr?.on('data', (chunk: string) => {
+      entry.stderr = (entry.stderr + chunk).slice(-4_000)
+    })
+    child.on('exit', (code) => {
+      const why = entry.stderr.trim().split('\n').at(-1) ?? ''
+      const reason = `it exited with code ${code}${why ? `: ${why}` : ''}`
+      refused(new Error(reason))
+      for (const [, waiting] of entry.pending) waiting.reject(new Error(reason))
+      entry.pending.clear()
+      if (code !== 0 && code !== null) {
+        this.dispatch(spec.run, { type: 'failed', run: spec.run, at: Date.now(), error: reason })
+      }
+      this.dispatch(spec.run, { type: 'exited', run: spec.run, at: Date.now(), code })
+      if (this.runs.get(spec.run) === entry) this.runs.delete(spec.run)
+    })
+    child.on('error', (err) => refused(err))
+    await opened
+    if (spec.prompt.trim()) {
+      await this.prompt(spec.run, openingWords(spec.prompt, this.capabilities), spec.images ?? [])
+    }
+    return { ...handle }
+  }
+
+  async prompt(
+    run: RunId,
+    message: string,
+    images: readonly WorkerImage[] = [],
+    opts: { whenBusy?: 'steer' | 'queue' } = {},
+  ): Promise<void> {
+    const words = promptWithImages(
+      steeredWords(message, this.capabilities),
+      images,
+      this.filesDir(run),
+    )
+    const entry = this.require(run)
+    if (entry.child) {
+      // Asked, not sent: words a headless run refused are thrown, never lost.
+      await this.ask(entry, {
+        type: 'say',
+        message: words,
+        whenBusy: opts.whenBusy === 'queue' ? 'followUp' : 'steer',
+      })
+      return
+    }
+    await this.tell(entry, opts.whenBusy === 'queue' ? 'queue' : 'steer', words)
+  }
+
+  async steer(run: RunId, message: string): Promise<void> {
+    await this.tell(this.require(run), 'steer', steeredWords(message, this.capabilities))
+  }
+
+  async queue(run: RunId, message: string): Promise<void> {
+    await this.tell(this.require(run), 'queue', steeredWords(message, this.capabilities))
+  }
+
+  /** How many messages a lane's agent is owed: sent, and not in its conversation yet. */
+  unread(run: RunId): number {
+    return this.runs.get(run)?.words.size ?? 0
+  }
+
+  /** What a lane was never given, or may not have read, as it is let go of. */
+  takeUnsent(run: RunId): { words: string; typed: boolean }[] {
+    const entry = this.runs.get(run)
+    if (!entry) return []
+    const left = [...entry.words.values()]
+    entry.words.clear()
+    for (const one of left)
+      this.settle(one, new WorkerRefusedError('the agent was let go of first'))
+    return left.map((one) => ({ words: one.message, typed: one.posted }))
+  }
+
+  /**
+   * Words for an agent, settled once its side has them. A lane connects some seconds after it
+   * starts and opens its conversation after that, and words written before it hears were dropped
+   * where nobody saw: so they are held here until it connects, sent with an id, and this waits
+   * for the lane to say `received` — and throws, said in words, when it does not. A lane that
+   * never says `received` is one started before lanes did: told as before, and trusted.
+   */
+  private tell(entry: Run, type: 'steer' | 'queue', message: string): Promise<void> {
+    if (entry.child) {
+      this.send(entry, { type, message })
+      return Promise.resolve()
+    }
+    const id = `${Date.now().toString(36)}-${entry.words.size}-${Math.random().toString(36).slice(2, 8)}`
+    const one: Words = {
+      id,
+      type,
+      message,
+      posted: false,
+      received: false,
+      settle: null,
+      timer: null,
+    }
+    return new Promise<void>((resolve, reject) => {
+      one.settle = (err) => (err ? reject(err) : resolve())
+      entry.words.set(id, one)
+      one.timer = setTimeout(() => this.unheard(entry, one), this.opts.receivedMs ?? RECEIVED_MS)
+      one.timer.unref?.()
+      // Posted once the lane says it hears (`received`, id null) — or, from a lane started before
+      // lanes said that, once it says anything at all (`dispatch`).
+      if (entry.hears) this.post(entry, one)
+    })
+  }
+
+  private post(entry: Run, one: Words): void {
+    one.posted = true
+    entry.channel?.send({ type: one.type, message: one.message, id: one.id })
+  }
+
+  /** Words whose lane never said it has them, given up and said why. */
+  private unheard(entry: Run, one: Words): void {
+    if (entry.words.get(one.id) !== one || one.received) return
+    entry.words.delete(one.id)
+    const seconds = Math.round((this.opts.receivedMs ?? RECEIVED_MS) / 1000)
+    this.settle(
+      one,
+      new WorkerRefusedError(
+        one.posted
+          ? `its lane did not say it had the message within ${seconds} s, so it may not have it: look in its lane before saying it again`
+          : `its lane did not connect to Tade within ${seconds} s, so nothing was said to it`,
+      ),
+    )
+  }
+
+  private settle(one: Words, err?: Error): void {
+    if (one.timer) clearTimeout(one.timer)
+    one.timer = null
+    const settle = one.settle
+    one.settle = null
+    settle?.(err)
+  }
+
+  async decide(run: RunId, requestId: string, decision: PermissionDecision): Promise<void> {
+    const entry = this.require(run)
+    if (!entry.held.delete(requestId)) throw new PermissionNotPendingError(requestId)
+    this.send(entry, {
+      type: 'decision',
+      requestId,
+      allow: decision.allow,
+      reason: decision.reason ?? '',
+    })
+  }
+
+  async answer(run: RunId, callId: string, result: { ok: boolean; text: string }): Promise<void> {
+    const entry = this.require(run)
+    if (!entry.channel?.connected) return
+    entry.channel.send({ type: 'extension_result', callId, ok: result.ok, text: result.text })
+  }
+
+  async setModel(run: RunId, model: WorkerModel): Promise<void> {
+    this.send(this.require(run), { type: 'model', provider: model.provider ?? '', id: model.id })
+  }
+
+  async setThinking(run: RunId, level: ThinkingLevel): Promise<void> {
+    this.send(this.require(run), { type: 'thinking', level })
+  }
+
+  async modelOf(run: RunId): Promise<WorkerModel | null> {
+    const said = this.require(run).model
+    if (!said) return null
+    const slash = said.indexOf('/')
+    return slash < 0 ? { id: said } : { provider: said.slice(0, slash), id: said.slice(slash + 1) }
+  }
+
+  async name(run: RunId, _title: string): Promise<void> {
+    this.require(run)
+    throw new Error(`the durable harness ${this.capabilities.why.rename}`)
+  }
+
+  async abort(run: RunId): Promise<void> {
+    this.send(this.require(run), { type: 'abort' })
+  }
+
+  /**
+   * Pi Durable's own compaction, on a headless run, between turns: settled once the summary is in
+   * its conversation, keeping its session. Told to keep, under their own headings, what exists
+   * nowhere but there (`MUST_CARRY`). An agent in a lane compacts by itself (`why.compact`).
+   */
+  async compact(run: RunId): Promise<void> {
+    const entry = this.require(run)
+    if (!entry.child) throw new Error(`the durable harness ${this.capabilities.why.compact}`)
+    await this.ask(entry, { type: 'compact' })
+  }
+
+  async stop(run: RunId): Promise<void> {
+    const entry = this.runs.get(run)
+    // Not supervised here — a window that opened after its lane ended — and still the host's: its
+    // launch file is the run's own name for it, so the host is told to end it all the same.
+    if (!entry) return endOnHost(hostPaths(join(this.opts.runDir, DURABLE)), this.launchFile(run))
+    this.takeUnsent(run)
+    this.runs.delete(run)
+    if (entry.child) {
+      this.end(entry, 'it was stopped')
+      return
+    }
+    if (entry.channel?.connected) entry.channel.send({ type: 'shutdown' })
+    // Not connected, its agent is still the host's: told there, so stopping it stops it.
+    else await endOnHost(hostPaths(join(this.opts.runDir, DURABLE)), this.launchFile(run))
+    await entry.channel?.close()
+  }
+
+  onSignal(run: RunId, listener: WorkerSignalListener): Unsubscribe {
+    let set = this.listeners.get(run)
+    if (!set) {
+      set = new Set()
+      this.listeners.set(run, set)
+    }
+    set.add(listener)
+    return () => {
+      this.listeners.get(run)?.delete(listener)
+    }
+  }
+
+  async list(): Promise<WorkerHandle[]> {
+    return [...this.runs.values()].map((entry) => ({ ...entry.handle }))
+  }
+
+  /**
+   * The runs of the agents its home's host holds, whether or not their lanes are open: an agent is
+   * the host's, and a lane only a view of it. Null where the host did not answer in time.
+   */
+  held(): Promise<string[] | null> {
+    return heldOnHost(hostPaths(join(this.opts.runDir, DURABLE)))
+  }
+
+  /**
+   * Let go without ending anything: a lane is its own process, and carries on. A headless run has
+   * no lane to carry on in, so letting go of it is ending it — closed, so its store holds what it
+   * was doing, and the next start carries on from there.
+   *
+   * A lane's agent that has said nothing yet may not have reached its host — a window that started
+   * one and closed at once, as `tade run start` does — and under `pty` its lane ends with the
+   * window, taking the only thing that would have opened it. So it is handed to the host here,
+   * as its lane would have, before anything is let go of.
+   */
+  async detach(): Promise<void> {
+    const runs = [...this.runs.values()]
+    for (const entry of runs) this.takeUnsent(entry.handle.run)
+    this.runs.clear()
+    await this.handToHost(runs)
+    for (const entry of runs) if (entry.child) this.end(entry, 'the window let go of it')
+    await Promise.all(runs.map((entry) => entry.channel?.close()))
+  }
+
+  async shutdown(): Promise<void> {
+    for (const entry of this.runs.values()) {
+      // Ended, not let go of: nothing is handed to the host.
+      entry.opens = null
+      if (entry.channel?.connected) entry.channel.send({ type: 'shutdown' })
+    }
+    await this.detach()
+  }
+
+  /** Each lane's `open` that its agent has not answered yet, said to the host (`detach`). */
+  private async handToHost(runs: readonly Run[]): Promise<void> {
+    const opens = runs.flatMap((entry) => (entry.opens ? [entry.opens] : []))
+    if (opens.length === 0) return
+    const paths = hostPaths(join(this.opts.runDir, DURABLE))
+    const socket = await reachHost(paths, { within: HAND_MS })
+    if (!socket) {
+      this.opts.onWarning(
+        `${opens.length} agent(s) had not reached the agent host when Tade let go of them, and no host answered in time: they start again when their lanes are opened (its log: ${paths.log})`,
+      )
+      return
+    }
+    const lines = opens.map((one) => `${JSON.stringify(one)}\n`).join('')
+    await new Promise<void>((resolve) => socket.end(lines, () => resolve()))
+    socket.destroy()
+  }
+
+  /** End a headless run: told to close its store, then its group ended, its pipes let go of. */
+  private end(entry: Run, why: string): void {
+    for (const [, waiting] of entry.pending) waiting.reject(new Error(why))
+    entry.pending.clear()
+    const child = entry.child
+    if (!child) return
+    const line = `${JSON.stringify({ type: 'command', command: { type: 'shutdown' } })}\n`
+    // Written only to a pipe still open: one already shut is a run already going.
+    if (child.stdin?.writable) child.stdin.write(line)
+    endHeadless(child)
+  }
+
+  /** A request to a headless run, settled by its reply (`wire.ts`). */
+  private ask(
+    entry: Run,
+    message: { type: 'say'; message: string; whenBusy: 'steer' | 'followUp' } | { type: 'compact' },
+  ): Promise<void> {
+    const child = entry.child
+    if (!child?.stdin?.writable) {
+      return Promise.reject(new Error(`${entry.spec.run} is not running`))
+    }
+    const id = ++entry.asked
+    return new Promise<void>((resolve, reject) => {
+      entry.pending.set(id, { resolve, reject })
+      child.stdin?.write(`${JSON.stringify({ ...message, id })}\n`)
+    })
+  }
+
+  private dispatch(run: RunId, signal: WorkerSignal): void {
+    const entry = this.runs.get(run)
+    // Its agent said something, so the host has it: nothing for `detach` to hand over.
+    if (entry) entry.opens = null
+    if (entry && !entry.child && !entry.hears && signal.type !== 'received') {
+      // A lane started before lanes said `received` is talking, so it is connected: what waited
+      // for it is told now, and trusted as it always was.
+      for (const one of [...entry.words.values()]) {
+        if (one.posted) continue
+        this.post(entry, one)
+        entry.words.delete(one.id)
+        this.settle(one)
+      }
+    }
+    if (entry) {
+      switch (signal.type) {
+        case 'started':
+          entry.handle.sessionId = signal.sessionId
+          entry.model = signal.model ?? entry.model
+          entry.thinking = signal.thinking ?? entry.thinking
+          break
+        case 'permission_request':
+          entry.held.add(signal.requestId)
+          break
+        case 'permission_resolved':
+          entry.held.delete(signal.requestId)
+          break
+        case 'received': {
+          if (signal.id === null) {
+            // Connected, and it hears: what waited for it goes now.
+            entry.hears = true
+            for (const one of entry.words.values()) if (!one.posted) this.post(entry, one)
+            break
+          }
+          const one = entry.words.get(signal.id)
+          if (!one) break
+          one.received = true
+          this.settle(one)
+          break
+        }
+        case 'delivered':
+          entry.words.delete(signal.id)
+          break
+        case 'unsent': {
+          const one = signal.id ? entry.words.get(signal.id) : undefined
+          if (!one) break
+          entry.words.delete(one.id)
+          this.settle(one, new WorkerRefusedError(`its agent could not be given it: ${signal.why}`))
+          break
+        }
+        case 'usage':
+          // A plan's reading arrives with the answer whose usage this is: held before the turn
+          // ends, which is when the supervisor writes it down (`plan_said`).
+          if (signal.plan) void this.readLimits()
+          break
+        default:
+          break
+      }
+    }
+    for (const listener of this.listeners.get(run) ?? []) {
+      try {
+        listener(signal)
+      } catch {
+        // A broken listener must never take the channel down with it.
+      }
+    }
+  }
+
+  /** The newest plan reading a lane of this account left, held for `limits()`. */
+  private async readLimits(): Promise<void> {
+    try {
+      this.planLimits = newer(
+        this.planLimits,
+        keptLimits(await readFile(this.limitsFile(), 'utf8')),
+      )
+    } catch {
+      // Nothing heard yet: the next answer brings one.
+    }
+  }
+
+  private send(entry: Run, command: WorkerCommand): void {
+    if (entry.child) {
+      if (!entry.child.stdin?.writable) throw new Error(`${entry.spec.run} is not running`)
+      entry.child.stdin.write(`${JSON.stringify({ type: 'command', command })}\n`)
+      return
+    }
+    if (!entry.channel?.connected) {
+      throw new Error(
+        `${entry.spec.run} is not connected to Tade yet: its lane has not started, or has ended`,
+      )
+    }
+    entry.channel.send(command)
+  }
+
+  private require(run: RunId): Run {
+    const entry = this.runs.get(run)
+    if (!entry) throw new WorkerNotFoundError(run)
+    return entry
+  }
+
+  private storeOf(task: string): string {
+    return storePath(this.opts.runDir, task)
+  }
+
+  /**
+   * The newest plan reading any of its stores kept, on the answer that carried it: what a window
+   * shows where the file its agents keep the newest in is gone. A store that cannot be read is
+   * passed over and said; it says nothing about the others.
+   */
+  private storedLimits(): PlanLimits | null {
+    let held: PlanLimits | null = null
+    let names: string[] = []
+    try {
+      names = readdirSync(join(this.opts.runDir, DURABLE)).filter((one) => one.endsWith('.sqlite'))
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+    }
+    for (const name of names) {
+      try {
+        held = newer(held, limitsInStore(join(this.opts.runDir, DURABLE, name)))
+      } catch (err) {
+        this.opts.onWarning(`could not read the plan kept in ${name}: ${(err as Error).message}`)
+      }
+    }
+    return held
+  }
+
+  private launchFile(run: string): string {
+    return join(this.opts.runDir, DURABLE, `${hashOf(run)}.launch.json`)
+  }
+
+  private filesDir(run: string): string {
+    return join(this.opts.runDir, DURABLE, hashOf(run))
+  }
+
+  /** Where this account's lanes leave their plan reading: one plan per account. */
+  private limitsFile(): string {
+    const account = this.opts.account?.name ?? 'own'
+    return join(this.opts.runDir, DURABLE, 'plans', `${hashOf(account)}.json`)
+  }
+
+  private runEnv(spec: WorkerSpec): Record<string, string> {
+    const account = this.opts.account
+    return {
+      ...(spec.env ?? {}),
+      // The account is the lane's: pi-claude-code hands it to every `claude` it starts.
+      ...(account?.kind === 'subscription' ? { CLAUDE_CONFIG_DIR: account.dir } : {}),
+      [WORKER_ENV.socket]: runSocket(this.opts.socketDir, spec.run),
+      [WORKER_ENV.run]: spec.run,
+      [WORKER_ENV.task]: spec.task,
+      [WORKER_ENV.approvals]: this.opts.approvals,
+      ...(spec.extras?.tools ? { [WORKER_ENV.tools]: spec.extras.tools } : {}),
+      ...(spec.title ? { [WORKER_ENV.title]: spec.title } : {}),
+    }
+  }
+}
+
+function hashOf(text: string): string {
+  return createHash('sha1').update(text).digest('hex').slice(0, 12)
+}
+
+/** Where a run's supervision socket is: derived from the run, so both ends agree untold. */
+export function runSocket(dir: string, run: string): string {
+  return join(dir, `durable-${hashOf(run)}.sock`)
+}

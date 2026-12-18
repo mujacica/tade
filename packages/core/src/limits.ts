@@ -1,6 +1,7 @@
+import { signsInAs } from './borrows.ts'
 import type { TadeEvent } from './events.ts'
 import type { SignInUse } from './project.ts'
-import { noRunFacts, type RunFacts, runFactsOf } from './spend.ts'
+import { noRunFacts, type RunFacts, runFactsOf, UNRECORDED } from './spend.ts'
 
 // How much of a subscription's plan has been used, and when it starts over.
 //
@@ -64,6 +65,23 @@ export interface PlanSaid {
   /** When it said it. */
   at: number
   windows: readonly PlanWindow[]
+  /**
+   * Read back out of the journal (`plansSaidFrom`) rather than held by a
+   * harness now: what the service said the last time anything here heard it,
+   * and nothing since. Absent where the harness itself holds the reading.
+   */
+  remembered?: true
+}
+
+/**
+ * A window that has started over since its reading: when it did, and nothing
+ * about how much of the new one is used, which nobody has said.
+ */
+export interface PlanReset {
+  /** What it covers: `5h`, `7d`. */
+  label: string
+  /** When it started over, as the reading said it would. */
+  resetAt: number
 }
 
 /**
@@ -116,6 +134,13 @@ export interface PlanStanding {
   at: number | null
   /** Why there is nothing to show, in words. Null when there is something. */
   cannotTell: string | null
+  /**
+   * The windows of its reading that have started over since, each drawn as
+   * reset and never as the figure it had before. Absent where none has.
+   */
+  reset?: readonly PlanReset[]
+  /** The reading is remembered (`PlanSaid.remembered`), not held by a harness now. */
+  remembered?: true
   /** Who runs as it, carried from its source. */
   uses?: SignInUse
   /** Whose subscription it is, carried from its source (`PlanSource.identity`). */
@@ -126,6 +151,8 @@ const SAYS_NOTHING = 'does not say how much of a plan is used'
 const HAS_NOT_SAID = 'has not said how much of the plan is used yet'
 const STARTED_OVER =
   'every window it named has started over since it last said, so what is used of the new one has not been reported'
+const ONLY_REMEMBERED =
+  'has said nothing since the reading Tade remembers, so at least that much of its plan is used and how much more is unknown'
 
 /**
  * What each account's plan standing is now.
@@ -155,20 +182,36 @@ export function planStandings(sources: readonly PlanSource[], now: number): Plan
     // A window whose reset has gone by started over, and what has been used of
     // the new one was never reported. Keeping the old percentage would be the
     // one thing worse than an empty row: a number that is wrong and looks
-    // exactly like a number that is right.
-    const windows = source.said.windows.filter((window) => running(window, now))
-    if (windows.length === 0) return nothing(STARTED_OVER)
-    return { ...where, windows, at: source.said.at, cannotTell: null }
+    // exactly like a number that is right. So it is projected forward as
+    // *reset* — true, and with no figure — and the ones still running keep
+    // theirs, which is the reading carried to now.
+    const read = source.said.windows.filter(reported)
+    const windows = read.filter((window) => !startedOver(window, now))
+    const reset = read
+      .filter((window) => startedOver(window, now))
+      .map((window) => ({ label: window.label, resetAt: window.resetsAt }))
+    const seen = {
+      ...(reset.length > 0 ? { reset } : {}),
+      ...(source.said.remembered ? { remembered: true as const } : {}),
+    }
+    if (windows.length === 0) return { ...nothing(STARTED_OVER), ...seen }
+    return { ...where, windows, at: source.said.at, cannotTell: null, ...seen }
   })
 }
 
-/** Whether a window is one the reported figure is still about. */
-function running(window: PlanWindow, now: number): boolean {
-  if (!Number.isFinite(window.used) || window.used < 0) return false
-  // No reset time at all is a figure with no expiry: kept, because the harness
-  // reported it and only the harness knows what it covers.
-  if (!Number.isFinite(window.resetsAt) || window.resetsAt <= 0) return true
-  return window.resetsAt > now
+/** Whether a window carries a share at all: one that is not a number is no reading. */
+function reported(window: PlanWindow): boolean {
+  return Number.isFinite(window.used) && window.used >= 0
+}
+
+/**
+ * Whether a window has started over since it was read. No reset time at all is
+ * a figure with no expiry: kept, because the harness reported it and only the
+ * harness knows what it covers.
+ */
+function startedOver(window: PlanWindow, now: number): boolean {
+  if (!Number.isFinite(window.resetsAt) || window.resetsAt <= 0) return false
+  return window.resetsAt <= now
 }
 
 /**
@@ -192,6 +235,10 @@ export interface TightestPlan {
   tightest: PlanWindow
   /** When the harness said it. */
   at: number
+  /** Its windows that have started over since, carried from its standing. */
+  reset?: readonly PlanReset[]
+  /** The reading is remembered rather than held by a harness now, carried from its standing. */
+  remembered?: true
 }
 
 /** The account closest to running out, and everything it said about itself. */
@@ -231,6 +278,8 @@ function planOf(standing: PlanStanding): TightestPlan | null {
     windows: standing.windows,
     tightest,
     at,
+    ...(standing.reset ? { reset: standing.reset } : {}),
+    ...(standing.remembered ? { remembered: true as const } : {}),
   }
 }
 
@@ -418,7 +467,10 @@ export interface StartSays {
  * **It never moves work to another account.** Which sign-in agents run as is
  * a person's decision — theirs in Settings, or the orchestrator's on their own
  * words naming it (`reach.ts`) — and a rule that moved work to a less full plan
- * would be that decision taken by a rule nobody asked.
+ * would be that decision taken by a rule nobody asked. The one rule that does
+ * is the one they did ask for, once, as a standing answer: `workers.swap`
+ * (`swap.ts`), which moves the work among their own signed-in accounts before
+ * a start would be held here.
  *
  * `probing` is a request from outside running now, where one is — only the
  * window knows what runs, so it is always said and never assumed. `spends` is
@@ -445,8 +497,12 @@ export function planTooTight(
           : `${used}, and what is left of it is not a schedule's to spend while queue.hold_scheduled is on`,
     }
   }
-  if (of !== 'outside' || spent.cannotTell === null) return null
-  const said = `${planLabel(spent)} ${spent.cannotTell}`
+  // A remembered reading holds when it was nearly full — a share only grows
+  // inside its window — but is no room: nothing has said anything since, and
+  // work on the same sign-in outside Tade fills it without anybody here told.
+  const unknown = spent.cannotTell ?? (spent.remembered ? ONLY_REMEMBERED : null)
+  if (of !== 'outside' || unknown === null) return null
+  const said = `${planLabel(spent)} ${unknown}`
   return probing === null
     ? {
         kind: 'probe',
@@ -490,6 +546,17 @@ export interface PlanStandingSaid {
   cannotTell: string | null
   /** How long ago the harness said it. Null where it never has. */
   saidAgo: number | null
+  /**
+   * Read back out of the journal rather than held by a harness now: nothing
+   * has said anything since `saidAgo`, so each share is what was used then —
+   * at least that much is used now, never a fresh figure.
+   */
+  remembered: boolean
+  /**
+   * The windows that have started over since the reading, and how long ago
+   * each did: what is used of the new one nobody has said, which is not none.
+   */
+  reset: readonly { label: string; ago: number }[]
   /**
    * Who runs as it: whether new agents do, and which projects name it as
    * theirs (`accountFor`). Null where whoever gathered the sign-ins could not say.
@@ -562,8 +629,72 @@ function standingSaid(standing: PlanStanding, now: number): PlanStandingSaid {
     pressure: tightest === null ? null : planPressure(tightest.used),
     cannotTell: standing.cannotTell,
     saidAgo: standing.at === null ? null : Math.max(0, now - standing.at),
+    remembered: standing.remembered === true,
+    reset: (standing.reset ?? []).map((one) => ({
+      label: one.label,
+      ago: Math.max(0, now - one.resetAt),
+    })),
     uses: standing.uses ?? null,
   }
+}
+
+/** Where a sign-in's reading is filed: its harness, and its account or none for its own. */
+export function planKey(harness: string, account: string | null): string {
+  return `${harness}\u0000${account ?? ''}`
+}
+
+/**
+ * The last reading of every sign-in's plan in the journal, keyed by `planKey`
+ * and marked `remembered`.
+ *
+ * A harness holds only what its own agents told it in this process, so
+ * between conversations, and after every restart, a plan nobody is talking to
+ * read as nothing at all — while the journal had written down every reading
+ * as each turn ended (`plan_said`). This reads the newest back, by when the
+ * service said it, so a figure outlives the conversation that heard it.
+ *
+ * Only what the line itself says decides whose it is: a line with no harness
+ * is filed under nobody and skipped, because a reading put on the wrong
+ * sign-in is worse than none. The windows are kept as they were said —
+ * whether one has started over since is `planStandings`' to decide, with the
+ * clock it is given.
+ */
+export function plansSaidFrom(events: readonly TadeEvent[]): Map<string, PlanSaid> {
+  const last = new Map<string, PlanSaid>()
+  for (const event of events) {
+    if (event.type !== 'plan_said') continue
+    const said = event.detail.at
+    const at = typeof said === 'number' && Number.isFinite(said) ? said : Date.parse(event.ts)
+    if (!Number.isFinite(at)) continue
+    const { harness, account } = runFactsOf(event)
+    if (harness === UNRECORDED) continue
+    const windows = windowsSaid(event.detail.windows)
+    if (windows.length === 0) continue
+    // A harness on another's sign-ins (`signsInAs`) read that sign-in's plan.
+    const key = planKey(signsInAs(harness), account)
+    const was = last.get(key)
+    if (was && was.at > at) continue
+    last.set(key, { at, windows, remembered: true })
+  }
+  return last
+}
+
+/** A `plan_said` line's windows, as a plan is drawn with them; anything that is not one is left out. */
+function windowsSaid(windows: unknown): PlanWindow[] {
+  if (!Array.isArray(windows)) return []
+  const out: PlanWindow[] = []
+  for (const one of windows as unknown[]) {
+    if (typeof one !== 'object' || one === null) continue
+    const { minutes, used, resetsAt } = one as Record<string, unknown>
+    if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes <= 0) continue
+    if (typeof used !== 'number' || !Number.isFinite(used) || used < 0) continue
+    out.push({
+      label: windowLabel(minutes),
+      used,
+      resetsAt: typeof resetsAt === 'number' && Number.isFinite(resetsAt) ? resetsAt : 0,
+    })
+  }
+  return out
 }
 
 /**

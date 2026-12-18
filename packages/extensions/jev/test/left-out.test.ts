@@ -106,7 +106,7 @@ describe('a change with generated files in it', () => {
       home: repo.home,
       projects: { city: { root: repo.root } },
       env: { TYPESAFE_API_KEY: 'k' },
-      fetch: typesafe({ test_missing: 0.9 }, seen),
+      fetch: typesafe({ error_swallowed: 0.9 }, seen),
       now: Date.now,
       exec: git.exec,
     })
@@ -117,7 +117,9 @@ describe('a change with generated files in it', () => {
       turnedOn: new Date(NOW - 60_000).toISOString(),
     })
     // It looked, and found what it found about the fix.
-    expect(look.found.map((finding) => named(finding.key))).toEqual(['city/nightly:test_missing'])
+    expect(look.found.map((finding) => named(finding.key))).toEqual([
+      'city/nightly:error_swallowed',
+    ])
     const detail = look.found[0]?.detail ?? ''
     // And the finding says what was left out, by name and why, to the agent
     // that has to account for it.

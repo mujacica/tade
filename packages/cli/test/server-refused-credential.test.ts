@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { type AddressInfo, createServer } from 'node:net'
 import { join } from 'node:path'
-import { BOXED_HARNESSES, type BoxedHarness, NodeAgent, nodeHandler } from '@tade/node'
+import { NodeAgent, nodeHandler } from '@tade/node'
 import { LinkClient } from '@tade/protocol/client'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { Server } from '@tade/server'
@@ -27,21 +27,8 @@ import { openServerTade } from '../src/server-tade.ts'
 // the node and its proxy. Stand-ins: the orchestrator's model, the agent and
 // its provider — and no key at all, which is the point.
 
-const STAND_IN_CLAUDE = join(
-  import.meta.dirname,
-  '../../harnesses/claude/test/fixtures/claude-in-a-box.mjs',
-)
 const PROJECT = 'tade'
 const SAYS = 'the anthropic route has no key on this node'
-
-const HARNESSES: Record<string, BoxedHarness> = {
-  ...BOXED_HARNESSES,
-  'claude-code': {
-    ...(BOXED_HARNESSES['claude-code'] as BoxedHarness),
-    adapter: (at) =>
-      (BOXED_HARNESSES['claude-code'] as BoxedHarness).adapter({ ...at, bin: STAND_IN_CLAUDE }),
-  },
-}
 
 const closing: Array<() => Promise<unknown>> = []
 afterEach(async () => {
@@ -90,7 +77,7 @@ describe('a server whose node holds no credential for its agent’s route', () =
         'workers:',
         '  routes:',
         '    default:',
-        '      harness: claude-code',
+        '      harness: durable',
         '      provider: anthropic',
         '',
       ].join('\n'),
@@ -113,7 +100,6 @@ describe('a server whose node holds no credential for its agent’s route', () =
       secret: () => undefined,
       routes: withUpstreams(ROUTES, { anthropic: anthropic.url }),
       relayPort: await freePort(),
-      harnesses: HARNESSES,
     })
     closing.push(async () => {
       for (const one of node.held()) await node.stop(one.box)
@@ -154,7 +140,7 @@ describe('a server whose node holds no credential for its agent’s route', () =
       project: PROJECT,
       slug: 'boxed',
       intent: 'say ok from a box',
-      harness: 'claude-code',
+      harness: 'durable',
       start: { after: [], prompt: 'say ok', touches: [] },
     })
     // The queue tries it: it is refused before a box is made.
@@ -174,7 +160,9 @@ describe('a server whose node holds no credential for its agent’s route', () =
         detail: expect.objectContaining({
           why: 'no credential',
           what: 'started',
+          // Pi Durable runs on its owner's Claude subscription too, which would stand in for the key.
           says: `${SAYS}, and it holds no anthropic subscription for its owner`,
+          fix: "give this node a key for the anthropic route, or sign its owner in to their anthropic subscription on the server's setup",
           node: 'ipax',
         }),
       }),

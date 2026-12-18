@@ -1,0 +1,315 @@
+import type { Config } from './config.ts'
+import { HARNESS_CHOICES } from './model.ts'
+import type { Setting, SettingGroup } from './settings.ts'
+
+// The rows for what the person opened to their own words on 2026-12-17 ("Open
+// them on my own words too"): what was `never` and had no row, because a row
+// was only a door for the person. Each is `asked` with its own sentence
+// (`ASKED` in `reach.ts`), so the orchestrator writes it through the page's one
+// write path (`tade_setting_change`) only on a line the person said naming it,
+// and every change writes `config_changed` with that line.
+//
+// **Never a key's value.** An account's key, an extension's token and a
+// server's credential are typed by the person into the write themselves
+// (`credentialAt`); what is here is which variable one is read from, which is
+// not a credential. Its own file because `settings.ts` is at its budget, the
+// reason `settings-keep.ts` gives.
+
+/** Words that name an MCP server's row together with its name (`saidTogether`). */
+const SERVER_WORDS = ['server', 'mcp']
+
+/** A harness as people call it. */
+function titleOf(harness: string): string {
+  return HARNESS_CHOICES.find((one) => one.id === harness)?.title ?? harness
+}
+
+/** What names one account's rows: its name with `account`, never its name alone. */
+function accountSaid(name: string): string {
+  return `${name} account`
+}
+
+/**
+ * One account's harness row: what it is an account of. Setting it on a name
+ * not written yet adds the account (`accountToAdd`); setting it empty takes
+ * the account away — signed out, its folder removed, and every project that
+ * named it back on the machine's. Both are the workbench's own acts, done by
+ * the window (`accountActed`), and a harness an account already has is never
+ * changed: that is another account.
+ */
+function harnessRow(name: string, harness: string): Setting {
+  return {
+    path: `accounts.${name}.harness`,
+    title: `${accountSaid(name)} harness`,
+    means: `which harness ${name} is a sign-in of; set on a name that is not there to add one, empty to take ${name} away, signed out`,
+    value: harness,
+    fallback: 'no such account',
+    type: { kind: 'choice', options: ['', ...HARNESS_CHOICES.map((one) => one.id)] },
+    live: true,
+    saidAs: [accountSaid(name)],
+  }
+}
+
+/**
+ * Each added account's rows: what it is an account of, whether it is a plan
+ * or a key, and what it starts with — never its key, which the person types.
+ */
+function accountRows(config: Config): Setting[] {
+  return Object.entries(config.accounts).flatMap(([name, account]): Setting[] => {
+    const said = accountSaid(name)
+    return [
+      harnessRow(name, account.harness),
+      {
+        path: `accounts.${name}.kind`,
+        title: `${said} kind`,
+        means: `subscription: signed in to a plan in ${titleOf(account.harness)}’s own sign-in; api-key: paid with a key you type into Settings`,
+        value: account.kind,
+        fallback: 'subscription',
+        type: { kind: 'choice', options: ['subscription', 'api-key'] },
+        live: true,
+        saidTogether: [
+          [said, 'kind'],
+          [said, 'api key'],
+          [said, 'subscription'],
+        ],
+      },
+      {
+        path: `accounts.${name}.share`,
+        title: `${said} shares your settings`,
+        means: 'start it with your own settings, skills and plugins rather than bare',
+        value: String(account.share),
+        fallback: 'true',
+        type: { kind: 'flag' },
+        live: false,
+        saidTogether: [
+          [said, 'share'],
+          [said, 'bare'],
+        ],
+      },
+    ]
+  })
+}
+
+/** The row an account that is not there yet would have: setting its harness adds it. */
+const NEW_ACCOUNT_ROW = /^accounts\.([a-z0-9][a-z0-9-]*)\.harness$/
+
+/**
+ * The row an account not written yet would have at `path` — which is how the
+ * orchestrator adds one, as it adds a route (`rowToAdd`): by setting its
+ * harness, on the person's words naming that account. Null where the path is
+ * no such row, or names one there is.
+ */
+export function accountToAdd(config: Config, path: string): Setting | null {
+  const name = NEW_ACCOUNT_ROW.exec(path)?.[1]
+  if (!name || name === 'default' || Object.hasOwn(config.accounts, name)) return null
+  const row = harnessRow(name, '')
+  return { ...row, means: `there is no ${name} account yet, and this adds it: ${row.means}` }
+}
+
+/** An MCP server's rows: its switch, and how it is reached and started. */
+function serverRows(name: string, server: Config['mcp']['servers'][string]): Setting[] {
+  const together = (word: string): string[][] => [
+    [name, word],
+    ...SERVER_WORDS.map((one) => [name, one, word]),
+  ]
+  const row = (
+    key: string,
+    title: string,
+    means: string,
+    value: string,
+    type: Setting['type'],
+    words: string[],
+  ): Setting => ({
+    path: `mcp.servers.${name}.${key}`,
+    title: `${name} server ${title}`,
+    means,
+    value,
+    fallback: key === 'enabled' ? 'false' : 'what the catalogue says',
+    type,
+    // Off is at once; on connects the next time Tade starts (`turnServer`).
+    live: key === 'enabled',
+    saidTogether: words.flatMap(together),
+  })
+  return [
+    row(
+      'enabled',
+      'on',
+      'on: it is started or reached the next time Tade starts and its tools are offered to every agent and to me; off is at once',
+      String(server.enabled === true),
+      { kind: 'flag' },
+      ['on', 'off', 'enable', 'disable', 'turn'],
+    ),
+    row(
+      'command',
+      'command',
+      'the program Tade starts for a stdio server, run as you',
+      server.command ?? '',
+      { kind: 'text', placeholder: 'npx -y @example/mcp' },
+      ['command'],
+    ),
+    row(
+      'url',
+      'address',
+      'where an http or sse server answers',
+      server.url ?? '',
+      { kind: 'text', placeholder: 'https://mcp.example.com/mcp' },
+      ['url', 'address'],
+    ),
+    row(
+      'key_env',
+      'key variable',
+      'the environment variable its key is read from, which wins over a pasted one',
+      server.key_env ?? '',
+      { kind: 'text', placeholder: 'LINEAR_API_KEY' },
+      ['key variable', 'key_env'],
+    ),
+    row(
+      'tools',
+      'tools',
+      'offer only these of its tools to your agents, by the name Tade gives them; empty offers all',
+      (server.tools ?? []).join(' '),
+      { kind: 'text', placeholder: 'mcp-linear__search', list: true },
+      ['tools'],
+    ),
+  ]
+}
+
+/**
+ * Turning an extension on or off: its own switch (`extensions.<name>.enabled`),
+ * for each one the config or the loaded extensions name. One turned on loads
+ * the next time Tade starts, as from the Extensions page; off stops it.
+ */
+function extensionRows(names: readonly string[], config: Config): Setting[] {
+  return names.map((name) => {
+    const written = config.extensions[name]?.enabled
+    return {
+      path: `extensions.${name}.enabled`,
+      title: `${name} extension on`,
+      means:
+        'on: its tools are offered to every agent and to me, the next time Tade starts for one of yours; off stops it',
+      value: written === undefined ? '' : String(written),
+      fallback: 'on for Tade’s own, off for yours',
+      type: { kind: 'flag' },
+      live: false,
+      saidTogether: [
+        [name, 'extension', 'on'],
+        [name, 'extension', 'off'],
+        [name, 'extension', 'enable'],
+        [name, 'extension', 'disable'],
+        [name, 'extension', 'turn'],
+      ],
+    }
+  })
+}
+
+/**
+ * Where each route sends its agents' work, and the orchestrator its own
+ * conversation: a provider, beside the model it is chosen with. Empty takes
+ * it away, and the model names its own.
+ */
+function providerRows(config: Config): Setting[] {
+  const routes = Object.entries(config.workers.routes).flatMap(([name, route]): Setting[] => [
+    {
+      path: `workers.routes.${name}.provider`,
+      title: `${name} route provider`,
+      means: `the provider ${name}’s agents’ work is sent to, beside its model; empty lets the model name its own`,
+      value: route.provider ?? '',
+      fallback: 'the model names it',
+      type: { kind: 'text', placeholder: 'openrouter' },
+      live: true,
+    },
+  ])
+  return [
+    ...routes,
+    {
+      path: 'orchestrator.provider',
+      title: 'Provider',
+      means: 'the provider everything said to the orchestrator is sent to, beside its model',
+      value: config.orchestrator.provider ?? '',
+      fallback: 'the model names it',
+      type: { kind: 'text', placeholder: 'anthropic' },
+      live: false,
+    },
+  ]
+}
+
+/** What approvals let through, and where speech is sent to be written down. */
+function gateAndVoiceRows(config: Config): Setting[] {
+  const stt = config.surfaces.voice.stt
+  return [
+    {
+      path: 'approvals.auto_allow',
+      saidAs: ['auto allow', 'auto-allow', 'tools that never ask'],
+      title: 'Tools that never ask',
+      means:
+        'under policy approvals, these tools run without asking you first, by their exact names',
+      value: config.approvals.auto_allow.join(' '),
+      fallback: 'none',
+      type: { kind: 'text', placeholder: 'read grep', list: true },
+      live: false,
+    },
+    {
+      path: 'surfaces.voice.stt.base_url',
+      saidAs: ['speech to text address', 'transcription address', 'stt base url'],
+      title: 'Speech to text address',
+      means: 'where what you say is sent to be written down, when it is not the provider’s own',
+      value: stt.base_url ?? '',
+      fallback: 'the provider’s own',
+      type: { kind: 'text', placeholder: 'https://api.openai.com/v1' },
+      live: false,
+    },
+    {
+      path: 'surfaces.voice.stt.api_key_env',
+      saidAs: ['speech to text key variable', 'transcription key variable', 'stt api key env'],
+      title: 'Speech to text key variable',
+      means: 'the environment variable the transcription key is read from',
+      value: stt.api_key_env ?? '',
+      fallback: 'the provider’s own variable',
+      type: { kind: 'text', placeholder: 'OPENAI_API_KEY' },
+      live: false,
+    },
+    {
+      path: 'surfaces.voice.stt.binary',
+      saidAs: ['whisper program', 'whisper binary', 'stt binary'],
+      title: 'Whisper program',
+      means: 'the whisper-cpp program run on this machine to hear you',
+      value: stt.binary ?? '',
+      fallback: 'whisper-cli on your PATH',
+      type: { kind: 'text', placeholder: '/opt/homebrew/bin/whisper-cli' },
+      live: false,
+    },
+  ]
+}
+
+/**
+ * What only the person's own words reach and had no row: their accounts, the
+ * MCP servers, each extension's switch. `extensions` are the names the window
+ * knows of — the loaded ones and the folder's — beside any the config names.
+ */
+export function openedGroup(config: Config, extensions: readonly string[] = []): SettingGroup {
+  const names = [...new Set([...extensions, ...Object.keys(config.extensions)])].sort()
+  return {
+    id: 'opened',
+    title: 'What only your words change',
+    about:
+      'What lets agents act unasked, gives them tools or a sign-in, or sends something somewhere: the tools approvals let through, where speech and work are sent, the accounts beside each harness’s own sign-in, the MCP servers, and each extension’s switch. A key is never here: you type it into Settings or `tade config`.',
+    keywords: [
+      'account',
+      'accounts',
+      'mcp',
+      'server',
+      'servers',
+      'extension',
+      'extensions',
+      'provider',
+    ],
+    settings: [
+      ...gateAndVoiceRows(config),
+      ...providerRows(config),
+      ...accountRows(config),
+      ...Object.entries(config.mcp.servers)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .flatMap(([name, server]) => serverRows(name, server)),
+      ...extensionRows(names, config),
+    ],
+  }
+}

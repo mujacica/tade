@@ -5,6 +5,7 @@ import { ExtensionHost } from '@tade/extensions-core'
 import { Workbench } from '@tade/workbench'
 import { readJournal } from '@tade/workbench/events'
 import { afterEach, describe, expect, it } from 'vitest'
+import { durableLaunchOf } from '../../../test/fixtures/durable.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import {
   BUILTIN_EXTENSIONS,
@@ -53,7 +54,7 @@ describe('an agent an extension starts', () => {
             },
           ],
           agents: (_ctx, project) => `${project.name} reports errors to the error tracker.`,
-          harness: { pi: { skills: ['skills/fixing'] } },
+          harness: { durable: { skills: ['skills/fixing'] } },
         },
       ],
       config: { extensions: {}, projects: { shop: { root: repo.root } } },
@@ -90,8 +91,9 @@ describe('an agent an extension starts', () => {
 
     // The agent runs with the extensions' words, skills and tools.
     const lane = tade.lane('shop/fix-shop-1a/agent' as never)
-    const args = lane?.spec.args ?? []
-    const told = args[args.indexOf('--append-system-prompt') + 1] ?? ''
+    // A durable lane is told it in its launch file, which its line names.
+    const launched = durableLaunchOf(lane?.spec.args ?? [])
+    const told = launched.instructions
     // It knows where it is: in Tade, on this task, in the checkout beside others.
     expect(told).toContain('You are running inside Tade')
     expect(told).toContain('Your task is shop/fix-shop-1a')
@@ -99,7 +101,7 @@ describe('an agent an extension starts', () => {
     expect(told).toContain('at the same time as other agents')
     expect(told).toContain(join(own, 'context.md'))
     expect(told).toContain('shop reports errors to the error tracker.')
-    expect(args[args.indexOf('--skill') + 1]).toBe(join(root, 'skills', 'fixing'))
+    expect(launched.skills).toEqual([join(root, 'skills', 'fixing')])
     const tools = JSON.parse(readFileSync(lane?.spec.env?.TADE_EXTENSION_TOOLS ?? '', 'utf8')) as {
       name: string
     }[]
@@ -221,7 +223,6 @@ describe('an agent an extension starts', () => {
       'review.pushed': 'repository',
       'review.settled': 'repository',
       'sentry.new-errors': 'repository',
-      'sentry.seer': 'repository',
     })
   })
 

@@ -65,23 +65,18 @@ describe('tade accounts, listing', () => {
   it('says each sign-in once, the one new agents run as marked, a project that chose it, and how to install a harness that is not here', async () => {
     const repo = mkrepo()
     const where = home(
-      'accounts:\n  work:\n    harness: claude-code\n' +
-        `projects:\n  app:\n    root: ${repo.root}\n    accounts:\n      claude-code: work\n`,
+      'accounts:\n  work:\n    harness: durable\n' +
+        `projects:\n  app:\n    root: ${repo.root}\n    accounts:\n      durable: work\n`,
     )
     const json = await tade(where, ['accounts', '--json', '-c', where.config])
     expect(json.code, json.err).toBe(0)
     const views = JSON.parse(json.out) as View[]
     expect(views.map((view) => [view.harness, view.name])).toEqual([
-      ['pi', null],
-      ['claude-code', null],
-      ['claude-code', 'work'],
-      ['codex', null],
-      ['acp', null],
-      ['grok', null],
-      ['opencode', null],
+      ['durable', null],
+      ['durable', 'work'],
     ])
-    const claude = views[1] as View
-    const work = views[2] as View
+    const claude = views[0] as View
+    const work = views[1] as View
     // The machine's own sign-in is still what new agents run as; only `app` chose `work`.
     expect(claude.forNewAgents).toBe(true)
     expect(work).toMatchObject({ forNewAgents: false, projects: ['app'] })
@@ -105,18 +100,31 @@ describe('tade accounts, listing', () => {
       if (!view.status.signedIn) expect(row).toContain(view.status.problem ?? 'not signed in')
     })
     const under = (row: string) => lines[lines.indexOf(row) + 1] ?? ''
-    const workRow = rows.find((row) => row.includes('claude-code · work')) ?? ''
+    const workRow = rows.find((row) => row.includes('durable · work')) ?? ''
     expect(under(workRow).trim()).toBe('new agents in app')
-    const claudeRow = rows.find((row) => /claude-code\s/.test(row)) ?? ''
+    const claudeRow = rows.find((row) => /durable\s/.test(row)) ?? ''
     const install = claude.install as { command: string } | { cannot: string }
     expect(under(claudeRow).trim()).toBe('command' in install ? install.command : install.cannot)
   }, 60_000)
 
   it('lists the own sign-in by the name it was given', async () => {
-    const where = home('workers:\n  default_names:\n    claude-code: sentry\n')
+    const where = home('workers:\n  default_names:\n    durable: sentry\n')
     const text = await tade(where, ['accounts', '-c', where.config])
     expect(text.code, text.err).toBe(0)
-    expect(text.out).toContain('claude-code · sentry')
+    expect(text.out).toContain('durable · sentry')
+  }, 60_000)
+
+  it('lists a sign-in and an account a config filed under Claude Code as Pi Durable’s', async () => {
+    // Written before Pi Durable was the one harness: its Claude Code sign-in
+    // is the one Pi Durable borrows, so nothing named there is lost.
+    const where = home(
+      'accounts:\n  work:\n    harness: claude-code\n' +
+        'workers:\n  default_names:\n    claude-code: sentry\n',
+    )
+    const text = await tade(where, ['accounts', '-c', where.config])
+    expect(text.code, text.err).toBe(0)
+    expect(text.out).toContain('durable · sentry')
+    expect(text.out).toContain('durable · work')
   }, 60_000)
 })
 
@@ -126,8 +134,8 @@ describe('tade accounts, refusing', () => {
     for (const args of [
       ['accounts'],
       ['accounts', '--json'],
-      ['accounts', 'sign-in', 'claude-code'],
-      ['accounts', 'sign-out', 'claude-code'],
+      ['accounts', 'sign-in', 'durable'],
+      ['accounts', 'sign-out', 'durable'],
     ]) {
       const said = await tade(where, [...args, '-c', where.config])
       expect(said.code, args.join(' ')).toBe(2)
@@ -140,32 +148,21 @@ describe('tade accounts, refusing', () => {
     const where = home('')
     const said = await tade(where, ['accounts', 'sign-in', 'cursor', '-c', where.config])
     expect(said.code).toBe(2)
-    expect(said.err).toBe(
-      'no harness called cursor: there are pi, claude-code, codex, acp, grok, opencode',
-    )
+    expect(said.err).toBe('no harness called cursor: there are durable')
   }, 60_000)
 
-  it('says which account it does not know, and one of another harness is not this one', async () => {
-    const where = home('accounts:\n  work:\n    harness: codex\n')
-    for (const name of ['nope', 'work']) {
-      const said = await tade(where, [
-        'accounts',
-        'sign-in',
-        'claude-code',
-        name,
-        '-c',
-        where.config,
-      ])
-      expect(said.code, name).toBe(2)
-      expect(said.err).toBe(`no claude-code account called ${name}`)
-    }
+  it('says which account it does not know', async () => {
+    const where = home('accounts:\n  work:\n    harness: durable\n')
+    const said = await tade(where, ['accounts', 'sign-in', 'durable', 'nope', '-c', where.config])
+    expect(said.code).toBe(2)
+    expect(said.err).toBe('no durable account called nope')
   }, 60_000)
 
   it('says a sign-in whose program is not on the PATH could not start, and how to fix it', async () => {
     // What a remote's sign-in did over SSH with Claude Code in ~/.local/bin:
     // exit 1 and nothing after Tade's own line. The PATH here has no `claude`.
     const where = home('')
-    const said = await tade(where, ['accounts', 'sign-in', 'claude-code', '-c', where.config])
+    const said = await tade(where, ['accounts', 'sign-in', 'durable', '-c', where.config])
     expect(said.code).toBe(1)
     expect(said.err).toBe(
       "claude is not on the PATH here, so its sign-in could not start: install it, or put the folder it is in on the PATH — a command over SSH gets the system's PATH, not your login shell's",
@@ -176,13 +173,13 @@ describe('tade accounts, refusing', () => {
     // What another machine's `/login` runs here over its link. Claude Code is
     // not on this PATH, so its sign-in is the one that could not start: the
     // orchestrator's harness, chosen here and named by nobody.
-    const where = home('orchestrator:\n  harness: claude-code\n')
+    const where = home('orchestrator:\n  harness: durable\n')
     const said = await tade(where, ['accounts', 'sign-in', '--orchestrator', '-c', where.config])
     expect(said.code).toBe(1)
     expect(said.err).toContain('claude is not on the PATH here')
     // And the account it runs as, where that is one paid for with a key.
     const keyed = home(
-      'accounts:\n  ci:\n    harness: claude-code\n    kind: api-key\norchestrator:\n  harness: claude-code\n  account: ci\n',
+      'accounts:\n  ci:\n    harness: durable\n    kind: api-key\norchestrator:\n  harness: durable\n  account: ci\n',
     )
     const key = await tade(keyed, ['accounts', 'sign-in', '--orchestrator', '-c', keyed.config])
     expect(key.code).toBe(2)
@@ -199,7 +196,7 @@ describe('tade accounts, refusing', () => {
     const both = await tade(where, [
       'accounts',
       'sign-out',
-      'pi',
+      'durable',
       '--orchestrator',
       '-c',
       where.config,
@@ -211,21 +208,20 @@ describe('tade accounts, refusing', () => {
   }, 60_000)
 
   it('sends an account paid for with a key to Settings rather than signing it in', async () => {
-    const where = home('accounts:\n  ci:\n    harness: claude-code\n    kind: api-key\n')
-    const said = await tade(where, ['accounts', 'sign-in', 'claude-code', 'ci', '-c', where.config])
+    const where = home('accounts:\n  ci:\n    harness: durable\n    kind: api-key\n')
+    const said = await tade(where, ['accounts', 'sign-in', 'durable', 'ci', '-c', where.config])
     expect(said.code).toBe(2)
     expect(said.err).toBe('ci is paid for with an API key: set it in Settings, Accounts')
     expect(said.out).toBe('')
   }, 60_000)
 
-  it('says where a harness that signs out its own way is signed out', async () => {
+  it('says why a sign-out cannot happen here rather than running one', async () => {
+    // Pi Durable signs out through the Claude Code it borrows a sign-in from,
+    // and the PATH here has none.
     const where = home('')
-    const pi = await tade(where, ['accounts', 'sign-out', 'pi', '-c', where.config])
-    expect(pi.code).toBe(2)
-    expect(pi.err).toBe('pi signs out inside pi: open it and type /logout')
-    const acp = await tade(where, ['accounts', 'sign-out', 'acp', '-c', where.config])
-    expect(acp.code).toBe(2)
-    expect(acp.err).toBe('each ACP agent signs out its own way, in its own terminal')
-    expect(pi.out + acp.out).toBe('')
+    const said = await tade(where, ['accounts', 'sign-out', 'durable', '-c', where.config])
+    expect(said.code).toBe(2)
+    expect(said.err).toBe('there is no claude on this machine')
+    expect(said.out).toBe('')
   }, 60_000)
 })

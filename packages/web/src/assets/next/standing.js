@@ -5,7 +5,7 @@
 // its overview. `standingView` is pure (`test/desk-inbox.test.ts`).
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
-import { pressureOf } from './folds.js'
+import { pressureOf, shareSaid } from './folds.js'
 import { inboxGroupOf } from './inbox.js'
 import { MACHINE, pathOf } from './place.js'
 
@@ -52,7 +52,9 @@ export function standingView(rows, machines, limits, now) {
   const red = rows.filter((row) => inboxGroupOf(row) === 'red').length
   const room = limits
     .filter((one) => one.why === null)
-    .flatMap((one) => one.windows.map((window) => ({ name: one.name, ...window })))
+    .flatMap((one) =>
+      one.windows.map((window) => ({ name: one.name, remembered: one.remembered, ...window })),
+    )
     .sort((a, b) => b.used - a.used)[0]
   return {
     waits,
@@ -62,7 +64,7 @@ export function standingView(rows, machines, limits, now) {
       room === undefined
         ? null
         : {
-            said: `${room.used}% used`,
+            said: `${shareSaid(room, room.used)} used`,
             of: `${room.name}, ${room.label}`,
             tone: pressureOf(room.used),
           },

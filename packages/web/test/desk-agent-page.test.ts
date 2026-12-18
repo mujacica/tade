@@ -630,118 +630,6 @@ describe('an agent’s screen', () => {
   })
 })
 
-describe('what is up in its own lane', () => {
-  const asks = 'camera-crash'
-  const yesNo = {
-    id: 'prompt-1',
-    kind: 'permission',
-    says: 'Bash: cat ~/notes.txt',
-    tool: 'Bash',
-    questions: [
-      {
-        ask: 'Do you want to proceed?',
-        header: null,
-        many: false,
-        options: [
-          { label: 'Yes', detail: null },
-          { label: 'No', detail: null },
-        ],
-      },
-    ],
-    pressable: true,
-    why: null,
-  }
-  const form = {
-    id: 'q1',
-    kind: 'question',
-    says: 'Which colour? (+1 more)',
-    tool: null,
-    questions: [
-      {
-        ask: 'Which colour?',
-        header: 'Colour',
-        many: false,
-        options: [
-          { label: 'Red', detail: 'warm' },
-          { label: 'Blue', detail: 'cool' },
-        ],
-      },
-      {
-        ask: 'Which toppings?',
-        header: null,
-        many: true,
-        options: [
-          { label: 'Cheese', detail: null },
-          { label: 'Ham', detail: null },
-          { label: 'Olives', detail: null },
-        ],
-      },
-    ],
-    pressable: true,
-    why: null,
-  }
-  /** The row as a machine sends it with something up, and whether `reply` may be asked. */
-  const upOn = (inLane: object, change: object = {}, may = true) => {
-    const task = rowNamed(asks).task as unknown as Record<string, unknown> & {
-      can: { verb: string }[]
-    }
-    const can = may ? [...task.can, { verb: 'reply', how: 'now' }] : task.can
-    return { group: 'need', task: { ...task, approval: null, inLane, can }, ...change }
-  }
-  const presses = (page: ReturnType<typeof pane>) =>
-    page.node.querySelectorAll('.lane-qs button') as StillElement[]
-
-  it('answers its yes/no in one press, by the option’s place', async () => {
-    const page = pane({ [`fieldnotes-ios/${asks}`]: null })
-    await page.open(asks, upOn(yesNo))
-    expect((page.node.querySelector('.decide') as StillElement).hidden).not.toBe(true)
-    expect(page.saidIn('.lane-reply pre')).toBe('Bash: cat ~/notes.txt')
-    expect(presses(page).map((one) => one.textContent)).toEqual(['Yes', 'No'])
-    click(presses(page)[1])
-    await settled()
-    expect(page.posts().at(-1)).toMatchObject({
-      path: '/api/act/reply',
-      body: { asked: 'prompt-1', picks: [[1]] },
-    })
-  })
-
-  it('picks each question of a form, and sends them together', async () => {
-    const page = pane({ [`fieldnotes-ios/${asks}`]: null })
-    await page.open(asks, upOn(form))
-    expect(page.saidIn('.decide h3')).toBe('It asks you')
-    const send = found(page.node, 'Send') as StillElement
-    expect(send.disabled).toBe(true)
-    const [, blue, cheese, , olives] = presses(page)
-    click(blue)
-    click(cheese)
-    click(olives)
-    await settled()
-    expect(send.disabled).toBe(false)
-    expect(cheese?.getAttribute('aria-pressed')).toBe('true')
-    click(send)
-    await settled()
-    expect(page.posts().at(-1)).toMatchObject({
-      path: '/api/act/reply',
-      body: { asked: 'q1', picks: [[1], [0, 2]] },
-    })
-  })
-
-  it('says why where it is answered elsewhere, and presses nothing', async () => {
-    const page = pane({ [`fieldnotes-ios/${asks}`]: null })
-    const plan = {
-      ...form,
-      kind: 'plan',
-      questions: [],
-      pressable: false,
-      why: 'Approve it there.',
-    }
-    await page.open(asks, upOn(plan, {}, false))
-    expect(page.saidIn('.lane-reply .quiet')).toBe('Approve it there.')
-    expect(presses(page)).toEqual([])
-    expect(page.posts()).toEqual([])
-  })
-})
-
 describe('a message to it', () => {
   it('is drawn as sent until its own record has it, and is drawn once then', async () => {
     const record = deskWork()
@@ -1214,7 +1102,7 @@ describe('its menu', () => {
     await settled()
     await pick('Remove agent')
     expect(stored.get('tade.next.unsent')).toContain('to one that is closed')
-    await pick('Remove agent? Press again')
+    await pick('Yes, remove agent')
     expect(page.posts().at(-1)?.path).toBe('/api/act/remove')
     expect(stored.get('tade.next.unsent')).not.toContain('to one that is closed')
     expect(stored.get('tade.next.unsent')).not.toContain('of a line of its work')
@@ -1239,9 +1127,25 @@ describe('its menu', () => {
     expect(page.node.querySelector('.to-changes')?.hidden).toBe(true)
   })
 
+  it('goes to what happened to it, on its Timeline', async () => {
+    const { page } = await menu()
+    const link = () => page.node.querySelector('.to-timeline')
+    expect(link()?.getAttribute('href')).toBe(
+      '/?v=timeline&j=parcel-api&w=parcel-api/refill-limiter',
+    )
+    expect(link()?.hidden).toBe(false)
+    await page.open('camera-crash')
+    expect(link()?.getAttribute('href')).toBe(
+      '/?v=timeline&j=fieldnotes-ios&w=fieldnotes-ios/camera-crash',
+    )
+    // A request from outside has no life of its own to show.
+    await page.open('refill-limiter', { kind: 'asked' })
+    expect(link()?.hidden).toBe(true)
+  })
+
   it('goes to a terminal where it works', async () => {
     const { page } = await menu()
-    const link = () => page.node.querySelectorAll('a').find((one) => one.textContent === 'Shells')
+    const link = () => page.node.querySelectorAll('a').find((one) => one.textContent === 'Screen')
     expect(link()?.getAttribute('href')).toBe(
       '/?v=terminals&j=parcel-api&w=parcel-api/refill-limiter',
     )
@@ -1262,7 +1166,13 @@ describe('its menu', () => {
     const upright = await menu()
     // Working: Stop, and never beside where to look.
     expect(onHead(upright.page.node)).toEqual(['Stop'])
-    expect(tabsOf(upright.page.node)).toEqual(['Conversation', 'Changes', 'Shells'])
+    expect(tabsOf(upright.page.node)).toEqual([
+      'Conversation',
+      'Screen',
+      'Changes',
+      'Checks',
+      'Timeline',
+    ])
     expect(items(upright.dialog).slice(0, 3)).toEqual(['Done', 'Set aside', 'Changes'])
     expect(items(upright.dialog)).not.toContain('Stop')
   })
@@ -1274,15 +1184,23 @@ describe('its menu', () => {
       why: null,
     })
     expect(onHead(page.node)).toEqual(['Stop'])
-    expect([...items(dialog)].slice(0, 4)).toEqual(['Changes', 'Shells', 'Done', 'Set aside'])
+    expect([...items(dialog)].slice(0, 5)).toEqual([
+      'Screen',
+      'Changes',
+      'Checks',
+      'Done',
+      'Set aside',
+    ])
     expect(items(dialog).filter((one) => one === 'Changes')).toHaveLength(1)
     expect(items(dialog)).not.toContain('Mark finished')
     expect(items(dialog)).toContain('Remove agent')
-    const link = dialog.querySelectorAll('a').find((one) => one.textContent === 'Shells')
+    const link = dialog.querySelectorAll('a').find((one) => one.textContent === 'Screen')
     expect(link?.getAttribute('href')).toContain('v=terminals')
     await pick('Done')
     expect(page.posts()).toEqual([])
-    await pick('Done? Press again')
+    // Its confirm asks once more, and its own press does it.
+    expect(dialog.textContent).toContain('Done?')
+    await pick('Yes, done')
     expect(page.posts().at(-1)?.path).toBe('/api/act/done')
     expect([dialog.open, page.saidIn('.head-came')]).toEqual([false, 'done'])
   })
@@ -1290,7 +1208,7 @@ describe('its menu', () => {
   it('has them where the machine’s own is not answered', async () => {
     low = true
     const none = await menu({ items: [], why: 'the machine took too long' })
-    expect(items(none.dialog)).toEqual(['Changes', 'Shells', 'Done', 'Set aside'])
+    expect(items(none.dialog)).toEqual(['Screen', 'Changes', 'Checks', 'Done', 'Set aside'])
     expect(none.dialog.textContent).toContain('the machine took too long.')
     low = false
   })
@@ -1399,11 +1317,11 @@ describe('its menu', () => {
     expect(dialog.textContent).toContain('It has one.')
   })
 
-  it('asks once more before it closes an agent for good', async () => {
+  it('asks once more before it closes an agent for good, saying it is not finished', async () => {
     const { page, pick } = await menu()
     await pick('Remove agent')
     expect(page.posts()).toEqual([])
-    await pick('Remove agent? Press again')
+    await pick('Yes, remove agent')
     expect(page.posts().at(-1)).toMatchObject({ path: '/api/act/remove', body: { confirm: true } })
   })
 

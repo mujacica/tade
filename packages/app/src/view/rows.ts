@@ -107,13 +107,15 @@ export interface ListItem {
 
 /**
  * Items down the side as tabs, a row of room between them: a tab never
- * touches the one next to it, and lighting one moves nothing.
+ * touches the one next to it, and lighting one moves nothing. None above the
+ * first: the heading is already the room before it, and a blank row there
+ * read as a gap under every heading.
  */
 export function tabList(
   items: readonly ListItem[],
   width: number,
 ): { text: string; hits: Hit[] }[] {
-  const out = [blank(width)]
+  const out: { text: string; hits: Hit[] }[] = []
   for (const item of items) out.push(...item.rows, item.under ?? blank(width))
   return out
 }
@@ -185,16 +187,26 @@ export function doing(pane: AgentPane): string {
       if (pane.finished) {
         return pane.finished.summary ? `finished · ${printable(pane.finished.summary)}` : 'finished'
       }
-      return reason.startsWith('agent stopped')
-        ? 'stopped · its work is in the checkout'
-        : reason || 'finished'
+      return reason || 'finished'
     case 'failed':
       return reason || 'failed'
     case 'parked':
       return 'parked'
     default:
-      return 'not started'
+      return stoppedSaid(pane.state, reason)
   }
+}
+
+/**
+ * Stopped before anything said it was finished: said as that, never as
+ * finished, with what it left where there is something to say — its own work
+ * in a worktree, never the shared checkout's, which is everyone's.
+ */
+function stoppedSaid(state: AgentPane['state'], reason: string): string {
+  if (state !== 'review') return 'not started'
+  return reason && !reason.startsWith('agent stopped')
+    ? `stopped · not finished · ${reason}`
+    : 'stopped · not finished'
 }
 
 export function toneOf(pane: AgentPane, skin: Skin): (text: string) => string {
@@ -374,7 +386,14 @@ export function taskRow(
   // Its work would collide with another's (`conflictsOn`): a mark both of them wear.
   const clash = (task.conflicts?.length ?? 0) > 0 ? CLASH : ''
   const room = Math.max(1, inner.width - inner.used - right - 1 - widthOf(clash))
-  inner.text(shortened(shownName(task), room), task.focused ? skin.you : (t) => t, target)
+  const name = shownName(task)
+  // The persona it was told as, a quiet word after its name: only where the
+  // name fits whole beside it, because which agent this is comes first. Plain
+  // letters, so the row keeps the width fast path (`widthOf`).
+  const as = task.persona ? ` ${printable(task.persona)}` : ''
+  const shownAs = as && widthOf(name) + widthOf(as) <= room ? as : ''
+  inner.text(shortened(name, room - widthOf(shownAs)), task.focused ? skin.you : (t) => t, target)
+  if (shownAs) inner.text(shownAs, skin.hint, target)
   if (clash) inner.text(clash, skin.waiting, target)
   inner.right((r) => {
     if (cost) r.text(cost, skin.hint, target).space()

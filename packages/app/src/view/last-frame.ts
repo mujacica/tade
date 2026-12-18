@@ -6,7 +6,7 @@ import { type Drawn, fit, shiftRegions } from '../ui.ts'
 
 // The regions the last frame drew, and what each was drawn from.
 //
-// `draw` composes five regions, and a frame is asked for whenever any one
+// `draw` composes six regions, and a frame is asked for whenever any one
 // thing on screen moved: a lane printing in front of you is a frame every
 // thirty-three milliseconds, and in every one of them the top, the side, the
 // strip and the foot were drawn again from inputs that had not changed. So a
@@ -41,7 +41,7 @@ import { type Drawn, fit, shiftRegions } from '../ui.ts'
 // **Where the pointer is, is compared by where the region looked for it.**
 // Every region reads the pointer — any of its controls might be the one under
 // it — so compared as data, moving the mouse from one row of the side to the
-// next drew all five again. A region shows the pointer only on what it
+// next drew all six again. A region shows the pointer only on what it
 // compared it with, so the targets it compared it with are recorded while it
 // draws (`noting`), as its fields are; one where neither the thing the pointer
 // was on nor the thing it is on now is among them, or among its hits, would
@@ -58,13 +58,14 @@ import { type Drawn, fit, shiftRegions } from '../ui.ts'
 // everything, which is what the goldens and the bench's per-screen figures are.
 
 /**
- * The five regions a window is composed of, in the order `draw` composes them.
+ * The six regions a window is composed of, in the order `draw` composes them:
+ * the rail last, because it runs down beside everything below the top row.
  *
- * The bench times the same five (`test/bench.ts`), and `frame-cost.probe.test.ts`
- * holds this list to what `view.ts` imports, so a sixth region is one nobody
+ * The bench times the same six (`test/bench.ts`), and `frame-cost.probe.test.ts`
+ * holds this list to what `view.ts` imports, so a seventh region is one nobody
  * can add without saying whether it is kept.
  */
-export const REGIONS = ['top', 'sidebar', 'main', 'strip', 'foot'] as const
+export const REGIONS = ['top', 'sidebar', 'main', 'strip', 'foot', 'rail'] as const
 
 export type RegionName = (typeof REGIONS)[number]
 

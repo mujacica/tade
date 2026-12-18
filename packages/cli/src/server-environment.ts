@@ -7,7 +7,7 @@ import type { ExtensionWorkbench, TadeExtension, ToolContext } from '@tade/exten
 // held Tade through `also` as intake is: a local Tade builds no environments.
 //
 // **Proposing is all either may do.** What is applied is a person's press,
-// with their passkey for exactly it (the desk's Setup), so a blueprint an
+// from their desk signed in with their passkey (the desk's Setup), so a blueprint an
 // agent read out of a README somebody else wrote never runs unasked.
 
 export interface EnvironmentTools {

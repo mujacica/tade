@@ -1,13 +1,19 @@
 ---
 name: add-workspace-driver
-description: Add a new WorkspaceDriver (tmux, ghostty, kitty, wezterm, zellij, container) or change the driver port and its conformance suite. Use when lanes should live somewhere other than Tade's own PTYs, or when a driver lists, adopts, attaches, resizes or detaches lanes wrongly.
+description: Add a new WorkspaceDriver (ghostty, kitty, wezterm, zellij, container) or change the driver port and its conformance suite. Use when lanes should live somewhere other than Tade's own PTYs, or when a driver lists, adopts, attaches, resizes or detaches lanes wrongly.
 ---
 
 # Adding a WorkspaceDriver
 
 A driver decides **where a process physically lives**. It does not decide where you look at it.
-The port is `packages/drivers/core/src/port.ts`; the reference implementation is
-`packages/drivers/pty`.
+The port is `packages/drivers/core/src/port.ts`; the one implementation is `packages/drivers/pty`.
+
+**Where things stand (December 2026):** lanes hold the person's own shells, sign-in, setup and the
+*views* onto agents — never an agent itself, which lives in its agent host and outlives Tade without
+any driver's help. So the tmux driver, and the sandbox driver that was tmux inside a box, were
+removed: what they existed for — agents surviving the window — is the agent host's now. A
+`workspace.driver: tmux` reads as `pty` and is said (`gone.ts`). What follows about tmux is history
+kept for the reasoning it carries; a new driver is for where a *terminal* lives, not an agent.
 
 ## The job is: import the suite, run it, fix what's red
 
@@ -16,10 +22,10 @@ The port is `packages/drivers/core/src/port.ts`; the reference implementation is
 2. `packages/drivers/<name>/test/conformance.test.ts`:
    ```ts
    import { testWorkspaceDriver } from '@tade/drivers-core/conformance'
-   import { TmuxDriver } from '../src/index.ts'
+   import { KittyDriver } from '../src/index.ts'
    // The argument is a workspace name: two calls with the same one must look
    // at the same lanes, because that is what Tade being reopened is.
-   testWorkspaceDriver('tmux', (workspace) => new TmuxDriver({ session: workspace }))
+   testWorkspaceDriver('kitty', (workspace) => new KittyDriver({ session: workspace }))
    ```
 3. Implement until the suite passes. It covers the round-trip, output ordering, concurrent writes,
    resize, titles, replay, exit reporting, a quick command's first bytes, idempotent close, and
@@ -125,6 +131,10 @@ The port is `packages/drivers/core/src/port.ts`; the reference implementation is
   lane's turn, the pty driver `fullScreenAfter` on the output going past. The window asks it as
   ctrl+k arrives in a shell's lane, so it decides whether a key is Search or nano's cut — a stale or
   guessed answer types a key into a program that did not want it.
+- **`keyboard()` tells a lane whether it has the window's keyboard**, as a focus report (`ESC [ I`,
+  `ESC [ O`), and only to a program that turned DECSET 1004 on (`focusAfter`, read off the output
+  going past: tmux has no format for it and passes the report to a pane that never asked as keys).
+  Told before it asked, it is told again the moment it does, as a terminal would.
 - **`attachCommand` must always return something that works.** It is the escape hatch that lets a
   human see a lane whatever the backend is — and, with `remoteAttach`, from any terminal with no
   Tade in the picture, a person's ssh session included. (`AttachOptions.embedded` — nothing of the

@@ -369,7 +369,8 @@ export interface ProposalRequest {
   on?: string
   /** For `steer`: what its agent is told. */
   message?: string
-  by?: 'you' | 'orchestrator'
+  /** The keyboard, the orchestrator, or one of the person's own devices (`device <id>`). */
+  by?: 'you' | 'orchestrator' | `device ${string}`
 }
 
 /** What deciding needs of the queue, so the queue's own doors do the work. */
@@ -425,6 +426,9 @@ async function decideAlone(
     throw new Error('say why in a sentence: it is the only record of what was decided and why')
   }
   const by = req.by ?? 'orchestrator'
+  // A device is the person: the queue's doors take it as theirs, and the
+  // decision's own line and sentence name the device.
+  const queueBy = by === 'orchestrator' ? 'orchestrator' : 'you'
   // The queue's doors read the last look, which may be a moment behind the
   // work this was made as.
   await wire.live?.refresh()
@@ -453,7 +457,7 @@ async function decideAlone(
         task: req.task,
         change: 'after',
         after: [{ task: on, why: because }],
-        by,
+        by: queueBy,
       })
     }
     await client.parkTask(req.task, false, { by })
@@ -496,10 +500,10 @@ async function decideAlone(
         ? `${message}\n\nWhat was found is in your context file, under "${added.heading}".`
         : message,
     )
-    await queue.change({ task: req.task, change: 'remove', by })
+    await queue.change({ task: req.task, change: 'remove', by: queueBy })
     answer = `${on}'s agent is told, and ${req.task} is dropped`
   } else {
-    await queue.change({ task: req.task, change: 'remove', by })
+    await queue.change({ task: req.task, change: 'remove', by: queueBy })
     answer = `${req.task} is dropped: nothing started`
   }
   await client.log.append({
@@ -514,7 +518,7 @@ async function decideAlone(
       by,
     },
   })
-  const said = `${req.task}: ${by === 'you' ? 'you' : 'the orchestrator'} decided ${decision} — ${because}`
+  const said = `${req.task}: ${by === 'orchestrator' ? 'the orchestrator' : by} decided ${decision} — ${because}`
   wire.put(withTranscript(wire.state, tadeDid(wire.state.transcript, said, wire.now())))
   wire.draw()
   return `${answer}. What you decided, and why, is written down.`

@@ -35,13 +35,7 @@ import { basename, dirname, join } from 'node:path'
 //   pi's RPC. `/tmp/tade-suite-<pid>-XXXXXX` is 30 bytes resolved, against
 //   57 for macOS's own `/var/folders/…/T`, so every path a test builds gets
 //   shorter. Where `/tmp` cannot be written, it is the real temp folder.
-// - **tmux's too** (`TMUX_TMPDIR`). tmux does not read `TMPDIR`, so the
-//   servers the tests start put their sockets in `/tmp/tmux-<uid>`. A server
-//   that is killed leaves its socket there, which had added up to 1,813 of them.
-//   A server still running when the root goes would run on with no socket for
-//   anything to reach it by, so each one under the root is stopped first
-//   (`stopServersUnder`) and named, since a test should have stopped it.
-// - **And so is every other process still naming the root** (`stopNaming`).
+// - **Every process still naming the root is ended** (`stopNaming`).
 //   A test's `sshd` and the ssh masters its link started run detached, so a
 //   worker that never reached its `afterAll` leaves them to pid 1, and a check
 //   waiting on `until [ -e <root>/…/go ]` waits forever once the root has
@@ -133,11 +127,14 @@ export const GUARDED = [
   'tcx-',
   'tacp',
   'tsd-',
+  'tdur-',
   'mcp-broker-',
   'mcp-cache-',
   'mcp-off-',
   'mcp-standing-',
   'pi-agent-',
+  // pi-claude-code's own, vendored into the durable harness: a turn's Claude Code settings.
+  'pi-claude-code-',
   'pi-cwd-',
   'pi-flat-',
   'pi-home-',
@@ -185,8 +182,8 @@ function alive(pid: number): boolean {
 /**
  * Remove the roots in `base` that runs killed before their teardown left:
  * their suite gone, and either theirs was this host (`OWNER`) or they are
- * older than `STALE_MS`, stopping any tmux server still running under one
- * first. Answers what it removed. A root that cannot be read or removed stays
+ * older than `STALE_MS`, ending anything still running there first. Answers
+ * what it removed. A root that cannot be read or removed stays
  * for the next run, and that is said.
  */
 export async function sweepRoots(
@@ -203,10 +200,7 @@ export async function sweepRoots(
       if (alive(pid)) continue
       // A pid is only an answer on the host it was handed out on.
       if (ownerOf(root) !== host && now - statSync(root).mtimeMs < STALE_MS) continue
-      // A tmux server the killed run left would run on with no socket.
-      const stopped = stopServersUnder(root)
-      if (stopped.length > 0) say(`\n${serversSaid(stopped)}\n`)
-      // And an sshd, an ssh master or a shell loop would run on with no folder.
+      // An sshd, an ssh master or a shell loop would run on with no folder.
       const ended = stopNaming(root)
       if (ended.length > 0) say(`\n${namingSaid(ended)}\n`)
       await rm(root, { recursive: true, force: true, maxRetries: 3 })
@@ -439,14 +433,14 @@ export function leftSaid(left: readonly string[], dirs: readonly string[]): stri
 }
 
 /**
- * What `ownTmp` points at the root: the temp folder, tmux's, Tade's runtime
+ * What `ownTmp` points at the root: the temp folder, Tade's runtime
  * folder, and Claude Code's. Claude Code before 2.1.334 put a session's folder
  * in `/tmp` whatever `TMPDIR` said, so every live test left one in the
  * machine's `/tmp/claude-<uid>` — 1,298 of them by 13 December 2026 — and the
  * disk sweep a test's window runs would have looked there too, at the
  * person's own sessions.
  */
-export const POINTED = ['TMPDIR', 'TMUX_TMPDIR', 'TADE_RUNTIME_DIR', 'CLAUDE_CODE_TMPDIR'] as const
+export const POINTED = ['TMPDIR', 'TADE_RUNTIME_DIR', 'CLAUDE_CODE_TMPDIR'] as const
 
 export interface OwnTmp {
   /** This run's root. Each of `POINTED` points at it until `done`. */
@@ -503,12 +497,6 @@ export async function ownTmp(opts: {
   let kept: string | null | undefined
   const takeAway = (): string | null => {
     if (kept === undefined) {
-      try {
-        const stopped = stopServersUnder(root)
-        if (stopped.length > 0) say(`\n${serversSaid(stopped)}\n`)
-      } catch (err) {
-        say(`\nCould not look for tmux servers under ${root}: ${String(err)}\n`)
-      }
       try {
         const ended = stopNaming(root)
         if (ended.length > 0) say(`\n${namingSaid(ended)}\n`)
@@ -587,15 +575,13 @@ export function onEnding(takeAway: () => void, proc: NodeJS.Process = process): 
  * answer which. Synchronous, for a signal's handler.
  *
  * A signal sent to the suite's own process alone — `kill`, a shell's timeout —
- * leaves vitest's workers running tests after the suite has gone, and a tmux a
- * test starts then, finding its `TMUX_TMPDIR` gone with the root, makes its
- * socket in `/tmp` instead and outlives everything. So a run that is ending
- * ends its whole tree first, at once, since nothing in it has anything left to
- * finish. What has already left the tree, as a tmux server has, is
- * `stopServersUnder`'s.
+ * leaves vitest's workers running tests after the suite has gone, writing
+ * where the root was. So a run that is ending ends its whole tree first, at
+ * once, since nothing in it has anything left to finish. What has already left
+ * the tree, as a detached sshd has, is `stopNaming`'s.
  */
 export function endWhatItStarted(pid = process.pid): number[] {
-  const listed = spawnSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8', timeout: TMUX_MS })
+  const listed = spawnSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8', timeout: PS_MS })
   if (listed.status !== 0) {
     throw new Error(`ps could not list processes: ${listed.error?.message ?? listed.stderr}`)
   }
@@ -624,67 +610,8 @@ export function endWhatItStarted(pid = process.pid): number[] {
   return tree
 }
 
-/** A tmux server `stopServersUnder` stopped: its socket's name and its sessions'. */
-export interface Stopped {
-  socket: string
-  sessions: string[]
-}
-
-/** How long one tmux command may take here. */
-const TMUX_MS = 5_000
-
-/**
- * Stop every tmux server whose socket is under `root`, and answer which. Only
- * one answering is stopped: a server that ended leaves its socket behind.
- * Synchronous, because a signal's handler has no later.
- */
-export function stopServersUnder(root: string): Stopped[] {
-  const dir = join(root, `tmux-${process.getuid?.() ?? 0}`)
-  let sockets: string[]
-  try {
-    sockets = readdirSync(dir, { withFileTypes: true })
-      .filter((entry) => entry.isSocket())
-      .map((entry) => entry.name)
-  } catch (err) {
-    // No test started a tmux server.
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
-    throw err
-  }
-  const stopped: Stopped[] = []
-  for (const socket of sockets) {
-    const at = join(dir, socket)
-    const sessions = tmux(['-S', at, 'list-sessions', '-F', '#{session_name}'])
-    if (sessions === null) continue
-    tmux(['-S', at, 'kill-server'])
-    stopped.push({ socket, sessions })
-  }
-  return stopped
-}
-
-/** What a tmux command printed, a line each, or null where it failed: no server there, or no tmux. */
-function tmux(args: string[]): string[] | null {
-  const ran = spawnSync('tmux', args, {
-    encoding: 'utf8',
-    timeout: TMUX_MS,
-    stdio: ['ignore', 'pipe', 'ignore'],
-  })
-  return ran.status === 0 ? ran.stdout.split('\n').filter(Boolean) : null
-}
-
-/** The servers that had to be stopped, by socket, with the sessions that say which test left each. */
-export function serversSaid(stopped: readonly Stopped[]): string {
-  const most = 3
-  const rows = stopped.map(({ socket, sessions }) => {
-    const more = sessions.length > most ? `, and ${sessions.length - most} more` : ''
-    return `  tmux -L ${socket}: ${sessions.slice(0, most).join(', ') || 'no sessions'}${more}`
-  })
-  const servers = stopped.length === 1 ? 'a tmux server' : `${stopped.length} tmux servers`
-  return [
-    `This suite stopped ${servers} its tests left running, which would have run on with no socket once its temp root went:`,
-    ...rows,
-    'A test that starts a tmux server has to kill it when it is done. The sessions say which test it was.',
-  ].join('\n')
-}
+/** How long one `ps` may take here. */
+const PS_MS = 5_000
 
 /** A process `stopNaming` ended: its pid and its command line. */
 export interface Ended {
@@ -706,7 +633,7 @@ export function stopNaming(root: string): Ended[] {
   }
   const listed = spawnSync('ps', ['-A', '-ww', '-o', 'pid=,command='], {
     encoding: 'utf8',
-    timeout: TMUX_MS,
+    timeout: PS_MS,
     maxBuffer: 64 * 1024 * 1024,
   })
   if (listed.status !== 0) {

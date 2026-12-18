@@ -1,0 +1,435 @@
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { answeredFrom, type EventInput, type TadeEvent } from '@tade/core'
+import { Moved, type WebActing } from '@tade/web'
+import { describe, expect, it } from 'vitest'
+import { blocked, task } from '../../../web/test/fixtures.ts'
+import { type Machines, NO_DETAIL } from '../../src/machines.ts'
+import { type AppState, initialState } from '../../src/model.ts'
+import { promptPanel } from '../../src/panels/small/state.ts'
+import { there } from '../../src/there.ts'
+import { ANSWER_IN_WORDS, DECISIONS_ACTIONS, waitingAnswers } from '../../src/view/decisions.ts'
+import type { Wiring } from '../../src/wire/context.ts'
+import { Decisions } from '../../src/wire/decisions.ts'
+import type { ThereDoor } from '../../src/wire/server-agent.ts'
+
+// The window's DECISIONS subject over a stand-in window: what it counts for
+// this machine's tile, what it writes down as seen, what it hands to Tade, and
+// which door an answer goes through. The fold itself is core's and is held by
+// `core/test/waiting.test.ts`; the drawing by `test/decisions.test.ts`.
+
+const NOW = Date.parse('2026-10-08T15:00:00.000Z')
+
+function windowWith(
+  rows = [blocked(), task()],
+  events: TadeEvent[] = [],
+  home = '/nowhere',
+  linked: { machines?: Machines; there?: ThereDoor } = {},
+) {
+  let state: AppState = initialState()
+  const appended: EventInput[] = []
+  const noted: string[] = []
+  const told: string[] = []
+  const answered: unknown[] = []
+  const wire = {
+    opts: {
+      home,
+      client: {
+        log: {
+          append: async (line: EventInput) => {
+            appended.push(line)
+          },
+        },
+      },
+    },
+    get state() {
+      return state
+    },
+    put: (next: AppState) => {
+      state = next
+    },
+    live: { queueFacts: () => ({ events }), events: [], refresh: async () => {} },
+    now: () => NOW,
+    openedAt: 0,
+    draw: () => {},
+  } as unknown as Wiring
+  const acting = {
+    answer: async (call: unknown, from: unknown) => {
+      answered.push({ call, from })
+      return { did: true, rev: 'r', said: 'allowed Bash' }
+    },
+    decide: async (call: unknown, from: unknown) => {
+      answered.push({ call, from })
+      return { did: true, rev: 'r', said: 'Handed to Tade' }
+    },
+  } as unknown as WebActing
+  const decisions = new Decisions(wire, {
+    rows: () => rows,
+    acting: () => acting,
+    revOf: (id) => (id === 'sentry/blocked' ? 'rev-1' : null),
+    decideProposal: async () => 'decided',
+    note: (text) => noted.push(text),
+    tell: async (text) => {
+      told.push(text)
+    },
+    steer: async () => {},
+    ...(linked.machines ? { machines: () => linked.machines as Machines } : {}),
+    ...(linked.there ? { there: () => linked.there ?? null } : {}),
+  })
+  return {
+    decisions,
+    appended,
+    noted,
+    told,
+    answered,
+    get state() {
+      return state
+    },
+    set: (next: Partial<AppState>) => {
+      state = { ...state, ...next }
+    },
+  }
+}
+
+describe('what the window holds of what waits', () => {
+  it('counts for this machine’s tile what the Inbox lists', () => {
+    const red = task({
+      id: 'sentry/red',
+      checks: { state: 'fail', failed: ['tests'], missing: [], overridden: false },
+    })
+    const { decisions } = windowWith([blocked(), red, task()])
+    expect(decisions.waiting().map((one) => one.kind)).toEqual(['approval', 'red'])
+    // Not only what asks and what failed: red checks are the Inbox's too.
+    expect(decisions.count()).toBe(2)
+  })
+
+  it('writes down what DECISIONS showed as seen once, and never a line a frame', () => {
+    const w = windowWith()
+    w.decisions.facts()
+    expect(w.appended).toHaveLength(0)
+    w.set({ side: 'decisions' })
+    w.decisions.facts()
+    w.decisions.facts()
+    expect(w.appended).toHaveLength(1)
+    expect(w.appended[0]).toMatchObject({
+      type: 'inbox_seen',
+      detail: { items: ['approval:sentry/blocked:req_914@req_914'], surface: 'window', by: 'you' },
+    })
+  })
+})
+
+describe('what waits on a linked machine', () => {
+  const vps: Machines = {
+    here: 'this Mac',
+    remotes: [
+      {
+        name: 'vps',
+        link: 'live',
+        rev: 3,
+        said: null,
+        asOf: NOW,
+        heard: true,
+        projects: [
+          {
+            name: 'tade',
+            title: null,
+            more: 0,
+            rev: 'p1',
+            can: [],
+            cannot: [],
+            agents: [
+              {
+                id: 'tade/asking',
+                name: 'asking',
+                title: null,
+                mark: 'needs-you',
+                counts: 'needs-you',
+                queued: false,
+                reason: 'which branch?',
+                movedAt: NOW - 60_000,
+                rev: 'r1',
+                parked: false,
+                can: [],
+                cannot: [],
+              },
+            ],
+          },
+        ],
+        talk: null,
+        detail: NO_DETAIL,
+      },
+    ],
+  }
+
+  it('is listed in the Inbox beside this machine’s, and never counted or seen as this one’s', () => {
+    const w = windowWith(undefined, [], '/nowhere', { machines: vps })
+    w.set({ side: 'decisions' })
+    const listed = w.decisions.facts().waiting ?? []
+    expect(listed.map((one) => one.key)).toEqual([
+      'approval:sentry/blocked:req_914',
+      'there:vps:tade/asking',
+    ])
+    // This machine's tile and what it writes down stay its own.
+    expect(w.decisions.count()).toBe(1)
+    expect(JSON.stringify(w.appended)).not.toContain('there:vps')
+  })
+
+  it('opens its agent there, stood beside, and is never handed to this Tade', () => {
+    const looked: string[] = []
+    const door = { look: (id: string) => looked.push(id) } as unknown as ThereDoor
+    const w = windowWith(undefined, [], '/nowhere', { machines: vps, there: door })
+    w.decisions.actions()[DECISIONS_ACTIONS.open]?.('there:vps:tade/asking')
+    expect(looked).toEqual([there('vps', 'tade/asking')])
+    expect(w.state.elsewhere).toMatchObject({ machine: 'vps', project: 'tade' })
+    w.set({ decision: 'there:vps:tade/asking' })
+    w.decisions.actions()[DECISIONS_ACTIONS.hand]?.('')
+    expect(w.noted).toEqual([])
+  })
+})
+
+describe('answering', () => {
+  it('allows an approval through the away view’s own act, as the keyboard', async () => {
+    const w = windowWith()
+    const [item] = w.decisions.waiting()
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`0 ${item?.key}`)
+    expect(w.answered).toEqual([
+      {
+        call: { task: 'sentry/blocked', was: 'rev-1', approval: 'req_914', allow: true },
+        from: { how: 'local' },
+      },
+    ])
+  })
+
+  it('puts what comes after the one answered in front, so answering steps through the list', async () => {
+    const red = task({
+      id: 'sentry/red',
+      checks: { state: 'fail', failed: ['tests'], missing: [], overridden: false },
+    })
+    const w = windowWith([blocked(), red])
+    const [first, second] = w.decisions.waiting()
+    w.set({ side: 'decisions', decision: first?.key ?? null })
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`0 ${first?.key}`)
+    expect(w.state.decision).toBe(second?.key)
+  })
+
+  it('leaves one for later: the next in front, and nothing answered', () => {
+    const red = task({
+      id: 'sentry/red',
+      checks: { state: 'fail', failed: ['tests'], missing: [], overridden: false },
+    })
+    const w = windowWith([blocked(), red])
+    const [first, second] = w.decisions.waiting()
+    w.set({ side: 'decisions', decision: first?.key ?? null })
+    w.decisions.actions()[DECISIONS_ACTIONS.later]?.('')
+    expect(w.state.decision).toBe(second?.key)
+    expect(w.answered).toEqual([])
+    expect(w.decisions.waiting()).toHaveLength(2)
+  })
+
+  it('answers a question put with tade_ask, writes who, and tells the orchestrator that asked', async () => {
+    const asked: TadeEvent = {
+      seq: 1,
+      ts: new Date(NOW - 60_000).toISOString(),
+      type: 'question_asked',
+      urgency: 'blocking',
+      task: null,
+      lane: null,
+      run: null,
+      detail: {
+        id: 'q1',
+        question: 'A or B?',
+        options: ['A', 'B'],
+        to: 'person',
+        by: 'orchestrator',
+      },
+    }
+    const w = windowWith([], [asked])
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.('1 asked:q1')
+    expect(w.appended).toEqual([
+      expect.objectContaining({
+        type: 'question_answered',
+        detail: { id: 'q1', answer: 'B', picked: 1, by: 'you' },
+      }),
+    ])
+    expect(w.told).toEqual(['The person answered "A or B?" from the Inbox: B.'])
+  })
+
+  it('hands what is ticked to Tade as news in its own words, and unticks it', () => {
+    const w = windowWith()
+    const [item] = w.decisions.waiting()
+    w.set({ ticked: [item!.key] })
+    w.decisions.actions()[DECISIONS_ACTIONS.hand]?.('')
+    expect(w.noted).toHaveLength(1)
+    expect(w.noted[0]).toContain('[approval:sentry/blocked:req_914]')
+    expect(w.state.ticked).toEqual([])
+  })
+})
+
+/** A journal line, as the whole-journal fold reads it. */
+function line(
+  seq: number,
+  type: string,
+  detail: Record<string, unknown>,
+  task: string | null = null,
+): TadeEvent {
+  return {
+    seq,
+    ts: new Date(NOW - 60_000 + seq).toISOString(),
+    type,
+    urgency: 'blocking',
+    task,
+    lane: null,
+    run: null,
+    detail,
+  } as TadeEvent
+}
+
+const DEVICE = 'device 00112233445566aa'
+
+describe('answering a document', () => {
+  const ready: TadeEvent = {
+    seq: 1,
+    ts: new Date(NOW - 60_000).toISOString(),
+    type: 'document_ready',
+    urgency: 'blocking',
+    task: 'sentry/plan',
+    lane: null,
+    run: null,
+    detail: { produces: '/nowhere/plan.md', asked: 'Which way?' },
+  }
+  const docOf = (w: ReturnType<typeof windowWith>) =>
+    w.decisions.waiting().find((one) => one.kind === 'document')!
+
+  it('offers their own words and nothing follows, the words a line to type on', async () => {
+    const w = windowWith([], [ready])
+    const doc = docOf(w)
+    expect(waitingAnswers(doc)).toEqual([ANSWER_IN_WORDS, 'Nothing follows'])
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`0 ${doc.key}`)
+    expect(w.answered).toEqual([])
+    expect(w.state.panel).toMatchObject({
+      kind: 'prompt',
+      purpose: 'document-answer',
+      target: doc.key,
+    })
+  })
+
+  it('sends what was typed as the answer, through the away view’s own decide', async () => {
+    const w = windowWith([], [ready])
+    const doc = docOf(w)
+    const panel = { ...promptPanel('document-answer', 't', 'l'), target: doc.key }
+    await w.decisions.prompts()['document-answer']?.(panel, '  go with B  ', undefined)
+    expect(w.answered).toEqual([
+      {
+        call: expect.objectContaining({
+          task: 'sentry/plan',
+          decision: 'answer',
+          said: 'go with B',
+        }),
+        from: { how: 'local' },
+      },
+    ])
+    expect(w.state.panel).toBeNull()
+  })
+
+  it('refuses an empty answer on its line, and sends nothing', async () => {
+    const w = windowWith([], [ready])
+    const panel = { ...promptPanel('document-answer', 't', 'l'), target: docOf(w).key }
+    w.set({ panel })
+    await w.decisions.prompts()['document-answer']?.(panel, '   ', undefined)
+    expect(w.answered).toEqual([])
+    expect(w.state.panel).toMatchObject({ error: 'Say what Tade should do about it.' })
+  })
+
+  it('closes it with nothing to do', async () => {
+    const w = windowWith([], [ready])
+    const doc = docOf(w)
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`1 ${doc.key}`)
+    expect(w.answered).toEqual([
+      { call: expect.objectContaining({ decision: 'nothing', said: '' }), from: { how: 'local' } },
+    ])
+  })
+})
+
+describe('answering from a paired device, as DECISIONS answers', () => {
+  const asked = line(1, 'question_asked', {
+    id: 'q1',
+    question: 'Which key?',
+    options: ['staging', 'production'],
+    to: 'person',
+    by: 'orchestrator',
+  })
+
+  it('answers a tade_ask question by its option, read again here, and the trace names the device', async () => {
+    const w = windowWith([], [asked])
+    const done = await w.decisions.answerAsked(
+      { was: 'open', id: 'q1', picked: 1, words: '' },
+      DEVICE,
+    )
+    expect(done).toMatchObject({ did: true, rev: 'answered' })
+    expect(w.appended).toEqual([
+      expect.objectContaining({
+        type: 'question_answered',
+        detail: { id: 'q1', answer: 'production', picked: 1, by: DEVICE },
+      }),
+    ])
+    expect(w.told).toEqual(['The person answered "Which key?" from the Inbox: production.'])
+    // Who answered is kept: the trace reads the line the act wrote.
+    const written = line(2, 'question_answered', w.appended[0]?.detail ?? {})
+    expect(answeredFrom([asked, written])[0]).toMatchObject({
+      key: 'asked:q1',
+      answer: 'production',
+      by: 'person',
+      device: '00112233445566aa',
+    })
+  })
+
+  it('takes the person’s own words where nothing was picked', async () => {
+    const w = windowWith([], [asked])
+    await w.decisions.answerAsked(
+      { was: 'open', id: 'q1', picked: null, words: '  neither: use mine ' },
+      DEVICE,
+    )
+    expect(w.appended[0]).toMatchObject({
+      detail: { answer: 'neither: use mine', picked: null, by: DEVICE },
+    })
+  })
+
+  it('refuses a question answered since, or an option it never offered', async () => {
+    const answered = line(2, 'question_answered', { id: 'q1', answer: 'staging', by: 'you' })
+    const late = windowWith([], [asked, answered])
+    await expect(
+      late.decisions.answerAsked({ was: 'open', id: 'q1', picked: 0, words: '' }, DEVICE),
+    ).rejects.toBeInstanceOf(Moved)
+    const w = windowWith([], [asked])
+    await expect(
+      w.decisions.answerAsked({ was: 'open', id: 'q1', picked: 5, words: '' }, DEVICE),
+    ).rejects.toThrow('offers no answer 6')
+    await expect(
+      w.decisions.answerAsked({ was: 'open', id: 'nope', picked: 0, words: '' }, DEVICE),
+    ).rejects.toThrow('no question nope')
+    expect(w.appended).toEqual([])
+  })
+
+  it('uses a proposed persona as DECISIONS’ Use it does, written down as the device', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'tade-decisions-persona-'))
+    await mkdir(join(home, 'personas', 'proposed'), { recursive: true })
+    await writeFile(join(home, 'personas', 'proposed', 'researcher.md'), '# Researcher\n')
+    const proposed = line(1, 'persona_proposed', { name: 'researcher', title: 'Researcher' })
+    const w = windowWith([], [proposed], home)
+    const was = String(Date.parse(proposed.ts))
+    await expect(
+      w.decisions.personaAs({ was: '1', name: 'researcher', decision: 'use' }, DEVICE),
+    ).rejects.toBeInstanceOf(Moved)
+    const done = await w.decisions.personaAs({ was, name: 'researcher', decision: 'use' }, DEVICE)
+    expect(done.did).toBe(true)
+    expect(existsSync(join(home, 'personas', 'active', 'researcher.md'))).toBe(true)
+    expect(w.appended).toEqual([
+      expect.objectContaining({
+        type: 'persona_decided',
+        detail: { name: 'researcher', decision: 'use', because: 'used from the Inbox', by: DEVICE },
+      }),
+    ])
+  })
+})

@@ -9,6 +9,7 @@ import { diffPanel } from '../../../src/panels/diff/state.ts'
 import { inlineRows } from '../../../src/panels/file/inline.ts'
 import { filePanel, firstChange } from '../../../src/panels/file/state.ts'
 import { branchPanel } from '../../../src/panels/small/state.ts'
+import { COLOUR } from '../../../src/skin.ts'
 import {
   type Edited,
   editFrom,
@@ -82,9 +83,9 @@ function viewing(file: ViewedFile, width?: number, diff?: ParsedDiff, edit?: Edi
   const text = textLines(file)
   return {
     file,
-    source: sourceLines(file, false),
+    source: sourceLines(file, COLOUR),
     text,
-    formatted: width ? formattedLines(file, width, false) : null,
+    formatted: width ? formattedLines(file, width, COLOUR) : null,
     // The rows git's answer makes of it, worked out the way the window works
     // them out: from where each line the panel holds came from in the file.
     inline: diff

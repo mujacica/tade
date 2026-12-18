@@ -8,6 +8,7 @@ import { expandHome } from './home.ts'
 import { IntakeSurface } from './intake.ts'
 import { MachineName } from './machine-name.ts'
 import { NotesConfigSchema } from './memory.ts'
+import { PERSONALITIES } from './personality.ts'
 import { PrepareConfigSchema } from './prepare.ts'
 import { ModelPriceSchema } from './prices.ts'
 import { PUSH_MODES } from './project.ts'
@@ -22,9 +23,13 @@ export { THINKING_LEVELS, type ThinkingLevel }
 
 // The drivers that exist. Names with no implementation behind them used to be
 // listed here and validated clean, which reads as a promise.
-const DriverId = z.enum(['pty', 'tmux'])
-/** The harnesses an agent can run in: the registry in the workbench has one adapter for each. */
-export const HARNESS_IDS = ['pi', 'claude-code', 'codex', 'acp', 'grok', 'opencode'] as const
+// tmux was one; a config naming it is read as pty and said (`gone.ts`).
+const DriverId = z.enum(['pty'])
+/**
+ * The harnesses an agent can run in: the registry in the workbench has one adapter for each. One:
+ * Tade's own agent on Pi Durable. A config naming one that is gone is read as it (`gone.ts`).
+ */
+export const HARNESS_IDS = ['durable'] as const
 export type HarnessId = (typeof HARNESS_IDS)[number]
 const Harness = z.enum(HARNESS_IDS)
 const RouteName = z.string().regex(/^[a-z0-9][a-z0-9-]*$/)
@@ -47,7 +52,7 @@ export type RouteRole = (typeof ROUTE_ROLES)[number]
  */
 
 export const WorkerRoute = z.strictObject({
-  harness: Harness.default('pi'),
+  harness: Harness.default('durable'),
   /** Harness provider name, e.g. `anthropic`, `openrouter`, `ollama`. */
   provider: z.string().optional(),
   /** Model id; may be `provider/id`. */
@@ -374,14 +379,11 @@ export const ConfigSchema = z
       .strictObject({
         driver: DriverId.default('pty'),
         /**
-         * Where lanes go when the driver above cannot be provided — tmux asked
-         * for on a machine without tmux. Reported loudly when it happens,
-         * because agents that quietly stop outliving the window is exactly the
-         * kind of thing you find out about at the worst moment. Set it to the
-         * same value as `driver` to refuse instead.
+         * Where lanes go when the driver above cannot be provided. Reported
+         * loudly when it happens. Set it to the same value as `driver` to
+         * refuse instead.
          */
         fallback: DriverId.default('pty'),
-        adopt: z.boolean().default(true),
       })
       .prefault({}),
     /** What each driver is made with, by its name in the workbench's registry. Read on open. */
@@ -403,7 +405,7 @@ export const ConfigSchema = z
       .prefault({}),
     orchestrator: z
       .strictObject({
-        harness: Harness.default('pi'),
+        harness: Harness.default('durable'),
         // The harness renders either its own terminal UI or a machine protocol,
         // never both; Tade renders the orchestrator itself so voice and chat can
         // share one session.
@@ -427,6 +429,17 @@ export const ConfigSchema = z
         reflect: z.boolean().default(true),
         /** How full its context may get, in percent, before Tade compacts it between turns; 0 never. */
         compact_at: z.int().min(0).max(100).default(80),
+        /**
+         * How it sounds: its wording and humour, never what it does
+         * (`PERSONALITY_RULE`). Vanilla adds nothing to its instructions.
+         */
+        personality: z.enum(PERSONALITIES).default('vanilla'),
+        /**
+         * Whether Tade counts how you talk out of what you said to it, for the
+         * `you` personality (`personality-you.ts`). Off unless you turn it on,
+         * never the orchestrator's to turn on, and off deletes what was kept.
+         */
+        learn_you: z.boolean().default(false),
       })
       .prefault({}),
     workers: z
@@ -457,6 +470,22 @@ export const ConfigSchema = z
          * sign-in.
          */
         default_names: z.partialRecord(Harness, AccountName).default({}),
+        /**
+         * Moving work off a plan about to run out, to another signed-in
+         * account of the same harness with room (`swap.ts`): new agents at
+         * once, running ones and the orchestrator as each finishes its turn,
+         * conversations carried. On by default — the person asked not to have to think
+         * about it — and only ever among accounts they added and signed in.
+         */
+        swap: z
+          .strictObject({
+            enabled: z.boolean().default(true),
+            /** How full a window may get, in percent, before its work moves. */
+            at: z.number().int().min(50).max(100).default(90),
+            /** Whether work comes back once the window that moved it resets. */
+            back: z.boolean().default(true),
+          })
+          .prefault({}),
       })
       .prefault({}),
     /** Accounts beyond each harness's own sign-in, by name. */
@@ -606,6 +635,12 @@ export const ConfigSchema = z
              * clock; Settings › Updates still asks when its button is pressed.
              */
             check_updates: z.enum(UPDATE_CHECKS).default('daily'),
+            /**
+             * A desktop notification when an agent starts wanting you while
+             * the window is behind something else — once per wait, and only
+             * where the terminal is known to show one (`notifies`, Ghostty).
+             */
+            notify: z.boolean().default(true),
             /**
              * The keys the window keeps for itself, by what they do. Anything
              * not here goes to the agent or terminal you are typing at, and
@@ -881,8 +916,8 @@ export const ConfigSchema = z
      *
      * Everything here is off until a person says otherwise, the ones the
      * catalogue ships included: a server is somebody else's code with tools
-     * your agents will call, and an agent or the orchestrator may propose one
-     * but never turn one on.
+     * your agents will call, so an agent may propose one and the orchestrator
+     * turns one on only on the person's own words naming it.
      */
     mcp: z
       .strictObject({

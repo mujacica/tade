@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { taskDir, watchedFrom, watchSchedule } from '@tade/core'
+import { SEER_IS_SENTRYS, taskDir, watchedFrom, watchSchedule } from '@tade/core'
 import { ExtensionHost } from '@tade/extensions-core'
 import { readTaskFile, type Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
@@ -314,7 +314,8 @@ describe('the window, and what it watches', () => {
     found.length = 0
     quiet = 'nothing pushed yet'
     const quietly = () =>
-      screenOf(terminal.written).filter((row) => row.includes('Rain: nothing pushed yet')).length
+      screenOf(terminal.written).filter((row) => row.includes('Rain in app: nothing pushed yet'))
+        .length
     clock += 3_600_000
     await until('said once', () => quietly() === 1)
     clock += 3_600_000
@@ -760,5 +761,50 @@ describe('the window, and what it watches', () => {
     expect(started).toEqual([null, 'every-branch', 'every-branch', 'every-branch', 'moved'])
     expect(watchedFrom(lines, 'rain').since).toBe('moved')
     expect(wire.live?.watchedOf('rain').since).toBe('moved')
+  })
+
+  it('looks with no watch Tade no longer has, keeps its schedule, and says so once a window', async () => {
+    // `sentry.seer` went with Seer (`goneWatch`). A schedule written for it
+    // before is the person's to remove: never looked with, by a beat or a
+    // doorbell, and said once rather than failing every look for ever.
+    const window = await start({ thinker: { ask: async () => 'ok' } })
+    const { schedules } = window as unknown as { schedules: Schedules }
+    const deps = (schedules as unknown as { deps: { news(said: string): void } }).deps
+    const told: string[] = []
+    const news = deps.news
+    deps.news = (said) => {
+      told.push(said)
+      news(said)
+    }
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    // Written where `setSchedule` would, as it was while Tade still had it.
+    const kept = (client as unknown as { kept: { set(one: unknown, by: string): unknown } }).kept
+    kept.set(
+      {
+        id: 'seer-app',
+        name: 'Seer',
+        project: 'app',
+        said: '',
+        when: { every: '1h' },
+        does: { kind: 'watch', watch: 'sentry.seer', input: {}, found: 'ask', most: 1 },
+        missed: 'skip',
+        by: 'you',
+        created: new Date().toISOString(),
+      },
+      'you',
+    )
+    const gone = () => told.filter((said) => said.startsWith('Seer no longer'))
+    await until('said', () => gone().length > 0, SPAWNING_MS)
+    schedules.wake('seer-app', '1170820242')
+    await beats(12)
+
+    expect(gone()).toEqual([
+      `Seer no longer looks in app: ${SEER_IS_SENTRYS} — remove it in the queue.`,
+    ])
+    const looks = (await client.events({ types: ['watch_checked'] })).filter(
+      (one) => one.detail.schedule === 'seer-app',
+    )
+    expect(looks).toEqual([])
+    expect(client.schedules().map((one) => one.id)).toContain('seer-app')
   })
 })

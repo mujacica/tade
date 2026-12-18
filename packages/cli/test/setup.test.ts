@@ -1,8 +1,8 @@
-import { type ChildProcess, spawn } from 'node:child_process'
-import { existsSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 
 const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
@@ -15,21 +15,14 @@ const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
 // a file, and a wizard that says "all set" without ever starting a process is
 // how `posix_spawnp failed.` reaches a user.
 
-const run = (
-  args: string[],
-  home: string,
-  tty = false,
-  env: NodeJS.ProcessEnv = {},
-  started: (child: ChildProcess) => void = () => {},
-) =>
+const run = (args: string[], home: string, tty = false) =>
   new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
     const child = spawn(process.execPath, [bin, ...args], {
-      env: { ...process.env, TADE_HOME: home, HOME: home, ...env },
+      env: { ...process.env, TADE_HOME: home, HOME: home },
       // Never a terminal: the wizard asks for one rather than hanging on a
       // question nobody can answer, and `--check` never needed one.
       stdio: tty ? 'inherit' : ['pipe', 'pipe', 'pipe'],
     })
-    started(child)
     let stdout = ''
     let stderr = ''
     child.stdout?.setEncoding('utf8')
@@ -75,17 +68,9 @@ it('proves a lane really opens, and says what is still missing', async () => {
   const commands = checked.programs.map((one) => one.need.command)
   expect(commands).toContain('git')
   expect(commands).toContain('node')
-  expect(commands).toContain('tmux')
 
   // And every harness answers for itself, sign-in and all.
-  expect(checked.harnesses.map((one) => one.id).sort()).toEqual([
-    'acp',
-    'claude-code',
-    'codex',
-    'grok',
-    'opencode',
-    'pi',
-  ])
+  expect(checked.harnesses.map((one) => one.id)).toEqual(['durable'])
   for (const harness of checked.harnesses) {
     if (!harness.installed) expect(harness.signIn).toBeNull()
   }
@@ -114,50 +99,3 @@ it('says the exact command for a program it has not got, and installs nothing', 
   expect(result.stdout).toContain('Agents:')
   expect(result.stdout).not.toContain('installing')
 }, 120_000)
-
-it('proves a lane under tmux too, which is what a server runs, rather than ending halfway', async () => {
-  if (!which('tmux')) return
-  const home = tmp('tade-cli-setup-tmux-')
-  writeFileSync(join(home, 'config.yaml'), 'workspace:\n  driver: tmux\n')
-  // A tmux server of the test's own: `-L tade` under a directory nobody else uses.
-  const sockets = tmp('tade-tt-')
-  // Not a `finally`: that waits for the CLI to end, and a test that ran out of
-  // time under load is torn down before it does — the server then outlived
-  // the suite with its socket deleted alongside the suite's tmp, unreachable
-  // by name. `onTestFinished` runs on a timeout too, so the CLI is ended first
-  // and the server after it.
-  let child: ChildProcess | undefined
-  onTestFinished(async () => {
-    if (child && child.exitCode === null && child.signalCode === null) {
-      const ended = new Promise((resolve) => child?.once('exit', resolve))
-      child.kill('SIGKILL')
-      await ended
-    }
-    // By the socket's own path: `-L tade` with a `TMUX_TMPDIR` tmux cannot
-    // resolve is the machine's own server, and every agent on it.
-    const socket = join(sockets, `tmux-${process.getuid?.() ?? 0}`, 'tade')
-    await new Promise((resolve) =>
-      spawn('tmux', ['-S', socket, 'kill-server'], { stdio: 'ignore' }).on('exit', resolve),
-    )
-  })
-  const result = await run(
-    ['setup', '--check', '--json'],
-    home,
-    false,
-    { TMUX_TMPDIR: sockets },
-    (started) => {
-      child = started
-    },
-  )
-  // The lane is tmux's child, not Tade's, so nothing of Tade's own held the
-  // process open while it waited for the lane to finish: it ended on 13,
-  // having printed nothing at all.
-  expect(result.code).toBe(1)
-  const checked = JSON.parse(result.stdout) as Checked
-  expect(checked.proof).toMatchObject({ ok: true, driver: 'tmux' })
-}, 120_000)
-
-/** On the PATH, the way a lane would find it. */
-function which(command: string): boolean {
-  return (process.env.PATH ?? '').split(':').some((dir) => dir && existsSync(join(dir, command)))
-}

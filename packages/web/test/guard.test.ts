@@ -32,7 +32,7 @@ const LAN: Surface = {
   port: 7654,
   trustedHosts: ['studio.yak-bebop.ts.net'],
   publicName: null,
-  passkeyMs: 0,
+  passkeyMs: 12 * 3_600_000,
   acting: true,
   talking: false,
   installing: false,
@@ -41,15 +41,20 @@ const LAN: Surface = {
   pushDetails: false,
 }
 
+/** The moment every request here is made at. */
+const NOW = Date.parse('2026-10-16T12:00:00Z')
+
+/**
+ * A session logged in with its passkey a minute ago: off this machine's door
+ * nothing is answered without one (`proven`, held by `proven.test.ts`), and
+ * every layer here is asked before it.
+ */
 const SESSION = {
   device: '00112233445566aa',
   host: '192.168.1.10:7654',
   csrf: 'x'.repeat(43),
-  proved: null,
+  proved: (NOW - 60_000) as number | null,
 }
-
-/** The moment every request here is made at. */
-const NOW = Date.parse('2026-10-16T12:00:00Z')
 
 function guarding(over: Partial<Guarding> = {}): Guarding {
   return { surface: LAN, bound: ['192.168.1.10', '::1'], session: SESSION, now: NOW, ...over }
@@ -530,7 +535,7 @@ describe('the trusted origin an act needs', () => {
     })
   })
 
-  it('needs no trusted origin to read, which is the whole of what a LAN is for', () => {
+  it('needs no trusted origin to read, once logged in', () => {
     expect(allowed(asking(), READ, guarding()).ok).toBe(true)
   })
 })
@@ -694,10 +699,10 @@ describe('this machine is the loopback listener and a loopback Host, both', () =
     }
   })
 
-  it('refuses the public name on the loopback listener, where no passkey would be asked', () => {
+  it('refuses the public name on the loopback listener, which is the public listener’s alone', () => {
     // Caddy reaches the public name through the socket, so on loopback the
-    // name is something on this machine with a stolen cookie, and `proven`
-    // asks the passkey of the public listener alone. Refused at the door there.
+    // name is something on this machine with a stolen cookie. Refused at the
+    // door there, logged in or not.
     const surface = { ...LAN, trustedHosts: [NAME], publicName: NAME, passkeyMs: 3_600_000 }
     const session = { ...SESSION, host: NAME }
     const at = (proved: number | null) => ({ ...BESIDE, surface, session: { ...session, proved } })

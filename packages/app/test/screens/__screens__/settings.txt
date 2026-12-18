@@ -1,29 +1,29 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  search settings            │ Voice                                                                          │────
- ▌ !│                             │                                                                                │    
- ▌  │  Agents             bypass █│▌Push to talk       ctrl   +   space       Change…                             ▕│    
-    │                            █│▌                ✓ hold works here                                             ▕│    
-   ⠋│  Models                    █│▌                                                                              ▕│    
+ ▌ !│  search settings            │ Voice                                                                          │────
+ ▌  │                             │                                                                                │    
+    │  Agents             bypass █│▌Push to talk       ctrl   +   space       Change…                             ▕│    
+   ⠋│                            █│▌                ✓ hold works here                                             ▕│    
+    │  Models                    █│▌                                                                              ▕│    
     │                            █│ Mode              ◉ Hold to talk     ○ Press to start, press to stop          ▕│    
-    │  Orchestrator              █│                                                                               ▕│    
+ ▸ S│  Orchestrator              █│                                                                               ▕│    
  ▸ S│                            █│ Speech to text   whisper · base.en · on this machine  ▾          ↻ on restart ▕│    
- ▸ S│  Queue                     █│                                                                               ▕│    
- ▾ C│                            █│ Microphone       MacBook Pro Microphone                          ↻ on restart ▕│    
-  M │  Checks                    █│                 ▁▁▁▁▁▁▁▁▁▁▁▁▁▁    Test                                        ▕│    
-  A │                            █│                                                                               ▕│    
-  M │▌ Voice                     █│ Muted           ────████ on                                                   ▕│    
-    │▌                           █│                                                                               ▕│    
- ▾ F│  Window                    █│ Spoken replies  ────████ on                                                   ▕│    
-   ▾│                            █│                                                                               ▕│    
-    │  Away view                 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│    
+ ▾ C│  Queue                     █│                                                                               ▕│    
+  M │                            █│ Language         the engine guesses                              ↻ on restart ▕│    
+  A │  Checks                    █│                                                                               ▕│    
+  M │                            █│ Whisper model    base.en                                         ↻ on restart ▕│    
+    │▌ Voice                     █│                                                                               ▕│    
+ ▾ F│▌                           █│ Microphone       MacBook Pro Microphone                          ↻ on restart ▕│    
+   ▾│  Window                    █│                 ▁▁▁▁▁▁▁▁▁▁▁▁▁▁    Test                                        ▕│    
     │                            █│                                                                               ▕│    
-   ▸│  Intake                    █│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│    
+    │  Away view                 █│ Muted           ────████ on                                                   ▕│    
+   ▸│                            █│                                                                               ▕│    
+    │  Intake                    █│ Spoken replies  ────████ on                                                   ▕│    
     │                            █│                                                                               ▕│    
-━   │  Projects              ● 1 █│                                                                               ▕│   ━
+━   │  Projects              ● 1 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│   ━
     │                            ▕│                                                                               ▕│    
-    │  Journal                   ▕│                                                                               ▕│   ▕
+    │  Journal                   ▕│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│   ▕
     │                            ▕│                                                                               ▕│   ▕
     │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕

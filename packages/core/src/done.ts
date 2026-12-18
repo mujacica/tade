@@ -1,5 +1,5 @@
 import type { TadeEvent } from './events.ts'
-import type { DoneRule, TaskState, TurnState } from './model.ts'
+import { BackgroundWork, type DoneRule, type TaskState, type TurnState } from './model.ts'
 import { IDLE_REASON } from './state.ts'
 
 // When a task is finished.
@@ -44,6 +44,8 @@ export interface RuleFacts {
   worked: boolean
   /** An agent of its is in the middle of a turn now. */
   turning: boolean
+  /** An agent of its is alive and between turns: it ended one, and nobody stopped it. */
+  idle: boolean
   /** Its forge said the review it opened was merged or closed, since its agent last started (`settledFrom`). */
   settled?: boolean
 }
@@ -57,9 +59,13 @@ export function ruleMet(rule: DoneRule, facts: RuleFacts): boolean {
   switch (rule) {
     case 'idle':
       // A turn that ended waiting on a person's approval is not a job done.
+      // Nor is an agent somebody stopped: `review` is also what a stopped
+      // agent derives (its work in a shared checkout, or commits on its
+      // branch), so it counts only while an agent is there between turns.
       return (
         facts.worked &&
-        ((facts.state === 'blocked' && facts.reason === IDLE_REASON) || facts.state === 'review')
+        ((facts.state === 'blocked' && facts.reason === IDLE_REASON) ||
+          (facts.state === 'review' && facts.idle))
       )
     case 'committed':
       return facts.worked && facts.workspace === 'worktree' && facts.state === 'review'
@@ -131,4 +137,27 @@ export function turnsFrom(events: readonly TadeEvent[]): Map<string, TurnState> 
     if (event.type === 'turn_done') turns.set(event.run, 'idle')
   }
   return turns
+}
+
+/** What a run's `background` signals are journalled as, for whoever reads `backgroundFrom`. */
+export const BACKGROUND_READS = ['run_started', 'background_work'] as const
+
+/**
+ * What each run left running past its turn, from the journal (`background_work`):
+ * for whoever cannot ask the workers, as `turnsFrom` is. Without it an idle
+ * agent waiting on its tests read waiting on you in `tade status` while the
+ * window drew it working. A run started again begins from nothing; a run never
+ * said about is not in the map, which is "cannot say", never "nothing running";
+ * a line whose work does not parse says nothing.
+ */
+export function backgroundFrom(events: readonly TadeEvent[]): Map<string, BackgroundWork[]> {
+  const left = new Map<string, BackgroundWork[]>()
+  for (const event of events) {
+    if (!event.run) continue
+    if (event.type === 'run_started') left.delete(event.run)
+    if (event.type !== 'background_work') continue
+    const work = BackgroundWork.array().safeParse(event.detail.work)
+    if (work.success) left.set(event.run, work.data)
+  }
+  return left
 }

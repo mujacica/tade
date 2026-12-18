@@ -1,4 +1,4 @@
-import type { InLane, InLanePicks, LaneId, TaskId } from '@tade/core'
+import type { BackgroundWork, LaneId, TaskId } from '@tade/core'
 import type { RunId, WorkerHandle } from '@tade/harnesses-core'
 import type { Doing, TurnEnd } from './doing.ts'
 import type { LaneRecord } from './registry.ts'
@@ -7,8 +7,8 @@ import type { LaneRecord } from './registry.ts'
 // on the machine holding the workbench, whose orchestrator has no shell and
 // which runs no agent code.
 //
-// **One way to a box's lanes.** The node holds every lane in a box with tmux
-// running inside it (`@tade/drivers-sandbox`), supervises the harness there
+// **One way to a box's lanes.** The node holds every lane in a box as a
+// terminal of its own viewing the agent (`node/src/lanes.ts`), supervises the harness there
 // with the harness's own adapter, and carries a lane to whoever opens it over
 // `tade/1` (`Nodes.open`). So the workbench does not open a lane for one of
 // these, or supervise it, or drive it through a `WorkspaceDriver` of its own:
@@ -91,9 +91,10 @@ export interface BoxedDoing {
   task: string
   startedAt: number
   turn: 'running' | 'idle' | 'unknown'
-  inLane: InLane | null
   did: Doing[]
   ends: TurnEnd[]
+  /** What it left running past its turn; absent where its harness, or its node, cannot say. */
+  background?: BackgroundWork[]
 }
 
 /** Why a part of a boxed agent cannot be reached, where whatever holds the boxes offers no way to it. */
@@ -130,8 +131,6 @@ export interface BoxedAgents {
    * its box's proxy (design §12.4's "+$10"). Throws where nothing holds its box.
    */
   budget?(task: string, budgetUsd: number): Promise<void>
-  /** What a task's agent has up in its lane, answered by the options picked, as `by`'s. */
-  answer?(task: string, id: string, picks: InLanePicks, by: string): Promise<void>
   /** A task's agent as its node last told it; null where none told. */
   doingOf?(task: string): BoxedDoing | null
   /** Every boxed agent as its node last told it. */

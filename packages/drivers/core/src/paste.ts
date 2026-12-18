@@ -31,7 +31,7 @@ export function pasteBytes(text: string, bracketed: boolean): Uint8Array {
 
 /**
  * Pasted text for a driver whose terminal does the wrapping itself and turns
- * every `\n` into Enter on the way (tmux's `paste-buffer`): the markers out,
+ * every `\n` into Enter on the way: the markers out,
  * and each line break one `\n`, so a `\r\n` is not Enter twice.
  */
 export function pastedText(text: string): string {

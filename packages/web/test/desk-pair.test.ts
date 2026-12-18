@@ -192,13 +192,14 @@ describe('the page, started', () => {
       removeItem: (key: string) => kept.delete(key),
     })
     put('fetch', async () => ({ status, json: async () => null }))
-    startPairing()
-    return { kept, addresses, words: () => drawn.body.textContent }
+    const started = startPairing()
+    return { kept, addresses, started, words: () => drawn.body.textContent }
   }
 
-  it('takes the code out of the address as it reads it', () => {
+  it('takes the code out of the address as it reads it', async () => {
     const one = start(401, `#t=${CODE}`)
     expect(one.addresses).toEqual(['/pair'])
+    await one.started
     expect(one.words()).toContain('This device')
   })
 

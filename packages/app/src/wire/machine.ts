@@ -332,7 +332,11 @@ export class Machine implements Subject {
           )
           break
         case 'remove':
-          if (name) await this.wire.opts.client.removeAccount(name)
+          try {
+            if (name) await this.wire.opts.client.removeAccount(name)
+          } finally {
+            this.removed(id)
+          }
           this.onPage(`${name} is gone, and signed out.`, null, false)
           break
         case 'add':
@@ -372,9 +376,20 @@ export class Machine implements Subject {
           return
       }
     } catch (err) {
-      this.onPage(null, why(err), false)
+      const said = this.onPage(null, why(err), false)
+      // Closed while it ran: said where the window says what went wrong,
+      // rather than on a page nobody has open.
+      if (!said) notify(this.wire, `${name ?? own ?? title}: ${why(err)}`)
     }
     await this.loadAccountViews()
+  }
+
+  /** The page's Removing… taken off the account, however the removal ended. */
+  private removed(id: string): void {
+    const panel = this.wire.state.panel
+    if (panel?.kind === 'settings' && panel.removing === id) {
+      this.wire.put({ ...this.wire.state, panel: { ...panel, removing: null } })
+    }
   }
 
   /** An account's own sign-in, in a terminal inside this one, then the accounts read again. */
@@ -438,12 +453,15 @@ export class Machine implements Subject {
    *
    * `drawn` is false where the caller draws once at the end: the account
    * actions each say their line and then read the accounts back, which draws.
+   * False where the page is not open, so what went wrong can be said elsewhere.
    */
-  private onPage(saved: string | null, error: string | null = null, drawn = true): void {
+  private onPage(saved: string | null, error: string | null = null, drawn = true): boolean {
     const panel = this.wire.state.panel
-    if (panel?.kind === 'settings') {
+    const open = panel?.kind === 'settings'
+    if (open) {
       this.wire.put({ ...this.wire.state, panel: { ...panel, saved, error } })
     }
     if (drawn) this.wire.draw()
+    return open
   }
 }

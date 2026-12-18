@@ -482,7 +482,7 @@ function colouredAt(
   if (!edit) return (viewing?.formatted ?? viewing?.source ?? [])[at] ?? ''
   const from = edit.from[at] ?? -1
   if (from >= 0) return viewing?.source[from] ?? edit.lines[at] ?? ''
-  return colouredLine(edit.lines[at] ?? '', viewing?.file.language ?? null, !ctx.skin.colour)
+  return colouredLine(edit.lines[at] ?? '', viewing?.file.language ?? null, ctx.skin)
 }
 
 /** What is laid over a drawn line: the matches on it, and the caret if it is on it. */

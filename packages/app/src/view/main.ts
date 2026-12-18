@@ -1,4 +1,4 @@
-import { printable } from '@tade/core/pure'
+import { duration, printable } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
 import { type Hit, pointingIn, rowHit, type ScrollArea, sameTarget, type Target } from '../hits.ts'
 import { linkedRow } from '../links.ts'
@@ -19,6 +19,7 @@ import { blank, box, type Drawn, overlay, type Pointer, Row, stack } from '../ui
 import { widthOf } from '../width.ts'
 import { actionRows } from './actions.ts'
 import { AT_MACHINE, cardOf, cardWidth, mostOver, type Offer, scrollKey } from './approval.ts'
+import { renderDecision, renderTicked } from './decisions.ts'
 import { renderEmpty } from './empty.ts'
 import {
   carded,
@@ -52,6 +53,12 @@ export function renderMain(
   skin: Skin,
   pointer: Pointer,
 ): Drawn {
+  // DECISIONS down the side: the main pane is the chosen item's, or what is ticked.
+  if (state.side === 'decisions') {
+    if (state.ticked.length > 1) return renderTicked(state, frame, width, height, skin, pointer)
+    const chosen = frame.waiting?.find((one) => one.key === state.decision)
+    if (chosen) return renderDecision(frame, chosen, width, height, skin, pointer)
+  }
   const pane = state.panes.find((p) => p.task === state.focused)
   if (!pane && state.showingPlan) return renderPlan(state, frame, width, height, skin, pointer)
   if (!pane && state.plans !== null) return renderPlans(state, frame, width, height, skin, pointer)
@@ -118,6 +125,10 @@ export function renderMain(
   const harness: Target = { kind: 'action', name: `harness:${pane.task}` }
   const switcher: Target = { kind: 'action', name: `model:${pane.task}` }
   const thinker: Target = { kind: 'action', name: `thinking:${pane.task}` }
+  const switchAccount: Target = { kind: 'action', name: `account:${pane.task}` }
+  // Which sign-in it runs as, and what is left of that plan's fullest window:
+  // `@personal 62% 5h`. A menu where its harness can move it; said where not.
+  const account = frame.account ?? null
   // How hard it thinks, as it said; before it has, what new agents are given.
   // The model and the level are the harness's own words for what it runs: text.
   const thinking = printable(vitals?.thinking ?? route?.thinking ?? '') || null
@@ -127,7 +138,7 @@ export function renderMain(
   // still said, as what it runs on.
   const offers = frame.offers
   const controls = (show: Shown) => (r: Row) => {
-    if (show.harness) r.button(`${route?.harness ?? 'pi'} ▾`, harness).space()
+    if (show.harness) r.button(`${route?.harness ?? 'durable'} ▾`, harness).space()
     const named = model ? printable(shortModel(model)) : 'its default model'
     if (offers?.model.shown === false) r.text(named, skin.hint)
     else r.button(`${named} ▾`, switcher)
@@ -163,7 +174,13 @@ export function renderMain(
   // which agent you are looking at is the one thing this line has to say.
   const full = `${shownProject(state, pane.project)} › ${shownName(pane)}`
   const title = widthOf(full) <= forTitle ? full : shownName(pane)
-  header.text(shortened(title, forTitle), skin.you).space(2)
+  // The persona it was told as (`TaskFile.persona`): a quiet word after its
+  // name, never a banner, and the first thing to go when the name needs room.
+  const as = pane.persona ? ` · ${printable(pane.persona)}` : ''
+  const shownAs = as && widthOf(title) + widthOf(as) <= forTitle ? as : ''
+  header.text(shortened(title, forTitle), skin.you)
+  if (shownAs) header.text(shownAs, skin.hint)
+  header.space(2)
   tabs(header)
   if (hasControls) {
     // Where the header is short of room, shed in this order: the context
@@ -180,10 +197,34 @@ export function renderMain(
     header.right(controls(fits ?? { context: false, thinking: 'none', harness: false }))
   }
 
-  const rows: { text: string; hits: Hit[] }[] = [
-    header.build(),
-    { text: skin.chrome('─'.repeat(width)), hits: [] },
-  ]
+  // The rule under the header, and on it, at the right under the other
+  // controls, the sign-in the agent runs as: `@personal · 62% of 5h left ▾`.
+  // On the rule rather than in the header, because the header gives every
+  // spare column to the agent's name and the account would be the first thing
+  // off it — and which subscription is paying is what somebody comes here for
+  // when a plan runs low. Pressed, it is the Account menu, where its harness
+  // can move it; where not, it is said and nothing more.
+  const accountRule = (): { text: string; hits: Hit[] } => {
+    const rule = new Row(width, skin, pointer)
+    if (account === null) return rule.text('─'.repeat(width), skin.chrome).build()
+    // A remembered reading is at most that much left (`≤`), and an old one
+    // says how old: what has been used since nobody here has been told.
+    const said = account.left
+    const left =
+      said === null
+        ? ''
+        : ` · ${said.atMost ? '≤' : ''}${said.percent}% of ${said.window} left${said.ago === undefined ? '' : ` · ${duration(said.ago)} ago`}`
+    const chip = ` ${printable(account.label)}${left}${account.movable ? ' ▾' : ''} `
+    const room = Math.max(0, width - 2)
+    const shown = shortened(chip, room)
+    const target = account.movable ? switchAccount : undefined
+    const lit = target !== undefined && sameTarget(pointer.hover, target)
+    rule.text('─'.repeat(Math.max(0, width - 2 - widthOf(shown))), skin.chrome)
+    rule.text(shown, lit ? skin.link : skin.hint, target)
+    rule.text('─'.repeat(Math.max(0, width - rule.used)), skin.chrome)
+    return rule.build()
+  }
+  const rows: { text: string; hits: Hit[] }[] = [header.build(), accountRule()]
   const room = height - rows.length
   if (room <= 0) return stack(rows.slice(0, height))
 
@@ -515,8 +556,12 @@ const UNREAD_WIDTH = 1 + 'Allow once'.length + 4 + 1 + 'Deny'.length + 4 + 1
 
 function describeState(pane: AgentPane): string {
   switch (pane.state) {
+    // Its turn is over: finished only where the journal says so (`task_done`),
+    // and otherwise stopped before it was, as its row in the list says.
     case 'review':
-      return 'Ready for review, and no agent is running'
+      return pane.finished
+        ? 'Finished, and no agent is running'
+        : 'Stopped before it finished, and no agent is running'
     case 'parked':
       return 'Parked'
     case 'failed':

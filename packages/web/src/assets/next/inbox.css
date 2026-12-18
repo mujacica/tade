@@ -1,0 +1,333 @@
+/* The Inbox's card (`inbox-card.js`): one item at a readable width, its answers
+   numbered and a row apart, the doors a quieter group, Hand to Tade at its foot,
+   and Up next under it — the window's card (`view/decisions.ts`), on a page.
+   Colours read as they do in the window: violet waits on you, amber is what you
+   can press and the recommended answer, cyan is the project, red is red. */
+
+.card-pane .col {
+  max-width: 640px;
+  gap: var(--s5);
+}
+.card-pane .mh {
+  --col: 640px;
+}
+.card-count {
+  font-variant-numeric: tabular-nums;
+}
+.card-pane .mh .card-steps {
+  display: flex;
+  gap: var(--s1);
+  flex-basis: auto;
+  margin-left: auto;
+  padding-left: 0;
+}
+.card-step {
+  min-width: 36px;
+  justify-content: center;
+}
+.card-next .ic {
+  transform: scaleX(-1);
+}
+
+/* What the last answer did: the window's green, over the next card. */
+.card-did {
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r);
+  background: color-mix(in srgb, var(--st-done) 12%, var(--bg));
+  color: var(--ink);
+  font-size: 14px;
+}
+.card-did::before {
+  content: "✓ ";
+  color: var(--st-done);
+  font-weight: 700;
+}
+.card-did:empty {
+  display: none;
+}
+
+.icard {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s4) var(--s5) var(--s3);
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  background: var(--card);
+}
+.icard-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s3);
+  flex-wrap: wrap;
+}
+.icard-from {
+  font-size: 15px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.icard-pj {
+  color: var(--st-here);
+  font-weight: 600;
+}
+.icard-sep {
+  color: var(--dim);
+  padding: 0 var(--s2);
+}
+.icard-agent {
+  font-weight: 650;
+}
+.icard-machine {
+  color: var(--dim);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.icard-kind {
+  font-size: 14px;
+  color: var(--dim);
+}
+.icard-glyph {
+  font:
+    700 15px / 1 ui-monospace,
+    monospace;
+  margin-right: var(--s2);
+}
+.icard-said {
+  font-weight: 600;
+  color: var(--ink);
+}
+.icard-kind.t-need .icard-glyph,
+.icard-kind.t-need .icard-said {
+  color: var(--st-need);
+}
+.icard-kind.t-work .icard-glyph {
+  color: var(--st-work);
+}
+.icard-kind.t-fail .icard-glyph {
+  color: var(--st-fail);
+}
+.icard-asked {
+  font-size: 17px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.icard-asked.is-command {
+  font: 400 14px / 1.5 var(--mono);
+  background: var(--side);
+  padding: var(--s3) var(--s4);
+  border-radius: 8px;
+}
+
+/* The answers: numbered, a row apart, the recommended one filled in amber. */
+.icard-answers {
+  display: grid;
+  gap: var(--s2);
+  margin-top: var(--s1);
+}
+.icard-answers.is-short {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s3);
+}
+.icard-answer {
+  width: 100%;
+  min-height: 48px;
+  justify-content: flex-start;
+  text-align: left;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: normal;
+}
+.icard-answers.is-short .icard-answer {
+  width: auto;
+  min-width: 120px;
+}
+.icard-n {
+  font: 600 13px / 1 var(--mono);
+  color: var(--dim);
+  min-width: 1ch;
+}
+.icard-answer.main .icard-n {
+  color: inherit;
+  opacity: 0.75;
+}
+.icard-word {
+  flex: 1;
+}
+.icard-star {
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.icard-star:empty {
+  display: none;
+}
+
+/* An answer in the person's own words. */
+.icard-own {
+  display: grid;
+  gap: var(--s2);
+}
+.icard-own textarea {
+  width: 100%;
+  min-height: 64px;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
+}
+.icard-own-acts {
+  display: flex;
+  justify-content: flex-end;
+}
+.icard .came:empty {
+  display: none;
+}
+
+/* The doors: a quieter group, apart from the answers. */
+.icard-doors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+}
+.icard-doors .btn {
+  min-height: 40px;
+  font-size: 14px;
+}
+.icard-doors .btn:not(.main) {
+  color: var(--dim);
+}
+.icard-doors .btn[hidden] {
+  display: none;
+}
+
+/* Handing it to Tade: a line at the foot, never one of the answers. */
+.icard-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.icard-else {
+  color: var(--dim);
+}
+.icard-hand {
+  color: var(--st-work);
+  font-weight: 600;
+  min-height: 44px;
+}
+.icard-hand::after {
+  content: " ›";
+}
+
+/* What comes after: each its glyph, agent and age, its project, and what it asks. */
+.up-next {
+  display: grid;
+  gap: var(--s2);
+}
+.up-next-h {
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.up-next-rows > li + li {
+  border-top: 1px solid var(--line);
+}
+.up-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  column-gap: 2px;
+  padding: var(--s3) var(--s2);
+  border-radius: var(--r);
+  min-height: 44px;
+  align-items: baseline;
+}
+.up-row:hover {
+  background: var(--hover);
+}
+.up-glyph {
+  font:
+    700 15px / 1 ui-monospace,
+    monospace;
+}
+.up-glyph.t-need {
+  color: var(--st-need);
+}
+.up-glyph.t-work {
+  color: var(--st-work);
+}
+.up-glyph.t-fail {
+  color: var(--st-fail);
+}
+.up-glyph.t-idle {
+  color: var(--st-idle);
+}
+.up-row b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.up-t {
+  color: var(--dim);
+  font-size: 13px;
+  padding-left: var(--s3);
+  font-variant-numeric: tabular-nums;
+}
+.up-pj,
+.up-s {
+  grid-column: 2 / -1;
+  font-size: 13px;
+  color: var(--st-here);
+}
+/* What it asks, on one line as the chosen design draws it: the row opens its card,
+   where all of it is (`CUT_ALLOWED` in test/browser-plan.ts). */
+.up-s {
+  color: var(--dim);
+  font-size: 14px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.up-s:empty {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .icard {
+    padding: var(--s4) var(--s4) var(--s2);
+  }
+  .icard-answers.is-short .icard-answer {
+    flex: 1 1 100%;
+  }
+  /* The recommended mark goes under the answer's words, which keep the width. */
+  .icard-answer {
+    flex-wrap: wrap;
+    column-gap: var(--s3);
+    padding-top: var(--s2);
+    padding-bottom: var(--s2);
+  }
+  .icard-star {
+    flex-basis: 100%;
+    padding-left: calc(1ch + var(--s3));
+  }
+  .icard-asked {
+    font-size: 16px;
+  }
+}
+@media (pointer: coarse) {
+  .icard-doors .btn {
+    min-height: 44px;
+  }
+}

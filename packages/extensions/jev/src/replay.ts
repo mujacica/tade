@@ -6,14 +6,12 @@ import {
   type JudgeReplayScore,
   judgeReplaySays,
   judgeReplayScore,
-  projectDir,
-  taskFolder,
 } from '@tade/core'
 import type { ExtensionTool, JudgeReplayFact, ToolContext } from '@tade/extensions-core'
 import { number, object, string } from '@tade/extensions-core'
 import { makeJudge } from '@tade/workbench/judges'
 import { Asking, allowed, judgeName, keyOf, numberSetting, project, thresholds } from './ask.ts'
-import { changesFor, commitsByTask, taskFile } from './changes.ts'
+import { changesFor, commitsByTask } from './changes.ts'
 import { BUDGET, RUBRIC, reviewQuestions } from './questions.ts'
 import { readChange } from './review.ts'
 import { type Review, readReviews } from './reviews.ts'
@@ -134,19 +132,6 @@ function verdictsOf(review: Review): JudgeReplayCase['verdicts'] {
   return Object.fromEntries(Object.entries(review.verdict).map(([q, v]) => [q, v.was]))
 }
 
-/** The words the work was asked for in, out of its task file where it still has one. */
-async function intentOf(home: string, review: Review): Promise<string> {
-  const said: string[] = []
-  for (const task of review.tasks) {
-    const project = task.split('/')[0] ?? review.project
-    const found = await taskFile(
-      join(projectDir(home, project), 'tasks', taskFolder(task), 'task.yaml'),
-    )
-    if (found?.intent) said.push(found.intent)
-  }
-  return said.join('\n\n')
-}
-
 /** Read one recorded change again with the candidate. Throws what stopped it. */
 async function readAgain(ctx: ToolContext, asking: Asking, review: Review) {
   const root = allowed(ctx, ctx.project(review.project)).root
@@ -163,7 +148,7 @@ async function readAgain(ctx: ToolContext, asking: Asking, review: Review) {
       : []
   const change = await changesFor(ctx, { root, base: review.base, head: review.head, commits: own })
   if (change.files.length === 0) throw new Error('git no longer has anything in that change')
-  const unit = { intent: await intentOf(ctx.home, review), branch: '', tasks: review.tasks }
+  const unit = { branch: '', tasks: review.tasks }
   return readChange(asking, unit, change, reviewQuestions(), { signal: ctx.signal })
 }
 
@@ -213,7 +198,7 @@ export const replayTools: ExtensionTool[] = [
       if (unready) throw new Error(`${name} cannot answer here: ${unready}`)
       // Whose each was is read back out of its commits, as `jev_findings` reads
       // it: an older reading of a shared branch was filed under every task in
-      // the checkout, and asked again under all of their intents joined.
+      // the checkout.
       const readings = await whoseReadings(
         ctx,
         readingsToReplay(readReviews(ctx.home), { ...(named ? { project: named } : {}), last }),

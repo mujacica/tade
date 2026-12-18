@@ -38,6 +38,44 @@ export const LAN_IS_PLAINTEXT =
 export const LAN_IS_PLAINTEXT_SHORT = 'plain HTTP: anybody on the same wifi can read it'
 
 /**
+ * Why a plain `lan` bind pairs nothing, in one line — said on its control, in
+ * the panel, and in the journal when a phone tries (`paired.ts`).
+ *
+ * Under the two doors (16 Dec) a device off this machine logs in with its
+ * passkey, and a passkey needs an https name: a phone paired over plain http
+ * on the wifi could never log in, so it is not let pair at all. The way out is
+ * in the same line.
+ */
+export const LAN_CANNOT_PAIR =
+  'plain http cannot pair: a phone logs in with a passkey, and a passkey needs https — use the home network’s https name instead'
+
+/**
+ * What is true of the home network's door (`surfaces.web.network`), said
+ * where it is turned on and off.
+ *
+ * Who can reach it first — anybody on the wifi — then what still stands, then
+ * the half a comfortable version would drop: the phone installs a certificate
+ * authority, and its key is a file here that an agent here can read. What
+ * makes that small is said with it: the authority may name this machine's own
+ * `.local` name and nothing else, so it can never stand in for another site.
+ * Then the way out.
+ */
+export const NETWORK_CA_IS_HERE =
+  'On your home network the away view listens on every interface, over https, at this ' +
+  'machine’s .local name: anybody on the same wifi can load the page and ask to pair, pairing ' +
+  'still needs the code this machine shows, and a phone logs in only with its passkey, before ' +
+  'which it reads nothing and does nothing. A phone trusts the https once it installs this ' +
+  'machine’s certificate authority, from the page the link under the code opens. Its key is a ' +
+  'file in Tade’s home, 0600 — which keeps it from other people, and an agent here is not ' +
+  'another person — and it can name this machine’s .local name and nothing else, so a phone ' +
+  'that installed it trusts no other site because of it. Turning this off stops the listening; ' +
+  'removing the profile on the phone stops the trust.'
+
+/** The short clause, for the line under the row and the away panel's status. */
+export const NETWORK_CA_IS_HERE_SHORT =
+  'anybody on your wifi can load it and ask to pair; a phone installs this machine’s certificate once'
+
+/**
  * Why a cookie prefix is not the answer to a port, said where somebody would
  * otherwise believe it is.
  *
@@ -114,29 +152,32 @@ export const AWAY_IS_WHILE_OPEN =
  */
 export const ACTING_IS_NOT_YOU =
   'Every device you pair is yours and acts as you. On the work here it can answer what an agent ' +
-  'is waiting on, or a yes/no or question it put up in its own terminal, tell one something, put work in a queue in your own words, hold or release ' +
+  'is waiting on, tell one something, put work in a queue in your own words, hold or release ' +
   'queued work, move it up or down, pause a whole queue, a schedule or a watch, decide about a document, run a project’s ' +
   'own checks, overrule a red one for a reason that is written down, merge a review where the ' +
-  'merge setting allows it, write a comment on one as you, mark work finished, stop an ' +
+  'merge setting allows it, write a comment on one as you, approve one or resolve a conversation on it as you, mark work finished, stop an ' +
   'agent, start one — saying nothing to it, where it left off if it ran before — rename it, ' +
-  'switch its model, change how hard it thinks, run it as another account, let it spend $10 more, remove an agent with its worktree and branch, ' +
+  'switch its model, change how hard it thinks, run it as another account or in another harness, let it spend $10 more, remove an agent with its worktree and branch, ' +
+  'close every finished agent, push a task’s branch — never forced — decide about proposed work, answer a question put to you by one of its options or in your own words, ' +
+  'use a persona Tade proposed or leave it, delete a document for a reason that is written down, ' +
   'and close a project: closing deletes nothing and stops nothing, but the project’s own ' +
   'settings go with it. It can also start a new agent in your own words, open a folder as a project, ' +
-  'pick one of a race, open or close a chat, write or forget a note, run, rename or remove a schedule or a watch, ' +
+  'open or close a chat, write or forget a note, make a schedule, run, rename or remove a schedule or a watch, hush a watch’s trouble, ' +
+  'choose whether a check runs here or is left to CI, ' +
   'change what queued work is told or waits for, switch, make, rename or pull a project’s branch, ' +
   'change a draft template and publish it, turn an ' +
-  'extension or a tool server you have on or off, update what Tade runs, and change a setting. From your public name, ' +
-  'these five ask for your passkey again: publishing, on, off, updating and settings. Publishing and turning one on need it for that one press, ' +
-  'work nowhere a passkey does not, and only after the page has shown all of it. It can open a terminal on this machine, type in it and close it: ' +
+  'extension or a tool server you have on or off, write down a tool server of your own, off until it is turned on, run an extension’s own action, ' +
+  'let a lesson Tade proposed for itself count or turn it down, update what Tade runs, change any setting, edit a file in a project’s tree and save it, and pick up work that came from ' +
+  'outside, which approves it. Publishing and turning one on happen only after the page has shown all of it. ' +
+  'It can open a terminal on this machine, type in it and close it, and type into an agent’s own screen: ' +
   'what is typed there runs as you, as it would here. An approval shows the command it is about, with this machine’s paths ' +
   'shortened — where the task works as ./, your home as ~, any other path cut to its last name ' +
   '— and every key Tade holds taken out. An agent starts on the words you put in a queue, by the ' +
   'queue’s own rule or when you press Start, or at once as a new agent. Apart from what is typed in a terminal, acting can never read a ' +
-  'credential, add an extension or a tool server, change what this page itself may do, what agents may do without asking or what a review may be ' +
-  'given, run a command ' +
-  'that is not the project’s own checks or an update Tade lists, or push; what your device reaches past that, it reaches by talking to Tade, as you ' +
-  'would here. Acting needs this machine itself or an https origin you named in Trusted ' +
-  'hostnames, so a device paired over a network in the clear only ever reads — and every act is ' +
+  'credential or run a command ' +
+  'that is not the project’s own checks, an update Tade lists or an extension’s own action; what your device reaches past that, it reaches by talking to Tade, as you ' +
+  'would here. Anywhere but this machine itself a device does any of it only once logged in with its passkey, and acting needs an https origin ' +
+  'you named in Trusted hostnames, so a device paired over a network in the clear does nothing — and every act is ' +
   'in the journal under the device that took it.'
 
 /** The short clause, for the one line a control gets. */
@@ -151,22 +192,21 @@ export const ACTING_IS_NOT_YOU_SHORT = 'every paired device acts as you'
  * there is to turn on. None of them has a route, and
  * `packages/web/test/separation.test.ts` reads this list against the route
  * table rather than trusting the sentence. **Publishing a workflow and turning
- * on what is already here are two a person asked for** (3 Dec), with the passkey
- * for that press, once all of it was shown (`wire/web-plain-whole.ts`).
+ * on what is already here are two a person asked for** (3 Dec), once all of it
+ * was shown (`wire/web-plain-whole.ts`).
  *
  * It is said with what a device *can* do in the same breath, because a page
  * that only listed refusals would read as a surface nobody finished.
  */
 export const LOCAL_ONLY_ACTS =
-  'Publishing a persona, granting an account and adding an extension or a tool server are acts at ' +
-  'this machine and have no route at all, and so is approving a request from outside, which is ' +
-  '`tade server intake approve` at the server. A device can read what has been handed over, ' +
-  'follow what the work does, and, with your passkey for ' +
-  'that press and all of it shown first, publish a workflow or turn on a tool that is here ' +
-  'already.'
+  'Publishing a persona, granting an account and writing an extension are acts at ' +
+  'this machine and have no route at all. A device can read what has been handed over, ' +
+  'follow what the work does, pick up a request from outside, which approves it, write down a ' +
+  'tool server of its own, which stays off, and, with all ' +
+  'of it shown first, publish a workflow or turn on a tool that is here already.'
 
 /** The short clause, for the one line a control gets. */
-export const LOCAL_ONLY_SHORT = 'granting and adding tools stay acts at the machine'
+export const LOCAL_ONLY_SHORT = 'granting and writing extensions stay acts at the machine'
 
 /**
  * What installing this needs of the origin, said where somebody turns it on.
@@ -389,33 +429,38 @@ export const PUSH_KEY_IS_GENERATED =
 export const PUBLIC_IS_THE_INTERNET =
   'A public name puts this page on the internet, through Caddy: anybody can load it and ask to ' +
   'pair, and pairing still needs the code this machine shows. Whatever arrives that way is ' +
-  'public — never this machine, never a session paired on it — and acts only with its passkey. ' +
+  'public — never this machine, never a session paired on it — and logs in only with its ' +
+  'passkey, before which it reads nothing and does nothing. ' +
   'Clearing the name takes it off the internet.'
 
 /** The short clause, for the line the away panel gives what it is listening as. */
 export const PUBLIC_IS_THE_INTERNET_SHORT = 'anybody on the internet can load it and ask to pair'
 
 /**
- * What a passkey before acting stops, and what it does not, said where the
- * hours are set (`surfaces.web.passkey_hours`).
+ * What the passkey login stops, and what it does not, said where the hours are
+ * set (`surfaces.web.passkey_hours`). Off this machine's own door a session is
+ * a passkey login (two doors, decided 16 Dec; `proven` in `@tade/web`).
  *
- * The comfortable version is *only that phone can act*, and it is wrong twice:
- * a synced passkey is the keychain's, and the proof still rides on a session.
- * What it does stop is the one thing a session cookie alone cannot: a copy of
- * it acting. And a device that never made one reads until it pairs again —
- * there is no later moment to make one at, because a session could be anybody's.
+ * The comfortable version is *only that phone can get in*, and it is wrong
+ * twice: a synced passkey is the keychain's, and the login still rides on a
+ * session. What it does stop is the one thing a session cookie alone cannot: a
+ * copy of it reading or acting. And a device that never made one can do
+ * nothing from away until it pairs again — there is no later moment to make
+ * one at, because a session could be anybody's.
  */
 export const PASSKEY_BEFORE_ACTING =
-  'From the public name, a device acts only within this many hours of using its passkey — a ' +
-  'face, a fingerprint or a passcode — so a session copied off it reads and cannot act. The ' +
+  'Anywhere but this machine itself, a device logs in with its passkey — a face, a fingerprint ' +
+  'or a passcode — and is then this terminal for this many hours; until it does it reads ' +
+  'nothing and does nothing, so a session copied off it reads nothing and cannot act. The ' +
   'passkey is made on the device in the minutes after it pairs: one that missed them, or paired ' +
-  'before this asked, reads until it pairs again. A passkey that syncs is your keychain’s rather ' +
-  'than the phone’s, so any device signed into it can make the proof, and still needs that ' +
-  'device’s own session. Reading never asks. It is an hour at least, so a session never acts ' +
-  'unasked: a nought written into the file reads as one hour.'
+  'before this asked, can do nothing from away until it pairs again. A passkey that syncs is ' +
+  'your keychain’s rather than the phone’s, so any device signed into it can log in, and still ' +
+  'needs that device’s own session. It is an hour at least, so a session never acts unasked: a ' +
+  'nought written into the file reads as one hour.'
 
 /** The short clause, for the line under the row. */
-export const PASSKEY_BEFORE_ACTING_SHORT = 'a copied session reads and cannot act; an hour at least'
+export const PASSKEY_BEFORE_ACTING_SHORT =
+  'a copied session reads nothing and cannot act; an hour at least'
 
 /**
  * **The fewest hours a passkey's proof lets a device act from the public
@@ -463,10 +508,9 @@ export function passkeyHoursOf(written: number): number {
  * `bind` is how a laptop in a cafe serves its control room to the cafe,
  * conflating `acting` with either is how reading from the sofa turns into
  * acting from anywhere, and `orchestrator` is a different kind of thing again —
- * bounded verbs against free text. All of them are `never` in `reach.ts` by
- * subtree: each changes who can reach Tade, or what they can do. `install` and
- * `offline` below are the two that do neither, and `reach.ts` names them
- * `asked`.
+ * bounded verbs against free text. All of them take the person's own words
+ * naming them (`surfaces.web` in `reach.ts`'s `ASKED`), with the sentence that
+ * says each changes who can reach Tade, or what they can do.
  */
 export const WebSurface = z
   .strictObject({
@@ -480,6 +524,23 @@ export const WebSurface = z
      * later (`Device.clear`).
      */
     bind: z.enum(['loopback', 'lan']).default('loopback'),
+    /**
+     * Whether the away view listens on the home network too, over https — on
+     * by default, so a phone on the same wifi reaches it with nothing turned
+     * on (Amir, 16 Dec: *"always start available on the network so I can
+     * connect from my phone when I am at home"*).
+     *
+     * **A second listener beside the loopback one, which stays as it was**:
+     * every interface, on `port + 1`, at this machine's `<host>.local` name,
+     * with a certificate from a certificate authority this machine made and a
+     * phone installs once (`@tade/web`'s `certificates.ts`, which says why
+     * that and not a tailnet's or a public one). Everything on it is a remote
+     * door: pairing needs the code this machine shows, and a device logs in
+     * with its passkey every `passkey_hours`. `NETWORK_CA_IS_HERE` is what is
+     * said where it is decided. Narrowed under `enabled`, like everything
+     * here.
+     */
+    network: z.boolean().default(true),
     /**
      * Unassigned in IANA's registry, which is the whole of why it is
      * this number. Already in use is a **named warning** and nothing

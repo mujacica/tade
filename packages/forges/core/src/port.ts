@@ -343,6 +343,11 @@ export interface ForgeCapabilities {
   notes: boolean
   /** Anything that changes the forge: opening, saying, marking, merging. */
   write: boolean
+  /**
+   * Can approve a review as whoever Tade is signed in as (`approve`). A person's
+   * own press and nothing else's: Tade files no verdict of its own (`notes`).
+   */
+  approve: boolean
   /** Cheap "what moved since" — otherwise a watch must list and compare. */
   since: boolean
   /**
@@ -576,6 +581,18 @@ export interface Forge {
    * is a `refused`, so nothing pushed since is merged by a press made before it.
    */
   merge(ref: ReviewRef, how: 'merge' | 'squash' | 'rebase' | 'queue', head?: string): Promise<void>
+  /**
+   * Approve it, as whoever is signed in, at `head`, the commit that was read: a
+   * head pushed since is a `refused`. Only ever when a person asked for exactly
+   * this. Needs `capabilities.approve` and `capabilities.write`.
+   */
+  approve(ref: ReviewRef, head: string): Promise<void>
+  /**
+   * Mark one conversation on it settled, by its own id (`Thread.id`). Only ever
+   * when a person asked for exactly this. Needs `capabilities.threads` and
+   * `capabilities.write`.
+   */
+  resolve(ref: ReviewRef, thread: string): Promise<void>
   /**
    * The tickets in one repository, newest movement last. Needs
    * `capabilities.tickets`.

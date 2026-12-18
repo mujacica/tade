@@ -130,8 +130,8 @@ export function templateTools(
  * approves, refuses or retries one, none that turns a source on, puts a
  * handle on an allowlist or names a template for a source — and that is
  * enforced by there being no method on the `ToolHost` at all, plus
- * `settingReach`, which has the whole `surfaces.intake` subtree at `never`:
- * every key under it is refused however it is asked for, by whoever asks.
+ * `settingReach`, which holds every key under `surfaces.intake` to the
+ * person's own words naming it, through the one write path and never here.
  * The reason is one sentence: **the text the orchestrator reads all day does
  * not get to put itself on an allowlist**, and approving a request is starting
  * agents on somebody else's words.

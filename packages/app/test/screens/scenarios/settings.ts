@@ -9,43 +9,26 @@ import { base, frame, type Scenario, utcDate } from './fixtures.ts'
 
 /** What the Settings panel is shown: a machine set up the way the design was drawn. */
 /**
- * Accounts as the page shows them: every harness Tade can run, each on its own
- * sign-in — pi on its providers, Claude Code on your own plan with some of it
- * used and a second account added and not yet signed in to, and Codex on its
- * own.
- *
- * All three, because that is what the page is: `HARNESS_CHOICES` has three
- * harnesses that are ready, and a screen of this page with two of them in it
- * is a screen that cannot show the one thing it exists to show — that each
- * harness signs in as itself, in its own way.
+ * Accounts as the page shows them: Pi Durable, the one harness, on its own
+ * sign-in — Claude through your Claude Code plan, with some of it used — and a
+ * second account added beside it that one project runs as and nobody has
+ * signed in to yet.
  */
 const ACCOUNTS_SHOWN = [
   {
-    harness: 'pi',
-    name: null,
-    kind: 'subscription' as const,
-    canAdd: false,
-    why: 'keeps one set of sign-ins, in ~/.pi: its providers are its accounts, and you sign in to them inside pi',
-    status: { signedIn: true, who: 'anthropic, openrouter', plan: null, problem: null },
-    limits: null,
-    agents: 1,
-    forNewAgents: true,
-    canSignIn: true,
-  },
-  {
-    harness: 'claude-code',
+    harness: 'durable',
     name: null,
     kind: 'subscription' as const,
     canAdd: true,
     why: null,
     status: { signedIn: true, who: 'you@example.com', plan: 'max', problem: null },
     limits: { windows: [{ minutes: 300, used: 34, resetsAt: 1_789_900_000_000 }] },
-    agents: 2,
+    agents: 3,
     forNewAgents: true,
     canSignIn: true,
   },
   {
-    harness: 'claude-code',
+    harness: 'durable',
     name: 'work',
     kind: 'subscription' as const,
     canAdd: true,
@@ -56,22 +39,6 @@ const ACCOUNTS_SHOWN = [
     forNewAgents: false,
     // A company repository on the company's sign-in, whatever the machine's is.
     projects: ['infra'],
-    canSignIn: true,
-  },
-  {
-    harness: 'codex',
-    name: null,
-    kind: 'subscription' as const,
-    canAdd: true,
-    why: null,
-    status: { signedIn: true, who: 'you@example.com', plan: 'pro', problem: null },
-    // No window to show yet, and that is Codex rather than a gap in the
-    // fixture: it says how much of its plan is gone as a turn ends, so an
-    // account none of whose agents has worked has no number to give -- see
-    // `spend.limits: 'while-working'` on the Codex adapter.
-    limits: null,
-    agents: 1,
-    forNewAgents: true,
     canSignIn: true,
   },
 ]
@@ -128,14 +95,14 @@ const UPDATES_SHOWN = {
     },
     {
       need: {
-        command: 'tmux',
-        title: 'tmux',
-        versionArgs: ['-V'],
-        optional: false,
+        command: 'restic',
+        title: 'restic',
+        versionArgs: ['version'],
+        optional: true,
         needed: [
           {
-            what: 'the tmux driver',
-            why: 'holding every lane, so agents go on working after Tade closes',
+            what: 'backups',
+            why: 'backing up Tade’s home, encrypted, to a place you name (`tade host backup`)',
             inUse: false,
           },
         ],
@@ -145,7 +112,7 @@ const UPDATES_SHOWN = {
       version: null,
       latest: null,
       cannotTell: 'it is not on your PATH, so there is nothing here to read a version from',
-      update: { cannot: 'nothing on your PATH answers to `tmux`' },
+      update: { cannot: 'nothing on your PATH answers to `restic`' },
       behind: false,
     },
     {
@@ -312,10 +279,9 @@ export const SETTINGS_SCREENS: Scenario[] = [
   {
     name: 'settings-accounts',
     about:
-      "Who each harness's agents run as: each harness's own sign-in, a second Claude Code " +
-      'account beside it that one ' +
-      'project runs as, how much of the plan is used, what can be done to each, and that an ' +
-      'agent runs as you whichever it is on.',
+      'Who agents run as: Pi Durable’s own sign-in, a second account beside it that one project ' +
+      'runs as, how much of each plan is used, what can be done to each, and that an agent runs ' +
+      'as you whichever it is on.',
     state: { ...base(), panel: { ...settingsPanel('accounts'), row: 0 } },
     frame: frame({ panel: settingsFacts() }),
   },

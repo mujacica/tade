@@ -96,8 +96,8 @@ describe('the scorecards, as another machine of the person’s reads them', () =
     expect(read.total?.tasks).toBe(2)
     expect(read.by.harness.map((row) => row.key).sort()).toEqual(['codex', 'pi'])
     expect('newer' in read).toBe(false)
-    // Its races are not read: a scorecard is all another machine draws of it.
-    expect('races' in read).toBe(false)
+    // An older Tade's races are let be: a scorecard is all another machine draws of it.
+    expect('races' in EvaluationsAnswerSchema.parse({ ...out, races: [] })).toBe(false)
     const odd = { ...out, total: { ...out.total, tasks: -1 } }
     expect(EvaluationsAnswerSchema.safeParse(odd).success).toBe(false)
     const many = { ...out, by: { ...out.by, model: Array(CARDS_MOST + 1).fill(out.total) } }

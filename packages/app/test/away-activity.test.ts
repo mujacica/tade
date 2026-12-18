@@ -1,6 +1,6 @@
 import type { TadeEvent } from '@tade/core'
 import { describe, expect, it } from 'vitest'
-import { ACTIVITY_TYPES, activityIn } from '../src/away-activity.ts'
+import { ACTIVITY_TYPES, activityBefore, activityIn } from '../src/away-activity.ts'
 
 // What one task has been doing, as the away view's agent page takes it out of
 // the journal: a kind, a moment, and at most one name — never a detail spread
@@ -130,6 +130,30 @@ describe('what a task has been doing', () => {
     ]
     expect(activityIn(events, TASK, 5, 100)).toEqual({ activity: [], earlier: '2' })
     expect(activityIn(events, TASK, 5, 101).activity).toHaveLength(1)
+  })
+})
+
+describe('a task’s moments read further back than the window holds', () => {
+  it('are every line it was handed, newest first, and where to read on from', () => {
+    const events = [20, 30, 40].map((seq) =>
+      event({ seq, type: 'tool_call', detail: { tool: 'Bash' } }),
+    )
+    const read = activityBefore(events, TASK, 3)
+    expect(read.activity.map((one) => one.id)).toEqual(['40', '30', '20'])
+    expect(read.earlier).toBe('20')
+  })
+
+  it('reach the first where the journal had fewer than were asked for', () => {
+    const events = [20, 30].map((seq) => event({ seq, type: 'turn_done' }))
+    expect(activityBefore(events, TASK, 3).earlier).toBeNull()
+    expect(activityBefore([], TASK, 3)).toEqual({ activity: [], earlier: null })
+  })
+
+  it('reach the first at its making, however many were asked for', () => {
+    const events = [event({ seq: 5, type: 'task_created' }), event({ seq: 9, type: 'run_started' })]
+    const read = activityBefore(events, TASK, 2)
+    expect(read.activity.map((one) => one.kind)).toEqual(['started', 'made'])
+    expect(read.earlier).toBeNull()
   })
 })
 

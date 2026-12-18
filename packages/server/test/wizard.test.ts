@@ -48,7 +48,7 @@ describe('the guided Setup', () => {
     const wizard = wizardOf({
       ...FRESH,
       models: ['openrouter', 'subscription'],
-      subscriptions: ['claude-code', 'codex'],
+      subscriptions: ['claude', 'chatgpt'],
     })
     expect(wizard.ready).toBe(true)
     expect(wizard.next).toBe('github')
@@ -127,6 +127,9 @@ describe('the guided Setup', () => {
       ['linear', 'Needs a name first (step 4)'],
       ['github', 'Needs a name first (step 4)'],
       ['sentry', 'Needs a name first (step 4)'],
+      // Notion's half-hourly reconcile needs no name; Jira delivers only to one.
+      ['notion', null],
+      ['jira', 'Needs a name first (step 4)'],
     ])
     expect(here.every((one) => one.url === null)).toBe(true)
     // A webhook secret kept where nothing can deliver to it is no webhook.
@@ -164,6 +167,33 @@ describe('the guided Setup', () => {
     expect(slack({ slack: { bot: true, app: true } })).toBe(true)
     const wizard = wizardOf({ ...FRESH, origin: NAMED, hooks: { ...FRESH.hooks, sentry: true } })
     expect(wizard.steps[4]).toMatchObject({ done: true, summary: 'Sentry' })
+
+    // Notion reads with its token; the webhook only makes an edit read sooner.
+    const notion = (facts: Partial<SetupFacts>) =>
+      wizardOf({ ...FRESH, ...facts }).apps.find((one) => one.id === 'notion')
+    expect(notion({ hooks: { ...FRESH.hooks, notion: true } })?.done).toBe(false)
+    expect(notion({ notion: true })).toMatchObject({
+      done: true,
+      held: { 'notion.token': true, 'hooks.notion': false },
+    })
+    // Jira hears by its webhook and answers as its account: all four and the secret.
+    const all = { site: true, email: true, account: true, token: true }
+    const jira = (facts: Partial<SetupFacts>) =>
+      wizardOf({ ...FRESH, origin: NAMED, ...facts }).apps.find((one) => one.id === 'jira')?.done
+    expect(jira({ jira: all })).toBe(false)
+    expect(jira({ hooks: { ...FRESH.hooks, jira: true }, jira: { ...all, token: false } })).toBe(
+      false,
+    )
+    expect(jira({ hooks: { ...FRESH.hooks, jira: true }, jira: all })).toBe(true)
+  })
+
+  it('hands Notion’s verification token back until its secret is kept', () => {
+    const offered = { notion: 'secret_FAKEFAKEFAKEFAKEFAKEFAKE' }
+    const notion = (hooks: SetupFacts['hooks']) =>
+      wizardOf({ ...FRESH, origin: NAMED, hooks, offered }).apps.find((one) => one.id === 'notion')
+    expect(notion(FRESH.hooks)?.offered).toBe(offered.notion)
+    expect(notion({ ...FRESH.hooks, notion: true })?.offered).toBeNull()
+    expect(notion(FRESH.hooks)?.url).toBe(`${NAMED}/hooks/notion`)
   })
 
   it('says which extras are on', () => {
@@ -189,5 +219,17 @@ describe('what waits on a restart', () => {
     expect(restartPending({}, { extensions: { jev: { key: 'new-key-0123456789' } } })).toEqual([
       'Second opinions',
     ])
+    // What Notion's and Jira's tiles keep waits on a restart too, as their Keep says.
+    expect(
+      restartPending(
+        {},
+        {
+          extensions: {
+            notion: { token: 'ntn_FAKEFAKEFAKEFAKEFAKEFAKE' },
+            intake: { jira_site: 'https://acme.atlassian.net' },
+          },
+        },
+      ),
+    ).toEqual(['Notion', 'Jira'])
   })
 })

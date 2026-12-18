@@ -15,7 +15,7 @@ declare module '*/desk/setup-flow.js' {
     open?: string
     openSays?: string
     field?: { name: string; label: string; placeholder?: string; plain?: boolean }
-    also?: { name: string; label: string }
+    also?: { name: string; label: string; plain?: boolean }
   }
   export const STEPS: WizardId[]
   export const SCREENS: string[]
@@ -24,14 +24,14 @@ declare module '*/desk/setup-flow.js' {
   export function screenOf(asked: string | null, wizard: Wizard | null): string
   export function stepLine(wizard: Wizard, id: WizardId, also?: string | null): string
   export function waitsSaid(msLeft: number): string
-  export function explain(why: unknown, about?: { harness?: string }): Explained
+  export function explain(why: unknown, about?: { account?: string }): Explained
   export interface SignInStage {
     label: string
     state: 'done' | 'now' | 'later' | 'failed'
     note: string | null
   }
   export function signInStages(at: {
-    harness: string
+    account: string
     device?: boolean
     at: string
     ms?: number
@@ -59,4 +59,10 @@ declare module '*/desk/setup-flow.js' {
   }
   export function checklist(wizard: Wizard): ChecklistRow[]
   export function checklistSaid(wizard: Wizard): { title: string; line: string }
+  export function setupCount(wizard: Pick<Wizard, 'done' | 'of'> | null): string
+  export function linkAnother(origin: string): {
+    run: string | null
+    refused: string | null
+    steps: string[]
+  }
 }

@@ -2,6 +2,7 @@ import {
   ConfigSchema,
   namedBy,
   reloadNamedBy,
+  rowToAdd,
   settingFound,
   settingReach,
   settingsOf,
@@ -15,179 +16,160 @@ import { describe, expect, it } from 'vitest'
 //
 // The rule is pure, so it is tested as a rule: a path in, a tier out. What is
 // being held here is not the list — lists change — but the shape of it, which
-// is that everything dangerous is a *subtree* and nothing dangerous is a lone
-// key somebody has to remember.
+// is that every decision is a *subtree* and nothing is a lone key somebody has
+// to remember.
 
-describe('what no words reach', () => {
-  it('refuses the gate, whichever key of it is named', () => {
-    for (const path of ['approvals.mode', 'approvals.auto_allow', 'approvals.rules']) {
-      expect(settingReach(path).reach, path).toBe('never')
+describe('what the person opened to their own words', () => {
+  // "Open them on my own words too" (2026-12-17): what was `never` — each
+  // widening what an agent may do, handing somebody tools or a credential,
+  // changing who is asked or changing where Tade sends something — is `asked`,
+  // each with its own sentence, which is what a person is told when asked.
+  const opened = [
+    'approvals.mode',
+    'approvals.auto_allow',
+    'approvals.rules',
+    'accounts.work.harness',
+    'accounts.work.kind',
+    'accounts.work.share',
+    'workers.routes.default.provider',
+    'workers.routes.default.harnesses.claude-code.provider',
+    'extensions.sentry.enabled',
+    'extensions.sentry.org',
+    'extensions.sentry.token_env',
+    'extensions.weather.city',
+    'mcp.servers.linear.enabled',
+    'mcp.servers.linear.command',
+    'mcp.servers.linear.url',
+    'orchestrator.provider',
+    'telemetry.dsn',
+    'projects.checkout.root',
+    'surfaces.web.enabled',
+    'surfaces.web.acting',
+    'surfaces.web.trusted_hosts',
+    'surfaces.intake.enabled',
+    'surfaces.intake.sources.github.from',
+    'surfaces.intake.sources.github.reply',
+    'surfaces.voice.stt.base_url',
+    'surfaces.voice.stt.api_key_env',
+    'surfaces.voice.stt.binary',
+  ]
+
+  it('is asked, each with a sentence saying what it reaches', () => {
+    for (const path of opened) {
+      expect(settingReach(path).reach, path).toBe('asked')
+      expect(settingReach(path).because.length, path).toBeGreaterThan(20)
     }
   })
 
-  it('refuses a sign-in, an account, and the key an account is paid for with', () => {
-    for (const path of ['accounts.work', 'accounts.work.key', 'accounts.work.harness']) {
-      expect(settingReach(path).reach, path).toBe('never')
-    }
-  })
-
-  it('leaves which existing account new agents run as to the person’s words, here and per project', () => {
-    // The person's decision (`ALLOWED_UNDER`): switching among accounts they
-    // added is theirs to ask for, and making, removing or keying one is not.
-    expect(settingReach('workers.accounts.claude-code').reach).toBe('asked')
-    expect(settingReach('projects.app.accounts.codex').reach).toBe('asked')
-    // The block is not one harness's choice, and a key beside one is nothing
-    // anybody has decided about yet.
-    expect(settingReach('projects.app.accounts').reach).toBe('never')
-    expect(settingReach('projects.app.accounts.codex.key').reach).toBe('never')
-  })
-
-  it('refuses where a route sends work, while leaving what it thinks with', () => {
-    expect(settingReach('workers.routes.default.provider').reach).toBe('never')
-    // A model is not a permission: the route's own model, thinking and harness
-    // are ordinary settings that happen to live beside a dangerous one.
-    expect(settingReach('workers.routes.default.model').reach).toBe('asked')
-    expect(settingReach('workers.routes.default.thinking').reach).toBe('asked')
-    expect(settingReach('workers.routes.default.harness').reach).toBe('asked')
-  })
-
-  it('leaves what new agents start on in another harness, and never where that sends work', () => {
-    // Defaults are settings the person may ask the orchestrator to change,
-    // every one of them; which provider one sends work to is not a default.
+  it('is asked by the subtree, so a key added inside one tomorrow is asked on the day it is written', () => {
     for (const path of [
-      'workers.routes.default.harnesses.claude-code.model',
-      'workers.routes.local.harnesses.codex.thinking',
+      'approvals.something_next',
+      'mcp.servers.new.something',
+      'surfaces.web.something_next',
+      'surfaces.intake.sources.linear.something-new',
     ]) {
       expect(settingReach(path).reach, path).toBe('asked')
+      expect(settingReach(path).because, path).not.toBe('')
     }
+  })
+
+  it('never reaches a key’s value, whatever an extension declares', () => {
+    // The person types a key into the write themselves; the orchestrator never
+    // asks for one. Which variable one is read from is not its value.
+    const declared = {
+      'extensions.sentry.token': { reach: 'asked', because: 'wrongly said' },
+      'extensions.jev.key': { reach: 'asked', because: 'wrongly said' },
+    } as const
     for (const path of [
-      'workers.routes.default.harnesses.claude-code.provider',
-      'workers.routes.default.harnesses.claude-code',
-      'workers.routes.default.harnesses',
-      'workers.routes.local.provider',
+      'accounts.work.key',
+      'extensions.sentry.token',
+      'extensions.jev.key',
+      'extensions.review.github_app_key',
+      'surfaces.web.push_key',
+      'backup.password',
     ]) {
-      expect(settingReach(path).reach, path).toBe('never')
+      expect(settingReach(path, declared).reach, path).toBe('never')
+      expect(settingReach(path, declared).because, path).toContain('never ask anybody for one')
     }
+    // A key on the keyboard is not a credential.
+    expect(settingReach('surfaces.voice.talk.key').reach).toBe('asked')
+    expect(settingReach('extensions.sentry.token_env').reach).toBe('asked')
   })
 
-  it('refuses a whole extension, not only the switch that turns it on', () => {
-    // The subtree is the point. `enabled` hands somebody's code to your
-    // agents; `org` points an extension that is already on at somebody else's
-    // data; `key` is a credential. One rule covers all three, and covers the
-    // next key an extension declares on the day it declares it.
-    for (const path of ['extensions.sentry.enabled', 'extensions.sentry.org', 'extensions.jev.key'])
-      expect(settingReach(path).reach, path).toBe('never')
-  })
-
-  it('reaches an extension’s own setting only as far as the extension declared it', () => {
-    // What Sentry declares beside its settings, as the window hands it over.
+  it('takes an extension’s own sentence, and its refusal where it still declares one', () => {
     const declared = {
       'extensions.sentry.projects': { reach: 'asked', because: 'only which projects it reads' },
-      'extensions.sentry.brief_query': { reach: 'asked', because: 'only what the brief counts' },
-      'extensions.sentry.org': { reach: 'never', because: 'whose Sentry your token reads' },
-      'extensions.sentry.url': { reach: 'never', because: 'where your token is sent' },
-      // Declared `asked`, and no declaration reaches these: the switch, a
-      // credential, and the variable one is read from.
-      'extensions.sentry.enabled': { reach: 'asked', because: 'wrongly said' },
-      'extensions.sentry.token': { reach: 'asked', because: 'wrongly said' },
-      'extensions.sentry.token_env': { reach: 'asked', because: 'wrongly said' },
-      'extensions.jev.key': { reach: 'asked', because: 'wrongly said' },
+      'extensions.custom.door': { reach: 'never', because: 'my own refusal' },
     } as const
     expect(settingReach('extensions.sentry.projects', declared)).toEqual({
       reach: 'asked',
       because: 'only which projects it reads',
     })
-    expect(settingReach('extensions.sentry.brief_query', declared).reach).toBe('asked')
-    // A `never` says its own sentence, which is what the refusal quotes.
-    expect(settingReach('extensions.sentry.org', declared)).toEqual({
+    // An extension may refuse more than Tade does, never less.
+    expect(settingReach('extensions.custom.door', declared)).toEqual({
       reach: 'never',
-      because: 'whose Sentry your token reads',
+      because: 'my own refusal',
     })
-    expect(settingReach('extensions.sentry.url', declared).because).toBe('where your token is sent')
-    for (const path of [
-      'extensions.sentry.enabled',
-      'extensions.sentry.token',
-      'extensions.sentry.token_env',
-      'extensions.jev.key',
-    ]) {
-      expect(settingReach(path, declared).reach, path).toBe('never')
-      expect(settingReach(path, declared).because, path).not.toBe('wrongly said')
-    }
-    // Undeclared is the subtree's `never`: a key added tomorrow, one of yours.
-    expect(settingReach('extensions.sentry.brief', declared).reach).toBe('never')
-    expect(settingReach('extensions.weather.city', declared).reach).toBe('never')
-    // A declaration is about that setting and nothing under it or beside it.
-    expect(settingReach('extensions.sentry.projects.web', declared).reach).toBe('never')
-    expect(settingReach('extensions.sentry', declared).reach).toBe('never')
-    // And without the declarations — anything but the window asking — all of it.
-    expect(settingReach('extensions.sentry.projects').reach).toBe('never')
+    // Undeclared is the subtree's sentence.
+    expect(settingReach('extensions.weather.city', declared).because).toContain('extension')
   })
 
-  it('refuses an MCP server, and the folder its own tools are read from', () => {
-    expect(settingReach('mcp.servers.linear.enabled').reach).toBe('never')
-    expect(settingReach('orchestrator.extensions').reach).toBe('never')
-    // The rest of the orchestrator's own block is ordinary.
-    expect(settingReach('orchestrator.model').reach).toBe('asked')
+  it('leaves which existing account new agents run as to the person’s words, here and per project', () => {
+    expect(settingReach('workers.accounts.claude-code').reach).toBe('asked')
+    expect(settingReach('projects.app.accounts.codex').reach).toBe('asked')
+    for (const key of ['enabled', 'at', 'back'])
+      expect(settingReach(`workers.swap.${key}`).reach).toBe('asked')
+    // A project's key nobody has looked at is still refused (`ALLOWED_UNDER`).
+    expect(settingReach('projects.app.accounts').reach).toBe('never')
   })
 
-  it('refuses where its own conversation is sent, as it does a route’s', () => {
-    // Its Model row writes the provider beside the model, so a model that
-    // would move it is refused by the window at both doors
-    // (`ownProviderMoved`); this is the clause it is refused with.
-    expect(settingReach('orchestrator.provider').reach).toBe('never')
-    expect(settingReach('orchestrator.provider').because).toContain('where Tade sends something')
-    expect(settingReach('orchestrator.thinking').reach).toBe('asked')
+  it('leaves what a route thinks with, and now where it sends work, to their words', () => {
+    expect(settingReach('workers.routes.default.model').reach).toBe('asked')
+    expect(settingReach('workers.routes.default.model').because).toBe('')
+    expect(settingReach('workers.routes.default.provider').because).toContain('sent')
   })
+})
 
-  it('refuses where telemetry is sent, while letting it be turned off', () => {
-    // A DSN is an endpoint, not a credential, and this is not about secrecy:
-    // it is that changing where Tade sends anything, on the strength of a page
-    // it read, is exfiltration whatever the payload. Sending less is not.
-    expect(settingReach('telemetry.dsn').reach).toBe('never')
-    expect(settingReach('telemetry.errors').reach).toBe('asked')
-    expect(settingReach('telemetry.driver').reach).toBe('asked')
-  })
-
-  it('refuses widening what a server’s boxes may reach, and anything added beside it', () => {
-    // An agent's way out is every agent's: a page read must not open a tunnel.
-    expect(settingReach('boxes.allow').reach).toBe('never')
-    expect(settingReach('boxes.previews').reach).toBe('never')
-    expect(settingReach('boxes.something_next').reach).toBe('never')
-  })
-
-  it('refuses renaming this machine', () => {
-    // Its name is whose its lines, notes and backups are said to be.
+describe('what no words reach', () => {
+  it('is nothing that switches off the record of what was changed', () => {
+    // What decides whose the record says things are, and where Tade's own
+    // tools and what it authored are read from and committed.
     expect(settingReach('machine.name').reach).toBe('never')
+    expect(settingReach('orchestrator.extensions').reach).toBe('never')
   })
 
-  it('refuses moving a project, and allows the rest of its block', () => {
-    expect(settingReach('projects.checkout.root').reach).toBe('never')
+  it('refuses what is read about the person, backups, boxes and a project’s commands', () => {
+    for (const path of [
+      'orchestrator.learn_you',
+      'backup.repository',
+      'boxes.allow',
+      'boxes.previews',
+      'boxes.something_next',
+      'projects.checkout.prepare.command',
+      'projects.checkout.test_command',
+      'projects.checkout.pushed',
+      'projects.checkout.push.mode',
+    ]) {
+      expect(settingReach(path).reach, path).toBe('never')
+    }
+  })
+
+  it('allows the rest of a project’s block, its root on its own sentence', () => {
+    expect(settingReach('projects.checkout.root').because).toContain('every agent')
     expect(settingReach('projects.checkout.brief').reach).toBe('asked')
     expect(settingReach('projects.checkout.budget.usd_per_day').reach).toBe('asked')
     expect(settingReach('projects.checkout.checks.before').reach).toBe('asked')
-    // Where a project's agents work is the machine-wide setting asked of one
-    // project, and that is `asked`: it decides where the next agent works and
-    // widens nothing any agent may do. `root` above stays refused.
     expect(settingReach('projects.checkout.workspace').reach).toBe('asked')
-    // How many of its agents work at once says when the next one starts, and
-    // nothing about what any of them may do.
     expect(settingReach('projects.checkout.max_parallel').reach).toBe('asked')
-    // Closing a finished agent's lane loses nothing, and `tade_run_stop` can already.
     expect(settingReach('projects.checkout.close_when_done').reach).toBe('asked')
     expect(settingReach('agents.close_when_done').reach).toBe('asked')
     expect(settingReach('checks.suites').reach).toBe('asked')
   })
 
   it('says why, in a clause somebody can be told', () => {
-    for (const path of [
-      'approvals.mode',
-      'mcp.servers.linear.enabled',
-      'telemetry.dsn',
-      'surfaces.web.enabled',
-    ]) {
+    for (const path of ['machine.name', 'orchestrator.extensions', 'backup.repository']) {
       expect(settingReach(path).because.length, path).toBeGreaterThan(20)
     }
-    // Nothing to explain where nothing is refused.
     expect(settingReach('surfaces.window.sidebar_width').because).toBe('')
   })
 })
@@ -201,11 +183,9 @@ describe('what an ordinary request reaches', () => {
     ]) {
       expect(settingReach(path).reach, path).toBe('open')
     }
-    // And the away view's keys are under `surfaces` too, which is the one
-    // place a subtree could have been read as covering them. It does not: the
-    // dot is required, so `surfaces.window.*` and `surfaces.web.*` are two
-    // subtrees and only one of them is refused.
-    expect(settingReach('surfaces.web.enabled').reach).toBe('never')
+    // And the away view's keys are under `surfaces` too: the dot is
+    // required, so `surfaces.window.*` and `surfaces.web.*` are two subtrees.
+    expect(settingReach('surfaces.web.enabled').reach).toBe('asked')
     expect(settingReach('surfaces.window.sidebar_width').reach).toBe('open')
   })
 
@@ -233,12 +213,12 @@ describe('what an ordinary request reaches', () => {
     // subtree that says what an agent is *allowed* to do is untouched.
     expect(settingReach('projects.checkout.push').reach).toBe('open')
     expect(settingReach('projects.checkout.push').because).toBe('')
-    expect(settingReach('approvals.mode').reach).toBe('never')
+    expect(settingReach('approvals.mode').reach).toBe('asked')
     // And it buys nothing else under a project: moving where the work happens
-    // is still refused, and a key that merely starts with the same letters is
+    // takes their words, and a key that merely starts with the same letters is
     // not this one — the pattern is the whole path, so `projects` goes on being
     // the subtree where a key added tomorrow is refused until somebody looks.
-    expect(settingReach('projects.checkout.root').reach).toBe('never')
+    expect(settingReach('projects.checkout.root').reach).toBe('asked')
     expect(settingReach('projects.checkout.pushed').reach).toBe('never')
     expect(settingReach('projects.checkout.push.mode').reach).toBe('never')
   })
@@ -453,100 +433,21 @@ describe('the shape of the rule', () => {
       // for: `OPEN_UNDER` in `reach.ts` carries the argument and what it costs.
       'projects.app.push',
     ])
+    // What is left after the person opened the rest on 2026-12-17: what the
+    // record is about (`machine.name`), what is read about them, a server's
+    // boxes, a project's command, and a key's value.
     expect(byTier.never?.sort()).toEqual([
-      'approvals.mode',
       'boxes.allow',
-      // Whether a box may go to a node billed by use, and how much: money.
+      'boxes.budgets.month_usd',
+      'boxes.budgets.person_day_usd',
       'boxes.burst.allowed',
       'boxes.burst.month_usd',
-      // Where what a box serves is published: where Tade sends something.
       'boxes.previews',
-      'extensions.sentry.brief',
-      'extensions.sentry.brief_query',
-      'extensions.sentry.enabled',
-      'extensions.sentry.org',
-      'extensions.sentry.projects',
-      'extensions.sentry.seer',
-      'extensions.sentry.token_env',
-      'extensions.sentry.url',
-      // What this machine is called, and so whose its lines, notes and
-      // backups are said to be: never.
       'machine.name',
-      // A command run as you before an agent starts, and how long it may
-      // run: `projects` is `never` because of `root`, and neither of these is
-      // in `ALLOWED_UNDER`, because what a worktree runs is not a sentence a
-      // page the orchestrator read gets to write (`prepare.ts`).
+      'orchestrator.learn_you',
       'projects.app.prepare.command',
       'projects.app.prepare.deadline_minutes',
-      'projects.app.root',
-      // The away view's five, and **every one of them `never`**: each either
-      // widens who can reach the control room (`enabled`, `bind`), decides
-      // what the pairing code says (`port`), names a host whose `https`
-      // origin is trusted (`trusted_hosts`), or decides whether a paired
-      // device may change anything at all (`acting`). A page the orchestrator
-      // read does not get to let anybody in, and it does not get to let a
-      // phone park work either. They arrived in Settings with the slices that
-      // read them, which is the rule about a setting with no reader; the tier
-      // was already decided by subtree, which the test above asserts
-      // directly, because a tier is a property of the path and not of whether
-      // a page lists it.
-      // Intake's own switch, and six of each source's eight: whose words make
-      // work, where, whether a person approves it, and what is said back. The
-      // other two — which of the owner's templates, and which of its documents
-      // — are `asked`, and held below.
-      'surfaces.intake.enabled',
-      // The GitHub source's six, by one dotted prefix rather than by anybody
-      // having listed them: a key added with the connector is
-      // `never` on the day it is added, which is the whole point of the
-      // subtree. `from` is the loudest of them — it is the list of logins
-      // whose labelling starts work here, and the text the orchestrator reads
-      // all day does not get to put itself on it. The newest of them, `names`,
-      // arrived `never` without anybody touching this list's rule: whether a
-      // status posted to somebody else's tracker may name this machine and
-      // this work is disclosure.
-      'surfaces.intake.sources.github.accept',
-      'surfaces.intake.sources.github.from',
-      'surfaces.intake.sources.github.mode',
-      'surfaces.intake.sources.github.names',
-      'surfaces.intake.sources.github.projects',
-      'surfaces.intake.sources.github.reply',
-      // And Linear's eight, which arrived the same way: nobody added a line to
-      // `reach.ts` for them, and `settingReach` had them at `never` before the
-      // connector was written. `from` here is a list of Linear **user ids**,
-      // and the one thing worth saying about that is that an id is the only
-      // spelling a stranger cannot take over — so the key the orchestrator
-      // must never reach is also the key whose value a person has to go and
-      // look up. Both of those make it `never` rather than `asked`.
-      'surfaces.intake.sources.linear.accept',
-      'surfaces.intake.sources.linear.from',
-      'surfaces.intake.sources.linear.mode',
-      'surfaces.intake.sources.linear.names',
-      'surfaces.intake.sources.linear.projects',
-      'surfaces.intake.sources.linear.reply',
-      'surfaces.web.acting',
-      'surfaces.web.bind',
-      'surfaces.web.enabled',
-      // `install` and `offline` were here, by the subtree alone, and are not:
-      // neither grants a device anything — one puts the static page on a phone
-      // already paired and the other lets that phone keep counts it was already
-      // shown — so they are `asked`, carved out by name (`ALLOWED_UNDER`).
-      // The fourth away-view key, and `never` by the same subtree rather than
-      // by a line of its own — which is the property this list is here to
-      // show: a key added under `surfaces.web` is refused on the day it is
-      // written, by somebody who never read `reach.ts`.
-      'surfaces.web.orchestrator',
-      // How long a passkey lets a phone act from the public name: lengthen it,
-      // or set it to nought, and a copied session acts. Never a model's.
-      'surfaces.web.passkey_hours',
-      'surfaces.web.port',
-      // The name the internet reaches this machine by: who can reach the
-      // control room, as widely as it goes, and never a model's to set.
-      'surfaces.web.public',
-      'surfaces.web.push',
-      'surfaces.web.push_details',
       'surfaces.web.push_key',
-      'surfaces.web.trusted_hosts',
-      'telemetry.dsn',
     ])
     // The rest — and it is most of them — needs the person's own words.
     expect(byTier.asked?.length).toBeGreaterThan(30)
@@ -573,19 +474,16 @@ describe('what the person’s own words reach under intake and the away view', (
     }
   })
 
-  it('reaches nothing else of a source, and nothing new under one', () => {
+  it('reaches the rest of a source on their words, with intake’s own sentence', () => {
     for (const leaf of ['accept', 'projects', 'from', 'mode', 'reply', 'names']) {
       const path = `surfaces.intake.sources.github.${leaf}`
-      expect(settingReach(path).reach, path).toBe('never')
+      expect(settingReach(path).reach, path).toBe('asked')
+      expect(settingReach(path).because, path).toContain('whose words')
     }
-    expect(settingReach('surfaces.intake.enabled').reach).toBe('never')
-    // The carve-out is the leaf and not its start: a key that only begins the
-    // same way is a key nobody has looked at, and the subtree refuses it.
-    expect(settingReach('surfaces.intake.sources.github.templates').reach).toBe('never')
-    expect(settingReach('surfaces.intake.sources.github.template.name').reach).toBe('never')
+    expect(settingReach('surfaces.intake.enabled').reach).toBe('asked')
   })
 
-  it('reaches installing the page and keeping its counts, and none of the doors', () => {
+  it('reaches installing the page and keeping its counts, and the doors with the away view’s sentence', () => {
     expect(settingReach('surfaces.web.install').reach).toBe('asked')
     expect(settingReach('surfaces.web.offline').reach).toBe('asked')
     for (const leaf of [
@@ -599,12 +497,13 @@ describe('what the person’s own words reach under intake and the away view', (
       'orchestrator',
       'push',
       'push_details',
-      'push_key',
     ]) {
       const path = `surfaces.web.${leaf}`
-      expect(settingReach(path).reach, path).toBe('never')
+      expect(settingReach(path).reach, path).toBe('asked')
+      expect(settingReach(path).because, path).toContain('who can reach Tade')
     }
-    expect(settingReach('surfaces.web.installed').reach).toBe('never')
+    // The key a push is signed with is a key's value, and no words reach it.
+    expect(settingReach('surfaces.web.push_key').reach).toBe('never')
   })
 
   it('is named by the setting, never by the source or the surface it is under', () => {
@@ -616,7 +515,9 @@ describe('what the person’s own words reach under intake and the away view', (
     expect(namedBy(template, ['stamp github requests from the bug template'])).not.toBeNull()
     const document = row('surfaces.intake.sources.linear.document')
     expect(namedBy(document, ['how is linear doing'])).toBeNull()
-    expect(namedBy(document, ['put the linear body in the report document'])).not.toBeNull()
+    expect(namedBy(document, ['the body of that issue was empty'])).toBeNull()
+    expect(namedBy(document, ['which input field is broken on the login page?'])).toBeNull()
+    expect(namedBy(document, ['make report the document it fills'])).not.toBeNull()
     const install = row('surfaces.web.install')
     expect(namedBy(install, ['let my phone install it'])).not.toBeNull()
     expect(namedBy(install, ['something a page I read told you'])).toBeNull()
@@ -635,19 +536,20 @@ describe('what the person’s own words reach under intake and the away view', (
       (away?.settings ?? []).map((one) => [one.path, settingReach(one.path).reach]),
     )
     expect(reach).toEqual({
-      'surfaces.web.enabled': 'never',
-      'surfaces.web.bind': 'never',
-      'surfaces.web.port': 'never',
-      'surfaces.web.trusted_hosts': 'never',
-      'surfaces.web.public': 'never',
-      'surfaces.web.passkey_hours': 'never',
+      'surfaces.web.enabled': 'asked',
+      'surfaces.web.bind': 'asked',
+      'surfaces.web.network': 'asked',
+      'surfaces.web.port': 'asked',
+      'surfaces.web.trusted_hosts': 'asked',
+      'surfaces.web.public': 'asked',
+      'surfaces.web.passkey_hours': 'asked',
       'surfaces.web.push_key': 'never',
-      'surfaces.web.acting': 'never',
-      'surfaces.web.orchestrator': 'never',
+      'surfaces.web.acting': 'asked',
+      'surfaces.web.orchestrator': 'asked',
       'surfaces.web.install': 'asked',
       'surfaces.web.offline': 'asked',
-      'surfaces.web.push': 'never',
-      'surfaces.web.push_details': 'never',
+      'surfaces.web.push': 'asked',
+      'surfaces.web.push_details': 'asked',
     })
     // Still named by what somebody would say, under the shorter titles.
     expect(namedBy(row('surfaces.web.install'), ['install the page on my phone'])).not.toBeNull()
@@ -684,6 +586,7 @@ describe('whether the person themselves named it', () => {
     path: 'agents.commit',
     title: 'Commit rule',
     keywords: ['commit', 'git'] as const,
+    saidAs: ['commit rule', 'agents commit', 'commit as they go'] as const,
   }
 
   it('finds the setting in a line they actually said', () => {
@@ -708,14 +611,25 @@ describe('whether the person themselves named it', () => {
     expect(namedBy({ path: 'x.commit', title: 'Commit' }, ['recommitted the branch'])).toBeNull()
   })
 
-  it('drops path segments too short to identify anything', () => {
-    // `stt` names nothing anybody would say; `voice` does. Five letters is
-    // the line. The title always counts, however short it is: it is the name
-    // the setting actually has, and a person saying it has named it.
+  it('counts the path and the title, and no word of the path or the search on its own', () => {
+    // A segment of a path is a word of the house (`voice`, `before`,
+    // `agents`) and a search word is a synonym, and both named rows in
+    // sentences about something else: "which input field is broken" named
+    // the document an intake source fills, by its search word `input`.
     const words = wordsFor({ path: 'surfaces.voice.stt.driver', title: 'Speech to text' })
-    expect(words).toContain('voice')
-    expect(words).toContain('speech to text')
-    expect(words).not.toContain('stt')
+    expect(words).toEqual(['surfaces.voice.stt.driver', 'speech to text'])
+    const document = { path: 'x.document', title: 'Which document it fills' }
+    expect(namedBy({ ...document, keywords: ['input', 'body'] }, ['which input is broken'])).toBe(
+      null,
+    )
+  })
+
+  it('takes what a row is said as in place of its title, so an ordinary title names nothing', () => {
+    // `Template`, `Brief` and `Mode` are words somebody says about anything.
+    const template = { path: 'x.template', title: 'Template', saidAs: ['intake template'] }
+    expect(wordsFor(template)).toEqual(['x.template', 'intake template'])
+    expect(namedBy(template, ['the template for the landing page looks dated'])).toBeNull()
+    expect(namedBy(template, ['use bug-report as the intake template'])).not.toBeNull()
   })
 
   it('never counts the section, because a section names everything under it', () => {
@@ -729,14 +643,18 @@ describe('whether the person themselves named it', () => {
     // the app project getting on?" named every setting the project has — and
     // what the orchestrator does with a setting it has been named is change
     // it. What is left is the half that says which setting.
-    const budget = { path: 'projects.app.budget.usd_per_day', title: 'app' }
+    const budget = {
+      path: 'projects.app.budget.usd_per_day',
+      title: 'app',
+      saidAs: ['app', 'dollars a day'],
+    }
     expect(wordsFor(budget)).not.toContain('app')
     expect(namedBy(budget, ['how is the app project getting on?'])).toBeNull()
-    expect(namedBy(budget, ['give the app project a budget of 20 dollars a day'])).not.toBeNull()
+    expect(namedBy(budget, ['give the app project 20 dollars a day'])).not.toBeNull()
     const workspace = {
       path: 'projects.app.workspace',
       title: 'app — where agents work',
-      keywords: ['app', 'workspace', 'worktree', 'checkout'],
+      saidAs: ['app', 'worktree each'],
     }
     expect(wordsFor(workspace)).not.toContain('app')
     expect(namedBy(workspace, ['what is the app doing?'])).toBeNull()
@@ -751,42 +669,69 @@ describe('whether the person themselves named it', () => {
     // Every route has a model and a thinking, and so does every harness under
     // one, so `model` named all of them and `default` every row of the
     // default route: "switch the model" authorised every default new agents
-    // start on. What is left is what says which, beside what it is.
+    // start on. What is left is what says which, beside what it is — and
+    // `default` alone no longer names the default route's model: 81 of the
+    // person's own lines said it about something else ("on by default").
     const models = (over: Record<string, unknown> = {}) =>
       settingsOf(ConfigSchema.parse(over)).find((group) => group.id === 'models')?.settings ?? []
     const named = (line: string, over: Record<string, unknown> = {}) =>
       models(over)
         .filter((one) => namedBy(one, [line]) !== null)
         .map((one) => one.path)
-    expect(named('make opus the default')).toEqual(['workers.routes.default.model'])
+    expect(named('make opus the default')).toEqual([])
+    expect(named('make opus the default model')).toEqual(['workers.routes.default.model'])
     expect(named('switch the model')).toEqual([])
     expect(named('think harder, and use another harness')).toEqual([])
-    expect(named('set codex thinking to high')).toEqual([
-      'workers.routes.default.harnesses.codex.thinking',
-    ])
-    expect(named('start new ones in claude code on sonnet: the claude code model')).toEqual([
-      'workers.routes.default.harnesses.claude-code.model',
-    ])
     expect(named('make the default thinking high')).toEqual(['workers.routes.default.thinking'])
     // Another route takes its own name, and the default's words never reach it.
-    const two = { workers: { routes: { default: {}, fast: { harness: 'pi' } } } }
+    const two = { workers: { routes: { default: {}, fast: { harness: 'durable' } } } }
     expect(named('put the fast route on a cheaper model', two)).toEqual([
       'workers.routes.fast.model',
     ])
-    expect(named('make opus the default', two)).toEqual(['workers.routes.default.model'])
+    expect(named('make opus the default model', two)).toEqual(['workers.routes.default.model'])
     expect(named('let the fast route think at high thinking', two)).toEqual([
       'workers.routes.fast.thinking',
     ])
-    expect(named('set the fast codex thinking to high', two)).toContain(
-      'workers.routes.fast.harnesses.codex.thinking',
-    )
-    expect(named('set codex thinking to high', two)).not.toContain(
-      'workers.routes.fast.harnesses.codex.thinking',
-    )
     // The path itself still names a row, as it names everything else.
-    expect(named('set workers.routes.fast.harness to codex', two)).toEqual([
+    expect(named('set workers.routes.fast.harness to durable', two)).toEqual([
       'workers.routes.fast.harness',
     ])
+  })
+
+  it('names which route new agents and a project run on, and a price, only by what says which', () => {
+    const over = {
+      workers: { routes: { default: {}, fast: { harness: 'durable' } } },
+      prices: { 'my-model': { input: 1, output: 2 } },
+      projects: { app: { root: '/src/app' } },
+    }
+    const rows = settingsOf(ConfigSchema.parse(over)).flatMap((group) => group.settings)
+    const named = (line: string) =>
+      rows.filter((one) => namedBy(one, [line]) !== null).map((one) => one.path)
+    for (const path of ['workers.default', 'workers.roles.act', 'projects.app.worker'])
+      expect(settingReach(path).reach, path).toBe('asked')
+    expect(settingReach('prices.my-model.input').reach).toBe('asked')
+    // A route's own name, `default` and `route` each name more than one row.
+    expect(named('how is the fast route doing?')).toEqual([])
+    expect(named('make fast the default route')).toEqual(['workers.default'])
+    expect(named('put the app project route on fast')).toEqual(['projects.app.worker'])
+    expect(named('run the coding route on fast')).toEqual(['workers.roles.act'])
+    // A price by the model, the figure and the word together.
+    expect(named('switch my-model to a new model')).toEqual([])
+    const prices = (line: string) => named(line).filter((one) => one.startsWith('prices.'))
+    expect(prices('set the my-model input price to 3')).toEqual(['prices.my-model.input'])
+    expect(prices('what is the input price of everything')).toEqual([])
+  })
+
+  it('adds a route by the row it would have, and never by its provider', () => {
+    const config = ConfigSchema.parse({})
+    const row = rowToAdd(config, 'workers.routes.durable.harness')
+    expect(row?.title).toBe('durable route harness')
+    expect(row?.means).toContain('there is no durable route yet, and this adds it')
+    expect(rowToAdd(config, 'workers.routes.durable.provider')).toBeNull()
+    expect(rowToAdd(config, 'workers.routes.default.harness')).toBeNull()
+    expect(settingReach('workers.routes.durable.provider').reach).toBe('asked')
+    expect(namedBy(row!, ['use pi durable for everything'])).toBeNull()
+    expect(namedBy(row!, ['add a durable route with the durable harness'])).not.toBeNull()
   })
 
   it('names an account row by its harness with the word, never by `accounts` or the harness alone', () => {
@@ -794,17 +739,15 @@ describe('whether the person themselves named it', () => {
     // every row about that harness, so either alone named which sign-in every
     // project runs as: "how are my accounts" was a switch.
     const config = ConfigSchema.parse({
-      accounts: { work: { harness: 'claude-code' }, company: { harness: 'codex' } },
+      accounts: { work: { harness: 'durable' }, company: { harness: 'durable' } },
       projects: { app: { root: '/src/app' } },
     })
     const rows = settingsOf(config)
       .flatMap((group) => group.settings)
       .filter((one) => one.path.includes('accounts.'))
     expect(rows.map((one) => one.path).sort()).toEqual([
-      'projects.app.accounts.claude-code',
-      'projects.app.accounts.codex',
-      'workers.accounts.claude-code',
-      'workers.accounts.codex',
+      'projects.app.accounts.durable',
+      'workers.accounts.durable',
     ])
     const named = (line: string) =>
       rows
@@ -812,18 +755,14 @@ describe('whether the person themselves named it', () => {
         .map((one) => one.path)
         .sort()
     expect(named('how are my accounts doing?')).toEqual([])
-    expect(named('start the next one in claude code')).toEqual([])
+    expect(named('start the next one in pi durable')).toEqual([])
     expect(named('how is the app project getting on?')).toEqual([])
-    expect(named('use my work account for claude code')).toEqual([
-      'projects.app.accounts.claude-code',
-      'workers.accounts.claude-code',
-    ])
-    expect(named('switch codex to the company account')).toEqual([
-      'projects.app.accounts.codex',
-      'workers.accounts.codex',
+    expect(named('use my work account for pi durable')).toEqual([
+      'projects.app.accounts.durable',
+      'workers.accounts.durable',
     ])
     // What a refusal asks them to say back names it.
-    const machine = rows.find((one) => one.path === 'workers.accounts.claude-code')
+    const machine = rows.find((one) => one.path === 'workers.accounts.durable')
     expect(machine && namedBy(machine, [spokenAs(machine)])).not.toBeNull()
   })
 
@@ -869,38 +808,29 @@ describe('whether the person themselves named it', () => {
     expect(namedBy(projects, ['point tade at tade-app'], ['tade'])).toBeNull()
   })
 
-  it('leaves what the own sign-in is called to the person’s words, apart from the accounts no words reach', () => {
+  it('leaves what the own sign-in is called to the person’s words, beside the accounts', () => {
     // A label beside `workers.accounts`, not under `accounts`: naming one signs
     // nothing in, adds or removes nothing and hands nobody a credential.
-    expect(settingReach('workers.default_names.claude-code').reach).toBe('asked')
-    expect(settingReach('accounts.sentry').reach).toBe('never')
-    const config = ConfigSchema.parse({
-      accounts: { personal: { harness: 'claude-code' } },
-      workers: { default_names: { codex: 'work' } },
-    })
+    expect(settingReach('workers.default_names.durable').reach).toBe('asked')
+    expect(settingReach('accounts.sentry').reach).toBe('asked')
+    const config = ConfigSchema.parse({ accounts: { personal: { harness: 'durable' } } })
     const rows = settingsOf(config)
       .flatMap((group) => group.settings)
       .filter((one) => one.path.startsWith('workers.default_names.'))
     // Where there is another sign-in to tell it from, or a name already given.
-    expect(rows.map((one) => one.path).sort()).toEqual([
-      'workers.default_names.claude-code',
-      'workers.default_names.codex',
-    ])
+    expect(rows.map((one) => one.path)).toEqual(['workers.default_names.durable'])
     const named = (line: string) =>
       rows
         .filter((one) => namedBy(one, [line]) !== null)
         .map((one) => one.path)
         .sort()
     // The harness and the act together, never either alone.
-    expect(named('name the claude code sign-in sentry')).toEqual([
-      'workers.default_names.claude-code',
-    ])
-    expect(named('rename my codex login to company')).toEqual(['workers.default_names.codex'])
+    expect(named('name the pi durable sign-in sentry')).toEqual(['workers.default_names.durable'])
     expect(named('what is my name?')).toEqual([])
-    expect(named('start the next one in claude code')).toEqual([])
+    expect(named('start the next one in pi durable')).toEqual([])
     expect(named('how are my accounts doing?')).toEqual([])
-    const claude = rows.find((one) => one.path === 'workers.default_names.claude-code')
-    expect(claude && namedBy(claude, [spokenAs(claude)])).not.toBeNull()
+    const own = rows.find((one) => one.path === 'workers.default_names.durable')
+    expect(own && namedBy(own, [spokenAs(own)])).not.toBeNull()
   })
 
   it('names the orchestrator’s own model, thinking and harness only when whose is said with them', () => {
@@ -958,8 +888,8 @@ describe('whether the person themselves named it', () => {
     const rows = (over: Record<string, unknown>) =>
       settingsOf(ConfigSchema.parse(over)).flatMap((group) => group.settings)
     const row = rows({
-      orchestrator: { harness: 'claude-code' },
-      accounts: { work: { harness: 'claude-code' }, company: { harness: 'codex' } },
+      orchestrator: { harness: 'durable' },
+      accounts: { work: { harness: 'durable' } },
     }).find((one) => one.path === 'orchestrator.account')
     if (!row) throw new Error('no orchestrator account row')
     // Only its own harness's accounts, beside its own sign-in.
@@ -967,16 +897,13 @@ describe('whether the person themselves named it', () => {
     const names = (line: string) => namedBy(row, [line]) !== null
     // An agent's account, or the machine's: never this one.
     expect(names('move refunds to the work account')).toBe(false)
-    expect(names('use my work account for claude code')).toBe(false)
+    expect(names('use my work account for pi durable')).toBe(false)
     expect(names('orchestrator, put refunds on the work account')).toBe(false)
     expect(names('switch your account to work, the plan is out')).toBe(true)
     expect(names('put the orchestrator’s account on work')).toBe(true)
     expect(spokenAs(row)).toBe('your account')
     // With no other sign-in of its harness there is nothing to choose.
-    const none = rows({
-      orchestrator: { harness: 'pi' },
-      accounts: { work: { harness: 'claude-code' } },
-    })
+    const none = rows({ orchestrator: { harness: 'durable' } })
     expect(none.some((one) => one.path === 'orchestrator.account')).toBe(false)
   })
 

@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2            +    █│ stripe-v15    agent    shell    actions     +        claude-opus-5 ▾     high ▾     ×   
-                             █│─────────────────────────────────────────────────────────────────────────────────────────
- ▌ ! stripe-v15   880k tok   █│                                                                                         
+ ▌ ! stripe-v15   880k tok   █│─────────────────────────────────────────────────────────────────────────────────────────
  ▌   wants you to approve…   █│                                                                                         
                              █│                                                                                         
-   ⠋ refunds         $0.╭─ Note ───────────────────────────────────────────────────────── esc ─╮                        
-     working            │                                                                      │                        
-                        │ Refunds via the ledger                                               │                        
- ▸ SMART QUEUE          │ About checkout/refunds                                               │                        
- ▸ SCHEDULES            │ Said by the orchestrator · Thu 3 Sep 09:00                           │                        
- ▸ CHANGES  3        vs │                                                                      │                        
- ▸ FILES                │ NOTE                                                                 │                        
- ▾ NOTES  4             │  refunds go through the ledger service, never the gateway▏           │                        
+   ⠋ refunds         $0.62   █│                                                                                         
+     working            ╭─ Note ───────────────────────────────────────────────────────── esc ─╮                        
                         │                                                                      │                        
-   the staging key      │   Forget     Copy     Headline…             Cancel     Save note ⏎   │                        
-   rotates on the 1st   ╰──────────────────────────────────────────────────────────────────────╯                        
-                             ▕│  ╭─ wants approval ─────────────────────────────────────────────╮                       
-   Pin dependencies          ▕│  │ bash  npm i stripe@15                                        │                       
-   we pin major versions     ▕│  │   Allow once     Deny                                        │                       
-                             ▕│  ╰──────────────────────────────────────────────────────────────╯                       
-   Refunds via the ledger    ▕│                                                                                         
+ ▸ SMART QUEUE          │ Refunds via the ledger                                               │                        
+ ▸ SCHEDULES            │ About checkout/refunds                                               │                        
+ ▸ CHANGES  3        vs │ Said by the orchestrator · Thu 3 Sep 09:00                           │                        
+ ▸ FILES                │                                                                      │                        
+ ▾ NOTES  4             │ NOTE                                                                 │                        
+   the staging key      │  refunds go through the ledger service, never the gateway▏           │                        
+   rotates on the 1st   │                                                                      │                        
+                        │   Forget     Copy     Headline…             Cancel     Save note ⏎   │                        
+   Pin dependencies     ╰──────────────────────────────────────────────────────────────────────╯                        
+   we pin major versions     █│  ╭─ wants approval ─────────────────────────────────────────────╮                       
+                             ▕│  │ bash  npm i stripe@15                                        │                       
+   Refunds via the ledger    ▕│  │   Allow once     Deny                                        │                       
+   refunds go through…       ▕│  ╰──────────────────────────────────────────────────────────────╯                       
+                             ▕│                                                                                         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

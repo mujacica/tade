@@ -13,16 +13,25 @@ import { type DocumentDeps, documentsOf, triageDocument } from '@tade/workbench'
 import type { ActingDeps } from './web-acting.ts'
 import { documentName } from './web-documents.ts'
 
-// The window's end of what a page decides about a document: the person's own
-// decision, written down by the door `tade_document_triage` writes one through
-// (`triageDocument`), as theirs. What is read again at the act is the journal:
-// the document is still the writing that was on the screen and nobody has
-// decided about it since.
+// The window's end of what a page decides about a document, from the away
+// view's Inbox or the window's DECISIONS alike (`decisions.ts` presses through
+// here). What is read again at the act is the journal: the document is still
+// the writing that was on the screen and nobody has decided about it since.
+//
+// **The orchestrator acts on it, and the decision is written down once, by
+// whoever acted.** An answer in the person's own words is not a decision yet —
+// it is what to do: tell the agent that asked, queue what follows, or nothing.
+// So it is written as `document_answered` and the orchestrator is told it at
+// once (`eventTell`); it steers or queues, and records the decision with
+// `tade_document_triage`, the one time it is recorded. A button that is the
+// whole decision — approve, nothing follows — is the person acting, so it is
+// written as theirs here (`via: 'inbox'`), and the orchestrator is told it to
+// carry out, never to record it again. Nothing here steers an agent itself:
+// that is the orchestrator's, so an agent is never told one answer twice.
 //
 // **An approval starts nothing here.** It is a line, and work somebody planned
 // to wait for it starts by the queue's own rule once the document's task has
-// finished. An agent that handed the document over and waits is told what was
-// decided, in a message into the turn it is in, and only where it is running.
+// finished.
 
 /** The doors this needs past the ones every verb has. */
 export interface DecideDoors extends DocumentDeps {
@@ -67,58 +76,38 @@ async function decide(
   if (one.triaged !== null && (call.decision !== 'approve' || one.triaged.approved)) {
     throw new NotOffered(`${call.name} is decided about already`)
   }
+  // Answered already and with Tade: a second answer before it acted would be two.
+  if (one.answered !== undefined) {
+    throw new NotOffered(`${call.name} was answered already, and Tade is acting on it`)
+  }
   if (call.decision !== 'nothing' && one.state !== 'written') {
     throw new NotOffered(`there is no file of ${call.name} to decide about`)
   }
   const words = call.said.trim()
-  // Answering is being told: where its agent cannot be, nothing is written down.
-  if (call.decision === 'answer') await toldIt(deps, call, words)
+  if (call.decision === 'answer') {
+    // Their words, handed to the orchestrator to act on: it is told at once.
+    await deps.work.log.append({
+      type: 'document_answered',
+      task: call.task,
+      detail: { path: one.path, words, by: 'person' },
+    })
+    return { did: true, rev: now, said: ANSWERED }
+  }
   const decided = await triageDocument(deps.work, {
     task: call.task,
     path: one.path,
-    decided: call.decision === 'answer' ? words : words || WORDS[call.decision],
+    decided: words || WORDS[call.decision],
     by: 'person',
     approved: call.decision === 'approve',
+    via: 'inbox',
   })
-  const told = call.decision !== 'answer' && !one.finished && (await toldOf(deps, call, words))
-  return { did: true, rev: revOf(decided), said: saidOf(call, told) }
+  const done = call.decision === 'approve' ? 'Approved' : 'Closed: nothing to do'
+  return { did: true, rev: revOf(decided), said: `${done}, and Tade was told.` }
 }
+
+/** What answering says: who acts on it, and that it is written down once. */
+export const ANSWERED =
+  'Handed to Tade: it tells its agent or queues what follows, and writes down what was decided.'
 
 const revOf = (one: Document): string =>
   documentRev({ at: Date.parse(one.at) || 0, decided: one.triaged })
-
-/** Say it to its agent; a refusal in words where no agent is there to hear it. */
-async function toldIt(deps: ActingDeps, call: DecideCall, words: string): Promise<void> {
-  const facts = deps.seen(call.task)
-  if (facts === null || facts.agents === 0) {
-    throw new NotOffered(`no agent is running on ${call.task}`)
-  }
-  const how = deps.steering(call.task)
-  if (how.how === null) throw new NotOffered(how.why)
-  try {
-    await deps.tade.steerAgent(call.task, words)
-  } catch (err) {
-    throw new Moved(err instanceof Error ? err.message : String(err), call.was)
-  }
-}
-
-/** Tell the agent that waits what was decided. Whether it heard: the decision stands either way. */
-async function toldOf(deps: ActingDeps, call: DecideCall, words: string): Promise<boolean> {
-  const decided =
-    call.decision === 'approve'
-      ? `The person approved ${call.name}.`
-      : `The person read ${call.name} and decided that nothing follows from it.`
-  try {
-    await toldIt(deps, call, words === '' ? decided : `${decided} They said: ${words}`)
-    return true
-  } catch (err) {
-    if (err instanceof NotOffered || err instanceof Moved) return false
-    throw err
-  }
-}
-
-function saidOf(call: DecideCall, told: boolean): string {
-  if (call.decision === 'answer') return 'told its agent, and written down'
-  const done = call.decision === 'approve' ? 'approved' : 'closed: nothing to do'
-  return told ? `${done}, and its agent was told` : done
-}

@@ -109,9 +109,7 @@ export const checksExtension: TadeExtension = {
   },
 
   harness: {
-    pi: { skills: ['skills/run-the-checks'] },
-    // The same SKILL.md: both read the Agent Skills format.
-    'claude-code': { skills: ['skills/run-the-checks'] },
+    durable: { skills: ['skills/run-the-checks'] },
   },
 
   tools: [

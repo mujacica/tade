@@ -11,15 +11,18 @@ import {
   type Project,
   projectDir,
   recordsDir,
+  SETUP_ENDED,
+  type SetupEnded,
+  setupEndedFrom,
   type Task,
   type TaskFile,
   TaskId,
-  type ToolServers,
+  taskDir,
   taskFolder,
   type Workspace,
 } from '@tade/core'
+import { KeptFile } from '@tade/core/kept-read'
 import { readTaskFileAt } from '@tade/core/task-file-read'
-import { type AdoptedSession, scanTranscripts, type TranscriptReads } from './adoption.ts'
 import { type ConflictsHeld, forecastConflicts } from './conflicts.ts'
 import { type ProbeGate, touchedMark } from './gate.ts'
 import { type BaseRef, type GitProbeResult, git, probeGit, type WorktreeEntry } from './git.ts'
@@ -36,7 +39,6 @@ import { verifiedAt } from './tests.ts'
 // warning and a partial answer.
 
 export const TASK_BRANCH_PREFIX = 'tade/'
-const TRANSCRIPT_WINDOW_MS = 24 * 60 * 60_000
 
 /**
  * How many git probes run at once.
@@ -73,12 +75,6 @@ export interface StatusOptions {
    * as it is open. A one-shot `tade status` is given none and asks everything.
    */
   gate?: ProbeGate | undefined
-  /**
-   * What earlier looks read of each transcript, so a file that has not changed
-   * is not read again and one that grew is read from where the last look
-   * stopped. Belongs to whoever polls, as the gate does.
-   */
-  transcripts?: TranscriptReads | undefined
   liveness?: LivenessProbe
   /** Look at which ports each live lane listens on (`ports.ts`): two spawns a look. */
   ports?: boolean | undefined
@@ -100,11 +96,7 @@ export interface StatusOptions {
   sampler?: ProcessSampler | undefined
   /** Whose processes are read fresh every look: the window's own pid, and its lanes'. */
   follow?: readonly number[] | undefined
-  processes?: () => Promise<{
-    processes: AgentProcess[]
-    servers: ToolServers
-    warnings: string[]
-  }>
+  processes?: () => Promise<{ processes: AgentProcess[]; warnings: string[] }>
 }
 
 interface ProjectRef {
@@ -121,13 +113,10 @@ export async function collectStatus(opts: StatusOptions): Promise<Workspace> {
     return await collect(opts, warnings)
   } catch (err) {
     warnings.push(`status: unexpected error: ${err instanceof Error ? err.message : String(err)}`)
-    // Nothing was looked at, which is `unknown` and never "every server has
-    // gone" — the one answer about this that must not be given wrongly.
     return {
       generatedAt: new Date(opts.now).toISOString(),
       projects: [],
       elsewhere: [],
-      toolServers: { looked: false, alive: 0 },
       warnings,
     }
   }
@@ -146,12 +135,8 @@ async function collect(opts: StatusOptions, warnings: string[]): Promise<Workspa
   const { now } = opts
   const liveness = opts.liveness ?? noLanes
   const projects = await resolveProjects(opts, warnings)
-  // One look at the machine's processes, whatever else is wanted from it.
-  // Adopting sessions reads it to prove a quiet one alive; Tade's own tool
-  // servers are read off the same pass, because they are the harness's children
-  // and looking is the only way to know one has gone. It is one spawn either
-  // way, and it used to happen only where adoption was on — which left a window
-  // with adoption off unable to say anything about either.
+  // One look at the machine's processes, whatever else is wanted from it: it
+  // proves a quiet agent alive, and ports and Tade's own use read the same sample.
   //
   // Beside it, every project's worktree list and base branch: three spawns a
   // project that a warm beat asks even when the gate asks nothing else, and
@@ -161,7 +146,7 @@ async function collect(opts: StatusOptions, warnings: string[]): Promise<Workspa
   // machine linked to this one. Through the pool, and all read before any
   // project's worktrees are probed, so `GIT_POOL` is still the whole of it;
   // with a `projectGate`, a project whose refs did not move asks nothing.
-  const [{ sampled, procs, sessions }, heads] = await Promise.all([
+  const [{ sampled, sessions }, heads] = await Promise.all([
     (async () => {
       const sampled = opts.processes
         ? undefined
@@ -174,10 +159,10 @@ async function collect(opts: StatusOptions, warnings: string[]): Promise<Workspa
         opts.processes ?? (() => listAgentProcesses(sampled ? { sampled } : {}))
       )()
       warnings.push(...procs.warnings)
-      const sessions = opts.config.workspace.adopt
-        ? await adoptSessions(opts, procs.processes, warnings)
-        : []
-      return { sampled, procs, sessions }
+      // Sessions started outside Tade were read out of other programs' transcripts once; every
+      // agent is Tade's own now, so there are none to find.
+      const sessions: Located[] = []
+      return { sampled, sessions }
     })(),
     pooled(projects, GIT_POOL, (ref) =>
       opts.projectGate ? opts.projectGate.look(ref.root, now) : askProject(ref.root),
@@ -262,7 +247,6 @@ async function collect(opts: StatusOptions, warnings: string[]): Promise<Workspa
     generatedAt: new Date(now).toISOString(),
     projects: out,
     elsewhere,
-    toolServers: procs.servers,
     warnings: [...new Set(warnings)].sort(),
   }
 }
@@ -458,8 +442,9 @@ async function buildTask(
     ...(tf?.produces ? { produces: tf.produces } : {}),
     ...(tf?.start ? { start: tf.start } : {}),
     ...(tf?.effort ? { effort: tf.effort } : {}),
-    ...(tf?.race ? { race: tf.race } : {}),
+    ...(tf?.persona ? { persona: tf.persona.name } : {}),
     ...(tf?.harness ? { harness: tf.harness } : {}),
+    ...(await setupEndedIn(opts.tadeHome, id, tf, warnings)),
     worktree: wt.path,
     created: tf ? tf.created.toISOString() : '',
     ...derived,
@@ -540,8 +525,10 @@ async function sharedTasks(
       ...(tf.produces ? { produces: tf.produces } : {}),
       ...(tf.start ? { start: tf.start } : {}),
       ...(tf.effort ? { effort: tf.effort } : {}),
-      ...(tf.race ? { race: tf.race } : {}),
+      ...(tf.persona ? { persona: tf.persona.name } : {}),
       ...(tf.harness ? { harness: tf.harness } : {}),
+      // A boxed agent's task is in the checkout and readies its box with a setup (`Workbench.readyBox`).
+      ...(await setupEndedIn(opts.tadeHome, id, tf, warnings)),
       workspace: 'checkout',
       worktree: ref.root,
       created: tf.created.toISOString(),
@@ -597,7 +584,7 @@ async function sweptTasks(
       ...(tf.done ? { done: tf.done } : {}),
       ...(tf.produces ? { produces: tf.produces } : {}),
       ...(tf.effort ? { effort: tf.effort } : {}),
-      ...(tf.race ? { race: tf.race } : {}),
+      ...(tf.persona ? { persona: tf.persona.name } : {}),
       ...(tf.harness ? { harness: tf.harness } : {}),
       workspace: 'worktree',
       worktree: tf.swept.worktree,
@@ -609,6 +596,34 @@ async function sweptTasks(
     })
   }
   return out
+}
+
+// Read once for as long as it stays the same file, as a task file is: a stat a beat.
+const endings = new KeptFile<SetupEnded | null>(setupEndedFrom)
+
+/**
+ * How a task's setup ended, as its worktree's lane wrote it beside its log, or
+ * whatever readied its box did (`SETUP_ENDED`). Asked only of a task whose
+ * file names a setup, so a beat stats nothing for the rest; one still running,
+ * or never run, has no file.
+ */
+async function setupEndedIn(
+  home: string,
+  id: string,
+  tf: TaskFile | null | undefined,
+  warnings: string[],
+): Promise<{ setup?: SetupEnded }> {
+  if (!tf?.setup) return {}
+  try {
+    const ended = (await endings.read(join(taskDir(home, id), SETUP_ENDED)))?.value ?? null
+    return ended ? { setup: ended } : {}
+  } catch (err) {
+    // Could not look, which is not "it finished": said, and the rest of the task stands.
+    warnings.push(
+      `${id}: how its setup ended could not be read: ${err instanceof Error ? err.message : String(err)}`,
+    )
+    return {}
+  }
 }
 
 /**
@@ -687,48 +702,6 @@ async function resolveProjects(opts: StatusOptions, warnings: string[]): Promise
       .replace(/[^a-z0-9-]+/g, '-')
       .replace(/^-+/, '') || 'repo'
   return [{ name, root, brief: null }]
-}
-
-async function adoptSessions(
-  opts: StatusOptions,
-  processes: AgentProcess[],
-  warnings: string[],
-): Promise<Located[]> {
-  const scan = await scanTranscripts({
-    home: opts.home,
-    now: opts.now,
-    windowMs: TRANSCRIPT_WINDOW_MS,
-    reads: opts.transcripts,
-  })
-  warnings.push(...scan.warnings)
-  return toSignals(scan.sessions, processes)
-}
-
-/**
- * A running provider process in a session's cwd proves the most recent session
- * there is alive. Absence proves nothing (IDE-hosted agents run elsewhere), so
- * everything else stays `alive: null` and falls back to transcript recency.
- */
-export function toSignals(sessions: AdoptedSession[], processes: AgentProcess[]): Located[] {
-  const provenAlive = new Set<AdoptedSession>()
-  for (const p of processes) {
-    const newest = sessions
-      .filter((s) => s.provider === p.provider && s.cwd === p.cwd)
-      .sort((a, b) => (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0))[0]
-    if (newest) provenAlive.add(newest)
-  }
-  return sessions.map((s) => ({
-    source: 'adopted',
-    provider: s.provider,
-    sessionId: s.sessionId,
-    cwd: s.cwd,
-    alive: provenAlive.has(s) ? true : null,
-    lastActivityAt: s.lastActivityAt,
-    turn: s.turn,
-    pendingPermissions: s.pendingPermissions,
-    consecutiveFailures: s.consecutiveFailures,
-    exitCode: null,
-  }))
 }
 
 function stripCwd({ cwd: _cwd, ...rest }: Located): AgentSignal {

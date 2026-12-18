@@ -10,13 +10,12 @@ import {
   plainNone,
   plainPaged,
   pressOf,
-  type RaceOut,
   rowOf,
 } from '@tade/web'
 import type { ChatInfo, ChatSessions } from '@tade/workbench'
 
 // Four screens that are lists of what the window already holds: the chats, the
-// folders a project can be opened from, the scorecards with the races, and the
+// folders a project can be opened from, the scorecards, and the
 // requests from outside. The last is to read alone: a request is approved at
 // the machine and nowhere else.
 
@@ -289,7 +288,7 @@ export function foldersPage(shown: FoldersShown, wanted: PlainWanted): PlainPage
   }
 }
 
-// ── evaluations and races ───────────────────────────────────────────────────
+// ── evaluations ─────────────────────────────────────────────────────────────
 
 const BY: readonly { id: keyof EvaluationsOut['by']; words: string }[] = [
   { id: 'harness', words: 'Harness' },
@@ -299,15 +298,14 @@ const BY: readonly { id: keyof EvaluationsOut['by']; words: string }[] = [
 ]
 
 export function evaluationsPage(out: EvaluationsOut, wanted: PlainWanted): PlainPage {
-  const tabs = ['races', 'cards', 'judge']
+  const tabs = ['cards', 'judge']
   const at = wanted.at.split('/')[0] ?? ''
-  const on = tabs.includes(at) ? at : 'races'
+  const on = tabs.includes(at) ? at : 'cards'
   const by = BY.find((one) => one.id === wanted.at.split('/')[1])?.id ?? 'harness'
   const page = {
     ...plainNone('evaluations', null),
     at: on === 'cards' ? `cards/${by}` : on,
     tabs: [
-      { at: 'races', words: 'Races', on: on === 'races' },
       { at: 'cards', words: 'What lands work', on: on === 'cards' },
       { at: 'judge', words: 'The automatic review', on: on === 'judge' },
     ],
@@ -315,23 +313,6 @@ export function evaluationsPage(out: EvaluationsOut, wanted: PlainWanted): Plain
       on === 'cards'
         ? BY.map((one) => ({ at: `cards/${one.id}`, words: one.words, on: one.id === by }))
         : [],
-  }
-  if (on === 'races') {
-    return {
-      ...page,
-      ...plainPaged(
-        out.races.length === 0
-          ? [
-              partOf('none', '', {
-                said: out.read
-                  ? 'No race has been run.'
-                  : 'Tade has not finished reading its record, so it cannot say yet. Look again in a minute.',
-              }),
-            ]
-          : out.races.map((one) => racePart(one)),
-        wanted.from,
-      ),
-    }
   }
   if (!out.read) return { ...page, why: 'early' }
   if (on === 'cards') {
@@ -398,54 +379,6 @@ const cardRow = (one: CardOut): PlainRow =>
       },
     ],
   })
-
-export const raceRev = (one: {
-  won: { task: string } | null
-  racers: readonly { task: string; closed: boolean }[]
-}): string =>
-  // In no order: the page places them with what they cost, and a press without.
-  `r${short([one.won?.task ?? '', ...one.racers.map((each) => `${each.task} ${each.closed}`).sort()].join('\n'))}`
-
-function racePart(one: RaceOut) {
-  return partOf(`race:${one.project}/${one.name}`, `${one.name} in ${one.project}`, {
-    said: [
-      one.won === null
-        ? `${one.finished} of ${one.racers.length} finished.`
-        : `Picked: ${one.won.task}.`,
-      one.spent ?? '',
-    ]
-      .filter((each) => each !== '')
-      .join(' '),
-    rows: [
-      ...(one.said === null ? [] : [rowOf('asked', 'What each was asked', { long: one.said })]),
-      ...one.racers.map((racer) =>
-        rowOf(racer.task, racer.runsOn, {
-          said: racer.won ? 'Picked' : `${racer.place}`,
-          tone: racer.won ? 'good' : '',
-          facts: [
-            { name: 'Task', words: racer.task, tone: '' },
-            ...racer.says.map((said, n) => ({
-              name: n === 0 ? 'State' : '',
-              words: said,
-              tone: '' as const,
-            })),
-            ...(racer.usd === null ? [] : [{ name: 'Cost', words: racer.usd, tone: '' as const }]),
-          ],
-          presses:
-            one.won !== null || racer.closed
-              ? []
-              : [
-                  pressOf('pick', 'Pick this one', raceRev(one), {
-                    about: one.project,
-                    typed: { task: racer.task },
-                    sure: 'Pick it and stop the others? Press again',
-                  }),
-                ],
-        }),
-      ),
-    ],
-  })
-}
 
 // ── requests from outside ───────────────────────────────────────────────────
 

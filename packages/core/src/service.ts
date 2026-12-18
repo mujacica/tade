@@ -6,15 +6,15 @@
 // and doing nothing a person could not read in it.
 //
 // What it runs is `tade serve`, the window with no screen: the beat, the queue,
-// schedules and watches, intake, the orchestrator and the away view, holding
+// schedules and watches, the orchestrator and the away view, holding
 // the home as `tade app` does. Node is the unit's main process, so systemd
 // restarts it when it fails and waits for it when it stops, and it says it is
 // ready (`Type=notify`) once it holds the home and its away view listens — so
-// "active" means a Mac's link can reach it, not that a process exists. What it
-// says is the unit's log; from a Mac, the window there shows all of it over the
-// link. The agents are not in this unit at all: the tmux driver starts their
-// server in a scope of its own (`drivers/tmux/src/scope.ts`), which is what
-// makes restarting this service harmless.
+// "active" means a phone can reach its away view, not that a process exists.
+// What it says is the unit's log. The agents are not in this unit at all: the
+// agent host that holds them is started in a scope of its own
+// (`startHost`, `harnesses/durable/src/lane-view.ts`), which is what makes
+// restarting this service harmless.
 //
 // Pure: the facts come in, the text goes out. Where it is written, and whether
 // systemd and linger are here, is the workbench's to look at.
@@ -85,11 +85,11 @@ export function serviceUnit(facts: ServiceFacts): string {
   return [
     '# Tade, kept running by your own service manager. `tade host service` wrote this.',
     '#',
-    '# It runs `tade serve`: the queue, schedules, watches, intake, the orchestrator and the',
+    '# It runs `tade serve`: the queue, schedules, watches, the orchestrator and the',
     '# away view, with no screen. What it says is its log:',
     `#   ${LOG}`,
-    '# Agents run on a tmux server of their own, in a scope of their own, so stopping or',
-    '# restarting this service never ends one: the Tade that comes back adopts them.',
+    '# Agents are held by Tade’s agent host, in a scope of its own, so stopping or',
+    '# restarting this service never ends one: the Tade that comes back opens them again.',
     '# Keys exported in your shell do not reach a service: put them in Tade’s config',
     '# (`tade config`), or in ~/.config/tade/env, which it reads',
     '# below and your login shell can read too (`tade machine env --move` puts them there).',
@@ -137,18 +137,18 @@ export function serviceUnit(facts: ServiceFacts): string {
 }
 
 /**
- * What the unit takes away. Everything it starts inherits it — a tmux server
+ * What the unit takes away. Everything it starts inherits it — the agent host
  * started through `systemd-run --scope` too, and so its agents: no setuid, so
  * no `sudo` from anything under it, and nothing it writes readable by another
  * user (the away socket is `chmod`ed to `0660` by name, `listeners.ts`).
  *
  * Nothing here needs a mount or user namespace. A user unit gets
  * `ProtectSystem`, `PrivateTmp` and the like only by putting the whole server
- * in a user namespace, and the tmux server and agents with it, which takes
- * their tmux sockets out of the `/tmp` an ssh login sees. No `RestrictNamespaces`
+ * in a user namespace, and everything it starts with it, which takes their
+ * sockets out of the `/tmp` an ssh login sees. No `RestrictNamespaces`
  * either, because bwrap, which an agent's sandbox may be, makes a user
  * namespace, and no `MemoryDenyWriteExecute`, which Node's JIT cannot run
- * under. git, a PTY, tmux, bwrap and Node were checked under exactly this on
+ * under. git, a PTY, bwrap and Node were checked under exactly this on
  * Ubuntu 26.04 with systemd 259.
  */
 const HARDENING = [

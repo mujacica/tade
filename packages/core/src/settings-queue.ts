@@ -18,6 +18,13 @@ export function queueGroup(config: Config): SettingGroup {
         // orchestrator's prompt says it as it stood at start, and each hold
         // says it again as it stands then.
         path: 'queue.holds',
+        saidAs: [
+          'who decides what is held',
+          'what is held',
+          'queue holds',
+          'held work',
+          'anything on hold',
+        ],
         title: 'Who decides what is held',
         means:
           'orchestrator: it decides — a wait, a retelling, starting it anyway or leaving it to heal — and tells you what it did; ask: it tells you and does what you choose. It may do the same things either way',

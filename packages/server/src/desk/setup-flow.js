@@ -45,7 +45,7 @@ export const NEXT_SAID = {
   models: 'Pick how your agents think.',
   github: 'Let Tade read and push your code.',
   address: 'Give your server a name, so your phone can reach it.',
-  apps: 'Talk to Tade from Slack or Linear.',
+  apps: 'Talk to Tade from Slack, Linear or Jira, turn Sentry issues into tasks, and let agents read Notion.',
   extras: 'Turn on error reports and second opinions.',
 }
 
@@ -56,11 +56,14 @@ export function waitsSaid(msLeft) {
   return `waits ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} more`
 }
 
-/** What each subscription's vendor program is called, for the words about it. */
-const PROGRAMS = { 'claude-code': 'Claude Code', codex: 'Codex' }
+/**
+ * What signs in to each account, by the account's name (`SIGN_INS`): the
+ * vendor's own program, run in a box on the node, named in the words about it.
+ */
+const PROGRAMS = { claude: 'Claude Code', chatgpt: 'Codex' }
 
-/** Whose sign-in page each subscription's program sends the person to. */
-const VENDORS = { 'claude-code': 'Claude', codex: 'ChatGPT' }
+/** Whose sign-in page each account's program sends the person to. */
+const VENDORS = { claude: 'Claude', chatgpt: 'ChatGPT' }
 
 /** The stages a sign-in's node reports (`SIGN_IN_STAGES`), then the server's own last one. */
 const STAGE_ORDER = ['typed', 'checking', 'token', 'kept', 'done']
@@ -74,14 +77,14 @@ const STAGE_ORDER = ['typed', 'checking', 'token', 'kept', 'done']
  * on the vendor's page, so nothing is pasted.
  */
 export function signInStages({
-  harness,
+  account,
   device = false,
   at,
   ms = 0,
   within = null,
   failed = false,
 }) {
-  const vendor = VENDORS[harness] ?? 'The vendor'
+  const vendor = VENDORS[account] ?? 'The vendor'
   const labels = device
     ? [
         'Told the box you entered the code',
@@ -110,11 +113,11 @@ export function signInStages({
 /**
  * A refusal in words a person acts on: `said`, what happened; `fix`, what to
  * do; `details`, the words it came in, where they say more than `said` does.
- * `about` names what was being done (`harness` for a sign-in).
+ * `about` names what was being done (`account` for a sign-in).
  */
 export function explain(why, about = {}) {
   const raw = String(why ?? '').trim()
-  const program = PROGRAMS[about.harness] ?? 'The sign-in program'
+  const program = PROGRAMS[about.account] ?? 'The sign-in program'
   const shaped = (said, fix) => ({ said, fix, details: raw === '' || raw === said ? null : raw })
 
   if (raw === '')
@@ -141,7 +144,7 @@ export function explain(why, about = {}) {
       'This server doesn’t know of a node on its machine.',
       'Install one with the server install, or link a node from another machine, then try again.',
     )
-  const vendor = VENDORS[about.harness] ?? 'The vendor'
+  const vendor = VENDORS[about.account] ?? 'The vendor'
   if (/did not take the code/.test(raw))
     return shaped(
       `${program} didn’t take the code.`,
@@ -167,7 +170,7 @@ export function explain(why, about = {}) {
       `${program} took the code but didn’t finish signing in.`,
       `It may not reach ${vendor} from its box. Start again; if it stops here again, check the server’s internet connection.`,
     )
-  if (/\(127\)|not found|ENOENT|command not found/i.test(raw) && about.harness)
+  if (/\(127\)|not found|ENOENT|command not found/i.test(raw) && about.account)
     return shaped(
       `${program} isn’t installed on this server.`,
       `Install ${program} on the server, then press Try again.`,
@@ -189,8 +192,11 @@ export function explain(why, about = {}) {
       'That doesn’t look right for this field.',
       'Check you copied all of it, with nothing before or after.',
     )
-  if (/^not approved$|not signed in/i.test(raw))
-    return shaped('Your passkey didn’t approve it.', 'Press the button again and use your passkey.')
+  if (/not signed in/i.test(raw))
+    return shaped(
+      'You’re not signed in any more.',
+      'Sign in with your passkey, then press the button again.',
+    )
   if (/passkey|NotAllowedError|cancel/i.test(raw))
     return shaped('Your passkey wasn’t used.', 'Press the button again and use your passkey.')
   if (/did not answer within|could not be reached|timed out|no answer/i.test(raw))
@@ -284,11 +290,72 @@ export function appSteps(app) {
         open: app.links.integrations,
       },
       {
-        say: 'Give it Issue & Event: Read, and under Webhooks tick issue and seer. Save.',
+        say: 'Give it Issue & Event: Read, and under Webhooks tick issue. Save.',
       },
       {
         say: 'Copy its Client Secret and paste it here.',
         field: { name: 'hooks.sentry', label: 'Client secret' },
+      },
+    ]
+  if (app.id === 'notion')
+    return [
+      {
+        say: 'In Notion, make an internal integration for your workspace, with Read content and Insert content.',
+        open: app.links.integrations,
+        openSays: 'Open Notion’s integrations ↗',
+      },
+      {
+        say: 'Copy its Internal Integration Secret and paste it here. Then share the pages and databases Tade should know with it: ⋯ › Connections.',
+        field: { name: 'notion.token', label: 'Integration secret', placeholder: 'ntn_…' },
+      },
+      ...(app.url
+        ? [
+            {
+              say: 'Optional, so an edit is read at once: on its Webhooks tab, subscribe this address to page and data source events.',
+              copy: app.url,
+            },
+            app.offered
+              ? {
+                  say: 'Notion sent this verification token. Paste it into Notion’s Verify box, and here.',
+                  copy: app.offered,
+                  field: { name: 'hooks.notion', label: 'Verification token' },
+                }
+              : {
+                  say: 'Notion then sends this server a verification token: it appears here. Paste it into Notion’s Verify box, and here.',
+                  field: { name: 'hooks.notion', label: 'Verification token' },
+                },
+          ]
+        : []),
+    ]
+  if (app.id === 'jira')
+    return [
+      {
+        say: 'Invite an account for Tade to Jira Cloud, given the projects it may read and comment in. Signed in as it, make an API token.',
+        open: app.links.tokens,
+        openSays: 'Make an API token ↗',
+      },
+      {
+        say: 'Paste your Jira site and the account’s email here.',
+        field: {
+          name: 'jira.site',
+          label: 'Site',
+          placeholder: 'https://acme.atlassian.net',
+          plain: true,
+        },
+        also: { name: 'jira.email', label: 'Account’s email', plain: true },
+      },
+      {
+        say: 'Paste the account’s id (the end of its profile’s address, /jira/people/<id>) and its API token here.',
+        field: { name: 'jira.account', label: 'Account id', plain: true },
+        also: { name: 'jira.token', label: 'API token' },
+      },
+      {
+        say: 'As a site admin, in Jira settings › System › WebHooks, make a webhook to this address, with a secret, for Comment created and Issue updated. Paste the secret here.',
+        copy: app.url,
+        field: { name: 'hooks.jira', label: 'Webhook secret' },
+      },
+      {
+        say: 'Then mention the account in a comment to ask it something, or assign it an issue to give it the work.',
       },
     ]
   return []
@@ -386,6 +453,47 @@ export function checklist(wizard) {
       act: { label: 'Set up', does: 'open' },
     }
   })
+}
+
+/**
+ * Setup's count on its sidebar row and its list's head: "2 of 6" until every
+ * step is done, then nothing — a row that says only that all is well says
+ * nothing a person needs.
+ */
+export function setupCount(wizard) {
+  if (!wizard || wizard.done >= wizard.of) return ''
+  return `${wizard.done} of ${wizard.of}`
+}
+
+/** A plain http address on this machine itself, which a node may link to without https. */
+const LOOPBACK = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/
+
+/**
+ * How another machine is linked to this server as a node (`tade node link`):
+ * the line to run there, where the code it prints is approved, and how it is
+ * then run. A node links over https, except to a server on its own machine, so
+ * a plain http address elsewhere says what to do first rather than handing
+ * over a line `tade node link` refuses. `origin` is the address the page was
+ * opened at.
+ */
+export function linkAnother(origin) {
+  const at = String(origin ?? '').replace(/\/+$/, '')
+  if (!/^https:\/\//.test(at) && !LOOPBACK.test(at))
+    return {
+      run: null,
+      refused:
+        'A node links over https, and this page was opened over plain http: give the server a name first (step 4), then link the node to that name.',
+      steps: [],
+    }
+  return {
+    run: `tade node link ${at}`,
+    refused: null,
+    steps: [
+      'Run this on the machine that will be the node. Add `--name` and what to call it, or it is called node:',
+      'It prints a code and where to approve it: approve it there with your passkey.',
+      'Then run the node there: `tade node run`, or `tade node unit` to keep it running as a service.',
+    ],
+  }
 }
 
 /**

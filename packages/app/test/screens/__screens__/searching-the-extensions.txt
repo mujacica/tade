@@ -1,17 +1,17 @@
  ▄▀   T A D E      checkout    search    infra      +        ctrl   +   space   
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ ╭─ Extensions ───────────────────────────────────────────────────── esc ─╮   
-   │  vulnerab▏        │ Dependencies  built-in                      ready  │───
+ ▌ │  vulnerab▏        │ Dependencies  built-in                      ready  │───
  ▌ │                   │ 2 tools · 2 watches · 2 settings                   │t s
- ▌ │ ● Dependenci…    ▕│                                                    │   
+   │ ● Dependenci…    ▕│                                                    │   
    │                  ▕│ Finds what a project depends on that is out of    █│   
    │                  ▕│ date, vulnerable or deprecated, and updates it in █│   
    │                  ▕│ an agent’s worktree.                              █│   
-   │                  ▕│                                                   ▕│╮  
+ ▸ │                  ▕│                                                   ▕│╮  
  ▸ │                  ▕│   Settings…     Check dependencies                ▕││  
- ▸ │                  ▕│                                                   ▕││  
- ▾ │                  ▕│   Update dependencies (minor)                     ▕│╯  
-  M│                  ▕│                                                   ▕│   
+ ▾ │                  ▕│                                                   ▕││  
+  M│                  ▕│   Update dependencies (minor)                     ▕│╯  
+  A│                  ▕│                                                   ▕│   
 ━  │                  ▕│   Update dependencies (major)     Turn off        ▕│  ━
    │                  ▕│                                                   ▕│   
    │                  ▕│ HOW IT IS USED                                    ▕│  ▕

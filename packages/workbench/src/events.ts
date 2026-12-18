@@ -166,10 +166,19 @@ export class EventLog implements EventStore {
     const from = Math.max(lastSeq, compacted?.seqHigh ?? 0)
 
     let index = indexPath === null ? null : EventIndex.open(indexPath)
+    if (index && indexPath && !index.givesBack()) {
+      // Made before the index gave back what compaction frees, so it never
+      // will: emptying it in place would keep the file at its largest, so it
+      // goes, and the rebuild below makes one that does.
+      index.close()
+      await forgetIndex(indexPath)
+      index = EventIndex.open(indexPath)
+    }
     let unindexed: string | null = null
     if (index && indexPath) {
       try {
         if (!agrees(index, compacted, tail)) await index.rebuild(parsed(opts.path))
+        index.giveBack()
       } catch {
         // An index that could not be brought into line is thrown away with its
         // write-ahead log — a database file beside a log that is not its own is
@@ -469,8 +478,8 @@ interface Tail {
  * again was seven seconds of a window open before it drew anything — and the
  * count is checked as well as the top, because a delete that missed is an
  * index answering about lines that are not in the truth, which is the one
- * thing derived state may never do. It is not what shrinks the disk: the
- * pages the rows were on are reused by the rows that come next.
+ * thing derived state may never do. Taking rows out does not shrink the
+ * file by itself; `giveBack` after it does.
  */
 function agrees(index: EventIndex, compacted: Compaction | null, tail: Tail): boolean {
   const gone = compacted?.gone ?? []

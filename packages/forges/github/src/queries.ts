@@ -91,6 +91,13 @@ mutation($thread: ID!, $body: String!) {
   }
 }`
 
+export const RESOLVE = `
+mutation($thread: ID!) {
+  resolveReviewThread(input: { threadId: $thread }) {
+    thread { isResolved }
+  }
+}`
+
 export const NODE_ID = `
 query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) { id } }

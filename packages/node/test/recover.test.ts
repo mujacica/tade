@@ -16,6 +16,7 @@ import {
 } from '../src/node.ts'
 import { supervisionFolder } from '../src/supervised.ts'
 import { HurtBoxes } from './fakes/boxes.ts'
+import { VENDOR, withVendor } from './fakes/vendor.ts'
 
 // A node owns its boxes' lives: whatever state it finds one in — stopped by a
 // reboot, wedged, gone, or impossible to start — it brings it back before
@@ -57,6 +58,8 @@ async function nodeOn(
     makeIndex: makeScriptedIndex,
     relayPort,
     answerMs: 500,
+    // And a vendor's binary the test declares, for a box on its subscription.
+    harnesses: withVendor(),
   })
 }
 
@@ -72,7 +75,7 @@ async function started(id: string) {
     id,
     task: `tade/${id}`,
     person: 'u_amir',
-    harness: 'claude-code',
+    harness: 'durable',
     route: { kind: 'anthropic' },
     repo: { from: repo.root, branch: `tade/${id}`, base: repo.head() },
   }
@@ -226,7 +229,7 @@ describe('a node recovering its boxes', () => {
       id: 'norestart-1',
       task: 'tade/norestart-1',
       person: null,
-      harness: 'claude-code',
+      harness: 'durable',
       route: { kind: 'anthropic' },
     }
     try {
@@ -241,7 +244,7 @@ describe('a node recovering its boxes', () => {
     }
   })
 
-  it('hands a box it finds again its subscription token, which nothing kept of the box holds', async () => {
+  it('hands a subscription’s box no token, and drops one a node before this one kept with it', async () => {
     const base = tmp('tade-recover-')
     homes.push(base)
     const home = join(base, 'n')
@@ -249,75 +252,39 @@ describe('a node recovering its boxes', () => {
     const port = await freePort()
     const token = 'sk-ant-oat01-FAKE-held'
     const spec: BoxStart = {
-      id: 'token-2',
-      task: 'tade/token-2',
-      person: 'u_amir',
-      harness: 'claude-code',
-      route: { kind: 'subscription', vendor: 'anthropic', token },
-    }
-    const node = await nodeOn(home, fake, port, { 'subscription:u_amir': token })
-    await node.start(spec)
-    await node.close()
-    const kept = join(home, 'boxes', spec.id, 'box.json')
-    expect(readFileSync(kept, 'utf8')).not.toContain('FAKE')
-    // As a node before its token was held apart kept it: in the open.
-    const saved = JSON.parse(readFileSync(kept, 'utf8'))
-    saved.env.CLAUDE_CODE_OAUTH_TOKEN = token
-    writeFileSync(kept, JSON.stringify(saved))
-    const again = await nodeOn(home, fake, port, { 'subscription:u_amir': token })
-    try {
-      expect(await warnings(again)).toEqual([])
-      // Found where it was, not made again, and handed the token the node holds.
-      expect(fake.made).toEqual([spec.id])
-      const ran = await again.run({
-        box: spec.id,
-        line: 'printenv CLAUDE_CODE_OAUTH_TOKEN',
-        ms: 10_000,
-      })
-      expect(ran.output).toBe(`${token}\n`)
-      expect(readFileSync(kept, 'utf8')).not.toContain('FAKE')
-    } finally {
-      await done(again)
-    }
-  })
-
-  it('keeps no subscription token with a box, and makes it again on the one the node holds now', async () => {
-    const base = tmp('tade-recover-')
-    homes.push(base)
-    const home = join(base, 'n')
-    const fake = new HurtBoxes(join(home, 'boxes'))
-    const port = await freePort()
-    const spec: BoxStart = {
       id: 'token-1',
       task: 'tade/token-1',
       person: 'u_amir',
-      harness: 'claude-code',
-      route: { kind: 'subscription', vendor: 'anthropic', token: 'sk-ant-oat01-FAKE-was' },
+      harness: VENDOR,
+      route: { kind: 'subscription', vendor: 'anthropic' },
     }
-    const node = await nodeOn(home, fake, port, { 'subscription:u_amir': 'sk-ant-oat01-FAKE-was' })
-    await node.start(spec)
+    const node = await nodeOn(home, fake, port, { 'subscription:u_amir': token })
+    const box = await node.start(spec)
+    // The token is the node's, attached on the way out: never in the box.
+    expect((await box.exec(['sh', '-c', 'env'])).stdout).not.toContain('FAKE')
     const started = join(home, 'started')
     const [file] = readdirSync(started)
-    const kept = readFileSync(join(started, file as string), 'utf8')
-    expect(kept).not.toContain('FAKE-was')
-    expect(JSON.parse(kept).start.route).toEqual({ kind: 'subscription', vendor: 'anthropic' })
     await node.close()
-    // The person gave the node a new token while it was down, and the box went.
-    await fake.lose(spec.id)
-    const again = await nodeOn(home, fake, port, { 'subscription:u_amir': 'sk-ant-oat01-FAKE-now' })
+    // As a node before the token stayed on the node kept it: on the start's route.
+    const keptAt = join(started, file as string)
+    const saved = JSON.parse(readFileSync(keptAt, 'utf8'))
+    saved.start.route.token = token
+    writeFileSync(keptAt, JSON.stringify(saved))
+    const again = await nodeOn(home, fake, port, { 'subscription:u_amir': token })
     try {
       expect(await warnings(again)).toEqual([])
-      expect(fake.made).toEqual([spec.id, spec.id])
-      const box = await again.start({
-        ...spec,
-        route: { kind: 'subscription', vendor: 'anthropic', token: 'sk-ant-oat01-FAKE-now' },
+      // Found where it was, not made again, and with no token handed to it.
+      expect(fake.made).toEqual([spec.id])
+      const ran = await again.run({ box: spec.id, line: 'env', ms: 10_000 })
+      expect(ran.output).not.toContain('FAKE')
+      // Started again as its server would, it is the same box, and what is kept of it holds no token.
+      await again.start(spec)
+      expect(fake.made).toEqual([spec.id])
+      expect(readFileSync(keptAt, 'utf8')).not.toContain('FAKE')
+      expect(JSON.parse(readFileSync(keptAt, 'utf8')).start.route).toEqual({
+        kind: 'subscription',
+        vendor: 'anthropic',
       })
-      expect((await box.exec(['printenv', 'CLAUDE_CODE_OAUTH_TOKEN'])).stdout).toBe(
-        'sk-ant-oat01-FAKE-now\n',
-      )
-      expect(fake.made).toEqual([spec.id, spec.id])
-      expect(readFileSync(join(started, file as string), 'utf8')).not.toContain('FAKE')
-      expect(await warnings(again)).toEqual([])
     } finally {
       await done(again)
     }

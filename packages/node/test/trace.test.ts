@@ -1,17 +1,17 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { type AddressInfo, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ROUTES, withUpstreams } from '@tade/egress'
+import { PLACEHOLDER, ROUTES, withUpstreams } from '@tade/egress'
 import { makeScriptedIndex } from '@tade/journal-index-scripted'
 import type { NodeSession } from '@tade/protocol/serve'
 import { Nodes } from '@tade/server/nodes'
 import { openReporter, type Reporter } from '@tade/telemetry'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { type AnthropicFake, fakeAnthropic } from '../../egress/test/fakes/anthropic.ts'
-import { BOXED_HARNESSES, type BoxedHarness } from '../src/harnesses.ts'
 import { nodeHandler } from '../src/link.ts'
 import { NodeAgent } from '../src/node.ts'
+import { VENDOR, vendorHarness, withVendor } from './fakes/vendor.ts'
 
 // One trace from the server's start of an agent to its agent's calls out
 // (`add-reporter`): the server's `sandbox.create` and the launch inside it,
@@ -26,30 +26,23 @@ import { NodeAgent } from '../src/node.ts'
 const KEY = 'sk-ant-api03-FAKE-node-trace'
 const DSN = 'https://abc123@o1.ingest.sentry.io/4507'
 
-/** Claude Code's shape, as far as one call out: its key from its helper, one Messages call, and done. */
+/**
+ * A vendor's binary as the test declares one (`fakes/vendor.ts`), as far as one call out: one
+ * Messages call to its route's base URL with the key a box is given, and done. Its lane is a
+ * terminal of the node's, so it is told the box's way out, which a box on `none` shares.
+ */
 const AGENT = `
-import { execSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-const args = process.argv.slice(2)
-const settings = JSON.parse(readFileSync(args[args.indexOf('--settings') + 1], 'utf8'))
 const res = await fetch(process.env.ANTHROPIC_BASE_URL + '/v1/messages', {
   method: 'POST',
-  headers: { 'content-type': 'application/json', 'anthropic-version': '2023-06-01', 'x-api-key': execSync(settings.apiKeyHelper, { encoding: 'utf8' }) },
+  headers: { 'content-type': 'application/json', 'anthropic-version': '2023-06-01', 'x-api-key': process.env.ANTHROPIC_API_KEY },
   body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 8, messages: [{ role: 'user', content: 'say ok' }] }),
 })
 console.log('answer: ' + (await res.text()).slice(0, 200))
 `
 
 const dir = mkdtempSync(join(tmpdir(), 'tade-node-trace-'))
-const CLAUDE = join(dir, 'claude')
-writeFileSync(`${CLAUDE}.mjs`, AGENT)
-writeFileSync(CLAUDE, `#!/bin/sh\nexec node "$0.mjs" "$@"\n`)
-chmodSync(CLAUDE, 0o755)
-const CLAUDE_CODE = BOXED_HARNESSES['claude-code'] as BoxedHarness
-const HARNESSES: Record<string, BoxedHarness> = {
-  ...BOXED_HARNESSES,
-  'claude-code': { ...CLAUDE_CODE, adapter: (at) => CLAUDE_CODE.adapter({ ...at, bin: CLAUDE }) },
-}
+const PROGRAM = join(dir, 'vendor.mjs')
+writeFileSync(PROGRAM, AGENT)
 
 let anthropic: AnthropicFake
 beforeAll(async () => {
@@ -118,6 +111,7 @@ it('is one trace from the server’s start through the node’s box and launch t
     },
     { release: 'tade@9.9.9', home: dir, sink: (envelope) => sent.push(envelope) },
   )
+  const relayPort = await freePort()
   const node = await NodeAgent.open({
     home: join(dir, 'node'),
     name: 'ipax-trace',
@@ -125,8 +119,16 @@ it('is one trace from the server’s start through the node’s box and launch t
     secret: (name) => (name === 'anthropic' ? KEY : undefined),
     routes: withUpstreams(ROUTES, { anthropic: anthropic.url }),
     makeIndex: makeScriptedIndex,
-    relayPort: await freePort(),
-    harnesses: HARNESSES,
+    relayPort,
+    harnesses: withVendor(
+      vendorHarness({
+        program: [process.execPath, PROGRAM],
+        env: () => ({
+          ANTHROPIC_BASE_URL: `http://127.0.0.1:${relayPort}/anthropic`,
+          ANTHROPIC_API_KEY: PLACEHOLDER,
+        }),
+      }),
+    ),
     report: reporter,
   })
   // The server's side of the link, as `tade/1` carries it: every frame as JSON, read by the node's schemas.
@@ -146,7 +148,7 @@ it('is one trace from the server’s start through the node’s box and launch t
     await nodes.start({
       task,
       person: null,
-      harness: 'claude-code',
+      harness: VENDOR,
       route: 'anthropic',
       prompt: 'say ok',
     })

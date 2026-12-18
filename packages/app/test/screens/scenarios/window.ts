@@ -26,6 +26,7 @@ import {
   youSaid,
 } from '../../../src/transcript.ts'
 import { readKey, scrollKey } from '../../../src/view/approval.ts'
+import { durableOnStripe } from './agents.ts'
 import { agentScreen, base, frame, NOW, type Scenario, tasks, utcDate } from './fixtures.ts'
 
 /**
@@ -191,7 +192,11 @@ export const WINDOW_SCREENS: Scenario[] = [
     about:
       'The window with an agent waiting on an approval, its changes, spend and the talk key. The bar down the right of the sidebar and of the agent says where in each you are, and the block on the agent’s screen is where what you type would land.',
     state: base(),
-    frame: frame({ paneScreen: { lines: 180, cursor: { back: 0, column: 25 } } }),
+    frame: frame({
+      screen: durableOnStripe,
+      // On the lane's own line to type on, two rows above its foot.
+      paneScreen: { lines: 180, cursor: { back: 2, column: 2 } },
+    }),
   },
   {
     name: 'a-long-command-to-approve',
@@ -476,6 +481,66 @@ export const WINDOW_SCREENS: Scenario[] = [
       ].reduce((t, step) => step(t), emptyTranscript()),
     },
     frame: frame({ screen: '', now: 1_300 }),
+  },
+  {
+    name: 'a-setting-changed-on-your-words',
+    about:
+      'The orchestrator changing a setting because you asked for it by name: what you said, the ' +
+      'settings it read, the change it made with your sentence passed along, and when it applies.',
+    state: {
+      ...quietPane(),
+      sizes: { stripHeight: 16 },
+      transcript: [
+        (t: Transcript) =>
+          youSaid(t, 'turn approvals to policy, I want to see risky commands before they run', 0),
+        (t: Transcript) => thinking(t, 0),
+        (t: Transcript) =>
+          fromThinker(t, { type: 'tool', id: '1', tool: 'tade_settings', input: {} }, 1),
+        (t: Transcript) =>
+          fromThinker(
+            t,
+            { type: 'tool_done', id: '1', ok: true, text: 'Approvals (approvals.mode): bypass' },
+            2,
+          ),
+        (t: Transcript) =>
+          fromThinker(
+            t,
+            {
+              type: 'tool',
+              id: '2',
+              tool: 'tade_setting_change',
+              input: {
+                setting: 'approvals.mode',
+                value: 'policy',
+                said: 'turn approvals to policy',
+              },
+            },
+            3,
+          ),
+        (t: Transcript) =>
+          fromThinker(
+            t,
+            {
+              type: 'tool_done',
+              id: '2',
+              ok: true,
+              text: 'Saved. Approvals applies when Tade next starts.',
+            },
+            4,
+          ),
+        (t: Transcript) =>
+          fromThinker(
+            t,
+            {
+              type: 'message',
+              text: 'Approvals is **policy** now: from the next start, a risky command waits for you to allow it.',
+            },
+            5,
+          ),
+        (t: Transcript) => fromThinker(t, { type: 'idle' }, 6),
+      ].reduce((t, step) => step(t), emptyTranscript()),
+    },
+    frame: frame({ screen: '', now: 6_000 }),
   },
   {
     name: 'orchestrator-did-not-start',

@@ -170,9 +170,7 @@ const ALLOWED: Record<string, number> = {
   'packages/app/src/wire/outbox.ts': 2,
   'packages/app/src/wire/projects.ts': 1,
   'packages/app/src/wire/proposals.ts': 3,
-  'packages/app/src/wire/queue.ts': 8,
-  'packages/app/src/wire/races.ts': 2,
-  'packages/app/src/wire/replays.ts': 2,
+  'packages/app/src/wire/queue.ts': 7,
   'packages/app/src/wire/routes.ts': 5,
   'packages/app/src/wire/schedules.ts': 2,
   'packages/app/src/wire/search.ts': 3,
@@ -233,9 +231,6 @@ const ALLOWED: Record<string, number> = {
   'packages/drivers/pty/src/emulator.ts': 1,
   'packages/drivers/pty/src/helper.ts': 2,
   'packages/drivers/pty/src/index.ts': 2,
-  'packages/drivers/tmux/src/ended.ts': 1,
-  'packages/drivers/tmux/src/index.ts': 16,
-  'packages/drivers/tmux/src/session.ts': 3,
   'packages/extensions/checks/src/extension.ts': 1,
   'packages/extensions/core/src/conformance.ts': 2,
   // Two more: a folder that cannot be read whole is not shown whole, and the page says so.
@@ -268,34 +263,26 @@ const ALLOWED: Record<string, number> = {
   'packages/forges/core/src/credentials.ts': 1,
   'packages/forges/core/src/port.ts': 2,
   'packages/forges/github/src/index.ts': 2,
-  'packages/harnesses/acp/src/adapter.ts': 1,
-  'packages/harnesses/acp/src/client.ts': 1,
-  'packages/harnesses/acp/src/lane.ts': 1,
-  'packages/harnesses/acp/src/launch.ts': 1,
-  'packages/harnesses/acp/src/link.ts': 1,
-  'packages/harnesses/acp/src/record.ts': 2,
-  'packages/harnesses/acp/src/rpc.ts': 1,
-  'packages/harnesses/acp/src/tools.ts': 2,
-  'packages/harnesses/claude/src/adapter.ts': 10,
-  'packages/harnesses/claude/src/ask.ts': 2,
-  'packages/harnesses/claude/src/channel.ts': 1,
-  'packages/harnesses/claude/src/hook.mjs': 2,
-  'packages/harnesses/claude/src/installed.ts': 1,
-  'packages/harnesses/claude/src/mcp.ts': 2,
-  'packages/harnesses/claude/src/transcript.ts': 6,
-  'packages/harnesses/claude/src/trust.ts': 4,
-  'packages/harnesses/codex/src/adapter.ts': 12,
-  'packages/harnesses/codex/src/ask.ts': 2,
-  'packages/harnesses/codex/src/channel.ts': 1,
-  'packages/harnesses/codex/src/hook.mjs': 2,
-  'packages/harnesses/codex/src/installed.ts': 1,
-  'packages/harnesses/codex/src/mcp.ts': 2,
-  'packages/harnesses/codex/src/sessions.ts': 9,
   'packages/harnesses/core/src/channel.ts': 2,
   'packages/harnesses/core/src/headless.ts': 1,
   'packages/harnesses/core/src/history.ts': 2,
   'packages/harnesses/core/src/port.ts': 1,
   'packages/harnesses/core/src/reaper.ts': 1,
+  // Pi Durable (c07a1875, 1286321a). The adapter has Grok's listener that
+  // throws, Claude Code's probe asked about but never required (its own
+  // probe answers in values; a throw is only its version left unsaid), and a
+  // plan reading not there yet or half-written, which the next answer brings
+  // again. Its lane: the same reading not kept, the store and Claude Code
+  // closed on the way out, and a sign-in check that could not answer keeping
+  // the model, as Ultimate does. The prompt leaves out a guide or a skill it
+  // cannot read — never a failed start — and a folder of skills that is not
+  // there; the lent tools are none when Tade's file of them is unreadable.
+  'packages/harnesses/durable/src/adapter.ts': 3,
+  'packages/harnesses/durable/src/lane.ts': 4,
+  'packages/harnesses/durable/src/link.ts': 1,
+  'packages/harnesses/durable/src/pi-models.ts': 1,
+  'packages/harnesses/durable/src/prompt.ts': 3,
+  'packages/harnesses/durable/src/tools.ts': 1,
   // Grok Build's adapter came from Claude Code's (709dc306), and so did these: the
   // `/rename` typed before a prompt, `inTurn`'s chain, a listener that throws,
   // the channel closed on the way out, `skillIn`'s fallback, an answer that is
@@ -303,31 +290,14 @@ const ALLOWED: Record<string, number> = {
   // else's format read as null (`ask`, `channel`, `headless`, `record`), and
   // `realpath` falling back to the name it was given. A failed usage count and
   // what `mcp.ts` could not read are said.
-  'packages/harnesses/grok/src/adapter.ts': 6,
-  'packages/harnesses/grok/src/ask.ts': 2,
-  'packages/harnesses/grok/src/channel.ts': 1,
-  'packages/harnesses/grok/src/headless.ts': 1,
-  'packages/harnesses/grok/src/hook.mjs': 2,
-  'packages/harnesses/grok/src/home.ts': 1,
-  'packages/harnesses/grok/src/record.ts': 1,
   // OpenCode's adapter has Grok's two: a listener that throws, and the channel
   // closed on the way out. The rest are OpenCode's own output read as nothing
   // when it is not the shape it printed (`record`'s export, `plan`'s `auth
   // list` and usage limits), as a parser of another program's format is asked to.
-  'packages/harnesses/opencode/src/adapter.ts': 2,
-  'packages/harnesses/opencode/src/plan.ts': 2,
   // Its plugin, inside OpenCode: a session not made yet read twice as none
   // (it is made, or its model is said when a step names it), a line from Tade
   // that is not JSON, and the shell's folders from an unreadable note left as
   // they are.
-  'packages/harnesses/opencode/src/plugin/index.ts': 4,
-  'packages/harnesses/opencode/src/record.ts': 1,
-  'packages/harnesses/pi/src/adapter.ts': 10,
-  'packages/harnesses/pi/src/compat.ts': 1,
-  'packages/harnesses/pi/src/installed.ts': 2,
-  'packages/harnesses/pi/src/models.ts': 1,
-  'packages/harnesses/pi/src/sessions.ts': 7,
-  'packages/harnesses/pi/src/tade.ts': 6,
   // A server's journal (`@tade/journal`). The queue that orders a node's
   // batches, and the chain one compaction or erasure waits on: what one threw
   // is its caller's, on the promise `take`, `compact` or `redact` handed back. A follower's
@@ -453,9 +423,7 @@ const ALLOWED: Record<string, number> = {
   'packages/workbench/src/programs.ts': 6,
   'packages/workbench/src/prove.ts': 3,
   'packages/workbench/src/queue-changes.ts': 1,
-  'packages/workbench/src/races.ts': 2,
   'packages/workbench/src/registry.ts': 6,
-  'packages/workbench/src/replays.ts': 2,
   'packages/workbench/src/schedules.ts': 4,
   'packages/workbench/src/task-said.ts': 1,
   'packages/workbench/src/tasks.ts': 4,

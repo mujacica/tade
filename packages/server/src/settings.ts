@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { type Setting, type SettingGroup, settingsOf } from '@tade/core'
 import { loadConfig } from '@tade/core/config-file'
@@ -6,7 +5,7 @@ import { isCredential } from '@tade/web/configuring'
 
 // A Tade Server's own settings, on its desk (asked for on 12 Dec, when a
 // server's `boxes.allow` could be changed only by editing `config.yaml` over
-// SSH): the person's own page, behind their passkey, and **the window's one
+// SSH): the person's own page, behind their passkey login, and **the window's one
 // write path** — the rows are the held Tade's own Settings page's
 // (`Settings.rows`, over `settingsOf`) and a change is its `Settings.write`
 // (`parseSetting`, `writeSetting`, read back, used, and `config_changed`), so a
@@ -14,8 +13,8 @@ import { isCredential } from '@tade/web/configuring'
 //
 // - **It is the person's UI, not the orchestrator's arm**: `settingReach` is not
 //   asked, as the window's own page does not ask it. What stands instead is the
-//   desk's session and a passkey pressed for exactly that path and value
-//   (`settingAct`), so a session copied off a browser reads and cannot write.
+//   desk's session — a passkey login, `passkey_hours` long — and the role that
+//   may change the server's settings.
 // - **A credential is never sent**: its row says whether one is set
 //   (`isCredential`, as the away view and the orchestrator's tools ask), and a
 //   new one may be written; what is there is never read back.
@@ -66,14 +65,6 @@ export interface DeskSettings {
 /** What is said where nothing can be written, because the one write path is not running. */
 export const NOT_HELD =
   'your Tade on the server is not running, so its settings are read off config.yaml and nothing can be changed until it is'
-
-/**
- * The act a setting's passkey is pressed for: the path, and a digest of the
- * value, so a press for one value writes no other.
- */
-export function settingAct(path: string, value: string): string {
-  return `setting ${path} ${createHash('sha256').update(value).digest('hex').slice(0, 32)}`
-}
 
 /** The groups as the desk is sent them. */
 export function deskGroups(groups: readonly SettingGroup[]): DeskGroup[] {

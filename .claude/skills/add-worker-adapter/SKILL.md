@@ -1,13 +1,35 @@
 ---
 name: add-worker-adapter
-description: Add or change a worker adapter — the thing that runs a coding agent and reports what it is doing (pi today; another harness later). Use when supporting a new agent harness, or changing the signals and approval gate.
+description: Add or change a worker adapter — the thing that runs a coding agent and reports what it is doing (Pi Durable, the one harness, today). Use when supporting a new agent harness, or changing the signals and approval gate.
 ---
 
 # Adding a worker adapter
 
-The port is `packages/harnesses/core/src/port.ts`. The reference implementation is
-`packages/harnesses/pi`. An adapter's job is to run an agent and answer two questions honestly:
+The port is `packages/harnesses/core/src/port.ts`. The one implementation is
+`packages/harnesses/durable`: Tade's own agent on Pi Durable, held by an agent host per home
+(`host.ts`), viewed in a lane (`view.ts`, drawn by `draw.ts`/`terminal.ts`), and run headless for the
+orchestrator (`headless.ts`). An adapter's job is to run an agent and answer two questions honestly:
 **what is it doing, and may it do this?**
+
+## Where things stand (December 2026)
+
+Every agent is a durable one — projects, chats, the orchestrator and a Tade Server's boxes. The
+harnesses that ran another program in a lane (pi, Claude Code, Codex, Grok, OpenCode, ACP agents)
+were removed with the tmux driver; most of what follows was learned on them and is kept because the
+contract it explains is the same. Read "pi", "Claude Code" or "Codex" below as history, not as code
+you will find. What is still true of them:
+
+- **An old record still reads.** A journal line naming one is a run of that harness (`runFactsOf`),
+  and a sign-in, plan reading or account an older Tade filed as `claude-code` is durable's
+  (`signsInAs`, `core/src/borrows.ts`); a config naming one reads as `durable` and says so (`gone.ts`).
+- **Claude is reached through the Claude Code a person is signed in to** (`pi-claude-code`,
+  vendored), so durable's accounts are Claude Code's folders (`claude-sign-in.ts`); every other
+  provider is signed in pi's way (`pi-models.ts`, `~/.pi/agent`).
+- **A boxed agent runs beside its box on a key the node keeps**; there is no subscription route for
+  a box yet.
+
+A second harness is an adapter, a line in `HARNESS_ADAPTERS` and an id in `HARNESS_IDS` and
+`HARNESS_CHOICES` — and the conformance suite below.
 
 ## Three ways in, and which to implement
 
@@ -17,8 +39,8 @@ The port is `packages/harnesses/core/src/port.ts`. The reference implementation 
 | `supervise(spec)` | open the channel that launch reports back over. Called *before* the lane starts, so the first signal has somewhere to land — and again when a window opens on an agent that kept working (`spec.alreadyRunning`), which is told what it missed. |
 | `start(spec)` | run the agent headless under our own protocol, as our child. Only for an agent whose interface Tade draws itself — the orchestrator. Declare `capabilities.headless` when you implement it, and take Tade's own tools as modules (`nativeExtensions`) or an MCP server (`mcp`), because that is how the orchestrator is given them. |
 
-Workers use the first two: an agent is pi in a terminal, visible, surviving the window under a
-driver that can. If you only implement `start`, you have built something that dies when Tade
+Workers use the first two: an agent is a lane viewing an agent its agent host holds, visible, and
+working on when the window closes. If you only implement `start`, you have built something that dies when Tade
 closes, which is the thing this design exists to avoid.
 
 ## The contract
@@ -36,6 +58,16 @@ closes, which is the thing this design exists to avoid.
   none of Tade's tools and nothing said, so the orchestrator says it and is started again
   (`againForToolsAt`). Claude Code lists the account's own servers too: one of those is said in
   the transcript and never written down as Tade's warning, which is reported (TADE-7).
+- **A call the harness or Tade failed is declared, never guessed** (`tool_result`'s `fault`,
+  `HARNESS_FAULTS` in `core/src/faults.ts`): a picture it could not prepare, a tool it could not
+  run, one of Tade's own tools that could not reach the window, the harness breaking its own
+  contract. Declare it from the harness's own structured record — Pi Durable's diagnostic codes
+  (`faultOf`, `durable/src/signals.ts`) — and only there: an agent's own command failing is never
+  one, and nobody downstream reads `summary` to decide. Where a remedy changes nothing of the
+  person's (a retry before anything was sent, a picture prepared again in memory), apply it in the
+  harness and say `healed` (`durable/src/heal.ts`, `tools.ts`); a call that may have run is never
+  sent again. The workbench writes each as `harness_fault`, telemetry reports a kind once, and the
+  window makes one proposal per kind (`change-the-queue`). A harness that cannot tell says nothing.
 - **`idle` means the turn is over, not that it paused.** Tade reads it as the end, and a turn that
   reaches it having last emitted `tool_call` with nothing said after is reported to the person as
   having gone quiet (`NEVER_GO_QUIET`, `core/src/quiet.ts`) — the worst failure the conversation
@@ -76,6 +108,14 @@ closes, which is the thing this design exists to avoid.
   the work twice. What decides who is nudged is `toContinue` (`core/src/sleep.ts`), what is said is
   `CONTINUE` and nothing else, and it is once per wake per agent — never the opening instruction
   again.
+- **`typed` says the person answering in its lane reaches the orchestrator.** Declare it only where
+  the harness tells a prompt a person submitted in its own lane from what Tade typed there or opened
+  it with, and say it as `typed_in_lane`, verbatim (Claude Code's `UserPromptSubmit` against what
+  its adapter typed, `typedByPerson`; pi's `input` with `source: 'interactive'`). The supervisor
+  checks the words again against what Tade said to that run (`saidByTade`) and writes
+  `person_answered`. Absent, the agent is told to call `tade_person_answered` instead, so its tool
+  server must offer it (`PERSON_ANSWERED_TOOL`) — and a harness that declares it must not, or an
+  answer is told twice.
 - Declare what it needs of the machine (`programs`): the program the harness actually is, what it
   is needed for, the arguments that make it print its version, and how to install it (`install`,
   only where you are sure of the package — `instead` says where to get it otherwise). `probe()` says
@@ -268,18 +308,18 @@ master runs no agent code. What makes that work, and what an adapter must keep t
   adapter does with it on the node must work where it is not there (`trustFolder` names it as
   given), or say why.
 - **Its hooks run Tade's own code**, which is shared read-only (`TADE_CODE`).
-- **A subscription is its vendor's, per person** (`BoxedHarness.subscription`, `SUBSCRIPTIONS` in
-  `@tade/egress`, kept as `subscriptionSecret(person, vendor)`). A vendor whose binary takes a
-  long-lived token (`claude setup-token`) hands the box that token as a secret (`routeSecrets`,
-  `SandboxSpec.secrets`): held in memory, handed to each process on a pipe and again on `reopen`,
-  never in the box's `env`, which is written down. A vendor whose credential is
-  refreshable (Codex's `auth.json`) leaves it on the node. Only the node refreshes it
-  (`packages/node/src/subscriptions.ts`, `REFRESHABLE`), and the proxy's route attaches a current
-  access token. A box never holds a refresh token, because a box refreshing one signs every other
-  box out.
+- **A subscription is its vendor's, per person, and never in the box** (`BoxedHarness.subscriptions`,
+  `SUBSCRIPTIONS` in `@tade/egress`, kept as `subscriptionSecret(person, vendor)`). Every vendor's
+  credential stays on the node: Claude's `claude setup-token` token and Codex's refreshable
+  `auth.json` alike are attached by the proxy's route for it (`claude`, `chatgpt`), from
+  `REFRESHABLE` in `packages/node/src/subscriptions.ts` — the only thing that refreshes one, because a
+  box refreshing one signs every other box out. A boxed durable agent is told only which route
+  (`proxyRouteOf`), and speaks to it with pi-ai's own provider and a placeholder shaped like the
+  token (`boxed.ts`'s `SHAPED`), so the provider talks as the plan expects and the proxy swaps in the
+  real one. The proxy sees every call, so it writes the usage and says a refused token.
 - **A box reaches what its route gives it, and what the server's person listed** — nothing else.
-  Its tunnels are `allowFor(route, also)` (`@tade/egress`): its vendor's host on a token
-  subscription, none on a key route, then `boxes.allow` from the server's `config.yaml`
+  Its tunnels are `allowFor(route, also)` (`@tade/egress`): none of its route's own — a model call
+  goes by a route — then `boxes.allow` from the server's `config.yaml`
   (`core/src/boxes.ts`) — `host:port`, read at each start and sent as `BoxStart.allow` only when
   not empty, so an older node is asked nothing it would refuse. The whole `boxes` section is
   `never` for the orchestrator. Listing GitHub and npm is what lets a box install and push over its
@@ -289,12 +329,14 @@ master runs no agent code. What makes that work, and what an adapter must keep t
   and it prints the token. A device sign-in (`codex login --device-auth`): the program prints a
   one-time code for the page and gets nothing back. It writes its credential into a home the node
   made (`SignInHome`). The node reads that credential through `REFRESHABLE` before it keeps it,
-  and deletes the home together with the box. The desk's choices are `SIGN_INS` in
-  `server/src/setup.ts`.
-- Held by `packages/node/test/conformance.test.ts` (the suite, on the adapter as a box makes it),
-  `link.test.ts` (signals, gate and spend through the folder), `boxed-claude.test.ts` (the real
-  binary, unattended, on `none` and gVisor), `boxed-codex.test.ts` (a fake `codex` on a key and on
-  a subscription) and `sign-in.test.ts` / `sign-in-codex.test.ts` (fake sign-in programs).
+  and deletes the home together with the box. A harness declares its sign-ins by the account's
+  name (`BoxedHarness.signIns`: durable's are `claude` and `chatgpt`), and the desk offers exactly
+  those (`SIGN_IN_ACCOUNTS` in `@tade/protocol/node`, `SIGN_INS` in `server/src/setup.ts`), never a
+  harness's name.
+- Held by `packages/node/test/link.test.ts` (signals, gate and spend through the folder; durable on
+  a key and on a Claude plan through the proxy), `boxed-durable.test.ts`, `sign-in.test.ts` (a fake
+  `claude setup-token`, and the accounts the desk offers) and
+  `harnesses/durable/test/boxed.test.ts` (what a boxed agent sends each subscription route).
 
 ## What Claude Code taught (`packages/harnesses/claude`)
 
@@ -335,9 +377,10 @@ everything said to it is typed into its lane. Each of these was found the hard w
   answered** (`isPrompt`: one with `permission_suggestions`) — Claude Code also runs the hook for an
   earlier look that only lets a hook refuse a call bypass then runs, and refusing that blocked work
   that had always run. **Only a command's own arguments are judged** (`argumentsOf`): a heredoc's
-  body or a quoted script is text, and a path that cannot be placed is let be. A prompt still up is its
-  `permission_prompt` Notification, said; the answer is a `permission_prompt` signal, journalled
-  as granted/denied with `by: 'rule'` and no request id, since the gate never held it.
+  body or a quoted script is text, and a path that cannot be placed is let be. The port carried that
+  prompt as a `permission_prompt` signal, with a form a phone could answer by its options
+  (`answerInLane`); no harness Tade runs now puts one up, so both went (December 2026), and a
+  harness that brings one back brings back the signal, the capability and their test with it.
 - **Containment is the harness's, never Tade's.** Tade has no sandbox and offers none: where the
   harness has one of its own, the adapter decides what to pass it — Codex's adapter passes
   `--sandbox danger-full-access`, because Tade's approval gate is what decides here.
@@ -426,6 +469,30 @@ every agent that speaks the Agent Client Protocol (pinned in `protocol.ts`: vers
   the conversation the way the orchestrator strip does (`draw.ts`, the same marks), with a line to
   type on. The agent is its child, so it lives and dies with the lane, and the window draws nothing
   new — under tmux it outlives the window like any agent.
+- **A lane Tade draws is one harness's look, shared** — ACP's and Pi Durable's alike: `draw.ts`
+  (what is on screen, pure), `markdown.ts` (an answer laid out by the window's own renderer, pi-tui's
+  `Markdown`, in the viewer's tones), `terminal.ts` (the keys and the redraw). What was asked sits on
+  a band, Tade's words under `◆ from Tade`; a run of calls folds to one line (`runSummary`) and a
+  failure never folds away; ctrl+e unfolds (ctrl+o is the window's); the live line says what it is
+  doing *now* and for how long, never the whole turn as "thinking". **Only the cells that changed
+  are written** (`Painter`, in DEC 2026), counted by `draw.test.ts` and held to an emulator there:
+  clearing and drawing the live rows ten times a second was what blinked. Words typed in the lane
+  are drawn at Enter, not when the harness commits them — drawn late, they landed under a heredoc
+  and scrolled away. **Load all of it statically**: a running lane must never pick up drawing code
+  edited after it started.
+- **It opens on a banner and types in the orchestrator's box.** The banner (`withBanner`) is Tade's
+  mark (`BANNER_MARK`, held to the splash's `restingMark(4)`), the harness, the task, model and
+  account, and the folder; drawn in place until the lane calls `bannerSettled` — once what it says
+  has arrived — then printed once to scroll away. The box is **pi's editor** (`input.ts`), never a
+  second one: wraps, grows to 30% of the rows then scrolls, shift+enter is a new line, a paste is
+  whole. Its rule is amber while the lane has the keyboard, which it learns as any program learns
+  it has focus: it turns on DECSET 1004 and the window sends `ESC [ I`/`ESC [ O`
+  (`WorkspaceDriver.keyboard`, told from `wire/lane-keyboard.ts`). **Under the box it says only what
+  the window does not** while its supervision link is up (`framed`): the window's header has the
+  model, thinking and context, its rule the account and plan, so the line is time, tokens, a
+  fallback and the key. With no link — attached alone, Tade closed — nothing else says them, so it
+  says all of it on two lines. **Touch `process.stderr` while the terminal is there**: Node makes it
+  lazily, and making it after a hangup blocks for ever — a lane whose window closed never ended.
 - **Which agent is the model's provider.** `gemini/default`, `opencode/anthropic/claude-sonnet-5`:
   the harness routes (`provider: null`), the agent is part of the model chosen for it, and a
   conversation stays with the agent it started in — `setModel` to another agent is refused.
@@ -520,6 +587,36 @@ that is a server with a TUI in front. Each line was seen in OpenCode 2.4.1 in a 
   `turn_done` is said from its stderr. The orchestrator's own tool server is also named `tade`, so
   headless there is no agent's tool server (`configFor({ tools: null })`) and the one handed over
   goes through.
+
+## What Pi Durable taught (`packages/harnesses/durable`)
+
+The sixth shape: Tade's own agent. Pi Durable is a library, not a program, so the lane runs Tade's
+program (`lane.ts`, the ACP lane's shape and drawing) holding a Harness on the task's own SQLite
+store — one writer per store, because Pi Durable has no locking between processes.
+
+- **Signals are a fold over the committed view** (`signals.ts`, `Watcher`): a new assistant entry is
+  `message` and `usage`, a call in it `tool_call`, a tool-result entry `tool_result`, `pi.live.run`
+  appearing and leaving `turn_started` and `turn_done` then `idle`, the partial answer growing
+  `message_delta`. An entry is said once, by id, and the first view is taken as said, so a lane
+  opened again never says its history over.
+- **The gate parks the call on a durable signal** (`gate.ts`): `beforeTool` sleeps on
+  `Decision.key(requestId)` and the lane answers with `harness.signal()`. A lane closed while a call
+  waits finds it still parked; the hook runs again on reopening and asks again under the same id.
+- **The orchestrator runs it headless** (`headless.ts`, `start()`): the same Harness on its own
+  store as Tade's child, over its pipes (`wire.ts`) — words and `compact` are requests with a reply.
+  Tade's tools are the pi modules every orchestrator loads, run on Pi Durable (`modules.ts`:
+  `registerTool` a tool, `on('tool_call')` a `beforeTool` hook over every tool, so the away gate
+  holds `bash` too). Coming back, killed mid-turn included, is opening the store: `resume()` takes
+  the cut-off turn up again by itself and says `turn_started`, which the Orchestrator reads as busy.
+  `compact()` is Pi Durable's own, told to keep `MUST_CARRY`; going fresh still works on its store.
+- **Claude Code is a model pipe** (vendored pi-claude-code, `vendor/pi-claude-code/README.md`): the
+  account is the lane's `CLAUDE_CONFIG_DIR`, so durable runs on Claude Code's accounts
+  (`signsInAs`, `core/src/project.ts`) and has no sign-ins of its own to list. Its plan reading comes
+  with every answer (`limits.ts`) and is handed to the adapter as a file, read on `usage`.
+- **A sign-in moves an agent only when it is known to be missing**: the availability list is not
+  settled at start, and reading it as the answer moved a signed-in agent (`LOGIN_CHECK_MS`).
+- **An opening is a submission with a request id** (`tade-opening`), so it is said once whatever
+  starts the line again.
 
 ## Being the thing you talk to
 

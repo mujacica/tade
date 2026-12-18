@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type EventFilter, matchesFilter, type TadeEvent, taskDir } from '@tade/core'
-import { type RunId, runFolderName, type WorkerAdapter } from '@tade/harnesses-core'
+import type { RunId, WorkerAdapter } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import type { LaneRecord } from '../src/registry.ts'
@@ -161,12 +162,17 @@ describe('a removed task’s run folder', () => {
         '',
       ].join('\n'),
     )
-    const folderOf = (task: string) => join(home, 'runs', 'claude', runFolderName(`${task}/agent`))
+    // What a durable run is launched from: its launch file, and the folder of
+    // pictures it was pointed at, both named by the run (`forgetRuns`).
+    const hashOf = (run: string) => createHash('sha1').update(run).digest('hex').slice(0, 12)
+    const folderOf = (task: string) => join(home, 'runs', 'durable', hashOf(`${task}/agent`))
+    const launchOf = (task: string) => `${folderOf(task)}.launch.json`
     const launched = async (task: string) => {
       await client?.createTask({ project: 'shop', slug: task.split('/')[1] ?? '', intent: task })
       await client?.log.append({ type: 'run_started', task, run: `${task}/agent` })
       mkdirSync(folderOf(task), { recursive: true })
-      writeFileSync(join(folderOf(task), 'settings.json'), '{}')
+      writeFileSync(join(folderOf(task), 'picture.png'), '')
+      writeFileSync(launchOf(task), '{}')
     }
     client = await Workbench.open({ home, version: '9.9.9' })
     await launched('shop/refunds')
@@ -179,11 +185,14 @@ describe('a removed task’s run folder', () => {
       task: 'shop/refunds',
     })
     expect(existsSync(folderOf('shop/refunds'))).toBe(false)
+    expect(existsSync(launchOf('shop/refunds'))).toBe(false)
     expect(existsSync(folderOf('shop/returns'))).toBe(true)
+    expect(existsSync(launchOf('shop/returns'))).toBe(true)
 
     await client.close()
     rmSync(taskDir(home, 'shop/returns'), { recursive: true })
     client = await Workbench.open({ home, version: '9.9.9' })
     expect(existsSync(folderOf('shop/returns'))).toBe(false)
+    expect(existsSync(launchOf('shop/returns'))).toBe(false)
   })
 })

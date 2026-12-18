@@ -91,3 +91,31 @@ describe('an agent whose work would collide with another’s', () => {
     expect(row({ tokens: 95_600_000, usd: 0 })).toContain('95.6M tok')
   })
 })
+
+describe('an agent told as a persona', () => {
+  const as = (task: string, width = WIDTH) => {
+    const [one] = withTasks(withProjects(initialState(), ['checkout']), [
+      { task, state: 'working', persona: 'follow-up' },
+    ]).panes
+    if (one === undefined) throw new Error('withTasks made no pane')
+    return stripTerminalSequences(
+      taskRow(width, COLOUR, NO_POINTER, { ...one, focused: false }, undefined, 0).rows[0]?.text ??
+        '',
+    )
+  }
+
+  it('says which, quietly after its name, where the name fits whole beside it', () => {
+    const text = as('checkout/refunds', 36)
+    expect(text).toContain('refunds follow-up')
+    expect(visibleWidth(text)).toBe(36)
+    // Narrower, the name stays whole and the persona is what gives way.
+    expect(as('checkout/refunds')).toContain('refunds')
+    expect(as('checkout/refunds')).not.toContain('follow-up')
+  })
+
+  it('gives the room to the name first: no persona on a name that would have to be cut for it', () => {
+    const text = as('checkout/a-name-long-enough-to-be-cut')
+    expect(text).not.toContain('follow-up')
+    expect(cut(text)).toBe(cut(row(undefined)))
+  })
+})

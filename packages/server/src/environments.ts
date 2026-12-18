@@ -326,6 +326,34 @@ export class Environments {
     }
   }
 
+  /**
+   * A failed build tried again now, by a person's press (Boxes & nodes' Build
+   * again), rather than left until its keys change: started and not waited
+   * for, so how it went is the node's `environment_built` line, read as the
+   * state, and who pressed it is `environment_retried`, which Records' audit
+   * reads. Thrown, in words, where there is nothing failed to build again or
+   * nowhere to build it.
+   */
+  async again(project: string, by: string): Promise<void> {
+    this.known(project)
+    // First: with no node, which environment the head wants cannot be said, so neither can whether it failed.
+    if (!this.opts.nodes.builder())
+      throw new Error(`${project}'s environment cannot be built: no node is linked`)
+    const now = await this.stateOf(project)
+    if (now.state === 'building') throw new Error(`${project}'s environment is building now`)
+    if (now.state !== 'failed')
+      throw new Error(
+        `${project}'s environment has not failed, so there is nothing to build again: it is ${now.state}`,
+      )
+    this.buildLater(project, undefined, true)
+    await this.opts.append({
+      type: 'environment_retried',
+      task: environmentTask(project),
+      actor: by,
+      detail: { project, by },
+    })
+  }
+
   /** A build started and not waited for; how it ended is the node's line, and a throw is said. */
   private buildLater(project: string, trouble?: (message: string) => void, again = false): void {
     this.build(project, { again }).catch((cause: Error) => {

@@ -198,6 +198,8 @@ const KEPT = new Set([
   'found',
   'fresh',
   'harness',
+  // Whether a harness fault was healed in place (`faults.ts`). A boolean.
+  'healed',
   'kind',
   'left',
   'message',
@@ -248,7 +250,7 @@ export function about(
 }
 
 /** Events nobody needs to see twice, and events that are nobody's business. */
-const NEVER = new Set(['output', 'input', 'said'])
+const NEVER = new Set(['output', 'input', 'said', 'person_answered'])
 
 /**
  * A number from an event's detail, or nothing. Detail is `unknown`, and a
@@ -283,6 +285,8 @@ const DIMENSIONS: Readonly<Record<string, readonly string[]>> = {
   queue_started: ['reopened'],
   check_ran: ['check', 'state', 'required', 'where', 'runner'],
   commit_seen: ['attributed'],
+  // Every one a closed set: `HARNESS_FAULTS`, a harness's id, a tool's registered name, a flag.
+  harness_fault: ['kind', 'harness', 'tool', 'healed'],
 }
 
 /** What an event is counted as: its name, and the dimensions it is worth splitting by. */
@@ -298,6 +302,7 @@ const COUNTED: Readonly<Record<string, string>> = {
   check_ran: 'tade.check.runs',
   commit_seen: 'tade.commits',
   failed: 'tade.failed',
+  harness_fault: 'tade.harness.faults',
 }
 
 /**
@@ -386,6 +391,23 @@ export function fromEvent(event: TadeEvent, home: string): FromEvent {
         fingerprint: ['tade', 'warning', shapeOf(message)],
         about: detail,
       },
+    }
+  }
+  // A tool call the harness or Tade failed (`faults.ts`): Tade's own trouble, one issue per kind
+  // — grouped by the kind and never by the words, which are the agent's — and a count of every
+  // one, so how often is read off the metric rather than off the issue.
+  if (event.type === 'harness_fault') {
+    const kind = typeof event.detail.kind === 'string' ? event.detail.kind : 'unknown'
+    return {
+      trouble: {
+        error: `a tool call failed because of the harness: ${kind}`,
+        where: 'a harness',
+        level: event.detail.healed === true ? 'warning' : 'error',
+        ...(project ? { project } : {}),
+        fingerprint: ['tade', 'harness_fault', kind],
+        about: detail,
+      },
+      measures: measuresOf(event, detail, project),
     }
   }
   if (event.type === 'usage') {

@@ -14,7 +14,9 @@ import {
   queuedIn,
   type Row,
   sectionsOf,
+  shareSaid,
 } from '../src/assets/next/folds.js'
+import { signInsOf } from '../src/assets/next/machine-screen.js'
 import { findIn } from '../src/assets/next/over.js'
 import { factsOf, STEER_MOST, steerSaid } from '../src/assets/next/pane.js'
 import { HOME } from '../src/assets/next/place.js'
@@ -24,7 +26,7 @@ import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import type { SnapshotInput } from '../src/input.ts'
 import { projector } from '../src/reading.ts'
 import { deskInput } from './desk-world.ts'
-import { NOW, reach, task } from './fixtures.ts'
+import { NOW, plan, reach, task } from './fixtures.ts'
 
 // What the Desk draws, from what the machine really sends: the world is put
 // through the same projection a phone gets, so a field this reads that nothing
@@ -163,6 +165,37 @@ describe('the sidebar', () => {
     expect(limits.map((one) => one.windows.length)).toEqual([2, 0])
     expect(limits[0]?.windows[0]).toMatchObject({ label: '5 hours', used: 62 })
     expect(limits[1]?.why).toBe('codex was not asked yet')
+  })
+
+  it('says a remembered share as at least that, and a window that started over as reset', () => {
+    const recalled = storeOf({
+      plans: [
+        plan({
+          account: 'work',
+          remembered: true,
+          windows: [{ label: '5h', used: 62, resetsAt: NOW + 3_600_000 }],
+          reset: [{ label: '7d', resetAt: NOW - 2 * 3_600_000 }],
+        }),
+        // Every window started over: no share at all, and still not a sign-in that cannot say.
+        plan({
+          harness: 'codex',
+          account: null,
+          windows: [],
+          at: null,
+          cannotTell: 'every window it named has started over',
+          reset: [{ label: '5h', resetAt: NOW - 60_000 }],
+        }),
+      ],
+    })
+    const [claude, codex] = limitsOf(recalled)
+    expect(claude).toMatchObject({ remembered: true, why: null })
+    expect(claude?.reset).toEqual([{ label: '7d', at: NOW - 2 * 3_600_000 }])
+    expect(shareSaid(claude ?? { remembered: false }, 62)).toBe('≥62%')
+    expect(codex).toMatchObject({ remembered: false, why: null, windows: [] })
+    expect(codex?.reset).toEqual([{ label: '5h', at: NOW - 60_000 }])
+    expect(shareSaid(codex ?? { remembered: true }, 12)).toBe('12%')
+    const signIns = signInsOf(recalled)
+    expect(signIns.map((one) => one.words)).toEqual(['5h ≥62%, 7d reset', '5h reset'])
   })
 })
 

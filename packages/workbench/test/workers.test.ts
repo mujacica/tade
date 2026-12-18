@@ -69,6 +69,44 @@ describe('WorkerSupervisor', () => {
     })
   })
 
+  describe('words Tade says to an agent', () => {
+    it('are written down as sent once its harness took them, and as delivered when it says so', async () => {
+      const { log, adapter, supervisor } = await setup('bypass')
+      close = () => log.close()
+      await supervisor.steer('r1', 'read the ledger first')
+      const sent = await logged(log, 'message_sent')
+      expect(sent.map(({ task, detail }) => [task, detail.how, detail.said])).toEqual([
+        ['app/refunds', 'steer', 'read the ledger first'],
+      ])
+      adapter.emit('r1', { type: 'delivered', id: 'm1', words: 'read the ledger first' })
+      await until(async () => (await logged(log, 'message_delivered')).length > 0)
+      expect((await logged(log, 'message_delivered'))[0]?.detail.said).toBe('read the ledger first')
+    })
+
+    it('are not written down as sent when its harness refused them', async () => {
+      const { log, adapter, supervisor } = await setup('bypass')
+      close = () => log.close()
+      adapter.steer = async () => {
+        throw new Error('its lane did not connect')
+      }
+      await expect(supervisor.steer('r1', 'hello')).rejects.toThrow('did not connect')
+      expect(await logged(log, 'message_sent')).toEqual([])
+    })
+
+    it('keep its task from being marked done while any are unread', async () => {
+      const { log, adapter } = await setup('bypass')
+      close = () => log.close()
+      adapter.owed.set('r1', 1)
+      adapter.emit('r1', { type: 'done', summary: 'all done' })
+      await until(async () => (await logged(log, 'warning')).length > 0)
+      expect(await logged(log, 'task_done')).toEqual([])
+      expect(String((await logged(log, 'warning'))[0]?.detail.message)).toContain('not read yet')
+      adapter.owed.set('r1', 0)
+      adapter.emit('r1', { type: 'done', summary: 'all done' })
+      await until(async () => (await logged(log, 'task_done')).length > 0)
+    })
+  })
+
   describe('bypass (the default)', () => {
     it('answers every request immediately, without asking', async () => {
       const { log, adapter, supervisor } = await setup('bypass')
@@ -104,68 +142,7 @@ describe('WorkerSupervisor', () => {
     })
   })
 
-  describe('a harness’s own permission prompt', () => {
-    it('writes down how Tade answered it by rule, never as a request waiting on anybody', async () => {
-      const { log, adapter, supervisor } = await setup('bypass')
-      close = () => log.close()
-      adapter.emit('r1', {
-        type: 'permission_prompt',
-        tool: 'Bash',
-        input: { command: 'git push --force origin main' },
-        summary: 'Bash: git push --force origin main',
-        answered: { allowed: false, rule: 'force-push', reason: 'it force-pushes', by: 'rule' },
-      })
-      await until(async () => (await logged(log, 'permission_denied')).length > 0)
-      const [denied] = await logged(log, 'permission_denied')
-      expect(denied?.detail).toEqual({
-        by: 'rule',
-        prompt: 'harness',
-        tool: 'Bash',
-        summary: 'Bash: git push --force origin main',
-        rule: 'force-push',
-        reason: 'it force-pushes',
-      })
-      expect(denied?.urgency).toBe('notable')
-      expect(supervisor.pending()).toEqual([])
-      expect(adapter.decisions).toEqual([])
-    })
-
-    it('writes down one left up in its lane, with nothing to answer it by', async () => {
-      const { log, adapter, supervisor } = await setup('bypass')
-      close = () => log.close()
-      adapter.emit('r1', {
-        type: 'permission_prompt',
-        tool: null,
-        input: null,
-        summary: 'Claude needs your permission to use Bash',
-      })
-      await until(async () => (await logged(log, 'permission_request')).length > 0)
-      const [waiting] = await logged(log, 'permission_request')
-      expect(waiting?.detail).toEqual({
-        prompt: 'lane',
-        summary: 'a yes/no in its lane — Claude needs your permission to use Bash',
-        asked: 'Claude needs your permission to use Bash',
-      })
-      expect(supervisor.pending()).toEqual([])
-    })
-
-    it('keeps one left up in its lane until it is answered there', async () => {
-      const { log, adapter, supervisor } = await setup('bypass')
-      close = () => log.close()
-      const up = 'Claude needs your permission to use Bash'
-      adapter.emit('r1', { type: 'permission_prompt', tool: null, input: null, summary: up })
-      await until(() => supervisor.upInLaneOf('r1')?.asks === up)
-      expect(supervisor.upInLaneOf('r1')?.form).toBe(false)
-      adapter.emit('r1', {
-        type: 'permission_prompt',
-        tool: null,
-        input: null,
-        summary: 'a yes/no in its lane',
-        answered: { allowed: true, rule: 'in-lane', reason: 'allowed in its lane', by: 'lane' },
-      })
-      await until(() => supervisor.upInLaneOf('r1') === null)
-    })
-
+  describe('a question an agent puts up in its lane', () => {
     it('keeps a question put up in its lane until its call is answered, or the turn ends', async () => {
       const { log, adapter, supervisor } = await setup('bypass')
       close = () => log.close()
@@ -186,113 +163,6 @@ describe('WorkerSupervisor', () => {
       await until(() => supervisor.upInLaneOf('r1')?.asks === asks)
       adapter.emit('r1', { type: 'turn_done', status: 'aborted' })
       await until(() => supervisor.upInLaneOf('r1') === null)
-    })
-
-    it('keeps it whole, answers it through its harness, and says who pressed it', async () => {
-      const { log, adapter, supervisor } = await setup('bypass')
-      close = () => log.close()
-      const up = {
-        id: 'prompt-1',
-        kind: 'permission' as const,
-        says: 'Bash: rm -rf build',
-        tool: 'Bash',
-        questions: [
-          {
-            ask: 'Do you want to proceed?',
-            header: null,
-            many: false,
-            options: [
-              { label: 'Yes', detail: null },
-              { label: 'No', detail: null },
-            ],
-          },
-        ],
-        pressable: true,
-        why: null,
-      }
-      adapter.emit('r1', {
-        type: 'permission_prompt',
-        tool: 'Bash',
-        input: null,
-        summary: up.says,
-        up,
-      })
-      await until(() => supervisor.inLaneOf('app/refunds') !== null)
-      expect(supervisor.inLaneOf('app/refunds')).toEqual(up)
-      expect(supervisor.upInLaneOf('r1')?.kind).toBe('permission')
-      expect(supervisor.inLaneOf('app/other')).toBeNull()
-
-      // Only what is up now, by its id: an old screen's answer is refused.
-      await expect(
-        supervisor.answerInLane('app/refunds', 'prompt-0', [[0]], 'device 00112233445566aa'),
-      ).rejects.toThrow('not up in its lane')
-      await supervisor.answerInLane('app/refunds', 'prompt-1', [[0]], 'device 00112233445566aa')
-      expect(adapter.answeredInLane).toEqual([{ run: 'r1', id: 'prompt-1', picks: [[0]] }])
-
-      // Its harness says how it went; the line names the device that pressed it.
-      adapter.emit('r1', {
-        type: 'permission_prompt',
-        tool: 'Bash',
-        input: null,
-        summary: up.says,
-        answered: { allowed: true, rule: 'in-lane', reason: 'allowed in its lane', by: 'lane' },
-      })
-      await until(async () => (await logged(log, 'permission_granted')).length > 0)
-      const [granted] = await logged(log, 'permission_granted')
-      expect(granted?.detail).toMatchObject({ by: 'device 00112233445566aa', tool: 'Bash' })
-      expect(supervisor.inLaneOf('app/refunds')).toBeNull()
-
-      // A refusal by its harness is said as its own, and nobody is credited.
-      adapter.emit('r1', { type: 'permission_prompt', tool: null, input: null, summary: 'x', up })
-      await until(() => supervisor.inLaneOf('app/refunds') !== null)
-      adapter.refuseInLane = 'nothing is up in its lane any more'
-      await expect(
-        supervisor.answerInLane('app/refunds', 'prompt-1', [[1]], 'device a'),
-      ).rejects.toThrow('nothing is up')
-    })
-
-    it('keeps a form whole off its call', async () => {
-      const { log, adapter, supervisor } = await setup('bypass')
-      close = () => log.close()
-      const form = {
-        id: 'q1',
-        kind: 'question' as const,
-        says: 'Which colour?',
-        tool: null,
-        questions: [
-          {
-            ask: 'Which colour?',
-            header: null,
-            many: false,
-            options: [{ label: 'Red', detail: null }],
-          },
-        ],
-        pressable: true,
-        why: null,
-      }
-      const input = { questions: [{ question: 'Which colour?', options: [{ label: 'Red' }] }] }
-      const call = { type: 'tool_call', callId: 'q1', tool: 'AskUserQuestion', input } as const
-      adapter.emit('r1', { ...call, asks: 'Which colour?', form })
-      await until(() => supervisor.inLaneOf('app/refunds') !== null)
-      expect(supervisor.upInLaneOf('r1')).toEqual({
-        asks: 'Which colour?',
-        form: true,
-        kind: 'question',
-      })
-      // Answered from elsewhere: nobody is credited with what comes after it.
-      await supervisor.answerInLane('app/refunds', 'q1', [[0]], 'device 00112233445566aa')
-      adapter.emit('r1', { type: 'tool_result', callId: 'q1', ok: true })
-      await until(() => supervisor.inLaneOf('app/refunds') === null)
-      adapter.emit('r1', {
-        type: 'permission_prompt',
-        tool: 'Bash',
-        input: null,
-        summary: 'Bash: ls',
-        answered: { allowed: true, rule: 'in-lane', reason: 'allowed in its lane', by: 'lane' },
-      })
-      await until(async () => (await logged(log, 'permission_granted')).length > 0)
-      const [granted] = await logged(log, 'permission_granted')
-      expect(granted?.detail).toMatchObject({ by: 'lane' })
     })
   })
 
@@ -321,6 +191,53 @@ describe('WorkerSupervisor', () => {
       // Not in the journal: what an agent did inside a turn is the shape of
       // the turn, and the log is not the transcript.
       expect(await logged(log, 'tool_call')).toEqual([])
+    })
+
+    it('writes down a fault the harness declared, by kind and never by what the call said', async () => {
+      const { log, adapter, supervisor } = await setup('bypass')
+      close = () => log.close()
+      adapter.emit('r1', {
+        type: 'tool_call',
+        callId: 'c1',
+        tool: 'read',
+        input: { path: '/x.png' },
+      })
+      adapter.emit('r1', {
+        type: 'tool_result',
+        callId: 'c1',
+        ok: false,
+        summary: '/Users/someone/secret.png is an image too large',
+        fault: { kind: 'image_unprepared', tool: 'read' },
+      })
+      // The agent's own command failing is its own business: no line.
+      adapter.emit('r1', { type: 'tool_call', callId: 'c2', tool: 'bash', input: { command: 'x' } })
+      adapter.emit('r1', { type: 'tool_result', callId: 'c2', ok: false, summary: 'exit 1' })
+      await until(async () => (await logged(log, 'harness_fault')).length > 0)
+      await until(() => supervisor.doingByTask()[0]?.did.length === 2)
+      const lines = await logged(log, 'harness_fault')
+      expect(lines).toHaveLength(1)
+      expect(lines[0]?.task).toBe('app/refunds')
+      expect(lines[0]?.detail).toEqual({
+        kind: 'image_unprepared',
+        harness: adapter.id,
+        tool: 'read',
+        healed: false,
+      })
+      expect(JSON.stringify(lines[0])).not.toContain('secret')
+    })
+
+    it('writes down a fault the harness declared outside any tool call, healed or not', async () => {
+      const { log, adapter } = await setup('bypass')
+      close = () => log.close()
+      adapter.emit('r1', { type: 'harness_fault', kind: 'status_check', healed: true })
+      adapter.emit('r1', { type: 'harness_fault', kind: 'status_check' })
+      await until(async () => (await logged(log, 'harness_fault')).length === 2)
+      const lines = await logged(log, 'harness_fault')
+      expect(lines.map((line) => line.detail)).toEqual([
+        { kind: 'status_check', harness: adapter.id, healed: true },
+        { kind: 'status_check', harness: adapter.id, healed: false },
+      ])
+      expect(lines[0]?.task).toBe('app/refunds')
     })
 
     it('forgets an agent that has gone', async () => {
@@ -644,6 +561,58 @@ describe('WorkerSupervisor', () => {
     // An agent that has gone is in the middle of nothing.
     adapter.emit('r1', { type: 'exited', code: 0 })
     await until(() => supervisor.turnOf('r1') === 'unknown')
+  })
+
+  it('knows what an agent left running past its turn, from a harness that says so', async () => {
+    const { log, adapter, supervisor } = await setup('bypass')
+    close = () => log.close()
+    // Nothing said is not "nothing running": its harness has not said.
+    expect(supervisor.backgroundOf('r1')).toBeUndefined()
+    const work = [{ kind: 'command', id: 'bmpdy2jeu', until: null }]
+    adapter.emit('r1', { type: 'background', work })
+    await until(() => supervisor.backgroundOf('r1') !== undefined)
+    expect(supervisor.backgroundOf('r1')).toEqual(work)
+    adapter.emit('r1', { type: 'background', work: [] })
+    await until(() => supervisor.backgroundOf('r1')?.length === 0)
+    adapter.emit('r1', { type: 'background', work })
+    await until(() => supervisor.backgroundOf('r1')?.length === 1)
+    // An agent that has gone left nothing running.
+    adapter.emit('r1', { type: 'exited', code: 0 })
+    await until(() => supervisor.backgroundOf('r1') === undefined)
+  })
+
+  it('writes down what an agent left running each time it changes, for whoever reads the file', async () => {
+    // `tade status` in another terminal cannot ask this supervisor: without the
+    // line, an idle agent waiting on its tests read waiting on you there.
+    const { log, adapter } = await setup('bypass')
+    close = () => log.close()
+    const work = [{ kind: 'command', id: 'bmpdy2jeu', until: null }]
+    adapter.emit('r1', { type: 'background', work })
+    adapter.emit('r1', { type: 'background', work })
+    adapter.emit('r1', { type: 'background', work: [] })
+    await until(async () => (await logged(log, 'background_work')).length === 2)
+    // The same said again is not a change, and is written once.
+    adapter.emit('r1', { type: 'background', work: [] })
+    adapter.emit('r1', { type: 'background', work })
+    await until(async () => (await logged(log, 'background_work')).length === 3)
+    const lines = await logged(log, 'background_work')
+    expect(lines.map((line) => [line.run, line.detail.work])).toEqual([
+      ['r1', work],
+      ['r1', []],
+      ['r1', work],
+    ])
+  })
+
+  it('hears nothing of background work from a harness that does not declare it', async () => {
+    const { log, adapter, supervisor } = await setup('bypass')
+    close = () => log.close()
+    adapter.capabilities.background = false
+    adapter.emit('r1', { type: 'background', work: [{ kind: 'command', id: 'b1', until: null }] })
+    // Said after it, so once this is heard the one before it has been too.
+    adapter.emit('r1', { type: 'idle' })
+    await until(() => supervisor.turnOf('r1') === 'idle')
+    expect(supervisor.backgroundOf('r1')).toBeUndefined()
+    expect(await logged(log, 'background_work')).toEqual([])
   })
 
   it('writes down when a turn began, once per turn', async () => {

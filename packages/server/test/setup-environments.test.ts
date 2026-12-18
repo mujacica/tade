@@ -9,14 +9,13 @@ import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { Environments } from '../src/environments.ts'
 import { Setup, type SetupOptions } from '../src/setup.ts'
 
-// What the desk's Setup draws of the projects' environments and the presses
-// under it (`setup-view.js`): each project's state, a card per proposal drawn
+// What the desk draws of the projects' environments and the presses under
+// it: each project's state in Setup (`setup-view.js`), and in the Inbox
+// (`for-you-view.js`) a row per proposal drawn
 // against the applied blueprint written the same way, Apply and Dismiss with
 // the owner's passkey and the `was` the card was drawn against, and the press
 // that puts an agent to work on a project with none. A real `Environments`
 // over a real repository; the node is a fake that builds whatever it is asked.
-
-const PROVED = { ceremony: 'proved', assertion: {} }
 
 const open: HttpServer[] = []
 afterEach(async () => {
@@ -61,9 +60,6 @@ async function desk(given: Partial<SetupOptions> = {}) {
     nodeHome: join(home, 'node'),
     append,
     signedIn: () => 'u_owner',
-    challengeFor: () => null,
-    proveFor: async (ceremony, _assertion, act) =>
-      ceremony === 'proved' && act === 'setup environments' ? null : `not approved for ${act}`,
     passkey: () => true,
     mode: () => 'personal',
     restartSelf: async () => null,
@@ -122,16 +118,8 @@ describe('the desk’s Setup, for each project’s environment', () => {
     expect(card?.open[0]?.text).toMatch(/^install:\n {2}- pnpm install\n/m)
     const id = card?.open[0]?.id as string
 
-    // Without the passkey for exactly this, nothing.
-    const unproved = await post('/v1/setup/environments/apply', {
-      project: 'shop',
-      id,
-      was: card?.was,
-    })
-    expect(unproved.status).toBe(403)
     // Drawn against something that no longer stands, refused in words.
     const stale = await post('/v1/setup/environments/apply', {
-      ...PROVED,
       project: 'shop',
       id,
       was: 'not-what-is-applied',
@@ -140,7 +128,6 @@ describe('the desk’s Setup, for each project’s environment', () => {
     expect(String(stale.json.why)).toMatch(/changed since that card was drawn/)
 
     const applied = await post('/v1/setup/environments/apply', {
-      ...PROVED,
       project: 'shop',
       id,
       was: card?.was,
@@ -157,7 +144,6 @@ describe('the desk’s Setup, for each project’s environment', () => {
       why: '',
     })
     const done = await post('/v1/setup/environments/dismiss', {
-      ...PROVED,
       project: 'shop',
       id: one.id,
     })
@@ -166,12 +152,30 @@ describe('the desk’s Setup, for each project’s environment', () => {
     expect((await read()).blueprints).toEqual([])
   })
 
+  it('shows a waiting blueprint only to a role that may apply it, and refuses anybody else’s Apply', async () => {
+    const roles: Record<string, 'owner' | 'admin' | 'member'> = { u_owner: 'member' }
+    const { environments, post, read } = await desk({ roleOf: (user) => roles[user] ?? null })
+    const one = await environments.propose('shop', 'test: make test\n', { by: 'mia', why: '' })
+    // The Inbox draws `blueprints` as rows with Apply: a member has none to see,
+    // and no wizard either, so their Inbox offers no Setup that is not theirs.
+    expect((await read()).blueprints).toEqual([])
+    expect((await read()).wizard).toBeNull()
+    const refused = await post('/v1/setup/environments/apply', {
+      project: 'shop',
+      id: one.id,
+      was: '',
+    })
+    expect(refused.status).toBe(403)
+    roles.u_owner = 'admin'
+    expect((await read()).blueprints.map((project) => project.open[0]?.id)).toEqual([one.id])
+    expect((await read()).wizard).not.toBeNull()
+  })
+
   it('puts an agent to work on a project with the owner’s press, and only on one of the server’s projects', async () => {
     const { started, post } = await desk()
-    expect((await post('/v1/setup/environments/setup', { project: 'shop' })).status).toBe(403)
-    const other = await post('/v1/setup/environments/setup', { ...PROVED, project: 'elsewhere' })
+    const other = await post('/v1/setup/environments/setup', { project: 'elsewhere' })
     expect(other.status).toBe(400)
-    const ok = await post('/v1/setup/environments/setup', { ...PROVED, project: 'shop' })
+    const ok = await post('/v1/setup/environments/setup', { project: 'shop' })
     expect(ok).toEqual({ status: 200, json: { task: 'shop/work-out-its-environment' } })
     expect(started).toEqual(['shop'])
   })
@@ -182,7 +186,7 @@ describe('the desk’s Setup, for each project’s environment', () => {
         throw new Error('your Tade on the server is not running to put an agent to work')
       },
     })
-    const refused = await post('/v1/setup/environments/setup', { ...PROVED, project: 'shop' })
+    const refused = await post('/v1/setup/environments/setup', { project: 'shop' })
     expect(refused.status).toBe(409)
     expect(String(refused.json.why)).toMatch(/not running/)
   })

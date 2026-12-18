@@ -1,10 +1,12 @@
+import { randomBytes } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import type { Server as NetServer } from 'node:net'
 import { join } from 'node:path'
+import { passkeyHoursOf } from '@tade/core/away'
 import { loadConfig, parseConfig } from '@tade/core/config-file'
 import type { EventInput } from '@tade/core/event-input'
-import type { TadeEvent } from '@tade/core/events'
+import type { EventType, TadeEvent } from '@tade/core/events'
 import { HOOK_SOURCES, type HookSource } from '@tade/core/hooks'
 import { refusalOf } from '@tade/core/refused'
 import type { Forge } from '@tade/forges-core'
@@ -30,17 +32,19 @@ import {
   Window,
 } from '@tade/web'
 import { listenProxied } from '@tade/web/listeners'
+import type { PlaceSource } from '@tade/web/places'
 import { peerOf } from '@tade/web/proxied'
 import { type HomeLock, lockHome } from '@tade/workbench/lock'
 import { readTaskFile } from '@tade/workbench/tasks'
 import { ServerActs, type Standing } from './acting.ts'
 import { Api, type HeldTasks } from './api.ts'
-import { AUDITED, type Audited, audited } from './audit.ts'
+import { AUDIT_KINDS, AUDITED, type Audited, type AuditKind, audited } from './audit.ts'
 import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
 import { Desk } from './desk.ts'
+import type { HeldInbox } from './desk-intake.ts'
 import { taskOnDesk } from './desk-tasks.ts'
 import { canonicalText, Environments } from './environments.ts'
-import { blankedFor, eraseFiles, exportFiles } from './erasure.ts'
+import { blankedFor, eraseFiles, exportFiles, readBundle } from './erasure.ts'
 import { Glances } from './glances.ts'
 import { governAsk } from './govern-asks.ts'
 import { actRefusal, steerRefusal } from './grants.ts'
@@ -58,13 +62,13 @@ import {
   socketPath,
   USER_ID,
 } from './home.ts'
+import { Hub } from './hub.ts'
 import { Lending, type NodeAsk } from './lending.ts'
 import { type Lanes, ServerBackend } from './link.ts'
 import { Looks } from './looks.ts'
 import { Nodes } from './nodes.ts'
 import { ServerNotes } from './notes.ts'
 import { PREVIEW_LINES, Previews } from './previews.ts'
-import { Proving } from './proving.ts'
 import { Recordings } from './recordings.ts'
 import { finishedBefore, sweepTranscripts } from './retention.ts'
 import type { HeldSettings } from './settings.ts'
@@ -99,6 +103,20 @@ export const LINK_PORT = 7480
 
 /** How long a secret a source delivered is shown on the Setup page: Notion's Resend gives another. */
 export const OFFERED_FOR_MS = 60 * 60_000
+
+/**
+ * What the Tade that holds intake does about one request when the person at
+ * this machine asks (`holdIntake`): the three acts `whyNotAct` rules on, each
+ * answering with Tade's own sentence (`said`) and the tasks it changed.
+ */
+export interface HeldIntake {
+  /** Every request by where it stands (`inboxFrom`), and each source's grant as the config says now: the desk's Intake. */
+  read(): Promise<HeldInbox>
+  approve(ask: { item: string; start: boolean }): Promise<Record<string, unknown>>
+  /** `why` is the person's own reason, for the journal; never said back to the source. */
+  refuse(ask: { item: string; why: string | null }): Promise<Record<string, unknown>>
+  retry(ask: { item: string }): Promise<Record<string, unknown>>
+}
 
 export interface LinkOptions {
   /** 7480 unless said; nought for any free port, which a test asks for. */
@@ -273,8 +291,15 @@ export class Server {
   readonly previews: Previews
   /** What tasks' agents' tests recorded in their boxes, kept with the tasks (`recordings.ts`). */
   readonly recordings: Recordings
-  /** `boxes.previews` as `config.yaml` said when it last changed (`previewsAt`). */
-  private previewsRead: { mtime: number; name: string } = { mtime: -1, name: '' }
+  /**
+   * What `config.yaml` said when it last changed (`configNow`): `boxes.previews`,
+   * and `surfaces.web.passkey_hours`, how long a browser's passkey login lasts.
+   */
+  private configRead: { mtime: number; previews: string; passkeyHours: number } = {
+    mtime: -1,
+    previews: '',
+    passkeyHours: 12,
+  }
   /**
    * Where people talk to their Tade from outside it — Slack, and Linear next —
    * over the integrations handed to it (`surfaces.add`, design §8.1).
@@ -298,6 +323,8 @@ export class Server {
   private desk: Desk | null = null
   /** The acts devices ask for, once it listens for them. */
   private acts: ServerActs | null = null
+  /** The local Tades linked here as places on their owners' rails (`hub.ts`), once devices are listened for. */
+  private hub: Hub | null = null
   /** The API and the MCP server (`api.ts`), once it listens for devices. */
   private api: Api | null = null
   /**
@@ -318,9 +345,7 @@ export class Server {
    * (`holdReviews`); none held is none found, and nothing is linked.
    */
   private reviews: ((task: string) => Promise<Review | null>) | null = null
-  private intake:
-    | ((ask: { item: string; start: boolean }) => Promise<Record<string, unknown>>)
-    | null = null
+  private intake: HeldIntake | null = null
   /**
    * How each user's own Tade answers for its tasks and projects (`holdTasks`),
    * for the API and for the platform's command (`/tade-next projects`) alike.
@@ -570,6 +595,54 @@ export class Server {
     return audited(lines.filter((one) => !seen.has(one.seq) && seen.add(one.seq))).slice(0, limit)
   }
 
+  /**
+   * A page of the audit, newest first, for the desk's Records: the lines before
+   * `before`, of one kind (`AUDIT_KINDS`) where asked, by or about one person
+   * where asked. `older` is where the next page begins, null where none is
+   * left; a page of `refused` may hold fewer lines than asked and still have
+   * more behind it, because refusal is read off each line.
+   */
+  async auditPage(
+    ask: { before?: number; user?: string; kind?: AuditKind; limit?: number } = {},
+  ): Promise<{ lines: Audited[]; older: number | null }> {
+    const limit = Math.min(Math.max(1, ask.limit ?? 60), 1_000)
+    const types = ask.kind ? AUDIT_KINDS[ask.kind] : AUDITED
+    const page = (where: { for?: string; actor?: string }) =>
+      this.journal.range({
+        where: { types, ...where },
+        order: 'desc',
+        ...(ask.before !== undefined ? { before: ask.before } : {}),
+        limit,
+      })
+    const pages = ask.user
+      ? [await page({ for: ask.user }), await page({ actor: ask.user })]
+      : [await page({})]
+    const seen = new Set<number>()
+    const newest = pages
+      .flat()
+      .filter((one) => !seen.has(one.seq) && seen.add(one.seq))
+      .sort((a, b) => b.seq - a.seq)
+      .slice(0, limit)
+    const more = pages.some((one) => one.length === limit)
+    const lines = audited(newest).reverse()
+    return {
+      lines: ask.kind === 'refused' ? lines.filter((one) => one.refused) : lines,
+      older: more && newest.length > 0 ? newest.at(-1)!.seq : null,
+    }
+  }
+
+  /** Every line of these kinds, oldest first, a page of the index at a time. */
+  private async everyLine(types: readonly EventType[]): Promise<TadeEvent[]> {
+    const lines: TadeEvent[] = []
+    let after = 0
+    for (;;) {
+      const page = await this.journal.range({ where: { types }, order: 'asc', after, limit: 5_000 })
+      lines.push(...page)
+      if (page.length < 5_000) return lines
+      after = page.at(-1)!.seq
+    }
+  }
+
   /** The journal's chain walked again and held to what its segments say: what an audit trusts. */
   verifyChain(): ReturnType<Journal['files']['verifyChain']> {
     return this.journal.files.verifyChain()
@@ -607,6 +680,29 @@ export class Server {
     const done = await exportFiles(this.home, this.people, user, theirs, to)
     await this.append({ type: 'user_exported', actor: by, for: user, detail: done })
     return done
+  }
+
+  /**
+   * Everything of `user`'s, for the desk's Export (`desk-records.ts`): written
+   * out as `exportUser` writes it, into a folder of the server's own that is
+   * read back whole and removed, so nothing of it stays here.
+   */
+  async exportBundle(
+    by: string,
+    user: string,
+  ): Promise<{
+    user: string
+    lines: number
+    files: number
+    bundle: Record<string, { text: string } | { base64: string }>
+  }> {
+    const to = join(this.home, 'exports', randomBytes(8).toString('hex'))
+    try {
+      const done = await this.exportUser(by, user, to)
+      return { user, ...done, bundle: await readBundle(to) }
+    } finally {
+      await rm(to, { recursive: true, force: true })
+    }
   }
 
   /**
@@ -682,29 +778,39 @@ export class Server {
     return file !== null && (file.for ?? this.owner) === user
   }
 
-  /**
-   * `boxes.previews` as the server's `config.yaml` says now: asked on every
-   * request a preview's host might be, so it is read again only when the
-   * file changed, and a file that does not parse keeps what was read before.
-   */
+  /** `boxes.previews` as the server's `config.yaml` says now (`configNow`). */
   private previewsAt(): string {
+    return this.configNow().previews
+  }
+
+  /**
+   * What the server's `config.yaml` says now of what is asked on every request
+   * — a preview's host, a browser's session: read again only when the file
+   * changed, and a file that does not parse keeps what was read before. A
+   * server with no config serves no previews and keeps the default login; one
+   * it cannot read is said.
+   */
+  private configNow(): { previews: string; passkeyHours: number } {
     const path = join(this.home, 'config.yaml')
     let mtime: number
     try {
       mtime = statSync(path).mtimeMs
     } catch (err) {
-      // A server with no config serves no previews; one it cannot read is said.
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return ''
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT')
+        return { previews: '', passkeyHours: 12 }
       throw err
     }
-    if (mtime !== this.previewsRead.mtime) {
+    if (mtime !== this.configRead.mtime) {
       const read = parseConfig(readFileSync(path, 'utf8'), path)
-      this.previewsRead = {
-        mtime,
-        name: read.ok ? read.config.boxes.previews : this.previewsRead.name,
-      }
+      this.configRead = read.ok
+        ? {
+            mtime,
+            previews: read.config.boxes.previews,
+            passkeyHours: read.config.surfaces.web.passkey_hours,
+          }
+        : { ...this.configRead, mtime }
     }
-    return this.previewsRead.name
+    return this.configRead
   }
 
   /** Where a task's recording plays: its task's page on the desk, at the recording. */
@@ -847,7 +953,9 @@ export class Server {
             await server.nodes.drain(node, draining)
             return { node, draining }
           },
-          intakeApprove: async (ask) => server.approveIntake(ask),
+          intakeApprove: async (ask) => server.actOnIntake('approve', ask),
+          intakeRefuse: async (ask) => server.actOnIntake('refuse', ask),
+          intakeRetry: async (ask) => server.actOnIntake('retry', ask),
           ownerLink: async () => {
             if (server.desk === null)
               throw new Error(
@@ -868,6 +976,8 @@ export class Server {
             return {
               device: device.id,
               user: device.user,
+              // What it is called here, which is not what it asked where a node has that name already.
+              label: device.label,
               port: server.port,
               origin: link.originNow,
             }
@@ -890,6 +1000,25 @@ export class Server {
     }
   }
 
+  /** The local Tades linked here as places (`hub.ts`); null before devices are listened for. */
+  get hubNow(): Hub | null {
+    return this.hub
+  }
+
+  /**
+   * One person's rail (the `hub` source, `hub.ts`): this server, then each of
+   * their own linked local Tades that offered itself, drawn from its last
+   * report. Null before devices are listened for.
+   */
+  placesFor(user: string): PlaceSource | null {
+    const hub = this.hub
+    if (hub === null) return null
+    return hub.placesFor(user, {
+      here: () => ({ name: serverNameOf(this.link?.originNow ?? null), inbox: null }),
+      known: () => this.link?.devicesOf(user) ?? [],
+    })
+  }
+
   /**
    * Serve `tade/1` and the desk: devices, sessions, streams, says, acts and
    * terminals over the journal (`link.ts`), the desk's passkey routes beside
@@ -904,27 +1033,17 @@ export class Server {
         .catch((cause: unknown) =>
           this.trouble(`${message} (and the journal would not take it: ${words(cause)})`),
         )
-    // The person's passkey for an act that asks for it on the press: set and
-    // checked by the desk once it is up, held to exactly that act.
-    const proving = new Proving({
-      desk: () => this.desk,
-      clock,
-      noted: (what) =>
-        note(what.proved ? 'web_proved' : 'web_denied', {
-          what: 'the passkey for one act',
-          verb: what.verb,
-          device: what.device,
-          ...(what.why ? { why: what.why } : {}),
-        }),
-    })
+    // The local Tades linked here that offer themselves as places (R2), each one's last word kept.
+    const hub = await Hub.open({ home: this.home, clock, tell })
+    this.hub = hub
     const acts = await ServerActs.open({
       home: this.home,
       epoch: () => this.identity.epoch.id,
       append: (input) => this.append(input),
       tell,
       clock,
-      prove: (asker, act, proof) => proving.prove(asker, act, proof),
       refuses: (user, task) => actRefusal(this.people, this.identityNow.mode, user, task),
+      places: (user) => this.placesFor(user),
     })
     this.acts = acts
     const note = (
@@ -955,10 +1074,12 @@ export class Server {
       acts,
       ...(opts.lanes ? { lanes: opts.lanes } : {}),
       nodes: this.nodes,
-      proving,
+      hub,
       // A node's journal, given over tade/1: held as its feed, as the local socket hands one in.
       take: (given) => this.take(given),
-      noted: (what) =>
+      noted: (what) => {
+        // A device revoked is no place on anybody's rail, here or on disk.
+        if (what.type === 'revoked' && what.device !== null) hub.forget(what.device)
         note(
           what.type === 'linked'
             ? 'web_paired'
@@ -970,7 +1091,8 @@ export class Server {
             code: 'link',
             ...(what.why ? { why: what.why } : {}),
           },
-        ),
+        )
+      },
     })
     // Ten tries a minute from one address (its /64 for IPv6), as pairing at the away view is held:
     // asking for a code and the desk's challenge and approve — refused ones counted, so a guesser
@@ -981,9 +1103,8 @@ export class Server {
     // from twelve devices at once (`POLL_INTERVAL_S`), and only an admitted poll counts, so one
     // that waited what Retry-After said gets in, while a loop is held to a poll a second.
     const polls = new Window(60, 60_000)
-    // The doorbells (design §8.6) — Sentry's issues and Seer's findings, and
-    // GitHub's, Slack's and Linear's deliveries: the away view's own door
-    // (`HookDoor`), so one delivery is checked, answered and rung exactly as it
+    // The doorbells (design §8.6) — Sentry's issues, and GitHub's, Slack's and
+    // Linear's deliveries: the away view's own door (`HookDoor`), so one delivery is checked, answered and rung exactly as it
     // is there — one door for every source, never a second copy of the checks —
     // and only ever wakes a watch of the Tade that holds them, which reads the
     // source itself. A source nobody holds a secret for is a path nobody built.
@@ -1106,6 +1227,10 @@ export class Server {
       },
       // A preview's host is its own origin, taken before any route of the desk's or the protocol's.
       aside: this.previews,
+      // A browser holds a session only inside its passkey login (`Desk.loginUntil`); until the
+      // desk is up, none — every other device's key alone decides.
+      loginUntil: (device) =>
+        desk ? desk.loginUntil(device) : device.kind === 'browser' ? 0 : null,
       clock,
     })
     this.link = link
@@ -1132,7 +1257,10 @@ export class Server {
       origin: link.originNow,
       link: () => link,
       clock,
-      proving,
+      // The person's rail: this server, then their own linked local Tades (R2).
+      places: (user) => this.placesFor(user),
+      // A browser's passkey login lasts the server's `passkey_hours`, read as the file says now.
+      passkeyMs: () => passkeyHoursOf(this.configNow().passkeyHours) * 3_600_000,
       setup: {
         nodeHome: opts.setup?.nodeHome ?? null,
         // Signing in to a subscription, in a box on this machine's node while it is linked.
@@ -1171,6 +1299,38 @@ export class Server {
       people: () => this.users,
       // The server's own settings, where its user's Tade runs: the window's rows and one write.
       settings: (user) => this.settingsHeld.get(user) ?? null,
+      // Each user's own Tade: open while it holds their settings, and started again by its holder.
+      tades: {
+        running: (user) => this.settingsHeld.has(user),
+        restarts: () => this.tadesAgain,
+      },
+      // Intake (`desk-intake.ts`): the Tade holding it, whose acts the socket's go through too,
+      // and each answer written down as whoever pressed it.
+      intake: {
+        held: () => this.intake,
+        owner: () => this.owner,
+        answered: (one) => this.intakeAnswered(one),
+      },
+      // Grants' who-and-when: every `grant_changed` line, folded into each row.
+      grantLines: () => this.everyLine(['grant_changed']),
+      // Records (`desk-records.ts`): the audit a page at a time, its chain, Keeping's last
+      // sweep, and export and erasure as whoever pressed.
+      records: {
+        page: (ask) => this.auditPage(ask),
+        verify: () => this.verifyChain(),
+        swept: async () => {
+          const [last] = await this.journal.range({
+            where: { types: ['retention_swept'] },
+            order: 'desc',
+            limit: 1,
+          })
+          return last ? { at: last.ts, detail: last.detail } : null
+        },
+        exportUser: (by, user) => this.exportBundle(by, user),
+        erase: (by, user) => this.erase(by, user),
+      },
+      // Grants (`desk-grants.ts`): the projects the owner's Tade has, beside any a grant names.
+      projects: () => Object.keys(this.projectsHeld()),
       // What somebody nobody linked asked, put to the owner here as well as in their DM.
       proposals: {
         waiting: (user) => this.surfaces.waiting(user),
@@ -1179,6 +1339,15 @@ export class Server {
       // The history: every task the journal says is finished, newest first.
       finished: (limit) =>
         this.journal.range({ where: { types: ['task_done'] }, order: 'desc', limit }),
+      // The Inbox's Node lost: each lost node's boxes and where they went.
+      lost: () => this.nodes.lost(),
+      // Boxes & nodes: the fleet as it stands, Drain as whoever pressed, and each project's environment.
+      fleet: {
+        now: () => this.nodes.fleetNow(),
+        drain: (node, draining, by) => this.nodes.drain(node, draining, by),
+      },
+      environment: (project) => this.environments.stateOf(project),
+      rebuild: (project, by) => this.environments.again(project, by),
       noted: (what) => note(what.type, what.detail),
     })
     this.desk = desk
@@ -1198,26 +1367,59 @@ export class Server {
   }
 
   /**
-   * A user's own Tade approves a request from outside, asked over the local
-   * socket (`tade server intake approve`): only the server's own Unix user
-   * reaches it, and no device does (`LOCAL_ONLY_ACTS`). Returns the way to let go.
+   * A user's own Tade approves, refuses or retries a request from outside,
+   * asked over the local socket (`tade server intake approve|refuse|retry`):
+   * only the server's own Unix user reaches it, and no device does
+   * (`LOCAL_ONLY_ACTS`). Returns the way to let go.
    */
-  holdIntake(
-    approve: (ask: { item: string; start: boolean }) => Promise<Record<string, unknown>>,
-  ): () => void {
-    this.intake = approve
+  holdIntake(acts: HeldIntake): () => void {
+    this.intake = acts
     return () => {
-      if (this.intake === approve) this.intake = null
+      if (this.intake === acts) this.intake = null
     }
   }
 
-  /** Approve one request from outside through the Tade that holds intake; a server with none says so. */
-  approveIntake(ask: { item: string; start: boolean }): Promise<Record<string, unknown>> {
-    if (this.intake === null)
-      return Promise.reject(
-        new Error('no Tade is holding this server’s intake yet: try again in a moment'),
-      )
-    return this.intake(ask)
+  /**
+   * One person's act on a request from outside, through the Tade that holds
+   * intake, and `intake_answered` written as `by` once it is done — over the
+   * socket, the owner; a server with none says so.
+   */
+  async actOnIntake<Act extends 'approve' | 'refuse' | 'retry'>(
+    act: Act,
+    ask: Parameters<HeldIntake[Act]>[0],
+    by: string = this.owner,
+  ): Promise<Record<string, unknown>> {
+    const held = this.intake
+    if (held === null)
+      throw new Error('no Tade is holding this server’s intake yet: try again in a moment')
+    const done = await (held[act] as (one: typeof ask) => Promise<Record<string, unknown>>)(ask)
+    const started = act === 'approve' && (ask as { start?: boolean }).start === true
+    await this.intakeAnswered({
+      by,
+      act: started ? 'start' : act,
+      item: ask.item,
+      tasks: Array.isArray(done.tasks) ? done.tasks.map(String) : [],
+    })
+    return done
+  }
+
+  /**
+   * Who answered a request from outside, written down once the act is done:
+   * the held Tade's own lines say what became of the work, never who pressed
+   * (`intake_answered`). The reason a refusal gave is the person's words, and
+   * is not in it.
+   */
+  async intakeAnswered(one: {
+    by: string
+    act: 'approve' | 'start' | 'refuse' | 'retry'
+    item: string
+    tasks: readonly string[]
+  }): Promise<void> {
+    await this.append({
+      type: 'intake_answered',
+      actor: one.by,
+      detail: { act: one.act, item: one.item, tasks: [...one.tasks] },
+    })
   }
 
   /**
@@ -1264,6 +1466,19 @@ export class Server {
   }
 
   private environmentSetup: ((project: string) => Promise<string>) | null = null
+
+  /**
+   * Whatever opens each user's own Tade (`ServerTades`) starts one again when
+   * the desk's People or You asks. Answers the way to let go.
+   */
+  holdTades(again: (user: string) => Promise<void>): () => void {
+    this.tadesAgain = again
+    return () => {
+      if (this.tadesAgain === again) this.tadesAgain = null
+    }
+  }
+
+  private tadesAgain: ((user: string) => Promise<void>) | null = null
 
   holdProjects(projects: () => Readonly<Record<string, { root?: string }>>): () => void {
     this.projectsHeld = projects
@@ -1759,4 +1974,11 @@ export function previewUrl(origin: string | null, host: string): string {
   const at = origin ? new URL(origin) : null
   if (!at || at.protocol === 'https:') return `https://${host}/`
   return `${at.protocol}//${host}${at.port ? `:${at.port}` : ''}/`
+}
+
+/** What this server is called on its own tile: its address's first name, or what it is where it has none. */
+export function serverNameOf(origin: string | null): string {
+  const host = origin !== null && URL.canParse(origin) ? new URL(origin).hostname : ''
+  const first = host.split('.')[0] ?? ''
+  return first === '' || /^\d+$/.test(first) ? 'this server' : first
 }

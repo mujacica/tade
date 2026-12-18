@@ -46,8 +46,8 @@ import { circlingIn } from './circles.ts'
 import { findingsOf, shorten } from './loop.ts'
 import { mistakesWatch } from './mistakes.ts'
 import { JEV_TABS, jevPage, whoseFrom } from './page.ts'
+import { pairsOf, planLines, planRubric, readPlan, recordPlan } from './plans.ts'
 import {
-  agentQuestions,
   BAD_TURNS,
   BEYOND_THE_REQUEST,
   CIRCLING,
@@ -58,7 +58,6 @@ import {
   meantQuestion,
   numbered,
   optionKey,
-  pairQuestions,
   QUEUE_ASKS,
   QUEUE_WEIGHTS,
   REPEATS,
@@ -116,10 +115,6 @@ function asChanged(said: unknown): string[] {
 
 /** How much of one line a question is asked about. Past this it is a blob, not a line. */
 const LINE = 300
-
-/** How much of what an agent in a plan would be told is read, and how many paths beside it. */
-const PROMPT = 2_000
-const PATHS = 200
 
 /**
  * What was made of a command already, by task and command.
@@ -250,7 +245,7 @@ async function linesFor(
   throw new Error(`${source} is not somewhere to read from: text, journal, file`)
 }
 
-/** Why the orchestrator never changes how the judge is asked or read (`ExtensionSetting.reach`). */
+/** Why only the person's own words change how the judge is asked or read (`ExtensionSetting.reach`). */
 const JUDGING =
   'what a judge is asked and how its answers are read is what every finding rests on, and a judge may only ever add caution'
 
@@ -286,14 +281,14 @@ export const jevExtension: TadeExtension = {
       key: 'judge',
       kind: 'string',
       means: 'which judge answers: jev (the default), or scripted, which answers from a table',
-      reach: { reach: 'never', because: JUDGING },
+      reach: { reach: 'asked', because: JUDGING },
     },
     {
       key: 'model',
       kind: 'string',
       means:
         'the version that answers: empty for TypeSafe’s latest, followed as they ship, or one pinned (jev-1.14.0); every finding keeps the version that answered either way',
-      reach: { reach: 'never', because: JUDGING },
+      reach: { reach: 'asked', because: JUDGING },
     },
     {
       key: 'key_env',
@@ -301,8 +296,8 @@ export const jevExtension: TadeExtension = {
       means:
         'the environment variable the TypeSafe key is in, when it is not TYPESAFE_API_KEY; whatever is there beats the pasted one',
       reach: {
-        reach: 'never',
-        because: 'it says which credential the judge is asked with, and a credential is a person’s',
+        reach: 'asked',
+        because: 'it says which credential the judge is asked with',
       },
     },
     {
@@ -310,31 +305,30 @@ export const jevExtension: TadeExtension = {
       kind: 'string',
       means: 'the TypeSafe to ask, when it is not api.typesafe.ai',
       reach: {
-        reach: 'never',
-        because:
-          'it is where your code and your key are sent, and where Tade sends something is not mine to move',
+        reach: 'asked',
+        because: 'it is where your code and your key are sent',
       },
     },
     {
       key: 'report',
       kind: 'number',
       means: 'the probability a question has to reach to be worth saying at all (0.6)',
-      reach: { reach: 'never', because: JUDGING },
+      reach: { reach: 'asked', because: JUDGING },
     },
     {
       key: 'act',
       kind: 'number',
       means:
         'the probability at which a finding is worth starting work on rather than filing (0.85)',
-      reach: { reach: 'never', because: JUDGING },
+      reach: { reach: 'asked', because: JUDGING },
     },
     {
       key: 'budget',
       kind: 'number',
       means: 'the most requests one look or tool call may make (200)',
       reach: {
-        reach: 'never',
-        because: 'every request is one you pay TypeSafe for, and what may be spent is a person’s',
+        reach: 'asked',
+        because: 'every request is one you pay TypeSafe for',
       },
     },
     {
@@ -343,9 +337,8 @@ export const jevExtension: TadeExtension = {
       means:
         'the projects it may read; nothing is sent from a project not named here (all of them unless set)',
       reach: {
-        reach: 'never',
-        because:
-          'naming a project sends its code to TypeSafe, and what Tade sends somewhere is not mine to widen',
+        reach: 'asked',
+        because: 'naming a project sends its code to TypeSafe',
       },
     },
     {
@@ -363,9 +356,8 @@ export const jevExtension: TadeExtension = {
       means:
         'answer a sentence typed into search that matched nothing, with which of the things already in the list it might mean (true unless set false)',
       reach: {
-        reach: 'never',
-        because:
-          'on, what you type into search is sent to TypeSafe, and what Tade sends somewhere is a person’s',
+        reach: 'asked',
+        because: 'on, what you type into search is sent to TypeSafe',
       },
     },
     {
@@ -374,8 +366,8 @@ export const jevExtension: TadeExtension = {
       means:
         'read a command an agent is held at that the approval rules do not name, and raise what it takes to allow it (true unless set false); only ever stricter, and only where approvals.mode is policy — nothing is held under bypass',
       reach: {
-        reach: 'never',
-        because: 'it is part of who is asked before an agent acts, and approvals are a person’s',
+        reach: 'asked',
+        because: 'it is part of who is asked before an agent acts',
       },
     },
   ],
@@ -513,7 +505,7 @@ export const jevExtension: TadeExtension = {
     {
       name: 'jev_review',
       description:
-        "Read a change against the review pack and say what it flags: injection, secrets, permissions, swallowed errors, missing tests, whether it did what was asked, and this repository's own rules. Give it a task to read that task's whole diff against what it branched from, or in a checkout tasks share its own commits by trailer — the unit a review is worth having about — or a ref like main..HEAD for exactly that. It gives a probability per question and no explanation, so read the diff before acting on one. Finding nothing is an answer.",
+        "Read a change against the review pack and say what it flags: injection, secrets, permissions, swallowed errors, and this repository's own rules. Give it a task to read that task's whole diff against what it branched from, or in a checkout tasks share its own commits by trailer — the unit a review is worth having about — or a ref like main..HEAD for exactly that. It gives a probability per question and no explanation, so read the diff before acting on one. Finding nothing is an answer.",
       parameters: object(
         {
           project,
@@ -750,90 +742,43 @@ export const jevExtension: TadeExtension = {
         const found = input.project ? allowed(ctx, ctx.project(String(input.project))) : null
         const asking = Asking.from(ctx)
         const limits = thresholds(ctx)
-        // Cut to what a plan can be read from, for the same reason a diff is:
-        // the orchestrator writes these and nothing bounds what it writes, so
-        // twenty agents with a page each is an ask over its budget, refused as
-        // a whole rather than read as a plan.
-        const state = {
+        // The same reading Tade asks for by itself when a plan is kept
+        // (`plans.ts`): pairs past `MOST_PAIRS` are narrowed by counting and
+        // the rest named, rather than the whole plan refused.
+        const reading = await readPlan(asking, {
           project: found?.name ?? '',
-          agents: agents.map((one) => ({
-            name: one.name,
-            will: shorten(one.prompt, PROMPT),
-            touches: one.touches.slice(0, PATHS),
-          })),
-          // What the code has actually done since, where somebody handed it
-          // over: the questions are the same, asked against the tree.
-          changed: asChanged(input.changed).slice(0, PATHS),
-        }
-        // The same cut where the prompt goes into a question rather than into
-        // the state: `askProblem` counts the state and never the questions.
-        const says = (one: { name: string; prompt: string }) =>
-          shorten(one.prompt || one.name, PROMPT)
-        const pairs: { first: string; second: string; concerns: string[] }[] = []
-        const couldRunTogether = agents.flatMap((one, index) =>
-          agents
-            .slice(index + 1)
-            .flatMap((other) =>
-              one.after.includes(other.name) || other.after.includes(one.name)
-                ? []
-                : [[one, other] as const],
-            ),
-        )
-        if (couldRunTogether.length > 15) {
-          throw new Error(
-            `${couldRunTogether.length} pairs of agents could run at the same time, which is more plan than anybody can reason about: split it, and that is the useful answer here`,
-          )
-        }
-        for (const [one, other] of couldRunTogether) {
-          ctx.progress(`${one.name} beside ${other.name}`)
-          const judged = await asking.askAll(
-            state,
-            pairQuestions(says(one), says(other)),
-            ctx.signal,
-          )
-          const concerns = Object.entries(judged.answers)
-            .filter(([, answer]) => answer.kind === 'yes-no' && answer.probability >= limits.report)
-            .map(([id, answer]) => `${id} ${describe(answer)}`)
-          pairs.push({ first: one.name, second: other.name, concerns })
-        }
-        const perAgent: { name: string; concerns: string[] }[] = []
-        for (const one of agents) {
-          const judged = await asking.askAll(state, agentQuestions(says(one)), ctx.signal)
-          perAgent.push({
-            name: one.name,
-            concerns: Object.entries(judged.answers)
-              .filter(
-                ([, answer]) => answer.kind === 'yes-no' && answer.probability >= limits.report,
-              )
-              .map(([id, answer]) => `${id} ${describe(answer)}`),
-          })
-        }
-        const trouble = pairs.filter((pair) => pair.concerns.length > 0)
-        const risky = perAgent.filter((one) => one.concerns.length > 0)
+          agents,
+          changed: asChanged(input.changed),
+          report: limits.report,
+          act: limits.act,
+          ...(ctx.signal ? { signal: ctx.signal } : {}),
+          progress: ctx.progress,
+        })
+        const trouble = reading.pairs.filter((pair) => Object.keys(pair.concerns).length > 0)
         return {
           text: [
-            `Read ${agents.length} agent(s) and ${pairs.length} pair(s) that could run at the same time (${asking.said()}).`,
+            `Read ${agents.length} agent(s) and ${reading.pairs.length} pair(s) that could run at the same time (${asking.said()}).`,
             '',
-            trouble.length === 0
-              ? 'No pair stood out.'
-              : [
-                  '**Pairs:**',
-                  ...trouble.map(
-                    (pair) => `- ${pair.first} + ${pair.second}: ${pair.concerns.join(', ')}`,
-                  ),
-                ].join('\n'),
-            '',
-            risky.length === 0
-              ? 'Nothing stood out about any one of them.'
-              : [
-                  '**Each on its own:**',
-                  ...risky.map((one) => `- ${one.name}: ${one.concerns.join(', ')}`),
-                ].join('\n'),
+            ...planLines(reading),
             '',
             'Nothing here refuses a plan or adds a wait. If you add one, write why in your own words.',
           ].join('\n'),
           said: `${trouble.length} pair(s) worth looking at.`,
-          data: { pairs, agents: perAgent },
+          data: {
+            pairs: reading.pairs.map((pair) => ({
+              ...pair,
+              concerns: Object.entries(pair.concerns).map(
+                ([id, probability]) => `${id} ${describe({ kind: 'yes-no', probability })}`,
+              ),
+            })),
+            agents: reading.agents.map((one) => ({
+              name: one.name,
+              concerns: Object.entries(one.concerns).map(
+                ([id, probability]) => `${id} ${describe({ kind: 'yes-no', probability })}`,
+              ),
+            })),
+            unread: reading.unread,
+          },
         }
       },
     },
@@ -1045,6 +990,77 @@ export const jevExtension: TadeExtension = {
    * Never the reason anybody is given, either: what a person hears is the
    * `says` clause written beside the question in `questions.ts`.
    */
+  /**
+   * After a plan is kept, or queued work is held because the code moved under
+   * it: the plan read by itself (`plans.ts`), the lines handed back beside
+   * the plan's answer, and the reading written down. Advice and nothing else —
+   * the plan is already kept — and only where Jev can read at all and only in
+   * the projects it was said to read. A plan of one agent has no pair to read
+   * and its start is read when it starts, so it is left alone.
+   */
+  advise: async (ctx, request) => {
+    if (readyProblem(ctx)) return null
+    if (request.agents.length < 2 && request.act === 'plan') return null
+    const named = ctx.settings.projects
+    const list = Array.isArray(named) ? named.map(String).filter(Boolean) : null
+    if (list && !list.includes(request.project)) return null
+    const limits = thresholds(ctx)
+    const asking = Asking.from(ctx)
+    // Named by the slug inside the plan, as the orchestrator wrote them, and
+    // put back to tasks for the journal.
+    const nameOf = (task: string) => task.split('/').slice(1).join('/') || task
+    const byName = new Map(request.agents.map((one) => [nameOf(one.task), one.task]))
+    const reading = await readPlan(asking, {
+      project: request.project,
+      agents: request.agents.map((one) => ({
+        name: nameOf(one.task),
+        prompt: one.prompt,
+        touches: one.touches,
+        after: one.after.map(nameOf),
+        ...(one.asked ? { asked: one.asked } : {}),
+        ...(one.context ? { context: one.context } : {}),
+      })),
+      ...(request.changed ? { changed: request.changed } : {}),
+      report: limits.report,
+      act: limits.act,
+      // A held task's brief was read when it was planned; what moved is the code.
+      starts: request.act === 'plan',
+      signal: request.signal,
+    })
+    const unrecorded = recordPlan(ctx.home, {
+      at: new Date(ctx.now()).toISOString(),
+      project: request.project,
+      act: request.act,
+      agents: request.agents.map((one) => ({
+        task: one.task,
+        prompt: shorten(one.prompt, 2_000),
+        touches: one.touches,
+        after: one.after,
+      })),
+      ...(request.changed ? { changed: request.changed } : {}),
+      reading,
+      rubric: planRubric(),
+      requests: asking.requests,
+      cost_usd: asking.usd,
+    })
+    const agents: Record<string, Record<string, number>> = {}
+    for (const one of [...reading.agents, ...reading.starts]) {
+      if (Object.keys(one.concerns).length === 0) continue
+      const task = byName.get(one.name) ?? one.name
+      agents[task] = { ...agents[task], ...one.concerns }
+    }
+    return {
+      lines: [...planLines(reading), ...(unrecorded ? [unrecorded] : [])],
+      pairs: pairsOf(reading, (name) => byName.get(name) ?? name),
+      read: reading.pairs.map(
+        (pair) =>
+          [byName.get(pair.first) ?? pair.first, byName.get(pair.second) ?? pair.second] as const,
+      ),
+      agents,
+      ...(reading.unread > 0 ? { unread: `${reading.unread} pairs not read` } : {}),
+      version: reading.version,
+    }
+  },
   /**
    * Before a review opens (design §12.3): the change has been read, and what
    * Jev flagged about it has been fixed or accounted for. Only a wait, and
@@ -1259,7 +1275,7 @@ export const jevExtension: TadeExtension = {
       'It may only ever add caution: it never approves, closes, merges, unholds or shortens anything, and nothing waits on it.',
       'With approvals on, it also reads each command an agent is held at that Tade’s own rules do not name, and can only raise what it takes to allow one — a command that would have needed a word said to it now has to be read back. If somebody asks why they are being asked about a command, the sentence beside the request is the whole answer; the probability behind it is not one, and turning it off is extensions.jev.commands.',
       'What the jev.review watch finds is reported to you as a question and a number, never a verdict. The agent whose change it is answers first, with jev_account — what it did about it, or why it is not real — and that is testimony rather than a verdict, because it is the one being measured. Yours is the verdict: read the flagged diff, then jev_verdict, whose sentence has to name what in the change decided it (a file, a line, the code in backticks) so that a reading can be told from a rubber stamp later. Nothing becomes a false positive by getting old, and an agent may never write one about its own work.',
-      'jev.verdicts is the sweep: it tells you about each finding an agent has accounted for and nobody has judged, each one whose agent is gone, and each one raised about a change that is nobody’s in particular — a whole branch several agents committed to, which no one agent can account for. It says the same one again as its wait passes a day, three days and a week, four times ever, because a finding mentioned once and then forgotten is how nine of them came to sit open for three days. It starts nothing — what to do about a finding is a decision, so tell the person what is waiting and answer the ones you have read.',
+      'jev.verdicts puts findings to you for a verdict the moment they are ready to judge, all of them in one message however many: each one an agent has accounted for and nobody has judged, each one whose agent is gone, and each one raised about a change that is nobody’s in particular — a whole branch several agents committed to, which no one agent can account for. Judge them as they come rather than leaving them for later. It looks hourly too, for anything it missed, and says the same one again as its wait passes a day, three days and a week, four times ever, because a finding mentioned once and then forgotten is how nine of them came to sit open for three days. It starts nothing — what to do about a finding is a decision, so tell the person what is waiting and answer the ones you have read.',
       'Only then make work of it, and when the fix should wait for the agent whose code it is, queue it with tade_plan after that task, with the reason in your own words.',
       'Both of those are on already, in every project, from the first time Tade opened with a key set up: they are ordinary schedules and somebody can pause, change or remove one, and removed it stays removed. jev.circles is the third and is off until somebody turns it on — it watches for an agent going round on the same failing command and tells you which, it starts nothing, and what to do about a stuck agent is theirs to decide.',
       'jev.mistakes is on beside them: when the verdicts say the same question was confirmed real about two changes in one project, it proposes a check a machine runs — a line in the commit hook, a lint rule or a test, never a lesson in prose — as work parked and put to you, with what may already be on the same thing. Decide it with tade_proposal_decide like anything a watch makes — start it, have it wait on an agent changing the same hook, lint config or tests (after), or leave it — with a sentence why. Nothing starts it until you do.',
@@ -1272,7 +1288,7 @@ export const jevExtension: TadeExtension = {
   agents: (_ctx, _project, agent) =>
     [
       'Jev answers bounded questions about text with a probability and no explanation.',
-      'jev_review reads your own diff against the review pack before you say you are finished — injection, secrets, permissions, swallowed errors, missing tests, whether you did what was asked.',
+      'jev_review reads your own diff against the review pack before you say you are finished — injection, secrets, permissions, swallowed errors, and this repository’s own rules.',
       ...(agent.boxed
         ? [
             'In your box, call it naming no ref: it reads what you have committed on your task’s branch, brought out of your box first, and a range or anything uncommitted in your box’s checkout is not read.',
@@ -1355,7 +1371,7 @@ export const jevExtension: TadeExtension = {
       { title: 'What it is bad at', url: 'https://docs.typesafe.ai/model-jaggedness/jev-1.13' },
     ],
   }),
-  // What the record holds, for the races, Evaluations and a paired phone: read, never asked.
+  // What the record holds, for Evaluations and a paired phone: read, never asked.
   findings: async (ctx) =>
     findingsOf((await whoseRecordOf(ctx, 10_000)).reviews).map((one) => ({
       key: one.key,
@@ -1406,9 +1422,7 @@ export const jevExtension: TadeExtension = {
     return jevPage(record, at, whoseFrom(record, ctx.tade.agents()))
   },
   harness: {
-    pi: { skills: ['skills/ask-jev'] },
-    // The same SKILL.md: both read the Agent Skills format.
-    'claude-code': { skills: ['skills/ask-jev'] },
+    durable: { skills: ['skills/ask-jev'] },
   },
 }
 

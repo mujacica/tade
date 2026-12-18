@@ -32,8 +32,7 @@ const SPELT = /^~[\w-]{1,2731}$/
 
 /**
  * What a page asks for a call's answer by. An id that looks like one is
- * itself; any other — pi's on OpenAI's Responses API is `call_…|fc_…`, and an
- * ACP agent's is whatever that agent chose — is spelt (`~` and base64url), so
+ * itself; any other — pi's on OpenAI's Responses API is `call_…|fc_…` — is spelt (`~` and base64url), so
  * every call a harness recorded is one its whole answer can be read for, and
  * the id itself is never a path or markup on the page. Null for an empty id,
  * which no record can be searched by, and one past `CALL_ID_BYTES`.

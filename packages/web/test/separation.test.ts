@@ -181,10 +181,18 @@ describe('what a verb may never reach, as the verb table grows', () => {
     // and a verb with no method is a `404` nobody can explain. The names are
     // read out of the interface rather than out of an object, because the
     // interface is the thing a reviewer reads.
+    // The presses a device was missing are a block of their own that `WebActing`
+    // extends (`presses.ts`), read the same way.
     const text = readFileSync(join(SRC, 'acting.ts'), 'utf8')
-    const block = /export interface WebActing \{([\s\S]*?)\n\}/.exec(text)?.[1] ?? ''
+    const block =
+      /export interface WebActing extends PressActing \{([\s\S]*?)\n\}/.exec(text)?.[1] ?? ''
     expect(block, 'the WebActing block').not.toBe('')
-    const methods = [...block.matchAll(/^ {2}([a-z][A-Za-z]*)\(/gm)].map((one) => one[1])
+    const pressing = readFileSync(join(SRC, 'presses.ts'), 'utf8')
+    const presses = /export interface PressActing \{([\s\S]*?)\n\}/.exec(pressing)?.[1] ?? ''
+    expect(presses, 'the PressActing block').not.toBe('')
+    const methods = [...`${block}\n${presses}`.matchAll(/^ {2}([a-z][A-Za-z]*)\(/gm)].map(
+      (one) => one[1],
+    )
     expect(methods.filter((one) => one !== 'unlocked').sort()).toEqual(
       VERBS.map((verb) => verb.name).sort(),
     )
@@ -556,30 +564,28 @@ describe('the sentences', () => {
     expect(ACTING_IS_NOT_YOU).toContain('Every device you pair is yours and acts as you')
     for (const never of [
       'read a credential',
-      'add an extension or a tool server',
-      'change what this page itself may do',
-      'run a command that is not the project’s own checks or an update',
-      'push',
+      'run a command that is not the project’s own checks, an update Tade lists or an extension’s own action',
     ]) {
       expect(ACTING_IS_NOT_YOU, never).toContain(never)
     }
     // And what acting needs, with the way out in the same breath.
     expect(ACTING_IS_NOT_YOU).toContain('https origin you named')
-    expect(ACTING_IS_NOT_YOU).toContain('paired over a network in the clear only ever reads')
+    // Two doors (decided 16 Dec): off this machine, nothing before the login.
+    expect(ACTING_IS_NOT_YOU).toContain('only once logged in with its passkey')
+    expect(ACTING_IS_NOT_YOU).toContain('paired over a network in the clear does nothing')
     expect(ACTING_IS_NOT_YOU).toContain('journal under the device')
     // **Words a device typed do reach an agent, by the one way there is**: the
     // queue. Said, because a sentence that only listed what never happens
     // would leave somebody thinking they could not.
     expect(ACTING_IS_NOT_YOU).toContain('An agent starts on the words you put in a queue')
     expect(ACTING_IS_NOT_YOU).toContain('or at once as a new agent')
-    expect(ACTING_IS_NOT_YOU).toContain(
-      'these five ask for your passkey again: publishing, on, off, updating and settings',
-    )
-    // The two that start something: for that press, and never unseen.
-    expect(ACTING_IS_NOT_YOU).toContain('Publishing and turning one on need it for that one press')
+    expect(ACTING_IS_NOT_YOU).toContain('change any setting')
+    expect(ACTING_IS_NOT_YOU).toContain('pick up work that came from outside, which approves it')
+    // The two that start something: never unseen.
     expect(ACTING_IS_NOT_YOU).toContain('only after the page has shown all of it')
     // A terminal is a shell like any other, so it is the one way past the list.
     expect(ACTING_IS_NOT_YOU).toContain('open a terminal on this machine, type in it and close it')
+    expect(ACTING_IS_NOT_YOU).toContain('type into an agent’s own screen')
     expect(ACTING_IS_NOT_YOU).toContain('what is typed there runs as you')
     expect(ACTING_IS_NOT_YOU).toContain('Apart from what is typed in a terminal, acting can never')
   })
@@ -595,7 +601,6 @@ describe('the sentences', () => {
     const names: Record<string, string> = {
       park: 'hold or release',
       answer: 'answer what an agent is waiting on',
-      reply: 'a yes/no or question it put up in its own terminal',
       steer: 'tell one something',
       queue: 'queued work',
       done: 'mark work finished',
@@ -617,7 +622,8 @@ describe('the sentences', () => {
       overrule: 'overrule a red one for a reason',
       merge: 'merge a review where the merge setting allows it',
       comment: 'write a comment on one as you',
-      set: 'change a setting',
+      save: 'edit a file in a project’s tree and save it',
+      set: 'change any setting',
       note: 'write or forget a note',
       tool: 'turn an extension or a tool server you have on or off',
       enable: 'turn an extension or a tool server you have on or off',
@@ -627,10 +633,26 @@ describe('the sentences', () => {
       open: 'open a folder as a project',
       template: 'change a draft template',
       agent: 'start a new agent in your own words',
-      pick: 'pick one of a race',
       timer: 'run, rename or remove a schedule or a watch',
       retell: 'change what queued work is told or waits for',
       branch: 'switch, make, rename or pull a project’s branch',
+      // The presses a device was missing (`presses.ts`).
+      harness: 'in another harness',
+      proposal: 'decide about proposed work',
+      finished: 'close every finished agent',
+      schedule: 'make a schedule',
+      hush: 'hush a watch’s trouble',
+      where: 'choose whether a check runs here',
+      discard: 'delete a document for a reason',
+      skill: 'let a lesson tade proposed for itself count',
+      server: 'write down a tool server of your own, off until it is turned on',
+      run: 'run an extension’s own action',
+      push: 'push a task’s branch — never forced',
+      approve: 'approve one',
+      resolve: 'resolve a conversation on it as you',
+      // The Ledger's Inbox rows (piece 8).
+      question: 'answer a question put to you by one of its options',
+      persona: 'use a persona tade proposed or leave it',
     }
     expect(Object.keys(names).sort()).toEqual(VERBS.map((verb) => verb.name).sort())
     for (const [verb, clause] of Object.entries(names)) {
@@ -663,10 +685,8 @@ describe('the sentences', () => {
     for (const never of [
       'Publishing a persona',
       'granting an account',
-      'adding an extension or a tool server',
+      'writing an extension',
       'no route at all',
-      'approving a request from outside',
-      'tade server intake approve',
     ]) {
       expect(LOCAL_ONLY_ACTS, never).toContain(never)
     }
@@ -674,7 +694,8 @@ describe('the sentences', () => {
     // only listed refusals would read as a surface nobody finished.
     for (const can of [
       'follow what the work does',
-      'with your passkey for that press and all of it shown first',
+      'pick up a request from outside, which approves it',
+      'with all of it shown first',
     ]) {
       expect(LOCAL_ONLY_ACTS, can).toContain(can)
     }
@@ -720,8 +741,8 @@ describe('where a notification goes is a setting and never the environment', () 
     // **The second reason the socket is Tade's.** `https-proxy-agent`, which
     // `web-push`'s sender uses, honours `HTTPS_PROXY` — so on a machine with
     // one set, *where Tade sends something* would be decided by a variable
-    // rather than by a setting, and that is a `never` in `reach.ts`'s own
-    // words. Asked of the whole package rather than of the sender, because the
+    // rather than by a setting — and where Tade sends something is a setting
+    // only the person's own words reach (`ASKED` in `reach.ts`). Asked of the whole package rather than of the sender, because the
     // property worth having is that nothing in the away view's data boundary
     // has an environment to be steered by.
     for (const file of FILES) {

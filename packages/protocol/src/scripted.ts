@@ -1,16 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto'
-import {
-  type Challenge,
-  type ConversationId,
-  type Item,
-  type Outcome,
-  type Proof,
-  type StreamOf,
-  TURN_TYPE,
-} from './frames.ts'
+import { type ConversationId, type Item, type Outcome, type StreamOf, TURN_TYPE } from './frames.ts'
 import type { Glance } from './glance.ts'
 import type { Called, FeedBatch, FeedTaken, LaneDoing, ToolCall } from './node.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
+import type { PlaceReport, PlaceSession, ReadAsk, Readed, Viewed } from './place.ts'
 import {
   type Asker,
   type DeviceLine,
@@ -43,34 +36,6 @@ interface Follower {
 /** The one lane the scripted backend has. */
 export const SCRIPTED_LANE = 'demo/echo/agent'
 
-/**
- * The scripted verb that asks for the person's passkey on the very press: a
- * comment on a task, `{ task, was, key, words }`, as the away view's `comment`
- * is on a review.
- */
-export const SCRIPTED_PROVED = 'comment'
-
-/** Where the scripted backend says a person presses a passkey: never a page anybody serves. */
-export const SCRIPTED_PAGE = 'https://scripted.invalid/prove'
-
-/** How long a scripted ceremony lasts. */
-const CEREMONY_MS = 60_000
-
-/** The person's authenticator, in the scripted world: it answers a challenge by signing it. */
-export function scriptedAnswer(options: Record<string, unknown>): unknown {
-  return { signed: options.challenge }
-}
-
-interface Ceremony {
-  device: string
-  act: string
-  challenge: string
-  until: number
-  /** Settled once the person pressed on the page: true where the answer held. */
-  pressed: Promise<boolean>
-  press: (held: boolean) => void
-}
-
 export class ScriptedBackend implements LinkBackend {
   readonly name = 'scripted'
   readonly capabilities = {
@@ -78,11 +43,14 @@ export class ScriptedBackend implements LinkBackend {
     acts: true,
     terminal: true,
     node: true,
-    proofs: true,
     turns: true,
     looks: true,
     glances: true,
     peeks: true,
+    hub: true,
+    tells: true,
+    views: true,
+    reads: true,
     why: {},
   }
   /** Where each project stands past its tasks, as a test sets it: what `look` answers. */
@@ -93,6 +61,12 @@ export class ScriptedBackend implements LinkBackend {
   readonly peeked = new Map<string, PeekNow>()
   /** The nodes linked in now, by device: what a test asks of each. */
   readonly nodes = new Map<string, NodeSession>()
+  /** The local Tades linked in as places now, by device: what a test relays an act down. */
+  readonly places = new Map<string, PlaceSession>()
+  /** Whose each place is, by device: only its own user's words reach it. */
+  private readonly placeUsers = new Map<string, string>()
+  /** What each place reported of itself last, by device, past its link. */
+  readonly placeReports = new Map<string, PlaceReport>()
   private epochId = randomBytes(6).toString('hex')
   private readonly lines: Item[] = []
   private readonly deviceLines: DeviceLine[] = []
@@ -100,8 +74,6 @@ export class ScriptedBackend implements LinkBackend {
   private readonly saids = new Map<string, { seq: number; text: string }>()
   private readonly acted = new Map<string, Outcome>()
   readonly tasks = new Map<string, { parked: boolean; rev: number }>()
-  /** The passkey ceremonies set, by id: each good once, for one act. */
-  private readonly ceremonies = new Map<string, Ceremony>()
   /** Each node's journal as given, by its name: the lines held, and the chain after the last. */
   readonly feeds = new Map<string, { seq: number; h: string; lines: string[] }>()
   /** What was typed into the lane, for a test to read. */
@@ -299,99 +271,11 @@ export class ScriptedBackend implements LinkBackend {
     return null
   }
 
-  /** A ceremony for exactly one comment: this device, this task, these words, this `was` and key. */
-  async prove(asker: Asker, verb: string, body: unknown): Promise<Challenge | string> {
-    if (verb === 'park') return 'that one asks for no passkey: send it as it is'
-    if (verb !== SCRIPTED_PROVED) return `there is no verb ${verb}`
-    const call = commentOf(body)
-    if (call === null) return 'malformed'
-    const ceremony = randomBytes(12).toString('base64url')
-    const challenge = randomBytes(16).toString('base64url')
-    let press: (held: boolean) => void = () => {}
-    const pressed = new Promise<boolean>((resolve) => {
-      press = resolve
-    })
-    const until = Date.now() + CEREMONY_MS
-    this.ceremonies.set(ceremony, {
-      device: asker.device,
-      act: actOf(asker.device, call),
-      challenge,
-      until,
-      pressed,
-      press,
-    })
-    return {
-      ceremony,
-      options: { challenge },
-      at: `${SCRIPTED_PAGE}#c=${ceremony}`,
-      until: new Date(until).toISOString(),
-    }
-  }
-
-  /** The person pressing their passkey on the page a challenge named (`Challenge.at`). */
-  press(at: string): void {
-    const ceremony = /#c=([A-Za-z0-9_-]+)$/.exec(at)?.[1]
-    const held = ceremony ? this.ceremonies.get(ceremony) : undefined
-    held?.press(true)
-  }
-
-  /** Whether `proof` is the person's press for exactly this act: null where it is, or why not. Good once. */
-  private async proved(
-    asker: Asker,
-    act: string,
-    proof: Proof | undefined,
-  ): Promise<string | null> {
-    if (proof === undefined) return 'that one asks for your passkey on the very press'
-    const held = this.ceremonies.get(proof.ceremony)
-    if (!held || Date.now() >= held.until) return 'no challenge was set for that, or it ran out'
-    if (held.device !== asker.device) return 'that challenge was set for another device'
-    if (held.act !== act) {
-      this.ceremonies.delete(proof.ceremony)
-      return 'that challenge was set for another act'
-    }
-    if (proof.assertion !== undefined) {
-      this.ceremonies.delete(proof.ceremony)
-      const signed = (proof.assertion as { signed?: unknown } | null)?.signed
-      return signed === held.challenge ? null : 'not that passkey’s answer'
-    }
-    // Held, still findable by the page, until the person presses or it runs out.
-    const timer = setTimeout(() => held.press(false), held.until - Date.now())
-    const pressed = await held.pressed
-    clearTimeout(timer)
-    this.ceremonies.delete(proof.ceremony)
-    return pressed ? null : 'nobody pressed the passkey for that in time'
-  }
-
   async act(
     asker: Asker,
     verb: string,
     body: unknown,
-    proof?: Proof,
   ): Promise<{ outcome: Outcome | null; again: boolean; refused: string | null }> {
-    if (verb === SCRIPTED_PROVED) {
-      const call = commentOf(body)
-      if (call === null) return { outcome: null, again: false, refused: 'malformed' }
-      const refused = await this.proved(asker, actOf(asker.device, call), proof)
-      if (refused !== null) return { outcome: null, again: false, refused }
-      const task = this.tasks.get(call.task)
-      const outcome: Outcome = !task
-        ? { did: false, rev: 'gone', said: 'there is no such task' }
-        : call.was !== `r${task.rev}`
-          ? {
-              did: false,
-              rev: `r${task.rev}`,
-              said: 'the task moved on since your screen showed it',
-            }
-          : { did: true, rev: `r${task.rev}`, said: 'commented' }
-      if (outcome.did)
-        this.write({
-          type: 'web_did',
-          task: call.task,
-          actor: asker.user,
-          detail: { verb, device: asker.device, rev: outcome.rev },
-        })
-      return { outcome, again: false, refused: null }
-    }
     const call = body as { task?: unknown; was?: unknown; key?: unknown; parked?: unknown } | null
     const fields = new Set(['task', 'was', 'key', 'rev', 'parked'])
     if (
@@ -434,6 +318,75 @@ export class ScriptedBackend implements LinkBackend {
     return () => {
       if (this.nodes.get(asker.device) === session) this.nodes.delete(asker.device)
     }
+  }
+
+  /** A local Tade that offered itself as a place, held while its socket is open. */
+  place(place: { device: string; user: string }, session: PlaceSession): () => void {
+    this.places.set(place.device, session)
+    this.placeUsers.set(place.device, place.user)
+    return () => {
+      if (this.places.get(place.device) === session) this.places.delete(place.device)
+    }
+  }
+
+  /**
+   * The asker's words for one of their own places, relayed down as theirs:
+   * its answer, or why not. The plainest hub: no receipts of its own, since
+   * the place keeps its own by the key.
+   */
+  async tell(
+    asker: Asker,
+    place: string,
+    text: string,
+    key: string,
+  ): Promise<{ outcome: Outcome | null; again: boolean; refused: string | null }> {
+    const session = this.places.get(place)
+    if (!session || this.placeUsers.get(place) !== asker.user)
+      return { outcome: null, again: false, refused: 'there is no such place on your rail' }
+    if (!session.tell)
+      return { outcome: null, again: false, refused: 'that Tade takes no words from here' }
+    try {
+      return await session.tell(text, key, asker.device)
+    } catch (cause) {
+      const why = cause instanceof Error ? cause.message : String(cause)
+      return { outcome: null, again: false, refused: why.slice(0, 300) || 'not known' }
+    }
+  }
+
+  /**
+   * A look at one agent of the asker's own place, relayed down: its answer,
+   * or why not. The plainest hub: nothing kept, since a look is a read.
+   */
+  async view(asker: Asker, place: string, task: string, seen: string | null): Promise<Viewed> {
+    const session = this.places.get(place)
+    if (!session || this.placeUsers.get(place) !== asker.user)
+      return { agent: null, refused: 'there is no such place on your rail' }
+    if (!session.view) return { agent: null, refused: 'that Tade shows no agent from here' }
+    try {
+      return await session.view(task, seen, asker.device)
+    } catch (cause) {
+      const why = cause instanceof Error ? cause.message : String(cause)
+      return { agent: null, refused: why.slice(0, 300) || 'not known' }
+    }
+  }
+
+  /** A read of the asker's own place, relayed down: its answer, or why not. Nothing kept. */
+  async read(asker: Asker, place: string, ask: ReadAsk): Promise<Readed> {
+    const session = this.places.get(place)
+    if (!session || this.placeUsers.get(place) !== asker.user)
+      return { body: null, refused: 'there is no such place on your rail' }
+    if (!session.read) return { body: null, refused: 'that Tade answers no read from here' }
+    try {
+      return await session.read(ask, asker.device)
+    } catch (cause) {
+      const why = cause instanceof Error ? cause.message : String(cause)
+      return { body: null, refused: why.slice(0, 300) || 'not known' }
+    }
+  }
+
+  /** What a place said of itself last, kept past its link: what its tile is drawn from. */
+  placeReported(place: { device: string }, report: PlaceReport): void {
+    this.placeReports.set(place.device, report)
   }
 
   /**
@@ -509,29 +462,6 @@ export class ScriptedBackend implements LinkBackend {
       },
     }
   }
-}
-
-/** A scripted comment's body, or null where it is not one. */
-function commentOf(
-  body: unknown,
-): { task: string; was: string; key: string; words: string } | null {
-  const call = body as Record<string, unknown> | null
-  if (
-    typeof call !== 'object' ||
-    call === null ||
-    Object.keys(call).some((field) => !['task', 'was', 'key', 'words'].includes(field)) ||
-    typeof call.task !== 'string' ||
-    typeof call.was !== 'string' ||
-    typeof call.key !== 'string' ||
-    typeof call.words !== 'string'
-  )
-    return null
-  return { task: call.task, was: call.was, key: call.key, words: call.words }
-}
-
-/** What one press is good for: this device, this comment, what the screen showed, this key. */
-function actOf(device: string, call: { task: string; was: string; key: string; words: string }) {
-  return [device, SCRIPTED_PROVED, call.task, call.words, call.was, call.key].join('\n')
 }
 
 /** Which lines a stream carries, in the scripted backend: by kind, and the user's own. */

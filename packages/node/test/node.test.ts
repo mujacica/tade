@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { type AddressInfo, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,7 +10,6 @@ import { GvisorProvider } from '@tade/sandboxes-gvisor'
 import { listen } from '@tade/server/socket'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type AnthropicFake, fakeAnthropic } from '../../egress/test/fakes/anthropic.ts'
-import { TADE_ROOT } from '../src/code.ts'
 import { NodeAgent } from '../src/node.ts'
 import { openProvider, SANDBOX_PROVIDERS } from '../src/providers.ts'
 import { supervisionFolder } from '../src/supervised.ts'
@@ -67,7 +67,7 @@ describe('a node, on boxes that contain nothing', () => {
         id: 'box-1',
         task: 'tade/node-test',
         person: 'u_amir',
-        harness: 'claude-code',
+        harness: 'durable',
         route: { kind: 'anthropic' },
       })
       const ran = await box.exec(['node', '-e', CALL], { timeoutMs: 20_000 })
@@ -83,14 +83,14 @@ describe('a node, on boxes that contain nothing', () => {
         task: 'tade/node-test',
         actor: 'agent:tade/node-test',
         for: 'u_amir',
-        detail: { provider: 'anthropic', harness: 'claude-code' },
+        detail: { provider: 'anthropic', harness: 'durable' },
       })
       // Started again as it was: the same box, adopted, never refused for its name.
       const again = {
         id: 'box-1',
         task: 'tade/node-test',
         person: 'u_amir',
-        harness: 'claude-code',
+        harness: 'durable',
         route: { kind: 'anthropic' },
       } as const
       expect(await node.start(again)).toBe(box)
@@ -104,6 +104,51 @@ describe('a node, on boxes that contain nothing', () => {
       expect(await node.provider.list()).toEqual([])
     } finally {
       // A failed assertion above must not leave a box, or its relay, behind.
+      for (const one of node.held()) await node.stop(one.box)
+      await node.close()
+    }
+  })
+
+  it('waits for its agent host to end before taking its folder away', async () => {
+    const home = join(dir, 'node-host')
+    const node = await NodeAgent.open({
+      home,
+      name: 'ipax-test',
+      provider: 'none',
+      secret: (name) => (name === 'anthropic' ? KEY : undefined),
+      makeIndex: makeScriptedIndex,
+      relayPort: await freePort(),
+    })
+    let host: ReturnType<typeof spawn> | null = null
+    try {
+      await node.start({
+        id: 'box-host',
+        task: 'tade/host',
+        person: null,
+        harness: 'durable',
+        route: { kind: 'anthropic' },
+      })
+      // A stand-in agent host, which writes in its folder for a while as it ends, as the real one
+      // does: removing that folder while it does fails with ENOTEMPTY, or leaves it made again.
+      const run = join(supervisionFolder(home, 'box-host'), 'run', 'durable')
+      mkdirSync(run, { recursive: true })
+      host = spawn(
+        process.execPath,
+        [
+          '-e',
+          `const fs=require('node:fs');const calls=${JSON.stringify(join(run, 'calls'))};process.on('SIGTERM',()=>{let n=0;const t=setInterval(()=>{fs.mkdirSync(calls,{recursive:true});fs.writeFileSync(calls+'/'+n,'x');if(++n===100){clearInterval(t);process.exit(0)}},20)});process.stdout.write('up');setInterval(()=>{},1000)`,
+        ],
+        { stdio: ['ignore', 'pipe', 'ignore'] },
+      )
+      await new Promise((resolve) => host?.stdout?.once('data', resolve))
+      writeFileSync(join(run, 'host.lock'), String(host.pid))
+
+      await node.stop('box-host')
+
+      expect(host.exitCode).toBe(0)
+      expect(existsSync(supervisionFolder(home, 'box-host'))).toBe(false)
+    } finally {
+      host?.kill('SIGKILL')
       for (const one of node.held()) await node.stop(one.box)
       await node.close()
     }
@@ -125,7 +170,7 @@ describe('a node, on boxes that contain nothing', () => {
           id: 'box-2',
           task: 'tade/x',
           person: null,
-          harness: 'claude-code',
+          harness: 'durable',
           route: { kind: 'anthropic' },
           env: { LEAK: 'sk-ant-api03-nope' },
         }),
@@ -135,7 +180,7 @@ describe('a node, on boxes that contain nothing', () => {
           id: 'box-2',
           task: 'tade/x',
           person: null,
-          harness: 'claude-code',
+          harness: 'durable',
           route: { kind: 'anthropic' },
         }),
       ).resolves.toBeTruthy()
@@ -173,7 +218,7 @@ describe('a node, on boxes that contain nothing', () => {
         id: 'box-3',
         task: 'tade/push',
         person: null,
-        harness: 'claude-code',
+        harness: 'durable',
         route: { kind: 'anthropic' },
       })
       // A refusal is a line in the node's journal: an unknown route, asked for from inside the box.
@@ -238,7 +283,7 @@ describe('a node on gVisor', () => {
         id: `gv-${process.pid}`,
         task: 'tade/gv',
         person: null,
-        harness: 'claude-code',
+        harness: 'durable',
         route: { kind: 'anthropic' },
       })
       try {
@@ -267,49 +312,6 @@ describe('a node on gVisor', () => {
 
   // Shown Tade's packages its hooks run and nothing else of the checkout, and
   // the mount points those needed in the image gone with the box.
-  it('shows a box the code its hooks run, never the checkout’s .git, and takes its mount points out after', async (ctx) => {
-    const probe = await new GvisorProvider({ root: join(dir, 'probe') }).probe()
-    if (!probe.ok) ctx.skip(`runsc cannot make a box here: ${probe.reason}`)
-    const home = join(dir, 'node-code')
-    const node = await NodeAgent.open({
-      home,
-      name: 'ipax-code',
-      provider: 'gvisor',
-      secret: (name) => (name === 'anthropic' ? KEY : undefined),
-      routes: withUpstreams(ROUTES, { anthropic: anthropic.url }),
-      makeIndex: makeScriptedIndex,
-    })
-    const image = join(home, 'boxes', 'image')
-    const id = `code-${process.pid}`
-    try {
-      const box = await node.start({
-        id,
-        task: 'tade/code',
-        person: null,
-        harness: 'claude-code',
-        route: { kind: 'anthropic' },
-      })
-      const hook = join(TADE_ROOT, 'packages', 'harnesses', 'claude', 'src', 'hook.mjs')
-      expect((await box.exec(['test', '-r', hook])).code).toBe(0)
-      // A checkout's history, there on the host, and not in the box.
-      expect(existsSync(join(TADE_ROOT, '.git'))).toBe(true)
-      const git = await box.exec(['ls', '-A', join(TADE_ROOT, '.git')])
-      expect(git.code).not.toBe(0)
-      const top = await box.exec(['ls', '-A', TADE_ROOT])
-      expect(top.stdout.trim().split('\n').sort()).toEqual(['node_modules', 'packages'])
-      const made = join(image, supervisionFolder(home, id))
-      expect(existsSync(made)).toBe(true)
-      await node.stop(id)
-      expect(existsSync(made)).toBe(false)
-      expect(existsSync(join(image, home))).toBe(false)
-      // Shared by every box, and no box is left to need it.
-      expect(existsSync(join(image, TADE_ROOT))).toBe(false)
-      expect(existsSync(join(image, 'usr'))).toBe(true)
-    } finally {
-      for (const one of node.held()) await node.stop(one.box)
-      await node.close()
-    }
-  }, 120_000)
 })
 
 describe('the unit a node runs under', () => {

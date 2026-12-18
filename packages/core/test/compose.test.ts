@@ -147,13 +147,10 @@ describe('composePrompt', () => {
 })
 
 describe('what it is told about this machine', () => {
-  it('says whether agents survive the window closing', () => {
-    const tmux = composePrompt({ config: ConfigSchema.parse({ workspace: { driver: 'tmux' } }) })
-    expect(tmux).toContain('keep working after Tade is closed')
-    // The other way round is the one worth warning about: somebody is about to
-    // close a laptop expecting work to carry on.
-    const pty = composePrompt({ config: ConfigSchema.parse({ workspace: { driver: 'pty' } }) })
-    expect(pty).toContain('stop when it closes')
+  it('says agents survive the window closing: they run in their agent host, not in Tade', () => {
+    const told = composePrompt({ config: ConfigSchema.parse({}) })
+    expect(told).toContain('keep working after Tade is closed')
+    expect(told).not.toContain('stop when it closes')
   })
 
   it('says whether anything will stop to ask', () => {
@@ -342,6 +339,13 @@ describe('composeAgentPrompt', () => {
     ])
     // Nothing to report with, nothing said about it.
     expect(composeAgentPrompt(base)).not.toContain('leftovers')
+  })
+
+  it('tells every agent that can say it is done that a report in its own terminal reaches nobody', () => {
+    const told = composeAgentPrompt({ ...base, canSayDone: true })
+    expect(told).toContain('Never stop just to report progress')
+    expect(told).toContain('stop only to finish (tade_done) or to ask (tade_ask)')
+    expect(composeAgentPrompt(base)).not.toContain('Never stop just to report progress')
   })
 
   it('tells an agent whose task finishes when its review settles not to say it is done once it has opened one', () => {
@@ -605,9 +609,9 @@ describe('what an agent whose work is reading is told (design §5.1)', () => {
     expect(told).not.toContain('Tade-Task:')
     expect(told).not.toContain(CI_AFTER_PUSH)
     const investigates = composeAgentPrompt({ ...base, reads: 'investigate' })
-    expect(investigates).toContain('Seer’s root cause')
-    // Seer first means asking it to look where it has not, not only reading what is there.
-    expect(investigates).toContain('`sentry_root_cause` with `start`')
+    expect(investigates).toContain('its issue, events and trace')
+    // Seer is asked in Sentry itself: an investigation is not sent to a tool Tade no longer has.
+    expect(investigates).not.toContain('sentry_root_cause')
     // A change is told as it always was.
     expect(composeAgentPrompt(base)).toContain('Tade-Task:')
   })

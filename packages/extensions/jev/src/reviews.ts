@@ -64,6 +64,13 @@ export interface Review {
   where: Record<string, string>
   /** The questions that cleared the reporting threshold. */
   raised: string[]
+  /**
+   * Whether the review watch made this reading. What it raises it tells the
+   * moment it raises it, a change nobody in particular wrote with its verdict
+   * asked for in the same line, so the sweep does not ask a second time in
+   * the same minute. Unsaid, `jev_review` made it, or a watch from before.
+   */
+  told?: boolean
   /** What the agent whose change it was said about it, per question. */
   account: Record<string, Account>
   /** What somebody who could explain it said afterwards, per question. */
@@ -279,6 +286,7 @@ export function readReviews(home: string): Review[] {
       answers: { ...(line.answers ?? {}) },
       where: { ...(line.where ?? {}) },
       raised: Array.isArray(line.raised) ? line.raised.map(String) : [],
+      ...(line.told === true ? { told: true } : {}),
       account: { ...(line.account ?? {}) },
       verdict: { ...(line.verdict ?? {}) },
     }

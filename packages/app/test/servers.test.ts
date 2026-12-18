@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { linkWords, listedThere } from '../src/machines.ts'
+import { linkLine, listedThere } from '../src/machines.ts'
 import {
   copyFold,
   foldLines,
@@ -382,16 +382,17 @@ describe('a linked server, as a machine', () => {
     const again = serverMachine(
       held([line('task_created', 'shop/refund')], { link: 'linking', asOf }),
     )
-    expect(linkWords(again, clock)).toEqual({
-      note: 'next · linking… as of 07:10',
-      brief: 'linking… as of 07:10',
-    })
-    expect(linkWords(serverMachine(held([], { link: 'linking', asOf: null })), clock).brief).toBe(
+    expect(linkLine(again, clock)).toBe('linking… as of 07:10')
+    expect(linkLine(serverMachine(held([], { link: 'linking', asOf: null })), clock)).toBe(
       'linking…',
     )
-    expect(linkWords(serverMachine(held([], { link: 'down', asOf })), clock).brief).toBe(
-      '○ as of 07:10',
+    expect(linkLine(serverMachine(held([], { link: 'down', asOf })), clock)).toBe(
+      'down · as of 07:10',
     )
+    expect(linkLine(serverMachine(held([], { link: 'down', asOf: null })), clock)).toBe('down')
+    expect(linkLine(serverMachine(held([], { link: 'ended', asOf })), clock)).toBe('signed out')
+    // Up, there is nothing to say of the link: the line says what is on it.
+    expect(linkLine(serverMachine(held([], { link: 'live', asOf })), clock)).toBeNull()
   })
 
   it('is the same object for the same held value, so a frame keeps what it drew', () => {

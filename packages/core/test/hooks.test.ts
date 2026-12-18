@@ -12,7 +12,6 @@ import {
   INTAKE_SOURCES,
   notionItem,
   rungFrom,
-  sentryItem,
   verificationToken,
   type WatchDoorbell,
 } from '@tade/core'
@@ -132,18 +131,13 @@ describe('a delivery’s line, read back', () => {
     ).not.toHaveProperty('item')
   })
 
-  it('reads the Sentry issue a Seer delivery named, only as an id', () => {
-    const line = (item: unknown) =>
+  it('reads no item off a Sentry line: an old one named an issue Seer finished with, which no look reads now', () => {
+    expect(
       rungFrom({
         type: 'hook_rung',
-        detail: { source: 'sentry', verified: true, woke: ['s'], item },
-      })
-    expect(line('1170820242')?.item).toBe('1170820242')
-    for (const item of ['12; drop', '../1', '', 'PYTHON-Y']) {
-      expect(line(item)).not.toHaveProperty('item')
-    }
-    expect(sentryItem(1170820242)).toBe('1170820242')
-    expect(sentryItem(null)).toBeNull()
+        detail: { source: 'sentry', verified: true, woke: ['s'], item: '1170820242' },
+      }),
+    ).toEqual({ source: 'sentry', delivery: '', verified: true, woke: ['s'] })
   })
 
   it('reads the Notion page or data source a delivery named, only as Tade spells its id', () => {

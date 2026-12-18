@@ -29,7 +29,6 @@ import {
   type WorkspaceDriver,
 } from '@tade/drivers-core'
 import { PtyDriver } from '@tade/drivers-pty'
-import { TmuxDriver } from '@tade/drivers-tmux'
 import { z } from 'zod'
 import type { EventStore } from './events.ts'
 
@@ -39,7 +38,10 @@ import type { EventStore } from './events.ts'
 
 /**
  * Every WorkspaceDriver implementation, by name. Adding a driver means adding
- * one entry here; nothing else in the codebase changes.
+ * one entry here; nothing else in the codebase changes. One is left: a lane is
+ * Tade's own terminal, which ends with Tade — an agent is never in one, only a
+ * view onto it, so what works on when Tade closes is the agent host, not the
+ * lane. A config naming a driver that is gone is read as pty and said (`gone.ts`).
  *
  * They are built from the home directory because that is what a workspace
  * belongs to: one home, one set of lanes. Two homes on one machine — a test
@@ -48,7 +50,6 @@ import type { EventStore } from './events.ts'
  */
 export const drivers: Record<string, MakeDriver> = {
   pty: (_home, trouble, made) => new PtyDriver({ trouble, scrollback: made?.pty.scrollback }),
-  tmux: (home, trouble) => new TmuxDriver({ session: tmuxSession(home), trouble }),
 }
 
 /**
@@ -66,14 +67,6 @@ export type MakeDriver = (
   trouble?: (problem: Error) => void,
   made?: Config['drivers'],
 ) => WorkspaceDriver
-
-/**
- * The tmux session a home's lanes live in. Stable, so reopening finds the same
- * windows, and distinct per home, so nothing else's are in reach.
- */
-export function tmuxSession(home: string): string {
-  return `tade-${createHash('sha1').update(home).digest('hex').slice(0, 8)}`
-}
 
 /**
  * How often a lane's output is summarised into one line of the journal.
@@ -160,7 +153,7 @@ export interface SpawnRequest {
    * What runs in the lane before it, once: a new worktree's setup
    * (`setupLine`). Never written down, for the opening instruction's reason.
    */
-  before?: { setup: Setup; log: string; root: string }
+  before?: { setup: Setup; log: string; ended: string; root: string }
   env?: Record<string, string>
   cols?: number
   rows?: number
@@ -241,9 +234,9 @@ export class LaneRegistry {
       () => this.driver.list(),
       () => (this.driver.capabilities.adopt ? this.driver.adopt({}) : Promise.resolve([])),
     ]) {
-      // A driver that cannot answer is a driver with nothing running: the
-      // tmux server is not up, and reporting that as an error on open would
-      // put a stack trace between you and an empty workbench.
+      // A driver that cannot answer is a driver with nothing running, and
+      // reporting that as an error on open would put a stack trace between you
+      // and an empty workbench.
       found.push(...(await ask().catch(() => [])))
     }
     return new Map(found.map((handle) => [handle.id as string, handle]))
@@ -262,7 +255,7 @@ export class LaneRegistry {
         ? {
             ...lane,
             // The handle remembers the line the lane was opened with, opening
-            // instruction and all — tmux keeps the whole spec on its window.
+            // instruction and all.
             // What was written down is the line to come back on, so that is
             // the one kept; everything else about the lane is the driver's.
             spec: { ...handle.spec, args: lane.spec.args },
@@ -341,7 +334,16 @@ export class LaneRegistry {
     // that is already up. So the wrapper is re-decided at every launch and
     // the kind is what decides, not the caller.
     const line = { command: req.command, args: [...(req.args ?? []), ...(req.opening ?? [])] }
-    const prepared = req.before ? setupLine({ ...req.before, node: lastingNode(), line }) : line
+    // The opening is the line's last argument, which a setup cut short at its
+    // deadline is said before (`setupLine`).
+    const prepared = req.before
+      ? setupLine({
+          ...req.before,
+          node: lastingNode(),
+          line,
+          opening: (req.opening?.length ?? 0) > 0,
+        })
+      : line
     const launched = lowered(prepared, this.lowerBy(req))
     const spec: LaneSpec = {
       id: req.id,
@@ -513,6 +515,12 @@ export class LaneRegistry {
   async paste(id: LaneId, text: string): Promise<void> {
     this.requireAlive(id)
     await this.driver.paste(id, text)
+  }
+
+  /** Tell a lane whether it has the window's keyboard, where its program asked to be told. */
+  async keyboard(id: LaneId, has: boolean): Promise<void> {
+    this.requireAlive(id)
+    await this.driver.keyboard(id, has)
   }
 
   /** Whether a lane's program has taken the whole screen (the alternate screen), as it is now. */

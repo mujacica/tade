@@ -1,11 +1,9 @@
 // What an agent may report it found and did not fix, as every harness's tool
 // server offers it: `tade_leftovers`, and the `leftovers` field of `tade_done`.
 //
-// One copy, imported by the servers Claude Code, Codex and ACP agents start —
-// which is why this file imports nothing: it is loaded at the start of every
-// agent's session, before anything else is. pi's supervision extension may
-// import nothing of Tade's at all, so it keeps its own copy, held to this one
-// by its test (`harnesses/pi/test/extension-tools.test.ts`).
+// One copy, imported by the tool server a durable agent starts — which is why
+// this file imports nothing: it is loaded at the start of every agent's
+// session, before anything else is.
 //
 // Both ways go to the same door in the window (`workbench/src/leftovers.ts`):
 // `tade_done` sends its `leftovers` there first, as a call to `tade_leftovers`,
@@ -57,6 +55,36 @@ export const LEFTOVER_ITEMS = {
   },
 } as const
 
+/**
+ * How an agent asks something it cannot go on without: an Inbox item, put to
+ * the orchestrator first, which answers what it can and passes the rest to the
+ * person (`@tade/core`'s `waiting.ts`). A question in a last message is one
+ * nobody is told about; this one waits until somebody answers it.
+ */
+export const ASK_TOOL = {
+  name: 'tade_ask',
+  description:
+    'Ask something you cannot go on without — which option, whether an approach is right, what the person wants — as an item that waits until somebody answers it, instead of a question at the end of your reply that is easy to miss. Give the options and the one you would choose. The orchestrator answers it if the answer is its to give, or puts it to the person; either way the answer comes to you as a message, so stop and wait for it. For a decision about the document your task produces, use tade_document_ready.',
+  parameters: {
+    type: 'object',
+    properties: {
+      question: { type: 'string', description: 'The question, in one or two sentences.' },
+      options: {
+        type: 'array',
+        items: { type: 'string' },
+        description:
+          'The answers to choose from, a few words each. Leave out for an open question.',
+      },
+      recommended: {
+        type: 'integer',
+        description: 'Which option you would choose, counting from 0.',
+      },
+    },
+    required: ['question'],
+    additionalProperties: false,
+  },
+} as const
+
 /** The tool an agent reports with before it finishes. */
 export const LEFTOVERS_TOOL = {
   name: 'tade_leftovers',
@@ -66,6 +94,34 @@ export const LEFTOVERS_TOOL = {
     type: 'object',
     properties: { items: LEFTOVER_ITEMS },
     required: ['items'],
+    additionalProperties: false,
+  },
+} as const
+
+/**
+ * The tool an agent says the person answered it with, directly in its own
+ * lane, where its harness cannot tell Tade so itself (`capabilities.typed`).
+ * Without it the orchestrator — which put the question to them, or was about
+ * to — goes on treating it as open, because it never heard the answer.
+ */
+export const PERSON_ANSWERED_TOOL = {
+  name: 'tade_person_answered',
+  description:
+    'Tell Tade the person answered you directly, by typing in your own terminal rather than through Tade: a question you asked, an approval, a decision, or new instructions. Pass their words exactly as they typed them. The orchestrator is told, so it stops treating your question as open and does not ask them again. Call it once for each such message, as soon as you read it; never for a message Tade passed on, and never for words that are not theirs.',
+  parameters: {
+    type: 'object',
+    properties: {
+      words: {
+        type: 'string',
+        description: 'What the person typed to you, word for word.',
+      },
+      asked: {
+        type: 'string',
+        description:
+          'What you had asked them that this answers, in one line. Leave it out when it answers nothing you asked.',
+      },
+    },
+    required: ['words'],
     additionalProperties: false,
   },
 } as const

@@ -128,11 +128,7 @@ function holding(asked: Asked, whole = true) {
   const kept: unknown[] = []
   const moved: Array<[unknown, string]> = []
   const refused: Array<[string, string]> = []
-  const queue = {
-    ...recorder(asked, 'queue', ['describe', 'change', 'plan', 'schedule', 'decide']),
-    race: recorder(asked, 'race', ['start', 'standing', 'pick']),
-    replay: recorder(asked, 'replay', ['start', 'standing']),
-  }
+  const queue = recorder(asked, 'queue', ['describe', 'change', 'plan', 'schedule', 'decide'])
   const settings = {
     ...recorder(asked, 'settings', [
       'settings',
@@ -294,11 +290,6 @@ describe('the orchestrator for whatever holds the home', () => {
       ['project/sync', { project: 'app' }, 'settings.syncProject'],
       ['watch/list', {}, 'watches.watches'],
       ['watch/change', { watch: 'w', project: 'app', on: true }, 'watches.change'],
-      ['race/start', { project: 'app', name: 'r', entrants: [] }, 'race.start'],
-      ['race/standing', { race: 'r' }, 'race.standing'],
-      ['race/pick', { race: 'r', task: 'app/r-1' }, 'race.pick'],
-      ['replay/start', { project: 'app', name: 'p', ceiling_usd: 5 }, 'replay.start'],
-      ['replay/standing', {}, 'replay.standing'],
       ['updates/read', {}, 'updates.read'],
       ['updates/run', { which: ['tade'] }, 'updates.run'],
       ['window/reload', {}, 'updates.reload'],
@@ -436,11 +427,11 @@ describe('the orchestrator for whatever holds the home', () => {
     tools.hold(it.held)
     tools.start()
     await until('the orchestrator to be attached', () => it.thinkers.length === 1)
-    expect(lends).toEqual(['pi'])
+    expect(lends).toEqual(['durable'])
     expect(adapter.starts.at(-1)?.env?.ANTHROPIC_BASE_URL).toBe('http://127.0.0.1:9/1')
     // Started again — a key kept since, a node linked since — it is asked again.
     await tools.restart()
-    expect(lends).toEqual(['pi', 'pi'])
+    expect(lends).toEqual(['durable', 'durable'])
     expect(adapter.starts.at(-1)?.env?.ANTHROPIC_BASE_URL).toBe('http://127.0.0.1:9/2')
   })
 

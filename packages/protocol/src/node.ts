@@ -52,6 +52,7 @@ export const NODE_VERBS = [
   'has',
   'drain',
   'ledger',
+  'limits',
   'bundle',
   'seed',
   'mirror',
@@ -335,17 +336,12 @@ export const Steer = z.strictObject({
 export type Steer = z.infer<typeof Steer>
 
 /**
- * What a lane's agent has up in its lane — a question, a form, its own yes/no —
- * answered by the options picked, through its harness, as `by`'s (`answerInLane`).
+ * What an older server asks to answer what a lane's agent put up in its lane by
+ * its options. No harness puts anything up to be answered so, so a node reads
+ * none of it and refuses it in words (`link.ts`); the verb stays only so an
+ * older server's ask is refused rather than unreadable.
  */
-export const AnswerInLane = z.strictObject({
-  lane: LaneName,
-  /** What is up, as the node said it (`LaneDoing.inLane.id`). */
-  id: z.string().min(1).max(200),
-  picks: z.array(z.array(z.int().min(0).max(99)).max(99)).max(99),
-  by: z.string().min(1).max(200),
-})
-export type AnswerInLane = z.infer<typeof AnswerInLane>
+export const AnswerInLane = z.unknown()
 
 /** The longest a line run in a box (`run`) may take: a check's limit is never more. */
 export const RUN_MOST_MS = 4 * 60 * 60_000
@@ -430,13 +426,14 @@ export type BoxHeld = z.infer<typeof BoxHeld>
 
 /**
  * A subscription signed in to inside a box (design §10.2 step 5): the
- * harness's vendor's own program, run on the node in a box of its own, whose
- * link the server hands the person. **The token never crosses**: the node
- * keeps it as the person's subscription, and answers the code with the name
- * it is kept under.
+ * vendor's own program, run on the node in a box of its own, whose link the
+ * server hands the person. **The token never crosses**: the node keeps it as
+ * the person's subscription, and answers the code with the name it is kept
+ * under. `account` is what is signed in to — `claude`, `chatgpt` — as the
+ * node's agents can run on it (`SIGN_IN_ACCOUNTS`).
  */
 export const SignIn = z.strictObject({
-  harness: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/),
+  account: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/),
   /** Whose subscription: null for the owner. */
   person: z
     .string()
@@ -444,6 +441,17 @@ export const SignIn = z.strictObject({
     .nullable(),
 })
 export type SignIn = z.infer<typeof SignIn>
+
+/**
+ * The subscriptions a person signs in to on a node, by the account's name,
+ * and the vendor each is kept as (`subscriptionSecret`'s name on the node):
+ * what a Tade Server's desk offers, and the agents in its boxes run on.
+ */
+export const SIGN_IN_ACCOUNTS = {
+  claude: { title: 'Claude', vendor: 'anthropic', kept: 'subscription' },
+  chatgpt: { title: 'ChatGPT', vendor: 'openai', kept: 'subscription.openai' },
+} as const
+export type SignInAccount = keyof typeof SIGN_IN_ACCOUNTS
 
 /**
  * The sign-in `id` finished: with the code the vendor's page gave the person,
@@ -643,6 +651,18 @@ export const Ledger = z.strictObject({
 })
 
 /**
+ * The server's budgets for its boxes (`boxes.budgets` in its owner's config):
+ * one person's tasks in a UTC day, and everything in a UTC month, in dollars.
+ * Handed with the ledger on every report, so a change reaches every node's
+ * proxy within one. A node older than this verb refuses it, and holds its own.
+ */
+export const Limits = z.strictObject({
+  personDayUsd: z.number().positive().max(100_000),
+  orgMonthUsd: z.number().positive().max(1_000_000),
+})
+export type Limits = z.infer<typeof Limits>
+
+/**
  * A box's branch, as a bundle of what the master lacks of it (`have`: the
  * commits the master holds there), a piece at a time from `offset`. The node
  * makes the bundle at offset 0 and keeps it until its last piece is asked.
@@ -713,6 +733,7 @@ export const NODE_BODIES = {
   has: Has,
   drain: Drain,
   ledger: Ledger,
+  limits: Limits,
   bundle: Bundle,
   seed: Seed,
   mirror: Mirror,
@@ -817,6 +838,7 @@ export const NODE_ANSWERS = {
   has: z.strictObject({ has: z.array(Sha256) }),
   drain: z.strictObject({ draining: z.boolean() }),
   ledger: z.strictObject({}),
+  limits: Limits,
   /** Nothing to carry (`size` 0) where the master has the branch's tip already. */
   bundle: z.strictObject({
     size: z.int().min(0),
@@ -854,6 +876,9 @@ export type NodeBody<V extends NodeVerb> = z.infer<(typeof NODE_BODIES)[V]>
 // run on the server, where the extension host and its keys are (`call`), so no
 // key is ever in a box.
 
+/** The most pieces of background work one `doing` carries; past it, the newest are kept. */
+export const BACKGROUND_MOST = 40
+
 /** One lane's agent, as its node's supervision has it now. */
 export const LaneDoing = z.strictObject({
   task: Task,
@@ -861,8 +886,12 @@ export const LaneDoing = z.strictObject({
   run: z.string().min(1).max(64),
   startedAt: z.number(),
   turn: z.enum(['running', 'idle', 'unknown']),
-  /** What it has up in its lane for a person (`@tade/core`'s `InLane`), or null for nothing. */
-  inLane: z.record(z.string(), z.unknown()).nullable(),
+  /**
+   * Nothing, read: what an older node said a lane's agent had up in its lane to
+   * be answered by its options. No harness puts anything up so, so it is taken
+   * and ignored, and a node says null for a server that still expects it.
+   */
+  inLane: z.unknown().optional(),
   /** The last tools it ran, newest last, and how its last turns ended (`Doing`, `TurnEnd`). */
   did: z
     .array(
@@ -877,6 +906,22 @@ export const LaneDoing = z.strictObject({
   ends: z
     .array(z.strictObject({ at: z.number(), status: z.enum(['ok', 'error', 'aborted']) }))
     .max(12),
+  /**
+   * What it left running past its turn (`@tade/core`'s `BackgroundWork`), which
+   * keeps it working between turns; absent where its harness cannot say. Sent
+   * only to a server whose welcome says `background`: an older one reads a
+   * `doing` carrying it as malformed and ends the socket.
+   */
+  background: z
+    .array(
+      z.strictObject({
+        kind: z.string().min(1).max(40),
+        id: z.string().max(200),
+        until: z.number().nullable(),
+      }),
+    )
+    .max(BACKGROUND_MOST)
+    .optional(),
 })
 export type LaneDoing = z.infer<typeof LaneDoing>
 

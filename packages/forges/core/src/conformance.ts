@@ -110,6 +110,7 @@ export function testForge(
         'mergeQueue',
         'stacks',
         'write',
+        'approve',
         'since',
         'accounts',
         'tickets',
@@ -471,6 +472,22 @@ export function testForge(
       expect(await forge.isPrivate(options.ref.repo)).toBeNull()
     })
 
+    it('approves at the commit that was read, and refuses a head that moved', async () => {
+      const forge = await make()
+      if (!forge.capabilities.write || !forge.capabilities.approve) return
+      const one = await forge.review(options.ref)
+      await expect(forge.approve(options.ref, '0'.repeat(40))).rejects.toBeInstanceOf(ForgeError)
+      await forge.approve(options.ref, one.head.sha)
+    })
+
+    it('settles a conversation it has, by its own id', async () => {
+      const forge = await make()
+      if (!forge.capabilities.write || !forge.capabilities.threads) return
+      const thread = (await forge.review(options.ref)).threads[0]
+      if (thread === undefined) return
+      await forge.resolve(options.ref, thread.id)
+    })
+
     it('refuses to write with an account that may only read', async () => {
       if (!options.readOnly) return
       const forge = await options.readOnly()
@@ -480,6 +497,7 @@ export function testForge(
       await expect(forge.say(options.ref, { body: 'hello' })).rejects.toThrow()
       await expect(forge.mark(options.ref, { ready: true })).rejects.toThrow()
       await expect(forge.merge(options.ref, 'squash')).rejects.toThrow()
+      await expect(forge.approve(options.ref, 'a'.repeat(40))).rejects.toThrow()
       await expect(
         forge.markCommit(options.ref.repo, options.commits.withChecks, {
           name: 'tade/conformance',

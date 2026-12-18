@@ -53,6 +53,8 @@ export interface WorkSummary {
   unheard?: string | null
   /** The last that was said of words it was not given. */
   unsent?: string | null
+  /** That its worktree's setup was stopped at its deadline, so it began on a half-made tree. */
+  setup?: string | null
   /** What became of its temporary folder once it was removed, where somebody may have to look. */
   scratch?: string | null
   /** Why it failed, if it did. */
@@ -66,6 +68,12 @@ export interface WorkSummary {
   moved: string | null
   /** That its agent was closed once it had finished (`agent_closed`), which an agent gone does not say. */
   closed: boolean
+  /**
+   * That the person last answered it in its own lane rather than through the
+   * orchestrator (`person_answered`), which nothing else would say: a turn
+   * started there reads like one Tade started.
+   */
+  answered?: boolean
   state: TaskState | null
   lastAt: number | null
 }
@@ -86,11 +94,13 @@ export function summariseWork(
     interrupted: null,
     unheard: null,
     unsent: null,
+    setup: null,
     scratch: null,
     failed: null,
     left: [],
     moved: null,
     closed: false,
+    answered: false,
     state: null,
     lastAt: null,
   }
@@ -128,8 +138,18 @@ export function summariseWork(
           ? `It could not reach Tade for a while — every Tade call it made was refused — until it was ${String(event.detail.mended)}.`
           : 'It cannot reach Tade: every Tade call it makes is refused, and it could not be mended.'
         break
+      // Tade's own trouble, said once per kind: the agent carried on either way.
+      case 'harness_fault': {
+        const kind = String(event.detail.kind ?? 'a fault')
+        const said = `A tool call failed because of the harness, not its own command (${kind}).`
+        if (!summary.notable.includes(said)) summary.notable.push(said)
+        break
+      }
       case 'message_unsent':
         summary.unsent = unsentSaid(event)
+        break
+      case 'setup_cut_short':
+        summary.setup = `Its worktree's setup, ${String(event.detail.command ?? 'its command')}, was stopped at its deadline, so it began with what had been installed by then.`
         break
       case 'egress_refused': {
         // A credential wanted is said once, in its own words; its retries are not news.
@@ -197,6 +217,7 @@ export function summariseWork(
         )
         break
       case 'blueprint_dismissed':
+      case 'environment_retried':
         break
       case 'scratch_saved':
       case 'scratch_kept':
@@ -232,6 +253,11 @@ export function summariseWork(
       case 'task_done':
         open.delete(DOCUMENT)
         break
+      // Answered in its own lane: what it asked is not waiting on anybody.
+      case 'person_answered':
+        open.delete(DOCUMENT)
+        summary.answered = true
+        break
       case 'state_change':
         if (typeof event.detail.state === 'string') summary.state = event.detail.state as TaskState
         break
@@ -243,11 +269,16 @@ export function summariseWork(
         if (event.detail.gone !== true && typeof event.detail.says === 'string')
           summary.notable.push(event.detail.says)
         break
+      // Moved off a plan running out (`swap.ts`): the sentence says from where to where.
+      case 'account_swapped':
+        if (typeof event.detail.says === 'string') summary.notable.push(event.detail.says)
+        break
       case 'agent_closed':
         summary.closed = true
         break
       case 'run_started':
         summary.closed = false
+        summary.answered = false
         break
       case 'task_moved':
         summary.moved = `It went to ${String(event.detail.to ?? 'another machine')}, where it is ${String(event.detail.as ?? 'a task of its own')}, and its conversation stayed here.`
@@ -296,11 +327,13 @@ export function describeWork(summary: WorkSummary, now: number): string {
     )
   if (summary.unheard) sentences.push(summary.unheard)
   if (summary.unsent) sentences.push(summary.unsent)
+  if (summary.setup) sentences.push(summary.setup)
   if (summary.scratch) sentences.push(summary.scratch)
   if (summary.failed) sentences.push(`It failed: ${summary.failed}.`)
   if (summary.moved) sentences.push(summary.moved)
   if (summary.closed)
     sentences.push('Its agent was closed once it had finished; it can be opened again.')
+  if (summary.answered) sentences.push('The person answered it in its own lane.')
   if (summary.waiting) sentences.push(`It is waiting on ${summary.waiting}.`)
   if (summary.left.length > 0) {
     const things = summary.left.length === 1 ? 'something' : `${summary.left.length} things`

@@ -360,6 +360,7 @@ declare module '*/assets/passkey.js' {
     clear?: boolean
     passkey?: {
       asks: boolean
+      offered?: boolean
       made: boolean
       proven: boolean
       until: string | null
@@ -383,10 +384,10 @@ declare module '*/assets/passkey.js' {
   export const FRESH_MS: number
   export const GIVE_UP_MS: number
   export const RETRY_MS: number
-  export function actsAtAll(you: unknown): boolean
-  export function passkeyNeed(you: You): 'make' | 'use' | 'missed' | null
+  export function passkeyNeed(you: You): 'nowhere' | 'make' | 'use' | 'missed' | null
+  export function mustLogIn(you: You): boolean
   export function passkeyBar(
-    need: 'make' | 'use' | 'missed' | null,
+    need: 'nowhere' | 'make' | 'use' | 'missed' | null,
     you: You,
     now: number,
     state: { busy?: boolean; said?: string; does?: () => void },
@@ -406,7 +407,11 @@ declare module '*/assets/passkey.js' {
   export function creationIn(options: Record<string, unknown>): Record<string, unknown>
   export function requestIn(options: Record<string, unknown>): Record<string, unknown>
   export function answerOf(made: unknown, ceremony: string): Record<string, unknown>
-  export function refusedBy(error: unknown): string
+  export function refusedBy(error: unknown, at?: { ms?: number; host?: string }): string
+  export const UNTRUSTED: string
+  export const AT_ONCE: string
+  export const AT_ONCE_LOCAL: string
+  export const AT_ONCE_MS: number
 }
 
 declare module '*/assets/next/pair.js' {
@@ -427,7 +432,11 @@ declare module '*/assets/next/pair.js' {
     enter: () => void
     again: () => void
   }): { node: HTMLElement; standing(status: number): void }
-  export function startPairing(): void
+  export function inHere(
+    ask: (...said: unknown[]) => Promise<{ status: number; body: unknown }>,
+    agent: string | undefined,
+  ): Promise<boolean>
+  export function startPairing(): Promise<void>
 }
 
 declare module '*/assets/next/unreached.js' {
@@ -481,11 +490,14 @@ declare module '*/assets/next/place.js' {
     of: string
     at: string
     task: string | null
+    /** The Inbox item on the card, by its id (`?i=`). */
+    item: string | null
     projects: readonly string[]
     byProject: boolean
   }
   export const DESK: string
   export const HOME: Place
+  export function onCard(place: Place): boolean
   export function placeOf(search: string): Place
   export function placeAt(pathname: string, search: string): Place
   export function pathOf(place: Place): string
@@ -505,6 +517,26 @@ declare module '*/assets/next/place.js' {
   export function treePlace(place: Place, tree: Tree, view: string, at?: string): Place
   export function onShells(place: Place): boolean
   export function shellPlace(project: string, of?: string, at?: string): Place
+  export function onTimeline(place: Place): boolean
+  export function timelinePlace(project: string, of: string): Place
+}
+
+declare module '*/assets/next/timeline-screen.js' {
+  type ActivityOut = import('../src/protocol.ts').ActivityOut
+  type Moments = Pick<ActivityOut, 'here' | 'activity' | 'earlier'>
+  export interface TimelineRow {
+    key: string
+    when: string
+    at: string
+    said: string
+    tone: '' | 'ok' | 'bad' | 'need'
+  }
+  export function timelineOf(
+    answer: Moments | null,
+    now: number,
+  ): { rows: TimelineRow[]; earlier: boolean; none: string }
+  export function heldWith(held: Moments | null, answer: ActivityOut, back?: boolean): Moments
+  export function pathFor(task: string, before?: string | null): string
 }
 
 declare module '*/assets/next/plain.js' {
@@ -527,22 +559,6 @@ declare module '*/assets/next/plain.js' {
     values: Record<string, string>,
   ): { filled: Record<string, string>; missing: string[] }
   export function plainWhy(why: string): string
-}
-
-declare module '*/assets/next/proof.js' {
-  type PlainPress = import('../src/plain.ts').PlainPress
-  type Answer = { status: number; body: any }
-  export const NO_PASSKEY: string
-  export function worksHere(you: unknown): boolean
-  export function proofNeed(press: Pick<PlainPress, 'proof'>, you: unknown): 'yes' | 'no' | 'off'
-  export function prover(of: {
-    ask(method: string, path: string, body: unknown): Promise<Answer>
-    credentials?: () => { get(options: any): Promise<unknown> }
-    now?: () => number
-  }): {
-    ready(is: string, verb: string, body: Record<string, unknown>): Promise<Answer | null>
-    use(is: string): Promise<{ body?: Record<string, unknown>; said?: string; again?: boolean }>
-  }
 }
 
 declare module '*/assets/next/plain-own.js' {
@@ -568,6 +584,19 @@ declare module '*/assets/next/tree-line.js' {
     of: { path: string; line: number; removed?: boolean; sha?: string },
     words: string,
   ): string
+  export function commentsName(key: string): string
+  export function commentsSaid(comments: readonly { at: string; words: string }[]): string
+}
+
+declare module '*/assets/next/tree-edit.js' {
+  export const SOURCE_MOST: number
+  export function unsavedWhy(one: { blob: string; text: string; words: string }): string
+  export function saveBody(
+    at: { tree: { project: string; of: string }; path: string },
+    one: { blob: string; words: string },
+    key: string,
+    rev: number,
+  ): Record<string, unknown>
 }
 
 declare module '*/assets/next/trees.js' {
@@ -720,12 +749,17 @@ declare module '*/assets/next/folds.js' {
     rows: readonly Row[],
     live: boolean,
   ): (Counted & { up: boolean; said: string })[]
-  export function limitsOf(store: Store): {
+  export interface Limit {
     key: string
     name: string
     why: string | null
+    remembered: boolean
+    at: number | null
     windows: { label: string; used: number; resetsAt: number | null }[]
-  }[]
+    reset: { label: string; at: number | null }[]
+  }
+  export function limitsOf(store: Store): Limit[]
+  export function shareSaid(limit: { remembered: boolean }, used: number): string
   export function openedIn(rows: readonly Row[], place: Place): Row | null
   export function crossed(
     was: readonly { key: string; name: string }[] | null,
@@ -979,6 +1013,7 @@ declare module '*/assets/next/work-acts.js' {
 }
 
 declare module '*/assets/next/words.js' {
+  export const STEER_MOST: number
   export const WHYS: Readonly<Record<string, string>>
   export function whySaid(why: string): string
   export function agentDoing(task: unknown, queued: unknown, group: string): string
@@ -1047,21 +1082,57 @@ declare module '*/assets/next/inbox.js' {
     place: Place,
     seen: Seen,
     now: number,
+    answered?: readonly Row[],
   ): (Section & { fresh: number })[]
+  export function foldedRows(
+    rows: readonly Row[],
+    inbox: unknown,
+    keyOf: (id: string) => string,
+  ): (Row & { folded?: string | null; waiting?: unknown })[]
+  export function answeredRows(inbox: unknown, keyOf: (id: string) => string): Row[]
   export function needCount(rows: readonly Row[], place?: Place | null): number
   export const ROW_COMMAND: number
-  export interface Deadline {
-    left: number
-    waits: number
-    lapsed: boolean
+  export interface Choice {
+    word: string
+    typed: Record<string, unknown>
+    main: boolean
   }
-  export function deadlineOf(row: Row, now: number): Deadline | null
-  export function deadlineSaid(deadline: Deadline | null): string
-  export function rowPressOf(
+  export const PERSONA_KEY: string
+  export const PROPOSALS: { view: string; task: null; at: string }
+  export const ROW_CHOICES: number
+  export const ROW_CHOICE: number
+  export function questionOf(
     row: Row,
-    now?: number | null,
-  ): { kind: string; word: string; what?: string; asked?: string; picks?: number[][] } | null
+  ): { id: string; options: string[]; recommended: number | null } | null
+  export function rowPressOf(row: Row): {
+    kind: string
+    word: string
+    what?: string
+    choices?: Choice[]
+    question?: { id: string; options: string[]; recommended: number | null }
+  } | null
   export function emptySaid(filtered: boolean, at: string): string
+  export function itemIdOf(row: Row): string
+  export function cardQueue(sections: readonly Section[], skip?: ReadonlySet<string>): Row[]
+  export function cardIn(
+    queue: readonly Row[],
+    id: string | null,
+    before?: readonly string[],
+  ): Row | null
+  export function nextOf(queue: readonly Row[], id: string): Row | null
+  export function upNextOf(
+    queue: readonly Row[],
+    id: string | null,
+    most?: number,
+  ): { rows: Row[]; all: number }
+  export function kindOf(row: Row): { glyph: string; tone: string; said: string }
+  export function agentOf(row: Row): string
+  export function askedOf(row: Row): string
+  export function thereRows(
+    places: readonly unknown[],
+    keyOf: (id: string) => string,
+    monoOf: (name: string) => string,
+  ): (Row & { machine: string; mono: string; there: { place: any; agent: any } })[]
 }
 
 declare module '*/assets/next/inbox-press.js' {
@@ -1069,7 +1140,36 @@ declare module '*/assets/next/inbox-press.js' {
     ctx: unknown,
     row: Record<string, any>,
     type: () => void,
-  ): { word: string; does: () => void } | null
+  ): {
+    word: string
+    does: () => void
+    choices?: { word: string; main: boolean; does: () => void }[]
+  } | null
+  export function answerOn(
+    ctx: unknown,
+    verb: 'question' | 'persona',
+    row: Record<string, any> | null,
+    typed: Record<string, unknown>,
+  ): Promise<{ ok: boolean; said: string }>
+  export const NOTHING_FOLLOWS: string
+  export interface CardAnswer {
+    word: string
+    main: boolean
+    go: () => Promise<{ ok: boolean; said: string }>
+  }
+  export function cardActsOf(
+    ctx: unknown,
+    row: Record<string, any>,
+  ): {
+    answers: CardAnswer[]
+    words: { word: string; go: (said: string) => Promise<{ ok: boolean; said: string }> } | null
+    main: { word: string; does: () => void } | null
+    open: string | null
+    openWord: string
+    opens: boolean
+  }
+  export function handDraft(row: Record<string, any>): string
+  export function thereActs(ctx: unknown, row: Record<string, any>): ReturnType<typeof cardActsOf>
 }
 
 declare module '*/assets/next/machine-screen.js' {
@@ -1082,6 +1182,9 @@ declare module '*/assets/next/machine-screen.js' {
   }
   export function bytesSaid(bytes: number): string
   export function healthOf(host: unknown): Fact[]
+  export function signInsOf(
+    store: Store,
+  ): { key: string; name: string; words: string; tight: boolean; why: string | undefined }[]
   export function machineView(
     store: Store,
     rows: readonly Row[],
@@ -1185,6 +1288,7 @@ declare module '*/assets/next/acts.js' {
     row: unknown,
     session: unknown,
   ): { verb: string; word: string; sure?: boolean; typed: Record<string, unknown> }[]
+  export function sureOf(verb: string, word: string, task: unknown): string
   export function press(
     ctx: {
       ask(method: string, path: string, body: Record<string, unknown>): Promise<unknown>
@@ -1579,11 +1683,12 @@ declare module '*/assets/next/shells.js' {
   export function linesPathOf(one: One, before: number): string
   export function shellAt(one: One): string
   export function shellOfAt(at: string | null): One | null
-  export function shellsIn<T extends { project: string; task: string }>(
+  export function shellsIn<T extends { project: string; task: string; agent?: boolean }>(
     shells: readonly T[],
     project: string,
     task: string,
   ): T[]
+  export function shellNamed(one: { name: string; agent?: boolean }): string
   export function heldLines(): {
     took(next: Frame): { anew: boolean; touched: Set<number> }
     forget(): void
@@ -1802,4 +1907,141 @@ declare module '*/assets/full-keys.js' {
 
 declare module '*/assets/full-grid.js' {
   export function safeLink(url: unknown): string | null
+}
+
+declare module '*/assets/next/rail.js' {
+  export const HERE: 'here'
+  /** A rail's place, as `PlaceRowSchema` sends one. */
+  export interface PlaceAgentRow {
+    task: string
+    title: string | null
+    mark: string
+    reason: string
+    movedAt: string | null
+    rev: string | null
+    queued: boolean
+    parked: boolean
+    can: string[]
+    cannot: { verb: string; why: string }[]
+    approval?: { id: string; tool: string; command: string | null; notShown: number } | null
+    asked?: {
+      id: string
+      kind: string
+      says: string
+      questions: {
+        ask: string
+        header: string | null
+        many: boolean
+        options: { label: string; detail: string | null }[]
+      }[]
+      pressable: boolean
+      why: string | null
+    } | null
+  }
+  export interface PlaceRow {
+    id: string
+    name: string
+    kind: 'this' | 'server'
+    state: 'live' | 'stale' | 'down'
+    asOf: string | null
+    said: string | null
+    inbox: number | null
+    rev: number | null
+    verbs: string[]
+    projects: {
+      name: string
+      title: string | null
+      rev: string | null
+      can: string[]
+      cannot: { verb: string; why: string }[]
+      agents: PlaceAgentRow[]
+    }[]
+  }
+  export interface Tile {
+    id: string
+    name: string
+    mono: string
+    state: 'live' | 'stale' | 'down'
+    kind: 'this' | 'server'
+    need: number | null
+    on: boolean
+    line: string
+    said: string
+    href: string
+  }
+  export interface PlaceSection {
+    key: string
+    name: string
+    rows: {
+      key: string
+      agent: PlaceAgentRow
+      group: string
+      name: string
+      what: string
+      ago: string
+      presses: { verb: string; word: string; sure: boolean }[]
+    }[]
+  }
+  export function placesIn(places: unknown): PlaceRow[]
+  export function railShown(places: unknown): boolean
+  export function chosenOf(search: string, places: unknown): string
+  export function placePath(id: string): string
+  export function monogramOf(name: string): string
+  export function placeLine(place: PlaceRow, need: number | null, now: number): string
+  export function tileSaid(place: PlaceRow, need: number | null, now: number): string
+  export function badgeSaid(need: number | null): string
+  export function tilesOf(
+    places: unknown,
+    chosen: string,
+    hereNeed: number | null,
+    now: number,
+  ): Tile[]
+  export function elsewhereNeed(tiles: readonly Tile[]): number
+  export const ALL_MACHINES: string
+  export function pillSaid(
+    tiles: readonly Tile[],
+    inbox: boolean,
+  ): { mono: string; name: string; n: number; said: string } | null
+  export function pressesThere(
+    agent: PlaceAgentRow,
+  ): { verb: string; word: string; sure: boolean }[]
+  export function bodyThere(
+    verb: string,
+    place: PlaceRow,
+    agent: PlaceAgentRow,
+    key: string,
+  ): Record<string, unknown> | null
+  export function placeView(place: PlaceRow, now: number): PlaceSection[]
+  export function nthPlace(places: unknown, n: number): string | null
+  export function whereOn(machine: string, where: string | undefined): string
+  export function actsThere(
+    places: unknown,
+    chosen: string,
+    every: boolean,
+  ): {
+    key: string
+    name: string
+    said: string
+    where: string
+    group: string
+    place: string
+    task: string
+    verb: string
+    word: string
+    sure: boolean
+  }[]
+  export function pressThere(
+    ctx: unknown,
+    place: PlaceRow | undefined,
+    task: string,
+    verb: string,
+  ): Promise<string>
+}
+
+declare module '*/assets/next/make.js' {
+  export const MARK_GLYPHS: Record<string, string>
+  export const KEEP_IT: string
+  export function confirmsOn(name: string): void
+  export function sureQuestion(words: string, sure: string | undefined): string
+  export function sureMain(words: string, on?: string): string
 }

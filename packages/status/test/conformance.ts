@@ -34,7 +34,6 @@ function fixture(): Fixture {
     tasks.push(`app/t${i}`)
   }
   const config = ConfigSchema.parse({
-    workspace: { adopt: false },
     projects: { app: { root: r.root } },
   })
   const home = tmp('tade-collector-home-')
@@ -152,7 +151,6 @@ export function testCollector(name: string, make: () => StatusCollector): void {
 
     it('answers a project it cannot read with a warning, not with unknown', async () => {
       const config = ConfigSchema.parse({
-        workspace: { adopt: false },
         projects: { gone: { root: tmp('tade-collector-gone-') } },
       })
       const answer = await open().collect(f.ask({ config }))

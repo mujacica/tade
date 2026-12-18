@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type {
   AgentSignal,
+  BackgroundWork,
   Lane,
   LivenessProbe,
   LivenessTable,
@@ -16,7 +17,11 @@ import type { PendingApproval, UpInLane } from './workers.ts'
 // Turns what Tade is holding — lanes it opened, agents it supervises — into
 // the liveness signals `tade status` derives task state from.
 
-export function laneSignal(lane: LaneRecord, turn: TurnState = 'unknown'): AgentSignal {
+export function laneSignal(
+  lane: LaneRecord,
+  turn: TurnState = 'unknown',
+  background?: BackgroundWork[],
+): AgentSignal {
   return {
     source: 'lane',
     provider: lane.harness ?? basename(lane.spec.command),
@@ -27,6 +32,8 @@ export function laneSignal(lane: LaneRecord, turn: TurnState = 'unknown'): Agent
     // changes either way — so what the agent itself said decides, when it has.
     turn: lane.alive ? turn : 'idle',
     pendingPermissions: [],
+    // What it left running past its turn, which keeps it working between turns.
+    ...(background && lane.alive ? { background } : {}),
     consecutiveFailures: 0,
     exitCode: lane.exitCode,
   }
@@ -43,12 +50,13 @@ export function runSignal(
   pending: PendingApproval[],
   turn: TurnState = 'unknown',
   upInLane: UpInLane | null = null,
+  background?: BackgroundWork[],
 ): AgentSignal {
   const waiting = pending.filter((p) => p.run === handle.run)
   const held = waiting.map((p) => p.summary)
   return {
     source: 'run',
-    provider: handle.harness ?? 'pi',
+    provider: handle.harness ?? 'durable',
     sessionId: handle.run,
     ...(handle.sessionId ? { conversation: handle.sessionId } : {}),
     alive: true,
@@ -57,6 +65,7 @@ export function runSignal(
     pendingPermissions: held,
     // Its own reason, by which of the three it is (`inLaneReason`), not an approval's.
     upInLane: upInLane === null ? null : { kind: upInLane.kind, says: upInLane.asks },
+    ...(background ? { background } : {}),
     consecutiveFailures: 0,
     exitCode: null,
   }
@@ -71,6 +80,8 @@ export interface RunningWork {
   turnOf?(run: string): TurnState
   /** What a run has up in its own lane for a person, or null for nothing. */
   upInLaneOf?(run: string): UpInLane | null
+  /** What a run left running past its turn; undefined where its harness cannot say. */
+  backgroundOf?(run: string): BackgroundWork[] | undefined
   /** What each task's agent wrote while this window watched (`Doings`). */
   readonly workers?: { wrote(): ReadonlyMap<string, readonly Wrote[]> }
   /**
@@ -92,11 +103,14 @@ export function livenessFrom(work: RunningWork): LivenessProbe {
       // An agent's lane and its run are one agent: its id names both.
       const turn = (run: string) => safely(() => work.turnOf?.(run) ?? 'unknown', 'unknown')
       const up = (run: string) => safely(() => work.upInLaneOf?.(run) ?? null, null)
+      const away = (run: string) => safely(() => work.backgroundOf?.(run), undefined)
       return [
-        ...lanes.filter((l) => l.kind === 'agent').map((l) => laneSignal(l, turn(l.id))),
+        ...lanes
+          .filter((l) => l.kind === 'agent')
+          .map((l) => laneSignal(l, turn(l.id), away(l.id))),
         ...runs
           .filter((r) => r.task === task)
-          .map((r) => runSignal(r, pending, turn(r.run), up(r.run))),
+          .map((r) => runSignal(r, pending, turn(r.run), up(r.run), away(r.run))),
       ]
     },
 
@@ -171,11 +185,13 @@ export async function livenessTableFrom(work: RunningWork): Promise<LivenessTabl
  * Whether an agent is mid-turn is what its run said, as the journal has it
  * (`turnsFrom`), handed in by whoever read the journal: a lane alone cannot
  * say, and without it every live agent — one that has finished included — is
- * `working`.
+ * `working`. What it left running past its turn is too (`backgroundFrom`):
+ * without it an idle agent waiting on its own tests reads waiting on you.
  */
 export async function laneLivenessFromFile(
   home: string,
   turns: ReadonlyMap<string, TurnState> = new Map(),
+  background: ReadonlyMap<string, BackgroundWork[]> = new Map(),
 ): Promise<LivenessProbe> {
   const lanes = await readLanes(join(home, 'lanes.json'))
   const live = lanes.map((lane) =>
@@ -186,7 +202,7 @@ export async function laneLivenessFromFile(
     async lanes(task: TaskId): Promise<AgentSignal[]> {
       return of(task)
         .filter((l) => l.kind === 'agent')
-        .map((lane) => laneSignal(lane, turns.get(lane.id)))
+        .map((lane) => laneSignal(lane, turns.get(lane.id), background.get(lane.id)))
     },
     async records(task: TaskId): Promise<Lane[]> {
       return of(task).map(asLane)

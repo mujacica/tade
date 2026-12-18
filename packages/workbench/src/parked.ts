@@ -93,9 +93,10 @@ export interface ParkedBy {
 }
 
 /**
- * That picking this up again would be approving work from outside, which a
- * request from off the machine may not do — nor the orchestrator, whose
- * tools say approving one is the person's (`tade_intake`).
+ * That picking this up again would be approving work from outside, which only
+ * the person does — at the keyboard (`you`) or on a device of theirs that got
+ * past the away view's door (`device <id>`, decided 16 Dec) — and never the
+ * orchestrator, whose tools say approving one is the person's (`tade_intake`).
  *
  * **The hole this closes, said out loud because it is not obvious.** A
  * proposed intake *is* a parked task — that is the shape the queue fix chose,
@@ -103,7 +104,8 @@ export interface ParkedBy {
  * park could approve a stranger's ticket into an agent, which is *accept work
  * from an outside source* by a longer route. Intake runs only in a Tade
  * Server's held Tade, so this is where such a task can be: only the person
- * lifts one, and no verb from away reaches it.
+ * lifts one. Their device is them; the request stays material whoever
+ * presses (`OUTSIDE_IS_MATERIAL`).
  *
  * Only ever the **lift**: adding a hold is always safe, and a device parking
  * one of these is a person saying *not this one yet*.
@@ -113,10 +115,15 @@ export class NotYours extends Error {
     super(
       by === 'orchestrator'
         ? `${task} came from outside this machine: approving it is a person's, never the orchestrator's`
-        : `${task} came from outside this machine: approving it is a keypress here, not a request from away`,
+        : `${task} came from outside this machine: approving it is the person's own press`,
     )
     this.name = 'NotYours'
   }
+}
+
+/** Whether a `by` is the person: the keyboard, or one of their paired devices. */
+function thePerson(by: string): boolean {
+  return by === 'you' || /^device [0-9a-f]{16}$/.test(by)
 }
 
 /**
@@ -134,12 +141,12 @@ export async function park(
   parked: boolean,
   how: ParkedBy = {},
 ): Promise<ParkResult> {
-  // Asked **before** the write, and only of anybody but the person at the
-  // machine lifting a hold — a paired device, or the orchestrator, which reads
-  // the request's own words and could be talked into it: `NotYours` has the
-  // argument. A file that cannot be read is not refused here — `setParked` is
-  // the one that says there is no task.
-  if (!parked && how.by !== undefined && how.by !== 'you') {
+  // Asked **before** the write, and only of anybody but the person lifting a
+  // hold — at the keyboard or on a device of theirs — such as the
+  // orchestrator, which reads the request's own words and could be talked into
+  // it: `NotYours` has the argument. A file that cannot be read is not refused
+  // here — `setParked` is the one that says there is no task.
+  if (!parked && how.by !== undefined && !thePerson(how.by)) {
     const file = await readTaskFile(tade.home, task)
     if (file !== null && taskOrigin(file.by).kind === 'intake') throw new NotYours(task, how.by)
   }

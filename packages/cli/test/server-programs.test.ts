@@ -6,7 +6,7 @@ import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { serverDeclared } from '../src/commands/setup-facts.ts'
 
 // Tade Server's own programs — firecracker and runsc for the node's boxes,
-// cloudflared for its tunnel — reach the Programs list `tade setup`, `tade
+// Claude Code and Codex for its sign-ins, cloudflared for its tunnel — reach the Programs list `tade setup`, `tade
 // update` and the Updates page read, where Tade Server is installed, and
 // nowhere else. Firecracker is declared on every node and in use on none:
 // a node runs its boxes with `DEFAULT_PROVIDER` (gVisor) unless told.
@@ -24,13 +24,15 @@ describe('serverDeclared', () => {
     expect(await serverDeclared(env('no-server', 'no-node'))).toEqual([])
   })
 
-  it('folds firecracker, runsc and cloudflared in beside the ports, in use as the homes say', async () => {
+  it('folds firecracker, runsc, the sign-ins and cloudflared in beside the ports, in use as the homes say', async () => {
     mkdirSync(join(root, 'server'))
     mkdirSync(join(root, 'node'))
     const installed = neededPrograms(await serverDeclared(env('server', 'node')))
     expect(installed.map((one) => [one.command, one.inUse])).toEqual([
       ['firecracker', false],
       ['runsc', false],
+      ['claude', false],
+      ['codex', false],
       ['cloudflared', false],
     ])
 
@@ -40,6 +42,8 @@ describe('serverDeclared', () => {
     expect(running.map((one) => [one.command, one.inUse])).toEqual([
       ['firecracker', false],
       ['runsc', true],
+      ['claude', true],
+      ['codex', true],
       ['cloudflared', true],
     ])
   })

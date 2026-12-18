@@ -5,6 +5,7 @@ import { Receipts } from '../src/receipts.ts'
 import { routesFor, SHELL } from '../src/routes.ts'
 import {
   carryShell,
+  keysTyped,
   type ShellCall,
   type ShellCursor,
   type ShellFrame,
@@ -38,7 +39,14 @@ afterEach(closeAll)
 const DEVICE = '00112233445566aa'
 const KEY = 'abcdefgh12345678'
 const ON: Surface = { ...BASE, acting: true }
-const ROW = { id: 'app/terminals/1', since: 5, project: 'app', task: '', name: 'terminal 1' }
+const ROW = {
+  id: 'app/terminals/1',
+  since: 5,
+  project: 'app',
+  task: '',
+  name: 'terminal 1',
+  agent: false,
+}
 const OPEN = { do: 'open', project: 'app', task: '', cols: 80, rows: 24 } as const
 const at = { id: ROW.id, since: ROW.since }
 const TYPE = { do: 'type', ...at, data: 'secret words\r', pasted: false } as const
@@ -83,6 +91,8 @@ describe('the one act on a terminal', () => {
       tool: 'shell type',
       task: '',
       about: ROW.id,
+      keys: 13,
+      pasted: false,
       state: 'type',
       why: 'done',
     })
@@ -162,6 +172,9 @@ describe('the one act on a terminal', () => {
       { ...OPEN, cwd: '/etc' },
       { do: 'resize', ...at, cols: 80, rows: 1_000 },
       { do: 'close', id: '', since: 1 },
+      { do: 'rename', ...at, name: '' },
+      { do: 'rename', ...at, name: 'a\nb' },
+      { do: 'rename', ...at, name: 'x'.repeat(81) },
     ]) {
       expect((await carryShell({ key: KEY, act }, ctx)).refusal?.error).toBe('malformed')
     }
@@ -169,6 +182,27 @@ describe('the one act on a terminal', () => {
     expect(made.calls).toEqual([])
     const opened = await carryShell({ key: KEY, act: OPEN }, ctx)
     expect(opened.did).toMatchObject({ tool: 'shell open', about: 'app' })
+  })
+
+  it('counts the keys it typed, and says nothing of which', async () => {
+    // A character each; an arrow, a function key and an Alt-letter are one.
+    expect(keysTyped('ls\r')).toBe(3)
+    expect(keysTyped('\x1b[A\x1b[1;5C\x1bOP\x1bb')).toBe(4)
+    expect(keysTyped('\x1b')).toBe(1)
+    expect(keysTyped('héllo 👋')).toBe(7)
+    const ctx = await context(acting().shells)
+    const pasted = await carryShell(
+      { key: KEY, act: { ...TYPE, data: 'npm run deploy -- --token hunter2\r', pasted: true } },
+      ctx,
+    )
+    expect(pasted.did).toMatchObject({ tool: 'shell type', keys: 34, pasted: true })
+    expect(JSON.stringify(pasted.did)).not.toContain('hunter2')
+    // A refusal counts what was asked too: what was refused is as much the audit's.
+    const refused = await carryShell({ key: KEY, act: TYPE }, { ...ctx, unlocked: false })
+    expect(refused.did).toMatchObject({ state: 'refused', keys: 13, pasted: false })
+    // Only typing is counted.
+    const opened = await carryShell({ key: `${KEY}o`, act: OPEN }, ctx)
+    expect(opened.did).not.toHaveProperty('keys')
   })
 
   it('says why it was not done, and that the window broke', async () => {

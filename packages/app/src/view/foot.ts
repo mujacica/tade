@@ -12,22 +12,15 @@ import {
 import type { Frame } from '../frame.ts'
 import { type Hit, pointingIn, rowHit, sameTarget, shift, type Target } from '../hits.ts'
 import { linkedRow } from '../links.ts'
-import {
-  type AppState,
-  activeTerminal,
-  markGlyph,
-  ORCHESTRATOR_TAB,
-  terminalsOf,
-} from '../model.ts'
+import { type AppState, activeTerminal, terminalsOf } from '../model.ts'
 import type { HeldLines } from '../scroll.ts'
 import { BAR } from '../scrollbar.ts'
 import type { Regions } from '../selection.ts'
 import type { Look, Skin } from '../skin.ts'
-import type { TalkTab } from '../talk-tab.ts'
-import { onATurn } from '../transcript.ts'
 import { type Drawn, fit, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
 import { blockAt, laneRegion, pointedIn, screenRows, scrolledBar, typingIn } from './lane.ts'
+import { chosenView, type MachineView } from './machine-view.ts'
 import { gutterBeside } from './rows.ts'
 import { dollars, shortened, shortModel, tokens } from './text.ts'
 
@@ -134,54 +127,59 @@ export function updatesChip(
   return null
 }
 
-/** The conversation's tab has something in it nobody has seen: a shape no agent's mark has. */
-const UNREAD = '•'
-
 /**
- * The bottom panel's row of tabs, drawn on its top edge: the orchestrator,
- * each terminal of the project you are in, `+` for another, and on the right
- * find, fill the window and fold away. The rule around them is the handle
- * that resizes the panel.
+ * The bottom panel's row of tabs, drawn on its top edge: the orchestrator of
+ * the machine you stand on (`MachineView.talk`), each terminal of the project you are in,
+ * `+` for another, and on the right find, fill the window and fold away. The
+ * rule around them is the handle that resizes the panel.
  */
 export function bottomTabs(
   state: AppState,
   width: number,
   skin: Skin,
   pointer: Pointer,
-  now = 0,
-  unread = false,
-  talks: readonly TalkTab[] = [],
+  machines: readonly MachineView[],
 ): { text: string; hits: Hit[] } {
   const edge: Target = { kind: 'divider', edge: 'bottom' }
   const lit = state.resizing === 'bottom' || sameTarget(state.hover, edge)
   const rule = lit ? skin.signal : skin.chrome
   const line = '━'
   const row = new Row(width, skin, pointer).text(`${line} `, rule)
-  const orchestrator: Target = { kind: 'bottom-tab', tab: ORCHESTRATOR_TAB }
-  // The thing you talk to says it is working the way a project's tab says its
-  // agents are: the same turning mark (`markGlyph`, so the two can never be
-  // two vocabularies), inside the block rather than beside it, because a glyph
-  // outside a painted tab belongs to the tab on its left as much as to this
-  // one. Drawn whichever tab is in front — the moment it is worth seeing is
-  // the moment you are looking at a terminal instead — and only while it is
-  // actually on a turn, like the marks on a project's tab: a mark kept in
-  // reserve all day is a tab that never says anything.
+  // The orchestrator of the machine you stand on (`AppState.machine`), and
+  // only that one: called the orchestrator wherever it runs, because it is the
+  // one you are talking to there, and every machine's tabs below were a row
+  // three machines filled. Another machine's is drawn beside it only while it
+  // is the one in front — somebody asked it about a project there while
+  // standing here — and then by its machine's name, since it is not this
+  // place's: a conversation in front with no tab lit over it is one nobody
+  // could tell whose it was. It says it
+  // is working the way a project's tab says its agents are: the same turning
+  // mark (`markGlyph`, so the two can never be two vocabularies), inside the
+  // block rather than beside it, because a glyph outside a painted tab
+  // belongs to the tab on its left as much as to this one. Drawn whichever
+  // tab is in front — the moment it is worth seeing is the moment you are
+  // looking at a terminal instead — and only while it is actually on a turn,
+  // like the marks on a project's tab: a mark kept in reserve all day is a
+  // tab that never says anything.
   //
-  // Something said in it while you were looking at another tab (`unread`)
-  // takes the same place, so a turn that ends while you are away hands its
+  // Something said in it while you were looking at another tab takes the
+  // same place (`UNREAD`), so a turn that ends while you are away hands its
   // column from one mark to the other and the tabs beside it stay where they
-  // are. What it is doing outranks what it did.
-  const mark = onATurn(state.transcript) ? markGlyph('working', now) : unread ? UNREAD : null
-  row.tab(
-    mark ? `orchestrator ${mark}` : 'orchestrator',
-    orchestrator,
-    state.bottom === ORCHESTRATOR_TAB,
-  )
-  // Each other machine's orchestrator beside this one's, by the machine's
-  // name (`talk-tab.ts`): its own marks for a turn, something unread and a
-  // link that is down, in the order its tabs along the top are in.
-  for (const talk of talks) {
-    row.space().tab(talk.label, { kind: 'bottom-tab', tab: talk.tab }, talk.tab === state.bottom)
+  // are. What it is doing outranks what it did. A server's wears its link's
+  // mark too, while it is down (`talk-tab.ts`).
+  const chosen = chosenView(machines, state.machine)?.talk ?? null
+  const front = machines.find(
+    ({ talk }) => talk !== null && talk !== chosen && talk.tab === state.bottom,
+  )?.talk
+  let first = true
+  for (const [talk, label] of [
+    [chosen, chosen?.label],
+    [front, front?.named],
+  ] as const) {
+    if (talk === null || talk === undefined || label === undefined) continue
+    if (!first) row.space()
+    first = false
+    row.tab(label, { kind: 'bottom-tab', tab: talk.tab }, talk.tab === state.bottom)
   }
   for (const terminal of terminalsOf(state)) {
     const on = terminal.id === state.bottom
@@ -646,11 +644,26 @@ export function renderFoot(
           pressure === 'tight' ? skin.bad : pressure === 'warm' ? skin.waiting : skin.done
         r.text(`${window.label} `, money, target)
         if (show.bars) r.meter(share(window), PLAN_CELLS, lit(target, tone), target).space()
-        r.text(`${used}%`, lit(target, tone), target)
+        // A remembered reading is what was used when it was said, and nothing
+        // has said anything since: at least that much, never a fresh figure.
+        r.text(`${plan.remembered ? '≥' : ''}${used}%`, lit(target, tone), target)
         // Without a clock there is no "in two hours" to say, only the share.
         const left = frame.now === undefined ? null : resetsIn(window, frame.now)
         if (left !== null && show.reset) r.text(` ↻ ${duration(left)}`, money, target)
       })
+      // A window that has started over since the reading is said as that, and
+      // never as the share it had: what is used of the new one nobody has said.
+      if (show.both) {
+        for (const reset of plan.reset ?? []) {
+          r.text(' · ', skin.chrome, target)
+          r.text(`${reset.label} reset`, money, target)
+        }
+      }
+      // When a remembered reading was said, beside the figures it is about: a
+      // trimming like when each window comes back, and said again on the page.
+      if (plan.remembered && show.reset && frame.now !== undefined) {
+        r.text(` · ${duration(Math.max(0, frame.now - plan.at))} ago`, money, target)
+      }
       owe(target)
     }
     // What those turns would have cost at the published rate, beside the plan

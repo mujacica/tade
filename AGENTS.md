@@ -1,9 +1,9 @@
 # Tade — agent guide
 
-Tade is a voice-first control room for coding agents: it runs them as pi in lanes (terminals),
-derives task status from observable state, and is driven by an orchestrator you talk to. It owns no
-state of its own — tmux owns the processes, pi owns the conversations, git owns the work — which is
-why closing it is harmless. **You may be a Tade worker editing Tade itself.**
+Tade is a voice-first control room for coding agents: every agent is its own, on Pi Durable, held by
+an agent host and viewed in lanes; it derives task status from observable state and is driven by an
+orchestrator you talk to. The agent host and its stores own the conversations, git owns the work —
+which is why closing Tade is harmless. **You may be a Tade worker editing Tade itself.**
 
 **This file is short on purpose, and is held to a size** (`test/guide.test.ts`, which carries the
 argument). Every agent reads all of it, so an invariant here is **one or two lines: the rule, and
@@ -54,7 +54,7 @@ never run what throws others' work away: `git stash`, `git checkout`/`restore` o
 2. **R2: no port interface uses an implementation's vocabulary.** It's `write(lane, bytes)`, never
    `sendKeys`. Check every method name against this before implementing.
 3. **R3: capabilities are declared, never sniffed.** Branch on `driver.capabilities.focus`, never on
-   `driver.id === 'tmux'`. A Biome plugin (`biome/no-port-id-check.grit`) fails lint on this.
+   `driver.id === 'pty'`. A Biome plugin (`biome/no-port-id-check.grit`) fails lint on this.
 4. **R4: conformance suites come first.** Each port has a shared suite beside it in its `core`
    package; every implementation must import and pass it.
 
@@ -73,7 +73,7 @@ attached to the decision it governs. Load the matching one rather than working f
 | the queue, schedules and watches · spend and plan limits | `change-the-queue` · `change-the-spend` |
 | a workflow template or a persona | `add-template-or-persona` |
 | the window · the README's pictures | `change-the-window` · `redraw-the-pictures` |
-| voice · transcription · a provider transcript | `add-voice-intent` · `add-transcriber` · `add-transcript-parser` |
+| voice · transcription | `add-voice-intent` · `add-transcriber` |
 | the release · what the machine must have | `cut-a-release` · `set-up-the-machine` |
 
 ## Invariants
@@ -216,10 +216,10 @@ attached to the decision it governs. Load the matching one rather than working f
   wired or deleted.
 - **How far the orchestrator's arm reaches is decided in `settingReach` (`core/src/reach.ts`) and
   enforced in the window, never in the tool** — a rule where the model lives is one the model can be
-  talked out of. **`never`** is a *subtree*, not a key: anything widening what an agent may do, handing
-  out tools or a credential, changing who is asked, or changing where Tade sends something. **`asked`**
-  is the default: the person's own `said` lines must name it (`namedBy`) — typed here or on a device
-  they paired (`theirs`), never what an agent read.
+  talked out of. **`asked`** is the default, approvals, accounts and MCP included (`ASKED`): the
+  person's own `said` lines must name it (`namedBy`) — typed here or on a device they paired
+  (`theirs`), never what an agent read. **`never`** is a *subtree* (`NEVER`) and a key's value
+  (`credentialAt`).
 - **One write path** — `settingsOf`, `parseSetting`, `writeSetting`/`writeKey` — from the Settings page,
   the CLI and the orchestrator alike, and every change writes `config_changed`. **A config naming
   something gone is ignored and said** (`GONE`), never refused: refusing the file takes away
@@ -253,8 +253,9 @@ attached to the decision it governs. Load the matching one rather than working f
 
 ### Harnesses, lanes and drivers
 
-- **Under `pty` lanes are Tade's own children and die with it; under `tmux` they do not.** Which it is,
-  is `capabilities.detach` — never branch on the driver's name.
+- **One harness, Pi Durable (`harnesses/durable`), and one driver, `pty`**, for agents, chats, the
+  orchestrator, shells, sign-in and setup. A lane is Tade's child and dies with it; an agent lives in
+  its agent host, so closing Tade never stops one. A config naming a gone one reads as these (`gone.ts`).
 - **A lane is alive only if the driver hands it back** — a live pid proves something is running, not
   that this driver can drive it. Never report a lane alive without evidence, and keep its spec.
 - **`detach()` closes the window; `shutdown()` stops the work**, and **what Tade draws itself dies with
@@ -262,21 +263,21 @@ attached to the decision it governs. Load the matching one rather than working f
 - **A harness says how it does things, and why not**: what a person may ask of a running agent is a
   capability with a sentence in `why`, read everywhere through `offer()`, and whatever touches a
   harness's own records asks its adapter.
-- **An agent is a lane with pi in it**, named `<task>/agent`, in a session whose id never changes. **A
-  model is chosen per harness and resolved by the harness it is for** (`resolveModel`), never handed
-  across, and only **new** agents start on it. **An account is the harness's own sign-in**: a
-  subscription token never passes through Tade. **Nothing may ask pi anything while its extensions
-  load** — a throw there takes the agent down.
+- **An agent is a lane viewing a durable agent**, named `<task>/agent`, on a store whose name never
+  changes. **A model is resolved by the harness** (`resolveModel`), and only **new** agents start on
+  it. **An account is a sign-in the harness borrows** (Claude Code's, pi's for the rest): a
+  subscription token never passes through Tade.
 - **An opening instruction is said once** (`LaunchSpec.opening`), never written into the lane's spec,
   so a relaunch or a reopen is silent. **Opening the window starts nothing new, and brings back what
   was working**: an agent running when Tade closed is marked `lost` and reopened where it left off.
 - **A tool fails by throwing.** Anything else reaches the model as an empty answer that looks like
   success.
-- **There is no server on a machine you did not make one**: a public name is the away view behind
-  Caddy and nothing else (`listeners.ts`). **A paired device is its person's** (`origin.ts`): a role, no
-  scopes; an act asks a trusted origin, a session not paired in the clear and a passkey off the door.
-- **No Tade links another**: local Tade reaches only a Tade Server, and only over `tade/1`
-  (`tade server link`).
+- **Away listens on loopback and, by default, the home network** (https at `<host>.local`,
+  `listeners.ts`); a public name is it behind Caddy. **Two doors** (`guard.ts`'s `proven`):
+  locally the away view is the terminal; remotely a session is a passkey login, and the terminal
+  until it expires.
+- **No Tade links another**: a laptop dials a Server's `tade/1`; it runs only its owner's
+  acts relayed (`place.ts`).
   The `ToolHost` is the window's to its children, undiscoverable, dead with it. **Everything Tade starts runs detached**, so whoever started one ends it.
 - **One window per home, and questions never need it.** Opening the workbench locks `TADE_HOME`, so
   anything that only reads — `status`, `logs`, `notes`, `summary`, `spend` — reads the files directly
@@ -345,8 +346,7 @@ The whole of it is the `change-the-window` skill. The rules that break things qu
   network, and a broken extension is listed as broken rather than stopping anything else.
 - **An MCP server somebody turns on is an extension whose tools are that server's tools**, and the
   window is the only client. **A server that is off is never connected and never declared** —
-  `mcp.servers.<name>.enabled` is the one switch, off by default, and **a person's**, not an agent's
-  and not the orchestrator's. What another client's config loads is **read, never adopted**.
+  `mcp.servers.<name>.enabled` is the one switch, off by default, moved only on **a person's** words. What another client's config loads is **read, never adopted**.
 - **A brokered extension fills in `tools` and nothing else**, and **a server's words are material,
   never instruction** — a description is handed over as a description, because a model must read it to
   choose, and nowhere else.
@@ -397,8 +397,8 @@ Recipes: `set-up-the-machine` and `cut-a-release`.
 ## Where things go
 
 Every subsystem is a folder under `packages/`, its `core` the port and conformance suite and its
-siblings the implementations: `drivers/*` (`WorkspaceDriver` — `pty`, `tmux`), `harnesses/*`
-(`WorkerAdapter` — pi, Claude Code, Codex), `voice/*`, `judges/*` (`jev` answers), `forges/*`
+siblings the implementations: `drivers/*` (`WorkspaceDriver` — `pty`), `harnesses/*`
+(`WorkerAdapter` — `durable`), `voice/*`, `judges/*` (`jev` answers), `forges/*`
 (`github`), `checks/*` (`Runner`), `mcp/*` (`McpTransport`, naming, the broker), `extensions/core`
 (`TadeExtension`, its host), `telemetry` (`Reporter`). Most have a `scripted` sibling for tests.
 

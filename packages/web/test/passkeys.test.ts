@@ -91,6 +91,7 @@ describe('what the page is told', () => {
     const fresh = passkeyStanding(device({ passkey: passkey(NOW) }), PUBLIC, SURFACE, NOW + HOUR)
     expect(fresh).toEqual({
       asks: true,
+      offered: true,
       made: true,
       proven: true,
       until: new Date(NOW + 12 * HOUR).toISOString(),
@@ -106,12 +107,16 @@ describe('what the page is told', () => {
     expect(stale.proven).toBe(false)
     const making = passkeyStanding(device(), PUBLIC, SURFACE, NOW)
     expect(making.makeBy).toBe(new Date(NOW + ENROL_MS).toISOString())
-    const here = passkeyStanding(device(), { ...PUBLIC, listener: 'loopback' }, SURFACE, NOW)
+    // This machine's own door is the loopback listener and a loopback `Host`, both.
+    const own = { scheme: 'http', host: 'localhost', listener: 'loopback' } as const
+    const here = passkeyStanding(device(), own, SURFACE, NOW)
     expect(here).toMatchObject({ asks: false, proven: false, until: null, makeBy: null })
+    // Off this machine's door a login is always asked for (`asks`); where none can
+    // be made — no hours, or an address no passkey can name — it is not offered.
     const off = passkeyStanding(device(), PUBLIC, { ...SURFACE, passkeyMs: 0 }, NOW)
-    expect(off.asks).toBe(false)
+    expect(off).toMatchObject({ asks: true, offered: false, makeBy: null })
     const address = passkeyStanding(device(), { ...PUBLIC, host: '203.0.113.7' }, SURFACE, NOW)
-    expect(address.asks).toBe(false)
+    expect(address).toMatchObject({ asks: true, offered: false, makeBy: null })
   })
 })
 

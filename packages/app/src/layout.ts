@@ -26,9 +26,31 @@ export interface LayoutPrefs {
   grow?: boolean
   /** Filling the window above the buttons, or folded to its row of tabs. */
   bottom?: 'open' | 'max' | 'min'
+  /**
+   * The rail is drawn down the left (`view/rail.ts`): while a Tade Server is
+   * linked or anything waits on you (`railShown`), since with one machine and
+   * nothing waiting there is nothing to choose.
+   */
+  rail?: boolean
+  /** Columns for the rail, as dragged to; snapped and clamped by `railWidthOf`. */
+  railWidth?: number
 }
 
 export interface Layout {
+  /**
+   * Columns for the machine rail, its edge not counted, or 0 where none is
+   * drawn. It runs down beside the sidebar and the pane only, which start
+   * `railWidth + 1` columns in; the bottom panel and the buttons are below
+   * it, the whole width (`stripWidth`).
+   */
+  railWidth: number
+  /**
+   * Columns for the bottom panel and the buttons: the whole window, the rail
+   * never beside them. What the orchestrator's line wraps at and a terminal
+   * there is made, because it is what they are drawn in — a line wrapped
+   * wider than it is drawn has its last characters cut off the right.
+   */
+  stripWidth: number
   /** Columns for the projects list. */
   sidebarWidth: number
   stripHeight: number
@@ -84,6 +106,40 @@ export const MINIMUM = { sidebar: 12, strip: 4, main: 20, body: 1 }
 export const SIDEBAR_MOST = 80
 
 /**
+ * The machine rail's widths: the boxes alone, where each machine's name and
+ * the line under it start, where its counted marks join the name, and the
+ * most it is ever given — past that nothing it draws is cut.
+ */
+export const RAIL = { boxes: 9, named: 16, counted: 24, most: 28 } as const
+
+/**
+ * Whether the rail is drawn: a server linked, anything waiting on the person,
+ * or the Inbox open. The one answer the drawing and the lanes are sized by.
+ */
+export function railShown(servers: number, waiting: number, inboxOpen: boolean): boolean {
+  return servers > 0 || waiting > 0 || inboxOpen
+}
+
+/**
+ * The rail at the width somebody wants: between the boxes and `named` it
+ * snaps back to the boxes, because a name cut to three letters says less than
+ * the letter in its box already does.
+ */
+export function railWidthOf(wanted: number | undefined): number {
+  const width = Math.round(wanted ?? RAIL.boxes)
+  return width < RAIL.named ? RAIL.boxes : Math.min(width, RAIL.most)
+}
+
+/**
+ * The rail folded to its boxes, or opened all the way out from them: the one
+ * key for it (the leader, then `0`). A rail dragged to anywhere past the
+ * boxes is open, and folds.
+ */
+export function railToggled(wanted: number | undefined): number {
+  return railWidthOf(wanted) > RAIL.boxes ? RAIL.boxes : RAIL.most
+}
+
+/**
  * Fit the preferences to the terminal actually in front of you.
  *
  * A preference is a wish, not an instruction: a 40-column sidebar in an
@@ -94,7 +150,15 @@ export function resolveLayout(
   prefs: LayoutPrefs,
   frame: { width: number; height: number },
 ): Layout {
-  const width = Math.max(MINIMUM.sidebar + MINIMUM.main + 1, frame.width)
+  // The rail and its edge come off the left of the sidebar and the pane,
+  // and only ever the boxes' width where the window is too narrow for more.
+  const wantedRail = prefs.rail === true ? railWidthOf(prefs.railWidth) : 0
+  const railWidth =
+    wantedRail > RAIL.boxes && frame.width - wantedRail - 1 < MINIMUM.sidebar + MINIMUM.main + 1
+      ? RAIL.boxes
+      : wantedRail
+  const left = railWidth > 0 ? railWidth + 1 : 0
+  const width = Math.max(MINIMUM.sidebar + MINIMUM.main + 1, frame.width - left)
   const height = Math.max(MINIMUM.strip + MINIMUM.body + CHROME, frame.height)
 
   // Unasked, the bottom panel takes no more than a third: it is context, not the
@@ -126,6 +190,8 @@ export function resolveLayout(
   const widest = Math.min(SIDEBAR_MOST, width - MINIMUM.main - 1)
   const sidebarWidth = clamp(wanted, MINIMUM.sidebar, Math.max(MINIMUM.sidebar, widest))
   return {
+    railWidth,
+    stripWidth: left + width,
     sidebarWidth,
     stripHeight: Math.max(stripHeight, room),
     mainWidth: width - sidebarWidth - 1,
@@ -166,8 +232,9 @@ export interface Spot {
  * the write on the way out of the window, since closing Tade in a project is
  * leaving it too.
  *
- * Standing in a project on another machine (`elsewhere`) is not standing in
- * this one: the spot here was kept as you left it, and nothing in front now is
+ * Standing in a project on another machine (`elsewhere`), or on that machine
+ * in none of its projects (`machine`, `goToMachine`), is not standing in this
+ * one: the spot here was kept as you left it, and nothing in front now is
  * where you were in it.
  */
 export function whereYouWere(state: {
@@ -176,8 +243,10 @@ export function whereYouWere(state: {
   bottom: string
   spots: Readonly<Record<string, Spot>>
   elsewhere?: object | null
+  machine?: string | null
 }): Record<string, Spot> {
-  if (!state.project || (state.elsewhere && state.focused === null)) return { ...state.spots }
+  const away = Boolean(state.elsewhere) || Boolean(state.machine)
+  if (!state.project || (away && state.focused === null)) return { ...state.spots }
   return {
     ...state.spots,
     [state.project]: { focused: state.focused, bottom: state.bottom },
@@ -253,6 +322,8 @@ export interface RememberedWindow {
   /** The task whose pane had focus. */
   focused: string | null
   sidebarWidth?: number
+  /** The machine rail as wide as it was dragged, or folded and opened to. */
+  railWidth?: number
   stripHeight?: number
   /** `H` beside AGENTS was on: the finished agents are kept out of the list. */
   hidingDone?: boolean
@@ -348,6 +419,7 @@ export function asRemembered(value: unknown): RememberedWindow | null {
   return {
     focused: typeof raw.focused === 'string' ? raw.focused : null,
     ...size('sidebarWidth'),
+    ...size('railWidth'),
     ...size('stripHeight'),
     ...(typeof raw.hidingDone === 'boolean' ? { hidingDone: raw.hidingDone } : {}),
     ...(folded ? { folded } : {}),

@@ -303,16 +303,22 @@ describe('the window, starting and ending agents', () => {
     })
   })
 
-  it('closes an agent with its ×: stopped, and gone from the list', async () => {
+  it('closes a finished agent with its ×: stopped, and gone from the list', async () => {
     await start()
     await until('the agent', () =>
       screenOf(terminal.written).some((row) => row.includes('refunds')),
+    )
+    // Finished, and drawn so: only a finished agent goes in one press — any
+    // other is asked about (`close-unfinished.test.ts`).
+    await client.markDone('app/refunds', { by: 'you' })
+    await until('it drawn finished', () =>
+      screenOf(terminal.written).some((row) => row.includes('✓ refunds')),
     )
     const agent = find('refunds')
     terminal.press(`\x1b[<35;${agent.col + 1};${agent.row + 1}M`)
     await until('its buttons', () => (screenOf(terminal.written)[agent.row] ?? '').includes('×'))
     click((screenOf(terminal.written)[agent.row] ?? '').indexOf('×'), agent.row)
-    // Nothing of it unmerged, so nothing to ask: it goes.
+    // Finished and nothing of it unmerged, so nothing to ask: it goes.
     await until('it to be removed', async () =>
       (await client.events({ types: ['task_removed'] })).some(
         (event) => event.task === 'app/refunds',
@@ -424,6 +430,11 @@ describe('closing the last agent in a project', () => {
       const cross = (shown()[agent.row] ?? '').indexOf('×')
       terminal.press(`\x1b[<0;${cross + 1};${agent.row + 1}M`)
       terminal.press(`\x1b[<0;${cross + 1};${agent.row + 1}m`)
+      // Not finished, so it is asked about first; removing it is the answer.
+      await until('the question', () => shown().join('\n').includes('Remove anyway'))
+      const anyway = at('Remove anyway') as { row: number; col: number }
+      terminal.press(`\x1b[<0;${anyway.col + 2};${anyway.row + 1}M`)
+      terminal.press(`\x1b[<0;${anyway.col + 2};${anyway.row + 1}m`)
       await until(
         'it to be removed',
         async () =>

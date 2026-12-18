@@ -377,7 +377,8 @@ export class Extensions implements Subject {
   }
 
   /**
-   * Turn a server on or off — which is a setting, and a person's alone.
+   * Turn a server on or off — which is a setting, and the person's: here, or
+   * the orchestrator on their own words naming it (`settingReach`).
    *
    * Taking a capability away may be immediate and giving one may not: turning
    * one off drops it from what is offered at once, and turning one on

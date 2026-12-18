@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { type Config, ConfigSchema, setupLine, taskDir } from '@tade/core'
+import { type Config, ConfigSchema, cutShortTold, endingTold, setupLine, taskDir } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -20,6 +20,8 @@ import {
   prepareWorktree,
   REFRESH_FROM_BYTES,
   setupBefore,
+  setupEndedOf,
+  setupEndedPath,
   setupLogPath,
   setupTold,
 } from '../src/prepare.ts'
@@ -170,6 +172,7 @@ describe('the setup before a new agent', () => {
       before: {
         setup: { command: 'npm ci', from: 'package-lock.json', deadline_s: 600 },
         log: setupLogPath(repo.home, made.id),
+        ended: setupEndedPath(repo.home, made.id),
         root: repo.root,
       },
     })
@@ -183,29 +186,54 @@ describe('the setup before a new agent', () => {
 })
 
 describe('the setup line, run', () => {
-  const run = (command: string, deadline_s: number, agent: string) => {
-    const dir = tmp('tade-setup-')
+  /**
+   * The setup line, run as a lane runs it. `opening` is handed to the agent as
+   * its last argument, as a harness's opening instruction is, and `agent`
+   * sees it as `$2`, after a first argument of its own line.
+   */
+  const run = (
+    command: string,
+    deadline_s: number,
+    agent: string,
+    opening?: string,
+    dir = tmp('tade-setup-'),
+    ended = join(dir, 'setup-ended.json'),
+  ) => {
     const log = join(dir, 'setup.log')
     const line = setupLine({
       setup: { command, from: 'a test', deadline_s },
       log,
+      ended,
       root: dir,
       node: process.execPath,
-      line: { command: '/bin/sh', args: ['-c', agent] },
-    })
-    return new Promise<{ ran: { exitCode: number | null; stdout: string }; log: string }>(
-      (done) => {
-        const child = spawn(line.command, line.args, { cwd: dir })
-        let stdout = ''
-        child.stdout.on('data', (b: Buffer) => {
-          stdout += b.toString()
-        })
-        child.on('exit', (exitCode) =>
-          done({ ran: { exitCode, stdout }, log: readFileSync(log, 'utf8') }),
-        )
+      line: {
+        command: '/bin/sh',
+        args: ['-c', agent, 'agent', 'its own', ...(opening === undefined ? [] : [opening])],
       },
-    )
+      opening: opening !== undefined,
+    })
+    return new Promise<{
+      ran: { exitCode: number | null; stdout: string }
+      log: string
+      ended: unknown
+    }>((done) => {
+      const child = spawn(line.command, line.args, { cwd: dir })
+      let stdout = ''
+      child.stdout.on('data', (b: Buffer) => {
+        stdout += b.toString()
+      })
+      child.on('exit', (exitCode) =>
+        done({
+          ran: { exitCode, stdout },
+          log: readFileSync(log, 'utf8'),
+          ended: existsSync(ended) ? JSON.parse(readFileSync(ended, 'utf8')) : null,
+        }),
+      )
+    })
   }
+
+  /** What the agent was handed, each argument between brackets. */
+  const ARGS = 'printf "[%s]" "$@"'
 
   it('shows the command, runs it, writes what it printed, then starts the agent', async () => {
     const { ran, log } = await run(
@@ -221,6 +249,108 @@ describe('the setup line, run', () => {
     expect(log).toContain('installing from /')
     expect(log).toContain('failed: exit 3; the agent starts now.')
     expect(log).not.toContain('agent ran')
+  })
+
+  it('hands the agent its opening as it was where the setup finished, and writes how it ended', async () => {
+    const fine = await run('echo installed', 60, ARGS, 'do the work')
+    expect(fine.ran.stdout).toContain('[its own][do the work]')
+    expect(fine.ended).toMatchObject({ how: 'done', command: 'echo installed', deadline_s: 60 })
+  })
+
+  it('says a setup that failed before the agent’s opening, as it says one cut short', async () => {
+    const dir = tmp('tade-setup-failed-')
+    const failed = await run('exit 3', 60, ARGS, 'do the work', dir)
+    const told = endingTold('failed', { command: 'exit 3', deadline_s: 60 }, join(dir, 'setup.log'))
+    expect(failed.ran.stdout).toContain(`[its own][${told}\n\ndo the work]`)
+    expect(failed.ended).toMatchObject({ how: 'failed', said: 'failed: exit 3' })
+  })
+
+  it('says a setup skipped with ctrl+c before the agent’s opening', async () => {
+    const dir = tmp('tade-setup-skipped-')
+    const log = join(dir, 'setup.log')
+    const command = 'echo installing; sleep 60'
+    const line = setupLine({
+      setup: { command, from: 'a test', deadline_s: 120 },
+      log,
+      ended: join(dir, 'setup-ended.json'),
+      root: dir,
+      node: process.execPath,
+      line: { command: '/bin/sh', args: ['-c', ARGS, 'agent', 'its own', 'do the work'] },
+      opening: true,
+    })
+    // Its own group, so ctrl+c reaches the lane's shell and the setup as a
+    // terminal sends it; paced by the setup having begun, never by a sleep.
+    const child = spawn(line.command, line.args, { cwd: dir, detached: true })
+    let stdout = ''
+    const exited = new Promise<void>((done) => child.on('exit', () => done()))
+    await new Promise<void>((begun) =>
+      child.stdout.on('data', (b: Buffer) => {
+        stdout += b.toString()
+        if (stdout.includes('installing\n')) begun()
+      }),
+    )
+    process.kill(-child.pid!, 'SIGINT')
+    await exited
+    const told = endingTold('skipped', { command, deadline_s: 120 }, log)
+    expect(stdout).toContain(`[its own][${told}\n\ndo the work]`)
+    expect(JSON.parse(readFileSync(join(dir, 'setup-ended.json'), 'utf8'))).toMatchObject({
+      how: 'skipped',
+    })
+  })
+
+  it('says a setup stopped at its deadline before the agent’s opening, with the command and where its log is', async () => {
+    // A real install-shaped command that will not finish in time: the wait is
+    // the setup's own deadline, and the test waits on the lane, not a clock.
+    const dir = tmp('tade-setup-cut-')
+    const { ran, ended } = await run(
+      'echo half of it; sleep 60; echo the rest',
+      1,
+      ARGS,
+      'do the work\nin two lines',
+      dir,
+    )
+    const told = cutShortTold(
+      { command: 'echo half of it; sleep 60; echo the rest', deadline_s: 1 },
+      join(dir, 'setup.log'),
+    )
+    // One argument, the same one, with the sentence before it: nothing else moved.
+    expect(ran.stdout).toContain(`[its own][${told}\n\ndo the work\nin two lines]`)
+    // Its command line is shown with `the rest` in it; the line it would print never came.
+    expect(ran.stdout).not.toMatch(/^the rest$/m)
+    expect(ended).toMatchObject({ how: 'deadline', deadline_s: 1 })
+    expect((ended as { ran_s: number }).ran_s).toBeGreaterThanOrEqual(1)
+  })
+
+  it('leaves the line alone where it carries no opening, though the setup was cut short', async () => {
+    const { ran, ended } = await run('sleep 60', 1, ARGS)
+    expect(ran.stdout).toContain('[its own]')
+    expect(ran.stdout).not.toContain('Before anything else')
+    expect(ended).toMatchObject({ how: 'deadline' })
+  })
+
+  it('is read back by the task it was written for, and an old ending goes when a setup begins again', async () => {
+    const repo = project()
+    const made = await task(repo, 'reread')
+    expect(await setupEndedOf(repo.home, made.id)).toBeNull()
+    const dir = taskDir(repo.home, made.id)
+    await run('exit 0', 60, ARGS, 'go', dir, setupEndedPath(repo.home, made.id))
+    expect((await setupEndedOf(repo.home, made.id))?.how).toBe('done')
+    // While a second one runs there is no ending yet, rather than the first one's.
+    writeFileSync(join(dir, 'gate'), '')
+    const second = run(
+      `while [ -e ${join(dir, 'gate')} ]; do sleep 0.05; done`,
+      60,
+      ARGS,
+      'go',
+      dir,
+      setupEndedPath(repo.home, made.id),
+    )
+    for (let i = 0; i < 200 && existsSync(setupEndedPath(repo.home, made.id)); i++)
+      await new Promise((r) => setTimeout(r, 25))
+    expect(await setupEndedOf(repo.home, made.id)).toBeNull()
+    rmSync(join(dir, 'gate'))
+    await second
+    expect((await setupEndedOf(repo.home, made.id))?.how).toBe('done')
   })
 
   it('stops the whole of a setup that runs past its deadline, and the agent starts anyway', async () => {

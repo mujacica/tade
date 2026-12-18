@@ -1,6 +1,8 @@
-import type { OnPlan, PlanStanding, Race, Runtime, WorkflowField, WorkflowPlace } from '@tade/core'
+import type { OnPlan, PlanStanding, Runtime, WorkflowField, WorkflowPlace } from '@tade/core'
+import type { Answered, Waiting } from '@tade/core/pure'
 import type { LanePointing, LaneScrolling } from '@tade/drivers-core'
-import type { EvalsView, ReplaysView } from './evaluations.ts'
+import type { JudgeReplayFact } from '@tade/extensions-core'
+import type { EvalsView } from './evaluations.ts'
 import type { FileEntry } from './files.ts'
 import type { LayoutPrefs } from './layout.ts'
 import type { Linker } from './links.ts'
@@ -451,6 +453,27 @@ export interface Frame {
     provider: string | null
     credential?: string | null
   }
+  /**
+   * The sign-in the agent you are looking at runs as — its harness's own, or
+   * an account added beside it; for a harness on another's sign-ins (Pi
+   * Durable on Claude Code's) the one it borrows — and the fullest window of
+   * that plan, as tade_limits reads it. Absent or null where its harness keeps
+   * its own sign-ins out of Tade's reach, or nothing has been learned yet.
+   */
+  account?: {
+    /** As every surface names it: `@personal`, `own sign-in`, `claude-code @work` for a borrowed one. */
+    label: string
+    /**
+     * The fullest window: what is left of it, 0 to 100, and its length (`5h`,
+     * `7d`). `atMost` where the reading is remembered rather than held now (at
+     * most that much is left), and `ago` how long since it was said, where that
+     * is long enough to say (`ACCOUNT_FRESH_MS`). Null where nothing has said
+     * — never drawn as all of it left.
+     */
+    left: { percent: number; window: string; atMost?: true; ago?: number } | null
+    /** Whether its harness can move it to another account: the chip is then a menu. */
+    movable: boolean
+  } | null
   /** What it says it actually runs on, and how full its context is. */
   vitals?: { model: string | null; thinking?: string | null; contextPercent: number | null } | null
   /**
@@ -479,17 +502,16 @@ export interface Frame {
   talkTabs?: readonly TalkTab[]
   /** That machine's conversation, while its orchestrator's tab is in front (`wire/server-talk.ts`). */
   talk?: TalkShown
-  /**
-   * Every race the window can see: the entrants given one request, in the
-   * order the facts put them, undecided races first (`racesIn`).
-   */
-  races?: readonly Race[]
   /** The Spend panel's view, when it is open. */
   spendView?: SpendView | null
   /** The Evaluations panel's view, while it is open and once the journal is read. */
   evaluations?: EvalsView | null
-  /** Every replay, newest first, and the judges asked again, while the Evaluations panel is on them. */
-  replays?: ReplaysView | null
+  /**
+   * What candidate judges answered when asked Jev's questions again
+   * (`jev_replay`), newest first, while the Evaluations panel is on the Judge
+   * tab — null where no judge here keeps any.
+   */
+  judgesAgain?: readonly JudgeReplayFact[] | null
   /** What the open panel needs that the window does not: a menu, a diff, models. */
   panel?: Partial<
     Pick<
@@ -606,19 +628,6 @@ export interface Frame {
     tone: 'quiet' | 'warning' | 'bad'
     viewable: boolean
   }[]
-  /**
-   * Tade's own tools, lent into each agent as an MCP server of its own, for the
-   * light along the top: how many agents should have one, and how many do.
-   *
-   * This and not the brokered servers. The lamp is about whether the
-   * `tade_*` tools an agent is holding actually work — a server that died takes
-   * them with it, and because it is the harness's child rather than Tade's,
-   * nothing is told when it goes. The brokered servers have the Extensions
-   * page, which can say *why* about each of them.
-   *
-   * `expected` of nought draws nothing: no agent here takes its tools that way.
-   */
-  mcp?: { expected: number; alive: number; looked: boolean }
   /** The orchestrator's model, shown on its tab: undefined where the window has no orchestrator. */
   orchestratorModel?: string | null
   /** How hard the orchestrator thinks, as the config has it; null where nothing was chosen. */
@@ -644,6 +653,13 @@ export interface Frame {
   /** Every schedule, as the SMART QUEUE shows it. */
   schedules?: readonly ScheduleView[]
   /**
+   * What waits on somebody (`waitingItems`), for DECISIONS and every count of
+   * it: the one list the window, the away view and a place's badge all read.
+   */
+  waiting?: readonly Waiting[]
+  /** What waited and was answered lately, and by whom (`answeredFrom`), newest first. */
+  answered?: readonly Answered[]
+  /**
    * Every plan, for the Plans screen (`wire/plans.ts`): asked only while it is
    * open, and null before the first look at the tasks, which is not *no plans*.
    */
@@ -655,15 +671,6 @@ export interface Frame {
   /** How to colour it. Plain unless told otherwise. */
   skin?: Skin
 }
-
-/**
- * How Tade's own tool servers are, in the one word a light has room for.
- *
- * `unknown` where nothing could look — never drawn as nought, which would read
- * as every one of them having gone. `gone` is the drop: an agent that should
- * have Tade's tools and has not got them.
- */
-export type McpState = 'unknown' | 'alive' | 'gone'
 
 /**
  * What an agent's row is told it cost: its billed money and tokens, and the
@@ -702,7 +709,11 @@ export interface Spend {
    * the strip still says `—` about; a plan's turns alone are no bill at all.
    */
   unpricedBill?: boolean
-  /** Per agent: what its row draws, with the kinds of money it is made of (`TaskSpent`). */
+  /**
+   * Per agent: what its row draws, with the kinds of money it is made of
+   * (`TaskSpent`) — over the task's whole life (`Live.spendByTask`), not the
+   * day the rest of this is: the lane beside it says the whole conversation.
+   */
   byTask: Readonly<Record<string, TaskSpent>>
   /** How long the agents have run today, all of them added together. */
   runtime?: Runtime

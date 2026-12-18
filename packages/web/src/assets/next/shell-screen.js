@@ -1,5 +1,7 @@
 // The terminals: the ones there are, and one of them open. A real shell on this
 // machine, drawn and typed into, with the keys a phone's keyboard does not have.
+// Beside a task, its agent's own lane is the first of them, called Screen: typed
+// into the same way, and never closed here (stopping it is the agent's menu's).
 //
 // What may be typed is decided by the machine at every act (`shells.ts`). What
 // is here only says why not before somebody tries.
@@ -21,6 +23,7 @@ import {
   pressed,
   refusalSaid,
   shellAt,
+  shellNamed,
   shellOfAt,
   shellsIn,
   sizeIn,
@@ -291,7 +294,9 @@ export function shellScreen(ctx, shell) {
     say('')
     held.forget()
     grid.clear()
-    grid.label(`What ${next.name ?? 'the terminal'} shows`)
+    grid.label(
+      next.agent === true ? 'What the agent shows' : `What ${next.name ?? 'the terminal'} shows`,
+    )
     follow = followOf({
       one: next,
       took: (frame) => {
@@ -380,15 +385,52 @@ export function shellScreen(ctx, shell) {
     ctx.go(shellPlace(place.project, place.of), 'replace')
   }
 
+  // Call it something else, as the window's own Rename… does: a box, then Save.
+  const naming = el('form', { class: 'term-name' })
+  const nameBox = el('input', {
+    attrs: { type: 'text', maxlength: '80', 'aria-label': 'What it is called' },
+  })
+  const save = button('Save', { kind: 'main' })
+  save.setAttribute('type', 'submit')
+  into(naming, nameBox, save)
+  naming.hidden = true
+  naming.addEventListener('submit', (event) => {
+    event.preventDefault()
+    void rename()
+  })
+
+  async function rename() {
+    const mine = one
+    const name = nameBox.value.trim()
+    if (mine === null || name === '') return
+    const answer = await typing.send({ do: 'rename', id: mine.id, since: mine.since, name })
+    if (answer.status !== 200) {
+      say(refusalSaid(answer, ctx.sentence), true)
+      return
+    }
+    naming.hidden = true
+    await look()
+  }
+
   const another = button('Open another', { does: () => void open(place.project, place.of) })
+  const renamed = button('Rename', {
+    does: () => {
+      naming.hidden = !naming.hidden
+      if (!naming.hidden) {
+        nameBox.value = one?.name ?? ''
+        nameBox.focus()
+      }
+    },
+  })
   const shut = sureButton('Close', () => void close(), { sure: 'Close? What runs in it stops' })
-  into(acts, another, shut)
+  into(acts, another, renamed, shut, naming)
 
   const named = (task) => ctx.rows().find((row) => row.id === task)?.name
 
   function listIn(view) {
     title.textContent !== 'Shells' && textIn(title, 'Shells')
-    const shells = list?.shells ?? []
+    // An agent's own screen is reached from its task, never listed as a shell.
+    const shells = (list?.shells ?? []).filter((one) => one.agent !== true)
     textIn(sub, shells.length === 0 ? '' : shells.length === 1 ? '1 open' : `${shells.length} open`)
     const mine = hostsOf(view.store, HOME)
     none.hidden = list !== null && list.why === null && mine.length > 0
@@ -452,7 +494,8 @@ export function shellScreen(ctx, shell) {
         ? (own[0] ?? null)
         : (own.find((each) => shellAt(each) === place.at) ?? (list === null ? null : asked))
     textIn(title, place.of === '' ? place.project : (named(place.of) ?? place.of))
-    textIn(sub, place.of === '' ? 'Shells' : `Shells, ${place.project}`)
+    const screen = want?.agent === true
+    textIn(sub, place.of === '' ? 'Shells' : `${screen ? 'Screen' : 'Shells'}, ${place.project}`)
     tabs.hidden = own.every((each) => want !== null && shellAt(each) === shellAt(want))
     keyed(
       tabs,
@@ -460,7 +503,7 @@ export function shellScreen(ctx, shell) {
       shellAt,
       () => el('a', { class: 'tree-tab' }),
       (tab, each) => {
-        textIn(tab, each.name)
+        textIn(tab, shellNamed(each))
         tab.setAttribute('href', pathOf(shellPlace(place.project, place.of, shellAt(each))))
         const is = want !== null && shellAt(each) === shellAt(want)
         classOn(tab, 'on', is)
@@ -486,9 +529,9 @@ export function shellScreen(ctx, shell) {
     another.hidden = no !== '' || list === null
     textIn(
       another.querySelector('.btn-words'),
-      own.length === 0 ? 'Open a terminal' : 'Open another',
+      own.some((each) => each.agent !== true) ? 'Open another' : 'Open a terminal',
     )
-    shut.hidden = no !== '' || want === null || over !== ''
+    shut.hidden = no !== '' || want === null || over !== '' || screen
     why.hidden = no === '' || list === null
     textIn(why, no)
     const quiet = no !== '' || over !== ''

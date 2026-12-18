@@ -12,15 +12,21 @@ import {
   type FreshStart,
   finishedFrom,
   historyFrom,
+  keepYou,
   LOCAL,
   loadConfig,
   modelDetail,
   ORCHESTRATOR_SAID,
+  personaProposalsIn,
+  personaRecord,
+  personasWorthAnother,
   readFreshStarts,
+  saidLinesOf,
   type ThinkingLevel,
   TOLD_EVENTS,
   type ToldPrint,
   tadeHome,
+  type YouPerson,
 } from '@tade/core'
 import type { ExtensionHost, ExtensionWorkbench } from '@tade/extensions-core'
 import type { HarnessModels, WorkerAdapter } from '@tade/harnesses-core'
@@ -106,6 +112,13 @@ export interface OrchestratingOptions {
    * its own (`SpentBy`).
    */
   env?: (config: Config) => Promise<NodeJS.ProcessEnv | undefined>
+  /**
+   * Whose Tade it is, on a Tade Server, where every user's shares one home and
+   * the owner's reads the whole journal: the "you" profile is counted from
+   * this user's own `said` lines alone, and kept apart unless they are the
+   * owner. None is a home with one person in it.
+   */
+  person?: YouPerson
 }
 
 export interface Orchestrating {
@@ -233,19 +246,6 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       list: async (find) => watches().watches(find),
       change: async (req) => watches().change(req),
     },
-    // A race is a plan the queue starts, and its pick is checked there against
-    // the person's own lines.
-    race: {
-      start: async (req) => queue().race.start(req),
-      standing: async (req) => queue().race.standing(req),
-      pick: async (req) => queue().race.pick(req),
-    },
-    // A replay is a plan the queue starts and paces, and starting one is
-    // checked there against the person's own lines.
-    replay: {
-      start: async (req) => queue().replay.start(req),
-      standing: async (req) => queue().replay.standing(req),
-    },
     updates: {
       read: async (check) => updates().read(check),
       run: async (req) => updates().run(req),
@@ -269,17 +269,17 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       // Among what the orchestrator's own harness offers, and kept for the
       // next start either way. Only its own: a model is resolved by the
       // harness it is for, so with nobody there to ask, the honest answer is
-      // that there is nobody there to ask — pi's catalog is not Claude Code's
-      // or Codex's to answer out of.
+      // that there is nobody there to ask — another harness's catalog is not
+      // its to answer out of.
       const asked = settings()
       if (!orchestrator) throw opening()
       // It writes the orchestrator's own Model row, so it takes the person's
       // words that row takes, before anything is resolved.
       await asked.ownModelAsked()
       const chosen = await orchestrator.resolveModel(model)
-      // And never off the provider it keeps: where its conversation is sent is
-      // the person's to move, so that is refused before it is kept.
-      asked.ownProviderHeld(chosen)
+      // And off the provider it keeps only on their words naming that too:
+      // where its conversation is sent is a row of its own, asked before it is kept.
+      await asked.ownProviderHeld(chosen)
       held?.holding.thinkerMovedTo(chosen, said)
       // A harness that takes a model only when it starts is started again on
       // it, on the same conversation.
@@ -319,6 +319,34 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       return []
     })
 
+  // The "you" personality's profile (`personality-you-file.ts`): counted when
+  // learning is first on and again only as it goes on fresh, deleted once
+  // learning is off — before what it is told is composed, which reads it.
+  let youFresh = false
+  // On a server, this user's own, counted from their lines alone (`saidLinesOf`).
+  const youOf = o.person && !o.person.owner ? o.person.user : null
+  const learnYou = async (config: Config): Promise<void> => {
+    const fresh = youFresh
+    youFresh = false
+    await keepYou({
+      home,
+      person: youOf,
+      learn: config.orchestrator.learn_you,
+      fresh,
+      now: Date.now(),
+      said: async () =>
+        saidLinesOf(await client.events({ types: ['said'], limit: 20_000 }), o.person),
+    }).catch((err: unknown) => {
+      void client.log.append({
+        type: 'warning',
+        task: null,
+        detail: {
+          message: `${ORCHESTRATOR_SAID}how you talk could not be ${config.orchestrator.learn_you ? 'learned' : 'forgotten'}: ${err instanceof Error ? err.message : String(err)}`,
+        },
+      })
+    })
+  }
+
   const thinkerOptions = async (): Promise<OrchestratorOptions & { config: Config }> => {
     // Read again: a model chosen in the window is in the file, not in what was
     // loaded when this started.
@@ -328,12 +356,16 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     // The journal it opens on: what its own lessons are measured against, and
     // what it is told happened while it was not running.
     const journal = await client.events({ limit: 2_000 }).catch(() => [])
+    await learnYou(config)
     return {
       home,
       socket: tools.path,
       runDir: join(home, 'orchestrator'),
       cwd: process.cwd(),
       config,
+      // The sign-in it runs as: `orchestrator.account`, or where a plan that
+      // ran low sent that one's work (`workers.swap`).
+      account: client.orchestratorSignIn(),
       session: current.session,
       carried: current.start ? carriedMessage(current.start) : null,
       // So it knows what you have told it, not just what it can do: said in
@@ -363,6 +395,8 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       // And which of its own lessons still apply.
       activity: activityFrom(historyFrom(journal, Date.now()), Object.keys(config.projects)),
       journal,
+      // Which personas' briefs keep being rewritten, from the whole journal.
+      personas: await personasToSay(client),
       // What it was tracking: the queue's own words, so the briefing and
       // tade_queue can never say different things.
       queue: await held?.queue.describe().catch(() => ''),
@@ -374,6 +408,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
         new Set(finishedFrom(journal).keys()),
       ),
       safe: o.safe,
+      ...(youOf ? { person: youOf } : {}),
       ...(o.ownTools === false ? { ownTools: false as const } : {}),
       ...(o.intake ? { intake: true as const } : {}),
       ...(o.adapter ? { adapter: o.adapter } : {}),
@@ -464,6 +499,8 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
             arm: () => started.arm,
             busy: () => started.busy,
             unarmed: () => started.unarmed,
+            // Which sign-in it runs as, for a swap to move it between turns.
+            signIn: () => started.signIn,
             // Its conversation, kept short and told what it is told now: the
             // window decides when (`Keeping`), never mid-turn.
             compact: () => started.compact(),
@@ -510,6 +547,9 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     current: () => orchestrator,
     restart: () => startAgain(),
     said: (start: FreshStart) => {
+      // A fresh conversation reads everything again anyway: the one time the
+      // profile is counted again for free.
+      youFresh = true
       void client.log.append({
         type: 'orchestrator_fresh',
         task: null,
@@ -633,5 +673,42 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       },
       { name: "the orchestrator's tools", close: () => tools.close() },
     ],
+  }
+}
+
+/**
+ * The personas whose tasks' briefs keep being rewritten, a line each, from the
+ * whole journal: a month of tasks is more than the opening journal holds. Not
+ * read is said where Tade's trouble goes, and the briefing goes without it.
+ */
+async function personasToSay(client: Workbench): Promise<string[]> {
+  try {
+    const events = await client.events({
+      types: [
+        'task_created',
+        'task_done',
+        'queue_changed',
+        'leftovers_reported',
+        'persona_proposed',
+        'persona_decided',
+      ],
+    })
+    return personasWorthAnother(
+      personaRecord(events, Date.now() - 30 * 86_400_000),
+      personaProposalsIn(events),
+    ).map((one) => one.said)
+  } catch (err) {
+    await client.log
+      .append({
+        type: 'warning',
+        task: null,
+        detail: {
+          message: `${ORCHESTRATOR_SAID}the personas' record could not be read, so the briefing says nothing of it: ${err instanceof Error ? err.message : String(err)}`,
+        },
+      })
+      .catch((written: unknown) => {
+        process.emitWarning(`tade: a warning could not be written: ${String(written)}`)
+      })
+    return []
   }
 }

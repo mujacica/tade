@@ -5,6 +5,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  statSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs'
@@ -20,17 +21,15 @@ import {
   taskDir,
   taskDocumentsDir,
 } from '@tade/core'
-import { sessionIdFor } from '@tade/harnesses-claude'
-import { conversationFilesOf, scratchesIn } from '@tade/harnesses-claude/leftovers'
-import type { WorkerAdapter } from '@tade/harnesses-core'
+import type { ScratchSession, WorkerAdapter } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
 import type { LaneRecord } from '../src/registry.ts'
 import { DiskSweeper, type SweepDeps, sweepDisk } from '../src/sweep.ts'
 import { createTask, markSwept, readTaskFile, worktreeBack, worktreesAgain } from '../src/tasks.ts'
 
-// The disk sweep, on real folders: Claude Code's session folders laid out as
-// Claude Code lays them out, a real clone with work in it, a real worktree, a
+// The disk sweep, on real folders: a harness's session folders and
+// conversations (`leaving`), a real clone with work in it, a real worktree, a
 // documents folder with pictures and a film. What each kind may never take is
 // the first thing each case shows.
 
@@ -62,16 +61,39 @@ function aged(path: string, days: number): void {
   utimesSync(path, then, then)
 }
 
-/** A Claude Code, as the sweep asks one: its real lister, over folders of the test's own. */
-function claude(base: string, config: string): WorkerAdapter {
+/** The session a task's agent works in, as the harness below names it. */
+const sessionIdFor = (task: string) => `session-${task.replace(/\//g, '-')}`
+
+/**
+ * A harness that leaves things on the disk, as the sweep asks one — Pi Durable leaves nothing
+ * (`scratch: false`), so the sweep's lister is this, over folders of the test's own: every session's
+ * temporary folder is `<base>/<session>`, one is open when `open` names it, and a task's
+ * conversation is `<records>/<folder>/<session>.jsonl` with `<session>/` beside it.
+ */
+function leaving(base: string, records: string, open: ReadonlySet<string>): WorkerAdapter {
+  const scratches = (): ScratchSession[] =>
+    readdirSync(base, { withFileTypes: true })
+      .filter((one) => one.isDirectory())
+      .map((one) => ({
+        folder: join(base, one.name),
+        session: one.name,
+        touched: statSync(join(base, one.name)).mtimeMs,
+        live: open.has(one.name),
+      }))
+  const conversationFiles = (task: string) =>
+    (existsSync(records) ? readdirSync(records) : []).flatMap((dir) =>
+      [`${sessionIdFor(task)}.jsonl`, `${sessionIdFor(task)}.jsonl.gz`, sessionIdFor(task)]
+        .map((name) => join(records, dir, name))
+        .filter((path) => existsSync(path)),
+    )
   return {
-    id: 'claude',
+    id: 'leaving',
     capabilities: { scratch: true },
     conversationKey: (task: string) => sessionIdFor(task),
-    records: () => [join(config, 'projects')],
+    records: () => [records],
     leftovers: {
-      scratches: () => scratchesIn({ CLAUDE_CODE_TMPDIR: base }, config),
-      conversationFiles: (task: string) => conversationFilesOf(task, config),
+      scratches: async () => scratches(),
+      conversationFiles: async (task: string) => conversationFiles(task),
     },
   } as unknown as WorkerAdapter
 }
@@ -82,8 +104,8 @@ function world(
   const repo = mkrepo()
   const home = repo.home
   const base = tmp('tade-sweep-tmp-')
-  const config = tmp('tade-sweep-claude-')
-  mkdirSync(join(config, 'sessions'))
+  const records = tmp('tade-sweep-records-')
+  const open = new Set<string>()
   const events: TadeEvent[] = []
   const settings = ConfigSchema.parse({
     projects: { shop: { root: repo.root } },
@@ -111,7 +133,7 @@ function world(
       },
     },
     lanes: () => (opts.lanes ?? []) as LaneRecord[],
-    adapters: () => [claude(base, config)],
+    adapters: () => [leaving(base, records, open)],
   }
   /** A line of the journal, `days` ago. */
   const said = (
@@ -130,24 +152,19 @@ function world(
       run: null,
       detail,
     })
-  const session = (task: string, cwd = repo.root) => {
-    const folder = join(
-      base,
-      `claude-${process.getuid?.()}`,
-      cwd.replace(/[^a-zA-Z0-9]/g, '-'),
-      sessionIdFor(task),
-    )
+  const session = (task: string) => {
+    const folder = join(base, sessionIdFor(task))
     mkdirSync(join(folder, 'scratchpad'), { recursive: true })
     writeFileSync(join(folder, 'scratchpad', 'notes.txt'), 'x'.repeat(20_000))
     return folder
   }
   const swept = () => events.filter((one) => one.type === 'disk_swept')
   const sweep = (apply = true) => sweepDisk(deps, { apply, signal: new AbortController().signal })
-  return { repo, home, base, config, events, deps, said, session, swept, sweep }
+  return { repo, home, base, records, open, events, deps, said, session, swept, sweep }
 }
 
 describe('the temporary folders of sessions nobody has any more', () => {
-  it('takes one idle for a day that no agent, process or record of Claude Code’s has, and says so', async () => {
+  it('takes one idle for a day that no agent, process or record of its harness’s has, and says so', async () => {
     const w = world()
     const idle = w.session('shop/gone')
     const fresh = w.session('shop/recent')
@@ -167,7 +184,7 @@ describe('the temporary folders of sessions nobody has any more', () => {
     expect(scratch?.bytes).toBeGreaterThan(20_000)
   })
 
-  it('never one a live lane’s, one Claude Code says is open, or one a process is in', async () => {
+  it('never one a live lane’s, one its harness says is open, or one a process is in', async () => {
     const live = `shop/live-${randomUUID().slice(0, 8)}`
     const w = world({
       lanes: [{ task: live, alive: true, spec: { cwd: '/' } } as Partial<LaneRecord>],
@@ -175,10 +192,7 @@ describe('the temporary folders of sessions nobody has any more', () => {
     const lane = w.session(live)
     const open = w.session('shop/open-elsewhere')
     const used = w.session('shop/used')
-    writeFileSync(
-      join(w.config, 'sessions', `${process.pid}.json`),
-      JSON.stringify({ pid: process.pid, sessionId: sessionIdFor('shop/open-elsewhere') }),
-    )
+    w.open.add(sessionIdFor('shop/open-elsewhere'))
     for (const one of [lane, open, used]) aged(one, 5)
     await staying(join(used, 'scratchpad'))
     const done = await w.sweep()
@@ -239,7 +253,7 @@ describe('the pictures and films of decided documents', () => {
 
 describe('the conversations of tasks removed long ago', () => {
   function conversation(w: ReturnType<typeof world>, task: string) {
-    const dir = join(w.config, 'projects', '-x-shop')
+    const dir = join(w.records, '-x-shop')
     const session = sessionIdFor(task)
     mkdirSync(join(dir, session, 'subagents'), { recursive: true })
     writeFileSync(join(dir, `${session}.jsonl`), '{"type":"user"}\n'.repeat(500))

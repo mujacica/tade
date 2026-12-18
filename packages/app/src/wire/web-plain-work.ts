@@ -12,6 +12,8 @@ import {
 } from '@tade/web'
 import type { ScheduleView } from '../model.ts'
 import type { AgentBranch } from './web-agent-branch.ts'
+import { hushPress, newSchedulePart } from './web-plain-presses.ts'
+import { pushRev, troubleOf } from './web-presses.ts'
 
 // The work of a project that is not an agent's: what is queued, its schedules
 // and watches, the branch its folder is on, and words found in its files. Each
@@ -128,6 +130,7 @@ export function schedulesPage(
   projects: readonly string[],
   wanted: PlainWanted,
   when: (at: number) => string,
+  hushed: (one: ScheduleView) => boolean = () => false,
 ): PlainPage {
   const at = openIn(projects, wanted.at)
   const shown = schedules.filter((one) => at === '' || one.project === at)
@@ -137,9 +140,10 @@ export function schedulesPage(
     tabs: tabsOf(projects, at, true),
     ...plainPaged(
       [
+        newSchedulePart(schedules, at, projects),
         partOf('schedules', '', {
           said: shown.length === 0 ? 'There are none.' : '',
-          rows: shown.map((one) => scheduleRow(one, when)),
+          rows: shown.map((one) => scheduleRow(one, when, hushed(one))),
         }),
       ],
       wanted.from,
@@ -147,7 +151,8 @@ export function schedulesPage(
   }
 }
 
-function scheduleRow(one: ScheduleView, when: (at: number) => string) {
+function scheduleRow(one: ScheduleView, when: (at: number) => string, hushed: boolean) {
+  const trouble = troubleOf(one)
   const was = timerRev(one)
   const last = one.runs[0]
   const next = one.next[0]
@@ -179,9 +184,13 @@ function scheduleRow(one: ScheduleView, when: (at: number) => string) {
         tone: '',
       },
       { name: 'Does', words: one.does, tone: '' },
+      ...(trouble === null || hushed
+        ? []
+        : [{ name: 'Cannot look', words: trouble, tone: 'warn' as const }]),
     ],
     long: one.prompt === '' ? one.said : one.prompt,
     presses: [
+      ...hushPress(one, hushed),
       press('run', 'Run it now', { sure: 'Run it now? Press again' }),
       press('rename', 'Rename', {
         typed: { clock: one.id, change: 'rename' },
@@ -269,6 +278,13 @@ export function branchesPage(
                         typed: { change: 'rename', task: one.task },
                         asks: [askOf('branch', 'Its new name', { value: one.branch })],
                         off: one.off,
+                      }),
+                      // Its own branch to its remote, never forced (`web-presses.ts`).
+                      pressOf('push', 'Push it', pushRev(one.head), {
+                        ...here,
+                        typed: { task: one.task, confirm: true },
+                        sure: `Push ${one.branch}? Press again`,
+                        off: one.branch === '' ? 'It is on no branch.' : '',
                       }),
                     ],
                   }),

@@ -29,7 +29,8 @@ import {
   withSelection,
 } from '../input.ts'
 import { keyOutcome } from '../keymap.ts'
-import { appKey, forLane, normalKey, pasteKey } from '../keys.ts'
+import { afterLeader, appKey, forLane, normalKey, pasteKey } from '../keys.ts'
+import { resolveLayout } from '../layout.ts'
 import {
   type AppState,
   activeTerminal,
@@ -271,13 +272,14 @@ export class Keyboard implements Subject {
     }
     const kitty = this.deps.kitty()
     const talk = this.wire.opts.config.surfaces.voice.talk
-    const key = appKey(data, {
-      kitty,
-      listening: this.wire.state.listening,
-      talk: talk.key,
-      toggle: talk.mode === 'toggle',
-      bindings: this.wire.opts.config.surfaces.window.keys,
-    })
+    const key =
+      appKey(data, {
+        kitty,
+        listening: this.wire.state.listening,
+        talk: talk.key,
+        toggle: talk.mode === 'toggle',
+        bindings: this.wire.opts.config.surfaces.window.keys,
+      }) ?? (this.wire.state.leading && !isKeyRelease(data) ? afterLeader(data) : null)
     const action = key ? keyAction(key, this.wire.state) : { kind: 'none' as const }
     // After the leader, the next press is the window's whatever it is, and
     // one that means nothing to the window is not typed into the lane either.
@@ -480,8 +482,7 @@ export class Keyboard implements Subject {
     }
     if (key === 'escape') {
       // Never the line. Escape is how every harness stops what is thinking —
-      // pi, Claude Code and Codex all interrupt on it and all leave the editor
-      // untouched — and `keyAction` has already spent it on the turn if there
+      // Pi Durable interrupts on it and leaves the editor untouched — and `keyAction` has already spent it on the turn if there
       // was one to stop. Here there was not, so nothing happens: losing a
       // half-written message to the key you press when you want something to
       // stop is the worst version of this. ctrl+c is what throws it away.
@@ -718,9 +719,9 @@ export class Keyboard implements Subject {
    * is, so the next thing you type lands on the same line.
    *
    * Pressed again there is nothing left to throw away, and ctrl+c does what
-   * it does everywhere else in Tade and closes it — which is pi's, Claude
-   * Code's and Codex's "clear input, then quit", without a timer deciding
-   * whether your second press counted.
+   * it does everywhere else in Tade and closes it — the agent's own editor's
+   * "clear input, then quit", without a timer deciding whether your second
+   * press counted.
    */
   private discard(): void {
     this.anchor = null
@@ -790,7 +791,17 @@ export class Keyboard implements Subject {
    * into the editor first, so there is only ever one line.
    */
   facts(width: number): Partial<Frame> {
-    return this.input(width)
+    return this.input(this.lineWidth(width))
+  }
+
+  /**
+   * The columns the line is drawn in, out of the same layout the drawing
+   * divides the window by (`Layout.stripWidth`): wrapped at any other width,
+   * the editor carries on a row the box has already cut, and the last few
+   * characters typed are off the right edge.
+   */
+  private lineWidth(terminal: number): number {
+    return resolveLayout(this.wire.layout(), { width: terminal, height: 0 }).stripWidth
   }
 
   input(width: number): Pick<Frame, 'input'> {

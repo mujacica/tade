@@ -3,7 +3,7 @@ import type { LaneId } from '@tade/core'
 import { LaneClosedError } from '@tade/drivers-core'
 import type { ShellFrame, ShellLines, ShellRow } from '@tade/web'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { shellOf } from '../../src/wire/shell-lane.ts'
+import { agentScreenOf, shellOf, typeableOf } from '../../src/wire/shell-lane.ts'
 import { cleaned, Shells } from '../../src/wire/web-shells.ts'
 import {
   COOKIE,
@@ -153,7 +153,7 @@ describe('a terminal on a page', () => {
     expect(list).toEqual({
       why: null,
       acts: true,
-      shells: [{ ...shell, project: 'app', task: '', name: 'terminal 1' }],
+      shells: [{ ...shell, project: 'app', task: '', name: 'terminal 1', agent: false }],
     })
     const stream = await follow(one, shell.id, shell.since)
     await until(() => stream.frames.length > 0)
@@ -179,6 +179,13 @@ describe('a terminal on a page', () => {
     expect(sized.body).toMatchObject({ did: true, said: 'resized' })
     await until(() => again.frames.at(-1)?.cols === 90 && again.frames.at(-1)?.rows === 20)
     expect((await act(one, { do: 'resize', ...shell, cols: 90, rows: 20 })).body.did).toBe(false)
+
+    // Called something else, as the window's own Rename… does.
+    const renamed = await act(one, { do: 'rename', ...shell, name: 'deploys' })
+    expect(renamed.body).toMatchObject({ did: true, said: 'renamed' })
+    const listed = await json<{ shells: ShellRow[] }>(one, '/api/shells')
+    expect(listed.shells.map((row) => row.name)).toEqual(['deploys'])
+    expect((await act(one, { do: 'rename', ...shell, name: 'deploys' })).body.did).toBe(false)
 
     expect((await act(one, { do: 'close', ...shell })).body).toMatchObject({ said: 'closed' })
     await until(() => again.text.includes('event: over'))
@@ -251,31 +258,85 @@ describe('a terminal on a page', () => {
     expect(asked.error).toBe('malformed')
   })
 
-  it('does nothing to a shell that is not the one the page drew, or that is no shell', async () => {
+  it('types into an agent’s own screen, counts the keys and writes down none, and never closes it', async () => {
     const one = await ready()
-    const shell = await opened(one)
-    expect((await type(one, { ...shell, since: shell.since - 1 }, 'x')).body.error).toBe('gone')
     await one.client.spawn({
       id: `${one.task}/agent` as LaneId,
       task: one.task as never,
       kind: 'agent',
       cwd: one.root,
       command: '/bin/sh',
-      args: ['-l'],
+      args: [],
       cols: 80,
       rows: 24,
       title: 'an agent',
     })
     const since = one.client.lane(`${one.task}/agent` as LaneId)?.startedAt ?? 0
     const agent = { id: `${one.task}/agent`, since }
-    expect((await type(one, agent, 'x')).body.error).toBe('gone')
-    expect((await act(one, { do: 'close', ...agent })).body.error).toBe('gone')
-    const lines = await json<ShellLines>(
+    const list = await json<{ shells: ShellRow[] }>(one, '/api/shells')
+    expect(list.shells).toEqual([
+      { ...agent, project: 'app', task: one.task, name: 'an agent', agent: true },
+    ])
+    const stream = await follow(one, agent.id, since)
+    await until(() => stream.frames.length > 0)
+    const typed = await type(one, agent, 'echo ag""ent-heard\r')
+    expect(typed.body).toMatchObject({ did: true, said: 'typed' })
+    await until(
+      () => says(stream, 'agent-heard'),
+      () => shown(stream).join('|'),
+    )
+    expect((await act(one, { do: 'resize', ...agent, cols: 70, rows: 20 })).body).toMatchObject({
+      said: 'resized',
+    })
+    expect((await act(one, { do: 'close', ...agent })).body.error).toBe('not_offered')
+    expect(one.client.lane(agent.id as LaneId)?.alive).toBe(true)
+    // The line is written as the act is answered, so it is waited for rather than assumed.
+    const typedLines = async () =>
+      (await one.client.events({ types: ['web_did'] })).filter(
+        (event) => event.detail?.tool === 'shell type',
+      )
+    let did = await typedLines()
+    for (let n = 0; did.length === 0 && n < 3_000; n++) {
+      await new Promise((done) => setTimeout(done, 10))
+      did = await typedLines()
+    }
+    expect(did.map((event) => event.detail)).toEqual([
+      expect.objectContaining({ about: agent.id, keys: 19, pasted: false, why: 'done' }),
+    ])
+    expect(JSON.stringify(await one.client.events({}))).not.toContain('ent-heard')
+    const back = await json<ShellLines>(
       one,
       `/api/shell/lines?id=${agent.id}&since=${since}&before=3`,
     )
+    expect(back.why).toBeNull()
+  })
+
+  it('does nothing to a shell that is not the one the page drew, or that is no shell', async () => {
+    const one = await ready()
+    const shell = await opened(one)
+    expect((await type(one, { ...shell, since: shell.since - 1 }, 'x')).body.error).toBe('gone')
+    // A server's lane beside the agent is neither a shell nor its screen.
+    await one.client.spawn({
+      id: `${one.task}/server` as LaneId,
+      task: one.task as never,
+      kind: 'server',
+      cwd: one.root,
+      command: '/bin/sh',
+      args: ['-l'],
+      cols: 80,
+      rows: 24,
+      title: 'a server',
+    })
+    const since = one.client.lane(`${one.task}/server` as LaneId)?.startedAt ?? 0
+    const server = { id: `${one.task}/server`, since }
+    expect((await type(one, server, 'x')).body.error).toBe('gone')
+    expect((await act(one, { do: 'close', ...server })).body.error).toBe('gone')
+    const lines = await json<ShellLines>(
+      one,
+      `/api/shell/lines?id=${server.id}&since=${since}&before=3`,
+    )
     expect(lines).toMatchObject({ why: 'gone', lines: [] })
-    const refused = await follow(one, agent.id, since)
+    const refused = await follow(one, server.id, since)
     await until(() => refused.text.includes('event: over'))
     expect(
       (await act(one, { do: 'open', project: 'other', task: '', cols: 60, rows: 12 })).body.error,
@@ -339,6 +400,27 @@ describe('which lanes are somebody’s own shell', () => {
     expect(lane('app/terminals/3')).toBeNull()
     expect(lane('app/fix/shell', { alive: false })).toBeNull()
     expect(lane('app/fix/shell/more')).toBeNull()
+  })
+
+  it('is an agent’s own screen by its name and kind, whatever runs in it', () => {
+    const agent = (id: string, over = {}) =>
+      agentScreenOf({ id, kind: 'agent', alive: true, ...over } as never, open)
+    expect(agent('app/fix/agent')).toEqual({ project: 'app', task: 'app/fix' })
+    expect(agent('app/fix/agent', { kind: 'shell' })).toBeNull()
+    expect(agent('app/fix/agent', { alive: false })).toBeNull()
+    expect(agent('other/fix/agent')).toBeNull()
+    expect(agent('app/fix/agent/more')).toBeNull()
+    expect(agent('app/fix/agents')).toBeNull()
+    expect(agent('remotes/vps/agent')).toBeNull()
+    const typeable = (id: string, kind: string, args: string[]) =>
+      typeableOf({ id, kind, alive: true, spec: { args } } as never, open)
+    expect(typeable('app/fix/agent', 'agent', ['--mode', 'rpc'])).toEqual({
+      project: 'app',
+      task: 'app/fix',
+      agent: true,
+    })
+    expect(typeable('app/fix/shell', 'shell', ['-l'])).toMatchObject({ agent: false })
+    expect(typeable('app/fix/server', 'server', ['-l'])).toBeNull()
   })
 })
 

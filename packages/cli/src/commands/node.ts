@@ -27,6 +27,20 @@ function why(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
+/**
+ * What the server calls this node: what it answered, or what it was asked
+ * where it answered nothing — a server older than giving each node a name of
+ * its own.
+ */
+function calledBy(answered: unknown, asked: string): string {
+  return typeof answered === 'string' && answered.length > 0 ? answered : asked
+}
+
+/** Said where the server gave this node another name than it asked for. */
+function renamed(asked: string, called: string): string {
+  return `A node called ${asked} is linked to that server already, so this one is called ${called} there.`
+}
+
 export function registerNode(program: Command, io: Io, setExit: (code: number) => void): void {
   const node = program
     .command('node')
@@ -130,7 +144,10 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
       'Link this node to its server: prints a code to approve at the desk with your passkey, then keeps the node’s device key in its home. With --local, a server on this machine run as this same user enrols it through its own socket, with no code',
     )
     .option(...homeOption)
-    .option('--name <name>', 'what the node is called (default: this host’s first word)')
+    .option(
+      '--name <name>',
+      'what the node is called, to its server (default: node — never its host name); one its server has a node called already gets -2, -3, …',
+    )
     .option(
       '--local <server-home>',
       'the home of a server on this machine, run as this same user: linked through its socket, no code to approve',
@@ -141,7 +158,6 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
         url: string | undefined,
         opts: { home?: string; name?: string; local?: string; json?: boolean },
       ) => {
-        const { hostname } = await import('node:os')
         const { askToLink, waitToBeLinked } = await import('@tade/protocol/linking')
         const { keepLinked, readLinked } = await import('@tade/protocol/linked')
         const { makeDeviceKey } = await import('@tade/protocol/keys')
@@ -153,7 +169,7 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
             setExit(Exit.invalidInput)
             return
           }
-          const name = (opts.name ?? hostname().split('.')[0] ?? 'node').toLowerCase()
+          const name = (opts.name ?? 'node').toLowerCase()
           if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name)) {
             io.err(
               `a node may be called lower case letters, digits and dashes, not "${name}" (--name)`,
@@ -180,8 +196,9 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
             // it is dialled at where the server has a public one.
             const local = `http://127.0.0.1:${String(given.port)}`
             const origin = typeof given.origin === 'string' ? given.origin : null
+            const called = calledBy(given.label, name)
             await keepLinked(dir, {
-              name,
+              name: called,
               url: local,
               ...(origin !== null && origin !== new URL(local).origin ? { origin } : {}),
               device: String(given.device),
@@ -189,11 +206,13 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
               key,
               linked: new Date().toISOString(),
             })
-            if (opts.json) io.out(JSON.stringify({ name, url: local, device: given.device }))
+            if (opts.json)
+              io.out(JSON.stringify({ name: called, url: local, device: given.device }))
             else
               io.out(
-                `Node ${name} linked to the server in ${opts.local} at ${local}: device ${String(given.device)}.`,
+                `Node ${called} linked to the server in ${opts.local} at ${local}: device ${String(given.device)}.`,
               )
+            if (called !== name) io.err(renamed(name, called))
           } catch (err) {
             io.err(why(err))
             setExit(Exit.error)
@@ -221,7 +240,7 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
           setExit(Exit.invalidInput)
           return
         }
-        const name = (opts.name ?? hostname().split('.')[0] ?? 'node').toLowerCase()
+        const name = (opts.name ?? 'node').toLowerCase()
         if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name)) {
           io.err(
             `a node may be called lower case letters, digits and dashes, not "${name}" (--name)`,
@@ -257,16 +276,19 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
             setExit(Exit.error)
             return
           }
+          const called = linked.label ?? name
           await keepLinked(dir, {
-            name,
+            name: called,
             url: base.origin,
             device: linked.device,
             user: linked.user,
             key,
             linked: new Date().toISOString(),
           })
-          if (opts.json) io.out(JSON.stringify({ name, url: base.origin, device: linked.device }))
-          else io.out(`Node ${name} linked to ${base.origin}: device ${linked.device}.`)
+          if (opts.json)
+            io.out(JSON.stringify({ name: called, url: base.origin, device: linked.device }))
+          else io.out(`Node ${called} linked to ${base.origin}: device ${linked.device}.`)
+          if (called !== name) io.err(renamed(name, called))
           io.err(
             `Its keys go in ${home}/${KEYS_FILE}, one TADE_NODE_KEY_<NAME>=… line each (0600): the model routes it attaches outside its boxes, and an owner's claude setup-token token as TADE_NODE_KEY_SUBSCRIPTION.`,
           )
@@ -284,14 +306,16 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
     )
     .requiredOption('--token <token>', 'the one-time join token: tj_…')
     .option(...homeOption)
-    .option('--name <name>', 'what the node is called (default: this host’s first word)')
+    .option(
+      '--name <name>',
+      'what the node is called, to its server (default: node — never its host name); one its server has a node called already gets -2, -3, …',
+    )
     .option('--provider <name>', 'the sandbox provider its boxes come from', 'gvisor')
     .option('--label <label...>', 'what this node is labelled, for work that wants a label')
     .option('--max-boxes <n>', 'the most boxes it holds at once (default 4)')
     .option('--no-run', 'join, and keep its key, without running it')
     .action(
       async (url: string, opts: RunOptions & { token: string; name?: string; run: boolean }) => {
-        const { hostname } = await import('node:os')
         const { joinWithToken } = await import('@tade/protocol/linking')
         const { keepLinked, readLinked } = await import('@tade/protocol/linked')
         const { makeDeviceKey } = await import('@tade/protocol/keys')
@@ -311,7 +335,7 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
           setExit(Exit.invalidInput)
           return
         }
-        const name = (opts.name ?? hostname().split('.')[0] ?? 'node').toLowerCase()
+        const name = (opts.name ?? 'node').toLowerCase()
         if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name)) {
           io.err(
             `a node may be called lower case letters, digits and dashes, not "${name}" (--name)`,
@@ -330,15 +354,17 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
               key: key.publicKey,
               label: name,
             })
+            const called = joined.label ?? name
             await keepLinked(dir, {
-              name,
+              name: called,
               url: base.origin,
               device: joined.device,
               user: joined.user,
               key,
               linked: new Date().toISOString(),
             })
-            io.err(`Node ${name} joined ${base.origin}: device ${joined.device}.`)
+            io.err(`Node ${called} joined ${base.origin}: device ${joined.device}.`)
+            if (called !== name) io.err(renamed(name, called))
           } else io.err(`This node is joined to a server already (${dir}/device.json); running it.`)
         } catch (err) {
           io.err(why(err))

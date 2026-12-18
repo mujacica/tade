@@ -8,6 +8,15 @@
 // a browser cannot import a `.ts` file, and the alternative is a build step —
 // so `test/full-cells.test.ts` holds the two equal over every golden row.
 //
+// **And the palette is the designed one, never the window's derived one.** The
+// window on the machine steps its greys from what its own terminal said its
+// ground is (`skinFor` in `skin.ts`), and those steps are relative to that
+// ground: they mean nothing on a phone's. What is drawn here is a shell's own
+// output, coloured by the program in it, in a panel that is dark in both of the
+// page's themes — so its ground and its sixteen are the ones the window was
+// designed on (`DESIGNED_GROUND`), as the pictures are, and nothing the
+// machine's terminal answered is handed over.
+//
 // What is not paint is stepped over: a hyperlink's opening and closing
 // (`OSC 8`), which marks the run it covers with its URL so a tap can follow it,
 // and any other escape, which draws nothing.

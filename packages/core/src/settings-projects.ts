@@ -1,4 +1,8 @@
-import { CLOSE_WHEN_DONE_MEANS, CLOSE_WHEN_DONE_WORDS } from './close-when-done.ts'
+import {
+  CLOSE_WHEN_DONE_MEANS,
+  CLOSE_WHEN_DONE_SAID,
+  CLOSE_WHEN_DONE_WORDS,
+} from './close-when-done.ts'
 import {
   AGENT_WORKSPACES,
   CLOSE_WHEN_DONE,
@@ -18,7 +22,7 @@ import {
   workspaceFor,
 } from './project.ts'
 import type { Setting, SettingGroup } from './settings.ts'
-import { accountsAbout, ownSignInSaid } from './settings-models.ts'
+import { accountSaidAs, accountsAbout, ownSignInSaid } from './settings-models.ts'
 import { PROJECT_SYNC, SYNC_BY_DEFAULT, SYNC_MEANS } from './sync.ts'
 
 // What one project answers for itself, as a person changes it.
@@ -75,6 +79,13 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
           // `means` too: this is where somebody types one and wonders what it
           // will move.
           path: `projects.${name}.title`,
+          saidAs: [
+            `rename ${name}`,
+            `rename the ${name} project`,
+            `${name} title`,
+            'project title',
+            'display name',
+          ],
           title: 'Shown as',
           means: `what to call ${name} on screen; its task ids, its commits and its journal keep the name ${name}`,
           value: project.title ?? '',
@@ -86,6 +97,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
         },
         {
           path: `projects.${name}.brief`,
+          saidAs: [`${name} brief`, `${name}'s brief`, `${name}’s brief`, 'project brief'],
           title: 'Brief',
           means: 'one line the orchestrator is told about this project',
           value: project.brief ?? '',
@@ -100,6 +112,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
           // a worktree each where two efforts are unrelated — and tasks that
           // already exist keep the answer they were made with.
           path: `projects.${name}.workspace`,
+          saidAs: ['where agents work', `${name} workspace`],
           title: 'Where agents work',
           means: `checkout: all of ${name}'s agents in its own checkout at once; worktree: one each`,
           value: project.workspace ?? '',
@@ -171,6 +184,13 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
           // the orchestrator long before it had a row, which made it a key
           // nobody could set.
           path: `projects.${name}.max_parallel`,
+          saidAs: [
+            'agents at once',
+            'agents at a time',
+            'agent at a time',
+            'max parallel',
+            'max_parallel',
+          ],
           title: 'Agents at once',
           means: `the most of ${name}'s agents working at the same time; an agent counts until its task is finished, even stopped, and not after, even with its lane open; queued work waits for room, and a start you ask for goes past it`,
           value: project.max_parallel === undefined ? '' : String(project.max_parallel),
@@ -191,6 +211,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
           // A choice rather than a switch: empty follows the Agents setting,
           // and a switch has no way back to that once somebody has pressed it.
           path: `projects.${name}.close_when_done`,
+          saidAs: CLOSE_WHEN_DONE_SAID,
           title: 'Close agents when done',
           means: `on: ${name}'s finished agents close by themselves; off: they stay open; unset follows the Agents setting. ${CLOSE_WHEN_DONE_MEANS}`,
           short: `on or off for ${name}'s finished agents; unset follows the Agents setting`,
@@ -205,6 +226,13 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
           // Read at every look the window takes at this checkout
           // (`wire/project-sync.ts`), so it is live. This checkout's own.
           path: `projects.${name}.sync`,
+          saidAs: [
+            'keep in step',
+            'in step with origin',
+            'fast-forward',
+            'sync with origin',
+            `sync ${name}`,
+          ],
           title: 'Keep in step',
           means: `whether ${name}'s branch here is fast-forwarded to origin's — ${SYNC_MEANS}. Nobody's uncommitted work is ever touched: a move it would collide with is refused, naming the files`,
           short: `origin, ask or off for ${name}'s branch; unset is ${SYNC_BY_DEFAULT}`,
@@ -216,6 +244,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
           scope: name,
         },
         ...accountRows(config, name),
+        ...routeRow(config, name),
         {
           // `budget` rather than the project's name, which the page says once
           // at the top: a title is what a refusal tells somebody to say back,
@@ -224,6 +253,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
           // Live: the workbench holds an agent to it at every start, out of
           // the config the window last handed it (`guardBudget`).
           path: `projects.${name}.budget.usd_per_day`,
+          saidAs: ['dollars a day', `${name} budget`, 'project budget'],
           title: 'Budget a day',
           means: 'dollars a day; agents are warned at 80% and refused past it',
           value:
@@ -261,6 +291,66 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
           scope: name,
         },
         {
+          path: `projects.${name}.budget.tokens_per_day`,
+          title: 'Tokens a day',
+          means: `tokens a day across ${name}'s agents — the cap that holds on a plan, where nobody is billed; warned at 80%, refused past it`,
+          value:
+            project.budget?.tokens_per_day === undefined
+              ? ''
+              : String(project.budget.tokens_per_day),
+          fallback: 'no budget',
+          type: { kind: 'number' } as const,
+          live: true,
+          keywords: ['tokens', 'token budget', 'token cap'],
+          saidAs: ['tokens a day', 'token cap'],
+          scope: name,
+        },
+        {
+          path: `projects.${name}.checks.full`,
+          saidAs: [`${name} full run`, 'full run rule'],
+          title: 'Full run',
+          means: `who runs ${name}'s full checks: every agent, or the window once a batch on HEAD`,
+          value: project.checks?.full ?? '',
+          fallback: config.checks.full ?? 'batched where the project has test:related',
+          type: { kind: 'choice', options: ['', 'per-task', 'batched'] } as const,
+          live: true,
+          keywords: ['full run', 'batched', 'per-task'],
+          scope: name,
+        },
+        {
+          path: `projects.${name}.checks.ci`,
+          title: 'Show what CI says',
+          means: `put the review's own checks beside ${name}'s local run; nothing without a forge`,
+          value: project.checks?.ci === undefined ? '' : String(project.checks.ci),
+          fallback: String(config.checks.ci),
+          type: { kind: 'flag' } as const,
+          live: true,
+          keywords: ['ci', 'continuous integration'],
+          scope: name,
+        },
+        {
+          path: `projects.${name}.checks.only`,
+          title: 'Only these checks',
+          means: `run only these of ${name}'s check ids; everything it defines when empty`,
+          value: (project.checks?.only ?? []).join(' '),
+          fallback: config.checks.only.join(' ') || 'every check',
+          type: { kind: 'text', placeholder: 'types tests', list: true } as const,
+          live: true,
+          keywords: ['only checks', 'check ids'],
+          scope: name,
+        },
+        {
+          path: `projects.${name}.checks.keep`,
+          title: 'Runs kept',
+          means: `how many finished runs of ${name}'s checks a worktree keeps a record of`,
+          value: project.checks?.keep === undefined ? '' : String(project.checks.keep),
+          fallback: String(config.checks.keep),
+          type: { kind: 'number' } as const,
+          live: true,
+          keywords: ['runs kept', 'check history'],
+          scope: name,
+        },
+        {
           path: `projects.${name}.checks.parallel`,
           title: 'Checks at once',
           means: `how many of ${name}'s checks may run at once here`,
@@ -290,6 +380,31 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
           }),
         ),
       ]),
+    },
+  ]
+}
+
+/**
+ * Which route this project's new agents run on (`worker`), over the step's
+ * and the machine's: a choice among the routes there are, drawn where there is
+ * a second one. `asked` (`ALLOWED_UNDER` says why).
+ */
+function routeRow(config: Config, name: string): Setting[] {
+  const routes = Object.keys(config.workers.routes).sort()
+  const worker = config.projects[name]?.worker
+  if (routes.length < 2 && worker === undefined) return []
+  return [
+    {
+      path: `projects.${name}.worker`,
+      title: 'Project route',
+      means: `which route ${name}'s new agents run on — its harness, model and thinking — over the machine's; an agent already working stays on its own`,
+      value: worker ?? '',
+      fallback: config.workers.default,
+      type: { kind: 'choice', options: ['', ...routes] },
+      live: true,
+      keywords: [`${name} route`, 'worker route'],
+      saidAs: ['project route', `${name} route`, 'worker route'],
+      scope: name,
     },
   ]
 }
@@ -327,6 +442,7 @@ function accountRows(config: Config, name: string): Setting[] {
         },
         live: true,
         keywords: [name, `${harness.title} sign-in`, `${harness.title} subscription`],
+        saidAs: accountSaidAs(harness.title),
         scope: name,
       },
     ]

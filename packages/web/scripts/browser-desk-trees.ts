@@ -1,16 +1,18 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { type Outcome, Unsure, type WebActing } from '../src/acting.ts'
+import { Moved, type Outcome, Unsure, type WebActing } from '../src/acting.ts'
 import { Streams } from '../src/peers.ts'
 import type { Reach } from '../src/reach.ts'
 import { projector } from '../src/reading.ts'
 import { webServer } from '../src/server.ts'
 import { OFF } from '../src/surface.ts'
 import { Tickets } from '../src/tickets.ts'
+import { blobOf } from '../src/trees.ts'
 import { VERBS } from '../src/verbs.ts'
 import { exitFor, said, sayReport, worstOf } from '../test/browser-plan.ts'
 import {
   CHECKS,
+  FILES,
   LOG,
   PROJECT,
   REVIEWS,
@@ -50,12 +52,25 @@ const WORDS = 'A redirect is fine here.\nCould it say which link it followed?'
 const did = (verb: string, call: { was: string }): Promise<Outcome> => {
   asked.push({ verb, ...call })
   if (refuse === UNKNOWN) return Promise.reject(new Unsure('it took too long'))
+  // A save refused as the window refuses one (`web-save.ts`): the file was written
+  // at the machine since it was read, so what is there now is not what was read.
+  if (refuse !== null && verb === 'save') {
+    const { path = '' } = call as { path?: string }
+    const now = `${trees.texts[path] ?? ''}// written at the machine\n`
+    trees.texts[path] = now
+    return Promise.reject(new Moved(refuse, blobOf(Buffer.from(now))))
+  }
   const said = call as { words?: string; thread?: string }
   // What was posted about all of it is among its comments on the next read.
   if (refuse === null && verb === 'comment' && said.thread === '') {
     const body = said.words ?? ''
     const mine = { id: 'mine', by: 'mona', bot: false, at: '2026-12-01T10:00:00Z', body }
     trees.remarks = [...(trees.remarks ?? []), mine]
+  }
+  // What was saved is what the file holds on the next read, as on a machine.
+  if (refuse === null && verb === 'save') {
+    const { path, text } = call as { path?: string; text?: string }
+    if (path !== undefined && text !== undefined) trees.texts[path] = text
   }
   return Promise.resolve(
     refuse === null
@@ -104,10 +119,17 @@ function green(): void {
   trees.checks = [CHECKS[1]!]
 }
 
-/** Only the looks with this in their name: `--look=findings`. */
-const LOOK = process.argv.find((one) => one.startsWith('--look='))?.slice('--look='.length) ?? ''
+/** Only the looks with one of these in their name: `--look=findings` or `--look=a,b`. */
+const LOOK = (
+  process.argv.find((one) => one.startsWith('--look='))?.slice('--look='.length) ?? ''
+).split(',')
 
 const MINE = `j=${PROJECT}&w=${TASK}`
+/** A long file of the agent's own tree, edited in the page. */
+const EDITED = 'src/links/check.ts'
+const AT_FILE = `?v=files&${MINE}&at=${EDITED}`
+/** Why a save was refused, as the window says it where the file moved. */
+const MOVED = `${EDITED} changed since it was opened`
 const OWN = `j=${PROJECT}`
 const LOG_AT = 'tests+abc123-0011aabb.log'
 
@@ -307,12 +329,137 @@ const LOOKS: { name: string; path: string; before?(): void; does?(page: Page): P
   { name: 'tree-project', path: `?v=project&j=${PROJECT}` },
   { name: 'tree-agent', path: `?t=${TASK}` },
   { name: 'tree-for-you', path: '' },
+  // A file edited in the page, and a change's lines kept as comments (the Away spike's piece 7).
+  { name: 'tree-edit', path: AT_FILE, does: (page) => editing(page) },
+  {
+    name: 'tree-edit-typed',
+    path: AT_FILE,
+    does: async (page) => {
+      await editing(page)
+      await typedIn(page, 'export const line0 = 10')
+    },
+  },
+  {
+    name: 'tree-edit-saved',
+    path: AT_FILE,
+    does: async (page) => {
+      await editing(page)
+      await typedIn(page, 'export const line0 = 10')
+      await saving(page)
+    },
+  },
+  {
+    name: 'tree-edit-refused',
+    path: AT_FILE,
+    before: () => {
+      refuse = MOVED
+    },
+    does: async (page) => {
+      await editing(page)
+      await typedIn(page, 'export const line0 = 10')
+      await saving(page)
+    },
+  },
+  {
+    name: 'tree-edit-held',
+    path: `?v=files&${MINE}&at=src/links/keys.ts`,
+    before: () => {
+      trees.texts['src/links/keys.ts'] = 'export const KEY = "sk-live-0000"\n'
+    },
+    does: (page) => editing(page),
+  },
+  {
+    name: 'tree-edit-change',
+    path: `?v=changes&${MINE}`,
+    does: (page) => editing(page, '.file-edit', 'Edit this file'),
+  },
+  { name: 'tree-comments', path: `?v=changes&${MINE}`, does: (page) => commentedOn(page) },
+  // Approved and resolved as the person, and where a check runs (the Away spike's piece 4).
+  {
+    name: 'tree-approve-sure',
+    path: `?v=reviews&${OWN}&at=415`,
+    does: (page) => press(page, 'section.band button', 'Approve'),
+  },
+  {
+    name: 'tree-resolved',
+    path: `?v=reviews&${OWN}&at=412`,
+    does: async (page) => {
+      await press(page, '.thread button', 'Resolve')
+      await page.waitForTimeout(300)
+    },
+  },
+  {
+    name: 'tree-where',
+    path: `?v=checks&${MINE}`,
+    does: async (page) => {
+      await press(page, '.checks-list button', 'Leave it to CI')
+      await page.waitForTimeout(300)
+    },
+  },
+  {
+    name: 'tree-comments-sent',
+    path: `?v=changes&${MINE}`,
+    does: async (page) => {
+      await commentedOn(page)
+      await press(page, '.wcomments button', 'Send them')
+      await page.waitForTimeout(400)
+    },
+  },
 ]
+
+/** The editor opened on a file, by the press that says Edit, and all of it read. */
+async function editing(page: Page, selector = '.stand-row button', words = 'Edit'): Promise<void> {
+  await press(page, selector, words)
+  await page.waitForSelector('dialog.wedit[open]', { timeout: 8_000 })
+  await page.waitForTimeout(500)
+}
+
+/** A line typed at the top, as a person would: the whole file is too much to fill in. */
+async function typedIn(page: Page, line: string): Promise<void> {
+  await page.evaluate(
+    `{ const one = document.querySelector('.wedit-text'); one.focus(); one.setSelectionRange(0, 0) }`,
+  )
+  await page.keyboard.type(`${line}\n`)
+  await page.waitForTimeout(150)
+}
+
+async function saving(page: Page): Promise<void> {
+  await press(page, 'dialog.wedit button', 'Save')
+  await page.waitForTimeout(500)
+}
+
+/** Two lines of a change kept as comments on them, and nothing sent. */
+async function commentedOn(page: Page): Promise<void> {
+  await page.waitForTimeout(400)
+  for (const [at, words] of [
+    [6, 'Why is this one not awaited?'],
+    [9, 'This reads the same file twice.'],
+  ] as const) {
+    await lineAt(page, at)
+    await page.waitForSelector('dialog.wline:not(.wedit)[open] textarea', { timeout: 8_000 })
+    await page.fill('dialog.wline:not(.wedit)[open] textarea', words)
+    await press(page, 'dialog.wline:not(.wedit)[open] button', 'Add as a comment')
+  }
+  await page.evaluate(`document.querySelector('.wcomments')?.scrollIntoView({ block: 'start' })`)
+  await page.waitForTimeout(250)
+}
+
+/** The `n`th line that can be pressed, pressed once it is drawn: a loaded machine draws late. */
+async function lineAt(page: Page, n: number): Promise<void> {
+  for (let tries = 0; tries < 40; tries += 1) {
+    const there = await page.evaluate(
+      `document.querySelectorAll('.dl[role="option"]').length > ${n}`,
+    )
+    if (there === true) break
+    await page.waitForTimeout(200)
+  }
+  await page.evaluate(`document.querySelectorAll('.dl[role="option"]')[${n}].click()`)
+}
 
 /** A line pressed, and something written of it. */
 async function lined(page: Page): Promise<void> {
   await page.waitForTimeout(400)
-  await page.evaluate(`document.querySelectorAll('.dl[role="option"]')[6].click()`)
+  await lineAt(page, 6)
   await page.waitForTimeout(250)
   await page.fill('.wline textarea', 'What happens here when it is slow?')
 }
@@ -346,6 +493,8 @@ async function opened(made: Engine, size: Size, dark: boolean, state: object) {
   page.on('console', (one) => {
     if (one.type?.() === 'error') noise.push(one.text?.() ?? '')
   })
+  // An editor with something unsaved asks before the page is left; the next look leaves it.
+  page.on('dialog', (one) => void one.accept?.())
   return { context, page, noise }
 }
 
@@ -366,7 +515,7 @@ async function looked(
   dark: boolean,
 ): Promise<void> {
   const { context, page, noise } = await opened(made, size, dark, state)
-  for (const look of LOOKS.filter((one) => one.name.includes(LOOK))) {
+  for (const look of LOOKS.filter((one) => LOOK.some((part) => one.name.includes(part)))) {
     const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
     try {
       world()
@@ -452,7 +601,7 @@ async function keptLine(made: Engine, origin: string, state: object): Promise<vo
     const { context, page, noise } = await opened(made, size, false, state)
     const where = `kept ${size.name}`
     const line = async (n: number) => {
-      await page.evaluate(`document.querySelectorAll('.dl[role="option"]')[${n}].click()`)
+      await lineAt(page, n)
       await page.waitForTimeout(250)
       return String(await page.evaluate(`document.querySelector('.wline textarea').value`))
     }
@@ -672,6 +821,175 @@ async function commented(made: Engine, origin: string, state: object): Promise<v
   }
 }
 
+/** Approve, Resolve and where a check runs: each sent once, by the person's own press. */
+async function verdicts(made: Engine, origin: string, state: object): Promise<void> {
+  world()
+  const { context, page, noise } = await opened(made, SIZES[6], false, state)
+  await go(page, origin, `?v=reviews&${OWN}&at=415`)
+  await press(page, 'section.band button', 'Approve')
+  note('approve asks first', 'verdicts', asked.length === 0, `${asked.length} sent by one press`)
+  await page.evaluate(`document.querySelector('dialog.confirm[open] .btn.main')?.click()`)
+  await page.waitForTimeout(400)
+  const yes = asked.at(-1) ?? {}
+  note('approved', 'verdicts', asked.length === 1 && yes.verb === 'approve', JSON.stringify(yes))
+  await go(page, origin, `?v=reviews&${OWN}&at=412`)
+  await press(page, '.thread button', 'Resolve')
+  await page.waitForTimeout(400)
+  const settled = asked.at(-1) ?? {}
+  note(
+    'resolved',
+    'verdicts',
+    asked.length === 2 && settled.verb === 'resolve' && settled.thread === 't0',
+    JSON.stringify(settled),
+  )
+  await go(page, origin, `?v=checks&${MINE}`)
+  const before = asked.length
+  await press(page, '.checks-list button', 'Leave it to CI')
+  await press(page, '.checks-list button', 'Run it here')
+  await page.waitForTimeout(400)
+  const moved = asked.slice(before)
+  note(
+    'where it runs',
+    'verdicts',
+    moved.length === 2 &&
+      moved.every((one) => one.verb === 'where') &&
+      moved.map((one) => one.here).join() === 'false,true',
+    JSON.stringify(moved),
+  )
+  const loud = noise.filter((one) => !/status of 4/.test(one))
+  note('quiet', 'verdicts', loud.length === 0, loud.join('; ') || 'nothing thrown')
+  await context.close()
+}
+
+/** A file opened, changed and saved whole against what was read; refused, it keeps what was typed. */
+async function edited(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of [SIZES[0], SIZES[6]]) {
+    world()
+    const { context, page, noise } = await opened(made, size, false, state)
+    const where = `edit ${size.name}`
+    const box = async () =>
+      String(await page.evaluate(`document.querySelector('.wedit-text').value`))
+    const came = async () =>
+      (await page.evaluate(
+        `(() => { const one = document.querySelector('dialog.wedit .came'); return { said: one.hidden ? '' : one.textContent, bad: one.classList.contains('is-bad') } })()`,
+      )) as { said: string; bad: boolean }
+    await go(page, origin, AT_FILE)
+    await editing(page)
+    const read = await box()
+    note(
+      'all of it',
+      where,
+      read === FILES[EDITED],
+      `${read.length} of ${FILES[EDITED]?.length} characters`,
+    )
+    const blob = blobOf(Buffer.from(FILES[EDITED] ?? ''))
+    await typedIn(page, 'export const line0 = 10')
+    const first = await box()
+    note('nothing sent', where, asked.length === 0, `${asked.length} sent before Save`)
+    await saving(page)
+    const saved = asked.at(-1) ?? {}
+    note(
+      'saved',
+      where,
+      asked.length === 1 &&
+        saved.verb === 'save' &&
+        saved.path === EDITED &&
+        saved.task === TASK &&
+        saved.text === first &&
+        saved.was === blob,
+      JSON.stringify({ ...saved, text: `${String(saved.text).length} characters` }),
+    )
+    const done = await came()
+    note('said', where, done.said === 'save: done.' && !done.bad, JSON.stringify(done))
+    note('kept', where, (await box()) === first, 'what was saved is what the box holds')
+    // Refused, as where it moved: said, in red, and what was typed is still there.
+    refuse = MOVED
+    await typedIn(page, 'export const line0 = 20')
+    const second = await box()
+    await saving(page)
+    const no = await came()
+    note(
+      'refused',
+      where,
+      no.said.includes('It changed at the machine') && no.bad,
+      JSON.stringify(no),
+    )
+    note('typed stays', where, (await box()) === second, 'a refused save keeps what was typed')
+    note(
+      'against what was read',
+      where,
+      asked.length === 2 && asked.at(-1)?.was === blobOf(Buffer.from(first)),
+      `${asked.length} sent, the second against ${String(asked.at(-1)?.was).slice(0, 12)}`,
+    )
+    await measured(page, size, where)
+    if (shots !== null)
+      await page.screenshot({ path: join(shots, `tree-edit-refused-used-${size.name}.png`) })
+    if (!size.touch) {
+      refuse = null
+      await page.evaluate(`document.querySelector('.wedit-text').focus()`)
+      await page.keyboard.press('Control+s')
+      await page.waitForTimeout(500)
+      note(
+        'saved by key',
+        where,
+        asked.length === 3 && asked.at(-1)?.verb === 'save',
+        `${asked.length} sent`,
+      )
+    }
+    const loud = noise.filter((one) => !/status of 4/.test(one))
+    note('quiet', where, loud.length === 0, loud.join('; ') || 'nothing thrown')
+    await context.close()
+  }
+}
+
+/** Two lines kept as comments, drawn over the screen, and sent to the agent as one message. */
+async function commentsSent(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of [SIZES[0], SIZES[6]]) {
+    world()
+    const { context, page, noise } = await opened(made, size, false, state)
+    const where = `comments ${size.name}`
+    await go(page, origin, `?v=changes&${MINE}`)
+    await commentedOn(page)
+    const head = String(
+      await page.evaluate(`document.querySelector('.wcomments-head')?.textContent ?? ''`),
+    )
+    note('listed', where, head.startsWith('2 comments for'), head)
+    const marked = Number(await page.evaluate(`document.querySelectorAll('.dl.is-said').length`))
+    note('on their lines', where, marked === 2, `${marked} lines are marked`)
+    note('nothing sent', where, asked.length === 0, `${asked.length} sent before the press`)
+    await measured(page, size, where)
+    await press(page, '.wcomments button', 'Send them')
+    await page.waitForTimeout(500)
+    const one = asked.at(-1) ?? {}
+    const said = String(one.said ?? '')
+    note(
+      'one message',
+      where,
+      asked.length === 1 &&
+        one.verb === 'steer' &&
+        said.startsWith('Comments on your work, one a line:\n') &&
+        said.split('\n').length === 3 &&
+        said.includes('not awaited?') &&
+        said.includes('the same file twice.'),
+      JSON.stringify(one),
+    )
+    const left = Number(
+      await page.evaluate(`document.querySelectorAll('.wcomments-list li').length`),
+    )
+    const gone = Number(await page.evaluate(`document.querySelectorAll('.dl.is-said').length`))
+    note(
+      'cleared',
+      where,
+      left === 0 && gone === 0,
+      `${left} listed and ${gone} marked after sending`,
+    )
+    if (shots !== null)
+      await page.screenshot({ path: join(shots, `tree-comments-used-${size.name}.png`) })
+    note('quiet', where, noise.length === 0, noise.join('; ') || 'nothing thrown')
+    await context.close()
+  }
+}
+
 async function run(): Promise<void> {
   const made = await engine()
   if (made === null) return
@@ -688,6 +1006,9 @@ async function run(): Promise<void> {
     await keptLine(made, origin, state)
     await unread(made, origin, state)
     await commented(made, origin, state)
+    await verdicts(made, origin, state)
+    await edited(made, origin, state)
+    await commentsSent(made, origin, state)
   } finally {
     await made.close()
     await server.close()

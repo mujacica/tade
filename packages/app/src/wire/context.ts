@@ -123,6 +123,8 @@ export interface Thinker {
   busy?(): boolean
   /** Why this harness cannot answer a paired device, or null when it can. */
   unarmed?(): string | null
+  /** The sign-in it was started as, null for its harness's own: a swap moves it where this differs. */
+  signIn?(): string | null
   /**
    * Make its conversation shorter, keeping its session and its id: between
    * turns only, and only ever asked by the window (`Keeping`).
@@ -292,8 +294,6 @@ export interface AppOptions {
   models?: (harness: string) => Promise<HarnessModels>
   /** How each provider with credentials is paid for: signed in, or a key. */
   credentials?: () => Promise<Record<string, 'signed-in' | 'api-key' | 'env-key'>>
-  /** The command that runs the harness interactively, for signing in. */
-  signIn?: () => { command: string; args: string[] }
   /** The extensions this window runs with: their actions, their answers, their brief. */
   extensions?: ExtensionHost
   /** What the window lets an extension do: start an agent on something. */
@@ -402,6 +402,13 @@ export interface AppOptions {
    */
   keptBy?: string | null
   now?: () => number
+  /**
+   * What the window's skin is read from (`skinFor`): the environment that says
+   * whether colour is wanted and true colour shown, and whether the window is
+   * on a terminal. The process's own unless given, so a test can draw a window
+   * whose terminal says its colours and watch the skin change.
+   */
+  skinFrom?: { env: NodeJS.ProcessEnv; tty: boolean }
   frameMs?: number
   /**
    * How often status is looked at again (`Live`'s beat), two seconds unless
@@ -563,10 +570,11 @@ export interface Subject {
   /** The actions it answers, by name. */
   actions?(): Actions
   /**
-   * Actions that, while you stand in a project on another machine, are that
-   * machine's: looked up before `actions` (`Router.lookUp`), so a control the
-   * side or the pane draws the same there as here does what it does here, to
-   * the project there — a new agent, a note, a shell, the finished ones closed.
+   * Actions that, while you stand on another machine — in one of its projects
+   * or on it alone (`machineAlone`) — are that machine's: looked up before
+   * `actions` (`Router.lookUp`), so a control the side or the pane draws the
+   * same there as here does what it does here, to that machine — a new agent,
+   * a note, a shell, the finished ones closed, Open project.
    */
   elsewhere?(): Actions
   /** The menus it answers, by the kind of thing each is about. */

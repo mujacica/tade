@@ -43,10 +43,6 @@ export const FEED_TYPES: readonly EventType[] = [
   'task_handing',
   'effort_named',
   'template_used',
-  'race_won',
-  'replay_started',
-  'replay_graded',
-  'replay_stopped',
   'state_change',
   'task_done',
   // Why a task finished by its `settled` rule, beside the `task_done` it led to.
@@ -54,8 +50,11 @@ export const FEED_TYPES: readonly EventType[] = [
   'agent_closed',
   'document_ready',
   'document_triaged',
+  'person_answered',
   'document_moved',
   'document_deleted',
+  'document_gone',
+  'document_answered',
   'context_added',
   'note_retired',
   'queue_started',
@@ -69,6 +68,9 @@ export const FEED_TYPES: readonly EventType[] = [
   'watch_found',
   'proposal_decided',
   'leftovers_reported',
+  // A question put with tade_ask, and who answered it: the Inbox's trace.
+  'question_asked',
+  'question_answered',
   'intake_received',
   'intake_refused',
   'intake_accepted',
@@ -85,6 +87,9 @@ export const FEED_TYPES: readonly EventType[] = [
   'failed',
   'agent_continued',
   'agent_unheard',
+  // A tool call the harness failed: a server's agents' faults are Tade's trouble the person hears of.
+  'harness_fault',
+  'setup_cut_short',
   'usage',
   'egress_refused',
   'egress_mended',
@@ -126,7 +131,15 @@ export const FEED_TYPES: readonly EventType[] = [
 
 /** Every kind of line that is never given to another machine, and why. */
 export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
+  plan_checked:
+    'what a judge read in a plan, kept as evidence here: its record is this machine’s plans, and nothing elsewhere folds it',
+  persona_proposed:
+    'a persona proposed from this machine’s own tasks, whose words are in this machine’s home',
+  persona_decided:
+    'what was decided about a persona proposed here, which only this machine’s home holds',
   message_unsent: 'words for an agent of this machine, which its own window keeps or lost',
+  message_sent: 'words for an agent of this machine, said by its own window',
+  message_delivered: 'words for an agent of this machine, which its own harness took',
   output: 'a sample of a lane’s bytes, which compaction drops',
   input: 'a sample of what was typed, which compaction drops',
   node_lost: 'written by the master about its nodes, whose own journal is where it already is',
@@ -139,7 +152,13 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   recording_kept: 'written by the master about files kept in its own home, which no node holds',
   reflected: 'trace: that this machine looked back over a task, which no other machine asks',
   tool_call: 'one per tool an agent calls: the volume of a lane, not its record',
+  background_work:
+    'what an agent of this machine left running, read only by this machine’s `tade status` (`backgroundFrom`)',
   watch_checked: 'a look on a clock that found nothing; what one found is `watch_found`',
+  // Folded into which sign-in this machine's starts run as (`swapsFrom`), so
+  // another machine's would redirect sign-ins that are not its own.
+  account_swapped:
+    'which of this machine’s own sign-ins its work runs as; the reading that moved it travels as `plan_said`',
   hook_rung: 'a webhook arriving at this machine’s door, bounded per minute and nobody else’s',
   orchestrator_told: 'what this machine’s orchestrator was told, which its own conversation holds',
   orchestrator_compacted: 'this machine’s orchestrator’s conversation, compacted',
@@ -158,6 +177,8 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
     'a person’s act on the server that keeps the blueprints, said in its own journal',
   blueprint_dismissed:
     'a person’s act on the server that keeps the blueprints, said in its own journal',
+  environment_retried:
+    'a person’s act on the server that keeps the environments, said in its own journal',
   web_proved: 'the person proving it is them at this machine’s door, every few hours',
   web_pushed: 'a notification this machine sent, which the person has already seen',
   remote_linked:
@@ -174,6 +195,7 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   disk_swept: 'what was taken off this machine’s disk, at paths on it',
   disk_low: 'this machine’s free space, and the folders on its disk',
   person_present: 'a cursor for what the person missed at this machine',
+  inbox_seen: 'a cursor for what the person has looked at in this machine’s Inbox',
   said_back:
     'a server’s reply in a conversation, whose words are in that server’s own file and travel by tade/1',
   thread_message:
@@ -201,6 +223,8 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   user_erased:
     'a person erased from a server, which only that server’s journal and people.yaml held',
   retention_swept: 'what a server let go of by its clock, which only that server held',
+  intake_answered:
+    'who answered a request from outside on a server, which only that server’s desk or socket was asked',
 }
 
 const TRAVELS: ReadonlySet<string> = new Set(FEED_TYPES)

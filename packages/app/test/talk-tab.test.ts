@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { machinesSaid } from '../src/inbox.ts'
 import { type Machine, type Machines, NO_DETAIL, type RemoteTalk } from '../src/machines.ts'
-import { escapeMeans, initialState, ORCHESTRATOR_TAB, withTerminals } from '../src/model.ts'
 import {
+  escapeMeans,
+  initialState,
+  notice,
+  ORCHESTRATOR_TAB,
+  onMachine,
+  withTerminals,
+} from '../src/model.ts'
+import {
+  isOrchestratorTab,
   isTalkTab,
+  orchestratorTabOf,
   showTalk,
   talkingTo,
   talkSays,
@@ -11,6 +20,7 @@ import {
   talkTabsOf,
   talkTranscript,
 } from '../src/talk-tab.ts'
+import { saidHereSince } from '../src/wire/server-talk.ts'
 import { NOW } from './screens/scenarios/fixtures.ts'
 
 // A linked server's orchestrator, as this window draws it (`talk-tab.ts`):
@@ -64,14 +74,55 @@ describe('its conversation', () => {
 })
 
 describe('its tab', () => {
-  it('is the machine’s name, wearing what it is doing', () => {
+  it('is the orchestrator, wearing what it is doing, and named by its machine for where it is not', () => {
     const machines = (machine: Machine): Machines => ({ here: 'this Mac', remotes: [machine] })
-    expect(talkTabsOf(machines(vps()), [], NOW)).toEqual([{ tab: 'talk:vps', label: 'vps' }])
-    expect(talkTabsOf(machines(vps()), ['vps'], NOW)[0]?.label).toBe('vps •')
+    expect(talkTabsOf(machines(vps()), [], NOW)).toEqual([
+      { tab: 'talk:vps', label: 'orchestrator', named: 'vps', mark: '' },
+    ])
+    expect(talkTabsOf(machines(vps()), ['vps'], NOW)[0]?.label).toBe('orchestrator •')
+    expect(talkTabsOf(machines(vps()), ['vps'], NOW)[0]?.named).toBe('vps •')
+    expect(talkTabsOf(machines(vps()), ['vps'], NOW)[0]?.mark).toBe('•')
     const busy = vps({ talk: { ...TALK, busy: true } })
-    expect(talkTabsOf(machines(busy), ['vps'], NOW)[0]?.label).toMatch(/^vps [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]$/)
-    expect(talkTabsOf(machines(vps({ link: 'down' })), [], NOW)[0]?.label).toBe('○ vps')
+    expect(talkTabsOf(machines(busy), ['vps'], NOW)[0]?.label).toMatch(
+      /^orchestrator [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]$/,
+    )
+    expect(talkTabsOf(machines(vps({ link: 'down' })), [], NOW)[0]?.label).toBe('○ orchestrator')
+    expect(talkTabsOf(machines(vps({ link: 'down' })), [], NOW)[0]?.named).toBe('○ vps')
     expect(talkTabsOf(undefined, [], NOW)).toEqual([])
+  })
+
+  it('is one of every machine’s orchestrators, this one’s among them', () => {
+    expect(orchestratorTabOf(null)).toBe(ORCHESTRATOR_TAB)
+    expect(orchestratorTabOf('vps')).toBe(talkTab('vps'))
+    expect(isOrchestratorTab(ORCHESTRATOR_TAB)).toBe(true)
+    expect(isOrchestratorTab(talkTab('vps'))).toBe(true)
+    expect(isOrchestratorTab('checkout/term-1')).toBe(false)
+  })
+
+  it('carries what Tade says here into the conversation in front while standing there', () => {
+    const before = notice(initialState(), 'said before going', 1_000)
+    const there = onMachine(before, 'vps')
+    expect(there.standingSince).toBe(1_000)
+    expect(saidHereSince(there)).toEqual([])
+    const after = notice(there, 'that is vps’s', 2_000)
+    expect(saidHereSince(after).map((entry) => ('text' in entry ? entry.text : ''))).toEqual([
+      'that is vps’s',
+    ])
+    // Back here, it is this machine's conversation in front, and nothing is carried.
+    expect(onMachine(after, null).standingSince).toBeNull()
+    expect(saidHereSince(onMachine(after, null))).toEqual([])
+  })
+
+  it('is the orchestrator of the machine a face stands on, changed with the machine', () => {
+    const here = initialState()
+    const there = onMachine(here, 'vps')
+    expect(there.machine).toBe('vps')
+    expect(there.bottom).toBe(talkTab('vps'))
+    expect(onMachine(there, null).bottom).toBe(ORCHESTRATOR_TAB)
+    // Staying is nothing, and a terminal in front stays in front.
+    expect(onMachine(there, 'vps')).toBe(there)
+    const terminal = { ...here, bottom: 'checkout/term-1' }
+    expect(onMachine(terminal, 'vps').bottom).toBe('checkout/term-1')
   })
 
   it('is in front with the line open, and survives the terminals moving under it', () => {

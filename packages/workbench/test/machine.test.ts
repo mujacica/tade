@@ -260,17 +260,9 @@ describe('the native modules Tade is built on', () => {
 describe('where each harness stands', () => {
   it('answers for every harness there is, and never invents one', async () => {
     const harnesses = await lookAtHarnesses(config, HOME)
-    expect(harnesses.map((one) => one.id).sort()).toEqual([
-      'acp',
-      'claude-code',
-      'codex',
-      'grok',
-      'opencode',
-      'pi',
-    ])
-    // pi is the default, and the only one anything is set to use.
-    expect(harnesses.find((one) => one.id === 'pi')?.inUse).toBe(true)
-    expect(harnesses.find((one) => one.id === 'codex')?.inUse).toBe(false)
+    // Pi Durable is the one harness there is, and what everything is set to use.
+    expect(harnesses.map((one) => one.id)).toEqual(['durable'])
+    expect(harnesses.find((one) => one.id === 'durable')?.inUse).toBe(true)
   }, 60_000)
 
   it('offers a sign-in only where the program is here, and an install where it is not', async () => {

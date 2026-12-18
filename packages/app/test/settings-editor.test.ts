@@ -148,10 +148,13 @@ describe('changing a setting from the screen', () => {
   })
 
   it('asks a flag as a yes or no, and writes the answer', async () => {
-    const path = configWith('workspace:\n  adopt: true\n')
-    const ui = recorder({ choose: [await optionFor(path, 'workspace.adopt')], confirm: [false] })
+    const path = configWith('queue:\n  hold_scheduled: true\n')
+    const ui = recorder({
+      choose: [await optionFor(path, 'queue.hold_scheduled')],
+      confirm: [false],
+    })
     await editSettings(ui, path, unwatched)
-    expect(read(path)).toContain('adopt: false')
+    expect(read(path)).toContain('hold_scheduled: false')
   })
 
   it('refuses a value of the wrong shape, says what shape, and writes nothing', async () => {

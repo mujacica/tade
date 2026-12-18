@@ -21,25 +21,7 @@ describe('what is up in an agent’s lane', () => {
     expect(agentDoing(other, null, 'need')).toBe('Wants permission: Run the migration?')
   })
 
-  it('reads the row’s own inLane first, and its reason in today’s words', () => {
-    const up = (kind: string, says: string) => ({
-      approval: null,
-      reason: 'asks you: something else',
-      doing: null,
-      inLane: { id: 'x', kind, says, tool: 'Bash', questions: [], pressable: true, why: null },
-    })
-    expect(agentDoing(up('question', 'Which colour?'), null, 'need')).toBe('Answer: Which colour?')
-    expect(agentDoing(up('plan', 'a plan to approve'), null, 'need')).toBe(
-      'Answer: a plan to approve',
-    )
-    expect(agentDoing(up('permission', 'Bash: cat ~/notes.txt'), null, 'need')).toBe(
-      'Wants permission: Bash: cat ~/notes.txt',
-    )
-    // Never a piece of a command: a long one is named by its length.
-    const long = `Bash: ${'x'.repeat(300)}`
-    expect(agentDoing(up('permission', long), null, 'need')).toBe(
-      'Wants permission: a command of 306 characters',
-    )
+  it('reads its reason in today’s words', () => {
     expect(agentDoing(asking('asks you: Where is the key?'), null, 'need')).toBe(
       'Answer: Where is the key?',
     )

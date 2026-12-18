@@ -1,0 +1,667 @@
+import type { TadeEvent } from './events.ts'
+import type { AgentMark } from './mark.ts'
+import type { PersonaProposalStanding } from './persona-proposals.ts'
+import { type Document, waitingDocuments } from './produces.ts'
+import type { ProposalStanding } from './proposals.ts'
+
+// What waits on somebody, in one list, for every surface: the window's
+// DECISIONS, the away view's Inbox, a place's badge, the title's count, and
+// the orchestrator's briefing all read this, so none of them can say 1 while
+// another says 4.
+//
+// **Derived, never kept.** An item is here while its source still waits — an
+// approval pending, a form up in a lane, a document nobody decided, a proposal
+// nobody settled, a question nobody answered — and leaves the moment it stops,
+// whichever surface or whoever answered it. Nothing is removed, so nothing can
+// be left behind.
+//
+// **Whose it is.** The orchestrator answers what it can: a proposal is its to
+// decide (`describeProposals`), and so is a question an agent put with
+// `tade_ask`. Those are drawn as *with Tade* and never counted as waiting on
+// the person. One becomes the person's when the orchestrator passes it on — a
+// `question_asked` about it, addressed to the person — and only then does it
+// count.
+//
+// Three things are read out of the journal here, and two are the only lines
+// written for the Inbox: `question_asked`/`question_answered` (a question is an
+// item, not a turn of chat), and `inbox_seen` (having looked leaves no other
+// mark). The trace of what was answered and by whom (`answeredFrom`) is read
+// off the lines the acts already write.
+//
+// Pure: no I/O, no clock reads (take `now`), no async.
+
+/** How a proposed persona's item is keyed: `persona:<name>`, and never a task's. */
+export const PERSONA_KEY = 'persona:'
+
+/** The groups, in the order they are answered. */
+export const WAITING_GROUPS = ['asks', 'decide', 'proposed', 'red', 'stuck', 'tade'] as const
+export type WaitingGroup = (typeof WAITING_GROUPS)[number]
+
+/** Each group's heading, as every surface says it. */
+export const WAITING_GROUP_WORDS: Readonly<Record<WaitingGroup, string>> = {
+  asks: 'Needs you',
+  decide: 'Documents to decide',
+  proposed: 'Proposals and requests',
+  red: 'Red checks',
+  stuck: 'Failed or stuck',
+  tade: 'With Tade',
+}
+
+export const WAITING_KINDS = [
+  'asked',
+  'approval',
+  'held',
+  'blocked',
+  'document',
+  'proposal',
+  'request',
+  'red',
+  'stuck',
+] as const
+export type WaitingKind = (typeof WAITING_KINDS)[number]
+
+/** Who an item is waiting on: the person, or the orchestrator deciding it first. */
+export type WaitingOwner = 'person' | 'orchestrator'
+
+/** One thing that waits, as every surface draws it. */
+export interface Waiting {
+  /** Stable for as long as it waits: what `inbox_seen` names, with `rev`. */
+  key: string
+  /** Moves when what is asked changes, so a changed item is unseen again. */
+  rev: string
+  kind: WaitingKind
+  group: WaitingGroup
+  owner: WaitingOwner
+  project: string
+  task: string | null
+  /** When it began waiting (ms), or null where nothing said: the order is oldest first. */
+  since: number | null
+  /** One plain line: what it asks. An agent's or a harness's words, as material. */
+  says: string
+  /** The answers it offers by name, where it has some (a question's options). */
+  options: string[]
+  /** Which option the asker recommends, as an index into `options`, or null. */
+  recommended: number | null
+  /** The open question about it (`question_asked`'s id), or null. */
+  asked: string | null
+  seen: boolean
+}
+
+/** What the fold needs of one task: values every surface already holds. */
+export interface WaitingTask {
+  task: string
+  title?: string | null
+  /** What the window draws beside it (`markOf`), or null where it drew none. */
+  mark: AgentMark | null
+  /** Its status reason. */
+  reason?: string
+  /** Tade's own approval, pending. */
+  approval?: { id: string; tool: string; command: string | null; since?: number | null } | null
+  /** Queued work a rule held for a decision. */
+  held?: boolean
+  /** Work that stopped moving (`stall_found`). */
+  stalled?: boolean
+  /** Its checks are red at its head while it is live. */
+  red?: boolean
+  /** When its agent began the state it is in, or null. */
+  since?: number | null
+}
+
+/** An outside request waiting to be let in (a Server's intake). */
+export interface WaitingRequest {
+  item: string
+  project: string
+  title: string
+  because: string
+  at: number | null
+}
+
+/** A question put with `tade_ask`, and where it stands. */
+export interface Asked {
+  id: string
+  question: string
+  options: string[]
+  recommended: number | null
+  /** Who asked: the orchestrator, or the agent of the task it is on. */
+  by: 'orchestrator' | 'agent'
+  /** Who it is for now: the orchestrator first, or the person. */
+  to: WaitingOwner
+  /** The waiting item it is about (`Waiting.key`), where the orchestrator passed one on. */
+  about: string | null
+  /** The task it is on: the asker's, or the one it is about. */
+  task: string | null
+  /** Why the orchestrator passed it on, in its words, where it said (`passing`). */
+  why: string | null
+  at: number
+  answered: AskedAnswer | null
+}
+
+export interface AskedAnswer {
+  answer: string
+  /** The option picked, as an index, where one was. */
+  picked: number | null
+  by: string
+  at: number
+}
+
+const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
+const timeOf = (ts: string): number => {
+  const at = Date.parse(ts)
+  return Number.isNaN(at) ? 0 : at
+}
+const projectOf = (task: string): string => {
+  const slash = task.indexOf('/')
+  return slash < 0 ? task : task.slice(0, slash)
+}
+const nameOf = (task: string): string => task.slice(task.indexOf('/') + 1)
+
+/** Why a document cannot be read, in a few words, or empty while it can. */
+function goneSays(doc: Document): string {
+  if (doc.state !== 'gone') return ''
+  if (doc.lost === 'project') return "gone: its project's folder was removed — close it"
+  if (doc.lost === 'file') return 'gone: its file was deleted outside Tade — close it'
+  return 'went with its task'
+}
+
+/** Every `tade_ask` question in the journal, in the order asked, and what came of each. */
+export function askedIn(events: readonly TadeEvent[]): Asked[] {
+  const all = new Map<string, Asked>()
+  for (const event of events) {
+    if (event.type === 'person_answered') {
+      const one = laneAnswered(all.values(), event)
+      if (one) {
+        one.answered = {
+          answer: text(event.detail.words),
+          picked: null,
+          by: 'person',
+          at: timeOf(event.ts),
+        }
+      }
+      continue
+    }
+    if (event.type !== 'question_asked' && event.type !== 'question_answered') continue
+    const id = text(event.detail.id)
+    if (!id) continue
+    const at = timeOf(event.ts)
+    if (event.type === 'question_answered') {
+      const one = all.get(id)
+      if (!one || one.answered) continue
+      const picked = event.detail.picked
+      one.answered = {
+        answer: text(event.detail.answer),
+        picked: typeof picked === 'number' && Number.isInteger(picked) ? picked : null,
+        by: text(event.detail.by) || 'unknown',
+        at,
+      }
+      continue
+    }
+    const to: WaitingOwner = event.detail.to === 'orchestrator' ? 'orchestrator' : 'person'
+    const was = all.get(id)
+    // Asked again under the same id is the orchestrator passing it on: it is
+    // the same question, now for somebody else, and its first time stands.
+    if (was) {
+      if (was.answered) continue
+      was.to = to
+      was.why = text(event.detail.passing) || was.why
+      was.about = text(event.detail.about) || was.about
+      continue
+    }
+    const options = Array.isArray(event.detail.options)
+      ? event.detail.options.map((one) => text(one)).filter((one) => one !== '')
+      : []
+    const recommended = event.detail.recommended
+    all.set(id, {
+      id,
+      question: text(event.detail.question),
+      options,
+      recommended:
+        typeof recommended === 'number' &&
+        Number.isInteger(recommended) &&
+        recommended >= 0 &&
+        recommended < options.length
+          ? recommended
+          : null,
+      by: event.detail.by === 'agent' ? 'agent' : 'orchestrator',
+      to,
+      about: text(event.detail.about) || null,
+      task: event.task ?? null,
+      why: text(event.detail.passing) || null,
+      at,
+      answered: null,
+    })
+  }
+  return [...all.values()]
+}
+
+/**
+ * The question an answer typed in an agent's own lane answers
+ * (`person_answered`): the newest one that agent put with `tade_ask` and
+ * nobody has answered. The person reads its last question and answers it
+ * there, so the newest is the one in front of them; an older one still open
+ * stays open, rather than being closed by words that were never about it.
+ */
+function laneAnswered<T extends Pick<Asked, 'task' | 'by' | 'answered'>>(
+  asked: Iterable<T>,
+  event: TadeEvent,
+): T | undefined {
+  if (!event.task || !text(event.detail.words)) return undefined
+  return [...asked]
+    .reverse()
+    .find((one) => one.task === event.task && one.by === 'agent' && one.answered === null)
+}
+
+/** `key@rev` of everything somebody has looked at (`inbox_seen`). */
+export function inboxSeenIn(events: readonly TadeEvent[]): Set<string> {
+  const seen = new Set<string>()
+  for (const event of events) {
+    if (event.type !== 'inbox_seen' || !Array.isArray(event.detail.items)) continue
+    for (const item of event.detail.items) if (typeof item === 'string') seen.add(item)
+  }
+  return seen
+}
+
+/** What `inbox_seen` writes for an item. */
+export const seenMark = (item: Pick<Waiting, 'key' | 'rev'>): string => `${item.key}@${item.rev}`
+
+/** The group a kind is drawn in, for whom it waits on. */
+function groupOf(kind: WaitingKind, owner: WaitingOwner): WaitingGroup {
+  if (owner === 'orchestrator') return 'tade'
+  if (kind === 'document') return 'decide'
+  if (kind === 'proposal' || kind === 'request') return 'proposed'
+  if (kind === 'red') return 'red'
+  if (kind === 'stuck') return 'stuck'
+  return 'asks'
+}
+
+/** What a task is waiting on, by what its harness, its gate and the queue say: one item, or none. */
+function taskItem(task: WaitingTask): Omit<Waiting, 'group' | 'owner' | 'seen' | 'asked'> | null {
+  const base = { project: projectOf(task.task), task: task.task }
+  const named = task.title?.trim() || nameOf(task.task)
+  if (task.approval) {
+    const what = task.approval.command?.trim() || task.approval.tool
+    return {
+      ...base,
+      key: `approval:${task.task}:${task.approval.id}`,
+      rev: task.approval.id,
+      kind: 'approval',
+      since: task.approval.since ?? task.since ?? null,
+      says: `allow ${what}`,
+      options: [],
+      recommended: null,
+    }
+  }
+  if (task.held) {
+    return {
+      ...base,
+      key: `held:${task.task}`,
+      rev: 'held',
+      kind: 'held',
+      since: task.since ?? null,
+      says: task.reason?.trim() || `${named} is held until you say`,
+      options: [],
+      recommended: null,
+    }
+  }
+  if (task.mark === 'needs-you') {
+    const reason = task.reason?.trim() || 'wants you'
+    return {
+      ...base,
+      key: `blocked:${task.task}`,
+      rev: reason,
+      kind: 'blocked',
+      since: task.since ?? null,
+      says: reason,
+      options: [],
+      recommended: null,
+    }
+  }
+  if (task.mark === 'failed' || (task.stalled && task.mark === 'working')) {
+    const reason = task.reason?.trim() || (task.mark === 'failed' ? 'failed' : 'stopped moving')
+    return {
+      ...base,
+      key: `stuck:${task.task}`,
+      rev: reason,
+      kind: 'stuck',
+      since: task.since ?? null,
+      says: reason,
+      options: [],
+      recommended: null,
+    }
+  }
+  const live = task.mark === 'working' || task.mark === 'idle'
+  if (task.red && live) {
+    return {
+      ...base,
+      key: `red:${task.task}`,
+      rev: 'red',
+      kind: 'red',
+      since: task.since ?? null,
+      says: 'its checks are red',
+      options: [],
+      recommended: null,
+    }
+  }
+  return null
+}
+
+/**
+ * Everything that waits, oldest first within each group, groups in the order
+ * they are answered. `seen` is `inboxSeenIn`'s set; `documents` is
+ * `documentsIn`'s, `proposals` `proposalsIn`'s, `asked` `askedIn`'s — each the
+ * fold over the **whole** journal, never a window's tail of it.
+ */
+export function waitingItems(input: {
+  tasks: readonly WaitingTask[]
+  documents?: readonly Document[]
+  proposals?: readonly ProposalStanding[]
+  /** Personas the orchestrator proposed (`personaProposalsIn`): with Tade until it decides them. */
+  personas?: readonly PersonaProposalStanding[]
+  requests?: readonly WaitingRequest[]
+  asked?: readonly Asked[]
+  seen?: ReadonlySet<string>
+  now: number
+}): Waiting[] {
+  const items: Omit<Waiting, 'group' | 'owner' | 'seen' | 'asked'>[] = []
+  const owners = new Map<string, WaitingOwner>()
+  for (const task of input.tasks) {
+    const one = taskItem(task)
+    if (one) items.push(one)
+  }
+  for (const doc of waitingDocuments(input.documents ?? [], input.now)) {
+    items.push({
+      key: `doc:${doc.task}:${doc.path}`,
+      rev: doc.at,
+      kind: 'document',
+      project: projectOf(doc.task),
+      task: doc.task,
+      since: timeOf(doc.at) || null,
+      says: doc.answered
+        ? `you answered: ${doc.answered.words}`
+        : doc.asked.trim() || goneSays(doc) || 'read and decide',
+      options: [],
+      recommended: null,
+    })
+    // Answered in the Inbox: the orchestrator's to act on and record, not the person's again.
+    if (doc.answered) owners.set(`doc:${doc.task}:${doc.path}`, 'orchestrator')
+  }
+  for (const standing of input.proposals ?? []) {
+    if (standing.settled !== null) continue
+    const proposal = standing.proposal
+    const key = `proposal:${proposal.task}`
+    owners.set(key, 'orchestrator')
+    items.push({
+      key,
+      rev: String(proposal.at),
+      kind: 'proposal',
+      project: projectOf(proposal.task),
+      task: proposal.task,
+      since: proposal.at || null,
+      says: proposal.title,
+      options: [],
+      recommended: null,
+    })
+  }
+  // A persona proposed from how past tasks ran: the orchestrator's to decide,
+  // like any proposal, and the person's only once it passes one on.
+  for (const persona of input.personas ?? []) {
+    if (persona.settled !== null) continue
+    const key = `${PERSONA_KEY}${persona.name}`
+    owners.set(key, 'orchestrator')
+    items.push({
+      key,
+      rev: String(persona.at),
+      kind: 'proposal',
+      project: '',
+      task: null,
+      since: persona.at || null,
+      says: `persona ${persona.title}${persona.why ? `: ${persona.why}` : ''}`,
+      options: [],
+      recommended: null,
+    })
+  }
+  for (const request of input.requests ?? []) {
+    items.push({
+      key: `request:${request.item}`,
+      rev: request.item,
+      kind: 'request',
+      project: request.project,
+      task: null,
+      since: request.at,
+      says: request.because ? `${request.title}: ${request.because}` : request.title,
+      options: [],
+      recommended: null,
+    })
+  }
+  // Questions: one about an item hands that item to whom it is for, with its
+  // options; one about nothing is an item of its own.
+  const about = new Map<string, Asked>()
+  for (const asked of input.asked ?? []) {
+    if (asked.answered) continue
+    const target = asked.about ? items.find((one) => one.key === asked.about) : undefined
+    if (target) {
+      about.set(target.key, asked)
+      owners.set(target.key, asked.to)
+      continue
+    }
+    const key = `asked:${asked.id}`
+    owners.set(key, asked.to)
+    items.push({
+      key,
+      rev: `${asked.to}:${asked.id}`,
+      kind: 'asked',
+      project: asked.task ? projectOf(asked.task) : '',
+      task: asked.task,
+      since: asked.at || null,
+      says: asked.question,
+      options: [...asked.options],
+      recommended: asked.recommended,
+    })
+  }
+  const seen = input.seen ?? new Set<string>()
+  const rank = new Map(WAITING_GROUPS.map((group, at) => [group, at]))
+  return items
+    .map((item): Waiting => {
+      const asked = about.get(item.key) ?? null
+      const owner = owners.get(item.key) ?? 'person'
+      const said = asked
+        ? {
+            says: asked.question || item.says,
+            options: asked.options.length > 0 ? [...asked.options] : item.options,
+            recommended: asked.options.length > 0 ? asked.recommended : item.recommended,
+            rev: `${item.rev}:${asked.to}:${asked.id}`,
+          }
+        : {}
+      const whole = { ...item, ...said }
+      return {
+        ...whole,
+        owner,
+        group: groupOf(item.kind, owner),
+        asked: asked?.id ?? (item.kind === 'asked' ? item.key.slice('asked:'.length) : null),
+        seen: seen.has(seenMark(whole)),
+      }
+    })
+    .sort(
+      (a, b) =>
+        (rank.get(a.group) ?? 0) - (rank.get(b.group) ?? 0) ||
+        (a.since ?? Number.POSITIVE_INFINITY) - (b.since ?? Number.POSITIVE_INFINITY) ||
+        (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
+    )
+}
+
+/** What counts as waiting on the person: every item that is theirs. */
+export const waitsOnPerson = (item: Waiting): boolean => item.owner === 'person'
+
+/** The two figures every badge draws: what waits on the person, and how much of it is unseen. */
+export function waitingCounts(items: readonly Waiting[]): { total: number; unseen: number } {
+  const theirs = items.filter(waitsOnPerson)
+  return { total: theirs.length, unseen: theirs.filter((one) => !one.seen).length }
+}
+
+/** Who answered, as the trace draws it. */
+export type AnsweredBy = 'person' | 'orchestrator' | 'agent' | 'rule' | 'unknown'
+
+/** Something that waited and was answered: the trace kept under the open items. */
+export interface Answered {
+  key: string
+  kind: 'asked' | 'approval' | 'lane' | 'document' | 'proposal'
+  task: string | null
+  /** What was asked, in a line. */
+  says: string
+  /** What the answer was, in a line: the answer's own words where it had some. */
+  answer: string
+  by: AnsweredBy
+  /** The device it was answered from, where it was a paired one. */
+  device: string | null
+  at: number
+}
+
+/** Who a line's `by` names, in the trace's words. */
+export function answeredBy(by: unknown): { by: AnsweredBy; device: string | null } {
+  const said = text(by)
+  if (said.startsWith('device ')) return { by: 'person', device: said.slice('device '.length) }
+  if (said === 'you' || said === 'person') return { by: 'person', device: null }
+  if (said === 'orchestrator') return { by: 'orchestrator', device: null }
+  if (said === 'agent') return { by: 'agent', device: null }
+  if (said === 'rule') return { by: 'rule', device: null }
+  return { by: 'unknown', device: null }
+}
+
+/**
+ * The trace: everything that waited and was answered, and by whom, newest
+ * first, from `since` on. Read off the lines the acts already write — a
+ * question's answer, an approval's, a yes/no in a lane, a document's
+ * decision, a proposal's — so no act has to remember to keep it. A yes/no a
+ * rule answered by itself never waited on anybody, and is not in it.
+ */
+export function answeredFrom(events: readonly TadeEvent[], since = 0): Answered[] {
+  const out: Answered[] = []
+  // The questions themselves, so an answer typed in a lane is matched to the
+  // one it answers by the one rule (`laneAnswered`).
+  const open = new Map<string, Pick<Asked, 'id' | 'question' | 'task' | 'by' | 'answered'>>()
+  for (const event of events) {
+    const id = text(event.detail.id)
+    if (event.type === 'question_asked' && id && !open.has(id)) {
+      open.set(id, {
+        id,
+        question: text(event.detail.question),
+        task: event.task ?? null,
+        by: event.detail.by === 'agent' ? 'agent' : 'orchestrator',
+        answered: null,
+      })
+    }
+    const settled = event.type === 'question_answered' ? open.get(id) : undefined
+    if (settled && !settled.answered) {
+      settled.answered = { answer: text(event.detail.answer), picked: null, by: '', at: 0 }
+    }
+    if (event.type === 'question_asked') continue
+    const at = timeOf(event.ts)
+    if (event.type === 'person_answered') {
+      // The person answered its agent in its own lane: the question it answers
+      // is in the trace as theirs (`laneAnswered`).
+      const one = laneAnswered(open.values(), event)
+      if (!one) continue
+      one.answered = { answer: text(event.detail.words), picked: null, by: 'person', at }
+      if (at < since) continue
+      out.push({
+        key: `asked:${one.id}`,
+        kind: 'asked',
+        task: one.task,
+        says: one.question,
+        answer: text(event.detail.words),
+        by: 'person',
+        device: null,
+        at,
+      })
+      continue
+    }
+    if (at < since) continue
+    const task = event.task ?? null
+    if (event.type === 'question_answered') {
+      if (!id) continue
+      out.push({
+        key: `asked:${id}`,
+        kind: 'asked',
+        task,
+        says: open.get(id)?.question ?? '',
+        answer: text(event.detail.answer),
+        ...answeredBy(event.detail.by),
+        at,
+      })
+    } else if (event.type === 'permission_granted' || event.type === 'permission_denied') {
+      const lane = event.detail.prompt === 'harness'
+      const who = answeredBy(event.detail.by)
+      if (who.by === 'rule' || (lane && who.by === 'unknown')) continue
+      const what = text(event.detail.summary) || text(event.detail.tool) || 'a tool call'
+      const allowed = event.type === 'permission_granted'
+      const said = text(event.detail.said)
+      out.push({
+        key: lane
+          ? `lane:${task ?? ''}:${at}`
+          : `approval:${task ?? ''}:${text(event.detail.requestId)}`,
+        kind: lane ? 'lane' : 'approval',
+        task,
+        says: `allow ${what}`,
+        answer: (allowed ? 'allowed' : 'denied') + (said ? `: ${said}` : ''),
+        ...who,
+        at,
+      })
+    } else if (event.type === 'document_triaged') {
+      out.push({
+        key: `doc:${task ?? ''}:${text(event.detail.path)}`,
+        kind: 'document',
+        task,
+        // Its name and never its path, which is a place on this machine's disk.
+        says: text(event.detail.path).split('/').at(-1) ?? '',
+        answer: text(event.detail.decided),
+        ...answeredBy(event.detail.by),
+        at,
+      })
+    } else if (event.type === 'document_answered') {
+      // Answered in the Inbox and handed to Tade: the person's words, in the trace.
+      out.push({
+        key: `doc:${task ?? ''}:${text(event.detail.path)}`,
+        kind: 'document',
+        task,
+        says: text(event.detail.path).split('/').at(-1) ?? '',
+        answer: text(event.detail.words),
+        ...answeredBy(event.detail.by),
+        at,
+      })
+    } else if (event.type === 'persona_decided') {
+      const because = text(event.detail.because)
+      out.push({
+        key: `${PERSONA_KEY}${text(event.detail.name)}`,
+        kind: 'proposal',
+        task: null,
+        says: `persona ${text(event.detail.name)}`,
+        answer: `${text(event.detail.decision) || 'decided'}${because ? `: ${because}` : ''}`,
+        ...answeredBy(event.detail.by),
+        at,
+      })
+    } else if (event.type === 'proposal_decided') {
+      const because = text(event.detail.because)
+      out.push({
+        key: `proposal:${task ?? ''}`,
+        kind: 'proposal',
+        task,
+        says: task ? nameOf(task) : '',
+        answer: `${text(event.detail.decision) || 'decided'}${because ? `: ${because}` : ''}`,
+        ...answeredBy(event.detail.by),
+        at,
+      })
+    }
+  }
+  return out.reverse()
+}
+
+/** The kinds of line the fold and the trace read: what a surface must fold from the whole journal. */
+export const WAITING_EVENTS = [
+  'question_asked',
+  'question_answered',
+  'inbox_seen',
+  'permission_granted',
+  'permission_denied',
+  'document_triaged',
+  'document_answered',
+  'proposal_decided',
+] as const

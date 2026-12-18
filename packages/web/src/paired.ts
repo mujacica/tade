@@ -2,11 +2,12 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { appendDevice, DevicesUnread, type PendingCode, readDevices } from './devices.ts'
 import { type Refusal, refuse, refuseUnread } from './errors.ts'
 import { type Asking, PAIR_TRIES, pairKeyOf, type Window } from './guard.ts'
+import { httpsName } from './passkeys.ts'
 import { claimWritten } from './pending.ts'
 import { inTime, labelOf, readBody } from './request.ts'
 import type { Confirmed, PairingAsk, Told } from './serving.ts'
 import { mint, SESSION_MS, setCookie } from './sessions.ts'
-import { type Origin, type Surface, trusted } from './surface.ts'
+import { LAN_CANNOT_PAIR, type Origin, type Surface, thisMachine, trusted } from './surface.ts'
 import { couldBeTicket, type Tickets } from './tickets.ts'
 
 // The pairing exchange: the one route that mints a credential, and the one
@@ -71,22 +72,50 @@ export async function carryPairing(
   ctx: Pairing,
 ): Promise<void> {
   const { asking, request, now, tell } = ctx
+  // **Nothing pairs where it could never log in** (two doors, 16 Dec): off
+  // this machine's door a device is a passkey login, and a passkey needs an
+  // https name (`httpsName`). A phone paired over plain http on the wifi would be a
+  // device that can do nothing, so it is refused before any ticket is looked
+  // at — the code stays good for the address that can — and the page says to
+  // open the https name (`needs`).
+  if (!thisMachine(ctx.origin) && !httpsName(ctx.origin, ctx.surface)) {
+    ctx.said(`pairing refused: ${LAN_CANNOT_PAIR}`)
+    return ctx.answer(refuse('locked', { needs: ['https'] }))
+  }
   // Per network rather than per address where the address is IPv6 (`pairKeyOf`).
   const tries = pairKeyOf(asking.from)
   if (ctx.pairing.over(tries, now())) {
     ctx.said(`pairing refused: ${PAIR_TRIES} tries already`)
     return ctx.answer(refuse('slow_down', { after: ctx.pairing.after(tries, now()) }))
   }
-  ctx.pairing.add(tries, now())
 
   const got = await readBody(req)
+  const asked =
+    got.read && typeof got.body === 'object' && got.body !== null && !Array.isArray(got.body)
+      ? (got.body as Record<string, unknown>)
+      : null
+  const label = typeof asked?.label === 'string' ? asked.label : ''
+  // Everything but asking to be let in as this machine counts: a body that is
+  // no ticket is a probe like any other. Asking as this machine guesses no
+  // secret — the answer is the same every time from the same place — so a phone
+  // whose pairing page asks it first keeps all of its tries for its code.
+  const here = asked?.here === true && asked.ticket === undefined
+  if (!here) ctx.pairing.add(tries, now())
   if (!got.read) return ctx.answer(got.refusal)
-  if (typeof got.body !== 'object' || got.body === null || Array.isArray(got.body)) {
-    return ctx.answer(refuse('malformed'))
+  if (asked === null) return ctx.answer(refuse('malformed'))
+  // **On this machine's own door a browser needs no code and nobody's yes**
+  // (decided 16 Dec: "on local device it just works"): it is the terminal, as
+  // the guard already says of every route (`thisMachine`), so `here` lets it
+  // straight in. What still stands is everything the guard asked of this
+  // mutation — the `Host`, the exact `Origin`, `Sec-Fetch-Site` and JSON — so
+  // no page elsewhere can mint one in this browser. Anywhere else `here` is
+  // the refusal a wrong code gets, and the page goes on to the steps.
+  if (here) {
+    if (thisMachine(ctx.origin)) return letIn(res, ctx, labelOf(label), null, 'here')
+    ctx.said('pairing refused: asked to be let in as this machine from elsewhere')
+    return ctx.answer(refuse('no_session'))
   }
-  const asked = got.body as Record<string, unknown>
   if (!couldBeTicket(asked.ticket)) return ctx.answer(refuse('malformed'))
-  const label = typeof asked.label === 'string' ? asked.label : ''
 
   // **Before the claim, which burns**: while the list cannot be read nobody is
   // let in by either kind of code, and the code is still good when it can.
@@ -217,6 +246,7 @@ async function letIn(
   ctx: Pairing,
   label: string,
   id: string | null,
+  door: 'here' | null = null,
 ): Promise<void> {
   const { asking, origin, now, tell } = ctx
   const minted = mint(id ?? undefined)
@@ -248,7 +278,8 @@ async function letIn(
       ...(clear ? { clear: 'yes' } : {}),
       // Which door let it in, as a word: the window's question, or a code the
       // terminal wrote — the strip says the second, since nobody here was asked.
-      code: id === null ? 'window' : 'terminal',
+      // `here` is a browser on this machine, let in by being here.
+      code: door ?? (id === null ? 'window' : 'terminal'),
     },
   })
   res.setHeader('set-cookie', setCookie(minted.cookie, origin.scheme === 'https'))

@@ -5,9 +5,12 @@ import {
   alwaysOpenHere,
   DEVICES_SEEN_BY_AGENTS,
   INSTALLED_IS_NOT_REVOCABLE,
+  LAN_CANNOT_PAIR,
   LAN_IS_PLAINTEXT,
   LAST_VIEW_IS_A_COPY,
   LAST_VIEW_IS_A_COPY_SHORT,
+  NETWORK_CA_IS_HERE,
+  NETWORK_CA_IS_HERE_SHORT,
   OFFLINE_NEEDS_HTTPS,
   OFFLINE_NEEDS_HTTPS_SHORT,
   PASSKEY_BEFORE_ACTING,
@@ -34,12 +37,12 @@ import type { SettingGroup } from './settings.ts'
 /** The heading the capability rows are drawn under: what a paired device may do. */
 export const DEVICE_MAY = 'A paired device may'
 
-// The away view's fourteen controls, as a person changes them.
+// The away view's fifteen controls, as a person changes them.
 //
 // Its own half of `settingsOf`, split off for the reason the projects half
 // was: that file reached the size a file is allowed to be. It is a seam rather
 // than a cut — these are exactly the keys under `reach.ts`'s `surfaces.web`
-// subtree, all but `install` and `offline` refused to the orchestrator, and
+// subtree, each taking the person's own words with the away view's sentence, and
 // exactly the ones whose `means` carries a
 // sentence the domain says once (`away.ts`) so that no control can say the
 // comfortable half of it.
@@ -51,7 +54,7 @@ export const DEVICE_MAY = 'A paired device may'
 // the whole of it, every domain sentence included, because it is still what
 // search, `tade config` and `tade_settings` read.
 //
-// **All fourteen are `live: true`.** `enabled` brings the listener up or
+// **All fifteen are `live: true`.** `enabled` brings the listener up or
 // closes it at once (`Away.follow`). The ones the listener is built from — who
 // can reach it, the port, the names, the passkey's hours, every capability — waited
 // for a restart, because the route table and the epoch a connected phone holds
@@ -121,14 +124,38 @@ export function awayGroup(config: Config, keptBy: string | null = null): Setting
         // "on the network" being one control is how a laptop in a café ends
         // up serving its control room to the café.
         title: 'Who can reach it',
-        means: `loopback: this machine alone, which is what a tunnel or tailscale serve connects to; lan: every interface, in the clear. ${LAN_IS_PLAINTEXT}`,
+        means: `loopback: this machine alone, which is what a tunnel or tailscale serve connects to; lan: every interface, in the clear. ${LAN_IS_PLAINTEXT} On lan, ${LAN_CANNOT_PAIR}.`,
         short:
-          'loopback: this machine, and a tunnel to it; lan: your network, in the clear, and never to act',
+          'loopback: this machine, and a tunnel to it; lan: your network in plain http, which pairs nothing',
         value: web.bind,
         fallback: 'loopback',
         type: { kind: 'choice', options: ['loopback', 'lan'] },
         live: true,
         keywords: ['network', 'wifi', 'plaintext', 'interface', 'expose'],
+      },
+      {
+        path: 'surfaces.web.network',
+        // The home network over https, beside the loopback listener rather
+        // than a third `bind`: on by default (16 Dec), so a phone on the same
+        // wifi reaches it with nothing turned on, and one press to turn off.
+        title: 'On your home network',
+        means: `on: also listens on every interface over https, on the port after this one, at this machine’s .local name, with a certificate from a certificate authority this machine made — a phone installs it once, from the link under the pairing code; off: this machine alone. ${NETWORK_CA_IS_HERE}`,
+        short: NETWORK_CA_IS_HERE_SHORT,
+        value: String(web.network),
+        fallback: 'true',
+        type: { kind: 'flag' },
+        live: true,
+        keywords: [
+          'network',
+          'wifi',
+          'home',
+          'lan',
+          'https',
+          'certificate',
+          'local',
+          'bonjour',
+          'phone',
+        ],
       },
       {
         path: 'surfaces.web.port',
@@ -176,7 +203,7 @@ export function awayGroup(config: Config, keptBy: string | null = null): Setting
         // refused typed. Shown as it is read, so a nought in the file shows as
         // the hour it means.
         title: 'Passkey before acting',
-        means: `how many hours a device may act from the public name after using its passkey. ${PASSKEY_BEFORE_ACTING}`,
+        means: `how many hours a passkey login lasts off this machine. ${PASSKEY_BEFORE_ACTING}`,
         short: PASSKEY_BEFORE_ACTING_SHORT,
         value: String(passkeyHoursOf(web.passkey_hours)),
         fallback: '12',
@@ -244,6 +271,11 @@ export function awayGroup(config: Config, keptBy: string | null = null): Setting
       },
       {
         path: 'surfaces.web.install',
+        saidAs: ['install the page', 'install the away', 'phone install', 'pwa'],
+        saidTogether: [
+          ['phone', 'install'],
+          ['device', 'install'],
+        ],
         // A **sixth** decision, and the first one whose effect is on somebody
         // else's hardware. The row says what is put there — the page, and
         // nothing of the work — and then the two things a person cannot find
@@ -276,6 +308,11 @@ export function awayGroup(config: Config, keptBy: string | null = null): Setting
       },
       {
         path: 'surfaces.web.offline',
+        saidAs: ['keep its last view', 'work offline', 'offline view'],
+        saidTogether: [
+          ['phone', 'offline'],
+          ['device', 'offline'],
+        ],
         // A **seventh** decision, under the sixth rather than beside it: this
         // is for the cold open and there is no cold open without a shell to
         // open. The sentence is a *list* of what is kept, because minimal and

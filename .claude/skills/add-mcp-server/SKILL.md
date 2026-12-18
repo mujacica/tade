@@ -57,7 +57,7 @@ below.
    ```
    A transport that starts real processes gets real ones — a tiny server written in the fixture,
    answering a hang, an exit, a malformed frame and a tool that fails — in the slow end of the
-   suite, beside the PTY and tmux tests, never in `test:smoke`.
+   suite, beside the PTY tests, never in `test:smoke`.
 4. The declaration keys your transport reads are already in the schema. If it needs one nobody has,
    add it there with its `means` — and only if you read it, because a setting nothing reads is a
    promise Tade does not keep.
@@ -143,13 +143,11 @@ not duplicate something Tade already does better through a port of its own.
   server is somebody else's, reached as a client, and what is wrong with one is said on the Extensions
   page — never in the strip, which has room for a word and not a reason. **Tade's own MCP server** is
   the other direction: `harnesses/<name>/src/mcp.ts`, started by a harness that declares
-  `capabilities.mcp`, lending the `tade_*` tools into one agent. That is what the light along the top
-  is about (`mcpLight`, `packages/app/src/view/top.ts`), because it is the one that takes an agent's
-  tools with it when it goes and the one nothing is told about — it is the harness's child, so looking
-  is the only way to know (`toolServers`, `packages/status/src/processes.ts`, read off the `ps` pass
-  the adoption scan already makes). A lamp for brokered servers was built first and taken out again:
-  it sat grey saying "you have one server and it is off", which is true and is not what anybody was
-  asking.
+  `capabilities.mcp`, lending the `tade_*` tools into one agent. No harness declares it today (Pi
+  Durable takes Tade's tools directly), so the light along the top that counted those servers, and the
+  `ps` look behind it, were taken out; one that does declare it brings them back. A lamp for brokered
+  servers was built first and taken out too: it sat grey saying "you have one server and it is off",
+  which is true and is not what anybody was asking.
 - **The page is the Extensions page.** A server somebody decided about is a row among the
   extensions (`ExtensionView.server`); the rest are the catalogue behind one group row. What a
   server's row says comes from `shownServers`, and it says only what is true — a server that is

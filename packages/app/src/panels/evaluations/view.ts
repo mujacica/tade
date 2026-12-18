@@ -8,11 +8,12 @@ import { cap, padTo } from '../cells.ts'
 import type { PanelContext } from '../context.ts'
 import { BAR, column, type Line, panelSize, tabRow } from '../frame.ts'
 import { cardLine, cellsOf, figuresFor, GAP, HEADS, labelOf, nameWidth } from './figures.ts'
-import { replaysTab } from './replays.ts'
+import { judgesAskedAgain } from './judges.ts'
 import type { EvaluationsPanel } from './state.ts'
 
 // What the Evaluations panel looks like: one table of scorecards per way of
-// grouping the work, and the judge's own calibration on a tab beside them.
+// grouping the work, and the judge's own calibration on a tab beside them,
+// with any candidate judge asked its questions again under it.
 //
 // Counts before rates on every cell (`rateCell`, `figures.ts`). A figure
 // nothing could say is drawn as what it is — `—`, `not read` — and never as
@@ -54,8 +55,8 @@ export function evaluations(panel: EvaluationsPanel, ctx: PanelContext): Drawn {
     rows.push(row().space(3).text('…', skin.hint).build())
   } else if (panel.tab === 'judge') {
     judge(evals.calibration, { row, skin, head, rows })
-  } else if (panel.tab === 'replays') {
-    replaysTab(ctx.replays, { row, skin, rows, inner })
+    const again = ctx.judgesAgain ?? []
+    if (again.length > 0) judgesAskedAgain(again, { row, skin, rows, inner })
   } else {
     const cards = scorecardsBy(evals, panel.tab)
     const shown = figuresFor(inner)

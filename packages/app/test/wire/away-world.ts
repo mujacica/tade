@@ -39,7 +39,6 @@ export function worldOf(
       },
     ],
     elsewhere: [],
-    toolServers: { looked: true, alive: 0 },
     warnings: [],
   }
 }

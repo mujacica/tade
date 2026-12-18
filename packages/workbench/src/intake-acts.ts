@@ -284,12 +284,14 @@ export async function approveIntake(
 }
 
 /**
- * Refuse a request: written down, nothing posted, and no agent stopped.
+ * Refuse a request: written down, and no agent stopped.
  *
- * **A refusal is a record and never a message.** It goes in the journal as
- * `by_hand` beside the four the rule writes, and nothing goes back to the
- * source — the same argument the rule's own refusals make, because a reply
- * tells whoever sent it that the machine is there and listening.
+ * **A refusal is a record, and this posts nothing.** It goes in the journal as
+ * `by_hand` beside the four the rule writes. A rule's refusal is never
+ * answered, because a reply tells whoever sent it that the machine is there and
+ * listening; a person's is about somebody the grant allowed, so where the
+ * owner granted `reply` the outbox's own fold (`answerFor`, `sayDue`) tells the
+ * source `declined` — the one sentence Tade has for it, and never `because`.
  *
  * **What has not started is parked; what is working is left alone and said
  * so.** Nothing outside this machine stops an agent, and neither does this: a
@@ -343,7 +345,8 @@ export async function refuseIntake(
           `${working.join(', ')} is already working and was not stopped: stopping an agent is its own act`,
         ]
       : []),
-    'nothing was posted anywhere',
+    // Said by the outbox, not here, and only where the grant replies.
+    'nothing was posted from here: where its grant lets it reply, its source is told it was declined',
   ]
   return { row, tasks: [...parked], said: said.join('; ') }
 }

@@ -24,10 +24,18 @@ function agentAsking(task: string, cwd: string) {
 }
 
 /** A window with these agents in it, and nothing else a watch may reach for. */
-function windowWith(tasks: readonly string[]) {
+function windowWith(tasks: readonly string[], lost: readonly string[] = []) {
   return {
     pid: 1,
-    lanes: () => [],
+    lanes: () =>
+      lost.map((task) => ({
+        id: `${task}/agent`,
+        task,
+        kind: 'agent',
+        pid: null,
+        alive: false,
+        lost: true,
+      })),
     agents: () =>
       tasks.map((task) => ({
         task,
@@ -51,7 +59,7 @@ async function flagged(options: { home?: string; now?: number } = {}) {
     home,
     projects: { shop: { root: repo.root } },
     env: { TYPESAFE_API_KEY: 'k' },
-    fetch: typesafe({ test_missing: 0.88 }),
+    fetch: typesafe({ error_swallowed: 0.88 }),
     ...(options.now ? { now: options.now } : {}),
   })
   await loaded.call('jev_review', { project: 'shop', task: 'shop/add-refunds' }, asked)
@@ -94,7 +102,7 @@ describe('the agent answers, and never judges', () => {
       agentAsking('shop/add-refunds', worktree),
     )
     expect(said.text).toMatch(/not a verdict/)
-    const account = readReviews(home)[0]?.account.test_missing
+    const account = readReviews(home)[0]?.account.error_swallowed
     expect(account).toMatchObject({ did: 'not real', by: 'shop/add-refunds', rubric: RUBRIC })
     expect(account?.rubric).toBe(readReviews(home)[0]?.rubric)
   })
@@ -168,7 +176,7 @@ describe('a verdict cites what decided it', () => {
       asked,
     )
     expect(written.text).toMatch(/citing src\/refund\.ts/)
-    expect(readReviews(home)[0]?.verdict.test_missing).toMatchObject({
+    expect(readReviews(home)[0]?.verdict.error_swallowed).toMatchObject({
       was: 'confirmed',
       by: 'orchestrator',
       cited: 'src/refund.ts',
@@ -183,11 +191,11 @@ describe('a verdict cites what decided it', () => {
     expect(citedIn('the `catch` there returns 200')).toBe('`catch`')
     expect(citedIn('I read it and it is fine')).toBeNull()
     expect(
-      verdictProblem('src/a.ts is wrong', { key: 'shop/x:test_missing', file: 'src/a.ts' }),
+      verdictProblem('src/a.ts is wrong', { key: 'shop/x:error_swallowed', file: 'src/a.ts' }),
     ).toMatch(/is a stamp, not a reading/)
     expect(
       verdictProblem('the parse error in src/a.ts is swallowed', {
-        key: 'shop/x:test_missing',
+        key: 'shop/x:error_swallowed',
         file: 'src/a.ts',
       }),
     ).toBeNull()
@@ -255,6 +263,24 @@ describe('the sweep', () => {
     expect((await look(later, windowWith([]), { after: '1d' })).found).toEqual([])
   })
 
+  it('does not call an agent gone that the window is about to open again', async () => {
+    // A window's first look runs the schedules before `reopenLost` has opened
+    // the agents that were working when Tade closed: not listed yet, its lane
+    // marked lost, and coming back where it left off.
+    const { home, key } = await flagged({ now: NOW - 2 * 3_600_000 })
+    const repo = mkrepo()
+    const later = await host({
+      home,
+      projects: { shop: { root: repo.root } },
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: offline,
+    })
+    expect((await look(later, windowWith([], ['shop/add-refunds']))).found).toEqual([])
+    // Somebody else's lost lane keeps nobody else's finding.
+    const other = await look(later, windowWith([], ['shop/other']))
+    expect(other.found.map((one) => one.key)).toEqual([`${key}#gone`])
+  })
+
   it('never turns a finding nobody answered into a false positive', () => {
     const findings = findingsOf([
       {
@@ -270,9 +296,9 @@ describe('the sweep', () => {
         part: null,
         requests: 1,
         cost_usd: 0,
-        answers: { test_missing: 0.9 },
-        where: { test_missing: 'src/old.ts' },
-        raised: ['test_missing'],
+        answers: { error_swallowed: 0.9 },
+        where: { error_swallowed: 'src/old.ts' },
+        raised: ['error_swallowed'],
         account: {},
         verdict: {},
       },
@@ -296,7 +322,7 @@ describe('the gap, where anybody can see it', () => {
     // name, so a backlog nobody can name is a backlog nobody can answer. And
     // *why* beside it, because "waiting on a verdict" is the symptom and each
     // of the five causes wants something different done about it.
-    expect(before.text).toMatch(/shop\/add-refunds:test_missing@[0-9a-f]{8}\s+0\.88/)
+    expect(before.text).toMatch(/shop\/add-refunds:error_swallowed@[0-9a-f]{8}\s+0\.88/)
     // Its agent, because with no window open an agent is not gone just because
     // nobody is looking — which is the same caution the sweep takes.
     expect(before.text).toMatch(/its agent has not answered for it and is still there to/)
@@ -311,7 +337,7 @@ describe('the gap, where anybody can see it', () => {
     expect(after.text).toMatch(/its agent answered and nothing has put it in front of anybody yet/)
     // An account is testimony, never a verdict: an agent saying its own work
     // is fine may not move the tables that say whether the rubric was right.
-    expect(after.text).toMatch(/test_missing\s+1\s+█+\s+none judged/)
+    expect(after.text).toMatch(/error_swallowed\s+1\s+█+\s+none judged/)
     expect(after.text).toMatch(/0\.8–0\.9\s+1\s+none judged/)
 
     await loaded.call(
@@ -322,7 +348,7 @@ describe('the gap, where anybody can see it', () => {
     const closed = await loaded.call('jev_findings', { project: 'shop' }, asked)
     expect(closed.text).not.toMatch(/finding with no verdict/)
     expect(closed.text).toMatch(/0\.8–0\.9\s+1\s+1 of 1, too few to call/)
-    expect(readReviews(home)[0]?.verdict.test_missing?.was).toBe('confirmed')
+    expect(readReviews(home)[0]?.verdict.error_swallowed?.was).toBe('confirmed')
   })
 
   it('puts the same figure in the brief, whether or not anything was read last night', async () => {
@@ -360,53 +386,32 @@ describe('the rubric version', () => {
   })
 })
 
-// Every verdict written in this repository's first fortnight named the same
-// failure: a question firing on a change that touched a file the words it was
-// asked for did not literally name, which here is nearly always `AGENTS.md` or a
-// recipe under `.claude/skills` — the two things the guide *requires* of
-// finished work. A question that reads those as something other than what was
-// asked fires hardest on the work that followed the rules.
-describe('the pack knows documentation is not code', () => {
-  const means = (id: string) => {
-    const found = reviewQuestions([id])[0]
-    return found?.kind === 'yes-no' ? found.means : undefined
-  }
+// `did_what_was_asked` and `test_missing` were taken out of the pack on 18 Dec
+// 2026: confirmed 0 of 13 and 1 of 9 between Unsampled and here. Only new
+// reviews stop asking them — what was already raised under them stays a
+// finding somebody can read, account for and judge, in its own words.
+describe('the questions taken out of the pack', () => {
+  const retired = ['did_what_was_asked', 'test_missing']
 
-  it('says so in both questions it kept firing on, and in no on both', () => {
-    for (const id of ['test_missing', 'did_what_was_asked']) {
-      expect(means(id)?.no, id).toMatch(/[Dd]ocumentation is not code/)
-      expect(means(id)?.no, id).toMatch(/Markdown/)
-      expect(means(id)?.no, id).toMatch(/\.claude\/skills/)
+  it('are not asked by a review, and cannot be asked for by name', () => {
+    const ids = reviewQuestions().map((one) => one.id)
+    for (const id of retired) {
+      expect(ids, id).not.toContain(id)
+      expect(() => reviewQuestions([id]), id).toThrow(/is a question in the review pack/)
     }
   })
 
-  it('says a project may require an invariant beside the thing it describes', () => {
-    // The house rule this repository is actually held to, said in the question
-    // that was firing hardest on people keeping it.
-    expect(means('did_what_was_asked')?.no).toMatch(
-      /a project may require an invariant to be written beside the thing it describes/,
-    )
-    expect(means('did_what_was_asked')?.no).toMatch(
-      /Documentation, tests and comments written beside the code this change is about are part of doing what was asked/,
-    )
+  it('are no part of the rubric, so what they raised is filed under the one that asked them', () => {
+    const before = rubricOf([
+      ...reviewQuestions(),
+      ...retired.map((id) => ({ id, kind: 'yes-no' as const, ask: titleOf(id) })),
+    ])
+    expect(RUBRIC).not.toBe(before)
   })
 
-  it('keeps the exception out of the question itself, which stays one question', () => {
-    // A question with three sentences of exception after it is a question hiding
-    // several judgments. `means` is where "the proposition alone is not enough"
-    // belongs, and it reaches the judge with the question either way.
-    for (const id of ['test_missing', 'did_what_was_asked']) {
-      expect(titleOf(id).split('?').length - 1, id).toBeLessThanOrEqual(1)
-      expect(titleOf(id).trim().endsWith('?'), id).toBe(true)
-      expect(titleOf(id), id).not.toMatch(/Markdown/)
-    }
-  })
-
-  it('says what each answer would mean, so neither is read off the wording alone', () => {
-    for (const id of ['test_missing', 'did_what_was_asked']) {
-      expect(means(id), id).toBeDefined()
-      expect(means(id)?.yes, id).not.toBe(means(id)?.no)
-    }
+  it('keep their words for the findings already written about them', () => {
+    expect(titleOf('test_missing')).toMatch(/without adding or changing a test that covers it\?$/)
+    expect(titleOf('did_what_was_asked')).toMatch(/something other than what was asked for\?$/)
   })
 })
 

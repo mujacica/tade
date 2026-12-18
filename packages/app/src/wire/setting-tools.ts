@@ -1,4 +1,8 @@
+import { existsSync, readFileSync } from 'node:fs'
 import {
+  accountToAdd,
+  CREDENTIAL_BECAUSE,
+  credentialAt,
   type DeclaredReaches,
   LINES_LOOKED_BACK,
   modelChosen,
@@ -7,6 +11,7 @@ import {
   pairsText,
   providerBeside,
   readPairs,
+  rowToAdd,
   type Setting,
   type SettingGroup,
   settingFound,
@@ -14,6 +19,7 @@ import {
   spokenAs,
 } from '@tade/core'
 import { isCredential } from '@tade/web'
+import { parse } from 'yaml'
 import { configPathOf, saidLately, tilde, type Wiring } from './context.ts'
 
 // The orchestrator's settings tools, answered from this window: `tade_settings`
@@ -28,14 +34,20 @@ export interface SettingTools {
   change(req: { path: string; value: string; said: string }): Promise<string>
   /** Refuses switching the orchestrator's own model unless they asked for it (`ownModelAsked`). */
   ownModelAsked(): Promise<void>
-  /** Refuses the model it resolved where that moves the provider it keeps (`ownProviderHeld`). */
-  ownProviderHeld(chosen: { provider: string; id: string }): void
+  /** Refuses the model it resolved where that moves the provider it keeps, unless they named that too (`ownProviderHeld`). */
+  ownProviderHeld(chosen: { provider: string; id: string }): Promise<void>
 }
 
 /** What the tools need of the page: every row it shows, and the one write. */
 export interface SettingWriting {
   rows(): SettingGroup[]
   write(path: string, value: string, by: string, said: string): Promise<string>
+  /**
+   * Add an account to `harness`, or take it away where `harness` is null —
+   * the workbench's own acts, which sign one out and leave nothing pointing
+   * at it — written down `by` whoever asked, with their words.
+   */
+  account(name: string, harness: string | null, by: string, said: string): Promise<string>
 }
 
 /**
@@ -52,7 +64,7 @@ export function settingTools(wire: Wiring, page: SettingWriting): SettingTools {
     settings: async (find) => settingsListed(page.rows(), find, reachesOf(wire)),
     change: async (req) => askedSetting(wire, page, req),
     ownModelAsked: async () => ownModelAsked(wire, page),
-    ownProviderHeld: (chosen) => ownProviderHeld(wire, chosen),
+    ownProviderHeld: (chosen) => ownProviderHeld(wire, page, chosen),
   }
 }
 
@@ -132,15 +144,13 @@ function lineFor(group: SettingGroup, setting: Setting, declared: DeclaredReache
  * that is most of them — the person has to have asked for *this* setting in
  * their own words.
  *
- * The boundary is asked first, row or no row: a route's `provider` has no row
- * on purpose, and "Tade has no setting called" it read as a key to look for
- * again rather than as one no words reach, which the `never` clause says. And
- * a route's model of another provider than the one kept beside it is that
- * provider moved (`providerBeside`), which the person's own press does and
- * this never does: it is refused in the same words, before their words are
- * looked for, because no words reach it. So is the orchestrator's own model of
- * another provider than the one it keeps (`ownProviderMoved`), which its row
- * writes beside the model rather than clearing.
+ * The boundary is asked first, row or no row, so what no words reach — a
+ * key's value above all, which the person types and I never ask for — is
+ * said as that rather than as a key to look for again. A route's model of
+ * another provider than the one kept beside it moves that provider too
+ * (`providerBeside`), and so does the orchestrator's own model of another
+ * provider (`ownProviderMoved`): each takes the person's words naming the
+ * provider as well as the model, because where work is sent is its own row.
  *
  * The last check reads the journal, not the argument. `said` is the
  * orchestrator's account of what was asked and is written down beside the
@@ -157,17 +167,20 @@ export async function askedSetting(
   const entry = mapEntry(page.rows(), req.path.trim(), req.value)
   if (entry !== null) return askedSetting(wire, page, { ...req, ...entry })
   const path = req.path.trim()
-  const setting = page
-    .rows()
-    .flatMap((group) => group.settings)
-    .find((one) => one.path === path)
+  // A route or an account not written yet is added by the row it would have,
+  // held to the same reach and words (`rowToAdd`, `accountToAdd`).
+  const setting =
+    rowOf(page, path) ?? rowToAdd(wire.opts.config, path) ?? accountToAdd(wire.opts.config, path)
   const { reach, because } = settingReach(path, reachesOf(wire))
   if (reach === 'never') {
+    if (credentialAt(path)) {
+      throw new Error(
+        `${setting?.title ?? path} is a key's value, and not mine to write: ${CREDENTIAL_BECAUSE}. Tell them it is in Settings (ctrl+,) or \`tade config\`, and never ask them to say or paste it here.`,
+      )
+    }
     const where = !setting
       ? `in ${tilde(configPathOf(wire.opts))} themselves`
-      : path.startsWith('extensions.')
-        ? 'on its extension’s page (ctrl+shift+e), in Settings (ctrl+,) or with `tade config`'
-        : 'in Settings (ctrl+,) or with `tade config`'
+      : 'in Settings (ctrl+,) or with `tade config`'
     throw new Error(
       `${setting?.title ?? path} is not mine to change: ${because}. A person changes it ${where} — say that rather than looking for another way.`,
     )
@@ -177,24 +190,116 @@ export async function askedSetting(
       `Tade has no setting called ${path}. tade_settings lists the ones it offers; the rest of config.yaml is \`tade config\` and a person's own.`,
     )
   }
-  const beside = providerBeside(wire.opts.config, path, req.value)
-  if (beside !== null) {
+  if (reach === 'asked' && req.said.trim() === '') {
     throw new Error(
-      `${req.value.trim()} is not ${beside.provider}'s, and ${beside.path} is not mine to change: ${settingReach(beside.path).because}. One of ${beside.provider}'s I can set; that one a person chooses in Settings (ctrl+,), which clears the provider with it — say that rather than looking for another way.`,
+      `${setting.title} is only changed when somebody asks for it. Pass what they said, word for word.`,
     )
   }
-  const moved =
-    path === OWN_MODEL ? ownProviderMoved(wire.opts.config, modelChosen(req.value).provider) : null
-  if (moved !== null) throw new Error(ownProviderRefused(req.value.trim(), moved))
   if (reach === 'asked') {
-    if (req.said.trim() === '') {
-      throw new Error(
-        `${setting.title} is only changed when somebody asks for it. Pass what they said, word for word.`,
-      )
-    }
     await namedOrRefused(wire, setting, because, entriesChanged(setting, req.value))
   }
-  return page.write(path, req.value, 'orchestrator', req.said.trim())
+  // A model that moves the provider kept beside it moves where work is sent,
+  // which is a row of its own: their words must name it too.
+  const beside = providerBeside(wire.opts.config, path, req.value)
+  if (beside !== null) await providerNamed(wire, page, beside, req.value.trim())
+  const moved =
+    path === OWN_MODEL ? ownProviderMoved(wire.opts.config, modelChosen(req.value).provider) : null
+  if (moved !== null) await providerNamed(wire, page, moved, req.value.trim())
+  const said = req.said.trim()
+  const account = ACCOUNT_HARNESS.exec(path)?.[1]
+  if (account !== undefined) return accountActed(wire, page, account, req.value.trim(), said)
+  const kept = await defaultRouteKept(wire, page, path, said)
+  return `${kept}${await page.write(path, req.value, 'orchestrator', said)}`
+}
+
+/** An account's harness row: adding one, or taking it away (`accountToAdd`). */
+const ACCOUNT_HARNESS = /^accounts\.([a-z0-9][a-z0-9-]*)\.harness$/
+
+/** The row the page offers at `path`, or none. */
+function rowOf(page: SettingWriting, path: string): Setting | undefined {
+  return page
+    .rows()
+    .flatMap((group) => group.settings)
+    .find((one) => one.path === path)
+}
+
+/**
+ * An account added on a name not written yet, or taken away by an empty
+ * harness — with the workbench's own acts, which make its folder or sign it
+ * out and leave nothing pointing at it. A harness an account already has is
+ * never changed: a sign-in belongs to the harness it was made in.
+ */
+async function accountActed(
+  wire: Wiring,
+  page: SettingWriting,
+  name: string,
+  harness: string,
+  said: string,
+): Promise<string> {
+  const there = wire.opts.config.accounts[name]
+  if (there === undefined && harness === '') return `There is no ${name} account to take away.`
+  if (there !== undefined && harness !== '' && harness !== there.harness) {
+    throw new Error(
+      `${name} is a ${there.harness} sign-in, and a sign-in is never moved to another harness: that is another account, added under another name.`,
+    )
+  }
+  if (there !== undefined && harness !== '') return `${name} is already a ${harness} account.`
+  return page.account(name, harness === '' ? null : harness, 'orchestrator', said)
+}
+
+/**
+ * Refuse a provider moved beside a model unless a line of theirs names that
+ * provider's row too: the model row's words are not words about where work
+ * is sent.
+ */
+async function providerNamed(
+  wire: Wiring,
+  page: SettingWriting,
+  moved: { path: string; provider: string },
+  model: string,
+): Promise<void> {
+  const row = rowOf(page, moved.path) ?? {
+    path: moved.path,
+    title: `${moved.path.split('.').slice(0, -1).join(' ')} provider`,
+    means: '',
+    value: moved.provider,
+    fallback: '',
+    type: { kind: 'text', placeholder: '' },
+    live: true,
+  }
+  if (namedBy(row, await saidLately(wire, LINES_LOOKED_BACK))) return
+  throw new Error(
+    `${model} would move ${moved.path} off ${moved.provider}, and nothing they have said names ${row.title}: ${settingReach(moved.path).because}. One of ${moved.provider}'s I can set on their words naming the model; another provider's takes their words naming "${spokenAs(row)}" too — ask them plainly.`,
+  )
+}
+
+/**
+ * Before a route is added, the default route written out where the file only
+ * implies it. A config with no `workers.routes` has the default route by its
+ * fallback, and one route written there is the only route there is — which
+ * `resolveRoute` makes every project's whatever it is called. So adding
+ * `durable` would have moved every new agent onto it unasked. Written as its
+ * own change, through the same write and with its own line, and said.
+ */
+async function defaultRouteKept(
+  wire: Wiring,
+  page: SettingWriting,
+  path: string,
+  said: string,
+): Promise<string> {
+  const config = wire.opts.config
+  if (rowToAdd(config, path) === null) return ''
+  const main = config.workers.default
+  if (main === path.split('.')[2] || !Object.hasOwn(config.workers.routes, main)) return ''
+  // No file yet is no route written; one that does not read throws, as it should.
+  const file = configPathOf(wire.opts)
+  const written: unknown = existsSync(file) ? parse(readFileSync(file, 'utf8')) : null
+  const routes = (written as { workers?: { routes?: Record<string, unknown> } } | null)?.workers
+    ?.routes
+  if (routes && Object.hasOwn(routes, main)) return ''
+  const harness = config.workers.routes[main]?.harness ?? 'durable'
+  await page.write(`workers.routes.${main}.harness`, harness, 'orchestrator', said)
+  return `The ${main} route is written out first, on ${harness}, so it stays the default. `
 }
 
 /**
@@ -300,18 +405,18 @@ async function ownModelAsked(wire: Wiring, page: SettingWriting): Promise<void> 
 
 /**
  * Refuse a model `tade_orchestrator_model` resolved where keeping it would move
- * the provider the orchestrator keeps (`ownProviderMoved`).
+ * the provider the orchestrator keeps (`ownProviderMoved`), unless a line of
+ * theirs names its provider too (`providerNamed`).
  *
  * After resolving and before anything is kept or switched: which provider a
  * name resolves to is the harness's answer, so it cannot be asked sooner, and
  * a refusal here throws before a harness that switches live is told anything.
  */
-function ownProviderHeld(wire: Wiring, chosen: { provider: string; id: string }): void {
+async function ownProviderHeld(
+  wire: Wiring,
+  page: SettingWriting,
+  chosen: { provider: string; id: string },
+): Promise<void> {
   const moved = ownProviderMoved(wire.opts.config, chosen.provider)
-  if (moved !== null) throw new Error(ownProviderRefused(`${chosen.provider}/${chosen.id}`, moved))
-}
-
-/** What the orchestrator is told when a model would move the provider it keeps, at either door. */
-function ownProviderRefused(model: string, moved: { path: string; provider: string }): string {
-  return `${model} would move me off ${moved.provider}, and ${moved.path} is not mine to change: ${settingReach(moved.path).because}. One of ${moved.provider}'s I can switch to, named as ${moved.provider}/<model>; another provider's a person chooses in Settings (ctrl+,) or on my tab's model picker — say that rather than looking for another way.`
+  if (moved !== null) await providerNamed(wire, page, moved, `${chosen.provider}/${chosen.id}`)
 }

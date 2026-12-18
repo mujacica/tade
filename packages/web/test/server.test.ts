@@ -966,38 +966,25 @@ describe('a lan bind', () => {
     expect((await shell(there, `127.0.0.1:${port}`)).status).toBe(403)
   })
 
-  it('is never this machine there: a session paired at that address reads and does nothing else', async () => {
+  it('pairs nothing there: plain http could never log in, so it says why and keeps the code', async () => {
     const machine: Interfaces = { en0: [{ address: '192.168.1.20', internal: false }] }
     const { there, port } = await onTheLan(() => machine, { acting: true })
     const lan = `192.168.1.20:${port}`
     const through = { host: lan, origin: `http://${lan}` }
-    const paired = await pair(there, { headers: through })
-    expect(paired.answer.status).toBe(201)
-    // Paired in the clear: plain HTTP on a network.
-    expect(said(paired.answer).clear).toBe(true)
-    const read = await ask(there, '/api/snapshot', {
-      headers: { host: lan, cookie: paired.cookie },
-    })
-    expect(read.status).toBe(200)
-
-    // And never an act from there.
-    const mutation = {
-      ...through,
-      cookie: paired.cookie,
-      'content-type': 'application/json',
-      [CSRF_HEADER]: paired.csrf,
-    }
-    const act = await ask(there, '/api/act/park', { method: 'POST', headers: mutation, body: '{}' })
-    expect(act.status).toBe(403)
-    expect(said(act).error).toBe('locked')
-    // Nor what is this machine's own: asked what acting is, and paired in the clear.
-    const restart = await ask(there, '/api/restart', {
+    const ticket = there.tickets.mint(`http://${lan}/pair`, Date.now())
+    const refused = await ask(there, '/api/pair', {
       method: 'POST',
-      headers: mutation,
-      body: '{}',
+      headers: { ...through, 'content-type': 'application/json' },
+      body: JSON.stringify({ ticket: ticket.value, label: 'iPhone' }),
     })
-    expect(restart.status).toBe(403)
-    expect(said(restart).error).toBe('locked')
+    // A passkey needs https, and off this machine a device is its passkey
+    // login: refused before the ticket is looked at, with what is needed.
+    expect(refused.status).toBe(403)
+    expect(said(refused).error).toBe('locked')
+    expect(said(refused).needs).toEqual(['https'])
+    expect(refused.headers['set-cookie']).toBeUndefined()
+    // Never claimed, so never burned: it is still the one outstanding.
+    expect(there.tickets.outstanding(Date.now()).map((one) => one.value)).toEqual([ticket.value])
   })
 
   it('reads the interfaces at the request, so an address that moved is followed', async () => {

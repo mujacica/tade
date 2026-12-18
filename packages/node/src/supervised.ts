@@ -2,16 +2,14 @@ import { createHash, randomUUID } from 'node:crypto'
 import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
+  type BackgroundWork,
   CONTINUE_AFTER_RESTART,
   couldNotContinueAfterRestart,
   cutByRestart,
   type EventInput,
-  type InLane,
-  type InLanePicks,
   type TadeEvent,
-  type TaskId,
 } from '@tade/core'
-import { type BoxRoute, refusedToken, spentByOf, subscriptionOf } from '@tade/egress'
+import type { BoxRoute } from '@tade/egress'
 import type {
   LaunchSpec,
   PermissionDecision,
@@ -23,7 +21,7 @@ import type { BoxExtras, Carried } from '@tade/protocol/node'
 import type { Reporter } from '@tade/telemetry'
 import type { Doing, TurnEnd } from '@tade/workbench/doing'
 import type { EventStore } from '@tade/workbench/events'
-import { type ExtensionCall, type SpentBy, WorkerSupervisor } from '@tade/workbench/workers'
+import { type ExtensionCall, WorkerSupervisor } from '@tade/workbench/workers'
 import type { BoxedHarness } from './harnesses.ts'
 
 // Tade's supervision of the agent in one box, carried into it (design §7):
@@ -41,22 +39,14 @@ import type { BoxedHarness } from './harnesses.ts'
 // can reach another's channel. Its name is short, because a socket's path is
 // held to about a hundred bytes.
 //
-// **Spend is counted once.** On a key route the proxy sees every model call
-// and writes a `usage` line for each, so the harness's own figure is not
-// written (`spentBy: 'egress'`); on its owner's subscription the proxy only
-// tunnels and sees nothing, and the harness's figure is the record.
+// **Spend is counted once.** Every model call leaves by a route of the
+// proxy's — a key's, or its person's subscription's — which writes a `usage`
+// line for each, so the harness's own figure is not written (`spentBy: 'egress'`).
+// A credential its provider refused is a 401 the proxy sees too, and says.
 //
 // **The gate is the person's, on the master.** A call held under `policy` is
 // a `permission_request` line in the node's journal, which the master holds as
 // a feed; the answer comes back over `tade/1` (`decide`).
-//
-// **A refused token is said as the proxy says a refused key.** On a
-// subscription whose binary holds a token of its own the proxy only tunnels,
-// so a token expired or revoked is a 401 it never sees: the agent's turns end
-// in error and its task reads as working. Its harness says so (`signedOut`),
-// and that is written as the proxy writes a credential wanted —
-// `egress_refused` once, `again` after, and `egress_mended` once a turn goes
-// through — which its server copies and tells (`refusedFrom`).
 //
 // **A turn its node's restart cut off is carried on** (`cutByRestart`): its
 // calls out leave through the node, so a restart ends the turn in flight in
@@ -85,8 +75,8 @@ export function carriedFolder(home: string, box: string): string {
  */
 export const SOCKET_PATH_MAX = 100
 
-/** As long a name as any harness gives its channel's socket: pi's `run-<12 hex>.sock`. */
-const LONGEST_SOCKET = 'run-000000000000.sock'
+/** As long a name as any harness gives its channel's socket: durable's `durable-<12 hex>.sock`. */
+const LONGEST_SOCKET = 'durable-000000000000.sock'
 
 /**
  * A box's supervision folder, where its agent's channel can be opened in it;
@@ -151,9 +141,10 @@ export interface RunReading {
   task: string
   startedAt: number
   turn: 'running' | 'idle' | 'unknown'
-  inLane: InLane | null
   did: Doing[]
   ends: TurnEnd[]
+  /** What it left running past its turn; absent where its harness cannot say. */
+  background?: BackgroundWork[]
 }
 
 export class Supervision {
@@ -163,33 +154,31 @@ export class Supervision {
   readonly adapter: WorkerAdapter
   private readonly supervisor: WorkerSupervisor
   private readonly task: string
-  private readonly spentBy: SpentBy
   /** Each run's lane, once the node has placed it: what words are typed into. */
   private readonly placed = new Map<RunId, Placed>()
-  /** The vendor whose long-lived token the box was handed, or null on any other route. */
-  private readonly tokenOf: string | null
   private readonly person: string | null
   private readonly journal: SupervisionOptions['journal']
   private readonly onWarning: (message: string) => void
-  /** Each run's own ear on its harness, for a token refused (`signedOut`). */
+  /** Each run's own ear on its harness, for how full its context is (`sayContext`). */
   private readonly heard = new Map<RunId, () => void>()
-  /** A refused token said for this task, until a turn goes through: news once, then `again`. */
-  private refused = false
   /** The whole percent of its context last written for this task (`sayContext`), or null for none yet. */
   private context: number | null = null
   /** Each run taken back mid-turn, listened to for the end its node's restart cut off (`watchCut`). */
   private readonly cut = new Map<RunId, () => void>()
   private readonly now: () => number
+  /**
+   * Launches under way: each writes its run's files — its tool list in the
+   * folder, its skills and the rest in `carried` — which `close` waits for
+   * before either goes, or removing them races the writing (ENOTEMPTY).
+   */
+  private readonly launching = new Set<Promise<{ run: RunId }>>()
+  /** Set once `close` has begun: no launch begins after it. */
+  private closing = false
 
   private constructor(opts: SupervisionOptions, folder: string) {
     this.folder = folder
     this.carried = carriedFolder(opts.home, opts.box)
     this.task = opts.task
-    this.spentBy = spentByOf(opts.route)
-    this.tokenOf =
-      opts.route.kind === 'subscription' && subscriptionOf(opts.route.vendor).held === 'token'
-        ? opts.route.vendor
-        : null
     this.person = opts.person ?? null
     this.journal = opts.journal
     this.onWarning = opts.onWarning
@@ -278,6 +267,25 @@ export class Supervision {
     run: RunId
     launch: LaunchSpec
   }> {
+    if (this.closing) throw new Error('its box is being stopped')
+    const going = this.launched(opts)
+    this.launching.add(going)
+    try {
+      return await going
+    } finally {
+      this.launching.delete(going)
+    }
+  }
+
+  private async launched(opts: {
+    cwd: string
+    prompt?: string
+    model?: string
+    extras?: BoxExtras
+  }): Promise<{
+    run: RunId
+    launch: LaunchSpec
+  }> {
     const run = `r_${randomUUID().slice(0, 8)}`
     const extras = await this.extrasFor(run, opts.extras)
     const spec = {
@@ -288,7 +296,7 @@ export class Supervision {
       ...(opts.model ? { model: { id: opts.model } } : {}),
       ...(extras ? { extras } : {}),
     }
-    await this.supervisor.start({ ...spec, spentBy: this.spentBy })
+    await this.supervisor.start({ ...spec, spentBy: 'egress' })
     // A run begun is a header begun again: its first reading is said whatever the last one was.
     this.context = null
     this.hear(run)
@@ -318,7 +326,7 @@ export class Supervision {
       task: this.task,
       cwd,
       prompt: '',
-      spentBy: this.spentBy,
+      spentBy: 'egress',
     })
     if (handle !== null) this.hear(run)
     else this.unwatchCut(run)
@@ -376,6 +384,9 @@ export class Supervision {
    * down only once it was told. One that could not be is said, not retried.
    */
   private async carryOn(run: RunId): Promise<void> {
+    // Tade's words, said before they are: a harness that hears them typed is
+    // never to take them for the person's (`saidByTade`).
+    this.supervisor.told(run, CONTINUE_AFTER_RESTART)
     try {
       await this.adapter.prompt(run, CONTINUE_AFTER_RESTART, undefined, { whenBusy: 'queue' })
     } catch (cause) {
@@ -391,20 +402,11 @@ export class Supervision {
     })
   }
 
-  /**
-   * A run's signals heard for what only the node can write of them: how full
-   * its context is (`sayContext`), and — on a route whose token the box holds,
-   * the one way out the proxy cannot see a 401 on — its turns, for a token
-   * refused and for the turn that goes through after it.
-   */
+  /** A run's signals heard for what only the node can write of them: how full its context is (`sayContext`). */
   private hear(run: RunId): void {
-    const vendor = this.tokenOf
     this.heard.get(run)?.()
     const stop = this.adapter.onSignal(run, (signal) => {
       if (signal.type === 'context') this.sayContext(run, signal.percent, signal.tokens)
-      if (signal.type !== 'turn_done' || vendor === null) return
-      if (signal.status === 'error' && signal.signedOut === true) this.tokenRefused(vendor)
-      else if (signal.status === 'ok') this.tokenMended(vendor)
     })
     this.heard.set(run, stop)
   }
@@ -434,40 +436,6 @@ export class Supervision {
     this.heard.get(run)?.()
     this.heard.delete(run)
     this.unwatchCut(run)
-  }
-
-  /** A token refused, written as the proxy writes a credential wanted: as itself once, `again` until mended. */
-  private tokenRefused(vendor: string): void {
-    const again = this.refused
-    this.refused = true
-    const wanting = refusedToken(vendor, this.person)
-    this.write({
-      type: 'egress_refused',
-      task: this.task,
-      actor: `agent:${this.task}`,
-      for: this.person,
-      detail: {
-        why: 'subscription unusable',
-        what: `the ${vendor} subscription's token`,
-        route: 'subscription',
-        says: wanting.says.slice(0, 300),
-        fix: wanting.fix.slice(0, 300),
-        ...(again ? { again: true } : {}),
-      },
-    })
-  }
-
-  /** A turn that went through after a refused token: mended, said, and the next refusal news again. */
-  private tokenMended(vendor: string): void {
-    if (!this.refused) return
-    this.refused = false
-    this.write({
-      type: 'egress_mended',
-      task: this.task,
-      actor: `agent:${this.task}`,
-      for: this.person,
-      detail: { route: 'subscription', vendor, was: 'subscription unusable' },
-    })
   }
 
   private write(input: EventInput): void {
@@ -517,23 +485,19 @@ export class Supervision {
     return this.supervisor.steer(run, message)
   }
 
-  /** What its agent has up in its lane, answered by the options picked, through its harness, as `by`'s. */
-  answerInLane(id: string, picks: InLanePicks, by: string): Promise<void> {
-    return this.supervisor.answerInLane(this.task as TaskId, id, picks, by)
-  }
-
   /** What a run is doing now, or null where it is not supervised here. */
   reading(run: RunId): RunReading | null {
     const handle = this.supervisor.list().find((one) => one.run === run)
     if (!handle) return null
     const doing = this.supervisor.doingByTask().find((one) => one.run === run)
+    const background = this.supervisor.backgroundOf(run)
     return {
       task: this.task,
       startedAt: handle.startedAt,
       turn: this.supervisor.turnOf(run),
-      inLane: this.supervisor.inLaneOf(this.task as TaskId),
       did: doing?.did ?? [],
       ends: doing?.ends ?? [],
+      ...(background ? { background } : {}),
     }
   }
 
@@ -566,8 +530,13 @@ export class Supervision {
    */
   async close(): Promise<void> {
     const left: string[] = []
+    // A launch under way finishes writing its run's files first, and its run is stopped below.
+    this.closing = true
+    const begun = (await Promise.allSettled([...this.launching])).flatMap((one) =>
+      one.status === 'fulfilled' ? [one.value.run] : [],
+    )
     for (const run of [...this.heard.keys()]) this.unhear(run)
-    for (const run of [...this.placed.keys()]) {
+    for (const run of new Set([...this.placed.keys(), ...begun])) {
       this.placed.delete(run)
       await this.supervisor.stop(run).catch((err: Error) => left.push(`${run}: ${err.message}`))
     }

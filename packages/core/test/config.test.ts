@@ -12,6 +12,7 @@ import {
   unknownSays,
   writeSetting,
 } from '../src/config-file.ts'
+import { LANES_ARE_TADES, NOTHING_TO_ADOPT, ONE_HARNESS } from '../src/gone.ts'
 import { GIVE_WAY_DEFAULT } from '../src/priority.ts'
 import {
   accountFor,
@@ -34,7 +35,7 @@ describe('parseConfig', () => {
     if (!r.ok) return
     expect(r.config.workspace.driver).toBe('pty')
     expect(r.config.workers.default).toBe('default')
-    expect(r.config.workers.routes.default?.harness).toBe('pi')
+    expect(r.config.workers.routes.default?.harness).toBe('durable')
     expect(r.config.projects).toEqual({})
   })
 
@@ -179,6 +180,18 @@ projects:
     expect('settings' in r.config.surfaces.web).toBe(false)
   })
 
+  it('ignores asking Seer, and says Seer is asked in Sentry itself', () => {
+    // The Sentry extension asked Seer for a root cause unless this was false;
+    // it no longer does, so a config that still says either keeps loading.
+    const r = parseConfig('extensions:\n  sentry:\n    org: acme\n    seer: false\n')
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.warnings.join('\n')).toContain(
+      'extensions.sentry.seer is ignored: Seer is asked in Sentry itself now',
+    )
+    expect(r.config.extensions.sentry).toEqual({ org: 'acme' })
+  })
+
   it('ignores the local door’s and Slack’s intake grants, and says a Tade Server’s sources are what is left', () => {
     // Both were sources once: a config that still grants them keeps loading,
     // with the grants it can still honour, and says so.
@@ -286,6 +299,17 @@ projects:
     expect('batches' in (r.config.projects.demo ?? {})).toBe(false)
   })
 
+  it('swaps accounts as a plan runs low unless told otherwise, at a share it can be told', () => {
+    const none = parseConfig('')
+    expect(none.ok && none.config.workers.swap).toEqual({ enabled: true, at: 90, back: true })
+    const told = parseConfig('workers:\n  swap:\n    enabled: false\n    at: 80\n    back: false\n')
+    expect(told.ok && told.config.workers.swap).toEqual({ enabled: false, at: 80, back: false })
+    const over = parseConfig('workers:\n  swap:\n    at: 120\n')
+    expect(over.ok).toBe(false)
+    if (over.ok) return
+    expect(over.issues[0]?.path).toBe('workers.swap.at')
+  })
+
   it('names a bad enum value by its dotted key', () => {
     const r = parseConfig('workspace:\n  driver: screen\n')
     expect(r.ok).toBe(false)
@@ -358,6 +382,20 @@ projects:
       if (bad.ok) return
       expect(bad.issues[0]?.path).toBe('boxes.allow.0')
     }
+  })
+
+  it('holds a server’s boxes to $40 a person a day and $600 a month until a person writes others', () => {
+    const none = parseConfig('')
+    expect(none.ok && none.config.boxes.budgets).toEqual({ person_day_usd: 40, month_usd: 600 })
+    const written = parseConfig('boxes:\n  budgets:\n    person_day_usd: 12.5\n')
+    expect(written.ok && written.config.boxes.budgets).toEqual({
+      person_day_usd: 12.5,
+      month_usd: 600,
+    })
+    const nought = parseConfig('boxes:\n  budgets:\n    month_usd: 0\n')
+    expect(nought.ok).toBe(false)
+    if (nought.ok) return
+    expect(nought.issues[0]?.path).toBe('boxes.budgets.month_usd')
   })
 
   it('serves no previews until a person names where, and takes a name and only a name', () => {
@@ -812,170 +850,192 @@ describe('accounts', () => {
 
   it('name a second sign-in for a harness, and which one its new agents use', () => {
     const r = accounts(
-      'accounts:\n  work:\n    harness: claude-code\nworkers:\n  accounts:\n    claude-code: work\n',
+      'accounts:\n  work:\n    harness: durable\nworkers:\n  accounts:\n    durable: work\n',
     )
     expect(r.ok && r.config.accounts.work).toEqual({
-      harness: 'claude-code',
+      harness: 'durable',
       kind: 'subscription',
       share: true,
     })
-    expect(r.ok && r.config.workers.accounts['claude-code']).toBe('work')
+    expect(r.ok && r.config.workers.accounts.durable).toBe('work')
   })
 
-  it('refuse to have new agents use an account that is not there, or not theirs', () => {
-    const missing = accounts('workers:\n  accounts:\n    claude-code: work\n')
-    expect(!missing.ok && missing.issues[0]?.path).toBe('workers.accounts.claude-code')
-    const wrong = accounts(
-      'accounts:\n  work:\n    harness: claude-code\nworkers:\n  accounts:\n    pi: work\n',
-    )
-    expect(!wrong.ok && wrong.issues[0]?.message).toContain('claude-code account')
+  it('refuse to have new agents use an account that is not there', () => {
+    const missing = accounts('workers:\n  accounts:\n    durable: work\n')
+    expect(!missing.ok && missing.issues[0]?.path).toBe('workers.accounts.durable')
   })
 
   it('let the orchestrator run as an account of its own harness, and nothing else', () => {
     const on = (yaml: string) =>
-      accounts(`accounts:\n  work:\n    harness: claude-code\norchestrator:\n${yaml}`)
-    const work = on('  harness: claude-code\n  account: work\n')
+      accounts(`accounts:\n  work:\n    harness: durable\norchestrator:\n${yaml}`)
+    const work = on('  harness: durable\n  account: work\n')
     expect(work.ok && orchestratorAccount(work.config)).toBe('work')
     // Unset is its harness's own sign-in.
-    const own = on('  harness: claude-code\n')
+    const own = on('  harness: durable\n')
     expect(own.ok && orchestratorAccount(own.config)).toBeNull()
-    const missing = on('  harness: claude-code\n  account: home\n')
+    const missing = on('  harness: durable\n  account: home\n')
     expect(!missing.ok && missing.issues[0]?.path).toBe('orchestrator.account')
-    const wrong = on('  harness: codex\n  account: work\n')
-    expect(!wrong.ok && wrong.issues[0]?.message).toContain('claude-code account, not codex')
   })
 
   it('let a project name its own account for a harness, or its own sign-in, and nothing else', () => {
-    const base =
-      'accounts:\n  work:\n    harness: claude-code\nprojects:\n  app:\n    root: /src/app\n'
-    const named = accounts(`${base}    accounts:\n      claude-code: work\n`)
-    expect(named.ok && named.config.projects.app?.accounts).toEqual({ 'claude-code': 'work' })
-    const own = accounts(`${base}    accounts:\n      claude-code: default\n`)
-    expect(own.ok && own.config.projects.app?.accounts?.['claude-code']).toBe('default')
+    const base = 'accounts:\n  work:\n    harness: durable\nprojects:\n  app:\n    root: /src/app\n'
+    const named = accounts(`${base}    accounts:\n      durable: work\n`)
+    expect(named.ok && named.config.projects.app?.accounts).toEqual({ durable: 'work' })
+    const own = accounts(`${base}    accounts:\n      durable: default\n`)
+    expect(own.ok && own.config.projects.app?.accounts?.durable).toBe('default')
     const unset = accounts(base)
     expect(unset.ok && unset.config.projects.app?.accounts).toBeUndefined()
-    const missing = accounts(`${base}    accounts:\n      claude-code: home\n`)
-    expect(!missing.ok && missing.issues[0]?.path).toBe('projects.app.accounts.claude-code')
-    const wrong = accounts(`${base}    accounts:\n      codex: work\n`)
-    expect(!wrong.ok && wrong.issues[0]?.message).toContain('claude-code account')
+    const missing = accounts(`${base}    accounts:\n      durable: home\n`)
+    expect(!missing.ok && missing.issues[0]?.path).toBe('projects.app.accounts.durable')
   })
 
   it('resolve a project’s answer over the machine’s, in one place', () => {
     const config = ConfigSchema.parse({
-      accounts: {
-        work: { harness: 'claude-code' },
-        home: { harness: 'claude-code' },
-        company: { harness: 'codex' },
-      },
-      workers: { accounts: { 'claude-code': 'work' } },
+      accounts: { work: { harness: 'durable' }, home: { harness: 'durable' } },
+      workers: { accounts: { durable: 'work' } },
       projects: {
-        shop: { root: '/src/shop', accounts: { 'claude-code': 'home', codex: 'company' } },
-        folio: { root: '/src/folio', accounts: { 'claude-code': 'default' } },
+        shop: { root: '/src/shop', accounts: { durable: 'home' } },
+        folio: { root: '/src/folio', accounts: { durable: 'default' } },
         docs: { root: '/src/docs' },
       },
     })
-    expect(accountFor(config, 'shop', 'claude-code')).toBe('home')
-    expect(accountFor(config, 'shop', 'codex')).toBe('company')
+    expect(accountFor(config, 'shop', 'durable')).toBe('home')
     // `default` is the harness's own sign-in, over a machine that says `work`.
-    expect(accountFor(config, 'folio', 'claude-code')).toBeNull()
+    expect(accountFor(config, 'folio', 'durable')).toBeNull()
     // Nothing said is the machine's answer, and no project is the machine.
-    expect(accountFor(config, 'docs', 'claude-code')).toBe('work')
-    expect(accountFor(config, null, 'claude-code')).toBe('work')
-    expect(accountFor(config, 'ghost', 'codex')).toBeNull()
+    expect(accountFor(config, 'docs', 'durable')).toBe('work')
+    expect(accountFor(config, null, 'durable')).toBe('work')
     // An account is one harness's, whatever is asked.
-    expect(accountFor(config, 'shop', 'pi')).toBeNull()
-    expect(signInUse(config, 'claude-code', 'work')).toEqual({ newAgents: true, projects: [] })
-    expect(signInUse(config, 'claude-code', 'home')).toEqual({
-      newAgents: false,
-      projects: ['shop'],
-    })
-    expect(signInUse(config, 'claude-code', null)).toEqual({
+    expect(accountFor(config, 'shop', 'nope')).toBeNull()
+    expect(signInUse(config, 'durable', 'work')).toEqual({ newAgents: true, projects: [] })
+    expect(signInUse(config, 'durable', 'home')).toEqual({ newAgents: false, projects: ['shop'] })
+    // The orchestrator is a durable agent too, on its own sign-in unless told otherwise.
+    expect(signInUse(config, 'durable', null)).toEqual({
       newAgents: false,
       projects: ['folio'],
+      orchestrator: true,
     })
-    expect(signInUse(config, 'codex', null)).toEqual({ newAgents: true, projects: [] })
   })
 
   it("keep 'default' for each harness's own sign-in", () => {
-    const r = accounts('accounts:\n  default:\n    harness: claude-code\n')
+    const r = accounts('accounts:\n  default:\n    harness: durable\n')
     expect(!r.ok && r.issues[0]?.path).toBe('accounts.default')
   })
 
   it('name a harness’s own sign-in, and nothing else is called that', () => {
     const none = accounts('')
     expect(none.ok && none.config.workers.default_names).toEqual({})
-    const named = accounts('workers:\n  default_names:\n    claude-code: sentry\n')
-    expect(named.ok && ownSignInName(named.config, 'claude-code')).toBe('sentry')
-    expect(named.ok && ownSignInName(named.config, 'codex')).toBeNull()
+    const named = accounts('workers:\n  default_names:\n    durable: sentry\n')
+    expect(named.ok && ownSignInName(named.config, 'durable')).toBe('sentry')
+    expect(named.ok && ownSignInName(named.config, 'nope')).toBeNull()
     // `default` is already every harness's own, and a name is a folder's shape.
-    const reserved = accounts('workers:\n  default_names:\n    claude-code: default\n')
-    expect(!reserved.ok && reserved.issues[0]?.path).toBe('workers.default_names.claude-code')
-    const bad = accounts('workers:\n  default_names:\n    claude-code: My Login\n')
-    expect(!bad.ok && bad.issues[0]?.path).toBe('workers.default_names.claude-code')
+    const reserved = accounts('workers:\n  default_names:\n    durable: default\n')
+    expect(!reserved.ok && reserved.issues[0]?.path).toBe('workers.default_names.durable')
+    const bad = accounts('workers:\n  default_names:\n    durable: My Login\n')
+    expect(!bad.ok && bad.issues[0]?.path).toBe('workers.default_names.durable')
     // One name is one sign-in: an added account of the same harness has it already.
     const clash = accounts(
-      'accounts:\n  sentry:\n    harness: claude-code\nworkers:\n  default_names:\n    claude-code: sentry\n',
+      'accounts:\n  sentry:\n    harness: durable\nworkers:\n  default_names:\n    durable: sentry\n',
     )
-    expect(!clash.ok && clash.issues[0]?.path).toBe('workers.default_names.claude-code')
-    expect(!clash.ok && clash.issues[0]?.message).toContain('already a claude-code account')
-    // Another harness's account by that name is another sign-in, told apart by its harness.
-    const elsewhere = accounts(
-      'accounts:\n  work:\n    harness: codex\nworkers:\n  default_names:\n    claude-code: work\n',
-    )
-    expect(elsewhere.ok).toBe(true)
+    expect(!clash.ok && clash.issues[0]?.path).toBe('workers.default_names.durable')
+    expect(!clash.ok && clash.issues[0]?.message).toContain('already a durable account')
   })
 
   it('take the own sign-in’s name wherever an account is chosen, as that sign-in', () => {
     const config = ConfigSchema.parse({
-      accounts: { personal: { harness: 'claude-code' } },
-      workers: {
-        default_names: { 'claude-code': 'sentry' },
-        accounts: { 'claude-code': 'sentry' },
-      },
-      orchestrator: { harness: 'claude-code', account: 'sentry' },
+      accounts: { personal: { harness: 'durable' } },
+      workers: { default_names: { durable: 'sentry' }, accounts: { durable: 'sentry' } },
+      orchestrator: { harness: 'durable', account: 'sentry' },
       projects: {
-        shop: { root: '/src/shop', accounts: { 'claude-code': 'personal' } },
-        folio: { root: '/src/folio', accounts: { 'claude-code': 'sentry' } },
+        shop: { root: '/src/shop', accounts: { durable: 'personal' } },
+        folio: { root: '/src/folio', accounts: { durable: 'sentry' } },
       },
     })
-    expect(accountFor(config, null, 'claude-code')).toBeNull()
-    expect(accountFor(config, 'folio', 'claude-code')).toBeNull()
-    expect(accountFor(config, 'shop', 'claude-code')).toBe('personal')
+    expect(accountFor(config, null, 'durable')).toBeNull()
+    expect(accountFor(config, 'folio', 'durable')).toBeNull()
+    expect(accountFor(config, 'shop', 'durable')).toBe('personal')
     expect(orchestratorAccount(config)).toBeNull()
     // The orchestrator on the own sign-in by its name is on the own sign-in, and says so.
-    expect(signInUse(config, 'claude-code', null)).toEqual({
+    expect(signInUse(config, 'durable', null)).toEqual({
       newAgents: true,
       projects: ['folio'],
       orchestrator: true,
     })
-    expect(signInUse(config, 'claude-code', 'personal')).toEqual({
+    expect(signInUse(config, 'durable', 'personal')).toEqual({
       newAgents: false,
       projects: ['shop'],
     })
-    expect(isOwnSignIn(config, 'claude-code', 'sentry')).toBe(true)
-    expect(isOwnSignIn(config, 'claude-code', 'default')).toBe(true)
-    expect(isOwnSignIn(config, 'codex', 'sentry')).toBe(false)
-    expect(signInChosen(config, 'claude-code', 'sentry')).toBeNull()
-    expect(signInChosen(config, 'claude-code', 'personal')).toBe('personal')
-    // Only that harness's: the name means nothing to another.
-    const other = parseConfig(
-      'workers:\n  default_names:\n    claude-code: sentry\n  accounts:\n    codex: sentry\n',
-      '/x/config.yaml',
-    )
-    expect(!other.ok && other.issues[0]?.path).toBe('workers.accounts.codex')
+    expect(isOwnSignIn(config, 'durable', 'sentry')).toBe(true)
+    expect(isOwnSignIn(config, 'durable', 'default')).toBe(true)
+    expect(isOwnSignIn(config, 'nope', 'sentry')).toBe(false)
+    expect(signInChosen(config, 'durable', 'sentry')).toBeNull()
+    expect(signInChosen(config, 'durable', 'personal')).toBe('personal')
     // And a name that has gone is said with the ones there are.
     const gone = parseConfig(
-      'workers:\n  default_names:\n    claude-code: sentry\n  accounts:\n    claude-code: work\n',
+      'workers:\n  default_names:\n    durable: sentry\n  accounts:\n    durable: work\n',
       '/x/config.yaml',
     )
     expect(!gone.ok && gone.issues[0]?.message).toContain('(have: sentry)')
   })
 })
 
+describe('a harness, a driver or a key that is gone', () => {
+  it('reads a harness that is gone as durable, and says so, wherever one is named', () => {
+    const r = parseConfig(
+      [
+        'orchestrator: { harness: claude-code }',
+        'workers:',
+        '  routes:',
+        '    default: { harness: pi, harnesses: { codex: { model: gpt-5 } } }',
+        '    fast: { harness: codex }',
+        '  accounts: { claude-code: work }',
+        'accounts:',
+        '  work: { harness: claude-code }',
+        '  other: { harness: codex }',
+        '',
+      ].join('\n'),
+    )
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.config.orchestrator.harness).toBe('durable')
+    expect(r.config.workers.routes.default?.harness).toBe('durable')
+    expect(r.config.workers.routes.default?.harnesses).toEqual({})
+    expect(r.config.workers.routes.fast?.harness).toBe('durable')
+    expect(r.config.workers.accounts.durable).toBe('work')
+    expect(r.config.accounts.other?.harness).toBe('durable')
+    expect(r.warnings.join('\n')).toContain('Pi Durable')
+    expect(r.warnings).toEqual(
+      expect.arrayContaining([
+        'orchestrator.harness: claude-code is read as durable: ' + ONE_HARNESS,
+        'workers.routes.default.harnesses.codex is ignored: ' + ONE_HARNESS,
+      ]),
+    )
+  })
+
+  it('keeps the account somebody chose under the new name where both are written', () => {
+    const r = parseConfig(
+      'accounts:\n  a: { harness: durable }\n  b: { harness: durable }\nworkers:\n  accounts: { claude-code: a, durable: b }\n',
+    )
+    expect(r.ok && r.config.workers.accounts.durable).toBe('b')
+    expect(r.ok && r.warnings.join('\n')).toContain('workers.accounts.durable is there too')
+  })
+
+  it('reads tmux as pty, and adopting outside sessions as nothing, and says both', () => {
+    const r = parseConfig('workspace: { driver: tmux, fallback: tmux, adopt: true }\n')
+    expect(r.ok && r.config.workspace).toEqual({ driver: 'pty', fallback: 'pty' })
+    expect(r.ok && r.warnings).toEqual(
+      expect.arrayContaining([
+        `workspace.driver: tmux is read as pty: ${LANES_ARE_TADES}`,
+        `workspace.adopt is ignored: ${NOTHING_TO_ADOPT}`,
+      ]),
+    )
+  })
+})
+
 describe('the orchestrator’s harness', () => {
-  it('is any harness that can be run under Tade’s own protocol', () => {
-    const r = parseConfig('orchestrator:\n  harness: claude-code\n')
-    expect(r.ok && r.config.orchestrator.harness).toBe('claude-code')
+  it('is durable, the one harness there is', () => {
+    const r = parseConfig('orchestrator:\n  harness: durable\n')
+    expect(r.ok && r.config.orchestrator.harness).toBe('durable')
   })
 
   it('is refused as a typo, like any other harness that does not exist', () => {
@@ -1192,6 +1252,17 @@ describe('what a project pushes', () => {
     // And turned on alone, nothing is left that cannot mean what it says.
     const read = parseConfig('surfaces:\n  web:\n    enabled: true\n')
     expect(read.ok && read.warnings).toEqual([])
+  })
+
+  it('is on the home network once it is on, and that is one switch to turn off', () => {
+    // 16 Dec: "always start available on the network so I can connect from my
+    // phone when I am at home" — https at this machine's `.local` name.
+    expect(ConfigSchema.parse({}).surfaces.web.network).toBe(true)
+    const off = parseConfig('surfaces:\n  web:\n    enabled: true\n    network: false\n')
+    expect(off.ok && off.config.surfaces.web.network).toBe(false)
+    const bad = parseConfig('surfaces:\n  web:\n    network: sometimes\n')
+    expect(bad.ok).toBe(false)
+    if (!bad.ok) expect(bad.issues[0]?.path).toBe('surfaces.web.network')
   })
 
   it('takes a public name, none by default, and refuses what is not a name', () => {

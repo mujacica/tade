@@ -6,13 +6,13 @@ import { type CallWaiting, callFor } from './conversation.ts'
 import { deskRow } from './desk.ts'
 import { intakeRow, runRow, sourceRow } from './factory.ts'
 import { withoutPaths } from './fields.ts'
+import { inboxOut } from './inbox-out.ts'
 import {
   type ChatIn,
   type CheckRunIn,
   type CheckTreeIn,
   type FindingIn,
   factsOf,
-  type InLaneIn,
   type NoteIn,
   projectFactsOf,
   type QueueIn,
@@ -23,6 +23,7 @@ import {
   type TaskIn,
 } from './input.ts'
 import { BUDGET, type Budget, type Page, pageOf, textOf } from './page.ts'
+import { placeRows } from './place-rows.ts'
 import type {
   ChatPage,
   ChatRow,
@@ -138,37 +139,6 @@ function queueStateOf(state: QueueStateIn): QueueStateOut {
   }
 }
 
-/**
- * What is up in a lane, as it crosses: the window's words, each cut to the
- * text budget with a `…` rather than refused, because a question too long for
- * a phone is still a question somebody has to answer.
- */
-function inLaneOut(up: InLaneIn, most: number): NonNullable<TaskRow['inLane']> {
-  const cut = (text: string): string => {
-    const said = textOf(text, most)
-    return said === null ? text : said.more ? `${said.words}…` : said.words
-  }
-  return {
-    id: up.id,
-    kind: up.kind,
-    says: cut(up.says),
-    tool: up.tool,
-    questions: up.questions.map((question) => ({
-      ask: cut(question.ask),
-      header: question.header === null ? null : cut(question.header),
-      many: question.many,
-      options: question.options.map((option) => ({
-        label: cut(option.label),
-        detail: option.detail === null ? null : cut(option.detail),
-      })),
-    })),
-    since: up.since ?? null,
-    waits: up.waits ?? null,
-    pressable: up.pressable,
-    why: up.why,
-  }
-}
-
 function taskRow(task: TaskIn, budget: Budget): TaskRow {
   const said = (text: string): Said | null => textOf(text, budget.text)
   return {
@@ -202,7 +172,6 @@ function taskRow(task: TaskIn, budget: Budget): TaskRow {
                 : null,
           },
     // Only where something is up, so a row with nothing up is the row it was.
-    ...(task.inLane ? { inLane: inLaneOut(task.inLane, budget.text) } : {}),
     finished: task.finished,
     // Carried as the window worked them out: whether a thing is possible is a
     // question about a harness and a lane, which only the window can answer.
@@ -509,6 +478,8 @@ function planRow({ plan, id }: KeyedPlan, budget: Budget): PlanRow {
     })),
     at: ISO_OR(plan.at),
     cannotTell: plan.cannotTell,
+    remembered: plan.remembered === true,
+    reset: (plan.reset ?? []).map((one) => ({ label: one.label, resetAt: ISO(one.resetAt) })),
     uses: usesOf(plan.uses, budget),
     ...(plan.identity ? { identity: plan.identity } : {}),
   }
@@ -760,6 +731,10 @@ export function snapshotOf(
     // Always empty (`SnapshotSchema.machines` says why it is still here).
     machines: [],
     host: input.host ?? null,
+    // The machine rail, where the window hands one (`place-rows.ts`).
+    ...(input.places === undefined ? {} : { places: placeRows(input.places) }),
+    // What waits on the person, where the window hands it (`inbox-out.ts`).
+    ...(input.inbox === undefined ? {} : { inbox: inboxOut(input.inbox, budget) }),
   }
 }
 

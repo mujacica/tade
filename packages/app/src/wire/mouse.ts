@@ -83,6 +83,9 @@ function subjectOf(target: Target): MenuSubject | null {
       return { kind: 'project', project: target.project }
     case 'remote-project':
       return { kind: 'remote-project', machine: target.machine, project: target.project }
+    case 'machine':
+      // A server's box down the rail has its name's menu, as its chip did.
+      return target.machine === null ? null : { kind: 'machine', machine: target.machine }
     case 'menu':
       return target.subject
     case 'bottom-tab':
@@ -395,8 +398,13 @@ export class Mouse {
           this.wire.put(this.dragSplit(this.wire.state.resizing, event))
           return true
         }
+        // The sidebar is measured from the rail's edge, where there is a rail.
+        const { railWidth } = this.laidOut()
         this.wire.put(
-          resizeTo(this.wire.state, event, { height: Math.max(6, this.deps.size().rows) }),
+          resizeTo(this.wire.state, event, {
+            height: Math.max(6, this.deps.size().rows),
+            left: railWidth > 0 ? railWidth + 1 : 0,
+          }),
         )
         return true
       }
@@ -701,6 +709,11 @@ export class Mouse {
           goElsewhere(this.wire.state, { machine: target.machine, project: target.project }),
         )
         break
+      case 'machine':
+        // A machine's box down the rail: standing on it, which the servers'
+        // subject answers, since it has the machines (`stand:`).
+        this.deps.run(`stand:${target.machine ?? ''}`)
+        return
       case 'project': {
         this.wire.put(selectProject(this.wire.state, target.project))
         const root = this.wire.opts.config.projects[target.project]?.root
@@ -811,10 +824,9 @@ export class Mouse {
   }
   /** A split's divider dragged to a cell: the first half takes up to there. */
   private dragSplit(which: 'split' | 'terminal-split', at: { x: number; y: number }): AppState {
-    const layout = resolveLayout(this.wire.layout(), {
-      width: this.deps.size().columns,
-      height: Math.max(6, this.deps.size().rows),
-    })
+    const layout = this.laidOut()
+    // The pane starts past the rail and its edge.
+    const railCols = layout.railWidth > 0 ? layout.railWidth + 1 : 0
     if (which === 'split') {
       const task = this.wire.state.focused
       const split = task ? this.wire.state.splits[task] : undefined
@@ -822,7 +834,7 @@ export class Mouse {
       // The pane starts after the sidebar and its divider, below the top bar and the pane's header.
       const ratio =
         split.direction === 'beside'
-          ? (at.x - layout.sidebarWidth - 1) / Math.max(1, layout.mainWidth - 1)
+          ? (at.x - railCols - layout.sidebarWidth - 1) / Math.max(1, layout.mainWidth - 1)
           : (at.y - 3 - 2) / Math.max(1, layout.bodyHeight - 2 - 1)
       return {
         ...this.wire.state,
@@ -831,12 +843,21 @@ export class Mouse {
     }
     const split = this.wire.state.terminalSplit
     if (!split) return this.wire.state
-    const width = layout.sidebarWidth + layout.mainWidth + 1
+    // The bottom panel is the whole width: the rail stops above it.
+    const width = layout.stripWidth
     const top = 3 + layout.bodyHeight + 2
     const ratio =
       split.direction === 'beside'
         ? at.x / Math.max(1, width - 1)
         : (at.y - top) / Math.max(1, layout.stripHeight - 2 - 1)
     return { ...this.wire.state, terminalSplit: { ...split, ratio: splitRatio(ratio) } }
+  }
+
+  /** The window as it is laid out now, for a divider dragged to a cell. */
+  private laidOut(): ReturnType<typeof resolveLayout> {
+    return resolveLayout(this.wire.layout(), {
+      width: this.deps.size().columns,
+      height: Math.max(6, this.deps.size().rows),
+    })
   }
 }

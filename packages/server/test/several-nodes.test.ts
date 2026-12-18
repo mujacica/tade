@@ -1,5 +1,5 @@
 import type { TadeEvent } from '@tade/core'
-import type { NodeReport } from '@tade/protocol/node'
+import { NodeRefused, type NodeReport } from '@tade/protocol/node'
 import type { NodeSession } from '@tade/protocol/serve'
 import { describe, expect, it } from 'vitest'
 import { agentLane, boxFor, Nodes } from '../src/nodes.ts'
@@ -57,6 +57,9 @@ function world() {
         }
         if (verb === 'launch') return { lane: body.lane }
         if (verb === 'drain') return { draining: body.draining }
+        if (verb === 'limits' && name === 'old')
+          throw new NodeRefused('this node does not do limits yet')
+        if (verb === 'limits' && name === 'broken') throw new Error('socket closed')
         return {}
       }) as NodeSession['ask'],
       attach: async () => 'not here',
@@ -195,6 +198,76 @@ describe('a server with several nodes', () => {
     expect(String(warned?.detail?.message)).toMatch(/shop\/old's box was on a, which is lost/)
   })
 
+  it('says of a lost node which boxes moved where and which wait and why, as the Inbox reads it', async () => {
+    const w = world()
+    const a = w.fake('a')
+    const b = w.fake('b', { load: 7 })
+    a.link()
+    b.link()
+    await a.report()
+    await b.report()
+    await w.nodes.start(start('shop/fix'))
+    // One this server did not start in its life: nothing to start it again with.
+    a.boxes.set(boxFor('shop/old'), 'shop/old')
+    await a.report()
+    expect(w.nodes.lost()).toEqual([])
+    w.tick(MINUTE + 1_000)
+    await b.report()
+    expect(await w.nodes.sweepLost()).toEqual(['shop/fix'])
+
+    // Started again on b, but b has not reported it yet: moved, and where is not said until it is.
+    expect(w.nodes.lost()).toEqual([
+      {
+        name: 'a',
+        lostAt: new Date(Date.parse('2026-12-13T12:00:00Z') + MINUTE + 1_000).toISOString(),
+        provider: 'gvisor',
+        boxes: [
+          { task: 'shop/fix', state: 'moved', to: null, why: null },
+          {
+            task: 'shop/old',
+            state: 'waits',
+            to: null,
+            why: 'this server did not start it in this run, so it is not started again by itself',
+          },
+        ],
+      },
+    ])
+    await b.report()
+    expect(w.nodes.lost()[0]?.boxes[0]).toEqual({
+      task: 'shop/fix',
+      state: 'moved',
+      to: 'b',
+      why: null,
+    })
+
+    // A person starts the one that waited (the Inbox's Start it again): placed on b, never a,
+    // and moved from a, so a's box is stopped if it comes back.
+    expect((await w.nodes.start(start('shop/old'))).node).toBe('d_b')
+    const moved = w.lines.filter((line) => line.type === 'box_started').at(-1)
+    expect(moved?.detail).toMatchObject({ node: 'd_b', movedFrom: 'a' })
+    expect(w.nodes.lost()[0]?.boxes.map((box) => box.state)).toEqual(['moved', 'moved'])
+    await a.report()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(a.asked).toContainEqual({ verb: 'stop', body: { box: boxFor('shop/old') } })
+    expect(w.nodes.lost()).toEqual([])
+  })
+
+  it('says why a box that could not be started again elsewhere waits, in the start’s own words', async () => {
+    const w = world()
+    const a = w.fake('a')
+    a.link()
+    await a.report()
+    await w.nodes.start(start('shop/fix'))
+    await a.report()
+    w.tick(MINUTE + 1_000)
+    // No other node: nowhere to start it again.
+    expect(await w.nodes.sweepLost()).toEqual([])
+    const [box] = w.nodes.lost()[0]?.boxes ?? []
+    expect(box?.state).toBe('waits')
+    expect(box?.why).toBeTruthy()
+    expect(box?.why).not.toMatch(/did not start it in this run/)
+  })
+
   it('bursts to a hosted node only when the owner allows it and its month has money left', async () => {
     const w = world()
     const home = w.fake('home', { maxBoxes: 1 })
@@ -240,6 +313,130 @@ describe('a server with several nodes', () => {
     expect(a.asked.find((one) => one.verb === 'ledger')?.body).toMatchObject({
       persons: { u_bea: { usd: 3 } },
     })
+  })
+  it('says the fleet as Boxes & nodes draws it: whose each box is, its agent, the month, a drain by whom, and a lost node whose boxes all moved', async () => {
+    const w = world()
+    const a = w.fake('a')
+    const b = w.fake('b', { load: 7 })
+    a.link()
+    b.link()
+    await a.report()
+    await b.report()
+    await w.nodes.start(start('shop/fix'))
+    // Mia's Tade says the task is hers; the owner's knows nothing of it.
+    w.nodes.claim((task) => (task === 'shop/fix' ? true : null), 'u_mia')
+    w.nodes.claim(() => null)
+    w.nodes.told('d_a', agentLane('shop/fix'), {
+      task: 'shop/fix',
+      run: 'r_1',
+      startedAt: 1,
+      turn: 'running',
+      inLane: null,
+      did: [{ at: 2, tool: 'Edit', about: 'Editing refund.ts', ok: true }],
+      ends: [],
+    })
+    w.spend([
+      {
+        seq: 1,
+        ts: '2026-12-13T11:00:00Z',
+        type: 'usage',
+        urgency: 'routine',
+        task: 'shop/fix',
+        lane: null,
+        run: null,
+        actor: 'agent:shop/fix',
+        for: 'u_mia',
+        detail: { node: 'a', model: 'unpriced/model', input: 1, output: 1, providerUsd: 2.5 },
+      } as unknown as TadeEvent,
+    ])
+    await a.report()
+    const [first, second] = await w.nodes.fleetNow()
+    expect(first).toMatchObject({
+      name: 'a',
+      linked: true,
+      lostAt: null,
+      local: null,
+      draining: false,
+      spent: { usd: 2.5 },
+      lost: null,
+      boxes: [
+        {
+          box: boxFor('shop/fix'),
+          task: 'shop/fix',
+          working: true,
+          claimed: true,
+          person: 'u_mia',
+          doing: { turn: 'running', last: 'Editing refund.ts' },
+          movedFrom: null,
+        },
+      ],
+    })
+    expect(second).toMatchObject({ name: 'b', boxes: [], spent: { usd: 0 } })
+
+    // Drained from the desk: written as whoever pressed, and said at once.
+    await w.nodes.drain('a', true, 'u_ada')
+    expect(w.lines.filter((line) => line.type === 'node_drained').at(-1)).toMatchObject({
+      actor: 'u_ada',
+      detail: { node: 'a', draining: true },
+    })
+    expect((await w.nodes.fleetNow())[0]?.draining).toBe(true)
+
+    // a goes silent and its one box moves to b: the Inbox has nothing to ask, and the fleet still says it.
+    w.tick(MINUTE + 1_000)
+    await b.report()
+    expect(await w.nodes.sweepLost()).toEqual(['shop/fix'])
+    await b.report()
+    const [lost, moved] = await w.nodes.fleetNow()
+    expect(lost?.lostAt).not.toBeNull()
+    // Last seen at its last report, a minute and more before it was taken as lost.
+    expect(lost?.heardAt).toBe('2026-12-13T12:00:00.000Z')
+    expect(lost?.lost).toEqual([{ task: 'shop/fix', state: 'moved', to: 'b', why: null }])
+    expect(moved?.boxes).toMatchObject([{ task: 'shop/fix', person: 'u_mia', movedFrom: 'a' }])
+    // Its agent's last word was the lost node's, so nothing is said of what it does on b yet.
+    expect(moved?.boxes[0]?.doing).toBeNull()
+  })
+})
+
+describe('the server’s budgets', () => {
+  it('hands every node a person’s day and the month as the owner’s config says them, on each report', async () => {
+    const w = world()
+    const a = w.fake('a')
+    a.link()
+    await a.report()
+    // Nothing says yet: the node holds its own.
+    expect(a.asked.some((one) => one.verb === 'limits')).toBe(false)
+    let said = { personDayUsd: 25, orgMonthUsd: 300 }
+    const stop = w.nodes.limitsFrom(async () => said)
+    await a.report()
+    expect(a.asked.filter((one) => one.verb === 'limits').map((one) => one.body)).toEqual([
+      { personDayUsd: 25, orgMonthUsd: 300 },
+    ])
+    // Changed in the config: the next report carries it.
+    said = { personDayUsd: 60, orgMonthUsd: 900 }
+    await a.report()
+    expect(a.asked.filter((one) => one.verb === 'limits').at(-1)?.body).toEqual(said)
+    stop()
+    const before = a.asked.length
+    await a.report()
+    expect(a.asked.slice(before).some((one) => one.verb === 'limits')).toBe(false)
+  })
+
+  it('lets a node older than the verb hold its own in silence, and says once of one that could not be told', async () => {
+    const w = world()
+    const old = w.fake('old')
+    const broken = w.fake('broken')
+    old.link()
+    broken.link()
+    w.nodes.limitsFrom(async () => ({ personDayUsd: 25, orgMonthUsd: 300 }))
+    await old.report()
+    await broken.report()
+    await broken.report()
+    const said = w.lines
+      .filter((one) => one.type === 'warning')
+      .map((one) => String(one.detail?.message))
+    expect(said).toEqual([
+      "broken could not be told this server's budgets, so it holds its own for now: socket closed",
+    ])
   })
 })
 

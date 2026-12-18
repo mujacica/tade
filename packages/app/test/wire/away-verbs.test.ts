@@ -1,5 +1,4 @@
 import { readFileSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { taskDir } from '@tade/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -129,99 +128,17 @@ describe('answering what an agent is held on', () => {
 })
 
 describe('answering what an agent put up in its own lane', () => {
-  const yesNo = (id: string, says = `Bash: cat ${homedir()}/notes.txt`) => ({
-    id,
-    kind: 'permission' as const,
-    says,
-    tool: 'Bash',
-    questions: [
-      {
-        ask: 'Do you want to proceed?',
-        header: null,
-        many: false,
-        options: [
-          { label: 'Yes', detail: null },
-          { label: 'No', detail: null },
-        ],
-      },
-    ],
-    pressable: true,
-    why: null,
-  })
-
-  it('reads it whole on the row, cleaned, and answers it by its options for the device', async () => {
+  it('is no verb here: an older page’s reply is refused in words, and nothing is told', async () => {
     const one = await ready()
     one.running(one.task)
-    one.upInLane(one.task, yesNo('prompt-1'))
     await one.refresh()
     const row = rowOf(one, one.task)
-    // The command only as a command leaves, and the reason by the tool's name.
-    expect(row.inLane).toMatchObject({
-      id: 'prompt-1',
-      kind: 'permission',
-      says: 'Bash: cat ~/notes.txt',
-      pressable: true,
-      questions: [{ options: [{ label: 'Yes' }, { label: 'No' }] }],
-    })
-    expect(row.reason).toBe('wants permission: Bash')
-    expect(row.can.map((one) => one.verb)).toContain('reply')
-
-    const answer = await act(one.port, 'reply', {
-      ...every(one),
-      asked: 'prompt-1',
-      picks: [[0]],
-    })
-    expect(answer.status).toBe(200)
-    expect(answer.body).toMatchObject({ did: true, said: 'answered: Yes' })
-    expect(one.replied).toEqual([
-      { task: one.task, id: 'prompt-1', picks: [[0]], by: 'device 00112233445566aa' },
-    ])
-    const did = await waitFor(one.client, 'web_did')
-    expect(did.at(-1)?.detail).toMatchObject({
-      device: '00112233445566aa',
-      tool: 'reply',
-      why: 'done',
-    })
-  })
-
-  it('refuses an answer to one that has gone, with what is up now', async () => {
-    // It answered one at its screen and put up the next: the same from a
-    // revision, which is why the act names which one it answers.
-    const one = await ready()
-    one.running(one.task)
-    one.upInLane(one.task, yesNo('prompt-1'))
-    await one.refresh()
-    const drawn = every(one)
-    one.upInLane(one.task, yesNo('prompt-2', 'Bash: rm -rf build'))
-    const answer = await act(one.port, 'reply', { ...drawn, asked: 'prompt-1', picks: [[0]] })
-    expect(answer.status).toBe(409)
-    expect(answer.body.error).toBe('gone')
-    expect(one.replied).toEqual([])
-  })
-
-  it('says why one is answered at its own screen, and refuses a press for it', async () => {
-    const one = await ready()
-    one.running(one.task)
-    one.upInLane(one.task, {
-      id: 'q1',
-      kind: 'plan',
-      says: 'a plan to approve',
-      tool: null,
-      questions: [],
-      pressable: false,
-      why: 'a plan is approved at its own screen',
-    })
-    await one.refresh()
-    const row = rowOf(one, one.task)
-    expect(row.reason).toBe('asks you: a plan to approve')
-    expect(row.cannot).toContainEqual({
-      verb: 'reply',
-      why: 'a plan is approved at its own screen',
-    })
+    expect(row.can.map((one) => one.verb)).not.toContain('reply')
+    expect(row.cannot.map((one) => one.verb)).not.toContain('reply')
     const answer = await act(one.port, 'reply', { ...every(one), asked: 'q1', picks: [[0]] })
     expect(answer.status).toBe(404)
-    expect(answer.body.error).toBe('not_offered')
-    expect(one.replied).toEqual([])
+    expect(answer.body.error).toBe('no_such')
+    expect(one.told).toEqual([])
   })
 })
 
@@ -383,17 +300,15 @@ describe('a choice about queued work', () => {
     expect(parkedIn(one.home, one.task)).toBe(false)
   })
 
-  it('leaves work from outside the machine parked, which is approved at the machine', async () => {
+  it('starts work from outside the machine, which is the person approving it', async () => {
     const one = await ready({ intake: true })
     const task = await delivered(one)
     one.queued(task)
     await one.refresh()
 
     const answer = await act(one.port, 'queue', { ...every(one, task), change: 'start' })
-    expect(answer.status).toBe(403)
-    expect(answer.body.error).toBe('out_of_scope')
-    expect(parkedIn(one.home, task)).toBe(true)
-    expect(await one.client.events({ types: ['queue_changed'], task })).toEqual([])
+    expect(answer.status).toBe(200)
+    expect(parkedIn(one.home, task)).toBe(false)
   })
 
   it('puts one piece of work first without a device ever sending a list', async () => {

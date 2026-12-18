@@ -3,6 +3,13 @@ import { join } from 'node:path'
 import { LinkClient, type LinkState } from './client.ts'
 import type { Cursor, Item } from './frames.ts'
 import { type DeviceKey, signWith } from './keys.ts'
+import {
+  fitPlaceReport,
+  fitPlaceView,
+  type PlaceHandler,
+  type ReadAsk,
+  withoutWaiting,
+} from './place.ts'
 
 // What local Tade keeps of a server it is linked to (design §8.4, §8.5), under
 // `<TADE_HOME>/servers/<name>/` (`serverDir`):
@@ -17,7 +24,9 @@ import { type DeviceKey, signWith } from './keys.ts'
 //   never a second truth**: the server is the only writer, a `resync` throws
 //   the copy away, and the folder is always safe to delete.
 //
-// Nothing else crosses the link: no journal feed, no notes, no projection.
+// Nothing else crosses the link but one thing, where the window offers it: what
+// this machine says of itself as a place on that server's rail (`place.ts`'s
+// `PlaceReport`, the Server as hub) — no journal feed, no notes, no projection.
 
 export interface LinkedServer {
   /** What this machine calls it: `ipax`, `next`. */
@@ -81,9 +90,12 @@ export function clientOf(
     onState?: (state: LinkState, why: string | null) => void
     /** How it asks over HTTPS: `fetch`'s own unless said, as a deadline wraps it. */
     fetch?: typeof fetch
+    /** This machine as a place on that server's rail: what the window offers (`place.ts`). */
+    place?: PlaceHandler
   } = {},
 ): LinkClient {
   return new LinkClient({
+    ...(opts.place ? { place: fittedPlace(opts.place) } : {}),
     url: server.url,
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
     device: server.device,
@@ -92,6 +104,45 @@ export function clientOf(
     caps: { streams: true, says: true, acts: true, terminal: true },
     ...(opts.onState ? { onState: opts.onState } : {}),
   })
+}
+
+/** The most bytes a place's report is as JSON: a frame's `MAX_FRAME`, less room for the frame around it. */
+const PLACE_REPORT_MOST = 64 * 1024 - 512
+
+/**
+ * The place handler with every report cut to fit a frame (`fitPlaceReport`)
+ * before the client sends it. Here rather than in `client.ts`, which imports
+ * types only because the desk's browser loads it alone: `place.ts` is zod.
+ */
+function fittedPlace(place: PlaceHandler): PlaceHandler {
+  if (!place.linked && !place.view) return place
+  const { tell, view, read } = place
+  return {
+    act: (verb, body, by) => place.act(verb, body, by),
+    ...(tell ? { tell: (text: string, key: string, by: string) => tell(text, key, by) } : {}),
+    // A read is cut to a frame where it is made (`@tade/web`'s `reads.ts`) and refused past one by the client.
+    ...(read ? { read: (ask: ReadAsk, by: string) => read(ask, by) } : {}),
+    // A look answered here is cut to a frame, oldest turns and top rows first, and counted.
+    ...(view
+      ? {
+          view: async (task: string, seen: string | null, by: string) => {
+            const viewed = await view(task, seen, by)
+            return viewed.agent === null
+              ? viewed
+              : { ...viewed, agent: fitPlaceView(viewed.agent, PLACE_REPORT_MOST) }
+          },
+        }
+      : {}),
+    linked: (up) =>
+      place.linked?.({
+        // What an agent waits on goes only to a server that reads it (`tells`).
+        report: (report) =>
+          up.report(
+            fitPlaceReport(up.tells === true ? report : withoutWaiting(report), PLACE_REPORT_MOST),
+          ),
+        ...(up.tells === undefined ? {} : { tells: up.tells }),
+      }),
+  }
 }
 
 /**

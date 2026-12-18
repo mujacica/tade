@@ -1,22 +1,21 @@
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { WorkerSignal } from '@tade/harnesses-core'
-import { PiAdapter } from '@tade/harnesses-pi'
-import { readTaskFile, startRace, Workbench } from '@tade/workbench'
+import { DurableAdapter } from '@tade/harnesses-durable'
+import { Workbench } from '@tade/workbench'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import {
-  type FakeModel,
-  startFakeModel,
-  writeProviderExtension,
-} from '../../../test/fixtures/fake-model.ts'
+import { type FakeModel, startFakeModel } from '../../../test/fixtures/fake-model.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { ToolHost } from '../src/tool-host.ts'
 
-// Proves the orchestrator's tools work against a REAL pi agent and a REAL
+// Proves the orchestrator's tools work against a REAL agent and a REAL
 // workbench, with a scripted model standing in for the LLM. Two assumptions
-// are under test: that pi accepts our plain JSON Schema parameters, and that a
-// tool call made by the model reaches Tade and comes back with an answer.
+// are under test: that the agent accepts our plain JSON Schema parameters, and
+// that a tool call made by the model reaches Tade and comes back with an answer.
+//
+// It ran on pi in a lane once; pi is gone, and the agent is Tade's own on Pi
+// Durable, handed the tools as a module as the orchestrator is (`headless.ts`).
 
 const TOOLS = fileURLToPath(new URL('../src/tools-extension.ts', import.meta.url))
 /** The CLI the tools shell out to, exactly as `toolEnv` hands it to them. */
@@ -31,10 +30,31 @@ async function until(check: () => boolean | Promise<boolean>, timeout = 30_000):
   }
 }
 
+/** pi's agent folder, with a provider pointing at the scripted model. */
+function agentDir(url: string): string {
+  const dir = tmp('tade-tools-pi-')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(
+    join(dir, 'models.json'),
+    JSON.stringify({
+      providers: {
+        'tade-test': {
+          baseUrl: url,
+          api: 'openai-completions',
+          apiKey: 'test-key',
+          models: [{ id: 'fake', contextWindow: 128000, maxTokens: 4096 }],
+        },
+      },
+    }),
+  )
+  writeFileSync(join(dir, 'auth.json'), '{}')
+  return dir
+}
+
 describe('orchestrator tools', () => {
   let tade: Workbench
   let tools: ToolHost
-  let adapter: PiAdapter | null = null
+  let adapter: DurableAdapter | null = null
   let model: FakeModel | null = null
   let home: string
   let repo: ReturnType<typeof mkrepo>
@@ -59,15 +79,12 @@ describe('orchestrator tools', () => {
   async function runWithTool(tool: { name: string; arguments: Record<string, unknown> }) {
     model = await startFakeModel({ tool, finalText: 'Done looking.' })
     const runDir = tmp('tade-orch-run-')
-    adapter = new PiAdapter({
+    adapter = new DurableAdapter({
       runDir,
-      // The orchestrator is not supervised: holding its own tool calls for an
-      // approval would mean asking permission to answer "where are we".
-      supervise: false,
-      args: ['-e', writeProviderExtension(runDir), '-e', TOOLS],
+      home,
       env: {
         ...process.env,
-        TADE_TEST_BASE_URL: model.url,
+        PI_CODING_AGENT_DIR: agentDir(model.url),
         TADE_SOCKET: tools.path,
         TADE_HOME: home,
         // The tools that answer a question shell out to the CLI rather than
@@ -85,6 +102,7 @@ describe('orchestrator tools', () => {
       cwd: repo.root,
       prompt: 'have a look',
       model: { provider: 'tade-test', id: 'fake' },
+      extras: { extensions: [TOOLS] },
     })
     return signals
   }
@@ -174,42 +192,6 @@ describe('orchestrator tools', () => {
     const created = await taskEvents()
     expect(created?.detail.intent_spoken).toBe(intent)
     expect(created?.task).toBe('app/refunds')
-  }, 90_000)
-
-  it('starts a race through the tool: entrants in worktrees of their own, each on its harness', async () => {
-    await tools.close()
-    tools = await ToolHost.listen({
-      tade,
-      path: join(home, 'tools.sock'),
-      // What the window does with it: a plan, made through the plan path.
-      race: {
-        start: async (req) => {
-          const made = await startRace(tade, req)
-          return `Made ${made.made.map((one) => one.id).join(', ')}.`
-        },
-        standing: async () => '',
-        pick: async () => '',
-      },
-    })
-    await runWithTool({
-      name: 'tade_race',
-      arguments: {
-        project: 'app',
-        name: 'dark',
-        said: 'add a dark mode',
-        prompt: 'Add a dark mode, run the checks and commit.',
-        entrants: [{ harness: 'claude-code' }, { harness: 'codex' }],
-      },
-    })
-    await until(() => (model?.requests.length ?? 0) >= 2)
-    expect(JSON.stringify(model?.requests[1] ?? {})).toContain('Made app/dark-1, app/dark-2.')
-    const files = await Promise.all(
-      ['app/dark-1', 'app/dark-2'].map((id) => readTaskFile(home, id)),
-    )
-    expect(files.map((one) => [one?.race, one?.harness, one?.intent_spoken])).toEqual([
-      ['dark', 'claude-code', 'add a dark mode'],
-      ['dark', 'codex', 'add a dark mode'],
-    ])
   }, 90_000)
 
   it('surfaces what the agent said as a message signal', async () => {

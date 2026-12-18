@@ -8,8 +8,6 @@ import {
   ConfigSchema,
   finishedFrom,
   type GitSnapshot,
-  type InLane,
-  type InLanePicks,
   LOCAL,
   type Queued,
   type QueueState,
@@ -18,7 +16,7 @@ import {
   type Workspace,
   writeSetting,
 } from '@tade/core'
-import { type HistoryAsk, type HistoryPage, WorkerRefusedError } from '@tade/harnesses-core'
+import type { HistoryAsk, HistoryPage } from '@tade/harnesses-core'
 import {
   digestOf,
   type Reach,
@@ -168,13 +166,6 @@ export interface Machine {
   ungrant(): void
   /** What was decided, in the order it was decided. */
   decided: { run: string; requestId: string; allow: boolean; reason?: string }[]
-  /**
-   * What this task's agent has up in its own lane, whole, as its harness would
-   * say it; null takes it down, as an answer there would.
-   */
-  upInLane(task: string, up: InLane | null): void
-  /** What was answered in a lane, in order, with who answered it. */
-  replied: { task: string; id: string; picks: InLanePicks; by: string }[]
   /** What was said to an agent, in the order it was said. */
   told: { task: string; said: string }[]
   /** Re-read the journal into the faked `Live`, and drop the memoised beat. */
@@ -323,8 +314,6 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
    */
   const reviews = new Map<string, GitSnapshot>()
   const decided: Machine['decided'] = []
-  const inLane = new Map<string, InLane>()
-  const replied: Machine['replied'] = []
   const told: Machine['told'] = []
   let events: TadeEvent[] = []
 
@@ -434,18 +423,6 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
               return Promise.resolve()
             }
           }
-          if (name === 'inLaneOf') return (task: string) => inLane.get(task) ?? null
-          if (name === 'answerInLane') {
-            return (task: string, id: string, picks: InLanePicks, by: string) => {
-              // As the supervisor does: only what is up, by its id.
-              if (inLane.get(task)?.id !== id) {
-                return Promise.reject(new WorkerRefusedError('that is not up in its lane any more'))
-              }
-              inLane.delete(task)
-              replied.push({ task, id, picks, by })
-              return Promise.resolve()
-            }
-          }
           if (name === 'steerAgent') {
             return async (task: string, said: string) => {
               if (over.steering) await over.steering(task, said)
@@ -551,11 +528,6 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     handed,
     sentWith,
     decided,
-    replied,
-    upInLane: (task, up) => {
-      if (up === null) inLane.delete(task)
-      else inLane.set(task, up)
-    },
     told,
     watch: (task) => void watched.push(task),
     running: (task, harness = 'pi') => void agents.set(task, harness),

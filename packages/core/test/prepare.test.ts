@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   ConfigSchema,
   composeAgentPrompt,
+  cutShortTold,
+  endingTold,
   fromCursor,
   fromDevcontainer,
   fromLockfiles,
@@ -9,7 +11,11 @@ import {
   type PrepareSources,
   parseJsonc,
   readingOf,
+  SETUP_TOLD_EXIT,
+  setupEndedFrom,
   setupLine,
+  setupSaid,
+  spanOf,
 } from '../src/index.ts'
 
 const NOTHING: PrepareSources = {
@@ -225,6 +231,7 @@ describe('setupLine', () => {
     const line = setupLine({
       setup: { command: 'pnpm install', from: 'pnpm-lock.yaml', deadline_s: 600 },
       log: '/home/t/setup.log',
+      ended: '/home/t/setup-ended.json',
       root: '/src/app',
       node: '/usr/bin/node',
       line: { command: 'claude', args: ['--session-id', 'x', 'do it'] },
@@ -233,6 +240,64 @@ describe('setupLine', () => {
     expect(line.args.slice(-3)).toEqual(['--session-id', 'x', 'do it'])
     expect(line.args.at(-4)).toBe('claude')
     expect(line.args[1]).toContain('exec "$@"')
+    // Not the opening, so nothing is said before it, whatever the setup does.
+    expect(line.args.at(-5)).toBe('0')
+  })
+})
+
+describe('a setup cut short', () => {
+  const ended = {
+    how: 'deadline' as const,
+    command: 'npm ci',
+    deadline_s: 600,
+    ran_s: 600,
+    at: 1_765_800_000_000,
+    said: 'stopped: it ran past 600s',
+  }
+
+  it('tells the agent plainly: how long, which command, that it may be partial, and to run it again', () => {
+    const told = cutShortTold({ command: 'npm ci', deadline_s: 600 }, '/home/t/setup.log')
+    expect(told).toContain('Tade stopped `npm ci` when it reached its deadline of 10 minutes')
+    expect(told).toContain('may be only partly there')
+    expect(told).toContain('Run `npm ci` again')
+    expect(told).toContain('/home/t/setup.log')
+    expect(spanOf(90)).toBe('90s')
+    expect(spanOf(60 * 60)).toBe('60 minutes')
+  })
+
+  it('tells the agent a setup that failed, was skipped or never started, each by its own exit', () => {
+    const setup = { command: 'npm ci', deadline_s: 600 }
+    const log = '/home/t/setup.log'
+    expect(endingTold('deadline', setup, log)).toBe(cutShortTold(setup, log))
+    expect(endingTold('failed', setup, log)).toContain(
+      'setup failed. `npm ci` exited with an error',
+    )
+    expect(endingTold('skipped', setup, log)).toContain('skipped with ctrl+c')
+    expect(endingTold('unstarted', setup, log)).toContain('Tade could not start `npm ci`')
+    for (const how of ['failed', 'skipped', 'unstarted'] as const) {
+      expect(endingTold(how, setup, log)).toContain(log)
+      expect(endingTold(how, setup, log)).toContain('before you trust a build')
+    }
+    // One exit each, none of them 0 or a shell's own (1, 2, 126 and up).
+    const exits = Object.values(SETUP_TOLD_EXIT)
+    expect(new Set(exits).size).toBe(exits.length)
+    expect(exits.every((code) => code > 2 && code < 126)).toBe(true)
+  })
+
+  it('reads beside the task’s state, and a setup that finished says nothing', () => {
+    expect(setupSaid(ended)).toBe(
+      'setup cut short at its 10 minutes deadline (npm ci): dependencies may be partial',
+    )
+    expect(setupSaid({ ...ended, how: 'done', said: 'done' })).toBeNull()
+    expect(setupSaid({ ...ended, how: 'failed', said: 'failed: exit 1' })).toBe(
+      'setup failed: exit 1 (npm ci)',
+    )
+  })
+
+  it('reads the ending its lane wrote, and a file that is not one as nothing', () => {
+    expect(setupEndedFrom(`${JSON.stringify(ended)}\n`)).toEqual(ended)
+    expect(setupEndedFrom('{"how": "deadline"')).toBeNull()
+    expect(setupEndedFrom(JSON.stringify({ ...ended, how: 'exploded' }))).toBeNull()
   })
 })
 

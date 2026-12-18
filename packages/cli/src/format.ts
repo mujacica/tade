@@ -1,5 +1,12 @@
 import { homedir } from 'node:os'
-import { type AgentSignal, type Finished, markOf, printable, type Workspace } from '@tade/core'
+import {
+  type AgentSignal,
+  type Finished,
+  markOf,
+  printable,
+  setupSaid,
+  type Workspace,
+} from '@tade/core'
 
 // Human-readable `tade status`. Terse on purpose: one line per task, one
 // summary line per group of untracked sessions. A reason can be what an agent
@@ -28,6 +35,9 @@ export function formatStatus(
         continue
       }
       lines.push(`  ${name}  ${t.state.padEnd(7)}  ${printable(t.reason)}${flag}`)
+      // How its worktree's setup ended, where that is something to know.
+      const setup = t.setup ? setupSaid(t.setup) : null
+      if (setup) lines.push(`  ${' '.repeat(width)}  ${printable(setup)}`)
     }
     if (p.untracked.length > 0) lines.push(`  + ${sessions(p.untracked)} outside Tade`)
   }

@@ -100,8 +100,10 @@ describe('a persona', () => {
     }
     expect(Object.keys(BUILT_IN_PERSONAS).sort()).toEqual([
       'documenter',
+      'follow-up',
       'implementer',
       'planner',
+      'researcher',
       'reviewer',
       'tester',
       'triage',

@@ -43,7 +43,8 @@ export const tasks: TaskSnapshot[] = [
     approval: { tool: 'bash', summary: 'npm i stripe@15' },
   },
   { task: 'checkout/refunds', state: 'working', lane: 'checkout/refunds/agent' },
-  { task: 'search/pagination', state: 'review' },
+  // Finished as the journal says: a turn that ended (`review`) is not, by itself.
+  { task: 'search/pagination', state: 'review', finished: { by: 'agent', summary: '' } },
 ]
 
 export const agentScreen = [
@@ -55,6 +56,16 @@ export const agentScreen = [
   '  ▸ Edit src/webhooks.ts  +12 −4',
   '  ▸ bash npm i stripe@15',
 ].join('\n')
+
+/** The same window with one agent stopped before anything said it was finished. */
+export const unfinished = (state: AppState, task: string): AppState => ({
+  ...state,
+  panes: state.panes.map((pane) =>
+    pane.task === task
+      ? { ...pane, finished: null, reason: 'agent stopped: its work is in the checkout' }
+      : pane,
+  ),
+})
 
 export const base = (): AppState =>
   focusTask(
@@ -71,6 +82,7 @@ export const finished = (): AppState =>
         task: 'checkout/refund-emails',
         state: 'review',
         title: 'Send an email when a refund lands',
+        finished: { by: 'rule', summary: '' },
       },
       {
         task: 'checkout/webhook-retries',
@@ -223,6 +235,8 @@ export const usage = (
     provider?: string
     account?: string
     priced: 'exact' | 'estimate' | 'none'
+    /** Whether a plan paid for the turn, where the turn itself says (a router reaches both). */
+    plan?: boolean
     /**
      * How those tokens divide, for a turn nobody priced. A cache read costs a
      * tenth of a fresh prompt, so what Tade makes of a run depends on the

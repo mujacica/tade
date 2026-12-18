@@ -33,7 +33,6 @@ describe('looking in a child', () => {
     const before = gitLoad().started
     const answer = await look.collect({
       config: ConfigSchema.parse({
-        workspace: { adopt: false },
         projects: { app: { root: r.root } },
       }),
       now: Date.now(),

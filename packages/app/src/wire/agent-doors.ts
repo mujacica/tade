@@ -1,4 +1,4 @@
-import type { Asker } from '@tade/core'
+import { type Asker, HARNESS_CHOICES } from '@tade/core'
 import { type AgentMenuIn, inTime, MENU_MS, NotOffered, RAISE_USD } from '@tade/web'
 import { awayMenuOf, type MenuExtras } from '../away-menu.ts'
 import { shownName } from '../model.ts'
@@ -11,6 +11,7 @@ import {
 } from '../panels/menu/state.ts'
 import type { AccountShown } from '../panels/settings/accounts.ts'
 import { notify, type Wiring } from './context.ts'
+import { queuedRev } from './web-plain-work.ts'
 
 // The window's own doors for the rest of an agent's menu, for a request from
 // away: the same calls a press on the window's row makes (`Agents.fromTaskMenu`,
@@ -37,6 +38,8 @@ export interface AgentMenuDoors {
   account(task: string, account: string, by: Asker): Promise<string>
   /** Let it spend `RAISE_USD` more in its whole life (design §12.4): what came of it, in words. */
   budget(task: string, by: Asker): Promise<string>
+  /** Run it in another harness the machine offers, started again there if it runs: what came of it. */
+  harness(task: string, harness: string, by: Asker): Promise<string>
   /** Its menu, as the window's row would draw it, for a device. Null where there is no such task. */
   menu(task: string): Promise<AgentMenuIn | null>
 }
@@ -118,6 +121,18 @@ export function agentMenuDoors(wire: Wiring, parts: AgentMenuParts): AgentMenuDo
       said(`${by}: ${task} ${words}`)
       return words
     },
+    harness: async (task, harness, by) => {
+      // Among the harnesses this machine can run, asked again at the act, as
+      // the window's own picker offers them (`HARNESS_CHOICES`).
+      const offered = HARNESS_CHOICES.find((one) => one.id === harness)
+      if (offered === undefined) throw new NotOffered(`there is no harness called ${harness}`)
+      if (!offered.ready) throw new NotOffered(`${offered.id} cannot run agents here yet`)
+      const done = await client.setAgentHarness({ task, worktree: where(task), harness })
+      const words = `runs in ${done.harness}${done.restarted ? ', started again there' : ' from its next start'}`
+      await wire.live?.refresh()
+      said(`${by}: ${task} ${words}`)
+      return words
+    },
     menu: (task) => menuFor(wire, task),
   }
 }
@@ -145,7 +160,14 @@ async function menuFor(wire: Wiring, task: string): Promise<AgentMenuIn | null> 
   const offers = known ? agentOffers(known.harness, known.capabilities) : null
   if (pane?.queued) {
     const items = queueMenuItems(pane.queued)
-    return { items: awayMenuOf(items, extrasOf(pane ? shownName(pane) : task, offers, running)) }
+    // What its Wait on… and Retell… start from, and the revision the `retell`
+    // verb compares, out of the same list the Queued page draws from.
+    const start = wire.live?.queued.find((one) => one.task === task)?.start
+    const queued =
+      start === undefined
+        ? null
+        : { was: queuedRev(start), prompt: start.prompt, waits: start.after.map((one) => one.task) }
+    return { items: awayMenuOf(items, { ...extrasOf(shownName(pane), offers, running), queued }) }
   }
   const finished = wire.live?.queueFacts().finished.get(task) ?? null
   const items = menuItems(
@@ -160,7 +182,7 @@ async function menuFor(wire: Wiring, task: string): Promise<AgentMenuIn | null> 
   const vitals = wire.live?.vitals(task) ?? null
   const harness = offers?.harness ?? known?.harness ?? ''
   // The two lists under its items are questions to the harnesses — every
-  // sign-in asked in turn for the accounts, a program run for Codex's models —
+  // sign-in asked in turn for the accounts, the harness's catalog for its models —
   // so they are asked side by side, each by a deadline inside the menu's own
   // (`LISTS_MS`): one that is late is said on its item, and never costs the
   // menu every other item. On a busy machine the accounts alone took longer
@@ -226,8 +248,20 @@ async function menuFor(wire: Wiring, task: string): Promise<AgentMenuIn | null> 
       levels: thinkingMenuItems(vitals?.thinking ?? null, offers?.levels),
       accounts,
       budgetUsd,
+      harnesses: harnessesOf(harness),
     }),
   }
+}
+
+/** The harnesses an agent could be moved to, the one it is in marked, as the window's picker lists them. */
+function harnessesOf(current: string): MenuExtras['harnesses'] {
+  return HARNESS_CHOICES.map((one) => ({
+    id: one.id,
+    label: one.title,
+    current: one.id === current,
+    off: one.ready ? null : 'not set up here',
+    note: null,
+  }))
 }
 
 /**
@@ -248,5 +282,6 @@ function extrasOf(title: string, offers: MenuExtras['offers'], running: boolean)
     levels: [],
     accounts: [],
     budgetUsd: null,
+    harnesses: [],
   }
 }

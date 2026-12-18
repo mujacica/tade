@@ -6,7 +6,9 @@ import {
   DEVICES_AND_AGENTS,
   DEVICES_SEEN_BY_AGENTS,
   HTTPONLY_IS_NOT_XSS,
+  LAN_CANNOT_PAIR,
   LAN_IS_PLAINTEXT,
+  NETWORK_CA_IS_HERE,
   PUBLIC_IS_THE_INTERNET,
   PUSH_GOES_THROUGH_A_STRANGER,
   PUSH_IS_WHILE_OPEN,
@@ -37,7 +39,9 @@ export {
   DEVICES_AND_AGENTS,
   DEVICES_SEEN_BY_AGENTS,
   HTTPONLY_IS_NOT_XSS,
+  LAN_CANNOT_PAIR,
   LAN_IS_PLAINTEXT,
+  NETWORK_CA_IS_HERE,
   PUBLIC_IS_THE_INTERNET,
   PUSH_GOES_THROUGH_A_STRANGER,
   PUSH_IS_WHILE_OPEN,
@@ -84,14 +88,27 @@ export interface Surface {
    */
   publicName: string | null
   /**
-   * How long a passkey's proof lets a device act from the public listener, in
-   * milliseconds (`surfaces.web.passkey_hours`): never under an hour while the
-   * away view is on (`passkeyHoursOf`), and nought only while it is off.
+   * The home network's door (`surfaces.web.network`): every interface, over
+   * https on `port + 1`, at this machine's own `.local` name with a certificate
+   * from a CA it made (`certificates.ts`) — or null for none.
    *
-   * **Asked of the public listener alone** (`proven`, `guard.ts`): it is the
-   * one a copied session reaches from anywhere. This machine, an SSH forward
-   * and a tailnet name each come in on the loopback listener, already behind
-   * something of the person's own.
+   * Null while the away view is off, while the setting is, and where this
+   * machine has no name a phone could reach it by (`localNameOf`). The name is
+   * a host this listener alone answers to, and only over its own TLS: it is
+   * never one of `trustedHosts`, so no proxy, and no plain listener, can claim
+   * it. Absent is none.
+   */
+  network?: Network | null
+  /**
+   * How long a passkey login lasts off this machine's door, in milliseconds
+   * (`surfaces.web.passkey_hours`): never under an hour while the away view is
+   * on (`passkeyHoursOf`), and nought only while it is off — when no login
+   * holds at all.
+   *
+   * **Asked of every door but this machine's own** (`proven`, `guard.ts`): the
+   * loopback listener with a loopback `Host` is the terminal; anything else is
+   * a device that logs in with its passkey, and is the terminal until this runs
+   * out.
    */
   passkeyMs: number
   /**
@@ -103,7 +120,7 @@ export interface Surface {
    * nobody built — read-only by absence rather than by a flag. At every act it
    * is read again, so turning it off takes authority away now rather than at
    * the next restart. On its own it is not enough: the request still needs a
-   * trusted origin, and from the public name a passkey.
+   * trusted origin, and off this machine's door a passkey login.
    */
   acting: boolean
   /**
@@ -169,6 +186,13 @@ export interface Surface {
   pushDetails: boolean
 }
 
+/** The home network's door: the name it answers to and the port it listens on. */
+export interface Network {
+  /** `<host>.local`, lowercase. */
+  name: string
+  port: number
+}
+
 /** The `surfaces.web` block, as the one reader of it sees it. */
 export interface WebConfig {
   enabled: boolean
@@ -176,6 +200,8 @@ export interface WebConfig {
   port: number
   trusted_hosts: readonly string[]
   public: string
+  /** Absent is off: a block written before this key, or a test's. */
+  network?: boolean
   passkey_hours: number
   acting: boolean
   orchestrator: boolean
@@ -192,6 +218,7 @@ export const OFF: Surface = {
   port: 7654,
   trustedHosts: [],
   publicName: null,
+  network: null,
   passkeyMs: 0,
   acting: false,
   talking: false,
@@ -210,15 +237,26 @@ export const OFF: Surface = {
  * reason — a config that says a device may act and that nothing is listening
  * says, together, that nothing may act. Nothing here can turn anything on
  * that the file did not.
+ *
+ * `localName` is this machine's own `.local` name (`localNameOf`), handed in
+ * by whoever read the host name, so this stays pure; with none there is no
+ * home network door, whatever the setting says.
  */
-export function surfaceOf(web: WebConfig): Surface {
+export function surfaceOf(web: WebConfig, localName: string | null = null): Surface {
   const named = web.public === '' ? [] : [web.public.toLowerCase()]
+  // The port after the away view's own, so it never meets the loopback
+  // listener's: a wildcard and a loopback bind of one port collide on Linux.
+  const network =
+    web.enabled && web.network === true && localName !== null && web.port < 65535
+      ? { name: localName, port: web.port + 1 }
+      : null
   return {
     enabled: web.enabled,
     bind: web.enabled ? web.bind : 'loopback',
     port: web.port,
     trustedHosts: web.enabled ? [...new Set([...named, ...web.trusted_hosts])] : [],
     publicName: web.enabled ? (named[0] ?? null) : null,
+    network,
     passkeyMs: web.enabled ? passkeyHoursOf(web.passkey_hours) * 3_600_000 : 0,
     acting: web.enabled && web.acting,
     talking: web.enabled && web.orchestrator,
@@ -234,6 +272,26 @@ export function surfaceOf(web: WebConfig): Surface {
     // on while nothing could be sent is a setting Tade accepts and ignores.
     pushDetails: web.enabled && web.install && web.push && web.push_details,
   }
+}
+
+/**
+ * A name on the home network: the first label of `hostname`, with `.local` —
+ * or null where that label is not a name a certificate can carry.
+ *
+ * Pure: the name in. Which name to hand it is `localNameHere`'s
+ * (`local-name.ts`): on a Mac, Bonjour's local host name, which the host name
+ * need not be; elsewhere the host name, which is what Avahi answers.
+ */
+export function localNameOf(hostname: string): string | null {
+  const first = hostname.trim().toLowerCase().split('.')[0] ?? ''
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(first)) return null
+  if (first === 'localhost') return null
+  return `${first}.local`
+}
+
+/** Whether `host` is the home network's door's own name. */
+export function networkHost(host: string, surface: Surface): boolean {
+  return surface.network != null && sameHost(surface.network.name, host)
 }
 
 /**
@@ -275,6 +333,13 @@ export interface Origin {
   host: string
   /** Which listener accepted the socket. The server's own answer, never the request's. */
   listener: Listener
+  /**
+   * Whether this is a browser on this machine at one of its own names on a
+   * listener anybody can reach: its connection came from this machine (the
+   * socket's peer, `ownDoor`) and the `Host` is this machine's own —
+   * never a name a proxy serves. Decided by the guard (`ownDoor`); absent is no.
+   */
+  here?: boolean
 }
 
 /**
@@ -291,7 +356,12 @@ export interface Origin {
  * this machine can only ever be used from this machine.
  */
 export function thisMachine(origin: Origin): boolean {
-  return origin.listener === 'loopback' && loopbackHost(origin.host)
+  if (origin.listener === 'loopback') return loopbackHost(origin.host)
+  // **Or a browser on this machine at its `.local` name or its own address**
+  // (`Origin.here`): the peer of a socket nothing relayed, asked of this
+  // machine's interfaces at the request — never Caddy's socket, never a name a
+  // proxy serves, never a header.
+  return origin.here === true
 }
 
 /**
@@ -311,6 +381,9 @@ export function thisMachine(origin: Origin): boolean {
 export function trusted(origin: Origin, surface: Surface = OFF): boolean {
   if (thisMachine(origin)) return true
   if (origin.scheme !== 'https') return false
+  // The home network's name is allowed only on its own TLS listener
+  // (`hostAllowed`), so `https` on it is this machine's own TLS.
+  if (origin.listener === 'public' && networkHost(origin.host, surface)) return true
   return surface.trustedHosts.some((one) => sameHost(one, origin.host))
 }
 
@@ -320,8 +393,8 @@ export function trusted(origin: Origin, surface: Surface = OFF): boolean {
  * **Not a list a device holds.** Every paired device is the person's own
  * (decided 26 Nov) and may do every one of them. What a kind still decides is
  * whether a request is an act — and an act is asked a trusted origin
- * (`trusted`), a session that was not paired in the clear (`Device.clear`)
- * and, from the public listener, a passkey proved lately (`proven`) — and
+ * (`trusted`) and a session that was not paired in the clear (`Device.clear`);
+ * every request off this machine's door, a passkey login (`proven`) — and
  * which table a setting builds it in: `steer`, `agents` and `projects` are
  * `ACTS` (`surfaces.web.acting`) and `ask` is `ASKS` (`orchestrator`). A route's
  * kind is declared in the route table (`routes.ts`), and `test/routes.test.ts`

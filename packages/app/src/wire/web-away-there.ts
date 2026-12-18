@@ -2,6 +2,7 @@ import {
   AWAY_ITSELF,
   type AwayAnswer,
   type AwayAsk,
+  noPairingSaid,
   type PendingCode,
   pairingUrl,
   readDevices,
@@ -34,6 +35,13 @@ export interface AwayThereDeps {
   sessions: () => Sessions
   tickets: Tickets
   log: (line: Told) => Promise<void>
+  /**
+   * Answer the device asking at the door, the one that began at `at`, as the
+   * panel's Allow and Deny do; throws why not where that one is not asking.
+   */
+  answerAsking?: (at: number, allow: boolean) => Promise<void>
+  /** Link this machine to a Tade Server (`ServerSource.link`); absent where nothing here can. */
+  link?: (url: string) => Promise<NonNullable<AwayAnswer['linking']>>
 }
 
 /** The window's `WebAway`. Never throws: what failed is the answer's `problem`. */
@@ -42,12 +50,14 @@ export function awayThereFrom(deps: AwayThereDeps): WebAway {
     let code: AwayAnswer['code'] = null
     let cannot: string | null = null
     let problem: string | null = null
+    let linking: AwayAnswer['linking'] = null
     const pressed = 'press' in asked ? (asked as Pressed) : null
     if (pressed !== null) {
       try {
         const done = await press(deps, pressed)
         code = done.code
         cannot = done.cannot
+        linking = done.linking ?? null
       } catch (err) {
         problem = err instanceof Error ? err.message : String(err)
       }
@@ -61,7 +71,7 @@ export function awayThereFrom(deps: AwayThereDeps): WebAway {
         },
       })
     }
-    return answerOf(deps, code, cannot, problem)
+    return { ...(await answerOf(deps, code, cannot, problem)), linking }
   }
 }
 
@@ -72,13 +82,17 @@ type Pressed = Extract<AwayAsk, { press: string }>
 async function press(
   deps: AwayThereDeps,
   asked: Pressed,
-): Promise<{ code: AwayAnswer['code']; cannot: string | null }> {
+): Promise<{ code: AwayAnswer['code']; cannot: string | null; linking?: AwayAnswer['linking'] }> {
   const facts = deps.facts()
+  if (asked.press === 'link') {
+    if (deps.link === undefined) return { code: null, cannot: 'this Tade links no server' }
+    return { code: null, cannot: null, linking: await deps.link(asked.url) }
+  }
   if (asked.press === 'code') {
     if (!facts.listening) return { code: null, cannot: 'the away view is off there' }
     const base = pairingUrl(facts.surface)
     if (base === null) {
-      return { code: null, cannot: 'no network: nothing could reach that machine' }
+      return { code: null, cannot: noPairingSaid(facts.surface) }
     }
     const now = facts.now
     const written = await writeCode(deps.home, { host: new URL(base).host, label: '' }, now)
@@ -90,6 +104,14 @@ async function press(
       },
       cannot: null,
     }
+  }
+  if (asked.press === 'allow') {
+    const asking = deps.facts().asking
+    if (asking === null) return { code: null, cannot: 'no device is asking now' }
+    if (asking.at !== asked.at) return { code: null, cannot: 'another device is asking now' }
+    if (deps.answerAsking === undefined) return { code: null, cannot: 'this Tade lets nobody in' }
+    await deps.answerAsking(asked.at, asked.allow)
+    return { code: null, cannot: null }
   }
   if (asked.press === 'revoke') {
     const known = facts.devices.some((one) => one.id === asked.device && one.revoked === null)
@@ -135,6 +157,15 @@ async function answerOf(
     devices: deviceViews(facts, AWAY_ITSELF),
     codes,
     code,
+    linking: null,
+    asking:
+      facts.asking === null
+        ? null
+        : {
+            label: facts.asking.ask.label.slice(0, 200),
+            from: facts.asking.ask.from.slice(0, 200),
+            at: facts.asking.at,
+          },
     streams: facts.streams,
     problem: problem ?? facts.problem,
     cannot,

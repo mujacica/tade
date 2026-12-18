@@ -44,17 +44,17 @@ function deliver(url: string, body: unknown, resource: string, secret = SECRET) 
   })
 }
 
-const seerDone = {
-  action: 'root_cause_completed',
+const cameBack = {
+  action: 'unresolved',
   installation: { uuid: '7a485448-a9e2-4c85-8a3c-4f44175783c9' },
-  data: { run_id: 12345, group_id: 1170820242, root_cause: { one_line_description: 'unawaited' } },
+  data: { issue: { id: '1170820242', title: 'TypeError: unawaited' } },
   actor: { type: 'application', id: 'sentry', name: 'Sentry' },
 }
 
 describe('the server’s doorbells', () => {
   it('is a path nobody built while no Tade holds them', async () => {
     const { url } = await open()
-    expect((await deliver(url, seerDone, 'seer')).status).toBe(404)
+    expect((await deliver(url, cameBack, 'issue')).status).toBe(404)
   })
 
   it('takes Notion’s verification token before its secret is held, and nothing else there', async () => {
@@ -73,10 +73,10 @@ describe('the server’s doorbells', () => {
     expect((await offer({ verification_token: `secret_${'Tk4'.repeat(15)}` })).status).toBe(200)
     expect((await offer({ type: 'page.created' })).status).toBe(404)
     // Sentry hands no secret over this way: still a path nobody built.
-    expect((await deliver(url, seerDone, 'seer')).status).toBe(404)
+    expect((await deliver(url, cameBack, 'issue')).status).toBe(404)
   })
 
-  it('wakes the watches the holding Tade names, handing on the issue Seer finished with', async () => {
+  it('wakes the watches the holding Tade names, handing on nothing of the issue', async () => {
     const { server, url } = await open()
     const asked: HookAddress[] = []
     const woke: { schedules: readonly string[]; item: string | undefined }[] = []
@@ -84,22 +84,20 @@ describe('the server’s doorbells', () => {
       secret: (source) => (source === 'sentry' ? SECRET : null),
       match: async (address) => {
         asked.push(address)
-        return ['shop.sentry.seer']
+        return ['shop.sentry.new-errors']
       },
       wake: (schedules, item) => woke.push({ schedules, item }),
     })
-    const answered = await deliver(url, seerDone, 'seer')
+    const answered = await deliver(url, cameBack, 'issue')
     expect(answered.status).toBe(200)
     await expect.poll(() => woke.length).toBe(1)
-    expect(asked).toEqual([
-      { source: 'sentry', event: 'seer.root_cause_completed', where: null, item: '1170820242' },
-    ])
-    expect(woke).toEqual([{ schedules: ['shop.sentry.seer'], item: '1170820242' }])
+    expect(asked).toEqual([{ source: 'sentry', event: 'issue.unresolved', where: null }])
+    expect(woke).toEqual([{ schedules: ['shop.sentry.new-errors'], item: undefined }])
 
     // The same body again is a repeat, and wakes nothing.
-    expect((await deliver(url, seerDone, 'seer')).status).toBe(200)
+    expect((await deliver(url, cameBack, 'issue')).status).toBe(200)
     // One signed with another secret is refused, and wakes nothing either.
-    expect((await deliver(url, { ...seerDone, action: 'x' }, 'seer', 'a guess')).status).toBe(403)
+    expect((await deliver(url, { ...cameBack, action: 'x' }, 'issue', 'a guess')).status).toBe(403)
 
     // The line it left names the source, the kind and what it woke — never a word of the body.
     // Waited on, not read straight after: a line is written a beat behind its answer.
@@ -111,15 +109,17 @@ describe('the server’s doorbells', () => {
     expect(lines[0]?.detail).toMatchObject({
       source: 'sentry',
       verified: true,
-      event: 'seer.root_cause_completed',
-      woke: ['shop.sentry.seer'],
-      item: '1170820242',
+      event: 'issue.unresolved',
+      woke: ['shop.sentry.new-errors'],
     })
+    expect(lines[0]?.detail).not.toHaveProperty('item')
     expect(JSON.stringify(lines)).not.toContain('unawaited')
     expect(woke).toHaveLength(1)
 
     letGo()
-    expect((await deliver(url, { ...seerDone, data: { group_id: 2 } }, 'seer')).status).toBe(404)
+    expect(
+      (await deliver(url, { ...cameBack, data: { issue: { id: '2' } } }, 'issue')).status,
+    ).toBe(404)
   })
 
   it('rings an issue made or come back at once, and keeps a source with no secret a path nobody built', async () => {

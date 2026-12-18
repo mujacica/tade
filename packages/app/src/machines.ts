@@ -1,7 +1,7 @@
 import type { AgentMark, QueueState } from '@tade/core'
 import { whereYouWere } from './layout.ts'
 import type { MachineDetail } from './machine-there.ts'
-import { type AppState, selectProject } from './model.ts'
+import { type AppState, onMachine, selectProject } from './model.ts'
 
 // The linked Tade Servers' projects, as the window draws them.
 //
@@ -202,19 +202,60 @@ export interface Place {
  * to the line you talk to Tade on, as in a project with no agents.
  */
 export function goElsewhere(state: AppState, place: Place): AppState {
-  return {
-    ...state,
-    spots: whereYouWere(state),
-    elsewhere: place,
-    focused: null,
-    chose: true,
-    paneScroll: 0,
-    scroll: 0,
-    across: 0,
-    showingPlan: false,
-    plans: null,
-    schedule: null,
-  }
+  return onMachine(
+    {
+      ...state,
+      spots: whereYouWere(state),
+      elsewhere: place,
+      focused: null,
+      chose: true,
+      paneScroll: 0,
+      scroll: 0,
+      across: 0,
+      showingPlan: false,
+      plans: null,
+      schedule: null,
+    },
+    place.machine,
+  )
+}
+
+/**
+ * Stand on another machine itself, in none of its projects: its tabs along the
+ * top with none lit, its orchestrator the one below, and nothing of this
+ * machine's down the side or in the pane — the side and the pane are that
+ * machine's with nothing chosen on it (`seenThere`). The door a box down the
+ * rail opens where the machine has no project to stand in (`standOn`), so
+ * choosing a machine is never refused for want of one. Where you were here is
+ * kept, as `goElsewhere` keeps it.
+ */
+export function goToMachine(state: AppState, machine: string): AppState {
+  return onMachine(
+    {
+      ...state,
+      spots: whereYouWere(state),
+      elsewhere: null,
+      focused: null,
+      chose: true,
+      paneScroll: 0,
+      scroll: 0,
+      across: 0,
+      showingPlan: false,
+      plans: null,
+      schedule: null,
+    },
+    machine,
+  )
+}
+
+/**
+ * Standing on another machine and in none of its projects (`goToMachine`):
+ * that machine's name, or null where you are here or in a project there.
+ */
+export function machineAlone(state: AppState): string | null {
+  return state.machine !== null && state.focused === null && state.elsewhere === null
+    ? state.machine
+    : null
 }
 
 /**
@@ -226,25 +267,19 @@ export function elsewhereOf(state: AppState): Place | null {
   return state.focused === null ? state.elsewhere : null
 }
 
-/** A machine's link in the words its heading says it with, and the shorter ones for a narrow side. */
-export function linkWords(
-  machine: Machine,
-  clock: (at: number) => string,
-): { note: string; brief: string } {
-  if (machine.link === 'live') return { note: `on ${machine.name}`, brief: machine.name }
-  if (machine.link === 'ended')
-    return { note: `✕ ${machine.name} · signed out`, brief: '✕ signed out' }
-  if (machine.link === 'down' && machine.asOf !== null) {
-    const at = clock(machine.asOf)
-    return { note: `○ ${machine.name} · as of ${at}`, brief: `○ as of ${at}` }
-  }
-  if (machine.link === 'down') return { note: `○ ${machine.name} · down`, brief: '○ down' }
+/**
+ * How a machine's link stands, in the words the rail says it with under its
+ * name (`view/rail.ts`), or null while it is up — there is nothing to say,
+ * and the line says what is on it instead. Never the link's mark (`○`, `✕`):
+ * that is drawn under the machine's box, in a column of its own.
+ */
+export function linkLine(machine: Machine, clock: (at: number) => string): string | null {
+  if (machine.link === 'live') return null
+  if (machine.link === 'ended') return 'signed out'
+  const asOf = machine.asOf === null ? '' : ` as of ${clock(machine.asOf)}`
   // Linking again after it was heard: what is drawn is the copy, as old as that.
-  if (machine.asOf !== null) {
-    const at = clock(machine.asOf)
-    return { note: `${machine.name} · linking… as of ${at}`, brief: `linking… as of ${at}` }
-  }
-  return { note: `${machine.name} · linking…`, brief: 'linking…' }
+  if (machine.link === 'linking') return `linking…${asOf}`
+  return asOf === '' ? 'down' : `down ·${asOf}`
 }
 
 /**
@@ -389,10 +424,34 @@ export function hideProjectThere(state: AppState, machine: string, project: stri
   return there?.machine === machine && there.project === project ? backHere(hidden) : hidden
 }
 
+/**
+ * Stand on a machine, as its box down the rail is pressed: this one (`null`),
+ * back in the project here you came from; a server, in the project there you
+ * are already in, or else its first, or — where it has none to stand in, down
+ * or new or with every one hidden here — on the machine itself
+ * (`goToMachine`), where its orchestrator is still somebody to talk to. The
+ * same state where you already stand on it, and for a machine that is not
+ * linked here at all.
+ */
+export function standOn(
+  state: AppState,
+  machine: string | null,
+  machines: Machines | undefined,
+): AppState {
+  if (machine === null) return state.machine === null ? state : backHere(state)
+  if (state.machine === machine) return state
+  const there = machines?.remotes.find((one) => one.name === machine)
+  if (there === undefined) return state
+  const project = there.projects[0]
+  return project === undefined
+    ? goToMachine(state, machine)
+    : goElsewhere(state, { machine, project: project.name })
+}
+
 /** Back in the project here you came from, standing where you were in it. */
 function backHere(state: AppState): AppState {
   return state.project === null
-    ? { ...state, elsewhere: null, chose: true }
+    ? onMachine({ ...state, elsewhere: null, chose: true }, null)
     : selectProject(state, state.project)
 }
 

@@ -271,6 +271,12 @@ export function describeEvent(event: TadeEvent): string {
       return event.detail.mended
         ? `could not reach Tade, and was ${String(event.detail.mended)}`
         : 'cannot reach Tade, and could not be mended'
+    case 'harness_fault':
+      return event.detail.healed === true
+        ? `hit a harness fault (${String(event.detail.kind ?? 'unknown')}) that was healed in place`
+        : `hit a harness fault (${String(event.detail.kind ?? 'unknown')}): a tool call failed because of the harness, not its command`
+    case 'setup_cut_short':
+      return `started on a setup that was stopped at its deadline (${String(event.detail.command ?? 'its setup')})`
     case 'message_unsent':
       return event.detail.stands === 'waiting'
         ? 'has a message that waits to be typed'
@@ -320,6 +326,8 @@ export function describeEvent(event: TadeEvent): string {
       return `had an environment applied for ${String(event.detail.project ?? 'its project')}`
     case 'blueprint_dismissed':
       return `had a proposed environment for ${String(event.detail.project ?? 'its project')} set aside`
+    case 'environment_retried':
+      return `had its environment for ${String(event.detail.project ?? 'its project')} built again`
     case 'review_settled':
       return `had its review ${event.detail.state === 'merged' ? 'merged' : 'closed without merging'}`
     case 'proposal_decided':
@@ -334,9 +342,14 @@ export function describeEvent(event: TadeEvent): string {
       return event.detail.waits === false
         ? 'handed over a draft of its document'
         : 'has a document waiting on your decision'
+    // Their words are the orchestrator's to hear (`eventNews`), not a line's.
+    case 'person_answered':
+      return 'was answered by you in its own lane'
     // Work stopped moving: the whole sentence is the orchestrator's to say.
     case 'stall_found':
       return event.detail.gone === true ? 'is moving again' : 'has stopped moving'
+    case 'account_swapped':
+      return `moved to ${typeof event.detail.to === 'string' && event.detail.to ? `the ${event.detail.to} account` : 'its harness’s own sign-in'} as a plan ran low`
     default:
       return event.type.replace(/_/g, ' ')
   }

@@ -9,15 +9,14 @@ import {
 } from '../../src/wire/server-acts.ts'
 
 // A press carried to a linked Tade Server: what it answered said as text, why
-// not thrown, a verb that wants the passkey on the very press asked through its
-// page, and "nothing was done" said only where nothing can have been asked.
+// not thrown, no verb asking for a passkey on the press, and "nothing was done"
+// said only where nothing can have been asked.
 
 const NEXT: ServerHeld = { name: 'next', link: 'live', said: null, asOf: 1, lines: [] }
 
 interface Asked {
   verb: string
   body: Record<string, unknown>
-  press: ((at: string) => void) | undefined
 }
 
 function source(
@@ -29,8 +28,8 @@ function source(
     asked,
     open() {},
     held: () => [held],
-    act(_server, verb, body, press) {
-      const one = { verb, body, press }
+    act(_server, verb, body) {
+      const one = { verb, body }
       asked.push(one)
       return answer(one)
     },
@@ -50,16 +49,16 @@ const did = (said: string): Promise<ServerActed> =>
 describe('a press carried to a linked server', () => {
   it('says what it answered, in its words as text', async () => {
     const servers = source(() => did('parked'))
-    const said = await actOnServer({ source: servers, say: () => {} }, 'next', 'park', {
+    const said = await actOnServer({ source: servers }, 'next', 'park', {
       task: 'shop/refund',
     })
     expect(said).toBe('next: parked')
-    expect(servers.asked[0]?.press).toBeUndefined()
+    expect(servers.asked[0]?.verb).toBe('park')
   })
 
   it('throws why where it would not, or did not, and nothing was asked of one that is not linked', async () => {
     const refused = source(() => Promise.resolve({ outcome: null, refused: 'no\u001b[31m way' }))
-    const why = await actOnServer({ source: refused, say: () => {} }, 'next', 'stop', {}).catch(
+    const why = await actOnServer({ source: refused }, 'next', 'stop', {}).catch(
       (err: Error) => err.message,
     )
     expect(why).toMatch(/^next: no.* way$/)
@@ -70,11 +69,11 @@ describe('a press carried to a linked server', () => {
         refused: null,
       }),
     )
-    await expect(actOnServer({ source: moved, say: () => {} }, 'next', 'park', {})).rejects.toThrow(
+    await expect(actOnServer({ source: moved }, 'next', 'park', {})).rejects.toThrow(
       'next: the task moved on since your screen showed it',
     )
     const down = source(() => did('parked'), { ...NEXT, link: 'down' })
-    await expect(actOnServer({ source: down, say: () => {} }, 'next', 'park', {})).rejects.toThrow(
+    await expect(actOnServer({ source: down }, 'next', 'park', {})).rejects.toThrow(
       'next is not linked right now, so nothing was done there',
     )
     expect(down.asked).toHaveLength(0)
@@ -82,42 +81,18 @@ describe('a press carried to a linked server', () => {
 
   it('says it may have been done where the server does not answer in time', async () => {
     const silent = source(() => new Promise<ServerActed>(() => {}))
-    await expect(
-      actOnServer({ source: silent, say: () => {}, within: 20 }, 'next', 'park', {}),
-    ).rejects.toThrow('it may have been done there')
+    await expect(actOnServer({ source: silent, within: 20 }, 'next', 'park', {})).rejects.toThrow(
+      'it may have been done there',
+    )
   })
 
-  it('asks for the passkey on the press of a verb that wants it, opening only a page a browser should', async () => {
-    const said: string[] = []
-    const opened: string[] = []
-    let page = 'https://next.example/prove#c=abc'
-    const servers = source((asked) => {
-      asked.press?.(page)
-      return did('wrote a comment on a review')
-    })
-    const deps = {
-      source: servers,
-      say: (one: string) => said.push(one),
-      openLink: async (url: string) => {
-        opened.push(url)
-      },
-    }
-    expect(await actOnServer(deps, 'next', 'comment', {})).toBe('next: wrote a comment on a review')
-    expect(said).toEqual([
-      'next asks for your passkey for this comment: press it at https://next.example/prove#c=abc',
-    ])
-    expect(opened).toEqual(['https://next.example/prove#c=abc'])
-    page = 'file:///etc/passwd'
-    await actOnServer(deps, 'next', 'comment', {})
-    expect(said.at(-1)).toContain('file:///etc/passwd')
-    expect(opened).toHaveLength(1)
-    // One the away view wants a passkey used minutes ago for is pressed for here: a server has no such minutes.
-    await actOnServer(deps, 'next', 'set', {})
-    await actOnServer(deps, 'next', 'update', {})
-    expect(servers.asked.slice(-2).map((one) => [one.verb, one.press !== undefined])).toEqual([
-      ['set', true],
-      ['update', true],
-    ])
+  it('sends a verb a server once asked the passkey on the press for as it is: no page to press it on', async () => {
+    const servers = source(() => did('wrote a comment on a review'))
+    expect(await actOnServer({ source: servers }, 'next', 'comment', {})).toBe(
+      'next: wrote a comment on a review',
+    )
+    await actOnServer({ source: servers }, 'next', 'set', {})
+    expect(servers.asked.map((one) => one.verb)).toEqual(['comment', 'set'])
   })
 
   it('puts words in a project’s queue with where the server said the project stands, or says why not', async () => {
@@ -130,7 +105,7 @@ describe('a press carried to a linked server', () => {
     const machines = { here: 'this Mac', remotes: [machine] } as unknown as Parameters<
       typeof addOnServer
     >[1]
-    const deps = { source: servers, say: () => {} }
+    const deps = { source: servers }
     expect(await addOnServer(deps, machines, 'next', 'shop', 'refund it twice')).toBe(
       'next: is in the queue, as shop/refund-twice',
     )
@@ -159,7 +134,7 @@ describe('a note carried to a linked server', () => {
 
   it('is the away view’s note verb, about that project, in a body its own table reads', async () => {
     const servers = source(() => did('Noted.'))
-    const deps = { source: servers, say: () => {} }
+    const deps = { source: servers }
     expect(await noteOnServer(deps, machines(7), 'next', 'shop', 'refunds go to finance')).toBe(
       'next: Noted.',
     )
@@ -182,7 +157,7 @@ describe('a note carried to a linked server', () => {
 
   it('says why where the project is gone or the server has said nothing yet, and asks nothing', async () => {
     const servers = source(() => did('Noted.'))
-    const deps = { source: servers, say: () => {} }
+    const deps = { source: servers }
     await expect(noteOnServer(deps, machines(7), 'next', 'blog', 'x')).rejects.toThrow(
       'blog is not on next any more',
     )
@@ -225,7 +200,7 @@ describe('a press about what a server says of a project past its tasks', () => {
 
   it('is the away view’s own verb, with the `was` its newest look said', async () => {
     const servers = source(() => did('done'), held)
-    const deps = { source: servers, say: () => {} }
+    const deps = { source: servers }
     await pressOnServer(deps, 'next', { kind: 'retell', task: 'shop/later', words: 'and receipts' })
     await pressOnServer(deps, 'next', { kind: 'schedule', schedule: 'nightly', change: 'pause' })
     await pressOnServer(deps, 'next', {
@@ -265,7 +240,7 @@ describe('a press about what a server says of a project past its tasks', () => {
       ...held,
       standing: new Map([['shop', { ...standing, checks: null, checksSaid: 'no checkout' }]]),
     })
-    const deps = { source: servers, say: () => {} }
+    const deps = { source: servers }
     await expect(
       pressOnServer(deps, 'next', { kind: 'retell', task: 'shop/other', words: 'x' }),
     ).rejects.toThrow('has not said that shop/other is queued there')

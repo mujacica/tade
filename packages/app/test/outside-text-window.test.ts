@@ -20,16 +20,15 @@ import { evaluationsPanel } from '../src/panels/evaluations/state.ts'
 import { filePanel } from '../src/panels/file/state.ts'
 import { menuPanel } from '../src/panels/menu/state.ts'
 import { modelPanel } from '../src/panels/models/state.ts'
-import { racePanel } from '../src/panels/race/state.ts'
 import { searchPanel } from '../src/panels/search/state.ts'
 import { branchPanel } from '../src/panels/small/state.ts'
+import { PLAIN } from '../src/skin.ts'
 import { sourceLines, textLines, type ViewedFile } from '../src/viewer.ts'
 import { requireHighlighter } from '../src/wire/highlighter.ts'
 import { expectOnlyText, hostile, see } from './outside-text.ts'
 import { awayFixture } from './screens/scenarios/away.ts'
 import { EVALUATION_SCREENS } from './screens/scenarios/evaluations.ts'
 import { actions, base, NOW, utcClock } from './screens/scenarios/fixtures.ts'
-import { RACE_SCREENS } from './screens/scenarios/races.ts'
 
 // Code is coloured with the machine's highlight.js, as the heart registers it.
 colourWith(requireHighlighter)
@@ -331,7 +330,7 @@ describe('what a project, git and its checks said', () => {
     }
     const viewing = {
       file,
-      source: sourceLines(file, true),
+      source: sourceLines(file, PLAIN),
       text: textLines(file),
       formatted: null,
       inline: null,
@@ -373,36 +372,22 @@ describe('what a project, git and its checks said', () => {
 })
 
 describe('what was weighed', () => {
-  it('draws a race and a replay as text', () => {
-    const raced = RACE_SCREENS[0]?.frame.races ?? []
-    const races = raced.map((race) => ({
-      ...race,
-      name: hostile('dark-mode'),
-      said: hostile('asked for'),
+  it('draws a judge asked again as text', () => {
+    const asked = EVALUATION_SCREENS.find((one) => one.name === 'evaluations-judges-asked-again')
+    const judges = asked?.frame.judgesAgain ?? []
+    expect(judges.length).toBeGreaterThan(0)
+    const hostiles = judges.map((one) => ({
+      ...one,
+      judge: hostile('judgename'),
+      against: [hostile('versionname')],
     }))
-    expect(races.length).toBeGreaterThan(0)
-    expectOnlyText(see({ ...base(), panel: racePanel() }, { races }), 'dark-mode', 'asked for')
-    const replayed = EVALUATION_SCREENS.find((one) => one.name === 'evaluations-replays')
-    const replays = replayed?.frame.replays
-    expect(replays?.replays.length).toBeGreaterThan(0)
-    const failing = {
-      ...replays,
-      judges: replays?.judges ?? null,
-      replays: (replays?.replays ?? []).map((one) => ({
-        ...one,
-        entrants: one.entrants.map((entrant) => ({
-          ...entrant,
-          outcome: 'failed' as const,
-          why: hostile('casefailed'),
-        })),
-      })),
-    }
     expectOnlyText(
       see(
-        { ...base(), panel: evaluationsPanel('replays') },
-        { evaluations: replayed?.frame.evaluations, replays: failing, height: 80 },
+        { ...base(), panel: evaluationsPanel('judge') },
+        { evaluations: asked?.frame.evaluations, judgesAgain: hostiles, height: 80 },
       ),
-      'casefailed',
+      'judgename',
+      'versionname',
     )
   })
 })

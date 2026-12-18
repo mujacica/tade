@@ -5,12 +5,14 @@ import {
   PLAN_TIGHT,
   PLAN_WARM,
   type PlanSource,
+  planKey,
   planLabel,
   planPeaksFrom,
   planPressure,
   planReport,
   planShown,
   planStandings,
+  plansSaidFrom,
   planTooTight,
   resetsIn,
   tightestPlan,
@@ -655,5 +657,130 @@ describe('whose subscription a plan is', () => {
       planStandings([source({ identity: '0123456789abcdef', said: null })], NOW)[0]?.identity,
     ).toBe('0123456789abcdef')
     expect(planStandings([source()], NOW)[0]).not.toHaveProperty('identity')
+  })
+})
+
+describe('what a plan was last heard to say', () => {
+  // Three lines as `notePlan` writes them, taken from a real journal: a Claude
+  // Code sign-in that told only its week, and an added account that told its
+  // session and its week. Nothing is talking to either now.
+  const line = (seq: number, detail: Record<string, unknown>): TadeEvent => ({
+    seq,
+    ts: new Date(Number(detail.at)).toISOString(),
+    type: 'plan_said',
+    urgency: 'routine',
+    task: 'app/a',
+    lane: null,
+    run: 'app/a/agent',
+    detail,
+  })
+  const SESSION_ENDS = 1_797_462_600_000
+  const WEEK_ENDS = 1_797_922_800_000
+  const journal: TadeEvent[] = [
+    line(2_351_735, {
+      at: 1_797_446_876_739,
+      windows: [
+        { minutes: 300, used: 0, resetsAt: SESSION_ENDS },
+        { minutes: 10_080, used: 99, resetsAt: WEEK_ENDS },
+      ],
+      harness: 'claude-code',
+      account: 'work',
+      provider: 'anthropic',
+    }),
+    line(2_352_810, {
+      at: 1_797_447_745_114,
+      windows: [{ minutes: 10_080, used: 11, resetsAt: 1_798_005_600_000 }],
+      harness: 'claude-code',
+      provider: 'anthropic',
+    }),
+    // Written later, said earlier: the service's moment decides, not the line's.
+    line(2_352_811, {
+      at: 1_797_447_668_990,
+      windows: [{ minutes: 10_080, used: 10, resetsAt: 1_798_005_600_000 }],
+      harness: 'claude-code',
+      provider: 'anthropic',
+    }),
+    // Nobody's: a reading on the wrong sign-in is worse than none.
+    line(2_352_812, { at: 1_797_447_800_000, windows: [{ minutes: 300, used: 70 }] }),
+    // Not a reading.
+    line(2_352_813, { at: 1_797_447_900_000, windows: 'no', harness: 'codex' }),
+  ]
+  // Lines an older Tade wrote as Claude Code's, read as the durable sign-in they are now.
+  const said = plansSaidFrom(journal)
+  const sources = (): PlanSource[] => [
+    source({ harness: 'durable', said: said.get(planKey('durable', null)) ?? null }),
+    source({
+      harness: 'durable',
+      account: 'work',
+      said: said.get(planKey('durable', 'work')) ?? null,
+    }),
+  ]
+  // An hour after the session window came back, with nothing said since.
+  const LATER = SESSION_ENDS + HOUR
+
+  it('keeps the newest reading of each sign-in, marked remembered, and nobody’s at all', () => {
+    expect([...said.keys()].sort()).toEqual(
+      [planKey('durable', null), planKey('durable', 'work')].sort(),
+    )
+    expect(said.get(planKey('durable', null))).toEqual({
+      at: 1_797_447_745_114,
+      windows: [{ label: '7d', used: 11, resetsAt: 1_798_005_600_000 }],
+      remembered: true,
+    })
+    expect(said.get(planKey('durable', 'work'))?.windows.map((one) => one.label)).toEqual([
+      '5h',
+      '7d',
+    ])
+  })
+
+  it('carries a reading forward: what is still running keeps its share, what started over reads reset', () => {
+    const [own, work] = planStandings(sources(), LATER)
+    expect(own).toMatchObject({
+      remembered: true,
+      at: 1_797_447_745_114,
+      cannotTell: null,
+      windows: [{ label: '7d', used: 11 }],
+    })
+    expect(own).not.toHaveProperty('reset')
+    // The session's 0% belonged to a window that is gone: said as reset, with
+    // when, and never as the figure it had — nor as a fresh nought.
+    expect(work?.windows.map((one) => [one.label, one.used])).toEqual([['7d', 99]])
+    expect(work?.reset).toEqual([{ label: '5h', resetAt: SESSION_ENDS }])
+  })
+
+  it('says every window started over as reset, and still cannot tell what is used now', () => {
+    const [, work] = planStandings(sources(), WEEK_ENDS + HOUR)
+    expect(work?.windows).toEqual([])
+    expect(work?.cannotTell).toContain('started over')
+    expect(work?.reset?.map((one) => one.label)).toEqual(['5h', '7d'])
+    expect(work?.remembered).toBe(true)
+  })
+
+  it('tells the orchestrator it is remembered, how old it is and what reset since', () => {
+    const [own, work] = planReport(sources(), LATER).signIns
+    expect(own).toMatchObject({ remembered: true, saidAgo: LATER - 1_797_447_745_114, reset: [] })
+    expect(work).toMatchObject({
+      remembered: true,
+      pressure: 'tight',
+      reset: [{ label: '5h', ago: HOUR }],
+    })
+    // A reading a harness holds now is not remembered.
+    expect(planReport([source()], NOW).signIns[0]).toMatchObject({ remembered: false, reset: [] })
+  })
+
+  it('holds work on a remembered reading that was nearly full, and never reads one as room', () => {
+    const standings = planStandings(sources(), LATER)
+    const work = { harness: 'durable', account: 'work' }
+    const own = { harness: 'durable', account: null }
+    expect(planTooTight(standings, work, 'outside', null)?.kind).toBe('held')
+    expect(planTooTight(standings, work, 'scheduled', null)?.kind).toBe('held')
+    // 11% a while ago is at least 11% now, and how much more nobody has said:
+    // a request from outside goes one at a time, as for a plan nobody knows.
+    const outside = planTooTight(standings, own, 'outside', null)
+    expect(outside?.kind).toBe('probe')
+    expect(outside?.because).toContain('remembers')
+    expect(planTooTight(standings, own, 'outside', 'app/other')?.kind).toBe('waits')
+    // The person's own schedules are not held by it, as for any plan not nearly full.
+    expect(planTooTight(standings, own, 'scheduled', null)).toBeNull()
   })
 })

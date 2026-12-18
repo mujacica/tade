@@ -8,11 +8,13 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { type AnthropicFake, fakeAnthropic } from '../../egress/test/fakes/anthropic.ts'
 import { nodeHandler } from '../src/link.ts'
 import { NodeAgent } from '../src/node.ts'
+import { VENDOR, withVendor } from './fakes/vendor.ts'
 
 // A team member's orchestrator lent their own key (design §7.1, §7.3: BYOK),
 // and the owner's lent the team's — each through its own lent key, so a call
 // carrying one person's lent key is never carried to another person's way out.
 // Fakes only: a stand-in for Anthropic that lets in the member's key alone.
+// What is lent to is a vendor's binary the test declares (`fakes/vendor.ts`).
 
 const TEAM = 'sk-ant-api03-FAKE-team'
 const BEAS = 'sk-ant-api03-FAKE-beas-own'
@@ -47,14 +49,15 @@ it('lends a member their own key and the owner the team’s, each on a key of it
     secret: (one) => secrets[one],
     routes: withUpstreams(ROUTES, { anthropic: anthropic.url }),
     makeIndex: makeScriptedIndex,
+    harnesses: withVendor(),
   })
   const handler = nodeHandler(node)
   const lending = new Lending({
     node: async () => ((verb, body) => handler.ask(verb, body)) as NodeAsk,
   })
   try {
-    const beas = await lending.lend('claude-code', 'u_2')
-    const owners = await lending.lend('claude-code')
+    const beas = await lending.lend(VENDOR, 'u_2')
+    const owners = await lending.lend(VENDOR)
     if (typeof beas === 'string') throw new Error(beas)
     if (typeof owners === 'string') throw new Error(owners)
     expect(beas.env.ANTHROPIC_API_KEY).not.toBe(owners.env.ANTHROPIC_API_KEY)
@@ -85,13 +88,14 @@ it('lends a member the team’s key where they keep none of their own', async ()
     secret: (one) => secrets[one],
     routes: withUpstreams(ROUTES, { anthropic: anthropic.url }),
     makeIndex: makeScriptedIndex,
+    harnesses: withVendor(),
   })
   const handler = nodeHandler(node)
   const lending = new Lending({
     node: async () => ((verb, body) => handler.ask(verb, body)) as NodeAsk,
   })
   try {
-    const lent = await lending.lend('claude-code', 'u_3')
+    const lent = await lending.lend(VENDOR, 'u_3')
     if (typeof lent === 'string') throw new Error(lent)
     expect((await message(lent.env, lent.env.ANTHROPIC_API_KEY)).status).toBe(200)
   } finally {

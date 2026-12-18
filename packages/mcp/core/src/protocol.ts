@@ -155,8 +155,7 @@ export function about(result: Record<string, unknown> | undefined): ServerAbout 
  * The tools in a `tools/list` answer, with anything that is not one left out.
  *
  * A tool with no name, or whose parameters are not an object, cannot be
- * registered by any harness — pi, Claude Code and Codex all hand a model JSON
- * Schema parameters — so it never becomes an offer. What Tade calls each of
+ * registered by any harness — a model is handed JSON Schema parameters — so it never becomes an offer. What Tade calls each of
  * them, and which it will not name at all, is `namesFor`'s to say.
  */
 export function tools(result: Record<string, unknown> | undefined): OfferedTool[] {

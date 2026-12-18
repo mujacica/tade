@@ -64,9 +64,11 @@ export class Fleet {
   /**
    * A node's report, heard now: kept as its last. One that was lost is back,
    * and that is written down and told (`onBack`), so whatever was recovered
-   * from it elsewhere can be put right on it.
+   * from it elsewhere can be put right on it. A drain that changed is written
+   * as `by`'s where a person asked for it (`Nodes.drain`), and as the node's
+   * own where its report is the first to say so.
    */
-  async heard(device: string, name: string, report: NodeReport): Promise<void> {
+  async heard(device: string, name: string, report: NodeReport, by?: string): Promise<void> {
     const now = this.opts.clock()
     const was = this.members.get(device)
     const member: Member = { device, name, heard: now, report, lostAt: null }
@@ -83,7 +85,7 @@ export class Fleet {
     if (was && was.report.draining !== report.draining)
       await this.opts.append({
         type: 'node_drained',
-        actor: `node:${name}`,
+        actor: by ?? `node:${name}`,
         detail: { node: name, draining: report.draining },
       })
   }

@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import {
   type Arming,
   type Config,
+  machineLabel,
   nobodyHere,
   type Queued,
   type QueueState,
@@ -13,7 +14,9 @@ import type { ToolAnswer } from '@tade/harnesses-core'
 import {
   AGENT,
   type AgentIn,
+  type AgentOut,
   type AnswerIn,
+  activityOf,
   agentOf,
   type Confirmed,
   type ConnectWhere,
@@ -23,6 +26,8 @@ import {
   type Device,
   DevicesUnread,
   factsOf,
+  localNameAtOnce,
+  localNameHere,
   PARTS_EVERY_MS,
   PARTS_OF,
   type PairingAsk,
@@ -38,14 +43,18 @@ import {
   type Snapshot,
   type SnapshotInput,
   Streams,
+  type Surface,
   surfaceOf,
   type TaskFacts,
+  type TaskIn,
   Tickets,
   type Told,
   taskRev,
   turnsAway,
   type WebActing,
+  type WebActivity,
   type WebAnswers,
+  type WebAsking,
   type WebDocuments,
   type WebEarlier,
   type WebFinding,
@@ -62,21 +71,23 @@ import {
 import type { ChecksPage } from '@tade/web/trees'
 import { keptHere, lastUpdates } from '@tade/workbench/programs'
 import { awayCollections, chatLines } from '../away.ts'
-import { activityIn } from '../away-activity.ts'
+import { ACTIVITY_TYPES, activityBefore, activityIn, type Moments } from '../away-activity.ts'
 import type { Frame } from '../frame.ts'
 import { approvalInFront, type ScheduleView } from '../model.ts'
 import { ASKING_FIRST, AWAY_CONTROLS, awayPanel, BEHIND_THE_PANEL } from '../panels/away/state.ts'
 import type { AwayView } from '../panels/away/view.ts'
 import type { PanelInputs } from '../panels.ts'
 import { scheduleViews } from '../queue.ts'
+import type { PlaceOffer, ServerSource } from '../servers.ts'
 import { shortModel } from '../view/text.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
 import { hooksFor } from './doorbell.ts'
 import { evaluationsAnswer } from './evaluations.ts'
+import { hereName } from './places.ts'
 import { startAlone } from './queue.ts'
 import type { RecordDoor } from './record-door.ts'
 import { vocabulary } from './voice.ts'
-import { armingFor, type Paired, seenFrom } from './web-asking.ts'
+import { armingFor, type Paired, seenFrom, webAsking } from './web-asking.ts'
 import { awayThereFrom } from './web-away-there.ts'
 import { type AwayHeld, nothingYet, partsFrom, talkFor, upSinceOf } from './web-beat.ts'
 import { Calls } from './web-calls.ts'
@@ -93,7 +104,9 @@ import { knownHere, Lanes } from './web-lanes.ts'
 import { projectSeen } from './web-lifecycle.ts'
 import { carryConnect, carryLink, isConnect, isLink } from './web-link.ts'
 import { awayView, codeShownOn, keepCode, mintPairing, type PanelFacts } from './web-panel.ts'
+import { placeOfferFor, relayedId } from './web-place.ts'
 import { plainWired } from './web-plain.ts'
+import { pressDoorsFor } from './web-presses.ts'
 import { PublicHealth } from './web-public.ts'
 import { pushFor, type WebPush } from './web-push.ts'
 import { restartingFrom } from './web-restart.ts'
@@ -129,9 +142,10 @@ const PUBLIC_AGAIN_MS = 15_000
 // that taps the bookmark with Tade closed gets the browser's own connection error
 // (`AWAY_IS_WHILE_OPEN`).
 //
-// **Nothing here is reachable by the orchestrator.** Every key it reads is in `reach.ts`'s `never`
-// subtree, so a page an agent wrote cannot turn the listener on, move it to the network, change its
-// port or add a trusted host. Pairing, granting and revoking are not settings at all: they are a
+// **Nothing here is reachable by the orchestrator but on the person's words.** Every key it reads
+// is `asked` with its own sentence (`reach.ts`'s `ASKED`), so a page an agent wrote cannot turn the
+// listener on, move it to the network, change its port or add a trusted host: only a line the
+// person said naming that setting can. Pairing, granting and revoking are not settings at all: they are a
 // keypress at this machine, which is the one authorisation nothing remote can obtain.
 //
 // **Idle costs nothing.** With `enabled: false` there is no server and `beat` returns on its first
@@ -213,6 +227,11 @@ export class Away implements Subject {
   /** What the listener was last brought up for (`builtFrom`), null for down, and the turn doing it. */
   private wanted: string | null = null
   private turning: Promise<void> = Promise.resolve()
+  /**
+   * This machine's `.local` name as last read: the host name's first label
+   * until `localNameHere` has answered, which on a Mac is Bonjour's own name.
+   */
+  private localName: string | null = localNameAtOnce()
   /** The devices the strip's chip last drew: one more or fewer since is a frame owed. */
   private readers = 0
   /** The certificate and the version, while a public listener is up (`web-public.ts`). */
@@ -269,6 +288,97 @@ export class Away implements Subject {
         tell: (told) => void this.log(told),
       },
     )
+    // This machine as a place on each linked Tade Server's rail (R2): what it
+    // reports of itself, and the verbs a server relays down to it.
+    wire.opts.linkedServers?.offer?.(this.placeOffer())
+  }
+
+  /**
+   * This machine as a place on its linked servers' rails (`web-place.ts`):
+   * its report out of its own whole projection, and a relayed verb run by its
+   * own table over the acting half a Tade Server's held Tade is handed.
+   */
+  placeOffer(): PlaceOffer {
+    return placeOfferFor({
+      home: this.wire.opts.home,
+      name: hereName,
+      own: () => this.own(),
+      acting: () => this.serverActing(),
+      asking: (server, by) => this.relayedAsking(server, by),
+      agent: (server, by, task, seen) => this.relayedLook(server, by, task, seen),
+      // Read when asked, never kept: the half a paired phone's page reads work with.
+      work: () => this.workHalf().work,
+      log: this.log,
+      epoch: this.offEpoch,
+      now: () => this.wire.now(),
+    })
+  }
+
+  /**
+   * One agent, as a linked server's desk is shown it for the person (`view`):
+   * the very answer a page of this machine's own gets (`agentOf`), and —
+   * **asking is looking** — its lane watched under the relayed device, as a
+   * paired phone's ask watches it, so a crafted name watches nothing.
+   */
+  private relayedLook(server: string, by: string, task: string, seen: string | null): AgentOut {
+    const answer = agentOf(this.collections().tasks, task, this.agentIn(task), AGENT, seen)
+    if (answer.here) this.lanes.watch(relayedId(server, by), task, this.wire.now())
+    return answer
+  }
+
+  /**
+   * The person's own devices on a Tade Server this machine is linked to, that
+   * words were relayed down from (`tell`), by their id here (`relayedId`) and
+   * the server they came through. Never written down: a turn under one holds
+   * the keyboard's reach only while that server's link holds this machine
+   * (`relayedPaired`), as a paired phone's does only while it is paired.
+   */
+  private readonly relayed = new Map<string, string>()
+
+  /**
+   * What words a server relayed are handed over by: the away view's own
+   * talking half (`webAsking`), whatever this machine's own away listener is
+   * set to — they never came through it, as a relayed act does not — over the
+   * one device they came from. The server asked that person's passkey; this
+   * machine trusts the link it made itself.
+   */
+  relayedAsking(server: string, by: string): WebAsking {
+    const id = relayedId(server, by)
+    this.relayed.set(id, server)
+    const device: Device = {
+      id,
+      label: `via ${server}`,
+      digest: '',
+      host: '',
+      csrf: '',
+      until: Number.POSITIVE_INFINITY,
+      pairedAt: 0,
+      clear: false,
+      from: server,
+      revoked: null,
+      owner: false,
+      passkey: null,
+    }
+    const talk = this.deps.talk
+    return webAsking({
+      talking: () => true,
+      devices: () => (this.relayedPaired(id) === null ? [] : [device]),
+      seen: () => this.conversation(),
+      ask: (said, arm, files) => talk.askRemote(said, arm, files),
+      stop: () => talk.stopTurn(),
+      said: (text, from, sent) => talk.remoteSaid(text, from, sent),
+      theirs: (text) => talk.theirSaid(text),
+      heldBack: async (text, from, sent) => (await talk.heldBack?.(text, from, sent)) ?? null,
+      now: () => this.wire.now(),
+    })
+  }
+
+  /** A device words were relayed from, while the server they came through still holds this machine. */
+  private relayedPaired(device: string): Paired | null {
+    const server = this.relayed.get(device)
+    if (server === undefined) return null
+    const held = this.wire.opts.linkedServers?.held().find((one) => one.name === server)
+    return held?.link === 'live' ? {} : null
   }
 
   /** Keys and credentials taken out of words a page is sent (`screen.ts`). */
@@ -296,9 +406,21 @@ export class Away implements Subject {
     })
   }
 
+  /**
+   * The away view as the config says, with this machine's own `.local` name
+   * for the home network's door (`surfaces.web.network`): the one last read
+   * (`localNameHere`), which is read again each time the listener opens or a
+   * setting is followed, so a renamed machine is followed — the listener is
+   * built again (`builtFrom`), with a certificate for the new name.
+   */
+  private surface(): Surface {
+    return surfaceOf(this.config().surfaces.web, this.localName)
+  }
+
   /** The listener made to match the config as a setting changes (`Settings.use`, `web-follow.ts`). */
   follow(): void {
-    const want = builtFrom(surfaceOf(this.config().surfaces.web))
+    this.followName()
+    const want = builtFrom(this.surface())
     const was = this.wanted
     if (want === was) return
     this.wanted = want
@@ -313,6 +435,19 @@ export class Away implements Subject {
     const away = { open: () => this.open(), stop: () => this.stop(), mint, failed }
     // One turn after another, never two listeners on a port.
     this.turning = this.turning.then(() => turnTo(was, want, away)).finally(() => this.wire.draw())
+  }
+
+  /**
+   * This machine's `.local` name read again, off this thread, and the listener
+   * followed once more where it changed: a setting changed after a rename in
+   * Sharing builds it for the new name, as `open` would. Never throws.
+   */
+  private followName(): void {
+    void localNameHere().then((name) => {
+      if (name === this.localName) return
+      this.localName = name
+      this.follow()
+    })
   }
 
   /**
@@ -341,7 +476,7 @@ export class Away implements Subject {
         web: { ...config.surfaces.web, enabled: true, acting: true },
       },
     })
-    const surface = surfaceOf(withActing(this.config()).surfaces.web)
+    const surface = surfaceOf(withActing(this.config()).surfaces.web, this.localName)
     const trees = this.treesHalf()
     const plain = this.plainHalf()
     const { acting } = halvesFor(surface, {
@@ -354,6 +489,7 @@ export class Away implements Subject {
       lifecycle: this.deps.lifecycle,
       finish: trees.finish,
       plain: plain.acting,
+      presses: pressDoorsFor(this.wire, this.deps, trees.finish),
       queue: () => ({
         items: this.wire.live?.queued ?? [],
         events: this.wire.live?.queueFacts().events ?? [],
@@ -414,7 +550,8 @@ export class Away implements Subject {
    * know whether anything was reachable at all.
    */
   async open(): Promise<void> {
-    const surface = surfaceOf(this.config().surfaces.web)
+    this.localName = await localNameHere()
+    const surface = this.surface()
     this.wanted = builtFrom(surface)
     if (!surface.enabled || this.server !== null) return
     this.problem = null
@@ -435,6 +572,7 @@ export class Away implements Subject {
         lifecycle: this.deps.lifecycle,
         finish: trees.finish,
         plain: plain.acting,
+        presses: pressDoorsFor(this.wire, this.deps, trees.finish),
         queue: () => ({
           items: this.wire.live?.queued ?? [],
           events: this.wire.live?.queueFacts().events ?? [],
@@ -446,8 +584,11 @@ export class Away implements Subject {
         talk: this.deps.talk,
         now: () => this.wire.now(),
       }),
+      // A verb naming another place is carried there (`acted.ts`), only with acting on.
+      ...(surface.acting && this.deps.places ? { places: this.deps.places } : {}),
       answers: this.answers(),
       earlier: this.earlierHalf(),
+      activity: this.activityHalf(),
       ...this.findingHalf(),
       ...this.workHalf(),
       ...this.documentsHalf(),
@@ -478,6 +619,20 @@ export class Away implements Subject {
         sessions: () => this.sessions(),
         tickets: this.tickets,
         log: (line) => this.log(line),
+        // `tade server link`'s act, through the linked servers this window holds.
+        ...(this.wire.opts.linkedServers?.link === undefined
+          ? {}
+          : {
+              link: (url: string) =>
+                (this.wire.opts.linkedServers as Required<ServerSource>).link(url, machineLabel()),
+            }),
+        // The panel's own Allow and Deny, for the one that is asking now.
+        answerAsking: async (at, allow) => {
+          if (this.asking === null || this.asking.at !== at) {
+            throw new Error('that device is not asking any more')
+          }
+          await this.decide(allow)
+        },
       }),
       tickets: this.tickets,
       streams: this.streams,
@@ -533,7 +688,7 @@ export class Away implements Subject {
       .listenPublicAgain()
       .then((up) => {
         if (!up || this.server !== server) return
-        const name = surfaceOf(this.config().surfaces.web).publicName
+        const name = this.surface().publicName
         this.health.up(name)
         this.deps.news(`the away view now answers Caddy for ${name ?? 'the public name'}`)
       })
@@ -838,7 +993,7 @@ export class Away implements Subject {
       return { connect: this.connectHere() }
     }
     if (codeShownOn(this.wire.state.panel) === null) return {}
-    const surface = surfaceOf(this.config().surfaces.web)
+    const surface = this.surface()
     keepCode(this.tickets, surface, (this.server?.bound.length ?? 0) > 0, this.wire.now())
     return { away: this.view() }
   }
@@ -954,7 +1109,7 @@ export class Away implements Subject {
   /** A fresh ticket for the address a phone would reach this on. */
   private mint(): void {
     if (this.server === null) return
-    mintPairing(this.tickets, surfaceOf(this.config().surfaces.web), this.wire.now())
+    mintPairing(this.tickets, this.surface(), this.wire.now())
   }
 
   /**
@@ -964,7 +1119,7 @@ export class Away implements Subject {
    */
   private connectHere(): ConnectWhere {
     const up = this.server !== null && this.server.bound.length > 0
-    return connectWhere(surfaceOf(this.config().surfaces.web), up)
+    return connectWhere(this.surface(), up)
   }
 
   /** What the panel draws, out of what this subject holds at this moment. */
@@ -977,11 +1132,15 @@ export class Away implements Subject {
     const now = this.wire.now()
     const ticket = this.tickets.outstanding(now)[0] ?? null
     return {
-      surface: surfaceOf(this.config().surfaces.web),
+      surface: this.surface(),
       bound: this.server?.bound ?? [],
       listening: this.server !== null && this.server.bound.length > 0,
       publicAt: this.server?.public ?? null,
       publicTrouble: this.server?.publicTrouble ?? null,
+      network:
+        this.server?.network != null && this.server.networkCa !== null
+          ? { at: this.server.network, ca: this.server.networkCa.page }
+          : null,
       health: this.health.lines(),
       ticket,
       asking: this.asking,
@@ -1040,6 +1199,9 @@ export class Away implements Subject {
         }
         return answer
       },
+      // Its moments alone, for its Timeline: no lane is watched for these.
+      activity: (task, held = null) =>
+        activityOf(this.collections().tasks, task, held ?? this.newestMoments(task)),
       // **The conversation as it is now**, not as of the beat: what a look back
       // just read out of the record (`earlier`) is in it.
       chat: (before) => chatBefore(this.talkNow(), before),
@@ -1099,6 +1261,37 @@ export class Away implements Subject {
       ready: () => this.calls.ready(),
       ...this.pagesBack(),
     }
+  }
+
+  /**
+   * One agent's moments further back than `Live`'s newest lines, out of the
+   * whole journal (`@tade/web`'s `activity.ts`): the index answers by task and
+   * number, so a page is one indexed read. A journal that could not be read is
+   * said here, at the machine, and to the page as `could not read`.
+   */
+  private activityHalf(): WebActivity {
+    return {
+      before: async (task, before, most) => {
+        try {
+          const events = await this.wire.opts.client.log.read({
+            task,
+            types: ACTIVITY_TYPES,
+            before: Number(before),
+            limit: most,
+          })
+          return activityBefore(events, task, most)
+        } catch (err) {
+          const why = err instanceof Error ? err.message : String(err)
+          this.wire.note(new Error(`the away view could not read ${task}'s moments: ${why}`))
+          return null
+        }
+      },
+    }
+  }
+
+  /** One agent's newest moments, out of the journal lines the window holds. */
+  private newestMoments(task: string): Moments {
+    return activityIn(this.wire.live?.events ?? [], task, AGENT.activity)
   }
 
   /** What is further back than is held, where only the newest of it is (`earlierHeld`). */
@@ -1166,7 +1359,7 @@ export class Away implements Subject {
         this.wire.state.panes.find((pane) => pane.task === task)?.name ??
         task.split('/').at(-1) ??
         task,
-      acting: () => surfaceOf(this.config().surfaces.web).acting,
+      acting: () => this.surface().acting,
       known: () => this.known(),
       moved: () => {
         void this.wire.live
@@ -1258,7 +1451,7 @@ export class Away implements Subject {
   private agentIn(task: string): AgentIn {
     const keys = () => knownHere(this.wire, this.config())
     return {
-      ...activityIn(this.wire.live?.events ?? [], task, AGENT.activity),
+      ...this.newestMoments(task),
       lane: this.lanes.heldFor(task) ?? { kind: 'none', why: 'not read yet' },
       conversation: this.lanes.talkFor(task),
       places: this.placesOf(task),
@@ -1279,6 +1472,15 @@ export class Away implements Subject {
     const made = projector(this.inputFor(reach), this.wire.now())
     this.projectors.set(reach.device, made)
     return made
+  }
+
+  /**
+   * The task rows as the beat built them, for what waits on the person here
+   * (`wire/decisions.ts`): the rows the page's Inbox draws, so DECISIONS, this
+   * machine's tile and the page are folded from one set of facts.
+   */
+  taskRows(): readonly TaskIn[] {
+    return this.collections().tasks
   }
 
   /**
@@ -1308,6 +1510,10 @@ export class Away implements Subject {
       talk: parts.talk === null ? null : { ...parts.talk, mine: this.mayAsk(reach.device) },
       // This machine's own figures: its processors, memory and disk, and Tade's share of them.
       host: this.deps.host?.() ?? null,
+      // The machine rail: this machine, then each Tade Server it is linked to.
+      ...(this.deps.places ? { places: this.deps.places.places() } : {}),
+      // What waits on the person: the one fold DECISIONS and the tiles read.
+      ...(this.deps.inbox ? { inbox: this.deps.inbox(this.known()) } : {}),
       reach,
       lifetime: {
         // The **server's** epoch, so a snapshot's freshness and a delta's `id`
@@ -1354,13 +1560,16 @@ export class Away implements Subject {
     return {
       ...talk,
       model: model ? shortModel(provider ? `${provider}/${model}` : model) : null,
-      devices: new Map(this.devices.map((one) => [one.id, one.label])),
+      devices: new Map([
+        ...this.devices.map((one) => [one.id, one.label] as const),
+        ...[...this.relayed].map(([id, server]) => [id, `via ${server}`] as const),
+      ]),
       later: (calls) => this.calls.take(calls),
     }
   }
 
   private talking(): boolean {
-    return surfaceOf(this.config().surfaces.web).talking
+    return this.surface().talking
   }
 
   /** The conversation as it stands: the one fact a message assumes, and whose. */
@@ -1381,7 +1590,8 @@ export class Away implements Subject {
     const snapshot = (one: Device) => this.readingFor(reachOf(one)).snapshot()
     return armingFor({
       arm: () => this.deps.talk.arm(),
-      paired: (device) => this.paired(device) ?? this.linkedThere(device),
+      paired: (device) =>
+        this.paired(device) ?? this.linkedThere(device) ?? this.relayedPaired(device),
       seen: (arm) => seenFrom(arm, (id) => this.paired(id), snapshot),
       log: (event) => this.wire.opts.client.log.append(event),
       note: (said) => this.deps.news(said),

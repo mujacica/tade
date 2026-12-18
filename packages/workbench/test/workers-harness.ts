@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { effectByName, type InLanePicks, taskDir, taskDocumentsDir } from '@tade/core'
+import { effectByName, taskDir, taskDocumentsDir } from '@tade/core'
 import type {
   PermissionDecision,
   PlanLimits,
@@ -12,7 +12,7 @@ import type {
   WorkerSignalListener,
   WorkerSpec,
 } from '@tade/harnesses-core'
-import { NO_HISTORY, NO_WORK, noHarnessSpend, WorkerRefusedError } from '@tade/harnesses-core'
+import { NO_HISTORY, NO_WORK, noHarnessSpend } from '@tade/harnesses-core'
 import type { Reporter } from '@tade/telemetry'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { EventLog } from '../src/events.ts'
@@ -36,7 +36,6 @@ export class FakeAdapter implements WorkerAdapter {
   readonly provider = null
   readonly capabilities: WorkerCapabilities = {
     permissionGate: true,
-    answerInLane: 'live',
     steer: 'live',
     queue: 'live',
     abort: 'live',
@@ -48,6 +47,7 @@ export class FakeAdapter implements WorkerAdapter {
     resume: false,
     resumeKeeps: true,
     continues: true,
+    background: true,
     images: 'none',
     done: true,
     nativeExtensions: false,
@@ -89,9 +89,6 @@ export class FakeAdapter implements WorkerAdapter {
   /** Why the next compaction fails, as the harness would say it; null for one that works. */
   compactFails: string | null = null
   readonly answers: Array<{ run: string; callId: string; ok: boolean; text: string }> = []
-  /** What was answered in a lane, in order, and why the next one is refused; null takes it. */
-  readonly answeredInLane: Array<{ run: string; id: string; picks: InLanePicks }> = []
-  refuseInLane: string | null = null
   private readonly listeners = new Map<string, Set<WorkerSignalListener>>()
   private readonly handles = new Map<string, WorkerHandle>()
 
@@ -125,11 +122,6 @@ export class FakeAdapter implements WorkerAdapter {
 
   async callAnswer() {
     return null
-  }
-
-  async answerInLane(run: string, id: string, picks: InLanePicks) {
-    if (this.refuseInLane !== null) throw new WorkerRefusedError(this.refuseInLane)
-    this.answeredInLane.push({ run, id, picks })
   }
 
   async work() {
@@ -237,6 +229,11 @@ export class FakeAdapter implements WorkerAdapter {
     const kept = this.unsent.get(run) ?? []
     this.unsent.delete(run)
     return kept
+  }
+  /** How many messages each run is owed, as its harness would say (`unread`). */
+  readonly owed = new Map<string, number>()
+  unread(run: RunId): number {
+    return this.owed.get(run) ?? 0
   }
   async decide(run: RunId, requestId: string, decision: PermissionDecision): Promise<void> {
     this.decisions.push({ run, requestId, decision })

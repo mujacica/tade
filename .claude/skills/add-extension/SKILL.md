@@ -71,15 +71,16 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
 - **Every setting is declared** in `settings`. A key under `extensions.<name>` that is not declared is
   reported as not read, in the panel and `tade extensions`.
 - **Every setting says how far the orchestrator reaches into it** (`reach`, beside the setting):
-  `{ reach: 'asked', because }` for one that only says which of the person's own things the
-  extension reads or names — in the same place, with the same credential (Sentry's `projects`,
-  `brief_query`) — which `tade_setting_change` then writes on their words naming it: the
-  extension's name *with* the key ("deps ignore"), or with every map entry the write changes
-  ("vrolta-platform's Sentry"), never either alone (`wordsTogether`); `{ reach:
-  'never', because }` for where it sends anything, whose it reads as, and what an agent or a watch
-  may do on its own. `because` is the sentence the refusal says. Undeclared is `never`, and so are a
-  `secret`, `enabled` and a `*_env` key whatever is declared (`declaredReach`, `core/src/reach.ts`;
-  the conformance suite fails an `asked` on one). The window passes the loaded extensions'
+  `{ reach: 'asked', because }`, which `tade_setting_change` writes on the person's words naming
+  it: the extension's name *with* the key ("deps ignore"), or with every map entry the write
+  changes ("vrolta-platform's Sentry"), never either alone (`wordsTogether`). Since 2026-12-17
+  that is every setting of Tade's own, and `because` says what it reaches — which of their things
+  it reads (Sentry's `projects`), where it sends anything, whose it reads as, what an agent or a
+  watch may do on its own — told to the person when their words are asked for. `{ reach: 'never',
+  because }` is kept where an extension declares it: one may refuse more than Tade does, never
+  less. Undeclared is `asked` with the `extensions` subtree's sentence; a `secret`'s value is
+  `never` whatever is declared (`credentialAt`, `declaredReach`, `core/src/reach.ts`; the
+  conformance suite fails an `asked` on one). The window passes the loaded extensions'
   declarations (`ExtensionHost.reaches`) to `settingReach`, and every declared setting is a row the
   orchestrator reads (`extensionsGroup`, `Settings.reachable`) — not one the Settings page draws.
 - **A credential is a `secret` setting, never a string one.** Declare it once —

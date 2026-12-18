@@ -1,6 +1,6 @@
 import type { Still } from '../../web/scripts/still.ts'
 import { type Size, sheetFor, spriteOf } from '../../web/scripts/still-css.ts'
-import { cuts, FONT_STACK, framed } from './ansi-svg.ts'
+import { cuts, escapeAttribute, FONT_STACK, framed } from './ansi-svg.ts'
 import { THEME } from './terminal.ts'
 
 // The away view's page, as a picture: what the page built (`still.ts`), with
@@ -46,12 +46,17 @@ const XHTML = 'http://www.w3.org/1999/xhtml'
 const escaped = (text: string) =>
   text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
+// A server desk's frame is scoped apart from an away page's of the same size,
+// so neither page's rules ever reach the other's markup.
 const sizeOf = (still: Still): Size => ({
   width: still.width,
   height: still.height,
   pointer: still.pointer,
-  scope: `still-${still.width}x${still.height}`,
+  scope: `still-${still.page === 'server-desk' ? 'desk-' : ''}${still.width}x${still.height}`,
 })
+
+/** The mark a modal dialog carries in a still's markup. */
+const MODAL = ' data-still-modal=""'
 
 /** Every class and id a still's markup carries, as `.name` and `#name`. */
 function namesIn(still: Still): string[] {
@@ -66,9 +71,9 @@ function namesIn(still: Still): string[] {
 function page(still: Still): string {
   const size = sizeOf(still)
   return (
-    `<div xmlns="${XHTML}" class="still-html ${size.scope}${still.rootClass === '' ? '' : ` ${escaped(still.rootClass)}`}"` +
-    ` data-theme="${escaped(still.theme)}" style="width:${still.width}px;height:${still.height}px">` +
-    `<div class="still-body${still.bodyClass === '' ? '' : ` ${escaped(still.bodyClass)}`}">${still.body}</div></div>`
+    `<div xmlns="${XHTML}" class="still-html ${size.scope}${still.rootClass === '' ? '' : ` ${escapeAttribute(still.rootClass)}`}"` +
+    ` data-theme="${escapeAttribute(still.theme)}" style="width:${still.width}px;height:${still.height}px">` +
+    `<div class="still-body${still.bodyClass === '' ? '' : ` ${escapeAttribute(still.bodyClass)}`}">${still.body}</div></div>`
   )
 }
 
@@ -96,15 +101,19 @@ export function pageReel(frames: readonly PageFrame[], opts: PageReelOptions): s
   const height = opts.height + BAR + PAD / 2
   // One stylesheet per size, cut to the classes its frames carry, scoped under
   // the size so a phone's rules never reach a desk's frame.
-  const sizes = new Map<string, { size: Size; names: Set<string> }>()
+  const sizes = new Map<string, { size: Size; names: Set<string>; page: Still['page'] }>()
   for (const frame of frames)
     for (const still of frame.stills) {
       const size = sizeOf(still)
-      const held = sizes.get(size.scope) ?? { size, names: new Set<string>() }
+      const held = sizes.get(size.scope) ?? { size, names: new Set<string>(), page: still.page }
       for (const name of namesIn(still)) held.names.add(name)
       sizes.set(size.scope, held)
     }
-  const sheets = [...sizes.values()].map(({ size, names }) => sheetFor(size, names))
+  const sheets = [...sizes.values()].map(({ size, names, page }) => sheetFor(size, names, page))
+  // Each page's sprite once, the away view's first: a reel of its pages alone is the bytes it was.
+  const pages = [...new Set([...sizes.values()].map((one) => one.page))].sort((a, b) =>
+    a === undefined ? -1 : b === undefined ? 1 : 0,
+  )
   // The stand-in for a viewport: what `position: fixed` and the body's height
   // are measured against, as a window would be. And **no scrollbar**, last so
   // it wins over the page's `thin`: a phone never draws one at rest and nor
@@ -113,6 +122,15 @@ export function pageReel(frames: readonly PageFrame[], opts: PageReelOptions): s
   const viewport =
     '.still-html{position:relative;contain:layout paint;overflow:hidden}' +
     '.still-html,.still-html *{scrollbar-width:none}'
+  // A dialog the page opened as a modal (`data-still-modal`, `still-dom.ts`)
+  // is over the whole page, with the page's veil round it, as the browser's
+  // top layer and its `::backdrop` would draw it. Only where a frame has one,
+  // so a picture with none is the bytes it was.
+  const modal = frames.some((one) => one.stills.some((still) => still.body.includes(MODAL)))
+  const over = modal
+    ? '.still-html dialog[data-still-modal]{position:absolute;inset:0;z-index:2147483647;' +
+      'box-shadow:0 0 0 4000px var(--veil),0 12px 48px var(--shade)}'
+    : ''
   const style = [
     ...cuts(
       frames.map((one) => one.hold),
@@ -120,6 +138,7 @@ export function pageReel(frames: readonly PageFrame[], opts: PageReelOptions): s
     ),
     ...sheets,
     viewport,
+    over,
   ].join('')
   if (style.includes(']]>')) throw new Error('a stylesheet the pictures carry ends a CDATA section')
   const drawn = frames.map((frame, i) => {
@@ -135,9 +154,9 @@ export function pageReel(frames: readonly PageFrame[], opts: PageReelOptions): s
     .map((fill, i) => `<circle cx="${18 + i * 16}" cy="${BAR / 2}" r="4.5" fill="${fill}"/>`)
     .join('')
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escaped(opts.label)}">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escapeAttribute(opts.label)}">` +
     `<style><![CDATA[${style}]]></style>` +
-    `<defs>${spriteOf()}</defs>` +
+    `<defs>${pages.map((one) => spriteOf(one)).join('')}</defs>` +
     `<rect width="${width}" height="${height}" rx="8" fill="${THEME.frame}"/>` +
     `<rect x="${PAD / 2}" y="${BAR}" width="${opts.width}" height="${opts.height}" rx="5" fill="${THEME.background}"/>` +
     dots +

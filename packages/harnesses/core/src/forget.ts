@@ -3,11 +3,10 @@ import { readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { RunId } from './port.ts'
 
-// What a harness writes for one run so that a line could launch it — Claude
-// Code's settings, MCP config, instructions and plugin, Codex's and ACP's
+// What a harness writes for one run so that a line could launch it — its
 // pictures and launch file — goes in a folder named after the run, beside the
-// harness's other runs. It was never taken away: on one machine 628 of
-// Claude Code's alone, 12 MB, 595 of them for tasks long removed. What
+// harness's other runs. It was never taken away: on one machine 628 of one
+// harness's alone, 12 MB, 595 of them for tasks long removed. What
 // decides a run is over is the workbench's (`settleRuns`); this is only the
 // part every adapter shares, finding a run's files among the rest.
 

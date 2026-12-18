@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { drawPictures, PAGE_REEL, PICTURES, REEL } from '../scripts/pictures.ts'
+import { drawPictures, PAGE_REEL, PICTURES, REEL, SERVER_REEL } from '../scripts/pictures.ts'
 import { SCENARIOS } from './screens/scenarios.ts'
 
 // The README's pictures.
@@ -41,7 +41,12 @@ const wanted = [
     /raw\.githubusercontent\.com\/mujacica\/tade\/main\/images\/([a-z0-9-]+\.svg)/g,
   ),
 ].map((match) => match[1])
-const drawn = [REEL.file, ...PICTURES.map((picture) => picture.file), PAGE_REEL.file]
+const drawn = [
+  REEL.file,
+  ...PICTURES.map((picture) => picture.file),
+  PAGE_REEL.file,
+  SERVER_REEL.file,
+]
 
 describe('the pictures the README is made of', () => {
   it('draws each one from a scenario that still exists', () => {
@@ -59,8 +64,15 @@ describe('the pictures the README is made of', () => {
     for (const path of paths) expect(new URL(path, 'http://here').pathname, path).toBe('/')
   })
 
+  it('takes the server’s desk only at its own address, with every screen in the query', () => {
+    // The desk serves its one page at `/` and a task's own page; every screen of
+    // it is a `?v=` or a `?m=` there (`for-you.js`'s `placeFrom`).
+    const paths = [...SERVER_REEL.desk.paths, ...SERVER_REEL.phone.paths]
+    for (const path of paths) expect(new URL(path, 'http://here').pathname, path).toBe('/')
+  })
+
   it('says what each one shows, for anybody who cannot see it', () => {
-    for (const picture of [...PICTURES, REEL, PAGE_REEL])
+    for (const picture of [...PICTURES, REEL, PAGE_REEL, SERVER_REEL])
       expect(picture.about.length).toBeGreaterThan(40)
   })
 
