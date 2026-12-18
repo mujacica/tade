@@ -148,7 +148,8 @@ function edgeOf(view: MachineView, tally: ReturnType<typeof tallyOf>): Edge {
  * Whether a working edge is at the dim end of its breath at `now`: a step down
  * the same hue and back, on the spinner's own clock, so it costs no frame the
  * spinner does not already ask for. What waits on you and what failed are
- * steady: something you are asked must never flicker.
+ * steady: something you are asked must never flicker — but for the Inbox's
+ * own brief pulse when something arrives or goes long unseen (`inboxFace`).
  */
 export function breathesOut(now: number): boolean {
   return Math.floor(now / (SPIN_MS * 5)) % 2 === 1
@@ -159,6 +160,8 @@ interface TileOf {
   label: string
   tone: number | null
   edge: Edge
+  /** Its edge at the dim half of a pulse, whatever its tone (the Inbox's). */
+  dim?: boolean
   target: Target
   on: boolean
   name: string
@@ -204,6 +207,7 @@ export function renderRail(
     label: inboxed.label,
     tone: inboxed.tone,
     edge: inboxed.edge,
+    dim: inboxed.dim,
     target: INBOX_TILE,
     on: inbox,
     name: 'Inbox',
@@ -252,7 +256,11 @@ export function renderRail(
       if (tile.edge === null) row.space()
       else {
         const edge = tile.edge
-        row.text('▌', () => skin.railEdge(edge, edge === 'busy' && dim), tile.target)
+        row.text(
+          '▌',
+          () => skin.railEdge(edge, tile.dim === true || (edge === 'busy' && dim)),
+          tile.target,
+        )
       }
       row.space()
       // The label in the middle of the box: a letter, or a count of one or two,

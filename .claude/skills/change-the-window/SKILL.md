@@ -1104,7 +1104,12 @@ one in the lower pane. It is the only other machine the window draws; no Tade li
   with the letter (or the Inbox's count) in the middle row (`skin.tile`, `[M]` plain), `TILE.after`
   of room before the divider. **The edge is the most severe of what is there** (`edgeOf`: waiting,
   red, working, settled, in the marks' tones, `skin.railEdge`), steady but for working, which breathes
-  on the spinner's clock (`breathesOut`); the agents' own glyphs are never drawn here. **The tile
+  on the spinner's clock (`breathesOut`); the agents' own glyphs are never drawn here. **The Inbox
+  is the one tile that pulses, and only briefly**: when something starts waiting on you, and more
+  softly every few minutes it goes unseen — `@tade/core`'s `inboxAttention`, stepped once a look
+  (`Decisions.attend`), the same step the away view and the desk run (`assets/inbox-attention.js`,
+  held to core by `inbox-attention-copy.test.ts`); never for Tade's, for what was seen, or while the
+  Inbox is open. An arrival rings too (`inboxRing`), at `surfaces.window.inbox_attention` `full`. **The tile
   shown is open, never barred**: on the selected ground, which its rows of the divider take too
   (`openRows`, `view.ts`). Widening draws names and a line from `RAIL.named` and counted marks from
   `RAIL.counted` (`railWidthOf` snaps below `named`). A click stands on a machine (`standOn`, the

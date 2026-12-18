@@ -2,6 +2,11 @@ import {
   type Answered,
   answeredFrom,
   askedIn,
+  type InboxAttention,
+  type InboxAttentionLevel,
+  type InboxPulse,
+  inboxAttention,
+  inboxPulseAt,
   inboxSeenIn,
   PERSONA_KEY,
   personaProposalsIn,
@@ -74,6 +79,10 @@ const ANSWERED_FOR_MS = 24 * 3_600_000
 /** The most answered lines drawn. */
 const ANSWERED_MOST = 40
 
+/** A pulse as one comparable word: its kind and its half, or empty for none. */
+const pulseKey = (pulse: InboxPulse | null): string =>
+  pulse === null ? '' : `${pulse.kind}:${pulse.bright ? 'bright' : 'dim'}`
+
 /** The keyboard, as the acts name who asked. */
 const HERE = { how: 'local' } as const
 
@@ -116,6 +125,10 @@ export class Decisions implements Subject {
   private both: { here: Waiting[]; machines: Machines | undefined; listed: Waiting[] } | null = null
   /** What was written as seen this window, so a look is one line and never a line a frame. */
   private readonly written = new Set<string>()
+  /** Where the Inbox's call for your eye stands (`inboxAttention`), stepped once a look. */
+  private attention: InboxAttention | null = null
+  /** The pulse the last frame drew, as `pulseKey` says it. */
+  private drawnPulse = ''
 
   constructor(wire: Wiring, deps: DecisionsDeps) {
     this.wire = wire
@@ -239,11 +252,34 @@ export class Decisions implements Subject {
     }
   }
 
+  /**
+   * One step of the Inbox's call for your eye (`inboxAttention`), over this
+   * machine's own items — another machine's are that machine's to call for.
+   * Answers what just arrived worth ringing for; the pulse goes in the frame.
+   */
+  attend(looking: boolean, level: InboxAttentionLevel): Waiting[] {
+    const step = inboxAttention(this.attention, {
+      items: this.waiting(),
+      now: this.wire.now(),
+      looking,
+      level,
+    })
+    this.attention = step.next
+    return step.ring
+  }
+
+  /** Whether the tile's pulse at `now` is not the one last drawn: a frame is owed. */
+  pulseMoved(now: number): boolean {
+    return pulseKey(inboxPulseAt(this.attention, now)) !== this.drawnPulse
+  }
+
   facts(): Partial<Frame> {
     const waiting = this.listed()
-    if (this.wire.state.side !== 'decisions') return { waiting }
+    const inboxPulse = inboxPulseAt(this.attention, this.wire.now())
+    this.drawnPulse = pulseKey(inboxPulse)
+    if (this.wire.state.side !== 'decisions') return { waiting, inboxPulse }
     this.look(this.waiting())
-    return { waiting, answered: this.answered() }
+    return { waiting, answered: this.answered(), inboxPulse }
   }
 
   /**

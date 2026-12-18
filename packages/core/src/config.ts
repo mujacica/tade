@@ -5,6 +5,7 @@ import { BoxesConfigSchema } from './boxes.ts'
 import { BudgetSchema } from './budget.ts'
 import { GIVE_WAY_DEFAULT, GIVE_WAY_MAX } from './give-way.ts'
 import { expandHome } from './home.ts'
+import { INBOX_ATTENTION } from './inbox-attention.ts'
 import { IntakeSurface } from './intake.ts'
 import { MachineName } from './machine-name.ts'
 import { NotesConfigSchema } from './memory.ts'
@@ -641,6 +642,14 @@ export const ConfigSchema = z
              * where the terminal is known to show one (`notifies`, Ghostty).
              */
             notify: z.boolean().default(true),
+            /**
+             * How the Inbox asks for your eye when something starts waiting
+             * on you (`inboxAttention`): `full` pulses its tile, reminds you
+             * now and then while it goes unseen, and rings — a desktop
+             * notification, or the terminal's bell; `quiet` only pulses;
+             * `off` leaves the tile steady.
+             */
+            inbox_attention: z.enum(INBOX_ATTENTION).default('full'),
             /**
              * The keys the window keeps for itself, by what they do. Anything
              * not here goes to the agent or terminal you are typing at, and

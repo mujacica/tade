@@ -1,4 +1,5 @@
 import { type Config, EDITORS, UPDATE_CHECKS } from './config.ts'
+import { INBOX_ATTENTION } from './inbox-attention.ts'
 import type { SettingGroup } from './settings.ts'
 
 // The window: how it is laid out, where things open, what search may send to
@@ -82,6 +83,26 @@ export function windowGroup(config: Config): SettingGroup {
           'ghostty',
           'wants you',
           'unfocused',
+        ],
+      },
+      {
+        path: 'surfaces.window.inbox_attention',
+        title: 'Inbox attention',
+        means:
+          'how the Inbox catches your eye when something starts waiting on you. full: its tile pulses, again every few minutes while it goes unseen, and the terminal rings — a desktop notification where it shows one, else its bell. quiet: the pulses only. off: a steady tile',
+        value: window.inbox_attention,
+        fallback: 'full',
+        type: { kind: 'choice', options: INBOX_ATTENTION },
+        live: true,
+        keywords: [
+          'inbox',
+          'pulse',
+          'bell',
+          'blink',
+          'animate',
+          'remind',
+          'attention',
+          'needs you',
         ],
       },
       {

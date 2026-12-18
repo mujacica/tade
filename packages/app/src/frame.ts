@@ -1,5 +1,5 @@
 import type { OnPlan, PlanStanding, Runtime, WorkflowField, WorkflowPlace } from '@tade/core'
-import type { Answered, Waiting } from '@tade/core/pure'
+import type { Answered, InboxPulse, Waiting } from '@tade/core/pure'
 import type { LanePointing, LaneScrolling } from '@tade/drivers-core'
 import type { JudgeReplayFact } from '@tade/extensions-core'
 import type { EvalsView } from './evaluations.ts'
@@ -657,6 +657,8 @@ export interface Frame {
    * it: the one list the window, the away view and a place's badge all read.
    */
   waiting?: readonly Waiting[]
+  /** The Inbox tile's pulse now (`inboxPulseAt`): something just arrived, or waits unseen. */
+  inboxPulse?: InboxPulse | null
   /** What waited and was answered lately, and by whom (`answeredFrom`), newest first. */
   answered?: readonly Answered[]
   /**

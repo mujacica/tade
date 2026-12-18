@@ -7,6 +7,7 @@ import {
   PULSE_MS,
   titleSaid,
 } from '../src/assets/attention.js'
+import { REMIND_MS } from '../src/assets/inbox-attention.js'
 
 // The Inbox catching the person's eye: a pulse as something new arrives that
 // then settles, the count in the title and on the icon, and a notification
@@ -35,6 +36,19 @@ describe('the pulse', () => {
     const later = attentionAfter(came, [one('a'), one('b')], 2_000 + PULSE_MS)
     expect(later.pulsing).toBe(false)
     expect(later.came).toEqual([])
+  })
+
+  it('is the shared rule’s: nothing while the Inbox is in front of you, and a softer reminder for what goes unseen', () => {
+    const first = attentionAfter(null, [], 0)
+    const looked = attentionAfter(first, [one('a')], 1_000, { looking: true })
+    expect(looked).toMatchObject({ pulsing: false, came: [] })
+    const unseen = attentionAfter(first, [one('a')], 1_000)
+    expect(unseen.kind).toBe('arrival')
+    const reminded = attentionAfter(unseen, [one('a')], 1_000 + REMIND_MS)
+    expect(reminded).toMatchObject({ pulsing: true, kind: 'reminder', came: [] })
+    // Seen, it asks nothing more.
+    const seen = attentionAfter(reminded, [{ ...one('a'), seen: true }], 1_000 + 2 * REMIND_MS)
+    expect(seen.pulsing).toBe(false)
   })
 
   it('does not start again for an item that was answered and went', () => {

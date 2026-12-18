@@ -1399,6 +1399,7 @@ export const DESK_SCRIPTS: readonly string[] = [
   '/desk/passkey.js',
   '/desk/glyphs.js',
   '/desk/attention.js',
+  '/desk/inbox-attention.js',
   '/desk/waiting.js',
   '/desk/client.js',
   ...[...AWAY_MODULES].map((one) => `/desk/away/${one}`),
@@ -1425,6 +1426,12 @@ export async function deskScript(path: string): Promise<string | null> {
   // title and icon, a notification where allowed — as the away view's own.
   if (path === '/desk/attention.js')
     return readFile(join(dirname(require.resolve('@tade/web')), 'assets', 'attention.js'), 'utf8')
+  // When it asks for the eye: the one rule the window keeps too (`inboxAttention`).
+  if (path === '/desk/inbox-attention.js')
+    return readFile(
+      join(dirname(require.resolve('@tade/web')), 'assets', 'inbox-attention.js'),
+      'utf8',
+    )
   // Every surface's words for what waits (`@tade/core`'s), so the desk's
   // Inbox heads its groups as the window's DECISIONS and the away view do.
   if (path === '/desk/waiting.js') return waitingWordsModule()

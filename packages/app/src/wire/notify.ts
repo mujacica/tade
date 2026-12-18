@@ -1,4 +1,4 @@
-import { markOf, printable } from '@tade/core/pure'
+import { markOf, printable, WAITING_GROUP_WORDS, type Waiting } from '@tade/core/pure'
 import type { Machine } from '../machines.ts'
 import { type AgentPane, shownName } from '../model.ts'
 
@@ -158,3 +158,34 @@ export class Notices {
 
 /** This machine's key among the machines seen: no linked machine's name is empty. */
 const HERE = ''
+
+/**
+ * The kinds an agent's own notice already says (`wanting`: an approval, a
+ * hold, an agent stopped for you), so the Inbox does not ring for them twice.
+ */
+const SAID_BY_NOTICES: ReadonlySet<Waiting['kind']> = new Set(['approval', 'held', 'blocked'])
+
+/**
+ * What the terminal is written when something arrives in the Inbox and the
+ * level rings (`inboxAttention`'s `ring`), with the window behind something
+ * else: a desktop notification for each where the terminal shows one and the
+ * person wants them — what an agent's own notice has not said already — and
+ * otherwise the terminal's bell, once, which Ghostty, iTerm and Terminal turn
+ * into a mark on the tab or a bounce in the dock. Nothing while you are in
+ * front of the window: the tile's pulse is there for that.
+ */
+export function inboxRing(
+  ring: readonly Waiting[],
+  at: { away: boolean; notifies: boolean },
+): string[] {
+  if (ring.length === 0 || !at.away) return []
+  if (!at.notifies) return ['\x07']
+  return ring
+    .filter((one) => !SAID_BY_NOTICES.has(one.kind))
+    .map((one) =>
+      notifySequence(
+        `Tade · ${WAITING_GROUP_WORDS[one.group].toLowerCase()}`,
+        one.project ? `${one.says} — ${one.project}` : one.says,
+      ),
+    )
+}

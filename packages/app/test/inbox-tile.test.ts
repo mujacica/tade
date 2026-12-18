@@ -1,7 +1,8 @@
 import type { Waiting } from '@tade/core/pure'
 import { describe, expect, it } from 'vitest'
 import { MACHINE_TONES } from '../src/skin.ts'
-import { INBOX_TONES, inboxFace, inboxMood } from '../src/view/inbox-tile.ts'
+import { INBOX_TONES, inboxFace, inboxMood, PULSE_TONES } from '../src/view/inbox-tile.ts'
+import { inboxRing } from '../src/wire/notify.ts'
 
 // The Inbox's tile says by its colour whether anything waits on you: amber
 // while nothing does, violet the moment something does.
@@ -54,6 +55,7 @@ describe('the Inbox’s face', () => {
       tone: 214,
       edge: null,
       line: 'all clear',
+      dim: false,
     })
   })
 
@@ -64,12 +66,20 @@ describe('the Inbox’s face', () => {
       tone: 214,
       edge: 'busy',
       line: '2 with Tade',
+      dim: false,
     })
   })
 
   it('counts only what waits on you, on violet, and says how much of it is new', () => {
     const face = inboxFace({ waiting: [item('a'), item('b', { seen: true }), tades('c')] })
-    expect(face).toEqual({ mood: 'new', label: '2', tone: 176, edge: 'waiting', line: '1 new' })
+    expect(face).toEqual({
+      mood: 'new',
+      label: '2',
+      tone: 176,
+      edge: 'waiting',
+      line: '1 new',
+      dim: false,
+    })
   })
 
   it('settles to the deeper violet once all of it is seen, saying whose it is', () => {
@@ -84,5 +94,54 @@ describe('the Inbox’s face', () => {
   it('caps the count at two figures so it fits its box', () => {
     const many = Array.from({ length: 120 }, (_, i) => item(`k${i}`))
     expect(inboxFace({ waiting: many }).label).toBe('99')
+  })
+})
+
+describe('the Inbox’s pulse', () => {
+  it('lifts to the pale violet as something arrives, and steps down on its dim half', () => {
+    const waiting = [item('a')]
+    const bright = inboxFace({ waiting, inboxPulse: { kind: 'arrival', bright: true } })
+    expect(bright).toMatchObject({ tone: PULSE_TONES.arrival.bright, dim: false })
+    expect(bright.line).toBe('1 new · just now')
+    const dim = inboxFace({ waiting, inboxPulse: { kind: 'arrival', bright: false } })
+    expect(dim).toMatchObject({ tone: PULSE_TONES.arrival.dim, dim: true })
+  })
+
+  it('reminds more softly than it arrives, and keeps its line', () => {
+    const face = inboxFace({ waiting: [item('a')], inboxPulse: { kind: 'reminder', bright: true } })
+    expect(face.tone).toBe(INBOX_TONES.new)
+    expect(face.line).toBe('1 new')
+    expect(PULSE_TONES.reminder.bright).toBeLessThan(PULSE_TONES.arrival.bright)
+  })
+
+  it('never pulses what you have seen all of, or what is Tade’s', () => {
+    const pulse = { kind: 'arrival', bright: true } as const
+    expect(inboxFace({ waiting: [item('a', { seen: true })], inboxPulse: pulse }).tone).toBe(133)
+    expect(inboxFace({ waiting: [tades('a')], inboxPulse: pulse }).tone).toBe(214)
+  })
+
+  it('is never a machine’s tone', () => {
+    for (const tones of Object.values(PULSE_TONES))
+      for (const tone of [tones.bright, tones.dim]) expect(MACHINE_TONES).not.toContain(tone)
+  })
+})
+
+describe('what an arrival rings', () => {
+  it('is nothing while you are in front of the window, or for nothing', () => {
+    expect(inboxRing([item('a')], { away: false, notifies: true })).toEqual([])
+    expect(inboxRing([], { away: true, notifies: true })).toEqual([])
+  })
+
+  it('is the bell, once, where the terminal shows no notification', () => {
+    expect(inboxRing([item('a'), item('b')], { away: true, notifies: false })).toEqual(['\x07'])
+  })
+
+  it('is a notification each where it does, but for what an agent’s own notice says', () => {
+    const rung = inboxRing([item('a', { says: 'which one?' }), item('b', { kind: 'approval' })], {
+      away: true,
+      notifies: true,
+    })
+    expect(rung).toHaveLength(1)
+    expect(rung[0]).toContain('\x1b]777;notify;Tade · needs you;which one? — checkout')
   })
 })

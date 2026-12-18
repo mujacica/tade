@@ -63,15 +63,38 @@ declare module '*/assets/glyphs.js' {
   export function toolNamed(tool: unknown): string
 }
 
+declare module '*/assets/inbox-attention.js' {
+  type Core = typeof import('@tade/core/pure')
+  export const INBOX_ATTENTION: Core['INBOX_ATTENTION']
+  export const ARRIVAL_MS: number
+  export const REMINDER_MS: number
+  export const REMIND_MS: number
+  export const PULSE_BEAT_MS: number
+  export const attendedMark: Core['attendedMark']
+  export const unseenOnYou: Core['unseenOnYou']
+  export const inboxAttention: Core['inboxAttention']
+  export const inboxPulseAt: Core['inboxPulseAt']
+}
+
 declare module '*/assets/attention.js' {
   export const PULSE_MS: number
   type Item = { key: string; title: string }
+  type Attending = Item & { rev?: string; seen?: boolean; owner?: 'person' | 'orchestrator' }
+  type Held = {
+    state: import('@tade/core/pure').InboxAttention
+    items: Item[]
+    until: number
+    pulsing: boolean
+    kind: 'arrival' | 'reminder' | null
+    came: Item[]
+  }
   export function arrivals(was: readonly Item[] | null, now: readonly Item[]): Item[]
   export function attentionAfter(
-    held: { items: Item[]; until: number } | null,
-    items: readonly Item[],
+    held: Held | null,
+    items: readonly Attending[],
     at: number,
-  ): { items: Item[]; until: number; pulsing: boolean; came: Item[] }
+    options?: { looking?: boolean; level?: import('@tade/core/pure').InboxAttentionLevel },
+  ): Held
   export function titleSaid(n: number, name?: string): string
   export function noticeOf(
     came: readonly Item[],

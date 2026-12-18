@@ -911,11 +911,16 @@ async function deskPage(start = 'tade', task = null, returned = null) {
       // The title, the icon, a pulse as something new arrives, and a notification
       // where this browser allowed one, as the away view says it (`attention.js`).
       countShown(n, null)
-      noticed = attentionAfter(noticed, items, Date.now())
+      // When it asks for the eye is the window's rule (`inbox-attention.js`):
+      // nothing moves while the Inbox is in front of you.
+      noticed = attentionAfter(noticed, items, Date.now(), {
+        looking: view === 'inbox' && document.visibilityState === 'visible',
+      })
       document.body.classList.toggle('inbox-arrived', noticed.pulsing)
+      document.body.classList.toggle('inbox-reminded', noticed.kind === 'reminder')
       if (noticed.pulsing)
         setTimeout(
-          () => document.body.classList.remove('inbox-arrived'),
+          () => document.body.classList.remove('inbox-arrived', 'inbox-reminded'),
           noticed.until - Date.now(),
         )
       if (noticed.came.length > 0)

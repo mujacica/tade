@@ -630,10 +630,12 @@ function railIn(need, now, total) {
 let settling = null
 function pulseIn(now) {
   document.body.classList.toggle('inbox-arrived', now.pulsing)
+  // A reminder is the softer pulse: something has waited unseen for minutes.
+  document.body.classList.toggle('inbox-reminded', now.kind === 'reminder')
   if (!now.pulsing || settling !== null) return
   settling = setTimeout(() => {
     settling = null
-    document.body.classList.remove('inbox-arrived')
+    document.body.classList.remove('inbox-arrived', 'inbox-reminded')
   }, now.until - Date.now())
 }
 
@@ -663,10 +665,18 @@ function titleIn() {
     countShown(n, '/assets/icon-192.png')
   }
   if (!held.store.had) return
+  // When it asks for the eye is the window's rule (`inbox-attention.js`):
+  // a row's own fold says whose it is and whether it was seen, and nothing
+  // moves while the Inbox is in front of you.
   noticed = attentionAfter(
     noticed,
-    need.map((row) => ({ key: row.key, title: row.name })),
+    need.map((row) => ({
+      key: row.key,
+      title: row.name,
+      ...(row.waiting ? { rev: row.waiting.rev, seen: row.waiting.seen } : {}),
+    })),
     Date.now(),
+    { looking: place.view === 'you' && document.visibilityState === 'visible' },
   )
   pulseIn(noticed)
   if (noticed.came.length > 0)

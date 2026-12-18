@@ -44,7 +44,7 @@ import { Machine } from './wire/machine.ts'
 import { Mouse } from './wire/mouse.ts'
 import { newWhereFor } from './wire/new-where.ts'
 import { Notes } from './wire/notes.ts'
-import { Notices, notifies } from './wire/notify.ts'
+import { inboxRing, Notices, notifies } from './wire/notify.ts'
 import type { Orchestrator } from './wire/orchestrator.ts'
 import { kittyActive, Repaint, repaintScreen, type Screen, screenFor } from './wire/paint.ts'
 import { Plans } from './wire/plans.ts'
@@ -829,13 +829,38 @@ export class App {
       this.state.panes,
       withoutHidden(this.servers.machines(), this.state.there).remotes,
     )
+    this.attend()
     // Side by side, and drawn once: neither screen waits behind the other's read.
     const [paneScreen, terminal] = this.looked()
       ? await Promise.all([this.lanes.readPane(at), this.lanes.captureTerminal()])
       : [false, false]
     // News: a lane drew something new, the microphone's clock, or a spinner turned.
-    if (paneScreen || terminal || this.state.talkingSince !== null || this.window.turned())
+    if (
+      paneScreen ||
+      terminal ||
+      this.state.talkingSince !== null ||
+      this.window.turned() ||
+      this.heart.decisions.pulseMoved(this.now())
+    )
       this.draw()
+  }
+
+  /**
+   * The Inbox's call for your eye, once a look (`inboxAttention`): a pulse on
+   * its tile, drawn from the frame, and — for what just arrived, the level at
+   * `full` and the window behind something — a notification or the bell
+   * (`inboxRing`). A window nobody sits at calls nobody.
+   */
+  private attend(): void {
+    if (this.stopped || this.unseen !== null) return
+    const window = this.opts.config.surfaces.window
+    const away = this.repaint.away()
+    const ring = this.heart.decisions.attend(
+      this.state.side === 'decisions' && !away,
+      window.inbox_attention,
+    )
+    for (const sequence of inboxRing(ring, { away, notifies: this.notifies && window.notify }))
+      this.terminal.write(sequence)
   }
 
   /**

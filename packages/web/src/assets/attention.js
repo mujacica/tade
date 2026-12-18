@@ -5,12 +5,18 @@
 // fold what waits through here, so the two say it alike.
 //
 // **What waits is the machine's word** (`waitingItems`, carried as
-// `snapshot.inbox` on the away view and as the glance's rows on the desk): this
-// only notices which of those keys are new since it last looked. Pure but for
-// the three effects at the bottom, which are handed what to do.
+// `snapshot.inbox` on the away view and as the glance's rows on the desk), and
+// **when it asks for the eye is the one rule every surface keeps**
+// (`inbox-attention.js`, core's `inboxAttention` said without its types): a
+// pulse as something new arrives, a softer one every few minutes it goes
+// unseen, a notification only for an arrival, and nothing while the Inbox is
+// in front of you. Pure but for the three effects at the bottom, which are
+// handed what to do.
+
+import { ARRIVAL_MS, inboxAttention, inboxPulseAt, REMINDER_MS } from './inbox-attention.js'
 
 /** How long a new arrival pulses before the Inbox settles to steady violet, in ms. */
-export const PULSE_MS = 2_400
+export const PULSE_MS = ARRIVAL_MS
 
 /** The most titles a notification names; more are counted. */
 const NAMED = 3
@@ -29,16 +35,30 @@ export function arrivals(was, now) {
 /**
  * Where the attention stands after a look: what is held for the next, whether
  * the Inbox pulses and until when, and what to notify. `at` is this device's
- * clock, used only to end a pulse it started.
+ * clock, used only to end a pulse it started. An item is `{ key, title }`, and
+ * its `rev`, `seen` and `owner` where the page knows them (else unseen and
+ * yours). `looking`: the Inbox is in front of you, so nothing moves.
  */
-export function attentionAfter(held, items, at) {
-  const came = arrivals(held?.items ?? null, items)
-  const until = came.length > 0 ? at + PULSE_MS : (held?.until ?? 0)
+export function attentionAfter(held, items, at, { looking = false, level = 'full' } = {}) {
+  const step = inboxAttention(held?.state ?? null, {
+    items: items.map((one) => ({ rev: '', seen: false, owner: 'person', ...one })),
+    now: at,
+    looking,
+    level,
+  })
+  const pulse = inboxPulseAt(step.next, at)
+  const kind = step.next.pulse?.kind ?? null
+  const until =
+    step.next.pulse === null
+      ? 0
+      : step.next.pulse.at + (kind === 'arrival' ? ARRIVAL_MS : REMINDER_MS)
   return {
+    state: step.next,
     items: items.map((one) => ({ key: one.key, title: one.title })),
     until,
-    pulsing: at < until,
-    came,
+    pulsing: pulse !== null,
+    kind: pulse?.kind ?? null,
+    came: step.ring.map((one) => ({ key: one.key, title: one.title })),
   }
 }
 

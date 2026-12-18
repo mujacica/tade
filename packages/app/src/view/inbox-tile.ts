@@ -1,4 +1,4 @@
-import { type Waiting, waitingCounts } from '@tade/core/pure'
+import { type InboxPulse, type Waiting, waitingCounts } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
 import { inboxWhose } from './decisions.ts'
 
@@ -16,7 +16,9 @@ import { inboxWhose } from './decisions.ts'
 //   first. Amber, its `◆` (`waitingGlyph`), and the amber edge that breathes
 //   while Tade is at work — it is going, not asking.
 // - `new`: something waits on you you have not looked at. The bright violet,
-//   the count, the violet edge; steady, because what asks must never flicker.
+//   the count, the violet edge; steady, but for a pulse when it arrives and a
+//   softer one every few minutes it goes unseen (`inboxPulseAt`, `PULSE_TONES`)
+//   — a steady violet was easy to miss, and these are brief and then settle.
 // - `seen`: something waits on you, and you have seen all of it. The same
 //   count on a deeper violet, so the tile settles once you have looked
 //   without ever reading as nothing.
@@ -39,6 +41,17 @@ export const INBOX_TONES: Readonly<Record<InboxMood, number>> = {
   seen: 133,
 }
 
+/**
+ * The ground a pulse paints the tile, at its bright half and its dim half: an
+ * arrival lifts to a pale violet (219), a reminder only steps between the
+ * violet and its deeper step, so the second is softer than the first. Neither
+ * is a `MACHINE_TONES` tone.
+ */
+export const PULSE_TONES: Readonly<Record<InboxPulse['kind'], { bright: number; dim: number }>> = {
+  arrival: { bright: 219, dim: 133 },
+  reminder: { bright: 176, dim: 133 },
+}
+
 /** Which mood the items add up to: what waits on you first, then what Tade is deciding. */
 export function inboxMood(items: readonly Waiting[]): InboxMood {
   const counts = waitingCounts(items)
@@ -53,20 +66,33 @@ export interface InboxFace {
   tone: number
   edge: 'waiting' | 'busy' | null
   line: string
+  /** At the dim half of a pulse: the edge drawn a step down, as working breathes. */
+  dim: boolean
 }
 
 /** The Inbox's tile, from the frame's items (`frame.waiting`). */
-export function inboxFace(frame: Pick<Frame, 'waiting' | 'machines'>): InboxFace {
+export function inboxFace(frame: Pick<Frame, 'waiting' | 'machines' | 'inboxPulse'>): InboxFace {
   const items = frame.waiting ?? []
   const mood = inboxMood(items)
   const counts = waitingCounts(items)
   const tone = INBOX_TONES[mood]
-  if (mood === 'clear') return { mood, label: '✓', tone, edge: null, line: 'all clear' }
+  if (mood === 'clear') return { mood, label: '✓', tone, edge: null, line: 'all clear', dim: false }
   if (mood === 'tade') {
     const deciding = items.filter((one) => one.owner === 'orchestrator').length
-    return { mood, label: '◆', tone, edge: 'busy', line: `${deciding} with Tade` }
+    return { mood, label: '◆', tone, edge: 'busy', line: `${deciding} with Tade`, dim: false }
   }
   const label = counts.total > 99 ? '99' : String(counts.total)
   const line = mood === 'new' ? `${counts.unseen} new` : inboxWhose(frame, true)
-  return { mood, label, tone, edge: 'waiting', line }
+  // Only what is new pulses: what you have seen all of has nothing to call you for.
+  const pulse = mood === 'new' ? (frame.inboxPulse ?? null) : null
+  if (pulse === null) return { mood, label, tone, edge: 'waiting', line, dim: false }
+  const tones = PULSE_TONES[pulse.kind]
+  return {
+    mood,
+    label,
+    tone: pulse.bright ? tones.bright : tones.dim,
+    edge: 'waiting',
+    line: pulse.kind === 'arrival' ? `${counts.unseen} new · just now` : line,
+    dim: !pulse.bright,
+  }
 }

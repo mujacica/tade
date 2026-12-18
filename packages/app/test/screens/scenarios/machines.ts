@@ -457,6 +457,15 @@ export const MACHINE_SCREENS: Scenario[] = [
     frame: wide({ waiting: INBOX.slice(0, 3) }),
   },
   {
+    name: 'the-inbox-as-something-arrives',
+    about:
+      'Something has just started waiting on you: the Inbox’s tile lifts to a pale violet and ' +
+      'says `just now`, beating with its edge for a few seconds before it settles to the steady ' +
+      'violet (`inboxAttention`) — and again, more softly, every few minutes it goes unseen.',
+    state: onThisMac(),
+    frame: wide({ waiting: INBOX.slice(0, 3), inboxPulse: { kind: 'arrival', bright: true } }),
+  },
+  {
     name: 'forgetting-a-server',
     about:
       'Forget on a server’s name, asked first: what goes is the link here, and nothing on the ' +

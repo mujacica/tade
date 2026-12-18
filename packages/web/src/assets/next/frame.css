@@ -561,6 +561,11 @@ body.on-inbox .grip-side {
     box-shadow: 0 0 0 12px color-mix(in srgb, var(--st-need) 0%, transparent);
   }
 }
+/* Something has waited unseen for minutes: one softer ring, never a sound. */
+.inbox-reminded .rail-inbox::after {
+  animation: arrived 1.5s var(--ease) 1;
+  opacity: 0.6;
+}
 @media (prefers-reduced-motion: reduce) {
   .inbox-arrived .rail-inbox::after {
     animation: none;
