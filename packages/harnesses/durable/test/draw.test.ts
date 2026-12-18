@@ -4,6 +4,7 @@ import { resetCapabilitiesCache } from '@earendil-works/pi-tui/dist/terminal-ima
 import { describe, expect, it } from 'vitest'
 import {
   BANNER_MARK,
+  BANNER_SAYS,
   bannerSettled,
   callOf,
   doneAt,
@@ -427,7 +428,7 @@ describe('what a frame writes', () => {
 })
 
 describe('the banner, the box and the line under it', () => {
-  const banner = { harness: 'Pi Durable', task: 'tade/banner', where: '~/tade' }
+  const banner = { harness: BANNER_SAYS, task: 'tade/banner', where: '~/tade' }
   const runs = (s: Screen) =>
     withStatus(s, {
       model: 'claude-code/claude-opus-5-5',
@@ -439,12 +440,12 @@ describe('the banner, the box and the line under it', () => {
       session: { input: 6_800_000, output: 215_000 },
     })
 
-  it('opens the conversation with Tade’s mark, the harness, the task, what it runs on and where', () => {
+  it('opens the conversation with Tade’s mark, the task, what it runs on and where', () => {
     const screen = play([runs, (s) => withBanner(s, banner), bannerSettled])
     const lines = shown(screen)
     expect(lines.slice(0, 6)).toEqual([
       '',
-      '      ████ Tade · Pi Durable',
+      '      ████ Tade · agent',
       '      ████ tade/banner',
       '  ████     opus-5-5 · high · Claude max · a@b.c',
       '  ████     ~/tade',
@@ -452,8 +453,10 @@ describe('the banner, the box and the line under it', () => {
     ])
     // Printed once, above everything else, and never again.
     const printed = frame(screen, 70, 40, plain, 0)
-    expect(plainOf(printed.print)[1]).toBe('      ████ Tade · Pi Durable')
-    expect(plainOf(printed.live).join('\n')).not.toContain('Pi Durable')
+    expect(plainOf(printed.print)[1]).toBe('      ████ Tade · agent')
+    expect(plainOf(printed.live).join('\n')).not.toContain('Tade · agent')
+    // Never the harness's name: which it is is Tade's business.
+    expect(plainOf(printed.print).join('\n')).not.toMatch(/durable/i)
   })
 
   it('draws the mark as the splash and the away view’s favicon do', async () => {

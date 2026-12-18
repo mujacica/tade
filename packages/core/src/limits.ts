@@ -303,8 +303,10 @@ export function resetsIn(window: PlanWindow, now: number): number | null {
 }
 
 /**
- * Who an account is, as a line about it is labelled: `claude-code`, `codex @work`
- * — and a harness's own sign-in by the name somebody gave it, `claude-code @sentry`.
+ * Who an account is, as a line about it is labelled: `@work` — and the own
+ * sign-in by the name somebody gave it, `@sentry`, or `your own sign-in` where
+ * nobody did. Never the harness: there is one, and it is Tade's business, not
+ * the person's (`harness` is carried for the callers that compare by it).
  */
 export function planLabel(of: {
   harness: string
@@ -312,8 +314,11 @@ export function planLabel(of: {
   ownName?: string | null
 }): string {
   const name = of.account ?? of.ownName
-  return name ? `${of.harness} @${name}` : of.harness
+  return name ? `@${name}` : OWN_SIGN_IN_SAID
 }
+
+/** The own sign-in, where nobody gave it a name: how every surface labels it. */
+export const OWN_SIGN_IN_SAID = 'your own sign-in'
 
 /**
  * One sign-in: a harness, and the account in it — null for its own. What a

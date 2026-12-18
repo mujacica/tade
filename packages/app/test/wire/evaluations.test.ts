@@ -48,17 +48,21 @@ describe('the window, and the Evaluations panel', () => {
     )
     terminal.press('\r')
     await until('the panel', () => terminal.written.includes('Evaluations'))
-    await until('a row per harness, once the journal is read', () => {
+    // By model first: there is no Harness tab, the harness being Tade's business.
+    await until('a row per model, once the journal is read', () => {
       const screen = screenOf(terminal.written)
       return (
-        screen.some((row) => /claude-code\s+1\s+1\/1\s+1\/1/.test(row)) &&
-        screen.some((row) => /\bpi\s+1\s+0\/1\s+0\/1/.test(row))
+        screen.some((row) => /claude-opus-5\s+1\s+1\/1\s+1\/1/.test(row)) &&
+        screen.some((row) => /kimi-k2\s+1\s+0\/1\s+0\/1/.test(row))
       )
     })
+    expect(screenOf(terminal.written).some((row) => row.includes('MODEL'))).toBe(true)
+    expect(screenOf(terminal.written).some((row) => row.includes('HARNESS'))).toBe(false)
 
     // tab moves to the next grouping, as it does on the Spend page.
     terminal.press('\t')
-    await until('by model', () => screenOf(terminal.written).some((row) => /kimi-k2\s+1/.test(row)))
-    expect(screenOf(terminal.written).some((row) => row.includes('MODEL'))).toBe(true)
+    await until('by persona', () =>
+      screenOf(terminal.written).some((row) => row.includes('PERSONA')),
+    )
   })
 })

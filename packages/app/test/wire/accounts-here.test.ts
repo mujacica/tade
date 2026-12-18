@@ -101,7 +101,7 @@ describe('this machine’s accounts, at its door', () => {
     expect(answer.accounts).toEqual([
       {
         harness: 'durable',
-        title: 'Pi Durable',
+        title: 'Accounts',
         name: 'work',
         ownName: null,
         kind: 'subscription',
@@ -124,7 +124,7 @@ describe('this machine’s accounts, at its door', () => {
   it('carries a press out with the workbench’s own act, the window following what it wrote, written down as the device’s', async () => {
     const { subject, did, journal } = world()
     const answer = await subject.carry({ do: 'use', harness: 'durable', account: 'work' }, 'phone1')
-    expect(answer.said).toBe('New Pi Durable agents run as work.')
+    expect(answer.said).toBe('New agents run as work.')
     expect(answer.trouble).toBe(false)
     expect(did).toEqual([
       { what: 'useAccount', with: ['durable', 'work'] },

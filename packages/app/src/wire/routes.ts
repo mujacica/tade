@@ -1,6 +1,5 @@
 import {
   type Config,
-  HARNESS_CHOICES,
   modelChosen,
   orchestratorRoute,
   type PlanSource,
@@ -19,7 +18,6 @@ import {
   type AgentOffers,
   accountMenuItems,
   agentOffers,
-  harnessMenuItems,
   type MenuPanel,
   menuPanel,
   thinkingMenuItems,
@@ -241,27 +239,11 @@ export class Routes implements Subject {
       },
       'thinking:': (task, from) => this.openThinking(task, from),
       'account:': (task, from) => this.openAccount(task, from),
-      'harness:': (task, from) => {
-        this.wire.put({
-          ...this.wire.state,
-          panel: menuPanel(
-            { kind: 'harness', task, current: this.harnessShown(task) },
-            'Harness',
-            atControl(from),
-          ),
-        })
-        this.wire.draw()
-      },
     }
   }
 
   menus(): Menus {
     return {
-      harness: {
-        title: () => 'Harness',
-        items: (subject) => harnessMenuItems(HARNESS_CHOICES, subject.current),
-        choose: (subject, item) => this.chooseHarness(subject.task, item),
-      },
       account: {
         title: () => 'Account',
         items: (subject) =>
@@ -466,9 +448,7 @@ export class Routes implements Subject {
   /**
    * The sign-in a task's agent runs as, as its header says it: the account's
    * name, or its harness's own sign-in by the name somebody gave it, and the
-   * fullest window of that plan. A harness on another's sign-ins names that
-   * harness too, so a durable agent says it is on Claude Code's `@work`.
-   * Nothing until its harness has said which account it is on.
+   * fullest window of that plan. Nothing until its harness has said which account it is on.
    */
   accountShown(task: string): Frame['account'] {
     if (isThere(task) || !this.accountByTask.has(task)) return null
@@ -485,9 +465,9 @@ export class Routes implements Subject {
       .planUsage()
       .find((one) => one.harness === signIn && one.account === name)
     const called = name ?? row?.ownName ?? source?.ownName ?? null
-    const own = called === null ? 'default' : `@${called}`
     return {
-      label: signIn === harness ? own : `${signIn} ${own}`,
+      // By the account alone: which harness it is on is never the person's to read.
+      label: called === null ? 'default' : `@${called}`,
       left: source ? leftOf(source, this.wire.now()) : null,
       movable: this.offersByTask.get(task)?.accounts ?? false,
     }
@@ -573,30 +553,6 @@ export class Routes implements Subject {
     // Asked again on the next beat, so the header says the account it moved to.
     this.learnedFrom.delete(task)
     await this.deps.loadAccounts()
-    this.wire.draw()
-  }
-
-  /** Run an agent in another harness, starting it again there if it is running. */
-  async chooseHarness(task: string, harness: string): Promise<void> {
-    const door = isThere(task) ? this.deps.there?.() : null
-    if (door) return door.pressThere(task, 'worker/harness', { harness })
-    const worktree = this.wire.live?.worktreeOf(task)
-    if (!worktree) {
-      notify(this.wire, `I cannot find where ${task} works`)
-      this.wire.draw()
-      return
-    }
-    try {
-      const done = await this.wire.opts.client.setAgentHarness({ task, worktree, harness })
-      await this.learnHarness(task)
-      notify(
-        this.wire,
-        `${task} runs in ${done.harness}${done.restarted ? ', started again there' : ' from its next start'}`,
-      )
-    } catch (err) {
-      notify(this.wire, why(err))
-    }
-    await this.wire.live?.refresh()
     this.wire.draw()
   }
 

@@ -434,12 +434,13 @@ describe('signing in', () => {
     const ui = recorder({ choose: [0, 1] })
     await signInSomewhere(ui, look, async () => look)
     const all = ui.said.join('\n')
-    expect(all).toContain('pi')
     expect(all).toContain('signed in as anthropic')
-    // Only the ones that are not signed in are offered, and the harness's own
-    // sign-in is what runs — no credential passes through Tade.
-    expect(ui.asked[0]).toContain('claude-code')
-    expect(ui.asked[0]).not.toContain('pi —')
+    // Never by the harness's name: which it is is Tade's business.
+    expect(all).not.toMatch(/\b(pi|claude-code|durable)\b/)
+    // Only the ones that are not signed in are offered, and its own sign-in is
+    // what runs — no credential passes through Tade.
+    expect(ui.asked[0]).toContain('Type /login.')
+    expect(ui.asked[0]).not.toContain('claude-code')
     expect(ui.ran).toEqual(['/bin/echo login'])
   })
 
@@ -485,7 +486,10 @@ describe('signing in', () => {
         install: { command: 'npm install --global @openai/codex' },
       }),
     ])
-    expect(lines[0]).toContain('✓ pi — signed in as anthropic')
+    expect(lines[0]).toContain('✓ agents — signed in as anthropic')
+    expect(lines.map((one) => one.split(' — ')[0]).join('\n')).not.toMatch(
+      /\b(pi|claude-code|codex)\b/,
+    )
     expect(lines[1]).toContain('installed, not signed in yet')
     expect(lines[2]).toContain('not installed (npm install --global @openai/codex)')
     // Which of them anything is set to use is said, because a harness nothing
@@ -510,7 +514,7 @@ describe('how long each sign-in lasts', () => {
       now,
     )
     expect(claude).toBe(
-      '  ✓ claude-code (nothing is set to use it) — signed in as you@example.com · 12 days left',
+      '  ✓ agents (nothing is set to use it) — signed in as you@example.com · 12 days left',
     )
     expect(soon).toContain('only 2 days left: sign in again before it runs out')
     expect(codex).toContain('cannot tell for how long')

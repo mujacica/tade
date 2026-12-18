@@ -67,7 +67,7 @@ export function chats(panel: ChatsPanel, ctx: PanelContext): Drawn {
     if (row.kind === 'closed' && at === 0) lines.push(heading('Closed chats', inner, ctx))
     if (row.kind === 'other' && before?.kind !== 'other') {
       if (at > 0) lines.push(blank(inner))
-      lines.push(heading('Other conversations, kept by their harness', inner, ctx))
+      lines.push(heading('Other conversations', inner, ctx))
     }
     if (at === panel.index) chosen = { from: lines.length, to: lines.length + 1 }
     lines.push(...item(row, at, panel, inner, ctx))
@@ -98,7 +98,7 @@ export function chats(panel: ChatsPanel, ctx: PanelContext): Drawn {
       head: [
         new Row(inner, skin)
           .space()
-          .text('Each comes back on its own conversation, in its harness and folder.', skin.hint)
+          .text('Each comes back on its own conversation, in its folder.', skin.hint)
           .build(),
         blank(inner),
       ],

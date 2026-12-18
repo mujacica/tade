@@ -60,23 +60,24 @@ describe('tade accounts', () => {
     const repo = mkrepo()
     writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
     const config = () => parseYaml(readFileSync(join(home, 'config.yaml'), 'utf8'))
-    const added = await tade('accounts', 'add', 'durable', 'work')
+    const added = await tade('accounts', 'add', 'work')
     expect(added.code).toBe(0)
     // Nobody at a keyboard here, so its sign-in is said rather than run.
-    expect(added.stdout).toContain('tade accounts sign-in durable work')
+    expect(added.stdout).toContain('tade accounts sign-in work')
     expect(config().accounts.work).toMatchObject({ harness: 'durable' })
 
-    const used = await tade('accounts', 'use', 'durable', 'work', '--project', 'app')
+    const used = await tade('accounts', 'use', 'work', '--project', 'app')
     expect(used.code).toBe(0)
     expect(used.stdout).toContain('in app run as work')
     expect(config().projects.app.accounts).toEqual({ durable: 'work' })
     const listed = await tade('accounts', '-c', join(home, 'config.yaml'))
     expect(listed.stdout).toContain('new agents in app')
 
-    expect((await tade('accounts', 'use', 'durable', '--unset')).code).toBe(1)
-    await tade('accounts', 'use', 'durable', '--project', 'app', '--unset')
+    expect((await tade('accounts', 'use', '--unset')).code).toBe(1)
+    await tade('accounts', 'use', '--project', 'app', '--unset')
     expect(config().projects.app.accounts?.['durable']).toBeUndefined()
 
+    // A harness written first, as an older script does, is still read and taken off.
     await tade('accounts', 'use', 'durable', 'work')
     expect(config().workers.accounts['durable']).toBe('work')
     const removed = await tade('accounts', 'remove', 'work')
@@ -89,22 +90,23 @@ describe('tade accounts', () => {
     const repo = mkrepo()
     writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
     const config = () => parseYaml(readFileSync(join(home, 'config.yaml'), 'utf8'))
-    const named = await tade('accounts', 'name', 'durable', 'sentry')
+    const named = await tade('accounts', 'name', 'sentry')
     expect(named.code).toBe(0)
     expect(named.stdout).toContain('own sign-in is called sentry')
     expect(config().workers.default_names).toEqual({ durable: 'sentry' })
     const listed = await tade('accounts', '-c', join(home, 'config.yaml'))
-    expect(listed.stdout).toContain('durable · sentry')
+    expect(listed.stdout).toMatch(/▸ sentry\s/)
+    expect(listed.stdout).not.toContain('durable')
     // Chosen by it, it is the own sign-in, written as one.
-    expect((await tade('accounts', 'use', 'durable', 'sentry', '--project', 'app')).code).toBe(0)
+    expect((await tade('accounts', 'use', 'sentry', '--project', 'app')).code).toBe(0)
     expect(config().projects.app.accounts).toEqual({ durable: 'default' })
     // With no account at all, it is said back by its name too.
-    const own = await tade('accounts', 'use', 'durable', '--project', 'app')
+    const own = await tade('accounts', 'use', '--project', 'app')
     expect(own.stdout).toContain('in app run as sentry;')
-    const bad = await tade('accounts', 'name', 'durable', 'Not A Name')
+    const bad = await tade('accounts', 'name', 'Not A Name')
     expect(bad.code).not.toBe(0)
     expect(bad.stderr).toContain('cannot name a sign-in')
-    expect((await tade('accounts', 'name', 'durable')).stdout).toContain('has no name')
+    expect((await tade('accounts', 'name')).stdout).toContain('has no name')
     expect(config().workers.default_names?.['durable']).toBeUndefined()
   })
 
@@ -128,32 +130,30 @@ describe('tade accounts', () => {
       return running
     }
     try {
-      const added = await beside('accounts', 'add', 'durable', 'Work')
+      const added = await beside('accounts', 'add', 'Work')
       expect(added.stderr).toBe('')
       expect(added.code).toBe(0)
       // Its sign-in needs no window, and nobody is at a keyboard here: said as a command.
-      expect(added.stdout).toContain(
-        'added work: sign it in with `tade accounts sign-in durable work`',
-      )
+      expect(added.stdout).toContain('added work: sign it in with `tade accounts sign-in work`')
       expect(config().accounts.work).toMatchObject({ harness: 'durable' })
       // Written down by the window, which numbers the journal, as yours.
       const [line] = await window.events({ types: ['state_change'] })
       expect(line?.detail).toMatchObject({ account: 'work', added: true, by: 'you' })
 
-      const used = await beside('accounts', 'use', 'durable', 'work', '--project', 'app')
+      const used = await beside('accounts', 'use', 'work', '--project', 'app')
       expect(used.code).toBe(0)
       expect(used.stdout).toContain('in app run as work')
       expect(config().projects.app.accounts).toEqual({ durable: 'work' })
 
-      const named = await beside('accounts', 'name', 'durable', 'sentry')
+      const named = await beside('accounts', 'name', 'sentry')
       expect(named.stdout).toContain('own sign-in is called sentry')
       // The machine's own answer, said back by the name it now has.
-      const own = await beside('accounts', 'use', 'durable')
+      const own = await beside('accounts', 'use')
       expect(own.stderr).toBe('')
       expect(own.stdout).toContain('run as sentry;')
 
       // What the window refuses is the terminal's answer, exit and all.
-      const twice = await beside('accounts', 'add', 'durable', 'work')
+      const twice = await beside('accounts', 'add', 'work')
       expect(twice.code).toBe(1)
       expect(twice.stderr).toContain('there is already an account called work')
 
@@ -167,8 +167,8 @@ describe('tade accounts', () => {
   })
 
   it('says which account it does not know, rather than signing in to another', async () => {
-    const result = await tade('accounts', 'sign-in', 'durable', 'nope', '-c', join(home, 'c.yaml'))
+    const result = await tade('accounts', 'sign-in', 'nope', '-c', join(home, 'c.yaml'))
     expect(result.code).toBe(2)
-    expect(result.stderr).toContain('no durable account called nope')
+    expect(result.stderr).toContain('no account called nope')
   })
 })

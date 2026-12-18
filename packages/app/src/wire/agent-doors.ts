@@ -78,7 +78,7 @@ export function agentMenuDoors(wire: Wiring, parts: AgentMenuParts): AgentMenuDo
       // the right shape and in no list is nothing here by that name.
       const offered = await client.agentModels(task)
       const known = offered.models.some((one) => one.id === model || one.id.endsWith(`/${model}`))
-      if (!known) throw new NotOffered(`${offered.harness} offers no model called ${model}`)
+      if (!known) throw new NotOffered(`there is no model called ${model} here`)
       const chosen = await client.setAgentModel(task, model)
       said(`${by} switched ${task} to ${chosen.id}`)
       return chosen.id
@@ -87,7 +87,7 @@ export function agentMenuDoors(wire: Wiring, parts: AgentMenuParts): AgentMenuDo
       // Among what its own harness can be told, asked again at the act.
       const known = await client.agentHarness(task)
       if (!known.capabilities.thinkingLevels.some((one) => one === level)) {
-        throw new NotOffered(`${known.harness} cannot be told to think at ${level}`)
+        throw new NotOffered(`it cannot be told to think at ${level}`)
       }
       const chosen = await client.setAgentThinking(task, level)
       said(`${by} set ${task} to think at ${chosen.level}`)
@@ -98,7 +98,7 @@ export function agentMenuDoors(wire: Wiring, parts: AgentMenuParts): AgentMenuDo
       // harness it runs in — never a credential, and never one made here.
       const known = await client.agentHarness(task)
       if (account !== '' && wire.opts.config.accounts[account]?.harness !== known.harness) {
-        throw new NotOffered(`there is no ${known.harness} account called ${account}`)
+        throw new NotOffered(`there is no account called ${account}`)
       }
       const done = await client.setAgentAccount({
         task,
@@ -196,7 +196,7 @@ async function menuFor(wire: Wiring, task: string): Promise<AgentMenuIn | null> 
             label: one.id.split('/').slice(1).join('/') || one.id,
           })),
           current: vitals?.model ?? null,
-          why: offered.why === null ? null : `${offered.harness} ${offered.why}`,
+          why: offered.why === null ? null : `It ${offered.why}`,
         }))
         .catch((err: unknown) => {
           // Said at the machine whole, and on the phone as what it means there.

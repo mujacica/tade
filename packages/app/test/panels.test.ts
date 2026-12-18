@@ -26,7 +26,6 @@ import {
   branchMenuItems,
   changeMenuItems,
   fileMenuItems,
-  harnessMenuItems,
   laneMenuItems,
   menuItems,
   terminalMenuItems,
@@ -145,7 +144,7 @@ describe('the Spend panel', () => {
           },
         },
       ]).plan
-      expect(row?.label).toBe('claude-code')
+      expect(row?.label).toBe('your own sign-in')
       expect(row?.cannotTell).toBeNull()
       expect(row?.windows).toEqual([
         { label: '5h', used: 78, resetsIn: 2 * HOUR },
@@ -172,12 +171,12 @@ describe('the Spend panel', () => {
       )
     })
 
-    it('names the account beside the harness, so two of one are told apart', () => {
+    it('names the account, never the harness, so two are told apart', () => {
       const rows = view([
         { harness: 'codex', account: 'work', can: 'none', pays: 'plan', why: 'none', said: null },
         { harness: 'codex', account: null, can: 'none', pays: 'plan', why: 'none', said: null },
       ]).plan
-      expect(rows.map((row) => row.label)).toEqual(['codex @work', 'codex'])
+      expect(rows.map((row) => row.label)).toEqual(['@work', 'your own sign-in'])
     })
 
     it('lists every sign-in there is, and never draws a window that has gone as a share', () => {
@@ -220,10 +219,10 @@ describe('the Spend panel', () => {
       // the row says it cannot tell rather than drawing a figure that is wrong
       // and looks exactly like one that is right.
       expect(rows.map((row) => row.label)).toEqual([
-        'claude-code',
-        'codex @work',
-        'claude-code @reviews',
-        'pi',
+        'your own sign-in',
+        '@work',
+        '@reviews',
+        'your own sign-in',
       ])
       expect(rows.slice(2).map((row) => row.windows)).toEqual([[], []])
       expect(rows[2]?.cannotTell).toContain('started over')
@@ -914,18 +913,6 @@ describe('finding in a terminal', () => {
     expect(
       thinkingMenuItems('high', ['low', 'high', 'max']).map((item) => item.label.trim()),
     ).toEqual(['low', '● high', 'max'])
-    // A harness not runnable yet is offered, and said to be not yet.
-    const harnesses = harnessMenuItems(
-      [
-        { id: 'pi', title: 'pi', about: 'pi', ready: true },
-        { id: 'later', title: 'Later', about: 'not supported yet', ready: false },
-      ],
-      'pi',
-    )
-    expect(harnesses).toMatchObject([
-      { id: 'pi', label: '● pi', note: 'now' },
-      { id: 'later', off: 'not supported yet' },
-    ])
     expect(laneMenuItems(false).map((item) => item.id)).toEqual([
       'rename',
       'split-beside',

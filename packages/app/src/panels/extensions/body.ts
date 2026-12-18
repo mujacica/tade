@@ -138,7 +138,7 @@ export function extensionBody(
   }
 
   if (here.kind === 'harness') {
-    wrap('What each harness loads by itself. Listed only — not Tade’s to change.', 1)
+    wrap('What agents load by themselves. Listed only — not Tade’s to change.', 1)
     lines.push(blank(form))
     for (const piece of facts.harnessExtensions) {
       lines.push(

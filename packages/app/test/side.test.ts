@@ -25,7 +25,6 @@ describe('a press on a project there, carried to its machine', () => {
     { kind: 'action', name: `close-task:${TASK}` },
     { kind: 'action', name: `model:${TASK}` },
     { kind: 'action', name: `thinking:${TASK}` },
-    { kind: 'action', name: `harness:${TASK}` },
     { kind: 'action', name: 'schedule-pause:nightly' },
     { kind: 'menu', subject: { kind: 'task', task: TASK } },
     { kind: 'menu', subject: { kind: 'schedule', id: 'nightly' } },

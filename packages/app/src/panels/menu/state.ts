@@ -24,8 +24,6 @@ export type MenuSubject =
   | { kind: 'bottom-new' }
   /** Pictures dropped or pasted on the window, waiting to be given to someone. */
   | { kind: 'images'; paths: string[] }
-  /** Which harness an agent runs in. */
-  | { kind: 'harness'; task: string; current: string }
   /** Which account an agent runs as: `current` empty for its harness's own sign-in. */
   | { kind: 'account'; task: string; current: string }
   /** A shell beside an agent, in its pane. */
@@ -127,9 +125,11 @@ export function bottomNewItems(
 ): MenuItem[] {
   return [
     { id: 'terminal', label: 'Terminal', note: 'ctrl+t' },
+    // One row per harness, each called a chat: which harness it is on is
+    // Tade's business, and there is one.
     ...harnesses.map((harness, at) => ({
       id: `chat:${harness.id}`,
-      label: harness.title,
+      label: harnesses.length === 1 ? 'Chat' : `Chat (${harness.id})`,
       ...(at === 0 ? { divider: true } : {}),
       ...(harness.ready ? {} : { off: harness.about }),
     })),
@@ -393,19 +393,6 @@ export function imageMenuItems(where: {
   ]
 }
 
-/** The harnesses an agent could run in: the one it is on marked, the ones not yet runnable said so. */
-export function harnessMenuItems(
-  choices: readonly { id: string; title: string; about: string; ready: boolean }[],
-  current: string,
-): MenuItem[] {
-  return choices.map((choice) => ({
-    id: choice.id,
-    label: `${choice.id === current ? '● ' : '  '}${choice.title}`,
-    note: choice.id === current ? 'now' : choice.ready ? '' : 'soon',
-    ...(choice.ready ? {} : { off: choice.about }),
-  }))
-}
-
 export function menuPanel(
   subject: MenuSubject,
   title: string,
@@ -637,7 +624,7 @@ export function menuItems(
     {
       id: 'account',
       label: 'Run as account…',
-      ...(offers && !offers.accounts ? { off: `one account in ${offers.harness}` } : {}),
+      ...(offers && !offers.accounts ? { off: 'only one account here' } : {}),
     },
     { id: 'editor', label: 'Open in editor' },
     { id: 'copy-branch', label: 'Copy branch name' },

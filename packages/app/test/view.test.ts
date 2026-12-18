@@ -309,8 +309,8 @@ describe("what an agent's harness offers", () => {
     })
     expect(shown).not.toContain('model:checkout/refunds')
     expect(shown).not.toContain('thinking:checkout/refunds')
-    // The harness is still a control: moving the agent is always possible.
-    expect(shown).toContain('harness:checkout/refunds')
+    // And never a harness control: there is one, and nobody chooses it.
+    expect(shown.some((one) => one.startsWith('harness:'))).toBe(false)
   })
 })
 

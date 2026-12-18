@@ -2,6 +2,7 @@ import { homedir } from 'node:os'
 import { dirname } from 'node:path'
 import { WORKER_ENV } from '@tade/harnesses-core'
 import {
+  BANNER_SAYS,
   bannerSettled,
   doing,
   drawn,
@@ -48,7 +49,7 @@ try {
 const paths = hostPaths(dirname(launch.store))
 const term = new LaneTerminal(emptyScreen(process.cwd()))
 const banner = {
-  harness: 'Pi Durable',
+  harness: BANNER_SAYS,
   task: process.env[WORKER_ENV.task] || null,
   where: process.cwd().replace(homedir(), '~'),
 }

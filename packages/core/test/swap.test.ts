@@ -75,8 +75,8 @@ describe('swapsDue', () => {
     expect(swap).toMatchObject({ from: 'work', used: 93, window: '5h', until: NOW + HOUR })
     expect(swap.candidates.map((one) => one.account)).toEqual([null, 'personal'])
     const says = swapSays(swap, swap.candidates[0] as never, RULE, NOW)
-    expect(says).toContain('claude-code @work has used 93% of its 5h window, past the 90%')
-    expect(says).toContain('new claude-code agents run as claude-code (at 12% of its 5h)')
+    expect(says).toContain('@work has used 93% of its 5h window, past the 90%')
+    expect(says).toContain('new agents run as your own sign-in (at 12% of its 5h)')
     expect(says).toContain('once that window resets, in 1h 0m')
   })
 

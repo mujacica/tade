@@ -81,16 +81,12 @@ export function nextChatTask(events: readonly TadeEvent[]): string {
 }
 
 /**
- * What a chat is called on its tab: the harness it runs in and its number —
- * `pi 1`, `codex 2`.
- *
- * The harness, because the whole reason to open one of these rather than type
- * into a terminal is to talk to a particular agent, and two tabs both saying
- * `chat` would be the one thing the name has to answer. Its number, because
- * that is its id, and the id is what the orchestrator is told to steer and
- * stop it by.
+ * What a chat is called on its tab: `chat` and its number — `chat 1`. Its
+ * number, because that is its id, and the id is what the orchestrator is told
+ * to steer and stop it by. Never its harness: there is one, Tade's own, and
+ * which it is is nobody's business but Tade's (`harness` is kept for callers).
  */
-export function chatName(task: string, harness: string): string {
+export function chatName(task: string, _harness: string): string {
   const number = chatNumberOf(task)
-  return `${harness || CHATS} ${number ?? ''}`.trim()
+  return `chat ${number ?? ''}`.trim()
 }

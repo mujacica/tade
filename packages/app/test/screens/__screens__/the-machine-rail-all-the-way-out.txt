@@ -1,6 +1,6 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ●   ×  ≡     +                 ! 2  ⠋ 3   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-   ✓  Inbox               │ ▾ AGENTS  2               +    █│ checkout › refunds    agent    actions     +          pi ▾     claude-opus-5 ▾     high ▾     ×   
+   ✓  Inbox               │ ▾ AGENTS  2               +    █│ checkout › refunds    agent    actions     +                   claude-opus-5 ▾     high ▾     ×   
       all clear           │                                █│───────────────────────────────────────────────────────────────────────────────────────────────────
 ──────────────────────────│   ! stripe-v15      880k tok   █│                                                                                                   
 ▌  M  this Mac      !1 ⠋1 │     wants you to approve np…   █│                                                                                                   

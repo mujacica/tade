@@ -21,7 +21,7 @@
     │                            ▕│   Reviews, checks and merges are the Forge port’s, not this server’s.         █│    
    ▸│▌· MCP servers            4 ▕│                                                                               █│    
     │▌                           ▕│ ○ Sentry (MCP)  sentry                                              Turn on   █│    
-━   │ · Harnesses' own         2 ▕│   Errors, traces and releases in Sentry, as its own server answers them.      ▕│   ━
+━   │ · Agents' own            2 ▕│   Errors, traces and releases in Sentry, as its own server answers them.      ▕│   ━
     │                            ▕│   https://mcp.sentry.dev/mcp                                                  ▕│    
     │                            ▕│   sentry needs a credential: paste one                                        ▕│   ▕
     │                            ▕│   Not the Sentry extension: that one is `sentry`, this is `mcp-sentry`.       ▕│   ▕

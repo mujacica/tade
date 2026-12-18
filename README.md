@@ -6,17 +6,16 @@ A control room in your terminal for running coding agents and landing what they 
 curl -fsSL https://tade.sh/install.sh | sh
 ```
 
-![Tade: a request typed to the orchestrator, an agent on Pi Durable at work asking for approval, and what its work came to — its commits, its review and the project's checks](https://raw.githubusercontent.com/mujacica/tade/main/images/tade.svg)
+![Tade: a request typed to the orchestrator, an agent at work asking for approval, and what its work came to — its commits, its review and the project's checks](https://raw.githubusercontent.com/mujacica/tade/main/images/tade.svg)
 
 Plenty of things run agents in parallel; the work still has to be read, checked and merged before it
 counts. Tade is where agent work becomes merged work, and everything it says about that work is read
 back out of git, the checks, the forge and what the agents spent — never graded by the agent that did
 it, and never remembered.
 
-Every agent, the orchestrator included, runs on [Pi Durable](https://github.com/earendil-works/pi):
-each step is stored as it happens, and the agents are held by an agent host of their own rather than
-by the window, so closing Tade stops nothing and opening it again picks every conversation up where
-it was.
+Every agent, the orchestrator included, stores each step as it happens, and the agents are held by
+an agent host of their own rather than by the window, so closing Tade stops nothing and opening it
+again picks every conversation up where it was.
 
 **Agents run as you.** Nothing in Tade contains them, so an agent can read and change whatever you
 can, including `~/.tade/config.yaml`, where the keys you paste in are kept. Approvals are yours to
@@ -28,7 +27,7 @@ always wins over the file.
 Agents down the left with what each has cost, their changes and files, the agent you are watching in
 the middle, the orchestrator along the bottom. One terminal, no browser.
 
-![The Tade window: agents, changes, files, an agent on Pi Durable asking to run a command, and the orchestrator below](https://raw.githubusercontent.com/mujacica/tade/main/images/window.svg)
+![The Tade window: agents, changes, files, an agent asking to run a command, and the orchestrator below](https://raw.githubusercontent.com/mujacica/tade/main/images/window.svg)
 
 ## Agents that outlive the window
 
@@ -47,12 +46,12 @@ reads, edits and commands folded to one line in words, what it is doing now and 
 line you type on. `ctrl+e` unfolds every call. A question it asks you waits for your answer, even
 across a restart.
 
-![An agent on Pi Durable: what was asked, its answers, its work folded to one line, and what it is writing now](https://raw.githubusercontent.com/mujacica/tade/main/images/durable-lane.svg)
+![An agent: what was asked, its answers, its work folded to one line, and what it is writing now](https://raw.githubusercontent.com/mujacica/tade/main/images/durable-lane.svg)
 
 ## An orchestrator you talk to
 
 Say or type what you want: it starts, steers and stops agents and shows every tool as it runs,
-including the ones that fail, with the reason. It runs on Pi Durable like the agents, and picks its
+including the ones that fail, with the reason. It runs like the agents, and picks its
 conversation back up rather than being introduced again.
 
 ![The orchestrator answering a request, each tool shown as it runs, one failing with the reason](https://raw.githubusercontent.com/mujacica/tade/main/images/orchestrator.svg)
@@ -207,7 +206,7 @@ company's, chosen per project. Settings › Accounts, here and on your phone, ad
 one, and each agent's pane says which account it runs as and how much of that plan is left. Claude
 Code and pi do the signing in, so a token never passes through Tade.
 
-![Accounts: Pi Durable's own sign-in with how much of its plan is used, and a second account one project runs as](https://raw.githubusercontent.com/mujacica/tade/main/images/accounts.svg)
+![Accounts: your own sign-in with how much of its plan is used, and a second account one project runs as](https://raw.githubusercontent.com/mujacica/tade/main/images/accounts.svg)
 
 ## Extensions and MCP servers
 

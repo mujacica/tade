@@ -72,7 +72,7 @@ export const REEL: Reel = {
   title: 'tade',
   about:
     'Tade in a terminal: a project with nothing running, a request typed to the orchestrator, ' +
-    'the orchestrator calling its tools, an agent on Pi Durable at work and asking for approval, and then what ' +
+    'the orchestrator calling its tools, an agent at work and asking for approval, and then what ' +
     'its work came to — its own commits, the review it is out for and the project’s checks run here.',
   frames: [
     { scenario: 'first-open', hold: 3 },
@@ -318,7 +318,7 @@ export const PICTURES: readonly Picture[] = [
     title: 'tade — checkout',
     about:
       'The Tade window: agents down the left with what each has spent, the changes they have made, ' +
-      'the files, an agent on Pi Durable in the middle — what it was asked, what it found, its reads ' +
+      'the files, an agent in the middle — what it was asked, what it found, its reads ' +
       'and edits on one line — held at a command it wants to run, and the orchestrator below.',
   },
   {
@@ -384,7 +384,7 @@ export const PICTURES: readonly Picture[] = [
     scenario: 'an-agent-on-pi-durable',
     crop: { top: 2, left: 31, width: 89, height: 21 },
     about:
-      'An agent on Pi Durable, its lane as Tade draws it: what you asked on a band of its own, its ' +
+      'An agent, its lane as Tade draws it: what you asked on a band of its own, its ' +
       'answers after a dot, a stretch of reads, edits and a test run folded to one grey line in ' +
       'words, what it is writing now and for how long, and the line you type on with its time and ' +
       'tokens under it.',
@@ -489,7 +489,7 @@ export const PICTURES: readonly Picture[] = [
     scenario: 'settings-accounts',
     crop: 'panel',
     about:
-      'Accounts: Pi Durable’s own sign-in with how much of its plan is used and how many agents ' +
+      'Accounts: your own sign-in with how much of its plan is used and how many agents ' +
       'run as it, a second account beside it that new agents in one project run as, what can be ' +
       'done to each, and that any agent can read the keys kept in config.yaml.',
   },

@@ -2,9 +2,9 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ ╭─ Model for stripe-v15 ─────────────────────────────────────────────────────────────────────────────────── esc ─╮   
    │  ▏type to narrow: opus, kimi, openrouter…                                                                      │───
- ▌ │ stripe-v15 is on its default model, in codex                                                                   │   
+ ▌ │ stripe-v15 is on its default model                                                                             │   
  ▌ │                                                                                                                │   
-   │ codex names its own models (codex debug models), and the codex on this machine did not answer                 ▕│   
+   │ Names its own models (codex debug models), and the codex on this machine did not answer                       ▕│   
    │                                                                                                               ▕│   
    │                                                                                                               ▕│   
    │                                                                                                               ▕│   
@@ -26,7 +26,7 @@
    │                                                                                                               ▕│  ▕
    │                                                                                                               ▕│  ▕
    │                                                                                                                │  ▕
-   │ ↑↓ choose · enter switches · 0 of 0 in codex                                                         Cancel    │  ▕
+   │ ↑↓ choose · enter switches · 0 of 0                                                                  Cancel    │  ▕
  ❯ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯  ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                  type, or hold    ctrl   +   space   

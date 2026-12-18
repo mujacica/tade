@@ -21,7 +21,7 @@
     │                            ▕│   hand.                                                                       ▕│    
    ▸│ · MCP servers            4 ▕│ · Lets new errors find you: proposes a fix for each new or returning issue.   ▕│    
     │                            ▕│ · Says something back — resolve, ignore, assign — only when you asked for     ▕│    
-━   │ · Harnesses' own         2 ▕│   it.                                                                         ▕│   ━
+━   │ · Agents' own            2 ▕│   it.                                                                         ▕│   ━
     │                            ▕│ · The token is kept in `config.yaml`, which any agent you run can read.       ▕│    
     │                            ▕│                                                                               ▕│   ▕
     │                            ▕│ TOOLS                                                                         ▕│   ▕

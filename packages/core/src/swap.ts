@@ -303,7 +303,7 @@ export function swapSays(
     : due.until > 0
       ? `It comes back to ${from} once that window resets, in ${duration(due.until - now)}.`
       : `It comes back to ${from} once a reading says that window has room again.`
-  return `${from} has used ${Math.round(due.used)}% of its ${due.window} window, past the ${rule.at}% Tade swaps at, so new ${due.harness} agents run as ${there} (${room}), and running ones move there as each finishes its turn, their conversations carried. ${back}`
+  return `${from} has used ${Math.round(due.used)}% of its ${due.window} window, past the ${rule.at}% Tade swaps at, so new agents run as ${there} (${room}), and running ones move there as each finishes its turn, their conversations carried. ${back}`
 }
 
 /** What a swap's ending says. */

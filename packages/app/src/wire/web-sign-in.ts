@@ -1,4 +1,4 @@
-import { HARNESS_CHOICES, type LaneId, orchestratorAccount, ownSignInName } from '@tade/core'
+import { type LaneId, orchestratorAccount, ownSignInName } from '@tade/core'
 import type { SignInKey, SignInStanding, WebSigningIn } from '@tade/web'
 import { notify, type Wiring } from './context.ts'
 import { COLS, LOOK_MS, SignInLane } from './sign-in-lane.ts'
@@ -61,8 +61,7 @@ export class OrchestratorSignIn implements WebSigningIn {
         const config = this.wire.opts.config
         const harness = config.orchestrator.harness
         const account = orchestratorAccount(config)
-        const title = HARNESS_CHOICES.find((one) => one.id === harness)?.title ?? harness
-        const who = account ?? ownSignInName(config, harness) ?? `${title}'s own sign-in`
+        const who = account ?? ownSignInName(config, harness) ?? 'its own sign-in'
         const signing = this.wire.opts.client.signInFor(harness, account, { browser: false })
         return {
           key: `${harness}:${account ?? ''}`,

@@ -692,10 +692,8 @@ describe('whether the person themselves named it', () => {
     expect(named('let the fast route think at high thinking', two)).toEqual([
       'workers.routes.fast.thinking',
     ])
-    // The path itself still names a row, as it names everything else.
-    expect(named('set workers.routes.fast.harness to durable', two)).toEqual([
-      'workers.routes.fast.harness',
-    ])
+    // A route's harness is no row: there is one, and it is not the person's to choose.
+    expect(named('set workers.routes.fast.harness to durable', two)).toEqual([])
   })
 
   it('names which route new agents and a project run on, and a price, only by what says which', () => {
@@ -724,14 +722,16 @@ describe('whether the person themselves named it', () => {
 
   it('adds a route by the row it would have, and never by its provider', () => {
     const config = ConfigSchema.parse({})
-    const row = rowToAdd(config, 'workers.routes.durable.harness')
-    expect(row?.title).toBe('durable route harness')
-    expect(row?.means).toContain('there is no durable route yet, and this adds it')
-    expect(rowToAdd(config, 'workers.routes.durable.provider')).toBeNull()
-    expect(rowToAdd(config, 'workers.routes.default.harness')).toBeNull()
-    expect(settingReach('workers.routes.durable.provider').reach).toBe('asked')
-    expect(namedBy(row!, ['use pi durable for everything'])).toBeNull()
-    expect(namedBy(row!, ['add a durable route with the durable harness'])).not.toBeNull()
+    const row = rowToAdd(config, 'workers.routes.fast.model')
+    expect(row?.title).toBe('fast route model')
+    expect(row?.means).toContain('there is no fast route yet, and this adds it')
+    expect(rowToAdd(config, 'workers.routes.fast.provider')).toBeNull()
+    // A harness is no row a route is added by: there is one, and nobody chooses it.
+    expect(rowToAdd(config, 'workers.routes.fast.harness')).toBeNull()
+    expect(rowToAdd(config, 'workers.routes.default.model')).toBeNull()
+    expect(settingReach('workers.routes.fast.provider').reach).toBe('asked')
+    expect(namedBy(row!, ['make everything faster'])).toBeNull()
+    expect(namedBy(row!, ['add a fast route with a cheaper model'])).not.toBeNull()
   })
 
   it('names an account row by its harness with the word, never by `accounts` or the harness alone', () => {
@@ -860,9 +860,9 @@ describe('whether the person themselves named it', () => {
     ]) {
       expect(named(line), line).toEqual([])
     }
-    expect(named('switch your harness to claude-code')).toEqual(['orchestrator.harness'])
-    expect(named('set the orchestrator’s harness to pi')).toEqual(['orchestrator.harness'])
-    expect(named('set orchestrator.harness to codex')).toEqual(['orchestrator.harness'])
+    // Its harness is no row: there is one, and it is not the person's to choose.
+    expect(named('switch your harness to claude-code')).toEqual([])
+    expect(named('set orchestrator.harness to codex')).toEqual([])
     expect(named('change your model to sonnet')).toEqual(['orchestrator.model'])
     expect(named('use your own model for this, a cheaper one')).toEqual(['orchestrator.model'])
     expect(named('make the orchestrator’s thinking high')).toEqual(['orchestrator.thinking'])
@@ -873,13 +873,7 @@ describe('whether the person themselves named it', () => {
     if (!model) throw new Error('no orchestrator model row')
     expect(spokenAs(model)).toBe('your model')
     expect(namedBy(model, [`yes, change ${spokenAs(model)} to opus`])).not.toBeNull()
-    const harness = own().find((one) => one.path === 'orchestrator.harness')
-    if (!harness) throw new Error('no orchestrator harness row')
-    expect(spokenAs(harness)).toBe('your harness')
-    // Its search words still find it on the panel; they only stopped naming it.
-    const group = settingsOf(ConfigSchema.parse({})).find((one) => one.id === 'orchestrator')
-    if (!group) throw new Error('no orchestrator group')
-    expect(settingFound(group, harness, ['claude', 'code'])).toBe(true)
+    expect(own().find((one) => one.path === 'orchestrator.harness')).toBeUndefined()
   })
 
   it('moves the orchestrator to another of its accounts only on words naming its own account', () => {

@@ -70,12 +70,10 @@ const QUEUE: Readonly<Record<string, string>> = {
  * the model here, where a page with no such header looks for it.
  */
 export function awayMenuOf(items: readonly MenuItem[], extras: MenuExtras): MenuItemIn[] {
+  // No "Run in harness…": there is one harness, and which it is is never the
+  // person's to choose or read (`extras.harnesses` is still carried, unread).
   const made = items.flatMap((item) =>
-    item.id === 'model'
-      ? [itemOf(item, extras), thinkingOf(extras)]
-      : item.id === 'account' && (extras.harnesses ?? []).length > 0
-        ? [itemOf(item, extras), harnessOf(extras)]
-        : [itemOf(item, extras)],
+    item.id === 'model' ? [itemOf(item, extras), thinkingOf(extras)] : [itemOf(item, extras)],
   )
   return extras.budgetUsd === null ? made : [...made, budgetOf(extras.budgetUsd)]
 }
@@ -96,30 +94,12 @@ function budgetOf(usd: number): MenuItemIn {
   }
 }
 
-/**
- * Run in another harness… (`tade_agent_harness`), put after the account it
- * runs as: the window's own row has no such item, and its orchestrator does it
- * on your word, so a phone offers it here as the press it is.
- */
-function harnessOf(extras: MenuExtras): MenuItemIn {
-  return {
-    id: 'harness',
-    label: 'Run in harness…',
-    off: null,
-    note: extras.offers?.harness ?? null,
-    danger: false,
-    divider: false,
-    act: { kind: 'choose', verb: 'harness', choices: [...(extras.harnesses ?? [])], why: null },
-  }
-}
-
 function thinkingOf(extras: MenuExtras): MenuItemIn {
-  const harness = extras.offers?.harness ?? 'this harness'
   const shown = extras.offers?.thinking.shown !== false
   return {
     id: 'thinking',
     label: 'Thinking…',
-    off: !shown ? `not in ${harness}` : extras.running ? null : 'not running',
+    off: !shown ? 'not offered' : extras.running ? null : 'not running',
     note: extras.thinking,
     danger: false,
     divider: false,

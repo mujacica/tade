@@ -195,9 +195,10 @@ describe('the account an agent runs as, as its header says it', () => {
     expect(plain.routes.accountShown('app/refunds')?.label).toBe('default')
   })
 
-  it('says an agent an older Tade filed under Claude Code is on the Pi Durable sign-in it borrows', async () => {
-    // Claude Code's sign-ins are Pi Durable's now (`signsInAs`): an agent
-    // whose harness was written down as claude-code is shown on that one.
+  it('says an agent an older Tade filed under Claude Code is on the sign-in it borrows, by its name alone', async () => {
+    // Claude Code's sign-ins are the one harness's now (`signsInAs`): an agent
+    // whose harness was written down as claude-code is shown on that one, and
+    // never with the harness's name.
     const { routes, learn } = on(
       'claude-code',
       'vrolta',
@@ -206,7 +207,7 @@ describe('the account an agent runs as, as its header says it', () => {
     )
     await learn()
     expect(routes.accountShown('app/refunds')).toMatchObject({
-      label: 'durable @vrolta',
+      label: '@vrolta',
       left: { percent: 10, window: '5h' },
     })
   })

@@ -1,4 +1,4 @@
-import { HARNESS_CHOICES, KEYS_AND_AGENTS, ownSignInName, windowLabel } from '@tade/core'
+import { KEYS_AND_AGENTS, ownSignInName, windowLabel } from '@tade/core'
 import type { AccountAway, AccountsAnswer, AccountsCall, WebAccounts } from '@tade/web'
 import type { AccountView } from '@tade/workbench'
 import { takeAccountRequests } from '@tade/workbench/account-requests'
@@ -105,7 +105,7 @@ export class AccountsHere implements WebAccounts {
         case 'use': {
           await client.useAccount(call.harness, call.account)
           const who = this.whoOf(call.harness, call.account, 'its own sign-in')
-          return `New ${titleOf(call.harness)} agents run as ${who}.`
+          return `New agents run as ${who}.`
         }
         case 'sign-out':
           await client.signOut(call.harness, call.account)
@@ -126,8 +126,8 @@ export class AccountsHere implements WebAccounts {
             call.name === '' ? null : call.name,
           )
           return named === null
-            ? `${titleOf(call.harness)}'s own sign-in has no name.`
-            : `${titleOf(call.harness)}'s own sign-in is called ${named}.`
+            ? 'Your own sign-in has no name.'
+            : `Your own sign-in is called ${named}.`
         }
         case 'key': {
           const where = await client.saveAccountKey(call.account, call.key)
@@ -145,14 +145,9 @@ export class AccountsHere implements WebAccounts {
     this.deps.reread()
   }
 
-  /** What an account is called: its name, its own sign-in's name, or its harness's own sign-in. */
+  /** What an account is called: its name, its own sign-in's name, or `the own sign-in`. */
   private whoOf(harness: string, account: string | null, own?: string): string {
-    return (
-      account ??
-      ownSignInName(this.wire.opts.config, harness) ??
-      own ??
-      `${titleOf(harness)}'s own sign-in`
-    )
+    return account ?? ownSignInName(this.wire.opts.config, harness) ?? own ?? 'the own sign-in'
   }
 
   /** Written down as the device's: that it pressed, and how it went — never a name or a key. */
@@ -163,9 +158,12 @@ export class AccountsHere implements WebAccounts {
   }
 }
 
-/** A harness as people call it. */
-function titleOf(harness: string): string {
-  return HARNESS_CHOICES.find((one) => one.id === harness)?.title ?? harness
+/**
+ * A harness as the page heads its accounts: `Accounts`, never the harness's
+ * name — there is one, and which it is is Tade's business, not the person's.
+ */
+function titleOf(_harness: string): string {
+  return 'Accounts'
 }
 
 /** One account as the page draws it, out of what its harness said. */

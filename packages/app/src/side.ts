@@ -455,7 +455,6 @@ function uncarried(id: string, machine: string): string {
  */
 const ID_ACTIONS = [
   'close-task',
-  'harness',
   'model',
   'thinking',
   'split',
@@ -521,7 +520,6 @@ function actionCarried(name: string, move: (id: string) => string, out: boolean)
 function subjectCarried(subject: MenuSubject, move: (id: string) => string): MenuSubject {
   switch (subject.kind) {
     case 'task':
-    case 'harness':
     case 'account':
     case 'thinking':
     case 'lane':

@@ -124,7 +124,7 @@ export const SEER_IS_SENTRYS =
  * Code sign-ins, so an account or a choice of account filed under `claude-code` is Pi Durable's.
  */
 export const ONE_HARNESS =
-  'Tade runs every agent on its own, Pi Durable — Claude through your Claude Code sign-in, ChatGPT through pi’s — so this reads as durable'
+  'Tade runs every agent on its own — Claude through your Claude Code sign-in, ChatGPT through pi’s — so there is nothing to choose here, and this is read as the one there is'
 
 /** The harnesses there were, beside the one there is. */
 const GONE_HARNESSES = ['pi', 'claude-code', 'codex', 'acp', 'grok', 'opencode'] as const

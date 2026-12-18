@@ -290,8 +290,8 @@ export function foldersPage(shown: FoldersShown, wanted: PlainWanted): PlainPage
 
 // ── evaluations ─────────────────────────────────────────────────────────────
 
+// No Harness: there is one, and it is not the person's to read (`EVAL_TABS`).
 const BY: readonly { id: keyof EvaluationsOut['by']; words: string }[] = [
-  { id: 'harness', words: 'Harness' },
   { id: 'model', words: 'Model' },
   { id: 'persona', words: 'Persona' },
   { id: 'template', words: 'Template' },
@@ -301,7 +301,7 @@ export function evaluationsPage(out: EvaluationsOut, wanted: PlainWanted): Plain
   const tabs = ['cards', 'judge']
   const at = wanted.at.split('/')[0] ?? ''
   const on = tabs.includes(at) ? at : 'cards'
-  const by = BY.find((one) => one.id === wanted.at.split('/')[1])?.id ?? 'harness'
+  const by = BY.find((one) => one.id === wanted.at.split('/')[1])?.id ?? 'model'
   const page = {
     ...plainNone('evaluations', null),
     at: on === 'cards' ? `cards/${by}` : on,

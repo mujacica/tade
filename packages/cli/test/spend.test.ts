@@ -138,10 +138,12 @@ it('groups what it cost by harness, sign-in and provider, and says which money i
     child.on('exit', (code) => resolve({ code, stdout }))
   })
   expect(result.code).toBe(0)
-  expect(result.stdout).toContain('by harness')
-  expect(result.stdout).toContain('claude-code')
+  // Never by harness: there is one, and it is Tade's business.
+  expect(result.stdout).not.toContain('by harness')
   expect(result.stdout).toContain('by sign-in')
-  expect(result.stdout).toContain('pi@work')
+  expect(result.stdout).toContain('@work')
+  expect(result.stdout).toContain('your own sign-in')
+  expect(result.stdout).not.toMatch(/(claude-code|pi)@/)
   expect(result.stdout).toContain('by provider')
   // Claude Code reaches Anthropic and no router, whatever the route wished
   // for, so both its turns are Anthropic's; pi is the harness that really
@@ -250,8 +252,8 @@ it('says how close each plan ran to its ceiling, out of what was written down as
   const said = await spend([])
   expect(said.code).toBe(0)
   expect(said.stdout).toContain('plans, the fullest each window was seen as a turn ended')
-  expect(said.stdout).toMatch(/claude-code\s+5h\s+93%\s+just now\s+← tight/)
-  expect(said.stdout).toMatch(/claude-code\s+7d\s+20%\s+just now\n/)
+  expect(said.stdout).toMatch(/your own sign-in\s+5h\s+93%\s+just now\s+← tight/)
+  expect(said.stdout).toMatch(/your own sign-in\s+7d\s+20%\s+just now\n/)
   // Never a dollar beside it: a share of a window is not money.
   expect(said.stdout).not.toMatch(/93%.*\$/)
   const json = await spend(['--json'])
@@ -300,7 +302,7 @@ it('says where each sign-in stands now out of its last reading, a window that re
   expect(out.stdout).toContain('nothing spent or run today')
   expect(out.stdout).toContain('plans now, as each sign-in last said')
   // At least what it said, with how old the saying is — never as fresh.
-  expect(out.stdout).toMatch(/durable\s+7d\s+≥41%\s+resets in 3d[^\n]*recalled 2h ago/)
+  expect(out.stdout).toMatch(/your own sign-in\s+7d\s+≥41%\s+resets in 3d[^\n]*recalled 2h ago/)
   // And the window that started over is reset, never its old 93%.
   expect(out.stdout).toMatch(/\s+5h\s+reset 1h ago/)
   expect(out.stdout).not.toContain('93%')

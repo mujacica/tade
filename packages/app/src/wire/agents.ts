@@ -990,11 +990,11 @@ export class Agents implements Subject {
     try {
       offered = client.resumeOf(harness)
     } catch (err) {
-      return `opened ${task} again; whether ${harness} came back to its conversation it cannot say: ${why(err)}`
+      return `opened ${task} again; whether it came back to its conversation it cannot say: ${why(err)}`
     }
     return offered.shown
       ? `opened ${task} where it left off`
-      : `opened ${task} again — ${harness} ${offered.note}`
+      : `opened ${task} again — its agent ${offered.note}`
   }
 
   /**

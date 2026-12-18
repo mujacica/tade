@@ -180,21 +180,24 @@ export function momentsIn(words, now) {
 
 /**
  * What a sign-in is called, as the window's strip and Spend page and
- * `tade_limits` call it (`@tade/core`'s `planLabel`): `claude-code` for the
- * harness's own, `claude-code @personal` for an added account or the name its
- * own was given.
+ * `tade_limits` call it (`@tade/core`'s `planLabel`): `your own sign-in` for the
+ * own one, `@personal` for an added account or the name its own was given —
+ * never the harness, which is Tade's business and not the person's.
  *
- * A sign-in with no name of its own would read as one twice beside another of
- * its harness's: there each unnamed one past the first is
- * told apart by its place, `claude-code #2` — which says nothing the rows do
- * not, how many there are and the order they arrive in (`plansKeyed`).
+ * A sign-in with no name of its own would read as one twice beside another:
+ * there each unnamed one past the first is told apart by its place,
+ * `your own sign-in #2` — which says nothing the rows do not, how many there are
+ * and the order they arrive in (`plansKeyed`).
  */
 export function signInLabel(row, rows) {
   const account = row.account?.words ?? null
-  if (account !== null) return `${row.harness} @${account}`
+  if (account !== null) return `@${account}`
   const unnamed = rows.filter(
     (one) => one.harness === row.harness && (one.account?.words ?? null) === null,
   )
   const at = unnamed.findIndex((one) => one.id === row.id)
-  return unnamed.length < 2 || at <= 0 ? row.harness : `${row.harness} #${at + 1}`
+  return unnamed.length < 2 || at <= 0 ? OWN : `${OWN} #${at + 1}`
 }
+
+/** The own sign-in, unnamed: as `@tade/core`'s `OWN_SIGN_IN_SAID` says it. */
+const OWN = 'your own sign-in'

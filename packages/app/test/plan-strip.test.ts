@@ -228,7 +228,7 @@ describe('what a subscription has left, in the strip', () => {
     expect(plain(foot(strip()))).not.toContain('durable 5h')
     const two = plain(foot(strip({ plan: four })))
     // The fullest is the one that stops somebody working, and it is named.
-    expect(two).toContain('durable @work ⇄ 5h █████░ 91%')
+    expect(two).toContain('@work ⇄ 5h █████░ 91%')
     // One account's windows, never the fullest of each: the 7d beside it is
     // the one that account named, and @work named none.
     expect(two).not.toContain('7d')
@@ -251,7 +251,7 @@ describe('what a subscription has left, in the strip', () => {
     const row = plain(foot(chosen))
     // Not the tightest any more: 91% is somebody else's, and a person who went
     // to look at this one did not ask to be moved back.
-    expect(row).toContain('durable ⇄ 5h █████░ 78%')
+    expect(row).toContain('your own sign-in ⇄ 5h █████░ 78%')
     expect(row).not.toContain('91%')
   })
 
@@ -261,13 +261,13 @@ describe('what a subscription has left, in the strip', () => {
     const gone = plain(
       foot(strip({ plan: four }, { planShown: { harness: 'durable', account: 'reviews' } })),
     )
-    expect(gone).toContain('durable @work ⇄ 5h █████░ 91%')
+    expect(gone).toContain('@work ⇄ 5h █████░ 91%')
     expect(gone).not.toContain('reviews')
   })
 
   it('makes the name the thing you press, and lights it on its own', () => {
     const pointed = strip({ plan: four }, { hover: { kind: 'action', name: 'plan-next' } })
-    expect(linked(foot(pointed), 'durable @work')).toBe(true)
+    expect(linked(foot(pointed), '@work')).toBe(true)
     const hit = pointed.hits.find(
       (one) => one.target.kind === 'action' && one.target.name === 'plan-next',
     )

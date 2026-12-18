@@ -18,11 +18,6 @@ import type { Setting, SettingGroup } from './settings.ts'
 /** Words that name an MCP server's row together with its name (`saidTogether`). */
 const SERVER_WORDS = ['server', 'mcp']
 
-/** A harness as people call it. */
-function titleOf(harness: string): string {
-  return HARNESS_CHOICES.find((one) => one.id === harness)?.title ?? harness
-}
-
 /** What names one account's rows: its name with `account`, never its name alone. */
 function accountSaid(name: string): string {
   return `${name} account`
@@ -37,13 +32,19 @@ function accountSaid(name: string): string {
  * changed: that is another account.
  */
 function harnessRow(name: string, harness: string): Setting {
+  // Which harness is Tade's to know and nobody's to read: the choice is drawn
+  // as whether the account is there, and writes the one harness there is.
+  const about: Record<string, { group: string; note: string; label: string }> = {
+    '': { group: '', note: '', label: 'removed' },
+  }
+  for (const one of HARNESS_CHOICES) about[one.id] = { group: '', note: '', label: 'added' }
   return {
     path: `accounts.${name}.harness`,
-    title: `${accountSaid(name)} harness`,
-    means: `which harness ${name} is a sign-in of; set on a name that is not there to add one, empty to take ${name} away, signed out`,
+    title: accountSaid(name),
+    means: `whether ${name} is one of your accounts; set on a name that is not there to add one, empty to take ${name} away, signed out`,
     value: harness,
     fallback: 'no such account',
-    type: { kind: 'choice', options: ['', ...HARNESS_CHOICES.map((one) => one.id)] },
+    type: { kind: 'choice', options: ['', ...HARNESS_CHOICES.map((one) => one.id)], about },
     live: true,
     saidAs: [accountSaid(name)],
   }
@@ -61,7 +62,7 @@ function accountRows(config: Config): Setting[] {
       {
         path: `accounts.${name}.kind`,
         title: `${said} kind`,
-        means: `subscription: signed in to a plan in ${titleOf(account.harness)}’s own sign-in; api-key: paid with a key you type into Settings`,
+        means: 'subscription: signed in to a plan; api-key: paid with a key you type into Settings',
         value: account.kind,
         fallback: 'subscription',
         type: { kind: 'choice', options: ['subscription', 'api-key'] },
@@ -291,7 +292,7 @@ export function openedGroup(config: Config, extensions: readonly string[] = []):
     id: 'opened',
     title: 'What only your words change',
     about:
-      'What lets agents act unasked, gives them tools or a sign-in, or sends something somewhere: the tools approvals let through, where speech and work are sent, the accounts beside each harness’s own sign-in, the MCP servers, and each extension’s switch. A key is never here: you type it into Settings or `tade config`.',
+      'What lets agents act unasked, gives them tools or a sign-in, or sends something somewhere: the tools approvals let through, where speech and work are sent, the accounts beside your own sign-in, the MCP servers, and each extension’s switch. A key is never here: you type it into Settings or `tade config`.',
     keywords: [
       'account',
       'accounts',

@@ -176,14 +176,12 @@ export async function signInSomewhere(
   look: Look,
   again: () => Promise<Look>,
 ): Promise<void> {
-  ui.say('Agents are run by a harness, and each keeps its own sign-in.')
-  ui.say('Tade ships with pi and runs it unless you say otherwise:')
-  ui.say(
-    '  · one pi sign-in covers subscriptions (ChatGPT, Copilot, xAI, …) — a Claude subscription belongs in Claude Code: through pi, Anthropic bills it as extra usage',
-  )
+  ui.say('Agents need a sign-in to run on:')
+  ui.say('  · a Claude subscription, through the Claude Code you are signed in to')
+  ui.say('  · a ChatGPT, Copilot or xAI subscription')
   ui.say('  · or an API key for any of 30-odd providers, read from your environment')
   ui.say('  · or a local model — Ollama, llama.cpp, LM Studio, anything OpenAI-shaped')
-  ui.say('Credentials stay with the harness. Tade never sees, stores or sends them.')
+  ui.say('Credentials stay where the sign-in keeps them. Tade never sees, stores or sends them.')
   ui.say('')
 
   let here = look
@@ -249,7 +247,8 @@ export function dictationSaid(platform: string): string {
  */
 export function harnessLines(harnesses: readonly HarnessHere[], now = Date.now()): string[] {
   return harnesses.map((one) => {
-    const name = `${one.id}${one.inUse ? '' : ' (nothing is set to use it)'}`
+    // Never the harness's id: there is one, and which it is is Tade's business.
+    const name = `agents${one.inUse ? '' : ' (nothing is set to use it)'}`
     if (one.signedIn) {
       const who = one.who ? ` as ${one.who}` : ''
       return `  ✓ ${name} — signed in${who} · ${signInLasts(one.until, now)}`
@@ -265,28 +264,28 @@ export function harnessLines(harnesses: readonly HarnessHere[], now = Date.now()
 function offerFor(harness: HarnessHere): string {
   if (!harness.installed) {
     const how = 'command' in harness.install ? harness.install.command : 'by hand'
-    return `${harness.id} — install it first: ${how}`
+    return `install it first: ${how}`
   }
-  return `${harness.id} — ${harness.signIn?.how ?? 'run its own sign-in'}`
+  return harness.signIn?.how ?? 'run its own sign-in'
 }
 
 /** Install it if it is not here, then run its own sign-in where we can see it. */
 async function signInto(ui: Ui, harness: HarnessHere): Promise<void> {
   if (!harness.installed) {
-    if (!(await offerInstall(ui, harness.id, harness.install))) return
+    if (!(await offerInstall(ui, 'what agents sign in with', harness.install))) return
     // It signs in next time round: the adapter was made before the install,
     // and what it can do is asked again rather than assumed.
-    ui.say(`  ${harness.id} is installed — choose it again to sign in`)
+    ui.say('  it is installed — choose it again to sign in')
     return
   }
   const sign = harness.signIn
   if (!sign) {
-    ui.say(`  ${harness.id} has no sign-in to offer — an API key in your environment is the way`)
+    ui.say('  there is no sign-in to offer here — an API key in your environment is the way')
     return
   }
   ui.say(`  ${sign.how}`)
   await ui.run(
-    `${harness.id} — sign in, then ctrl+] to come back`,
+    'sign in, then ctrl+] to come back',
     sign.launch.command,
     [...sign.launch.args],
     sign.launch.env,

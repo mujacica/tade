@@ -22,9 +22,10 @@ const screen = (panel = evaluationsPanel(), width = 120, height = 34, view = eva
 describe('the Evaluations panel', () => {
   it('tabs through the groupings and the judge, and ← → through the ranges', () => {
     const panel = evaluationsPanel()
-    expect(panel).toMatchObject({ tab: 'harness', window: 'all' })
+    // No Harness tab: there is one, and it is Tade's business.
+    expect(panel).toMatchObject({ tab: 'model', window: 'all' })
     const next = evaluationsKey(panel, 'tab').panel
-    expect(next).toMatchObject({ tab: 'model', scroll: 0 })
+    expect(next).toMatchObject({ tab: 'persona', scroll: 0 })
     expect(evaluationsKey(panel, 'shift+tab').panel).toMatchObject({ tab: 'judge' })
     expect(evaluationsKey(panel, 'left').panel).toMatchObject({ window: 'month' })
     expect(evaluationsKey(panel, 'right').panel).toMatchObject({ window: 'today' })

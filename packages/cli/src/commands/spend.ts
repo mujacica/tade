@@ -159,8 +159,7 @@ export function registerSpend(program: Command, io: Io, setExit: (code: number) 
       )
       const width = Math.max(
         ...[...projects, ...models, ...agents].map((n) => shown(n).length),
-        ...names(report.byHarness, ran.byHarness).map((n) => shown(n).length),
-        ...names(report.byAccount, ran.byAccount).map((n) => shown(n).length),
+        ...names(report.byAccount, ran.byAccount).map((n) => signInSaid(n).length),
         ...names(report.byProvider, ran.byProvider).map((n) => shown(n).length),
         7,
       )
@@ -188,12 +187,12 @@ export function registerSpend(program: Command, io: Io, setExit: (code: number) 
       }
       // How it was reached, which is what tells one model's three rows apart.
       // Only where there is more than one of something: a machine with one
-      // harness and one key learns nothing from a list of one.
+      // key learns nothing from a list of one. Never by harness: there is one,
+      // and it is Tade's business (`--json` still carries `byHarness`).
       const already: string[] = []
       for (const facet of [
-        { title: 'by harness', spend: report.byHarness, ran: ran.byHarness },
-        { title: 'by sign-in', spend: report.byAccount, ran: ran.byAccount },
-        { title: 'by provider', spend: report.byProvider, ran: ran.byProvider },
+        { title: 'by sign-in', spend: report.byAccount, ran: ran.byAccount, named: signInSaid },
+        { title: 'by provider', spend: report.byProvider, ran: ran.byProvider, named: shown },
       ]) {
         const keys = names(facet.spend, facet.ran).sort(
           (a, b) =>
@@ -212,7 +211,7 @@ export function registerSpend(program: Command, io: Io, setExit: (code: number) 
         io.out('')
         io.out(facet.title)
         for (const key of keys) {
-          io.out(`  ${line(shown(key), width, facet.spend[key], facet.ran[key])}`)
+          io.out(`  ${line(facet.named(key), width, facet.spend[key], facet.ran[key])}`)
         }
       }
       // Per agent, longest first: the detail behind the totals above.
@@ -295,6 +294,19 @@ function names(spend: Record<string, unknown>, ran: Record<string, unknown>): st
  */
 function shown(key: string): string {
   return key === UNRECORDED ? 'not recorded' : key
+}
+
+/**
+ * A sign-in's bucket (`accountBucket`, `<harness>@<account>`) as every surface
+ * labels it (`planLabel`): by the account, never the harness.
+ */
+function signInSaid(key: string): string {
+  if (key === UNRECORDED) return shown(key)
+  const at = key.indexOf('@')
+  return planLabel({
+    harness: at === -1 ? key : key.slice(0, at),
+    account: at === -1 ? null : key.slice(at + 1),
+  })
 }
 
 /**

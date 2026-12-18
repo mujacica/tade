@@ -127,7 +127,7 @@ describe('what a chat costs', () => {
   })
 
   it('counts towards the sign-in and the provider it ran through, like any agent', () => {
-    expect(view('account').rows.map((row) => row.label)).toContain('claude-code @work')
+    expect(view('account').rows.map((row) => row.label)).toContain('@work')
     expect(view('provider').rows.map((row) => row.label)).toContain('anthropic')
   })
 

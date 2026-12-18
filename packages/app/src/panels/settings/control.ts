@@ -352,7 +352,7 @@ export function settingsDropdown(
     // gathered across them.
     const said =
       offered.length === 0 && setting.type.kind === 'model'
-        ? `No models from ${setting.type.harness} yet.`
+        ? 'No models yet.'
         : 'Nothing matches that.'
     rows.push(new Row(inner, skin).space().text(said, skin.hint).build())
   }

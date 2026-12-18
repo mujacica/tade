@@ -1,7 +1,7 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2╭─ Bring a chat back ──────────────────────────────────────────────────────────────────── esc ─╮h ▾     ×   
-            │ Each comes back on its own conversation, in its harness and folder.                          │────────────
+            │ Each comes back on its own conversation, in its folder.                                      │────────────
  ▌ ! stripe-│                                                                                              │            
  ▌   wants y│ Closed chats                                                                                ▕│            
             │▌ claude-code 5  ~                                                   closed Sun 13 Sep 12:08 ▕│            
@@ -9,7 +9,7 @@
      working│  pi 3  ~/notes                                                      closed Sat 12 Sep 18:40 ▕│            
             │    why is my fan running at night                                                           ▕│            
  ▸ SMART QUE│                                                                                             ▕│            
- ▸ SCHEDULES│ Other conversations, kept by their harness                                                  ▕│            
+ ▸ SCHEDULES│ Other conversations                                                                         ▕│            
  ▾ CHANGES  │  Claude Code  ~                                                            Fri 11 Sep 09:15 ▕│            
   M package.│    My disk usage is huge from unknown sources - can you analyze what is using it            ▕│            
   A …/webhoo│ ▲ could not read codex's conversations in ~: EACCES: permission denied                      ▕│            

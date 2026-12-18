@@ -335,9 +335,10 @@ export const HARNESS_CHOICES: readonly {
 }[] = [
   {
     id: 'durable',
-    title: 'Pi Durable',
+    // Never drawn: there is one harness, and which it is is Tade's business.
+    title: 'Agent',
     about:
-      'Tade’s own agent on Pi Durable, every step stored as it happens: Claude on your Claude Code plan and accounts, or GPT on a ChatGPT one',
+      'Tade’s own agent, every step stored as it happens: Claude on your Claude Code plan and accounts, or GPT on a ChatGPT one',
     ready: true,
     orchestrates: true,
   },

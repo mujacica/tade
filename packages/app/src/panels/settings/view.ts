@@ -1,6 +1,6 @@
 import { visibleWidth } from '@earendil-works/pi-tui/dist/utils.js'
 import type { Setting, SettingGroup } from '@tade/core'
-import { HARNESS_CHOICES, KEYS_AND_AGENTS, settingLabel, windowUsed } from '@tade/core/pure'
+import { KEYS_AND_AGENTS, settingLabel, windowUsed } from '@tade/core/pure'
 import { type Hit, sameTarget, type Target } from '../../hits.ts'
 import { blank, box, NO_POINTER, type Pointer, Row } from '../../ui.ts'
 import { awayLines } from '../away/view.ts'
@@ -315,7 +315,9 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
     }
     const harnesses = [...new Set(ctx.accounts.map((one) => one.harness))]
     for (const harness of harnesses) {
-      const title = HARNESS_CHOICES.find((one) => one.id === harness)?.title ?? harness
+      // Headed as your sign-ins, never by the harness: there is one, and which
+      // it is is Tade's business, not the person's.
+      const title = 'Your sign-ins'
       body.push(
         new Row(form, skin)
           .space()
@@ -379,14 +381,14 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
       buttons(harness, undefined)
       const why = mine.find((one) => !one.canAdd)?.why
       if (why) {
-        for (const line of wrapTo(`${title} ${why}.`, form - 4, 2)) {
+        for (const line of wrapTo(`${why.charAt(0).toUpperCase()}${why.slice(1)}.`, form - 4, 2)) {
           body.push(new Row(form, skin).space(3).text(line, skin.hint).build())
         }
       }
       body.push(blank(form))
     }
     if (ctx.accounts.length === 0)
-      for (const line of wrapTo('Asking each harness…', form - 2, 4)) {
+      for (const line of wrapTo('Asking who is signed in…', form - 2, 4)) {
         body.push(new Row(form, skin).space().text(line, skin.hint).build())
       }
     // Where somebody decides which sign-in agents run as, and adds one with a

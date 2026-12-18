@@ -53,7 +53,6 @@ export function models(panel: ModelPanel, ctx: PanelContext): Drawn {
       .space()
       .text(`${ctx.modelTarget} is on `, skin.hint)
       .text(printable(ctx.currentModel ?? 'its default model'), skin.busy)
-      .text(ctx.modelsFrom ? `, in ${ctx.modelsFrom.harness}` : '', skin.hint)
       .build(),
     blank(inner),
   ]
@@ -102,7 +101,8 @@ export function models(panel: ModelPanel, ctx: PanelContext): Drawn {
   })
   // Opened on what the harness said last, while it is asked again: said, so a
   // list that changes under you a moment later is one you were told about.
-  const asking = ctx.modelsFrom?.asking ? `asking ${ctx.modelsFrom.harness}…` : null
+  // Never by the harness's name: there is one, and it is Tade's business.
+  const asking = ctx.modelsFrom?.asking ? 'asking what it runs…' : null
   if (choices.length === 0) {
     // Nothing to choose between is three different things: the harness has not
     // answered yet, nothing it runs matches what was typed, or it could not say
@@ -110,10 +110,7 @@ export function models(panel: ModelPanel, ctx: PanelContext): Drawn {
     // fallback to another harness's list.
     const why = asking || ctx.models.length > 0 ? null : (ctx.modelsFrom?.why ?? null)
     const said =
-      asking ??
-      (why
-        ? `${ctx.modelsFrom?.harness} ${why}`
-        : `No model like that in ${ctx.modelsFrom?.harness ?? 'this harness'}.`)
+      asking ?? (why ? `${why.charAt(0).toUpperCase()}${why.slice(1)}` : 'No model like that.')
     lines.push(
       new Row(inner, skin)
         .space()
@@ -144,7 +141,7 @@ export function models(panel: ModelPanel, ctx: PanelContext): Drawn {
           .text(
             panel.busy
               ? 'Switching…'
-              : `↑↓ choose · enter switches · ${choices.length} of ${ctx.models.length}${ctx.modelsFrom ? ` in ${ctx.modelsFrom.harness}` : ''}`,
+              : `↑↓ choose · enter switches · ${choices.length} of ${ctx.models.length}`,
             skin.hint,
           )
           .right((r) => r.button('Cancel', { kind: 'control', id: 'cancel' }).space())

@@ -242,7 +242,7 @@ export function ableOn(task: AbleFacts): { can: Can[]; cannot: Cannot[] } {
   }
   // Another account carries the conversation and starts a running agent
   // again there; a stopped one takes it at its next start.
-  if (offers !== undefined && !offers.accounts) no('account', `one account in ${offers.harness}`)
+  if (offers !== undefined && !offers.accounts) no('account', 'only one account here')
   else yes('account', running ? 'restart' : 'now')
   // Another harness, likewise: a conversation does not move between them, so
   // a running agent starts again in the new one (`setAgentHarness`), which

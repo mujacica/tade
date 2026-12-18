@@ -373,8 +373,8 @@ const RUNS: RunIn[] = [
 ]
 
 /**
- * Which harnesses' plans say how much is used: the window's spend picture's
- * three, and as there, new agents run as each harness's own sign-in.
+ * Which sign-ins' plans say how much is used: your own, which new agents run
+ * as, and two accounts beside it — each named by the account, never the harness.
  */
 const PLANS: PlanSource[] = [
   {
@@ -407,8 +407,8 @@ const PLANS: PlanSource[] = [
     uses: { newAgents: false, projects: [], orchestrator: true },
   },
   {
-    harness: 'codex',
-    account: null,
+    harness: 'durable',
+    account: 'work',
     can: 'while-working',
     pays: 'plan',
     why: 'says it as each turn ends, so nothing shows until an agent has worked',
@@ -416,7 +416,7 @@ const PLANS: PlanSource[] = [
       at: NOW - 41 * 60_000,
       windows: [{ label: '5h', used: 12, resetsAt: NOW + 7_200_000 }],
     },
-    uses: { newAgents: true, projects: [] },
+    uses: { newAgents: false, projects: [] },
   },
   {
     harness: 'pi',

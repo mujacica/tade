@@ -19,20 +19,8 @@ export function orchestratorGroup(config: Config, levels: readonly ThinkingLevel
     title: 'Orchestrator',
     about: 'The one you talk to.',
     settings: [
-      {
-        path: 'orchestrator.harness',
-        title: 'Harness',
-        means: 'the program you talk through; each harness keeps its own conversation',
-        value: config.orchestrator.harness,
-        fallback: 'durable',
-        // Only the harnesses that can be the thing you talk to.
-        type: {
-          kind: 'choice',
-          options: HARNESS_CHOICES.filter((one) => one.orchestrates).map((one) => one.id),
-        },
-        keywords: ['claude', 'code', 'pi', 'durable', 'agent'],
-        live: false,
-      },
+      // No harness row: the orchestrator runs on Tade's own harness, which is
+      // nobody's to choose or read. `orchestrator.harness` still reads (`gone.ts`).
       {
         path: 'orchestrator.model',
         title: 'Model',
@@ -153,22 +141,23 @@ function accountRow(config: Config): Setting[] {
     (name) => config.accounts[name]?.harness === config.orchestrator.harness,
   )
   if (!harness || names.length === 0) return []
-  const own = ownSignInSaid(harness.title, ownSignInName(config, harness.id))
+  const own = ownSignInSaid(ownSignInName(config, harness.id))
   return [
     {
       path: 'orchestrator.account',
       title: 'Account',
-      means: `which of your ${harness.title} sign-ins you talk through; it starts again on it at once, its conversation with it`,
+      means:
+        'which of your sign-ins you talk through; it starts again on it at once, its conversation with it',
       value: orchestratorAccount(config) ?? '',
       fallback: own,
       type: {
         kind: 'choice',
         options: ['', ...names],
         list: true,
-        about: accountsAbout(harness.title, names, { '': own }),
+        about: accountsAbout(names, { '': own }),
       },
       live: true,
-      keywords: [`${harness.title} sign-in`, `${harness.title} subscription`, 'plan', 'quota'],
+      keywords: ['sign-in', 'subscription', 'plan', 'quota'],
     },
   ]
 }

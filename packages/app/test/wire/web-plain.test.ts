@@ -39,7 +39,7 @@ describe('the scorecards', () => {
     const nothing = evaluationsFor(() => null)
     expect(evaluationsPage(nothing, WANTED).why).toBe('early')
     // A tab an older page asks for opens on the scorecards rather than on nothing.
-    expect(evaluationsPage(nothing, { ...WANTED, at: 'races' }).at).toBe('cards/harness')
+    expect(evaluationsPage(nothing, { ...WANTED, at: 'races' }).at).toBe('cards/model')
     expect(evaluationsPage(nothing, { ...WANTED, at: 'cards' }).why).toBe('early')
     expect(evaluationsPage(nothing, { ...WANTED, at: 'judge' }).why).toBe('early')
   })

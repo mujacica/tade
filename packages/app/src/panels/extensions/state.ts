@@ -261,11 +261,11 @@ export function extensionEntries(
     }
   }
   if (harness.length > 0) {
-    const words = ['harnesses’ own', ...harness.map((one) => `${one.name} ${one.where}`)]
+    const words = ['agents’ own', ...harness.map((one) => `${one.name} ${one.where}`)]
     if (matchesSearch(words.join(' '), search)) {
       entries.push({
         id: HARNESS,
-        title: "Harnesses' own",
+        title: "Agents' own",
         kind: 'harness',
         state: null,
         count: harness.length,

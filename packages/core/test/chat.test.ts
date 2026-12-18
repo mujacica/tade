@@ -53,9 +53,9 @@ describe('reading a chat out of an id', () => {
   })
 
   it('says what one is called on its tab: its harness, and its number', () => {
-    expect(chatName(`${CHATS}/2`, 'claude-code')).toBe('claude-code 2')
+    expect(chatName(`${CHATS}/2`, 'claude-code')).toBe('chat 2')
     // A lane written before harnesses were recorded still has a name.
-    expect(chatName(`${CHATS}/2`, '')).toBe('chats 2')
+    expect(chatName(`${CHATS}/2`, '')).toBe('chat 2')
   })
 })
 

@@ -303,8 +303,8 @@ async function setUpModel(
       // is one the Tade that runs there never sees: what pi keeps itself is.
       ui.say(
         look.unattended
-          ? '  no harness is signed in. A key exported in your shell never reaches the service Tade runs as here: sign pi in (`tade accounts sign-in pi`), or give an endpoint and its key to pi in ~/.pi/agent/models.json'
-          : '  no harness is signed in. An API key in your shell works too: `export ANTHROPIC_API_KEY=sk-…` in your shell profile, then a new terminal',
+          ? '  nothing is signed in. A key exported in your shell never reaches the service Tade runs as here: sign in (`tade accounts sign-in`), or give an endpoint and its key in ~/.pi/agent/models.json'
+          : '  nothing is signed in. An API key in your shell works too: `export ANTHROPIC_API_KEY=sk-…` in your shell profile, then a new terminal',
       )
       throw new Error('nothing is signed in and no API key is set — `tade setup` again after')
     }

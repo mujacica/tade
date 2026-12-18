@@ -397,12 +397,10 @@ describe('the window, and its settings', () => {
     expect(lines).toContainEqual(expect.objectContaining(change))
   })
 
-  it('keeps the model when the harness it is on is chosen again', async () => {
+  it('draws no harness to choose, and never says which it is', async () => {
     terminal.columns = 140
     terminal.rows = 50
-    // In the file as well as in the window: a setting is written by reading
-    // that file, changing it and writing it back, so what is only in memory
-    // is what would survive a write that cleared it.
+    // A config that names one still reads, and is never drawn.
     const yaml = [
       'projects:',
       '  app:',
@@ -426,24 +424,11 @@ describe('the window, and its settings', () => {
     const models = find('Models')
     click(models.col + 1, models.row)
     await until('the agent model', () =>
-      screenOf(terminal.written).some((row) => row.includes('Agent harness')),
+      screenOf(terminal.written).some((row) => row.includes('Agent model')),
     )
-    // Found while the whole screen is still in the buffer: what is written
-    // after it is cleared is only what changed.
-    const rows = screenOf(terminal.written)
-    const row = rows.findIndex((line) => line.includes('Agent harness'))
-    const label = rows[row]?.indexOf('Agent harness') ?? -1
-    const col = rows[row]?.indexOf('durable', label + 'Agent harness'.length) ?? -1
-    expect(col).toBeGreaterThan(label)
-    terminal.written = ''
-    click(col + 1, row)
-    await until('saved', () => terminal.written.includes('Saved'))
-    // Choosing the harness it is already on is not a new choice, and may not
-    // quietly take the model, or the provider beside it, away.
-    expect(client.config.workers.routes.default?.model).toBe('anthropic/claude-opus-5')
-    expect(client.config.workers.routes.default?.provider).toBe('openrouter')
-    expect(readFileSync(join(home, 'config.yaml'), 'utf8')).toContain('claude-opus-5')
-    expect(screenOf(terminal.written).join('\n')).not.toContain('is cleared')
+    const shown = screenOf(terminal.written).join('\n')
+    expect(shown).not.toContain('Agent harness')
+    expect(shown).not.toMatch(/durable/i)
   })
 
   it('pastes a key from Settings into the config, and reads it back after a restart', async () => {
@@ -846,16 +831,18 @@ describe('the window, and its settings', () => {
     const field = (title: string) => {
       const rows = shown()
       const row = rows.findIndex(
-        (line) => line.includes(` ${title} `) && line.includes('the harness decides'),
+        // ` Model ` or, where the keyboard is on it, `▌Model `.
+        (line) =>
+          (line.includes(` ${title} `) || line.includes(`▌${title} `)) &&
+          line.includes('the harness decides'),
       )
       return { row, col: rows[row]?.indexOf('the harness decides') ?? -1 }
     }
     await until('the orchestrator page', () => field('Thinking').row >= 0)
     const model = field('Model')
     const thinking = field('Thinking')
-    // The keyboard is on the Harness row, where the category put it: the list
-    // each field below dropped was that row's.
-    expect(shown().some((row) => row.includes('◉ durable'))).toBe(true)
+    // No Harness row above them: there is one, and nobody is shown it.
+    expect(shown().some((row) => row.includes('durable'))).toBe(false)
 
     click(model.col + 1, model.row)
     await until('its models', () => shown().some((row) => row.includes('gpt-5.5-codex')))
@@ -870,7 +857,7 @@ describe('the window, and its settings', () => {
       shown().some((row) => row.includes('openai/gpt-5.5-codex')),
     )
 
-    // `minimal` is a level Pi Durable has, and never a harness's name.
+    // `minimal` is a level the harness has, and never a harness's name.
     click(thinking.col + 1, thinking.row)
     await until('its levels', () => shown().some((row) => row.includes('minimal')))
     const level = find('minimal')

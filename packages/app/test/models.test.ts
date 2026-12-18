@@ -97,7 +97,7 @@ describe('a setting that chooses a model', () => {
       thinker,
       context({ choices: elsewhere }),
     ).rows.map((row) => stripTerminalSequences(row))
-    expect(box.join('\n')).toContain('No models from durable yet')
+    expect(box.join('\n')).toContain('No models yet')
 
     // And where there *are* models, a query that matches none of them is the
     // query's own answer and still says so.
@@ -119,10 +119,11 @@ describe('the model picker', () => {
     modelsFrom: { harness: 'pi', why: null },
   }
 
-  it('says whose models these are, beside what it is on now', () => {
+  it('says what it is on now, and never by the harness', () => {
     const rows = drawn({ ...pi, currentModel: 'kimi-k2.6' }).join('\n')
-    expect(rows).toContain('the orchestrator is on kimi-k2.6, in pi')
-    expect(rows).toContain('1 of 1 in pi')
+    expect(rows).toContain('the orchestrator is on kimi-k2.6')
+    expect(rows).toContain('1 of 1')
+    expect(rows).not.toMatch(/\bin pi\b/)
   })
 
   it('says the harness’s own words where it had none to offer, and shows no list', () => {
@@ -133,16 +134,16 @@ describe('the model picker', () => {
         why: 'names its own models, and the codex on this machine did not answer',
       },
     }).join('\n')
-    expect(rows).toContain('codex names its own models, and the codex on this machine did not')
+    expect(rows).toContain('Names its own models, and the codex on this machine did not')
     // Nothing else's catalog stands in for it.
     expect(rows).not.toContain('moonshotai')
-    expect(rows).toContain('0 of 0 in codex')
+    expect(rows).toContain('0 of 0')
   })
 
   it('says it is the harness’s list that has nothing like what was typed', () => {
     // Which is a different thing from a harness that could not say at all.
     const rows = drawn(pi, 'opus').join('\n')
-    expect(rows).toContain('No model like that in pi.')
+    expect(rows).toContain('No model like that.')
   })
 
   // Opened at once on what the harness said last, while it is asked again: a
@@ -150,13 +151,13 @@ describe('the model picker', () => {
   it('says it is asking, under what the harness said last', () => {
     const rows = drawn({ ...pi, modelsFrom: { harness: 'pi', why: null, asking: true } })
     expect(rows.join('\n')).toContain('kimi-k2.6')
-    expect(rows.some((row) => row.includes('asking pi…'))).toBe(true)
+    expect(rows.some((row) => row.includes('asking what it runs…'))).toBe(true)
   })
 
   it('says it is asking where it has nothing yet, rather than that nothing matched', () => {
     const rows = drawn({ models: [], modelsFrom: { harness: 'codex', why: null, asking: true } })
     const shown = rows.join('\n')
-    expect(shown).toContain('asking codex…')
+    expect(shown).toContain('asking what it runs…')
     expect(shown).not.toContain('No model like that')
   })
 

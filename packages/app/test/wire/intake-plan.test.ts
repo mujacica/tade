@@ -160,7 +160,9 @@ describe('work from outside on a plan nobody can see yet', () => {
     await start({ config: configFor(repo.root), extensions: await host() })
     await until('the one request started', () => started(first), SPAWNING_MS)
     // Said where its starting is said: why it went while nothing was known.
-    expect(await startedWhy(first)).toContain('claude-code reports it as one of its agents replies')
+    expect(await startedWhy(first)).toContain(
+      'your own sign-in reports it as one of its agents replies',
+    )
     expect(await startedWhy(first)).toContain('let through as the one request from outside')
 
     // Its agent says how full the window is, and it is nearly gone.
@@ -265,7 +267,7 @@ describe('work from outside on a plan nobody can see yet', () => {
       async () =>
         String(
           (await client.events({ types: ['queue_held'], task }))[0]?.detail.because ?? '',
-        ).includes('codex has used 96% of its 5h window'),
+        ).includes('your own sign-in has used 96% of its 5h window'),
       SPAWNING_MS,
     )
     expect(asked).toBe(1)

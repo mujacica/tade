@@ -39,8 +39,8 @@ export const SECTIONS = [
 /** What each group of settings holds, in a few words, for its row in the index. */
 export const GROUP_SAYS = {
   agents: 'Where they work, what they commit and push, approvals',
-  models: 'Which harness and model new agents start on',
-  orchestrator: 'The one you talk to: its harness, model and account',
+  models: 'Which model new agents start on',
+  orchestrator: 'The one you talk to: its model and account',
   queue: 'How many run at once, and when queued work starts',
   checks: 'Which checks run, and when',
   projects: 'Each project’s own answers',

@@ -64,7 +64,7 @@ describe('the window, opening something in the lower pane', () => {
     await start()
     await openPlus()
     const rows = screenOf(terminal.written)
-    const menu = rows.filter((row) => row.includes('Terminal') || row.includes('Pi Durable'))
+    const menu = rows.filter((row) => row.includes('Terminal') || row.includes('Chat'))
     expect(menu.length).toBeGreaterThan(1)
     expect(rows.some((row) => row.includes('ctrl+t'))).toBe(true)
   })
@@ -82,17 +82,17 @@ describe('the window, opening something in the lower pane', () => {
     expect(client.lanes().some((lane) => lane.kind === 'terminal' && lane.alive)).toBe(true)
   })
 
-  it('opens a chat when a harness was chosen, and puts it in front', async () => {
+  it('opens a chat when Chat was chosen, and puts it in front', async () => {
     const somewhere = tmp('tade-chat-cwd-')
     await start({ client: chatsIn(client, somewhere) })
     await openPlus()
-    // Down one from Terminal is the first harness: Pi Durable, the one there is.
+    // Down one from Terminal is Chat.
     terminal.press('\x1b[B')
     terminal.press('\r')
 
     await until(
       'the chat on the tabs',
-      () => screenOf(terminal.written).some((row) => row.includes('durable 1')),
+      () => screenOf(terminal.written).some((row) => row.includes('chat 1')),
       60_000,
     )
     // A real agent in a lane of its own, with no project and no worktree: it
@@ -117,7 +117,7 @@ describe('the window, opening something in the lower pane', () => {
 
     await until(
       'the chat on the tabs',
-      () => screenOf(terminal.written).some((row) => row.includes('durable 1')),
+      () => screenOf(terminal.written).some((row) => row.includes('chat 1')),
       60_000,
     )
   })
@@ -130,14 +130,14 @@ describe('the window, opening something in the lower pane', () => {
     terminal.press('\r')
     await until(
       'the chat on the tabs',
-      () => screenOf(terminal.written).some((row) => row.includes('durable 1')),
+      () => screenOf(terminal.written).some((row) => row.includes('chat 1')),
       60_000,
     )
 
     // The × beside its tab, found as the first one past the tab's own columns.
     // Closing a chat is stopping its agent — there is no terminal to close —
     // and the conversation stays in its harness's store.
-    const tab = find('durable 1')
+    const tab = find('chat 1')
     const line = screenOf(terminal.written)[tab.row] ?? ''
     const cross = line.indexOf('×', tab.col)
     expect(cross).toBeGreaterThan(tab.col)
@@ -148,7 +148,7 @@ describe('the window, opening something in the lower pane', () => {
       40_000,
     )
     await until('the tab gone', () =>
-      screenOf(terminal.written).every((row) => !row.includes('durable 1')),
+      screenOf(terminal.written).every((row) => !row.includes('chat 1')),
     )
   })
 
@@ -160,16 +160,16 @@ describe('the window, opening something in the lower pane', () => {
     terminal.press('\r')
     await until(
       'the chat on the tabs',
-      () => screenOf(terminal.written).some((row) => row.includes('durable 1')),
+      () => screenOf(terminal.written).some((row) => row.includes('chat 1')),
       60_000,
     )
     // Closed, as a person closing it by accident would: the agent ends, the
-    // conversation stays in its Pi Durable store. A chat with no model says
+    // conversation stays in its store. A chat with no model says
     // nothing, so the conversation it would have had is written into it.
     await client.stopAgent(`${CHATS}/1`)
     await durableConversation(home, `${CHATS}/1`, somewhere, 'why is my fan running at night')
     await until('the tab gone', () =>
-      screenOf(terminal.written).every((row) => !row.includes('durable 1')),
+      screenOf(terminal.written).every((row) => !row.includes('chat 1')),
     )
 
     await openPlus()
@@ -191,13 +191,11 @@ describe('the window, opening something in the lower pane', () => {
     expect(durableLaunchOf(lane?.spec.args ?? []).store).toBe(durableStoreOf(home, `${CHATS}/1`))
     expect(lane?.spec.cwd).toBe(somewhere)
     await until('its tab back', () =>
-      screenOf(terminal.written).some((row) => row.includes('durable 1')),
+      screenOf(terminal.written).some((row) => row.includes('chat 1')),
     )
     // And what it ran in the background is said to have ended with it.
     await until('said what did not come back', () =>
-      screenOf(terminal.written).some((row) =>
-        row.includes('durable 1 is back on its conversation'),
-      ),
+      screenOf(terminal.written).some((row) => row.includes('chat 1 is back on its conversation')),
     )
   })
 })

@@ -1,10 +1,4 @@
-import {
-  type Config,
-  HARNESS_IDS,
-  ROUTE_ROLES,
-  THINKING_LEVELS,
-  type ThinkingLevel,
-} from './config.ts'
+import { type Config, ROUTE_ROLES, THINKING_LEVELS, type ThinkingLevel } from './config.ts'
 import { HARNESS_CHOICES } from './model.ts'
 import { ownSignInName } from './project.ts'
 import type { Setting, SettingGroup } from './settings.ts'
@@ -38,7 +32,7 @@ export function modelsGroup(
     id: 'models',
     title: 'Models',
     about:
-      'What new agents start on, unless a project says otherwise. Switching one agent changes that agent alone. A route that is not here yet is added by setting its harness — workers.routes.<name>.harness — and a project’s Route names it.',
+      'What new agents start on, unless a project says otherwise. Switching one agent changes that agent alone. A route that is not here yet is added by setting its model — workers.routes.<name>.model — and a project’s Route names it.',
     settings: [
       ...[main, ...others].flatMap((name) => routeRows(config, name, name === main, thinksAt)),
       ...routeChoiceRows(config),
@@ -62,24 +56,25 @@ function accountRows(config: Config): Setting[] {
     )
     const called = ownSignInName(config, harness.id)
     if (names.length === 0) return called === null ? [] : [nameRow(harness, called)]
-    const own = ownSignInSaid(harness.title, called)
+    const own = ownSignInSaid(called)
     return [
       nameRow(harness, called),
       {
         path: `workers.accounts.${harness.id}`,
-        title: `${harness.title} account`,
-        means: `which of your ${harness.title} sign-ins new agents run as, unless a project says otherwise; an agent already working stays on its own`,
+        title: 'Agent account',
+        means:
+          'which of your sign-ins new agents run as, unless a project says otherwise; an agent already working stays on its own',
         value: config.workers.accounts[harness.id as keyof Config['workers']['accounts']] ?? '',
         fallback: own,
         type: {
           kind: 'choice',
           options: ['', ...names],
           list: true,
-          about: accountsAbout(harness.title, names, { '': own }),
+          about: accountsAbout(names, { '': own }),
         },
         live: true,
-        keywords: [`${harness.title} sign-in`, `${harness.title} subscription`],
-        saidAs: accountSaidAs(harness.title),
+        keywords: ['sign-in', 'subscription'],
+        saidAs: accountSaidAs(),
       },
     ]
   })
@@ -227,11 +222,11 @@ function priceRows(config: Config): Setting[] {
 }
 
 /** A route not written yet, by one of its own rows' paths. */
-const NEW_ROUTE_ROW = /^workers\.routes\.([a-z0-9][a-z0-9-]*)\.(model|thinking|harness)$/
+const NEW_ROUTE_ROW = /^workers\.routes\.([a-z0-9][a-z0-9-]*)\.(model|thinking)$/
 
 /**
  * The row a route that is not in the config yet would have at `path` — which
- * is how one is added: by setting its harness, model or thinking, the same
+ * is how one is added: by setting its model or thinking, the same
  * write and the same reach as a route that is there (`ALLOWED_UNDER`) — or
  * null where the path is no such row.
  */
@@ -249,14 +244,23 @@ export function rowToAdd(config: Config, path: string): Setting | null {
     : null
 }
 
-/** What names a harness's account row, the machine's or a project's: its account, sign-in or subscription. */
-export function accountSaidAs(title: string): string[] {
-  return [`${title} account`, `${title} sign-in`, `${title} subscription`]
+/**
+ * What names an agents' account row, the machine's or a project's. Never the
+ * harness's name, which nobody using Tade is shown: what new agents run as.
+ */
+export function accountSaidAs(): string[] {
+  return [
+    'agent account',
+    'agents account',
+    'agents’ account',
+    'agents sign-in',
+    'agents subscription',
+  ]
 }
 
-/** A harness's own sign-in as a choice says it: by the name somebody gave it, where they did. */
-export function ownSignInSaid(title: string, called: string | null): string {
-  return called === null ? `${title}'s own sign-in` : `${called} (${title}'s own sign-in)`
+/** The own sign-in as a choice says it: by the name somebody gave it, where they did. */
+export function ownSignInSaid(called: string | null): string {
+  return called === null ? 'own sign-in' : `${called} (own sign-in)`
 }
 
 /**
@@ -269,31 +273,31 @@ export function ownSignInSaid(title: string, called: string | null): string {
 function nameRow(harness: { id: string; title: string }, called: string | null): Setting {
   return {
     path: `workers.default_names.${harness.id}`,
-    title: `${harness.title} own sign-in name`,
-    means: `what ${harness.title}'s own sign-in is called wherever an account is shown or chosen; it still signs in where ${harness.title} always does`,
+    title: 'Own sign-in name',
+    means:
+      'what your own sign-in is called wherever an account is shown or chosen; it still signs in where it always does',
     value: called ?? '',
     fallback: 'no name',
     type: { kind: 'text', placeholder: 'work' },
     live: true,
-    keywords: [`${harness.title} default account name`],
-    saidAs: [`${harness.title} own sign-in name`, `${harness.title} default account name`],
+    keywords: ['default account name'],
+    saidAs: ['own sign-in name', 'default account name'],
   }
 }
 
 /** An account choice's list: each option under the row's heading, the ones that are not a name labelled. */
 export function accountsAbout(
-  title: string,
   names: readonly string[],
   labels: Readonly<Record<string, string>>,
 ): Record<string, { group: string; note: string; label: string }> {
   const about: Record<string, { group: string; note: string; label: string }> = {}
   for (const [option, label] of Object.entries(labels))
-    about[option] = { group: `${title} account`, note: '', label }
-  for (const name of names) about[name] = { group: `${title} account`, note: '', label: name }
+    about[option] = { group: 'Accounts', note: '', label }
+  for (const name of names) about[name] = { group: 'Accounts', note: '', label: name }
   return about
 }
 
-/** One route's rows: its own three, then a model and thinking for each other harness. */
+/** One route's rows: its model and thinking, then a model and thinking for each other harness. */
 function routeRows(
   config: Config,
   name: string,
@@ -329,15 +333,9 @@ function routeRows(
       type: { kind: 'choice', options: [...thinksAt(harness)] },
       live: true,
     },
-    {
-      path: `${at}.harness`,
-      title: `${title} harness`,
-      means: `the harness ${whose} start in and run in; each agent can be moved to another from its pane`,
-      value: harness,
-      fallback: 'durable',
-      type: { kind: 'choice', options: [...HARNESS_IDS] },
-      live: true,
-    },
+    // No harness row: there is one, Tade's own, and which it is is nobody's to
+    // choose or read. `workers.routes.<name>.harness` still reads for a config
+    // that names one (`gone.ts`).
   ]
   // Another harness than the route's: what an agent moved there from its pane,
   // or started there by name, begins on — never the route's own model, which

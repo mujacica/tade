@@ -1,4 +1,4 @@
-import { HARNESS_CHOICES, orchestratorAccount, ownSignInName } from '@tade/core'
+import { orchestratorAccount, ownSignInName } from '@tade/core'
 import type { AccountView } from '@tade/workbench'
 import type { Frame } from '../frame.ts'
 import { accountActions } from '../panels/settings/accounts.ts'
@@ -101,8 +101,7 @@ export class Machine implements Subject {
     const config = this.wire.opts.config
     const harness = config.orchestrator.harness
     const account = orchestratorAccount(config)
-    const title = HARNESS_CHOICES.find((one) => one.id === harness)?.title ?? harness
-    const who = account ?? ownSignInName(config, harness) ?? `${title}'s own sign-in`
+    const who = account ?? ownSignInName(config, harness) ?? 'its own sign-in'
     let code = null as number | null
     try {
       const signing = this.wire.opts.client.signInFor(harness, account)
@@ -306,7 +305,8 @@ export class Machine implements Subject {
   async accountAction(id: string): Promise<void> {
     const [, verb = '', harness = '', named = ''] = id.split(':')
     const name = named || null
-    const title = HARNESS_CHOICES.find((one) => one.id === harness)?.title ?? harness
+    // Never the harness's name: there is one, and it is not the person's to read.
+    const title = 'your own sign-in'
     // The own sign-in by the name somebody gave it, where they did.
     const own = this.views.find((one) => one.harness === harness && one.name === null)?.ownName
     try {
@@ -314,7 +314,7 @@ export class Machine implements Subject {
         case 'sign-in':
           await this.signInto(harness, name)
           this.onPage(
-            `${name ?? own ?? title}: signed in, as far as ${title} says below.`,
+            `${name ?? own ?? title}: signed in, as far as its sign-in says below.`,
             null,
             false,
           )
@@ -325,11 +325,7 @@ export class Machine implements Subject {
           break
         case 'use':
           await this.wire.opts.client.useAccount(harness, name)
-          this.onPage(
-            `New ${title} agents run as ${name ?? own ?? 'its own sign-in'}.`,
-            null,
-            false,
-          )
+          this.onPage(`New agents run as ${name ?? own ?? 'its own sign-in'}.`, null, false)
           break
         case 'remove':
           try {
@@ -346,9 +342,7 @@ export class Machine implements Subject {
             panel: {
               ...promptPanel(
                 'account-name',
-                verb === 'add'
-                  ? `Add a ${title} account`
-                  : `Add a ${title} account paid with an API key`,
+                verb === 'add' ? 'Add an account' : 'Add an account paid with an API key',
                 'NAME',
               ),
               target: `${harness}\u0000${verb === 'add' ? 'subscription' : 'api-key'}`,
@@ -360,7 +354,7 @@ export class Machine implements Subject {
           this.wire.put({
             ...this.wire.state,
             panel: {
-              ...promptPanel('account-own-name', `Name ${title}'s own sign-in`, 'NAME', own ?? ''),
+              ...promptPanel('account-own-name', 'Name your own sign-in', 'NAME', own ?? ''),
               target: harness,
             },
           })

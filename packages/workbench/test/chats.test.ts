@@ -95,7 +95,7 @@ describe('chats', () => {
       project: '',
       cwd: somewhere,
       harness: 'durable',
-      name: 'durable 1',
+      name: 'chat 1',
     })
     // No worktree was made and nothing was written into a repository: Tade
     // fabricates neither for something that is not work.
@@ -190,7 +190,7 @@ describe('chats', () => {
       {
         id: chat.id,
         task: chat.task,
-        name: 'durable 1',
+        name: 'chat 1',
         cwd: somewhere,
         harness: 'durable',
         first: 'research how SA:MP servers sync players',

@@ -539,7 +539,8 @@ describe('the window, talking to the orchestrator', () => {
     })
     const shown = screenOf(terminal.written).join('\n')
     expect(shown).toContain('opus')
-    expect(shown).toContain('1 of 1 in durable')
+    expect(shown).toContain('1 of 1')
+    expect(shown).not.toContain('durable')
     // pi's catalog is not the orchestrator's to offer: choosing from it would
     // hand Claude Code a name it never heard of.
     expect(shown).not.toContain('moonshotai')
@@ -578,7 +579,7 @@ describe('the window, talking to the orchestrator', () => {
       )
     })
     const shown = screenOf(terminal.written).join('\n')
-    expect(shown).toContain('durable names its own models, and none of its sign-ins')
+    expect(shown).toContain('Names its own models, and none of its sign-ins')
     expect(shown).not.toContain('moonshotai')
   })
 

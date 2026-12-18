@@ -410,7 +410,7 @@ export class Settings implements Subject {
     if (harness === null) return `${name} is gone, and signed out.`
     return client.config.accounts[name]?.kind === 'api-key'
       ? `${name} is added: its key is theirs to type into Settings › Accounts.`
-      : `${name} is added. Signing in is theirs, in ${harness}'s own sign-in — Settings › Accounts or \`tade accounts sign-in ${harness} ${name}\` — and never through me.`
+      : `${name} is added. Signing in is theirs — Settings › Accounts or \`tade accounts sign-in ${name}\` — and never through me.`
   }
 
   /** Where the config is, for the page that says so and the button that opens it. */
@@ -694,7 +694,10 @@ export class Settings implements Subject {
     // after it there is nothing left to read. Only where it actually changes
     // hands: choosing the harness you are already on is not a new choice, and
     // may not quietly take your model away.
-    const clearable = (setting?.value ?? '') === value ? [] : clearedByHarness(path)
+    // A harness has no row any more (nobody is shown it), so what it is now is
+    // read out of the config rather than off a row that is not there.
+    const was = setting?.value ?? harnessNow(this.wire.opts.config, path) ?? ''
+    const clearable = was === value ? [] : clearedByHarness(path)
     const clearing = clearable
       .flatMap((also) => rows.filter((one) => one.path === also))
       .filter((one) => one.value !== '')
@@ -931,4 +934,11 @@ function named(name: string): string {
 function said(key: string, value: boolean | string | undefined): string {
   if (CREDENTIAL.test(key)) return heldSays(value)
   return value === undefined ? '' : String(value)
+}
+
+/** A harness path's value now, read out of the config: null for any other path. */
+function harnessNow(config: Config, path: string): string | null {
+  if (path === 'orchestrator.harness') return config.orchestrator.harness
+  const route = /^workers\.routes\.([^.]+)\.harness$/.exec(path)
+  return route?.[1] ? (config.workers.routes[route[1]]?.harness ?? null) : null
 }

@@ -44,20 +44,23 @@ import { Exit, type Io } from '../io.ts'
 // Counts before rates: a percentage is said only from `ENOUGH` of something,
 // and always after the two numbers it is made of.
 
+/** The facets offered: by harness still reads, for a script that asks, but is never named. */
+const OFFERED = EVAL_BY.filter((one) => one.id !== 'harness')
+
 export function registerStats(program: Command, io: Io, setExit: (code: number) => void): void {
   program
     .command('stats')
     .description(
-      'Which harness, model, persona or template lands work: tasks done and merged, first push green, reds caught here, judge findings, cost per merged task, time to done',
+      'Which model, persona or template lands work: tasks done and merged, first push green, reds caught here, judge findings, cost per merged task, time to done',
     )
-    .option('--by <facet>', `group by ${EVAL_BY.map((one) => one.id).join(', ')}`, 'harness')
+    .option('--by <facet>', `group by ${OFFERED.map((one) => one.id).join(', ')}`, 'model')
     .option('-d, --days <n>', 'only work made in the last n days (all of it when absent)')
     .option('--json', 'machine-readable output')
     .option('-c, --config <path>', 'config file path', defaultConfigPath())
     .action(async (opts: { by: string; days?: string; json?: boolean; config: string }) => {
       const by = EVAL_BY.find((one) => one.id === opts.by)?.id
       if (!by) {
-        io.err(`--by is one of ${EVAL_BY.map((one) => one.id).join(', ')}, not ${opts.by}`)
+        io.err(`--by is one of ${OFFERED.map((one) => one.id).join(', ')}, not ${opts.by}`)
         setExit(Exit.invalidInput)
         return
       }

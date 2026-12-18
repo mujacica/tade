@@ -300,7 +300,7 @@ export function limitsOf(store) {
     const key = row.identity ?? row.id
     const held = newest.get(key)
     if (held !== undefined && (timeOf(held.row.at) ?? 0) >= (timeOf(row.at) ?? 0)) continue
-    newest.set(key, { key, row, name: harnessNamed(signInLabel(row, plans)) })
+    newest.set(key, { key, row, name: signInLabel(row, plans) })
   }
   return [...newest.values()]
     .sort((a, b) => byText(a.name, b.name) || byText(a.key, b.key))
@@ -333,8 +333,6 @@ export function limitsOf(store) {
 
 /** A share as a plan limit says it: `≥` where it is remembered, because at least that much is used. */
 export const shareSaid = (limit, used) => `${limit.remembered ? '≥' : ''}${used}%`
-
-const harnessNamed = (label) => label.replace(/^claude-code/, 'Claude').replace(/^codex/, 'Codex')
 
 /** The row a place has open, or null where nothing of that name is here. */
 export function openedIn(rows, place) {

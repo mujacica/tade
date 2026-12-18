@@ -220,22 +220,22 @@ describe('the one plan worth a line', () => {
 
 describe('whose plan it is', () => {
   it('names the account only where there is one', () => {
-    expect(planLabel({ harness: 'claude-code', account: null })).toBe('claude-code')
-    expect(planLabel({ harness: 'codex', account: 'work' })).toBe('codex @work')
+    expect(planLabel({ harness: 'claude-code', account: null })).toBe('your own sign-in')
+    expect(planLabel({ harness: 'codex', account: 'work' })).toBe('@work')
+    // Never the harness: there is one, and which it is is Tade's business.
+    expect(planLabel({ harness: 'durable', account: 'work' })).not.toContain('durable')
   })
 
   it('names a harness’s own sign-in by the name somebody gave it, everywhere a plan is drawn', () => {
     const own = source({ ownName: 'sentry' })
-    expect(planLabel({ harness: 'claude-code', account: null, ownName: 'sentry' })).toBe(
-      'claude-code @sentry',
-    )
+    expect(planLabel({ harness: 'claude-code', account: null, ownName: 'sentry' })).toBe('@sentry')
     const [standing] = planStandings([own], NOW)
     // Still the own sign-in underneath: the name is a label, never an account.
     expect(standing).toMatchObject({ account: null, ownName: 'sentry' })
     expect(
       planLabel(tightestPlan(planStandings([own], NOW)) ?? { harness: '', account: null }),
-    ).toBe('claude-code @sentry')
-    expect(planReport([own], NOW).signIns[0]?.label).toBe('claude-code @sentry')
+    ).toBe('@sentry')
+    expect(planReport([own], NOW).signIns[0]?.label).toBe('@sentry')
   })
 })
 
@@ -337,10 +337,10 @@ describe('where every sign-in stands', () => {
   it('reads every sign-in, whether or not it has anything to say', () => {
     const report = planReport(logins(), NOW)
     expect(report.signIns.map((one) => one.label)).toEqual([
-      'claude-code',
-      'codex @work',
-      'claude-code @reviews',
-      'pi',
+      'your own sign-in',
+      '@work',
+      '@reviews',
+      'your own sign-in',
     ])
   })
 
@@ -357,7 +357,7 @@ describe('where every sign-in stands', () => {
     const quiet = report.signIns.filter((one) => one.pressure === null)
     // Neither is `fine`, which would read as a plan somebody had looked at, and
     // neither has a figure. Each says why, in its harness's own words.
-    expect(quiet.map((one) => one.label)).toEqual(['claude-code @reviews', 'pi'])
+    expect(quiet.map((one) => one.label)).toEqual(['@reviews', 'your own sign-in'])
     expect(quiet.map((one) => one.windows)).toEqual([[], []])
     expect(quiet[0]?.cannotTell).toContain('started over')
     expect(quiet[1]?.cannotTell).toBe('prices every turn instead')
@@ -376,7 +376,7 @@ describe('where every sign-in stands', () => {
       ],
       NOW,
     )
-    expect(report.pressed.map((one) => one.label)).toEqual(['claude-code @deploys', 'claude-code'])
+    expect(report.pressed.map((one) => one.label)).toEqual(['@deploys', 'your own sign-in'])
   })
 
   it('offers what else there is, by what is known and never by a guess', () => {
@@ -386,9 +386,9 @@ describe('where every sign-in stands', () => {
     // them because one that is not on a plan has no window to fill. The one at
     // its limit is not offered as somewhere to go.
     expect(report.instead.map((one) => one.label)).toEqual([
-      'codex @work',
-      'pi',
-      'claude-code @reviews',
+      '@work',
+      'your own sign-in',
+      '@reviews',
     ])
     expect(report.instead.map((one) => one.pays)).toEqual(['plan', 'per-token', 'plan'])
   })
@@ -414,7 +414,7 @@ describe('work nobody here asked for, on a full plan', () => {
     expect(held).toEqual({
       kind: 'held',
       because:
-        "claude-code has used 93% of its 5h window, and what is left of it is not a schedule's to spend while queue.hold_scheduled is on",
+        "your own sign-in has used 93% of its 5h window, and what is left of it is not a schedule's to spend while queue.hold_scheduled is on",
     })
     // Outside work is held by the same window, in its own words.
     const outside = planTooTight(planStandings([full], NOW), claude, 'outside', null)
@@ -436,7 +436,7 @@ describe('work nobody here asked for, on a full plan', () => {
     // every one on unknown held the very start that would make it known.
     const through = planTooTight(planStandings([silent], NOW), claude, 'outside', null)
     expect(through?.kind).toBe('probe')
-    expect(through?.because).toContain('claude-code says it while one of its agents replies')
+    expect(through?.because).toContain('your own sign-in says it while one of its agents replies')
     expect(through?.because).toContain('let through as the one request from outside')
   })
 
@@ -498,7 +498,7 @@ describe('work nobody here asked for, on a full plan', () => {
     const restarted = planStandings([silent, codex({ said: null })], NOW)
     const through = planTooTight(restarted, claude, 'outside', null)
     expect(through?.kind).toBe('probe')
-    expect(through?.because.startsWith('claude-code ')).toBe(true)
+    expect(through?.because.startsWith('your own sign-in ')).toBe(true)
   })
 
   it('does not hold Claude Code work on a Codex window seen nearly full', () => {
@@ -517,7 +517,7 @@ describe('work nobody here asked for, on a full plan', () => {
     // Work that would run on Codex is held by it, as ever.
     const onCodex = { harness: 'codex', account: null }
     expect(planTooTight(box, onCodex, 'scheduled', null)?.because).toContain(
-      'codex has used 97% of its 5h window',
+      'your own sign-in has used 97% of its 5h window',
     )
   })
 
@@ -527,7 +527,7 @@ describe('work nobody here asked for, on a full plan', () => {
     // The own sign-in is nearly full; the account the start runs as cannot say.
     const said = planTooTight(box, { harness: 'claude-code', account: 'work' }, 'outside', null)
     expect(said?.kind).toBe('probe')
-    expect(said?.because.startsWith('claude-code @work ')).toBe(true)
+    expect(said?.because.startsWith('@work ')).toBe(true)
   })
 
   it('says nothing where nobody could say which sign-in the start would run as', () => {
@@ -565,7 +565,7 @@ describe('what a window is called', () => {
       'outside',
       null,
     )
-    expect(held?.because).toContain('codex has used 95% of its 30d window')
+    expect(held?.because).toContain('your own sign-in has used 95% of its 30d window')
   })
 })
 
@@ -609,9 +609,9 @@ describe('how close a plan ran to its ceiling', () => {
         pressure,
       })),
     ).toEqual([
-      { who: 'claude-code', label: '5h', used: 91, at: NOW - 2 * HOUR, pressure: 'tight' },
-      { who: 'codex @work', label: '7d', used: 80, at: NOW - HOUR, pressure: 'warm' },
-      { who: 'claude-code', label: '7d', used: 33, at: NOW - 2 * HOUR, pressure: 'fine' },
+      { who: 'your own sign-in', label: '5h', used: 91, at: NOW - 2 * HOUR, pressure: 'tight' },
+      { who: '@work', label: '7d', used: 80, at: NOW - HOUR, pressure: 'warm' },
+      { who: 'your own sign-in', label: '7d', used: 33, at: NOW - 2 * HOUR, pressure: 'fine' },
     ])
   })
 

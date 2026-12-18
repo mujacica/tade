@@ -692,9 +692,9 @@ describe('the extensions page at any width', () => {
     expect(said).not.toContain('last asked')
   })
 
-  it('lists what each harness loads by itself without claiming any of it', () => {
+  it('lists what agents load by themselves without claiming any of it', () => {
     const said = wholePage(extensionsPanel(HARNESS))
-    expect(said).toContain('harness')
+    expect(said).toContain('What agents load by themselves')
     expect(said).toContain('plan-mode')
     // Somebody else's MCP servers are listed where they are, and named as
     // theirs: reading what a harness loads is not adopting it.

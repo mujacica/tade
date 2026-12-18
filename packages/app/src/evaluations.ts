@@ -18,8 +18,12 @@ import { type SpendWindow, sinceOf } from './spend.ts'
 /** A tab of the page: one way of grouping the scorecards, or the judge itself. */
 export type EvalTab = EvalBy | 'judge'
 
+/**
+ * By harness is still folded and carried (`EVAL_BY`), but there is one harness
+ * and it is Tade's business, so it is no tab a person is offered.
+ */
 export const EVAL_TABS: readonly { id: EvalTab; label: string }[] = [
-  ...EVAL_BY,
+  ...EVAL_BY.filter((one) => one.id !== 'harness'),
   { id: 'judge', label: 'Judge' },
 ]
 

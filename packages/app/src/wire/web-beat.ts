@@ -101,11 +101,8 @@ export function steeringFor(client: Harnessed, task: string): Steering {
     // window's turn the same items off for the same reason.
     offers: {
       harness,
-      model: offeredAs(offer(capabilities, 'model', capabilities.model), `not in ${harness}`),
-      thinking: offeredAs(
-        offer(capabilities, 'thinking', capabilities.thinking),
-        `not in ${harness}`,
-      ),
+      model: offeredAs(offer(capabilities, 'model', capabilities.model), 'not offered'),
+      thinking: offeredAs(offer(capabilities, 'thinking', capabilities.thinking), 'not offered'),
       accounts: capabilities.accounts,
     },
   }

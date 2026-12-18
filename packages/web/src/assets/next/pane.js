@@ -865,7 +865,8 @@ export function factsOf(row, now) {
   }
   const task = row.task
   if (task === null) return list
-  add('Model', [task.harness, task.model].filter((one) => one !== null && one !== '').join(', '))
+  // The model alone, never the harness: there is one, and it is Tade's business.
+  add('Model', task.model ?? '')
   add('Told as', task.persona ?? '')
   add('Branch', task.branch)
   const checks = checksSaid(task.checks)

@@ -314,7 +314,7 @@ describe('the orchestrator, configuring Tade', () => {
     // A sign-in never moves to another harness, even one an older Tade had.
     await expect(
       config.change({ path: 'accounts.home.harness', value: 'codex', said: add }),
-    ).rejects.toThrow(/never moved to another harness/)
+    ).rejects.toThrow(/is never moved/)
     const remove = 'remove the home account'
     await theySaid(remove)
     expect(
@@ -365,37 +365,25 @@ describe('the orchestrator, configuring Tade', () => {
     ])
   })
 
-  it('moves new agents to another harness, adds a route and points a project at it, on words naming each', async () => {
+  it('adds a route by its model and points a project at it, on words naming each, and never offers a harness', async () => {
     const config = await tools()
-    // The harness is a row it can read, which it could not find before.
-    expect(await config.settings('harness')).toContain('workers.routes.default.harness = durable')
-    // Talking about a harness is not asking for the default to move.
-    await theySaid('is pi durable able to access our subs?')
+    // There is one harness and it is Tade's business: no row to read or change.
+    expect(await config.settings('harness')).not.toContain('workers.routes.default.harness')
     await expect(
       config.change({ path: 'workers.routes.default.harness', value: 'durable', said: 'x' }),
-    ).rejects.toThrow(/Nothing they have said names Agent harness/)
-    await expect(
-      config.change({ path: 'workers.routes.durable.harness', value: 'durable', said: 'x' }),
-    ).rejects.toThrow(/Nothing they have said names durable route harness/)
-    const said = 'make the default harness durable for all new agents'
-    await theySaid(said)
-    expect(
-      await config.change({ path: 'workers.routes.default.harness', value: 'durable', said }),
-    ).toContain('Saved')
-    expect(client.config.workers.routes.default?.harness).toBe('durable')
-    // A harness that does not exist is refused by the schema, and nothing is written.
-    await expect(
-      config.change({ path: 'workers.routes.default.harness', value: 'nonsense', said }),
     ).rejects.toThrow()
-    expect(client.config.workers.routes.default?.harness).toBe('durable')
 
-    // A route that is not there yet is added by its harness.
-    const adding = 'add a fast route with the fast route harness durable'
+    // A route that is not there yet is added by its model.
+    const adding = 'add a fast route: the fast route model is claude-opus-5'
     await theySaid(adding)
     expect(
-      await config.change({ path: 'workers.routes.fast.harness', value: 'durable', said: adding }),
+      await config.change({
+        path: 'workers.routes.fast.model',
+        value: 'claude-opus-5',
+        said: adding,
+      }),
     ).toContain('Saved')
-    expect(client.config.workers.routes.fast).toEqual({ harness: 'durable' })
+    expect(client.config.workers.routes.fast?.model).toBe('claude-opus-5')
     // The default stays the default, and a provider is not written for either.
     expect(client.config.workers.default).toBe('default')
     expect(readFileSync(join(home, 'config.yaml'), 'utf8')).not.toContain('provider')
@@ -426,7 +414,7 @@ describe('the orchestrator, configuring Tade', () => {
     await until('every change written down', async () => (await mine()).length === 3)
     expect((await mine()).map((one) => one.path)).toEqual([
       'workers.routes.default.harness',
-      'workers.routes.fast.harness',
+      'workers.routes.fast.model',
       'projects.app.worker',
     ])
   })
@@ -434,15 +422,16 @@ describe('the orchestrator, configuring Tade', () => {
   it('writes the default route out before adding the first other one, so it stays the default', async () => {
     // The harness's file names no route at all, so the default is only implied.
     const config = await tools()
-    const said = 'add a durable route: the durable route harness is durable'
+    const said = 'add a quick route: the quick route model is claude-opus-5'
     await theySaid(said)
     const told = await config.change({
-      path: 'workers.routes.durable.harness',
-      value: 'durable',
+      path: 'workers.routes.quick.model',
+      value: 'claude-opus-5',
       said,
     })
-    expect(told).toContain('The default route is written out first, on durable')
-    expect(Object.keys(client.config.workers.routes).sort()).toEqual(['default', 'durable'])
+    expect(told).toContain('The default route is written out first, so it stays the default')
+    expect(told).not.toContain('durable')
+    expect(Object.keys(client.config.workers.routes).sort()).toEqual(['default', 'quick'])
     expect(client.config.workers.routes.default?.harness).toBe('durable')
   })
 

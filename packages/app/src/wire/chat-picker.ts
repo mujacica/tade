@@ -87,8 +87,8 @@ export class ChatPicker {
   rows(): ChatRow[] {
     const found = this.found
     if (!found) return []
-    const titled = (harness: string) =>
-      HARNESS_CHOICES.find((one) => one.id === harness)?.title ?? harness
+    // A conversation is called a chat, never by the harness that keeps it.
+    const titled = (_harness: string) => 'chat'
     return [
       ...found.closed.map((one) => ({
         key: keyOf(one),

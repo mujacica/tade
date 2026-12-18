@@ -22,6 +22,7 @@ import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
 import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { claudeAccount, codexAccount, signInOf } from './account.ts'
 import {
+  BANNER_SAYS,
   bannerSettled,
   doing,
   drawn,
@@ -123,7 +124,7 @@ function fromStore<T>(what: string, read: () => T, none: T): T {
 // What was said before, out of its store, so a lane opened again reads as it did, under the banner.
 const history = fromStore('its conversation back', () => replayInStore(launch.store, 400), [])
 term.screen = withBanner(replayed(term.screen, history), {
-  harness: 'Pi Durable',
+  harness: BANNER_SAYS,
   task: process.env[WORKER_ENV.task] || null,
   where: process.cwd().replace(homedir(), '~'),
 })

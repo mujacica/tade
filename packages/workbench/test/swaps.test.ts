@@ -91,7 +91,7 @@ describe('balanceAccounts', () => {
       ['app/idle', 'work', 'personal'],
     ])
     expect(String(lines[1]?.detail.says)).toBe(
-      'app/idle moved from claude-code @work to claude-code @personal between turns, its conversation carried.',
+      'app/idle moved from @work to @personal between turns, its conversation carried.',
     )
     // The busy one finishes its turn: the next pass moves it, and swaps nothing again.
     const next = world({
@@ -120,7 +120,7 @@ describe('balanceAccounts', () => {
     await balanceAccounts(after.b)
     expect(after.moved).toEqual([['app/a', 'work']])
     const ended = after.lines.find((one) => one.detail.back === true)
-    expect(String(ended?.detail.says)).toContain('claude-code @work has room again')
+    expect(String(ended?.detail.says)).toContain('@work has room again')
   })
 
   it('passes over a sign-in that is not signed in, and swaps nothing where none is', async () => {
@@ -178,7 +178,7 @@ describe('workers.swap over a real workbench', () => {
     expect((await client.agentHarness(task.id)).account).toBe('personal')
     const swapped = (await client.log.read({ types: ['account_swapped'] })) as AccountLine[]
     expect(swapped.map((one) => [one.detail.from, one.detail.to])).toEqual([['work', 'personal']])
-    expect(String(swapped[0]?.detail.says)).toContain('durable @work has used 95%')
+    expect(String(swapped[0]?.detail.says)).toContain('@work has used 95%')
     // A task made after the swap goes where the work went.
     const later = await client.createTask({ project: 'app', slug: 'later', intent: 'fix it' })
     expect(await client.agentHarness(later.id)).toMatchObject({

@@ -22,7 +22,7 @@ export interface EvaluationsPanel {
  * All time by default, unlike Spend's today: a scorecard is counts, and a day
  * of them is too few to say anything — which is the rule the page draws by.
  */
-export function evaluationsPanel(tab: EvalTab = 'harness'): EvaluationsPanel {
+export function evaluationsPanel(tab: EvalTab = 'model'): EvaluationsPanel {
   return { kind: 'evaluations', tab, window: 'all', scroll: 0, busy: false }
 }
 

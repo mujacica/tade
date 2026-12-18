@@ -112,8 +112,9 @@ it('says the counts before any rate, and that no judge was read', async () => {
   await journal(home)
   const result = await tade(home, ['stats'])
   expect(result.code).toBe(0)
-  expect(result.out).toContain('by harness · all of the journal · merges from the journal')
-  expect(result.out).toMatch(/claude-code\s+2\s+2 of 2\s+1 of 2\s+0 of 1/)
+  // By model unless asked: there is one harness, and it is Tade's business.
+  expect(result.out).toContain('by model · all of the journal · merges from the journal')
+  expect(result.out).toMatch(/claude-opus-5\s+2\s+2 of 2\s+1 of 2\s+0 of 1/)
   expect(result.out).toContain('judge: no judge reads anything here')
 }, 30_000)
 
@@ -121,5 +122,5 @@ it('refuses a grouping it does not have, and says which it has', async () => {
   const home = tmp('tade-cli-stats-by-')
   const result = await tade(home, ['stats', '--by', 'colour'])
   expect(result.code).toBe(2)
-  expect(result.err).toContain('harness, model, persona, template')
+  expect(result.err).toContain('is one of model, persona, template')
 }, 30_000)

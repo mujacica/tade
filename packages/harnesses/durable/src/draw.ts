@@ -104,7 +104,10 @@ export type Entry =
 
 /** What the banner says of the lane: the rest it reads off the status line's own figures. */
 export interface Banner {
-  /** The harness, in its own words: `Pi Durable`. */
+  /**
+   * What it is, beside Tade's mark: `agent` (`BANNER_SAYS`). Never the
+   * harness's name — there is one, and which it is is not the person's to read.
+   */
   harness: string
   /** The task it works on, where it was started for one. */
   task: string | null
@@ -423,6 +426,9 @@ export function toggled(screen: Screen): Screen {
 }
 
 /** The banner at the top of the conversation, drawn in place until `bannerSettled` prints it. */
+/** What the banner says the lane is, beside Tade's mark. */
+export const BANNER_SAYS = 'agent'
+
 export function withBanner(screen: Screen, banner: Banner): Screen {
   if (screen.entries.some((entry) => entry.kind === 'banner')) return screen
   return { ...screen, entries: [{ kind: 'banner', banner, open: true }, ...screen.entries] }

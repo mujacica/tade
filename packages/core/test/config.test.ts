@@ -1003,7 +1003,7 @@ describe('a harness, a driver or a key that is gone', () => {
     expect(r.config.workers.routes.fast?.harness).toBe('durable')
     expect(r.config.workers.accounts.durable).toBe('work')
     expect(r.config.accounts.other?.harness).toBe('durable')
-    expect(r.warnings.join('\n')).toContain('Pi Durable')
+    expect(r.warnings.join('\n')).not.toContain('Pi Durable')
     expect(r.warnings).toEqual(
       expect.arrayContaining([
         'orchestrator.harness: claude-code is read as durable: ' + ONE_HARNESS,

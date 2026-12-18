@@ -4,11 +4,13 @@ import {
   type Config,
   configRefused,
   defaultConfigPath,
+  HARNESS_IDS,
   loadConfig,
   orchestratorAccount,
   ownSignInName,
   runtimeDir,
   signInChosen,
+  signsInAs,
   tadeHome,
   windowUsed,
 } from '@tade/core'
@@ -79,6 +81,25 @@ async function acting(
   return done
 }
 
+/**
+ * The words of a command with the harness taken off the front where one was
+ * written there — `durable work`, or `claude-code work` from an older script —
+ * and the one there is where none was. The harness is never asked for: there
+ * is one, and which it is is Tade's business (`HARNESS_IDS`).
+ */
+export function harnessOff(words: readonly (string | undefined)[]): {
+  harness: string
+  rest: (string | undefined)[]
+} {
+  const [first, ...rest] = words
+  if (first !== undefined && HARNESS_ADAPTERS[signsInAs(first)])
+    return { harness: signsInAs(first), rest: [...rest, undefined] }
+  return { harness: THE_HARNESS, rest: [...words] }
+}
+
+/** The harness every sign-in is of. */
+const THE_HARNESS = HARNESS_IDS[0]
+
 /** The adapter for one harness's sign-in, made as `tade accounts` makes it: never the workbench. */
 export function adapterFor(config: Config, home: string, harness: string, chosen: string | null) {
   const make = HARNESS_ADAPTERS[harness]
@@ -89,7 +110,7 @@ export function adapterFor(config: Config, home: string, harness: string, chosen
   // The own sign-in by `default` or the name it was given.
   const name = signInChosen(config, harness, chosen)
   if (name && config.accounts[name]?.harness !== harness) {
-    throw new Error(`no ${harness} account called ${name}`)
+    throw new Error(`no account called ${name}`)
   }
   return make({
     runDir: join(home, 'runs'),
@@ -147,23 +168,18 @@ export function whoSigns(
   if (orchestrator) {
     if (harness !== undefined)
       throw new Error(
-        `--orchestrator names its own harness and account: \`tade accounts ${verb} --orchestrator\``,
+        `--orchestrator names its own account: \`tade accounts ${verb} --orchestrator\``,
       )
     return { harness: config.orchestrator.harness, name: orchestratorAccount(config) }
   }
-  if (harness === undefined)
-    throw new Error(
-      `name a harness, or --orchestrator for the orchestrator's: \`tade accounts ${verb} claude-code\``,
-    )
-  return { harness, name: account ?? null }
+  const { harness: of, rest } = harnessOff([harness, account])
+  return { harness: of, name: rest[0] ?? null }
 }
 
 export function registerAccounts(program: Command, io: Io, setExit: (code: number) => void): void {
   const accounts = program
     .command('accounts')
-    .description(
-      "Who each harness's agents run as: its own sign-in, and accounts added beside it in Settings",
-    )
+    .description('Who agents run as: your own sign-in, and accounts added beside it in Settings')
     .option('--json', 'machine-readable output')
     .option('-c, --config <path>', 'config file path', defaultConfigPath())
     .action(async (opts: { json?: boolean; config: string }) => {
@@ -182,8 +198,8 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
         return
       }
       for (const view of views) {
-        const called = view.name ?? view.ownName
-        const name = `${view.harness}${called ? ` · ${called}` : ''}`
+        // By the account alone, never the harness: there is one, and it is Tade's business.
+        const name = view.name ?? view.ownName ?? 'own sign-in'
         const who = view.status.signedIn
           ? `signed in${view.status.who ? ` as ${view.status.who}` : ''}${view.status.plan ? ` (${view.status.plan})` : ''}`
           : (view.status.problem ?? 'not signed in')
@@ -204,13 +220,13 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
 
   const signing = (verb: 'sign-in' | 'sign-out') =>
     accounts
-      .command(`${verb} [harness] [account]`)
+      .command(`${verb} [account] [more]`)
       .option('-c, --config <path>', 'config file path', defaultConfigPath())
       .option(
         '--orchestrator',
-        "the orchestrator's: its harness and the account it runs as (orchestrator.account), read here",
+        "the orchestrator's: the account it runs as (orchestrator.account), read here",
       )
-      .action(async (named: string | undefined, account: string | undefined, opts: Signing) => {
+      .action(async (named: string | undefined, more: string | undefined, opts: Signing) => {
         const cfg = await loadConfig(opts.config)
         if (!cfg.ok) {
           io.err(configRefused(cfg))
@@ -218,16 +234,18 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
           return
         }
         try {
-          const { harness, name } = whoSigns(cfg.config, verb, named, account, opts.orchestrator)
+          const { harness, name } = whoSigns(cfg.config, verb, named, more, opts.orchestrator)
           const adapter = adapterFor(cfg.config, tadeHome(), harness, name)
           if (verb === 'sign-out') {
             await adapter.signOut()
-            io.out(`signed ${name ?? harness} out`)
+            io.out(`signed ${name ?? 'your own sign-in'} out`)
             return
           }
           const signing = adapter.signIn()
           if (!signing) {
-            io.err(`${name ?? harness} is paid for with an API key: set it in Settings, Accounts`)
+            io.err(
+              `${name ?? 'your own sign-in'} is paid for with an API key: set it in Settings, Accounts`,
+            )
             setExit(Exit.invalidInput)
             return
           }
@@ -240,47 +258,55 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
       })
 
   accounts
-    .command('add <harness> <name>')
+    .command('add <name> [more]')
     .description(
-      "Add an account beside a harness's own sign-in, in a folder of its own, then sign it in: `tade accounts add claude-code work`",
+      'Add an account beside your own sign-in, in a folder of its own, then sign it in: `tade accounts add work`',
     )
     .option('--api-key', 'paid for with an API key rather than a subscription: set it in Settings')
     .option('--bare', 'start it without your own settings, skills and plugins')
-    .action(async (harness: string, name: string, opts: { apiKey?: boolean; bare?: boolean }) => {
-      let named = name.trim().toLowerCase()
-      const added = await acting(
-        io,
-        setExit,
-        {
-          do: 'add',
-          harness,
-          name,
-          kind: opts.apiKey ? 'api-key' : 'subscription',
-          share: !opts.bare,
-        },
-        (came) => {
-          named = came ?? named
-        },
-      )
-      if (!added) return
-      if (opts.apiKey) {
-        io.out(`added ${named}: set its key in Settings › Accounts`)
-        return
-      }
-      // Its own sign-in next, as Settings goes straight into it — here, where
-      // somebody is at the keyboard, and said as a command where nobody is.
-      // Here even where a window did the adding: a sign-in needs no window.
-      if (!process.stdin.isTTY) {
-        io.out(`added ${named}: sign it in with \`tade accounts sign-in ${harness} ${named}\``)
-        return
-      }
-      const cfg = await loadConfig(defaultConfigPath())
-      if (!cfg.ok) return
-      const signing = adapterFor(cfg.config, tadeHome(), harness, named).signIn()
-      if (!signing) return
-      io.out(signing.how)
-      setExit(await runHere(signing.launch, io.err))
-    })
+    .action(
+      async (
+        first: string,
+        more: string | undefined,
+        opts: { apiKey?: boolean; bare?: boolean },
+      ) => {
+        const { harness, rest } = harnessOff([first, more])
+        const name = rest[0] ?? first
+        let named = name.trim().toLowerCase()
+        const added = await acting(
+          io,
+          setExit,
+          {
+            do: 'add',
+            harness,
+            name,
+            kind: opts.apiKey ? 'api-key' : 'subscription',
+            share: !opts.bare,
+          },
+          (came) => {
+            named = came ?? named
+          },
+        )
+        if (!added) return
+        if (opts.apiKey) {
+          io.out(`added ${named}: set its key in Settings › Accounts`)
+          return
+        }
+        // Its own sign-in next, as Settings goes straight into it — here, where
+        // somebody is at the keyboard, and said as a command where nobody is.
+        // Here even where a window did the adding: a sign-in needs no window.
+        if (!process.stdin.isTTY) {
+          io.out(`added ${named}: sign it in with \`tade accounts sign-in ${named}\``)
+          return
+        }
+        const cfg = await loadConfig(defaultConfigPath())
+        if (!cfg.ok) return
+        const signing = adapterFor(cfg.config, tadeHome(), harness, named).signIn()
+        if (!signing) return
+        io.out(signing.how)
+        setExit(await runHere(signing.launch, io.err))
+      },
+    )
 
   accounts
     .command('remove <name>')
@@ -294,18 +320,20 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
     })
 
   accounts
-    .command('use <harness> [account]')
+    .command('use [account] [more]')
     .description(
-      "Which account new agents of a harness run as — no account, or `default`, for its own sign-in; with --project, that project's, remembered over the machine's. An agent already working stays where it is",
+      "Which account new agents run as — no account, or `default`, for your own sign-in; with --project, that project's, remembered over the machine's. An agent already working stays where it is",
     )
     .option('-p, --project <name>', "this project's new agents only")
     .option('--unset', "with --project: give the question back to the machine's answer")
     .action(
       async (
-        harness: string,
-        account: string | undefined,
+        first: string | undefined,
+        more: string | undefined,
         opts: { project?: string; unset?: boolean },
       ) => {
+        const { harness, rest } = harnessOff([first, more])
+        const account = rest[0]
         if (opts.unset && opts.project === undefined) {
           io.err('--unset is for a project: the machine has no answer above it')
           setExit(Exit.error)
@@ -327,7 +355,7 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
                 ? 'as the machine does'
                 : (name ?? ownSignInName(config, harness) ?? 'its own sign-in')
             io.out(
-              `new ${harness} agents${opts.project ? ` in ${opts.project}` : ''} run as ${who}; an agent already working stays on its own`,
+              `new agents${opts.project ? ` in ${opts.project}` : ''} run as ${who}; an agent already working stays on its own`,
             )
           },
         )
@@ -335,24 +363,26 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
     )
 
   accounts
-    .command('name <harness> [name]')
+    .command('name [name] [more]')
     .description(
-      "Call a harness's own sign-in something, so it is shown and chosen by that name: `tade accounts name claude-code work`. It still signs in where the harness always does; no name takes it away",
+      'Call your own sign-in something, so it is shown and chosen by that name: `tade accounts name work`. It still signs in where it always did; no name takes it away',
     )
-    .action(async (harness: string, name: string | undefined) => {
+    .action(async (first: string | undefined, more: string | undefined) => {
+      const { harness, rest } = harnessOff([first, more])
+      const name = rest[0]
       await acting(io, setExit, { do: 'name', harness, name: name ?? null }, (named) =>
         io.out(
           named === null
-            ? `${harness}'s own sign-in has no name`
-            : `${harness}'s own sign-in is called ${named}; \`default\` still means it too`,
+            ? 'your own sign-in has no name'
+            : `your own sign-in is called ${named}; \`default\` still means it too`,
         ),
       )
     })
 
   signing('sign-in').description(
-    "Sign a harness's account in with its own sign-in, in this terminal: `tade accounts sign-in claude-code work`",
+    'Sign an account in, in this terminal — your own sign-in where none is named: `tade accounts sign-in work`',
   )
   signing('sign-out').description(
-    "Sign a harness's account out: `tade accounts sign-out claude-code work`",
+    'Sign an account out — your own sign-in where none is named: `tade accounts sign-out work`',
   )
 }

@@ -121,8 +121,7 @@ export function renderMain(
   const vitals = frame.vitals
   // What the agent says it runs on beats what the config hoped for.
   const model = vitals?.model ?? route?.model
-  // Its harness, its model and how hard it thinks are controls: click one to change it for this agent.
-  const harness: Target = { kind: 'action', name: `harness:${pane.task}` }
+  // Its model and how hard it thinks are controls: click one to change it for this agent.
   const switcher: Target = { kind: 'action', name: `model:${pane.task}` }
   const thinker: Target = { kind: 'action', name: `thinking:${pane.task}` }
   const switchAccount: Target = { kind: 'action', name: `account:${pane.task}` }
@@ -133,12 +132,11 @@ export function renderMain(
   // The model and the level are the harness's own words for what it runs: text.
   const thinking = printable(vitals?.thinking ?? route?.thinking ?? '') || null
   const percent = vitals?.contextPercent ?? null
-  type Shown = { context: boolean; thinking: 'long' | 'short' | 'none'; harness: boolean }
+  type Shown = { context: boolean; thinking: 'long' | 'short' | 'none' }
   // A harness that cannot change them has no button for them: the model is
   // still said, as what it runs on.
   const offers = frame.offers
   const controls = (show: Shown) => (r: Row) => {
-    if (show.harness) r.button(`${route?.harness ?? 'durable'} ▾`, harness).space()
     const named = model ? printable(shortModel(model)) : 'its default model'
     if (offers?.model.shown === false) r.text(named, skin.hint)
     else r.button(`${named} ▾`, switcher)
@@ -165,9 +163,7 @@ export function renderMain(
   const hasControls = Boolean(route || vitals)
   // The name gives way before the controls do: cut short, it still says whose
   // agent this is, and a model you cannot change is a control you lost.
-  const least = hasControls
-    ? measure(controls({ context: false, thinking: 'short', harness: false })) + 1
-    : 0
+  const least = hasControls ? measure(controls({ context: false, thinking: 'short' })) + 1 : 0
   const header = new Row(width, skin, pointer).space()
   const forTitle = Math.max(8, width - 3 - measure(tabs) - least)
   // Short of room the project gives way before the agent's own name does:
@@ -184,17 +180,16 @@ export function renderMain(
   tabs(header)
   if (hasControls) {
     // Where the header is short of room, shed in this order: the context
-    // meter, the word "thinking", the harness — one agent in a hundred changes
-    // it — and then the thinking level. The model and the close always stay.
+    // meter, the word "thinking", and then the thinking level. The model and
+    // the close always stay.
     const tries: Shown[] = [
-      { context: true, thinking: 'long', harness: true },
-      { context: false, thinking: 'long', harness: true },
-      { context: false, thinking: 'short', harness: true },
-      { context: false, thinking: 'short', harness: false },
-      { context: false, thinking: 'none', harness: false },
+      { context: true, thinking: 'long' },
+      { context: false, thinking: 'long' },
+      { context: false, thinking: 'short' },
+      { context: false, thinking: 'none' },
     ]
     const fits = tries.find((show) => header.used + measure(controls(show)) + 1 <= width)
-    header.right(controls(fits ?? { context: false, thinking: 'none', harness: false }))
+    header.right(controls(fits ?? { context: false, thinking: 'none' }))
   }
 
   // The rule under the header, and on it, at the right under the other

@@ -96,13 +96,15 @@ describe('tade accounts, listing', () => {
     rows.forEach((row, at) => {
       const view = views[at] as View
       expect(row.startsWith(view.forNewAgents ? '▸ ' : '  ')).toBe(true)
-      expect(row).toContain(view.name ? `${view.harness} · ${view.name}` : view.harness)
+      // By the account alone: never the harness, which is Tade's business.
+      expect(row).toContain(view.name ?? 'own sign-in')
+      expect(row).not.toContain('durable')
       if (!view.status.signedIn) expect(row).toContain(view.status.problem ?? 'not signed in')
     })
     const under = (row: string) => lines[lines.indexOf(row) + 1] ?? ''
-    const workRow = rows.find((row) => row.includes('durable · work')) ?? ''
+    const workRow = rows.find((row) => /\swork\s/.test(row)) ?? ''
     expect(under(workRow).trim()).toBe('new agents in app')
-    const claudeRow = rows.find((row) => /durable\s/.test(row)) ?? ''
+    const claudeRow = rows.find((row) => row.includes('own sign-in')) ?? ''
     const install = claude.install as { command: string } | { cannot: string }
     expect(under(claudeRow).trim()).toBe('command' in install ? install.command : install.cannot)
   }, 60_000)
@@ -111,10 +113,10 @@ describe('tade accounts, listing', () => {
     const where = home('workers:\n  default_names:\n    durable: sentry\n')
     const text = await tade(where, ['accounts', '-c', where.config])
     expect(text.code, text.err).toBe(0)
-    expect(text.out).toContain('durable · sentry')
+    expect(text.out).toMatch(/▸ sentry\s/)
   }, 60_000)
 
-  it('lists a sign-in and an account a config filed under Claude Code as Pi Durable’s', async () => {
+  it('lists a sign-in and an account a config filed under Claude Code as the one there is', async () => {
     // Written before Pi Durable was the one harness: its Claude Code sign-in
     // is the one Pi Durable borrows, so nothing named there is lost.
     const where = home(
@@ -123,8 +125,9 @@ describe('tade accounts, listing', () => {
     )
     const text = await tade(where, ['accounts', '-c', where.config])
     expect(text.code, text.err).toBe(0)
-    expect(text.out).toContain('durable · sentry')
-    expect(text.out).toContain('durable · work')
+    expect(text.out).toMatch(/▸ sentry\s/)
+    expect(text.out).toMatch(/ {2}work\s/)
+    expect(text.out).not.toContain('durable')
   }, 60_000)
 })
 
@@ -144,18 +147,19 @@ describe('tade accounts, refusing', () => {
     }
   }, 60_000)
 
-  it('names the harnesses there are when asked for one there is not', async () => {
+  it('reads a word that is no harness as the account, and says it does not know it', async () => {
+    // The harness is never asked for: `cursor` is an account's name, not one.
     const where = home('')
     const said = await tade(where, ['accounts', 'sign-in', 'cursor', '-c', where.config])
     expect(said.code).toBe(2)
-    expect(said.err).toBe('no harness called cursor: there are durable')
+    expect(said.err).toBe('no account called cursor')
   }, 60_000)
 
   it('says which account it does not know', async () => {
     const where = home('accounts:\n  work:\n    harness: durable\n')
     const said = await tade(where, ['accounts', 'sign-in', 'durable', 'nope', '-c', where.config])
     expect(said.code).toBe(2)
-    expect(said.err).toBe('no durable account called nope')
+    expect(said.err).toBe('no account called nope')
   }, 60_000)
 
   it('says a sign-in whose program is not on the PATH could not start, and how to fix it', async () => {
@@ -186,13 +190,12 @@ describe('tade accounts, refusing', () => {
     expect(key.err).toBe('ci is paid for with an API key: set it in Settings, Accounts')
   }, 60_000)
 
-  it('asks for a harness or --orchestrator, and never both', async () => {
+  it('signs in your own sign-in where none is named, and never an account beside --orchestrator', async () => {
     const where = home('')
+    // No harness asked for: nothing named is your own sign-in, whose program is not on this PATH.
     const none = await tade(where, ['accounts', 'sign-in', '-c', where.config])
-    expect(none.code).toBe(2)
-    expect(none.err).toBe(
-      "name a harness, or --orchestrator for the orchestrator's: `tade accounts sign-in claude-code`",
-    )
+    expect(none.code).toBe(1)
+    expect(none.err).toContain('claude is not on the PATH here')
     const both = await tade(where, [
       'accounts',
       'sign-out',
@@ -203,7 +206,7 @@ describe('tade accounts, refusing', () => {
     ])
     expect(both.code).toBe(2)
     expect(both.err).toBe(
-      '--orchestrator names its own harness and account: `tade accounts sign-out --orchestrator`',
+      '--orchestrator names its own account: `tade accounts sign-out --orchestrator`',
     )
   }, 60_000)
 

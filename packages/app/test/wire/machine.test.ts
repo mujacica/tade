@@ -309,9 +309,7 @@ describe('doing something to an account', () => {
     world.wire.put({ ...world.at(), panel: { kind: 'settings' } } as AppState)
     await machine(world).accountAction('account:use:durable:work')
     expect(world.did[0]?.with).toEqual(['durable', 'work'])
-    expect((world.at().panel as { saved?: string })?.saved).toBe(
-      'New Pi Durable agents run as work.',
-    )
+    expect((world.at().panel as { saved?: string })?.saved).toBe('New agents run as work.')
   })
 
   it('says the harness’s own sign-in is what an unnamed account means', async () => {
@@ -319,7 +317,7 @@ describe('doing something to an account', () => {
     world.wire.put({ ...world.at(), panel: { kind: 'settings' } } as AppState)
     await machine(world).accountAction('account:use:durable:')
     expect((world.at().panel as { saved?: string })?.saved).toBe(
-      'New Pi Durable agents run as its own sign-in.',
+      'New agents run as its own sign-in.',
     )
   })
 
@@ -367,7 +365,7 @@ describe('doing something to an account', () => {
     await machine(world).accountAction('account:add-key:durable:')
     const panel = world.at().panel as { kind: string; title: string; target: string }
     expect(panel.kind).toBe('prompt')
-    expect(panel.title).toBe('Add a Pi Durable account paid with an API key')
+    expect(panel.title).toBe('Add an account paid with an API key')
     // The harness and which kind it is, carried on the panel: what comes back
     // is a name, and by then nothing else remembers what it is a name for.
     expect(panel.target).toBe('durable\u0000api-key')
@@ -414,7 +412,7 @@ describe('doing something to an account', () => {
     expect(panel).toMatchObject({
       kind: 'prompt',
       purpose: 'account-own-name',
-      title: "Name Pi Durable's own sign-in",
+      title: 'Name your own sign-in',
       text: 'sentry',
       target: 'durable',
     })

@@ -21,7 +21,7 @@
     │                            ▕│ · Proposes a check, parked for you, once a question is confirmed real twice   ▕│    
    ▸│ · MCP servers            4 ▕│   in a project.                                                               ▕│    
     │                            ▕│ · Judges anything in front of you (jev_ask): a diff, a log, something         ▕│    
-━   │ · Harnesses' own         2 ▕│   pasted.                                                                     ▕│   ━
+━   │ · Agents' own            2 ▕│   pasted.                                                                     ▕│   ━
     │                            ▕│ · Reads things back before somebody guesses: a request, a plan, a queue       ▕│    
     │                            ▕│   order.                                                                      ▕│   ▕
     │                            ▕│ · Answers a sentence typed into search that matched no letters.               ▕│   ▕

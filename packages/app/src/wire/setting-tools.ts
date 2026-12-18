@@ -240,10 +240,10 @@ async function accountActed(
   if (there === undefined && harness === '') return `There is no ${name} account to take away.`
   if (there !== undefined && harness !== '' && harness !== there.harness) {
     throw new Error(
-      `${name} is a ${there.harness} sign-in, and a sign-in is never moved to another harness: that is another account, added under another name.`,
+      `${name} is already an account, and is never moved: that is another account, added under another name.`,
     )
   }
-  if (there !== undefined && harness !== '') return `${name} is already a ${harness} account.`
+  if (there !== undefined && harness !== '') return `${name} is already an account.`
   return page.account(name, harness === '' ? null : harness, 'orchestrator', said)
 }
 
@@ -299,7 +299,7 @@ async function defaultRouteKept(
   if (routes && Object.hasOwn(routes, main)) return ''
   const harness = config.workers.routes[main]?.harness ?? 'durable'
   await page.write(`workers.routes.${main}.harness`, harness, 'orchestrator', said)
-  return `The ${main} route is written out first, on ${harness}, so it stays the default. `
+  return `The ${main} route is written out first, so it stays the default. `
 }
 
 /**

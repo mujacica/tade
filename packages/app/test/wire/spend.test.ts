@@ -52,24 +52,24 @@ describe('the window, and which plan the strip shows', () => {
     // The one about to stop somebody working, named because it is not the only
     // one with something to say.
     await until('the tightest plan in the strip', () =>
-      screenOf(terminal.written).some((row) => row.includes('codex @work ⇄')),
+      screenOf(terminal.written).some((row) => row.includes('@work ⇄')),
     )
     expect(screenOf(terminal.written).at(-1)).toContain('93%')
 
-    const name = find('codex @work ⇄')
+    const name = find('@work ⇄')
     terminal.written = ''
     click(name.col, name.row)
     await until('the other sign-in', () =>
-      screenOf(terminal.written).some((row) => row.includes('claude-code ⇄')),
+      screenOf(terminal.written).some((row) => row.includes('your own sign-in ⇄')),
     )
     expect(screenOf(terminal.written).at(-1)).toContain('41%')
 
     // And round again: the one that cannot say is never stopped on.
-    const back = find('claude-code ⇄')
+    const back = find('your own sign-in ⇄')
     terminal.written = ''
     click(back.col, back.row)
     await until('back to the tightest', () =>
-      screenOf(terminal.written).some((row) => row.includes('codex @work ⇄')),
+      screenOf(terminal.written).some((row) => row.includes('@work ⇄')),
     )
   })
 })

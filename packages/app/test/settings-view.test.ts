@@ -447,26 +447,25 @@ describe('the list a setting drops', () => {
   }
 
   it("offers the orchestrator's harness's models and levels, never the harnesses", () => {
-    // The keyboard is on Harness, which is where clicking one of its radios
-    // leaves it, and the field clicked next is under it. The list was the
-    // keyboard's row's — the harnesses — and choosing from it wrote a
-    // harness's name into the model.
+    // There is no Harness row to choose from: one harness, and it is Tade's
+    // business. Once there was, and its list was dropped into the model field.
     const rows = visibleSettings(panelFor('orchestrator'), groups).map((one) => one.path)
-    expect(rows[0]).toBe('orchestrator.harness')
+    expect(rows[0]).toBe('orchestrator.model')
+    expect(rows).not.toContain('orchestrator.harness')
     expect(offered('orchestrator', 'orchestrator.model', 0)).toEqual(['anthropic/claude-opus-5'])
     expect(offered('orchestrator', 'orchestrator.thinking', 0)).toEqual([...DURABLE])
   })
 
   it('offers the agents’ harness’s models and levels, whichever row the keyboard is on', () => {
-    // Agent model, Agent thinking, Agent harness: the same three questions for
-    // new agents, and the same bug — thinking dropped the models, and the model
+    // Agent model and Agent thinking: the same questions for new agents, and
+    // the same bug once there was a harness row beside them — thinking dropped the models, and the model
     // field dropped the harnesses once the keyboard had walked down to them.
     const rows = visibleSettings(panelFor('models'), groups).map((one) => one.path)
     // One harness, so no other harness's defaults under it.
     expect(rows).toEqual([
       'workers.routes.default.model',
       'workers.routes.default.thinking',
-      'workers.routes.default.harness',
+      // No harness row: there is one, and nobody chooses it.
       // Moving work off a plan running low, drawn before there is a second account.
       'workers.swap.enabled',
       'workers.swap.at',

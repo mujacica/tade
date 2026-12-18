@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                  type, or hold    ctrl   +   space   
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake          durable @personal ⇄ 7d ██████ 93% │ ≈$11.40 at list today ▾ 
+   Extensions     Settings     Mute     Keep awake          @personal ⇄ 7d ██████ 93% │ 2h 5m │ ≈$11.40 at list today ▾ 

@@ -102,7 +102,8 @@ export const SPEND_BY: readonly { id: SpendBy; label: string }[] = [
   { id: 'agent', label: 'Agent' },
   { id: 'project', label: 'Project' },
   { id: 'model', label: 'Model' },
-  { id: 'harness', label: 'Harness' },
+  // No Harness tab: there is one, and it is Tade's business, not the person's.
+  // `byHarness` is still folded, for `tade spend --json` and the record.
   { id: 'account', label: 'Sign-in' },
   { id: 'provider', label: 'Provider' },
 ]

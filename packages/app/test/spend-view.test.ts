@@ -202,10 +202,11 @@ describe('grouping what it cost', () => {
       // Its plan paid for it, so it spent 400k tokens and no money at all.
       ['claude-code', 0],
     ])
+    // By the account, never the harness: two own sign-ins read the same.
     expect(viewBy('account').rows.map((row) => row.label)).toEqual([
-      'pi',
-      'pi @work',
-      'claude-code',
+      'your own sign-in',
+      '@work',
+      'your own sign-in',
     ])
     // Claude Code's turn lands under the provider Claude Code reaches, which
     // is the harness's own answer and not the route's: the route on the
@@ -248,7 +249,7 @@ describe('grouping what it cost', () => {
       run('run_exited', { run: 'r7' }),
     ]
     expect(viewBy('harness', events, runs).rows.map((row) => row.label)).toEqual(['codex'])
-    expect(viewBy('account', events, runs).rows.map((row) => row.label)).toEqual(['codex @work'])
+    expect(viewBy('account', events, runs).rows.map((row) => row.label)).toEqual(['@work'])
   })
 
   it('names an unrecorded row as that, rather than as a thing that does not exist', () => {
@@ -275,15 +276,15 @@ describe('grouping what it cost', () => {
       [],
       [own],
     )
-    expect(view.rows.map((row) => row.label)).toEqual(['pi @sentry'])
-    expect(view.plan.map((row) => row.label)).toEqual(['pi @sentry'])
+    expect(view.rows.map((row) => row.label)).toEqual(['@sentry'])
+    expect(view.plan.map((row) => row.label)).toEqual(['@sentry'])
   })
 
   it("names the harness's own sign-in as its own, not as an account", () => {
     const [row] = viewBy('account', [
       usage({ detail: { harness: 'pi', usd: 1, priced: 'exact' } }),
     ]).rows
-    expect(row?.label).toBe('pi')
+    expect(row?.label).toBe('your own sign-in')
   })
 
   it('puts an agent\u2019s hours and its money in the same row', () => {
@@ -452,7 +453,7 @@ describe('what a plan’s turns would have cost', () => {
 
   it('puts each sign-in’s own figure beside its own bar, and leaves the bar alone', () => {
     const view = viewBy('harness', [onPlan()], [], claudePlan)
-    const row = view.plan.find((one) => one.label === 'claude-code')
+    const row = view.plan.find((one) => one.label === 'your own sign-in')
     expect(row?.usdOnPlan).toBeCloseTo(2.33, 6)
     expect(row?.onPlan).toBe('listed')
     // The plan's own currency is untouched: the same windows, the same share,
@@ -532,7 +533,7 @@ describe('what a plan’s turns would have cost', () => {
       panel,
       context({ width: 96, spend: viewBy('harness', [onPlan()], [], claudePlan) }),
     ).panel.rows.map((row) => stripTerminalSequences(row))
-    const bar = rows.find((row) => row.includes('claude-code') && row.includes('78%'))
+    const bar = rows.find((row) => row.includes('your own sign-in') && row.includes('78%'))
     expect(bar).toContain('≈$2.33 at list')
   })
 
@@ -586,19 +587,19 @@ describe('who runs as each sign-in', () => {
   it('carries it from the sign-ins onto the rows, and says nothing it was not told', () => {
     const rows = viewBy('harness', [], [], [...two, { ...own, account: 'old' }]).plan
     expect(rows.map((row) => [row.label, row.uses])).toEqual([
-      ['claude-code', { newAgents: true, projects: [] }],
-      ['claude-code @work', { newAgents: false, projects: ['search', 'infra'] }],
+      ['your own sign-in', { newAgents: true, projects: [] }],
+      ['@work', { newAgents: false, projects: ['search', 'infra'] }],
       // Whoever gathered this one could not say, which is not the same as nobody.
-      ['claude-code @old', null],
+      ['@old', null],
     ])
   })
 
   it('marks the one new agents run as, and names the projects that run as another', () => {
     const rows = plan().map(inside)
-    expect(rows.some((row) => /^▸ claude-code\s+5h .*≈\$2\.33 at list$/.test(row))).toBe(true)
-    expect(rows.some((row) => /^claude-code @work\s+cannot tell$/.test(row))).toBe(true)
+    expect(rows.some((row) => /^▸ your own sign-in\s+5h .*≈\$2\.33 at list$/.test(row))).toBe(true)
+    expect(rows.some((row) => /^@work\s+cannot tell$/.test(row))).toBe(true)
     // Under the sign-in they name, and nowhere else.
-    const work = rows.findIndex((row) => row.startsWith('claude-code @work'))
+    const work = rows.findIndex((row) => row.startsWith('@work'))
     expect(rows[work + 1]).toBe('▸ in search, infra')
     expect(rows.filter((row) => row.includes('in search'))).toHaveLength(1)
   })
@@ -609,12 +610,12 @@ describe('who runs as each sign-in', () => {
     // and the projects under a name start where that name does, so they read
     // as that sign-in's rather than as a row of their own.
     const rows = plan()
-    const marked = rows.find((row) => /▸ claude-code\s+5h/.test(row)) ?? ''
-    const plain = rows.find((row) => /claude-code @work\s+cannot tell/.test(row)) ?? ''
+    const marked = rows.find((row) => /▸ your own sign-in\s+5h/.test(row)) ?? ''
+    const plain = rows.find((row) => /@work\s+cannot tell/.test(row)) ?? ''
     const projects = rows.find((row) => row.includes('in search')) ?? ''
-    expect(marked.indexOf('claude-code')).toBeGreaterThan(0)
-    expect(marked.indexOf('claude-code')).toBe(plain.indexOf('claude-code'))
-    expect(projects.indexOf('▸')).toBe(plain.indexOf('claude-code'))
+    expect(marked.indexOf('your own sign-in')).toBeGreaterThan(0)
+    expect(marked.indexOf('your own sign-in')).toBe(plain.indexOf('@work'))
+    expect(projects.indexOf('▸')).toBe(plain.indexOf('@work'))
     expect(marked.indexOf('5h')).toBe(plain.indexOf('cannot tell'))
   })
 
@@ -641,7 +642,7 @@ describe('who runs as each sign-in', () => {
     const rows = recalled([remembered])
     expect(
       rows.some((row) =>
-        /^claude-code\s+7d\s+\S+\s+≥40%\s+resets in 2d 0h\s+recalled 3h ago\s+≈\$2\.33 at list$/.test(
+        /^your own sign-in\s+7d\s+\S+\s+≥40%\s+resets in 2d 0h\s+recalled 3h ago\s+≈\$2\.33 at list$/.test(
           row,
         ),
       ),
@@ -666,7 +667,9 @@ describe('who runs as each sign-in', () => {
       },
     ])
     expect(
-      gone.some((row) => /^claude-code\s+7d\s+reset\s+2d 0h ago\s+≈\$2\.33 at list$/.test(row)),
+      gone.some((row) =>
+        /^your own sign-in\s+7d\s+reset\s+2d 0h ago\s+≈\$2\.33 at list$/.test(row),
+      ),
     ).toBe(true)
     expect(gone.some((row) => row.includes('cannot tell') || row.includes('40%'))).toBe(false)
   })
@@ -708,14 +711,10 @@ describe('who runs as each sign-in', () => {
       ).panel.rows.map((row) => inside(stripTerminalSequences(row)))
       const plan = rows.slice(rows.indexOf('PLAN'), rows.indexOf('BUDGETS'))
       // The names only: what follows them may be cut at the panel's edge.
-      const said = plan
-        .map((row) => row.slice(0, 2 + 'claude-code @vrolta-company'.length))
-        .join('\n')
+      const said = plan.map((row) => row.slice(0, 2 + '@vrolta-company'.length)).join('\n')
       // Each account's name whole, on its own line or beside its harness.
-      expect(said, `at ${width}`).toMatch(/(claude-code @personal|claude-code\s.*\n\s*@personal)/)
-      expect(said, `at ${width}`).toMatch(
-        /(claude-code @vrolta-company|claude-code\s.*\n\s*@vrolta-company)/,
-      )
+      expect(said, `at ${width}`).toMatch(/@personal/)
+      expect(said, `at ${width}`).toMatch(/@vrolta-company/)
       expect(said, `at ${width}`).not.toContain('…')
       const orchestrator = plan.indexOf('orchestrator')
       expect(orchestrator, `at ${width}`).toBeGreaterThan(
@@ -729,9 +728,9 @@ describe('who runs as each sign-in', () => {
       { ...spendPanel(), by: 'harness' },
       context({ width: 160, spend: viewBy('harness', [], [], signIns) }),
     ).panel.rows.map((row) => inside(stripTerminalSequences(row)))
-    expect(wide.some((row) => /^▸ claude-code @personal\s+5h/.test(row))).toBe(true)
-    expect(wide.some((row) => /^claude-code @vrolta-company\s+5h/.test(row))).toBe(true)
-    expect(wide.some((row) => /^claude-code\s+cannot tell/.test(row))).toBe(true)
+    expect(wide.some((row) => /^▸ @personal\s+5h/.test(row))).toBe(true)
+    expect(wide.some((row) => /^@vrolta-company\s+5h/.test(row))).toBe(true)
+    expect(wide.some((row) => /^your own sign-in\s+cannot tell/.test(row))).toBe(true)
   })
 })
 
@@ -871,9 +870,11 @@ describe('a long name at any width', () => {
   it('keeps every grouping reachable, however narrow the panel', () => {
     for (const width of WIDTHS) {
       const rows = drawn('agent', width).join('\n')
-      for (const label of ['Agent', 'Project', 'Model', 'Harness', 'Sign-in', 'Provider']) {
+      for (const label of ['Agent', 'Project', 'Model', 'Sign-in', 'Provider']) {
         expect(rows, `at ${width}`).toContain(label)
       }
+      // No Harness tab: there is one, and it is not the person's to read.
+      expect(rows, `at ${width}`).not.toContain('Harness')
     }
   })
 

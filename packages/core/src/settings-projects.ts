@@ -397,7 +397,7 @@ function routeRow(config: Config, name: string): Setting[] {
     {
       path: `projects.${name}.worker`,
       title: 'Project route',
-      means: `which route ${name}'s new agents run on — its harness, model and thinking — over the machine's; an agent already working stays on its own`,
+      means: `which route ${name}'s new agents run on — its model and thinking — over the machine's; an agent already working stays on its own`,
       value: worker ?? '',
       fallback: config.workers.default,
       type: { kind: 'choice', options: ['', ...routes] },
@@ -422,27 +422,27 @@ function accountRows(config: Config, name: string): Setting[] {
       (one) => config.accounts[one]?.harness === harness.id,
     )
     if (names.length === 0) return []
-    const own = ownSignInSaid(harness.title, ownSignInName(config, harness.id))
+    const own = ownSignInSaid(ownSignInName(config, harness.id))
     const machine = accountFor(config, null, harness.id) ?? own
     return [
       {
         path: `projects.${name}.accounts.${harness.id}`,
-        title: `${harness.title} account`,
-        means: `which of your ${harness.title} sign-ins ${name}'s new agents run as, over the machine's; an agent already working stays on its own`,
+        title: 'Agent account',
+        means: `which of your sign-ins ${name}'s new agents run as, over the machine's; an agent already working stays on its own`,
         value: project?.accounts?.[harness.id as HarnessId] ?? '',
         fallback: machine,
         type: {
           kind: 'choice',
           options: ['', OWN_SIGN_IN, ...names],
           list: true,
-          about: accountsAbout(harness.title, names, {
+          about: accountsAbout(names, {
             '': `as all projects do (${machine})`,
             [OWN_SIGN_IN]: own,
           }),
         },
         live: true,
-        keywords: [name, `${harness.title} sign-in`, `${harness.title} subscription`],
-        saidAs: accountSaidAs(harness.title),
+        keywords: [name, 'sign-in', 'subscription'],
+        saidAs: accountSaidAs(),
         scope: name,
       },
     ]
