@@ -676,6 +676,9 @@ export class Workbench {
         runDir: join(opts.home, 'runs'),
         socketDir: runtimeDir(opts.home),
         approvals: config.approvals.mode,
+        // An agent's lane ends with this window under `pty`: one that had not reached its host
+        // yet is handed to it as the window lets go (`DurableAdapter.detach`).
+        handOver: true,
         ...(opts.sessionsRoot ? { sessionsRoot: opts.sessionsRoot } : {}),
         ...(opts.harnessHome ? { home: opts.harnessHome } : {}),
         // Into the agent's own lane, through its driver: nothing else reaches it.
@@ -3721,8 +3724,56 @@ export class Workbench {
       return
     }
     const lane = `${task}/agent` as LaneId
-    await this.workers.stop(lane as RunId).catch(() => {})
+    const record = this.registry.get(lane)
+    if (this.workers.has(lane as RunId)) await this.workers.stop(lane as RunId).catch(() => {})
+    // Not supervised by this window — one that opened after its lane ended — and perhaps still
+    // its harness's: asked of that harness, which ends what it holds.
+    else
+      await Promise.resolve()
+        .then(() => this.adapterFor(record?.harness, record?.account).stop(lane as RunId))
+        .catch((err: Error) =>
+          this.log.append({
+            type: 'warning',
+            task,
+            detail: { message: `${task}'s agent could not be stopped: ${err.message}` },
+          }),
+        )
     await this.registry.close(lane)
+  }
+
+  /**
+   * The agents working right now, by task: each harness's own answer where it holds its agents
+   * itself (`held`), whatever lane is open on them, and a live lane's otherwise. An agent a lane
+   * once viewed whose harness could not be asked is counted by its lane, and the harness said.
+   */
+  async workingAgents(): Promise<{ lanes: LaneRecord[]; warnings: string[] }> {
+    const agents = this.registry.list().filter((lane) => lane.kind === 'agent')
+    const warnings: string[] = []
+    const held = new Map<string, Set<string> | null>()
+    for (const lane of agents) {
+      const key = adapterKey(lane.harness ?? '', lane.account)
+      if (held.has(key)) continue
+      let adapter: WorkerAdapter
+      try {
+        adapter = this.adapterFor(lane.harness, lane.account)
+      } catch (err) {
+        warnings.push(`${key} could not be asked which agents it holds: ${(err as Error).message}`)
+        held.set(key, null)
+        continue
+      }
+      if (!adapter.held) {
+        held.set(key, null)
+        continue
+      }
+      const runs = await adapter.held()
+      if (runs === null) warnings.push(`${adapter.id} could not say which agents it holds`)
+      held.set(key, runs === null ? null : new Set(runs))
+    }
+    const lanes = agents.filter((lane) => {
+      const runs = held.get(adapterKey(lane.harness ?? '', lane.account))
+      return runs ? runs.has(lane.id) || lane.alive : lane.alive
+    })
+    return { lanes, warnings }
   }
 
   /** The agents working right now. */

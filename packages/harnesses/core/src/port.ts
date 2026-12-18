@@ -1101,6 +1101,13 @@ export interface WorkerAdapter {
   onSignal(run: RunId, listener: WorkerSignalListener): Unsubscribe
   list(): Promise<WorkerHandle[]>
   /**
+   * The runs of the agents this harness keeps working whether or not a lane
+   * or a window is open on them — an agent host's — asked of it, not of this
+   * process; null where it could not look. Absent where an agent lives no
+   * longer than its lane, so its lane being alive is the answer.
+   */
+  held?(): Promise<string[] | null>
+  /**
    * Let go of every agent without ending it: close the channels, leave the
    * work running. This is the window closing, and under a driver whose lanes
    * outlive it the agents carry on — so this must never say `shutdown` to one.

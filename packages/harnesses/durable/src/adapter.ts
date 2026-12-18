@@ -59,8 +59,8 @@ import {
   type WorkThread,
 } from '@tade/harnesses-core'
 import { ClaudeSignIn } from './claude-sign-in.ts'
-import { hostPaths } from './host-wire.ts'
-import { endOnHost, gaveUpSaid } from './lane-view.ts'
+import { hostPaths, type LaneToHost } from './host-wire.ts'
+import { endOnHost, gaveUpSaid, heldOnHost, reachHost } from './lane-view.ts'
 import type { DurableLaunch } from './launch.ts'
 import { keptLimits, limitsIn, newer } from './limits.ts'
 import { CLAUDE_CODE, FAMILIES, type Offered, OPENAI_CODEX, resolveSaid, wanted } from './models.ts'
@@ -113,6 +113,12 @@ export interface DurableAdapterOptions {
   onWarning?: (message: string) => void
   /** How long a steer waits for its lane to say it has the words (`RECEIVED_MS`). */
   receivedMs?: number
+  /**
+   * Whether letting go (`detach`) hands the host the agents whose lanes had not reached it: on
+   * for a window's agents, whose lanes end with it. Never for a box's, which would run on the
+   * node's own host outside its box (`BOX_ENV`, said only in the lane's own environment).
+   */
+  handOver?: boolean
 }
 
 interface Run {
@@ -131,6 +137,11 @@ interface Run {
   held: Set<string>
   /** Its lane says when it has Tade's words (`received`): said first thing as it connects. */
   hears: boolean
+  /**
+   * What its lane will say to the host (`open`), until its agent has said anything: for a window
+   * that closes before its lane reached the host (`detach`). Null for a headless run.
+   */
+  opens: Extract<LaneToHost, { type: 'open' }> | null
   /** Words for a lane's agent, by id, until they are in its conversation (`inbox.ts`). */
   words: Map<string, Words>
 }
@@ -153,6 +164,9 @@ interface Words {
  * and it dials Tade before it loads anything heavy, so this is the room a loaded machine needs.
  */
 const RECEIVED_MS = 30_000
+
+/** How long a closing window waits for the host to take the agents whose lanes had not reached it. */
+const HAND_MS = 10_000
 
 /** How the policy reads pi's own tools: the same four every pi agent has. */
 const EFFECTS: Readonly<Record<string, ToolEffect>> = {
@@ -503,21 +517,29 @@ export class DurableAdapter implements WorkerAdapter {
     }
     mkdirSync(join(this.opts.runDir, DURABLE), { recursive: true, mode: 0o700 })
     writeFileSync(this.launchFile(spec.run), `${JSON.stringify(said, null, 2)}\n`, { mode: 0o600 })
+    const env = this.runEnv(spec)
+    const opening = spec.prompt
+      ? promptWithImages(
+          openingWords(spec.prompt, this.capabilities),
+          spec.images,
+          this.filesDir(spec.run),
+        )
+      : ''
+    // What its lane will say to the host, kept until its agent says anything (`detach`).
+    const entry = this.opts.handOver ? this.runs.get(spec.run) : undefined
+    if (entry && !entry.child) {
+      const lane: Record<string, string> = {}
+      for (const [key, value] of Object.entries({ ...(this.opts.env ?? process.env), ...env })) {
+        if (value !== undefined) lane[key] = value
+      }
+      const launch = this.launchFile(spec.run)
+      entry.opens = { type: 'open', launch, cwd: spec.cwd, env: lane, opening }
+    }
     return {
       command: lastingNode(),
       args: [LANE_PATH, this.launchFile(spec.run)],
-      env: this.runEnv(spec),
-      ...(spec.prompt
-        ? {
-            opening: [
-              promptWithImages(
-                openingWords(spec.prompt, this.capabilities),
-                spec.images,
-                this.filesDir(spec.run),
-              ),
-            ],
-          }
-        : {}),
+      env,
+      ...(opening ? { opening: [opening] } : {}),
     }
   }
 
@@ -554,6 +576,8 @@ export class DurableAdapter implements WorkerAdapter {
       held: new Set(),
       hears: false,
       words: new Map(),
+      // Filled in by `launchSpec`, which says what the lane will say.
+      opens: null,
     })
     return { ...handle }
   }
@@ -614,6 +638,7 @@ export class DurableAdapter implements WorkerAdapter {
       held: new Set(),
       hears: false,
       words: new Map(),
+      opens: null,
     }
     this.runs.set(spec.run, entry)
     let ready: () => void = () => {}
@@ -824,7 +849,9 @@ export class DurableAdapter implements WorkerAdapter {
 
   async stop(run: RunId): Promise<void> {
     const entry = this.runs.get(run)
-    if (!entry) return
+    // Not supervised here — a window that opened after its lane ended — and still the host's: its
+    // launch file is the run's own name for it, so the host is told to end it all the same.
+    if (!entry) return endOnHost(hostPaths(join(this.opts.runDir, DURABLE)), this.launchFile(run))
     this.takeUnsent(run)
     this.runs.delete(run)
     if (entry.child) {
@@ -854,23 +881,56 @@ export class DurableAdapter implements WorkerAdapter {
   }
 
   /**
+   * The runs of the agents its home's host holds, whether or not their lanes are open: an agent is
+   * the host's, and a lane only a view of it. Null where the host did not answer in time.
+   */
+  held(): Promise<string[] | null> {
+    return heldOnHost(hostPaths(join(this.opts.runDir, DURABLE)))
+  }
+
+  /**
    * Let go without ending anything: a lane is its own process, and carries on. A headless run has
    * no lane to carry on in, so letting go of it is ending it — closed, so its store holds what it
    * was doing, and the next start carries on from there.
+   *
+   * A lane's agent that has said nothing yet may not have reached its host — a window that started
+   * one and closed at once, as `tade run start` does — and under `pty` its lane ends with the
+   * window, taking the only thing that would have opened it. So it is handed to the host here,
+   * as its lane would have, before anything is let go of.
    */
   async detach(): Promise<void> {
     const runs = [...this.runs.values()]
     for (const entry of runs) this.takeUnsent(entry.handle.run)
     this.runs.clear()
+    await this.handToHost(runs)
     for (const entry of runs) if (entry.child) this.end(entry, 'the window let go of it')
     await Promise.all(runs.map((entry) => entry.channel?.close()))
   }
 
   async shutdown(): Promise<void> {
     for (const entry of this.runs.values()) {
+      // Ended, not let go of: nothing is handed to the host.
+      entry.opens = null
       if (entry.channel?.connected) entry.channel.send({ type: 'shutdown' })
     }
     await this.detach()
+  }
+
+  /** Each lane's `open` that its agent has not answered yet, said to the host (`detach`). */
+  private async handToHost(runs: readonly Run[]): Promise<void> {
+    const opens = runs.flatMap((entry) => (entry.opens ? [entry.opens] : []))
+    if (opens.length === 0) return
+    const paths = hostPaths(join(this.opts.runDir, DURABLE))
+    const socket = await reachHost(paths, { within: HAND_MS })
+    if (!socket) {
+      this.opts.onWarning(
+        `${opens.length} agent(s) had not reached the agent host when Tade let go of them, and no host answered in time: they start again when their lanes are opened (its log: ${paths.log})`,
+      )
+      return
+    }
+    const lines = opens.map((one) => `${JSON.stringify(one)}\n`).join('')
+    await new Promise<void>((resolve) => socket.end(lines, () => resolve()))
+    socket.destroy()
   }
 
   /** End a headless run: told to close its store, then its group ended, its pipes let go of. */
@@ -903,6 +963,8 @@ export class DurableAdapter implements WorkerAdapter {
 
   private dispatch(run: RunId, signal: WorkerSignal): void {
     const entry = this.runs.get(run)
+    // Its agent said something, so the host has it: nothing for `detach` to hand over.
+    if (entry) entry.opens = null
     if (entry && !entry.child && !entry.hears && signal.type !== 'received') {
       // A lane started before lanes said `received` is talking, so it is connected: what waited
       // for it is told now, and trusted as it always was.

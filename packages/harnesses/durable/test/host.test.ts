@@ -378,3 +378,43 @@ describe('the adapter stopping an agent its lane is not connected for', () => {
     lane.destroy()
   })
 })
+
+describe('the adapter letting go of an agent whose lane had not reached the host', () => {
+  it('hands it to the host, which holds it after the window has gone and says so when asked', async () => {
+    const { DurableAdapter } = await import('../src/adapter.ts')
+    const runDir = tmp('tade-host-handed-')
+    const dir = join(runDir, 'durable')
+    const adapter = new DurableAdapter({ runDir, socketDir: tmp('tade-hs-'), handOver: true })
+    const run = 'tade/handed/agent' as never
+    const spec = { run, task: 'tade/handed', cwd: tmp('tade-host-cwd-'), prompt: '' } as never
+    await adapter.supervise(spec)
+    adapter.launchSpec(spec)
+    // No host yet, and none is asked: no host, no agent.
+    expect(await adapter.held()).toEqual([])
+    // The window closes before its lane said anything — `tade run start` — and the lane with it.
+    // A host started for this test, as the lane would have started one.
+    const paths = hostPaths(dir)
+    const reached = await reachHost(paths, { start: () => startHost(dir) })
+    reached?.destroy()
+    await adapter.detach()
+    await until(async () => ((await adapter.held()) ?? []).includes('tade/handed/agent'))
+
+    // A window that opens later, supervising nothing, ends it on the host when it is stopped.
+    const later = new DurableAdapter({ runDir, socketDir: tmp('tade-hs-') })
+    await later.stop(run)
+    await until(async () => (await later.held())?.length === 0)
+  })
+
+  it('hands a box’s agent nowhere: off unless asked for', async () => {
+    const { DurableAdapter } = await import('../src/adapter.ts')
+    const runDir = tmp('tade-host-boxed-')
+    const dir = join(runDir, 'durable')
+    const adapter = new DurableAdapter({ runDir, socketDir: tmp('tade-hs-') })
+    const spec = { run: 'tade/b/agent', task: 'tade/b', cwd: tmp('tade-host-cwd-'), prompt: '' }
+    await adapter.supervise(spec as never)
+    adapter.launchSpec(spec as never)
+    await adapter.detach()
+    // Nothing was handed, so nothing started a host.
+    expect(existsSync(hostPaths(dir).lock)).toBe(false)
+  })
+})

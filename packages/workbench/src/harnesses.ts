@@ -37,6 +37,8 @@ export interface HarnessOptions {
   args?: string[]
   /** The environment its processes start from, when not this one's. */
   env?: NodeJS.ProcessEnv
+  /** Whether letting go hands the agent host the agents whose lanes had not reached it yet. */
+  handOver?: boolean
 }
 
 /**

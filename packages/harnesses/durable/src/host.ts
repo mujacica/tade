@@ -3,6 +3,7 @@ import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync
 import { readFile, rm } from 'node:fs/promises'
 import { createServer, type Socket } from 'node:net'
 import { lastingNode } from '@tade/core'
+import { WORKER_ENV } from '@tade/harnesses-core'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
 import { Agent, type AgentView } from './agent.ts'
 import { sweepCalls } from './calls.ts'
@@ -170,7 +171,15 @@ const server = createServer((socket) => {
           agent = one
         })
       } else if (message.type === 'end') {
+        // Not held from now: neither handed on nor said to be held while it closes.
+        opens.delete(message.launch)
         void agents.get(message.launch)?.end(0, null)
+      } else if (message.type === 'held') {
+        const runs = [...agents.keys()].flatMap((launch) => {
+          const run = opens.get(launch)?.env[WORKER_ENV.run]
+          return run ? [run] : []
+        })
+        tell(socket, { type: 'holding', runs })
       } else if (message.type === 'typed') agent?.typed(message.text)
       else if (message.type === 'stop') agent?.stop()
     }

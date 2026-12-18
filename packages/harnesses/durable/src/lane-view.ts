@@ -4,7 +4,7 @@ import { readFile, rm } from 'node:fs/promises'
 import { connect, type Socket } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { lastingNode, resolveCommand, stringEnv } from '@tade/core'
-import type { HostPaths, LaneToHost } from './host-wire.ts'
+import { type HostPaths, HostToLane, type LaneToHost, wireLine } from './host-wire.ts'
 
 // How a lane reaches its home's agent host: dial its socket, and start the host when nobody
 // answers. Several lanes starting at once may each start one; the host's lock lets one stand and
@@ -201,6 +201,41 @@ export async function gaveUpSaid(paths: HostPaths): Promise<string | null> {
 /** One message to the host. */
 export function tellHost(socket: Socket, message: LaneToHost): void {
   if (!socket.destroyed) socket.write(`${JSON.stringify(message)}\n`)
+}
+
+/** How long the host is given to answer `held`. */
+const HELD_MS = 3_000
+
+/**
+ * The runs of the agents the host holds: none where no host answers — no host, no agent — and
+ * null where one answered and did not say in time, which is a look that failed, not an empty one.
+ */
+export async function heldOnHost(paths: HostPaths, within = HELD_MS): Promise<string[] | null> {
+  const socket = await dial(paths.socket)
+  if (!socket) return []
+  return new Promise<string[] | null>((resolve) => {
+    let buffer = ''
+    const done = (runs: string[] | null) => {
+      clearTimeout(timer)
+      socket.destroy()
+      resolve(runs)
+    }
+    const timer = setTimeout(() => done(null), within)
+    socket.setEncoding('utf8')
+    socket.on('data', (chunk: string) => {
+      buffer += chunk
+      let at = buffer.indexOf('\n')
+      while (at >= 0) {
+        const message = wireLine(HostToLane, buffer.slice(0, at))
+        buffer = buffer.slice(at + 1)
+        at = buffer.indexOf('\n')
+        if (message?.type === 'holding') return done(message.runs)
+      }
+    })
+    socket.once('close', () => done(null))
+    socket.once('error', () => done(null))
+    tellHost(socket, { type: 'held' })
+  })
 }
 
 /**

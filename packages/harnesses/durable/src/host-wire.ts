@@ -39,6 +39,11 @@ export const LaneToHost = z.discriminatedUnion('type', [
    * could not reach it there (`DurableAdapter.stop`). Said by the adapter, not by a lane.
    */
   z.object({ type: z.literal('end'), launch: z.string().min(1) }),
+  /**
+   * Which agents it holds: asked by a Tade that opened the home after the lane that started one
+   * ended (`DurableAdapter.holding`). Said by the adapter, not by a lane.
+   */
+  z.object({ type: z.literal('held') }),
 ])
 export type LaneToHost = z.infer<typeof LaneToHost>
 
@@ -67,6 +72,8 @@ export const HostToLane = z.discriminatedUnion('type', [
   z.object({ type: z.literal('framed'), framed: z.boolean() }),
   /** The agent is gone: Tade stopped it, or it could not start. The lane ends with `code`. */
   z.object({ type: z.literal('ended'), code: z.number(), why: z.string().nullable() }),
+  /** The answer to `held`: the run of every agent it holds and is not ending. */
+  z.object({ type: z.literal('holding'), runs: z.array(z.string()) }),
 ])
 export type HostToLane = z.infer<typeof HostToLane>
 

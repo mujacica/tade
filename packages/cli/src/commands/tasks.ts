@@ -240,9 +240,11 @@ export function registerTasks(program: Command, io: Io, setExit: (code: number) 
     .option('--json', 'machine-readable output')
     .action(async (opts: { json?: boolean }) => {
       await withWorkbench(io, setExit, async (client) => {
-        // An agent is a lane with an agent in it. There is no second list of
-        // running things to fall out of step with what is actually running.
-        const agents = client.lanes().filter((l) => l.kind === 'agent' && l.alive)
+        // An agent is its harness's, and a lane only a view of it: one started
+        // here keeps working after this command's lane has gone, so its
+        // harness is asked, never a second list of running things kept here.
+        const { lanes: agents, warnings } = await client.workingAgents()
+        for (const warning of warnings) io.err(warning)
         if (opts.json) {
           io.out(JSON.stringify(agents, null, 2))
           return
@@ -273,7 +275,8 @@ export function registerTasks(program: Command, io: Io, setExit: (code: number) 
     .description('Stop an agent. The task and its worktree stay.')
     .action(async (taskId: string) => {
       await withWorkbench(io, setExit, async (client) => {
-        await client.closeLane(`${taskId}/agent` as LaneId)
+        // The agent, not only its lane: the lane that started it may be long gone.
+        await client.stopAgent(taskId)
         io.out(`${taskId} stopped`)
       })
     })

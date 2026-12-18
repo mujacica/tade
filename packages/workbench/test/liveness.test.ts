@@ -132,7 +132,8 @@ describe('livenessFrom', () => {
   })
 
   afterEach(async () => {
-    await client.close().catch(() => {})
+    // Stopped, not let go of: a window that closes hands its agents to their agent host.
+    await client.stopEverything().catch(() => {})
   })
 
   it('has nothing running, and supervises nothing, when an agent could not be written down', async () => {
