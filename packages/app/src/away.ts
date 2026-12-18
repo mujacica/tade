@@ -256,6 +256,10 @@ export function ableOn(task: AbleFacts): { can: Can[]; cannot: Cannot[] } {
   // again there; a stopped one takes it at its next start.
   if (offers !== undefined && !offers.accounts) no('account', `one account in ${offers.harness}`)
   else yes('account', running ? 'restart' : 'now')
+  // Another harness, likewise: a conversation does not move between them, so
+  // a running agent starts again in the new one (`setAgentHarness`), which
+  // refuses one this machine cannot run in its own words.
+  yes('harness', running ? 'restart' : 'now')
   // A budget is held only by a server's box: offered in the menu only there
   // (`awayMenuOf`), and refused in words by the workbench anywhere else.
   yes('budget')
