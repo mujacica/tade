@@ -66,7 +66,9 @@ export function networkServer(handle: Handle, tls: NetworkTls, network: Network)
       waiting.delete(socket)
       socket.pause()
       if (first[0] === HANDSHAKE) {
-        secure.emit('connection', carried(socket, first))
+        const stream = carried(socket, first)
+        if (socket.remoteAddress !== undefined) peerOfStream.set(stream, socket.remoteAddress)
+        secure.emit('connection', stream)
         return
       }
       socket.unshift(first)
@@ -74,11 +76,16 @@ export function networkServer(handle: Handle, tls: NetworkTls, network: Network)
       socket.resume()
     })
   })
-  // The client's address, carried to the request the TLS half reads.
-  // A TLS socket made over a stream holds that stream as `socket`.
-  secure.on('secureConnection', (tlsSocket: { socket?: unknown } & object) => {
-    const raw = (tlsSocket.socket as { raw?: RawSocket } | undefined)?.raw
-    if (raw?.remoteAddress !== undefined) peerIs(tlsSocket, raw.remoteAddress)
+  // The client's address, carried to the request the TLS half reads. Node
+  // makes the TLS socket over our stream in its own `connection` listener, so
+  // one added after it sees the stream and, as `secure`'s first, nothing else.
+  // The TLS socket's `socket` is that stream on Node 24 and later and
+  // `undefined` on 22, which is why this is not read off `secureConnection`:
+  // on 22 every browser here at the .local name was taken for a phone.
+  const peerOfStream = new WeakMap<object, string>()
+  secure.on('secureConnection', (tlsSocket: object) => {
+    const address = peerOfStream.get(streamUnder(tlsSocket) ?? {})
+    if (address !== undefined) peerIs(tlsSocket, address)
   })
   // Closing everything closes the TLS half's connections, and those still
   // saying which they are, as well as the plain server's own.
@@ -90,6 +97,21 @@ export function networkServer(handle: Handle, tls: NetworkTls, network: Network)
     all()
   }
   return plain
+}
+
+/**
+ * The stream a TLS socket was made over. `socket` where Node says it (24 and
+ * later); on 22 only its handle's wrap of the stream holds it, which is Node's
+ * own and not promised, so a Node that holds it nowhere is a TLS socket with no
+ * peer here: a phone, never this machine (`ownDoor`), which is the safe way to
+ * be wrong. `here.test.ts` fails if a browser here stops being told apart.
+ */
+function streamUnder(tlsSocket: object): object | undefined {
+  const said = (tlsSocket as { socket?: unknown }).socket
+  if (typeof said === 'object' && said !== null) return said
+  const wrap = (tlsSocket as { _handle?: { _parentWrap?: { stream?: unknown } } })._handle
+    ?._parentWrap?.stream
+  return typeof wrap === 'object' && wrap !== null ? wrap : undefined
 }
 
 /** What a raw socket needs to be told apart and carried: Node's own, narrowed. */
