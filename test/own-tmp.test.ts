@@ -24,9 +24,7 @@ import {
   prefixOf,
   ROOT,
   STALE_MS,
-  serversSaid,
   stopNaming,
-  stopServersUnder,
   sweepRoots,
 } from './own-tmp.ts'
 
@@ -65,7 +63,6 @@ describe('a suite run has a temp root of its own', () => {
     const root = process.env.TMPDIR ?? ''
     expect(basename(root)).toMatch(new RegExp(`^${ROOT}\\d+-[A-Za-z0-9]{6}$`))
     expect(tmpdir()).toBe(root)
-    expect(process.env.TMUX_TMPDIR).toBe(root)
     expect(process.env.TADE_RUNTIME_DIR).toBe(root)
     expect(process.env.CLAUDE_CODE_TMPDIR).toBe(root)
     // test/own-home.ts made this file's home before any test ran.
@@ -86,7 +83,6 @@ describe('a suite run has a temp root of its own', () => {
     expect(basename(own.root)).toMatch(new RegExp(`^${ROOT}${process.pid}-`))
     expect(env).toEqual({
       TMPDIR: own.root,
-      TMUX_TMPDIR: own.root,
       TADE_RUNTIME_DIR: own.root,
       CLAUDE_CODE_TMPDIR: own.root,
       // Where what it makes outside the root is written down: in the root.
@@ -180,21 +176,6 @@ describe('a run ended before its teardown takes its root away as it goes', () =>
     own.abandon()
     expect(existsSync(own.root)).toBe(false)
     await expect(own.done()).resolves.toBeUndefined()
-  })
-
-  it('stopping a tmux server still running under it, and naming its sessions', () => {
-    const root = tmp('tade-base-')
-    const env = { ...process.env, TMUX_TMPDIR: root }
-    const tmux = (...args: string[]) => spawnSync('tmux', ['-L', 'left', ...args], { env })
-    expect(tmux('new-session', '-d', '-s', 'conf-abc12345', 'sleep 600').status).toBe(0)
-    expect(stopServersUnder(root)).toEqual([{ socket: 'left', sessions: ['conf-abc12345'] }])
-    expect(tmux('has-session').status).not.toBe(0)
-    // Its socket is still there, and nothing answers on it.
-    expect(stopServersUnder(root)).toEqual([])
-    expect(stopServersUnder(join(root, 'none'))).toEqual([])
-    expect(serversSaid([{ socket: 'left', sessions: ['conf-abc12345'] }])).toContain(
-      'tmux -L left: conf-abc12345',
-    )
   })
 
   it('ending every process still naming it, as a waiting loop or a test’s sshd would', async () => {
@@ -331,31 +312,6 @@ describe('a root a killed run left is removed by the next', () => {
     aged(run.root, STALE_MS + 60_000)
     expect(await sweepRoots(base, Date.now())).toEqual([run.root])
     expect(existsSync(run.root)).toBe(false)
-  })
-
-  it('stopping a tmux server still running under it first, and naming it', async () => {
-    const base = tmp('tade-base-')
-    const left = join(base, `${ROOT}${GONE}-aaaaaa`)
-    mkdirSync(left)
-    const env = { ...process.env, TMUX_TMPDIR: left }
-    expect(
-      spawnSync('tmux', ['-L', 'left', 'new-session', '-d', '-s', 'conf-abc12345', 'sleep 600'], {
-        env,
-      }).status,
-    ).toBe(0)
-    // By its path from here on: the sweep takes `left` away, and `-L left`
-    // with no `TMUX_TMPDIR` to resolve is a socket in the machine's `/tmp`.
-    const socket = join(left, `tmux-${process.getuid?.() ?? 0}`, 'left')
-    const tmux = (...args: string[]) => spawnSync('tmux', ['-S', socket, ...args])
-    try {
-      aged(left, STALE_MS + 60_000)
-      const said: string[] = []
-      expect(await sweepRoots(base, Date.now(), (line) => said.push(line))).toEqual([left])
-      expect(tmux('has-session').status).not.toBe(0)
-      expect(said.join('')).toContain('tmux -L left: conf-abc12345')
-    } finally {
-      tmux('kill-server')
-    }
   })
 })
 
