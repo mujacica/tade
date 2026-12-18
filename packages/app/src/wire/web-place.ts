@@ -195,10 +195,13 @@ export function placeOfferFor(deps: PlaceDeps): PlaceOffer {
       // with other words is refused, the same words again answered once.
       const words = createHash('sha256').update(text).digest('hex')
       const bound = `server ${server}\ntell\n${by}\n${words}`
+      // The receipt names the server's own device id, as a relayed act's does
+      // (`carryRelayed`): the store is this server's alone (`relayedHome`) and
+      // the server is in `bound`, while `ipax/<id>` is no device id it keeps.
       const claim = await kept.claim({
         key,
         bound,
-        device,
+        device: by,
         verb: 'tell',
         task: '',
         now: deps.now(),

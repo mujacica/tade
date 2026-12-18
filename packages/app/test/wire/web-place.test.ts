@@ -206,7 +206,7 @@ describe('this machine as a place', () => {
       now: () => 1_000,
     })
     const words = 'What is the cart waiting on? key sk-live-secret'
-    expect(await offer.tell('ipax', words, 'tellkey12345678', 'phone01')).toEqual({
+    expect(await offer.tell('ipax', words, 'tellkey12345678', '0123456789abcdef')).toEqual({
       outcome: { did: true, rev: 'c1', said: 'Tade is answering' },
       again: false,
       refused: null,
@@ -215,33 +215,33 @@ describe('this machine as a place', () => {
     expect(asked).toEqual([
       {
         said: words,
-        from: { how: 'remote', device: relayedId('ipax', 'phone01') },
-        through: 'ipax phone01',
+        from: { how: 'remote', device: relayedId('ipax', '0123456789abcdef') },
+        through: 'ipax 0123456789abcdef',
       },
     ])
     // Once per key: the same words again are the first answer, other words refused.
-    expect(await offer.tell('ipax', words, 'tellkey12345678', 'phone01')).toMatchObject({
+    expect(await offer.tell('ipax', words, 'tellkey12345678', '0123456789abcdef')).toMatchObject({
       again: true,
     })
-    expect((await offer.tell('ipax', 'other', 'tellkey12345678', 'phone01')).refused).toMatch(
-      /other words/,
-    )
+    expect(
+      (await offer.tell('ipax', 'other', 'tellkey12345678', '0123456789abcdef')).refused,
+    ).toMatch(/other words/)
     expect(asked).toHaveLength(1)
     // Written down with the server it came through, and never what was said.
     expect(told[0]).toMatchObject({
       type: 'web_asked',
-      detail: { device: 'ipax/phone01', via: 'ipax', state: 'done' },
+      detail: { device: 'ipax/0123456789abcdef', via: 'ipax', state: 'done' },
     })
     expect(JSON.stringify(told)).not.toContain('cart')
     // The window's refusal is said in its words, and the key stands: never said twice.
     refuse = 'the orchestrator is not running'
-    expect((await offer.tell('ipax', 'hello', 'tellkey22345678', 'phone01')).refused).toBe(
+    expect((await offer.tell('ipax', 'hello', 'tellkey22345678', '0123456789abcdef')).refused).toBe(
       'the orchestrator is not running',
     )
     refuse = null
-    expect((await offer.tell('ipax', 'hello', 'tellkey22345678', 'phone01')).refused).toMatch(
-      /nothing says whether/,
-    )
+    expect(
+      (await offer.tell('ipax', 'hello', 'tellkey22345678', '0123456789abcdef')).refused,
+    ).toMatch(/nothing says whether/)
     expect(asked).toHaveLength(1)
   })
 })
