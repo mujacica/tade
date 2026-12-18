@@ -91,11 +91,13 @@ it('says what waits on the person and how the queue stands, off the projection t
     stop: async () => true,
   }
 
+  // A device its key alone signs in: a browser holds a session only inside a
+  // passkey login (`Desk.loginUntil`), which is the door's to test, not this.
   const key = makeDeviceKey()
   const device = await server.linked!.enrol(server.owner, {
     key: key.publicKey,
     label: 'the desk',
-    kind: 'browser',
+    kind: 'local',
   })
   const desk = new LinkClient({
     url: `http://127.0.0.1:${server.port}`,
