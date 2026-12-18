@@ -155,8 +155,9 @@ describe('a delivery, in this window', () => {
   })
 
   it('hands the look what a delivery named that a poll cannot see, until a look has read it', async () => {
-    // A Slack mention inside a thread: the wake carries it, since its line is
-    // appended and not yet read back; after that the journal does, so a look
+    // A Notion page that changed, which no poll can see — since c781cb2d1 the
+    // one thing a delivery names (`itemOf`): the wake carries it, since its line
+    // is appended and not yet read back; after that the journal does, so a look
     // that could not finish it — or a window closed before one — is handed it
     // again, and one that read it lets go of it.
     const handed: (readonly string[] | undefined)[] = []
@@ -205,7 +206,7 @@ describe('a delivery, in this window', () => {
     })
     const config = ConfigSchema.parse({ projects: { app: { root: repo.root } } })
     const hooks = hooksFor(wire, () => config, schedules)
-    const item = '1170820242'
+    const item = '153104cd-477e-809d-8dc4-000000000001'
     const checked = async () =>
       (await client.events({ types: ['watch_checked'] })).filter(
         (event) => event.detail.schedule === 'mentions',
@@ -226,7 +227,7 @@ describe('a delivery, in this window', () => {
     reads.read = false
     await client.log.append({
       type: 'hook_rung',
-      detail: { source: 'sentry', delivery: 'd2', verified: true, woke: ['mentions'], item },
+      detail: { source: 'notion', delivery: 'd2', verified: true, woke: ['mentions'], item },
     })
     await until(
       'the window reads the line',
