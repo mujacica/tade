@@ -731,7 +731,11 @@ export interface Spend {
    * the strip still says `—` about; a plan's turns alone are no bill at all.
    */
   unpricedBill?: boolean
-  /** Per agent: what its row draws, with the kinds of money it is made of (`TaskSpent`). */
+  /**
+   * Per agent: what its row draws, with the kinds of money it is made of
+   * (`TaskSpent`) — over the task's whole life (`Live.spendByTask`), not the
+   * day the rest of this is: the lane beside it says the whole conversation.
+   */
   byTask: Readonly<Record<string, TaskSpent>>
   /** How long the agents have run today, all of them added together. */
   runtime?: Runtime

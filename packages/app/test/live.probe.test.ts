@@ -190,6 +190,25 @@ describe('what a frame costs to say what was spent', () => {
     now += 86_400_000
     expect(live.spendToday()!.total.tokens).toBe(0)
   })
+
+  it("counts an agent's row over its whole life, while the day's total starts again", async () => {
+    // An agent that worked across midnight: its row read the day's fold and
+    // said half of what its own lane said of the same conversation.
+    let now = Date.parse('2026-09-20T12:00:00Z')
+    const { live, spend } = await liveOver(100, () => now)
+    const line = (tokens: number) => ({
+      type: 'usage' as const,
+      task: 'app/across-midnight',
+      run: 'app/across-midnight/agent',
+      detail: { input: 0, output: 0, cacheRead: tokens, tokens, usd: 0, priced: 'estimate' },
+    })
+    spend(line(9_000_000))
+    now += 86_400_000
+    spend(line(10_000_000))
+
+    expect(live.spendToday()!.byTask['app/across-midnight']?.tokens).toBe(10_000_000)
+    expect(live.spendByTask()!['app/across-midnight']?.tokens).toBe(19_000_000)
+  })
 })
 
 /**

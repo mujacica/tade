@@ -247,6 +247,8 @@ export class Live {
   private readonly opened: number
   /** The last spend fold, and the day and the event count it was of. */
   private spent: { since: number; of: number; report: SpendReport } | null = null
+  /** The last whole-journal fold by task, and the event count it was of. */
+  private spentEver: { of: number; byTask: SpendReport['byTask'] } | null = null
   /** The last runtime fold: the day, the run events and the moment it was of. */
   private ran: { since: number; of: number; at: number; report: RuntimeReport } | null = null
   /**
@@ -962,6 +964,31 @@ export class Live {
     })
     this.spent = { since, of: this.usage.size, report }
     return report
+  }
+
+  /**
+   * What each task has spent over its whole life: every `usage` line the
+   * journal holds for it, whenever it was written.
+   *
+   * An agent's row is about that agent, and an agent is not a day. Read off
+   * `spendToday`, one that ran across midnight lost the hours before it, and
+   * its row said 9.9M while its own lane — which reads the whole conversation
+   * out of the harness's store — said 19M, two answers to one question. The
+   * day's figure stays the strip's and the Spend page's, which say their range.
+   * Kept as `spendToday` is, by the count of lines folded; null until the
+   * lists are read, which is unknown and never nought.
+   */
+  spendByTask(): SpendReport['byTask'] | null {
+    if (!this.read) return null
+    const kept = this.spentEver
+    if (kept && kept.of === this.usage.size) return kept.byTask
+    const { byTask } = spendFrom(this.usage.events, {
+      since: 0,
+      prices: pricesFrom(this.opts.config.prices),
+      accounts: this.opts.config.accounts,
+    })
+    this.spentEver = { of: this.usage.size, byTask }
+    return byTask
   }
 
   /**
