@@ -4,6 +4,8 @@ import {
   NotRelayed,
   PlaceReport,
   type PlaceSession,
+  READ_MS,
+  READS,
   RELAY_MS,
   type Relayed,
   VIEW_MS,
@@ -18,6 +20,8 @@ import {
   type PlaceActed,
   type PlaceAgent,
   type PlaceProject,
+  type PlaceReadAsk,
+  type PlaceReaded,
   type PlaceSource,
   type PlaceState,
   type PlaceViewed,
@@ -56,6 +60,11 @@ import { VERBS } from '@tade/web/verbs'
 // is claimed or kept — the laptop answers with its own away view's answer
 // about that agent, cleaned there, and the server passes it on as it came.
 // Only the person's own laptops are on their rail, so only they may look.
+//
+// **And a read of its own halves** (`read`): one of a closed table of names
+// (`READS`) with its route's query, answered with the JSON that route answers
+// a paired phone there — an agent's own work, so the desk draws it with the
+// away view's own work view — passed on as it came, never parsed here.
 
 /** Where each local Tade's newest report is kept, past its link and the server's restarts. */
 export const placesPath = (home: string) => join(home, 'places.json')
@@ -345,7 +354,7 @@ export function placeOfReport(one: {
  */
 export class HubPlaces implements PlaceSource {
   readonly name = 'hub'
-  readonly capabilities = { acts: true, tells: true, views: true, why: {} }
+  readonly capabilities = { acts: true, tells: true, views: true, reads: true, why: {} }
   private readonly hub: Hub
   private readonly user: string
   private readonly opts: HubSourceOptions
@@ -454,6 +463,34 @@ export class HubPlaces implements PlaceSource {
       if (viewed.agent === null)
         return { kind: 'not', said: viewed.refused ?? `${there.name} said nothing of it` }
       return { kind: 'seen', view: viewed.agent }
+    } catch (cause) {
+      return { kind: 'not', said: cause instanceof Error ? cause.message : String(cause) }
+    }
+  }
+
+  async read(place: string, ask: PlaceReadAsk, from: From): Promise<PlaceReaded> {
+    const there = place === HERE ? undefined : this.places().find((one) => one.id === place)
+    if (there === undefined) throw new NoSuchPlace(place)
+    // A name out of the table, never a path: what the web package says it may ask is checked here too.
+    if (!(READS as readonly string[]).includes(ask.name))
+      return { kind: 'not', said: `${ask.name} is not something a place is asked for` }
+    const session = this.hub.look().held.get(place)?.session ?? null
+    if (there.state !== 'live' || session === null)
+      return {
+        kind: 'not',
+        said: `${there.name} is not linked right now, so its agents' work cannot be read`,
+      }
+    const read = session.read
+    if (read === undefined)
+      return {
+        kind: 'not',
+        said: `${there.name} runs an older Tade, which sends no agent's work here: update it`,
+      }
+    try {
+      const readed = await read(ask, from.how === 'remote' ? from.device : 'local', READ_MS)
+      if (readed.body === null)
+        return { kind: 'not', said: readed.refused ?? `${there.name} said nothing of it` }
+      return { kind: 'read', body: readed.body }
     } catch (cause) {
       return { kind: 'not', said: cause instanceof Error ? cause.message : String(cause) }
     }

@@ -113,7 +113,8 @@ export function agentWork(ctx, on) {
       ask: ctx.ask,
       path: workPath(row.id),
       thread,
-      streams: thread === null,
+      // Followed by a stream where this machine serves one; another's is asked again (`agent-feed.js`).
+      streams: thread === null && ctx.streams !== false,
       changed: () => {
         if (mine === opened) soon()
       },

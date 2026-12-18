@@ -138,11 +138,14 @@ export class LinksPlaces implements PlaceSource {
     acts: true,
     tells: false,
     views: false,
+    reads: false,
     why: {
       // A linked server's conversation is its own tab's, said over `tade/1`'s `say`.
       tells: 'a linked Tade Server is talked to in its own conversation, never relayed',
       // A linked server's agents are opened in its own tab, over `tade/1`'s own streams.
       views: 'a linked Tade Server’s agents are opened in its own tab, never relayed',
+      // And their work is read there over `tade/1`'s own streams, never relayed.
+      reads: 'a linked Tade Server’s agents’ work is read in its own tab, never relayed',
     },
   }
   private readonly opts: PlaceSourceOptions

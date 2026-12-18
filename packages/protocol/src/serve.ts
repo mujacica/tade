@@ -7,6 +7,7 @@ import {
   NO_GLANCES,
   NO_LOOKS,
   NO_PEEKS,
+  NO_READS,
   NO_TELLS,
   NO_TURNS,
   NO_VIEWS,
@@ -62,7 +63,10 @@ import {
   NotRelayed,
   type PlaceReport,
   type PlaceSession,
+  READ_MS,
   RELAY_MS,
+  type ReadAsk,
+  type Readed,
   type Relayed,
   VIEW_MS,
   type Viewed,
@@ -175,7 +179,7 @@ export interface NodeSession {
   ): Promise<TerminalSide | string>
 }
 
-export { NO_GLANCES, NO_LOOKS, NO_PEEKS, NO_TELLS, NO_TURNS, NO_VIEWS }
+export { NO_GLANCES, NO_LOOKS, NO_PEEKS, NO_READS, NO_TELLS, NO_TURNS, NO_VIEWS }
 
 /** What a backend says it lacks, by capability. */
 const caps = (backend: LinkBackend): Partial<Record<Capability, string>> => backend.capabilities.why
@@ -217,6 +221,11 @@ export interface BackendCapabilities {
    * (`LinkBackend.view`): only to one whose hello said `views`.
    */
   views?: boolean
+  /**
+   * Whether, as a hub, it relays a read of a place's own halves down to it
+   * (`LinkBackend.read`): only to one whose hello said `reads`.
+   */
+  reads?: boolean
   /** A sentence for each it lacks (R3). */
   why: Partial<Record<Capability, string>>
 }
@@ -363,6 +372,13 @@ export interface LinkBackend {
    * `capabilities.hub` and `capabilities.views`.
    */
   view?(asker: Asker, place: string, task: string, seen: string | null): Promise<Viewed>
+  /**
+   * One read of a place on the asker's own rail, by name (`READS`), relayed
+   * down to it: the JSON its own route answers, made and cleaned there, or
+   * why there is none in words. A read: nothing is claimed or kept. Only
+   * where `capabilities.hub` and `capabilities.reads`.
+   */
+  read?(asker: Asker, place: string, ask: ReadAsk): Promise<Readed>
   /** Something about a device the journal should say: linked, revoked, refused. */
   noted?(what: {
     type: 'linked' | 'revoked' | 'refused'
@@ -968,6 +984,7 @@ export class LinkServer {
           place: frame.caps.hub === true,
           tells: frame.caps.tells === true,
           views: frame.caps.views === true,
+          reads: frame.caps.reads === true,
         })
       }
       if (frame.t === 'hello') return peer.bye('malformed')
@@ -1025,6 +1042,8 @@ class Peer {
   private offersTells = false
   /** Whether this socket's hello said it answers a look at one of its agents (`views`). */
   private offersViews = false
+  /** Whether this socket's hello said it answers a read of its own halves (`reads`). */
+  private offersReads = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
   private readonly relaying = new Map<
     string,
@@ -1035,6 +1054,11 @@ class Peer {
   private readonly viewing = new Map<
     string,
     { resolve: (viewed: Viewed) => void; reject: (error: Error) => void }
+  >()
+  /** Reads relayed down to this socket's local Tade and not yet answered, by the frame's id. */
+  private readonly reading = new Map<
+    string,
+    { resolve: (readed: Readed) => void; reject: (error: Error) => void }
   >()
   private expiry: ReturnType<typeof setTimeout> | null = null
   private ended = false
@@ -1092,6 +1116,9 @@ class Peer {
     for (const one of this.viewing.values())
       one.reject(new Error('the link to that Tade dropped before it answered'))
     this.viewing.clear()
+    for (const one of this.reading.values())
+      one.reject(new Error('the link to that Tade dropped before it answered'))
+    this.reading.clear()
     this.placeLeft?.()
     this.placeLeft = null
   }
@@ -1099,7 +1126,7 @@ class Peer {
   welcome(
     device: Device,
     until: number,
-    offers: { place: boolean; tells: boolean; views: boolean } = {
+    offers: { place: boolean; tells: boolean; views: boolean; reads?: boolean } = {
       place: false,
       tells: false,
       views: false,
@@ -1109,6 +1136,7 @@ class Peer {
     this.offersPlace = offers.place
     this.offersTells = offers.tells
     this.offersViews = offers.views
+    this.offersReads = offers.reads === true
     const caps = this.backend.capabilities
     this.expireAt(until)
     this.out({
@@ -1133,6 +1161,7 @@ class Peer {
         hub: this.isPlace,
         tells: this.relaysTells,
         views: this.relaysViews,
+        reads: this.relaysReads,
       },
       why: {
         ...(this.isNode
@@ -1153,6 +1182,7 @@ class Peer {
             }),
         ...(this.relaysTells ? {} : { tells: NO_TELLS }),
         ...(this.relaysViews ? {} : { views: NO_VIEWS }),
+        ...(this.relaysReads ? {} : { reads: NO_READS }),
         // A backend that cannot say a project's checkout says so, whatever it wrote (R3).
         ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
         ...caps.why,
@@ -1207,6 +1237,45 @@ class Peer {
       this.backend.view !== undefined
     if (!relays) return false
     return this.device?.kind === 'local' ? this.isPlace && this.offersViews : true
+  }
+
+  /**
+   * Whether a read of a place's own halves goes down this socket and comes up
+   * it (`reads`): a backend that relays one, and — for a local Tade — one
+   * that offered itself and said it answers them. A phone or a browser is
+   * told whether it may ask one.
+   */
+  private get relaysReads(): boolean {
+    const relays =
+      this.backend.capabilities.hub === true &&
+      this.backend.capabilities.reads === true &&
+      this.backend.read !== undefined
+    if (!relays) return false
+    return this.device?.kind === 'local' ? this.isPlace && this.offersReads : true
+  }
+
+  /** A read relayed down this socket, answered by its own id, never waited on past `ms`. */
+  private readDown(ask: ReadAsk, by: string, ms: number): Promise<Readed> {
+    return new Promise<Readed>((resolve, reject) => {
+      if (this.ended || this.ws.readyState !== this.ws.OPEN)
+        return reject(new NotRelayed('that Tade is not linked right now'))
+      const id = `d${++this.relayed}`
+      const timer = setTimeout(() => {
+        this.reading.delete(id)
+        reject(new Error(`that Tade did not answer a read within ${Math.round(ms / 1000)}s`))
+      }, ms)
+      this.reading.set(id, {
+        resolve: (readed) => {
+          clearTimeout(timer)
+          resolve(readed)
+        },
+        reject: (error) => {
+          clearTimeout(timer)
+          reject(error)
+        },
+      })
+      this.out({ t: 'read', id, ask, by })
+    })
   }
 
   /** A look relayed down this socket, answered by its own id, never waited on past `ms`. */
@@ -1273,6 +1342,10 @@ class Peer {
             view: (task: string, seen: string | null, by: string, ms = VIEW_MS) =>
               this.viewDown(task, seen, by, ms),
           }
+        : {}),
+      // Only to a place that said it answers a read: an older one would end its socket on the frame.
+      ...(this.relaysReads
+        ? { read: (ask: ReadAsk, by: string, ms = READ_MS) => this.readDown(ask, by, ms) }
         : {}),
     }
   }
@@ -1566,6 +1639,30 @@ class Peer {
           agent: viewed.agent,
           refused: viewed.refused === null ? null : viewed.refused.slice(0, 300),
         })
+      }
+      case 'read': {
+        if (!this.relaysReads || this.device?.kind === 'local' || !this.backend.read)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: null,
+            refused: caps(this.backend).reads ?? NO_READS,
+          })
+        const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+        return this.out({
+          t: 'readed',
+          id: frame.id,
+          body: readed.body,
+          refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+        })
+      }
+      case 'readed': {
+        // Only an answer to a read relayed down this very socket: another id is nothing here.
+        const one = this.isPlace ? this.reading.get(frame.id) : undefined
+        if (!one) return
+        this.reading.delete(frame.id)
+        one.resolve({ body: frame.body, refused: frame.refused })
+        return
       }
       case 'viewed': {
         // Only an answer to a look relayed down this very socket: another id is nothing here.

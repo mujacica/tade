@@ -614,6 +614,72 @@ const laptopLook = (task: string): PlaceView => ({
 })
 
 /**
+ * One page of the laptop's agent's work, as its away view's work route
+ * answers one (`WorkPageOut`): what it was told, thought, called and said.
+ */
+const laptopWork = (): string =>
+  JSON.stringify({
+    v: 1,
+    harness: 'durable',
+    can: {},
+    record: 'r1',
+    reset: false,
+    events: [
+      {
+        n: 1,
+        at: AT,
+        taken: 0,
+        kind: 'sent',
+        text: { words: 'Fix the cart’s totals.', more: 0, text: 0 },
+        images: [],
+        pictures: [],
+      },
+      {
+        n: 2,
+        at: AT,
+        taken: 0,
+        kind: 'thought',
+        message: null,
+        text: { words: 'The refunds round before they add.', more: 0, text: 0 },
+        part: null,
+      },
+      {
+        n: 3,
+        at: AT,
+        taken: 0,
+        kind: 'call',
+        call: 'c1',
+        tool: 'bash',
+        brief: 'pnpm test',
+        input: { words: 'pnpm test', more: 0, text: 0 },
+      },
+      {
+        n: 4,
+        at: AT,
+        taken: 0,
+        kind: 'result',
+        call: 'c1',
+        ok: false,
+        text: { words: '✗ refunds round to the cent', more: 0, text: 0 },
+      },
+      {
+        n: 5,
+        at: AT,
+        taken: 0,
+        kind: 'reply',
+        message: null,
+        text: { words: 'The totals add up now; one refund test is red.', more: 0, text: 0 },
+        part: null,
+      },
+    ],
+    earlier: null,
+    next: 5,
+    more: false,
+    threads: [],
+    why: null,
+  })
+
+/**
  * A laptop of the owner's, linked and reporting itself as a place on the
  * server's rail over `tade/1`, as a laptop's Tade does (`linked-servers.ts`):
  * scripted, so every verb, word and look relayed down to it is written down
@@ -629,6 +695,7 @@ async function laptopStandIn(server: Server, origin: string) {
   const acted: Array<{ verb: string; body: Record<string, unknown> }> = []
   const told: string[] = []
   const looked: string[] = []
+  const read: string[] = []
   const done = (said: string): Relayed => ({
     outcome: { did: true, rev: 'r9', said },
     again: false,
@@ -648,6 +715,17 @@ async function laptopStandIn(server: Server, origin: string) {
       looked.push(task)
       return { agent: laptopLook(task), refused: null }
     },
+    // Its agents' work, as its own route answers: the newest page, and nothing after it.
+    read: async (ask) => {
+      read.push(`${ask.name} ${ask.task}`)
+      const after = new URLSearchParams(ask.query).get('after')
+      if (ask.name !== 'work' || after !== null)
+        return {
+          body: JSON.stringify({ ...JSON.parse(laptopWork()), events: [], earlier: null }),
+          refused: null,
+        }
+      return { body: laptopWork(), refused: null }
+    },
   }
   const client = new LinkClient({
     url: origin,
@@ -657,7 +735,7 @@ async function laptopStandIn(server: Server, origin: string) {
     place,
   })
   client.connect()
-  return { id: device.id, acted, told, looked, close: () => client.close() }
+  return { id: device.id, acted, told, looked, read, close: () => client.close() }
 }
 
 /** A view of the desk's, and what says it is drawn. */
@@ -1638,18 +1716,16 @@ async function main(): Promise<void> {
 
     await step('the laptop’s agent opened', async () => {
       await page.click('button[aria-label="Open Fix the cart"]')
-      await page.waitForSelector('.place-look h2:has-text("Screen")', { timeout: WAIT })
-      await page.waitForSelector('.look-screen:has-text("refunds round to the cent")', {
-        timeout: WAIT,
-      })
-      await page.waitForSelector('.place-look h2:has-text("Conversation")', { timeout: WAIT })
+      // The away view's own work view, as this machine's Desk draws its own agents.
+      await page.waitForSelector('.place-work .work .tlist', { timeout: WAIT })
       await shows('The totals add up now; one refund test is red.')
-      if (!laptop?.looked.includes('shop/cart'))
-        throw new Error('the laptop was never asked to look')
+      await page.waitForSelector('.place-work :text("pnpm test")', { timeout: WAIT })
+      if (!laptop?.read.includes('work shop/cart'))
+        throw new Error('the laptop was never asked for its agent’s work')
       if (SHOTS) await pictures(page, 'laptop-agent')
       await page.click('button:has-text("← studio-laptop")')
       await page.waitForSelector('.place-project h2:has-text("shop")', { timeout: WAIT })
-      return 'an agent there opened: its screen and conversation as the laptop answered the look, and back to its list'
+      return 'an agent there opened in the away view’s own work view, read from the laptop, and back to its list'
     })
 
     await step('the laptop on a phone', async () => {

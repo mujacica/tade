@@ -9,7 +9,9 @@ import {
   type Told,
   type WebActing,
   type WebAsking,
+  type WebWorkFinding,
 } from '@tade/web'
+import { readHere } from '@tade/web/reads'
 import { Receipts } from '@tade/web/receipts'
 import { carryRelayed } from '@tade/web/relayed'
 import { hereReport } from '@tade/web/reported'
@@ -41,6 +43,18 @@ import type { PlaceOffer } from '../servers.ts'
 // the conversation by `cleanText` here before any of it leaves, and — asking
 // is looking — the lane watched under the relayed device while it is asked.
 // A read: nothing is claimed, kept or journalled.
+//
+// **A read a server relayed down (`read`) is a route of this machine's own
+// away view, by name** (`readHere`): an agent's own work answered by the very
+// work half a paired phone's page asks (`workHalf`), cleaned by `workOut` on
+// the thread that reads records, and cut to a frame. So the server's desk
+// draws an agent of this machine with the work view this machine's Desk draws.
+
+/** How long a relayed read is waited on here: inside the server's own `READ_MS`. */
+export const READ_HERE_MS = 12_000
+
+/** The most of a read's answer, in bytes as it rides: `@tade/protocol`'s `READ_MOST`. */
+export const READ_HERE_MOST = 56 * 1024
 
 /** Where the relayed acts' receipts are kept, under this machine's home. */
 export const relayedHome = (home: string) => join(home, 'relayed')
@@ -76,6 +90,10 @@ export interface PlaceDeps {
    * paired phone's ask is. `seen` is the conversation's revision held there.
    */
   agent: (server: string, by: string, task: string, seen: string | null) => AgentOut
+  /** The work half this machine's own away view reads agents' work with, where it has one (`workHalf`). */
+  work?: () => WebWorkFinding | undefined
+  /** How long a read may take before nobody waits for it: a server's own wait, less the trip. */
+  readMs?: number
   /** One line in the journal, said in the strip if it would not go in (`toldTo`). */
   log: (told: Told) => Promise<void>
   /** This window's lifetime, which each receipt is stamped with. */
@@ -135,6 +153,18 @@ export function placeOfferFor(deps: PlaceDeps): PlaceOffer {
           detail: { message: `a look ${server} relayed could not be answered: ${String(error)}` },
         })
         return { agent: null, refused: 'this machine could not read that agent just now' }
+      }
+    },
+    read: async (server, ask, _by) => {
+      const gone = AbortSignal.timeout(deps.readMs ?? READ_HERE_MS)
+      try {
+        return await readHere(ask, deps.work?.(), gone, READ_HERE_MOST)
+      } catch (error) {
+        void deps.log({
+          type: 'warning',
+          detail: { message: `a read ${server} relayed could not be answered: ${String(error)}` },
+        })
+        return { body: null, refused: 'this machine could not read that agent’s work just now' }
       }
     },
     tell: async (server, text, key, by) => {

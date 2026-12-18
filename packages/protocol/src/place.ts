@@ -40,6 +40,12 @@ import { GLANCE_MARKS } from './glance.ts'
 // cleaned there by `cleanScreen` and `cleanText` before anything leaves it),
 // fitted to a frame (`fitPlaceView`). Only the laptop's own person may ask,
 // and its words are material: drawn as text, never as markup.
+//
+// **A read of its own halves goes down too** (`read`, answered `readed`),
+// only to a place whose hello said `reads`: a name out of a closed table
+// (`READS`) and its route's query, answered with the JSON that route answers
+// a paired phone there, made and cleaned there and cut to a frame — so the
+// server's desk draws an agent there with this machine's own work view.
 
 /** A revision a verb echoes as `was`: opaque, and only ever compared. */
 const Rev = z.string().min(1).max(64)
@@ -234,6 +240,12 @@ export interface PlaceSession {
    * hello did not say `views`, which is never asked for one.
    */
   view?(task: string, seen: string | null, by: string, ms?: number): Promise<Viewed>
+  /**
+   * One read of that laptop's own halves (`read`): the JSON its route answers,
+   * made and cleaned there. Rejects as `act` does. Absent for a place whose
+   * hello did not say `reads`, which is never asked one.
+   */
+  read?(ask: ReadAsk, by: string, ms?: number): Promise<Readed>
 }
 
 /** The most of the words one `tell` carries: the away view's own `ASK_BOUND`. */
@@ -394,6 +406,48 @@ export function fitPlaceView(view: PlaceView, most: number): PlaceView {
   return out
 }
 
+/**
+ * The reads a place answers by name (`read`, answered `readed`): the halves
+ * behind its own away view's routes, as a closed table rather than a path a
+ * router would follow (spike C). Each takes the query its route takes, and
+ * answers with the JSON its route answers — made there by the same code, so
+ * an agent of another machine is drawn by the very view this machine's own
+ * is. Only `work` today: an agent's own events (`…/work`), a piece of one long
+ * text of one (`…/work/at/N`), and what is found in them (`…/work/find`).
+ */
+export const READS = ['work', 'work text', 'work find'] as const
+export type ReadName = (typeof READS)[number]
+
+/** The most of a read's query: a route's, which is short. */
+export const READ_QUERY_MOST = 600
+
+/**
+ * The most of a read's answer, in bytes as it rides in a frame (UTF-8, and
+ * escaped as a JSON string): a frame's `MAX_FRAME` less the frame around it.
+ * A place cuts its answer to it (`@tade/web`'s `reads.ts`), and refuses one
+ * it could not. The schema's own cap is in characters, which is never more.
+ */
+export const READ_MOST = 56 * 1024
+
+/** How long a server waits on a place's answer to a read: a read, so never long. */
+export const READ_MS = 15_000
+
+/** One read asked of a place: its name in `READS`, and its route's query. */
+export const ReadAsk = z.strictObject({
+  name: z.enum(READS),
+  task: z.string().min(1).max(300),
+  /** Where a read names one event, its number (`work text`). */
+  n: z.int().min(0).max(Number.MAX_SAFE_INTEGER).nullable(),
+  query: z.string().max(READ_QUERY_MOST),
+})
+export type ReadAsk = z.infer<typeof ReadAsk>
+
+/** What a read came to: the JSON a place's own route answers, or why there is none, in words. */
+export interface Readed {
+  body: string | null
+  refused: string | null
+}
+
 /** What a local Tade says to its server unasked, while it is linked as a place. */
 export interface PlaceUplink {
   report(report: PlaceReport): void
@@ -430,6 +484,12 @@ export interface PlaceHandler {
    * receipt and nothing done. With one, the hello says `views`.
    */
   view?(task: string, seen: string | null, by: string): Promise<Viewed>
+  /**
+   * One read of its own away view's halves its server relayed for the person
+   * (`read`): the JSON its route would answer a paired phone, made and cleaned
+   * here and cut to a frame. Nothing done or kept. With one, the hello says `reads`.
+   */
+  read?(ask: ReadAsk, by: string): Promise<Readed>
 }
 
 /**

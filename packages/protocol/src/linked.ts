@@ -3,7 +3,13 @@ import { join } from 'node:path'
 import { LinkClient, type LinkState } from './client.ts'
 import type { Cursor, Item } from './frames.ts'
 import { type DeviceKey, signWith } from './keys.ts'
-import { fitPlaceReport, fitPlaceView, type PlaceHandler, withoutWaiting } from './place.ts'
+import {
+  fitPlaceReport,
+  fitPlaceView,
+  type PlaceHandler,
+  type ReadAsk,
+  withoutWaiting,
+} from './place.ts'
 
 // What local Tade keeps of a server it is linked to (design §8.4, §8.5), under
 // `<TADE_HOME>/servers/<name>/` (`serverDir`):
@@ -110,10 +116,12 @@ const PLACE_REPORT_MOST = 64 * 1024 - 512
  */
 function fittedPlace(place: PlaceHandler): PlaceHandler {
   if (!place.linked && !place.view) return place
-  const { tell, view } = place
+  const { tell, view, read } = place
   return {
     act: (verb, body, by) => place.act(verb, body, by),
     ...(tell ? { tell: (text: string, key: string, by: string) => tell(text, key, by) } : {}),
+    // A read is cut to a frame where it is made (`@tade/web`'s `reads.ts`) and refused past one by the client.
+    ...(read ? { read: (ask: ReadAsk, by: string) => read(ask, by) } : {}),
     // A look answered here is cut to a frame, oldest turns and top rows first, and counted.
     ...(view
       ? {

@@ -1,5 +1,6 @@
 import type { AgentMark, QueueState, TadeEvent } from '@tade/core'
 import { printable, printableLines, refusalOf, refusedReason } from '@tade/core/pure'
+import type { PlaceReadAsk } from '@tade/web/places'
 import type { HereReport } from '@tade/web/reported'
 import type { HereView } from '@tade/web/viewed'
 import type { FileEntry } from './files.ts'
@@ -321,6 +322,19 @@ export interface PlaceOffer {
    * `seen` is the conversation's revision that device holds.
    */
   view(server: string, task: string, seen: string | null, by: string): Promise<PlaceLook>
+  /**
+   * One read of this machine's own halves the server named relayed down for a
+   * device of the person's (`read`): the JSON its own route would answer a
+   * paired phone (`@tade/web`'s `readHere`), made and cleaned here and cut to
+   * a frame, or why there is none in words. A read: nothing is done or kept.
+   */
+  read(server: string, ask: PlaceReadAsk, by: string): Promise<PlaceRead>
+}
+
+/** What a read of this machine's own halves came to, as the server is answered. */
+export interface PlaceRead {
+  body: string | null
+  refused: string | null
 }
 
 /** What a look at one of this machine's agents came to, as the server is answered. */

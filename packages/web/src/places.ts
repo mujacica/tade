@@ -196,7 +196,12 @@ export interface PlaceSourceCapabilities {
    * bring back that place's own answer about it. Absent is no.
    */
   views?: boolean
-  why: Partial<Record<'acts' | 'tells' | 'views', string>>
+  /**
+   * It can carry a read of another place's own halves there (`read`), and
+   * bring back the JSON its route answers. Absent is no.
+   */
+  reads?: boolean
+  why: Partial<Record<'acts' | 'tells' | 'views' | 'reads', string>>
 }
 
 /**
@@ -205,6 +210,21 @@ export interface PlaceSourceCapabilities {
  * none, in words. A read: nothing was done, whichever it is.
  */
 export type PlaceViewed = { kind: 'seen'; view: HereView } | { kind: 'not'; said: string }
+
+/**
+ * One read of another place's own halves by name (`@tade/protocol`'s
+ * `READS`), as its route would be asked: `n` where the read names an event.
+ * Said again here because this package does not import the protocol.
+ */
+export interface PlaceReadAsk {
+  name: 'work' | 'work text' | 'work find'
+  task: string
+  n: number | null
+  query: string
+}
+
+/** What a read of another place came to: the JSON its own route answered, or why none. */
+export type PlaceReaded = { kind: 'read'; body: string } | { kind: 'not'; said: string }
 
 /**
  * Where the rail's places come from. Implementations are registered by name
@@ -243,6 +263,13 @@ export interface PlaceSource {
    * `capabilities.views`.
    */
   view?(place: string, task: string, seen: string | null, from: From): Promise<PlaceViewed>
+  /**
+   * One read of another place's own halves, carried there for the person and
+   * answered by that place's own route: rejects as `act` does for `HERE` and
+   * a place it does not list, and otherwise answers rather than throwing.
+   * Only where `capabilities.reads`.
+   */
+  read?(place: string, ask: PlaceReadAsk, from: From): Promise<PlaceReaded>
 }
 
 /** Thrown by `act` for a place that is not another one it lists. */

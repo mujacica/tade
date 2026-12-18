@@ -266,7 +266,14 @@ function staged(world: DeskWorld, visit: Visit) {
             device: visit.device,
             epoch: 'still',
             until,
-            caps: { ...frame.caps, glances: true, looks: true, views: true, tells: true },
+            caps: {
+              ...frame.caps,
+              glances: true,
+              looks: true,
+              views: true,
+              tells: true,
+              reads: true,
+            },
             why: {},
           })
         case 'sub': {
@@ -290,6 +297,14 @@ function staged(world: DeskWorld, visit: Visit) {
             refused: agent === null ? 'nothing of it is in this picture' : null,
           })
         }
+        case 'read':
+          // No agent's work is in a picture: said in the view's own words.
+          return this.answer({
+            t: 'readed',
+            id: frame.id,
+            body: null,
+            refused: 'nothing of it is in this picture',
+          })
         case 'unsub':
           return
         default:

@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <title>Tade Server</title>
+<!-- The away view's own work view draws a laptop's agent (`rail-view.js`), with
+     its own stylesheets, served wrapped in `@scope (.place-work)` (`deskStyle`):
+     its names (`.tade`, `.more`, `.pill`) never reach the desk's own, and they
+     style only what the view drew. Before the desk's own rules, which win. -->
+<link rel="stylesheet" href="/desk/away/next/desk.css">
+<link rel="stylesheet" href="/desk/away/next/pane.css">
+<link rel="stylesheet" href="/desk/away/next/talk.css">
+<link rel="stylesheet" href="/desk/away/next/agent.css">
 <style>
 /* Tade Away's Ledger direction (`spike-away-ui/mockups/ledger.html`), drawn for
    the server's own page: Ledger's tokens and components, a sidebar of rows with
@@ -672,18 +680,22 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
 .place-say textarea, .place-steer textarea { flex: 1 1 220px; min-height: 44px; max-height: 30vh; padding: var(--s2) var(--s3); resize: vertical; }
 .place-say button, .place-steer button { min-height: 44px; }
 .place-say .said, .place-steer .said { flex-basis: 100%; margin: 0; }
-.place-project .more, .place-talk .more, .place-screen > .more, .place-look .more { margin: var(--s2) 0 0; font-size: 13px; }
+.place-project .more, .place-talk .more, .place-screen > .more { margin: var(--s2) 0 0; font-size: 13px; }
 .place-project .row > .acts button[aria-label^="Open"] { font-weight: 600; }
-.place-look { margin-top: var(--s4); }
-.place-look h2 { margin: 0 0 var(--s2); font-size: 15px; }
-.place-look p { margin: 0 0 var(--s2); }
-.look-screen { margin: 0 0 var(--s2); padding: var(--s3); background: var(--code); border: 1px solid var(--line); border-radius: var(--r); font-family: var(--mono); font-size: 12.5px; line-height: 1.35; white-space: pre; overflow: auto; max-height: 60vh; }
-.look-turns { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
-.look-turn { padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r); }
-.look-turn.sent { background: var(--sel); }
-.look-turn b { font-size: 12px; color: var(--dim); }
-.look-turn .look-text { margin: var(--s1) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
-.look-turn.tool .look-text { font-family: var(--mono); font-size: 12.5px; }
+/* The away view's work view, laid as its pane lays it: a column with a height,
+   which its list draws into (`vlist.js` draws nothing in no room). */
+.place-work { margin-top: var(--s4); display: flex; flex-direction: column; height: min(70vh, 720px); min-height: 280px; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+/* `.work` and `.said` are the desk's own words too (a tone, a status line):
+   inside the view they are the view's, in the page's ink. */
+.place-work > .work { flex: 1; min-height: 0; color: var(--ink); font-weight: 400; }
+.place-work .said { color: inherit; min-height: 0; margin-top: 0; font-size: inherit; }
+.place-work > .work .scroll { flex: 1; min-height: 0; overflow: auto; }
+/* The away view's own page resets (its `desk.css`), inside the view alone. */
+.place-work button { cursor: pointer; background: none; border: 0; padding: 0; text-align: left; font: inherit; color: inherit; }
+.place-work summary { list-style: none; cursor: pointer; }
+.place-work summary::-webkit-details-marker { display: none; }
+.place-work :is(p, h1, h2, h3, ol, ul, pre) { margin: 0; padding: 0; }
+.place-work :is(ol, ul) { list-style: none; }
 .pick-sheet fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: var(--s2); }
 .pick-sheet legend { font-weight: 600; padding: 0; margin-bottom: var(--s2); }
 .pick-sheet .choices { display: flex; flex-wrap: wrap; gap: var(--s2); }
@@ -786,6 +798,11 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
     </div>
   </form>
 </dialog>
+<!-- The away view's own icons, for its work view (`icons.js` finds them by `.sprite`), at its size. -->
+<svg width="0" height="0" class="sr sprite" aria-hidden="true">
+  <symbol id="i-chevron" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></symbol>
+  <symbol id="i-file" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4zM9 2.5v3h3"/></symbol>
+</svg>
 <noscript><main><p class="card center">The desk needs JavaScript.</p></main></noscript>
 <script type="module" src="/desk/desk.js"></script>
 </body>

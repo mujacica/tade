@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { READ_ANSWER_MOST } from '../src/client.ts'
 import { placeViewOf } from '../src/conformance.ts'
+import { ClientFrame, MAX_FRAME, ServerFrame } from '../src/frames.ts'
 import {
   fitPlaceView,
   PlaceView,
+  READ_MOST,
+  READS,
+  ReadAsk,
   VIEW_LINES,
   VIEW_TURNS,
   VIEW_WIDTH,
@@ -96,5 +101,22 @@ describe('a look, fitted to a frame', () => {
       unread: null,
     }
     expect(fitPlaceView(gone, 1_000)).toEqual(gone)
+  })
+})
+
+describe('a read of a place, by name', () => {
+  it('is one of a closed table, and its answer fits a frame with the frame around it', () => {
+    expect(READ_ANSWER_MOST).toBe(READ_MOST)
+    expect(READ_MOST + 1024).toBeLessThanOrEqual(MAX_FRAME)
+    const ask = { name: 'work', task: 'shop/a', n: null, query: 'limit=100' }
+    expect(ReadAsk.parse(ask)).toEqual(ask)
+    expect(() => ReadAsk.parse({ ...ask, name: 'documents' })).toThrow()
+    expect(() => ReadAsk.parse({ ...ask, path: '/api/devices' })).toThrow()
+    expect(READS).toEqual(['work', 'work text', 'work find'])
+    const body = 'x'.repeat(READ_MOST)
+    const answer = { t: 'readed', id: 'd1', body, refused: null }
+    expect(JSON.stringify(ServerFrame.parse(answer)).length).toBeLessThanOrEqual(MAX_FRAME)
+    expect(ClientFrame.parse(answer)).toEqual(answer)
+    expect(() => ClientFrame.parse({ ...answer, body: `${body}x` })).toThrow()
   })
 })

@@ -1,10 +1,16 @@
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { PlaceOffer } from '@tade/app/servers'
+import { placeOfferFor } from '@tade/app/wire/web-place'
+import { workFor } from '@tade/app/wire/web-work'
+import { runWorkJob } from '@tade/app/wire/work'
+import { objectIn, textOf, workIn } from '@tade/harnesses-core'
 import { LinkClient } from '@tade/protocol/client'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { keepLinked } from '@tade/protocol/linked'
 import { PlaceView, VIEW_TURNS, VIEW_WORDS } from '@tade/protocol/place'
 import { Server } from '@tade/server'
+import { WorkKept, workWanted } from '@tade/web'
 import type { HereReport } from '@tade/web/reported'
 import * as viewed from '@tade/web/viewed'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -162,6 +168,7 @@ describe('the server as hub', () => {
           refused: null,
         }
       },
+      read: async () => ({ body: null, refused: 'no reads in this test' }),
       report: () => REPORT,
       act: async (at, verb, body, by) => {
         ran.push({ server: at, verb, body, by })
@@ -302,5 +309,139 @@ describe('the server as hub', () => {
     expect(
       (await client.act('park', { ...body, place: 'nowhere', key: 'hub-press-three' })).refused,
     ).toMatch(/no such place/)
+  })
+
+  it('relays an agent’s work up as the very page this machine’s own route answers', async () => {
+    const server = await Server.open({
+      home: tmp('tade-hub-read-'),
+      socket: false,
+      journal: { batch: { events: 64, ms: 1 } },
+      link: { port: 0 },
+    })
+    stops.push(() => server.close())
+    const url = `http://127.0.0.1:${server.port}`
+    const key = makeDeviceKey()
+    const laptop = await server.linked!.enrol(server.owner, {
+      key: key.publicKey,
+      label: 'the laptop',
+      kind: 'local',
+    })
+    const here = tmp('tade-hub-read-here-')
+    await keepLinked(join(here, 'servers', 'ipax'), {
+      name: 'ipax',
+      url,
+      device: laptop.id,
+      user: server.owner,
+      key,
+      linked: '2026-12-16T08:00:00.000Z',
+    })
+
+    // This machine's own work half over a real record: what a paired phone's page reads.
+    const record = join(tmp('tade-hub-read-record-'), 'record.jsonl')
+    const said = [
+      'Reading the cart.',
+      'A key sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789 in it.',
+    ]
+    writeFileSync(record, said.map((text) => `${JSON.stringify({ text })}\n`).join(''))
+    const kept = new WorkKept()
+    const work = workFor({
+      door: {
+        ask: (job, signal) =>
+          runWorkJob(
+            job,
+            {
+              adapter: () => ({
+                work: (_task, _cwd, ask) =>
+                  workIn(record, ask, {
+                    read: (line) => {
+                      const text = textOf(objectIn(line)?.text)
+                      return text === null
+                        ? null
+                        : [{ kind: 'reply', at: 0, message: null, text, part: null }]
+                    },
+                  }),
+                workThreads: async () => [],
+              }),
+              wait: async () => {},
+              now: () => Date.now(),
+              text: null,
+              kept,
+            },
+            () => signal.aborted,
+          ),
+      },
+      source: async (task) => ({
+        harness: 'durable',
+        task,
+        cwd: '/work/shop',
+        options: { runDir: 'r', socketDir: 's', approvals: 'bypass' },
+        everyMs: 250,
+        can: {} as never,
+      }),
+      known: () => [],
+      places: () => ({ work: '/work/shop', tade: here, home: '/home/me' }),
+      trouble: (task, err) => {
+        throw new Error(`${task}: ${err.message}`)
+      },
+    })
+    const offer = placeOfferFor({
+      home: here,
+      name: () => 'Amirs-MacBook',
+      own: () => null,
+      acting: () => {
+        throw new Error('no acts in this test')
+      },
+      asking: () => {
+        throw new Error('no words in this test')
+      },
+      agent: () => {
+        throw new Error('no looks in this test')
+      },
+      work: () => work,
+      log: async () => {},
+      epoch: 'e1',
+      now: () => Date.now(),
+    })
+    const source = linkedServers(here)
+    stops.push(() => source.close())
+    source.offer?.({ ...offer, report: () => REPORT })
+    source.open(() => {})
+    const places = () => server.placesFor(server.owner)?.places() ?? []
+    await vi.waitFor(() => expect(places()[1]).toMatchObject({ state: 'live' }), {
+      timeout: 10_000,
+    })
+
+    const phoneKey = makeDeviceKey()
+    const phone = await server.linked!.enrol(server.owner, {
+      key: phoneKey.publicKey,
+      label: 'phone',
+      kind: 'phone',
+    })
+    const client = new LinkClient({
+      url,
+      device: phone.id,
+      sign: (text) => signWith(phoneKey.privateKey, text),
+      backoff: () => 50,
+    })
+    stops.push(() => client.close())
+    client.connect()
+    await client.ready()
+
+    // The same page, asked here as a paired phone's page asks this machine, and from the server's desk.
+    const query = 'limit=100'
+    const wanted = workWanted(new URLSearchParams(query))
+    if (wanted === null) throw new Error('a query a page sends')
+    const local = await work.page('shop/cart', wanted, new AbortController().signal)
+    const remote = await client.read(laptop.id, { name: 'work', task: 'shop/cart', n: null, query })
+    expect(remote.refused).toBeNull()
+    expect(remote.body).toBe(local)
+    // Cleaned here before it left: the key is not in what crossed.
+    const page = JSON.parse(remote.body ?? '{}') as { events: { text: { words: string } }[] }
+    expect(page.events.map((one) => one.text.words)[0]).toBe('Reading the cart.')
+    expect(remote.body).not.toContain('sk-ant-api03')
+    // A name out of no table is refused at the server, never carried.
+    await expect(
+      client.read(laptop.id, { name: 'devices', task: 'shop/cart', n: null, query } as never),
+    ).rejects.toThrow()
   })
 })

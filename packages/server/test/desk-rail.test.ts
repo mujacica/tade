@@ -1,6 +1,9 @@
 import { TELL_MOST as PROTOCOL_TELL_MOST } from '@tade/protocol/place'
 import { ASK_BOUND, BOUNDS } from '@tade/web'
 import { describe, expect, it } from 'vitest'
+import { workPath } from '../../web/src/assets/next/agent-feed.js'
+import { WHY } from '../../web/src/assets/next/agent-held.js'
+import { eventsOf } from '../../web/src/assets/next/agent-items.js'
 import {
   agentsMoreOf,
   answeredByOne,
@@ -10,8 +13,9 @@ import {
   choicesWhy,
   elsewhere,
   HERE,
-  heldLook,
   leftOutOf,
+  lookAnswer,
+  lookOfPath,
   monogram,
   pickedWith,
   picksReady,
@@ -19,18 +23,16 @@ import {
   projectsOf,
   type RailAgent,
   type RailAsked,
-  type RailLook,
   type RailPlace,
+  readAnswer,
+  readOfPath,
   STEER_MOST,
-  screenOf,
-  seenOf,
   sheetOf,
   standingOf,
   steerable,
   TELL_MOST,
   talkMoreOf,
   tilesOf,
-  turnsOf,
   waitsOn,
   wordsRefusal,
 } from '../src/desk/rail.js'
@@ -345,93 +347,93 @@ describe('the desk’s machine rail', () => {
     expect(agentsMoreOf({ more: 0 })).toBeNull()
   })
 
-  it('draws an opened agent’s screen and conversation as that laptop sent them, and what it left out', () => {
-    const look: RailLook = {
-      task: 'shop/a',
-      here: true,
-      screen: {
-        lines: ['$ pnpm test', '<b>ok</b>'],
-        at: '2026-12-16T09:12:00.000Z',
-        above: 12,
-        cut: 1,
-        taken: 2,
+  it('carries what the away view’s work view asks to that laptop as a read, and nothing else', () => {
+    const at = workPath('shop/a b')
+    expect(readOfPath('GET', `${at}?limit=100`)).toEqual({
+      name: 'work',
+      task: 'shop/a b',
+      n: null,
+      query: 'limit=100',
+    })
+    expect(readOfPath('GET', `${at}/at/7?record=r1&text=0&from=0`)).toEqual({
+      name: 'work text',
+      task: 'shop/a b',
+      n: 7,
+      query: 'record=r1&text=0&from=0',
+    })
+    expect(readOfPath('GET', `${at}/find?q=cart`)?.name).toBe('work find')
+    // A stream, a picture, another route, a write or a broken name is never carried.
+    for (const path of [
+      `${at}/stream`,
+      `${at}/picture/1-0`,
+      '/api/devices',
+      '/api/agent/shop/%E0/work',
+    ])
+      expect(readOfPath('GET', path)).toBeNull()
+    expect(readOfPath('POST', at)).toBeNull()
+    // The conversation, where its harness gives no events, is a look with what is held.
+    expect(lookOfPath('GET', '/api/agent/shop/a?seen=c3')).toEqual({ task: 'shop/a', seen: 'c3' })
+    expect(lookOfPath('GET', `${at}`)).toBeNull()
+  })
+
+  it('hands the work view a read’s answer as its route would, and a refusal in its own words', () => {
+    const page = { events: [{ n: 1 }], record: 'r1', why: null }
+    expect(readAnswer({ body: JSON.stringify(page), refused: null })).toEqual({
+      status: 200,
+      body: page,
+    })
+    const down = readAnswer({ body: null, refused: 'ipax is not linked right now, so …' })
+    expect(down.body).toMatchObject({ why: 'down', events: [] })
+    expect(WHY[down.body.why]).toBeTruthy()
+    const older = readAnswer({ body: null, refused: 'ipax runs an older Tade, which …' })
+    expect(older.body.why).toBe('older')
+    const odd = readAnswer({ body: null, refused: 'it broke there' })
+    expect(odd.body).toMatchObject({ why: 'unread', said: 'it broke there' })
+    // An answer that is not JSON is said as not read, with what failed.
+    const bad = readAnswer({ body: '{', refused: null })
+    expect(bad.body.why).toBe('unread')
+    expect(bad.body.said).toMatch(/did not read/)
+    // A look's turns in the away view's own shape, so its plain conversation draws them.
+    const told = lookAnswer({
+      agent: {
+        task: 'shop/a',
+        here: true,
+        screen: null,
+        why: 'no agent',
+        conversation: {
+          rev: 'c3',
+          turns: [
+            {
+              id: '1',
+              at: null,
+              kind: 'reply',
+              text: 'Fixed.',
+              tool: null,
+              brief: null,
+              outcome: null,
+              more: true,
+            },
+          ],
+          more: 0,
+          earlier: true,
+          taken: 0,
+        },
+        unread: null,
       },
-      why: null,
-      conversation: {
-        rev: 'c3',
-        turns: [
-          {
-            id: '1',
-            at: null,
-            kind: 'sent',
-            text: 'Fix the cart.',
-            tool: null,
-            brief: null,
-            outcome: null,
-            more: false,
-          },
-          {
-            id: '2',
-            at: null,
-            kind: 'tool',
-            text: null,
-            tool: 'bash',
-            brief: 'pnpm test',
-            outcome: 'failed',
-            more: false,
-          },
-          {
-            id: '3',
-            at: null,
-            kind: 'reply',
-            text: 'Fixed.',
-            tool: null,
-            brief: null,
-            outcome: null,
-            more: true,
-          },
-        ],
-        more: 4,
-        earlier: true,
-        taken: 0,
+      refused: null,
+    })
+    expect(eventsOf(told.body.conversation.turns)).toEqual([
+      {
+        n: 0,
+        at: null,
+        kind: 'reply',
+        message: null,
+        text: { words: 'Fixed.', more: 0, text: 0 },
+        part: null,
       },
-      unread: null,
-    }
-    const screen = screenOf(look)
-    // Its rows as they came: drawn as text, so markup in them is only characters.
-    expect(screen.lines).toEqual(['$ pnpm test', '<b>ok</b>'])
-    expect(screen.notes).toEqual([
-      '12 rows above these not shown.',
-      '1 row cut at the width.',
-      '2 things like a key or a path taken out there.',
     ])
-    const talk = turnsOf(look)
-    expect(talk.turns.map((one) => [one.head, one.text, one.how, one.more])).toEqual([
-      ['Told', 'Fix the cart.', null, false],
-      ['bash', 'pnpm test', 'failed', false],
-      ['Said', 'Fixed.', null, true],
-    ])
-    expect(talk.notes).toEqual(['4 earlier turns not sent: the whole is on that machine.'])
-    // Asked again with the revision held, it sends no turns, and the held ones stay.
-    expect(seenOf(look)).toBe('c3')
-    const again: RailLook = { ...look, conversation: { ...look.conversation!, turns: null } }
-    expect(heldLook(look, again)?.conversation?.turns).toHaveLength(3)
-    // Turns that moved replace what was held; a refusal keeps the last look.
-    const moved: RailLook = {
-      ...look,
-      conversation: { ...look.conversation!, rev: 'c4', turns: [] },
-    }
-    expect(heldLook(look, moved)?.conversation?.turns).toEqual([])
-    expect(heldLook(look, null)).toBe(look)
-    expect(seenOf(null)).toBeNull()
-    // Why there is nothing to draw, in words: never an empty screen.
-    expect(screenOf({ ...look, screen: null, why: 'not read yet' }).notes).toEqual([
-      'Its screen is being read there: a moment.',
-    ])
-    expect(turnsOf({ ...look, conversation: null, unread: 'could not read' }).notes).toEqual([
-      'Its conversation could not be read there.',
-    ])
-    expect(screenOf({ ...look, here: false }).notes).toEqual(['That task is not there any more.'])
+    expect(told.body.conversation).toMatchObject({ rev: 'c3', before: '' })
+    expect(lookAnswer({ agent: null, refused: 'gone' }).body).toEqual({ conversation: null })
   })
 
   it('says words to an agent there only where it said it takes them, as they were typed', () => {

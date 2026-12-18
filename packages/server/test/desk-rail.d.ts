@@ -125,19 +125,24 @@ declare module '*/desk/rail.js' {
   export function pickedWith(picks: number[][], asked: RailAsked, at: number, n: number): number[][]
   export function picksReady(asked: RailAsked, picks: number[][]): boolean
   export function sheetOf(agent: RailAgent): RailAsked | null
-  export function heldLook(held: RailLook | null, answer: RailLook | null): RailLook | null
-  export function seenOf(held: RailLook | null): string | null
-  export function screenOf(look: RailLook): { lines: string[] | null; notes: string[] }
-  export function turnsOf(look: RailLook): {
-    turns: {
-      id: string
-      kind: 'sent' | 'reply' | 'tool'
-      head: string
-      text: string | null
-      how: string | null
-      more: boolean
-    }[]
-    notes: string[]
+  export interface RailRead {
+    name: 'work' | 'work text' | 'work find'
+    task: string
+    n: number | null
+    query: string
+  }
+  export function readOfPath(method: string, path: string): RailRead | null
+  export function readAnswer(readed: { body: string | null; refused: string | null } | null): {
+    status: number
+    body: any
+  }
+  export function lookOfPath(
+    method: string,
+    path: string,
+  ): { task: string; seen: string | null } | null
+  export function lookAnswer(viewed: { agent: RailLook | null; refused: string | null } | null): {
+    status: number
+    body: any
   }
   export function pressesOf(agent: RailAgent): RailPress[]
   export function shownWhole(approval: RailApproval | null | undefined): boolean

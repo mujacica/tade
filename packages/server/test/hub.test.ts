@@ -108,6 +108,13 @@ function rigOf(world: PlaceWorld): PlaceRig {
             ? { agent: answer.view, refused: null }
             : { agent: null, refused: answer.said }
         },
+        read: async (ask) => {
+          asked.push({ place: one.id, verb: 'read', body: { ...ask } })
+          const answer = one.reads?.(ask) ?? { kind: 'not', said: 'no answer set' }
+          return answer.kind === 'read'
+            ? { body: answer.body, refused: null }
+            : { body: null, refused: answer.said }
+        },
       }
       const leave = hub.join({ user: USER, device: one.id, name: one.name }, session)
       leaves.set(one.id, leave)

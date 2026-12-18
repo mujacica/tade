@@ -306,6 +306,8 @@ export class Away implements Subject {
       acting: () => this.serverActing(),
       asking: (server, by) => this.relayedAsking(server, by),
       agent: (server, by, task, seen) => this.relayedLook(server, by, task, seen),
+      // Read when asked, never kept: the half a paired phone's page reads work with.
+      work: () => this.workHalf().work,
       log: this.log,
       epoch: this.offEpoch,
       now: () => this.wire.now(),

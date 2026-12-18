@@ -17,13 +17,18 @@
 // What is typed and not sent is kept while the page is open (`drafts`), and
 // the screen is not drawn again under a box somebody is typing in.
 //
-// Open on an agent's row opens it there: its screen and conversation as that
-// laptop's own away view answered a look (`view`), cleaned there and drawn
-// here as text — never as markup — and asked again while it is open, its turns
-// only when they moved. Its presses and its box stay above it. Several
+// Open on an agent's row opens it there, drawn by **the away view's own work
+// view** (`/desk/away/next/agent-work.js`, the one this machine's Desk draws
+// its own agents with): every event of its work — what it was told, thought,
+// called and answered, its helpers, its list, what it asked — read back and
+// followed. What the view asks of its routes goes to that laptop as a `read`
+// (`readOfPath`), answered there by the same route made and cleaned there; a
+// harness that gives no events is told as its conversation, by a look
+// (`view`). Its presses and its box stay above it. Several
 // questions, or one that takes several picks, are picked in a sheet and sent
 // together as one `reply`. What a report did not carry is said, counted.
 
+import { agentWork } from '/desk/away/next/agent-work.js'
 import {
   agentsMoreOf,
   answerOf,
@@ -32,23 +37,23 @@ import {
   choicesWhy,
   elsewhere,
   HERE,
-  heldLook,
   leftOutOf,
+  lookAnswer,
+  lookOfPath,
   markOf,
   pickedWith,
   picksReady,
   pressesOf,
   projectsOf,
+  readAnswer,
+  readOfPath,
   STEER_MOST,
-  screenOf,
-  seenOf,
   sheetOf,
   standingOf,
   steerable,
   TELL_MOST,
   talkMoreOf,
   tilesOf,
-  turnsOf,
   waitsOn,
   wordsRefusal,
 } from '/desk/rail.js'
@@ -61,9 +66,6 @@ const fill = (element, ...children) =>
 
 /** How often the rail is read again: a laptop reports as it moves, at most every few seconds. */
 const EVERY_MS = 10_000
-
-/** How often an agent opened there is looked at again, while it is open. */
-const LOOK_MS = 3_000
 
 /**
  * Mount the rail. `get` reads a desk route with the session, `act` sends one
@@ -80,6 +82,7 @@ export function mountRail({
   act,
   tell,
   view,
+  read: readThere,
   confirm,
   newKey,
   main,
@@ -100,10 +103,19 @@ export function mountRail({
   const keys = new Map()
   /** The agent opened on the chosen laptop, by its task there; null for its list. */
   let opened = null
-  /** The newest look at the opened agent, its turns kept where the next sent none; and why there is none. */
-  let look = null
-  let lookSaid = null
-  let looking = null
+  /**
+   * The away view's own work view, made once and handed the opened agent:
+   * what it asks goes to the chosen laptop (`readOfPath`, `lookOfPath`).
+   */
+  const work = agentWork(
+    {
+      ask: (method, path) => askThere(method, path),
+      refresh: () => void read(),
+      // No stream crosses `tade/1` for it: what comes after is asked for again, from its number.
+      streams: false,
+    },
+    { changed: () => {} },
+  )
 
   const tiles = h('div', { class: 'rail-tiles' })
   const rail = h('nav', { class: 'rail places', 'aria-label': 'Machines' }, tiles)
@@ -278,45 +290,45 @@ export function mountRail({
     setTimeout(() => void read(), 2_000)
   }
 
-  /** Open an agent on the chosen laptop: looked at now, and again every `LOOK_MS` while it is open. */
+  /**
+   * What the work view asks of a route, as the chosen laptop answers it: a
+   * work route as a `read`, its conversation as a look, anything else never
+   * carried. A link that fails is the view's own "did not answer", in words.
+   */
+  async function askThere(method, path) {
+    const at = chosen
+    if (at === HERE) return { status: 404, body: null }
+    const reading = readOfPath(method, path)
+    try {
+      if (reading !== null) return readAnswer(await readThere(at, reading))
+      const looking = lookOfPath(method, path)
+      if (looking !== null) return lookAnswer(await view(at, looking.task, looking.seen))
+    } catch (error) {
+      const said = error instanceof Error ? error.message : String(error)
+      return { status: 200, body: { why: 'silent', said, events: [], conversation: null } }
+    }
+    return { status: 404, body: null }
+  }
+
+  /** The opened agent as the work view takes a row: its task there, and what it is doing. */
+  function workRow(place, task) {
+    const agent = place.projects.flatMap((one) => one.agents).find((one) => one.task === task)
+    const mark = agent?.mark ?? 'idle'
+    const group = mark === 'working' ? 'work' : mark === 'needs-you' ? 'need' : 'idle'
+    return { id: task, key: `${place.id} ${task}`, group, task: { doing: null } }
+  }
+
+  /** Open an agent on the chosen laptop: its work view is handed it, and follows it while open. */
   function openAgent(task) {
     shut()
     opened = task
     drawScreen()
-    void lookAgain()
-    looking = setInterval(() => void lookAgain(), LOOK_MS)
   }
 
-  /** Back to the laptop's list: nothing is looked at any more. */
+  /** Back to the laptop's list: nothing is read any more. */
   function shut() {
-    if (looking !== null) clearInterval(looking)
-    looking = null
     opened = null
-    look = null
-    lookSaid = null
-  }
-
-  /** Look at the opened agent again, sending the turns' revision already held. */
-  async function lookAgain() {
-    const task = opened
-    const at = chosen
-    if (task === null || at === HERE || document.hidden) return
-    let answer = null
-    let why = null
-    try {
-      const got = await view(at, task, seenOf(look))
-      if (got.agent) answer = got.agent
-      else why = got.refused ?? 'Nothing was said of it.'
-    } catch (error) {
-      why = error instanceof Error ? error.message : String(error)
-    }
-    // Moved on while it was asked: what came is about something no longer open.
-    if (opened !== task || chosen !== at) return
-    if (answer !== null) {
-      look = heldLook(look, answer)
-      lookSaid = null
-    } else lookSaid = why
-    if (!busy && !typing()) drawScreen()
+    work.update({ row: null, now: Date.now() }, false)
   }
 
   function drawScreen() {
@@ -380,8 +392,8 @@ export function mountRail({
 
   /**
    * One agent opened on the chosen laptop: its row (what it waits on, its
-   * presses, its box) as on the list, then its screen and its conversation as
-   * that laptop's look answered — text, never markup — and what was left out.
+   * presses, its box) as on the list, then its work as the away view's own
+   * work view draws this machine's — its words as text, never markup.
    */
   function drawAgent(place) {
     const live = place.state === 'live'
@@ -391,7 +403,7 @@ export function mountRail({
       shut()
       drawScreen()
     })
-    const title = agent?.title ?? look?.task ?? opened
+    const title = agent?.title ?? opened
     const head = h(
       'header',
       { class: 'place-head' },
@@ -401,51 +413,10 @@ export function mountRail({
     )
     const parts = []
     if (agent) parts.push(h('ol', { class: 'place-project' }, rowOf(place, agent, live, false)))
-    if (lookSaid !== null) parts.push(h('p', { class: 'said dim', role: 'status' }, lookSaid))
-    if (look === null && lookSaid === null)
-      parts.push(h('p', { class: 'dim' }, live ? 'Looking…' : `${place.name} is not linked now.`))
-    if (look !== null) {
-      const screenNow = screenOf(look)
-      parts.push(
-        h(
-          'section',
-          { class: 'place-look' },
-          h('h2', {}, 'Screen'),
-          screenNow.lines !== null
-            ? h(
-                'pre',
-                { class: 'mono look-screen', tabindex: '0', 'aria-label': `${title}'s screen` },
-                screenNow.lines.join('\n'),
-              )
-            : null,
-          ...screenNow.notes.map((note) => h('p', { class: 'dim' }, note)),
-        ),
-      )
-      const talkNow = turnsOf(look)
-      parts.push(
-        h(
-          'section',
-          { class: 'place-look' },
-          h('h2', {}, 'Conversation'),
-          ...talkNow.notes.map((note) => h('p', { class: 'more dim' }, note)),
-          h(
-            'ol',
-            { class: 'look-turns' },
-            ...talkNow.turns.map((turn) =>
-              h(
-                'li',
-                { class: `look-turn ${turn.kind}` },
-                h('b', {}, turn.how ? `${turn.head} · ${turn.how}` : turn.head),
-                turn.text !== null ? h('p', { class: 'look-text' }, turn.text) : null,
-                turn.more
-                  ? h('p', { class: 'dim' }, 'It goes on: the whole is on that machine.')
-                  : null,
-              ),
-            ),
-          ),
-        ),
-      )
-    }
+    if (!live) parts.push(h('p', { class: 'dim' }, `${place.name} is not linked now.`))
+    // The one work view, kept across redraws so what it read and where it is stay.
+    work.update({ row: workRow(place, opened), now: Date.now() }, true)
+    parts.push(h('section', { class: 'place-work' }, work.node, work.todo))
     fill(screen, head, ...parts)
     if (main.firstChild !== screen) main.replaceChildren(screen)
   }
@@ -479,11 +450,15 @@ export function mountRail({
   async function pressOn(place, agent, press, button, said) {
     const title = agent.title ?? agent.task
     if (press.sure) {
+      // Held while the sheet is open: a read that redrew the list under it would leave its answer on a row nobody sees.
+      busy = true
       const yes = await confirm({
         title: `Stop ${title}?`,
         note: `On ${place.name}`,
         bullets: ['Its agent stops where it is. Its work and its branch stay.'],
         yes: 'Stop it',
+      }).finally(() => {
+        busy = false
       })
       if (!yes) return
     }

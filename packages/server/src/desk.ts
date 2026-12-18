@@ -146,6 +146,64 @@ const DESK_MODULES = new Set([
 ])
 
 /**
+ * The away view's own work view (`assets/next/agent-work.js`) and every module
+ * it imports, by their path under `@tade/web`'s `assets/`: an agent on a
+ * laptop on the machine rail is drawn by **the very view this machine's Desk
+ * draws one with** (`rail-view.js`), fed by `read` over `tade/1`, never a
+ * second drawing. Served at `/desk/away/<path>` by name from this list alone,
+ * so their imports of each other resolve as they do on the away view, and a
+ * path a browser chose never reaches a file. `desk-away.test.ts` holds the
+ * list to the view's whole import closure.
+ */
+export const AWAY_MODULES = new Set([
+  'acts.js',
+  'controls.js',
+  'conversation.js',
+  'dom.js',
+  'figures.js',
+  'glyphs.js',
+  'icons.js',
+  'markdown.js',
+  'store.js',
+  'trouble.js',
+  'next/acts.js',
+  'next/agent-feed.js',
+  'next/agent-find.js',
+  'next/agent-held.js',
+  'next/agent-items.js',
+  'next/agent-row.js',
+  'next/agent-work.js',
+  'next/docs.js',
+  'next/folds.js',
+  'next/in-time.js',
+  'next/make.js',
+  'next/outbox.js',
+  'next/over.js',
+  'next/place.js',
+  'next/plain.js',
+  'next/rail.js',
+  'next/talk-items.js',
+  'next/talk-row.js',
+  'next/vlist.js',
+  'next/words.js',
+  'next/work.js',
+])
+
+/**
+ * The away view's stylesheets the work view's rows are drawn with, by name,
+ * served at `/desk/away/next/<name>`: its tokens and components (`desk.css`),
+ * a pane's steps (`pane.css`), the conversation's rows (`talk.css`) and an
+ * agent's work (`agent.css`).
+ * Each is served wrapped in `@scope (.place-work)`, with its `@font-face`s,
+ * `:root` tokens and page resets left out — the desk has its own — so they
+ * draw the work view alone and never restyle the desk (`desk.html`).
+ */
+export const AWAY_STYLES = new Set(['desk.css', 'pane.css', 'talk.css', 'agent.css'])
+
+/** Where the away view's own files are, under `@tade/web`. */
+const awayAssets = () => join(dirname(require.resolve('@tade/web')), 'assets')
+
+/**
  * The fonts `desk.html` names — Ledger's, which are the away view's own files
  * byte for byte — and the only files under `/desk/fonts/`.
  */
@@ -809,6 +867,16 @@ export class Desk {
       script(res, served)
       return true
     }
+    const style = await deskStyle(path)
+    if (style !== null) {
+      res.writeHead(200, {
+        'content-type': 'text/css; charset=utf-8',
+        'cache-control': 'no-store',
+        'x-content-type-options': 'nosniff',
+      })
+      res.end(style)
+      return true
+    }
     const font = path.startsWith('/desk/fonts/') ? path.slice('/desk/fonts/'.length) : null
     if (font !== null && DESK_FONTS.has(font)) {
       // The Desk's own type, from the away view's files: by name, never a path a browser chose.
@@ -1331,6 +1399,7 @@ export const DESK_SCRIPTS: readonly string[] = [
   '/desk/glyphs.js',
   '/desk/waiting.js',
   '/desk/client.js',
+  ...[...AWAY_MODULES].map((one) => `/desk/away/${one}`),
 ]
 
 /**
@@ -1355,7 +1424,54 @@ export async function deskScript(path: string): Promise<string | null> {
   if (path === '/desk/waiting.js') return waitingWordsModule()
   // The protocol's own client: the desk and local Tade run one client.
   if (path === '/desk/client.js') return deskClient(require.resolve('@tade/protocol/client'))
+  // The away view's own work view and what it imports, by name, never a path a browser chose.
+  const away = path.startsWith('/desk/away/') ? path.slice('/desk/away/'.length) : null
+  if (away !== null && AWAY_MODULES.has(away)) return readFile(join(awayAssets(), away), 'utf8')
   return null
+}
+
+/** The away view's stylesheet the desk serves at a path, or null where it serves none. */
+export async function deskStyle(path: string): Promise<string | null> {
+  const name = path.startsWith('/desk/away/next/') ? path.slice('/desk/away/next/'.length) : null
+  if (name === null || !AWAY_STYLES.has(name)) return null
+  return scopedStyle(await readFile(join(awayAssets(), 'next', name), 'utf8'))
+}
+
+/**
+ * The page's own rules in an away view stylesheet: its fonts, its tokens and
+ * its resets of `html`, `body` and every element, which are the desk's to
+ * say. A rule is a top-level block, its selector the text before its `{`.
+ */
+const PAGE_RULE =
+  /^(@font-face|:root|\[data-theme|\*|html\b|body\b|button\b|a\b|p,|ol,|code,|summary\b|kbd\b|::selection|:focus-visible|\[hidden\])/
+
+/**
+ * An away view stylesheet as the desk lays it: its page rules left out, and
+ * the rest in `@scope (.place-work)`, which an `@keyframes` cannot be in.
+ */
+export function scopedStyle(css: string): string {
+  const kept: string[] = []
+  const frames: string[] = []
+  let at = 0
+  while (at < css.length) {
+    const open = css.indexOf('{', at)
+    if (open < 0) break
+    let depth = 0
+    let end = open
+    for (; end < css.length; end++) {
+      if (css[end] === '{') depth++
+      else if (css[end] === '}' && --depth === 0) break
+    }
+    const rule = css.slice(at, end + 1)
+    const head = rule
+      .slice(0, open - at)
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .trim()
+    if (head.startsWith('@keyframes')) frames.push(rule)
+    else if (!PAGE_RULE.test(head)) kept.push(rule)
+    at = end + 1
+  }
+  return `${frames.join('\n')}\n@scope (.place-work) {\n${kept.join('\n')}\n}\n`
 }
 
 /** `/desk/waiting.js`: core's group words, as a module the desk's browser imports. */

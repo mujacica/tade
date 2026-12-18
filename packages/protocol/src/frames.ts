@@ -12,7 +12,7 @@ import {
   ToolCall,
 } from './node.ts'
 import { PeekAsk, PeekNow } from './peek.ts'
-import { PlaceReport, PlaceView, TELL_MOST } from './place.ts'
+import { PlaceReport, PlaceView, READ_MOST, ReadAsk, TELL_MOST } from './place.ts'
 import { ProjectName, ProjectStanding } from './standing.ts'
 
 // `tade/1`, defined once (design §8.4): the frames a server and every client —
@@ -205,6 +205,13 @@ export const CAPABILITIES = [
    * device's `view` of a place on its rail down to it.
    */
   'views',
+  /**
+   * A read of a local Tade's own halves by name (`place.ts`'s `READS`): a
+   * place that says it in its hello answers one with the JSON its own route
+   * answers, made there; a server that says it in its welcome relays a
+   * device's `read` of a place on its rail down to it.
+   */
+  'reads',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 
@@ -331,6 +338,17 @@ export const ClientFrame = z.discriminatedUnion('t', [
     task: z.string().min(1).max(300),
     seen: z.string().min(1).max(200).nullable(),
   }),
+  /**
+   * One read of a place on this user's rail, by name (`place.ts`'s `READS`):
+   * relayed down to that local Tade and answered `readed` with the JSON its
+   * own route answers. Only to a server whose welcome says `reads`.
+   */
+  z.strictObject({
+    t: z.literal('read'),
+    id: Id,
+    place: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/),
+    ask: ReadAsk,
+  }),
   /** A lane's terminal: watch it, or `take` the keyboard. */
   z.strictObject({
     t: z.literal('open'),
@@ -437,6 +455,17 @@ export const ClientFrame = z.discriminatedUnion('t', [
     t: z.literal('viewed'),
     id: Id,
     agent: PlaceView.nullable(),
+    refused: z.string().min(1).max(300).nullable(),
+  }),
+  /**
+   * A local Tade's answer to a read its server relayed down (`read`): the JSON
+   * its own route answers, cut to a frame, or why not in its words. Only from
+   * a device welcomed with `hub` whose hello said `reads`.
+   */
+  z.strictObject({
+    t: z.literal('readed'),
+    id: Id,
+    body: z.string().max(READ_MOST).nullable(),
     refused: z.string().min(1).max(300).nullable(),
   }),
 ])
@@ -551,6 +580,13 @@ export const ServerFrame = z.discriminatedUnion('t', [
     agent: PlaceView.nullable(),
     refused: z.string().max(300).nullable(),
   }),
+  /** What a `read` came to: that place's own route's JSON, or why there is none. */
+  z.strictObject({
+    t: z.literal('readed'),
+    id: Id,
+    body: z.string().max(READ_MOST).nullable(),
+    refused: z.string().max(300).nullable(),
+  }),
   /** A terminal is open on `channel`; its bytes follow as binary frames. */
   z.strictObject({
     t: z.literal('opened'),
@@ -651,6 +687,18 @@ export const ServerFrame = z.discriminatedUnion('t', [
     id: Id,
     task: z.string().min(1).max(300),
     seen: z.string().min(1).max(200).nullable(),
+    by: z.string().min(1).max(64),
+  }),
+  /**
+   * One read of this local Tade's own halves, by name, relayed down for a
+   * device of the person's; `by` is the server's id for that device. Only to
+   * a place whose hello said `reads`. It answers `readed` of the same id with
+   * the JSON its own route answers a paired phone.
+   */
+  z.strictObject({
+    t: z.literal('read'),
+    id: Id,
+    ask: ReadAsk,
     by: z.string().min(1).max(64),
   }),
 ])

@@ -8,9 +8,10 @@
 // to an agent (`steer`) or to that laptop's Tade (`tell`, as the person), and
 // the laptop chosen is in the address (`?m=`), as the away view's is.
 // Several questions, or one that takes several picks, are picked in a sheet and
-// sent as one `reply` (Away's `lane-reply.js`). An agent there is opened by a
-// look (`view`): its screen and conversation as that laptop cleaned them, drawn
-// as text. What a report did not carry is counted, never drawn as all of it.
+// sent as one `reply` (Away's `lane-reply.js`). An agent there is opened in
+// the away view's own work view, whose asks go down as reads (`readOfPath`)
+// and, for a harness with no events, a look (`lookOfPath`), answered there.
+// What a report did not carry is counted, never drawn as all of it.
 //
 // What is here is pure — the words, the order, the bodies — so it is tested
 // without a page (`desk-rail.test.ts`); `rail-view.js` draws it.
@@ -345,89 +346,118 @@ export function answerOf(acted) {
   }
 }
 
-/** Why a look carries no screen, in the words the page says (`VIEW_SCREEN_WHY`). */
-const SCREEN_WHY = {
-  'no agent': 'No agent is running on it there.',
-  'not read yet': 'Its screen is being read there: a moment.',
-  'could not read': 'Its screen could not be read there.',
-  'not here': 'That task is not there any more.',
+/**
+ * What the Desk's own work view asks (`agent-work.js`, by `ask(method, path)`)
+ * as a read relayed to the laptop it is about: the route's name, the agent's
+ * task, the event a piece names, and the query as it was — or null for
+ * anything else, which is never carried. The view asks only its work routes
+ * (`/api/agent/:project/:task/work`, `…/work/at/:n`, `…/work/find`), each
+ * a `READS` name on the laptop (`@tade/protocol`'s `place.ts`).
+ */
+export function readOfPath(method, path) {
+  if (method !== 'GET' || typeof path !== 'string') return null
+  const at = path.indexOf('?')
+  const route = at < 0 ? path : path.slice(0, at)
+  const query = at < 0 ? '' : path.slice(at + 1)
+  const parts = route.split('/')
+  // '', 'api', 'agent', project, task, 'work', …
+  if (parts.length < 6 || parts[0] !== '' || parts[1] !== 'api' || parts[2] !== 'agent') return null
+  if (parts[5] !== 'work') return null
+  if (parts[3] === '' || parts[4] === '') return null
+  const task = taskOfParts(parts[3], parts[4])
+  if (task === null) return null
+  const rest = parts.slice(6)
+  if (rest.length === 0) return { name: 'work', task, n: null, query }
+  if (rest.length === 1 && rest[0] === 'find') return { name: 'work find', task, n: null, query }
+  if (rest.length === 2 && rest[0] === 'at' && /^\d{1,15}$/.test(rest[1]))
+    return { name: 'work text', task, n: Number(rest[1]), query }
+  return null
 }
-
-/** Why a look carries no conversation (`VIEW_TALK_WHY`). */
-const TALK_WHY = {
-  'not read yet': 'Its conversation is being read there: a moment.',
-  'could not read': 'Its conversation could not be read there.',
-}
-
-/** How a call went, in a word; null where the record does not say. */
-const OUTCOME = { ok: 'worked', failed: 'failed', none: 'no answer yet', unknown: 'not known' }
-
-/** `N thing(s)`. */
-const count = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`
 
 /**
- * A look as it is held: the newest answer, with the turns already held kept
- * where it sent none because they had not moved (`seen`).
+ * A read's answer as the work view takes one from its `ask`: the route's JSON
+ * as its body; a refusal is the view's own "could not be read" (`unread`),
+ * with the laptop's words beside it, a laptop that is not linked `down`, and
+ * one running a Tade that sends no reads `older`.
  */
-export function heldLook(held, answer) {
-  if (!answer) return held ?? null
-  const talk = answer.conversation
-  const before = held?.conversation ?? null
-  if (talk && talk.turns === null && before && before.rev === talk.rev && before.turns)
-    return { ...answer, conversation: { ...talk, turns: before.turns, more: before.more } }
-  return answer
+export function readAnswer(readed) {
+  if (readed && typeof readed.body === 'string') {
+    try {
+      return { status: 200, body: JSON.parse(readed.body) }
+    } catch (error) {
+      // Not JSON is not a page: said as the view's "could not be read", with what failed beside it.
+      if (!(error instanceof SyntaxError)) throw error
+      const said = `that machine's answer did not read: ${error.message}`
+      return { status: 200, body: { why: 'unread', said, events: [] } }
+    }
+  }
+  const said = readed?.refused ?? null
+  const words = typeof said === 'string' ? said : ''
+  // The view's own words for each (`agent-held.js`'s `WHY`): asleep, too old to send it, or not read.
+  const why = /not linked/.test(words)
+    ? 'down'
+    : /older Tade|no read/.test(words)
+      ? 'older'
+      : 'unread'
+  return { status: 200, body: { why, said, events: [] } }
 }
 
-/** What a look is asked with: the conversation's revision whose turns are held, or null for all of them. */
-export const seenOf = (held) => (held?.conversation?.turns ? held.conversation.rev : null)
+/**
+ * The agent's conversation the work view asks for where its harness gives no
+ * events (`/api/agent/:project/:task?seen=`): the task and the revision held,
+ * which go to the laptop as a look (`view`); null for any other path.
+ */
+export function lookOfPath(method, path) {
+  if (method !== 'GET' || typeof path !== 'string') return null
+  const at = path.indexOf('?')
+  const parts = (at < 0 ? path : path.slice(0, at)).split('/')
+  if (parts.length !== 5 || parts[0] !== '' || parts[1] !== 'api' || parts[2] !== 'agent')
+    return null
+  if (parts[3] === '' || parts[4] === '') return null
+  const task = taskOfParts(parts[3], parts[4])
+  if (task === null) return null
+  const seen = new URLSearchParams(at < 0 ? '' : path.slice(at + 1)).get('seen')
+  return { task, seen: seen || null }
+}
 
 /**
- * A look's screen as the page draws it: its rows as text, or why there are
- * none, and what was left out in words — never as if it were the whole.
+ * A look's answer as the work view reads `/api/agent`'s: the conversation's
+ * turns in the away view's own shape (`TurnRow`), from the laptop's `PlaceView`.
  */
-export function screenOf(look) {
-  if (!look.here) return { lines: null, notes: [SCREEN_WHY['not here']] }
-  if (look.screen === null)
-    return { lines: null, notes: [SCREEN_WHY[look.why] ?? 'Its screen was not sent here.'] }
-  const { above, cut, taken } = look.screen
+export function lookAnswer(viewed) {
+  const talk = viewed?.agent?.conversation ?? null
+  if (talk === null) return { status: 200, body: { conversation: null } }
+  const turns =
+    talk.turns === null
+      ? null
+      : talk.turns.map((turn) => ({
+          id: turn.id,
+          at: turn.at,
+          kind: turn.kind,
+          text: turn.text === null ? null : { words: turn.text, more: turn.more },
+          tool: turn.tool,
+          outcome: turn.outcome,
+          call:
+            turn.kind === 'tool'
+              ? { brief: turn.brief, input: null, answered: 'none', id: null, answer: null }
+              : null,
+        }))
   return {
-    lines: look.screen.lines,
-    notes: [
-      above > 0 ? `${count(above, 'row', 'rows')} above these not shown.` : null,
-      cut > 0 ? `${count(cut, 'row', 'rows')} cut at the width.` : null,
-      taken > 0 ? `${count(taken, 'thing', 'things')} like a key or a path taken out there.` : null,
-    ].filter((one) => one !== null),
+    status: 200,
+    body: { conversation: { rev: talk.rev, turns, before: talk.earlier ? '' : null } },
   }
 }
 
 /**
- * A look's conversation as the page draws it: each turn — what it was told,
- * what it said, a tool it called with one line of what it was handed — and
- * what was left out, in words.
+ * A task id out of a path's project and task, or null where either is not
+ * one: a `%` that encodes nothing is a path the work view never makes, and a
+ * read of it is never carried — anything else that throws is a fault, not a path.
  */
-export function turnsOf(look) {
-  if (!look.here) return { turns: [], notes: [] }
-  const talk = look.conversation
-  if (talk === null)
-    return { turns: [], notes: [TALK_WHY[look.unread] ?? 'Its conversation was not sent here.'] }
-  const turns = (talk.turns ?? []).map((turn) => ({
-    id: turn.id,
-    kind: turn.kind,
-    head: turn.kind === 'sent' ? 'Told' : turn.kind === 'reply' ? 'Said' : (turn.tool ?? 'A tool'),
-    text: turn.kind === 'tool' ? (turn.brief ?? turn.text) : turn.text,
-    how: turn.kind === 'tool' && turn.outcome !== null ? (OUTCOME[turn.outcome] ?? null) : null,
-    more: turn.more,
-  }))
-  const notes = [
-    talk.more > 0
-      ? `${count(talk.more, 'earlier turn', 'earlier turns')} not sent: the whole is on that machine.`
-      : talk.earlier
-        ? 'Earlier turns are on that machine.'
-        : null,
-    talk.taken > 0
-      ? `${count(talk.taken, 'thing', 'things')} like a key or a path taken out there.`
-      : null,
-    talk.turns !== null && turns.length === 0 ? 'Nothing said yet.' : null,
-  ].filter((one) => one !== null)
-  return { turns, notes }
+function taskOfParts(project, task) {
+  try {
+    return `${decodeURIComponent(project)}/${decodeURIComponent(task)}`
+  } catch (error) {
+    if (error instanceof URIError) return null
+    throw error
+  }
 }

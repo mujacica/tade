@@ -8,6 +8,8 @@ import {
   PLACE_STATES,
   type PlaceActed,
   type PlaceProject,
+  type PlaceReadAsk,
+  type PlaceReaded,
   type PlaceSource,
   type PlaceState,
   type PlaceViewed,
@@ -48,6 +50,8 @@ export interface WorldPlace {
   answers?: (verb: string, body: Record<string, unknown>) => PlaceActed
   /** What it answers a look at one of its agents with, where it is asked one. */
   looks?: (task: string, seen: string | null) => PlaceViewed
+  /** What it answers a read of its own halves with, where it is asked one. */
+  reads?: (ask: PlaceReadAsk) => PlaceReaded
 }
 
 /** What a test's world holds: this place, and the others in the order the person set. */
@@ -121,6 +125,11 @@ export function viewThere(task: string): HereView {
   }
 }
 
+/** One read there, answered: its route's JSON, as that place made it. */
+export function readThere(ask: PlaceReadAsk): string {
+  return JSON.stringify({ name: ask.name, task: ask.task, events: [], why: null })
+}
+
 /** A world with a live server, a stale one and a down one. */
 export function threePlaces(): PlaceWorld {
   return {
@@ -153,6 +162,7 @@ export function threePlaces(): PlaceWorld {
           outcome: { did: true, rev: 'r2', said: `${verb} done there` },
         }),
         looks: (task) => ({ kind: 'seen', view: viewThere(task) }),
+        reads: (ask) => ({ kind: 'read', body: readThere(ask) }),
       },
       {
         id: 'lab',
@@ -201,6 +211,10 @@ export function placeSourceConformance(name: string, make: (world: PlaceWorld) =
         expect(source.capabilities.why.views).toMatch(/\w+ \w+/)
         expect(source.view).toBeUndefined()
       } else expect(source.view).toBeTypeOf('function')
+      if (source.capabilities.reads !== true) {
+        expect(source.capabilities.why.reads).toMatch(/\w+ \w+/)
+        expect(source.read).toBeUndefined()
+      } else expect(source.read).toBeTypeOf('function')
     })
 
     it('lists this place first and once, as itself', () => {
@@ -364,6 +378,37 @@ export function placeSourceConformance(name: string, make: (world: PlaceWorld) =
       const refusing = make(world)
       const refused = await refusing.source.view?.('ipax', 'shop/z', 'c-1', FROM)
       expect(refused).toEqual({ kind: 'not', said: 'no such agent here' })
+    })
+
+    it('carries a read to a live place, brings back its own JSON, and never goes anywhere else', async () => {
+      const rig = make(threePlaces())
+      const { source } = rig
+      if (source.capabilities.reads !== true || !source.read) return
+      const ask: PlaceReadAsk = { name: 'work', task: 'shop/a', n: null, query: 'limit=100' }
+      const read = (place: string) => source.read?.(place, ask, FROM)
+      await expect(read(HERE)).rejects.toBeInstanceOf(NoSuchPlace)
+      await expect(read('nowhere')).rejects.toBeInstanceOf(NoSuchPlace)
+      for (const place of ['lab', 'old']) {
+        const answer = await read(place)
+        expect(answer?.kind).toBe('not')
+        if (answer?.kind === 'not') expect(answer.said).toContain(place)
+      }
+      expect(rig.asked).toEqual([])
+      expect(await read('ipax')).toEqual({ kind: 'read', body: readThere(ask) })
+      expect(rig.asked).toEqual([{ place: 'ipax', verb: 'read', body: { ...ask } }])
+      // A name out of no table is never carried, whatever a caller typed.
+      const odd = { ...ask, name: 'devices' } as unknown as PlaceReadAsk
+      expect((await source.read('ipax', odd, FROM)).kind).toBe('not')
+      expect(rig.asked).toHaveLength(1)
+      // What it would not answer is passed on in its own words.
+      const world = threePlaces()
+      const ipax = world.others[0]
+      if (ipax) ipax.reads = () => ({ kind: 'not', said: 'no such agent here' })
+      const refusing = make(world)
+      expect(await refusing.source.read?.('ipax', ask, FROM)).toEqual({
+        kind: 'not',
+        said: 'no such agent here',
+      })
     })
 
     it('says a place that may have done it is not known, never that it was not done', async () => {

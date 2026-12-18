@@ -296,6 +296,10 @@ export function linkedServers(
         offered === null
           ? { agent: null, refused: NOT_OFFERED }
           : await offered.view(server.name, task, seen, by),
+      read: async (ask, by) =>
+        offered === null
+          ? { body: null, refused: NOT_OFFERED }
+          : await offered.read(server.name, ask, by),
     }
     const client = clientOf(server, {
       onState: (state, why) => {

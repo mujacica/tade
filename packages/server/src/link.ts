@@ -14,7 +14,7 @@ import type {
   ToolCall,
 } from '@tade/protocol/node'
 import type { PeekAsk, PeekNow } from '@tade/protocol/peek'
-import type { PlaceReport, PlaceSession } from '@tade/protocol/place'
+import type { PlaceReport, PlaceSession, ReadAsk } from '@tade/protocol/place'
 import type {
   Asker,
   BackendCapabilities,
@@ -198,6 +198,8 @@ export class ServerBackend implements LinkBackend {
       tells: this.opts.hub !== undefined,
       // And a look at a laptop's agent goes down wherever the rail is.
       views: this.opts.hub !== undefined,
+      // And a read of a laptop's own halves, its agents' work, wherever the rail is.
+      reads: this.opts.hub !== undefined,
       why: terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES },
     }
   }
@@ -362,6 +364,11 @@ export class ServerBackend implements LinkBackend {
   /** A look at one agent of a laptop on the person's own rail, relayed down (`ServerActs.viewThere`). */
   view(asker: Asker, place: string, task: string, seen: string | null) {
     return this.opts.acts.viewThere(asker, place, task, seen)
+  }
+
+  /** A read of a laptop's own halves on the person's own rail, relayed down (`ServerActs.readThere`). */
+  read(asker: Asker, place: string, ask: ReadAsk) {
+    return this.opts.acts.readThere(asker, place, ask)
   }
 
   async terminal(

@@ -20,7 +20,7 @@ import type {
 } from './node.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
 // Types only, like every import here: `place.ts` is zod, and the desk's browser loads this file alone.
-import type { PlaceHandler, PlaceReport, Relayed, Viewed } from './place.ts'
+import type { PlaceHandler, PlaceReport, ReadAsk, Readed, Relayed, Viewed } from './place.ts'
 import type { ProjectStanding } from './standing.ts'
 
 /**
@@ -95,6 +95,15 @@ export const NO_TELLS = 'this server relays nothing said to another machine’s 
 
 /** Why an agent of another place is not looked at where a server's welcome does not say `views`. */
 export const NO_VIEWS = 'this server relays no look at another machine’s agents'
+
+/**
+ * The most of a read's answer, in bytes as it rides in a frame: `place.ts`'s `READ_MOST`, said again because
+ * this file imports types only, and held equal by `test/linked.test.ts`.
+ */
+export const READ_ANSWER_MOST = 56 * 1024
+
+/** Why another place's halves are not read where a server's welcome does not say `reads`. */
+export const NO_READS = 'this server relays no read of another machine’s agents’ work'
 
 /** The constructor of a WebSocket, as the platform has it. */
 export type SocketMaker = new (url: string) => WebSocket
@@ -494,6 +503,22 @@ export class LinkClient {
     throw new Error(`the server answered a look at another place with ${answer.t}`)
   }
 
+  /**
+   * A read of another place on the person's rail by name (`place.ts`'s
+   * `READS`), relayed down by the server and answered by that Tade with the
+   * JSON its own route answers: its body, or why there is none in words.
+   * Rejects without asking a server whose welcome does not say `reads`.
+   */
+  async read(place: string, ask: ReadAsk): Promise<Readed> {
+    const welcome = this.welcomed
+    if (welcome !== null && welcome.caps.reads !== true)
+      throw new Error(welcome.why.reads ?? NO_READS)
+    const answer = await this.request({ t: 'read', id: this.id('d'), place, ask })
+    if (answer.t === 'readed') return { body: answer.body, refused: answer.refused }
+    if (answer.t === 'refused') return { body: null, refused: answer.why }
+    throw new Error(`the server answered a read of another place with ${answer.t}`)
+  }
+
   async tell(place: string, text: string, key: string): Promise<Acted> {
     const welcome = this.welcomed
     if (welcome !== null && welcome.caps.tells !== true)
@@ -799,6 +824,7 @@ export class LinkClient {
           ...(this.opts.place ? { hub: true } : {}),
           ...(this.opts.place?.tell ? { tells: true } : {}),
           ...(this.opts.place?.view ? { views: true } : {}),
+          ...(this.opts.place?.read ? { reads: true } : {}),
         },
         why: this.opts.why ?? {},
       })
@@ -989,6 +1015,7 @@ export class LinkClient {
       case 'acted':
       case 'told':
       case 'viewed':
+      case 'readed':
         this.answered(frame.id, frame)
         return
       case 'opened':
@@ -1049,6 +1076,9 @@ export class LinkClient {
       case 'view':
         void this.viewedDown(frame)
         return
+      case 'read':
+        void this.readDown(frame)
+        return
     }
   }
 
@@ -1100,6 +1130,35 @@ export class LinkClient {
       answer(await view(frame.task, frame.seen, frame.by))
     } catch (cause) {
       answer({ agent: null, refused: words(cause) })
+    }
+  }
+
+  /**
+   * A read of this local Tade's own halves its server relayed down for the
+   * person: answered by its own place with what its route would answer,
+   * cleaned there. A device that answers none says why.
+   */
+  private async readDown(frame: Extract<ServerFrame, { t: 'read' }>): Promise<void> {
+    const read = this.opts.place?.read
+    const answer = (readed: Readed) =>
+      this.raw({
+        t: 'readed',
+        id: frame.id,
+        body: readed.body,
+        refused: readed.refused === null ? null : readed.refused.trim().slice(0, 300) || 'not said',
+      })
+    if (!read) return answer({ body: null, refused: 'this device answers its server no read' })
+    try {
+      const readed = await read(frame.ask, frame.by)
+      // Past a frame is refused here, in words, rather than sent and read there as malformed.
+      answer(
+        readed.body !== null &&
+          new TextEncoder().encode(JSON.stringify(readed.body)).length > READ_ANSWER_MOST
+          ? { body: null, refused: 'that answer is too long to carry; ask for less of it' }
+          : readed,
+      )
+    } catch (cause) {
+      answer({ body: null, refused: words(cause) })
     }
   }
 

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
 import type { Item, Outcome as WireOutcome } from '@tade/protocol/frames'
-import type { Viewed } from '@tade/protocol/place'
+import type { ReadAsk, Readed, Viewed } from '@tade/protocol/place'
 import {
   AtMachine,
   boundTo,
@@ -357,6 +357,42 @@ export class ServerActs {
     } catch (error) {
       if (error instanceof NoSuchPlace)
         return { agent: null, refused: 'there is no such place on your rail' }
+      throw error
+    }
+  }
+
+  /**
+   * One read of one of this user's own linked local Tades (`hub.ts`'s
+   * `read`): a read, so no key is claimed and nothing is kept — the place
+   * must be on **their own** rail — and what comes back is the JSON that
+   * Tade's own route answers, made and cleaned there, or why not in words.
+   */
+  async readThere(
+    asker: { user: string; device: string },
+    place: string,
+    ask: ReadAsk,
+  ): Promise<Readed> {
+    const places = this.places?.(asker.user) ?? null
+    const listed =
+      places !== null &&
+      PLACE_ID.test(place) &&
+      places.places().some((one) => one.id === place && one.id !== HERE)
+    if (places === null || !listed)
+      return { body: null, refused: 'there is no such place on your rail' }
+    const read = places.read?.bind(places)
+    if (places.capabilities.reads !== true || read === undefined)
+      return {
+        body: null,
+        refused: places.capabilities.why.reads ?? 'no agent of another machine is read here',
+      }
+    try {
+      const readed = await read(place, ask, { how: 'remote', device: asker.device })
+      return readed.kind === 'read'
+        ? { body: readed.body, refused: null }
+        : { body: null, refused: readed.said.slice(0, 300) || 'not said' }
+    } catch (error) {
+      if (error instanceof NoSuchPlace)
+        return { body: null, refused: 'there is no such place on your rail' }
       throw error
     }
   }
