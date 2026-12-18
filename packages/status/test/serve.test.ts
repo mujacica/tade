@@ -8,7 +8,7 @@ import { answeredOf, askOf, type Channel, isReady, serveStatus } from '../src/se
 // before it is believed, both ways.
 
 const ask: StatusAsk = {
-  config: ConfigSchema.parse({ workspace: { adopt: false } }),
+  config: ConfigSchema.parse({}),
   now: 0,
   home: '/nowhere',
   tadeHome: '/nowhere',

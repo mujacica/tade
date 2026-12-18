@@ -17,7 +17,7 @@ import { collectStatus, type StatusOptions } from '../src/status.ts'
 const NOW = Date.parse('2026-09-11T12:00:00Z')
 
 function config(root: string): Config {
-  return ConfigSchema.parse({ workspace: { adopt: false }, projects: { app: { root } } })
+  return ConfigSchema.parse({ projects: { app: { root } } })
 }
 
 function opts(over: Partial<StatusOptions> & { config: Config }): StatusOptions {
