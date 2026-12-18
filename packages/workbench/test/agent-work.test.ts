@@ -1,14 +1,10 @@
-import { realpathSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { TaskId } from '@tade/core'
 import { WORK_CAN } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
+import { durableConversation } from '../../../test/fixtures/durable.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
-import {
-  piSessionDirFor as sessionDirFor,
-  piSessionIdFor as sessionIdFor,
-} from '../../../test/fixtures/old-harnesses.ts'
-import { transcript, worked } from '../../../test/fixtures/worked.ts'
 import { adapterOf, workCan, workOptions } from '../src/agent-work.ts'
 import { HARNESS_ADAPTERS } from '../src/harnesses.ts'
 import { Workbench } from '../src/workbench.ts'
@@ -26,34 +22,30 @@ describe('where an agent’s work is read from', () => {
   it('is plain data that makes the adapter again, and nothing for a task no agent ran', async () => {
     const repo = mkrepo()
     const home = tmp('tade-agent-work-home-')
-    const sessionsRoot = tmp('tade-agent-work-sessions-')
     writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
-    client = await Workbench.open({ home, version: '9.9.9', sessionsRoot })
+    client = await Workbench.open({ home, version: '9.9.9' })
     const task = await client.createTask({ project: 'app', slug: 'refunds', intent: 'fix it' })
     expect(await client.agentWork(task.id)).toBeNull()
 
     await client.startAgent({ task: task.id, cwd: task.worktree, prompt: '' })
     const source = await client.agentWork(task.id)
     expect(source).toMatchObject({
-      harness: 'pi',
+      harness: 'durable',
       task: task.id,
       cwd: task.worktree,
-      options: { runDir: join(home, 'runs'), sessionsRoot },
+      options: { runDir: join(home, 'runs') },
       everyMs: 500,
     })
+    await client.stopAgent(task.id)
     // It crosses to a thread, and the adapter made from it there reads the same record.
     expect(structuredClone(source)).toEqual(source)
     if (source === null) throw new Error('there is one')
-    const file = join(
-      sessionDirFor(realpathSync(task.worktree), sessionsRoot),
-      `2026-11-30T08-00-00-000Z_${sessionIdFor(task.id as TaskId)}.jsonl`,
-    )
-    worked(file, transcript('pi/1.7/work.jsonl'), 0)
+    await durableConversation(home, task.id, task.worktree, 'make refunds work')
     const page = await adapterOf(source).work(task.id as TaskId, source.cwd, { limit: 100 })
     expect(page.events[0]).toMatchObject({ kind: 'sent', text: 'make refunds work' })
     // What it can give is said, and what it cannot is said with why.
     expect(source.can.messages).toBeNull()
-    expect(source.can.helpers).toMatch(/^pi /)
+    expect(source.can.helpers).toMatch(/^durable /)
   }, 60_000)
 
   it('carries the account an agent runs as, and nothing that cannot cross to a thread', () => {

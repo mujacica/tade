@@ -4,11 +4,7 @@ import { type Arm, ConfigSchema, LOCAL } from '@tade/core'
 import { ExtensionHost } from '@tade/extensions-core'
 import { Workbench } from '@tade/workbench'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import {
-  type FakeModel,
-  startFakeModel,
-  writeProviderExtension,
-} from '../../../test/fixtures/fake-model.ts'
+import { type FakeModel, startFakeModel } from '../../../test/fixtures/fake-model.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { orchestratorExtensions } from '../src/extensions.ts'
 import { Orchestrator, type OrchestratorEvent } from '../src/orchestrator.ts'
@@ -16,6 +12,30 @@ import { ToolHost } from '../src/tool-host.ts'
 
 // The thing you talk to, driven by a scripted model: it answers, it reaches
 // for Tade's own tools, and it says when it has finished.
+
+/**
+ * pi's agent folder, with a provider pointing at the scripted model: how a provider pi does not
+ * ship is reached by a durable orchestrator (`PI_CODING_AGENT_DIR`). Nobody's own sign-ins read.
+ */
+function agentDir(url: string): string {
+  const dir = tmp('tade-chat-pi-')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(
+    join(dir, 'models.json'),
+    JSON.stringify({
+      providers: {
+        'tade-test': {
+          baseUrl: url,
+          api: 'openai-completions',
+          apiKey: 'test-key',
+          models: [{ id: 'fake', contextWindow: 128000, maxTokens: 4096 }],
+        },
+      },
+    }),
+  )
+  writeFileSync(join(dir, 'auth.json'), '{}')
+  return dir
+}
 
 async function until(check: () => boolean | Promise<boolean>, timeout = 30_000): Promise<void> {
   const deadline = Date.now() + timeout
@@ -84,8 +104,7 @@ describe('Orchestrator', () => {
       runDir,
       cwd: repo.root,
       model: { provider: 'tade-test', id: 'fake' },
-      args: ['-e', writeProviderExtension(runDir)],
-      env: { ...process.env, TADE_TEST_BASE_URL: model.url },
+      env: { ...process.env, PI_CODING_AGENT_DIR: agentDir(model.url) },
       ...over,
     })
     return orchestrator
@@ -109,8 +128,7 @@ describe('Orchestrator', () => {
       runDir,
       cwd: repo.root,
       model: { provider: 'tade-test', id: 'fake' },
-      args: ['-e', writeProviderExtension(runDir)],
-      env: { ...process.env, TADE_TEST_BASE_URL: model.url },
+      env: { ...process.env, PI_CODING_AGENT_DIR: agentDir(model.url) },
       signal: quitting.signal,
     })
     quitting.abort()
@@ -153,10 +171,11 @@ describe('Orchestrator', () => {
     expect(told(model ? model.requests.length - 1 : 0)).toContain('Nothing is running.')
   }, 90_000)
 
-  it('says why, in pi’s own words, when there is nothing to compact', async () => {
+  it('compacts a conversation with next to nothing in it, and is free again after', async () => {
     const chat = await start({ finalText: 'Nothing is running.' })
     await chat.askFor('where are we')
-    await expect(chat.compact()).rejects.toThrow('Nothing to compact')
+    // Pi Durable folds however little there is rather than refusing.
+    await chat.compact()
     // And it is free again: what you say next is answered.
     expect(chat.busy).toBe(false)
     expect(await chat.askFor('and now')).toBe('Nothing is running.')
@@ -271,7 +290,9 @@ describe('Orchestrator', () => {
     }
     const answered = (request.messages ?? []).filter((message) => message.role === 'tool')
     expect(JSON.stringify(answered)).toContain('nothing-here')
-    expect(events.filter((event) => event.type === 'delta').length).toBeGreaterThan(0)
+    // The words, as they come: a scripted answer is one chunk and lands whole,
+    // so here that is the message; what is said while it is being written is
+    // the Watcher's own test (`harnesses/durable/test/signals.test.ts`).
     expect(events).toContainEqual({ type: 'message', text: 'There was nothing to stop.' })
   }, 90_000)
 
@@ -365,9 +386,8 @@ describe('Orchestrator', () => {
       cwd: repo.root,
       config: ConfigSchema.parse({ projects: { app: { root: repo.root } } }),
       model: { provider: 'tade-test', id: 'fake' },
-      args: ['-e', writeProviderExtension(runDir)],
-      env: { ...process.env, TADE_TEST_BASE_URL: model.url },
-      extensions: orchestratorExtensions(extensions, home, 'pi'),
+      env: { ...process.env, PI_CODING_AGENT_DIR: agentDir(model.url) },
+      extensions: orchestratorExtensions(extensions, home, 'durable'),
     })
     expect(await orchestrator.askFor('can we deploy app?')).toBe('Hold the deploy.')
     expect(JSON.stringify(model.requests[0])).toContain('Check weather_now before a deploy.')
@@ -377,16 +397,18 @@ describe('Orchestrator', () => {
     expect(JSON.stringify(answered)).toContain('Raining over app.')
   }, 90_000)
 
-  it('says why it would not start, instead of never answering', async () => {
-    await expect(
-      Orchestrator.start({
-        home,
-        socket: tools.path,
-        runDir: tmp('tade-chat-run-'),
-        cwd: repo.root,
-        model: { provider: 'no-such-provider', id: 'nothing' },
-      }),
-    ).rejects.toThrow(/no-such-provider/)
+  it('says why it cannot answer on a model nothing here reaches, instead of never answering', async () => {
+    // Started on it, the conversation opens; asked anything, it says why not.
+    orchestrator = await Orchestrator.start({
+      home,
+      socket: tools.path,
+      runDir: tmp('tade-chat-run-'),
+      cwd: repo.root,
+      model: { provider: 'no-such-provider', id: 'nothing' },
+    })
+    expect(await orchestrator.askFor('where are we', 30_000)).toMatch(
+      /^The orchestrator could not answer: .*no-such-provider\/nothing is not available/,
+    )
   }, 90_000)
 
   it('says why the model would not answer, instead of going quiet', async () => {

@@ -1,14 +1,16 @@
-import { mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { CHATS, type TadeEvent } from '@tade/core'
-import { resumeOffer } from '@tade/harnesses-core'
+import { CHATS, type TadeEvent, type TaskId } from '@tade/core'
+import { type HarnessSession, resumeOffer } from '@tade/harnesses-core'
+import { conversationKey } from '@tade/harnesses-durable'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import {
-  piSessionDirFor as sessionDirFor,
-  piSessionIdFor as sessionIdFor,
-} from '../../../test/fixtures/old-harnesses.ts'
+  durableConversation,
+  durableLaunchOf,
+  durableStoreOf,
+} from '../../../test/fixtures/durable.ts'
+import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import {
   BACKGROUND_ENDED,
   type ClosedChatHost,
@@ -24,6 +26,7 @@ import {
 } from '../src/chats.ts'
 import { terminalsFrom } from '../src/terminals.ts'
 import { Workbench } from '../src/workbench.ts'
+import { FakeAdapter } from './workers-harness.ts'
 
 // Chats against a real workbench: a real lane with a real harness in it, no
 // model, so one starts and waits. What is tested is the three things a chat
@@ -46,47 +49,28 @@ describe('chats', () => {
    * there. The default is a pure decision and is tested as one.
    */
   let somewhere: string
-  /** Where pi keeps the conversations of the chats these tests open. */
-  let sessions: string
 
   beforeEach(async () => {
     repo = mkrepo()
     home = tmp('tade-chats-')
     somewhere = tmp('tade-chats-cwd-')
-    sessions = tmp('tade-chats-sessions-')
     writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
-    client = await Workbench.open({ home, version: '9.9.9', sessionsRoot: sessions })
+    client = await Workbench.open({ home, version: '9.9.9' })
   })
 
   /**
-   * What pi keeps of a conversation once something was said in it: a session
-   * file under the id, in the folder it files `cwd`'s sessions in. A chat
+   * What a chat's Pi Durable store keeps once something was said in it. A chat
    * with no model says nothing, so a test that needs the conversation kept
-   * writes it the way pi does.
+   * writes it the way the agent host does.
    */
-  function said(id: string, cwd: string, words: string): void {
-    const dir = sessionDirFor(realpathSync(cwd), sessions)
-    mkdirSync(dir, { recursive: true })
-    const lines = [
-      { type: 'session', version: 3, id, timestamp: '2026-10-16T19:02:02.279Z', cwd },
-      {
-        type: 'message',
-        id: 'm1',
-        parentId: null,
-        timestamp: '2026-10-16T19:03:35.000Z',
-        message: { role: 'user', content: [{ type: 'text', text: words }] },
-      },
-    ]
-    writeFileSync(
-      join(dir, `2026-10-16T19-02-02-279Z_${id}.jsonl`),
-      lines.map((line) => `${JSON.stringify(line)}\n`).join(''),
-    )
-  }
+  const said = (task: string, cwd: string, words: string) =>
+    durableConversation(home, task, cwd, words)
 
-  /** The line a chat's lane was launched with. */
-  const lineOf = (lane: string) => (client.lane(lane as never)?.spec.args ?? []).join(' ')
+  /** What a chat's lane was launched on: its launch file. */
+  const launchOf = (lane: string) => durableLaunchOf(client.lane(lane as never)?.spec.args ?? [])
 
   afterEach(async () => {
+    for (const lane of client.lanes()) await client.stopAgent(lane.task).catch(() => {})
     await client.close().catch(() => {})
   })
 
@@ -107,8 +91,8 @@ describe('chats', () => {
       // The whole of what makes it reachable from wherever you are standing.
       project: '',
       cwd: somewhere,
-      harness: 'pi',
-      name: 'pi 1',
+      harness: 'durable',
+      name: 'durable 1',
     })
     // No worktree was made and nothing was written into a repository: Tade
     // fabricates neither for something that is not work.
@@ -133,30 +117,33 @@ describe('chats', () => {
     await client.stopAgent(first.task)
     const second = await openChat(client, { cwd: somewhere })
 
-    // A harness names its session after the task, so a reused number would
-    // not open a new conversation: it would carry the old one on.
+    // A harness names its conversation after the task, so a reused number
+    // would not open a new conversation: it would carry the old one on.
     expect(second.task).toBe(`${CHATS}/2`)
-    expect(sessionIdFor(second.task)).not.toBe(sessionIdFor(first.task))
+    expect(launchOf(second.id).store).not.toBe(durableStoreOf(home, first.task))
   }, 90_000)
 
   it('leaves the conversation where it was when one is closed', async () => {
     const chat = await openChat(client, { cwd: somewhere })
-    const session = sessionIdFor(chat.task)
+    const store = launchOf(chat.id).store
     await client.stopAgent(chat.task)
+    // What it was told, kept as its store keeps it (a chat with no model says nothing).
+    await said(chat.task, somewhere, 'what is in this folder?')
 
     // The lane is gone and the chat is off the tabs...
     expect(client.lane(chat.id as never)?.alive).toBe(false)
     expect(chatsFrom(client.lanes())).toEqual([])
-    // ...and nothing of what was said went with it. Tade never held the
-    // conversation: it is its harness's, under a session named after the task,
-    // which is still the same name.
-    expect(sessionIdFor(chat.task)).toBe(session)
+    // ...and nothing of what was said went with it: the conversation is its
+    // store, named after the task, which is still there under the same name.
+    expect(store).toBe(durableStoreOf(home, chat.task))
+    expect(existsSync(store)).toBe(true)
+    expect((await chatSessions(client)).closed.map((one) => one.task)).toEqual([chat.task])
   }, 60_000)
 
   it('is told it is a chat, and given none of the tools a task’s agent has', async () => {
     const chat = await openChat(client, { cwd: somewhere })
-    const spec = client.lane(chat.id as never)?.spec
-    const line = (spec?.args ?? []).join(' ')
+    // A durable lane is told it in its launch file, after its own instructions.
+    const line = launchOf(chat.id).instructions
     expect(line).toContain('You have no task and no project')
     // Every tool Tade's extensions hand an agent is about a task's files.
     expect(line).not.toContain('tade_done')
@@ -191,8 +178,8 @@ describe('chats', () => {
   it('brings a closed chat back on the conversation its harness kept, in its own tab', async () => {
     const chat = await openChat(client, { cwd: somewhere })
     const beside = await openChat(client, { cwd: somewhere })
-    said(sessionIdFor(chat.task), somewhere, 'research how SA:MP servers sync players')
     await client.stopAgent(chat.task)
+    await said(chat.task, somewhere, 'research how SA:MP servers sync players')
 
     const found = await chatSessions(client)
     expect(found.problems).toEqual([])
@@ -200,20 +187,25 @@ describe('chats', () => {
       {
         id: chat.id,
         task: chat.task,
-        name: 'pi 1',
+        name: 'durable 1',
         cwd: somewhere,
-        harness: 'pi',
+        harness: 'durable',
         first: 'research how SA:MP servers sync players',
-        session: sessionIdFor(chat.task),
+        session: conversationKey(chat.task),
       },
     ])
     expect(found.closed[0]?.closedAt).toEqual(expect.any(Number))
 
     const back = await reopenClosedChat(client, chat.task)
     // The same chat — its number, its folder, its harness — on the same
-    // session, which is what carries the conversation on.
-    expect(back.chat).toMatchObject({ id: chat.id, task: chat.task, cwd: somewhere, harness: 'pi' })
-    expect(lineOf(chat.id)).toContain(`--session-id ${sessionIdFor(chat.task)}`)
+    // store, which is what carries the conversation on.
+    expect(back.chat).toMatchObject({
+      id: chat.id,
+      task: chat.task,
+      cwd: somewhere,
+      harness: 'durable',
+    })
+    expect(launchOf(chat.id).store).toBe(durableStoreOf(home, chat.task))
     // Its tab goes back where it was — before the chat opened after it — and
     // what it was running in the background is said to have gone with it.
     expect(chatsFrom(client.lanes()).map((one) => one.id)).toEqual([chat.id, beside.id])
@@ -227,45 +219,20 @@ describe('chats', () => {
     const chat = await openChat(client, { cwd: somewhere })
     await client.stopAgent(chat.task)
 
-    // Nothing was ever said in it, so pi kept nothing: not a chat to bring back.
+    // Nothing was ever said in it, so its store holds nothing: not a chat to bring back.
     expect((await chatSessions(client)).closed).toEqual([])
     await expect(reopenClosedChat(client, chat.task)).rejects.toThrow(
-      /pi no longer keeps chats\/1's conversation/,
+      /durable no longer keeps chats\/1's conversation/,
     )
     await expect(reopenClosedChat(client, 'chats/9')).rejects.toThrow(/no chat called chats\/9/)
     await expect(reopenClosedChat(client, 'refunds')).rejects.toThrow(/not a chat/)
-  }, 60_000)
-
-  it('carries one of a folder’s other conversations into a new chat', async () => {
-    said('8f1c-theirs', somewhere, 'tidy my downloads folder')
-    const found = await chatSessions(client, { harnesses: ['pi'], folders: [somewhere] })
-    expect(found.others).toMatchObject([
-      { harness: 'pi', cwd: somewhere, session: '8f1c-theirs', first: 'tidy my downloads folder' },
-    ])
-
-    const opened = await chatFromSession(client, {
-      harness: 'pi',
-      cwd: somewhere,
-      session: '8f1c-theirs',
-    })
-    expect(opened.chat).toMatchObject({ task: `${CHATS}/1`, cwd: somewhere, harness: 'pi' })
-    expect(lineOf(opened.chat.id)).toContain(`--session-id ${sessionIdFor(opened.chat.task)}`)
-    // A copy under the chat's own session, beside the one it came from.
-    const files = readdirSync(sessionDirFor(realpathSync(somewhere), sessions)).sort()
-    expect(files).toEqual([
-      '2026-10-16T19-02-02-279Z_8f1c-theirs.jsonl',
-      `2026-10-16T19-02-02-279Z_${sessionIdFor(opened.chat.task)}.jsonl`,
-    ])
-    // Now it is the chat's, it is no longer somebody else's to offer.
-    const after = await chatSessions(client, { harnesses: ['pi'], folders: [somewhere] })
-    expect(after.others.map((one) => one.session)).toEqual(['8f1c-theirs'])
   }, 60_000)
 
   it('keeps the tabs in the order they were first opened when the window brings them back', async () => {
     const first = await openChat(client, { cwd: somewhere })
     const second = await openChat(client, { cwd: somewhere })
     await client.close()
-    client = await Workbench.open({ home, version: '9.9.9', sessionsRoot: sessions })
+    client = await Workbench.open({ home, version: '9.9.9' })
     const lost = lostChats(client.lanes())
     // Brought back the other way round, as harnesses coming up at once may be.
     for (const lane of [...lost].reverse()) await reopenChat(client, lane)
@@ -282,11 +249,7 @@ describe('chats', () => {
     await client.close()
     // Reopened over the same home: the lane was alive when the file was last
     // written and is gone now, which is what `lost` means.
-    client = await Workbench.open({
-      home,
-      version: '9.9.9',
-      sessionsRoot: tmp('tade-chats-sessions-'),
-    })
+    client = await Workbench.open({ home, version: '9.9.9' })
     const lost = lostChats(client.lanes())
     expect(lost.map((lane) => lane.id)).toEqual([chat.id])
 
@@ -297,6 +260,95 @@ describe('chats', () => {
       { id: chat.id, task: chat.task, cwd: repo.root },
     ])
   }, 120_000)
+})
+
+/**
+ * A harness that keeps a folder's conversations, whoever started them — as pi
+ * and Claude Code did — so one somebody had in a folder can be carried into a
+ * new chat there. A durable conversation is a task's and never a folder's, so
+ * this is held over a harness that has them.
+ */
+class ByFolder extends FakeAdapter {
+  override readonly capabilities = { ...new FakeAdapter().capabilities, resume: true }
+  /** Each folder's conversations: the session, whose task's it is, and what was said first. */
+  readonly kept = new Map<string, { id: string; task: string | null; first: string }[]>()
+
+  override launchSpec(spec: { run: string }) {
+    return {
+      command: process.execPath,
+      args: ['-e', 'setInterval(() => {}, 60_000)', spec.run],
+      env: {},
+    }
+  }
+
+  // FakeAdapter's own answers no session at all (`never[]`), so this is the port's, not an override of it.
+  // @ts-expect-error a wider answer than the fake's empty list, which is the port's own type
+  override async sessions(cwd?: string, tasks?: readonly TaskId[]): Promise<HarnessSession[]> {
+    return (this.kept.get(cwd ?? '') ?? [])
+      .filter((one) => one.task === null || (tasks ?? []).includes(one.task as TaskId))
+      .map((one) => ({ id: one.id, at: 1, first: one.first, task: one.task as TaskId | null }))
+  }
+
+  override async carrySession(session?: string, task?: TaskId, cwd?: string): Promise<boolean> {
+    const one = this.kept.get(cwd ?? '')?.find((kept) => kept.id === session)
+    if (!one || !task) return false
+    this.kept.get(cwd ?? '')?.push({ id: `${task}-session`, task, first: one.first })
+    return true
+  }
+
+  override async hasConversation(task?: string, cwd?: string): Promise<boolean> {
+    return (this.kept.get(cwd ?? '') ?? []).some((one) => one.task === task)
+  }
+}
+
+describe('a folder’s other conversations', () => {
+  let client: Workbench
+  afterEach(async () => {
+    for (const lane of client.lanes()) await client.stopAgent(lane.task).catch(() => {})
+    await client.close().catch(() => {})
+  })
+
+  it('carries one of a folder’s other conversations into a new chat', async () => {
+    const home = tmp('tade-chats-others-')
+    const somewhere = tmp('tade-chats-others-cwd-')
+    const harness = new ByFolder()
+    harness.kept.set(somewhere, [
+      { id: '8f1c-theirs', task: null, first: 'tidy my downloads folder' },
+    ])
+    client = await Workbench.open({
+      home,
+      version: '9.9.9',
+      harnesses: { durable: () => harness },
+    })
+    const found = await chatSessions(client, { harnesses: ['durable'], folders: [somewhere] })
+    expect(found.others).toMatchObject([
+      {
+        harness: 'durable',
+        cwd: somewhere,
+        session: '8f1c-theirs',
+        first: 'tidy my downloads folder',
+      },
+    ])
+
+    const opened = await chatFromSession(client, {
+      harness: 'durable',
+      cwd: somewhere,
+      session: '8f1c-theirs',
+    })
+    expect(opened.chat).toMatchObject({ task: `${CHATS}/1`, cwd: somewhere, harness: 'durable' })
+    // A copy under the chat's own name, beside the one it came from.
+    expect(harness.kept.get(somewhere)?.map((one) => one.id)).toEqual([
+      '8f1c-theirs',
+      `${CHATS}/1-session`,
+    ])
+    // Now it is the chat's, it is no longer somebody else's to offer.
+    const after = await chatSessions(client, { harnesses: ['durable'], folders: [somewhere] })
+    expect(after.others.map((one) => one.session)).toEqual(['8f1c-theirs'])
+    // And one there is not, is said rather than a chat on nothing.
+    await expect(
+      chatFromSession(client, { harness: 'durable', cwd: somewhere, session: 'gone' }),
+    ).rejects.toThrow(/has no conversation gone/)
+  }, 60_000)
 })
 
 describe('closed chats, as the journal remembers them', () => {

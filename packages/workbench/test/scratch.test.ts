@@ -15,10 +15,10 @@ import { savedDir, type TadeEvent, taskDir } from '@tade/core'
 import type { WorkerAdapter } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
-import { claudeSessionIdFor as sessionIdFor } from '../../../test/fixtures/old-harnesses.ts'
 import type { LaneRecord } from '../src/registry.ts'
 import { type Scratch, Scratches, scratchOf, settleScratch, type Untold } from '../src/scratch.ts'
 import { Workbench } from '../src/workbench.ts'
+import { FakeAdapter } from './workers-harness.ts'
 
 // What becomes of the temporary folder a removed task's agent was given: saved
 // from, deleted, or kept with why — and what is written down about each.
@@ -314,36 +314,61 @@ describe('a folder that is kept', () => {
   })
 })
 
+/**
+ * A harness that gives each task's agent a temporary folder of its own, by the
+ * folder it works in and the task, the way Claude Code laid its sessions' out —
+ * and names it only for a task an agent ran in, as Claude Code's session id was
+ * known only once it had. Pi Durable gives none (`scratch: false`).
+ */
+class Scratching extends FakeAdapter {
+  override readonly capabilities = { ...new FakeAdapter().capabilities, scratch: true }
+  readonly base: string
+  ran = new Set<string>()
+
+  constructor(base: string) {
+    super()
+    this.base = base
+  }
+
+  folderOf(task: string, cwd: string): string {
+    return join(this.base, cwd.replace(/[^a-zA-Z0-9]/g, '-'), task.replace(/\//g, '-'))
+  }
+
+  override async scratch(task?: string, cwd?: string): Promise<string | null> {
+    if (!task || !cwd || !this.ran.has(task)) return null
+    const folder = this.folderOf(task, cwd)
+    return existsSync(folder) ? folder : null
+  }
+}
+
 describe('removing a task', () => {
   let client: Workbench | null = null
-  const was = process.env.CLAUDE_CODE_TMPDIR
   afterEach(async () => {
     await client?.close().catch(() => {})
     client = null
-    if (was === undefined) delete process.env.CLAUDE_CODE_TMPDIR
-    else process.env.CLAUDE_CODE_TMPDIR = was
   })
 
-  it('takes its Claude Code session’s folder with it, without waiting for it, and no other task’s', async () => {
+  it('takes its agent’s temporary folder with it, without waiting for it, and no other task’s', async () => {
     const repo = mkrepo()
     const home = tmp('tade-scratch-home-')
-    const temporary = tmp('tade-scratch-tmp-')
-    process.env.CLAUDE_CODE_TMPDIR = temporary
+    const harness = new Scratching(tmp('tade-scratch-tmp-'))
     writeFileSync(
       join(home, 'config.yaml'),
       `agents:\n  workspace: checkout\nprojects:\n  shop:\n    root: ${repo.root}\n`,
     )
-    const open = await Workbench.open({ home, version: '9.9.9' })
+    const open = await Workbench.open({
+      home,
+      version: '9.9.9',
+      harnesses: { durable: () => harness },
+    })
     client = open
     const given = async (task: string, ran: boolean) => {
       await open.createTask({ project: 'shop', slug: task.split('/')[1] ?? '', intent: task })
-      if (ran) await open.log.append({ type: 'run_started', task, run: `${task}/agent` })
-      const filed = join(
-        temporary,
-        `claude-${process.getuid?.()}`,
-        repo.root.replace(/[^a-zA-Z0-9]/g, '-'),
-        sessionIdFor(task),
-      )
+      if (ran) {
+        await open.log.append({ type: 'run_started', task, run: `${task}/agent` })
+        harness.ran.add(task)
+      }
+      const filed = harness.folderOf(task, repo.root)
       mkdirSync(join(filed, 'scratchpad'), { recursive: true })
       return filed
     }

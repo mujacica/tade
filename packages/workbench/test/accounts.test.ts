@@ -7,6 +7,7 @@ import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { harnessAccount, identityOf, listAccounts } from '../src/accounts.ts'
 import { HARNESS_ADAPTERS } from '../src/harnesses.ts'
 import { Workbench } from '../src/workbench.ts'
+import { FakeAdapter } from './workers-harness.ts'
 
 /** Turn the event loop until `ready` holds: a subscriber is handed its lines a turn or so after they are written. */
 async function until(ready: () => boolean): Promise<void> {
@@ -39,48 +40,54 @@ describe('accounts', () => {
 
   it('lists each harness’s own sign-in, and says why one cannot have more', async () => {
     const all = await client.accounts()
-    const pi = all.find((one) => one.harness === 'pi')
-    expect(pi).toMatchObject({ name: null, canAdd: false })
-    expect(pi?.why).toContain('one set of sign-ins')
-    expect(all.find((one) => one.harness === 'claude-code')).toMatchObject({
+    expect(all.find((one) => one.harness === 'durable')).toMatchObject({
       name: null,
       canAdd: true,
       forNewAgents: true,
       canSignIn: true,
     })
-    await expect(client.addAccount({ name: 'two', harness: 'pi' })).rejects.toThrow(
-      /one set of sign-ins/,
+    // One with a single set of sign-ins is refused another, in its own words.
+    await client.close()
+    class OneSet extends FakeAdapter {}
+    client = await Workbench.open({
+      home,
+      version: '9.9.9',
+      harnessHome: tmp('tade-own-home-'),
+      harnesses: { durable: () => new OneSet() },
+    })
+    const one = (await client.accounts()).find((row) => row.harness === 'durable')
+    expect(one).toMatchObject({ name: null, canAdd: false })
+    await expect(client.addAccount({ name: 'two', harness: 'durable' })).rejects.toThrow(
+      /^durable /,
     )
   })
 
   it('adds one, ready to sign in to, and has new agents use it when asked', async () => {
-    await client.addAccount({ name: 'work', harness: 'claude-code' })
+    await client.addAccount({ name: 'work', harness: 'durable' })
     expect(config().accounts.work).toEqual({
-      harness: 'claude-code',
+      harness: 'durable',
       kind: 'subscription',
       share: true,
     })
     const folder = join(home, 'accounts', 'work')
     expect(existsSync(join(folder, '.claude.json'))).toBe(true)
     // Its sign-in is Claude Code's own, pointed at its folder.
-    expect(client.signInFor('claude-code', 'work').launch).toMatchObject({
+    expect(client.signInFor('durable', 'work').launch).toMatchObject({
       args: ['auth', 'login', '--claudeai'],
       env: { CLAUDE_CONFIG_DIR: folder },
     })
 
-    await client.useAccount('claude-code', 'work')
-    expect(config().workers.accounts['claude-code']).toBe('work')
-    const claude = (await client.accounts()).filter((one) => one.harness === 'claude-code')
-    expect(claude.map((one) => [one.name, one.forNewAgents])).toEqual([
+    await client.useAccount('durable', 'work')
+    expect(config().workers.accounts.durable).toBe('work')
+    const rows = (await client.accounts()).filter((one) => one.harness === 'durable')
+    expect(rows.map((one) => [one.name, one.forNewAgents])).toEqual([
       [null, false],
       ['work', true],
     ])
 
-    await expect(client.useAccount('pi', 'work')).rejects.toThrow(/not a pi account/)
-    await expect(client.addAccount({ name: 'work', harness: 'claude-code' })).rejects.toThrow(
-      /already/,
-    )
-    await expect(client.addAccount({ name: 'Bad Name!', harness: 'claude-code' })).rejects.toThrow(
+    await expect(client.useAccount('nope', 'work')).rejects.toThrow(/not a nope account/)
+    await expect(client.addAccount({ name: 'work', harness: 'durable' })).rejects.toThrow(/already/)
+    await expect(client.addAccount({ name: 'Bad Name!', harness: 'durable' })).rejects.toThrow(
       /cannot name an account/,
     )
   })
@@ -91,14 +98,21 @@ describe('accounts', () => {
   })
 
   it('runs one task’s agent as another account, and only as one of its own harness', async () => {
-    await client.addAccount({ name: 'work', harness: 'claude-code' })
+    await client.addAccount({ name: 'work', harness: 'durable' })
     const task = await client.createTask({ project: 'app', slug: 'refunds', intent: 'fix it' })
-    // On pi, which has no second account: refused rather than half done.
+    // An account of another harness — one a newer Tade's config names — is
+    // refused rather than half done.
+    client.config = {
+      ...client.config,
+      accounts: {
+        ...client.config.accounts,
+        other: { harness: 'elsewhere', kind: 'subscription', share: true } as never,
+      },
+    }
     await expect(
-      client.setAgentAccount({ task: task.id, worktree: task.worktree, account: 'work' }),
-    ).rejects.toThrow(/not a pi account/)
+      client.setAgentAccount({ task: task.id, worktree: task.worktree, account: 'other' }),
+    ).rejects.toThrow(/other is not a durable account/)
 
-    await client.setAgentHarness({ task: task.id, worktree: task.worktree, harness: 'claude-code' })
     const moved = await client.setAgentAccount({
       task: task.id,
       worktree: task.worktree,
@@ -106,24 +120,23 @@ describe('accounts', () => {
     })
     expect(moved).toEqual({ account: 'work', restarted: false, carried: false, ownName: null })
     expect(await client.agentHarness(task.id)).toMatchObject({
-      harness: 'claude-code',
+      harness: 'durable',
       account: 'work',
     })
   })
 
   it('remembers which account a project’s new agents run as, over the machine’s', async () => {
-    await client.addAccount({ name: 'work', harness: 'claude-code' })
-    await client.addAccount({ name: 'home', harness: 'claude-code' })
-    await client.useAccount('claude-code', 'work')
-    await client.useAccount('claude-code', 'home', 'app')
-    expect(config().projects.app.accounts).toEqual({ 'claude-code': 'home' })
+    await client.addAccount({ name: 'work', harness: 'durable' })
+    await client.addAccount({ name: 'home', harness: 'durable' })
+    await client.useAccount('durable', 'work')
+    await client.useAccount('durable', 'home', 'app')
+    expect(config().projects.app.accounts).toEqual({ durable: 'home' })
     // A task in the project starts there without anybody choosing for it.
     const task = await client.createTask({ project: 'app', slug: 'refunds', intent: 'fix it' })
-    await client.setAgentHarness({ task: task.id, worktree: task.worktree, harness: 'claude-code' })
     expect((await client.agentHarness(task.id)).account).toBe('home')
     // Every surface reads the same answer: whose new agents run as which.
-    const claude = (await client.accounts()).filter((one) => one.harness === 'claude-code')
-    expect(claude.map((one) => [one.name, one.forNewAgents, one.projects])).toEqual([
+    const rows = (await client.accounts()).filter((one) => one.harness === 'durable')
+    expect(rows.map((one) => [one.name, one.forNewAgents, one.projects])).toEqual([
       [null, false, []],
       ['work', true, []],
       ['home', false, ['app']],
@@ -133,30 +146,29 @@ describe('accounts', () => {
       projects: ['app'],
     })
     // Its own sign-in is an answer of its own, over a machine on another.
-    await client.useAccount('claude-code', null, 'app')
-    expect(config().projects.app.accounts['claude-code']).toBe('default')
+    await client.useAccount('durable', null, 'app')
+    expect(config().projects.app.accounts['durable']).toBe('default')
     expect((await client.agentHarness(task.id)).account).toBeNull()
     // And nothing said gives it back to the machine.
-    await client.useAccount('claude-code', undefined, 'app')
-    expect(config().projects.app.accounts?.['claude-code']).toBeUndefined()
+    await client.useAccount('durable', undefined, 'app')
+    expect(config().projects.app.accounts?.['durable']).toBeUndefined()
     expect((await client.agentHarness(task.id)).account).toBe('work')
-    await expect(client.useAccount('claude-code', 'home', 'ghost')).rejects.toThrow(/no project/)
+    await expect(client.useAccount('durable', 'home', 'ghost')).rejects.toThrow(/no project/)
     const lines = (await client.events({ types: ['config_changed'] })).map(({ detail }) =>
       unstamped(detail),
     )
     expect(lines.filter((one) => String(one.path).startsWith('projects.'))).toEqual([
-      { path: 'projects.app.accounts.claude-code', was: '', now: 'home', by: 'window' },
-      { path: 'projects.app.accounts.claude-code', was: 'home', now: 'default', by: 'window' },
-      { path: 'projects.app.accounts.claude-code', was: 'default', now: '', by: 'window' },
+      { path: 'projects.app.accounts.durable', was: '', now: 'home', by: 'window' },
+      { path: 'projects.app.accounts.durable', was: 'home', now: 'default', by: 'window' },
+      { path: 'projects.app.accounts.durable', was: 'default', now: '', by: 'window' },
     ])
   })
 
   it('brings an agent that has run back on the account its conversation is in, after a switch', async () => {
-    await client.addAccount({ name: 'work', harness: 'claude-code' })
-    await client.addAccount({ name: 'home', harness: 'claude-code' })
-    await client.useAccount('claude-code', 'work', 'app')
+    await client.addAccount({ name: 'work', harness: 'durable' })
+    await client.addAccount({ name: 'home', harness: 'durable' })
+    await client.useAccount('durable', 'work', 'app')
     const task = await client.createTask({ project: 'app', slug: 'ran', intent: 'fix it' })
-    await client.setAgentHarness({ task: task.id, worktree: task.worktree, harness: 'claude-code' })
     // Its agent ran as work and is gone — closed with Tade, or finished a turn
     // — and its lane's record is what is left of where it ran.
     await client.spawn({
@@ -166,15 +178,14 @@ describe('accounts', () => {
       cwd: task.worktree,
       command: 'true',
       args: [],
-      harness: 'claude-code',
+      harness: 'durable',
       account: 'work',
     })
-    await client.useAccount('claude-code', 'home', 'app')
+    await client.useAccount('durable', 'home', 'app')
     // The switch is for new agents: this one goes back where its conversation is.
     expect((await client.agentHarness(task.id)).account).toBe('work')
     // A new task in the project is a new agent, and starts on the switch.
     const next = await client.createTask({ project: 'app', slug: 'next', intent: 'fix it' })
-    await client.setAgentHarness({ task: next.id, worktree: next.worktree, harness: 'claude-code' })
     expect((await client.agentHarness(next.id)).account).toBe('home')
     // What somebody chose for the task itself is over both.
     await client.setAgentAccount({ task: task.id, worktree: task.worktree, account: null })
@@ -182,29 +193,28 @@ describe('accounts', () => {
   })
 
   it('calls a harness’s own sign-in by a name, and takes that name as the own sign-in wherever one is chosen', async () => {
-    await client.addAccount({ name: 'personal', harness: 'claude-code' })
-    expect(await client.nameOwnSignIn('claude-code', ' Sentry ')).toBe('sentry')
-    expect(config().workers.default_names).toEqual({ 'claude-code': 'sentry' })
+    await client.addAccount({ name: 'personal', harness: 'durable' })
+    expect(await client.nameOwnSignIn('durable', ' Sentry ')).toBe('sentry')
+    expect(config().workers.default_names).toEqual({ durable: 'sentry' })
     // Shown by it, and still the own sign-in underneath: no folder, no account.
-    const claude = (await client.accounts()).filter((one) => one.harness === 'claude-code')
-    expect(claude.map((one) => [one.name, one.ownName])).toEqual([
+    const rows = (await client.accounts()).filter((one) => one.harness === 'durable')
+    expect(rows.map((one) => [one.name, one.ownName])).toEqual([
       [null, 'sentry'],
       ['personal', null],
     ])
     expect(config().accounts.sentry).toBeUndefined()
     expect(existsSync(join(home, 'accounts', 'sentry'))).toBe(false)
-    expect(client.planUsage().find((one) => one.harness === 'claude-code')).toMatchObject({
+    expect(client.planUsage().find((one) => one.harness === 'durable')).toMatchObject({
       account: null,
       ownName: 'sentry',
     })
     // Chosen by it: written as the own sign-in, so a later name strands nothing.
-    await client.useAccount('claude-code', 'personal')
-    await client.useAccount('claude-code', 'sentry')
-    expect(config().workers.accounts?.['claude-code']).toBeUndefined()
-    await client.useAccount('claude-code', 'sentry', 'app')
-    expect(config().projects.app.accounts['claude-code']).toBe('default')
+    await client.useAccount('durable', 'personal')
+    await client.useAccount('durable', 'sentry')
+    expect(config().workers.accounts?.['durable']).toBeUndefined()
+    await client.useAccount('durable', 'sentry', 'app')
+    expect(config().projects.app.accounts['durable']).toBe('default')
     const task = await client.createTask({ project: 'app', slug: 'named', intent: 'fix it' })
-    await client.setAgentHarness({ task: task.id, worktree: task.worktree, harness: 'claude-code' })
     await client.setAgentAccount({ task: task.id, worktree: task.worktree, account: 'personal' })
     const back = await client.setAgentAccount({
       task: task.id,
@@ -216,26 +226,25 @@ describe('accounts', () => {
     expect(back.ownName).toBe('sentry')
     expect((await client.agentHarness(task.id)).account).toBeNull()
     // One name is one sign-in, either way round.
-    await expect(client.addAccount({ name: 'sentry', harness: 'claude-code' })).rejects.toThrow(
+    await expect(client.addAccount({ name: 'sentry', harness: 'durable' })).rejects.toThrow(
       /own sign-in is called/,
     )
-    await expect(client.nameOwnSignIn('claude-code', 'personal')).rejects.toThrow(
-      /already a claude-code account/,
+    await expect(client.nameOwnSignIn('durable', 'personal')).rejects.toThrow(
+      /already a durable account/,
     )
-    await expect(client.nameOwnSignIn('claude-code', 'Not A Name!')).rejects.toThrow(
+    await expect(client.nameOwnSignIn('durable', 'Not A Name!')).rejects.toThrow(
       /cannot name a sign-in/,
     )
     await expect(client.nameOwnSignIn('clod', 'x')).rejects.toThrow(/no harness called clod/)
     // And no name takes it away.
-    expect(await client.nameOwnSignIn('claude-code', null)).toBeNull()
-    expect(config().workers.default_names?.['claude-code']).toBeUndefined()
+    expect(await client.nameOwnSignIn('durable', null)).toBeNull()
+    expect(config().workers.default_names?.['durable']).toBeUndefined()
   })
 
   it('keeps a task on its own sign-in when one is chosen for it, whatever new agents use', async () => {
-    await client.addAccount({ name: 'work', harness: 'claude-code' })
-    await client.useAccount('claude-code', 'work')
+    await client.addAccount({ name: 'work', harness: 'durable' })
+    await client.useAccount('durable', 'work')
     const task = await client.createTask({ project: 'app', slug: 'mine', intent: 'fix it' })
-    await client.setAgentHarness({ task: task.id, worktree: task.worktree, harness: 'claude-code' })
     expect((await client.agentHarness(task.id)).account).toBe('work')
     await client.setAgentAccount({ task: task.id, worktree: task.worktree, account: null })
     expect((await client.agentHarness(task.id)).account).toBeNull()
@@ -243,73 +252,61 @@ describe('accounts', () => {
 
   it('says what every account can report about its plan, and none of it as money', async () => {
     const usage = client.planUsage()
-    const pi = usage.find((one) => one.harness === 'pi')
-    // pi prices every turn and is never told what a plan has left: it says so,
-    // in its own words, rather than being left out or reported as nothing used.
-    expect(pi).toMatchObject({ account: null, can: 'none', said: null })
-    expect(pi?.why).toContain('plan')
-    // A fresh window has heard nothing from either subscription harness. That
-    // is not zero used, and the declaration is what makes the difference
-    // readable: it can say, and has not yet — Claude Code only as its agents
-    // reply, which it says in its own words, and Codex whenever it is asked.
-    const claude = usage.find((source) => source.harness === 'claude-code')
-    expect(claude?.can).toBe('while-working')
-    expect(claude?.said).toBeNull()
-    expect((claude?.why ?? '').length).toBeGreaterThan(10)
-    const codex = usage.find((source) => source.harness === 'codex')
-    expect(codex?.can).toBe('anytime')
-    expect(codex?.said).toBeNull()
+    // A fresh window has heard nothing. That is not zero used, and the
+    // declaration is what makes the difference readable: it can say, and has
+    // not yet — only as its agents reply, which it says in its own words.
+    const own = usage.find((source) => source.harness === 'durable')
+    expect(own).toMatchObject({ account: null, can: 'while-working', said: null })
+    expect(own?.why).toContain('plan')
+    // A harness that cannot be told what a plan has left says so too, rather
+    // than being left out or reported as nothing used.
+    await client.close()
+    client = await Workbench.open({
+      home,
+      version: '9.9.9',
+      harnessHome: tmp('tade-own-home-'),
+      harnesses: { durable: () => new FakeAdapter() },
+    })
+    expect(client.planUsage().find((one) => one.harness === 'durable')).toMatchObject({
+      account: null,
+      can: 'none',
+      said: null,
+    })
     // No money anywhere in it: a plan is a share of a window, and the two are
     // never added up.
     expect(JSON.stringify(usage)).not.toContain('usd')
   })
 
   it('reports an added account’s plan apart from its harness’s own sign-in', async () => {
-    await client.addAccount({ name: 'work', harness: 'claude-code' })
+    await client.addAccount({ name: 'work', harness: 'durable' })
     const task = await client.createTask({ project: 'app', slug: 'refunds', intent: 'fix it' })
-    await client.setAgentHarness({ task: task.id, worktree: task.worktree, harness: 'claude-code' })
     await client.setAgentAccount({ task: task.id, worktree: task.worktree, account: 'work' })
-    const claude = client.planUsage().filter((one) => one.harness === 'claude-code')
-    expect(claude.map((one) => one.account).sort()).toEqual([null, 'work'])
+    const rows = client.planUsage().filter((one) => one.harness === 'durable')
+    expect(rows.map((one) => one.account).sort()).toEqual([null, 'work'])
   })
 
   it('reports every sign-in there is, before anything has run as one', async () => {
-    await client.addAccount({ name: 'reviews', harness: 'claude-code' })
-    await client.addAccount({ name: 'paid', harness: 'codex', kind: 'api-key' })
+    await client.addAccount({ name: 'reviews', harness: 'durable' })
+    await client.addAccount({ name: 'paid', harness: 'durable', kind: 'api-key' })
     // Nothing has been started as either. An account that exists and has said
     // nothing is somewhere somebody could go when a plan is nearly gone, and an
     // absent row is one nobody can suggest.
     const usage = client.planUsage()
     expect(usage.map((one) => `${one.harness}${one.account ? `@${one.account}` : ''}`)).toEqual([
-      'pi',
-      'claude-code',
-      'claude-code@reviews',
-      'codex',
-      'codex@paid',
-      'acp',
-      'grok',
-      'opencode',
+      'durable',
+      'durable@reviews',
+      'durable@paid',
     ])
-    // What pays for each: the harness's own declaration, never the name. A
+    // What pays for each. An added account is what a person wrote down: a
     // subscription is charged nothing per turn, which is the only kind of thing
     // a rolling window can be used up of; an API-key account is money instead.
-    expect(usage.map((one) => one.pays)).toEqual([
-      'per-token',
-      'plan',
-      'plan',
-      'plan',
-      'per-token',
-      'per-token',
-      // Grok's own sign-in is a SuperGrok or X Premium plan.
-      'plan',
-      // OpenCode can be asked about its Go plan whenever, and says turn by
-      // turn which a plan paid for: its window, or nothing, is what it has.
-      'plan',
-    ])
+    // The own sign-in has only the harness's declaration, and Pi Durable prices
+    // the turns a key pays for, so it is not read as a plan.
+    expect(usage.map((one) => one.pays)).toEqual(['per-token', 'plan', 'per-token'])
   })
 
   it('writes an API-key account’s key beside the account, and hands out a command', async () => {
-    await client.addAccount({ name: 'paid', harness: 'claude-code', kind: 'api-key' })
+    await client.addAccount({ name: 'paid', harness: 'durable', kind: 'api-key' })
     expect(await client.saveAccountKey('paid', '  sk-ant-0123456789  ')).toBe('config.yaml')
     // In the config, next to the account it pays for, as it was typed.
     expect(config().accounts.paid.key).toBe('sk-ant-0123456789')
@@ -325,9 +322,9 @@ describe('accounts', () => {
   })
 
   it('writes every change it makes to the config down, by the window, and never the key', async () => {
-    await client.addAccount({ name: 'paid', harness: 'claude-code', kind: 'api-key' })
+    await client.addAccount({ name: 'paid', harness: 'durable', kind: 'api-key' })
     await client.saveAccountKey('paid', '  sk-ant-0123456789  ')
-    await client.useAccount('claude-code', 'paid')
+    await client.useAccount('durable', 'paid')
     await client.saveAccountKey('paid', '')
     await client.removeAccount('paid')
     const lines = (await client.events({ types: ['config_changed'] })).map(({ detail }) =>
@@ -338,14 +335,14 @@ describe('accounts', () => {
     expect(lines).toEqual([
       { path: 'accounts.paid', was: '', now: 'set', by: 'window' },
       { path: 'accounts.paid.key', was: 'not set', now: 'set', by: 'window' },
-      { path: 'workers.accounts.claude-code', was: '', now: 'paid', by: 'window' },
+      { path: 'workers.accounts.durable', was: '', now: 'paid', by: 'window' },
       { path: 'accounts.paid.key', was: 'set', now: 'not set', by: 'window' },
-      { path: 'workers.accounts.claude-code', was: 'paid', now: '', by: 'window' },
+      { path: 'workers.accounts.durable', was: 'paid', now: '', by: 'window' },
       { path: 'accounts.paid', was: 'set', now: '', by: 'window' },
     ])
     expect(JSON.stringify(await client.events())).not.toContain('sk-ant')
     // A key saved again as it is changes nothing, and says nothing.
-    await client.addAccount({ name: 'again', harness: 'claude-code', kind: 'api-key' })
+    await client.addAccount({ name: 'again', harness: 'durable', kind: 'api-key' })
     await client.saveAccountKey('again', 'sk-ant-same')
     await client.saveAccountKey('again', 'sk-ant-same')
     const keyLines = (await client.events({ types: ['config_changed'] })).filter(
@@ -355,19 +352,19 @@ describe('accounts', () => {
   })
 
   it('takes one away, and nothing is left pointing at it', async () => {
-    await client.addAccount({ name: 'work', harness: 'claude-code' })
-    await client.useAccount('claude-code', 'work')
-    await client.useAccount('claude-code', 'work', 'app')
+    await client.addAccount({ name: 'work', harness: 'durable' })
+    await client.useAccount('durable', 'work')
+    await client.useAccount('durable', 'work', 'app')
     await client.removeAccount('work')
     expect(config().accounts ?? {}).toEqual({})
-    expect(config().workers?.accounts?.['claude-code']).toBeUndefined()
-    expect(config().projects.app.accounts?.['claude-code']).toBeUndefined()
+    expect(config().workers?.accounts?.['durable']).toBeUndefined()
+    expect(config().projects.app.accounts?.['durable']).toBeUndefined()
     expect(existsSync(join(home, 'accounts', 'work'))).toBe(false)
     await expect(client.removeAccount('work')).rejects.toThrow(/no account called work/)
   })
 
   it('removes one once, however many times it is asked while it is removing', async () => {
-    await client.addAccount({ name: 'work', harness: 'claude-code' })
+    await client.addAccount({ name: 'work', harness: 'durable' })
     // A second press while the first signs out and deletes the folder joins
     // it: both answer, and one removal is written down.
     await Promise.all([client.removeAccount('work'), client.removeAccount('work')])
@@ -381,22 +378,18 @@ describe('accounts', () => {
   })
 
   it('says which sign-in the orchestrator runs as, and keeps that one until it is moved', async () => {
-    await client.addAccount({ name: 'work', harness: 'claude-code' })
+    await client.addAccount({ name: 'work', harness: 'durable' })
     client.config = ConfigSchema.parse({
       ...config(),
-      orchestrator: { harness: 'claude-code', account: 'work' },
+      orchestrator: { harness: 'durable', account: 'work' },
     })
     const all = await client.accounts()
     expect(
-      all
-        .filter((one) => one.harness === 'claude-code')
-        .map((one) => [one.name, one.forOrchestrator]),
+      all.filter((one) => one.harness === 'durable').map((one) => [one.name, one.forOrchestrator]),
     ).toEqual([
       [null, false],
       ['work', true],
     ])
-    // Not a harness it talks through, so none of its sign-ins is one to move to.
-    expect(all.find((one) => one.harness === 'pi')?.forOrchestrator).toBeNull()
     // Its conversation is in that folder, in another process.
     await expect(client.removeAccount('work')).rejects.toThrow(/the orchestrator runs as work/)
     expect(existsSync(join(home, 'accounts', 'work'))).toBe(true)
@@ -410,7 +403,7 @@ describe('a harness that is not installed, on the Accounts page', () => {
   // it, against each kind of machine.
   const own = tmp('tade-accounts-install-')
   const env = { PATH: tmp('tade-empty-path-'), HOME: own }
-  const config = ConfigSchema.parse({ accounts: { work: { harness: 'claude-code' } } })
+  const config = ConfigSchema.parse({ accounts: { work: { harness: 'durable' } } })
   const views = (machine: InstallersHere) =>
     listAccounts(config, {
       adapterFor: (harness) => {
@@ -422,7 +415,7 @@ describe('a harness that is not installed, on the Accounts page', () => {
       machine,
     })
   const claude = async (machine: InstallersHere) =>
-    (await views(machine)).filter((one) => one.harness === 'claude-code')
+    (await views(machine)).filter((one) => one.harness === 'durable')
 
   it('says this machine’s line on a Mac, and on a server', async () => {
     for (const machine of [
@@ -446,9 +439,20 @@ describe('a harness that is not installed, on the Accounts page', () => {
     const all = await views({ platform: 'darwin', managers: ['brew', 'npm'] })
     // An added account is the same program, already said on its harness's row.
     expect(all.find((one) => one.name === 'work')?.install).toBeNull()
-    // pi ships with Tade, so it is here; acp is several programs and none of them is it.
-    expect(all.find((one) => one.harness === 'pi')?.install).toBeNull()
-    expect(all.find((one) => one.harness === 'acp')?.install).toBeNull()
+    expect(all.find((one) => one.name === null)?.install).not.toBeNull()
+    // And where the program is here, nothing is said at all.
+    const bin = tmp('tade-accounts-claude-bin-')
+    writeFileSync(join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 })
+    const here = await listAccounts(config, {
+      adapterFor: (harness) => {
+        const make = HARNESS_ADAPTERS[harness]
+        if (!make) throw new Error(`no harness called ${harness}`)
+        return make({ runDir: own, socketDir: own, approvals: 'bypass', home: own, env })
+      },
+      env: { ...env, PATH: bin },
+      machine: { platform: 'darwin', managers: ['brew', 'npm'] },
+    })
+    expect(here.find((one) => one.name === null)?.install).toBeNull()
   })
 })
 
@@ -457,8 +461,8 @@ describe('a harness made the way the workbench is told', () => {
     const repo = mkrepo()
     const home = tmp('tade-accounts-made-')
     writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
-    const make = HARNESS_ADAPTERS['claude-code']
-    if (!make) throw new Error('no claude-code in the registry')
+    const make = HARNESS_ADAPTERS.durable
+    if (!make) throw new Error('no durable in the registry')
     const asked: string[] = []
     const client = await Workbench.open({
       home,
@@ -466,7 +470,7 @@ describe('a harness made the way the workbench is told', () => {
       harnesses: {
         // The real adapter, asking nobody: an added account's is made the
         // first time it is needed, and must be made this way too.
-        'claude-code': (opts) => {
+        durable: (opts) => {
           const adapter = make(opts)
           adapter.account = async () => {
             asked.push(opts.account?.name ?? 'own')
@@ -483,15 +487,13 @@ describe('a harness made the way the workbench is told', () => {
       },
     })
     try {
-      await client.addAccount({ name: 'work', harness: 'claude-code' })
-      const rows = (await client.accounts()).filter((one) => one.harness === 'claude-code')
+      await client.addAccount({ name: 'work', harness: 'durable' })
+      const rows = (await client.accounts()).filter((one) => one.harness === 'durable')
       expect(rows.map((one) => [one.name, one.status.who])).toEqual([
         [null, 'made@example.com'],
         ['work', 'made@example.com'],
       ])
       expect(asked.sort()).toEqual(['own', 'work'])
-      // Every other harness is still the registry's.
-      expect((await client.accounts()).some((one) => one.harness === 'codex')).toBe(true)
     } finally {
       await client.close()
     }
@@ -509,14 +511,14 @@ describe('whose subscription a plan is, as the workbench keeps it', () => {
     const repo = mkrepo()
     const home = tmp('tade-accounts-whose-')
     writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
-    const make = HARNESS_ADAPTERS['claude-code']
-    if (!make) throw new Error('no claude-code in the registry')
+    const make = HARNESS_ADAPTERS.durable
+    if (!make) throw new Error('no durable in the registry')
     let signedIn = true
     const client = await Workbench.open({
       home,
       harnessHome: tmp('tade-own-home-'),
       harnesses: {
-        'claude-code': (opts) => {
+        durable: (opts) => {
           const adapter = make(opts)
           adapter.account = async () => ({
             signedIn,
@@ -529,13 +531,13 @@ describe('whose subscription a plan is, as the workbench keeps it', () => {
         },
       },
     })
-    const mark = () => client.planUsage().find((one) => one.harness === 'claude-code')?.identity
+    const mark = () => client.planUsage().find((one) => one.harness === 'durable')?.identity
     try {
       // Nobody has asked who it is: no mark, never a guess.
       expect(mark()).toBeUndefined()
       await client.accounts()
       expect(mark()).toBe(
-        identityOf('claude-code', {
+        identityOf('durable', {
           signedIn: true,
           who: 'made@example.com',
           plan: 'max',
@@ -557,8 +559,8 @@ describe('a plan nothing is talking to, as the workbench remembers it', () => {
     const repo = mkrepo()
     const home = tmp('tade-accounts-remembered-')
     writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
-    const make = HARNESS_ADAPTERS['claude-code']
-    if (!make) throw new Error('no claude-code in the registry')
+    const make = HARNESS_ADAPTERS.durable
+    if (!make) throw new Error('no durable in the registry')
     // What the own sign-in's adapter holds: nothing, until a test says it heard.
     let heard: {
       at: number
@@ -569,7 +571,7 @@ describe('a plan nothing is talking to, as the workbench remembers it', () => {
         home,
         harnessHome: tmp('tade-own-home-'),
         harnesses: {
-          'claude-code': (opts) => {
+          durable: (opts) => {
             const adapter = make(opts)
             if (!opts.account) adapter.limits = () => heard
             return adapter
@@ -580,7 +582,7 @@ describe('a plan nothing is talking to, as the workbench remembers it', () => {
     const first = await open()
     try {
       // Nothing said yet: nothing remembered, and nothing made up.
-      expect(first.planUsage().find((one) => one.harness === 'claude-code')?.said).toBeNull()
+      expect(first.planUsage().find((one) => one.harness === 'durable')?.said).toBeNull()
       // A turn's end, as `notePlan` writes it.
       await first.log.append({
         type: 'plan_said',
@@ -592,6 +594,7 @@ describe('a plan nothing is talking to, as the workbench remembers it', () => {
             { minutes: 300, used: 0, resetsAt: now - 1_000 },
             { minutes: 10_080, used: 42, resetsAt: now + 86_400_000 },
           ],
+          // As an older Tade wrote it: Claude Code's sign-in, which is durable's now (`signsInAs`).
           harness: 'claude-code',
           provider: 'anthropic',
         },
@@ -601,8 +604,7 @@ describe('a plan nothing is talking to, as the workbench remembers it', () => {
     }
     const again = await open()
     try {
-      const own = () =>
-        again.planUsage().find((one) => one.harness === 'claude-code' && !one.account)
+      const own = () => again.planUsage().find((one) => one.harness === 'durable' && !one.account)
       expect(own()?.said).toEqual({
         at: now - 60_000,
         remembered: true,
@@ -615,7 +617,7 @@ describe('a plan nothing is talking to, as the workbench remembers it', () => {
       expect(
         again
           .planUsage()
-          .filter((one) => one.said !== null && (one.account || one.harness !== 'claude-code')),
+          .filter((one) => one.said !== null && (one.account || one.harness !== 'durable')),
       ).toEqual([])
       // A harness that has heard something newer is the answer, and it is not remembered.
       heard = { at: now, windows: [{ minutes: 10_080, used: 43, resetsAt: now + 86_400_000 }] }
@@ -632,14 +634,14 @@ describe('a plan nothing is talking to, as the workbench remembers it', () => {
     const repo = mkrepo()
     const home = tmp('tade-accounts-kept-')
     writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
-    const make = HARNESS_ADAPTERS['claude-code']
-    if (!make) throw new Error('no claude-code in the registry')
+    const make = HARNESS_ADAPTERS.durable
+    if (!make) throw new Error('no durable in the registry')
     let asked = 0
     const client = await Workbench.open({
       home,
       harnessHome: tmp('tade-own-home-'),
       harnesses: {
-        'claude-code': (opts) => {
+        durable: (opts) => {
           const adapter = make(opts)
           // Heard nothing itself: a reading another adapter wrote is the one to keep.
           adapter.limits = () => null
@@ -652,8 +654,7 @@ describe('a plan nothing is talking to, as the workbench remembers it', () => {
       },
     })
     try {
-      const own = () =>
-        client.planUsage().find((one) => one.harness === 'claude-code' && !one.account)
+      const own = () => client.planUsage().find((one) => one.harness === 'durable' && !one.account)
       expect(own()?.said).toBeNull()
       const now = Date.now()
       const say = (at: number, used: number) =>
@@ -661,7 +662,7 @@ describe('a plan nothing is talking to, as the workbench remembers it', () => {
           type: 'plan_said',
           task: 'app/a',
           run: 'app/a/agent',
-          // A durable agent on Claude Code's own sign-in: filed under the sign-in it borrows.
+          // A durable agent on its own sign-in.
           detail: {
             at,
             windows: [{ minutes: 300, used, resetsAt: now + 3_600_000 }],
@@ -683,51 +684,58 @@ describe('a plan nothing is talking to, as the workbench remembers it', () => {
   })
 })
 
-describe('a plan a borrowing harness hears, as the workbench reads it', () => {
-  it('is on the sign-in it runs on as soon as it is heard, newest first, with no restart', async () => {
+describe('a plan an older Tade heard on a sign-in that is durable’s now', () => {
+  it('is on that sign-in after a restart, and what durable hears newer is the answer', async () => {
     const repo = mkrepo()
     const home = tmp('tade-accounts-borrowed-')
     writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
-    const claude = HARNESS_ADAPTERS['claude-code']
     const durable = HARNESS_ADAPTERS.durable
-    if (!claude || !durable) throw new Error('no claude-code or durable in the registry')
+    if (!durable) throw new Error('no durable in the registry')
     type Heard = { at: number; windows: { minutes: number; used: number; resetsAt: number }[] }
-    // What each own sign-in's adapter holds: nothing, until a test says it heard.
-    let ownHeard: Heard | null = null
-    let durableHeard: Heard | null = null
-    const client = await Workbench.open({
-      home,
-      harnessHome: tmp('tade-own-home-'),
-      harnesses: {
-        'claude-code': (opts) => {
-          const adapter = claude(opts)
-          if (!opts.account) adapter.limits = () => ownHeard
-          return adapter
-        },
-        durable: (opts) => {
-          const adapter = durable(opts)
-          if (!opts.account) adapter.limits = () => durableHeard
-          return adapter
-        },
-      },
-    })
+    // What the own sign-in's adapter holds: nothing, until a test says it heard.
+    let heard: Heard | null = null
     const now = Date.now()
-    const own = () =>
-      client.planUsage().find((one) => one.harness === 'claude-code' && !one.account)?.said
-    try {
-      expect(own()).toBeNull()
-      // A durable agent's answer on Claude Code's own sign-in: on that sign-in's bar now.
-      durableHeard = { at: now, windows: [{ minutes: 300, used: 17, resetsAt: now + 60_000 }] }
-      expect(own()).toEqual({
-        at: now,
-        windows: [{ label: '5h', used: 17, resetsAt: now + 60_000 }],
+    const open = () =>
+      Workbench.open({
+        home,
+        harnessHome: tmp('tade-own-home-'),
+        harnesses: {
+          durable: (opts) => {
+            const adapter = durable(opts)
+            if (!opts.account) adapter.limits = () => heard
+            return adapter
+          },
+        },
       })
-      // Never a row of its own: it has no sign-ins to list.
-      expect(client.planUsage().some((one) => one.harness === 'durable')).toBe(false)
-      // Claude Code's own reading, newer, is the answer; an older one is not.
-      ownHeard = { at: now - 1_000, windows: [{ minutes: 300, used: 9, resetsAt: now + 60_000 }] }
-      expect(own()?.at).toBe(now)
-      ownHeard = { at: now + 1_000, windows: [{ minutes: 300, used: 20, resetsAt: now + 60_000 }] }
+    const first = await open()
+    try {
+      // A Claude Code agent's answer, as an older Tade wrote it down.
+      await first.log.append({
+        type: 'plan_said',
+        task: 'app/a',
+        run: 'app/a/agent',
+        detail: {
+          at: now - 1_000,
+          windows: [{ minutes: 300, used: 9, resetsAt: now + 60_000 }],
+          harness: 'claude-code',
+          provider: 'anthropic',
+        },
+      })
+    } finally {
+      await first.close()
+    }
+    const client = await open()
+    const own = () =>
+      client.planUsage().find((one) => one.harness === 'durable' && !one.account)?.said
+    try {
+      // On the sign-in it was heard on, which is durable's now.
+      expect(own()).toMatchObject({ at: now - 1_000, remembered: true })
+      // Never a row of its own: the harness that heard it has no sign-ins to list.
+      expect(client.planUsage().some((one) => one.harness === 'claude-code')).toBe(false)
+      // Durable's own reading, older, is not the answer; a newer one is, at once.
+      heard = { at: now - 5_000, windows: [{ minutes: 300, used: 2, resetsAt: now + 60_000 }] }
+      expect(own()?.at).toBe(now - 1_000)
+      heard = { at: now + 1_000, windows: [{ minutes: 300, used: 20, resetsAt: now + 60_000 }] }
       expect(own()).toEqual({
         at: now + 1_000,
         windows: [{ label: '5h', used: 20, resetsAt: now + 60_000 }],

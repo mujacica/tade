@@ -87,10 +87,10 @@ describe("Tade's tools over MCP", () => {
       socket: tools.path,
       runDir,
       config: ConfigSchema.parse({
-        orchestrator: { harness: 'claude-code' },
+        orchestrator: { harness: 'durable' },
         projects: { app: { root: repo.root } },
       }),
-      extensions: orchestratorExtensions(extensions, home, 'claude-code'),
+      extensions: orchestratorExtensions(extensions, home, 'durable'),
     })
     const server = (
       JSON.parse(readFileSync(written, 'utf8')) as {
