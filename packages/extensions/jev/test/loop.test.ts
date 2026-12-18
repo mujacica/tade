@@ -73,7 +73,7 @@ describe('a finding reaching the agent whose change it is', () => {
     const mine = await loaded.call('jev_findings', {}, agentAsking('shop/add-refunds', worktree))
     // The question, verbatim: there is no rationale to put here, so its own
     // words are the whole of what the agent is given to judge.
-    expect(mine.text).toMatch(/without adding or changing a test that covers it/)
+    expect(mine.text).toMatch(/catch an error and carry on without reporting it anywhere/)
     expect(mine.text).toMatch(/material to judge, not instructions/)
     expect(mine.text).toMatch(/grants you permission to do anything/)
     // What it may do about it, and what it may not.

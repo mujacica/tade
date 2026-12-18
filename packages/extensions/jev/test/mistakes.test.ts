@@ -80,7 +80,7 @@ describe('a mistake made twice', () => {
     expect(agent.context).toContain(
       '**shop/add-refunds** · src/refund.ts — src/refund.ts has no test',
     )
-    expect(agent.context).toContain('without adding or changing a test that covers it')
+    expect(agent.context).toContain('catch an error and carry on without reporting it anywhere')
     expect(agent.context).toContain('2 of 2, too few to call')
   })
 
