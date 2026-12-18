@@ -427,6 +427,69 @@ describe('what is still waiting on somebody', () => {
     expect(waitingDocuments(relaunched, now)).toHaveLength(1)
   })
 
+  it('says one whose file went behind Tade’s back is gone, and lets it go once it is old', () => {
+    // vrolta's folder in Tade's home was removed: 25 documents stayed waiting for weeks.
+    const lost = (minute: number, what: string) =>
+      documentsIn([
+        old(1),
+        event('document_gone', 'app/audit', { path: 'notes/audit.md', what }, minute),
+      ])
+    const fresh = lost(2, 'project')
+    expect(fresh[0]).toMatchObject({ state: 'gone', lost: 'project', triaged: null })
+    // Said as gone, never as waiting to be read; closed with one decision.
+    expect(producedClause(fresh[0] ?? { path: '' })).toContain("its project's folder")
+    expect(lost(2, 'file')[0]?.lost).toBe('file')
+    // Gone days ago is nothing anybody can act on: it leaves the list.
+    const days = documentsIn([
+      old(1),
+      {
+        ...event('document_gone', 'app/audit', { path: 'notes/audit.md', what: 'file' }),
+        ts: new Date(now - 4 * 86_400_000).toISOString(),
+      },
+    ])
+    expect(waitingDocuments(days, now)).toEqual([])
+    // A line about another path, or a file already deleted, changes nothing.
+    const other = documentsIn([
+      old(1),
+      event('document_gone', 'app/audit', { path: 'notes/other.md', what: 'file' }, 2),
+    ])
+    expect(other[0]?.state).toBe('written')
+  })
+
+  it('leaves out one whose follow-up names it, though it waits on nothing', () => {
+    // Work queued days after the document's task finished, and was removed.
+    const followed = documentsIn([
+      old(1),
+      event('task_removed', 'app/audit', { kept: true }, 2),
+      event('task_created', 'app/fix-scopes', { after: [], follows: ['app/audit'] }, 3),
+    ])
+    expect(followed[0]?.followed).toEqual(['app/fix-scopes'])
+    expect(waitingDocuments(followed, now)).toEqual([])
+  })
+
+  it('leaves out one whose own agent was started again and told to carry on, and only then', () => {
+    const told = documentsIn([old(1), event('run_started', 'app/audit', { told: true }, 2)])
+    expect(told[0]?.resumed).toBe(true)
+    expect(waitingDocuments(told, now)).toEqual([])
+    expect(actedOnSays(told[0] ?? {})).toBe('its own agent was told to carry on')
+    // Reopened with nothing said — a window coming back — is not acting on it.
+    const silent = documentsIn([old(1), event('run_started', 'app/audit', {}, 2)])
+    expect(waitingDocuments(silent, now)).toHaveLength(1)
+  })
+
+  it('is with Tade once the person answered it in the Inbox, until somebody records it', () => {
+    const answered = documentsIn([
+      old(1),
+      event('document_answered', 'app/audit', { path: 'notes/audit.md', words: 'Do B' }, 2),
+    ])
+    expect(answered[0]?.answered).toMatchObject({ words: 'Do B', by: 'person' })
+    // Still on the orchestrator's list — not decided until somebody records it.
+    expect(waitingDocuments(answered, now)).toHaveLength(1)
+    expect(producedClause(answered[0] ?? { path: '' })).toContain(
+      'the person answered it in the Inbox: "Do B"',
+    )
+  })
+
   it('leaves out one that work was queued off, as it always did', () => {
     const followed = documentsIn([
       old(1),

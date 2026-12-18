@@ -2,10 +2,11 @@ import { type Device, listing } from '../src/devices.ts'
 import { keepingOf } from '../src/installable.ts'
 import { passkeyStanding } from '../src/passkeys.ts'
 import { projector } from '../src/reading.ts'
-import { OFF, reachOf } from '../src/surface.ts'
+import { OFF, type Origin, reachOf, type Surface } from '../src/surface.ts'
 import { noWork } from '../src/work.ts'
 import { type Still, type Visit, type World, worldAt } from './still.ts'
 import { Listening, StillDocument, StillElement, StillEvent, SVG } from './still-dom.ts'
+import { onTop, pressed } from './still-press.ts'
 import { xhtmlOf } from './still-xhtml.ts'
 
 // One visit to the away view's page, in a process of its own (`still.ts` starts
@@ -22,14 +23,19 @@ const BOOT = new URL('../src/assets/next/boot.js', import.meta.url)
 async function visited(world: World, visit: Visit): Promise<Still[]> {
   const device = world.devices.find((one) => one.id === visit.device)
   if (device === undefined) throw new Error(`the world has no device ${visit.device}`)
+  if ((visit.presses?.length ?? 0) > 0 && visit.paths.length !== 1)
+    throw new Error('a visit that presses anything is a visit of one path')
   const reading = projector(world.input(reachOf(device)), world.now, { agent: world.agent })
   const page = staged(world, device, visit, reading)
   const doc = page.doc
   page.go(visit.paths[0] ?? '/')
   await import(BOOT.href)
   await page.settle()
-  page.connect()
-  await page.settle()
+  // The login opens no stream: the machine answers nothing more until it is used.
+  if (visit.outside !== 'login') {
+    page.connect()
+    await page.settle()
+  }
   const shot: Still[] = []
   for (const [at, path] of visit.paths.entries()) {
     if (at > 0) {
@@ -37,7 +43,12 @@ async function visited(world: World, visit: Visit): Promise<Still[]> {
       page.window.dispatchEvent(new StillEvent('popstate'))
       await page.settle()
     }
-    drewItself(doc, path)
+    for (const press of visit.presses ?? []) {
+      pressed(doc, press, path)
+      await page.settle()
+    }
+    drewItself(doc, path, visit.outside)
+    onTop(doc)
     shot.push({
       path,
       width: visit.width,
@@ -65,14 +76,39 @@ async function visited(world: World, visit: Visit): Promise<Still[]> {
  * never went live. Each is a real screen, and a picture of one is a README
  * showing a broken page with every test passing.
  */
-function drewItself(doc: StillDocument, path: string): void {
+function drewItself(doc: StillDocument, path: string, outside: Visit['outside']): void {
   const said = doc.body.textContent.replace(/\s+/g, ' ').trim().slice(0, 160)
+  // The login, asked for: it and nothing else, with its press there to be pressed.
+  if (outside === 'login') {
+    const press = doc.querySelector('main.outside.login .login-press')
+    if (press === null || press.hidden)
+      throw new Error(`the page at ${path} is not the passkey login; it says: ${said}`)
+    return
+  }
   if (doc.querySelector('main.outside') !== null || doc.querySelector('.side') === null)
     throw new Error(`the page did not start at ${path}; it says: ${said}`)
   if (doc.querySelectorAll('.row').length === 0)
     throw new Error(`the page at ${path} has no work on it; it says: ${said}`)
   if ((doc.querySelector('.bars')?.children.length ?? 0) > 0)
     throw new Error(`the page at ${path} never went live; it says: ${said}`)
+}
+
+/** How long a passkey login lasts, at the default hours. */
+const PASSKEY_MS = 12 * 3_600_000
+
+/**
+ * The door a device comes in by: this machine's own loopback, where it paired at
+ * `localhost`, or the public listener at the https name it paired at — where
+ * the machine asks for a passkey (`passkeys.ts`'s `asks`).
+ */
+function doorOf(device: Device): { origin: Origin; surface: Surface } {
+  const surface = { ...OFF, enabled: true, passkeyMs: PASSKEY_MS }
+  if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(device.host))
+    return { origin: { scheme: 'http', host: 'localhost', listener: 'loopback' }, surface }
+  return {
+    origin: { scheme: 'https', host: device.host, listener: 'public' },
+    surface: { ...surface, publicName: device.host },
+  }
 }
 
 /** A Response, as far as `boot.js`'s `ask` reads one. */
@@ -84,6 +120,7 @@ const answered = (status: number, body: unknown) =>
  * page's, and ends with it.
  */
 function staged(world: World, device: Device, visit: Visit, reading: ReturnType<typeof projector>) {
+  const door = doorOf(device)
   const doc = new StillDocument()
   doc.measured = visit.measured ?? {}
   doc.tall = visit.height
@@ -93,7 +130,12 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
   const win = new Listening()
   const streams: (Listening & { readyState: number; close: () => void })[] = []
   const at = { pathname: '/', hash: '', search: '' }
-  const store = new Map<string, string>()
+  // The theme a visit asks for is the one kept on this device (`theme.js`'s key),
+  // and the system's, so neither the kept choice nor `system` draws the other.
+  const theme = visit.theme ?? 'dark'
+  const store = new Map<string, string>(
+    visit.theme === undefined ? [] : [['tade.next.theme', visit.theme]],
+  )
 
   /** What the server answers each `GET` the page makes, out of the same functions. */
   const fetched = (path: string, init: { method?: string } = {}) => {
@@ -106,15 +148,11 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
           device,
           world.devices,
           keepingOf({ installing: false, keepsView: false }),
-          // What the server's own function answers this device, which is on
-          // this machine's loopback listener at the default hours: nothing is
-          // asked, so the page draws no bar — the world's, not written here.
-          passkeyStanding(
-            device,
-            { scheme: 'http', host: 'localhost', listener: 'loopback' },
-            { ...OFF, enabled: true, passkeyMs: 12 * 3_600_000 },
-            world.now,
-          ),
+          // What the server's own function answers this device, at the door
+          // it comes in by, at the default hours: on this machine's loopback
+          // nothing is asked, so the page draws no bar, and from outside its
+          // login is the world's to have run out or not — never written here.
+          passkeyStanding(device, door.origin, door.surface, world.now),
         ),
       )
     if (url.pathname === '/api/snapshot') return answered(200, reading.snapshot())
@@ -153,11 +191,13 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
     const tall = /\(min-height:\s*(\d+)px\)/.exec(query)
     const low = /\(max-height:\s*(\d+)px\)/.exec(query)
     const pointer = /\(pointer:\s*(\w+)\)/.exec(query)
+    const scheme = /\(prefers-color-scheme:\s*(\w+)\)/.exec(query)
     if (wide !== null && visit.width < Number(wide[1])) return false
     if (narrow !== null && visit.width > Number(narrow[1])) return false
     if (tall !== null && visit.height < Number(tall[1])) return false
     if (low !== null && visit.height > Number(low[1])) return false
     if (pointer !== null && pointer[1] !== visit.pointer) return false
+    if (scheme !== null && scheme[1] !== theme) return false
     return true
   }
 
@@ -196,6 +236,7 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
       get search() {
         return at.search
       },
+      host: device.host,
       origin: 'http://still.invalid',
       reload() {},
       replace() {},
@@ -260,7 +301,10 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
     /** The stream opens and its first frame is the snapshot, as the server sends it. */
     connect() {
       const stream = streams[streams.length - 1]
-      if (stream === undefined) throw new Error('the page opened no stream')
+      if (stream === undefined) {
+        const said = doc.body.textContent.replace(/\s+/g, ' ').trim().slice(0, 160)
+        throw new Error(`the page opened no stream; it says: ${said}`)
+      }
       stream.readyState = 1
       stream.dispatchEvent(new StillEvent('open'))
       stream.dispatchEvent(new StillEvent('snapshot', JSON.stringify(reading.snapshot())))

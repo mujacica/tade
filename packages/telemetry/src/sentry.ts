@@ -47,7 +47,7 @@ async function start(options: ReporterOptions): Promise<typeof import('@sentry/n
     // What scrubs has to be on the path the spans actually take.
     traceLifecycle: 'static',
     // No stack invented for something that never threw. v11 turned this on by
-    // default, which gives a warning like "tmux is not installed" a synthetic
+    // default, which gives a warning like "gh is not installed" a synthetic
     // stack, and with it the source around every frame of Tade's own — pages of
     // this file — for a sentence that is already the whole story.
     attachStacktrace: false,

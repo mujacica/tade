@@ -2,8 +2,8 @@ import { shellQuote } from './prepare.ts'
 
 // The programs Tade runs, and what it takes to keep them current.
 //
-// Tade shells out to other people's software — tmux to hold a lane, pi or
-// Claude Code to be an agent, gh to open a review, git for everything. Which
+// Tade shells out to other people's software — Claude Code to be an agent,
+// gh to open a review, git for everything. Which
 // of them are needed is never a list written at a call site: each port
 // declares what it needs and how to ask it its version (`programs` on
 // WorkspaceDriver, WorkerAdapter and Forge), and this is where those
@@ -16,7 +16,7 @@ import { shellQuote } from './prepare.ts'
 
 /** A program something Tade runs needs on this machine, and how to see its version. */
 export interface RequiredProgram {
-  /** As it is run: `tmux`, `gh`, `pi`. */
+  /** As it is run: `git`, `gh`. */
   command: string
   /** What to call it where a person reads it: `GitHub CLI`. */
   title: string
@@ -28,9 +28,10 @@ export interface RequiredProgram {
   optional?: boolean
   /**
    * The oldest version that works, where an older one does not: `3.2`. The
-   * floor whoever needs it already holds itself to — the tmux driver's
-   * `available()` refuses below the same one — said here too, so a list of
-   * programs never ticks one that the step beside it calls too old.
+   * floor whoever needs it already holds itself to — a driver whose
+   * `available()` refuses below a version declares that same one — said
+   * here too, so a list of programs never ticks one that the step beside it
+   * calls too old.
    */
   oldest?: string
   /**
@@ -231,7 +232,7 @@ export interface ProgramNeed {
 
 /** What a port says it needs, with the words for who is saying it. */
 export interface Declared {
-  /** What is declaring: `the tmux driver`, `pi`, `GitHub`. */
+  /** What is declaring: `the pty driver`, `durable`, `github`. */
   what: string
   /** Whether it is what Tade is set up to use, or merely something it could. */
   inUse: boolean
@@ -243,8 +244,8 @@ export interface Declared {
  *
  * Two ports needing `git` is one row with two reasons under it, and a program
  * only something unused needs is still listed — saying so — because a person
- * switching to tmux wants to know whether tmux is there before they switch,
- * not after. A program is required if anything requires it; one that
+ * switching to another driver wants to know whether what it needs is there
+ * before they switch, not after. A program is required if anything requires it; one that
  * everything calls optional stays optional.
  */
 export function neededPrograms(declarations: readonly Declared[]): ProgramNeed[] {
@@ -666,7 +667,7 @@ export function belowOldest(have: string | null | undefined, oldest: string | un
  * The exact command that would bring a program that is here but too old up
  * to date, or why there is none.
  *
- * Its own manager's update wherever it has one — `brew upgrade tmux`, and on
+ * Its own manager's update wherever it has one — `brew upgrade gh`, and on
  * Linux the distribution's for the system's own copy. A Mac's own copy moves
  * only with macOS, so there a newer one is installed beside it: the same line
  * `installWith` offers where it is missing. Where the declaration says apt's
@@ -687,7 +688,7 @@ export function upgradeWith(
 
 /**
  * A version out of whatever a program prints: `git version 2.39.5 (Apple
- * Git-154)`, `v22.18.0`, `tmux 3.4`. Null when there is no version in it,
+ * Git-154)`, `v22.18.0`, `gh version 2.62.0`. Null when there is no version in it,
  * which is an answer — never a guess at one.
  */
 export function parseVersion(text: string): string | null {
@@ -696,6 +697,8 @@ export function parseVersion(text: string): string | null {
   const found = /(?<![\d.])(\d+\.\d+(?:\.\d+)*(?:[-+][0-9A-Za-z][0-9A-Za-z.-]*)?)/.exec(text)
   return found?.[1] ?? null
 }
+
+const PRE = new Intl.Collator('en', { numeric: true })
 
 /** -1, 0 or 1: `2.39.5` against `2.40.0`, with `1.0.0-rc1` before `1.0.0`. */
 export function compareVersions(a: string, b: string): number {
@@ -718,7 +721,8 @@ export function compareVersions(a: string, b: string): number {
   // A release is ahead of every prerelease of itself: 1.0.0 beats 1.0.0-rc1.
   if (left.pre === '') return 1
   if (right.pre === '') return -1
-  return left.pre < right.pre ? -1 : 1
+  // A label's numbers are numbers: beta.9 before beta.10, rc9 before rc10.
+  return Math.sign(PRE.compare(left.pre, right.pre))
 }
 
 /** Whether `have` is older than `latest`. False whenever either is unreadable. */

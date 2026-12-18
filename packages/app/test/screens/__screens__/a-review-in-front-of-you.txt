@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2      ╭─ review #418 — stripe v15 ───────────────────────────────────────────────── esc ─╮   high ▾     ×   
-                  │                                                                                 ▕│──────────────────
- ▌ ! stripe-v15   │ draft · ✗ checks · review required                                              ▕│                  
- ▌   wants you to │                                                                                 ▕│                  
-                  │ CHECKS ───────────────────────────────────────────  3 passed · 1 failed · 5 ran ▕│                  
-   ⠋ refunds      │  ✓ format                               ✓ types                                 ▕│                  
-     working      │  ✗ tests                                ✓ licences                              ▕│                  
-                  │  ⋯ integration                                                                  ▕│                  
- ▸ SMART QUEUE    │                                                                                 ▕│                  
- ▸ SCHEDULES      │ VERDICTS ────────────────────────────────────────  1 approval · 1 wants changes ▕│                  
- ▾ CHANGES  3     │  ✓ jo                                   ✗ sam                                   ▕│                  
-  M package.json  │  · coderabbitai (a bot)                                                         ▕│                  
-  A …/webhooks.tes│                                                                                 ▕│                  
-  M src/webhooks.t│ Branch       stripe-v15 → main                                                  ▕│                  
-                  │ Repository   acme/checkout                                                      ▕│                  
- ▾ FILES          │ Author       mujacica — yours                                                   ▕│                  
-   ▾ src/         │ Unresolved   2 conversations                                                    ▕│                  
-       webhooks.te│ Files        7, +148 −162                                                       ▕│                  
-       webhooks.ts│ Task         checkout/stripe-v15                                                ▕│                  
-   ▸ test/        │                                                                                 ▕│                  
-     package.json │ https://github.com/acme/checkout/pull/418                                       ▕│                  
+ ▌ ! stripe-v15   │                                                                                 ▕│──────────────────
+ ▌   wants you to │ draft · ✗ checks · review required                                              ▕│                  
+                  │                                                                                 ▕│                  
+   ⠋ refunds      │ CHECKS ───────────────────────────────────────────  3 passed · 1 failed · 5 ran ▕│                  
+     working      │  ✓ format                               ✓ types                                 ▕│                  
+                  │  ✗ tests                                ✓ licences                              ▕│                  
+ ▸ SMART QUEUE    │  ⋯ integration                                                                  ▕│                  
+ ▸ SCHEDULES      │                                                                                 ▕│                  
+ ▾ CHANGES  3     │ VERDICTS ────────────────────────────────────────  1 approval · 1 wants changes ▕│                  
+  M package.json  │  ✓ jo                                   ✗ sam                                   ▕│                  
+  A …/webhooks.tes│  · coderabbitai (a bot)                                                         ▕│                  
+  M src/webhooks.t│                                                                                 ▕│                  
+                  │ Branch       stripe-v15 → main                                                  ▕│                  
+ ▾ FILES          │ Repository   acme/checkout                                                      ▕│                  
+   ▾ src/         │ Author       mujacica — yours                                                   ▕│                  
+       webhooks.te│ Unresolved   2 conversations                                                    ▕│                  
+       webhooks.ts│ Files        7, +148 −162                                                       ▕│                  
+   ▸ test/        │ Task         checkout/stripe-v15                                                ▕│                  
+     package.json │                                                                                 ▕│                  
+     README.md    │ https://github.com/acme/checkout/pull/418                                       ▕│                  
 ━   orchestrator  │                                                                                 ▕│━━━━   ↑     ↓   ━
                   │                                                                                 ▕│                  
                   │                                                                                 ▕│                 ▕

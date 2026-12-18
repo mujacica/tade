@@ -6,6 +6,10 @@ import { IDLE_REASON } from './state.ts'
  * idle with its session open, waiting on you, failed, finished, not running,
  * or parked.
  *
+ * **Finished is `task_done` and nothing else** (and a merge, which cannot be
+ * taken back). An agent that stopped — on purpose or not — before anything
+ * said it was finished is `stopped`, never `done`, however clean its work.
+ *
  * **One rule for every surface.** The window draws it beside every agent, and
  * the away view carries the window's own answer on each task row rather than
  * deriving one of its own: a phone that read `deriveState`'s `blocked` where
@@ -32,6 +36,8 @@ export interface Marked {
   /** The journal says it is finished (`task_done`), out of the **whole** journal. */
   finished?: object | null
   queued?: { state: { kind: string } } | null
+  /** Its agent's live lane, where the caller knows: `null` is none running. */
+  lane?: string | null
 }
 
 export function markOf(pane: Marked): AgentMark {
@@ -47,9 +53,16 @@ export function markOf(pane: Marked): AgentMark {
       return 'failed'
     case 'parked':
       return 'parked'
-    case 'review':
+    // Landed: nothing anybody does now unmerges it.
     case 'merged':
       return 'done'
+    // Its turn is over with work to look at, and nothing said it is finished:
+    // never the done mark, which is what the window's `×` removes in one press
+    // and what `X` closes. Stopped before it finished, it is drawn as stopped
+    // beside Start agent, which picks its conversation back up; still running
+    // and between turns, it is idle.
+    case 'review':
+      return pane.lane ? 'idle' : 'stopped'
     // Its turn is over. Only waiting to be told something is not a decision to make.
     case 'blocked':
       return pane.reason === IDLE_REASON ? 'idle' : 'needs-you'

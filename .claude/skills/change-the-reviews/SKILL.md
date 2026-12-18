@@ -245,9 +245,10 @@ say otherwise, and nothing in this repository turns one on.**
   warning never fires, and the extension's setup guide names them and then says **what is granted
   right now** (`grantedNow`), because "off" and "on for one repository" look identical in a config
   file somebody is scrolling. They are **not** in `setup().fields`, which is the panel a person
-  presses enter through: granting is not a step in a wizard. And they are unreachable to the
-  orchestrator (`extensions` is a `never` subtree in `reach.ts`) and to a paired device, which can
-  never change a setting at all — asserted in `reviewing.test.ts` rather than assumed.
+  presses enter through: granting is not a step in a wizard. The orchestrator changes one only on
+  the person's own words naming it (`extensions` is in `reach.ts`'s `ASKED`, with a sentence saying
+  it is a grant), and a paired device past its door is the person, as at the keyboard — both
+  asserted in `reviewing.test.ts` rather than assumed.
 - **The dry run is `review_examine` and the evidence is `review_findings`.** Reading needs no
   grant, so what a review would say can always be seen before anything is allowed to say it, and
   what the two watches found — with the task each started — is already in the journal.

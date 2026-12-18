@@ -1,6 +1,7 @@
 import type { LoadedExtension } from '@tade/extensions-core'
 import {
   type PlainPage,
+  type PlainPart,
   type PlainPress,
   type PlainRow,
   type PlainWanted,
@@ -11,6 +12,7 @@ import {
   rowOf,
 } from '@tade/web'
 import type { McpServerShown } from '../panels/extensions/state.ts'
+import { newServerPart } from './web-plain-presses.ts'
 import { type Whole, wholePart } from './web-plain-whole.ts'
 
 // Extensions, tool servers and what Tade wrote for itself, for a page: what
@@ -23,7 +25,11 @@ export interface ToolsShown {
   written: readonly { name: string; why: string; path: string; on: boolean }[]
 }
 
-export function extensionsPage(shown: ToolsShown, wanted: PlainWanted): PlainPage {
+export function extensionsPage(
+  shown: ToolsShown,
+  wanted: PlainWanted,
+  more: { servers: readonly string[]; actions: PlainPart } | null = null,
+): PlainPage {
   const servers = wanted.at === 'servers'
   const written = wanted.at === 'written'
   const rows = servers
@@ -31,12 +37,20 @@ export function extensionsPage(shown: ToolsShown, wanted: PlainWanted): PlainPag
     : written
       ? shown.written.map((one) => writtenRow(one))
       : shown.extensions.filter((one) => one.source !== 'mcp').map((one) => extensionRow(one))
+  // A tool server of your own is written down on its tab, and what the
+  // extensions offer to run is under them (`web-plain-presses.ts`).
+  const before = more !== null && servers ? [newServerPart(more.servers)] : []
+  const after = more !== null && !servers && !written ? [more.actions] : []
   return {
     ...plainNone('extensions', null),
     at: wanted.at === 'servers' || wanted.at === 'written' ? wanted.at : '',
     tabs: tabsOf(servers ? 'servers' : written ? 'written' : ''),
     ...plainPaged(
-      [partOf('all', '', { said: rows.length === 0 ? 'There are none.' : '', rows })],
+      [
+        ...before,
+        partOf('all', '', { said: rows.length === 0 ? 'There are none.' : '', rows }),
+        ...after,
+      ],
       wanted.from,
     ),
   }
@@ -56,7 +70,6 @@ function switchOf(kind: 'extension' | 'server', name: string, on: boolean): Plai
   return pressOf('tool', 'Turn it off', onRev(kind, on), {
     typed: { kind, name, on: false },
     sure: 'Turn it off? Press again',
-    proof: 'public',
   })
 }
 

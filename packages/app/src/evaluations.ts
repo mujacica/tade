@@ -1,6 +1,5 @@
-import type { EvalBy, EvalFinding, Evaluations, Replay, Spend, TadeEvent } from '@tade/core'
+import type { EvalBy, EvalFinding, Evaluations, Spend, TadeEvent } from '@tade/core'
 import { EVAL_BY, evaluationsFrom } from '@tade/core/pure'
-import type { JudgeReplayFact } from '@tade/extensions-core'
 import { type SpendWindow, sinceOf } from './spend.ts'
 
 // What the Evaluations panel shows, as data: the scorecards and the judge's
@@ -12,28 +11,17 @@ import { type SpendWindow, sinceOf } from './spend.ts'
 // (`evaluationsFrom`); this decides what a tab is and what "7 days" means,
 // which is the Spend page's answer (`sinceOf`) so the two pages agree.
 //
-// **Room for what comes next is a tab, not a page.** Replaying landed work on a
-// candidate model or harness (`replay.ts`) lands here as one more tab beside
-// the judge, so a person comparing models reads the scorecards and the replays
-// in one place.
+// **Room for what comes next is a tab, not a page.** A judge asked Jev's
+// questions again (`jev_replay`) is read on the Judge tab, under the judge's
+// own record, rather than on a page of its own.
 
-/** A tab of the page: one way of grouping the scorecards, the judge itself, or the replays. */
-export type EvalTab = EvalBy | 'judge' | 'replays'
+/** A tab of the page: one way of grouping the scorecards, or the judge itself. */
+export type EvalTab = EvalBy | 'judge'
 
 export const EVAL_TABS: readonly { id: EvalTab; label: string }[] = [
   ...EVAL_BY,
   { id: 'judge', label: 'Judge' },
-  { id: 'replays', label: 'Replays' },
 ]
-
-/**
- * The Replays tab as folded: every replay (`replaysIn`), and what candidate
- * judges answered when asked again — null where no judge here keeps any.
- */
-export interface ReplaysView {
-  replays: readonly Replay[]
-  judges: readonly JudgeReplayFact[] | null
-}
 
 /** The page as folded: the scorecards over one range. */
 export interface EvalsView {

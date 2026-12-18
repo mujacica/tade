@@ -6,24 +6,28 @@ import { join } from 'node:path'
 import { readRunsWithoutTails, type Shell } from '@tade/checks-core'
 import {
   AccountName,
+  type AccountSwap,
   type Asker,
   accountFor,
   atOnceIn,
+  type BackgroundWork,
   type Caution,
   type Config,
   ConfigSchema,
   choicesFor,
   composeAgentPrompt,
+  cutShortTold,
   type DoneRule,
   type EventFilter,
+  type EventInput,
+  endingTold,
   expandHome,
   extensionsRoot,
   finishedFrom,
   GIVE_UP,
   HARNESS_CHOICES,
-  type InLane,
-  type InLanePicks,
   type IntakeCandidate,
+  isAccountOf,
   type LaneId,
   type LookTrouble,
   loadConfig,
@@ -39,7 +43,12 @@ import {
   type Plan,
   type PlanBusy,
   type PlanChoice,
+  type PlanSaid,
   type PlanSource,
+  planKey,
+  planLabel,
+  planStandings,
+  plansSaidFrom,
   producesPath,
   producesProblem,
   providerInDoubt,
@@ -56,16 +65,21 @@ import {
   runtimeDir,
   type Schedule,
   type Scopes,
+  type SetupEnded,
   type SinceSaid,
   type StartCondition,
   signInChosen,
+  signsInAs,
   sinceLastLook,
   spendFrom,
   startingModel,
+  swapHomesFrom,
+  swapsFrom,
   TASK_KINDS,
   type TadeEvent,
   type TaskId,
   type TaskKind,
+  type TaskPersona,
   THINKING_LEVELS,
   type ThinkingLevel,
   taskBudgetUsd,
@@ -116,12 +130,14 @@ import { parse as parseYaml } from 'yaml'
 import type { AccountView } from './accounts.ts'
 import {
   askPlans,
+  borrowersOf,
   carryRefused,
   harnessAccount,
   identityOf,
   listAccounts,
   noConversationSays,
   planSources,
+  signIns,
   toldAnything,
   wasTold,
 } from './accounts.ts'
@@ -142,7 +158,14 @@ import { guardBudget } from './budget.ts'
 import { carryPiece, mcpForBox } from './carried.ts'
 import { boxSetup, checksGate, checksTold, sharesCheckout } from './checks.ts'
 import { type KeptWrite, keptIn, recordKept } from './config-kept.ts'
-import { documentsFolder, removedDocument, settleDocuments, waitedDetail } from './documents.ts'
+import {
+  documentsFolder,
+  documentsOf,
+  followsProblem,
+  removedDocument,
+  settleDocuments,
+  waitedDetail,
+} from './documents.ts'
 import { finishedAlready } from './done-once.ts'
 import { chooseDriver, troubleSaid } from './driver-choice.ts'
 import { EventLog, type EventStore } from './events.ts'
@@ -155,8 +178,18 @@ import { ensureMachine, type MachineFile, mintEpoch } from './machine-file.ts'
 import { Memory, type Noted } from './memory.ts'
 import { type RetireRequest, retireNote, settleNotes } from './notes.ts'
 import { notStartable, type ParkedBy, park } from './parked.ts'
+import { personaFor } from './persona-for.ts'
 import { makePlan, type PlanMade } from './plans.ts'
-import { BOX_SETUP_LOG, boxSetupLine, preparedDetail, setupBefore, setupTold } from './prepare.ts'
+import {
+  BOX_SETUP_LOG,
+  boxSetupLine,
+  preparedDetail,
+  setupBefore,
+  setupEndedOf,
+  setupLogPath,
+  setupTold,
+  writeSetupEnded,
+} from './prepare.ts'
 import { runningCheckout, runningVersion } from './programs.ts'
 import { changeQueued, type HeldHow, holdQueued, type QueueChangeRequest } from './queue-changes.ts'
 import { READ_FOR_BOX, READ_FOR_BOX_TOOL } from './read-for-box.ts'
@@ -172,6 +205,7 @@ import {
   RECORD_FROM_BOX_TOOL,
 } from './shown-from-box.ts'
 import { continueRun as continueAgent } from './sleep.ts'
+import { balanceAccounts, type RunningAgent, swappedHere } from './swaps.ts'
 import { DiskSweeper, type Swept } from './sweep.ts'
 import { takeTitle, taskSaid, titleForWork } from './task-said.ts'
 import {
@@ -182,6 +216,7 @@ import {
   createTask,
   guardName,
   nameTask,
+  nameTaskSetup,
   type ParkResult,
   producedDetail,
   type RemoveResult,
@@ -347,11 +382,8 @@ export interface CreateTaskRequest {
   workspace?: 'checkout' | 'worktree'
   /** The change this task is one repository's share of, by its slug. */
   effort?: string
-  /** The race it is one entrant in (`race.ts`), and its harness when that is not the route's. */
-  race?: string
+  /** Its harness, when that is not the route's. */
   harness?: string
-  /** The replay it is one entrant in (`replay.ts`): never pushed, never put up for review. */
-  replay?: string
   /** The branch two machines' copies of it are merged on (`mergeProposal`): pushed there, never put up for review. */
   merges?: string
   /** Who asked for it, as `TaskOrigin` says it: kept with the task and in the journal. */
@@ -365,6 +397,8 @@ export interface CreateTaskRequest {
   produces?: string
   /** What kind of work it is (`TASK_KINDS`): an `operate` or `answer` task never gets an agent. */
   kind?: TaskKind
+  /** The persona its agent is told as, where a template's step named one; otherwise the rule picks (`personaByOrigin`). */
+  persona?: TaskPersona
   /** When it starts: after other tasks, not before a time. Made now, started by the queue. */
   start?: StartCondition
   /** Made parked, for queued work on its way to another machine (`CreateTaskOptions.parked`). */
@@ -373,6 +407,13 @@ export interface CreateTaskRequest {
   proposed?: { title: string }
   /** The press from another device that made it, by its own key: what a press sent again finds it by. */
   asked?: string
+  /**
+   * The tasks whose documents this work acts on, where it waits on none of
+   * them: written on its `task_created` line, which is what marks each
+   * document acted on (`documentsIn`). Refused for a task with no document,
+   * and for the document's own agent (`followsProblem`).
+   */
+  follows?: readonly string[]
 }
 
 /**
@@ -383,6 +424,9 @@ export interface CreateTaskRequest {
  * for a fortnight from reading a year of history to find them.
  */
 const COMMITS_SEEN = 200
+
+/** How long a sign-in that has said nothing about its plan has to say it is signed in, before a swap passes it by. */
+const SIGNED_IN_MS = 5_000
 
 export interface RemoveTaskRequest {
   root: string
@@ -408,6 +452,26 @@ export class Workbench {
   private readonly kept: Schedules
   /** Whose subscription each sign-in said it is when last asked (`accounts`), by harness and name. */
   private readonly identities = new Map<string, string>()
+  /**
+   * The last reading of each sign-in's plan the journal held when this opened
+   * (`plansSaidFrom`, by `planKey`): what a harness that hears its plan only
+   * while working says after a restart, until one of its agents says more —
+   * and kept as each new one is written (`rememberPlans`), so a reading any
+   * adapter heard is here without anybody asking again.
+   */
+  private readonly plansSaid = new Map<string, PlanSaid>()
+  /** Stops keeping `plansSaid` as `plan_said` lines are written (`rememberPlans`). */
+  private stopRemembering: Unsubscribe | null = null
+  /**
+   * Every `account_swapped` line (`swap.ts`), read once at open and kept as
+   * each is written, and their fold: which sign-in new agents of a sign-in
+   * that ran low run as instead, and where each agent a swap moved came from.
+   */
+  private readonly swapLines: TadeEvent[] = []
+  private swaps = new Map<string, AccountSwap>()
+  private swapHomes = new Map<string, { home: string | null; on: string | null }>()
+  /** The `workers.swap` pass under way, so two never overlap. */
+  private balancing: Promise<void> | null = null
   private readonly lock: HomeLock
   /**
    * Whose this Tade is, on a server with users (`held.user`): the tasks it
@@ -436,6 +500,8 @@ export class Workbench {
   private lookingAtCommits: Promise<void> | null = null
   /** The look at check runs still going, which a second caller joins (`lookAtChecks`). */
   private lookingAtChecks: Promise<void> | null = null
+  /** The look at how setups ended, which a second caller joins (`lookAtSetups`). */
+  private lookingAtSetups: Promise<void> | null = null
   /** The look for agents nobody hears, which a second caller joins (`mendChannels`). */
   private mending: Promise<void> | null = null
   /** What the last look for unheard agents found, to be found again before it is mended. */
@@ -453,6 +519,8 @@ export class Workbench {
   private readonly stoppingBoxes = new Set<string>()
   /** Each boxed task's last bringing back, which the next waits for (`bringBack`): one a task. */
   private readonly bringing = new Map<string, Promise<void>>()
+  /** Each account being removed, which a second removal joins (`removeAccount`): one an account. */
+  private readonly removingAccounts = new Map<string, Promise<void>>()
   /** How a tool an agent calls is run here: Tade's own, or an extension's (`answerAgentTool`). */
   private readonly answerTool: ((call: ExtensionCall) => Promise<string>) | null
 
@@ -608,6 +676,9 @@ export class Workbench {
         runDir: join(opts.home, 'runs'),
         socketDir: runtimeDir(opts.home),
         approvals: config.approvals.mode,
+        // An agent's lane ends with this window under `pty`: one that had not reached its host
+        // yet is handed to it as the window lets go (`DurableAdapter.detach`).
+        handOver: true,
         ...(opts.sessionsRoot ? { sessionsRoot: opts.sessionsRoot } : {}),
         ...(opts.harnessHome ? { home: opts.harnessHome } : {}),
         // Into the agent's own lane, through its driver: nothing else reaches it.
@@ -623,7 +694,7 @@ export class Workbench {
       const adapters: Record<string, WorkerAdapter> = Object.fromEntries(
         Object.entries(harnesses).map(([id, make]) => [id, make(harnessOptions)]),
       )
-      const defaultHarness = config.workers.routes[config.workers.default]?.harness ?? 'pi'
+      const defaultHarness = config.workers.routes[config.workers.default]?.harness ?? 'durable'
       const fallback = adapters[defaultHarness] ?? adapters.pi
       if (!fallback) throw new Error(`no harness called ${defaultHarness}`)
       const workers = new WorkerSupervisor({
@@ -722,6 +793,30 @@ export class Workbench {
       await workbench.reconcileSpend().catch(() => {})
       await workbench.lookAtCommits().catch(() => {})
       await workbench.lookAtChecks().catch(() => {})
+      await workbench.rememberSwaps().catch((err: unknown) =>
+        log.append({
+          type: 'warning',
+          detail: {
+            message: `no account swap was read back, so new agents run as the accounts the settings name until a plan runs low again: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        }),
+      )
+      await workbench.rememberPlans().catch((err: unknown) =>
+        log.append({
+          type: 'warning',
+          detail: {
+            message: `no plan reading was read back, so plans read as nothing said until an agent says: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        }),
+      )
+      await workbench.lookAtSetups().catch((err: unknown) =>
+        log.append({
+          type: 'warning',
+          detail: {
+            message: `no worktree setup stopped at its deadline was looked for: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        }),
+      )
       await settleDocuments(workbench, config.documents.keep_days)
       await settleNotes({ home: opts.home, memory: workbench.memory, log }, config.notes.keep_days)
       await workbench.settleRunFiles()
@@ -1102,16 +1197,285 @@ export class Workbench {
     }
   }
 
+  /**
+   * Write down each worktree setup that was stopped at its deadline
+   * (`setup_cut_short`), as its lane wrote the ending (`setupEndedOf`).
+   *
+   * The lane is the only thing there when a setup ends, and only whoever holds
+   * the home may append, so the lane writes a file and this reads it — at
+   * open, and on the window's minute with the commits and the checks. Keyed by
+   * the task and when it ended, so looking again only ever adds, and a look a
+   * caller joins while it runs, like `lookAtChecks`. Every agent lane the
+   * registry keeps is looked at, a dead one's too: an agent that finished
+   * while the window was closed still began on a half-made tree.
+   */
+  lookAtSetups(): Promise<void> {
+    this.lookingAtSetups ??= this.lookAtSetupsOnce().finally(() => {
+      this.lookingAtSetups = null
+    })
+    return this.lookingAtSetups
+  }
+
+  private async lookAtSetupsOnce(): Promise<void> {
+    // Thrown rather than read as none: a look that could not read what it wrote
+    // before would write every ending again.
+    const written = await this.log.read({ types: ['setup_cut_short'] })
+    const seen = new Set(written.map((event) => `${event.task}\0${String(event.detail.at)}`))
+    const looked = new Set<string>()
+    for (const lane of this.registry.list()) {
+      if (lane.kind !== 'agent' || looked.has(lane.task)) continue
+      looked.add(lane.task)
+      const ended = await setupEndedOf(this.home, lane.task)
+      if (ended?.how !== 'deadline') continue
+      const key = `${lane.task}\0${String(ended.at)}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      // Thrown to whoever looked: the next look finds it unwritten and tries again.
+      await this.log.append({
+        type: 'setup_cut_short',
+        task: lane.task,
+        lane: lane.id,
+        detail: {
+          command: ended.command,
+          deadline_s: ended.deadline_s,
+          ran_s: ended.ran_s,
+          at: ended.at,
+          log: setupLogPath(this.home, lane.task),
+        },
+      })
+    }
+  }
+
   /** Every sign-in's plan as its harness last said (`planSources`), or once asked (`askPlans`). */
   planUsage(): PlanSource[] {
     return planSources(this.config, {
       adapterFor: this.adapterFor.bind(this),
       identity: (harness, name) => this.identities.get(`${harness}\u0000${name ?? ''}`) ?? null,
+      remembered: (harness, name) => this.plansSaid.get(planKey(harness, name)) ?? null,
+      borrowing: this.borrowing.bind(this),
     })
   }
 
   askPlans(timeoutMs: number, only?: PlanChoice): Promise<PlanSource[]> {
-    return askPlans(this.config, { adapterFor: this.adapterFor.bind(this) }, timeoutMs, only)
+    return askPlans(
+      this.config,
+      {
+        adapterFor: this.adapterFor.bind(this),
+        remembered: (harness, name) => this.plansSaid.get(planKey(harness, name)) ?? null,
+        borrowing: this.borrowing.bind(this),
+      },
+      timeoutMs,
+      only,
+    )
+  }
+
+  /**
+   * The adapters already made for the harnesses that run on a sign-in without
+   * being its own (`borrowersOf`), whose live plan reading is that sign-in's:
+   * never one made to ask, which would add a harness nobody started.
+   */
+  private borrowing(harness: string, name: string | null): WorkerAdapter[] {
+    return borrowersOf(harness).flatMap((id) => this.adapters[adapterKey(id, name)] ?? [])
+  }
+
+  /**
+   * Read back the last reading of every sign-in's plan (`plan_said`), so a
+   * plan the journal heard about is still drawn — marked remembered, as of
+   * when it was said — after the conversation that heard it, and after a
+   * restart. Best effort: a journal that would not answer leaves the plans
+   * as their harnesses hold them, which is what they were before.
+   */
+  async rememberPlans(): Promise<void> {
+    // And every reading written from now on, as it is written: a harness holds
+    // only what its own agents told it, so a reading another adapter heard —
+    // a borrower's, one written by a harness this process did not make — was
+    // otherwise drawn only after a restart. A subscription, never a timer:
+    // nothing is asked, and nothing moves until an agent says something.
+    // Subscribed before the read, so a line written during it is not missed;
+    // the newest wins either way (`keepPlans`).
+    this.stopRemembering ??= this.log.subscribe((event) => this.keepPlans([event]), {
+      types: ['plan_said'],
+    })
+    this.keepPlans(await this.log.read({ types: ['plan_said'] }))
+  }
+
+  /** Keep each sign-in's newest reading out of `said`, never an older one over a newer. */
+  private keepPlans(said: readonly TadeEvent[]): void {
+    for (const [key, reading] of plansSaidFrom(said)) {
+      const was = this.plansSaid.get(key)
+      if (!was || reading.at >= was.at) this.plansSaid.set(key, reading)
+    }
+  }
+
+  /** Read back every account swap the journal holds (`swapsFrom`), so a reopened Tade redirects as the last did. */
+  async rememberSwaps(): Promise<void> {
+    this.swapLines.push(...(await this.log.read({ types: ['account_swapped'] })))
+    this.foldSwaps()
+  }
+
+  private foldSwaps(): void {
+    this.swaps = swapsFrom(this.swapLines)
+    this.swapHomes = swapHomesFrom(this.swapLines)
+  }
+
+  /** Write an `account_swapped` line and fold it in. */
+  private async writeSwap(line: EventInput): Promise<void> {
+    this.swapLines.push(await this.log.append(line))
+    this.foldSwaps()
+  }
+
+  /**
+   * The sign-in a start meant for `account` runs as: where a plan that ran
+   * low sent that sign-in's work, while `workers.swap` is on — and the account
+   * itself where nothing did, the swap is off, or it went to one removed since.
+   */
+  private swappedFor(harness: string, account: string | undefined): string | undefined {
+    if (!this.config.workers.swap.enabled || this.swaps.size === 0) return account
+    // A swap is a sign-in's, so a harness that runs on another's (`signsInAs`)
+    // goes where that one's work went: a durable agent with Claude Code's.
+    return (
+      swappedHere(this.swaps, this.signInExists, signsInAs(harness), account ?? null) ?? undefined
+    )
+  }
+
+  /**
+   * The sign-in the orchestrator runs as: `orchestrator.account` (null for its
+   * harness's own), laid over with a swap as a new agent's is — so a plan
+   * running low moves the orchestrator too, and the window starts it again
+   * there between turns.
+   */
+  orchestratorSignIn(): string | null {
+    const { harness } = this.config.orchestrator
+    return this.swappedFor(harness, orchestratorAccount(this.config) ?? undefined) ?? null
+  }
+
+  /** Whether a sign-in is still one a harness runs as: its own, or an account it signs in as (`isAccountOf`). */
+  private readonly signInExists = (harness: string, name: string | null): boolean =>
+    name === null || isAccountOf(this.config, name, harness)
+
+  /** Said once a start went where a swap sent it, so it comes back with the rest: no news of its own. */
+  private async startedSwapped(
+    task: string,
+    harness: string,
+    meant: string | undefined,
+    account: string | undefined,
+  ): Promise<void> {
+    const signIn = signsInAs(harness)
+    const named = (one: string | undefined) =>
+      planLabel({
+        harness: signIn,
+        account: one ?? null,
+        ownName: ownSignInName(this.config, harness),
+      })
+    await this.writeSwap({
+      type: 'account_swapped',
+      task,
+      detail: {
+        harness,
+        from: meant ?? null,
+        to: account ?? null,
+        home: meant ?? null,
+        started: true,
+        says: `${task} started as ${named(account)} rather than ${named(meant)}, whose plan ran low.`,
+      },
+    }).catch((err: unknown) =>
+      // Started all the same: what is lost is only that it comes back with the swap.
+      this.log.append({
+        type: 'warning',
+        task,
+        detail: {
+          message: `${task} started as ${named(account)} where a swap sent it, but that was not written down, so it stays there when the swap ends: ${err instanceof Error ? err.message : String(err)}`,
+        },
+      }),
+    )
+  }
+
+  /**
+   * One pass of `workers.swap` (`swaps.ts`): a sign-in in use whose plan is
+   * at the threshold has its work moved to another of its harness with room,
+   * a swap whose sign-in has room again ends, and each running agent that is
+   * not where the swaps say is moved as soon as it is between turns. Reads
+   * the plans the harnesses already hold; the one thing it may ask is
+   * whether a sign-in that has never said anything is signed in at all, and
+   * only when a swap would go there. Nothing while the setting is off, and
+   * never two at once.
+   */
+  balanceAccounts(now = Date.now()): Promise<void> {
+    if (!this.config.workers.swap.enabled) return Promise.resolve()
+    if (this.balancing) return this.balancing
+    this.balancing = this.balanceOnce(now).finally(() => {
+      this.balancing = null
+    })
+    return this.balancing
+  }
+
+  private async balanceOnce(now: number): Promise<void> {
+    const swap = this.config.workers.swap
+    const harnesses = [...new Set(signIns(this.config).map((one) => one.harness))].filter(
+      (harness) => this.adapterFor(harness).capabilities.accounts,
+    )
+    const newAgents = harnesses.flatMap((harness) =>
+      [null, ...Object.keys(this.config.projects)].map((project) => ({
+        harness,
+        account: this.accountUsing(harness, project) ?? null,
+      })),
+    )
+    // And the orchestrator's own sign-in, which runs low like any: a plan only
+    // it uses is a plan in use (`orchestratorSignIn` follows the swap).
+    const thinks = signsInAs(this.config.orchestrator.harness)
+    if (harnesses.includes(thinks)) {
+      newAgents.push({ harness: thinks, account: orchestratorAccount(this.config) })
+    }
+    const running: RunningAgent[] = []
+    for (const handle of this.workers.list()) {
+      const lane = this.registry.get(`${handle.task}/agent` as LaneId)
+      if (!lane?.alive || lane.kind !== 'agent' || !lane.harness) continue
+      // By the harness whose sign-ins it runs on: a durable agent is on Claude
+      // Code's accounts, so it moves with them (`signsInAs`).
+      const signIn = signsInAs(lane.harness)
+      if (!harnesses.includes(signIn)) continue
+      const background = this.workers.backgroundOf(handle.run)
+      running.push({
+        task: handle.task,
+        worktree: lane.spec.cwd,
+        harness: signIn,
+        account: lane.account ?? null,
+        idle: this.workers.turnOf(handle.run) === 'idle' && (background?.length ?? 0) === 0,
+      })
+    }
+    await balanceAccounts({
+      rule: { at: swap.at, back: swap.back },
+      now,
+      standings: planStandings(this.planUsage(), now),
+      newAgents,
+      running,
+      current: () => ({ swaps: this.swaps, homes: this.swapHomes }),
+      exists: this.signInExists,
+      signedIn: async (harness, name) => {
+        // With a deadline: a harness that does not answer is not one to send work to.
+        let late: ReturnType<typeof setTimeout> | undefined
+        const status = await Promise.race([
+          // A check that throws stops the pass, which says why once: never read as "not signed in".
+          this.adapterFor(harness, name ?? undefined).account(),
+          new Promise<null>((done) => {
+            late = setTimeout(() => done(null), SIGNED_IN_MS)
+            late.unref?.()
+          }),
+        ]).finally(() => clearTimeout(late))
+        return status?.signedIn === true
+      },
+      ownName: (harness, name) => (name === null ? ownSignInName(this.config, harness) : null),
+      write: (line) => this.writeSwap(line),
+      move: async (agent, to) => {
+        const moved = await this.setAgentAccount({
+          task: agent.task,
+          worktree: agent.worktree,
+          account: to,
+          by: 'swap',
+        })
+        return { carried: moved.carried }
+      },
+    })
   }
 
   info(): WorkbenchInfo {
@@ -1183,6 +1547,11 @@ export class Workbench {
   /** Paste into a lane as its program asked for pastes: bracketed only while it has that on. */
   paste(lane: LaneId, text: string): Promise<void> {
     return this.registry.paste(lane, text)
+  }
+
+  /** Tell a lane whether it has the window's keyboard: a focus report, to a program that asked for them. */
+  keyboard(lane: LaneId, has: boolean): Promise<void> {
+    return this.registry.keyboard(lane, has)
   }
 
   /** Whether a lane's program has taken the whole screen — nano, vim, less — rather than sitting at a prompt. */
@@ -1393,7 +1762,22 @@ export class Workbench {
         `a task in ${req.project} cannot finish when settled: its agents open no review here (push is ${pushFor(this.config, req.project, 'worktree').mode}). Use said, idle or manual`,
       )
     }
+    const follows = [...new Set((req.follows ?? []).map((one) => one.trim()).filter(Boolean))]
+    if (follows.length > 0) {
+      const problem = followsProblem(await documentsOf(this), follows, req.by)
+      if (problem) throw new Error(problem)
+    }
     const done = req.done
+    // Told as a persona: the one a template's step named, or the one where it
+    // came from calls for (`personaByOrigin`), written once into the task file.
+    const unsaid: string[] = []
+    const persona = req.persona ?? (await personaFor(this.home, req, (text) => unsaid.push(text)))
+    for (const message of unsaid) {
+      await this.log.append({
+        type: 'warning',
+        detail: { message: `${req.project}/${req.slug}: ${message}` },
+      })
+    }
     // Whatever an older Tade added to this project's ignore rules for a
     // folder that is not there any more.
     await takeBackOwnIgnore(this.log, req.project, root)
@@ -1412,11 +1796,10 @@ export class Workbench {
       ...(done ? { done } : {}),
       ...(req.produces ? { produces: req.produces } : {}),
       ...(req.kind ? { kind: req.kind } : {}),
+      ...(persona ? { persona } : {}),
       ...(req.start ? { start: req.start } : {}),
       ...(req.parked ? { parked: true } : {}),
       ...(req.effort ? { effort: req.effort } : {}),
-      race: req.race,
-      replay: req.replay,
       ...(req.merges ? { merges: req.merges } : {}),
       harness: req.harness,
       prepare: configured?.prepare,
@@ -1435,15 +1818,15 @@ export class Workbench {
         // The journal is where "what was that about" gets answered.
         intent_spoken: req.intent,
         ...(req.effort ? { effort: req.effort } : {}),
-        ...(req.race ? { race: req.race } : {}),
-        ...(req.replay ? { replay: req.replay } : {}),
         ...(req.by ? { by: req.by } : {}),
         ...(req.asked ? { asked: req.asked } : {}),
         ...(done ? { done } : {}),
         ...(req.produces ? { produces: req.produces } : {}),
         ...(req.kind && req.kind !== 'change' ? { kind: req.kind } : {}),
+        ...(persona ? { persona: persona.name } : {}),
         ...(req.proposed ? { proposed: true, title: req.proposed.title } : {}),
         ...(req.start ? waitedDetail(req.start.after) : {}),
+        ...(follows.length > 0 ? { follows } : {}),
         ...(req.start?.at ? { at: req.start.at } : {}),
         ...preparedDetail(task.prepared),
       },
@@ -1470,8 +1853,7 @@ export class Workbench {
           await this.log.append(event)
         },
         createTask: (req) => this.createTask(req),
-        resolveModel: (said, harness) => this.resolveModel(said, harness),
-        harnesses: Object.keys(HARNESS_ADAPTERS),
+        resolveModel: (said) => this.resolveModel(said),
         keyOf: this.keyOf(),
       },
       plan,
@@ -2013,9 +2395,12 @@ export class Workbench {
     const harness = req.harness ?? (await this.harnessOf(req.task))
     // A name the own sign-in was given is the own sign-in (`signInChosen`).
     const named = req.account ? signInChosen(this.config, harness, req.account) : null
-    const account = req.account
+    // One nobody chose for this start goes where a plan that ran low sent its
+    // sign-in's work (`workers.swap`); its conversation is carried there below.
+    const meant = req.account
       ? (named ?? undefined)
       : await this.accountOf(req.task, harness, req.cwd)
+    const account = req.account ? meant : this.swappedFor(harness, meant)
     const adapter = this.adapterFor(harness, account)
     const resuming = await this.bringConversation(req, harness, account)
     const extras = withTade(
@@ -2026,7 +2411,7 @@ export class Workbench {
           cwd: req.cwd,
           harness,
         }),
-      await this.agentPrompt(req.task, req.cwd, adapter.capabilities.done),
+      await this.agentPrompt(req.task, req.cwd, adapter.capabilities),
     )
     const { chosen } = await taskSaid(this.home, req.task)
     // Titled by its work, never by what it is told first (`titleForWork`).
@@ -2090,6 +2475,7 @@ export class Workbench {
         ...(req.openedAt !== undefined ? { openedAt: req.openedAt } : {}),
       })
       this.followExit(lane)
+      if (account !== meant) void this.startedSwapped(req.task, harness, meant, account)
       return over ? { ...record, over } : record
     } catch (err) {
       // Nothing to supervise after all.
@@ -2182,7 +2568,7 @@ export class Workbench {
     harness: string,
     workdir: string | null,
     /** The setup run in its box before it started, and where what it printed is there (`readyBox`). */
-    setup: { command: string; log: string } | null = null,
+    setup: { command: string; log: string; told?: string } | null = null,
   ): Promise<BoxedTold> {
     const name = req.task.slice(req.task.indexOf('/') + 1)
     const extras = withTade(
@@ -2194,7 +2580,7 @@ export class Workbench {
           harness,
           boxed: true,
         }),
-      await this.agentPrompt(req.task, req.cwd, this.adapterFor(harness).capabilities.done, {
+      await this.agentPrompt(req.task, req.cwd, this.adapterFor(harness).capabilities, {
         worktree: workdir ?? 'the working folder of your box',
         branch: `${TASK_BRANCH_PREFIX}${name}`,
         ...(setup ? { setup } : {}),
@@ -2438,8 +2824,8 @@ export class Workbench {
   /** A harness's sign-ins other than this one: none for one that has only the one. */
   private otherSignIns(harness: string, than: string | undefined): (string | undefined)[] {
     if (!this.adapterFor(harness).capabilities.accounts) return []
-    const added = Object.keys(this.config.accounts).filter(
-      (name) => this.config.accounts[name]?.harness === harness,
+    const added = Object.keys(this.config.accounts).filter((name) =>
+      isAccountOf(this.config, name, harness),
     )
     return [undefined, ...added].filter((one) => one !== than)
   }
@@ -2486,25 +2872,29 @@ export class Workbench {
   private async agentPrompt(
     task: string,
     cwd: string,
-    canSayDone: boolean,
+    /** What its harness lets it say: that it is done, and whether the person typed to it (`typed`). */
+    can: Pick<WorkerCapabilities, 'done' | 'typed'>,
     /**
      * Where an agent in a box works: its own checkout, on its own branch, and
      * nothing of this machine's — the setup it was readied with too, whose log
      * is in the box, never a worktree's here, which it cannot read.
      */
-    inBox?: { worktree: string; branch: string; setup?: { command: string; log: string } },
+    inBox?: {
+      worktree: string
+      branch: string
+      setup?: { command: string; log: string; told?: string }
+    },
   ): Promise<string> {
     const project = task.split('/')[0] ?? ''
     const configured = this.config.projects[project]
     const said = await taskSaid(this.home, task)
-    const { intent, produces, replay, merges } = said
+    const { intent, produces, merges } = said
     // A box's checkout is its own, whatever the project's agents share here.
     const workspace = inBox ? 'worktree' : said.workspace
-    // A replay's entrant is a measurement of a candidate: it is never pushed.
     // A parted branch's merge is told its own push in its own words — onto
     // the branch itself, never a review — so no sentence here may tell it to
     // push its branch and open one (`mergeProposal`).
-    const push = replay || merges ? 'never' : pushFor(this.config, project, workspace).mode
+    const push = merges ? 'never' : pushFor(this.config, project, workspace).mode
     const head = await git(cwd, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
     const context = taskContextPath(this.home, task)
     const { checks } = await checksTold(
@@ -2517,6 +2907,7 @@ export class Workbench {
     return composeAgentPrompt({
       task,
       ...(said.reads ? { reads: said.reads } : {}),
+      ...(said.persona ? { persona: said.persona } : {}),
       project,
       worktree: inBox?.worktree ?? cwd,
       root: inBox ? null : configured ? expandHome(configured.root) : null,
@@ -2543,7 +2934,9 @@ export class Workbench {
       ...(produces && !producesProblem(produces)
         ? { produces: producesPath(this.home, task, produces) }
         : {}),
-      canSayDone,
+      canSayDone: can.done,
+      // Told to say the person answered it in its lane only where nothing else can.
+      heardTyped: can.typed === true,
       // Told it finishes when its review settles only where it can open one:
       // a `settled` task whose project pushes nothing was told to wait for a
       // review nobody could open, and sat idle on a slot (ipax, 13 Dec).
@@ -2556,7 +2949,8 @@ export class Workbench {
    * one the supervisor answers its runs with, never a second made to ask.
    */
   private adapterFor(harness?: string, account?: string | null): WorkerAdapter {
-    const id = harness ?? this.config.workers.routes[this.config.workers.default]?.harness ?? 'pi'
+    const id =
+      harness ?? this.config.workers.routes[this.config.workers.default]?.harness ?? 'durable'
     const own = this.adapters[id]
     if (!own)
       throw new Error(
@@ -2611,11 +3005,10 @@ export class Workbench {
   ): Promise<string | undefined> {
     const own = await this.taskAccount(task)
     if (own === OWN_SIGN_IN) return undefined
-    if (own) return this.config.accounts[own]?.harness === harness ? own : undefined
+    if (own) return isAccountOf(this.config, own, harness) ? own : undefined
     const ran = this.registry.get(`${task}/agent` as LaneId)
     const usable =
-      ran?.harness === harness &&
-      (!ran.account || this.config.accounts[ran.account]?.harness === harness)
+      ran?.harness === harness && (!ran.account || isAccountOf(this.config, ran.account, harness))
     const last = usable ? ran.account : this.accountUsing(harness, task.split('/')[0] ?? null)
     if ((usable && ran.alive) || this.otherSignIns(harness, last).length === 0) return last
     const kept = await this.keptOn(task, cwd ?? ran?.spec.cwd ?? '', harness, last)
@@ -2681,7 +3074,11 @@ export class Workbench {
     task: string,
   ): Promise<{ harness: string; account: string | null; capabilities: WorkerCapabilities }> {
     const harness = await this.harnessOf(task)
-    const account = await this.accountOf(task, harness)
+    const at = await this.accountOf(task, harness)
+    // Where it would start, which is what a start's plan is read for: one
+    // running is where it is until the swap moves it.
+    const running = this.registry.get(`${task}/agent` as LaneId)?.alive === true
+    const account = running ? at : this.swappedFor(harness, at)
     return {
       harness,
       account: account ?? null,
@@ -2790,6 +3187,8 @@ export class Workbench {
     harness: string
     kind?: 'subscription' | 'api-key'
     share?: boolean
+    /** Who asked, and their words, as the `config_changed` line says it: the orchestrator, on a line of theirs. */
+    by?: { by: string; said: string }
   }): Promise<void> {
     const name = req.name.trim().toLowerCase()
     const parsed = AccountName.safeParse(name)
@@ -2808,19 +3207,34 @@ export class Workbench {
     }
     const kind = req.kind ?? 'subscription'
     const share = req.share ?? true
-    await this.writeConfig(`accounts.${name}`, { harness: req.harness, kind, share })
+    await this.writeConfig(`accounts.${name}`, { harness: req.harness, kind, share }, false, req.by)
     await this.adapterFor(req.harness, name).prepareAccount(share)
     await this.log.append({
       type: 'state_change',
-      detail: { account: name, harness: req.harness, kind, added: true, by: 'you' },
+      detail: { account: name, harness: req.harness, kind, added: true, by: req.by?.by ?? 'you' },
     })
   }
 
   /**
    * Take an account away: signed out, its folder removed, its name gone —
    * and nothing left pointing at it. Refused while an agent runs as it.
+   *
+   * A second removal while one runs joins it rather than starting another:
+   * signing out and deleting the folder take seconds, so a second press — from
+   * the window, the away view or `tade accounts remove` — arrived while the
+   * first was still working, passed every check and wrote `removed` twice.
    */
-  async removeAccount(name: string): Promise<void> {
+  removeAccount(name: string, by?: { by: string; said: string }): Promise<void> {
+    const running = this.removingAccounts.get(name)
+    if (running) return running
+    const removal = this.removeAccountOnce(name, by).finally(() => {
+      this.removingAccounts.delete(name)
+    })
+    this.removingAccounts.set(name, removal)
+    return removal
+  }
+
+  private async removeAccountOnce(name: string, by?: { by: string; said: string }): Promise<void> {
     const account = this.config.accounts[name]
     if (!account) throw new Error(`no account called ${name}`)
     const adapter = this.adapterFor(account.harness, name)
@@ -2847,11 +3261,11 @@ export class Workbench {
       if (said.accounts?.[account.harness] === name)
         await this.writeConfig(`projects.${project}.accounts.${account.harness}`, undefined)
     }
-    await this.writeConfig(`accounts.${name}`, undefined)
+    await this.writeConfig(`accounts.${name}`, undefined, false, by)
     delete this.adapters[adapterKey(account.harness, name)]
     await this.log.append({
       type: 'state_change',
-      detail: { account: name, harness: account.harness, removed: true, by: 'you' },
+      detail: { account: name, harness: account.harness, removed: true, by: by?.by ?? 'you' },
     })
   }
 
@@ -2921,7 +3335,13 @@ export class Workbench {
    * harness can carry it, so it goes on rather than starting over; a running
    * agent is started again there.
    */
-  async setAgentAccount(req: { task: string; worktree: string; account: string | null }): Promise<{
+  async setAgentAccount(req: {
+    task: string
+    worktree: string
+    account: string | null
+    /** Who moved it: the person (or the orchestrator on their words), or `workers.swap`. */
+    by?: 'you' | 'swap'
+  }): Promise<{
     account: string | null
     restarted: boolean
     carried: boolean
@@ -2930,7 +3350,7 @@ export class Workbench {
   }> {
     const harness = await this.harnessOf(req.task)
     req = { ...req, account: signInChosen(this.config, harness, req.account) }
-    if (req.account && this.config.accounts[req.account]?.harness !== harness) {
+    if (req.account && !isAccountOf(this.config, req.account, harness)) {
       throw new Error(`${req.account} is not a ${harness} account`)
     }
     const current = await this.accountOf(req.task, harness, req.worktree)
@@ -2959,7 +3379,7 @@ export class Workbench {
     await this.log.append({
       type: 'state_change',
       task: req.task,
-      detail: { account: req.account ?? 'default', carried, by: 'you' },
+      detail: { account: req.account ?? 'default', carried, by: req.by ?? 'you' },
     })
     return {
       account: req.account,
@@ -3010,10 +3430,16 @@ export class Workbench {
    * Write one setting from the Accounts page, read the config back so what was
    * written is what runs, and write it down as `config_changed` (`config-kept.ts`).
    */
-  private async writeConfig(key: string, value: KeptWrite['value'], secret = false): Promise<void> {
-    const kept = keptIn(this.home, [{ key, value, secret }], 'window')
+  private async writeConfig(
+    key: string,
+    value: KeptWrite['value'],
+    secret = false,
+    asked?: { by: string; said: string },
+  ): Promise<void> {
+    const kept = keptIn(this.home, [{ key, value, secret }], asked?.by ?? 'window')
     this.config = kept.config
-    await recordKept(kept.changes, (line) => this.log.append(line))
+    const changes = asked ? kept.changes.map((one) => ({ ...one, said: asked.said })) : kept.changes
+    await recordKept(changes, (line) => this.log.append(line))
   }
 
   /**
@@ -3095,8 +3521,11 @@ export class Workbench {
       // as words whatever they begin with (`steeredWords`): a command nobody
       // can vouch for is never run by typing it.
       const words = steeredWords(message, { commands: [] })
+      // Tade's words, typed: never to be taken for the person's (`saidByTade`).
+      this.workers.told(lane as RunId, words)
       // The newline is the send: without it the words sit in pi's input box.
       await this.registry.write(lane, Buffer.from(`${words}\n`, 'utf8'))
+      await this.workers.sent(lane as RunId, 'typed', words, task as TaskId)
     }
   }
 
@@ -3295,8 +3724,56 @@ export class Workbench {
       return
     }
     const lane = `${task}/agent` as LaneId
-    await this.workers.stop(lane as RunId).catch(() => {})
+    const record = this.registry.get(lane)
+    if (this.workers.has(lane as RunId)) await this.workers.stop(lane as RunId).catch(() => {})
+    // Not supervised by this window — one that opened after its lane ended — and perhaps still
+    // its harness's: asked of that harness, which ends what it holds.
+    else
+      await Promise.resolve()
+        .then(() => this.adapterFor(record?.harness, record?.account).stop(lane as RunId))
+        .catch((err: Error) =>
+          this.log.append({
+            type: 'warning',
+            task,
+            detail: { message: `${task}'s agent could not be stopped: ${err.message}` },
+          }),
+        )
     await this.registry.close(lane)
+  }
+
+  /**
+   * The agents working right now, by task: each harness's own answer where it holds its agents
+   * itself (`held`), whatever lane is open on them, and a live lane's otherwise. An agent a lane
+   * once viewed whose harness could not be asked is counted by its lane, and the harness said.
+   */
+  async workingAgents(): Promise<{ lanes: LaneRecord[]; warnings: string[] }> {
+    const agents = this.registry.list().filter((lane) => lane.kind === 'agent')
+    const warnings: string[] = []
+    const held = new Map<string, Set<string> | null>()
+    for (const lane of agents) {
+      const key = adapterKey(lane.harness ?? '', lane.account)
+      if (held.has(key)) continue
+      let adapter: WorkerAdapter
+      try {
+        adapter = this.adapterFor(lane.harness, lane.account)
+      } catch (err) {
+        warnings.push(`${key} could not be asked which agents it holds: ${(err as Error).message}`)
+        held.set(key, null)
+        continue
+      }
+      if (!adapter.held) {
+        held.set(key, null)
+        continue
+      }
+      const runs = await adapter.held()
+      if (runs === null) warnings.push(`${adapter.id} could not say which agents it holds`)
+      held.set(key, runs === null ? null : new Set(runs))
+    }
+    const lanes = agents.filter((lane) => {
+      const runs = held.get(adapterKey(lane.harness ?? '', lane.account))
+      return runs ? runs.has(lane.id) || lane.alive : lane.alive
+    })
+    return { lanes, warnings }
   }
 
   /** The agents working right now. */
@@ -3317,34 +3794,21 @@ export class Workbench {
     return this.workers.turnOf(run)
   }
 
+  /**
+   * What an agent left running past its turn, as its harness said — for one
+   * in a box, as its node last told it; undefined where it cannot say.
+   */
+  backgroundOf(run: string): BackgroundWork[] | undefined {
+    const boxed = this.boxedOn(run)
+    if (boxed) return boxed.background
+    return this.workers.backgroundOf(run)
+  }
+
   /** What an agent has up in its own lane for a person, or null for nothing. */
   upInLaneOf(run: string): UpInLane | null {
-    const boxed = this.boxedOn(run)
-    if (boxed) {
-      const up = boxed.inLane
-      return up ? { asks: up.says, form: up.kind !== 'permission', kind: up.kind } : null
-    }
+    // A boxed agent's node does not say it: nothing in a box is drawn as asking you.
+    if (this.boxedOn(run)) return null
     return this.workers.upInLaneOf(run)
-  }
-
-  /** What a task's agent has up in its own lane, whole, or null for nothing (`InLane`). */
-  inLaneOf(task: string): InLane | null {
-    if (this.boxed) return this.boxed.doingOf?.(task)?.inLane ?? null
-    return this.workers.inLaneOf(task)
-  }
-
-  /**
-   * Answer what a task's agent has up in its own lane by the options picked,
-   * through its harness's keys, written down as `by`'s. Throws the harness's
-   * refusal where it is not up any more or cannot be answered so.
-   */
-  answerInLane(task: string, id: string, picks: InLanePicks, by: string): Promise<void> {
-    if (this.boxed) {
-      if (!this.boxed.answer)
-        return Promise.reject(new Error(`answering ${task}'s agent in its box ${NOT_FROM_HERE}`))
-      return this.boxed.answer(task, id, picks, by)
-    }
-    return this.workers.answerInLane(task, id, picks, by)
   }
 
   /** A boxed agent by the run `runs()` lists it as (its lane), as its node last told it. */
@@ -3416,34 +3880,115 @@ export class Workbench {
    * user — never here, where its install scripts would run as the server — so
    * its agent does not find a bare clone and go looking for a package manager.
    * What it said is said to the agent where it can read it; one that failed or
-   * ran out of time is a `warning` too, and its agent starts all the same, told
-   * to deal with it, as a worktree's does. Null where nothing ran.
+   * could not be run is a `warning` too, and its agent starts all the same,
+   * told that ending's sentence (`endingTold`) as a worktree's is. One stopped at its deadline is said and written down
+   * as a worktree's is: `cutShortTold` in what its agent is told, and a
+   * `setup_cut_short` — written here, since this is where it ended and this
+   * holds the home, where a worktree's lane can only leave a file for the
+   * window to find (`lookAtSetups`). Null where nothing ran.
    */
   private async readyBox(
     task: string,
-    setup: { command: string; ms: number },
-  ): Promise<{ command: string; log: string } | null> {
+    setup: { command: string; ms: number; from: string },
+  ): Promise<{ command: string; log: string; told?: string } | null> {
     const shell = await this.inBox(task)
     if (!shell) return null
-    const why = await shell.run(boxSetupLine(setup.command), { ms: setup.ms }).then(
+    const began = Date.now()
+    const ended = await shell.run(boxSetupLine(setup.command), { ms: setup.ms }).then(
       (ran) =>
         ran.code === 0
           ? null
           : ran.timedOut
-            ? `ran out of time after ${Math.round(setup.ms / 1000)}s`
-            : `failed with exit ${ran.code ?? 'unknown'}`,
-      (cause: Error) => `could not be run there: ${cause.message}`,
+            ? ('deadline' as const)
+            : { how: 'failed' as const, said: `failed with exit ${ran.code ?? 'unknown'}` },
+      (cause: Error) => ({
+        how: 'unstarted' as const,
+        said: `could not be run there: ${cause.message}`,
+        why: cause.message,
+      }),
     )
     const log = join(shell.root, BOX_SETUP_LOG)
-    if (why)
+    const deadline_s = Math.round(setup.ms / 1000)
+    const at = Date.now()
+    await this.boxSetupEnded(task, setup, {
+      how: ended === null ? 'done' : ended === 'deadline' ? 'deadline' : ended.how,
+      command: setup.command,
+      deadline_s,
+      ran_s: Math.round((at - began) / 1000),
+      at,
+      said:
+        ended === null
+          ? 'done'
+          : ended === 'deadline'
+            ? `stopped: it ran past ${deadline_s}s`
+            : ended.said,
+    })
+    if (ended === 'deadline') {
+      await this.log.append({
+        type: 'setup_cut_short',
+        task,
+        detail: {
+          command: setup.command,
+          deadline_s,
+          ran_s: Math.round((at - began) / 1000),
+          at,
+          log,
+        },
+      })
+      return {
+        command: setup.command,
+        log,
+        told: cutShortTold({ command: setup.command, deadline_s }, log),
+      }
+    }
+    if (!ended) return { command: setup.command, log }
+    await this.log.append({
+      type: 'warning',
+      task,
+      detail: {
+        message: `${task}'s box's setup (${setup.command}) ${ended.said}; its agent starts all the same, told ${'why' in ended ? 'why' : `to read ${log} in its box`}`,
+      },
+    })
+    return {
+      command: setup.command,
+      log,
+      // A run that never reached the box wrote no log: why is said instead.
+      told: endingTold(
+        ended.how,
+        { command: setup.command, deadline_s },
+        log,
+        'why' in ended ? ended.why : undefined,
+      ),
+    }
+  }
+
+  /**
+   * How a box's setup ended, written where a worktree's lane writes its own
+   * (`writeSetupEnded`) and its setup named in the task's file (`nameTaskSetup`),
+   * so status says it beside the task as it says a worktree's (`setupSaid`).
+   * One that could not be written is a `warning`: the agent starts all the same.
+   */
+  private async boxSetupEnded(
+    task: string,
+    setup: { command: string; from: string },
+    ended: SetupEnded,
+  ): Promise<void> {
+    try {
+      await nameTaskSetup(this.home, task, {
+        command: setup.command,
+        from: setup.from,
+        deadline_s: ended.deadline_s,
+      })
+      await writeSetupEnded(this.home, task, ended)
+    } catch (err) {
       await this.log.append({
         type: 'warning',
         task,
         detail: {
-          message: `${task}'s box's setup (${setup.command}) ${why}; its agent starts all the same, told to read ${log} in its box`,
+          message: `${task}'s box's setup (${setup.command}) ${ended.said}, and that could not be written down for status: ${err instanceof Error ? err.message : String(err)}`,
         },
       })
-    return { command: setup.command, log }
+    }
   }
 
   /**
@@ -3483,7 +4028,12 @@ export class Workbench {
   async continueRun(run: RunId, slept: number): Promise<void> {
     const handle = this.workers.list().find((one) => one.run === run)
     if (!handle) throw new WorkerNotFoundError(run)
-    const on = { adapter: this.workers.adapterOf(run), task: handle.task, log: this.log }
+    const on = {
+      adapter: this.workers.adapterOf(run),
+      task: handle.task,
+      log: this.log,
+      told: (said: RunId, words: string) => this.workers.told(said, words),
+    }
     await continueAgent(run, slept, on)
   }
 
@@ -3560,8 +4110,7 @@ export class Workbench {
    * what the harness offers (`startingModel`), because handed both pi makes up
    * a model under the provider's name and the agent starts on nothing that
    * exists. Asked only of a harness that routes (`provider` is null): one that
-   * reaches its models through its own provider never reads the route's, and
-   * asking Codex is a program run.
+   * reaches its models through its own provider never reads the route's.
    */
   private async modelFor(
     task: string,
@@ -3629,8 +4178,7 @@ export class Workbench {
    * failure that stopped it.
    *
    * What it costs when they are not is one-sided. A detach that failed leaves a
-   * lane running, which is survivable and is what the tmux driver does on
-   * purpose; a journal left open leaves a file descriptor nobody holds a
+   * lane running, which is survivable; a journal left open leaves a file descriptor nobody holds a
    * reference to any more, and since Node 20 that is not a leak that waits for
    * the process to end — it is an **error thrown out of the garbage
    * collector**, landing on whatever happened to be running at the time. In
@@ -3645,12 +4193,13 @@ export class Workbench {
     const step = (what: () => Promise<unknown>) => what().catch((err) => void trouble.push(err))
     await step(() => this.log.append({ type: 'tade_closing', detail: { pid: process.pid } }))
     // Let go of both, ending neither: saying `shutdown` to an agent because a
-    // window closed would stop exactly the work the tmux driver keeps alive.
+    // window closed would stop exactly the work the agent host keeps alive.
     await step(() => this.workers.detach())
     await step(() => this.registry.detach())
     // Stopped rather than waited for, and what was not done is written down.
     await step(() => this.scratches.close())
     await step(() => this.sweeper.close())
+    this.stopRemembering?.()
     await step(() => this.log.close())
     await step(() => this.lock.release())
     if (trouble.length > 0) throw trouble[0]
@@ -3733,7 +4282,7 @@ function withTade(extras: WorkerExtras | undefined, told: string): WorkerExtras 
 /**
  * What a harness's record says was spent while Tade was closed, as the usage
  * lines it is written down in: one, as it always was, unless the harness
- * tells turn by turn what a plan paid for (`HarnessSpend.plan`, OpenCode's).
+ * tells turn by turn what a plan paid for (`HarnessSpend.plan`).
  * Then the plan's share the journal has not heard of is a line of its own
  * (`plan: true`) and the rest another (`plan: false`), so a plan's tokens are
  * never priced at nought as money. The record keeps a plan's share as a total

@@ -1,7 +1,7 @@
 import { Markdown, type MarkdownTheme } from '@earendil-works/pi-tui/dist/components/markdown.js'
 import { visibleWidth } from '@earendil-works/pi-tui/dist/utils.js'
 import { printableLines } from '@tade/core/pure'
-import { highlight } from './highlight.ts'
+import { highlight, type Tints, tintsOf } from './highlight.ts'
 import { placeOf, type Span, wordStep } from './input.ts'
 import { extensionOf } from './paths.ts'
 import { QUIET } from './skin.ts'
@@ -93,10 +93,10 @@ export function formattable(file: ViewedFile): boolean {
   return file.language === 'markdown' && !file.binary && file.error === null
 }
 
-/** The source, one coloured line per line of the file. */
-export function sourceLines(file: ViewedFile, plain: boolean): string[] {
+/** The source, one line per line of the file, coloured in a skin. */
+export function sourceLines(file: ViewedFile, skin: Tints): string[] {
   if (file.binary || file.error) return []
-  const lines = highlight(file.text, file.language, plain)
+  const lines = highlight(file.text, file.language, skin)
   // A file ending in a newline has no empty last line to show.
   if (lines.length > 1 && lines.at(-1) === '') lines.pop()
   return lines
@@ -115,13 +115,13 @@ export function textLines(file: ViewedFile): string[] {
 }
 
 /** One line coloured on its own: a line just typed, which no whole-file pass has seen. */
-export function colouredLine(text: string, language: string | null, plain: boolean): string {
-  return highlight(text, language, plain)[0] ?? text
+export function colouredLine(text: string, language: string | null, skin: Tints): string {
+  return highlight(text, language, skin)[0] ?? text
 }
 
-/** Markdown as it reads, at a width: headings, lists and code blocks laid out. */
-export function formattedLines(file: ViewedFile, width: number, plain: boolean): string[] {
-  return markdownLines(file.text, width, plain, 1)
+/** Markdown as it reads, at a width, in a skin: headings, lists and code blocks laid out. */
+export function formattedLines(file: ViewedFile, width: number, skin: Tints): string[] {
+  return markdownLines(file.text, width, skin, 1)
 }
 
 /**
@@ -162,20 +162,62 @@ function shallowHeadings(markdown: string): string {
 }
 
 /**
- * Any markdown as it reads, at a width: the viewer's files, the orchestrator's
- * answers, an extension's page. Somebody else's words, nearly always, so made
- * text first (`printable`) — a tab given the three columns the renderer gives
- * one, so nothing about how it lays out moves.
+ * Any markdown as it reads, at a width, in a skin: the viewer's files, the
+ * orchestrator's answers, an extension's page. Somebody else's words, nearly
+ * always, so made text first (`printable`) — a tab given the three columns the
+ * renderer gives one, so nothing about how it lays out moves.
  */
-export function markdownLines(text: string, width: number, plain: boolean, padding = 0): string[] {
+export function markdownLines(text: string, width: number, skin: Tints, padding = 0): string[] {
   const markdown = new Markdown(
     shallowHeadings(printableLines(text.replace(/\t/g, '   '))),
     padding,
     0,
-    plain ? PLAIN_THEME : COLOUR_THEME,
+    themeOf(skin),
   )
   return markdown.render(Math.max(10, width)).filter((line) => !line.includes(FENCE))
 }
+
+/**
+ * The tones markdown is painted in: the designed 256, said through the skin
+ * (`Skin.tint`) like code is, so on the terminal's own colours a quote is a
+ * step off its ground rather than a fixed grey that vanishes on white.
+ */
+const TONES = {
+  heading: 80,
+  link: 75,
+  linkUrl: QUIET,
+  code: 114,
+  codeBlock: 252,
+  quote: 248,
+  rule: 240,
+  bullet: 179,
+  filled: 214,
+  figure: 255,
+  column: 248,
+  done: 114,
+  wrong: 203,
+  waiting: 176,
+} as const
+
+/**
+ * Which colours markdown is painted in, as one string: what a part that keeps
+ * laid-out markdown compares to know it was laid out in another theme
+ * (`transcript-view.ts`). Its fences' code is in it too (`tintsOf`).
+ */
+export function markdownTints(skin: Tints): string {
+  if (!skin.colour) return ''
+  let tints = tinted.get(skin)
+  if (tints === undefined) {
+    tints = `${Object.values(TONES)
+      .map((tone) => skin.tint(tone))
+      .join(' ')} ${tintsOf(skin)}`
+    tinted.set(skin, tints)
+  }
+  return tints
+}
+
+/** Worked out once a skin: the transcript asks for every answer on every frame. */
+const tinted = new WeakMap<Tints, string>()
 
 const paint =
   (code: string) =>
@@ -183,54 +225,79 @@ const paint =
     text === '' ? '' : `\x1b[${code}m${text}\x1b[0m`
 const same = (text: string) => text
 
-const COLOUR_THEME: MarkdownTheme = {
-  heading: paint('38;5;80;1'),
-  link: paint('38;5;75;4'),
-  linkUrl: paint(`38;5;${QUIET}`),
-  code: paint('38;5;114'),
-  codeBlock: paint('38;5;252'),
-  codeBlockBorder: () => FENCE,
-  quote: paint('38;5;248;3'),
-  quoteBorder: paint('38;5;240'),
-  hr: paint('38;5;240'),
-  listBullet: paint('38;5;179'),
-  bold: paint('1'),
-  italic: paint('3'),
-  strikethrough: paint('9'),
-  underline: paint('4'),
-  // A fence's language is whatever was typed after the backticks; highlight.js
-  // knows the usual short names (`ts`, `sh`) and leaves anything else plain —
-  // except `chart`, which is Tade's own: a little table of bars that has to
-  // keep its columns, so it is written in a fence and painted here.
-  highlightCode: (code, lang) =>
-    lang === 'chart' ? chartLines(code) : highlight(code, lang ?? null),
+/** A skin's theme, built once per skin: an extension's page is laid out on every frame. */
+const themes = new WeakMap<Tints, MarkdownTheme>()
+
+function themeOf(skin: Tints): MarkdownTheme {
+  if (!skin.colour) return PLAIN_THEME
+  let theme = themes.get(skin)
+  if (!theme) {
+    theme = colourTheme(skin)
+    themes.set(skin, theme)
+  }
+  return theme
 }
 
-const FILLED = paint('38;5;214')
-const REST = paint('38;5;240')
-const FIGURE = paint('38;5;255')
-const COLUMN = paint('38;5;248;1')
+function colourTheme(skin: Tints): MarkdownTheme {
+  const tone = (tone: number, style = '') => paint(`${skin.tint(tone)}${style}`)
+  const chart: Chart = {
+    filled: tone(TONES.filled),
+    rest: tone(TONES.rule),
+    figure: tone(TONES.figure),
+    column: tone(TONES.column, ';1'),
+    marks: {
+      '●': tone(TONES.done),
+      '✓': tone(TONES.done),
+      '✗': tone(TONES.wrong),
+      '◐': tone(TONES.waiting),
+      '▲': tone(TONES.waiting),
+      '○': tone(TONES.linkUrl),
+    },
+  }
+  return {
+    heading: tone(TONES.heading, ';1'),
+    link: tone(TONES.link, ';4'),
+    linkUrl: tone(TONES.linkUrl),
+    code: tone(TONES.code),
+    codeBlock: tone(TONES.codeBlock),
+    codeBlockBorder: () => FENCE,
+    quote: tone(TONES.quote, ';3'),
+    quoteBorder: tone(TONES.rule),
+    hr: tone(TONES.rule),
+    listBullet: tone(TONES.bullet),
+    bold: paint('1'),
+    italic: paint('3'),
+    strikethrough: paint('9'),
+    underline: paint('4'),
+    // A fence's language is whatever was typed after the backticks; highlight.js
+    // knows the usual short names (`ts`, `sh`) and leaves anything else plain —
+    // except `chart`, which is Tade's own: a little table of bars that has to
+    // keep its columns, so it is written in a fence and painted here.
+    highlightCode: (code, lang) =>
+      lang === 'chart' ? chartLines(code, chart) : highlight(code, lang ?? null, skin),
+  }
+}
 
 /**
- * The tones a row of a chart may be marked with, and the glyph that says which.
+ * How a chart is painted in a skin.
  *
- * The same four the window paints everywhere else and in the same colours —
- * green for done, red for gone wrong, violet for waiting on you, grey for
- * nothing to say — because a page that invents a fifth meaning for a colour is
- * a page somebody has to learn. The glyphs are the ones the agent list and the
- * project tabs already use, so what a `●` means is the same fact twice rather
- * than two facts.
+ * Its marks are the tones a row of a chart may be marked with, and the glyph
+ * that says which: the same four the window paints everywhere else and in the
+ * same colours — green for done, red for gone wrong, violet for waiting on you,
+ * grey for nothing to say — because a page that invents a fifth meaning for a
+ * colour is a page somebody has to learn. The glyphs are the ones the agent
+ * list and the project tabs already use, so what a `●` means is the same fact
+ * twice rather than two facts.
  *
  * Only the mark is painted, never the row: what the row says is figures and
  * names, and tinting a whole line green reads as the line being *about* green.
  */
-const MARKS: Readonly<Record<string, (text: string) => string>> = {
-  '●': paint('38;5;114'),
-  '✓': paint('38;5;114'),
-  '✗': paint('38;5;203'),
-  '◐': paint('38;5;176'),
-  '▲': paint('38;5;176'),
-  '○': paint(`38;5;${QUIET}`),
+interface Chart {
+  filled: (text: string) => string
+  rest: (text: string) => string
+  figure: (text: string) => string
+  column: (text: string) => string
+  marks: Readonly<Record<string, (text: string) => string>>
 }
 
 /**
@@ -243,29 +310,29 @@ const MARKS: Readonly<Record<string, (text: string) => string>> = {
  * fenced block is painted otherwise — turned every one of these into a wall of
  * text with some blocks in it.
  */
-function chartLines(code: string): string[] {
+function chartLines(code: string, chart: Chart): string[] {
   return code.split('\n').map((line) => {
-    const marked = markedIn(line)
+    const marked = markedIn(line, chart)
     if (marked) return marked
-    if (!/[█░]/.test(line)) return /\d/.test(line) ? line : COLUMN(line)
-    return figured(line)
+    if (!/[█░]/.test(line)) return /\d/.test(line) ? line : chart.column(line)
+    return figured(line, chart)
   })
 }
 
 /** A row with a tone mark at the front, painted; nothing when it has none. */
-function markedIn(line: string): string | null {
+function markedIn(line: string, chart: Chart): string | null {
   const found = /^(\s*)(\S)(\s)/.exec(line)
-  const tone = found?.[2] === undefined ? undefined : MARKS[found[2]]
+  const tone = found?.[2] === undefined ? undefined : chart.marks[found[2]]
   if (!found || !tone) return null
-  return `${found[1]}${tone(found[2] ?? '')}${found[3]}${figured(line.slice(found[0].length))}`
+  return `${found[1]}${tone(found[2] ?? '')}${found[3]}${figured(line.slice(found[0].length), chart)}`
 }
 
 /** Figures brightened and bars painted, wherever they are in a row. */
-function figured(text: string): string {
+function figured(text: string, chart: Chart): string {
   return text
-    .replace(/\d[\d.]*\s?(%|[KMGT]B)/g, (figure) => FIGURE(figure))
-    .replace(/█+/g, (run) => FILLED(run))
-    .replace(/░+/g, (run) => REST(run))
+    .replace(/\d[\d.]*\s?(%|[KMGT]B)/g, (figure) => chart.figure(figure))
+    .replace(/█+/g, (run) => chart.filled(run))
+    .replace(/░+/g, (run) => chart.rest(run))
 }
 
 const PLAIN_THEME: MarkdownTheme = {

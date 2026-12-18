@@ -223,7 +223,7 @@ describe('a project whose root the config writes with ~', () => {
       home,
       tadeHome: home,
       pr: false,
-      processes: async () => ({ processes: [], servers: { looked: true, alive: 0 }, warnings: [] }),
+      processes: async () => ({ processes: [], warnings: [] }),
     })
     expect(world.warnings.filter((one) => one.includes('~'))).toEqual([])
     expect(world.projects.find((one) => one.name === 'shop')?.root).toBe(shop.root)

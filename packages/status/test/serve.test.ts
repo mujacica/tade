@@ -8,7 +8,7 @@ import { answeredOf, askOf, type Channel, isReady, serveStatus } from '../src/se
 // before it is believed, both ways.
 
 const ask: StatusAsk = {
-  config: ConfigSchema.parse({ workspace: { adopt: false } }),
+  config: ConfigSchema.parse({}),
   now: 0,
   home: '/nowhere',
   tadeHome: '/nowhere',
@@ -28,7 +28,6 @@ const workspace = {
     },
   ],
   elsewhere: [],
-  toolServers: { looked: true, alive: 0 },
   warnings: [],
 } as unknown as Workspace
 
@@ -181,10 +180,6 @@ describe('what comes off the pipe', () => {
       { id: 1, answer: { known: true, workspace: { ...workspace, warnings: [3] }, spent } },
       { id: 1, answer: { known: true, workspace: { ...workspace, elsewhere: {} }, spent } },
       { id: 1, answer: { known: true, workspace: { ...workspace, projects: {} }, spent } },
-      {
-        id: 1,
-        answer: { known: true, workspace: { ...workspace, toolServers: { alive: 0 } }, spent },
-      },
       {
         id: 1,
         answer: {

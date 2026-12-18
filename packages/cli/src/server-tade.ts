@@ -2,7 +2,14 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Heart, Said } from '@tade/app/heart'
 import { hereOf } from '@tade/app/wire/here'
-import { type Arm, type Config, InLane, loadConfig, type TaskId, type Unclosed } from '@tade/core'
+import {
+  type Arm,
+  BackgroundWork,
+  type Config,
+  loadConfig,
+  type TaskId,
+  type Unclosed,
+} from '@tade/core'
 import { expandHome, projectDir, taskDir } from '@tade/core/home'
 import { confluenceExtension } from '@tade/extension-confluence'
 import { intakeExtension } from '@tade/extension-intake'
@@ -22,7 +29,7 @@ import { routeFor } from '@tade/server/nodes'
 import { journalFor } from '@tade/server/user-journal'
 import { makeCollector } from '@tade/status'
 import type { Reporter } from '@tade/telemetry'
-import { approveIntake, Workbench } from '@tade/workbench'
+import { Workbench } from '@tade/workbench'
 import type { BoxedAgents, BoxedDoing } from '@tade/workbench/boxed'
 import { parse } from 'yaml'
 import { changeAsYou, parkAsYou } from './change-queued.ts'
@@ -31,6 +38,7 @@ import { closeAll } from './quitting.ts'
 import { environmentExtension, environmentSetupStart } from './server-environment.ts'
 import { asTheApp, rightsAt } from './server-github.ts'
 import { glanceOf } from './server-glance.ts'
+import { heldIntake } from './server-intake.ts'
 import { serverKnowledge } from './server-knowledge.ts'
 import { peeker } from './server-peek.ts'
 import { reviewOfTask } from './server-reviews.ts'
@@ -132,16 +140,21 @@ export interface ServerTadeOptions {
   agents?: BoxedAgents
 }
 
-/** A boxed agent as its node told it, its question read as one before anything believes it. */
-function boxedDoing(now: LaneDoing): BoxedDoing {
-  const up = now.inLane ? InLane.safeParse(now.inLane) : null
+/**
+ * A boxed agent as its node told it, what it left running read as such before
+ * anything believes it: background work of a kind this Tade does not know is
+ * none it can say, never nothing running. What an older node says is up in its
+ * lane (`inLane`) is not read: nothing puts anything up to be answered so.
+ */
+export function boxedDoing(now: LaneDoing): BoxedDoing {
+  const away = now.background ? BackgroundWork.array().safeParse(now.background) : null
   return {
     task: now.task,
     startedAt: now.startedAt,
     turn: now.turn,
-    inLane: up?.success ? up.data : null,
     did: now.did,
     ends: now.ends,
+    ...(away?.success ? { background: away.data } : {}),
   }
 }
 
@@ -214,6 +227,18 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     user === server.owner
       ? server.nodes.burstFrom(() => ({ allowed: burstNow.allowed, monthUsd: burstNow.month_usd }))
       : () => {}
+  // A person's day and the month (`boxes.budgets`): the owner's config read
+  // again at every node's report, so a change reaches every node's proxy
+  // within one; the last that read, where the file does not now.
+  let budgetsNow = config.boxes.budgets
+  const stopBudgets =
+    user === server.owner
+      ? server.nodes.limitsFrom(async () => {
+          const now = await loadConfig(configPath)
+          if (now.ok) budgetsNow = now.config.boxes.budgets
+          return { personDayUsd: budgetsNow.person_day_usd, orgMonthUsd: budgetsNow.month_usd }
+        })
+      : () => {}
   const client = await Workbench.open({
     home,
     held: {
@@ -232,11 +257,18 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             agent.repo ? rightsAt(agent.repo, { config, env: process.env }) : null,
           )
           if (refused !== null) throw new Error(refused)
-          // By the GitHub App's bot, with the person as co-author, where it pushes (§8.3).
+          // By the GitHub App's bot, with the person who asked as co-author,
+          // where it pushes (§8.3): as people.yaml keeps them now.
+          const asker = server.users.users.find((one) => one.id === user)
           const made = agent.repo
             ? await asTheApp(agent.repo, agent.task, {
                 config,
                 env: process.env,
+                asker: {
+                  ...(asker?.name ? { name: asker.name } : {}),
+                  ...(asker?.email ? { email: asker.email } : {}),
+                  owner: user === server.owner,
+                },
                 origin: server.linked?.originNow ?? null,
               })
             : null
@@ -283,13 +315,6 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
           }),
         steer: (task, message) => server.nodes.steer(task, message),
         budget: (task, budgetUsd) => server.nodes.budget(task, budgetUsd),
-        answer: (task, id, picks, by) =>
-          server.nodes.answer(
-            task,
-            id,
-            picks.map((one) => [...one]),
-            by,
-          ),
         doingOf: (task) => {
           const now = server.nodes.doingOf(task)
           return now ? boxedDoing(now) : null
@@ -384,6 +409,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       without: WITHOUT,
       ownTools: false,
       intake: true,
+      // Its "you" profile is this user's alone, counted from their own words.
+      person: { user, owner: user === server.owner },
       // Its way to a model, lent at every start by this machine's node: what
       // the owner kept in Setup › Models (`Lending`), or for anybody else
       // their own key or seat first. Where there is none, its
@@ -429,6 +456,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     }, person)
     closings.unshift({ name: 'its claim on boxes', close: async () => unclaimed() })
     closings.unshift({ name: 'its word on bursting', close: async () => stopBurst() })
+    closings.unshift({ name: 'its word on budgets', close: async () => stopBudgets() })
     // What the orchestrator answers, and what Tade itself notices or could
     // not do, said back into the conversation the person spoke in — each as
     // whose it is, as local Tade's line draws them: the orchestrator's reply is
@@ -611,7 +639,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         now: () => Date.now(),
       }),
     )
-    // The doorbells (§8.6): a Sentry issue or Seer's finding — or an intake
+    // The doorbells (§8.6): a Sentry issue — or an intake
     // source's delivery — wakes this Tade's matching watches, whose looks read
     // the source themselves and park what they find for its orchestrator.
     // The server's, not a person's: held by the owner's Tade alone.
@@ -620,20 +648,10 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     const unrung = hooks ? server.holdHooks(hooks) : () => {}
     // A task's pull request, off the forge, for the surfaces to link where it
     // was asked for (§8.2): Slack's plan, Linear's session.
-    // A request from outside, approved at the machine over the server's socket
-    // (`tade server intake approve`): the grant is read from the file as it is
-    // now, and the source is asked again by the queue as it starts.
+    // A request from outside, approved, refused or tried again at the machine
+    // over the server's socket (`tade server intake approve|refuse|retry`).
     const unintaken = owner
-      ? server.holdIntake(async (ask) => {
-          const now = await loadConfig(configPath)
-          const acted = await approveIntake(client, {
-            item: ask.item,
-            start: ask.start,
-            by: 'you',
-            config: now.ok ? now.config : config,
-          })
-          return { said: acted.said, tasks: [...acted.tasks] }
-        })
+      ? server.holdIntake(heldIntake({ client, extensions, configPath, config }))
       : () => {}
     const unreviewed = owner
       ? server.holdReviews((task) => reviewOfTask(extensions, task))

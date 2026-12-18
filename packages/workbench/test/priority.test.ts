@@ -16,7 +16,6 @@ import {
 import type { WorkspaceDriver } from '@tade/drivers-core'
 import { isRunning, until } from '@tade/drivers-core/conformance'
 import { PtyDriver } from '@tade/drivers-pty'
-import { TmuxDriver } from '@tade/drivers-tmux'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { loweredFrom } from '../../../test/fixtures/nice.ts'
@@ -239,17 +238,7 @@ function psOf(pid: number): { nice: number; pri: number } {
  */
 const UTILITY_PRI = 20
 
-const DRIVERS: Array<[string, () => WorkspaceDriver]> = [
-  ['pty', () => new PtyDriver()],
-  ...(here('tmux')
-    ? [
-        [
-          'tmux',
-          () => new TmuxDriver({ socket: `tade-priority-${process.pid}`, session: 'p' }),
-        ] as [string, () => WorkspaceDriver],
-      ]
-    : []),
-]
+const DRIVERS: Array<[string, () => WorkspaceDriver]> = [['pty', () => new PtyDriver()]]
 
 describe.each(DRIVERS)('what an agent and its children are started at, under %s', (_, make) => {
   let home: string

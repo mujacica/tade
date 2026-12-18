@@ -8,6 +8,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { EventType, type JournalPolicy, type TadeEvent, watchedFrom } from '@tade/core'
 import { describe, expect, it } from 'vitest'
@@ -639,6 +640,66 @@ describe('the journal Tade opens', () => {
       expect((await log.read({ types: ['check_ran'] })).map((e) => e.detail.check)).toEqual([
         'types',
       ])
+    } finally {
+      await log.close()
+    }
+  })
+})
+
+describe('the room the index gives back', () => {
+  /** What the index takes on the disk, its write-ahead log included. */
+  const weight = (indexPath: string): number =>
+    ['', '-wal'].reduce((sum, suffix) => {
+      try {
+        return sum + statSync(`${indexPath}${suffix}`).size
+      } catch {
+        return sum
+      }
+    }, 0)
+
+  it('hands back to the disk the pages the rows a compaction dropped were on', async () => {
+    // Kept, they were the high-water mark for good: the Mac's index was 1.16 GB
+    // beside a 345 MB journal, 46% of its pages free.
+    const dir = tmp('tade-compact-index-')
+    const path = join(dir, 'events.jsonl')
+    const indexPath = join(dir, 'events.jsonl.db')
+    const lines = [...sampled(4_000), ...record(1)]
+    writeFileSync(path, lines.join(''))
+    const kept = EventIndex.open(indexPath)
+    kept?.insertMany(lines.map((l) => JSON.parse(l) as TadeEvent))
+    kept?.close()
+    const before = weight(indexPath)
+
+    const log = await EventLog.open({ path, indexPath, journal: POLICY })
+    try {
+      expect(log.index?.count()).toBe(readFileSync(path, 'utf8').trim().split('\n').length)
+      expect(weight(indexPath)).toBeLessThan(before / 4)
+    } finally {
+      await log.close()
+    }
+  })
+
+  it('throws away an index made before it gave anything back, and builds one that does', async () => {
+    const dir = tmp('tade-compact-index-')
+    const path = join(dir, 'events.jsonl')
+    const indexPath = join(dir, 'events.jsonl.db')
+    writeFileSync(path, record(3).join(''))
+    // As every Tade before this one left it: SQLite takes `auto_vacuum` only on
+    // a file with no tables, so this one can never be asked to.
+    const Sqlite = createRequire(import.meta.url)('better-sqlite3') as new (
+      p: string,
+    ) => { exec(sql: string): void; close(): void }
+    const old = new Sqlite(indexPath)
+    old.exec('PRAGMA auto_vacuum = NONE; CREATE TABLE before (x);')
+    old.close()
+    const looked = EventIndex.open(indexPath)
+    expect(looked?.givesBack()).toBe(false)
+    looked?.close()
+
+    const log = await EventLog.open({ path, indexPath, journal: NEVER_FULL })
+    try {
+      expect(log.index?.givesBack()).toBe(true)
+      expect(log.index?.count()).toBe(3)
     } finally {
       await log.close()
     }

@@ -1,31 +1,36 @@
+import { sliceByColumn } from '@earendil-works/pi-tui'
 import { IDLE_REASON } from '@tade/core/pure'
 import { describe, expect, it } from 'vitest'
 import type { Frame } from '../src/frame.ts'
 import type { Hit, Target } from '../src/hits.ts'
+import { RAIL } from '../src/layout.ts'
 import { goElsewhere, type Machine, NO_DETAIL, type RemoteAgent } from '../src/machines.ts'
 import {
   focusTask,
   initialState,
+  ORCHESTRATOR_TAB,
   type TaskSnapshot,
   withProjects,
   withTasks,
 } from '../src/model.ts'
 import { hereTarget, seenThere } from '../src/side.ts'
 import { COLOUR } from '../src/skin.ts'
+import { talkTab } from '../src/talk-tab.ts'
 import { type Drawn, draw } from '../src/view.ts'
 import { agentScreen, frame, NOW } from './screens/scenarios/fixtures.ts'
 
 // An agent on a linked Tade Server, drawn frame against frame with the same
 // agent here: the whole window, in colour, row for row — identical apart from
-// the top bar, which is where the machine's name is. And every control in it
-// is the same control, once what a press on it is for is carried back from
-// that machine (`hereTarget`).
+// the top bar, which is where the machine's name is, and the rail, which says
+// which machine is open. And every control in it is the same control, once
+// what a press on it is for is carried back from that machine (`hereTarget`).
 //
 // Both are handed the same facts: what the server says of its agents over
 // `tade/1` — what they run on too, where its lines said — and of the rest —
 // its checkout, its notes — what a window here says when it has not looked.
 // So any row that differs is a remote-only drawing, which there must never be
-// (`side.ts`).
+// (`side.ts`). Both windows have the server linked, so both draw the rail
+// (`railShown`) and give the side and the pane the same columns.
 
 const MACHINE = 'vps'
 /** The terminal here that is the agent there (`Place.lane`). */
@@ -108,7 +113,10 @@ const UNSAID: Partial<Frame> = {
 function drawnHere(task: string, over: Partial<Frame> = {}): Drawn {
   const tasks = AGENTS.map(({ here }) => ({ ...here, lane: `${here.task}/agent` }))
   const state = focusTask(withTasks(withProjects(initialState(), ['tade']), tasks), task)
-  return draw(state, frame({ ...UNSAID, ...over, machines: { here: 'this Mac', remotes: [] } }))
+  return draw(
+    state,
+    frame({ ...UNSAID, ...over, machines: { here: 'this Mac', remotes: [server] } }),
+  )
 }
 
 /** The window standing in that project on the server, the same agent in front. */
@@ -123,20 +131,42 @@ function drawnThere(
   return draw(state, frame({ ...UNSAID, ...over, machines: { here: 'this Mac', remotes: [at] } }))
 }
 
+/** Where the side starts: past the rail, folded to its boxes, and its edge. */
+const RIGHT_OF_RAIL = RAIL.boxes + 1
+
 /**
- * The controls below the top bar, each as a press on it here would be: carried
- * back from that machine, and the terminal here that is its agent's lane read
- * as that agent's own lane.
+ * The rail opens the machine each window stands on — this one here, the
+ * server there — so the colours carried past its edge differ: what is cut is
+ * every style up to the last reset before the first cell drawn.
+ */
+function beside(drawn: Drawn): string[] {
+  return drawn.rows.slice(1).map((row) =>
+    sliceByColumn(row, RIGHT_OF_RAIL, 10_000, true).replace(
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: the escape is what is cut
+      /^(?:\u001b\[[0-9;]*m)*\u001b\[0m/,
+      '',
+    ),
+  )
+}
+
+/**
+ * The controls below the top bar and right of the rail, each as a press on it
+ * here would be: carried back from that machine, and the terminal here that is
+ * its agent's lane read as that agent's own lane.
  */
 function controls(drawn: Drawn, back: (target: Target) => Target = (target) => target): Hit[] {
   return drawn.hits
-    .filter((hit) => hit.row > 0)
+    .filter((hit) => hit.row > 0 && hit.from >= RIGHT_OF_RAIL)
     .map((hit) => ({ ...hit, target: back(hit.target) }))
 }
 
 function laneOf(task: string, terminal: string): (target: Target) => Target {
   return (target) => {
     const here = hereTarget(target, MACHINE)
+    // Standing there, the orchestrator below is that machine's, as this one's
+    // is here: the same tab, one machine's own.
+    if (here.kind === 'bottom-tab' && here.tab === talkTab(MACHINE))
+      return { ...here, tab: ORCHESTRATOR_TAB }
     return here.kind === 'lane' && here.task === task && here.lane === terminal
       ? { ...here, lane: `${task}/agent` }
       : here
@@ -151,7 +181,7 @@ describe('an agent on a linked server, drawn frame against frame with the same a
       // The top bar is the one row that may differ, and it differs by the machine's name.
       expect(remote.rows[0]).toContain(` ${MACHINE} `)
       expect(local.rows[0]).not.toContain(` ${MACHINE} `)
-      expect(remote.rows.slice(1)).toEqual(local.rows.slice(1))
+      expect(beside(remote)).toEqual(beside(local))
       expect(remote.regions).toEqual(local.regions)
       expect(controls(remote, laneOf(here.task, TERMINAL))).toEqual(controls(local))
     })
@@ -185,7 +215,7 @@ describe('an agent on a linked server, drawn frame against frame with the same a
     const standing = goElsewhere(withProjects(initialState(), []), place)
     const seen = seenThere(standing, frame({ machines: { here: 'this Mac', remotes: [said] } }))
     expect(seen?.frame.route?.harness).toBe('claude-code')
-    expect(remote.rows.slice(1)).toEqual(local.rows.slice(1))
+    expect(beside(remote)).toEqual(beside(local))
     expect(controls(remote, laneOf(task, TERMINAL))).toEqual(controls(local))
   })
 
@@ -208,7 +238,7 @@ describe('an agent on a linked server, drawn frame against frame with the same a
     })
     const remote = drawnThere(task, TERMINAL, wide, said)
     expect(remote.rows.join('\n')).toContain('72%')
-    expect(remote.rows.slice(1)).toEqual(local.rows.slice(1))
+    expect(beside(remote)).toEqual(beside(local))
   })
 
   it('draws its screen read over the link where its lane is, before a terminal here is it', () => {
@@ -220,7 +250,7 @@ describe('an agent on a linked server, drawn frame against frame with the same a
       // What a window with no terminal for it has in front: nothing of its own.
       screen: '',
     })
-    expect(remote.rows.slice(1)).toEqual(local.rows.slice(1))
+    expect(beside(remote)).toEqual(beside(local))
     expect(controls(remote, laneOf(task, 'there'))).toEqual(controls(local))
   })
 
@@ -262,7 +292,7 @@ describe('an agent on a linked server, drawn frame against frame with the same a
       },
     })
     expect(remote.rows.join('\n')).toContain('door.ts')
-    expect(remote.rows.slice(1)).toEqual(local.rows.slice(1))
+    expect(beside(remote)).toEqual(beside(local))
     // Every press on them is the same press, carried back: none of them this machine's own file.
     expect(controls(remote, laneOf(task, TERMINAL))).toEqual(controls(local))
     expect(
@@ -288,6 +318,6 @@ describe('an agent on a linked server, drawn frame against frame with the same a
       },
     })
     expect(remote.rows.join('\n')).not.toContain('asking.ts')
-    expect(remote.rows.slice(1)).toEqual(local.rows.slice(1))
+    expect(beside(remote)).toEqual(beside(local))
   })
 })

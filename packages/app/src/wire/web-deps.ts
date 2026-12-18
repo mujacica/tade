@@ -1,10 +1,11 @@
-import type { Host, WebAccounts } from '@tade/web'
+import type { Host, InboxIn, PlaceSource, WebAccounts } from '@tade/web'
 import type { Waking } from './doorbell.ts'
 import type { Settings } from './settings.ts'
 import type { Talking } from './web-asking.ts'
 import type { FactoryHeld } from './web-beat.ts'
 import type { Lifecycle } from './web-lifecycle.ts'
 import type { PlainFace } from './web-plain.ts'
+import type { PressDoors } from './web-presses.ts'
 
 // What the away subject (`web.ts`) needs of the rest of the window, in a file
 // of its own so the list can be read without the subject: each one a method or
@@ -18,6 +19,18 @@ export interface AwayDeps {
    * before its first look. Absent, the projection names no figures.
    */
   host?: () => Host | null
+  /**
+   * The machine rail's places (`wire/places.ts`): what the snapshot draws as
+   * tiles, and where a verb naming another place is carried. Absent, the
+   * page is this machine's alone and a verb naming another place is no such place.
+   */
+  places?: PlaceSource
+  /**
+   * What waits on the person and what was answered (`wire/decisions.ts`),
+   * every word cleaned with the keys known here: the fold the page's Inbox is
+   * grouped by. Absent, the page groups its own rows as an older Tade's does.
+   */
+  inbox?: (known: readonly string[]) => InboxIn
   /** What the approve/deny keys do when no device is waiting to be let in. */
   decided(allow: boolean): void | Promise<void>
   /** Said in the strip, where somebody who was not looking at the panel sees it. */
@@ -89,4 +102,12 @@ export interface AwayDeps {
    * Absent, every delivery is the `404` of a path nobody wired.
    */
   doorbell?: Waking
+  /**
+   * The presses a device was missing that are another subject's to carry
+   * out (`web-presses.ts`): a schedule made (`Schedules.set`), proposed
+   * work decided (`decideProposal`), and a question or a proposed persona
+   * answered as DECISIONS does (`Decisions`), one method each. Absent, each is
+   * `not_offered`.
+   */
+  presses?: Pick<PressDoors, 'schedule' | 'decide' | 'question' | 'persona'>
 }

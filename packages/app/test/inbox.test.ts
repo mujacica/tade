@@ -1,9 +1,11 @@
 import { AWAY_WORDS, type TadeEvent } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import {
+  ANSWER_SAID_MAX,
   addEnded,
   addNews,
   agentEnded,
+  answeredSaid,
   eventNews,
   eventTell,
   NEWS_MAX,
@@ -34,6 +36,22 @@ function event(over: Partial<TadeEvent> & { type: TadeEvent['type'] }): TadeEven
 }
 
 describe('news for the orchestrator', () => {
+  it('says each account swap, a sign-in’s with no task, but not a start that went where one said', () => {
+    const swap = event({
+      type: 'account_swapped',
+      task: null,
+      detail: { harness: 'claude-code', from: 'work', to: 'personal', says: 'work is nearly out.' },
+    })
+    expect(eventNews(swap)).toBe('work is nearly out.')
+    const moved = event({ type: 'account_swapped', detail: { says: 'app/refunds moved.' } })
+    expect(eventNews(moved)).toBe('app/refunds moved.')
+    const started = event({
+      type: 'account_swapped',
+      detail: { started: true, says: 'app/refunds started as personal.' },
+    })
+    expect(eventNews(started)).toBeNull()
+  })
+
   it('is what moved while the window watched, in words', () => {
     const before = [
       { task: 'app/refunds', state: 'working' as const },
@@ -361,7 +379,7 @@ describe('a document handed over, told to the orchestrator at once', () => {
   it('says where it is, what its agent asked, that it waits, and what to do now', () => {
     const told = eventTell(ready({ asked: 'A or B?', waits: true }), [])
     expect(told).toBe(
-      'app/plan handed over the document it produces, /h/documents/plan/plan.md (2048 bytes), and is not finished. Its agent asks: A or B? It has stopped until the person answers: when they do, give it their answer with tade_steer. Read the file now, then tell the person in a few sentences where things stand and put what is next to them — the options, and which you would choose. Queue nothing and start nothing until they answer, and record what they decide with tade_document_triage.',
+      'app/plan handed over the document it produces, /h/documents/plan/plan.md (2048 bytes), and is not finished. Its agent asks: A or B? It has stopped until the person answers: when they do, give it their answer with tade_steer. Read the file now, then tell the person in a few sentences where things stand and put what is next to them — the options, and which you would choose. Queue nothing and start nothing until they answer; then carry it out — work queued from it names its task in follows — and record what they decide with tade_document_triage.',
     )
     expect(eventTell(ready({ waits: false }), [])).toContain('It is carrying on while you read it.')
   })
@@ -377,12 +395,60 @@ describe('a document handed over, told to the orchestrator at once', () => {
 
   it('is told when a task finishes with a document written, and only then', () => {
     expect(eventTell(done({ bytes: 2048 }), [])).toBe(
-      'app/plan finished (its agent said so): Planned it. It produced /h/documents/plan/plan.md (2048 bytes), and nothing has been done about it yet. Read the file now, then tell the person in a few sentences where things stand and put what is next to them — the options, and which you would choose. Queue nothing and start nothing until they answer, and record what they decide with tade_document_triage.',
+      'app/plan finished (its agent said so): Planned it. It produced /h/documents/plan/plan.md (2048 bytes), and nothing has been done about it yet. Read the file now, then tell the person in a few sentences where things stand and put what is next to them — the options, and which you would choose. Queue nothing and start nothing until they answer; then carry it out — work queued from it names its task in follows — and record what they decide with tade_document_triage.',
     )
     // Nothing written, nothing named, or not about a document: news, as ever.
     expect(eventTell(done({ missing: true }), [])).toBeNull()
     expect(eventTell(done({ produces: undefined }), [])).toBeNull()
     expect(eventTell(event({ type: 'turn_done', detail: { produces: '/h/x.md' } }), [])).toBeNull()
+  })
+
+  it('tells it an answer from the Inbox to act on: steer, queue or nothing, then record it once', () => {
+    const asked = { ...ready({ asked: 'A or B?', waits: true }), seq: 1 }
+    const answer = event({
+      seq: 2,
+      type: 'document_answered',
+      task: 'app/plan',
+      detail: { path: '/h/documents/plan/plan.md', words: 'B, and small', by: 'person' },
+    })
+    const told = eventTell(answer, [asked, answer]) ?? ''
+    expect(told).toContain('from the Inbox: "B, and small"')
+    // The agent that asked waits: it is the one to tell.
+    expect(told).toContain(
+      "app/plan's agent handed it over and is waiting: tell it with tade_steer",
+    )
+    expect(told).toContain('naming app/plan in follows')
+    expect(told).toContain('record what was decided with tade_document_triage, once')
+    // News would say it a second time: it is told, and that is all.
+    expect(eventNews(answer)).toBeNull()
+  })
+
+  it('tells it a press from the Inbox that is the decision, to carry out and never record again', () => {
+    const asked = { ...ready({ asked: 'A or B?', waits: true }), seq: 1 }
+    const pressed = (detail: Record<string, unknown>) =>
+      event({
+        seq: 2,
+        type: 'document_triaged',
+        task: 'app/plan',
+        detail: { path: '/h/documents/plan/plan.md', by: 'person', via: 'inbox', ...detail },
+      })
+    const approved = pressed({ decided: 'Approved', approved: true })
+    const yes = eventTell(approved, [asked, approved]) ?? ''
+    expect(yes).toContain('approved the document app/plan produced')
+    expect(yes).toContain('It is recorded already — do not record it again')
+    const closed = pressed({ decided: 'Closed: nothing to do' })
+    const no = eventTell(closed, [asked, closed]) ?? ''
+    expect(no).toContain('nothing follows')
+    expect(no).toContain('queue nothing from it')
+    expect(no).toContain("Tell app/plan's agent, which is waiting on it, with tade_steer.")
+    expect(eventNews(closed)).toBeNull()
+    // Recorded by the orchestrator itself: news, never told back to it as work.
+    const own = event({
+      type: 'document_triaged',
+      task: 'app/plan',
+      detail: { path: '/h/documents/plan/plan.md', by: 'orchestrator', decided: 'queued B' },
+    })
+    expect(eventTell(own, [asked, own])).toBeNull()
   })
 
   it('says a finish on what was already decided, rather than asking the person again', () => {
@@ -544,5 +610,39 @@ describe('a harness’s own permission prompt', () => {
     const said = eventTell(waiting, [], () => [key])
     expect(said).not.toContain(key)
     expect(said).toContain('app/refunds is waiting on a yes/no in its lane (Allow Bash: ./deploy')
+  })
+})
+
+describe('the person answering an agent in its own lane', () => {
+  const answered = (detail: Record<string, unknown>) =>
+    event({ type: 'person_answered', urgency: 'routine', run: 'r1', detail })
+
+  it('is news, in their words, that what it asked is answered', () => {
+    expect(eventNews(answered({ words: 'B, and keep the old endpoint', how: 'lane' }))).toBe(
+      'The person answered app/refunds directly in its own lane, not through you: "B, and keep the old endpoint". Whatever it asked them is answered: do not put it to them again, and steer it only if they ask you to.',
+    )
+    // Never told now: nothing is waiting on the orchestrator because of it.
+    expect(eventTell(answered({ words: 'B', how: 'lane' }), [])).toBeNull()
+  })
+
+  it('is its agent’s word where its harness could not hear it, with what it says it answered', () => {
+    expect(eventNews(answered({ words: 'B', how: 'agent', asked: 'A or B?' }))).toBe(
+      'app/refunds\'s agent says the person answered it directly in its own lane, answering "A or B?": "B". Whatever it asked them is answered: do not put it to them again, and steer it only if they ask you to.',
+    )
+  })
+
+  it('takes a key out of what they typed, and says only the start of a long answer', () => {
+    const key = 'sk-live-0123456789abcdefghij'
+    expect(answeredSaid(answered({ words: `use ${key}`, how: 'lane' }), () => [key])).not.toContain(
+      key,
+    )
+    const long = answeredSaid(answered({ words: 'y'.repeat(ANSWER_SAID_MAX + 50), how: 'lane' }))
+    expect(long).toContain('… (and more, in its lane)')
+    expect(long).not.toContain('y'.repeat(ANSWER_SAID_MAX + 1))
+  })
+
+  it('is nothing without words, or about no task', () => {
+    expect(answeredSaid(answered({ words: '  ', how: 'lane' }))).toBeNull()
+    expect(answeredSaid({ ...answered({ words: 'B', how: 'lane' }), task: null })).toBeNull()
   })
 })

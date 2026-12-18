@@ -146,6 +146,25 @@ export interface Document {
   followed: string[]
   /** Its own agent was started again after it finished, warm context and all. */
   reused: boolean
+  /**
+   * Its own agent was started again **and told something** after it handed
+   * this over (`run_started` with `told`): somebody set it to carry on, which
+   * is acting on it. A relaunch, a reopened window or a model changed under
+   * it tells it nothing, and is only `reused`.
+   */
+  resumed?: boolean
+  /**
+   * Its file went without Tade deleting it (`document_gone`): deleted outside
+   * Tade, or its project's whole folder in Tade's home removed. Absent while
+   * nobody has looked and found it gone.
+   */
+  lost?: 'file' | 'project'
+  /**
+   * The person answered it in the Inbox and it was handed to the orchestrator
+   * to act on (`document_answered`): their words, until somebody records the
+   * decision. With Tade meanwhile, never waiting on the person again.
+   */
+  answered?: { words: string; by: string; at: string }
   /** Somebody read it and said what they decided; null while nobody has. */
   triaged: Triage | null
   /** Who deleted it and why; null while it has not been. */
@@ -181,8 +200,11 @@ export const DOCUMENT_EVENTS = [
   'task_removed',
   'run_started',
   'document_triaged',
+  'person_answered',
   'document_moved',
   'document_deleted',
+  'document_gone',
+  'document_answered',
 ] as const satisfies readonly EventType[]
 
 /**
@@ -272,9 +294,35 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
       }
       continue
     }
+    if (event.type === 'document_answered') {
+      // Handed to the orchestrator in the person's words: not a decision,
+      // which whoever acts on them records (`document_triaged`).
+      const path = said(event.detail.path)
+      const words = said(event.detail.words)
+      if (!path || !words) continue
+      for (const one of mine) {
+        if (one.path !== path || one.triaged || when(event.ts) < when(one.at)) continue
+        one.answered = { words, by: said(event.detail.by) || 'person', at: event.ts }
+      }
+      continue
+    }
+    if (event.type === 'document_gone') {
+      // Looked for and not there: a fact about the file, never a decision.
+      const path = said(event.detail.path)
+      for (const one of mine) {
+        if (one.path !== path || one.state !== 'written') continue
+        one.state = 'gone'
+        one.removedAt = event.ts
+        one.lost = event.detail.what === 'project' ? 'project' : 'file'
+      }
+      continue
+    }
     if (event.type === 'run_started') {
       for (const one of mine) {
         one.reused = true
+        // Started again with words for it is somebody setting it to carry on;
+        // a relaunch says nothing, and is only `reused`.
+        if (event.detail.told === true) one.resumed = true
         handed.delete(keyOf(task, one.path))
       }
       continue
@@ -310,7 +358,12 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
       // Only work made *after* it finished: a plan written before the research
       // ran always names it, and that is the plan waiting, not somebody
       // deciding what the document turned out to say.
-      for (const waited of after.filter((one) => !approval.includes(one))) {
+      // `follows` is the work saying which document it acts on, where it
+      // waits on nothing: the document's task long finished, often removed,
+      // and an `after` on it neither possible nor meant. Without it nine
+      // documents whose follow-ups had landed sat "waiting" for weeks.
+      const follows = Array.isArray(event.detail.follows) ? event.detail.follows.map(String) : []
+      for (const waited of [...after.filter((one) => !approval.includes(one)), ...follows]) {
         for (const one of byTask.get(waited) ?? []) {
           if (!one.followed.includes(task)) one.followed.push(task)
         }
@@ -339,6 +392,19 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
       }
       continue
     }
+    // **Answered in its agent's own lane is decided.** The person read what it
+    // handed over and told it, there, what to do: a document still waiting on
+    // that run is decided by their words, as a triage of theirs would be — but
+    // never approved, which takes a line said to Tade (`triageDocument`).
+    if (event.type === 'person_answered') {
+      const words = said(event.detail.words)
+      if (!words) continue
+      for (const one of mine) {
+        if (one.triaged || !handed.has(keyOf(task, one.path))) continue
+        one.triaged = { by: 'person', decided: words, at: event.ts, approved: false }
+      }
+      continue
+    }
     if (event.type !== 'task_done') continue
     const path = said(event.detail.produces)
     if (!path) continue
@@ -361,6 +427,7 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
       followed: carried?.followed ?? [],
       reused: carried?.reused ?? false,
       triaged: carried?.triaged ?? null,
+      ...(carried?.answered ? { answered: carried.answered } : {}),
     })
   }
   return [...out.values()]
@@ -505,8 +572,9 @@ export function waitingDocuments(documents: readonly Document[], now: number): D
     // deciding. Its agent being started again is neither — `run_started` also
     // fires for a window reopening what it left running, a harness changed
     // under it and a model picked, and a list whose whole purpose is that a
-    // document is not lost may not be emptied by a relaunch.
-    if (one.triaged || one.followed.length > 0) return false
+    // document is not lost may not be emptied by a relaunch. Started again
+    // *and told something* (`resumed`) is somebody acting, and clears it.
+    if (one.triaged || one.followed.length > 0 || one.resumed) return false
     // Somebody deleted it, which is a decision about it too.
     if (one.state === 'deleted') return false
     if (one.state !== 'gone') return true
@@ -529,6 +597,9 @@ export function producedClause(one: {
   bytes?: number | null
   followed?: readonly string[]
   reused?: boolean
+  resumed?: boolean
+  lost?: 'file' | 'project'
+  answered?: { words: string } | undefined
   triaged?: Triage | null
   deleted?: Deletion | null
   /** What its agent asked the person when it handed it over. */
@@ -539,6 +610,13 @@ export function producedClause(one: {
     const why = one.deleted?.why ? `: ${one.deleted.why}` : ''
     return `produced ${one.path}, and ${by} deleted it${why}`
   }
+  if (one.state === 'gone' && one.lost) {
+    const how =
+      one.lost === 'project'
+        ? "its project's folder in Tade's home was removed"
+        : 'its file was deleted outside Tade'
+    return `produced ${one.path}, and ${how}, so it cannot be read — ${actedOnSays(one)}`
+  }
   if (one.state === 'gone') {
     return one.missing
       ? `said it would produce ${one.path}, and the task was removed`
@@ -548,7 +626,12 @@ export function producedClause(one: {
   // What it asked is said until somebody has answered it, in its agent's own
   // words: the question is the thing the person is being asked to decide.
   const asked = one.asked?.trim() && !one.triaged ? `; its agent asks: ${one.asked.trim()}` : ''
-  return `produced ${one.path}${documentSize(one.bytes)}, and ${actedOnSays(one)}${asked}`
+  // Their answer, until whoever acts on it records the decision.
+  const answered =
+    one.answered && !one.triaged
+      ? `; the person answered it in the Inbox: "${one.answered.words}" — act on that and record it with tade_document_triage`
+      : ''
+  return `produced ${one.path}${documentSize(one.bytes)}, and ${actedOnSays(one)}${asked}${answered}`
 }
 
 /**
@@ -582,7 +665,7 @@ export function documentsWaitingSays(documents: readonly Document[], now: number
     return 'No documents are waiting: every one a task produced has been decided about.'
   }
   return [
-    'Documents tasks produced that nobody has decided about yet. Read each file before you say anything about it — you have a path, not a summary — then say what follows and record it with tade_document_triage. Deciding that nothing should follow is an answer.',
+    'Documents tasks produced that nobody has decided about yet. Read each file before you say anything about it — you have a path, not a summary — then say what follows and record it with tade_document_triage. Deciding that nothing should follow is an answer, and one whose file is gone is closed the same way. Work you queue from one names its task in follows.',
     ...waiting.map((one) => `  ${one.task} ${producedClause(one)}`),
   ].join('\n')
 }
@@ -624,6 +707,7 @@ export function triagedSays(one: Document): string {
 export function actedOnSays(one: {
   followed?: readonly string[]
   reused?: boolean
+  resumed?: boolean
   triaged?: Triage | null
 }): string {
   const followed = one.followed ?? []
@@ -631,7 +715,8 @@ export function actedOnSays(one: {
   if (followed.length > 0) {
     parts.push(`${followed.join(', ')} ${followed.length === 1 ? 'was' : 'were'} queued off it`)
   }
-  if (one.reused) parts.push('its own agent was started again')
+  if (one.resumed) parts.push('its own agent was told to carry on')
+  else if (one.reused) parts.push('its own agent was started again')
   // Last, and in their own words: whatever else happened, what somebody
   // decided is the thing worth reading, and it is never reworded.
   if (one.triaged) {

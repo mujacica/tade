@@ -3,11 +3,13 @@ import type { MachineLink } from '@tade/app/machines'
 import {
   copyFold,
   foldLines,
+  type PlaceOffer,
   type ServerActed,
   type ServerFold,
   type ServerForgot,
   type ServerHeld,
   type ServerLine,
+  type ServerLinking,
   type ServerSource,
   type ServerTerminal,
 } from '@tade/app/servers'
@@ -15,13 +17,18 @@ import { serverDir } from '@tade/core/home'
 import { lastingNode } from '@tade/core/lasting-node'
 import type { LinkClient } from '@tade/protocol/client'
 import { type ConversationId, type Item, turnOf } from '@tade/protocol/frames'
+import { makeDeviceKey } from '@tade/protocol/keys'
 import {
   clientOf,
   forgetLinked,
+  keepLinked,
   type LinkedServer,
   listLinked,
+  readLinked,
   StreamCopy,
 } from '@tade/protocol/linked'
+import { askToLink, waitToBeLinked } from '@tade/protocol/linking'
+import { type PlaceHandler, REPORT_EVERY_MS } from '@tade/protocol/place'
 import type { ProjectStanding } from '@tade/protocol/standing'
 import { LOST } from './server-attach.ts'
 
@@ -34,10 +41,9 @@ import { LOST } from './server-attach.ts'
 // the copy as it comes. A copy, never a second truth: a `resync` throws it
 // away and the stream is read again from its start.
 //
-// **And its verbs are asked here** (`act`), over the same client: a verb that
-// wants the person's passkey on the press through `actPressedAt`, whose page
-// the window opens. What an act's answer says a task or project stands at is
-// held (`told`) until a newer line about it says where it stands now.
+// **And its verbs are asked here** (`act`), over the same client. What an
+// act's answer says a task or project stands at is held (`told`) until a newer
+// line about it says where it stands now.
 //
 // **And the person's orchestrator conversation there** (§8.4: the window's
 // tab for that server is it), read the same way on
@@ -54,6 +60,10 @@ import { LOST } from './server-attach.ts'
 // (`peek`) by the window, only while it stands in the project, of a server
 // whose welcome says `peeks`. `terminal` is the command that takes
 // a lane's keyboard there (`tade server attach`), run in a lane by the window.
+
+/** Why a relayed verb is refused before the window has offered this machine as a place. */
+export const NOT_OFFERED =
+  'this Tade is still opening, so it runs nothing yet: ask again in a moment'
 
 /** The stream the window reads of each server. */
 const STREAM = 'tasks'
@@ -116,6 +126,26 @@ interface One {
 const projectOf = (task: string): string => task.slice(0, Math.max(0, task.indexOf('/')))
 
 /** The servers linked under `<home>/servers`, read for the window. */
+/** A row that says why there is nothing to draw under a name, rather than nothing. */
+function downRow(name: string, said: string): One {
+  return {
+    name,
+    link: 'down',
+    said,
+    asOf: null,
+    lines: [],
+    earlier: copyFold(),
+    told: new Map(),
+    talk: [],
+    turn: null,
+    conversation: null,
+    standing: new Map(),
+    look: () => {},
+    client: null,
+    close: async () => {},
+  }
+}
+
 export function linkedServers(
   home: string,
   opts: {
@@ -125,6 +155,8 @@ export function linkedServers(
     self?: ServerTerminal
     /** How long forgetting one waits on it (`forgetLinked`); its own unless said. */
     forgetMs?: number
+    /** How a link is asked for and waited on (`tade server link`'s); the protocol's own unless said. */
+    linking?: { ask: typeof askToLink; wait: typeof waitToBeLinked }
   } = {},
 ): ServerSource {
   const now = opts.now ?? Date.now
@@ -139,6 +171,8 @@ export function linkedServers(
   /** Servers let go of, so a read still opening one stops there. */
   const dropped = new Set<One>()
   let changed: () => void = () => {}
+  /** This machine as a place, as the window offered it; null until it has. */
+  let offered: PlaceOffer | null = null
   const moved = () => {
     dirty = true
     changed()
@@ -229,6 +263,44 @@ export function linkedServers(
     for (const item of talkBefore.items) said(item)
     moved()
     if (closed || dropped.has(one)) return
+    // This machine as a place on that server's rail (R2): what the window
+    // offers (`offer`) is reported as it moves, and a verb the server relays
+    // down is run by this machine's own table. A server that is no hub is
+    // told nothing and relays nothing (`hub` in its welcome).
+    let reporting: ReturnType<typeof setInterval> | null = null
+    const place: PlaceHandler = {
+      linked: (up) => {
+        if (reporting !== null) clearInterval(reporting)
+        let last = ''
+        const report = () => {
+          const said = offered?.report() ?? null
+          if (said === null) return
+          const text = JSON.stringify(said)
+          if (text === last) return
+          last = text
+          up.report(said)
+        }
+        report()
+        reporting = setInterval(report, REPORT_EVERY_MS)
+        reporting.unref?.()
+      },
+      act: async (verb, body, by) =>
+        offered === null
+          ? { outcome: null, again: false, refused: NOT_OFFERED }
+          : await offered.act(server.name, verb, body, by),
+      tell: async (text, key, by) =>
+        offered === null
+          ? { outcome: null, again: false, refused: NOT_OFFERED }
+          : await offered.tell(server.name, text, key, by),
+      view: async (task, seen, by) =>
+        offered === null
+          ? { agent: null, refused: NOT_OFFERED }
+          : await offered.view(server.name, task, seen, by),
+      read: async (ask, by) =>
+        offered === null
+          ? { body: null, refused: NOT_OFFERED }
+          : await offered.read(server.name, ask, by),
+    }
     const client = clientOf(server, {
       onState: (state, why) => {
         one.link = LINK_OF[state] ?? 'down'
@@ -239,6 +311,7 @@ export function linkedServers(
         }
         moved()
       },
+      place,
     })
     one.client = client
     let writes = Promise.resolve()
@@ -309,6 +382,7 @@ export function linkedServers(
     every.unref?.()
     one.close = async () => {
       clearInterval(every)
+      if (reporting !== null) clearInterval(reporting)
       for (const sub of subs) sub.close()
       await client.close()
       await writes
@@ -327,30 +401,71 @@ export function linkedServers(
   }
 
   return {
+    offer(place) {
+      offered = place
+    },
     open(onChange) {
       changed = onChange
       void list(join(home, 'servers'))
         .then((servers) => Promise.all(servers.map((server) => read(server))))
         .catch((err: Error) => {
           // Said on a row of its own, since no server can be named.
-          all.push({
-            name: 'servers',
-            link: 'down',
-            said: `the linked servers could not be read: ${err.message}`,
-            asOf: null,
-            lines: [],
-            earlier: copyFold(),
-            told: new Map(),
-            talk: [],
-            turn: null,
-            conversation: null,
-            standing: new Map(),
-            look: () => {},
-            client: null,
-            close: async () => {},
-          })
+          all.push(downRow('servers', `the linked servers could not be read: ${err.message}`))
           moved()
         })
+    },
+    async link(url, label): Promise<ServerLinking> {
+      const base = URL.canParse(url) ? new URL(url) : null
+      const here = ['127.0.0.1', 'localhost', '[::1]']
+      if (
+        base === null ||
+        !(base.protocol === 'https:' || (base.protocol === 'http:' && here.includes(base.hostname)))
+      ) {
+        throw new Error(`${url} is not a server's address: https://next.tade.example`)
+      }
+      const name = (base.hostname.split('.')[0] || 'server').toLowerCase()
+      const dir = serverDir(home, name)
+      if (kept.has(name) || (await readLinked(dir)) !== null) {
+        throw new Error(`This machine is linked to a server called ${name} already.`)
+      }
+      const key = makeDeviceKey()
+      const linking = opts.linking ?? { ask: askToLink, wait: waitToBeLinked }
+      const given = await linking.ask({
+        url: base.origin,
+        key: key.publicKey,
+        label: label.slice(0, 64) || 'a machine',
+        kind: 'local',
+      })
+      // Waited on here, as `tade server link` waits: once the person approves it
+      // at the desk, the key is kept and the server is opened like any other.
+      void linking
+        .wait(base.origin, given)
+        .then(async (linked) => {
+          if (linked === null) throw new Error('the code lapsed or was refused; nothing was kept')
+          if (closed) return
+          const record: LinkedServer = {
+            name,
+            url: base.origin,
+            device: linked.device,
+            user: linked.user,
+            key,
+            linked: new Date(now()).toISOString(),
+          }
+          await keepLinked(dir, record)
+          await read(record)
+        })
+        .catch((err: Error) => {
+          // Said on a row of its own, where the person who asked will look.
+          all.push(downRow(name, `linking ${base.origin} did not finish: ${err.message}`))
+          moved()
+        })
+      return {
+        server: name,
+        approve: given.approve,
+        code: given.user_code,
+        fingerprint: given.fingerprint,
+        minutes: Math.round(given.expires_in / 60),
+      }
     },
     held() {
       if (dirty) {
@@ -371,12 +486,10 @@ export function linkedServers(
       }
       return shown
     },
-    async act(name, verb, body, press): Promise<ServerActed> {
+    async act(name, verb, body): Promise<ServerActed> {
       const one = all.find((server) => server.name === name)
       if (!one?.client) throw new Error(`${name} is not a linked server here`)
-      const acted = press
-        ? await one.client.actPressedAt(verb, body, press)
-        : await one.client.act(verb, body)
+      const acted = await one.client.act(verb, body)
       // Where it stands now, as the server answered: the `was` of the next press.
       const rev = acted.outcome?.rev ?? ''
       const about =

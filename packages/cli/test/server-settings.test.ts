@@ -137,18 +137,8 @@ it('writes a desk change through the held Tade’s own Settings, as a window’s
   expect(allow(now)).toMatchObject({ value: 'github.com:443' })
 
   const value = 'github.com:443 registry.npmjs.org:443'
-  const challenge = await post('/v1/settings/challenge', { path: 'boxes.allow', value }, token)
-  expect(challenge.status).toBe(200)
-  const done = await post(
-    '/v1/settings',
-    {
-      path: 'boxes.allow',
-      value,
-      ceremony: challenge.json.ceremony,
-      assertion: press(challenge.json.options),
-    },
-    token,
-  )
+  // An act of the signed-in session: its passkey login is the whole of it.
+  const done = await post('/v1/settings', { path: 'boxes.allow', value }, token)
   // What its Tade's write said, in its words.
   expect(done).toMatchObject({ status: 200, json: { path: 'boxes.allow' } })
   expect(done.json.told).toMatch(/^Saved\./)
@@ -170,17 +160,7 @@ it('writes a desk change through the held Tade’s own Settings, as a window’s
 
   // What its Tade's write refuses is refused on the desk, and nothing is written.
   const bad = 'https://github.com'
-  const again = await post('/v1/settings/challenge', { path: 'boxes.allow', value: bad }, token)
-  const refused = await post(
-    '/v1/settings',
-    {
-      path: 'boxes.allow',
-      value: bad,
-      ceremony: again.json.ceremony,
-      assertion: press(again.json.options),
-    },
-    token,
-  )
+  const refused = await post('/v1/settings', { path: 'boxes.allow', value: bad }, token)
   expect(refused.status).toBe(422)
   const still = await loadConfig(configPath)
   expect(still.ok && still.config.boxes.allow).toEqual(['github.com:443', 'registry.npmjs.org:443'])

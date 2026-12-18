@@ -3,7 +3,11 @@ import {
   HARNESS_CHOICES,
   modelChosen,
   orchestratorRoute,
+  type PlanSource,
+  type PlanWindow,
+  planStandings,
   resolveRoute,
+  signsInAs,
   THINKING_LEVELS,
 } from '@tade/core'
 import type { HarnessModels } from '@tade/harnesses-core'
@@ -80,6 +84,37 @@ function atControl(from: Pressed | undefined): MenuPanel['anchor'] {
   return from ? { row: from.row, col: from.col, control: true } : null
 }
 
+/**
+ * How long a reading stays fresh enough to be said without its age: past it,
+ * the chip says how long ago it was said. Agents write one as each turn ends,
+ * so a plan in use is read again within minutes; one older than this has had
+ * no turn end on it for a while, and anything outside Tade may be using it.
+ */
+export const ACCOUNT_FRESH_MS = 15 * 60_000
+
+/**
+ * What is left of a sign-in's fullest running window, as its header's chip
+ * says it, or null where nothing true can be said — never 100% left for a plan
+ * that has not said, or whose every window started over since (`planStandings`).
+ * A remembered reading is what was used then, so at most that much is left.
+ */
+export function leftOf(source: PlanSource, now: number): NonNullable<Frame['account']>['left'] {
+  const [standing] = planStandings([source], now)
+  if (!standing || standing.at === null) return null
+  const fullest = standing.windows.reduce<PlanWindow | null>(
+    (most, one) => (most === null || one.used > most.used ? one : most),
+    null,
+  )
+  if (fullest === null) return null
+  const ago = Math.max(0, now - standing.at)
+  return {
+    percent: Math.max(0, Math.min(100, Math.round(100 - fullest.used))),
+    window: fullest.label,
+    ...(standing.remembered ? { atMost: true } : {}),
+    ...(standing.remembered || ago >= ACCOUNT_FRESH_MS ? { ago } : {}),
+  }
+}
+
 /** What this subject needs from the rest of the window. */
 export interface RoutesDeps {
   /** Another machine's agents, as their rows' ids name them (`there.ts`): their header and their acts. */
@@ -115,6 +150,8 @@ export class Routes implements Subject {
    * which offers everything, as the window always did.
    */
   private readonly offersByTask = new Map<string, AgentOffers>()
+  /** Which account each task's agent runs as, learned with its offers: null for its harness's own. */
+  private readonly accountByTask = new Map<string, string | null>()
   /** What each task's offers were learned from: see `learnHarness`. */
   private readonly learnedFrom = new Map<string, { from: string; config: Config }>()
   /**
@@ -162,30 +199,8 @@ export class Routes implements Subject {
       },
       vitals: this.wire.live?.vitals(state.focused) ?? null,
       offers: state.focused ? this.offersFor(state.focused) : null,
-      mcp: this.toolServers(),
+      account: state.focused ? this.accountShown(state.focused) : null,
     }
-  }
-
-  /**
-   * Tade's own tools, lent into the agents as an MCP server each: how many
-   * agents should have one, and how many the last look at the machine found.
-   *
-   * The two halves come from different places because only one of them can be
-   * looked up. What *should* have one is the window's own knowledge — it
-   * launched these runs, and whether a harness takes its tools this way is that
-   * harness's declared answer (`capabilities.mcp`), never a guess from its
-   * name. What *has* one is a look at the machine, because the server is the
-   * harness's child: Tade did not start it and is never told when it goes.
-   *
-   * Counted here and never kept, every frame, out of two things already held.
-   */
-  private toolServers(): Frame['mcp'] {
-    const client = this.wire.opts.client
-    const expected = client
-      .runs()
-      .filter((run) => client.capabilitiesOf(run.harness ?? '')?.mcp === true).length
-    const servers = this.wire.live?.servers
-    return { expected, alive: servers?.alive ?? 0, looked: servers?.looked ?? false }
   }
 
   /** Which model to start on, and — in Settings — which ones there are. */
@@ -225,6 +240,7 @@ export class Routes implements Subject {
         return door ? door.fromTaskMenu(target, 'model') : this.openModels(target)
       },
       'thinking:': (task, from) => this.openThinking(task, from),
+      'account:': (task, from) => this.openAccount(task, from),
       'harness:': (task, from) => {
         this.wire.put({
           ...this.wire.state,
@@ -302,16 +318,21 @@ export class Routes implements Subject {
       : this.offersFor(task)?.levels
   }
 
-  /** Which account an agent runs as, asked of its harness first so the menu marks the one it is on. */
-  async openAccount(task: string): Promise<void> {
+  /**
+   * Which account an agent runs as, asked of its harness first so the menu
+   * marks the one it is on: under the header's account chip where that was
+   * pressed, and near the top right from the agent's own menu.
+   */
+  async openAccount(task: string, from?: Pressed): Promise<void> {
     const known = await this.wire.opts.client.agentHarness(task).catch(() => null)
     await this.deps.loadAccounts()
     this.wire.put({
       ...this.wire.state,
-      panel: menuPanel({ kind: 'account', task, current: known?.account ?? '' }, 'Account', {
-        row: 3,
-        col: Math.max(0, this.deps.size().columns - 40),
-      }),
+      panel: menuPanel(
+        { kind: 'account', task, current: known?.account ?? '' },
+        'Account',
+        atControl(from) ?? { row: 3, col: Math.max(0, this.deps.size().columns - 40) },
+      ),
     })
     this.wire.draw()
   }
@@ -379,15 +400,14 @@ export class Routes implements Subject {
   /**
    * Ask again what the harnesses in play run: the one new agents start in and
    * the one the orchestrator talks through, which are the two Settings offers
-   * a model for. Only those — asking a harness costs what asking it costs
-   * (Codex runs a program to answer), and a catalog nobody is choosing from
-   * is one nobody needed.
+   * a model for. Only those — asking a harness costs what asking it costs,
+   * and a catalog nobody is choosing from is one nobody needed.
    */
   async refreshModels(): Promise<void> {
     const config = this.wire.opts.config
     const harnesses = new Set([resolveRoute(config).harness, config.orchestrator.harness])
-    // Side by side: asking one harness is a program run (Codex), and two of
-    // them one after the other is that wait twice over.
+    // Side by side: asking one harness may take a while, and two of them one
+    // after the other is that wait twice over.
     await Promise.all([...harnesses].map((harness) => this.learnModels(harness)))
   }
 
@@ -395,13 +415,13 @@ export class Routes implements Subject {
    * A model row's list opened for a harness nobody has asked yet — a default
    * under a route's `harnesses`, or a route of another harness — asks it then,
    * once, and draws what it says. `refreshModels` asks only the two harnesses
-   * in play, because asking one costs a program run (Codex), and a catalog
+   * in play, because asking one is not free, and a catalog
    * nobody opens is one nobody needed. Never waited on: it is drawn.
    */
   private learnListed(path: string): void {
     const row = /^workers\.routes\.([a-z0-9-]+)\.(?:harnesses\.([a-z0-9-]+)\.)?model$/.exec(path)
     if (!row?.[1]) return
-    const harness = row[2] ?? this.wire.opts.config.workers.routes[row[1]]?.harness ?? 'pi'
+    const harness = row[2] ?? this.wire.opts.config.workers.routes[row[1]]?.harness ?? 'durable'
     if (this.offered.has(harness) || this.listing.has(harness)) return
     this.listing.add(harness)
     void this.learnModels(harness).then(() => {
@@ -441,6 +461,36 @@ export class Routes implements Subject {
       notify(this.wire, why(err))
     }
     this.wire.draw()
+  }
+
+  /**
+   * The sign-in a task's agent runs as, as its header says it: the account's
+   * name, or its harness's own sign-in by the name somebody gave it, and the
+   * fullest window of that plan. A harness on another's sign-ins names that
+   * harness too, so a durable agent says it is on Claude Code's `@work`.
+   * Nothing until its harness has said which account it is on.
+   */
+  accountShown(task: string): Frame['account'] {
+    if (isThere(task) || !this.accountByTask.has(task)) return null
+    const harness = this.harnessShown(task)
+    const signIn = signsInAs(harness)
+    const name = this.accountByTask.get(task) ?? null
+    const row = this.deps.accounts().find((one) => one.harness === signIn && one.name === name)
+    // What is left is read where the strip and tade_limits read it: each
+    // harness's last reading, or the journal's newest `plan_said`, which the
+    // workbench keeps as agents write it. The accounts list was read only at
+    // the window's start, a move or Settings, so this went stale while agents
+    // used the plan; this asks nobody anything, so it is free on the beat.
+    const source = this.wire.opts.client
+      .planUsage()
+      .find((one) => one.harness === signIn && one.account === name)
+    const called = name ?? row?.ownName ?? source?.ownName ?? null
+    const own = called === null ? 'default' : `@${called}`
+    return {
+      label: signIn === harness ? own : `${signIn} ${own}`,
+      left: source ? leftOf(source, this.wire.now()) : null,
+      movable: this.offersByTask.get(task)?.accounts ?? false,
+    }
   }
 
   /** The harness a task's agent is shown as running in: its own, else its route's. */
@@ -483,7 +533,10 @@ export class Routes implements Subject {
     this.learnedFrom.set(task, { from, config })
     const was = this.offersByTask.get(task)
     const now = agentOffers(known.harness, known.capabilities)
-    if (was && JSON.stringify(was) === JSON.stringify(now)) return false
+    const account = known.account ?? null
+    const moved = this.accountByTask.get(task) !== account || !this.accountByTask.has(task)
+    this.accountByTask.set(task, account)
+    if (!moved && was && JSON.stringify(was) === JSON.stringify(now)) return false
     this.offersByTask.set(task, now)
     return true
   }
@@ -517,6 +570,8 @@ export class Routes implements Subject {
     } catch (err) {
       notify(this.wire, why(err))
     }
+    // Asked again on the next beat, so the header says the account it moved to.
+    this.learnedFrom.delete(task)
     await this.deps.loadAccounts()
     this.wire.draw()
   }
@@ -576,7 +631,7 @@ export class Routes implements Subject {
    * Choose a model for the orchestrator, or for one agent's session.
    *
    * Opened at once, on what its harness said the last time it was asked, and
-   * saying that it is being asked again: asking is a program run for Codex, and
+   * saying that it is being asked again: asking takes time, and
    * a picker that appears a second after the click is a click that seemed to
    * miss. The answer replaces the list, the keyboard staying on its model.
    */

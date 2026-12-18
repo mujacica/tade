@@ -93,6 +93,8 @@ export interface SettingsPanel {
   testing: boolean
   /** An action that is asked twice, asked once: removing an account. */
   confirm: string | null
+  /** The account being removed, by its action, until the removal answers. */
+  removing: string | null
   busy: false
 }
 
@@ -196,6 +198,7 @@ export function settingsPanel(category = 'agents', search = '', scope = ''): Set
     error: null,
     testing: false,
     confirm: null,
+    removing: null,
     busy: false,
   }
 }

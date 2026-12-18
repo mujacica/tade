@@ -62,10 +62,9 @@ import {
 } from './context.ts'
 import { Forecast } from './forecast.ts'
 import { type Tellable, tellOrKeep } from './handed.ts'
+import { adviceOnHeld, adviceOnPlan, joinAdvice, startAdvice } from './plan-advice.ts'
 import { decideProposal, type ProposalRequest } from './proposals.ts'
 import { intakeSays, planHold, plansFor, probingNow } from './queue-holds.ts'
-import { type RaceTools, raceTools } from './races.ts'
-import { type ReplayTools, replaysLook, replayTools } from './replays.ts'
 // Type-only, so it is erased and no module edge exists between the two
 // subjects: the queue's tools answer for schedules as well, and this is the
 // shape of what `queue_schedule` takes. What it *does* is the schedules'.
@@ -143,10 +142,6 @@ export interface QueueTools {
   schedule(req: ScheduleRequest): Promise<string>
   /** What was decided about work a schedule or a watch made parked for it: `proposals.ts`. */
   decide(req: ProposalRequest): Promise<string>
-  /** Races, which are plans the queue starts: `races.ts`. */
-  race: RaceTools
-  /** Replays, which are plans the queue starts and paces: `replays.ts`. */
-  replay: ReplayTools
 }
 
 /**
@@ -297,9 +292,6 @@ export class Queue implements Subject {
   private async doAdvance(): Promise<string[]> {
     const live = this.wire.live
     if (!live) return []
-    // A replay over its ceiling, or with an agent that has stopped, is finished
-    // before anything is started, so nothing it would have stopped starts.
-    if (await replaysLook(this.wire).catch(() => false)) await live.refresh()
     const transcript = this.wire.state.transcript
     const items = live.queued.filter(
       (item) => !this.starting.has(item.task) && !this.handing.has(item.task),
@@ -340,6 +332,30 @@ export class Queue implements Subject {
         working: facts.reality?.get(item.project)?.working ?? [],
       }
       this.tellHeld(item.task, heldMessage(item.task, state, told))
+      // Read again against what moved, off the queue's pass: told only if
+      // something stood out, after the hold itself (`plan-advice.ts`).
+      if (state.changed && state.changed.length > 0) {
+        void adviceOnHeld(
+          this.wire,
+          {
+            task: item.task,
+            project: item.project,
+            prompt: item.start.prompt,
+            touches: item.start.touches,
+          },
+          state.changed,
+          state.by ?? [],
+        ).then((advice) => {
+          if (advice.stood) {
+            tellOrKeep(
+              this.wire,
+              this.deps.orchestrator(),
+              advice.lines.join('\n'),
+              `what Jev read about ${item.task}`,
+            )
+          }
+        })
+      }
     }
     // Room only where a project says how many may run: the queue waits for a
     // slot rather than failing the start the way a limit used to. A finished
@@ -541,8 +557,6 @@ export class Queue implements Subject {
   /** What the orchestrator's queue tools do, answered from this window. */
   tools(): QueueTools {
     return {
-      race: raceTools(this.wire, (plan) => this.tools().plan(plan)),
-      replay: replayTools(this.wire, () => this.advance()),
       advance: () => this.advance(),
       describe: async () => {
         await this.wire.live?.refresh()
@@ -701,6 +715,10 @@ export class Queue implements Subject {
         const since = this.starts
         // Work runs here: a plan naming another machine for an agent is refused.
         const made = await this.wire.opts.client.planTasks(plan, 'orchestrator', busy)
+        // Read by itself while the plan settles, and never waited for: advice
+        // that is back in time goes in the answer, and advice that is not
+        // follows it only if something stood out (`plan-advice.ts`).
+        const advising = startAdvice(adviceOnPlan(this.wire, plan, made.made))
         // Settled like any other change: `refresh` and `advance` hand back the
         // look and the pass under way, which read the queue before the plan was
         // in it, and the answer said "Queued" about work the next beat started.
@@ -721,7 +739,7 @@ export class Queue implements Subject {
                 item && facts ? describeQueueState(queueStateOf(item, facts), clockOf) : 'queued',
             }
           })
-        return planAnswer({
+        const answer = planAnswer({
           projects: reaches.filter((project) => made.made.some((task) => task.project === project)),
           ...(plan.effort ? { effort: plan.effort } : {}),
           made: made.made.map((task) => task.id),
@@ -729,6 +747,9 @@ export class Queue implements Subject {
           waiting,
           warnings: made.warnings,
         })
+        return joinAdvice(answer, advising, (text) =>
+          tellOrKeep(this.wire, this.deps.orchestrator(), text, 'what Jev read in a plan'),
+        )
       },
     }
   }

@@ -201,7 +201,7 @@ describe('a paired phone at the public name', () => {
   async function upWith(heard: string[]): Promise<{ one: Running; socket: string }> {
     const socket = join(await publicDir(), 'away.sock')
     const one = await start(
-      { publicName: NAME, trustedHosts: [NAME] },
+      { publicName: NAME, trustedHosts: [NAME], passkeyMs: 12 * 3_600_000 },
       {
         publicSocket: socket,
         owned: {
@@ -217,10 +217,26 @@ describe('a paired phone at the public name', () => {
     )
     return { one, socket }
   }
+  /**
+   * A phone paired through Caddy and logged in with its passkey: the line a
+   * login leaves (`passkey-routes.test.ts` holds the ceremony), since off this
+   * machine's door nothing is answered without one.
+   */
   async function phone(one: Running, socket: string, from: string) {
     const paired = await claim(one, socket, from)
     const body = JSON.parse(paired.text) as { device: string; csrf: string }
     const cookie = (paired.headers['set-cookie'] ?? '').split(';')[0] ?? ''
+    await appendDevice(one.home, {
+      kind: 'passkey',
+      device: body.device,
+      at: new Date().toISOString(),
+      id: 'a'.repeat(43),
+      key: 'b'.repeat(120),
+      alg: -7,
+      counter: 0,
+      synced: true,
+      transports: ['internal'],
+    })
     return { device: body.device, csrf: body.csrf, cookie }
   }
   const post = (

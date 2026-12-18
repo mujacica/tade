@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { type Arming, loadConfig, printable, type TadeEvent, titlesOf } from '@tade/core'
 import { machineWatch } from '@tade/extension-resources'
+import type { ExtensionWorkbench } from '@tade/extensions-core'
 import {
   type FaceCapabilities,
   type FaceOwn,
@@ -14,6 +15,7 @@ import { colourWith } from './highlight.ts'
 import { agentEnded, eventNews } from './inbox.ts'
 import type { LayoutPrefs } from './layout.ts'
 import { Live } from './live.ts'
+import { withoutHidden } from './machines.ts'
 import {
   type AppState,
   initialState,
@@ -42,8 +44,10 @@ import {
   why,
   wiringFor,
 } from './wire/context.ts'
+import { Decisions } from './wire/decisions.ts'
 import { DiskWatch } from './wire/disk.ts'
 import { Earlier } from './wire/earlier.ts'
+import { Faults } from './wire/faults.ts'
 import { type Tellable, tellNow, tellOrKeep } from './wire/handed.ts'
 import { requireHighlighter } from './wire/highlighter.ts'
 import { type HereFigures, hereFiguresFor } from './wire/host-figures.ts'
@@ -52,6 +56,7 @@ import { Inventories, type InventoryTools } from './wire/inventory.ts'
 import { Orchestrator, type OrchestratorDeps } from './wire/orchestrator.ts'
 import { OwnCode } from './wire/own-code.ts'
 import { nodeGoneSays, OwnNode } from './wire/own-node.ts'
+import { hereName, placeSourceFor } from './wire/places.ts'
 import { type ProjectSync, projectSyncFor } from './wire/project-sync.ts'
 import { Projects, type ProjectsDeps, type ProjectTools } from './wire/projects.ts'
 import { Queue, type QueueTools } from './wire/queue.ts'
@@ -59,16 +64,19 @@ import { Schedules, type WatchTools } from './wire/schedules.ts'
 import { type Servers, serversFor } from './wire/servers.ts'
 import { Settings, type SettingsDeps, type SettingTools } from './wire/settings.ts'
 import { Stalls } from './wire/stalls.ts'
+import { AccountSwaps } from './wire/swaps.ts'
 import { TaskRequests } from './wire/task-requests.ts'
-import { Updates, type UpdateTools } from './wire/updates.ts'
+import { TurnsEnded } from './wire/turns-ended.ts'
+import { laneForUpdates, Updates, type UpdateTools } from './wire/updates.ts'
 import { Away, type AwayDeps } from './wire/web.ts'
 import { talkingThrough } from './wire/web-asking.ts'
 import { knownHere } from './wire/web-lanes.ts'
 import { reloadStopsOf } from './wire/window.ts'
 
 // The part of the window that runs with no screen: the beat, and on it the
-// queue, schedules and watches, intake, and the full checks once a batch where
-// a project batches them; the orchestrator, told what
+// queue, schedules and watches, and the full checks once a batch where a
+// project batches them — and intake, only where this is a Tade Server's held
+// Tade (`alone`, from `server-tade.ts`); the orchestrator, told what
 // happened and deciding; the away view and the notifications it sends; and
 // the subjects those act through — the one door a setting is written by,
 // opening and closing a project, stopping and opening an agent again.
@@ -427,8 +435,14 @@ export class Heart {
   readonly batches: Batches
   /** Work that has stopped moving, said once it is found (`stalls.ts`). */
   readonly stalls: Stalls
+  /** Agents that ended a turn reaching nobody, told with their last words (`turn-ended.ts`). */
+  readonly turnsEnded: TurnsEnded
+  /** Work moved off a plan running low, and back (`workers.swap`, `swaps.ts`). */
+  readonly swaps: AccountSwaps
   /** What agents that are done left on the disk, swept; and the disk, watched. */
   readonly disk: DiskWatch
+  /** Tool calls the harness or Tade failed, put to the orchestrator once per kind. */
+  readonly faults: Faults
   /** The tasks a terminal asked for while this holds the journal: `tade task create` beside it. */
   readonly taskRequests: TaskRequests
   /**
@@ -452,6 +466,11 @@ export class Heart {
   private turnWas = false
   /** The away view and its notifications: who may read Tade from off this machine. */
   readonly away: Away
+  /**
+   * What waits on somebody (DECISIONS, `waitingItems`), held once a beat: the
+   * side's list, this machine's tile on the rail, and what is handed to Tade.
+   */
+  readonly decisions: Decisions
   /** Whether Tade's own checkout moved under it since it started, where it runs from one (`own-code.ts`). */
   readonly ownCode: OwnCode
   /** Whether the Node Tade runs on is still on disk, or was upgraded under it (`own-node.ts`). */
@@ -552,7 +571,10 @@ export class Heart {
     this.intake = new Intake(this.wire)
     this.batches = new Batches(this.wire, () => this.told)
     this.stalls = new Stalls(this.wire, { comingBack: () => this.agents.comingBack() })
+    this.turnsEnded = new TurnsEnded(this.wire, () => this.told)
+    this.swaps = new AccountSwaps(this.wire, () => this.orchestrator.followSwap())
     this.disk = new DiskWatch(this.wire, () => this.told)
+    this.faults = new Faults(this.wire, () => this.told)
     this.projects = new Projects(this.wire, {
       ...face.projects,
       useConfig: (loaded) => this.settings.use(loaded),
@@ -566,6 +588,8 @@ export class Heart {
       changeQueue: (task, change) => this.queue.change(task, change),
       closesWhenDone: (task) => this.closing.owes(task),
     })
+    // `tade serve` hands its extensions' window in at the start, the window later.
+    if (opts.extensionWorkbench) this.useExtensionWorkbench(opts.extensionWorkbench)
     this.taskRequests = new TaskRequests(this.wire)
     this.accounts = new AccountsHere(this.wire, {
       use: () => this.settings.use(this.wire.opts.client.config),
@@ -587,12 +611,42 @@ export class Heart {
       news: (words) => this.told.note(words),
     })
     this.ownCode = new OwnCode(this.opts.checkout ?? null)
+    this.decisions = new Decisions(this.wire, {
+      rows: () => this.away.taskRows(),
+      acting: () => this.away.serverActing(),
+      revOf: (task) => this.away.taskRevOf(task),
+      decideProposal: (req) => this.queue.tools().decide(req),
+      note: (text) => this.told.note(text),
+      tell: (text) => this.told.tell(text),
+      steer: (task, message) => this.wire.opts.client.steerAgent(task, message),
+      // Read on the beat, by when the servers are here; less what is hidden here.
+      machines: () => withoutHidden(this.servers.machines(), this.wire.state.there),
+      there: () => face.agents.there(),
+    })
     this.away = new Away(this.wire, {
       host: () => this.hereFigures.now(),
+      // The machine rail (R1): this machine, then each Tade Server it is linked
+      // to, as the window's machine tabs fold them; read on the beat, by when both are here.
+      places: placeSourceFor('links', {
+        // Counted by the one fold the page's Inbox and DECISIONS draw, so a
+        // tile and the Inbox it opens never disagree.
+        here: () => ({ name: hereName(), inbox: this.decisions.count() }),
+        machines: () => this.servers.machines(),
+        act: (machine, verb, body) => this.servers.placeAct(machine, verb, body),
+      }),
       earlier: () => this.earlier.more(),
       theirs: () => this.earlier.said(),
+      inbox: (known) => this.decisions.forAway(known),
       ...face.away,
       plain: {
+        // With no screen, the Desk's Updates page is this heart's own: an
+        // update is typed into a lane the Desk's Shells shows and types into.
+        updates: {
+          shown: () => this.facelessUpdates().shown(),
+          look: () => this.facelessUpdates().lookAtWhatIsInstalled(),
+          check: () => this.facelessUpdates().askNow(),
+          run: async (what) => this.facelessUpdates().runNamed(what),
+        },
         ...face.away.plain,
         runNow: (id) => this.schedules.runNow(id, true),
       },
@@ -613,6 +667,15 @@ export class Heart {
         menus: () => agentMenuDoors(this.wire, this.agents),
       },
       doorbell: { wake: (id, item) => this.schedules.wake(id, item) },
+      // A schedule made and proposed work decided from the person's own phone,
+      // through the doors `tade_schedule` and `tade_proposal_decide` go through.
+      presses: {
+        schedule: (req) => this.schedules.set(req),
+        decide: (req) => this.queue.tools().decide(req),
+        // Answered from the Inbox as DECISIONS answers: whoever asked is told.
+        question: (call, by) => this.decisions.answerAsked(call, by),
+        persona: (call, by) => this.decisions.personaAs(call, by),
+      },
       // A sign-in made from the person's own phone's `/login`, once any turn is over.
       restartOrchestrator: () => this.orchestrator.moveAccount(true),
       // This machine's accounts, from the phone.
@@ -821,7 +884,10 @@ export class Heart {
         void this.orchestrator.reflect(tasks)
         void this.batches.beat()
         this.stalls.beat(this.now())
+        this.turnsEnded.beat(this.now())
+        this.swaps.beat(this.now())
         this.disk.beat()
+        this.faults.beat(this.now())
         void this.sync.beat()
         this.inventory.beat()
         this.away.beat()
@@ -880,6 +946,8 @@ export class Heart {
    * for the orchestrator, so that is said.
    */
   private heard(event: TadeEvent): void {
+    this.turnsEnded.heard(event)
+    this.faults.heard(event)
     const told = this.closing.heard(event) || tellNow(this.wire, this.told, event)
     const news = told ? null : eventNews(event, () => knownHere(this.wire, this.wire.opts.config))
     if (news) this.orchestrator.note(news)
@@ -1002,6 +1070,11 @@ export class Heart {
    * the unit Tade wrote). A window answers them itself (`App.updateTools`).
    */
   updateTools(): UpdateTools {
+    return this.facelessUpdates().tools()
+  }
+
+  /** Updates with no screen: what is installed and current, and a run a phone asked for. */
+  private facelessUpdates(): Updates {
     this.updates ??= new Updates(this.wire, {
       faceless: true,
       // Only ever where nothing would stop, or the person's phone asked:
@@ -1015,13 +1088,15 @@ export class Heart {
       },
       reloadStops: () => reloadStopsOf(this.wire),
       arm: () => this.orchestrator.arm(),
-      // Never reached: running an update is refused with no screen.
-      terminal: async () => null,
+      // A lane of its own, opened by the workbench in the first project: with
+      // no screen nothing is put in front, and the phone that asked follows it
+      // on the Desk's Shells, where it is typed into like any other.
+      terminal: (name) => laneForUpdates(this.wire, name),
       news: (said) => this.orchestrator.note(said),
       ownCode: () => ({ changed: this.ownCode.owed(), startedOn: this.ownCode.startedOn() }),
       ownNode: () => this.ownNode.replaced(),
     })
-    return this.updates.tools()
+    return this.updates
   }
 
   /**
@@ -1051,6 +1126,11 @@ export class Heart {
   /** The orchestrator could not be started, said where somebody would have waited for it. */
   thinkerFailed(reason: string): void {
     this.orchestrator.failed(reason)
+  }
+
+  /** What extensions may ask of this window: a lane `lost` only if it is coming back (`Agents.forExtensions`). */
+  useExtensionWorkbench(workbench: ExtensionWorkbench): void {
+    this.opts.extensionWorkbench = this.agents.forExtensions(workbench)
   }
 
   /** What stopping closes, each named, for whoever says on the way out what did not close. */

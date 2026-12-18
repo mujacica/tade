@@ -49,11 +49,10 @@ const NEXT: ServerHeld = {
   ],
 }
 
-/** One act the window asked of the server: its verb, its body, and whether it asked for the passkey. */
+/** One act the window asked of the server: its verb and its body. */
 interface Asked {
   verb: string
   body: Record<string, unknown>
-  pressed: boolean
 }
 
 /** Why the scripted server has no terminals, where a test does not give it one. */
@@ -92,7 +91,10 @@ function source(
   peeked: PeekAskThere[]
 } {
   // What is held, less what was forgotten: a new array only when that changes, as the CLI's is.
-  let shown = held
+  // Nothing until it is opened, as the CLI's reads its copies only then: a
+  // server drawn before the window's first beat would be one whose turn
+  // escape cannot know about yet, which the real window never draws.
+  let shown: readonly ServerHeld[] = []
   return {
     opened: 0,
     closed: 0,
@@ -105,6 +107,7 @@ function source(
     // As the CLI's does once it has read its copy: what is held moved.
     open(changed) {
       this.opened++
+      shown = held
       changed()
     },
     held: () => shown,
@@ -116,8 +119,8 @@ function source(
     async forgotten(server) {
       shown = shown.filter((one) => one.name !== server)
     },
-    async act(_server, verb, body, press): Promise<ServerActed> {
-      this.asked.push({ verb, body, pressed: press !== undefined })
+    async act(_server, verb, body): Promise<ServerActed> {
+      this.asked.push({ verb, body })
       return { outcome: { did: true, rev: 'r2', said: `${verb} done there` }, refused: null }
     },
     async say(server, text, key) {
@@ -154,15 +157,27 @@ describe('a linked server in the project list', () => {
   const rows = () => screenOf(terminal.written)
   const top = () => rows()[0] ?? ''
   const said = (what: string) => () => `${what}, where the screen shows:\n${rows().join('\n')}`
+  /** The lower pane's row of tabs: its rule, past the rail and its edge. */
+  const ruleOfStrip = (row: string) => /^(?:.{5}[│┃])?━/.test(row)
+  /** The row of a machine's box down the rail, by its letter, or -1 where there is none. */
+  const boxOf = (letter: string) =>
+    rows().findIndex((row, i) => i >= 2 && [`[${letter}]`, ` ${letter} `].includes(row.slice(1, 4)))
+  /** A machine's box down the rail, right-clicked: its menu, with its projects in it. */
+  const machineMenu = async (letter = 'N'): Promise<void> => {
+    await until(said('its box down the rail'), () => boxOf(letter) >= 0, 20_000)
+    const row = boxOf(letter)
+    terminal.press(`\x1b[<2;3;${row + 1}M`)
+    terminal.press(`\x1b[<2;3;${row + 1}m`)
+  }
 
-  it('names the server and its projects along the top, and opens an agent there on its conversation', async () => {
+  it('puts the server down the rail, its projects in its menu, and opens an agent there on its conversation', async () => {
     const servers = source([NEXT])
     await wired.start({ linkedServers: servers })
-    await until(said('the server along the top'), () => top().includes('next'), 20_000)
-    expect(servers.opened).toBe(1)
+    await until(said('its box down the rail'), () => boxOf('N') >= 0, 20_000)
+    await until(said('the server opened'), () => servers.opened === 1)
 
-    // Its projects are its chip's menu where the row has no room for their tabs.
-    wired.click(top().indexOf('next') + 1, 0)
+    // Its projects are its menu, from its box down the rail.
+    await machineMenu()
     await until(said('its projects in the menu'), () =>
       rows()
         .slice(1)
@@ -182,6 +197,38 @@ describe('a linked server in the project list', () => {
     expect(rows().some((row) => row.includes('u_1 · desk'))).toBe(true)
   })
 
+  it('stands on a machine from its box, and drags the rail out or folds it with the leader then 0', async () => {
+    await wired.start({ linkedServers: source([NEXT]) })
+    await until(said('its box down the rail'), () => boxOf('N') >= 0, 20_000)
+    // A click on a server's box stands in its project; one on this machine's, back here.
+    wired.click(2, boxOf('N'))
+    await until(said('its tab along the top'), () => /next\]\s*\[ shop/.test(top()), 20_000)
+    expect(rows()[boxOf('N')]?.startsWith('▌')).toBe(true)
+    wired.click(2, boxOf('M'))
+    await until(said('back on this machine'), () => rows()[boxOf('M')]?.startsWith('▌') === true)
+
+    // Its edge, dragged out to where the names are, and kept as the sidebar's is.
+    const row = boxOf('N')
+    expect(rows()[row]?.[5]).toMatch(/[│┃]/)
+    terminal.press(`\x1b[<0;6;${row + 1}M`)
+    terminal.press(`\x1b[<32;21;${row + 1}M`)
+    terminal.press(`\x1b[<0;21;${row + 1}m`)
+    const named = () => (rows()[boxOf('N')] ?? '').slice(0, 20).includes('next')
+    await until(said('the names beside the boxes'), named)
+    await until(said('the width written down'), async () => {
+      const file = await readFile(join(wired.home, 'window.json'), 'utf8').catch(() => '{}')
+      return JSON.parse(file).railWidth === 20
+    })
+
+    // The leader, then `0`: folded to the boxes, and out again.
+    terminal.press('\x1d')
+    terminal.press('0')
+    await until(said('the boxes alone'), () => !named())
+    terminal.press('\x1d')
+    terminal.press('0')
+    await until(said('all the way out'), named)
+  })
+
   it('lists only live work there, hides a row with its × without asking the server, and remembers it per machine', async () => {
     // What a server carried over from another's journal: a task file its old
     // Tade ran and stopped, drawn here once as work not started.
@@ -195,8 +242,7 @@ describe('a linked server in the project list', () => {
     }
     const servers = source([carried])
     await wired.start({ linkedServers: servers })
-    await until(said('the server along the top'), () => top().includes('next'), 20_000)
-    wired.click(top().indexOf('next') + 1, 0)
+    await machineMenu()
     await until(said('its projects in the menu'), () =>
       rows()
         .slice(1)
@@ -219,7 +265,7 @@ describe('a linked server in the project list', () => {
     })
 
     // Its name's menu shows it again, and closes its tabs.
-    wired.click(top().indexOf('next') + 1, 0)
+    await machineMenu()
     await until(said('the menu'), () => rows().some((one) => one.includes('Show 1 hidden here')))
     const show = wired.find('Show 1 hidden here')
     wired.click(show.col + 1, show.row)
@@ -229,9 +275,10 @@ describe('a linked server in the project list', () => {
   it('hides a project there from this window only, remembers it, and its server’s menu shows it again', async () => {
     const servers = source([NEXT])
     await wired.start({ linkedServers: servers })
-    // Wide enough that the server's projects are tabs of their own.
+    // Its projects are tabs of their own while you stand on it.
     terminal.resize(200, 40)
-    await until(said('its project as a tab'), () => /next.*shop/.test(top()), 20_000)
+    await until(said('the window at its new width'), () => top().includes('in shop on next'))
+    await standOnNext()
     // Its tab is the `shop` right after the server's chip: the working count
     // further along names it too (`in shop on next`), and is not a tab.
     const tab = top().indexOf('shop', top().indexOf('next'))
@@ -243,27 +290,33 @@ describe('a linked server in the project list', () => {
     expect(rows().some((row) => row.includes('Open on next’s desk'))).toBe(true)
     const hide = wired.find('Hide here')
     wired.click(hide.col + 1, hide.row)
+    // Hiding the project you stood in there brings you back here.
     await until(said('the tab gone'), () => !top().includes('shop'))
+    // Back on this machine: the bar down the rail is beside its box.
+    expect(rows()[boxOf('M')]?.startsWith('▌')).toBe(true)
     expect(servers.asked).toEqual([])
     await until(said('the view written down'), async () => {
       const file = await readFile(join(wired.home, 'window.json'), 'utf8').catch(() => '{}')
       return JSON.stringify(JSON.parse(file).there ?? {}) === '{"next":{"projects":["shop"]}}'
     })
 
-    wired.click(top().indexOf('next') + 1, 0)
+    await machineMenu()
     await until(said('the way back'), () =>
       rows().some((row) => row.includes('Show 1 hidden project')),
     )
     const show = wired.find('Show 1 hidden project')
     wired.click(show.col + 1, show.row)
-    await until(said('the tab back'), () => /next.*shop/.test(top()))
+    // The menu gone, or the press on the box only closes it; then a tab again once you stand there.
+    await until(said('the menu gone'), () =>
+      rows().every((row) => !row.includes('Show 1 hidden project')),
+    )
+    await standOnNext()
   })
 
   it('forgets a server from its name’s menu, asked first, and writes it down', async () => {
     const servers = source([NEXT])
     await wired.start({ linkedServers: servers })
-    await until(said('the server along the top'), () => top().includes('next'), 20_000)
-    wired.click(top().indexOf('next') + 1, 0)
+    await machineMenu()
     await until(said('its menu'), () => rows().some((row) => row.includes('Forget this server')))
     const item = wired.find('Forget this server')
     wired.click(item.col + 1, item.row)
@@ -277,7 +330,7 @@ describe('a linked server in the project list', () => {
     )
     expect(servers.forgot).toEqual([])
 
-    wired.click(top().indexOf('next') + 1, 0)
+    await machineMenu()
     await until(said('its menu'), () => rows().some((row) => row.includes('Forget this server')))
     const again = wired.find('Forget this server')
     wired.click(again.col + 1, again.row)
@@ -287,7 +340,7 @@ describe('a linked server in the project list', () => {
     wired.click(button + 1, forget.row)
     await until(said('it forgotten'), () => servers.forgot.length === 1)
     expect(servers.forgot).toEqual(['next'])
-    await until(said('its name gone from the top'), () => !top().includes('next'))
+    await until(said('its box gone from the rail'), () => boxOf('N') < 0)
     await until(said('what came of it'), () =>
       rows().some((row) => row.includes('Forgot next on this machine: it let this machine go')),
     )
@@ -300,7 +353,7 @@ describe('a linked server in the project list', () => {
   it('drops a server a terminal forgot while it held the journal, and writes that down', async () => {
     const servers = source([NEXT])
     await wired.start({ linkedServers: servers })
-    await until(said('the server along the top'), () => top().includes('next'), 20_000)
+    await until(said('its box down the rail'), () => boxOf('N') >= 0, 20_000)
     const written = await recordForgotten(wired.home, {
       server: 'next',
       url: 'https://next.example',
@@ -311,7 +364,7 @@ describe('a linked server in the project list', () => {
       at: Date.UTC(2026, 11, 11, 17),
     })
     expect(written).toBe('spool')
-    await until(said('its name gone from the top'), () => !top().includes('next'), 20_000)
+    await until(said('its box gone from the rail'), () => boxOf('N') < 0, 20_000)
     await until(said('the journal told'), async () => {
       const journal = await readFile(join(wired.home, 'events.jsonl'), 'utf8').catch(() => '')
       return /"type":"server_unlinked".*"server":"next".*"by":"cli"/.test(journal)
@@ -329,8 +382,7 @@ describe('a linked server in the project list', () => {
   it('acts on an agent there — a park from its menu, a sentence steered from enter — with the `was` it sent', async () => {
     const servers = source([STANDING])
     await wired.start({ linkedServers: servers })
-    await until(said('the server along the top'), () => top().includes('next'), 20_000)
-    wired.click(top().indexOf('next') + 1, 0)
+    await machineMenu()
     await until(said('its projects in the menu'), () =>
       rows()
         .slice(1)
@@ -350,7 +402,6 @@ describe('a linked server in the project list', () => {
     expect(servers.asked[0]).toMatchObject({
       verb: 'park',
       body: { task: 'shop/refund', was: 'r1', rev: 3, parked: true },
-      pressed: false,
     })
     expect(typeof servers.asked[0]?.body.key).toBe('string')
     await until(said('what came of it'), () =>
@@ -378,10 +429,24 @@ describe('a linked server in the project list', () => {
     })
   })
 
+  /**
+   * Stand on `next`, in its project `shop`, by its box down the rail: the
+   * window draws one machine at a time, so its orchestrator is the one below
+   * only once you stand there.
+   */
+  async function standOnNext(): Promise<void> {
+    await until(said('its box down the rail'), () => boxOf('N') >= 0, 20_000)
+    // Its box pressed: its first project, which is `shop`.
+    wired.click(2, boxOf('N'))
+    // Its name, then its project's own tab: `in shop on next` at the right is
+    // the figures, there before you stand anywhere.
+    await until(said('its tab along the top'), () => /next\]\s*\[ shop/.test(top()), 20_000)
+  }
+
   /** Press a tab on the lower pane's row of tabs. */
   function tab(label: string): void {
     const lines = rows()
-    const at = lines.findLastIndex((row) => row.startsWith('━') && row.includes('orchestrator'))
+    const at = lines.findLastIndex((row) => ruleOfStrip(row) && row.includes('orchestrator'))
     const col = lines[at]?.indexOf(` ${label} `) ?? -1
     if (col < 0) throw new Error(`no tab "${label}" on ${lines[at]}`)
     wired.click(col + 1, at)
@@ -406,13 +471,12 @@ describe('a linked server in the project list', () => {
       },
     ])
     await wired.start({ linkedServers: servers })
-    const tabs = () => rows().findLast((row) => row.startsWith('━') && row.includes('orchestrator'))
-    await until(
-      said('its tab beside the orchestrator'),
-      () => /\snext(\s|$)/.test(tabs() ?? ''),
-      20_000,
-    )
-    tab('next')
+    const tabs = () => rows().findLast((row) => ruleOfStrip(row) && row.includes('orchestrator'))
+    // Standing here, this machine's orchestrator is the only one below.
+    await until(said('its box down the rail'), () => boxOf('N') >= 0, 20_000)
+    expect(tabs() ?? '').not.toMatch(/\snext(\s|$)/)
+    await standOnNext()
+    tab('orchestrator')
     await until(said('your conversation there'), () =>
       rows().some((row) => row.includes('shop/refund is on it')),
     )
@@ -452,13 +516,12 @@ describe('a linked server in the project list', () => {
       },
     ])
     await wired.start({ linkedServers: servers })
-    const tabs = () => rows().findLast((row) => row.startsWith('━') && row.includes('orchestrator'))
-    await until(
-      said('its tab beside the orchestrator'),
-      () => /\snext(\s|$)/.test(tabs() ?? ''),
-      20_000,
+    await standOnNext()
+    // Its tab is the orchestrator, turning while it is on a turn there.
+    await until(said('its orchestrator thinking on its tab'), () =>
+      rows().some((row) => ruleOfStrip(row) && /orchestrator [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/.test(row)),
     )
-    tab('next')
+    tab('orchestrator')
     await until(said('your conversation there'), () =>
       rows().some((row) => row.includes('plan the refunds')),
     )
@@ -512,10 +575,11 @@ describe('a linked server in the project list', () => {
         ],
       ]),
     }
+    // Wide enough for the schedule's own buttons beside the rail.
+    terminal.columns = 100
     const servers = source([LATER])
     await wired.start({ linkedServers: servers })
-    await until(said('the server along the top'), () => top().includes('next'), 20_000)
-    wired.click(top().indexOf('next') + 1, 0)
+    await machineMenu()
     await until(said('its projects in the menu'), () =>
       rows()
         .slice(1)
@@ -607,8 +671,7 @@ describe('a linked server in the project list', () => {
       ]),
     }
     await wired.start({ linkedServers: source([HELD]) })
-    await until(said('the server along the top'), () => top().includes('next'), 20_000)
-    wired.click(top().indexOf('next') + 1, 0)
+    await machineMenu()
     await until(said('its projects in the menu'), () =>
       rows()
         .slice(1)
@@ -618,8 +681,9 @@ describe('a linked server in the project list', () => {
     wired.click(project.col + 1, project.row)
     await until(said('its queued work'), () => wired.sidebar().includes('later'))
     pressRow(wired, 'later')
+    // Cut at the pane's edge in a window this narrow, past the rail.
     await until(said('its page, on the server’s reason'), () =>
-      rows().some((row) => row.includes('Held: there is already a box called later.')),
+      rows().some((row) => row.includes('Held: there is already a box called')),
     )
     expect(rows().some((row) => row.includes('Waits on'))).toBe(false)
     const end = () => rows().some((row) => row.includes('step 40'))
@@ -650,8 +714,7 @@ describe('a linked server in the project list', () => {
     terminal.rows = 60
     const servers = source([STANDING])
     await wired.start({ linkedServers: servers })
-    await until(said('the server along the top'), () => top().includes('next'), 20_000)
-    wired.click(top().indexOf('next') + 1, 0)
+    await machineMenu()
     await until(said('its projects in the menu'), () =>
       rows()
         .slice(1)
@@ -716,8 +779,7 @@ describe('a linked server in the project list', () => {
       notes: [{ text: 'refunds go to finance', at: at(9), scope: 'shop', cut: 0 }],
     }))
     await wired.start({ linkedServers: servers })
-    await until(said('the server along the top'), () => top().includes('next'), 20_000)
-    wired.click(top().indexOf('next') + 1, 0)
+    await machineMenu()
     await until(said('its projects in the menu'), () =>
       rows()
         .slice(1)
@@ -750,8 +812,7 @@ describe('a linked server in the project list', () => {
 
   /** Its agent there, opened from its row: its lane, a terminal here, where the server has them. */
   async function toItsTerminal(printed: string): Promise<void> {
-    await until(said('the server along the top'), () => top().includes('next'), 20_000)
-    wired.click(top().indexOf('next') + 1, 0)
+    await machineMenu()
     await until(said('its projects in the menu'), () =>
       rows()
         .slice(1)

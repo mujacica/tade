@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
   documentsIn,
@@ -16,6 +16,8 @@ import {
   deleteDocument,
   documentOf,
   documentsFolder,
+  followsProblem,
+  lookForGoneDocuments,
   settleDocuments,
   triageDocument,
 } from '../src/documents.ts'
@@ -182,6 +184,74 @@ describe('the documents folder', () => {
     expect(await settleDocuments(deps, 30)).toEqual({ moved: 0, deleted: [] })
     expect(lines.at(-1)).toMatchObject({ type: 'warning' })
     expect(String(lines.at(-1)?.detail.message)).toContain('disk')
+  })
+
+  it('writes down a document whose file went behind Tade’s back, once, and closes it with one decision', async () => {
+    const kept = producesPath(home, 'app/kept', 'K.md')
+    const deleted = producesPath(home, 'app/deleted', 'D.md')
+    const removed = producesPath(home, 'web/plan', 'P.md')
+    for (const [task, path] of [
+      ['app/kept', kept],
+      ['app/deleted', deleted],
+      ['web/plan', removed],
+    ] as const)
+      await produced(task, path)
+    // Deleted outside Tade, and a whole project's folder in Tade's home removed.
+    rmSync(deleted)
+    rmSync(join(home, 'projects', 'web'), { recursive: true })
+    const gone = await lookForGoneDocuments(deps)
+    expect(gone.map((one) => [one.task, one.lost])).toEqual([
+      ['app/deleted', 'file'],
+      ['web/plan', 'project'],
+    ])
+    expect(lines.filter((one) => one.type === 'document_gone').map((one) => one.detail)).toEqual([
+      { path: deleted, what: 'file' },
+      { path: removed, what: 'project' },
+    ])
+    // Looked again, nothing new is written: the fold says they are gone already.
+    expect(await lookForGoneDocuments(deps)).toEqual([])
+    const after = documentsIn(lines)
+    expect(after.find((one) => one.task === 'app/kept')?.state).toBe('written')
+    expect(after.find((one) => one.task === 'web/plan')?.state).toBe('gone')
+    // One act closes it: a decision, which is all there is to say of a gone file.
+    await triageDocument(deps, {
+      task: 'web/plan',
+      path: removed,
+      decided: 'its project was removed; nothing follows',
+      by: 'orchestrator',
+    })
+    expect(documentsIn(lines).find((one) => one.task === 'web/plan')?.triaged).not.toBe(null)
+    await expect(
+      deleteDocument(deps, { task: 'app/deleted', path: deleted, why: 'tidy' }),
+    ).rejects.toThrow('close it with a decision instead')
+  })
+
+  it('never says a line from another machine is gone for not being on this disk', async () => {
+    lines.push({
+      seq: 1,
+      ts: new Date(now).toISOString(),
+      type: 'task_done',
+      urgency: 'notable',
+      task: 'app/there',
+      lane: null,
+      run: null,
+      detail: { produces: producesPath(home, 'app/there', 'T.md') },
+      machine: 'ipax',
+    } as TadeEvent)
+    expect(await lookForGoneDocuments(deps)).toEqual([])
+  })
+
+  it('lets work say it follows a document, and never the document’s own agent', async () => {
+    await produced('app/audit', producesPath(home, 'app/audit', 'A.md'))
+    const documents = documentsIn(lines)
+    expect(followsProblem(documents, ['app/audit'], 'orchestrator')).toBe(null)
+    expect(followsProblem(documents, ['app/audit'], 'agent:app/fix')).toBe(null)
+    expect(followsProblem(documents, ['app/audit'], 'agent:app/audit')).toContain(
+      'cannot say work follows its own document',
+    )
+    expect(followsProblem(documents, ['app/none'], 'orchestrator')).toContain(
+      'produced no document',
+    )
   })
 
   it('names the folder for an agent only once there is something in it', () => {

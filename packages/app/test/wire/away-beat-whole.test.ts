@@ -111,7 +111,6 @@ function worldOf(tasks: readonly Task[]): Workspace {
     generatedAt: '2026-10-17T12:00:00.000Z',
     projects: [{ name: 'app', root: '/nowhere', brief: null, untracked: [], tasks: [...tasks] }],
     elsewhere: [],
-    toolServers: { looked: true, alive: 0 },
     warnings: [],
   } as unknown as Workspace
 }

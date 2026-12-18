@@ -38,6 +38,21 @@
   color: var(--dim);
   margin-right: auto;
 }
+/* The persona it runs as: a quiet mark beside its name, never a banner. */
+.persona-mark {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 var(--s2);
+  border: 1px dashed var(--line2);
+  border-radius: 11px;
+  color: var(--dim);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.persona-mark[hidden] {
+  display: none;
+}
 .acts {
   display: flex;
   gap: var(--s1);
@@ -206,18 +221,6 @@
   border-radius: 8px;
   white-space: pre-wrap;
   overflow: auto;
-}
-/* What is up in its own lane (`lane-reply.js`): each question's words, and what is ticked. */
-.lane-reply .lane-ask {
-  font-weight: 600;
-  margin: var(--s2) 0 var(--s1);
-}
-.lane-reply .row-btn {
-  flex-wrap: wrap;
-}
-.lane-reply .btn[aria-pressed="true"] {
-  background: var(--sel);
-  border-color: var(--ink);
 }
 .row-btn {
   display: flex;

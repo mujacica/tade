@@ -78,8 +78,8 @@ export function actions(state: AppState): Action[] {
       ready: true,
     },
     {
-      name: '/race',
-      about: 'compare the agents given one request side by side, and pick one',
+      name: '/decisions',
+      about: 'what waits on you — questions, approvals, documents, proposals — and who answered',
       ready: true,
     },
     { name: '/help', about: 'what the keys do', ready: true },

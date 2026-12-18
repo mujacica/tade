@@ -11,10 +11,9 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { type Config, MANIFEST, parseConfig, resolveCommand, runProgram } from '@tade/core'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
 import {
   backUp,
@@ -29,8 +28,10 @@ import {
   snapshotsIn,
 } from '../src/backup.ts'
 import { readJournal } from '../src/events.ts'
+import { HARNESS_ADAPTERS } from '../src/harnesses.ts'
 import { Memory } from '../src/memory.ts'
 import { Workbench } from '../src/workbench.ts'
+import { FakeAdapter } from './workers-harness.ts'
 
 // A backup of this machine's Tade, and a restore of it — against a real
 // restic, real files, a real journal and a real workbench opened on what came
@@ -42,6 +43,27 @@ import { Workbench } from '../src/workbench.ts'
 // never been asked to keep a backup.
 
 const RESTIC = resolveCommand('restic', { PATH: process.env.PATH ?? '' })
+
+// What a restore does with a harness's conversations kept outside the home —
+// merged in, never written over, never through a link, never where the
+// snapshot says — is held over a harness that keeps them in a folder of the
+// user's own, as pi did (`~/.pi/agent/sessions`). Pi Durable keeps its stores
+// under the home's run folder, so it is registered beside it for these tests
+// alone, and taken away again.
+const KEEPER = 'keeper'
+const kept = tmp('tade-keeper-sessions-')
+class Keeper extends FakeAdapter {
+  records(): readonly string[] {
+    return [kept]
+  }
+}
+const registry = HARNESS_ADAPTERS as Record<string, (typeof HARNESS_ADAPTERS)[string]>
+beforeAll(() => {
+  registry[KEEPER] = () => new Keeper()
+})
+afterAll(() => {
+  delete registry[KEEPER]
+})
 
 const shut: Workbench[] = []
 afterEach(async () => {
@@ -80,11 +102,12 @@ async function machine() {
   const task = await client.createTask({ project: 'app', slug: 'kept', intent: 'keep this' })
   Memory.open(home).remember('the backup keeps what I said', null, 'person')
   await client.close()
-  // A harness's conversations, where pi keeps them for this user.
+  // A harness's conversations, where it keeps them for this user.
   const config = configOf(text)
-  const pi = (await recordsFolders({ config, home })).find((one) => one.harness === 'pi')
-  if (!pi) throw new Error('pi names no records folder')
-  const session = join(pi.path, '--app--', 'one.jsonl')
+  const keeper = (await recordsFolders({ config, home })).find((one) => one.harness === KEEPER)
+  if (!keeper) throw new Error('the keeper names no records folder')
+  rmSync(keeper.path, { recursive: true, force: true })
+  const session = join(keeper.path, '--app--', 'one.jsonl')
   mkdirSync(dirname(session), { recursive: true })
   writeFileSync(session, '{"type":"session"}\n')
   return { home, root, repository, config, task: task.id, session, origin: origin.root }
@@ -126,18 +149,18 @@ describe('where the harnesses keep conversations here', () => {
     const home = tmp('tade-records-')
     const place = { config: configOf(''), home }
     const all = await recordsFolders(place)
-    expect(all.map((one) => one.harness)).toEqual(
-      expect.arrayContaining(['pi', 'claude-code', 'codex']),
-    )
+    expect(all.map((one) => one.harness).sort()).toEqual(['durable', KEEPER])
     for (const one of all) {
       expect(one.path.startsWith('/')).toBe(true)
       expect(one.user).toBeNull()
     }
-    const pi = all.find((one) => one.harness === 'pi')?.path ?? ''
-    expect(pi.startsWith(homedir())).toBe(true)
-    mkdirSync(pi, { recursive: true })
+    // Pi Durable's stores are under the home's own run folder.
+    const durable = all.find((one) => one.harness === 'durable')?.path ?? ''
+    expect(durable).toBe(join(home, 'runs', 'durable'))
+    expect((await recordsHere(place)).map((one) => one.path)).not.toContain(durable)
+    mkdirSync(durable, { recursive: true })
     const here = await recordsHere(place)
-    expect(here.map((one) => one.path)).toContain(pi)
+    expect(here.map((one) => one.path)).toContain(durable)
     for (const one of here) expect(existsSync(one.path)).toBe(true)
   })
 })
@@ -256,7 +279,7 @@ describe('putting a backup back', () => {
     expect(kept.said).toContain('has a journal already')
 
     // A new machine where setup has written a config and nothing else, and
-    // a session pi already has there under the same name.
+    // a session the harness already has there under the same name.
     rmSync(box.home, { recursive: true, force: true })
     mkdirSync(box.home)
     writeFileSync(join(box.home, 'config.yaml'), 'workspace:\n  driver: pty\n')
@@ -272,7 +295,7 @@ describe('putting a backup back', () => {
     // The file this machine had stays; the restored copy waits beside the home.
     expect(readFileSync(box.session, 'utf8')).toBe('{"type":"newer"}\n')
     expect(restored.records).toEqual([
-      expect.objectContaining({ harness: 'pi', to: dirname(dirname(box.session)), left: 1 }),
+      expect.objectContaining({ harness: KEEPER, to: dirname(dirname(box.session)), left: 1 }),
     ])
     expect(restored.staging).not.toBeNull()
     expect(readFileSync(join(restored.staging ?? '', box.session), 'utf8')).toBe(
@@ -307,7 +330,7 @@ describe('putting a backup back', () => {
     rmSync(box.home, { recursive: true, force: true })
     const restored = await restoreInto(place, 'latest', { held: null })
     expect(restored.ok).toBe(true)
-    expect(restored.records).toEqual([expect.objectContaining({ harness: 'pi', to: null })])
+    expect(restored.records).toEqual([expect.objectContaining({ harness: KEEPER, to: null })])
     expect(restored.staging).not.toBeNull()
   })
 
@@ -341,16 +364,16 @@ describe('putting a backup back', () => {
     t.write({
       records: [
         ...t.manifest.records,
-        { harness: 'pi', user: null, path: climb },
-        { harness: 'pi', user: null, path: `${t.victim}/./x` },
-        { harness: 'pi', user: null, path: 'relative/x' },
+        { harness: KEEPER, user: null, path: climb },
+        { harness: KEEPER, user: null, path: `${t.victim}/./x` },
+        { harness: KEEPER, user: null, path: 'relative/x' },
       ],
     })
     const restored = await restoreInto(t.place, 'latest', { held: null })
     expect(restored.ok).toBe(true)
     t.untouched()
     expect(restored.manifest?.unplaceable).toBe(3)
-    // The one real folder it held went where pi keeps sessions, and only that.
+    // The one real folder it held went where the harness keeps sessions, and only that.
     expect(restored.records.map((one) => one.from)).toEqual([dirname(dirname(t.box.session))])
     expect(readdirSync(dirname(dirname(t.box.session)))).toEqual(['--app--'])
   })
@@ -367,7 +390,7 @@ describe('putting a backup back', () => {
 
   it('moves nothing through a link the snapshot holds, nor a link inside a folder it moves', async () => {
     const t = await tampered()
-    // Where pi's sessions were, a link to the person's folder; and a link to
+    // Where the harness's sessions were, a link to the person's folder; and a link to
     // it inside the home, which goes with the home and is never followed.
     const sessions = join(t.stand.kept, dirname(dirname(t.box.session)))
     rmSync(sessions, { recursive: true, force: true })
@@ -377,7 +400,7 @@ describe('putting a backup back', () => {
     expect(restored.ok).toBe(true)
     t.untouched()
     expect(restored.records).toEqual([
-      expect.objectContaining({ harness: 'pi', to: null, why: 'its path goes through a link' }),
+      expect.objectContaining({ harness: KEEPER, to: null, why: 'its path goes through a link' }),
     ])
     expect(existsSync(dirname(dirname(t.box.session)))).toBe(false)
     // The home came back without its link, which waits in the restore's folder, said.
@@ -393,7 +416,7 @@ describe('putting a backup back', () => {
     symlinkSync(t.victim, join(t.stand.kept, dirname(t.box.session), 'link'))
     const restored = await restoreInto(t.place, 'latest', { held: null })
     expect(restored.ok).toBe(true)
-    expect(restored.records).toEqual([expect.objectContaining({ harness: 'pi', left: 1 })])
+    expect(restored.records).toEqual([expect.objectContaining({ harness: KEEPER, left: 1 })])
     expect(existsSync(join(dirname(t.box.session), 'link'))).toBe(false)
     expect(readFileSync(t.box.session, 'utf8')).toBe('{"type":"session"}\n')
     t.untouched()
@@ -502,7 +525,7 @@ describe.skipIf(RESTIC === null)(
       }
       expect(held.some((line) => line.startsWith(join(box.home, 'worktrees')))).toBe(false)
 
-      // The machine is lost, and so is pi's record of it.
+      // The machine is lost, and so is the harness's record of it.
       rmSync(box.home, { recursive: true, force: true })
       rmSync(dirname(dirname(box.session)), { recursive: true, force: true })
 
@@ -513,7 +536,7 @@ describe.skipIf(RESTIC === null)(
       expect(restored.movedAside).toBeNull()
       expect(restored.missing).toEqual([])
       expect(restored.records).toEqual([
-        expect.objectContaining({ harness: 'pi', to: dirname(dirname(box.session)), left: 0 }),
+        expect.objectContaining({ harness: KEEPER, to: dirname(dirname(box.session)), left: 0 }),
       ])
       expect(readFileSync(box.session, 'utf8')).toBe('{"type":"session"}\n')
       expect(existsSync(join(box.home, 'events.jsonl.db'))).toBe(false)

@@ -84,14 +84,12 @@ export const GlanceTask = z.strictObject({
       notShown: z.int().nonnegative(),
     })
     .nullable(),
-  /** What its agent has up in its own lane, in its words, and how many questions are in it. */
-  asked: z
-    .strictObject({
-      kind: z.enum(['permission', 'question', 'plan']),
-      says: z.string().max(GLANCE_WORDS),
-      questions: z.int().nonnegative(),
-    })
-    .nullable(),
+  /**
+   * Nothing, read: what an older server's Tade said its agent had up in its
+   * lane to be answered by its options. No harness puts anything up so, so it
+   * is taken and ignored, and a Tade says null for a desk that still expects it.
+   */
+  asked: z.unknown().optional(),
   /** When it last moved, where that is known. */
   movedAt: When.nullable(),
   rev: Rev,

@@ -1,0 +1,759 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, dirname, join } from 'node:path'
+import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
+import type { Models } from '@earendil-works/pi-ai'
+import { createModels } from '@earendil-works/pi-ai/models'
+import {
+  type Conversation,
+  createRegistry,
+  defineExtension,
+  Harness,
+  type Report,
+  type TaskId,
+  type WatchCall,
+} from '@earendil-works/pi-durable'
+import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
+import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
+import { createEditTool, createReadTool, createWriteTool } from '@earendil-works/pi-durable/tools'
+import { runProgram } from '@tade/core'
+import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
+import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
+import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
+import { claudeAccount, codexAccount, signInOf } from './account.ts'
+import { answerWaiting, askTool } from './ask.ts'
+import { BoxEnvServer } from './box-env.ts'
+import {
+  type Boxed,
+  boxedModel,
+  boxedOf,
+  boxedPromptParts,
+  boxedTools,
+  lentModels,
+} from './boxed.ts'
+import { keptBash } from './calls.ts'
+import { Decision, gateExtension } from './gate.ts'
+import { healingExtension, statusFaults } from './heal.ts'
+import type { HostToLane } from './host-wire.ts'
+import { openingId } from './host-wire.ts'
+import { Inbox } from './inbox.ts'
+import { type DurableLaunch, readLaunch } from './launch.ts'
+import { Link } from './link.ts'
+import {
+  CLAUDE_CODE,
+  type Fallback,
+  fallbackFor,
+  fallbackWords,
+  type ModelRef,
+  refName,
+  wanted,
+} from './models.ts'
+import { promptExtension, promptParts } from './prompt.ts'
+import type { Drawn, Said } from './said.ts'
+import { sessionOf, Watcher } from './signals.ts'
+import { replayInStore } from './store-history.ts'
+import { type Answer, CALL_MS, listed, type TadeDoor, tadeExtension, tadeSpecs } from './tools.ts'
+
+// One durable agent, as the agent host (`host.ts`) holds it: what stage 1's lane was, without the
+// terminal. Its Harness on the task's own store; its run's supervision socket to Tade, dialled by
+// the agent itself and dialled again whenever Tade comes back; its store, which Tade's readers read;
+// Tade's gate and Tade's tools. What a lane would have drawn is sent to whichever lanes view it
+// (`view`), as messages the lane draws (`draw.ts`).
+//
+// Everything that was the lane process's own is this agent's own here, because one host holds
+// many: the environment its commands run under and the Claude Code account it borrows (the lane's,
+// told in `open`), its providers, its folder. Nothing reads `process.env` or `process.cwd()` for
+// an agent.
+
+const context = BACKGROUND_CONTEXT
+/** How long a sign-in is looked for before the agent keeps the model it has. */
+const LOGIN_CHECK_MS = 15_000
+/** How many of its newest entries a lane opened again is shown, out of its store. */
+const REPLAYED = 400
+
+/** What a Claude Code tells the programs it runs about itself: never handed on (`lane.ts`). */
+const CLAUDE_SESSION_ENV = [
+  'CLAUDECODE',
+  'CLAUDE_CODE_ENTRYPOINT',
+  'CLAUDE_CODE_SESSION_ID',
+  'CLAUDE_CODE_CHILD_SESSION',
+  'CLAUDE_CODE_SESSION_ATTENDED',
+  'CLAUDE_CODE_MESSAGING_SOCKET',
+  'CLAUDE_CODE_MESSAGING_TOKEN',
+  'CLAUDE_CODE_EXECPATH',
+  'CLAUDE_AGENT_SDK_VERSION',
+  'CLAUDE_PID',
+  'CLAUDE_EFFORT',
+  'AI_AGENT',
+]
+
+/** The environment a lane hands its agent, with a Claude Code session's own words taken out. */
+export function agentEnv(env: Readonly<Record<string, string>>): Record<string, string> {
+  const out = { ...env }
+  for (const name of CLAUDE_SESSION_ENV) delete out[name]
+  return out
+}
+
+/** What an agent is shown through, while some lane views it. */
+export interface AgentView {
+  send(message: HostToLane): void
+}
+
+export interface AgentOptions {
+  /** The launch file Tade wrote for it (`launch.ts`). */
+  launch: string
+  /** The folder it works in. */
+  cwd: string
+  /** The lane's environment: Tade's run keys, the account's folder, and the window's own. */
+  env: Record<string, string>
+  /** Where the commands it runs are held (`calls.ts`). */
+  calls: string
+  /** Whether the host is going away, leaving its agents' commands running (`calls.ts`). */
+  lettingGo: () => boolean
+  log: (text: string) => void
+  /** Gone: Tade stopped it (0), or it could not start (1). */
+  onEnded: (code: number, why: string | null) => void
+}
+
+export class Agent {
+  view: AgentView | null = null
+  private readonly opts: AgentOptions
+  private env: Record<string, string>
+  private readonly launch: DurableLaunch
+  private readonly run: string
+  private readonly gated: boolean
+  private harness: Harness | null = null
+  private root: Conversation | null = null
+  private modelName: string | null = null
+  private thinkingName: string | null = null
+  private fellBack: string | null = null
+  private account: string | null = null
+  private plan: readonly { minutes: number; used: number }[] | null = null
+  private session: { input: number; output: number } | null = null
+  private settled = false
+  private readonly watcher: Watcher
+  private readonly link: Link | null
+  /** Calls put to Tade's gate, by request id: the tool task parked on each. */
+  private readonly parked = new Map<string, TaskId>()
+  /** Tool calls waiting on the window's answer, by call id. */
+  private readonly answering = new Map<string, (answer: Answer) => void>()
+  /** Calls made while the window could not be reached, waiting for the link to come back. */
+  private readonly reconnecting = new Set<(back: boolean) => void>()
+  private models: Models
+  private everything: Promise<Models> | null = null
+  private calls = 0
+  private ended = false
+  private stopStatus: (() => void) | null = null
+  /** Tade's words, and a person's, held until the conversation is open and told back as they land. */
+  private readonly inbox: Inbox
+  /**
+   * Its box, where it is a Tade Server's agent (`boxed.ts`): every tool it runs runs there, and its
+   * model is reached through the box's way out. Null for an agent on this machine.
+   */
+  private readonly boxed: Boxed | null
+  private boxEnv: BoxEnvServer | null = null
+
+  constructor(opts: AgentOptions) {
+    this.opts = opts
+    this.env = agentEnv(opts.env)
+    this.launch = readLaunch(opts.launch)
+    this.run = this.env[WORKER_ENV.run] ?? ''
+    // Decided at launch and never when Tade goes: see `TADE_APPROVALS`.
+    this.gated = this.env[WORKER_ENV.approvals] === 'policy'
+    this.boxed = boxedOf(this.env)
+    this.models = this.boxed ? lentModels(this.boxed) : this.claudeOnly()
+    this.watcher = new Watcher({
+      now: Date.now,
+      windowOf: (provider, model) => this.models.getModel(provider, model)?.contextWindow ?? null,
+    })
+    this.inbox = new Inbox(
+      {
+        received: (id) => this.up({ type: 'received', id }),
+        delivered: (id, words) => this.up({ type: 'delivered', id, words }),
+        lost: (id, words, why) => {
+          this.trouble('could not say that to the agent', new Error(why))
+          this.up({ type: 'unsent', words, why, stands: 'lost', ...(id ? { id } : {}) })
+        },
+      },
+      context,
+    )
+    const socket = this.env[WORKER_ENV.socket]
+    this.link = socket
+      ? new Link({
+          path: socket,
+          onCommand: (command) => this.obey(command),
+          onConnect: () => {
+            // First, before anything else: this agent says when it has Tade's words (`inbox.ts`).
+            this.up({ type: 'received', id: null })
+            this.view?.send({ type: 'framed', framed: true })
+            for (const waiter of this.reconnecting) waiter(true)
+            this.reconnecting.clear()
+            if (!this.root) return
+            this.sayStarted()
+            this.up({ type: this.watcher.working ? 'turn_started' : 'idle' })
+          },
+          onDisconnect: () => {
+            this.view?.send({ type: 'framed', framed: false })
+            for (const [, answer] of this.answering)
+              answer({ ok: false, text: 'Tade closed before it answered', unreachable: true })
+            this.answering.clear()
+          },
+        })
+      : null
+  }
+
+  /**
+   * A lane opened again on it says its environment again: what its commands run under from now,
+   * so a window that opened since — new keys, a new PATH — is what a new command sees.
+   */
+  retold(env: Record<string, string>): void {
+    this.env = agentEnv(env)
+  }
+
+  /** What a lane that starts viewing now is shown: its newest entries, then where it is now. */
+  replay(): HostToLane[] {
+    let lines: Record<string, unknown>[] = []
+    try {
+      lines = replayInStore(this.launch.store, REPLAYED) as unknown as Record<string, unknown>[]
+    } catch (err) {
+      this.opts.log(`could not read its conversation back: ${(err as Error).message}`)
+    }
+    const out: HostToLane[] = [{ type: 'replay', lines }]
+    out.push({ type: 'framed', framed: this.link?.connected === true })
+    out.push({ type: 'status', status: this.status() })
+    if (this.settled) out.push({ type: 'settled' })
+    if (this.watcher.working) out.push({ type: 'said', said: { type: 'turn_started' } })
+    return out
+  }
+
+  private status(): Record<string, unknown> {
+    return {
+      model: this.modelName,
+      thinking: this.thinkingName,
+      fallback: this.fellBack,
+      ...(this.account ? { account: this.account } : {}),
+      ...(this.plan ? { plan: this.plan } : {}),
+      ...(this.session ? { session: this.session } : {}),
+    }
+  }
+
+  /** Words typed on a lane's own line: Tade is told they were typed there (`capabilities.typed`). */
+  typed(text: string): void {
+    this.view?.send({ type: 'drawn', kind: 'typed', text })
+    this.link?.send({ type: 'typed_in_lane', run: this.run, at: Date.now(), words: text })
+    void this.said(text, 'steer')
+  }
+
+  /**
+   * Words for the agent: the answer to the question it waits on, where one waits (`ask.ts`) —
+   * words said to a conversation parked on a question would otherwise wait behind it for ever —
+   * else said to its conversation. Tade is told the words landed either way.
+   */
+  private async said(words: string, how: 'steer' | 'followUp', id?: string): Promise<void> {
+    if (this.harness && this.root && words.trim()) {
+      try {
+        if (await answerWaiting(this.harness, this.root.id, words, context)) {
+          if (id) {
+            this.up({ type: 'received', id })
+            this.up({ type: 'delivered', id, words })
+          }
+          return
+        }
+      } catch (err) {
+        // Not handed to the question: said as words instead, and why.
+        this.trouble('could not hand the question its answer', err as Error)
+      }
+    }
+    this.inbox.say(words, how, id)
+  }
+
+  /** Escape on a lane. */
+  stop(): void {
+    void this.root
+      ?.abort(context)
+      .catch((err: Error) => this.trouble('could not stop the turn', err))
+  }
+
+  /** An opening instruction: said once, whatever opens it again. */
+  async opening(words: string): Promise<boolean> {
+    if (!this.root || !words.trim()) return false
+    await this.root.submit({ type: 'input', content: words, requestId: openingId(words) }, context)
+    return true
+  }
+
+  private up(said: Said): void {
+    this.link?.send({ ...said, run: this.run, at: Date.now() })
+  }
+
+  private say(said: Said): void {
+    this.up(said)
+    this.view?.send({ type: 'said', said: said as Record<string, unknown> })
+  }
+
+  private show(event: Drawn): void {
+    this.view?.send({ type: 'drawn', kind: event.kind, text: event.text })
+  }
+
+  private sayStatus(): void {
+    this.view?.send({ type: 'status', status: this.status() })
+  }
+
+  private sayStarted(): void {
+    this.sayStatus()
+    this.up({
+      type: 'started',
+      sessionId: this.root ? `durable-${this.root.id}` : null,
+      model: this.modelName,
+      thinking: this.thinkingName,
+    })
+  }
+
+  private trouble(what: string, err: Error): void {
+    this.say({ type: 'problem', text: `${what}: ${err.message}` })
+  }
+
+  private door(): TadeDoor {
+    return {
+      connected: () => this.link?.connected === true,
+      reconnected: (ms) => {
+        if (!this.link) return Promise.resolve(false)
+        return new Promise((resolve) => {
+          const back = (yes: boolean) => {
+            clearTimeout(timer)
+            this.reconnecting.delete(back)
+            resolve(yes)
+          }
+          const timer = setTimeout(() => back(false), ms)
+          timer.unref?.()
+          this.reconnecting.add(back)
+        })
+      },
+      call: (name, input, cancel) => {
+        const callId = `${process.pid}-${++this.calls}-${name}`
+        return new Promise((resolve) => {
+          const settle = (answer: Answer) => {
+            clearTimeout(timer)
+            cancel?.removeEventListener('abort', gaveUp)
+            this.answering.delete(callId)
+            resolve(answer)
+          }
+          const timer = setTimeout(
+            () => settle({ ok: false, text: `${name} did not answer in time` }),
+            CALL_MS,
+          )
+          timer.unref?.()
+          // Stopped by the person: the window is told, so what it started for the call stops too.
+          const gaveUp = () => {
+            this.link?.send({ type: 'extension_cancelled', run: this.run, at: Date.now(), callId })
+            settle({ ok: false, text: `${name} was stopped` })
+          }
+          cancel?.addEventListener('abort', gaveUp, { once: true })
+          this.answering.set(callId, settle)
+          this.link?.send({
+            type: 'extension_call',
+            run: this.run,
+            at: Date.now(),
+            callId,
+            tool: name,
+            input,
+          })
+        })
+      },
+      done: (summary) => {
+        this.link?.send({ type: 'done', run: this.run, at: Date.now(), summary })
+      },
+      owed: () => this.inbox.count(),
+    }
+  }
+
+  private obey(command: WorkerCommand): void {
+    switch (command.type) {
+      case 'steer':
+        void this.said(command.message, 'steer', command.id)
+        return
+      case 'queue':
+        void this.said(command.message, 'followUp', command.id)
+        return
+      case 'abort':
+        this.stop()
+        return
+      case 'shutdown':
+        // Tade stopped it: the one thing that ends an agent the host holds.
+        void this.end(0, null)
+        return
+      case 'decision': {
+        const taskId = this.parked.get(command.requestId)
+        if (!taskId || !this.harness) return
+        this.parked.delete(command.requestId)
+        const value = { allow: command.allow, reason: command.reason }
+        void this.harness
+          .signal(taskId, Decision, command.requestId, value, context)
+          .then(() =>
+            this.say({
+              type: 'permission_resolved',
+              requestId: command.requestId,
+              allowed: command.allow,
+              reason: command.reason,
+            }),
+          )
+          .catch((err: Error) => this.trouble('could not hand the call its answer', err))
+        return
+      }
+      case 'model': {
+        const chosen = wanted(
+          { provider: command.provider || undefined, id: command.id },
+          undefined,
+        )
+        if (chosen.model) void this.configure(chosen.model, chosen.thinking)
+        return
+      }
+      case 'thinking':
+        void this.root
+          ?.configure({ thinkingLevel: command.level as never }, context)
+          .then(() => {
+            this.thinkingName = command.level
+            this.sayStarted()
+          })
+          .catch((err: Error) => this.trouble('could not change how hard it thinks', err))
+        return
+      case 'extension_result':
+        this.answering.get(command.callId)?.({ ok: command.ok, text: command.text })
+        return
+      default:
+        // A name: a durable conversation is named by its task.
+        return
+    }
+  }
+
+  private async configure(model: ModelRef, thinking: string | null): Promise<void> {
+    try {
+      await this.reach(model.provider)
+      await this.root?.configure(
+        { model, ...(thinking ? { thinkingLevel: thinking as never } : {}) },
+        context,
+      )
+      this.modelName = refName(model)
+      if (thinking) this.thinkingName = thinking
+      this.fellBack = null
+      this.sayStarted()
+      void this.sayAccount(model.provider)
+      this.show({ kind: 'note', text: `now on ${this.modelName}` })
+    } catch (err) {
+      this.trouble(`could not move to ${refName(model)}`, err as Error)
+    }
+  }
+
+  /**
+   * The last plan reading it heard, left where the adapter looks for it first: one file an
+   * account, the newest any of its agents heard. The store keeps every reading on the answer that
+   * carried it, which is what is read where this file is not there (`limitsInStore`).
+   */
+  private keepLimits(limits: unknown): void {
+    try {
+      mkdirSync(dirname(this.launch.limits), { recursive: true, mode: 0o700 })
+      writeFileSync(this.launch.limits, `${JSON.stringify(limits)}\n`, { mode: 0o600 })
+    } catch (err) {
+      // Said, since a plan nobody can read is the bar showing nothing; the next answer tries again.
+      this.opts.log(`could not keep the plan reading: ${(err as Error).message}`)
+    }
+  }
+
+  private heard(call: WatchCall<unknown>): void {
+    if (call.kind !== 'value') return
+    const view = call.value as { docs: Readonly<Record<string, unknown>> }
+    const step = this.watcher.step(call.value as never)
+    for (const text of step.sent) this.show({ kind: 'you', text })
+    // Keep the plan before `usage` is said: the adapter reads it on that signal.
+    if (step.limits) {
+      this.keepLimits(step.limits)
+      this.plan = step.limits.windows
+    }
+    for (const said of step.said) this.say(said)
+    // Whether what Tade said is in the conversation now: told as it lands.
+    void this.inbox.look()
+    // The whole session's tokens, as the store keeps them.
+    const session = sessionOf(view.docs)
+    if (session) this.session = session
+    if (step.limits || session) this.sayStatus()
+    this.view?.send({ type: 'doing', doing: (step.doing as Record<string, unknown>) ?? null })
+  }
+
+  /** Which account and plan the status line says, asked of the sign-in that model runs on. */
+  private async sayAccount(provider: string): Promise<void> {
+    const which = signInOf(provider)
+    try {
+      this.account =
+        which === 'claude' ? await this.claudeSaid() : which === 'codex' ? this.codexSaid() : null
+    } catch (err) {
+      this.account = 'could not tell which account'
+      this.show({
+        kind: 'note',
+        text: `could not tell which account it runs on: ${(err as Error).message}`,
+      })
+    }
+    this.settled = true
+    this.sayStatus()
+    this.view?.send({ type: 'settled' })
+  }
+
+  /** Claude Code's own answer, under this agent's `CLAUDE_CONFIG_DIR`: never the host's sign-in. */
+  private async claudeSaid(): Promise<string> {
+    const dir = this.env.CLAUDE_CONFIG_DIR
+    const ran = await runProgram(
+      this.env.PI_CLAUDE_CODE_COMMAND || 'claude',
+      ['auth', 'status', '--json'],
+      { timeoutMs: LOGIN_CHECK_MS, env: this.env, cwd: this.opts.cwd },
+    )
+    // Signed out, it says so and exits 1: the answer is on standard output either way.
+    return claudeAccount(ran.stdout, dir ? basename(dir) : null)
+  }
+
+  /** pi's ChatGPT sign-in, out of `auth.json`: its plan and address, and nothing else of it. */
+  private codexSaid(): string {
+    const path = this.launch.auth ?? join(homedir(), '.pi', 'agent', 'auth.json')
+    if (!existsSync(path)) return 'ChatGPT · not signed in'
+    return codexAccount(readFileSync(path, 'utf8'))
+  }
+
+  private reported(report: Report): void {
+    // What Pi Durable could not do is said, never swallowed.
+    const error = report.error instanceof Error ? report.error.message : String(report.error ?? '')
+    this.say({ type: 'problem', text: `${report.kind}${error ? `: ${error}` : ''}` })
+  }
+
+  /**
+   * What Claude Code is told about this agent and nothing else: its account's folder and its
+   * own folder — the host holds agents on several accounts, in several folders.
+   */
+  private claudeEnv(): Record<string, string> {
+    return {
+      ...(this.env.CLAUDE_CONFIG_DIR ? { CLAUDE_CONFIG_DIR: this.env.CLAUDE_CONFIG_DIR } : {}),
+      ...(this.env.PI_CLAUDE_CODE_COMMAND
+        ? { PI_CLAUDE_CODE_COMMAND: this.env.PI_CLAUDE_CODE_COMMAND }
+        : {}),
+      PI_CLAUDE_CODE_CWD: this.opts.cwd,
+    }
+  }
+
+  /** Claude through this agent's Claude Code sign-in, and nothing else. */
+  private claudeOnly(): Models {
+    const only = createModels()
+    only.setProvider(createClaudeCodeProvider(this.claudeEnv()) as never)
+    return only
+  }
+
+  /** Every provider pi knows, signed in pi's own way (`auth.json`), Claude Code's beside them. */
+  private allModels(): Promise<Models> {
+    this.everything ??= (async () => {
+      const { ModelRuntime } = await import('@earendil-works/pi-coding-agent')
+      const runtime = await ModelRuntime.create({
+        ...(this.launch.auth ? { authPath: this.launch.auth } : {}),
+        allowModelNetwork: false,
+      })
+      runtime.registerNativeProvider(createClaudeCodeProvider(this.claudeEnv()) as never)
+      return runtime
+    })()
+    return this.everything
+  }
+
+  /** Have the providers a model needs before the Harness asks for it. A boxed agent has its one. */
+  private async reach(provider: string): Promise<void> {
+    if (!this.boxed && provider !== CLAUDE_CODE) this.models = await this.allModels()
+  }
+
+  /**
+   * Close its Harness, ending nothing on this machine: the next host opens it again from its store.
+   * A boxed agent's commands are the box's server's, and stop with it.
+   */
+  async close(): Promise<void> {
+    this.link?.close()
+    this.stopStatus?.()
+    await this.harness
+      ?.close(context)
+      .catch((err: Error) => this.opts.log(`its store did not close cleanly: ${err.message}`))
+    await this.boxEnv
+      ?.close()
+      .catch((err: Error) => this.opts.log(`its box's environment did not close: ${err.message}`))
+  }
+
+  /** End it: Tade stopped it, or it could not start. */
+  async end(code: number, why: string | null): Promise<void> {
+    if (this.ended) return
+    this.ended = true
+    // Its running commands are stopped with its turn, as a lane's were with its process.
+    await this.root
+      ?.abort(context)
+      .catch((err: Error) => this.opts.log(`its turn did not stop cleanly: ${err.message}`))
+    await this.close()
+    // Its warm `claude`, if it kept one, expires by itself; the host closes them all as it ends.
+    this.opts.onEnded(code, why)
+  }
+
+  async open(opening: string): Promise<void> {
+    try {
+      await this.opened(opening)
+    } catch (err) {
+      const why = `the durable harness could not start: ${(err as Error).message}`
+      this.settled = true
+      this.view?.send({ type: 'settled' })
+      this.show({ kind: 'problem', text: why })
+      this.up({ type: 'failed', error: why })
+      await this.end(1, why)
+    }
+  }
+
+  private async opened(opening: string): Promise<void> {
+    // A boxed agent works where its box says, which may be a folder only the box has.
+    const cwd = this.boxed?.cwd ?? this.opts.cwd
+    const registry = createRegistry()
+    const images = await pictureProcessor()
+    const box = this.boxed ? new BoxEnvServer(this.boxed.line) : null
+    this.boxEnv = box
+    if (box) {
+      // In a box: Pi Durable's own tools through the box's environment, `bash` included, and
+      // nothing read on this machine for it (`boxed.ts`).
+      registry.install(boxedTools(images))
+      registry.install(
+        promptExtension(await boxedPromptParts(box.env(cwd), cwd, this.launch.skills, context)),
+      )
+    } else {
+      // Pi Durable's coding tools, `bash` held by a keeper so its commands outlive the host.
+      registry.install(
+        defineExtension({
+          name: 'coding-tools',
+          tools: [
+            createReadTool({ images }),
+            createWriteTool(),
+            createEditTool(),
+            keptBash({
+              dir: this.opts.calls,
+              envOf: () => this.env,
+              lettingGo: this.opts.lettingGo,
+            }),
+          ],
+        }),
+      )
+      registry.install(healingExtension({ cwd, processor: ownProcessor }))
+      registry.install(promptExtension(promptParts(cwd, this.launch.skills)))
+    }
+    this.stopStatus = statusFaults((said) => this.say(said))
+    registry.install(
+      tadeExtension(tadeSpecs(listed(this.env[WORKER_ENV.tools])), this.door(), askTool),
+    )
+    registry.install(
+      gateExtension({
+        gated: this.gated,
+        reachable: () => this.link?.connected === true,
+        ask: (asked) => {
+          this.parked.set(asked.requestId, asked.taskId)
+          this.say({
+            type: 'permission_request',
+            requestId: asked.requestId,
+            tool: asked.tool,
+            input: asked.input,
+            summary: asked.summary,
+          })
+        },
+      }),
+    )
+    mkdirSync(dirname(this.launch.store), { recursive: true, mode: 0o700 })
+    const storage = await openNodeSqliteStorage(this.launch.store)
+    const harness = await Harness.open(
+      storage,
+      {
+        models: () => this.models,
+        registry,
+        // Its own environment, never the host's: its box's, or the lane's, which its commands ran
+        // under before.
+        env: ({ cwd: at }) =>
+          box ? box.env(at ?? cwd) : new NodeExecutionEnv({ cwd: at ?? cwd, shellEnv: this.env }),
+        onReport: (report) => this.reported(report),
+      },
+      context,
+    )
+    this.harness = harness
+    // A storage failure ends the Harness: the agent ends with it, and a lane opened again on it
+    // opens it again — commits are atomic, so the store is whole.
+    void harness.closed.then((end) => {
+      if (end.kind === 'failed' && !this.ended) void this.end(1, 'its store failed')
+    })
+    const first = wanted(
+      this.launch.model
+        ? { provider: this.launch.model.provider, id: this.launch.model.modelId }
+        : undefined,
+      this.launch.thinking ?? undefined,
+    )
+    const root = await harness.root(context, {
+      agent: {
+        ...(first.model ? { model: first.model } : {}),
+        ...(first.thinking ? { thinkingLevel: first.thinking as never } : {}),
+      },
+    })
+    this.root = root
+    // Said again at every start: a note, a new tool, the folder it works in now.
+    await root.configure({ instructions: this.launch.instructions || null, cwd }, context)
+    const agent = await root.agent(context)
+    let model = agent.model ?? null
+    if (model && this.boxed) {
+      // A boxed agent has one provider, its route's: the model it asked for there, or it is said.
+      const there = boxedModel(model, this.boxed.route, this.models)
+      if (!there) {
+        throw new Error(
+          `${refName(model)} is not reached on the ${this.boxed.route} route this box was lent`,
+        )
+      }
+      if (there.provider !== model.provider || there.modelId !== model.modelId) {
+        await root.configure({ model: there }, context)
+        model = there
+      }
+    }
+    if (model) await this.reach(model.provider)
+    // Only a sign-in that is known to be missing moves an agent.
+    const provider = model?.provider ?? ''
+    const missing = model
+      ? await this.models
+          .checkAuth(provider, { signal: AbortSignal.timeout(LOGIN_CHECK_MS) })
+          .then((found) => found === undefined)
+          .catch((err: Error) => {
+            // A check that could not answer keeps the model, as Ultimate does: said, not acted on.
+            this.opts.log(`could not check the sign-in for ${provider}: ${err.message}`)
+            return false
+          })
+      : false
+    if (model && missing) {
+      this.models = await this.allModels()
+      const available = (await this.models.getAvailable()).map((one) => ({
+        provider: one.provider,
+        modelId: one.id,
+      }))
+      const fell: Fallback | null = fallbackFor(model, { models: available })
+      if (fell) {
+        if (fell.to) this.fellBack = `fell back from ${refName(fell.from)}`
+        this.show({ kind: 'problem', text: fallbackWords(fell) })
+        this.up({ type: 'problem', text: fallbackWords(fell) })
+        if (fell.to) {
+          await root.configure({ model: fell.to }, context)
+          model = fell.to
+        }
+      }
+    }
+    this.modelName = model ? refName(model) : null
+    this.thinkingName = agent.thinkingLevel ?? null
+    if (model) void this.sayAccount(model.provider)
+    else {
+      this.settled = true
+      this.view?.send({ type: 'settled' })
+    }
+    const watch = await root.watch(context)
+    this.heard({ kind: 'value', value: watch.value } as never)
+    watch.start(async (call) => this.heard(call as never))
+    // Whatever the host before this one left unfinished goes on.
+    harness.resume()
+    const busy = await this.opening(opening)
+    // What Tade or a person said while it opened goes now, after its opening, in order.
+    this.inbox.open(root)
+    this.sayStarted()
+    // Never `idle` with its first instruction about to start a turn.
+    if (!busy) this.up({ type: this.watcher.working ? 'turn_started' : 'idle' })
+  }
+}

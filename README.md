@@ -6,12 +6,17 @@ A control room in your terminal for running coding agents and landing what they 
 curl -fsSL https://tade.sh/install.sh | sh
 ```
 
-![Tade: a request typed to the orchestrator, an agent at work asking for approval, and what its work came to — its commits, its review and the project's checks](https://raw.githubusercontent.com/mujacica/tade/main/images/tade.svg)
+![Tade: a request typed to the orchestrator, an agent on Pi Durable at work asking for approval, and what its work came to — its commits, its review and the project's checks](https://raw.githubusercontent.com/mujacica/tade/main/images/tade.svg)
 
 Plenty of things run agents in parallel; the work still has to be read, checked and merged before it
 counts. Tade is where agent work becomes merged work, and everything it says about that work is read
 back out of git, the checks, the forge and what the agents spent — never graded by the agent that did
-it, and never remembered, so closing Tade leaves nothing behind.
+it, and never remembered.
+
+Every agent, the orchestrator included, runs on [Pi Durable](https://github.com/earendil-works/pi):
+each step is stored as it happens, and the agents are held by an agent host of their own rather than
+by the window, so closing Tade stops nothing and opening it again picks every conversation up where
+it was.
 
 **Agents run as you.** Nothing in Tade contains them, so an agent can read and change whatever you
 can, including `~/.tade/config.yaml`, where the keys you paste in are kept. Approvals are yours to
@@ -21,24 +26,46 @@ always wins over the file.
 ## The window
 
 Agents down the left with what each has cost, their changes and files, the agent you are watching in
-the middle, the orchestrator along the bottom. One terminal, no browser, no daemon.
+the middle, the orchestrator along the bottom. One terminal, no browser.
 
-![The Tade window: agents, changes, files, an agent asking to run a command, and the orchestrator below](https://raw.githubusercontent.com/mujacica/tade/main/images/window.svg)
+![The Tade window: agents, changes, files, an agent on Pi Durable asking to run a command, and the orchestrator below](https://raw.githubusercontent.com/mujacica/tade/main/images/window.svg)
 
-## Agents, together or apart
+## Agents that outlive the window
 
-pi, Claude Code, Codex, Grok Build, OpenCode, or any Agent Client Protocol agent, each in a lane of its own —
-all in the project's checkout, or a worktree and branch each. What each one *is* — working, waiting on you,
-failed, finished — is read back from git and the processes every time you look.
+Each agent works in the project's checkout beside the others, or in a worktree and branch of its own.
+One agent host holds them all, started by the first agent and gone once none is left,
+so you can close Tade, or lose the terminal, and they keep working; one that was running comes back
+where it left off. What each one *is* — working, waiting on you, failed, finished — is read back
+from git and the agents' own records every time you look.
 
 ![Agents down the side, one of each kind: working, idle, waiting for approval, failed, finished, queued, paused](https://raw.githubusercontent.com/mujacica/tade/main/images/agents.svg)
+
+## A lane that reads like a report
+
+An agent's lane is Tade's drawing of its conversation: what you asked, its answers, a stretch of
+reads, edits and commands folded to one line in words, what it is doing now and for how long, and the
+line you type on. `ctrl+e` unfolds every call. A question it asks you waits for your answer, even
+across a restart.
+
+![An agent on Pi Durable: what was asked, its answers, its work folded to one line, and what it is writing now](https://raw.githubusercontent.com/mujacica/tade/main/images/durable-lane.svg)
 
 ## An orchestrator you talk to
 
 Say or type what you want: it starts, steers and stops agents and shows every tool as it runs,
-including the ones that fail, with the reason.
+including the ones that fail, with the reason. It runs on Pi Durable like the agents, and picks its
+conversation back up rather than being introduced again.
 
 ![The orchestrator answering a request, each tool shown as it runs, one failing with the reason](https://raw.githubusercontent.com/mujacica/tade/main/images/orchestrator.svg)
+
+## Settings, changed on your words
+
+Ask it to change how Tade is set up — approvals, an account, a model or a provider, an extension, an
+MCP server, the away view — and it does, through the same write the Settings page makes. A setting
+that decides what agents may do changes only when your own words name it, typed here or on a device
+you paired, and never because an agent, a review comment or a web page said so. A key's value is
+never its to write.
+
+![The orchestrator asked to turn approvals to policy: it reads the settings and changes approvals.mode, passing your sentence along](https://raw.githubusercontent.com/mujacica/tade/main/images/settings-on-your-words.svg)
 
 ## Voice, first
 
@@ -72,19 +99,19 @@ runs it here and records each run against its commit. A push with nothing green 
 
 ## Jev, a judge whose findings are answered
 
-A cheap judge reads each change once it stops moving — for injection, secrets, swallowed errors,
-missing tests and whether it did what was asked. The agent accounts for each finding; the verdict is
+A cheap judge reads each change once it stops moving — for injection, secrets, swallowed errors
+and the repository's own rules. The agent accounts for each finding; the verdict is
 yours or the orchestrator's, and a mistake made twice becomes a proposed hook line, lint rule or test.
 
 ![What Jev read today, where every finding stands and why, and whether the questions earn their place](https://raw.githubusercontent.com/mujacica/tade/main/images/jev.svg)
 
 ## Evaluations: which way of working lands work
 
-Per harness, model, persona and template: how many agents landed work, how often the first push was
-green, and what a landed task cost — counted from what was recorded. `tade eval` replays your own
-landed tasks on a candidate model, and a race gives one request to several agents for you to pick.
+Per model, persona and template: how many agents landed work, how often the first push was green, and
+what a landed task cost — counted from what was recorded. `tade eval judge` asks a candidate judge
+the questions Jev already asked, counted against the verdicts people wrote.
 
-![Evaluations by harness: agents, done and landed, first push green, the judge's findings and cost per landed agent](https://raw.githubusercontent.com/mujacica/tade/main/images/evaluations.svg)
+![Evaluations by model: agents, done and landed, first push green, the judge's findings and cost per landed agent](https://raw.githubusercontent.com/mujacica/tade/main/images/evaluations.svg)
 
 ## Reviews, and the loop around them
 
@@ -121,13 +148,25 @@ and ask — in the window, by voice or from your phone.
 
 ![An agent stopped at a command it wants to run, with Allow once and Deny beside it](https://raw.githubusercontent.com/mujacica/tade/main/images/approval.svg)
 
+## One Inbox for every machine
+
+Down the left edge is a rail: the Inbox first, then this machine and every Tade Server you linked.
+What waits on you — a question, a command to allow, a document to decide, a proposal, a red check —
+is one list, whichever project and machine it came from. Each item says its project and agent; answer
+with a number, and the next one is in front, with what comes after it beside it. Anything the buttons
+do not say, hand to Tade in your own words.
+
+![The Inbox: what waits on every machine down the side, the question in front with its answers, and what comes next](https://raw.githubusercontent.com/mujacica/tade/main/images/inbox.svg)
+
 ## Many projects, and your Tade Server
 
 Projects are tabs along the top, each saying what is happening in it. Link a Tade Server with
-`tade server link` and its projects are tabs too, under its name: its agents, queued work and
-schedules, an agent's conversation or its terminal, and your orchestrator there to talk to.
+`tade server link` and it gets a box on the rail, a letter in its own colour with an edge in the
+colour of what is happening there. Click one to stand on it: its projects along the top, its agents,
+queued work and schedules, an agent's conversation or its terminal, and your orchestrator there to
+talk to. Drag the rail's edge, or press `ctrl+]` then `0`, for each machine's name and counts.
 
-![Projects on this Mac and on two linked Tade Servers, and the agents of one of them](https://raw.githubusercontent.com/mujacica/tade/main/images/machines.svg)
+![This Mac and two linked Tade Servers down the left, standing in a project on one of them](https://raw.githubusercontent.com/mujacica/tade/main/images/machines.svg)
 
 ## Context-rich search
 
@@ -145,12 +184,13 @@ given the ones that concern their work.
 
 ## A remote control on your phone
 
-Pair a phone by scanning a code: every agent in one list — what waits on you first, with its
-answers, then what is working and for how long, and what finished — and beside it the one you
-opened, its words as they are written, and the conversation with Tade. Filter it by project; the
+The away view is the same work in a browser. On this machine it just opens, at any of its addresses —
+no code, no passkey, the way the terminal needs none. A phone pairs by scanning a code and then logs
+in with a passkey, and acts as you until the session runs out. It has every agent in one list — the
+Inbox first, from every machine, then what is working and for how long, and what finished — and
+beside it the one you opened, its words as they are written, and the conversation with Tade. The
 queue, documents, changes, checks, reviews, terminals and settings are each a screen, and Ctrl K
-finds any of them. Every device you pair is yours and acts as you; changing safety settings stays
-at the machine. **Sign out** or `tade web revoke` takes it back.
+finds any of them. **Sign out** or `tade web revoke` takes a device back.
 
 ![Tade's page on a laptop and then a phone: every agent in one list, the one waiting first with Allow and Deny, and an agent's own words beside it](https://raw.githubusercontent.com/mujacica/tade/main/images/away-page.svg)
 
@@ -161,13 +201,13 @@ code to scan, and every device paired, each with **Sign out**.
 
 ## Models and accounts
 
-Pick the model for the orchestrator and for new agents. Claude Code, Codex, Grok Build and OpenCode
-sign in as themselves, and can run as more than one account — your subscription and your company's —
-chosen per project. OpenCode reaches the ChatGPT, Copilot or OpenCode Go plan it is signed in to.
-Settings › Accounts, here and on your phone, adds, signs in or switches one; each harness signs in
-itself, so its token never passes through Tade.
+Pick the model for the orchestrator and for new agents. Claude runs on your Claude Code plan, GPT on a
+ChatGPT login, anything else on a key — and on more than one account, your subscription and your
+company's, chosen per project. Settings › Accounts, here and on your phone, adds, signs in or switches
+one, and each agent's pane says which account it runs as and how much of that plan is left. Claude
+Code and pi do the signing in, so a token never passes through Tade.
 
-![Accounts: each harness's own sign-in, a second Claude Code account one project runs as, and how much of each plan is used](https://raw.githubusercontent.com/mujacica/tade/main/images/accounts.svg)
+![Accounts: Pi Durable's own sign-in with how much of its plan is used, and a second account one project runs as](https://raw.githubusercontent.com/mujacica/tade/main/images/accounts.svg)
 
 ## Extensions and MCP servers
 
@@ -211,9 +251,8 @@ Or by hand: `npm install -g tade-sh`, `pnpm add -g tade-sh` or
 and fail without a compiler). Nothing is compiled and nothing asks you to approve an install script:
 both native modules arrive ready-built, for macOS and for Linux with glibc 2.28 or newer, on x64 and
 arm64 (not Alpine).
-`tade setup --check` looks at the machine again whenever you like. Optional: tmux 3.2+ (agents that
-outlive the window — install Tade for those rather than running it from npx, whose cache npm may
-replace under them), whisper.cpp and ffmpeg (speech), `gh`. Any modern terminal runs it; it works
+`tade setup --check` looks at the machine again whenever you like. Optional: Claude Code (Claude on
+your plan), whisper.cpp and ffmpeg (speech), `gh`. Any modern terminal runs it; it works
 best in [Ghostty](https://ghostty.org).
 
 ### On a VPS
@@ -221,9 +260,9 @@ best in [Ghostty](https://ghostty.org).
 Any Debian or Ubuntu box you can reach over SSH, as an ordinary user with sudo:
 
 ```sh
-sudo apt-get install -y git tmux                           # plus Node ≥ 22.19
+sudo apt-get install -y git                                # plus Node ≥ 22.19
 curl -fsSL https://tade.sh/install.sh | sh
-tade setup                                                 # over SSH: signs each harness in
+tade setup                                                 # over SSH: signs Claude Code in
 tade host service                                          # runs `tade serve` under systemd
 tade host backup --init <repo>                             # restic backups; `tade host upgrade` moves it forward
 ```
@@ -243,7 +282,7 @@ A machine of yours — 4 GB of memory, Ubuntu 24.04 — becomes a Tade Server wi
 root; it prints every command before it runs it, and opens no port:
 
 ```sh
-curl -fsSL https://tade.sh/server | sh -s -- --mode personal --quick-tunnel
+curl -fsSL https://tade.sh/server | sudo sh -s -- --mode personal --quick-tunnel
 ```
 
 On a cloud, paste [`examples/cloud/cloud-init.yaml`](examples/cloud/cloud-init.yaml) as the
@@ -251,6 +290,12 @@ machine's user-data, or apply the Terraform for
 [Hetzner](examples/cloud/terraform/hetzner/main.tf) or [AWS](examples/cloud/terraform/aws/main.tf);
 each lets in ssh from where you say and nothing else. The setup link it leaves in
 `/var/lib/tade-server/setup-url` opens the desk, which gives it a name of yours.
+
+The desk is the server's own page, behind your passkey: its Inbox, its agents and your
+conversation with its Tade, the requests that came in from outside, and the laptops linked to it
+down the side, each one's agents answered from there.
+
+![Tade Server's desk on a laptop and a phone: its Inbox, a linked Mac Studio's agents with Allow and Deny, Intake, and the conversation with Tade](https://raw.githubusercontent.com/mujacica/tade/main/images/server-desk.svg)
 
 ### Linking a Tade Server
 

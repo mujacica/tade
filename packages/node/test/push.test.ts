@@ -113,7 +113,7 @@ describe('a node’s journal, given to its server over tade/1', () => {
         box: 'push-1',
         task: 'tade/push',
         person: null,
-        harness: 'claude-code',
+        harness: 'durable',
         route: 'anthropic',
       })
       const box = await node.agent.provider.reopen('push-1')
@@ -131,7 +131,7 @@ describe('a node’s journal, given to its server over tade/1', () => {
         seq: mine?.seq,
         task: 'tade/push',
         actor: 'agent:tade/push',
-        detail: { provider: 'anthropic', harness: 'claude-code', route: 'anthropic' },
+        detail: { provider: 'anthropic', harness: 'durable', route: 'anthropic' },
       })
 
       // Given again and again, it is held once, and counted once.

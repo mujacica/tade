@@ -564,20 +564,20 @@ describe('the shape of the settings', () => {
       .map((setting) => setting.path)
       .filter((path) => path.startsWith('surfaces.intake'))
 
-  it('puts every key that says whose words make work out of the orchestrator’s reach', () => {
+  it('puts every key that says whose words make work behind the person’s own words', () => {
     // Table-tested over every key the schema actually produces, so a key added
-    // next month is refused on the day it is added rather than when somebody
-    // remembers to think about it. Two leaves are the owner choosing among
-    // things the owner published — which template, which of its documents —
-    // and those take the person's own words; everything else no words reach.
+    // next month carries intake's sentence on the day it is added. The person
+    // opened these to their own words on 2026-12-17: every key is `asked`, and
+    // all but the owner's two choices — which template, which document — say
+    // that intake is whose words can make work here.
     const found = paths()
     expect(found.length).toBeGreaterThan(0)
     const owners = /\.(template|document)$/
     for (const path of found) {
-      expect(settingReach(path).reach, path).toBe(owners.test(path) ? 'asked' : 'never')
+      expect(settingReach(path).reach, path).toBe('asked')
+      if (!owners.test(path)) expect(settingReach(path).because, path).toContain('whose words')
     }
-    // And the subtree, so a key nothing offers yet is refused too.
-    expect(settingReach('surfaces.intake.sources.linear.something-new').reach).toBe('never')
+    expect(settingReach('surfaces.intake.sources.linear.something-new').reach).toBe('asked')
   })
 
   it('takes no path, file, directory, command or prompt from anybody', () => {

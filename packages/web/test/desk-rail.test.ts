@@ -1,0 +1,233 @@
+// The machine rail's rules on the page (`assets/next/rail.js`): which place is
+// chosen, what each tile says and counts, the pill's count of what needs you
+// elsewhere, and the body a press carries to another place.
+
+import { describe, expect, it } from 'vitest'
+import {
+  ALL_MACHINES,
+  actsThere,
+  badgeSaid,
+  bodyThere,
+  chosenOf,
+  elsewhereNeed,
+  HERE,
+  monogramOf,
+  nthPlace,
+  type PlaceRow,
+  pillSaid,
+  placePath,
+  placeView,
+  pressesThere,
+  pressThere,
+  railShown,
+  tilesOf,
+  whereOn,
+} from '../src/assets/next/rail.js'
+
+const NOW = Date.parse('2026-12-16T12:00:00Z')
+
+function agent(task: string, mark: string, over: object = {}) {
+  return {
+    task,
+    title: null,
+    mark,
+    reason: mark === 'needs-you' ? 'asks which branch' : 'working on it',
+    movedAt: '2026-12-16T11:50:00.000Z',
+    rev: `r-${task}`,
+    queued: false,
+    parked: false,
+    can: ['park', 'stop'],
+    cannot: [],
+    ...over,
+  }
+}
+
+function places(): PlaceRow[] {
+  return [
+    {
+      id: HERE,
+      name: 'MacBook',
+      kind: 'this',
+      state: 'live',
+      asOf: null,
+      said: null,
+      inbox: 1,
+      rev: null,
+      verbs: ['park'],
+      projects: [],
+    },
+    {
+      id: 'ipax',
+      name: 'ipax',
+      kind: 'server',
+      state: 'live',
+      asOf: '2026-12-16T11:59:00.000Z',
+      said: null,
+      inbox: 4,
+      rev: 41,
+      verbs: ['park', 'stop'],
+      projects: [
+        {
+          name: 'shop',
+          title: 'Shop',
+          rev: 'p',
+          can: [],
+          cannot: [],
+          agents: [agent('shop/b', 'working'), agent('shop/a', 'needs-you')],
+        },
+      ],
+    },
+    {
+      id: 'lab',
+      name: 'lab',
+      kind: 'server',
+      state: 'stale',
+      asOf: '2026-12-16T11:48:00.000Z',
+      said: null,
+      inbox: null,
+      rev: 7,
+      verbs: [],
+      projects: [],
+    },
+  ]
+}
+
+describe('the machine rail', () => {
+  it('is drawn only where there is more than one place', () => {
+    expect(railShown(undefined)).toBe(false)
+    expect(railShown([places()[0]])).toBe(false)
+    expect(railShown(places())).toBe(true)
+  })
+
+  it('chooses the place the address names, and this machine for any other', () => {
+    expect(chosenOf('?m=ipax', places())).toBe('ipax')
+    expect(chosenOf('', places())).toBe(HERE)
+    expect(chosenOf('?m=nowhere', places())).toBe(HERE)
+    expect(chosenOf('?m=here', places())).toBe(HERE)
+    expect(chosenOf('?m=ipax', undefined)).toBe(HERE)
+    expect(placePath('ipax')).toBe('/?m=ipax')
+    expect(placePath(HERE)).toBe('/')
+  })
+
+  it('names a tile by two letters', () => {
+    expect(monogramOf('MacBook')).toBe('MB')
+    expect(monogramOf('ipax')).toBe('ip')
+    expect(monogramOf('build-box')).toBe('BB')
+    expect(monogramOf('')).toBe('?')
+  })
+
+  it('counts this machine by its own Inbox and another by what it said', () => {
+    const tiles = tilesOf(places(), 'ipax', 3, NOW)
+    expect(tiles.map((one) => [one.id, one.need, one.on])).toEqual([
+      [HERE, 3, false],
+      ['ipax', 4, true],
+      ['lab', null, false],
+    ])
+    expect(tiles[2]?.said).toBe(
+      'lab · Tade Server · reconnecting, last heard 12 min ago · cannot count what needs you',
+    )
+    expect(tiles[1]?.said).toBe('ipax · Tade Server · up · 4 need you')
+  })
+
+  it('counts on the pill only what needs you elsewhere, and never a null as nought', () => {
+    expect(elsewhereNeed(tilesOf(places(), 'ipax', 3, NOW))).toBe(3)
+    expect(elsewhereNeed(tilesOf(places(), HERE, 3, NOW))).toBe(4)
+  })
+
+  it('says All machines on this machine’s Inbox, which already lists every machine', () => {
+    const here = tilesOf(places(), HERE, 3, NOW)
+    expect(pillSaid(here, true)).toMatchObject({
+      name: ALL_MACHINES,
+      n: 0,
+      said: 'All machines: choose a machine',
+    })
+    // Off the Inbox it is the chosen machine, with what needs you on the others.
+    expect(pillSaid(here, false)).toMatchObject({ name: 'MacBook', n: 4 })
+    // Another machine's screen is that machine's, Inbox or not.
+    expect(pillSaid(tilesOf(places(), 'ipax', 3, NOW), true)).toMatchObject({ name: 'ipax', n: 3 })
+    expect(pillSaid([], true)).toBeNull()
+  })
+
+  it('draws a badge past 99 as a dot, and nothing at nought or unknown', () => {
+    expect(badgeSaid(4)).toBe('4')
+    expect(badgeSaid(120)).toBe('')
+    expect(badgeSaid(0)).toBe('')
+    expect(badgeSaid(null)).toBe('')
+  })
+})
+
+describe('another place, chosen', () => {
+  it('draws what needs you first, with the presses its place said it may be asked', () => {
+    const ipax = places()[1] as PlaceRow
+    const [shop] = placeView(ipax, NOW)
+    expect(shop?.name).toBe('Shop')
+    expect(shop?.rows.map((row) => [row.key, row.group, row.ago])).toEqual([
+      ['shop/a', 'need', '10 min'],
+      ['shop/b', 'work', '10 min'],
+    ])
+    expect(shop?.rows[0]?.presses.map((one) => one.verb)).toEqual(['park', 'stop'])
+    expect(pressesThere(agent('x/y', 'idle', { can: ['merge'] }))).toEqual([])
+  })
+
+  it('carries the place, its target, `was` and revision on every press', () => {
+    const ipax = places()[1] as PlaceRow
+    const one = agent('shop/a', 'needs-you')
+    expect(bodyThere('park', ipax, one, 'k_12345678')).toEqual({
+      place: 'ipax',
+      task: 'shop/a',
+      was: 'r-shop/a',
+      key: 'k_12345678',
+      rev: 41,
+      parked: true,
+    })
+    expect(bodyThere('stop', ipax, one, 'k_12345678')).toMatchObject({ confirm: true })
+    // Not enough said to act on: no body, rather than one with a `was` made up.
+    expect(bodyThere('park', ipax, { ...one, rev: null }, 'k')).toBeNull()
+    expect(bodyThere('park', { ...ipax, rev: null }, one, 'k')).toBeNull()
+  })
+})
+
+describe('the keys and ⌘K across the rail', () => {
+  it('chooses the nth tile with a digit, and nothing where there is no rail or no tile', () => {
+    expect(nthPlace(places(), 1)).toBe(HERE)
+    expect(nthPlace(places(), 2)).toBe('ipax')
+    expect(nthPlace(places(), 3)).toBe('lab')
+    expect(nthPlace(places(), 4)).toBeNull()
+    expect(nthPlace(places(), 0)).toBeNull()
+    expect(nthPlace(places(), Number('k'))).toBeNull()
+    expect(nthPlace([places()[0]], 1)).toBeNull()
+    expect(nthPlace(undefined, 1)).toBeNull()
+  })
+
+  it('offers the chosen place’s presses, and with Tab every place’s but this one’s', () => {
+    const chosen = actsThere(places(), 'ipax', false)
+    expect(chosen.map((one) => [one.name, one.where, one.place, one.verb, one.sure])).toEqual([
+      ['Set aside: b', 'ipax · Shop', 'ipax', 'park', false],
+      ['Stop: b', 'ipax · Shop', 'ipax', 'stop', true],
+      ['Set aside: a', 'ipax · Shop', 'ipax', 'park', false],
+      ['Stop: a', 'ipax · Shop', 'ipax', 'stop', true],
+    ])
+    expect(actsThere(places(), HERE, false)).toEqual([])
+    expect(actsThere(places(), HERE, true).map((one) => one.key)).toEqual(
+      chosen.map((one) => one.key),
+    )
+  })
+
+  it('says which machine a result is on', () => {
+    expect(whereOn('MacBook', 'shop')).toBe('MacBook · shop')
+    expect(whereOn('MacBook', '')).toBe('MacBook')
+    expect(whereOn('MacBook', undefined)).toBe('MacBook')
+    expect(whereOn('', 'shop')).toBe('shop')
+  })
+
+  it('says why a press from ⌘K cannot be carried, rather than nothing', async () => {
+    const ipax = places()[1] as PlaceRow
+    const never = { ask: () => Promise.reject(new Error('asked')) }
+    expect(await pressThere(never, ipax, 'shop/gone', 'park')).toBe(
+      'ipax no longer lists shop/gone.',
+    )
+    expect(await pressThere(never, { ...ipax, rev: null }, 'shop/a', 'park')).toBe(
+      'ipax has not said enough about shop/a to act on it yet.',
+    )
+  })
+})

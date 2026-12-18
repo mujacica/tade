@@ -135,6 +135,16 @@ export class Repaint {
   }
 
   /**
+   * Whether this terminal has said it lost the keyboard and not said it got it
+   * back. The same rule as above, read the other way round: a terminal that
+   * never reports focus is never away, so nothing that waits for somebody to
+   * have left (`wire/notify.ts`) fires on silence.
+   */
+  away(): boolean {
+    return !this.focused
+  }
+
+  /**
    * Whether to write the whole screen again now, taking the turn if it is.
    *
    * Asking spends the turn, so ask it last — after whatever would refuse the

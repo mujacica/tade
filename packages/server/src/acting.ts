@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
-import type { Item, Proof, Outcome as WireOutcome } from '@tade/protocol/frames'
-import { NO_PROOFS } from '@tade/protocol/serve'
+import type { Item, Outcome as WireOutcome } from '@tade/protocol/frames'
+import type { ReadAsk, Readed, Viewed } from '@tade/protocol/place'
 import {
   AtMachine,
   boundTo,
@@ -14,8 +15,6 @@ import {
   type Outcome,
   OutOfScope,
   type ParkCall,
-  provedFor,
-  provedOnServer,
   Receipts,
   TooMuch,
   targetOf,
@@ -24,6 +23,8 @@ import {
   verbFor,
   type WebActing,
 } from '@tade/web'
+import { bodyPlace, HERE, NoSuchPlace, PLACE_ID, type PlaceSource } from '@tade/web/places'
+import type { Verb } from '@tade/web/verbs'
 import { NoTaskFile, ParkMovedOn, readTaskFile, setParked } from '@tade/workbench/tasks'
 
 // Acts on the server (design §8.4): `act(verb, target, was, key)` is the away
@@ -34,17 +35,14 @@ import { NoTaskFile, ParkMovedOn, readTaskFile, setParked } from '@tade/workbenc
 //
 // **Every verb is the user's own Tade's, while it holds the server**
 // (`hold`, `@tade/cli`'s `server-tade.ts`): the away view's acting half over
-// its agents, queue and checks, behind the receipts and the passkey here. With
+// its agents, queue and checks, behind the receipts here. With
 // none holding it, what the server holds itself is what it does: it keeps task
 // files, so `park` is real, refused by `was` when the task moved on since the
 // screen showed it, and every other verb answers in a sentence rather than
 // pretending.
-// A verb that wants the passkey for the very press (`proof`), or one used
-// minutes ago (`fresh`, which a device key's session cannot show here:
-// `provedOnServer`), runs only with the person's press for exactly that act
-// (`proving.ts`), asked after
-// everything else that would refuse it and before the receipt, as the away
-// view asks it (`carryOut`).
+// **No verb asks for a passkey of its own** (the two doors, as the away view's):
+// a browser's session is its passkey login, local Tade's its device key, and
+// the server checks every act by who the device is (`refuses`) whatever it says.
 
 /** What a verb answers while no Tade of the asker's holds the server: only `park` is the server's own. */
 export const NOT_ON_THE_SERVER_YET =
@@ -119,13 +117,6 @@ function actingFor(acting: ServerActing): WebActing {
   })
 }
 
-/** The person's passkey for exactly this act (`Proving.prove`): null where it holds, or why not. */
-export type Prove = (
-  asker: { user: string; device: string },
-  act: string,
-  proof: Proof | undefined,
-) => Promise<string | null>
-
 /**
  * Where a task and its project stand as the user's own Tade sees them now —
  * `taskRev` and `projectRev` over the rows its acting half compares a `was`
@@ -163,12 +154,16 @@ export class ServerActs {
 
   static async open(opts: {
     home: string
+    /**
+     * One user's rail (`hub.ts`'s `hub` source): this server, then their own
+     * linked local Tades, where a verb naming one is relayed down.
+     */
+    places?: (user: string) => PlaceSource | null
     /** Read at every act: an erasure begins a new epoch while this is open. */
     epoch: string | (() => string)
     append: (input: EventInput) => Promise<TadeEvent>
     tell: (said: string) => void
     clock?: () => number
-    prove?: Prove
     /**
      * Why this user may not act now — taken off, a viewer, no start grant on
      * the task's project (`grants.ts`'s `actRefusal`) — in words; null where
@@ -180,12 +175,228 @@ export class ServerActs {
     const receipts = new Receipts({ home: opts.home, epoch: opts.epoch, tell: opts.tell })
     await receipts.open()
     const acts = new ServerActs(opts.home, opts.append, receipts, opts.clock ?? Date.now)
-    if (opts.prove) acts.prove = opts.prove
     if (opts.refuses) acts.refuses = opts.refuses
+    if (opts.places) acts.places = opts.places
     return acts
   }
 
-  private prove: Prove | null = null
+  private places: ((user: string) => PlaceSource | null) | null = null
+
+  /**
+   * A verb for one of this user's own linked local Tades (`hub.ts`): who may
+   * act is asked here, as of any act, and the key is claimed here bound to the
+   * place — then it is **relayed, never run**: that Tade runs it by its own
+   * verb table, `was` check and receipts. Done is its outcome; a refusal is a
+   * `did: false` in its words; one that may have been done there leaves the
+   * key standing as not known, and is never relayed again by itself.
+   */
+  private async carryThere(
+    asker: { user: string; device: string },
+    verb: Verb,
+    place: string,
+    body: unknown,
+  ): Promise<Acted> {
+    const read = verb.read(body)
+    if (!read.ok) return { outcome: null, again: false, refused: 'malformed' }
+    const asked = read.asked
+    // The person may act at all; that Tade's projects are its own, never this server's grants.
+    const refused = this.refuses(asker.user, null)
+    if (refused !== null) return { outcome: null, again: false, refused }
+    const places = this.places?.(asker.user) ?? null
+    const listed =
+      places !== null &&
+      PLACE_ID.test(place) &&
+      places.places().some((one) => one.id === place && one.id !== HERE)
+    if (places === null || !listed)
+      return { outcome: null, again: false, refused: 'there is no such place on your rail' }
+    const bound = `${place}\n${boundTo(asker.device, asked)}`
+    const claimed = await this.receipts.claim({
+      key: asked.key,
+      bound,
+      device: asker.device,
+      verb: asked.verb,
+      task: targetOf(asked),
+      now: this.clock(),
+    })
+    if (claimed.kind === 'again') return { outcome: claimed.outcome, again: true, refused: null }
+    if (claimed.kind === 'running')
+      return { outcome: await claimed.outcome, again: true, refused: null }
+    if (claimed.kind === 'reused')
+      return { outcome: null, again: false, refused: 'that key was used for a different act' }
+    if (claimed.kind === 'unsure')
+      return {
+        outcome: null,
+        again: false,
+        refused:
+          'that act was relayed before and nothing says how it ended; look before asking again',
+      }
+    let outcome: Outcome
+    try {
+      outcome = await this.receipts.while(asked.key, async () => {
+        const acted = await places.act(place, asked.verb, body as Record<string, unknown>, {
+          how: 'remote',
+          device: asker.device,
+        })
+        if (acted.kind === 'did') return acted.outcome
+        if (acted.kind === 'not') return { did: false, rev: '', said: acted.said }
+        throw new Unsure(acted.said)
+      })
+    } catch (error) {
+      // Relayed and not answered: it may have been done there, and the key stands as not known.
+      if (error instanceof Unsure || error instanceof NoSuchPlace)
+        return { outcome: null, again: false, refused: error.message.slice(0, 300) }
+      throw error
+    }
+    await this.receipts.came(asked.key, bound, outcome, this.clock())
+    return { outcome, again: false, refused: null }
+  }
+
+  /**
+   * The person's own words for the orchestrator of one of their own linked
+   * local Tades (`hub.ts`'s `tell`): who may act is asked as of any act, the
+   * key is claimed here bound to the place and the words — so the same key
+   * with other words is refused, and the same words sent again are answered
+   * out of the record rather than said twice — and then they are **relayed,
+   * never answered here**: that Tade hands them over as theirs, under its own
+   * receipts. One relayed and not answered leaves the key standing as not
+   * known, and is never relayed again by itself.
+   */
+  async tellThere(
+    asker: { user: string; device: string },
+    place: string,
+    text: string,
+    key: string,
+  ): Promise<Acted> {
+    const refused = this.refuses(asker.user, null)
+    if (refused !== null) return { outcome: null, again: false, refused }
+    const places = this.places?.(asker.user) ?? null
+    const listed =
+      places !== null &&
+      PLACE_ID.test(place) &&
+      places.places().some((one) => one.id === place && one.id !== HERE)
+    if (places === null || !listed)
+      return { outcome: null, again: false, refused: 'there is no such place on your rail' }
+    const tell = places.tell?.bind(places)
+    if (places.capabilities.tells !== true || tell === undefined)
+      return {
+        outcome: null,
+        again: false,
+        refused: places.capabilities.why.tells ?? 'nothing said here is carried to another machine',
+      }
+    // The words are what the key is bound to, by digest: never written down here.
+    const words = createHash('sha256').update(text).digest('hex')
+    const bound = `${place}\ntell\n${asker.device}\n${words}`
+    const claimed = await this.receipts.claim({
+      key,
+      bound,
+      device: asker.device,
+      verb: 'tell',
+      task: '',
+      now: this.clock(),
+    })
+    if (claimed.kind === 'again') return { outcome: claimed.outcome, again: true, refused: null }
+    if (claimed.kind === 'running')
+      return { outcome: await claimed.outcome, again: true, refused: null }
+    if (claimed.kind === 'reused')
+      return { outcome: null, again: false, refused: 'that key was used for other words' }
+    if (claimed.kind === 'unsure')
+      return {
+        outcome: null,
+        again: false,
+        refused:
+          'those words were relayed before and nothing says whether they arrived; look before saying them again',
+      }
+    let outcome: Outcome
+    try {
+      outcome = await this.receipts.while(key, async () => {
+        const told = await tell(place, text, key, { how: 'remote', device: asker.device })
+        if (told.kind === 'did') return told.outcome
+        if (told.kind === 'not') return { did: false, rev: '', said: told.said }
+        throw new Unsure(told.said)
+      })
+    } catch (error) {
+      if (error instanceof Unsure || error instanceof NoSuchPlace)
+        return { outcome: null, again: false, refused: error.message.slice(0, 300) }
+      throw error
+    }
+    await this.receipts.came(key, bound, outcome, this.clock())
+    return { outcome, again: false, refused: null }
+  }
+
+  /**
+   * A look at one agent of one of this user's own linked local Tades
+   * (`hub.ts`'s `view`): a read, so no key is claimed and nothing is kept —
+   * the place must be on **their own** rail, which lists nobody else's
+   * laptop, and what comes back is that Tade's own answer, cleaned there,
+   * or why there is none in its words.
+   */
+  async viewThere(
+    asker: { user: string; device: string },
+    place: string,
+    task: string,
+    seen: string | null,
+  ): Promise<Viewed> {
+    const places = this.places?.(asker.user) ?? null
+    const listed =
+      places !== null &&
+      PLACE_ID.test(place) &&
+      places.places().some((one) => one.id === place && one.id !== HERE)
+    if (places === null || !listed)
+      return { agent: null, refused: 'there is no such place on your rail' }
+    const view = places.view?.bind(places)
+    if (places.capabilities.views !== true || view === undefined)
+      return {
+        agent: null,
+        refused: places.capabilities.why.views ?? 'no agent of another machine is shown here',
+      }
+    try {
+      const viewed = await view(place, task, seen, { how: 'remote', device: asker.device })
+      return viewed.kind === 'seen'
+        ? { agent: viewed.view, refused: null }
+        : { agent: null, refused: viewed.said.slice(0, 300) || 'not said' }
+    } catch (error) {
+      if (error instanceof NoSuchPlace)
+        return { agent: null, refused: 'there is no such place on your rail' }
+      throw error
+    }
+  }
+
+  /**
+   * One read of one of this user's own linked local Tades (`hub.ts`'s
+   * `read`): a read, so no key is claimed and nothing is kept — the place
+   * must be on **their own** rail — and what comes back is the JSON that
+   * Tade's own route answers, made and cleaned there, or why not in words.
+   */
+  async readThere(
+    asker: { user: string; device: string },
+    place: string,
+    ask: ReadAsk,
+  ): Promise<Readed> {
+    const places = this.places?.(asker.user) ?? null
+    const listed =
+      places !== null &&
+      PLACE_ID.test(place) &&
+      places.places().some((one) => one.id === place && one.id !== HERE)
+    if (places === null || !listed)
+      return { body: null, refused: 'there is no such place on your rail' }
+    const read = places.read?.bind(places)
+    if (places.capabilities.reads !== true || read === undefined)
+      return {
+        body: null,
+        refused: places.capabilities.why.reads ?? 'no agent of another machine is read here',
+      }
+    try {
+      const readed = await read(place, ask, { how: 'remote', device: asker.device })
+      return readed.kind === 'read'
+        ? { body: readed.body, refused: null }
+        : { body: null, refused: readed.said.slice(0, 300) || 'not said' }
+    } catch (error) {
+      if (error instanceof NoSuchPlace)
+        return { body: null, refused: 'there is no such place on your rail' }
+      throw error
+    }
+  }
+
   private refuses: (user: string, task: string | null) => string | null = () => null
 
   /** Each user's own Tade's verbs, and where its tasks stand, while it holds the server (`hold`). */
@@ -231,26 +442,17 @@ export class ServerActs {
     return this.held.get(user)?.standing?.project(project) ?? null
   }
 
-  async act(
-    asker: { user: string; device: string },
-    name: string,
-    body: unknown,
-    proof?: Proof,
-  ): Promise<Acted> {
+  async act(asker: { user: string; device: string }, name: string, body: unknown): Promise<Acted> {
     const verb = verbFor(name)
     if (verb === null) return { outcome: null, again: false, refused: `there is no verb ${name}` }
-    const read = verb.read(body)
+    // Which place on the person's rail it is for (`hub.ts`): never part of what is asked.
+    const { place, rest } = bodyPlace(body)
+    if (place !== HERE) return this.carryThere(asker, verb, place, rest)
+    const read = verb.read(rest)
     if (!read.ok) return { outcome: null, again: false, refused: 'malformed' }
     const asked = read.asked
     const refused = this.refuses(asker.user, targetOf(asked) || null)
     if (refused !== null) return { outcome: null, again: false, refused }
-    if (provedOnServer(verb)) {
-      const refused =
-        this.prove === null
-          ? NO_PROOFS
-          : await this.prove(asker, provedFor(asker.device, asked), proof)
-      if (refused !== null) return { outcome: null, again: false, refused }
-    }
     const bound = boundTo(asker.device, asked)
     const claimed = await this.receipts.claim({
       key: asked.key,

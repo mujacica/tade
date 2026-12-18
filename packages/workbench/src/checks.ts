@@ -333,14 +333,20 @@ export async function boxSetup(
   config: Config,
   project: string,
   worktree: string,
-): Promise<{ setup?: { command: string; ms: number } }> {
+): Promise<{ setup?: { command: string; ms: number; from: string } }> {
   const root = config.projects[project]?.root
   const reading = readingOf(
     await sourcesIn(worktree, root ? expandHome(root) : worktree),
     config.projects[project]?.prepare,
   )
   return reading.setup
-    ? { setup: { command: reading.setup.command, ms: reading.setup.deadline_s * 1_000 } }
+    ? {
+        setup: {
+          command: reading.setup.command,
+          ms: reading.setup.deadline_s * 1_000,
+          from: reading.setup.from,
+        },
+      }
     : {}
 }
 

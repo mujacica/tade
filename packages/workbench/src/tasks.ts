@@ -14,6 +14,7 @@ import {
   type TaskFile,
   TaskId,
   type TaskKind,
+  type TaskPersona,
   taskDir,
   taskDocumentsDir,
 } from '@tade/core'
@@ -81,9 +82,6 @@ export interface CreateTaskOptions {
   workspace?: 'checkout' | 'worktree'
   /** The change this is one repository's share of, by its slug. */
   effort?: string
-  /** The race or the replay this is one entrant in, by its slug: always in a worktree of its own. */
-  race?: string
-  replay?: string
   /**
    * The branch whose two machines' copies it brings together (`mergeProposal`):
    * its push is that branch, never a review, whatever the project's `push` says.
@@ -107,6 +105,8 @@ export interface CreateTaskOptions {
   produces?: string
   /** What kind of work it is (`TASK_KINDS`, design §5.1): kept only when it is not `change`. */
   kind?: TaskKind
+  /** The persona its agent is told as, snapshotted once (`TaskFile.persona`, `personaByOrigin`). */
+  persona?: TaskPersona
   /** When it starts, for queued work: kept in the task file until it does. */
   start?: StartCondition
   /**
@@ -229,11 +229,10 @@ async function writeOwnFiles(
       done: opts.done,
       produces: opts.produces?.trim(),
       kind: opts.kind,
+      persona: opts.persona,
       start: opts.start,
       parked: opts.parked,
       effort: opts.effort,
-      race: opts.race,
-      replay: opts.replay,
       merges: opts.merges,
       harness: opts.harness,
       for: opts.for,
@@ -311,10 +310,9 @@ async function writeTaskFile(
     | 'done'
     | 'produces'
     | 'kind'
+    | 'persona'
     | 'start'
     | 'effort'
-    | 'race'
-    | 'replay'
     | 'merges'
     | 'harness'
     | 'parked'
@@ -336,8 +334,6 @@ async function writeTaskFile(
       parked: kept.parked === true,
       ...(task.workspace === 'checkout' ? { workspace: 'checkout' } : {}),
       ...(kept.effort ? { effort: kept.effort } : {}),
-      ...(kept.race ? { race: kept.race } : {}),
-      ...(kept.replay ? { replay: kept.replay } : {}),
       ...(kept.merges ? { merges: kept.merges } : {}),
       ...(kept.harness ? { harness: kept.harness } : {}),
       ...(links.length > 0 ? { links: links.map(({ title, url }) => ({ title, url })) } : {}),
@@ -346,6 +342,7 @@ async function writeTaskFile(
       ...(kept.done ? { done: kept.done } : {}),
       ...(kept.produces ? { produces: kept.produces } : {}),
       ...(kept.kind && kept.kind !== 'change' ? { kind: kept.kind } : {}),
+      ...(kept.persona ? { persona: kept.persona } : {}),
       ...(kept.start ? { start: kept.start } : {}),
       ...(kept.setup ? { setup: kept.setup } : {}),
     }),
@@ -978,6 +975,20 @@ export async function setTaskHarness(home: string, id: string, harness: string):
 export async function setTaskBudget(home: string, id: string, usd: number): Promise<void> {
   await updateTaskFile(taskFilePath(home, id), (file) => {
     file.budget = usd
+  })
+}
+
+/**
+ * Name the setup a box ran in its task's file, where it names none
+ * (`Workbench.readyBox`): a box's task in the project's checkout was made with
+ * no setup, and status asks how a setup ended only of a task whose file names
+ * one. A task with no file is left so — there is nothing to name it in.
+ */
+export async function nameTaskSetup(home: string, id: string, setup: Setup): Promise<void> {
+  const path = taskFilePath(home, id)
+  if (!existsSync(path)) return
+  await updateTaskFile(path, (file) => {
+    file.setup ??= setup
   })
 }
 

@@ -5,14 +5,15 @@ import { describe, expect, it } from 'vitest'
 import { everyRow, limitsOf, machinesIn, type Row } from '../src/assets/next/folds.js'
 import { namedApart } from '../src/assets/next/frame.js'
 import {
-  deadlineOf,
-  deadlineSaid,
+  answeredRows,
   emptySaid,
+  foldedRows,
   INBOX,
   inboxGroupOf,
   inboxOf,
   NEW_MS,
   needCount,
+  PROPOSALS,
   ROW_COMMAND,
   rowPressOf,
   seenIn,
@@ -128,46 +129,190 @@ describe('the Inbox', () => {
       rowPressOf(row({ key: 'm', group: 'need', task: command('x'.repeat(ROW_COMMAND + 1)) }))
         ?.kind,
     ).toBe('open')
-    // A harness's yes/no this machine answers in its lane: Allow, by its id, the first option.
-    const lane = (says: string) => ({
-      approval: null,
-      inLane: { id: 'up-1', kind: 'permission', says, questions: [] },
-    })
-    expect(rowPressOf(row({ key: 'l', group: 'need', task: lane('rm -rf dist') }))).toMatchObject({
-      kind: 'reply',
-      word: 'Allow',
-      asked: 'up-1',
-      picks: [[0]],
-    })
-    expect(
-      rowPressOf(row({ key: 'll', group: 'need', task: lane('y'.repeat(ROW_COMMAND + 1)) }))?.kind,
-    ).toBe('open')
     expect(rowPressOf(row({ key: 'd', kind: 'doc', group: 'need' }))?.kind).toBe('decide')
     expect(rowPressOf(row({ key: 'w', group: 'work' }))).toBeNull()
-  })
-
-  it('counts down to the harness giving up, and then says it did', () => {
-    const up = (since: number | null, waits: number | null) => ({
-      approval: null,
-      inLane: { id: 'u', kind: 'permission', says: 'ls', questions: [], since, waits },
-    })
-    const asking = row({ key: 'u', group: 'need', task: up(NOW - 18_000, 120_000) })
-    expect(deadlineSaid(deadlineOf(asking, NOW))).toBe('Answer within 2 min · 1:42 left')
-    expect(rowPressOf(asking, NOW)?.word).toBe('Allow')
-    const late = deadlineOf(asking, NOW + 103_000)
-    expect(late).toMatchObject({ lapsed: true, left: 0 })
-    expect(deadlineSaid(late)).toBe('It gave up waiting')
-    expect(rowPressOf(asking, NOW + 103_000)).toMatchObject({ kind: 'open', word: 'Look' })
-    // A harness that did not say, or waits as long as it takes, has no clock on the row.
-    expect(deadlineOf(row({ key: 'f', group: 'need', task: up(NOW, null) }), NOW)).toBeNull()
-    expect(deadlineOf(row({ key: 'g', group: 'need' }), NOW)).toBeNull()
-    const quick = row({ key: 'q', group: 'need', task: up(NOW, 45_000) })
-    expect(deadlineSaid(deadlineOf(quick, NOW))).toBe('Answer within 45 s · 0:45 left')
   })
 
   it('says it is empty with when the machine last said so', () => {
     expect(emptySaid(false, '16:20')).toBe('Nothing needs you · as of 16:20')
     expect(emptySaid(true, '')).toBe('Nothing needs you inside this filter')
+  })
+})
+
+describe('the Inbox, grouped by the machine’s fold', () => {
+  // What `snapshot.inbox` carries (`inbox-out.ts`): core's `waitingItems`,
+  // so the page, this machine's tile and the window's DECISIONS are one list.
+  const keyOf = (id: string) => `\u001f${id}`
+  const item = (over: Record<string, unknown>) => ({
+    key: 'x',
+    kind: 'approval',
+    group: 'asks',
+    owner: 'person',
+    project: 'app',
+    task: 'app/a',
+    doc: null,
+    since: NOW - 60_000,
+    says: { words: 'allow pnpm i', more: false },
+    options: [],
+    recommended: null,
+    asked: null,
+    seen: false,
+    ...over,
+  })
+  const inbox = {
+    waiting: [
+      item({ key: 'red:app/r', kind: 'red', group: 'red', task: 'app/r' }),
+      item({
+        key: 'proposal:app/p',
+        kind: 'proposal',
+        group: 'tade',
+        owner: 'orchestrator',
+        task: 'app/p',
+      }),
+      item({
+        key: 'asked:q1',
+        kind: 'asked',
+        group: 'asks',
+        task: null,
+        project: '',
+        says: { words: 'A or B?', more: false },
+        options: ['A', 'B'],
+        asked: 'q1',
+      }),
+    ],
+    answered: [
+      {
+        key: 'proposal:app/old',
+        kind: 'proposal',
+        task: 'app/old',
+        says: { words: 'old', more: false },
+        answer: { words: 'leave: done already', more: false },
+        by: 'orchestrator',
+        device: null,
+        at: NOW - 3_600_000,
+      },
+    ],
+  }
+
+  it('takes each row’s group from the fold, and nothing the fold left out', () => {
+    const rows = foldedRows(
+      [
+        row({ key: 'app/r', group: 'idle' }),
+        row({ key: 'app/p', group: 'off' }),
+        row({ key: 'app/w', group: 'work' }),
+        row({ key: 'app/n', group: 'need' }),
+      ],
+      inbox,
+      keyOf,
+    )
+    const groups = Object.fromEntries(rows.map((one) => [one.id ?? one.kind, inboxGroupOf(one)]))
+    expect(groups).toEqual({
+      'app/r': 'red',
+      'app/p': 'tade',
+      'app/w': 'running',
+      // The page's own rule would say asks; the machine's fold says nothing waits.
+      'app/n': null,
+      asked: 'asks',
+    })
+  })
+
+  it('never counts what Tade decides first, and makes a question a row with its press', () => {
+    const rows = foldedRows([row({ key: 'app/p', group: 'off' })], inbox, keyOf)
+    expect(needCount(rows)).toBe(1)
+    const question = rows.find((one) => one.kind === 'asked')
+    expect(question).toMatchObject({ name: 'Tade', what: 'A or B?' })
+    // Answered on its row, by its options, through the `question` verb.
+    expect(rowPressOf(question!)).toMatchObject({
+      kind: 'question',
+      word: 'A',
+      choices: [
+        { word: 'A', typed: { id: 'q1', picked: 0 }, main: true },
+        { word: 'B', typed: { id: 'q1', picked: 1 }, main: false },
+      ],
+    })
+    expect(inboxOf(rows, HOME, new Map(), NOW).find((one) => one.key === 'tade')?.open).toBe(false)
+  })
+
+  it('answers a question whose options do not fit its row in a sheet, and one with none in words', () => {
+    const long = item({
+      key: 'asked:q2',
+      kind: 'asked',
+      task: null,
+      project: '',
+      says: { words: 'Which?', more: false },
+      options: ['one', 'two', 'three', 'four', 'five'],
+      recommended: 2,
+      asked: 'q2',
+    })
+    const none = item({ key: 'asked:q3', kind: 'asked', task: null, project: '', asked: 'q3' })
+    const rows = foldedRows([], { waiting: [long, none], answered: [] }, keyOf)
+    expect(rowPressOf(rows[0]!)).toMatchObject({
+      kind: 'ask',
+      word: 'Answer',
+      question: { id: 'q2', recommended: 2 },
+    })
+    expect(rowPressOf(rows[1]!)).toMatchObject({ kind: 'ask', question: { id: 'q3', options: [] } })
+    // A question that came to the person about an item answers that item by its options.
+    const about = foldedRows(
+      [row({ key: 'app/a', group: 'need' })],
+      {
+        waiting: [item({ key: 'approval:app/a:r1', options: ['Allow', 'Deny'], asked: 'q4' })],
+        answered: [],
+      },
+      keyOf,
+    )
+    expect(rowPressOf(about[0]!)).toMatchObject({ kind: 'question', word: 'Allow' })
+  })
+
+  it('makes a proposed persona a row with Use it and Leave, with Tade until it is passed on', () => {
+    const persona = item({
+      key: 'persona:researcher',
+      kind: 'proposal',
+      group: 'tade',
+      owner: 'orchestrator',
+      task: null,
+      project: '',
+      says: { words: 'persona Researcher: reads before it writes', more: false },
+    })
+    const rows = foldedRows([], { waiting: [persona], answered: [] }, keyOf)
+    expect(rows[0]).toMatchObject({ kind: 'persona', persona: 'researcher', folded: 'tade' })
+    expect(needCount(rows)).toBe(0)
+    expect(rowPressOf(rows[0]!)?.choices?.map((one) => one.word)).toEqual(['Use it', 'Leave'])
+  })
+
+  it('leads proposed work to the Proposed work screen, where it is decided with a reason', () => {
+    const rows = foldedRows([row({ key: 'app/p', group: 'off' })], inbox, keyOf)
+    const proposed = rows.find((one) => one.id === 'app/p')
+    expect(proposed?.tree).toEqual(PROPOSALS)
+    expect(pathOf({ ...HOME, ...proposed?.tree })).toBe(pathOf({ ...HOME, view: 'proposals' }))
+    const passed = foldedRows(
+      [row({ key: 'app/p', group: 'off' })],
+      {
+        waiting: [
+          item({ key: 'proposal:app/p', kind: 'proposal', group: 'proposed', task: 'app/p' }),
+        ],
+        answered: [],
+      },
+      keyOf,
+    )
+    expect(rowPressOf(passed[0]!)).toMatchObject({ kind: 'open', word: 'Decide' })
+  })
+
+  it('calls the group that waits on you Needs you, as the spike does', () => {
+    expect(INBOX[0]).toMatchObject({ key: 'asks', word: 'Needs you' })
+  })
+
+  it('folds what was answered, and by whom, at the foot', () => {
+    const answered = answeredRows(inbox, keyOf)
+    expect(answered[0]).toMatchObject({ name: 'old', what: 'leave: done already · Tade' })
+    const sections = inboxOf([], HOME, new Map(), NOW, answered)
+    expect(sections.at(-1)).toMatchObject({ key: 'answered', open: false })
+  })
+
+  it('leaves an older Tade’s rows as they were', () => {
+    const rows = [row({ key: 'app/n', group: 'need' })]
+    expect(foldedRows(rows, null, keyOf)).toBe(rows)
+    expect(answeredRows(undefined, keyOf)).toEqual([])
   })
 })
 
@@ -336,22 +481,5 @@ describe('the press beside a row', () => {
       'Look',
     )
     expect(rowPress(ctx, row({ key: 'w', group: 'work' }), () => {})).toBeNull()
-    // A yes/no in its lane is answered here where this device may reply, and reviewed where not.
-    const up = {
-      approval: null,
-      inLane: { id: 'u', kind: 'permission', says: 'ls', questions: [] },
-    }
-    const refused = row({
-      key: 't',
-      group: 'need',
-      task: { ...up, can: [], cannot: [{ verb: 'reply', why: 'acting is off' }] },
-    })
-    expect(rowPress(ctx, refused, () => {})?.word).toBe('Review')
-    const here = row({
-      key: 'h',
-      group: 'need',
-      task: { ...up, can: [{ verb: 'reply' }], cannot: [] },
-    })
-    expect(rowPress(ctx, here, () => {})?.word).toBe('Allow')
   })
 })

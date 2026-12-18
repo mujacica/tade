@@ -57,7 +57,6 @@ function heldState(over: { tasks?: number } = {}) {
       },
     ],
     elsewhere: [],
-    toolServers: { looked: true, alive: 0 },
     warnings: [],
   }
   const live = {
@@ -135,8 +134,10 @@ async function wiring(
         if (over.unopened !== undefined) throw new Error(over.unopened)
         desk.opened.push(opener)
       },
+      // The home network's door is on by default, and it is a listener on every
+      // interface: off here, so the view is the loopback one this file is about.
       config: ConfigSchema.parse({
-        surfaces: { web: { port: await freePort(), ...(over.web ?? {}) } },
+        surfaces: { web: { port: await freePort(), network: false, ...(over.web ?? {}) } },
       }),
       client: {
         log: {
@@ -151,8 +152,6 @@ async function wiring(
         // nothing to tell, the honest answer a page's projection must not default past.
         runs: () => [],
         capabilitiesOf: () => null,
-        // Nothing is up in any agent's own lane, so no row offers an answer there.
-        inLaneOf: () => null,
         schedules: () => [],
         // Every workbench has a driver, and the projection says whether its lanes outlive the window.
         driver: { capabilities: { detach: false } },
@@ -217,7 +216,9 @@ async function wiring(
   open.push(away)
   /** The config changed under it, as Settings hands one over (`Settings.use`), and followed. */
   const use = (web: Record<string, unknown>) => {
-    ;(wire.opts as { config: unknown }).config = ConfigSchema.parse({ surfaces: { web } })
+    ;(wire.opts as { config: unknown }).config = ConfigSchema.parse({
+      surfaces: { web: { network: false, ...web } },
+    })
     away.follow()
   }
   return { away, home, news, decided, logged, use, desk, at: () => state, drawn: () => draws }
@@ -600,7 +601,9 @@ describe('disconnecting', () => {
 
 describe('how it is opened at all', () => {
   it('answers the command a person types, and nothing else', () => {
-    const names = Object.keys(new Away({} as never, {} as never).actions())
+    // A wire always has its options: the constructor offers this machine to
+    // whatever linked servers they name, and these name none.
+    const names = Object.keys(new Away({ opts: {} } as never, {} as never).actions())
     expect(names).toEqual(['/away'])
   })
 })

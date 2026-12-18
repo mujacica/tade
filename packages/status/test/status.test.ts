@@ -1,6 +1,5 @@
-import { cpSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { type Config, ConfigSchema, type Queued, queueStateOf } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -8,9 +7,8 @@ import { collectStatus, type StatusOptions } from '../src/status.ts'
 
 const NOW = Date.parse('2026-09-11T12:00:00Z')
 
-function config(projects: Record<string, string>, adopt = true): Config {
+function config(projects: Record<string, string>): Config {
   return ConfigSchema.parse({
-    workspace: { adopt },
     projects: Object.fromEntries(Object.entries(projects).map(([k, root]) => [k, { root }])),
   })
 }
@@ -22,7 +20,7 @@ function opts(over: Partial<StatusOptions> & { config: Config }): StatusOptions 
     // A home with nothing in it: a test about a project with no tasks.
     tadeHome: tmp('tade-own-'),
     pr: false,
-    processes: async () => ({ processes: [], servers: { looked: true, alive: 0 }, warnings: [] }),
+    processes: async () => ({ processes: [], warnings: [] }),
     ...over,
   }
 }
@@ -51,49 +49,6 @@ describe('collectStatus', () => {
       ['app/wip', 'working'],
     ])
     expect(task(ws, 'app/fresh')?.intent_spoken).toBe('the refund flow double-charges, I think')
-  })
-
-  it('attaches an adopted session to the task whose worktree it runs in', async () => {
-    const r = mkrepo()
-    const wt = r.addTask('adopted', { project: 'app' })
-    const home = tmp('tade-home-')
-    const dir = join(home, '.claude/projects/x')
-    mkdirSync(dir, { recursive: true })
-    const line = (o: object) => `${JSON.stringify(o)}\n`
-    const file = join(dir, 's.jsonl')
-    writeFileSync(
-      file,
-      line({
-        type: 'assistant',
-        isSidechain: false,
-        sessionId: 'sess-1',
-        cwd: join(wt, 'src'),
-        timestamp: new Date(NOW - 60_000).toISOString(),
-        message: { stop_reason: 'tool_use' },
-      }),
-    )
-    utimesSync(file, NOW / 1000, NOW / 1000)
-    // A second, live session in the repo root is untracked, not a task's.
-    writeFileSync(
-      join(dir, 't.jsonl'),
-      line({
-        type: 'user',
-        sessionId: 'sess-2',
-        cwd: r.root,
-        timestamp: new Date(NOW - 30_000).toISOString(),
-        message: {},
-      }),
-    )
-    utimesSync(join(dir, 't.jsonl'), NOW / 1000, NOW / 1000)
-
-    const ws = await collectStatus(
-      opts({ config: config({ app: r.root }), home, tadeHome: r.home }),
-    )
-    const t = task(ws, 'app/adopted')
-    expect(t?.state).toBe('working')
-    expect(t?.agents.map((a) => a.sessionId)).toEqual(['sess-1'])
-    expect(ws.projects[0]?.untracked.map((a) => a.sessionId)).toEqual(['sess-2'])
-    expect(ws.elsewhere).toEqual([])
   })
 
   it('counts an agent Tade runs once, though its harness writes a transcript too', async () => {
@@ -139,48 +94,6 @@ describe('collectStatus', () => {
     expect(ws.projects[0]?.untracked).toEqual([])
   })
 
-  it('a running provider process proves liveness even when the transcript is quiet', async () => {
-    const r = mkrepo()
-    const wt = r.addTask('quiet', { project: 'app' })
-    const home = tmp('tade-home-')
-    const dir = join(home, '.codex/sessions/2026/09/11')
-    mkdirSync(dir, { recursive: true })
-    const fx = fileURLToPath(
-      new URL(
-        '../../../test/fixtures/transcripts/codex/0.104/rollout-2026-09-11T10-00-00-aaaaaaaa-0000-7000-8000-000000000002.jsonl',
-        import.meta.url,
-      ),
-    )
-    const file = join(dir, 'rollout-2026-09-11T10-00-00-aaaaaaaa-0000-7000-8000-000000000002.jsonl')
-    cpSync(fx, file)
-    // Rewrite the cwd to this worktree; the approval request is 2 hours old.
-    const { readFileSync } = await import('node:fs')
-    writeFileSync(file, readFileSync(file, 'utf8').replaceAll('/work/search', wt))
-    utimesSync(file, NOW / 1000, NOW / 1000)
-
-    const without = await collectStatus(
-      opts({ config: config({ app: r.root }), home, tadeHome: r.home }),
-    )
-    expect(task(without, 'app/quiet')?.state).not.toBe('blocked')
-
-    const withProc = await collectStatus(
-      opts({
-        config: config({ app: r.root }),
-        home,
-        tadeHome: r.home,
-        processes: async () => ({
-          processes: [{ pid: 1, provider: 'codex', cwd: wt }],
-          servers: { looked: true, alive: 0 },
-          warnings: [],
-        }),
-      }),
-    )
-    expect(task(withProc, 'app/quiet')).toMatchObject({
-      state: 'blocked',
-      reason: 'wants approval: bash: rm -r test/old',
-    })
-  })
-
   it('finds an agent that has no branch yet, and keeps its id once it has one', async () => {
     const r = mkrepo()
     const wt = join(r.root, '..', 'agent-1')
@@ -205,6 +118,36 @@ describe('collectStatus', () => {
     r.git('-C', wt, 'switch', '-q', '-c', 'tade/refund-retries')
     ws = await collectStatus(opts({ config: config({ app: r.root }), tadeHome: r.home }))
     expect(task(ws, 'app/agent-1')?.branch).toBe('tade/refund-retries')
+  })
+
+  it('shows how a worktree’s setup ended, as its lane wrote it beside its log', async () => {
+    const r = mkrepo()
+    const yaml = (name: string, setup: boolean) =>
+      `id: app/${name}\nproject: app\nintent_spoken: ""\ncreated: 2026-09-11T11:00:00Z\n${
+        setup ? 'setup:\n  command: npm ci\n  from: package-lock.json\n  deadline_s: 600\n' : ''
+      }`
+    r.addTask('cut', { project: 'app', rawTaskYaml: yaml('cut', true) })
+    r.addTask('none', { project: 'app', rawTaskYaml: yaml('none', false) })
+    const ended = {
+      how: 'deadline',
+      command: 'npm ci',
+      deadline_s: 600,
+      ran_s: 601,
+      at: NOW - 60_000,
+      said: 'stopped: it ran past 600s',
+    }
+    const look = () => collectStatus(opts({ config: config({ app: r.root }), tadeHome: r.home }))
+    // Still running, or never run: nothing to show, and nothing made up.
+    expect(task(await look(), 'app/cut')?.setup).toBeUndefined()
+    for (const name of ['cut', 'none'])
+      writeFileSync(
+        join(r.home, 'projects', 'app', 'tasks', name, 'setup-ended.json'),
+        JSON.stringify(ended),
+      )
+    const ws = await look()
+    expect(task(ws, 'app/cut')?.setup).toEqual(ended)
+    // A task whose file names no setup is not asked: no setup of Tade's ran there.
+    expect(task(ws, 'app/none')?.setup).toBeUndefined()
   })
 
   it('reads only a user’s own tasks for their Tade on a server, and the owner’s and nobody’s for the owner', async () => {

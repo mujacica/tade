@@ -56,7 +56,7 @@ export interface NativeTrouble {
 
 /** A program something Tade is set up to use needs, and this machine has not got. */
 export interface MissingProgram {
-  /** As it is run: `tmux`, `gh`. */
+  /** As it is run: `git`, `gh`. */
   command: string
   title: string
   /** What needs it and what for, in its own words. */
@@ -127,12 +127,6 @@ export interface ReadinessFacts {
   /** The configured workspace driver, and whether this machine can run it. */
   driver: string
   driverOk: boolean
-  /**
-   * Whether the config actually names one. Without this, the most consequential
-   * choice there is — whether agents survive you closing the window — is made
-   * by a default nobody was shown.
-   */
-  driverChosen: boolean
   /**
    * Whether the config names the key you talk with. Like the driver: the
    * default works, but a key you will press a hundred times a day is worth
@@ -365,7 +359,7 @@ function native(facts: ReadinessFacts): Step {
  * Which programs those are is nobody's list: every driver, harness and forge
  * declares what it needs, and what is missing is read off those declarations.
  * Only what something Tade is set up to use actually requires can hold this
- * up — tmux on a machine running the pty driver is a row on a page, not a
+ * up — a program nothing in use needs is a row on a page, not a
  * question, because installing what nobody asked for is the other way to get
  * this wrong.
  */
@@ -479,11 +473,10 @@ function workspace(facts: ReadinessFacts): Step {
   return {
     id: 'workspace',
     title: 'Somewhere to run agents',
-    // A driver that works is enough to run, so this never blocks. But until
-    // somebody has actually chosen, the wizard still asks: whether agents
-    // outlive the window is not a thing to decide by default and never mention.
-    done: facts.driverChosen,
-    detail: facts.driverChosen ? '' : `${facts.driver}, so agents stop when Tade does`,
+    // There is nothing to choose: agents live in their agent host and keep
+    // working when Tade closes, and a lane is only Tade's own terminal onto one.
+    done: true,
+    detail: '',
     required: false,
   }
 }

@@ -32,8 +32,9 @@ export interface TaskCost {
 
 /**
  * Every finished task's cost, from `task_created`, `task_done` and `usage`
- * lines. A replay's entrant is left out — it never lands by design — and so is
- * a task whose making the lines do not reach, since its kind is not known.
+ * lines. A replay's entrant, in a journal from before replays were removed
+ * (`RETIRED_TYPES`), is left out — it never landed by design — and so is a
+ * task whose making the lines do not reach, since its kind is not known.
  */
 export function taskCostsFrom(events: readonly TadeEvent[]): TaskCost[] {
   const made = new Map<string, { at: number; kind: TaskKind }>()

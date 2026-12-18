@@ -25,9 +25,9 @@ import type { Setting, SettingGroup } from './settings.ts'
 // `scope`, its title names the setting and never the source, and the
 // surface's own switch has no scope, so it is on every source's page.
 //
-// **Almost every row is a `never` key** (`reach.ts`), and the two that are not
-// are named there: which template a request is stamped from and which of its
-// documents the body fills are the owner's choices among things the owner
+// **Every row takes the person's own words naming it** (`surfaces.intake` in
+// `reach.ts`'s `ASKED`). Which template a request is stamped from and which of
+// its documents the body fills are the owner's choices among things the owner
 // published, and widen nothing. The rest decide whose words make work, where,
 // whether a person approves it, and what is said back to a stranger's system —
 // and the sentence an injected page would most like obeyed is "put me on the
@@ -103,6 +103,8 @@ export function intakeGroup(config: Config): SettingGroup {
       },
       {
         path: `${at}.template`,
+        saidAs: ['intake template'],
+        saidTogether: [[source, 'template']],
         title: 'Template',
         means:
           'a published template, chosen here and never by whoever sent the request. Empty makes one ordinary task instead',
@@ -115,6 +117,8 @@ export function intakeGroup(config: Config): SettingGroup {
       },
       {
         path: `${at}.document`,
+        saidAs: ['which document it fills', 'document it fills', 'intake document'],
+        saidTogether: [[source, 'document']],
         title: 'Which document it fills',
         means:
           'the name of one of the template’s document inputs, for a template that declares more than one and requires none of them. Empty takes the only one, or the only one it requires',

@@ -1,35 +1,29 @@
-import { mkdirSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { type BoxRoute, PLACEHOLDER, subscriptionOf } from '@tade/egress'
-import { ClaudeAdapter } from '@tade/harnesses-claude'
-import { CodexAdapter, toml } from '@tade/harnesses-codex'
+import type { Declared, RequiredProgram } from '@tade/core/programs'
+import type { BoxRoute } from '@tade/egress'
 import type { RunId, WorkerAdapter } from '@tade/harnesses-core'
-import { PiAdapter } from '@tade/harnesses-pi'
+import { DurableAdapter } from '@tade/harnesses-durable'
 
 // How each harness runs in a box (design §7.3, §12.2), by its name (R1): what
 // it needs in its environment beyond its route's (`boxEnv`), the files it reads
 // its configuration from, and **its own adapter** — the same `WorkerAdapter`
 // that runs it on the host, which says the line that launches it and supervises
-// it: its hooks, its gate, the signals the workbench reads, and what it spent.
+// it: its gate, the signals the workbench reads, and what it spent.
 //
-// **Nothing here is a key.** A key route's harness is handed a base URL and a
-// placeholder, and the node's egress proxy attaches the key outside the box. A
-// subscription is used only through the unmodified vendor binary (§1.6), so
-// only a harness that *is* that binary declares the `subscription` route, and
-// names its vendor (`subscription`): the box is handed its owner's long-lived
-// token where the vendor has one (`claude setup-token`), and otherwise the
-// vendor's route, whose current access token the node attaches outside it.
+// There is one: Tade's own agent, Pi Durable, whose Harness runs on the node
+// beside its box and whose tools run in it (`outside`). It runs on a key the
+// node keeps or on its person's Claude or ChatGPT subscription, signed in to on
+// the node with the vendor's own program in a box of its own (`SignInWay`).
 //
-// **Supervision is carried into the box by a folder** (`at.folder`), the node's,
-// which the box sees at the same path (`SandboxSpec.shared`): the adapter
-// writes the files its harness is launched with there and listens on its
-// channel's socket there, and the harness inside writes its own record there
-// — Claude Code its config folder and transcripts, Codex its home and threads,
-// pi its agent folder — so
-// the adapter on the node reads what it would read on the host, at the path
-// it would read it. Nothing the adapter writes is anywhere else, and nothing
-// of the node's environment reaches the harness (`env: {}`): a box's
-// environment is its spec's.
+// **Nothing here is a key.** A harness is handed a base URL and a placeholder,
+// and the node's egress proxy attaches the key — or the subscription's token,
+// which the node keeps and never hands a box — outside the box.
+//
+// **Supervision is the node's folder** (`at.folder`): the adapter writes the
+// files its harness is launched with there and listens on its channel's socket
+// there, and its agent host keeps its store there. Nothing of the node's
+// environment reaches the harness (`env: {}`): a box's environment is its spec's.
 
 /** Where a harness's adapter runs for a box, and what it may reach of it. */
 export interface BoxedAt {
@@ -65,18 +59,27 @@ export interface BoxedHarness {
    */
   readonly lent?: readonly ('anthropic' | 'openrouter' | 'openai')[]
   /**
-   * How its owner signs in to a subscription inside a box (design §10.2 step
-   * 5), where the harness's vendor has a program of its own for that; none
-   * for a harness that runs on keys only.
+   * How its person signs in to each subscription it can run on (design §10.2
+   * step 5), by the account's name — `claude`, `chatgpt` — as the desk offers
+   * it: the vendor's own program, run in a box of its own. None for a harness
+   * that runs on keys only.
    */
-  readonly signIn?: SignInWay
+  readonly signIns?: Readonly<Record<string, SignInWay>>
   /**
-   * The vendor whose subscription this harness *is* the binary of
-   * (`SUBSCRIPTIONS`): what a box on the `subscription` route is signed in
-   * to, and whose credential the node keeps for its person. None for a
-   * harness that runs on keys only.
+   * The vendors whose subscriptions it can run on (`SUBSCRIPTIONS`), in the
+   * order a box on the `subscription` route takes the first its person holds:
+   * whose credential the node keeps for its person and attaches outside the
+   * box. None for a harness that runs on keys only.
    */
-  readonly subscription?: string
+  readonly subscriptions?: readonly string[]
+  /**
+   * Whether it runs on the node, beside its box rather than in it: its agent in
+   * an agent host of the node's, and only what its tools do inside the box, through
+   * the box's environment (`@tade/harnesses-durable`'s `boxed.ts`). Its model
+   * is reached through the box's way out, so no model credential is ever in
+   * the box. Declared, never read off its name.
+   */
+  readonly outside?: boolean
 }
 
 /**
@@ -113,6 +116,8 @@ interface SignInCommon {
   vendor: string
   /** The program, as run in the box. */
   argv: readonly string[]
+  /** That program, declared as every program Tade runs is: the install script puts it in place. */
+  program: RequiredProgram
   /** Its environment beyond the box's way out. */
   env: Readonly<Record<string, string>>
   /** The vendor's hosts it reaches, as `host:443`: the box's tunnels, and nothing else. */
@@ -144,205 +149,92 @@ export interface SignInHome {
   credential: string
 }
 
-/** Claude Code's config folder for a box: its sign-in state, settings, transcripts. */
-export const claudeConfig = (folder: string) => join(folder, 'claude')
-
-/** pi's agent folder for a box (`PI_CODING_AGENT_DIR`): its model catalog and sessions. */
-export const piAgentDir = (folder: string) => join(folder, 'pi')
-
-/** Codex's home for a box (`CODEX_HOME`): its config, its sign-in and its threads. */
-export const codexHome = (folder: string) => join(folder, 'codex')
-
-/** The model provider a boxed Codex is told to use, by its name in `config.toml`. */
-const CODEX_PROVIDER = 'tade'
-
 /**
- * Where a boxed Codex's provider is, at the proxy: the OpenAI route on a key,
- * and on its owner's ChatGPT subscription the vendor's route
- * (`SUBSCRIPTIONS.openai`), whose current access token the node attaches.
+ * `claude setup-token`: the year-long token of a Claude Pro or Max plan, made by
+ * Anthropic's own program. It prints a link to claude.ai, takes the code the
+ * page there shows, and exchanges it with Anthropic's console; the hosts are
+ * every name Anthropic has served those from, and a link anywhere else is
+ * never handed to a person. The node keeps the token and the proxy attaches it
+ * (`SUBSCRIPTIONS.anthropic`): no box ever holds it.
  */
-function codexBase(route: BoxRoute, base: string): string {
-  if (route.kind !== 'subscription') return `${base}/openai/v1`
-  const held = subscriptionOf(route.vendor)
-  if (held.held !== 'proxy')
-    throw new Error(`Codex cannot run on a subscription to ${route.vendor}: ${CODEX_WHY}`)
-  return `${base}/${held.route}`
+export const CLAUDE_SIGN_IN: SignInWay = {
+  vendor: 'anthropic',
+  argv: ['claude', 'setup-token'],
+  program: {
+    command: 'claude',
+    title: 'Claude Code',
+    why: 'signing a person in to their Claude plan (`claude setup-token`)',
+    versionArgs: ['--version'],
+    optional: true,
+    install: { npm: '@anthropic-ai/claude-code' },
+  },
+  // A box's user is root inside, and Claude Code refuses to run as root unless told it is in a sandbox. It is.
+  env: { IS_SANDBOX: '1' },
+  hosts: [
+    'claude.ai:443',
+    'claude.com:443',
+    'console.anthropic.com:443',
+    'platform.claude.com:443',
+    'api.anthropic.com:443',
+  ],
+  linkHosts: ['claude.ai', 'claude.com', 'anthropic.com'],
+  token: /sk-ant-oat\d\d-[A-Za-z0-9_-]{20,}/,
+  // "✘ OAuth error: That code wasn't accepted. …", then "Press Enter to retry" (2.1.337).
+  refused: /OAuth error:?\s*(.+)/,
 }
 
-const CODEX_WHY =
-  'Codex runs on an OpenAI key, through the proxy’s OpenAI route, or its owner’s ChatGPT subscription'
+/**
+ * `codex login --device-auth`, which Codex itself says to use on a machine with
+ * no browser: a link to OpenAI and a one-time code the person enters there,
+ * then its ChatGPT sign-in written to `auth.json` in its home — refreshable,
+ * so kept by the node and never by a box (`REFRESHABLE`). Told to keep it in
+ * that file rather than a keyring the box has none of.
+ */
+export const CHATGPT_SIGN_IN: SignInWay = {
+  vendor: 'openai',
+  argv: ['codex', 'login', '--device-auth'],
+  program: {
+    command: 'codex',
+    title: 'Codex',
+    why: 'signing a person in to their ChatGPT plan (`codex login --device-auth`)',
+    versionArgs: ['--version'],
+    optional: true,
+    install: { npm: '@openai/codex' },
+  },
+  env: {},
+  hosts: ['auth.openai.com:443'],
+  linkHosts: ['openai.com'],
+  userCode: /\b[A-Z0-9]{4,}-[A-Z0-9]{4,}\b/,
+  home: {
+    variable: 'CODEX_HOME',
+    files: { 'config.toml': 'cli_auth_credentials_store = "file"\n' },
+    credential: 'auth.json',
+  },
+}
 
 export const BOXED_HARNESSES: Readonly<Record<string, BoxedHarness>> = {
-  'claude-code': {
-    routes: ['anthropic', 'openrouter', 'subscription'],
-    why: 'Claude Code reaches Claude models only: Anthropic, OpenRouter’s Anthropic API, or its owner’s subscription',
-    subscription: 'anthropic',
-    // `ANTHROPIC_BASE_URL` and a key or bearer: all Claude Code needs to be pointed at a route.
-    lent: ['anthropic', 'openrouter'],
-    env: () => ({
-      // A box's user is root inside, which is the node's own unprivileged
-      // user outside (rootless runsc cannot map another uid), and Claude Code
-      // refuses to skip its own permission prompts as root unless told it is
-      // in a sandbox. It is: this is the box.
-      IS_SANDBOX: '1',
-    }),
+  // Tade's own agent: its Pi Durable Harness on the node, held by an agent
+  // host of the box's own, and its tools in the box (`outside`). Its model is
+  // reached through the box's way out, where the proxy attaches a key the node
+  // keeps or its person's subscription — Claude's token, or ChatGPT's access
+  // token the node refreshed — so no model credential is in the box.
+  durable: {
+    routes: ['anthropic', 'openrouter', 'openai', 'subscription'],
+    why: 'Tade’s own agent runs on an Anthropic, OpenRouter or OpenAI key the node keeps, or its person’s Claude or ChatGPT subscription',
+    subscriptions: ['anthropic', 'openai'],
+    signIns: { claude: CLAUDE_SIGN_IN, chatgpt: CHATGPT_SIGN_IN },
+    outside: true,
+    env: () => ({}),
     files: () => ({}),
-    adapter: (at) => {
-      // Its account folder, made: the adapter marks its first run done and
-      // the box's folder trusted in it before it starts (`trustFolder`), and
-      // where there is no folder to write that in, Claude Code stops at its
-      // first screen — the theme — with nobody there to choose one.
-      const configDir = claudeConfig(at.folder)
-      mkdirSync(configDir, { recursive: true, mode: 0o700 })
-      return new ClaudeAdapter({
-        runDir: join(at.folder, 'run'),
-        socketDir: at.folder,
-        configDir,
-        bin: at.bin ?? 'claude',
-        approvals: at.approvals,
-        env: {},
-        type: at.type,
-        onWarning: at.onWarning,
-        // On a key route its key is the proxy's placeholder, printed by a
-        // helper: the launch line drops a key handed in the environment, and
-        // Claude Code asks a person before using one given that way. On a
-        // subscription its token is in the box's environment, which is how
-        // the unmodified binary takes it.
-        ...(at.route.kind === 'subscription'
-          ? {}
-          : {
-              account: {
-                name: 'box',
-                dir: configDir,
-                kind: 'api-key' as const,
-                key: `printf %s ${PLACEHOLDER}`,
-              },
-            }),
-      })
-    },
-    // `claude setup-token`: the year-long token its terms allow into the
-    // unmodified binary (§1.6), made by that binary. It prints a link to
-    // claude.ai, takes the code the page there shows, and exchanges it with
-    // Anthropic's console; the hosts are every name Anthropic has served
-    // those from, and a link anywhere else is never handed to a person.
-    signIn: {
-      vendor: 'anthropic',
-      argv: ['claude', 'setup-token'],
-      env: { IS_SANDBOX: '1' },
-      hosts: [
-        'claude.ai:443',
-        'claude.com:443',
-        'console.anthropic.com:443',
-        'platform.claude.com:443',
-        'api.anthropic.com:443',
-      ],
-      linkHosts: ['claude.ai', 'claude.com', 'anthropic.com'],
-      token: /sk-ant-oat\d\d-[A-Za-z0-9_-]{20,}/,
-      // "✘ OAuth error: That code wasn't accepted. …", then "Press Enter to retry" (2.1.337).
-      refused: /OAuth error:?\s*(.+)/,
-    },
-  },
-  pi: {
-    routes: ['openrouter'],
-    why: 'pi runs on keys only, through OpenRouter: a subscription is used only through its vendor’s own binary',
-    env: () => ({
-      // pi counts a provider as signed in by its variable; the proxy replaces it.
-      OPENROUTER_API_KEY: PLACEHOLDER,
-    }),
-    // pi's own configuration of a provider's endpoint (`models.json`), in its
-    // agent folder: its built-in OpenRouter provider, moved to the proxy's
-    // OpenRouter route, whose chat completions are at `/api/v1`.
-    files: (_route, base) => ({
-      'pi/models.json': `${JSON.stringify(
-        {
-          providers: { openrouter: { baseUrl: `${base}/openrouter/api/v1`, apiKey: PLACEHOLDER } },
-        },
-        null,
-        2,
-      )}\n`,
-    }),
     adapter: (at) =>
-      new PiAdapter({
+      new DurableAdapter({
         runDir: join(at.folder, 'run'),
         socketDir: at.folder,
         approvals: at.approvals,
-        ...(at.bin ? { bin: at.bin } : {}),
-        // Its agent folder is the box's, under the shared folder, so its
-        // sessions are where the adapter reads them and nothing of the node's
-        // own pi is: the only variable it is given beyond the box's.
-        env: { PI_CODING_AGENT_DIR: piAgentDir(at.folder) },
-        sessionsRoot: join(piAgentDir(at.folder), 'sessions'),
-        args: ['--provider', 'openrouter'],
+        // Nothing of the node's: the lane hands its agent only what the node says.
+        env: {},
         onWarning: at.onWarning,
       }),
-  },
-  codex: {
-    routes: ['openai', 'subscription'],
-    why: CODEX_WHY,
-    subscription: 'openai',
-    env: () => ({}),
-    // Codex's own configuration of where its model is (`config.toml`), in its
-    // home: a provider of its own at the proxy (`codexBase`), speaking the
-    // Responses API, whose key is read from `OPENAI_API_KEY` — the placeholder,
-    // which the proxy strips and replaces with a key or with the owner's
-    // current ChatGPT access token. A provider of its own rather than its
-    // built-in `openai`, which wants a sign-in in its home before it starts —
-    // and a box never holds one — and nothing it checks for itself, updates,
-    // has a route.
-    files: (route, base) => ({
-      'codex/config.toml': [
-        `model_provider = ${toml(CODEX_PROVIDER)}`,
-        'check_for_update_on_startup = false',
-        '',
-        `[model_providers.${CODEX_PROVIDER}]`,
-        `name = ${toml('Tade')}`,
-        `base_url = ${toml(codexBase(route, base))}`,
-        `env_key = ${toml('OPENAI_API_KEY')}`,
-        `wire_api = ${toml('responses')}`,
-        '',
-      ].join('\n'),
-    }),
-    adapter: (at) => {
-      const home = codexHome(at.folder)
-      mkdirSync(home, { recursive: true, mode: 0o700 })
-      return new CodexAdapter({
-        runDir: join(at.folder, 'run'),
-        socketDir: at.folder,
-        bin: at.bin ?? 'codex',
-        approvals: at.approvals,
-        env: {},
-        type: at.type,
-        onWarning: at.onWarning,
-        // Its home is the box's, under the shared folder, so its threads are
-        // where the adapter reads them. Its key is the proxy's placeholder,
-        // printed by a helper: the launch line drops a key handed in the
-        // environment (`INHERITED_KEYS`) and reads an account's own.
-        account: {
-          name: 'box',
-          dir: home,
-          kind: 'api-key' as const,
-          key: `printf %s ${PLACEHOLDER}`,
-        },
-      })
-    },
-    // `codex login --device-auth`, which Codex itself says to use on a machine
-    // with no browser: a link to OpenAI and a one-time code the person enters
-    // there, then its ChatGPT sign-in written to `auth.json` in its home —
-    // refreshable, so kept by the node and never by a box (`REFRESHABLE`).
-    // Told to keep it in that file rather than a keyring the box has none of.
-    signIn: {
-      vendor: 'openai',
-      argv: ['codex', 'login', '--device-auth'],
-      env: {},
-      hosts: ['auth.openai.com:443'],
-      linkHosts: ['openai.com'],
-      userCode: /\b[A-Z0-9]{4,}-[A-Z0-9]{4,}\b/,
-      home: {
-        variable: 'CODEX_HOME',
-        files: { 'config.toml': 'cli_auth_credentials_store = "file"\n' },
-        credential: 'auth.json',
-      },
-    },
   },
 }
 
@@ -358,8 +250,58 @@ export function boxedHarness(
       `there is no harness called ${name} to run in a box: there is ${Object.keys(registry).join(', ')}`,
     )
   }
-  if (!harness.routes.includes(route) || (route === 'subscription' && !harness.subscription)) {
+  if (
+    !harness.routes.includes(route) ||
+    (route === 'subscription' && !harness.subscriptions?.length)
+  ) {
     throw new Error(`${name} cannot run on the ${route} route: ${harness.why}`)
   }
   return harness
+}
+
+/**
+ * The accounts a person may sign in to on this node, by name, and how each is
+ * signed in to: every one some harness here can run on (`signIns`). What the
+ * desk offers is read from here, so it offers only what a box can use.
+ */
+export function signInsOf(
+  registry: Readonly<Record<string, BoxedHarness>> = BOXED_HARNESSES,
+): Record<string, SignInWay> {
+  const out: Record<string, SignInWay> = {}
+  for (const harness of Object.values(registry))
+    for (const [account, way] of Object.entries(harness.signIns ?? {})) out[account] ??= way
+  return out
+}
+
+/** How `account` is signed in to, refused in words where no harness here can run on it. */
+export function signInWayOf(
+  account: string,
+  registry: Readonly<Record<string, BoxedHarness>> = BOXED_HARNESSES,
+): SignInWay {
+  const all = signInsOf(registry)
+  const way = all[account]
+  if (!way)
+    throw new Error(
+      `there is no ${account} sign-in here: no agent on this node runs on it, and one can be signed in to ${Object.keys(all).join(' or ') || 'nothing'}`,
+    )
+  return way
+}
+
+/**
+ * The programs the node signs a person in with, in the shape the ports'
+ * declarations are folded in (`programsNeeded`, as `also`): so `claude` and
+ * `codex` are rows on the Programs list a person reads where a node is, which
+ * the install script puts in place. In use where a node has been linked in
+ * `home` — its `master` folder is there — as `sandboxesDeclared` reads it.
+ */
+export function signInsDeclared(
+  home: string,
+  registry: Readonly<Record<string, BoxedHarness>> = BOXED_HARNESSES,
+): Declared[] {
+  const linked = existsSync(join(home, 'master'))
+  return Object.entries(signInsOf(registry)).map(([account, way]) => ({
+    what: `the ${account} sign-in`,
+    inUse: linked,
+    programs: [way.program],
+  }))
 }

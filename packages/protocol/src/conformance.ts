@@ -25,7 +25,16 @@ import {
 import { makeDeviceKey, signWith } from './keys.ts'
 import { askToLink, pollOnce } from './linking.ts'
 import type { FeedBatch, LaneDoing, ToolCall } from './node.ts'
-import { SCRIPTED_LANE, SCRIPTED_PROVED, ScriptedServer, scriptedAnswer } from './scripted.ts'
+import {
+  NotRelayed,
+  type PlaceHandler,
+  type PlaceReport,
+  type PlaceSession,
+  type PlaceUplink,
+  type PlaceView,
+  READ_MOST,
+} from './place.ts'
+import { SCRIPTED_LANE, ScriptedServer } from './scripted.ts'
 import type { NodeSession } from './serve.ts'
 
 // `tade/1`'s two conformance suites (design §8.4): **every server against a
@@ -66,6 +75,17 @@ export interface ServerUnderTest {
    */
   node?(device: string): NodeSession | null
   /**
+   * The Server as hub (`place.ts`): the place it holds for a local Tade that
+   * offered itself, while its socket is open (null where it holds none), and
+   * what that Tade last reported of itself, past its link (undefined for
+   * nothing). Absent on a server that is no hub, which must then say so in
+   * its welcome rather than relay anything.
+   */
+  places?: {
+    held(device: string): PlaceSession | null
+    reported(device: string): PlaceReport | undefined
+  }
+  /**
    * The tools a node's agents call, answered as the test says, and what the
    * server was last told of a lane's agent (`doing`): undefined for nothing
    * told, null for a lane told it has no run. Absent on a server that runs no
@@ -104,19 +124,6 @@ export interface ServerUnderTest {
    * `peek` in words rather than end the socket.
    */
   peeking?(): Promise<string>
-  /**
-   * The acts this server asks the person's passkey for on the very press, and
-   * the person pressing it. Absent on a server that sets no ceremonies, which
-   * must then refuse a `prove` in words.
-   */
-  proofs?: {
-    /** An act whose verb asks for the passkey, with a fresh key each time. */
-    act(): Promise<{ verb: string; body: unknown }>
-    /** The person's authenticator answering a challenge's options, as a browser hands it to a device. */
-    answer(options: Record<string, unknown>): Promise<unknown>
-    /** The person pressing their passkey on the page a challenge named, for a device that holds none. */
-    press(at: string, options: Record<string, unknown>): Promise<void>
-  }
   close(): Promise<void>
 }
 
@@ -343,6 +350,79 @@ export function batchOf(node: string, seqs: readonly number[] = [1, 2]): FeedBat
     h: '0'.repeat(64),
     lines,
     to: { seq: seqs.at(-1) ?? 0, h },
+  }
+}
+
+/** What a local Tade reports of itself as a place, as one would: a project, an agent that asks, a line said. */
+export function placeReportOf(name: string): PlaceReport {
+  return {
+    name,
+    rev: 3,
+    inbox: 1,
+    projects: [
+      {
+        name: 'shop',
+        title: 'Shop',
+        rev: 'p1',
+        can: ['add'],
+        cannot: [],
+        agents: [
+          {
+            task: 'shop/a',
+            title: 'Fix the cart',
+            mark: 'needs-you',
+            reason: 'a command waits on your yes',
+            movedAt: '2026-12-16T09:12:00.000Z',
+            rev: 'r1',
+            queued: false,
+            parked: false,
+            can: ['park', 'stop'],
+            cannot: [{ verb: 'merge', why: 'nothing to merge yet' }],
+          },
+        ],
+        agentsMore: 0,
+      },
+    ],
+    projectsMore: 0,
+    talk: [
+      { who: 'person', text: 'how is the cart going?', cut: 0, at: '2026-12-16T09:10:00.000Z' },
+    ],
+    talkMore: 0,
+  }
+}
+
+/** One agent of a place, looked at, as that place would answer: a screen and a turn. */
+export function placeViewOf(task: string): PlaceView {
+  return {
+    task,
+    here: true,
+    screen: {
+      lines: ['$ pnpm test', 'ok'],
+      at: '2026-12-16T09:12:00.000Z',
+      above: 0,
+      cut: 0,
+      taken: 0,
+    },
+    why: null,
+    conversation: {
+      rev: 'c2',
+      turns: [
+        {
+          id: '1',
+          at: '2026-12-16T09:11:00.000Z',
+          kind: 'reply',
+          text: 'The tests pass.',
+          tool: null,
+          brief: null,
+          outcome: null,
+          more: false,
+        },
+      ],
+      more: 0,
+      earlier: false,
+      taken: 0,
+    },
+    unread: null,
   }
 }
 
@@ -741,78 +821,6 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect((await raw.next('acted', (frame) => frame.id === 'a4')).refused).toBeTruthy()
     })
 
-    it('runs an act that asks for the passkey only with that very press, and only once', async () => {
-      const device = await linkDevice(server)
-      const { raw, welcome } = await socket(await sessionOf(server, device))
-      if (!welcome.caps.acts) return
-      const proofs = server.proofs
-      const { task, was } = await server.parkable()
-      if (!proofs) {
-        raw.send({ t: 'prove', id: 'p0', verb: 'park', body: { task, was, key: key() } })
-        expect((await raw.next('refused', (frame) => frame.id === 'p0')).why).toBeTruthy()
-        return
-      }
-      const act = await proofs.act()
-      raw.send({ t: 'act', id: 'p1', verb: act.verb, body: act.body })
-      const unproved = await raw.next('acted', (frame) => frame.id === 'p1')
-      expect(unproved.refused).toBeTruthy()
-      expect(unproved.outcome).toBeNull()
-      // A verb that asks for none has no ceremony to set.
-      const park = { task, was, key: key(), rev: 0, parked: true }
-      raw.send({ t: 'prove', id: 'p2', verb: 'park', body: park })
-      expect((await raw.next('refused', (frame) => frame.id === 'p2')).why).toBeTruthy()
-
-      raw.send({ t: 'prove', id: 'p3', verb: act.verb, body: act.body })
-      const challenge = await raw.next('challenge', (frame) => frame.id === 'p3')
-      expect(Date.parse(challenge.until)).toBeGreaterThan(Date.now())
-      const assertion = await proofs.answer(challenge.options)
-      const proof = { ceremony: challenge.ceremony, assertion }
-      raw.send({ t: 'act', id: 'p4', verb: act.verb, body: act.body, proof })
-      const done = await raw.next('acted', (frame) => frame.id === 'p4')
-      expect(done.refused).toBeNull()
-      expect(done.outcome).not.toBeNull()
-      // Good once, and for that act alone: the same press for another is refused.
-      const other = await proofs.act()
-      raw.send({ t: 'act', id: 'p5', verb: other.verb, body: other.body, proof })
-      const again = await raw.next('acted', (frame) => frame.id === 'p5')
-      expect(again.refused).toBeTruthy()
-      expect(again.outcome).toBeNull()
-    })
-
-    it('holds a press-less act from a device with no passkey until the person presses on the page', async () => {
-      const device = await linkDevice(server)
-      const { raw, welcome } = await socket(await sessionOf(server, device))
-      const proofs = server.proofs
-      if (!welcome.caps.acts || !proofs) return
-      const act = await proofs.act()
-      raw.send({ t: 'prove', id: 'q1', verb: act.verb, body: act.body })
-      const challenge = await raw.next('challenge', (frame) => frame.id === 'q1')
-      // Another device cannot use a ceremony set for this one.
-      const thief = await socket(await sessionOf(server, await linkDevice(server)))
-      thief.raw.send({
-        t: 'act',
-        id: 'q2',
-        verb: act.verb,
-        body: act.body,
-        proof: { ceremony: challenge.ceremony, assertion: await proofs.answer(challenge.options) },
-      })
-      expect((await thief.raw.next('acted', (frame) => frame.id === 'q2')).refused).toBeTruthy()
-
-      raw.send({
-        t: 'act',
-        id: 'q3',
-        verb: act.verb,
-        body: act.body,
-        proof: { ceremony: challenge.ceremony },
-      })
-      await new Promise((resolve) => setTimeout(resolve, 50))
-      expect(raw.frames.some((frame) => frame.t === 'acted')).toBe(false)
-      await proofs.press(challenge.at, challenge.options)
-      const done = await raw.next('acted', (frame) => frame.id === 'q3')
-      expect(done.refused).toBeNull()
-      expect(done.outcome).not.toBeNull()
-    })
-
     it('opens a terminal to watch, and types only into one it took', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
@@ -1142,6 +1150,299 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       await until(() => dropped?.aborted === true, 'the call given up with its socket')
     })
 
+    it('relays an act down only to a local Tade that offered itself, and keeps what it reports', async () => {
+      const hello = async (held: Held, hub: boolean) => {
+        const raw = new Raw(server.url)
+        sockets.push(raw)
+        await raw.opened()
+        raw.send({
+          t: 'hello',
+          v: PROTOCOL,
+          session: await sessionOf(server, held),
+          caps: { streams: true, ...(hub ? { hub: true } : {}) },
+          why: {},
+        })
+        return { raw, welcome: await raw.next('welcome') }
+      }
+      // A local Tade that did not offer itself, and a node that did, are no places.
+      const plain = await linkDevice(server)
+      const { raw: quiet, welcome: notOffered } = await hello(plain, false)
+      expect(notOffered.caps.hub).toBe(false)
+      expect(notOffered.why.hub).toBeTruthy()
+      const node = await linkDevice(server, 'node')
+      const { welcome: notLocal } = await hello(node, true)
+      expect(notLocal.caps.hub).toBe(false)
+      expect(notLocal.why.hub).toBeTruthy()
+      const device = await linkDevice(server)
+      const { raw, welcome } = await hello(device, true)
+      const places = server.places
+      if (!places) {
+        expect(welcome.caps.hub).toBe(false)
+        expect(welcome.why.hub).toBeTruthy()
+        return
+      }
+      expect(welcome.caps.hub).toBe(true)
+      // What it reports of itself is kept; what one that is no place reports is not.
+      const report = placeReportOf('laptop')
+      raw.send({ t: 'report', place: report })
+      quiet.send({ t: 'report', place: placeReportOf('not-a-place') })
+      await until(() => places.reported(welcome.device) !== undefined, 'the report kept')
+      expect(places.reported(welcome.device)).toEqual(report)
+      await until(() => places.held(welcome.device) != null, 'the place held')
+      const session = places.held(welcome.device) as PlaceSession
+      expect(places.held(notOffered.device)).toBeNull()
+      // A verb, carried as it was sent, and answered in that Tade's own words.
+      const body = { task: 'shop/a', was: 'r1', key: key(), rev: 3, parked: true }
+      const parking = session.act('park', body, 'phone-1')
+      const act = await raw.next('act')
+      expect(act).toMatchObject({ verb: 'park', body, by: 'phone-1' })
+      raw.send({
+        t: 'acted',
+        id: act.id,
+        outcome: { did: true, rev: 'r2', said: 'parked' },
+        again: false,
+        refused: null,
+      })
+      expect(await parking).toEqual({
+        outcome: { did: true, rev: 'r2', said: 'parked' },
+        again: false,
+        refused: null,
+      })
+      const refusing = session.act('stop', { task: 'shop/b' }, 'phone-1')
+      const stop = await raw.next('act', (frame) => frame.verb === 'stop')
+      // An answer to nothing it asked is nothing, and the socket stays up.
+      raw.send({ t: 'acted', id: 'nobody', outcome: null, again: false, refused: 'odd' })
+      raw.send({ t: 'acted', id: stop.id, outcome: null, again: false, refused: 'it moved on' })
+      expect(await refusing).toEqual({ outcome: null, again: false, refused: 'it moved on' })
+      // One that never answers is not waited on for ever; it may have been done.
+      const silent = session.act('stop', { task: 'shop/c' }, 'phone-1', 200)
+      await raw.next('act', (frame) => frame.verb === 'stop')
+      await expect(silent).rejects.toThrow(/did not answer stop within/)
+      await expect(silent).rejects.not.toBeInstanceOf(NotRelayed)
+      // A link that drops fails what was asked and not answered, as not known.
+      const pending = session.act('park', body, 'phone-1')
+      await raw.next('act')
+      raw.close()
+      await expect(pending).rejects.toThrow(/dropped/)
+      await expect(pending).rejects.not.toBeInstanceOf(NotRelayed)
+      // Its last word outlives the link, and nothing more is relayed to it.
+      await until(() => places.held(welcome.device) === null, 'the place let go of')
+      expect(places.reported(welcome.device)).toEqual(report)
+      await expect(session.act('park', body, 'phone-1')).rejects.toBeInstanceOf(NotRelayed)
+    })
+
+    it('relays the person’s words down only to a place that takes them, and answers in its words', async () => {
+      const hello = async (held: Held, caps: { hub?: true; tells?: true }) => {
+        const raw = new Raw(server.url)
+        sockets.push(raw)
+        await raw.opened()
+        raw.send({
+          t: 'hello',
+          v: PROTOCOL,
+          session: await sessionOf(server, held),
+          caps: { streams: true, ...caps },
+          why: {},
+        })
+        return { raw, welcome: await raw.next('welcome') }
+      }
+      const { raw: there, welcome: place } = await hello(await linkDevice(server), {
+        hub: true,
+        tells: true,
+      })
+      const { raw: asking, welcome: phone } = await hello(await linkDevice(server, 'phone'), {})
+      const places = server.places
+      if (!places || place.caps.tells !== true) {
+        // A server that relays no words says so, to the place and to whoever would send some.
+        expect(place.why.tells).toBeTruthy()
+        expect(phone.caps.tells).not.toBe(true)
+        asking.send({ t: 'tell', id: 'w0', place: place.device, text: 'hello', key: key() })
+        const told = await asking.next('told', (frame) => frame.id === 'w0')
+        expect(told.outcome).toBeNull()
+        expect(told.refused).toBeTruthy()
+        return
+      }
+      expect(phone.caps.tells).toBe(true)
+      // A place whose hello did not say it takes words is handed none: an older one would end on the frame.
+      const { welcome: older } = await hello(await linkDevice(server), { hub: true })
+      expect(older.caps.tells).toBe(false)
+      expect(older.why.tells).toBeTruthy()
+      await until(() => places.held(older.device) != null, 'the older place held')
+      expect(places.held(older.device)?.tell).toBeUndefined()
+      await until(() => places.held(place.device)?.tell !== undefined, 'the place held')
+      // The person's words, carried down as they were said, as theirs, and its answer back.
+      const text = 'What is running there?'
+      const first = key()
+      asking.send({ t: 'tell', id: 'w1', place: place.device, text, key: first })
+      const down = await there.next('tell')
+      expect(down).toMatchObject({ text, key: first, by: phone.device })
+      there.send({
+        t: 'told',
+        id: down.id,
+        outcome: { did: true, rev: 'c1', said: 'Tade is answering' },
+        again: false,
+        refused: null,
+      })
+      const told = await asking.next('told', (frame) => frame.id === 'w1')
+      expect(told.refused).toBeNull()
+      expect(told.outcome).toMatchObject({ did: true, said: 'Tade is answering' })
+      // A refusal there is passed on in its words, and is not done.
+      asking.send({ t: 'tell', id: 'w2', place: place.device, text: 'And now?', key: key() })
+      const second = await there.next('tell', (frame) => frame.text === 'And now?')
+      // An answer to nothing it was asked is nothing, and the socket stays up.
+      there.send({ t: 'told', id: 'nobody', outcome: null, again: false, refused: 'odd' })
+      there.send({
+        t: 'told',
+        id: second.id,
+        outcome: null,
+        again: false,
+        refused: 'nobody answers here',
+      })
+      const refused = await asking.next('told', (frame) => frame.id === 'w2')
+      expect(refused.outcome?.did ?? false).toBe(false)
+      expect(refused.refused ?? refused.outcome?.said).toBe('nobody answers here')
+      // A place that is not on the person's rail is told nothing, and the asker is told why.
+      asking.send({ t: 'tell', id: 'w3', place: 'nowhere', text: 'hello', key: key() })
+      const nowhere = await asking.next('told', (frame) => frame.id === 'w3')
+      expect(nowhere.outcome?.did ?? false).toBe(false)
+      expect(nowhere.refused ?? nowhere.outcome?.said).toBeTruthy()
+      // A place sends no words up for another: what goes down is only ever relayed.
+      there.send({ t: 'tell', id: 'w4', place: place.device, text: 'hello', key: key() })
+      expect((await there.next('told', (frame) => frame.id === 'w4')).refused).toBeTruthy()
+    })
+
+    it('relays a look at one agent down only to a place that answers one, and brings its answer back', async () => {
+      const hello = async (held: Held, caps: { hub?: true; views?: true }) => {
+        const raw = new Raw(server.url)
+        sockets.push(raw)
+        await raw.opened()
+        raw.send({
+          t: 'hello',
+          v: PROTOCOL,
+          session: await sessionOf(server, held),
+          caps: { streams: true, ...caps },
+          why: {},
+        })
+        return { raw, welcome: await raw.next('welcome') }
+      }
+      const { raw: there, welcome: place } = await hello(await linkDevice(server), {
+        hub: true,
+        views: true,
+      })
+      const { raw: asking, welcome: phone } = await hello(await linkDevice(server, 'phone'), {})
+      const places = server.places
+      if (!places || place.caps.views !== true) {
+        // A server that relays no look says so, to the place and to whoever would ask one.
+        expect(place.why.views).toBeTruthy()
+        expect(phone.caps.views).not.toBe(true)
+        asking.send({ t: 'view', id: 'v0', place: place.device, task: 'shop/a', seen: null })
+        const viewed = await asking.next('viewed', (frame) => frame.id === 'v0')
+        expect(viewed.agent).toBeNull()
+        expect(viewed.refused).toBeTruthy()
+        return
+      }
+      expect(phone.caps.views).toBe(true)
+      // A place whose hello did not say it answers a look is asked none: an older one would end on the frame.
+      const { welcome: older } = await hello(await linkDevice(server), { hub: true })
+      expect(older.caps.views).toBe(false)
+      expect(older.why.views).toBeTruthy()
+      await until(() => places.held(older.device) != null, 'the older place held')
+      expect(places.held(older.device)?.view).toBeUndefined()
+      await until(() => places.held(place.device)?.view !== undefined, 'the place held')
+      // The look, carried down for the person's device, and that Tade's own answer back whole.
+      asking.send({ t: 'view', id: 'v1', place: place.device, task: 'shop/a', seen: 'c1' })
+      const down = await there.next('view')
+      expect(down).toMatchObject({ task: 'shop/a', seen: 'c1', by: phone.device })
+      const agent = placeViewOf('shop/a')
+      there.send({ t: 'viewed', id: down.id, agent, refused: null })
+      const viewed = await asking.next('viewed', (frame) => frame.id === 'v1')
+      expect(viewed).toMatchObject({ agent, refused: null })
+      // What it would not show is passed on in its words, and nothing is drawn of it.
+      asking.send({ t: 'view', id: 'v2', place: place.device, task: 'shop/z', seen: null })
+      const second = await there.next('view', (frame) => frame.task === 'shop/z')
+      // An answer to nothing it was asked is nothing, and the socket stays up.
+      there.send({ t: 'viewed', id: 'nobody', agent: null, refused: 'odd' })
+      there.send({ t: 'viewed', id: second.id, agent: null, refused: 'no such agent here' })
+      const refused = await asking.next('viewed', (frame) => frame.id === 'v2')
+      expect(refused).toMatchObject({ agent: null, refused: 'no such agent here' })
+      // A place that is not on the person's rail is asked nothing, and the asker is told why.
+      asking.send({ t: 'view', id: 'v3', place: 'nowhere', task: 'shop/a', seen: null })
+      const nowhere = await asking.next('viewed', (frame) => frame.id === 'v3')
+      expect(nowhere.agent).toBeNull()
+      expect(nowhere.refused).toBeTruthy()
+      // A place asks no look up for another: a look only ever goes down to it.
+      there.send({ t: 'view', id: 'v4', place: place.device, task: 'shop/a', seen: null })
+      expect((await there.next('viewed', (frame) => frame.id === 'v4')).refused).toBeTruthy()
+    })
+
+    it('relays a read down only to a place that answers one, and brings its answer back', async () => {
+      const hello = async (held: Held, caps: { hub?: true; reads?: true }) => {
+        const raw = new Raw(server.url)
+        sockets.push(raw)
+        await raw.opened()
+        raw.send({
+          t: 'hello',
+          v: PROTOCOL,
+          session: await sessionOf(server, held),
+          caps: { streams: true, ...caps },
+          why: {},
+        })
+        return { raw, welcome: await raw.next('welcome') }
+      }
+      const ask = { name: 'work', task: 'shop/a', n: null, query: 'limit=100' } as const
+      const { raw: there, welcome: place } = await hello(await linkDevice(server), {
+        hub: true,
+        reads: true,
+      })
+      const { raw: asking, welcome: phone } = await hello(await linkDevice(server, 'phone'), {})
+      const places = server.places
+      if (!places || place.caps.reads !== true) {
+        // A server that relays no read says so, to the place and to whoever would ask one.
+        expect(place.why.reads).toBeTruthy()
+        expect(phone.caps.reads).not.toBe(true)
+        asking.send({ t: 'read', id: 'd0', place: place.device, ask })
+        const readed = await asking.next('readed', (frame) => frame.id === 'd0')
+        expect(readed.body).toBeNull()
+        expect(readed.refused).toBeTruthy()
+        return
+      }
+      expect(phone.caps.reads).toBe(true)
+      // A place whose hello did not say it answers a read is asked none: an older one would end on the frame.
+      const { welcome: older } = await hello(await linkDevice(server), { hub: true })
+      expect(older.caps.reads).toBe(false)
+      expect(older.why.reads).toBeTruthy()
+      await until(() => places.held(older.device) != null, 'the older place held')
+      expect(places.held(older.device)?.read).toBeUndefined()
+      await until(() => places.held(place.device)?.read !== undefined, 'the place held')
+      // The read, carried down for the person's device, and that Tade's own JSON back whole.
+      asking.send({ t: 'read', id: 'd1', place: place.device, ask })
+      const down = await there.next('read')
+      expect(down).toMatchObject({ ask, by: phone.device })
+      const body = JSON.stringify({ events: [], why: null })
+      there.send({ t: 'readed', id: down.id, body, refused: null })
+      expect(await asking.next('readed', (frame) => frame.id === 'd1')).toMatchObject({
+        body,
+        refused: null,
+      })
+      // What it would not answer is passed on in its words.
+      asking.send({ t: 'read', id: 'd2', place: place.device, ask: { ...ask, task: 'shop/z' } })
+      const second = await there.next('read', (frame) => frame.ask.task === 'shop/z')
+      // An answer to nothing it was asked is nothing, and the socket stays up.
+      there.send({ t: 'readed', id: 'nobody', body: null, refused: 'odd' })
+      there.send({ t: 'readed', id: second.id, body: null, refused: 'no such agent here' })
+      expect(await asking.next('readed', (frame) => frame.id === 'd2')).toMatchObject({
+        body: null,
+        refused: 'no such agent here',
+      })
+      // A place that is not on the person's rail is asked nothing, and the asker is told why.
+      asking.send({ t: 'read', id: 'd3', place: 'nowhere', ask })
+      const nowhere = await asking.next('readed', (frame) => frame.id === 'd3')
+      expect(nowhere.body).toBeNull()
+      expect(nowhere.refused).toBeTruthy()
+      // A place asks no read up for another: a read only ever goes down to it.
+      there.send({ t: 'read', id: 'd4', place: place.device, ask })
+      expect((await there.next('readed', (frame) => frame.id === 'd4')).refused).toBeTruthy()
+    })
+
     it('ends every socket of a revoked device, and mints it no session again', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
@@ -1195,8 +1496,9 @@ export type ClientUnderTest = Pick<
   | 'glance'
   | 'peek'
   | 'act'
-  | 'prove'
-  | 'actPressedAt'
+  | 'tell'
+  | 'view'
+  | 'read'
   | 'open'
   | 'close'
   | 'status'
@@ -1212,6 +1514,8 @@ export type ClientMaker = (opts: {
   onState: (state: LinkState) => void
   /** For a node: what it does when the server asks. */
   node?: NodeHandler
+  /** For a local Tade: itself as a place on its server's rail (`place.ts`). */
+  place?: PlaceHandler
 }) => ClientUnderTest
 
 /** The client suite: any `tade/1` client, against the scripted server. */
@@ -1223,13 +1527,13 @@ export function clientConformance(name: string, make: ClientMaker): void {
     /** Run once, the next time the client signs: between its challenge and its session. */
     let beforeSigning: (() => Promise<void>) | null = null
 
-    const linked = async (node?: NodeHandler) => {
+    const linked = async (node?: NodeHandler, place?: PlaceHandler, kind?: DeviceKind) => {
       const keys = makeDeviceKey()
       const given = await askToLink({
         url: server.url,
         key: keys.publicKey,
         label: 'client',
-        kind: node ? 'node' : 'local',
+        kind: kind ?? (node ? 'node' : 'local'),
       })
       const claimed = server.link.claim(given.user_code)
       await claimed!.finish(true)
@@ -1246,6 +1550,7 @@ export function clientConformance(name: string, make: ClientMaker): void {
         },
         onState: (state) => states.push(state),
         ...(node ? { node } : {}),
+        ...(place ? { place } : {}),
       })
       client.connect()
       await client.ready()
@@ -1469,31 +1774,6 @@ export function clientConformance(name: string, make: ClientMaker): void {
       expect(await client.act('park', body)).toMatchObject({ again: true, outcome: first.outcome })
     })
 
-    it('acts with the person’s passkey for that act, and from a device with none, by the page', async () => {
-      await linked()
-      const body = { task: 'demo/two', was: 'r1', key: 'proofkey-1234', words: 'looks right' }
-      expect((await client.act(SCRIPTED_PROVED, body)).refused).toBeTruthy()
-      const challenge = await client.prove(SCRIPTED_PROVED, body)
-      const proved = await client.act(SCRIPTED_PROVED, body, {
-        ceremony: challenge.ceremony,
-        assertion: scriptedAnswer(challenge.options),
-      })
-      expect(proved).toMatchObject({ refused: null, outcome: { did: true } })
-      await expect(client.prove('park', body)).rejects.toThrow()
-
-      const opened: string[] = []
-      const pressed = await client.actPressedAt(
-        SCRIPTED_PROVED,
-        { ...body, key: 'proofkey-5678' },
-        (at) => {
-          opened.push(at)
-          server.backend.press(at)
-        },
-      )
-      expect(opened).toHaveLength(1)
-      expect(pressed).toMatchObject({ refused: null, outcome: { did: true } })
-    })
-
     it('takes a terminal and types into it', async () => {
       await linked()
       let shown = ''
@@ -1702,6 +1982,212 @@ export function clientConformance(name: string, make: ClientMaker): void {
     it('a device that is not a node is never asked to be one', async () => {
       const { device } = await linked()
       expect(server.backend.nodes.has(device)).toBe(false)
+    })
+
+    it('as a place, reports itself and runs a verb relayed down by its own table', async () => {
+      let up: PlaceUplink | null = null
+      const ran: { verb: string; body: unknown; by: string }[] = []
+      const { device } = await linked(undefined, {
+        linked: (given) => {
+          up = given
+        },
+        act: async (verb, body, by) => {
+          ran.push({ verb, body, by })
+          if (verb === 'park')
+            return {
+              outcome: { did: true, rev: 'r2', said: 'parked' },
+              again: false,
+              refused: null,
+            }
+          if (verb === 'stop') return { outcome: null, again: false, refused: 'that task moved on' }
+          throw new Error(`no ${verb} here`)
+        },
+      })
+      await until(() => up !== null, 'told it is a place')
+      const report = placeReportOf('client')
+      ;(up as unknown as PlaceUplink).report(report)
+      await until(() => server.backend.placeReports.has(device), 'the report at the server')
+      expect(server.backend.placeReports.get(device)).toEqual(report)
+      const session = server.backend.places.get(device)
+      if (!session) throw new Error('the server holds no place for the device')
+      const body = { task: 'shop/a', was: 'r1', key: 'k_12345678', rev: 3, parked: true }
+      expect(await session.act('park', body, 'phone-1')).toEqual({
+        outcome: { did: true, rev: 'r2', said: 'parked' },
+        again: false,
+        refused: null,
+      })
+      expect(ran).toEqual([{ verb: 'park', body, by: 'phone-1' }])
+      expect(await session.act('stop', {}, 'phone-1')).toMatchObject({
+        refused: 'that task moved on',
+      })
+      // What its table threw is a refusal in its words, never a dropped link.
+      expect(await session.act('merge', {}, 'phone-1')).toMatchObject({
+        outcome: null,
+        refused: 'no merge here',
+      })
+      expect(client.status).toBe('open')
+    })
+
+    it('a device that offers no place is never relayed an act', async () => {
+      const { device } = await linked()
+      expect(server.backend.places.has(device)).toBe(false)
+    })
+
+    it('as a place, hands the person’s words over and answers in its words', async () => {
+      let up: PlaceUplink | null = null
+      const heard: { text: string; key: string; by: string }[] = []
+      const { device } = await linked(undefined, {
+        linked: (given) => {
+          up = given
+        },
+        act: async () => ({ outcome: null, again: false, refused: 'no verbs here' }),
+        tell: async (text, key, by) => {
+          heard.push({ text, key, by })
+          if (text === 'quiet') return { outcome: null, again: false, refused: 'nobody answers' }
+          if (text === 'broken') throw new Error('it broke here')
+          return {
+            outcome: { did: true, rev: 'c1', said: 'Tade is answering' },
+            again: false,
+            refused: null,
+          }
+        },
+      })
+      await until(() => up !== null, 'told it is a place')
+      // Its server relays words, so it reads what an agent waits on in a report.
+      expect((up as unknown as PlaceUplink).tells).toBe(true)
+      const session = server.backend.places.get(device)
+      if (!session?.tell) throw new Error('the server holds no place that takes words')
+      expect(await session.tell('What is running?', 'k_12345678', 'phone-1')).toEqual({
+        outcome: { did: true, rev: 'c1', said: 'Tade is answering' },
+        again: false,
+        refused: null,
+      })
+      expect(heard).toEqual([{ text: 'What is running?', key: 'k_12345678', by: 'phone-1' }])
+      expect(await session.tell('quiet', 'k_22345678', 'phone-1')).toMatchObject({
+        outcome: null,
+        refused: 'nobody answers',
+      })
+      // What it threw is a refusal in its words, never a dropped link.
+      expect(await session.tell('broken', 'k_32345678', 'phone-1')).toMatchObject({
+        outcome: null,
+        refused: 'it broke here',
+      })
+      expect(client.status).toBe('open')
+      // Another device of the person's says words for that place, and hears its answer.
+      const there = client
+      await linked(undefined, undefined, 'phone')
+      expect(await client.tell(device, 'What is running?', 'k_42345678')).toEqual({
+        outcome: { did: true, rev: 'c1', said: 'Tade is answering' },
+        again: false,
+        refused: null,
+      })
+      expect(heard.at(-1)?.by).not.toBe('phone-1')
+      expect((await client.tell('nowhere', 'hello', 'k_52345678')).outcome).toBeNull()
+      await there.close()
+    })
+
+    it('as a place, answers a look at one of its agents with its own answer', async () => {
+      const looked: { task: string; seen: string | null; by: string }[] = []
+      const { device } = await linked(undefined, {
+        linked: () => {},
+        act: async () => ({ outcome: null, again: false, refused: 'no verbs here' }),
+        view: async (task, seen, by) => {
+          looked.push({ task, seen, by })
+          if (task === 'shop/z') return { agent: null, refused: 'no such agent here' }
+          if (task === 'shop/broken') throw new Error('it broke here')
+          return { agent: placeViewOf(task), refused: null }
+        },
+      })
+      await until(() => server.backend.places.get(device)?.view !== undefined, 'the place held')
+      const session = server.backend.places.get(device)
+      if (!session?.view) throw new Error('the server holds no place that answers a look')
+      expect(await session.view('shop/a', 'c1', 'phone-1')).toEqual({
+        agent: placeViewOf('shop/a'),
+        refused: null,
+      })
+      expect(looked).toEqual([{ task: 'shop/a', seen: 'c1', by: 'phone-1' }])
+      expect(await session.view('shop/z', null, 'phone-1')).toEqual({
+        agent: null,
+        refused: 'no such agent here',
+      })
+      // What it threw is a refusal in its words, never a dropped link.
+      expect(await session.view('shop/broken', null, 'phone-1')).toEqual({
+        agent: null,
+        refused: 'it broke here',
+      })
+      expect(client.status).toBe('open')
+      // Another device of the person's opens that agent, and is shown it.
+      const there = client
+      await linked(undefined, undefined, 'phone')
+      expect(await client.view(device, 'shop/a')).toEqual({
+        agent: placeViewOf('shop/a'),
+        refused: null,
+      })
+      expect(looked.at(-1)?.by).not.toBe('phone-1')
+      expect((await client.view('nowhere', 'shop/a')).agent).toBeNull()
+      await there.close()
+    })
+
+    it('as a place, answers a read with its own JSON, and refuses one too long for a frame', async () => {
+      const read: { ask: unknown; by: string }[] = []
+      const { device } = await linked(undefined, {
+        linked: () => {},
+        act: async () => ({ outcome: null, again: false, refused: 'no verbs here' }),
+        read: async (ask, by) => {
+          read.push({ ask, by })
+          if (ask.task === 'shop/z') return { body: null, refused: 'no such agent here' }
+          if (ask.task === 'shop/broken') throw new Error('it broke here')
+          if (ask.task === 'shop/long') return { body: 'x'.repeat(READ_MOST + 1), refused: null }
+          return { body: `{"task":${JSON.stringify(ask.task)}}`, refused: null }
+        },
+      })
+      await until(() => server.backend.places.get(device)?.read !== undefined, 'the place held')
+      const session = server.backend.places.get(device)
+      if (!session?.read) throw new Error('the server holds no place that answers a read')
+      const ask = (task: string) => ({ name: 'work' as const, task, n: null, query: '' })
+      expect(await session.read(ask('shop/a'), 'phone-1')).toEqual({
+        body: '{"task":"shop/a"}',
+        refused: null,
+      })
+      expect(read).toEqual([{ ask: ask('shop/a'), by: 'phone-1' }])
+      expect(await session.read(ask('shop/z'), 'phone-1')).toEqual({
+        body: null,
+        refused: 'no such agent here',
+      })
+      // What it threw is a refusal in its words, never a dropped link.
+      expect(await session.read(ask('shop/broken'), 'phone-1')).toEqual({
+        body: null,
+        refused: 'it broke here',
+      })
+      // Too long for one frame is refused there, never sent to be refused as malformed here.
+      expect((await session.read(ask('shop/long'), 'phone-1')).body).toBeNull()
+      expect(client.status).toBe('open')
+      // Another device of the person's reads that agent's work, and is given it.
+      const there = client
+      await linked(undefined, undefined, 'phone')
+      expect(await client.read(device, ask('shop/a'))).toEqual({
+        body: '{"task":"shop/a"}',
+        refused: null,
+      })
+      expect(read.at(-1)?.by).not.toBe('phone-1')
+      expect((await client.read('nowhere', ask('shop/a'))).body).toBeNull()
+      await there.close()
+    })
+
+    it('a place that shows no agent is asked for none', async () => {
+      const { device } = await linked(undefined, {
+        act: async () => ({ outcome: null, again: false, refused: 'no verbs here' }),
+      })
+      await until(() => server.backend.places.has(device), 'the place held')
+      expect(server.backend.places.get(device)?.view).toBeUndefined()
+    })
+
+    it('a place that takes no words is handed none', async () => {
+      const { device } = await linked(undefined, {
+        act: async () => ({ outcome: null, again: false, refused: 'no verbs here' }),
+      })
+      await until(() => server.backend.places.has(device), 'the place held')
+      expect(server.backend.places.get(device)?.tell).toBeUndefined()
     })
 
     it('stops for good when its device is revoked, rather than trying again', async () => {

@@ -11,7 +11,7 @@ import {
   type Told,
 } from '@tade/web'
 import { afterEach, describe, expect, it } from 'vitest'
-import { awayThereFrom } from '../../src/wire/web-away-there.ts'
+import { type AwayThereDeps, awayThereFrom } from '../../src/wire/web-away-there.ts'
 import type { PanelFacts } from '../../src/wire/web-panel.ts'
 import type { Sessions } from '../../src/wire/web-sessions.ts'
 
@@ -60,7 +60,11 @@ const HERE: Device = {
   passkey: null,
 }
 
-async function made(over: Partial<PanelFacts> = {}) {
+async function made(
+  over: Partial<PanelFacts> = {},
+  answerAsking?: (at: number, allow: boolean) => Promise<void>,
+  link?: AwayThereDeps['link'],
+) {
   const home = await mkdtemp(join(tmpdir(), 'tade-away-there-'))
   homes.push(home)
   const told: Told[] = []
@@ -100,6 +104,8 @@ async function made(over: Partial<PanelFacts> = {}) {
     log: async (line) => {
       told.push(line)
     },
+    ...(answerAsking === undefined ? {} : { answerAsking }),
+    ...(link === undefined ? {} : { link }),
   })
   return { home, half, told, letGo }
 }
@@ -185,6 +191,64 @@ describe('this machine’s away view, for another machine’s tab', () => {
       { device: 'mac', verb: 'away revoke', state: 'done' },
       { device: 'mac', verb: 'away revoke', state: 'refused' },
     ])
+  })
+
+  it('lets in, or turns away, the device asking at the door: that one and no other', async () => {
+    const answered: [number, boolean][] = []
+    const asking = {
+      ask: { label: 'iPad', from: '192.168.1.20', host: 'mac.local' },
+      at: NOW - 5_000,
+    }
+    const { half, told } = await made({ asking }, async (at, allow) => {
+      answered.push([at, allow])
+    })
+    // A look says who is asking, by its own words and where it came from.
+    expect((await half({}, 'phone')).asking).toEqual({
+      label: 'iPad',
+      from: '192.168.1.20',
+      at: NOW - 5_000,
+    })
+    // A press meant for another that asked before is refused, and answers nobody.
+    const stale = await half({ press: 'allow', at: NOW - 60_000, allow: true }, 'phone')
+    expect(stale.cannot).toBe('another device is asking now')
+    expect(answered).toEqual([])
+    await half({ press: 'allow', at: NOW - 5_000, allow: true }, 'phone')
+    expect(answered).toEqual([[NOW - 5_000, true]])
+    expect(told.map((line) => line.detail)).toEqual([
+      { device: 'phone', verb: 'away allow', state: 'refused' },
+      { device: 'phone', verb: 'away allow', state: 'done' },
+    ])
+    // Nobody asking is said, and nothing is answered.
+    const none = await made({}, async () => {
+      throw new Error('never')
+    })
+    expect((await none.half({ press: 'allow', at: 1, allow: false }, 'phone')).cannot).toBe(
+      'no device is asking now',
+    )
+  })
+
+  it('links a Tade Server where it can, and answers where to approve it, that once', async () => {
+    const none = await made()
+    const refused = await none.half({ press: 'link', url: 'https://ipax.example' }, 'phone')
+    expect(refused.cannot).toBe('this Tade links no server')
+    expect(refused.linking).toBeNull()
+    const asked: string[] = []
+    const linking = {
+      server: 'ipax',
+      approve: 'https://ipax.example/link#c=x',
+      code: 'BCDF-GHJK',
+      fingerprint: 'ab:cd',
+      minutes: 15,
+    }
+    const { half } = await made({}, undefined, async (url) => {
+      asked.push(url)
+      return linking
+    })
+    const answer = await half({ press: 'link', url: 'https://ipax.example' }, 'phone')
+    expect(asked).toEqual(['https://ipax.example'])
+    expect(answer.linking).toEqual(linking)
+    // A look afterwards carries nothing of it.
+    expect((await half({}, 'phone')).linking).toBeNull()
   })
 
   it('disconnects everything, codes nobody claimed included', async () => {

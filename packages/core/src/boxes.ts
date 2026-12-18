@@ -29,6 +29,12 @@ import { publicName } from './public-listener.ts'
 export const TUNNEL =
   /^(?=[^:]{1,253}:)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?:\d{1,5}$/
 
+/** What one person's tasks may spend on a server in a UTC day, in dollars, unless `boxes.budgets` says. */
+export const PERSON_DAY_USD = 40
+
+/** What everything on a server may spend in a UTC month, in dollars, unless `boxes.budgets` says. */
+export const ORG_MONTH_USD = 600
+
 /** The most tunnels the list may name: far past any server's, and what `tade/1` carries. */
 export const TUNNELS_MOST = 64
 
@@ -87,6 +93,21 @@ export const BoxesConfigSchema = z
       .strictObject({
         allowed: z.boolean().default(false),
         month_usd: z.number().min(0).max(100_000).default(0),
+      })
+      .prefault({}),
+    /**
+     * What a team's server's boxes may spend on models, beside each task's
+     * own budget (design §12.4): one person's tasks in a UTC day, and
+     * everything on every node in a UTC month. Each node's egress proxy
+     * refuses a call past either, and is handed these by the server as its
+     * config reads on every node's report (`tade/1`'s `limits`) — so a change
+     * holds within one report's time, on every node, with nothing restarted.
+     * A node the server has not told yet holds the defaults (`DEFAULT_LIMITS`).
+     */
+    budgets: z
+      .strictObject({
+        person_day_usd: z.number().positive().max(100_000).default(PERSON_DAY_USD),
+        month_usd: z.number().positive().max(1_000_000).default(ORG_MONTH_USD),
       })
       .prefault({}),
   })

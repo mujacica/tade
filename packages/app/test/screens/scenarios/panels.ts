@@ -17,7 +17,7 @@ import {
   promptPanel,
 } from '../../../src/panels/small/state.ts'
 import { waitsPanel } from '../../../src/panels/waits/state.ts'
-import { base, finished, frame, type Scenario, utcDate } from './fixtures.ts'
+import { base, finished, frame, type Scenario, unfinished, utcDate } from './fixtures.ts'
 
 // The panels: menus, and the pages that float over the window.
 //
@@ -435,6 +435,19 @@ export const PANEL_SCREENS: Scenario[] = [
     about: 'Removing a task asks first, and says exactly what would be lost.',
     state: { ...base(), panel: confirmRemovePanel('checkout/stripe-v15') },
     frame: frame({ panel: { ahead: 3, branch: 'tade/stripe-v15', base: 'main' } }),
+  },
+  {
+    name: 'removing-an-unfinished-agent',
+    about:
+      'The × on an agent nothing has said is finished never removes it in one press: it says so, and offers to resume it or mark it finished before removing it anyway.',
+    state: {
+      ...unfinished(base(), 'search/pagination'),
+      panel: confirmRemovePanel('search/pagination', null, {
+        unfinished: { said: 'stopped · not finished', running: false },
+        shared: true,
+      }),
+    },
+    frame: frame(),
   },
   {
     name: 'cleaning-up-finished-agents',

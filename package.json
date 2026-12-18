@@ -2,7 +2,7 @@
   "name": "tade",
   "version": "0.5.0",
   "private": true,
-  "description": "A control room in your terminal for running coding agents — Claude Code, Codex and pi — and landing what they make.",
+  "description": "A control room in your terminal for running coding agents on Pi Durable and landing what they make.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -29,7 +29,7 @@
     "unlink:global": "pnpm uninstall -g @tade/cli",
     "prepare": "node scripts/install-hooks.mjs",
     "hooks": "node scripts/install-hooks.mjs --force",
-    "test:smoke": "vitest run packages/core/test packages/app/test/pictures.test.ts test/checks-read.test.ts test/coverage-floors.test.ts test/guide.test.ts test/lint-rules.test.ts test/masked.test.ts test/mocked-git.test.ts test/notices.test.ts test/own-files.test.ts test/spawns.test.ts test/swallowed.test.ts",
+    "test:smoke": "node scripts/smoke.ts packages/core/test packages/app/test/pictures.test.ts test/checks-read.test.ts test/coverage-floors.test.ts test/guide.test.ts test/lint-rules.test.ts test/masked.test.ts test/mocked-git.test.ts test/notices.test.ts test/own-files.test.ts test/spawns.test.ts test/swallowed.test.ts",
     "coverage": "node scripts/coverage.ts",
     "screens": "node packages/app/scripts/screens.ts",
     "bench": "node packages/app/scripts/bench.ts",

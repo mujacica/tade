@@ -1,12 +1,10 @@
-import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { type LaneId, taskDir } from '@tade/core'
 import type { ResizeOptions } from '@tade/drivers-core'
 import { ECHO_CHILD, isRunning, until } from '@tade/drivers-core/conformance'
 import { PtyDriver } from '@tade/drivers-pty'
-import { TmuxDriver } from '@tade/drivers-tmux'
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { EventLog } from '../src/events.ts'
 import { LaneRegistry } from '../src/registry.ts'
@@ -22,7 +20,7 @@ describe('the lane registry, across a restart', () => {
   const open: LaneRegistry[] = []
 
   /** A Tade session: the registry a window would hold while it is open. */
-  async function session(driver: PtyDriver | TmuxDriver): Promise<LaneRegistry> {
+  async function session(driver: PtyDriver): Promise<LaneRegistry> {
     const registry = await LaneRegistry.open({ driver, log, home, path })
     open.push(registry)
     return registry
@@ -68,105 +66,9 @@ describe('the lane registry, across a restart', () => {
     await log.close().catch(() => {})
   })
 
-  describe('with a driver whose lanes outlive it', () => {
-    // Its own tmux server and session, so a run never touches yours.
-    const socket = `tade-test-${process.pid}`
-    let space: string
-    const tmux = () => new TmuxDriver({ socket, session: space })
-
-    beforeEach(() => {
-      space = `reg-${Math.random().toString(36).slice(2, 10)}`
-    })
-    // A registry that was detached and never opened again lets go of its
-    // session without ending it, so one a failed test left kept the server
-    // running. The whole server goes when these are done.
-    afterAll(() => {
-      spawnSync('tmux', ['-L', socket, 'kill-server'], { stdio: 'ignore', timeout: 10_000 })
-    })
-
-    it('walks back into a lane that kept running, and can drive it', async () => {
-      const first = await session(tmux())
-      const before = await lane(first, 'app/refunds/agent')
-      await until(async () => (await first.capture('app/refunds/agent' as LaneId, 50)).length > 0)
-      // The window closes. Nothing is stopped.
-      await first.detach()
-
-      const second = await session(tmux())
-      const after = second.get('app/refunds/agent' as LaneId)
-      expect(after).toMatchObject({ id: 'app/refunds/agent', alive: true })
-      expect(after?.pid).toBe(before.pid)
-
-      // The bug this exists to catch: the registry used to call a lane alive
-      // on the strength of its pid while the fresh driver had never heard of
-      // it, so the first thing you did with it threw.
-      await second.write('app/refunds/agent' as LaneId, new TextEncoder().encode('hello\n'))
-      await until(async () =>
-        (await second.capture('app/refunds/agent' as LaneId, 50)).includes('got:hello'),
-      )
-    })
-
-    it('adopts a lane it has no record of, and knows whose it is', async () => {
-      const first = await session(tmux())
-      await lane(first, 'app/search/agent')
-      await first.detach()
-
-      // The registry file is gone; the lane is not. This is a lost file, or a
-      // lane another window opened.
-      const second = await LaneRegistry.open({
-        driver: tmux(),
-        log,
-        home,
-        path: join(home, 'other-lanes.json'),
-      })
-      open.push(second)
-      const found = second.get('app/search/agent' as LaneId)
-      // The id carries the task, so nothing has to be guessed.
-      expect(found).toMatchObject({ id: 'app/search/agent', task: 'app/search', alive: true })
-      expect(found?.kind).toBe('agent')
-      expect(second.list('app/search')).toHaveLength(1)
-    })
-
-    it('records the adoption, so the journal says where the lane came from', async () => {
-      const first = await session(tmux())
-      await lane(first, 'app/notes/agent')
-      await first.detach()
-      await session(tmux())
-
-      const events = await log.read({ limit: 100 })
-      const adopted = events.filter((e) => e.type === 'lane_adopted')
-      expect(adopted.map((e) => e.lane)).toContain('app/notes/agent')
-      expect(adopted.map((e) => e.task)).toContain('app/notes')
-    })
-
-    it('keeps when the tab of a lane run again in another’s place was opened, through a restart', async () => {
-      const first = await session(tmux())
-      taskFile('remotes/vps')
-      const again = await first.spawn({
-        id: 'remotes/vps/1' as LaneId,
-        task: 'remotes/vps',
-        kind: 'terminal',
-        cwd: home,
-        command: process.execPath,
-        args: [ECHO_CHILD],
-        openedAt: 1,
-      })
-      expect(again.openedAt).toBe(1)
-      expect(again.startedAt).toBeGreaterThan(1)
-      await first.detach()
-
-      const second = await session(tmux())
-      expect(second.get('remotes/vps/1' as LaneId)).toMatchObject({ alive: true, openedAt: 1 })
-    })
-  })
-
   describe('somebody using a lane in the window here', () => {
-    const socket = `tade-used-${process.pid}`
-    afterAll(() => {
-      spawnSync('tmux', ['-L', socket, 'kill-server'], { stdio: 'ignore', timeout: 10_000 })
-    })
-
     /** Every size the driver was told, and whether somebody using the lane was why. */
-    const told = (driver: PtyDriver | TmuxDriver) => {
+    const told = (driver: PtyDriver) => {
       const sizes: string[] = []
       driver.resize = async (
         _lane: LaneId,
@@ -178,17 +80,6 @@ describe('the lane registry, across a restart', () => {
       }
       return sizes
     }
-
-    it('makes the lane the size it is drawn at here, once for a burst of keys', async () => {
-      const driver = new TmuxDriver({ socket, session: 'used' })
-      const registry = await session(driver)
-      await lane(registry, 'app/used/agent')
-      const sizes = told(driver)
-      const id = 'app/used/agent' as LaneId
-      await registry.resize(id, 100, 30)
-      for (let key = 0; key < 20; key++) await registry.used(id)
-      expect(sizes).toEqual(['100x30', '100x30 used'])
-    })
 
     it('says nothing to a driver no other terminal can show a lane of', async () => {
       const driver = new PtyDriver({ scrollback: 200 })

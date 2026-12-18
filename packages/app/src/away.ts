@@ -2,8 +2,6 @@ import {
   type AgentMark,
   devServerPorts,
   type Finished,
-  type InLane,
-  inLaneReason,
   markOf,
   modelIn,
   type PlanStanding,
@@ -34,7 +32,6 @@ import type {
   DoingIn,
   FindingIn,
   How,
-  InLaneIn,
   IntakeIn,
   NoteIn,
   ProjectIn,
@@ -106,8 +103,6 @@ export interface TaskExtra {
   since?: number | null
   /** Its agent's newest tool call the window saw, cleaned as a command is (`doingFrom`). */
   doing?: DoingIn | null
-  /** What its agent has up in its own lane, every word cleaned as a command is (`inLaneIn`). */
-  inLane?: InLaneIn | null
 }
 
 /**
@@ -194,27 +189,13 @@ export function ableOn(task: AbleFacts): { can: Can[]; cannot: Cannot[] } {
   const yes = (verb: string, how: How = 'now'): void => void can.push({ verb, how })
   const no = (verb: string, why: string): void => void cannot.push({ verb, why })
 
-  // Setting work aside is always safe; picking it up again is not, for work
-  // that came from outside the machine — that is approving somebody else's
-  // request, which only a person at the machine does (`parked.ts`'s
-  // `NotYours`). So the park control is offered in one direction only there,
-  // with the reason said rather than a dead end.
-  if (task.parked && task.origin === 'intake') {
-    no(
-      'park',
-      'it came from outside this machine: approving it is its own act, with its own checks',
-    )
-  } else yes('park')
+  // Setting work aside and picking it up again, both ways for work from
+  // outside the machine too: picking one up is approving it, and a device here
+  // is the person (`parked.ts`'s `NotYours`, decided 16 Dec).
+  yes('park')
 
   if (task.approval) yes('answer')
   else no('answer', 'nothing is waiting on an answer')
-
-  // What is up in its lane is answered by its options where its harness can
-  // write their keys, and otherwise at its own screen or by a message.
-  if (!task.inLane) no('reply', 'nothing is up in its lane')
-  else if (!task.inLane.pressable)
-    no('reply', task.inLane.why ?? 'it is answered at its own screen')
-  else yes('reply')
 
   if (task.agents === 0) no('steer', notSteerable().why)
   else if (task.steering.how === null) no('steer', task.steering.why)
@@ -263,6 +244,10 @@ export function ableOn(task: AbleFacts): { can: Can[]; cannot: Cannot[] } {
   // again there; a stopped one takes it at its next start.
   if (offers !== undefined && !offers.accounts) no('account', `one account in ${offers.harness}`)
   else yes('account', running ? 'restart' : 'now')
+  // Another harness, likewise: a conversation does not move between them, so
+  // a running agent starts again in the new one (`setAgentHarness`), which
+  // refuses one this machine cannot run in its own words.
+  yes('harness', running ? 'restart' : 'now')
   // A budget is held only by a server's box: offered in the menu only there
   // (`awayMenuOf`), and refused in words by the workbench anywhere else.
   yes('budget')
@@ -284,8 +269,6 @@ export interface AbleFacts {
   steering: Steering
   /** Its agent's own lane, out of `agentLaneOf`. */
   lane: AgentLane
-  /** What its agent has up in its own lane: whether its options can be pressed, and why not. */
-  inLane?: { pressable: boolean; why: string | null } | null
 }
 
 /** What a run was on, as the journal recorded it. Never guessed from a name. */
@@ -376,7 +359,7 @@ export function taskIn(task: Task, extra: TaskExtra, pending: number): TaskIn {
     reason:
       extra.approval !== null
         ? { kind: 'approval', tool: extra.approval.tool, also: Math.max(0, pending - 1) }
-        : { kind: 'clause', said: laneReasonOut(task.reason, extra.inLane ?? null) },
+        : { kind: 'clause', said: laneReasonOut(task.reason) },
     stalled: task.stalled,
     // The **told** fact out of the task file, never `state === 'parked'`: a
     // merge is ahead of a park in `deriveState`, so a parked task whose branch
@@ -401,6 +384,7 @@ export function taskIn(task: Task, extra: TaskExtra, pending: number): TaskIn {
     // rather than counting somebody else's work as this agent's.
     shared: workspace === 'checkout',
     effort: task.effort ?? '',
+    ...(task.persona ? { persona: task.persona } : {}),
     done: task.done ?? null,
     produces: task.produces === undefined ? null : { name: task.produces, written: extra.produced },
     harness: extra.ran.harness,
@@ -414,7 +398,6 @@ export function taskIn(task: Task, extra: TaskExtra, pending: number): TaskIn {
     servers: devServerPorts(task.lanes.flatMap((lane) => lane.ports ?? [])),
     question: extra.question,
     approval: extra.approval,
-    ...(extra.inLane ? { inLane: extra.inLane } : {}),
     finished: extra.finished,
     queue: extra.queue,
     // A word for the agent's own lane and a count of starts: never the lane's
@@ -432,7 +415,6 @@ export function taskIn(task: Task, extra: TaskExtra, pending: number): TaskIn {
       queue: extra.queue,
       steering: extra.steering,
       lane: agentLaneOf(task),
-      inLane: extra.inLane ?? null,
     }),
     spend: extra.spend ?? noSpendAt(),
     checks: checksIn(extra.work, extra.overridden),
@@ -905,58 +887,11 @@ export function nothingKnown(): TaskExtra {
 }
 
 /**
- * What an agent has up in its own lane, as a device may read it: every word
- * through `clean` — the window's `commandOut` for where the task works, which
- * takes keys out and shortens paths, since a yes/no's line is a command and a
- * question is an agent's own words — and never an empty string, which a name
- * that would be one is said as instead.
+ * The reason a task is given on a phone. `deriveState`'s clause for a yes/no
+ * says its whole line — the command it wants permission for, with this
+ * machine's paths in it — so it goes as its first words alone.
  */
-export function inLaneIn(up: InLane, clean: (text: string) => string): InLaneIn {
-  const or = (text: string, instead: string): string => {
-    const cleaned = clean(text).trim()
-    return cleaned === '' ? instead : cleaned
-  }
-  const orNull = (text: string | null): string | null => {
-    const cleaned = text === null ? '' : clean(text).trim()
-    return cleaned === '' ? null : cleaned
-  }
-  const says = or(up.says, up.kind === 'permission' ? 'a yes/no in its lane' : 'a question')
-  return {
-    id: up.id,
-    kind: up.kind,
-    says,
-    tool: up.tool === null || up.tool === '' ? null : up.tool,
-    questions: up.questions.map((question) => ({
-      ask: or(question.ask, says),
-      header: orNull(question.header),
-      many: question.many,
-      options: question.options.map((option, at) => ({
-        label: or(option.label, `option ${at + 1}`),
-        detail: orNull(option.detail),
-      })),
-    })),
-    pressable: up.pressable,
-    why: up.why === '' ? null : up.why,
-    since: up.since ?? null,
-    waits: up.waits ?? null,
-  }
-}
-
-/**
- * The reason a task waiting on what is up in its lane is given on a phone.
- *
- * `deriveState`'s clause says a yes/no's whole line — the command it wants
- * permission for, with this machine's paths in it — so where one is up the
- * clause is said again out of what was cleaned: the question as a device may
- * read it, a yes/no by its **tool's name** as an approval is (`reasonOf`), and
- * the command only on `inLane`. A clause that says a yes/no with nothing up to
- * say it from goes as its first words alone.
- */
-export function laneReasonOut(clause: string, up: InLaneIn | null): string {
-  if (up !== null) {
-    if (up.kind !== 'permission') return inLaneReason({ kind: up.kind, says: up.says })
-    return inLaneReason({ kind: 'permission', says: up.tool ?? 'a yes/no in its lane' })
-  }
+export function laneReasonOut(clause: string): string {
   return clause.startsWith('wants permission: ') ? 'wants permission' : clause
 }
 

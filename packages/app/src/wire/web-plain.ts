@@ -1,7 +1,6 @@
 import { homedir } from 'node:os'
 import { dirname } from 'node:path'
 import {
-  type Asker,
   HARNESS_CHOICES,
   previewPublish,
   readDraft,
@@ -25,17 +24,18 @@ import {
   sourceRow,
   type WebPlain,
 } from '@tade/web'
-import { type ChatSessions, chatCwd, chatSessions, chatsFrom } from '@tade/workbench'
+import { type ChatSessions, chatCwd, chatSessions, chatsFrom, documentsOf } from '@tade/workbench'
 import { projects } from '../model.ts'
 import { expand, listFolders, readRecents, recentProjects } from '../projects.ts'
 import { scheduleViews } from '../queue.ts'
+import { wasHushed } from '../schedules-view.ts'
 import { tilde, type Wiring } from './context.ts'
 import { evaluationsNow } from './evaluations.ts'
-import { pickPressed, racesHeld, usdByTask } from './races.ts'
 import type { Settings } from './settings.ts'
 import { type AgentFolder, agentBranches } from './web-agent-branch.ts'
 import { type PlainDoors, plainActing } from './web-plain-acts.ts'
 import { notesPage } from './web-plain-notes.ts'
+import { actionsPart, finishedPage, proposalsPage, skillsPage } from './web-plain-presses.ts'
 import {
   chatsPage,
   evaluationsPage,
@@ -52,6 +52,13 @@ import { usageNow, usagePage } from './web-plain-usage.ts'
 import { publishWhole, type Whole } from './web-plain-whole.ts'
 import { branchesPage, queuedPage, schedulesPage, searchPage } from './web-plain-work.ts'
 import { branchesOf, searched, type WorkDoors } from './web-plain-work-acts.ts'
+import {
+  actionsHere,
+  finishedHere,
+  proposalsHere,
+  proposedSkills,
+  troubleOf,
+} from './web-presses.ts'
 
 // The plain screens of a page, read out of what the window already holds, and
 // the presses on them. Each page is one function of plain values (`web-plain-*`);
@@ -175,7 +182,11 @@ export function plainWired(
           .filter((name) => !names().includes(name)),
       ),
     queued: (wanted) => queuedPage(work.queued(), names(), wanted),
-    schedules: (wanted) => schedulesPage(schedules(), names(), wanted, when),
+    schedules: (wanted) =>
+      schedulesPage(schedules(), names(), wanted, when, (one) => {
+        const trouble = troubleOf(one)
+        return trouble !== null && wasHushed(wire.state, one.id, trouble)
+      }),
     branches: async (wanted) => {
       const at = about(wanted.at)
       if (at === '') return branchesPage(names(), null, wanted)
@@ -196,7 +207,10 @@ export function plainWired(
       const asked = switchAt(wanted.at)
       const whole = asked === null ? null : await tools.whole(asked.kind, asked.name)
       if (asked !== null && whole !== null) return turnOnPage(asked, whole, wanted, of.known())
-      return extensionsPage(await tools.shown(), wanted)
+      return extensionsPage(await tools.shown(), wanted, {
+        servers: Object.keys(wire.opts.config.mcp.servers),
+        actions: actionsPart(actionsHere(wire), names()),
+      })
     },
     templates: async (wanted) => {
       const name = publishAt(wanted.at)
@@ -252,13 +266,31 @@ export function plainWired(
     },
     evaluations: (wanted) =>
       evaluationsPage(
-        evaluationsFor(
-          () => evaluationsNow(wire, 'all')?.evaluations ?? null,
-          () => racesHeld(wire, usdByTask(wire)),
-        ),
+        evaluationsFor(() => evaluationsNow(wire, 'all')?.evaluations ?? null),
         wanted,
       ),
     intake: (wanted) => intakePage(intakeOf(of.factory()), wanted),
+    // The presses a device was missing, on screens of their own (`web-plain-presses.ts`).
+    proposals: (wanted) => proposalsPage(proposalsHere(wire), wanted),
+    finished: async (wanted) => {
+      const tasks = finishedHere(wire)
+      // Documents that could not be read are said at the machine, and every
+      // finished agent is then named as maybe carrying one nobody read: the
+      // warning before Close all is never dropped for not knowing.
+      const documents = await documentsOf(client).catch((err: unknown) => {
+        wire.note(err)
+        return null
+      })
+      const unread = tasks.filter(
+        (task) =>
+          documents === null ||
+          documents.some(
+            (one) => one.task === task && one.triaged === null && one.state === 'written',
+          ),
+      )
+      return finishedPage(tasks, unread, wanted)
+    },
+    skills: (wanted) => skillsPage(proposedSkills(wire.opts.home), wanted),
   }
 
   return {
@@ -288,8 +320,6 @@ export function plainWired(
       openAt: of.openAt,
       projectRev: of.projectRev,
       work,
-      races: () => racesHeld(wire, {}),
-      pick: (task, by) => pickPressed(wire, task, by as Asker),
     }),
   }
 }

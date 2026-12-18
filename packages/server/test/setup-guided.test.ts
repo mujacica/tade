@@ -13,8 +13,6 @@ import { Setup, type SetupOptions } from '../src/setup.ts'
 // the unit only with the passkey pressed for it. The unit is a stand-in that
 // writes down that it was asked: no real service is touched.
 
-const PROVED = { ceremony: 'proved', assertion: {} }
-
 // biome-ignore lint/suspicious/noExplicitAny: JSON answers, read field by field as the test reads them
 type Loose = any
 
@@ -34,9 +32,6 @@ async function desk(given: Partial<SetupOptions> = {}, config = '') {
     nodeHome: join(home, 'node'),
     append: async (line) => lines.push(line),
     signedIn: () => 'u_owner',
-    challengeFor: () => ({ ceremony: 'proved', options: {} }),
-    proveFor: async (ceremony, _assertion, act) =>
-      ceremony === 'proved' ? null : `not approved for ${act}`,
     passkey: () => true,
     mode: () => 'personal',
     restart: {
@@ -121,19 +116,18 @@ describe('the guided Setup’s answer', () => {
     )
     expect((await call('/v1/setup')).json.restart.pending).toEqual([])
     const kept = await call('/v1/setup/sentry', {
-      ...PROVED,
       values: { 'sentry.dsn': 'https://FAKE@sentry.example/1' },
     })
     expect(kept.status).toBe(200)
     expect((await call('/v1/setup')).json.restart.pending).toEqual(['Error reports'])
     // Taken back, there is nothing to restart for.
-    await call('/v1/setup/sentry', { ...PROVED, values: { 'sentry.dsn': '' } })
+    await call('/v1/setup/sentry', { values: { 'sentry.dsn': '' } })
     expect((await call('/v1/setup')).json.restart.pending).toEqual([])
   })
 })
 
 describe('restarting from the desk', () => {
-  it('asks the unit with the owner’s passkey pressed for exactly it', async () => {
+  it('asks the unit, at the owner’s press', async () => {
     let asked = 0
     const { call } = await desk({
       restartSelf: async () => async () => {
@@ -141,17 +135,15 @@ describe('restarting from the desk', () => {
       },
     })
     expect((await call('/v1/setup')).json.restart.can).toBe(true)
-    expect((await call('/v1/setup/restart/challenge', {})).status).toBe(200)
-    expect((await call('/v1/setup/restart', { ceremony: 'other', assertion: {} })).status).toBe(403)
     expect(asked).toBe(0)
-    const done = await call('/v1/setup/restart', PROVED)
+    const done = await call('/v1/setup/restart', {})
     expect(done).toEqual({ status: 202, json: { restarting: true } })
     expect(asked).toBe(1)
   })
 
   it('says the command where nothing here would restart it, and systemd’s words where it refused', async () => {
     const none = await desk({ restartSelf: async () => null })
-    expect(await none.call('/v1/setup/restart', PROVED)).toEqual({
+    expect(await none.call('/v1/setup/restart', {})).toEqual({
       status: 409,
       json: {
         why: 'To use it now, start the server again, as root on its machine: systemctl restart x',
@@ -162,7 +154,7 @@ describe('restarting from the desk', () => {
         throw new Error('systemd would not restart tade-server.service: Access denied')
       },
     })
-    expect(await refused.call('/v1/setup/restart', PROVED)).toEqual({
+    expect(await refused.call('/v1/setup/restart', {})).toEqual({
       status: 502,
       json: { why: 'systemd would not restart tade-server.service: Access denied' },
     })

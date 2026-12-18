@@ -1,0 +1,510 @@
+import { stripTerminalSequences } from '@earendil-works/pi-tui'
+import type { Waiting } from '@tade/core'
+import { describe, expect, it } from 'vitest'
+import type { Frame } from '../src/frame.ts'
+import { sameTarget, scrollAt } from '../src/hits.ts'
+import { keyOutcome } from '../src/keymap.ts'
+import { afterLeader } from '../src/keys.ts'
+import { RAIL, railShown, railToggled, railWidthOf, resolveLayout } from '../src/layout.ts'
+import {
+  type Machine,
+  machineAlone,
+  NO_DETAIL,
+  type RemoteAgent,
+  standOn,
+} from '../src/machines.ts'
+import {
+  type AppState,
+  focusTask,
+  initialState,
+  keyAction,
+  ORCHESTRATOR_TAB,
+  resizeTo,
+  scrollBy,
+  type TaskSnapshot,
+  withProjects,
+  withTasks,
+} from '../src/model.ts'
+import { reachOf } from '../src/scroll.ts'
+import { COLOUR, MACHINE_TONES, PLAIN } from '../src/skin.ts'
+import { attachedSays, ownTalkInFront, talkTab } from '../src/talk-tab.ts'
+import { NO_POINTER } from '../src/ui.ts'
+import { badgesOf, breathesOut, INBOX_TILE, openRows, renderRail } from '../src/view/rail.ts'
+import { draw } from '../src/view.ts'
+
+// The machine rail: every machine down the left, a letter in a box of its own
+// colour, the boxes in the same columns at every width.
+
+const frame = (over: Partial<Frame> = {}): Frame =>
+  ({ now: 0, width: 140, height: 30, clock: () => '13:52', ...over }) as Frame
+
+const world = (tasks: TaskSnapshot[] = []): AppState =>
+  withTasks(withProjects(initialState(), ['checkout', 'search']), tasks)
+
+const agent = (name: string, mark: RemoteAgent['mark']): RemoteAgent => ({
+  id: `tade/${name}`,
+  name,
+  title: null,
+  mark,
+  counts: mark,
+  queued: false,
+  reason: '',
+  movedAt: 0,
+  rev: 'r1',
+  parked: false,
+  can: [],
+  cannot: [],
+})
+
+const server = (name: string, over: Partial<Machine> = {}): Machine => ({
+  name,
+  link: 'live',
+  rev: 1,
+  said: null,
+  asOf: 0,
+  heard: true,
+  projects: [
+    {
+      name: 'tade',
+      title: null,
+      more: 0,
+      rev: 'p1',
+      can: [],
+      cannot: [],
+      agents: [agent('door', 'working'), agent('asking', 'needs-you')],
+    },
+  ],
+  talk: null,
+  detail: NO_DETAIL,
+  ...over,
+})
+
+const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+const linked = (...remotes: Machine[]) => ({ machines: { here: 'this Mac', remotes } })
+
+const railOf = (state: AppState, over: Partial<Frame>, width: number, height = 20) =>
+  renderRail(state, frame(over), width, height, PLAIN, NO_POINTER).rows.map((row) =>
+    stripTerminalSequences(row),
+  )
+
+describe('the rail’s width', () => {
+  it('snaps between the boxes and a name back to the boxes, and stops where nothing is cut', () => {
+    expect(railWidthOf(undefined)).toBe(RAIL.boxes)
+    expect(railWidthOf(8)).toBe(RAIL.boxes)
+    expect(railWidthOf(RAIL.named - 1)).toBe(RAIL.boxes)
+    expect(railWidthOf(RAIL.named)).toBe(RAIL.named)
+    expect(railWidthOf(60)).toBe(RAIL.most)
+  })
+
+  it('folds to the boxes from anywhere open, and opens all the way from the boxes', () => {
+    expect(railToggled(undefined)).toBe(RAIL.most)
+    expect(railToggled(RAIL.boxes)).toBe(RAIL.most)
+    expect(railToggled(16)).toBe(RAIL.boxes)
+    expect(railToggled(RAIL.most)).toBe(RAIL.boxes)
+  })
+
+  it('is shown while a server is linked, anything waits, or the Inbox is open, and not otherwise', () => {
+    expect(railShown(0, 0, false)).toBe(false)
+    expect(railShown(1, 0, false)).toBe(true)
+    expect(railShown(0, 2, false)).toBe(true)
+    // Opened, it stays while you answer the last one, so the way back is still there.
+    expect(railShown(0, 0, true)).toBe(true)
+  })
+
+  it('comes off what everything below the top row has, and only while a server is linked', () => {
+    const none = resolveLayout({}, { width: 140, height: 30 })
+    expect(none.railWidth).toBe(0)
+    const rail = resolveLayout({ rail: true }, { width: 140, height: 30 })
+    expect(rail.railWidth).toBe(RAIL.boxes)
+    expect(rail.railWidth + 1 + rail.sidebarWidth + 1 + rail.mainWidth).toBe(140)
+    // A dragged width is ignored with no server to draw it for.
+    expect(resolveLayout({ railWidth: 20 }, { width: 140, height: 30 }).railWidth).toBe(0)
+    // Too narrow for more, only the boxes.
+    expect(resolveLayout({ rail: true, railWidth: 24 }, { width: 40, height: 30 }).railWidth).toBe(
+      RAIL.boxes,
+    )
+  })
+})
+
+describe('each machine’s box', () => {
+  it('is a letter no machine before it has, and a tone of its own that its name keeps', () => {
+    const badges = badgesOf([
+      { name: 'this Mac', here: true },
+      { name: 'lab', here: false },
+      { name: 'lambda', here: false },
+    ])
+    expect(badges.map((one) => one.letter)).toEqual(['M', 'L', 'A'])
+    expect(badges[0]?.tone).toBe(MACHINE_TONES[0])
+    expect(new Set(badges.map((one) => one.tone)).size).toBe(3)
+    // Stable: unlinking lab leaves lambda where its name put it, unless lab had taken it.
+    const again = badgesOf([
+      { name: 'this Mac', here: true },
+      { name: 'lambda', here: false },
+    ])
+    expect(again[0]?.tone).toBe(badges[0]?.tone)
+    for (const tone of badges.map((one) => one.tone)) expect(MACHINE_TONES).toContain(tone)
+  })
+
+  it('is three rows, the letter in the middle in brackets with no colour, the Inbox first', () => {
+    const rows = railOf(world(), linked(server('vps')), RAIL.boxes)
+    // The Inbox, empty: no edge, its count in its box.
+    expect(rows.slice(0, 4)).toEqual(['         ', '   [0]   ', '         ', '         '])
+    expect(rows[4]).toBe('─'.repeat(RAIL.boxes))
+    // This machine: nothing on it, no edge.
+    expect(rows.slice(5, 8)).toEqual(['         ', '   [M]   ', '         '])
+    // vps: something waits on you there, so its edge, the box's height exactly.
+    expect(rows.slice(9, 12)).toEqual(['▌        ', '▌  [V]   ', '▌        '])
+    expect(COLOUR.machine('V', MACHINE_TONES[1] ?? 0)).toContain('48;5;168')
+    expect(COLOUR.tile('  V  ', null)).not.toContain('48;5;168')
+  })
+
+  it('never moves: the same columns and rows at every width', () => {
+    const at = (width: number) =>
+      railOf(world(), linked(server('vps'), server('lab')), width).map((row) =>
+        row.slice(0, RAIL.boxes),
+      )
+    const boxes = at(RAIL.boxes)
+    for (const width of [RAIL.named, RAIL.counted, RAIL.most]) expect(at(width)).toEqual(boxes)
+  })
+
+  it('wears down its edge the most severe of what is there, in the marks’ own tones', () => {
+    const edge = (agents: RemoteAgent[], link: Machine['link'] = 'live') => {
+      const rows = renderRail(
+        world(),
+        frame(
+          linked(server('vps', { link, projects: [{ ...server('vps').projects[0]!, agents }] })),
+        ),
+        RAIL.boxes,
+        20,
+        COLOUR,
+        NO_POINTER,
+      ).rows
+      return rows[9] ?? ''
+    }
+    expect(edge([agent('a', 'working'), agent('b', 'needs-you')])).toContain(
+      COLOUR.railEdge('waiting'),
+    )
+    expect(edge([agent('a', 'working'), agent('b', 'failed')])).toContain(COLOUR.railEdge('bad'))
+    expect(edge([agent('a', 'working')])).toMatch(
+      new RegExp(
+        `${literally(COLOUR.railEdge('busy'))}|${literally(COLOUR.railEdge('busy', true))}`,
+      ),
+    )
+    // A machine that is down cannot say, so it wears none.
+    expect(stripTerminalSequences(edge([agent('b', 'needs-you')], 'down')).startsWith(' ')).toBe(
+      true,
+    )
+  })
+
+  it('breathes only while what is there is work, on the spinner’s clock', () => {
+    expect(breathesOut(0)).toBe(false)
+    expect(breathesOut(500)).toBe(true)
+    const at = (now: number, mark: RemoteAgent['mark']) =>
+      renderRail(
+        world(),
+        frame({
+          now,
+          ...linked(
+            server('vps', {
+              projects: [{ ...server('vps').projects[0]!, agents: [agent('a', mark)] }],
+            }),
+          ),
+        }),
+        RAIL.boxes,
+        20,
+        COLOUR,
+        NO_POINTER,
+      ).rows[9]
+    expect(at(0, 'working')).not.toBe(at(500, 'working'))
+    expect(at(0, 'needs-you')).toBe(at(500, 'needs-you'))
+  })
+})
+
+describe('the Inbox’s tile', () => {
+  const asked = (key: string, seen = false) =>
+    ({
+      key,
+      rev: 'r',
+      kind: 'asked',
+      group: 'asks',
+      owner: 'person',
+      project: 'checkout',
+      task: 'checkout/x',
+      since: 0,
+      says: 'which?',
+      options: [],
+      recommended: null,
+      asked: null,
+      seen,
+    }) as Waiting
+
+  it('counts what waits on every machine, violet down its edge, and opens DECISIONS', () => {
+    const drawn = renderRail(
+      world(),
+      frame({ ...linked(server('vps')), waiting: [asked('a'), asked('b', true)] }),
+      RAIL.most,
+      20,
+      COLOUR,
+      NO_POINTER,
+    )
+    const rows = drawn.rows.map((row) => stripTerminalSequences(row))
+    expect(rows[1]?.slice(0, RAIL.boxes)).toBe('▌   2    ')
+    expect(rows[0]).toContain('Inbox')
+    expect(rows[1]).toContain('1 new')
+    expect(drawn.rows[1]).toContain(COLOUR.railEdge('waiting'))
+    expect(drawn.hits.some((hit) => sameTarget(hit.target, INBOX_TILE) && hit.row === 1)).toBe(true)
+  })
+
+  it('says under the Inbox whose it is: this machine, and how many wait on the others', () => {
+    const line = (over: Partial<Frame>) =>
+      renderRail(world(), frame(over), RAIL.most, 20, COLOUR, NO_POINTER).rows.map((row) =>
+        stripTerminalSequences(row),
+      )[1]
+    // vps has one agent asking: on its own tile, and never as this machine's.
+    expect(line({ ...linked(server('vps')), waiting: [asked('a', true)] })).toContain(
+      '+1 elsewhere',
+    )
+    expect(
+      line({ ...linked(server('vps', { projects: [] })), waiting: [asked('a', true)] }),
+    ).toContain('this Mac')
+    expect(line({ ...linked(server('vps')), waiting: [asked('a', true)] })).not.toContain(
+      'every machine',
+    )
+  })
+
+  it('draws the rail with no server linked while anything waits, and not otherwise', () => {
+    const rows = (waiting: Waiting[]) =>
+      draw(world(), frame({ waiting })).rows.map((row) => stripTerminalSequences(row))
+    expect(rows([asked('a')])[3]?.slice(0, RAIL.boxes + 1)).toBe('▌  [1]   │')
+    expect(rows([])[3]?.startsWith(' ')).toBe(true)
+    expect(
+      draw(world(), frame({ waiting: [] })).hits.some((hit) => sameTarget(hit.target, INBOX_TILE)),
+    ).toBe(false)
+  })
+})
+
+describe('the tile that is open', () => {
+  it('is the Inbox while DECISIONS is open, else the machine you stand on: its ground runs into the divider', () => {
+    const machines = linked(server('vps'))
+    const inbox = { ...world(), side: 'decisions' as const }
+    expect(openRows(inbox, frame(machines), 20)).toEqual([0, 1, 2])
+    expect(openRows(world(), frame(machines), 20)).toEqual([5, 6, 7])
+    expect(openRows(standOn(world(), 'vps', machines.machines), frame(machines), 20)).toEqual([
+      9, 10, 11,
+    ])
+    const drawn = draw(inbox, frame({ ...machines, skin: COLOUR }))
+    // The open tile's rows of the divider take its ground, and no others do.
+    expect(drawn.rows[2]?.includes(COLOUR.selected(' '))).toBe(true)
+    expect(stripTerminalSequences(drawn.rows[6] ?? '')[RAIL.boxes]).toBe('│')
+  })
+})
+
+describe('each machine’s orchestrator', () => {
+  it('counts as work there: this machine’s turn wears the working edge while you stand on a server', () => {
+    const there = standOn(world(), 'vps', linked(server('vps')).machines)
+    const quiet = linked(
+      server('vps', { projects: [{ ...server('vps').projects[0]!, agents: [] }] }),
+    )
+    const turning = { ...there, transcript: { ...there.transcript, thinking: 0 } }
+    expect(railOf(turning, quiet, RAIL.boxes)[5]).toBe('▌        ')
+    expect(railOf(there, quiet, RAIL.boxes)[5]).toBe('         ')
+    // Wide, its mark beside what its agents add up to.
+    const busy = withTasks(there, [
+      { task: 'checkout/refunds', state: 'working', lane: 'checkout/refunds/agent' },
+    ])
+    expect(railOf(busy, { ...quiet, unread: true }, RAIL.most)[5]?.trimEnd()).toMatch(/• *$/)
+  })
+})
+
+describe('the rail opened', () => {
+  it('names each tile from `named` beside its box, its line under, and counts its marks from `counted`', () => {
+    const named = railOf(world(), linked(server('vps')), RAIL.named)
+    expect(named[9]).toBe('▌        vps'.padEnd(RAIL.named))
+    expect(named[10]).toBe('▌  [V]   1 pro… ')
+    const counted = railOf(world(), linked(server('vps')), RAIL.most)
+    expect(counted[9]?.trimEnd()).toMatch(/^▌ {8}vps +!1 [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]1$/)
+    // The edge keeps a column clear.
+    expect(counted[9]?.endsWith(' ')).toBe(true)
+  })
+
+  it('says a down machine’s copy is as old as it is', () => {
+    const rows = railOf(world(), linked(server('vps', { link: 'down', asOf: 5 })), RAIL.most)
+    expect(rows[10]).toContain('down · as of 13:52')
+  })
+})
+
+describe('the window with a server linked', () => {
+  it('draws the rail down the left of the side and the pane, its edge a handle, and never beside the bottom panel', () => {
+    const drawn = draw(world(), frame(linked(server('vps'))))
+    const rows = drawn.rows.map((row) => stripTerminalSequences(row))
+    expect(rows.every((row) => row.length === rows[0]?.length)).toBe(true)
+    // The bottom panel's row of tabs starts at the window's left edge: the rail stops above it.
+    const strip = rows.findIndex((row, i) => i >= 2 && row.startsWith('━'))
+    expect(strip).toBeGreaterThan(2)
+    // The divider, but where the open tile runs on through it.
+    for (const row of rows.slice(2, strip)) expect(row[RAIL.boxes]).toMatch(/[│┃ ]/)
+    const edges = drawn.hits.filter(
+      (hit) => hit.target.kind === 'divider' && hit.target.edge === 'rail',
+    )
+    expect(edges.length).toBe(strip - 2)
+    expect(edges.every((hit) => hit.row < strip)).toBe(true)
+    expect(drawn.hits.some((hit) => hit.target.kind === 'machine' && hit.row === 2 + 6)).toBe(true)
+  })
+
+  it('draws none with no server linked, as it always was', () => {
+    const drawn = draw(world(), frame())
+    expect(drawn.hits.some((hit) => hit.target.kind === 'machine')).toBe(false)
+  })
+})
+
+describe('moving the rail', () => {
+  it('is as wide as the column it is let go at, and the sidebar measured from its edge', () => {
+    const state = { ...world(), resizing: 'rail' as const }
+    expect(resizeTo(state, { x: 18, y: 4 }, { height: 30 }).sizes.railWidth).toBe(18)
+    const side = { ...world(), resizing: 'sidebar' as const }
+    expect(resizeTo(side, { x: 40, y: 4 }, { height: 30, left: 6 }).sizes.sidebarWidth).toBe(34)
+  })
+
+  it('folds and opens with the leader then `0`, and a digit after it is a machine', () => {
+    expect(afterLeader('0')).toBe('rail')
+    expect(afterLeader('2')).toBe('machine-2')
+    expect(afterLeader('a')).toBeNull()
+    const led = { ...world(), leading: true }
+    const outcome = keyOutcome(keyAction('rail', led), led, 0)
+    expect(outcome?.state?.sizes.railWidth).toBe(RAIL.most)
+    expect(keyAction('machine-2', led)).toEqual({ kind: 'run', action: 'stand-nth:2' })
+    // Neither means anything without the leader before it.
+    expect(keyAction('rail', world())).toEqual({ kind: 'none' })
+    expect(keyAction('leader', world())).toEqual({ kind: 'lead' })
+  })
+})
+
+describe('standing on a machine from its box', () => {
+  it('stands in a server’s first project, and back here', () => {
+    const machines = linked(server('vps')).machines
+    const there = standOn(world(), 'vps', machines)
+    expect(there.machine).toBe('vps')
+    expect(there.elsewhere?.project).toBe('tade')
+    expect(standOn(there, 'vps', machines)).toBe(there)
+    expect(standOn(there, null, machines).machine).toBeNull()
+  })
+
+  it('stands on a server with no project to stand in on the machine itself, and nowhere unlinked', () => {
+    const empty = linked(server('lab', { projects: [] })).machines
+    const there = standOn(world(), 'lab', empty)
+    expect(there.machine).toBe('lab')
+    expect(there.elsewhere).toBeNull()
+    expect(there.focused).toBeNull()
+    // Its orchestrator is the one below, and what you type goes to it.
+    expect(there.bottom).toBe(talkTab('lab'))
+    expect(machineAlone(there)).toBe('lab')
+    expect(machineAlone(world())).toBeNull()
+    expect(machineAlone(standOn(world(), 'vps', linked(server('vps')).machines))).toBeNull()
+    // A machine that is not linked here is nowhere to stand.
+    const nowhere = world()
+    expect(standOn(nowhere, 'gone', empty)).toBe(nowhere)
+  })
+
+  it('draws that machine’s side and pane with nothing of this machine’s in them', () => {
+    const here = world([
+      { task: 'checkout/refunds', state: 'working', lane: 'checkout/refunds/agent' },
+    ])
+    const { machines } = linked(server('lab', { projects: [] }))
+    const rows = draw(standOn(here, 'lab', machines), frame({ machines })).rows.map((row) =>
+      stripTerminalSequences(row),
+    )
+    expect(rows.some((row) => row.includes('refunds'))).toBe(false)
+    // Its box is the one marked as where you stand, and this machine's is not.
+    const at = (letter: string) =>
+      rows.findIndex((row, i) => i >= 2 && row.includes(`[${letter}]`)) - 2
+    const open = openRows(standOn(here, 'lab', machines), frame({ machines }), 30)
+    expect(open).toContain(at('L'))
+    expect(open).not.toContain(at('M'))
+  })
+
+  it('comes back here to the agent you were on, whose spot standing there never overwrote', () => {
+    const here = withTasks(world(), [
+      { task: 'checkout/refunds', state: 'working', lane: 'checkout/refunds/agent' },
+      { task: 'checkout/stripe', state: 'working', lane: 'checkout/stripe/agent' },
+    ])
+    const on = focusTask(here, 'checkout/stripe')
+    const { machines } = linked(server('lab', { projects: [] }), server('vps'))
+    // On a machine alone, then into a project on another, then back here.
+    const lab = standOn(on, 'lab', machines)
+    const vps = standOn(lab, 'vps', machines)
+    expect(vps.spots.checkout?.focused).toBe('checkout/stripe')
+    expect(standOn(vps, null, machines).focused).toBe('checkout/stripe')
+  })
+})
+
+describe('what goes to which orchestrator, standing on a server', () => {
+  const there = () => standOn(world(), 'vps', linked(server('vps')).machines)
+
+  it('talks to the orchestrator of the machine you stand on: its tab comes in front', () => {
+    // A terminal in front: what is said is still for that machine's orchestrator.
+    const spoken = keyOutcome({ kind: 'talk-start' }, { ...there(), bottom: 'checkout/shell' }, 0)
+    expect(spoken?.state?.bottom).toBe(talkTab('vps'))
+    expect(spoken?.does).toEqual({ kind: 'talk', down: true })
+    // Here, this machine's, as it always was.
+    const terminal = { ...world(), bottom: 'checkout/shell' }
+    expect(keyOutcome({ kind: 'talk-start' }, terminal, 0)?.state?.bottom).toBe(ORCHESTRATOR_TAB)
+  })
+
+  it('keeps the brief and a device’s words in this machine’s conversation, behind the one in front', () => {
+    const standing = there()
+    expect(ownTalkInFront(standing)).toBe(standing)
+    expect(ownTalkInFront({ ...standing, bottom: 'checkout/shell' }).bottom).toBe('checkout/shell')
+    // Here, they bring this machine's orchestrator in front of a terminal.
+    const terminal = { ...world(), bottom: 'checkout/shell' }
+    expect(ownTalkInFront(terminal).bottom).toBe(ORCHESTRATOR_TAB)
+  })
+
+  it('says at the paste that a picture stays here, since only words cross to a server', () => {
+    expect(attachedSays('vps', 1, 0)).toBe(
+      "only words go to vps: the picture stays attached here, for this machine's orchestrator",
+    )
+    expect(attachedSays('vps', 2, 0)).toContain('the pictures stay')
+    expect(attachedSays(null, 1, 0)).toBe('say or type what to do with it')
+    expect(attachedSays(null, 2, 0)).toBe('say or type what to do with them')
+    // What could not be read is said first, wherever you stand.
+    expect(attachedSays('vps', 2, 1)).toBe(
+      '1 could not be read as a picture: over 20 MB, or not an image',
+    )
+  })
+})
+
+describe('the wheel on the rail', () => {
+  const many = linked(...['a1', 'b2', 'c3', 'd4', 'e5', 'f6', 'g7'].map((name) => server(name)))
+  // The Inbox, a rule and eight machines at four rows each is thirty-seven: a rail of ten rows has a bar.
+  const drawn = (state: AppState) =>
+    renderRail(state, frame(many), RAIL.boxes, 10, PLAIN, NO_POINTER)
+
+  it('scrolls a rail with more machines than rows, a bar in the gap’s column', () => {
+    const rail = drawn(world())
+    expect(rail.rows).toHaveLength(10)
+    const reach = reachOf(rail.hits, 'rail')
+    expect(reach).toMatchObject({ total: 37, shown: 10 })
+    // Every row answers the wheel, wherever on it the pointer is.
+    for (let row = 0; row < 10; row++) expect(scrollAt(rail.hits, 1, row)).toBe('rail')
+    const moved = scrollBy(world(), 'rail', 3, reach)
+    expect(moved.railScroll).toBe(3)
+    const rows = drawn(moved).rows.map((row) => stripTerminalSequences(row))
+    // Down past the Inbox's box: its count is gone from the top.
+    expect(rows.some((row) => row.includes('[0]'))).toBe(false)
+    // Clamped to the last machine at the foot.
+    expect(scrollBy(world(), 'rail', 99, reach).railScroll).toBe(27)
+  })
+
+  it('swallows nothing where every machine fits', () => {
+    const rail = renderRail(
+      world(),
+      frame(linked(server('vps'))),
+      RAIL.boxes,
+      20,
+      PLAIN,
+      NO_POINTER,
+    )
+    expect(scrollBy(world(), 'rail', 3, reachOf(rail.hits, 'rail')).railScroll).toBe(0)
+  })
+})

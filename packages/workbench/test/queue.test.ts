@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type PlannedAgent, taskDir } from '@tade/core'
-import { sessionDirFor, sessionIdFor } from '@tade/harnesses-pi'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
+import { durableConversation } from '../../../test/fixtures/durable.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { NotYours } from '../src/parked.ts'
 import { Workbench } from '../src/workbench.ts'
@@ -33,13 +33,7 @@ describe('queued work', () => {
       join(home, 'config.yaml'),
       `agents:\n  workspace: worktree\nprojects:\n  app:\n    root: ${repo.root}\n`,
     )
-    // Its own sessions directory, like the test below that writes into one.
-    // Without it `recordsAt` falls back to the real `~/.pi/agent/sessions`, so
-    // the first run of this suite leaves a session behind for `app/add-refunds`
-    // and every run after it on that machine reads the queue as *reopening* an
-    // agent that has already been told what it is for — which is a failure a
-    // fresh CI runner can never see.
-    client = await Workbench.open({ home, version: '9.9.9', sessionsRoot: tmp('tade-sessions-') })
+    client = await Workbench.open({ home, version: '9.9.9' })
   })
 
   afterEach(async () => {
@@ -199,22 +193,23 @@ describe('queued work', () => {
     const file = () => parse(readFileSync(join(taskDir(home, ticket.id), 'task.yaml'), 'utf8'))
 
     // Picking it up is approving somebody else's request: never the
-    // orchestrator's, never a paired device's, and refused before anything is
-    // written.
-    await expect(
-      client.changeQueued({ task: ticket.id, change: 'start', by: 'orchestrator' }),
-    ).rejects.toThrow(NotYours)
-    await expect(
-      client.changeQueued({ task: ticket.id, change: 'start', by: 'device 00112233445566aa' }),
-    ).rejects.toThrow(/approving it is a keypress here/)
+    // orchestrator's, nor anything else that is not the person, and refused
+    // before anything is written.
+    for (const by of ['orchestrator', 'device not-a-device'] as const) {
+      await expect(
+        client.changeQueued({ task: ticket.id, change: 'start', by }),
+        by,
+      ).rejects.toThrow(NotYours)
+    }
     expect(file().parked).toBe(true)
     expect(await client.events({ types: ['queue_changed'] })).toEqual([])
     expect(
       (await client.events({ types: ['state_change'] })).map((one) => one.detail.state),
     ).toEqual(['parked'])
 
-    // The person at the machine may: that press is their approval.
-    await client.changeQueued({ task: ticket.id, change: 'start', by: 'you' })
+    // The person may — at the machine, or on a device of theirs (decided 16
+    // Dec): that press is their approval.
+    await client.changeQueued({ task: ticket.id, change: 'start', by: 'device 00112233445566aa' })
     expect(file().parked).toBe(false)
   }, 60_000)
 
@@ -229,23 +224,15 @@ describe('queued work', () => {
   }, 60_000)
 
   it('tells queued work what it is for once, and brings back what has already been told', async () => {
-    // Its own sessions directory, so what pi remembers is this test's alone.
-    const sessionsRoot = tmp('tade-sessions-')
-    await client.close()
-    client = await Workbench.open({ home, version: '9.9.9', sessionsRoot })
     const {
       made: [again],
     } = await client.planTasks({ project: 'app', said: '', agents: [agent('again')] })
     if (!again) throw new Error('the plan made nothing')
 
-    // It ran before — pi kept the conversation — and whatever said so was
-    // lost, so the queue is looking at it as though it had never started.
-    const dir = sessionDirFor(again.worktree, sessionsRoot)
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(
-      join(dir, `2026-09-13T04-14-42-404Z_${sessionIdFor(again.id)}.jsonl`),
-      '{"type":"session","version":3}\n',
-    )
+    // It ran before — its Pi Durable store kept the conversation — and
+    // whatever said so was lost, so the queue is looking at it as though it
+    // had never started.
+    await durableConversation(home, again.id, again.worktree)
 
     const lane = await client.startQueued({
       task: again.id,

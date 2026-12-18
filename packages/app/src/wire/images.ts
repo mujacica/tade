@@ -17,13 +17,13 @@ import {
   activeTerminal,
   focusTask,
   leaveLine,
-  ORCHESTRATOR_TAB,
   openLine,
   removeAttachment,
   shownName,
 } from '../model.ts'
 import { imageMenuItems, type MenuItem, menuPanel } from '../panels/menu/state.ts'
 import { typingAt } from '../pasting.ts'
+import { attachedSays, orchestratorTabOf } from '../talk-tab.ts'
 import {
   type Actions,
   type Menus,
@@ -186,19 +186,19 @@ export class Images implements Subject {
     this.wire.draw()
   }
 
-  /** Pictures waiting to go to the orchestrator with what you say next. */
+  /**
+   * Pictures waiting to go to the orchestrator with what you say next: the
+   * one of the machine you stand on, since a picture is pasted where you type
+   * (`orchestratorTabOf`), saying where it will go (`attachedSays`).
+   */
   attach(paths: readonly string[]): void {
     const readable = paths.filter((path) => readImage(path) !== null)
+    const machine = this.wire.state.machine
     this.wire.put({
       ...openLine(this.wire.state),
       attached: [...new Set([...this.wire.state.attached, ...paths])],
-      bottom: ORCHESTRATOR_TAB,
-      notice:
-        readable.length < paths.length
-          ? `${paths.length - readable.length} could not be read as a picture: over 20 MB, or not an image`
-          : paths.length === 1
-            ? 'say or type what to do with it'
-            : `say or type what to do with them`,
+      bottom: orchestratorTabOf(machine),
+      notice: attachedSays(machine, paths.length, paths.length - readable.length),
     })
     this.wire.draw()
   }

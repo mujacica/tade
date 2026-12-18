@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import {
-  InLane,
-  type InLanePicks,
+  BackgroundWork,
+  HARNESS_FAULTS,
   type LaneId,
   type LimitsSupport,
   lastingNode,
@@ -162,12 +162,6 @@ export const WorkerSignal = z.discriminatedUnion('type', [
      * working meanwhile. Over when the call's `tool_result` comes.
      */
     asks: z.string().optional(),
-    /**
-     * The same form whole, as the harness reads its own tool's input: each
-     * question, its options, and whether picking them can answer it from
-     * elsewhere (`answerInLane`). Absent where the harness cannot say.
-     */
-    form: InLane.optional(),
   }),
   /** The agent is running one of Tade's extension tools, and waits for the answer. */
   z.object({
@@ -192,6 +186,22 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     callId: z.string(),
     ok: z.boolean(),
     summary: z.string().default(''),
+    /**
+     * The call failed because of the harness or Tade, not the agent's own
+     * command — declared by the harness from its own structured record
+     * (`HARNESS_FAULTS`, `core/src/faults.ts`), never read off `summary` by
+     * anybody else. Absent is the agent's own result, failed or not.
+     * `healed`: the harness applied a remedy that changes nothing of the
+     * person's (a retry, a picture prepared again) and the call went through.
+     * `tool` is the tool's name as the harness registered it.
+     */
+    fault: z
+      .object({
+        kind: z.enum(HARNESS_FAULTS),
+        healed: z.boolean().default(false),
+        tool: z.string().optional(),
+      })
+      .optional(),
   }),
   /** The agent is held, waiting for a human decision. */
   z.object({
@@ -203,37 +213,6 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     input: z.unknown(),
     /** One line, exact enough to read back before approving. */
     summary: z.string(),
-  }),
-  /**
-   * The harness's own yes/no — a prompt it shows in its lane, which Tade's gate
-   * never saw — and how Tade answered it by rule (`answerPrompt`), or nothing
-   * where it waits on a person there. Nothing is held on this: it is said so
-   * the journal has the answer and a prompt nobody answered is never silent.
-   */
-  z.object({
-    type: z.literal('permission_prompt'),
-    run: RunId,
-    at: z.number(),
-    /** The tool it asks about, where the harness said. */
-    tool: z.string().nullable(),
-    input: z.unknown(),
-    /** The line read back: the exact command, or the harness's own words for what it asks. */
-    summary: z.string(),
-    answered: z
-      .object({
-        allowed: z.boolean(),
-        rule: z.string(),
-        reason: z.string(),
-        /** By Tade's rule, or by whoever pressed a key in its lane. */
-        by: z.enum(['rule', 'lane']).default('rule'),
-      })
-      .optional(),
-    /**
-     * A yes/no left up in its lane for a person, whole: what it asks and its
-     * options, with whether they can be picked from elsewhere (`answerInLane`).
-     * Only on one that is not `answered`, and only where the harness can say.
-     */
-    up: InLane.optional(),
   }),
   z.object({
     type: z.literal('permission_resolved'),
@@ -265,6 +244,19 @@ export const WorkerSignal = z.discriminatedUnion('type', [
    */
   z.object({ type: z.literal('problem'), run: RunId, at: z.number(), text: z.string() }),
   /**
+   * A harness fault outside any tool call — a provider's check before a turn that did not answer
+   * — declared by the harness as `tool_result`'s `fault` is (`HARNESS_FAULTS`), and written down
+   * the same way. `healed`: the turn went on regardless (a retry answered, or an earlier answer
+   * stood). Never words: what happened is said, if at all, as a `problem`.
+   */
+  z.object({
+    type: z.literal('harness_fault'),
+    run: RunId,
+    at: z.number(),
+    kind: z.enum(HARNESS_FAULTS),
+    healed: z.boolean().default(false),
+  }),
+  /**
    * A tool server did not connect, so this session has none of that server's
    * tools: one it was given (`WorkerExtras.mcp`), or one of the account's own
    * — a server the person put in the harness's config is listed beside
@@ -282,7 +274,8 @@ export const WorkerSignal = z.discriminatedUnion('type', [
   }),
   /**
    * Words kept for this agent that could not be said to it. `waiting` is tried
-   * again; `unsure` may have been said, so it is never said again.
+   * again; `unsure` may have been said, so it is never said again; `lost` were
+   * never said and never will be. `id` is the one a `received` gave them.
    */
   z.object({
     type: z.literal('unsent'),
@@ -290,10 +283,50 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     at: z.number(),
     words: z.string(),
     why: z.string(),
-    stands: z.enum(['waiting', 'unsure']),
+    stands: z.enum(['waiting', 'unsure', 'lost']),
+    id: z.string().optional(),
   }),
+  /**
+   * The agent's side has the words Tade sent with this `id` (`WorkerCommand`
+   * steer or queue): held until it is ready, or handed to its conversation.
+   * Not read yet — that is `delivered`. With `id` null, said on connecting:
+   * this side says `received` for every message that carries an id, so the
+   * adapter may wait for it and say so when it does not come.
+   */
+  z.object({ type: z.literal('received'), run: RunId, at: z.number(), id: z.string().nullable() }),
+  /**
+   * Words Tade sent are in the agent's conversation, where its model reads
+   * them: `received` before, and the end of what is owed to it. Until then
+   * its task is not finished (`done` is refused).
+   */
+  z.object({
+    type: z.literal('delivered'),
+    run: RunId,
+    at: z.number(),
+    id: z.string(),
+    words: z.string(),
+  }),
+  /**
+   * A person typed these words to the agent in its own lane, and sent them —
+   * not Tade, whose own words (its opening, a steer, a queued message) the
+   * harness tells apart and never says here. Verbatim. Only from a harness
+   * that declares it (`capabilities.typed`): the orchestrator is told, so a
+   * question it put to the person that they answered there is not still open.
+   */
+  z.object({ type: z.literal('typed_in_lane'), run: RunId, at: z.number(), words: z.string() }),
   /** No turn in flight and nothing queued: the agent is waiting on a human. */
   z.object({ type: z.literal('idle'), run: RunId, at: z.number() }),
+  /**
+   * The work its agent has left running past its turn, all of it, as it stands
+   * now — said whenever that may have changed, and `[]` once nothing is left.
+   * Only from a harness that declares it (`capabilities.background`).
+   */
+  z.object({
+    type: z.literal('background'),
+    run: RunId,
+    at: z.number(),
+    work: z.array(BackgroundWork),
+  }),
   z.object({
     type: z.literal('context'),
     run: RunId,
@@ -330,7 +363,7 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     /**
      * A plan paid for this turn, whatever the account it ran as is paid by:
      * for a harness that routes, where one sign-in reaches a ChatGPT plan and
-     * an API key side by side (OpenCode), so a plan's turn — which its harness
+     * an API key side by side, so a plan's turn — which its harness
      * records as costing nothing — is never read as money of nought.
      */
     plan: z.boolean().optional(),
@@ -368,10 +401,13 @@ export const WorkerCommand = z.discriminatedUnion('type', [
     allow: z.boolean(),
     reason: z.string().default(''),
   }),
-  /** Deliver into the running turn. */
-  z.object({ type: z.literal('steer'), message: z.string() }),
-  /** Deliver once the current turn finishes. */
-  z.object({ type: z.literal('queue'), message: z.string() }),
+  /**
+   * Deliver into the running turn. `id` asks for a `received`, then a
+   * `delivered`, from a side that says it gives them.
+   */
+  z.object({ type: z.literal('steer'), message: z.string(), id: z.string().optional() }),
+  /** Deliver once the current turn finishes; `id` as for `steer`. */
+  z.object({ type: z.literal('queue'), message: z.string(), id: z.string().optional() }),
   z.object({ type: z.literal('abort') }),
   z.object({ type: z.literal('shutdown') }),
   /** A name for the work, chosen by a person: the agent's session takes it too. */
@@ -447,13 +483,6 @@ export interface WorkerCapabilities {
   queue: Support
   /** Stopping the turn in flight, leaving the agent alive. */
   abort: Support
-  /**
-   * Answering what an agent put up in its own lane for a person — its
-   * harness's yes/no, or a question as a form — by picking its options from
-   * elsewhere: the harness writes the keys a person would press there
-   * (`answerInLane`). `none` says why in `why.answerInLane`.
-   */
-  answerInLane: Support
   /** Changing the model this agent runs on. */
   model: Support
   /** Changing how hard it thinks. */
@@ -489,10 +518,24 @@ export interface WorkerCapabilities {
    */
   continues: boolean
   /**
+   * Can say what its agent left running past the end of a turn — a command, a
+   * helper, a wakeup — that wakes it again (the `background` signal). Between
+   * turns with any of it outstanding an agent is working, not waiting on you;
+   * where this is false, an agent between turns is always read as waiting.
+   */
+  background: boolean
+  /**
    * Its agent can say its task is finished (the `done` signal). Without it, a
    * task's rule cannot be `said`: nothing would ever say it.
    */
   done: boolean
+  /**
+   * Says what a person typed to its agent in its own lane, told apart from
+   * what Tade typed there (the `typed_in_lane` signal). Absent is no: its
+   * agent is told to say so itself instead (`tade_person_answered`), because
+   * otherwise an answer given there never reaches the orchestrator.
+   */
+  typed?: boolean
   /** Loads an extension's native modules for this harness (`WorkerExtras.extensions`). */
   nativeExtensions: boolean
   /** Loads an extension's skills (`WorkerExtras.skills`). */
@@ -590,7 +633,7 @@ export interface HarnessSpend {
   model: string | null
   /**
    * Of the above, what a plan paid for, where the harness can tell turn by
-   * turn (OpenCode): in `tokens`, and never in `usd`. Absent where it cannot,
+   * turn: in `tokens`, and never in `usd`. Absent where it cannot,
    * which is every harness whose account alone says whether a plan pays.
    */
   plan?: {
@@ -802,10 +845,8 @@ export interface WorkerAdapter {
   readonly capabilities: WorkerCapabilities
   /**
    * The provider this harness reaches its models through, where reaching one
-   * is a fact about the harness rather than a choice anybody makes: Claude
-   * Code reaches Anthropic through its own sign-in and no router, Codex
-   * reaches OpenAI. Null where the harness routes — pi reaches whatever it is
-   * pointed at — and there what the route asked for is what it got.
+   * is a fact about the harness rather than a choice anybody makes. Null where
+   * the harness routes — Pi Durable reaches whatever it is pointed at — and there what the route asked for is what it got.
    *
    * Declared, because what a run was is written down and never read out of a
    * model's name. A route is a *wish*: `workers.routes.default.provider` said
@@ -1029,13 +1070,11 @@ export interface WorkerAdapter {
    */
   takeUnsent?(run: RunId): readonly { words: string; typed: boolean }[]
   /**
-   * Answer what a run has up in its own lane (`InLane`, by its `id`) with the
-   * options picked, by writing the keys a person would press there through the
-   * lane — never by reaching into the harness's own state. Throws
-   * `WorkerRefusedError` where nothing by that id is up any more, or it cannot
-   * be answered that way. Absent where `capabilities.answerInLane` is `none`.
+   * How many messages sent to a run are not in its agent's conversation yet:
+   * its task is not finished while any are (`task_done` waits). Only from a
+   * harness that can tell; absent is none it knows of.
    */
-  answerInLane?(run: RunId, id: string, picks: InLanePicks): Promise<void>
+  unread?(run: RunId): number
   /** Answer a pending `permission_request`. */
   decide(run: RunId, requestId: string, decision: PermissionDecision): Promise<void>
   /** Answer an `extension_call` with what the tool said. */
@@ -1059,6 +1098,13 @@ export interface WorkerAdapter {
   stop(run: RunId): Promise<void>
   onSignal(run: RunId, listener: WorkerSignalListener): Unsubscribe
   list(): Promise<WorkerHandle[]>
+  /**
+   * The runs of the agents this harness keeps working whether or not a lane
+   * or a window is open on them — an agent host's — asked of it, not of this
+   * process; null where it could not look. Absent where an agent lives no
+   * longer than its lane, so its lane being alive is the answer.
+   */
+  held?(): Promise<string[] | null>
   /**
    * Let go of every agent without ending it: close the channels, leave the
    * work running. This is the window closing, and under a driver whose lanes

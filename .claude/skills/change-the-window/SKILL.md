@@ -16,8 +16,8 @@ description: Change what `tade app` shows, or which keys it claims — panes, th
 | `split.ts` | A pane cut in two: which lane the second half draws, which half types | a terminal |
 | `frame.ts` | `Frame`: the shape of what the window is handed to draw, and nothing else | — (types only) |
 | `view.ts` | `draw(state, frame, last?) → { rows, hits }`, one row per line: the composition, and nothing else | a terminal |
-| `view/last-frame.ts` | `LastFrame`: the five regions the last frame drew and what each read, so one whose inputs did not move is handed back rather than drawn (`same`, `drawnFor`, `checked`) | a terminal |
-| `view/` | One file per region — `top`, `sidebar`, `main`, `queue`, `plan`, `schedule`, `actions`, `strip`, `foot` — over four shared ones: `text` (width, words, moments, numbers), `rows` (a tab, a section, a scrollbar, a mark's tone), `list` (a row an extension keeps, in two rows: the side and the ACTIONS page both draw one) and `lane`/`split`, which two regions each reach for | a terminal |
+| `view/last-frame.ts` | `LastFrame`: the six regions the last frame drew and what each read, so one whose inputs did not move is handed back rather than drawn (`same`, `drawnFor`, `checked`) | a terminal |
+| `view/` | One file per region — `top`, `sidebar`, `main`, `queue`, `plan`, `schedule`, `actions`, `strip`, `foot`, `rail` — over four shared ones: `text` (width, words, moments, numbers), `rows` (a tab, a section, a scrollbar, a mark's tone), `list` (a row an extension keeps, in two rows: the side and the ACTIONS page both draw one) and `lane`/`split`, which two regions each reach for | a terminal |
 | `ui.ts` | `Row` (controls that know where they are clickable), `box`, `overlay` | a terminal |
 | `hits.ts` | What is where on the screen, so a click can mean something (`scrollAt`, `extentOf`, `selectableText`) | a terminal |
 | `pointer.ts` | What a press, a drag, a release and a notch mean at the cell they landed on | a terminal |
@@ -25,11 +25,10 @@ description: Change what `tade app` shows, or which keys it claims — panes, th
 | `scrollbar.ts` | The bar down the right of anything that scrolls, and the one along the bottom of anything wider than its pane (`barAcross`) | a terminal |
 | `selection.ts` | `Region`: what a drawing says it drew, so a selection is anchored in lines and not in rows (`cellsIn`, `spanText`) | a terminal |
 | `input.ts` | What is selected in the line you type on and in the file you have open — one model for both (`spanOf`, `wordAt`, `clickedSpan`, `putCaret`, `cutSpan`, `rowStarts`) | a terminal |
-| `skin.ts` | The 256-colour palette and every control's look, plain and painted | a terminal |
+| `skin.ts` | The palette — the designed 256, or greys stepped from the terminal's own ground (`skinFor`) — and every control's look, plain and painted | a terminal |
 | `panels.ts` | The `Panel` union, `PanelInputs`, and the two dispatches — `panelKey` and `panelClick` — and nothing else | a terminal |
 | `panels/` | One folder per panel, its state and its drawing side by side: `settings`, `extensions`, `file`, `diff` (the patch reader), `project`, `spend`, `menu`, `models`, `search`, `summary` (one row of a list, in full), `away` (what the away view is listening as, the code to scan, who is asking in, and every paired device — the recipe is `add-away-surface`), and `small` for the nine that are one question each. Over five shared ones: `comment` (the box a comment on a line is written in, which both diff panels open), `context` (`PanelContext`, `drawPanel`), `frame` (`panelSize`, `column`, `beside`, `bar`, `rowLook`, `searchRow`, `listRow`/`ITEM` — the shell every panel is drawn in, down to how tall a row of its list is), `cells` (`cap`, `pad`, `wrapTo`, the text every panel is built from) and `outcome` (`PanelOutcome`, what a press does) | a terminal |
-| `evaluations.ts` | What the Evaluations panel shows (`/evals`): the tabs (`EVAL_TABS` — a grouping each, then the judge; the replay results are one more tab when they have something to draw) and the fold over a range, kept by `wire/evaluations.ts`, which reads the **whole** journal's lines with the journal's own reader on the beat while something looks | a terminal |
-| `races.ts` | The races, folded: core's `racesIn` over status's last look, the ACTIONS look, what the judges last said and the journal's `race_won` — drawn by `panels/race/` (`/race`), kept by `wire/race-panel.ts`, which asks the ACTIONS look of every entrant **only while the panel is open**, and answered for the orchestrator by `wire/races.ts`, where a pick by it is held to a line of the person's | a terminal |
+| `evaluations.ts` | What the Evaluations panel shows (`/evals`): the tabs (`EVAL_TABS` — a grouping each, then the judge, with any candidate judge asked again, `jev_replay`, under its record) and the fold over a range, kept by `wire/evaluations.ts`, which reads the **whole** journal's lines with the journal's own reader on the beat while something looks | a terminal |
 | `spend.ts` | What the Spend panel shows, from `usage` events, and which window a day is (`sinceOf`) | a terminal |
 | `machines.ts` | The shapes a linked Tade Server is drawn as (`Machine`, folded by `servers.ts` out of its `tade/1` lines), how its link stands (`machineMark`, `linkWords`), and standing in one of its projects (`goElsewhere`, `elsewhereOf`) | a terminal |
 | `talk-tab.ts` | A linked server's orchestrator's tab: its id (`talkTab`, `talkingTo`), its conversation as entries (`talkTranscript`), where a message there stands (`talkSays`) | a terminal |
@@ -107,7 +106,10 @@ or answered (`AttachedFace.as`, synchronous only), `wire.state` is that face's v
 writes through it, so a subject never knows there is more than one. What a face can do on its
 machine is **declared** by whoever makes it (`FaceCapabilities`, read as `wire.face`; R3): a door that
 opens a link, an editor or the clipboard asks `cannot(wire.face, …)` and says the sentence where it
-cannot. Anything a subject's `facts()` *does* — which lane is read, where the line's rows are for a
+cannot. **A face is painted in the skin declared for its terminal, or else the window's as it is now**
+(`faceSkin`, asked every frame, so a face follows the derived greys when the terminal answers), and
+whatever a subject paints into its frame, the line you type on, is in that skin (`FaceScreenDeps.paint`).
+`AppOptions.skinFrom` is the env and tty the skin is read from, for a test. Anything a subject's `facts()` *does* — which lane is read, where the line's rows are for a
 click — is done only for the face that `fronts`, or two faces at two sizes take turns undoing each
 other. A second face's frame has a performance test (`test/wire/faces.probe.test.ts`).
 
@@ -489,15 +491,17 @@ nothing else. **Add a kind here by making it a tab, not by making a second pane.
   never the last start, which for chats the window reopens at once is a race). What it ran in the
   background did not come back, and the window says so; a harness that could not be read is named
   in the panel rather than drawn as an empty list.
-- **A linked server's orchestrator is a fourth kind, and has no lane either** (`talk-tab.ts`): a
-  tab per server beside this machine's own (`talk:<machine>`, which no lane id can be), drawing your
-  conversation there in the strip where this one's goes, with the same line. A click is `showTalk`,
-  and `talkingTo` is the one reading of which is in front. Below "Linked Tade Servers" is what it
-  sends and how.
+- **A linked server's orchestrator is a fourth kind, and has no lane either** (`talk-tab.ts`):
+  `talk:<machine>`, which no lane id can be, drawing your conversation there in the strip where this
+  one's goes, with the same line. **The lower pane draws one orchestrator, the one of the machine you
+  stand on** (`orchestratorTabOf(state.machine)`), called *orchestrator*; another machine's is drawn
+  beside it, by that machine's name, only while it is the one in front. A click is `showTalk`, and
+  `talkingTo` is the one reading of which is in front. Below "Linked Tade Servers" is what it sends,
+  how, and what goes to which.
 
 ## Lanes that draw their own screen
 
-A program on the alternate screen — Claude Code, an editor a shell was pointed at — keeps no
+A program on the alternate screen — an editor a shell was pointed at, a TUI in a lane — keeps no
 scrollback for anybody else to move, and draws its own controls where nothing in a capture says which
 cell is one. Both facts are **declared by the driver, per lane**, never guessed from what was launched:
 a shell with `vim` open in it is the same situation as an agent that draws its own conversation.
@@ -520,8 +524,8 @@ a shell with `vim` open in it is the same situation as an agent that draws its o
   a thumb is never the whole track — and the plain track where it is nobody's. Neither mark is ever
   given a hit, so neither lights and neither can be dragged, and `reachOf` finds nowhere to go, which
   is what keeps the keys honest too: a handle that moves nothing is worse than no handle.
-- **Tade keeps the cells it drew and the lane gets the cells it drew.** The only way to press the close
-  on Claude Code's files-changed panel is for the bytes to reach the program — but then Tade cannot
+- **Tade keeps the cells it drew and the lane gets the cells it drew.** The only way to press a
+  control a program drew in its lane is for the bytes to reach the program — but then Tade cannot
   also use those cells for click-to-focus, drag-to-select and its reading of the paths in the text, and
   a click that goes to the wrong one feels broken in both directions. What Tade drew is the header, the
   column down the side, the approval card, the divider, the tabs; what the lane drew is its screen,
@@ -665,6 +669,11 @@ a shell with `vim` open in it is the same situation as an agent that draws its o
   they leave dark hairlines. An item's name is `shortened` with `…` before whatever is at its end,
   and its buttons are quiet glyphs (`Row.icon`: `×`, `≡`) that appear under the pointer and light in
   turn — `×` in red — never pushed off the edge by a long name.
+- **The account an agent runs as is on the rule under its header** (`view/main.ts`, `Routes.accountShown`),
+  at the right: `@personal · 62% of 5h left ▾`, `default` for a harness's own unnamed sign-in, and the
+  harness it borrows from for one that runs on another's (`signsInAs`: `claude-code @vrolta` on Pi
+  Durable). Pressed, it is the Account menu. On the rule rather than in the header because the header
+  gives its spare columns to the agent's name, and the account was the first thing off it.
 - **`×` on an agent closes it**: stopped and taken off the list (`closeAgent`). It asks first only
   when that would lose something — a worktree of its own with work not merged. Stopping without
   removing is in its menu. Closing every agent that has finished at once is the cleanup beside
@@ -958,7 +967,7 @@ a shell with `vim` open in it is the same situation as an agent that draws its o
   text a click may throw away, because dismissing one is an act rather than a focus moving; the file you
   have open is not, and `panelDismiss` asks what escape asks before it loses an unsaved edit.
 - **Escape stops what is thinking; ctrl+c throws away what you typed; neither ever does the other's
-  job.** This is not Tade's invention — pi, Claude Code and Codex all answer these two keys this way,
+  job.** This is not Tade's invention — pi and the other coding agents all answer these two keys this way,
   each interrupting the turn and each leaving the editor exactly as it was — and a window full of other
   people's panes is no place to invent a third convention. So escape never deletes a character: it stops
   the orchestrator's turn (`Orchestrator.interrupt`), leaving the session id, the conversation and
@@ -996,7 +1005,7 @@ a shell with `vim` open in it is the same situation as an agent that draws its o
 - **ctrl+v is read where only Tade can read the clipboard, and passed on where a program can**
   (`pasteGoes`, `pasting.ts`). A terminal pastes text on Cmd+V and nothing reads the clipboard
   but a program asked to, so a lane gets `0x16` and its program reads its own — pi pastes files,
-  a picture or text, Claude Code a picture, a shell keeps quoted-insert. On Tade's own lines the
+  a picture or text, a shell keeps quoted-insert. On Tade's own lines the
   window reads it (`Images.paste`): the orchestrator's line takes a picture first, as pi does
   beside it, then every line takes the text, handed in as a bracketed paste so each field takes
   ctrl+v exactly as it takes Cmd+V — dropped, and said, if the keyboard moved before the
@@ -1068,8 +1077,16 @@ a shell with `vim` open in it is the same situation as an agent that draws its o
 ## Linked Tade Servers
 
 A Tade Server this machine is linked to (`tade server link`, design §8.4) is drawn as a machine of
-its own: a tab per project under its name, its agents down the side, its orchestrator's tab in the
-strip. It is the only other machine the window draws; no Tade links another Tade.
+its own: a box down the rail, and **the window stands on one machine at a time** (`state.machine`, a
+face's own) — that machine's projects along the top, its agents down the side, its orchestrator the
+one in the lower pane. It is the only other machine the window draws; no Tade links another Tade.
+
+- **This machine is a machine too** (`view/machine-view.ts`). The top row and the strip read every
+  machine as one `MachineView` — its projects with what each tab says, its link's mark, its
+  orchestrator's tab — this one's built from `AppState`, a server's from `frame.machines`, this one
+  first (`machineViews`). Anything new drawn per machine is a field there, never a second reading of
+  `state.panes` beside `frame.machines`. Built in the region that reads it and never handed on, and
+  its projects worked out only when read, or the strip would be kept over the panes.
 
 - **The window does not speak `tade/1`.** The CLI does (`cli/src/linked-servers.ts`,
   `AppOptions.linkedServers`) and hands it each server's lines (`ServerSource`), its copy under
@@ -1077,13 +1094,36 @@ strip. It is the only other machine the window draws; no Tade links another Tade
   every string reduced to text (`printable`) and bounded there, so anything new drawn from a server is
   a field of `Machine` added in that fold, never a read of a line in a view. `wire/servers.ts`
   (`Servers`) is the subject, so `app.ts` never heard of any of it.
-- **Its tabs are grouped under its name**, after this machine's, which carry no name and always come
-  first: a chip per server whose menu is its projects, then a tab per project carrying the marks the
-  server's lines said (`remoteStanding`). Short of room a server folds its tabs into its chip before a
-  tab of this machine's goes in the `⋯`. The figures at the right stay this machine's.
+- **The rail is the Inbox, then every machine** (`view/rail.ts`), drawn while a server is linked or
+  anything waits on you — `railShown`, decided once, so the drawing and the lanes' sizes
+  (`Window.layout`, its `waiting` dep) agree. **It runs beside the sidebar and the pane only**, which
+  start `railWidth + 1` in; the bottom panel and the buttons are the whole width (`Layout.stripWidth`),
+  and the orchestrator's editor wraps at that width (`Keyboard.lineWidth`) — wrapped wider than it is
+  drawn, its last characters were off the right edge (`typed-line-width.test.ts`).
+  **A tile never moves and is three rows** (`TILE`): column 0 its edge, a gap, a box `TILE.box` wide
+  with the letter (or the Inbox's count) in the middle row (`skin.tile`, `[M]` plain), `TILE.after`
+  of room before the divider. **The edge is the most severe of what is there** (`edgeOf`: waiting,
+  red, working, settled, in the marks' tones, `skin.railEdge`), steady but for working, which breathes
+  on the spinner's clock (`breathesOut`); the agents' own glyphs are never drawn here. **The tile
+  shown is open, never barred**: on the selected ground, which its rows of the divider take too
+  (`openRows`, `view.ts`). Widening draws names and a line from `RAIL.named` and counted marks from
+  `RAIL.counted` (`railWidthOf` snaps below `named`). A click stands on a machine (`standOn`, the
+  servers' `stand:`, which leaves the Inbox) or opens the Inbox (`INBOX_TILE`); a right-click is a
+  machine's menu, the edge drags (`sizes.railWidth`), the leader then `0` folds or opens it, a digit
+  after the leader a machine by its place. More tiles than rows and it scrolls like every list
+  (`paged`, `rail`, `railScroll`).
+- **The top row is the tabs of the machine you stand on**, never a group per machine: a server's
+  name's chip, whose menu is its projects, then a tab per project carrying the marks the server's
+  lines said (`remoteStanding`); every other machine is only its box. Short of room a server folds
+  its tabs into its chip. The figures at the right stay everybody's.
 - **Standing in one is `state.elsewhere`, never `state.project`**, which stays the local project
   every subject acts on. It is in front only while no agent here is (`elsewhereOf`); `goElsewhere`
-  keeps where you were, and a beat with an agent here in front lets go of it.
+  keeps where you were, and a beat with an agent here in front lets go of it. **Standing on a server
+  in none of its projects is `state.machine` alone** (`goToMachine`, read by `machineAlone`): the door
+  its box opens where it has no project shown here, so choosing a machine is never refused. Its tabs
+  with none lit, its orchestrator below, and the side and pane its own with nothing chosen
+  (`seenOnMachine`) — never this machine's rows. Neither way of standing there overwrites the spot
+  you left here (`whereYouWere`).
 - **There is no remote layout: the side and the pane there are `renderSidebar` and `renderMain`**,
   drawn out of a state and a frame in which that project is the one here (`seenThere`, `side.ts`, out
   of `fromProjection`). The drawing is handed the server's ids as they are there (they are its text
@@ -1128,9 +1168,47 @@ strip. It is the only other machine the window draws; no Tade links another Tade
   here, however that goes**: a refusal or a server that is down is a line on that tab, and no `said`
   line is written. Escape there means its turn (`talkBusy`), stopped over `tade/1` by the line that
   began it, so a press on one turn never stops the next. Unread is per server.
+- **What you type goes to the machine you stand on; what this machine says stays here.** Voice
+  (`talk-start`) and a pasted picture (`Images.attach`) are typing, so they bring the orchestrator of
+  the machine you stand on in front — and only words cross, so a picture says at the paste that it
+  stays for this machine's orchestrator (`attachedSays`). The brief and a paired device's words are
+  this machine's conversation: on a server they stay there, its box saying unread, and only here do
+  they bring it in front (`ownTalkInFront`).
 - **Down is drawn from what it last said**: the chip wears `○` (`machineMark`), the rows stay with
   their ages as of `asOf` (`ageThere`), and the heading says `as of 14:02` — never an empty list,
   which reads as "nothing is running there".
+
+## DECISIONS: what waits on you
+
+The Inbox is the rail's first tile, never a tab of a project's side. It lists every machine's, as
+the away page's does (`thereRows`): this machine's `waitingItems`, and each linked machine's agents
+that ask or failed (`waitingItemsThere`, `Decisions.listed`) wearing `vps · project`, with no answers
+and no hand to Tade — they are opened there (Open agent → `goElsewhere`). **Only the list**: this
+machine's tile on the away rail, `forAway` and `inbox_seen` stay `waiting()`, this machine's alone.
+The head says whose — `INBOX n ●unseen  this Mac · 2 elsewhere` (`inboxWhose`, `+2 elsewhere`
+where the whole does not fit). Open, the side heads it (`inboxHead`) over its groups, each item two
+rows — its glyph, agent and age, then its project in `skin.where` — and the pane is the chosen item
+(`view/decisions.ts`). `state.side`, `state.decision` and `state.ticked` are a face's own.
+
+- **The card reads at `CARD_MOST` columns**, what comes after it (UP NEXT) beside it where
+  `NEXT_LEAST` is left and under it where not. Where it came from first (`project › agent`, `n of m`
+  with `‹ ›`), then what it asks, its answers numbered a row apart (side by side, three columns
+  apart, where all are short — `answerLook`: recommended amber, a yes green, a no `harm`), the doors a
+  smaller group of their own (Open agent, Later), and handing to Tade a line under both, never one of
+  the answers.
+- **An answer puts the next one in front** (`nextAfter`; Later the same without answering). A
+  document is answered in the person's own words on a prompt line (`ANSWER_IN_WORDS`,
+  `document-answer`) through the away view's `decide` as an `answer`, which the orchestrator acts on
+  (`document_answered`), or closed as Nothing follows.
+- **What waits is `@tade/core`'s `waitingItems`, never decided here.** `wire/decisions.ts` folds it
+  once a beat from the away projection's task rows and `QUEUE_READS` (whole-journal lines, never
+  the 500-line tail). The same fold is this machine's tile on the away view's rail and
+  `snapshot.inbox`, so a new kind of waiting goes in `core/src/waiting.ts` and every surface has it.
+- **An answer goes through the away view's own acts as the keyboard** (`serverActing()`,
+  `{ how: 'local' }`): a door the phone and the window share is checked and written down once.
+  Hand to Tade is news in Tade's words beside the person's next line, never words put in their mouth.
+- **Seen is written once per look** (`inbox_seen`, kept per `key@rev`), and never takes an item away:
+  it moves only the violet count.
 
 ## Drawing the queue and a plan
 

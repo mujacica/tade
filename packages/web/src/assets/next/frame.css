@@ -262,7 +262,9 @@ body {
   gap: var(--s1);
   width: 100%;
   padding: var(--s3) var(--s4) var(--s1) var(--s3);
-  font-size: 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--dim);
 }
 .grp-fold:hover {
@@ -301,12 +303,17 @@ body {
 .grp-rest {
   margin: 2px var(--s4) var(--s1) calc(var(--s4) + 22px);
 }
+/* A row: its glyph, its title and age, and one plain line (the Ledger's `row`). */
 .row {
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr) auto;
-  padding: var(--s2) var(--s4) var(--s2) calc(var(--s4) - 3px);
+  column-gap: 2px;
+  padding: calc(var(--s2) + 2px) var(--s4) calc(var(--s2) + 2px) calc(var(--s4) - 3px);
   border-left: 3px solid transparent;
   align-items: baseline;
+}
+.grp-rows > li + li {
+  border-top: 1px solid var(--line);
 }
 .row .mk {
   align-self: start;
@@ -317,20 +324,48 @@ body {
 }
 .row.on {
   background: var(--sel);
-  border-left-color: var(--st-here);
+  border-left-color: var(--amber);
+}
+/* One line: its name and project, cut at the end rather than wrapped. */
+.row-1 {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .row-1 b {
   font-weight: 600;
+  font-size: 15px;
   margin-right: var(--s2);
+}
+.row .row-machine {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 3px;
+  margin-right: var(--s2);
+  border-radius: 6px;
+  background: var(--sel);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: 1px;
 }
 .row .pj {
   display: inline-block;
   color: var(--dim);
   font-size: 13px;
 }
+/* In the Inbox the project is where it came from, said in the colour where-you-are
+   is said in, as the window's DECISIONS says it (`skin.where`). */
+.grp-rows .row .pj {
+  color: var(--st-here);
+}
 .row .t {
+  /* Not --faint: at 12.5px on the light theme's white that is 4.4:1, which axe refuses. */
   color: var(--dim);
-  font-size: 13px;
+  font-size: 12.5px;
   white-space: nowrap;
   padding-left: var(--s3);
   font-variant-numeric: tabular-nums;
@@ -338,6 +373,7 @@ body {
 .row .s {
   grid-column: 2 / 4;
   color: var(--dim);
+  font-size: 14px;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -351,21 +387,6 @@ body {
 .row.is-command .s {
   white-space: normal;
   overflow-wrap: anywhere;
-}
-/* The time left to answer before its harness gives up by itself. */
-.row .dl {
-  grid-column: 2 / 4;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.row .dl.is-gone {
-  color: var(--dim);
-  font-weight: 400;
-}
-.row .dl[hidden] {
-  display: none;
 }
 .row.is-new .row-1 b::after {
   content: " · new";
@@ -404,8 +425,29 @@ body {
 .grp-rows > li:has(> .row.on) {
   background: var(--sel);
 }
+/* A question's, a form's or a persona's answers, each a press, under the row's line. */
+.row-choices {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  /* Apart, so two answers never read as one control. */
+  gap: var(--s2);
+  padding: 0 var(--s4) calc(var(--s2) + 2px) calc(var(--s6) + var(--s1));
+}
+.row-choices .btn {
+  min-height: 30px;
+  padding: 0 var(--s3);
+  font-size: 13px;
+  white-space: normal;
+  text-align: left;
+}
+.grp-rows > li:has(> .row:hover) > .row-choices,
+.grp-rows > li:has(> .row.on) > .row-choices {
+  background: inherit;
+}
 @media (pointer: coarse) {
-  .row-press {
+  .row-press,
+  .row-choices .btn {
     min-height: 44px;
   }
 }

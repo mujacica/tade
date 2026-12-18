@@ -34,7 +34,40 @@ export const AUDITED: readonly EventType[] = [
   'web_paired',
   'web_revoked',
   'web_denied',
+  'node_drained',
+  'environment_retried',
+  'intake_answered',
 ]
+
+/**
+ * What the desk's Records filters the audit by (the Server spike's §3.4): each
+ * a set of the kinds above, read through the index by type. `refused` is a
+ * look at a line, not a kind, so it is the kinds that can refuse, and only the
+ * lines that did (`Audited.refused`).
+ */
+export const AUDIT_KINDS = {
+  people: [
+    'user_invited',
+    'invite_withdrawn',
+    'user_joined',
+    'role_changed',
+    'user_disabled',
+    'user_enabled',
+    'identity_linked',
+    'identity_unlinked',
+    'mode_changed',
+    'user_exported',
+    'user_erased',
+  ],
+  grants: ['grant_changed', 'access_checked'],
+  intake: ['intake_answered'],
+  devices: ['web_paired', 'web_revoked', 'web_denied'],
+  settings: ['config_changed', 'retention_swept', 'journal_compacted'],
+  nodes: ['node_drained', 'environment_retried'],
+  refused: ['access_checked', 'web_denied'],
+} as const satisfies Record<string, readonly EventType[]>
+
+export type AuditKind = keyof typeof AUDIT_KINDS
 
 /** One line of the audit, as a person reads it: when, who, about whom, what. */
 export interface Audited {
@@ -45,6 +78,8 @@ export interface Audited {
   for: string | null
   task: string | null
   what: string
+  /** Whether it says somebody was refused: a start the server would not make, a pairing not allowed. */
+  refused: boolean
 }
 
 const str = (value: unknown): string => (typeof value === 'string' ? value : String(value ?? ''))
@@ -91,9 +126,41 @@ export function whatOf(event: TadeEvent): string {
       return `setting ${str(d.path ?? d.key)}`
     case 'journal_compacted':
       return `compacted segment ${str(d.segment)}: ${str(d.dropped)} samples`
+    case 'web_paired':
+      return 'linked a device'
+    case 'web_revoked':
+      return 'signed a device out'
+    case 'web_denied':
+      return `refused at the door${d.why ? `: ${str(d.why)}` : ''}`
+    case 'node_drained':
+      return d.draining === true
+        ? `drained node ${str(d.node)}: it takes no new box`
+        : `took node ${str(d.node)} back into use`
+    case 'environment_retried':
+      return `built ${str(d.project)}’s environment again after it failed`
+    case 'intake_answered': {
+      const tasks = Array.isArray(d.tasks) && d.tasks.length > 0 ? ` (${d.tasks.join(', ')})` : ''
+      return `${INTAKE_DONE[str(d.act)] ?? str(d.act)} ${str(d.item)}${tasks}`
+    }
     default:
       return event.type.replace(/_/g, ' ')
   }
+}
+
+/** What a person's answer to a request from outside did, as the audit says it. */
+const INTAKE_DONE: Record<string, string> = {
+  approve: 'approved into the queue',
+  start: 'approved and started',
+  refuse: 'refused',
+  retry: 'tried again',
+}
+
+/** Whether a line says somebody was refused. */
+export function refusedIn(event: Pick<TadeEvent, 'type' | 'detail'>): boolean {
+  return (
+    (event.type === 'access_checked' && event.detail.started !== true) ||
+    event.type === 'web_denied'
+  )
 }
 
 /** The audit's lines out of the journal's, oldest first. */
@@ -108,6 +175,7 @@ export function audited(events: readonly TadeEvent[]): Audited[] {
       for: event.for ?? null,
       task: event.task ?? null,
       what: whatOf(event),
+      refused: refusedIn(event),
     }))
 }
 

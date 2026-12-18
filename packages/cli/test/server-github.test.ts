@@ -4,7 +4,7 @@ import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { githubReplay, type ReplayOptions } from '../../../test/fixtures/forge/github.ts'
 import { mkrepo } from '../../../test/fixtures/mkrepo.ts'
-import { asTheApp } from '../src/server-github.ts'
+import { asTheApp, coAuthor } from '../src/server-github.ts'
 
 // A boxed agent's checkout on a Tade Server, made as the GitHub App's where the
 // App pushes (design §8.3): its bot the author, the person a co-author. Real
@@ -27,7 +27,10 @@ const pair = generateKeyPairSync('rsa', {
   privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
 })
 
-const PERSON = { name: "Ann O'Neil", email: 'ann@example.com' }
+// Who asked, as people.yaml keeps them; and the server machine's own git
+// identity, which is whoever set it up and must never stand in for them.
+const ASKER = { name: "Ann O'Neil", email: 'ann@example.com', owner: false }
+const CHECKOUT = { name: 'Server Admin', email: 'ops@example.com' }
 
 function setUp(options: ReplayOptions & { permissions?: Record<string, 'read' | 'write'> } = {}) {
   const project = mkrepo()
@@ -59,7 +62,7 @@ function setUp(options: ReplayOptions & { permissions?: Record<string, 'read' | 
     from: project.root,
     branch: 'tade/fix-refunds',
     base: project.head(),
-    author: PERSON,
+    author: CHECKOUT,
   }
   const config = {
     extensions: {
@@ -79,6 +82,7 @@ describe('a boxed agent’s checkout where the server’s GitHub App pushes', ()
     const made = await asTheApp(repo, 'api/fix-refunds', {
       config,
       env: {},
+      asker: ASKER,
       exec,
       fetch: replay.fetch,
     })
@@ -99,6 +103,7 @@ describe('a boxed agent’s checkout where the server’s GitHub App pushes', ()
     const made = await asTheApp(repo, 'api/fix-refunds', {
       config,
       env: {},
+      asker: ASKER,
       origin: 'https://next.tade.example',
       exec,
       fetch: replay.fetch,
@@ -115,6 +120,7 @@ describe('a boxed agent’s checkout where the server’s GitHub App pushes', ()
     const made = await asTheApp(repo, 'api/fix-refunds', {
       config,
       env: {},
+      asker: ASKER,
       origin: 'http://127.0.0.1:7443',
       exec,
       fetch: replay.fetch,
@@ -130,6 +136,7 @@ describe('a boxed agent’s checkout where the server’s GitHub App pushes', ()
     const made = await asTheApp(repo, 'api/fix-refunds', {
       config,
       env: {},
+      asker: ASKER,
       exec,
       fetch: replay.fetch,
     })
@@ -141,6 +148,7 @@ describe('a boxed agent’s checkout where the server’s GitHub App pushes', ()
     const made = await asTheApp(repo, 'api/fix-refunds', {
       config: { extensions: {} },
       env: {},
+      asker: ASKER,
       exec,
     })
     expect(made).toEqual({ repo, warning: null })
@@ -152,9 +160,60 @@ describe('a boxed agent’s checkout where the server’s GitHub App pushes', ()
     const made = await asTheApp(repo, 'api/fix-refunds', {
       config,
       env: {},
+      asker: ASKER,
       exec,
       fetch: replay.fetch,
     })
     expect(made).toEqual({ repo, warning: null })
+  })
+
+  it('names the person who asked as co-author, never the checkout’s git identity', async () => {
+    const { repo, config, exec, replay } = setUp()
+    const made = await asTheApp(repo, 'api/fix-refunds', {
+      config,
+      env: {},
+      asker: { name: 'Bo Diaz', email: 'bo@example.com', owner: false },
+      exec,
+      fetch: replay.fetch,
+    })
+    expect(made.repo.trailers).toEqual([
+      'Co-authored-by: Bo Diaz <bo@example.com>',
+      'Tade-Task: api/fix-refunds',
+    ])
+    expect(made.repo.trailers?.join('\n')).not.toContain(CHECKOUT.email)
+  })
+
+  it('names nobody, and says so, for somebody people.yaml keeps no address for', async () => {
+    const { repo, config, exec, replay } = setUp()
+    const made = await asTheApp(repo, 'api/fix-refunds', {
+      config,
+      env: {},
+      asker: { name: 'Bo Diaz', owner: false },
+      exec,
+      fetch: replay.fetch,
+    })
+    expect(made.repo.trailers).toEqual(['Tade-Task: api/fix-refunds'])
+    expect(made.warning).toBe(
+      "api/fix-refunds's commits name no co-author: people.yaml keeps no address for whoever asked",
+    )
+  })
+})
+
+describe('whom a boxed commit names as co-author', () => {
+  it('is the asker by the address people.yaml keeps, by that address where it keeps no name', () => {
+    expect(coAuthor({ name: 'Bo Diaz', email: 'bo@example.com', owner: true }, CHECKOUT)).toEqual({
+      name: 'Bo Diaz',
+      email: 'bo@example.com',
+    })
+    expect(coAuthor({ email: 'bo@example.com', owner: false }, CHECKOUT)).toEqual({
+      name: 'bo@example.com',
+      email: 'bo@example.com',
+    })
+  })
+
+  it('is the checkout’s identity for the owner alone, whose machine it is', () => {
+    expect(coAuthor({ owner: true }, CHECKOUT)).toEqual(CHECKOUT)
+    expect(coAuthor({ owner: true }, undefined)).toBeNull()
+    expect(coAuthor({ name: 'Bo Diaz', owner: false }, CHECKOUT)).toBeNull()
   })
 })

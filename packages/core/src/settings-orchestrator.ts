@@ -1,5 +1,6 @@
 import type { Config, ThinkingLevel } from './config.ts'
 import { HARNESS_CHOICES } from './model.ts'
+import { PERSONALITIES, PERSONALITY_ABOUT } from './personality.ts'
 import { orchestratorAccount, ownSignInName } from './project.ts'
 import type { Setting, SettingGroup } from './settings.ts'
 import { accountsAbout, ownSignInSaid } from './settings-models.ts'
@@ -7,6 +8,9 @@ import { accountsAbout, ownSignInSaid } from './settings-models.ts'
 // The one you talk to: what it runs in, on and at, and when Tade makes its
 // conversation shorter. Its own file because `settings.ts` is at its budget,
 // the reason `settings-keep.ts` gives.
+
+/** Where the profile is, as the person would find it: `youProfilePath` under the usual home. */
+const YOU_FILE_SAID = '~/.tade/personality/you.json'
 
 /** `levels` is what its harness can be told to think at, least to most. */
 export function orchestratorGroup(config: Config, levels: readonly ThinkingLevel[]): SettingGroup {
@@ -20,13 +24,13 @@ export function orchestratorGroup(config: Config, levels: readonly ThinkingLevel
         title: 'Harness',
         means: 'the program you talk through; each harness keeps its own conversation',
         value: config.orchestrator.harness,
-        fallback: 'pi',
+        fallback: 'durable',
         // Only the harnesses that can be the thing you talk to.
         type: {
           kind: 'choice',
           options: HARNESS_CHOICES.filter((one) => one.orchestrates).map((one) => one.id),
         },
-        keywords: ['claude', 'code', 'pi', 'agent'],
+        keywords: ['claude', 'code', 'pi', 'durable', 'agent'],
         live: false,
       },
       {
@@ -53,6 +57,65 @@ export function orchestratorGroup(config: Config, levels: readonly ThinkingLevel
       },
       ...accountRow(config),
       {
+        // Live: a change to what it is told starts it again on the same
+        // conversation between turns (`wire/keeping.ts`), which reads that
+        // conversation whole once — so it is said, not hidden.
+        path: 'orchestrator.personality',
+        saidAs: [
+          'personality of yours',
+          'your personality',
+          'a personality',
+          'grumpy personality',
+          "orchestrator's personality",
+          'orchestrator’s personality',
+          'mission control',
+          'grumpy senior',
+        ],
+        title: 'Personality',
+        means:
+          'how it sounds — its wording and humour, never what it does or may change. It moves between turns, and switching reads its conversation again once',
+        value: config.orchestrator.personality,
+        fallback: 'vanilla',
+        type: {
+          kind: 'choice',
+          options: [...PERSONALITIES],
+          list: true,
+          about: Object.fromEntries(
+            PERSONALITIES.map((name) => [
+              name,
+              {
+                group: 'Personality',
+                note: PERSONALITY_ABOUT[name].note,
+                label: PERSONALITY_ABOUT[name].label,
+              },
+            ]),
+          ),
+        },
+        keywords: [
+          'tone',
+          'style',
+          'character',
+          'vanilla',
+          'mission control',
+          'grumpy',
+          'grumpy senior',
+        ],
+        live: true,
+      },
+      {
+        // `never` (`reach.ts`): only the person decides what is read about
+        // them. Read at the orchestrator's next start or the next look at
+        // what it would be told, which is when an off deletes the file.
+        path: 'orchestrator.learn_you',
+        title: 'Learn how you talk',
+        means: `for the You personality: count your habits out of what you say to it — how long, how direct, which languages, a few common phrases, never a sentence of yours — into ${YOU_FILE_SAID}. Counted again when its conversation starts fresh; off deletes it`,
+        value: String(config.orchestrator.learn_you),
+        fallback: 'false',
+        type: { kind: 'flag' },
+        keywords: ['learn', 'my style', 'how i talk', 'sound like me', 'profile'],
+        live: true,
+      },
+      {
         path: 'orchestrator.reflect',
         title: 'Look back at finished tasks',
         means: 'write down a lesson when a task lands, if there is one to write',
@@ -64,6 +127,7 @@ export function orchestratorGroup(config: Config, levels: readonly ThinkingLevel
       {
         // Read by the window between turns, so it moves at once.
         path: 'orchestrator.compact_at',
+        saidAs: ['compact at', 'compact your context', 'when you compact'],
         title: 'Compact at',
         means:
           'how full its context may get before Tade compacts it — between turns, never while you type — keeping the conversation and its session, shorter. 0 leaves it to the harness',

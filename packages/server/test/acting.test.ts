@@ -2,16 +2,15 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { EventInput, TadeEvent } from '@tade/core/events'
 import { taskDir } from '@tade/core/home'
-import { NO_PROOFS } from '@tade/protocol/serve'
 import type { WebActing } from '@tade/web'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { NOT_ON_THE_SERVER_YET, ServerActs, serverTaskRev } from '../src/acting.ts'
 
 // The acts a device may ask of the server, in process: park is the one that
-// runs; every other verb is refused in words, and so is one that needs a
-// passkey on the press where nothing sets its ceremony (`proving.ts`, held in
-// `link.test.ts` over `tade/1`).
+// runs; every other verb is answered in words while no Tade of the user's
+// holds the server. No verb asks for a passkey of its own (the two doors,
+// held over `tade/1` in `link.test.ts`).
 
 const me = { user: 'u_1', device: '0123456789abcdef' }
 let n = 0
@@ -94,8 +93,8 @@ describe('what a device may ask the server to do', () => {
       as: 'a-reviewer',
       words: 'looks right',
     })
-    // With nothing to set a ceremony, a verb that asks for the passkey is refused, never run without it.
-    expect(comment.refused).toBe(NO_PROOFS)
+    // No verb asks a passkey of its own: one a server once asked it for is answered like the rest.
+    expect(comment).toMatchObject({ refused: null, outcome: { said: NOT_ON_THE_SERVER_YET } })
     const once = key()
     await server.act(me, 'park', { task: 'pay/fix', was, key: once, rev: 0, parked: true })
     expect(
@@ -105,21 +104,13 @@ describe('what a device may ask the server to do', () => {
     })
   })
 
-  it('asks for the passkey on the very press of a verb the away view wants it fresh for', async () => {
-    // A device's session is its key's bearer token, with no passkey use behind
-    // it to be minutes old: so `set` and `update` (`fresh`) ask as `proof` ones do.
+  it('runs what the away view once asked a passkey on the press for, on the device’s session alone', async () => {
     const home = tmp('tade-server-acts-')
-    const proved: string[] = []
-    const prove = async (_asker: unknown, act: string, proof?: { ceremony: string }) => {
-      proved.push(act)
-      return proof?.ceremony === 'pressed' ? null : 'that one asks for your passkey'
-    }
     const server = await ServerActs.open({
       home,
       epoch: 'e1',
       append: async (line) => ({ ...line, seq: 1 }) as unknown as TadeEvent,
       tell: () => {},
-      prove,
     })
     const ran: string[] = []
     const acting = new Proxy({} as WebActing, {
@@ -132,20 +123,13 @@ describe('what a device may ask the server to do', () => {
     const set = { machine: 'here', was: 'r1', rev: 0, setting: 'agents.commit', value: 'never' }
     const update = { machine: 'here', was: 'r1', rev: 0, what: 'check' }
     expect(await server.act(me, 'set', { ...set, key: key() })).toMatchObject({
-      outcome: null,
-      refused: 'that one asks for your passkey',
+      refused: null,
+      outcome: { did: true },
     })
     expect(await server.act(me, 'update', { ...update, key: key() })).toMatchObject({
-      outcome: null,
-      refused: 'that one asks for your passkey',
+      refused: null,
+      outcome: { did: true },
     })
-    expect(ran).toEqual([])
-    const done = await server.act(me, 'set', { ...set, key: key() }, { ceremony: 'pressed' })
-    expect(done).toMatchObject({ refused: null, outcome: { did: true } })
-    expect(ran).toEqual(['set'])
-    expect(proved).toHaveLength(3)
-    // A verb that wants neither is never asked for one.
-    await server.act(me, 'park', { task: 'pay/fix', was: 'r1', key: key(), rev: 0, parked: true })
-    expect(proved).toHaveLength(3)
+    expect(ran).toEqual(['set', 'update'])
   })
 })

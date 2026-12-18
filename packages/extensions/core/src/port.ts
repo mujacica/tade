@@ -1,4 +1,5 @@
 import type { DeclaredReach, JudgeReplayScore } from '@tade/core'
+import type { Advice, AdviseRequest } from './advise.ts'
 import type { Hold, HoldRequest } from './hold.ts'
 import type { ExtensionWatch } from './watch.ts'
 
@@ -69,12 +70,13 @@ export interface ExtensionSetting {
   envFrom?: string
   /**
    * How far the orchestrator reaches into it (`settingReach`, `declaredReach`),
-   * and the sentence said when it refuses. `asked` is for a setting that only
-   * says which of the person's own things this reads or names — in the same
-   * place, with the same credential — and it then changes it when their own
-   * words name it. `never` is everything else: where it sends anything, who it
-   * reads as, what an agent or a watch may do on its own. Undeclared is `never`,
-   * and so is a `secret`, the switch and a `*_env` key, whatever is said here.
+   * and the sentence the person is told when their words are asked for:
+   * `asked` changes it when a line of theirs names it, and `never` refuses it
+   * whatever they say. Since 2026-12-17 every setting is `asked` unless the
+   * extension says otherwise — the person opened these to their own words —
+   * so what matters most here is the sentence: where it sends anything, who it
+   * reads as, what an agent or a watch may do on its own. A `secret`'s value is
+   * never the orchestrator's, whatever is said here (`credentialAt`).
    */
   reach?: DeclaredReach
 }
@@ -364,8 +366,21 @@ export interface ExtensionWorkbench {
   }): Promise<{ task: string; worktree: string }>
   /** Tade's own process: the window. */
   readonly pid: number
-  /** What Tade is running: every lane, with the task it belongs to and its process. */
-  lanes(): readonly { id: string; task: string; kind: string; pid: number | null; alive: boolean }[]
+  /**
+   * What Tade is running: every lane, with the task it belongs to and its
+   * process. `lost` is one that was running when Tade last closed and that the
+   * window opens again where it left off — not there yet, and not gone either.
+   * Only one it will open is marked (`Agents.forExtensions`): a lost lane the
+   * window leaves shut is gone, however long the registry keeps it.
+   */
+  lanes(): readonly {
+    id: string
+    task: string
+    kind: string
+    pid: number | null
+    alive: boolean
+    lost?: boolean
+  }[]
   /**
    * What each agent has been doing lately. For reading whether an agent is
    * getting anywhere; there is nothing here to act with, and acting on what it
@@ -712,6 +727,13 @@ export interface TadeExtension {
   /** What should happen before an act reaches anybody — a review opened, an agent started (`hold.ts`). Only ever a wait. */
   hold?(ctx: ExtensionContext, request: HoldRequest): Promise<Hold | null>
   /**
+   * What it would say about an act that has already happened — a plan kept,
+   * queued work held — as lines beside the answer (`advise.ts`). Never a
+   * refusal, never a wait: it runs after the act, under a short deadline, and
+   * late is said rather than waited for.
+   */
+  advise?(ctx: ExtensionContext, request: AdviseRequest): Promise<Advice | null>
+  /**
    * Which of the things in front of somebody they meant, when the letters they
    * typed matched none of them. Answered with ids from `choices` and nothing
    * else — an id that was not offered is dropped — best first, and an empty
@@ -721,7 +743,7 @@ export interface TadeExtension {
   meant?(ctx: ExtensionContext, request: MeantRequest): Promise<readonly string[]>
   /**
    * The findings a judge it runs has raised, read out of its own record — never
-   * by asking a model, because the window asks on a clock. It is how the races,
+   * by asking a model, because the window asks on a clock. It is how
    * Evaluations and a paired phone read findings without knowing whose they are.
    */
   findings?(ctx: ExtensionContext): Promise<readonly JudgeFinding[]>

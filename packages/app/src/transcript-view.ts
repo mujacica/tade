@@ -11,7 +11,7 @@ import { fileName } from './paths.ts'
 import type { Skin } from './skin.ts'
 import { type Entry, KEPT_AS, type Transcript, toolName } from './transcript.ts'
 import { fit, type Pointer, Row } from './ui.ts'
-import { markdownLines } from './viewer.ts'
+import { markdownLines, markdownTints } from './viewer.ts'
 
 // The conversation with the orchestrator, laid out like a terminal you read:
 // your words after `❯`, what it did as a line each — spinning while it works,
@@ -33,11 +33,13 @@ export interface Line {
 /** Formatting the same answer at the same width again is wasted work on every frame. */
 const formatted = new Map<string, string[]>()
 
-function markdown(text: string, width: number, plain: boolean): string[] {
-  const key = `${width}\0${plain ? 1 : 0}\0${text}`
+function markdown(text: string, width: number, skin: Skin): string[] {
+  // Keyed by the colours too: when the terminal's theme changes the skin is
+  // derived again, and an answer laid out in the old one would keep its colours.
+  const key = `${width}\0${markdownTints(skin)}\0${text}`
   const hit = formatted.get(key)
   if (hit) return hit
-  const lines = markdownLines(text, width, plain)
+  const lines = markdownLines(text, width, skin)
   while (lines.length > 0 && stripTerminalSequences(lines.at(-1) ?? '').trim() === '') lines.pop()
   if (formatted.size > 400) formatted.clear()
   formatted.set(key, lines)
@@ -164,7 +166,7 @@ function entryLines(entry: Entry, width: number, skin: Skin, now: number): Drawn
       return [{ text: skin.hint(`  → ${printable(entry.text)}`) }]
     case 'said': {
       const room = Math.max(10, width - 2)
-      const lines = [...markdown(entry.text, room, !skin.colour)]
+      const lines = [...markdown(entry.text, room, skin)]
       if (entry.streaming && lines.length > 0) {
         // After the words, not after the padding that fills the line out.
         // biome-ignore lint/suspicious/noControlCharactersInRegex: colour codes are what it steps past.

@@ -91,7 +91,7 @@ description: Add a new signal to `tade status` (e.g. test results, context usage
   base are held while a stat of `HEAD`, `packed-refs`, the base's refs, `worktrees/*` and each
   worktree's folder reads the same, for at most `PROJECT_MS`; a failed one is never held.
 - **The machine's processes are one sample a look, shared** (`src/proc-table.ts`, `Held.sampler`):
-  agents, tool servers, ports and — handed back as `StatusAnswer.processes`, offered to the window's
+  agents, ports and — handed back as `StatusAnswer.processes`, offered to the window's
   `machineWatch` — what Tade is using. On Linux it reads `/proc`: `stat` for the followed (the
   window, its lanes, every pinned agent and everything under them) and the new, everything every
   `FULL_MS`, so an outside session is found up to a minute late; elsewhere one `ps`. Never a second

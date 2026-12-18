@@ -50,6 +50,18 @@ export const CLOSE_WHEN_DONE_WORDS = [
   'cleanup',
 ]
 
+/**
+ * What names the setting in a person's words (`Setting.saidAs`): never
+ * `closing` or `finished agents` alone, which is how somebody asks for an
+ * agent to be closed now rather than for the rule to change.
+ */
+export const CLOSE_WHEN_DONE_SAID = [
+  'close agents when done',
+  'close when done',
+  'auto-close',
+  'auto close',
+]
+
 /** One task, as far as closing its agent goes. */
 export interface CloseFacts {
   /** The `task_done` still owed a close, or null where nothing is. */

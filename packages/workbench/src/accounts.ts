@@ -8,11 +8,13 @@ import {
   orchestratorAccount,
   ownSignInName,
   type PlanChoice,
+  type PlanSaid,
   type PlanSource,
   type PlanWindow,
   planStandings,
   secretCommand,
   signInUse,
+  signsInAs,
   type TadeEvent,
   windowLabel,
 } from '@tade/core'
@@ -58,9 +60,9 @@ export interface AccountView {
   canSignIn: boolean
   /**
    * The provider this harness's own sign-in pays for, as the harness declares
-   * it (`WorkerAdapter.provider`) — `anthropic` for Claude Code, `openai` for
-   * Codex. Null where a harness reaches many and names none, which is pi: its
-   * providers are its own `auth.json`'s to say, one per model.
+   * it (`WorkerAdapter.provider`). Null where a harness reaches many and names
+   * none, which is Pi Durable: its providers are its own `auth.json`'s to say,
+   * one per model.
    *
    * Here because being signed in to a harness *is* having a credential for
    * the provider it talks to, and the window had no way to know that: it read
@@ -107,6 +109,8 @@ export function planWindows(limits: {
 export function signIns(config: Config): { harness: string; name: string | null }[] {
   const out: { harness: string; name: string | null }[] = []
   for (const harness of Object.keys(HARNESS_ADAPTERS)) {
+    // One that runs on another harness's sign-ins has none of its own to list (`signsInAs`).
+    if (signsInAs(harness) !== harness) continue
     out.push({ harness, name: null })
     for (const [name, account] of Object.entries(config.accounts)) {
       if (account.harness === harness) out.push({ harness, name })
@@ -142,12 +146,32 @@ export function planSources(
     adapterFor: (harness: string, name: string | null) => WorkerAdapter
     /** Whose subscription each sign-in is, as it last said (`identityOf`), where it has been asked. */
     identity?: (harness: string, name: string | null) => string | null
+    /**
+     * The last reading of each sign-in's plan the journal holds
+     * (`plansSaidFrom`), for when its harness holds nothing as new: between
+     * conversations and after a restart, which is when a harness that hears
+     * its plan only while working (`while-working`) has nothing at all.
+     */
+    remembered?: (harness: string, name: string | null) => PlanSaid | null
+    /**
+     * The adapters already made for a harness that runs on this sign-in
+     * without being its own (`borrowersOf`) — Pi Durable on a Claude Code
+     * account — whose live reading is this sign-in's plan too. Only ones
+     * already made: making one here would start a harness on the window's beat.
+     */
+    borrowing?: (harness: string, name: string | null) => readonly WorkerAdapter[]
   },
 ): PlanSource[] {
   return signIns(config).map(({ harness, name }) => {
     const adapter = opts.adapterFor(harness, name)
     const can = adapter.capabilities.spend.limits
-    const said = can === 'none' ? null : adapter.limits()
+    const said =
+      can === 'none'
+        ? null
+        : newestSaid(
+            [adapter, ...(opts.borrowing?.(harness, name) ?? [])],
+            opts.remembered?.(harness, name),
+          )
     const ownName = name === null ? ownSignInName(config, harness) : null
     const identity = opts.identity?.(harness, name) ?? null
     return {
@@ -158,15 +182,50 @@ export function planSources(
       can,
       pays: paysFor(config, name, adapter),
       why: adapter.capabilities.why.limits ?? null,
-      said: said ? { at: said.at, windows: planWindows(said) } : null,
+      said,
       uses: signInUse(config, harness, name),
     }
   })
 }
 
 /**
+ * The harnesses that run on this harness's sign-ins rather than their own
+ * (`signsInAs`): Pi Durable on Claude Code's.
+ */
+export function borrowersOf(harness: string): string[] {
+  return Object.keys(HARNESS_ADAPTERS).filter(
+    (one) => one !== harness && signsInAs(one) === harness,
+  )
+}
+
+/**
+ * What a sign-in last said about its plan: the newest reading any adapter
+ * running on it holds — its harness's own first, so a tie is that one's —
+ * unless the journal remembers a newer one. A tie with the journal is the
+ * harness's: the same reading, and one it still holds is not one that had to
+ * be remembered.
+ *
+ * A borrowing harness's reading is read live, as its own is: the journal's
+ * `plan_said` is read back only as the window opens (`rememberPlans`), so a
+ * durable agent's plan was otherwise on the bar only after a restart.
+ */
+function newestSaid(
+  adapters: readonly WorkerAdapter[],
+  remembered: PlanSaid | null | undefined,
+): PlanSaid | null {
+  let held: PlanLimits | null = null
+  for (const adapter of adapters) {
+    const one = adapter.limits()
+    if (one && (!held || one.at > held.at)) held = one
+  }
+  if (remembered && (!held || remembered.at > held.at)) return remembered
+  return held ? { at: held.at, windows: planWindows(held) } : null
+}
+
+/**
  * Every sign-in's plan, after asking each one that can be asked without running
- * anything (`anytime`) and has nothing true to say yet — all at once, each
+ * anything (`anytime`) and has nothing true to say yet, or only what the journal
+ * remembers — all at once, each
  * within `timeoutMs` — or only `only`, where a start names the one it would
  * spend.
  *
@@ -179,7 +238,7 @@ export function planSources(
  */
 export async function askPlans(
   config: Config,
-  opts: { adapterFor: (harness: string, name: string | null) => WorkerAdapter },
+  opts: Parameters<typeof planSources>[1],
   timeoutMs: number,
   only?: PlanChoice,
 ): Promise<PlanSource[]> {
@@ -189,7 +248,9 @@ export async function askPlans(
     before.map(async (source, at) => {
       if (source.can !== 'anytime' || source.pays !== 'plan') return
       if (only && (source.harness !== only.harness || source.account !== only.account)) return
-      if (standings[at]?.cannotTell === null) return
+      // A remembered reading is worth asking past: this harness can say now.
+      const standing = standings[at]
+      if (standing?.cannotTell === null && !standing.remembered) return
       // Never throws, by the port's word; what it could not hear it has said.
       await opts.adapterFor(source.harness, source.account).askLimits(timeoutMs)
     }),
@@ -202,15 +263,15 @@ export async function askPlans(
  * to be used up at all.
  *
  * An added account answers with the kind a person wrote down for it: an API key
- * is money per token, whatever its harness can say about prices. Codex is why
- * that is not read off `spend.usd` — it declares it prices nothing on any
- * account, which is true of Codex and says nothing about who is billed.
+ * is money per token, whatever its harness can say about prices — never read
+ * off `spend.usd`, since a harness that declares it prices nothing on any
+ * account says nothing about who is billed.
  *
  * A harness's own sign-in has only its own declaration to go on, and that is
  * the right answer there: `none` is a harness that cannot be charged per turn,
  * which is a plan, and pi pricing every turn is not one. So is one that can be
  * asked about its plan whenever (`limits: 'anytime'`): a router whose sign-in
- * reaches plans and keys alike (OpenCode) prices the turns a key pays for and
+ * reaches plans and keys alike prices the turns a key pays for and
  * says turn by turn which a plan paid for, so its money is no answer here, and
  * what it can be asked is a plan's window or nothing.
  */

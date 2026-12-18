@@ -38,6 +38,7 @@ import {
 } from '@tade/workbench'
 import { approvalMethods } from './host-approvals.ts'
 import { documentMethods } from './host-documents.ts'
+import { inboxMethods } from './host-inbox.ts'
 import { lessonMethods } from './host-lessons.ts'
 import {
   type InventoryHost,
@@ -46,9 +47,8 @@ import {
   type UpdateHost,
 } from './host-machine.ts'
 import { noteMethods } from './host-notes.ts'
+import { personaMethods } from './host-personas.ts'
 import { doneRuleOf, scheduleMethods } from './host-queue.ts'
-import { type RaceHost, raceMethods } from './host-race.ts'
-import { type ReplayHost, replayMethods } from './host-replay.ts'
 import { templateMethods } from './host-templates.ts'
 import { type Arming, allowMethod, allowTool, waiting } from './origin.ts'
 
@@ -192,10 +192,6 @@ export interface ToolHostOptions {
   updates?: UpdateHost
   /** What each machine has, and moving keys into one file: the window's (`host-machine.ts`). */
   inventory?: InventoryHost
-  /** Starting, reading and picking a race: the window's (`host-race.ts`). */
-  race?: RaceHost
-  /** Starting a replay and reading one: the window's (`host-replay.ts`). */
-  replay?: ReplayHost
   /**
    * What the extensions say should happen before the orchestrator starts an
    * agent with something to do (`@tade/extensions-core` `hold.ts`; design
@@ -260,6 +256,7 @@ export class ToolHost {
           ...(Array.isArray(p.links) ? { links: linksOf(p.links) } : {}),
           ...(p.done ? { done: doneRuleOf(p.done) } : {}),
           ...(p.produces ? { produces: String(p.produces) } : {}),
+          ...(Array.isArray(p.follows) ? { follows: p.follows.map(String) } : {}),
           ...((TASK_KINDS as readonly unknown[]).includes(p.kind)
             ? { kind: p.kind as TaskKind }
             : {}),
@@ -274,6 +271,8 @@ export class ToolHost {
       },
       // Documents tasks produced: `host-documents.ts`, where the boundary is.
       ...documentMethods(tade),
+      // Questions as Inbox items: `host-inbox.ts`.
+      ...inboxMethods(tade),
       // A mistake seen twice, proposed as a check and parked: `host-lessons.ts`.
       ...lessonMethods(tade),
       // Updating what Tade runs and reloading the window: `host-machine.ts`.
@@ -283,15 +282,14 @@ export class ToolHost {
       'queue/list': async () => queueOf(opts).describe(),
       // Stored workflows: `host-templates.ts`, where the boundary is.
       ...templateMethods(tade),
-      // Races, which the window's queue starts and the person picks: `host-race.ts`.
-      ...raceMethods(() => opts.race),
-      // Replays, which the window's queue starts and paces: `host-replay.ts`.
-      ...replayMethods(() => opts.replay),
+      // Personas proposed and decided from how past tasks ran: `host-personas.ts`.
+      ...personaMethods(tade),
       // Work that arrived from outside, read and never acted on. Two methods
       // and deliberately not a third: there is no way from here to approve,
-      // refuse or retry one, and no way to change a grant — `settingReach`
-      // has the whole `surfaces.intake` subtree at `never`, and the text the
-      // orchestrator reads all day does not get to put itself on an allowlist.
+      // refuse or retry one. A grant is a setting, changed through
+      // `config/change` on the person's own words naming it (`settingReach`),
+      // so the text the orchestrator reads all day cannot put itself on an
+      // allowlist.
       //
       // Neither answer carries the request's own words. `inboxFrom` and
       // `inboxProvenance` have nowhere to put a body, which is the
@@ -816,6 +814,9 @@ function planOf(p: Record<string, unknown>): Plan {
           const approved = one.approved === true ? { approved: true } : {}
           return { agent: text(one.agent), why: text(one.why), ...approved }
         }),
+        ...(Array.isArray(agent.follows)
+          ? { follows: agent.follows.map(text).filter(Boolean) }
+          : {}),
         touches: (Array.isArray(agent.touches) ? agent.touches : []).map(text).filter(Boolean),
         ...(agent.at ? { at: text(agent.at) } : {}),
         ...(agent.model ? { model: text(agent.model) } : {}),

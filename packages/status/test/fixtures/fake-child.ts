@@ -36,7 +36,6 @@ const answer = (id: number) => ({
       generatedAt: new Date().toISOString(),
       projects: [],
       elsewhere: [],
-      toolServers: { looked: true, alive: 0 },
       warnings: [],
     },
     spent: { spawns: 0, rss: process.memoryUsage.rss(), pid: process.pid },

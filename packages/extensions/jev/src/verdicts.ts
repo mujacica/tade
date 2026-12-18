@@ -217,18 +217,27 @@ export const verdictsWatch: ExtensionWatch = {
   id: 'verdicts',
   title: 'Findings nobody has answered',
   means:
-    'looks for findings an agent has accounted for and nobody has judged, and ones whose agent is gone',
+    'tells the orchestrator about each finding the moment it is ready to judge — accounted for by its agent, or its agent gone — and looks hourly for any it missed, and for a finding about a change nobody in particular wrote that the review did not ask about',
   every: '1h',
   // Nothing to start: what to do about a finding is a decision, and a
   // decision is a person's or the orchestrator's. This asks; it never
   // answers, and no finding here becomes a false positive by getting old.
   offers: 'ask',
-  // Two is the right ceiling on agents started and the wrong one on questions
-  // asked. Nine findings sat open for three days while this told somebody
-  // about two of them an hour, each exactly once — so the backlog was being
-  // metered rather than answered. Nothing here starts anything, so what the
-  // number bounds is how much of a page the orchestrator is handed at once.
-  most: 8,
+  // Told the moment a finding is ready to judge, not at the next hour. Nine
+  // sat open for three days while this told two an hour; fifty sat for hours
+  // on 2026-12-16 while it told eight. So it starts nothing and caps nothing —
+  // a look that tells, tells all it found, in one message (`Schedules`) — and
+  // it is woken by each thing that makes a finding ready: an agent accounting
+  // for one, and an agent finishing or its lane going. Not by `jev.review`: a
+  // finding about a change nobody in particular wrote is ready the moment it
+  // is raised, and the review's own line about it asks for the verdict
+  // (`NOBODYS`), so being woken by it told the orchestrator the same finding
+  // twice, seconds apart. The hour is the net for whatever a wake misses, and
+  // what says the 1d, 3d and 7d rungs.
+  wokenBy: {
+    tools: ['jev_account'],
+    events: ['task_done', 'run_exited'],
+  },
   // On beside the reading it closes the loop on, because half a loop is what
   // an empty calibration table is: findings nobody answered, and no way to
   // say whether any of the questions were worth asking. It costs nothing —
@@ -245,7 +254,14 @@ export const verdictsWatch: ExtensionWatch = {
     // journal's `task_done` is all that may be concluded from — an agent
     // is not gone because nobody is looking.
     const agents = ctx.tade?.agents() ?? null
-    const running = new Set((agents ?? []).map((agent) => agent.task))
+    // Nor is one the window is about to open again: an agent working when Tade
+    // closed is marked `lost` and reopened where it left off, but a window's
+    // first look runs the schedules before that reopen has listed it, and an
+    // hour-old finding about it was told as its agent gone.
+    const comingBack = (ctx.tade?.lanes() ?? [])
+      .filter((lane) => lane.kind === 'agent' && lane.lost === true)
+      .map((lane) => lane.task)
+    const running = new Set([...(agents ?? []).map((agent) => agent.task), ...comingBack])
     // Whose a finding is, is whose commits the change holds, so a finding
     // about one agent's commit is never counted as thirty-three tasks'.
     const reviews = await whoseReadings(
@@ -262,6 +278,10 @@ export const verdictsWatch: ExtensionWatch = {
           one.tasks.every(
             (task) => record.finished.has(task) || (agents !== null && !running.has(task)),
           ),
+        // The journal's word that nobody is left to answer: no grace is owed.
+        // Only not in the window is not that — it may be opened again.
+        finished: (one) =>
+          one.tasks.length === 0 || one.tasks.every((task) => record.finished.has(task)),
         // A change that is one agent's own commits is somebody's to answer for;
         // a branch several agents share is nobody's, however many of them are
         // still at their desks. Without this the second kind fell between the

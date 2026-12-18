@@ -4,10 +4,44 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import type { TadeEvent } from '@tade/core/events'
+import { WAITING_GROUP_WORDS } from '@tade/core/waiting'
 import { LinkAsk } from '@tade/protocol/frames'
-import { bodyOf, type LinkServer, send } from '@tade/protocol/serve'
+import { bodyOf, type Device, type LinkServer, send } from '@tade/protocol/serve'
 import { Challenges } from '@tade/web/passkeys'
+import type { PlaceSource } from '@tade/web/places'
 import { ALGORITHMS, type Credential, userIdOf, verifyMade, verifyProved } from '@tade/web/webauthn'
+import type { Audited, AuditKind } from './audit.ts'
+import { couldRead, type GrantsRouteContext, grantsRead, grantsWrite } from './desk-grants.ts'
+import {
+  type Answered,
+  type IntakeAnswered,
+  type IntakeHolder,
+  type IntakeRouteContext,
+  intakeAct,
+  intakeRead,
+  intakeSourceWrite,
+} from './desk-intake.ts'
+import { drainWrite, fleetRead, type NodesRouteContext, rebuildWrite } from './desk-nodes.ts'
+import {
+  type HeldTades,
+  LinkAsks,
+  type PeopleRouteContext,
+  type PeopleVerb,
+  peopleAct,
+  peopleRead,
+  yourself,
+} from './desk-people.ts'
+import { deskPlaces } from './desk-places.ts'
+import {
+  chainRead,
+  eraseWrite,
+  exportWrite,
+  keepWrite,
+  type RecordsExport,
+  type RecordsRouteContext,
+  recordsRead,
+} from './desk-records.ts'
 import {
   type DoneLine,
   HISTORY_LINES,
@@ -15,9 +49,11 @@ import {
   historyOf,
   taskOfDeskPath,
 } from './desk-tasks.ts'
+import type { EnvironmentState } from './environments.ts'
 import { IDENTITY, type People, type Role, USER_ID, userDir, usersDir } from './home.ts'
+import { keysPath, readNodeKeys } from './node-keys.ts'
+import type { FleetNode, LostNode } from './nodes.ts'
 import { OwnerLinks } from './owner-link.ts'
-import type { Proving } from './proving.ts'
 import { retired } from './retired.ts'
 import {
   type DeskSettings,
@@ -25,7 +61,6 @@ import {
   type HeldSettings,
   NOT_HELD,
   rowAt,
-  settingAct,
   settingsHere,
 } from './settings.ts'
 import { Setup, type SetupOptions } from './setup.ts'
@@ -41,18 +76,23 @@ import { joinUrl } from './team-asks.ts'
 //   the owner (`users/<id>/passkeys.jsonl`). **Another is made the same way
 //   at a new name** with an owner link (`owner-link.ts`, `tade server
 //   owner-link`), because a passkey is held to its name; the old are kept.
-// - **A browser signs in with it**: the page makes its own device key (WebCrypto,
-//   never sent), proves the passkey, and is enrolled as a device of kind
-//   `browser` with a session — from then on it renews by signing, like any other
-//   device.
+// - **A browser logs in with it, and a login lasts `passkey_hours`** (the two
+//   doors, decided 16 Dec, as the away view's remote door): the page makes its
+//   own device key (WebCrypto, never sent), proves the passkey, and is enrolled
+//   as a device of kind `browser` with a session. It renews by signing, like any
+//   other device, **only until its login is `passkey_hours` old**
+//   (`loginUntil`, `LinkServerOptions.loginUntil`); then nothing signs it in
+//   but the passkey again, which logs that same device in anew. A login is kept
+//   in `logins.jsonl`, so a restart signs nobody out.
+// - **Inside a login nothing asks for the passkey again.** Settings, Setup's
+//   steps, people and devices are acts of the session; the server still checks
+//   each (`may`, the role), and one that cannot be undone gets the page's
+//   `confirm` sheet, never a second proof.
 // - **A link code is approved with it** — the challenge is set for exactly that
 //   act (`link <code> <fingerprint>`), and the code is claimed before the
 //   passkey is looked at, so a wrong passkey, a replay and a race all find
-//   nothing. Revoking a device asks for it the same way (`revoke <device>`).
-// - **An act whose verb asks for the passkey on the press** is proved with it
-//   too (`proving.ts`): a challenge set for exactly that act (`challengeFor`),
-//   answered on the device or, for one that holds no passkey, on `/prove#c=…`,
-//   where the page shows what the press is for before it is made.
+//   nothing. Linking hands out a key that never runs out, so it is no act of
+//   a login: it is a passkey's, every time.
 // - **Challenges are kept by the ceremony that asked**, never by the user, so
 //   two desks approving at once do not replace each other's (the pairing
 //   spike's §2.3 #5).
@@ -73,7 +113,7 @@ import { joinUrl } from './team-asks.ts'
 // - **What a person sees of themselves** (`/v1/me`): their role, linked
 //   accounts, a link code to say back on a platform, and the links a verified
 //   address suggested; **who uses the server** (`/v1/people`) for whoever may
-//   manage it. Every change is a passkey-proved act set for exactly it.
+//   manage it. Every change is an act of the signed-in session.
 
 const OWNER = 'u_1'
 
@@ -82,18 +122,91 @@ const DESK_DIR = join(dirname(fileURLToPath(import.meta.url)), 'desk')
 
 const require = createRequire(import.meta.url)
 
-/** The desk's modules beside `desk.js`: For you, Projects and a project's screen, Settings, and the guided Setup. */
+/** The desk's modules beside `desk.js`: the Inbox, Projects and a project's screen, History, Settings, the guided Setup, and a sign-in to a subscription Setup and You share. */
 const DESK_MODULES = new Set([
   'for-you.js',
   'for-you-view.js',
+  'intake.js',
+  'intake-view.js',
+  'grants.js',
+  'grants-view.js',
+  'nodes.js',
+  'nodes-view.js',
+  'records.js',
+  'records-view.js',
+  'people.js',
   'people-view.js',
+  'rail.js',
+  'rail-view.js',
   'settings-view.js',
   'shown-view.js',
   'setup-flow.js',
   'setup-view.js',
+  'sign-in-view.js',
 ])
 
-/** The fonts `desk.html` names, and the only files under `/desk/fonts/`. */
+/**
+ * The away view's own work view (`assets/next/agent-work.js`) and every module
+ * it imports, by their path under `@tade/web`'s `assets/`: an agent on a
+ * laptop on the machine rail is drawn by **the very view this machine's Desk
+ * draws one with** (`rail-view.js`), fed by `read` over `tade/1`, never a
+ * second drawing. Served at `/desk/away/<path>` by name from this list alone,
+ * so their imports of each other resolve as they do on the away view, and a
+ * path a browser chose never reaches a file. `desk-away.test.ts` holds the
+ * list to the view's whole import closure.
+ */
+export const AWAY_MODULES = new Set([
+  'acts.js',
+  'controls.js',
+  'conversation.js',
+  'dom.js',
+  'figures.js',
+  'glyphs.js',
+  'icons.js',
+  'markdown.js',
+  'store.js',
+  'trouble.js',
+  'next/acts.js',
+  'next/agent-feed.js',
+  'next/agent-find.js',
+  'next/agent-held.js',
+  'next/agent-items.js',
+  'next/agent-row.js',
+  'next/agent-work.js',
+  'next/docs.js',
+  'next/folds.js',
+  'next/in-time.js',
+  'next/make.js',
+  'next/outbox.js',
+  'next/over.js',
+  'next/place.js',
+  'next/plain.js',
+  'next/rail.js',
+  'next/talk-items.js',
+  'next/talk-row.js',
+  'next/vlist.js',
+  'next/words.js',
+  'next/work.js',
+])
+
+/**
+ * The away view's stylesheets the work view's rows are drawn with, by name,
+ * served at `/desk/away/next/<name>`: its tokens and components (`desk.css`),
+ * a pane's steps (`pane.css`), the conversation's rows (`talk.css`) and an
+ * agent's work (`agent.css`).
+ * Each is served wrapped in `@scope (.place-work)`, with its `@font-face`s,
+ * `:root` tokens and page resets left out — the desk has its own — so they
+ * draw the work view alone and never restyle the desk (`desk.html`).
+ */
+export const AWAY_STYLES = new Set(['desk.css', 'pane.css', 'talk.css', 'agent.css'])
+
+/** Where the away view's own files are, under `@tade/web`. */
+const awayAssets = () => join(dirname(require.resolve('@tade/web')), 'assets')
+
+/**
+ * The fonts `desk.html` names — Ledger's, which are the away view's own files
+ * byte for byte — and the only files under `/desk/fonts/`.
+ */
 const DESK_FONTS = new Set([
   'schibsted-grotesk-latin-wght-normal.woff2',
   'schibsted-grotesk-latin-ext-wght-normal.woff2',
@@ -125,14 +238,29 @@ type Held = KeptPasskey & { user: string }
 export const passkeysPath = (home: string, user: string) =>
   join(userDir(home, user), 'passkeys.jsonl')
 export const setupPath = (home: string) => join(home, 'setup-url')
+/** When each browser last logged in with a passkey: one line a login, the newest a device's. */
+export const loginsPath = (home: string) => join(home, 'logins.jsonl')
+
+/** One line of `logins.jsonl`: a browser device logged in with its user's passkey, at `at`. */
+interface LoginLine {
+  device: string
+  at: string
+}
+
+/** How long a passkey login lasts where the server says nothing: `surfaces.web.passkey_hours`' default. */
+const LOGIN_MS = 12 * 3_600_000
 
 export interface DeskOptions {
   home: string
   origin: string
   link: () => LinkServer
   clock?: () => number
-  /** The ceremonies set for acts, whose page and press the desk serves. */
-  proving?: Proving
+  /**
+   * How long a browser's passkey login lasts, read at every session:
+   * `surfaces.web.passkey_hours` of the server's config, never under its floor
+   * (`passkeyHoursOf`). Twelve hours where not given.
+   */
+  passkeyMs?: () => number
   /**
    * The wizard's steps 2–7 (`setup.ts`): what it is handed beyond the desk's
    * own — the forge that makes a GitHub App, this machine's node's home and
@@ -162,6 +290,46 @@ export interface DeskOptions {
    * where it is not.
    */
   settings?: (user: string) => HeldSettings | null
+  /**
+   * One person's rail (`hub.ts`'s `hub` source): this server, then their own
+   * linked local Tades. Only this server's tile where none is given.
+   */
+  places?: (user: string) => PlaceSource | null
+  /**
+   * Intake (`desk-intake.ts`): the Tade holding it now, whose acts the socket's
+   * `intake-*` go through too, and whose Tade that is. None, and the desk has no
+   * Intake.
+   */
+  intake?: {
+    held(): IntakeHolder | null
+    owner(): string
+    /** An answer written down as whoever pressed it (`intake_answered`). */
+    answered?(one: IntakeAnswered): Promise<void>
+  }
+  /** Every `grant_changed` line, for Grants' who-and-when. None, and no row says when. */
+  grantLines?: () => Promise<readonly TadeEvent[]>
+  /**
+   * Records (`desk-records.ts`): the audit a page at a time, the chain walked
+   * again, the newest sweep, and export and erasure as whoever pressed. None,
+   * and Records reads nothing.
+   */
+  records?: {
+    page(ask: {
+      before?: number
+      user?: string
+      kind?: AuditKind
+      limit: number
+    }): Promise<{ lines: Audited[]; older: number | null }>
+    verify(): Promise<{ segments: number; wrong: { segment: number; why: string }[] }>
+    swept(): Promise<{ at: string; detail: Record<string, unknown> } | null>
+    exportUser(by: string, user: string): Promise<RecordsExport>
+    erase(by: string, user: string): Promise<Record<string, unknown>>
+  }
+  /**
+   * The projects the owner's Tade has now, for Grants (`desk-grants.ts`), beside
+   * any a grant still names. None where not given: only those a grant names.
+   */
+  projects?: () => readonly string[]
   proposals?: {
     waiting(user: string): Waiting[]
     answer(user: string, id: string, yes: boolean): Promise<string | null>
@@ -187,14 +355,37 @@ export interface DeskOptions {
     | 'linkCode'
     | 'offers'
     | 'confirm'
+    | 'grant'
+    | 'openProject'
+    | 'channel'
   >
   /** Everybody `people.yaml` keeps, invitations too, for the people page. */
   people?: () => People
+  /**
+   * Each user's own Tade on the server (`ServerTades`): whether it is open, and
+   * starting it again. None, and People says nobody's is running.
+   */
+  tades?: HeldTades
   /**
    * The journal's `task_done` lines, newest first, at most `limit` of them: what
    * the history (`/v1/history`, `desk-tasks.ts`) is folded from. None where not given.
    */
   finished?: (limit: number) => Promise<readonly DoneLine[]>
+  /** The nodes lost now and where each one's boxes went (`Nodes.lost`): the Inbox's *Node lost*. None, and none is lost. */
+  lost?: () => readonly LostNode[]
+  /**
+   * Boxes & nodes (`desk-nodes.ts`): the fleet now (`Nodes.fleetNow`), and a
+   * node drained or taken back into use as whoever pressed (`Nodes.drain`).
+   * None, and the server holds no nodes.
+   */
+  fleet?: {
+    now(): Promise<readonly FleetNode[]>
+    drain(node: string, draining: boolean, by: string): Promise<void>
+  }
+  /** A project's environment now (`Environments.stateOf`), for Boxes & nodes. None, and none is kept. */
+  environment?: (project: string) => Promise<EnvironmentState>
+  /** A project's failed environment built again now, as `by` (`Environments.again`), Boxes & nodes' Build again. None, and none is kept. */
+  rebuild?: (project: string, by: string) => Promise<void>
   /** Told of what happened, for the journal. */
   noted?: (what: {
     type: 'web_paired' | 'web_denied' | 'web_proved'
@@ -215,6 +406,10 @@ export class Desk {
   private setupSecret: string | null = null
   private readonly ownerLinks = new OwnerLinks()
   private readonly setup: Setup | null
+  /** When each browser device last logged in with a passkey (`logins.jsonl`). */
+  private readonly logins = new Map<string, number>()
+  /** Who was asked to link an account, by whom (`desk-people.ts`). */
+  private readonly linkAsks = new LinkAsks()
 
   private constructor(opts: DeskOptions) {
     this.opts = opts
@@ -228,10 +423,6 @@ export class Desk {
             origin: () => this.opts.origin,
             clock: this.clock,
             signedIn: (req) => this.signedIn(req),
-            // The owner's passkeys unless the wizard names whose (a member keeping their own key).
-            challengeFor: (act: string, user?: string) => this.challengeFor(act, user ?? OWNER),
-            proveFor: (ceremony: string, assertion: unknown, act: string, user?: string) =>
-              this.proved(ceremony, assertion, act, user ?? OWNER),
             // A passkey held to another name is no way in here (`tade server owner-link`);
             // one whose name no line says counts, as it did before names were kept.
             passkey: () =>
@@ -253,6 +444,7 @@ export class Desk {
     })
     for (const user of users.filter((one) => USER_ID.test(one)))
       for (const one of await readPasskeys(opts.home, user)) desk.credentials.push({ ...one, user })
+    for (const [device, at] of await readLogins(opts.home)) desk.logins.set(device, at)
     if (desk.ownerKeys().length === 0) {
       desk.setupSecret = randomBytes(20).toString('base64url')
       await writeFile(setupPath(opts.home), `${opts.origin}/setup#k=${desk.setupSecret}\n`, {
@@ -308,31 +500,26 @@ export class Desk {
   }
 
   /**
-   * A challenge for the owner's passkey, set for exactly one act (`proving.ts`):
-   * its ceremony and the options a browser hands its authenticator. Null where
-   * the owner has made no passkey yet.
+   * Until when a device may hold a session (`LinkServerOptions.loginUntil`):
+   * a browser's, its last passkey login plus `passkey_hours` — the epoch for
+   * one that never logged in, so it is signed in nowhere; any other device's
+   * key alone decides (null), as local Tade's and a node's do.
    */
-  challengeFor(
-    act: string,
-    user: string = OWNER,
-  ): { ceremony: string; options: Record<string, unknown> } | null {
-    if (!this.active(user)) return null
-    const keys = this.credentials.filter((one) => one.user === user)
-    if (keys.length === 0) return null
-    return this.askGet(act, keys)
+  loginUntil(device: Pick<Device, 'id' | 'kind'>): number | null {
+    if (device.kind !== 'browser') return null
+    const at = this.logins.get(device.id)
+    return at === undefined ? 0 : at + (this.opts.passkeyMs?.() ?? LOGIN_MS)
   }
 
-  /**
-   * A passkey of `user`'s — the owner's unless said — used for exactly this
-   * act: null where it holds, or why not. Its challenge is taken once.
-   */
-  proveFor(
-    ceremony: string,
-    assertion: unknown,
-    act: string,
-    user: string = OWNER,
-  ): Promise<string | null> {
-    return this.proved(ceremony, assertion, act, user)
+  /** A browser device logged in with its user's passkey now: kept before its session is minted. */
+  private async loggedIn(device: string): Promise<void> {
+    const at = this.clock()
+    await appendFile(
+      loginsPath(this.opts.home),
+      `${JSON.stringify({ device, at: new Date(at).toISOString() } satisfies LoginLine)}\n`,
+      { mode: 0o600 },
+    )
+    this.logins.set(device, at)
   }
 
   /** A ceremony that makes a passkey, for the user whose WebAuthn handle is made from `handle`. */
@@ -415,44 +602,6 @@ export class Desk {
     return { user: credential.user }
   }
 
-  /** A passkey of `user`'s used for exactly this act: null where it holds, or why not. */
-  private async proved(
-    ceremony: unknown,
-    assertion: unknown,
-    act: string | null,
-    user: string,
-  ): Promise<string | null> {
-    const checked = await this.check(ceremony, assertion, act, user)
-    return 'why' in checked ? checked.why : null
-  }
-
-  /**
-   * A signed-in user's act that asks for their passkey: on `challenge`, the
-   * ceremony set for exactly `act` is sent and false answered; otherwise true
-   * where the body carries their press for it, and 403 sent where it does not.
-   */
-  private async pressedFor(
-    res: ServerResponse,
-    user: string,
-    act: string,
-    challenge: boolean,
-    body: Record<string, unknown> | null,
-  ): Promise<boolean> {
-    if (challenge) {
-      const asked = this.challengeFor(act, user)
-      if (asked === null) deny(res, 409, 'you have no passkey here')
-      else send(res, 200, asked)
-      return false
-    }
-    const why = await this.proved(body?.ceremony, body?.assertion, act, user)
-    if (why !== null) {
-      this.opts.noted?.({ type: 'web_denied', detail: { why: 'passkey', code: act.split(' ')[0] } })
-      deny(res, 403, 'not approved')
-      return false
-    }
-    return true
-  }
-
   /** The routes the desk serves beside the protocol's own. True where it answered. */
   async route(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
     const path = url.pathname
@@ -462,8 +611,16 @@ export class Desk {
       if (path === '/v1/devices') return this.devices(req, res)
       if (path === '/v1/settings') return this.settingsRead(req, res)
       if (path === '/v1/me') return this.me(req, res)
+      if (path === '/v1/places') return this.placesRead(req, res)
       if (path === '/v1/people') return this.peopleRead(req, res)
+      if (path === '/v1/intake') return this.intakeAsked(req, res, path)
+      if (path === '/v1/grants' || path === '/v1/grants/could')
+        return this.grantsAsked(req, res, path, url)
       if (path === '/v1/history') return this.history(req, res, url)
+      if (path === '/v1/nodes/lost') return this.lostNodes(req, res)
+      if (path === '/v1/nodes') return this.nodesAsked(req, res, path)
+      if (path === '/v1/records' || path === '/v1/records/chain')
+        return this.recordsAsked(req, res, path, url)
       return path === '/v1/proposals' ? this.waiting(req, res) : this.page(path, res)
     }
     if (method !== 'POST') return false
@@ -539,6 +696,7 @@ export class Desk {
         return true
       }
       const device = await link.enrol(OWNER, ask.data)
+      await this.loggedIn(device.id)
       send(res, 201, {
         ok: true,
         device: device.id,
@@ -564,7 +722,16 @@ export class Desk {
         this.opts.noted?.({ type: 'web_denied', detail: { why: 'passkey', code: 'desk' } })
         return deny(res, 403, 'not signed in')
       }
-      const device = await link.enrol(checked.user, ask.data)
+      // The browser this page already is, logged in anew where it is still the
+      // passkey's own user's and not revoked; any other is enrolled with its key.
+      const again =
+        typeof body?.device === 'string'
+          ? link
+              .devicesOf(checked.user)
+              .find((one) => one.id === body.device && one.kind === 'browser' && !one.revoked)
+          : undefined
+      const device = again ?? (await link.enrol(checked.user, ask.data))
+      await this.loggedIn(device.id)
       send(res, 201, { device: device.id, user: device.user, ...link.sessionFor(device.id) })
       return true
     }
@@ -609,53 +776,43 @@ export class Desk {
       return true
     }
 
-    // The page a device with no passkey of its own sends the person to: what the
-    // press is for, then the press. The ceremony is in the body, never the path.
-    const proving = this.opts.proving
-    if (path === '/v1/acts/proof/look') {
-      const shown = proving?.look((await bodyOf(req))?.ceremony) ?? null
-      if (shown === null) return deny(res, 404, 'no such challenge is waiting')
-      send(res, 200, shown)
-      return true
-    }
-    if (path === '/v1/acts/proof') {
-      if (!proving) return deny(res, 404, 'no such challenge is waiting')
-      const body = await bodyOf(req)
-      const why = await proving.pressed(body?.ceremony, body?.assertion)
-      if (why === 'no such challenge is waiting') return deny(res, 404, why)
-      if (why !== null) return deny(res, 403, 'not approved')
-      send(res, 200, { proved: true })
-      return true
-    }
-
-    if (path === '/v1/settings/challenge' || path === '/v1/settings')
-      return this.settingsWrite(req, res, path === '/v1/settings/challenge')
+    if (path === '/v1/settings') return this.settingsWrite(req, res)
+    if (path === '/v1/intake/act' || path === '/v1/intake/sources')
+      return this.intakeAsked(req, res, path)
+    if (path.startsWith('/v1/grants/')) return this.grantsAsked(req, res, path, url)
+    if (path === '/v1/nodes/drain' || path === '/v1/nodes/build')
+      return this.nodesAsked(req, res, path)
+    if (path.startsWith('/v1/records/')) return this.recordsAsked(req, res, path, url)
 
     if (path.startsWith('/v1/join/')) return this.join(req, res, path)
     if (path.startsWith('/v1/me/')) return this.meWrite(req, res, path)
     if (path.startsWith('/v1/people/')) return this.peopleWrite(req, res, path)
 
-    const revoke = /^\/v1\/devices\/([0-9a-f]{16})\/revoke(\/challenge)?$/.exec(path)
+    const revoke = /^\/v1\/devices\/([0-9a-f]{16})\/revoke$/.exec(path)
     if (revoke) {
+      // One of the signed-in person's own devices: the page's confirm sheet is the one more press.
       const signedIn = this.signedIn(req)
       if (signedIn === null) return deny(res, 401, 'not signed in')
       const device = revoke[1] as string
       if (!link.devicesOf(signedIn).some((one) => one.id === device && !one.revoked))
         return deny(res, 404, 'no such device')
-      if (revoke[2] !== undefined) {
-        const asked = this.challengeFor(`revoke ${device}`, signedIn)
-        if (asked === null) return deny(res, 409, 'you have no passkey here')
-        send(res, 200, asked)
-        return true
-      }
-      const body = await bodyOf(req)
-      const why = await this.proved(body?.ceremony, body?.assertion, `revoke ${device}`, signedIn)
-      if (why !== null) return deny(res, 403, 'not approved')
+      await bodyOf(req)
       await link.revoke(device)
       send(res, 200, { revoked: device })
       return true
     }
     return false
+  }
+
+  /**
+   * The person's rail (`desk-places.ts`): this server, then each of their own
+   * linked local Tades as it last reported itself. Theirs alone, by session.
+   */
+  private placesRead(req: IncomingMessage, res: ServerResponse): true {
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    send(res, 200, deskPlaces(this.opts.places?.(user) ?? null))
+    return true
   }
 
   /** The user a desk request's bearer session is, or null. */
@@ -686,7 +843,6 @@ export class Desk {
       path === '/setup/github/made' ||
       path === '/setup/github/installed' ||
       path === '/devices' ||
-      path === '/prove' ||
       // Taking an invitation up, a person's own page, and who uses the server.
       path === '/join' ||
       path === '/you' ||
@@ -706,34 +862,19 @@ export class Desk {
       res.end(html)
       return true
     }
-    if (
-      path === '/desk/desk.js' ||
-      (path.startsWith('/desk/') && DESK_MODULES.has(path.slice('/desk/'.length)))
-    ) {
-      // The desk's own modules, by name, never a path a browser chose.
-      script(res, await readFile(join(DESK_DIR, path.slice('/desk/'.length)), 'utf8'))
+    const served = await deskScript(path)
+    if (served !== null) {
+      script(res, served)
       return true
     }
-    if (path === '/desk/passkey.js') {
-      // The away view's own ceremonies: one encoding of a passkey's answer, for both pages.
-      script(
-        res,
-        await readFile(join(dirname(require.resolve('@tade/web')), 'assets', 'passkey.js'), 'utf8'),
-      )
-      return true
-    }
-    if (path === '/desk/glyphs.js') {
-      // The away view's own words for a state — the queue's are `describeQueueState`'s,
-      // held to it by `glyphs.test.ts` — so the desk draws none of its own.
-      script(
-        res,
-        await readFile(join(dirname(require.resolve('@tade/web')), 'assets', 'glyphs.js'), 'utf8'),
-      )
-      return true
-    }
-    if (path === '/desk/client.js') {
-      // The protocol's own client: the desk and local Tade run one client.
-      script(res, await deskClient(require.resolve('@tade/protocol/client')))
+    const style = await deskStyle(path)
+    if (style !== null) {
+      res.writeHead(200, {
+        'content-type': 'text/css; charset=utf-8',
+        'cache-control': 'no-store',
+        'x-content-type-options': 'nosniff',
+      })
+      res.end(style)
       return true
     }
     const font = path.startsWith('/desk/fonts/') ? path.slice('/desk/fonts/'.length) : null
@@ -767,15 +908,10 @@ export class Desk {
   }
 
   /**
-   * A setting changed from the desk: the passkey set for exactly that path and
-   * value (`challenge`), then the held Tade's one write with the press. A path
-   * that is no row of its page is refused before any passkey is asked for.
+   * A setting changed from the desk: the held Tade's one write, by whoever may
+   * change the server's settings. A path that is no row of its page is refused.
    */
-  private async settingsWrite(
-    req: IncomingMessage,
-    res: ServerResponse,
-    challenge: boolean,
-  ): Promise<true> {
+  private async settingsWrite(req: IncomingMessage, res: ServerResponse): Promise<true> {
     const user = this.signedIn(req)
     if (user === null) return deny(res, 401, 'not signed in')
     const role = this.roleOf(user)
@@ -788,24 +924,162 @@ export class Desk {
     if (held === null) return deny(res, 409, NOT_HELD)
     if (rowAt(held.rows(), body.path) === null)
       return deny(res, 404, `${body.path} is no setting this server's page has`)
-    const act = settingAct(body.path, body.value)
-    if (challenge) {
-      const asked = this.challengeFor(act, user)
-      if (asked === null) return deny(res, 409, 'the owner has no passkey yet')
-      send(res, 200, asked)
-      return true
-    }
-    const why = await this.proved(body.ceremony, body.assertion, act, user)
-    if (why !== null) {
-      this.opts.noted?.({ type: 'web_denied', detail: { why: 'passkey', code: 'setting' } })
-      return deny(res, 403, 'not approved')
-    }
     try {
       const told = await held.write(body.path, body.value, 'desk')
       send(res, 200, { path: body.path, told })
     } catch (cause) {
       deny(res, 422, cause instanceof Error ? cause.message : String(cause))
     }
+    return true
+  }
+
+  /**
+   * Intake's routes (`desk-intake.ts`): read by whoever may manage the server,
+   * acted on through the Tade holding it, and a source's grant changed through
+   * the owner's Tade's one write by whoever may change the server's settings.
+   */
+  private async intakeAsked(req: IncomingMessage, res: ServerResponse, path: string) {
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    const intake = this.opts.intake
+    if (!intake) return deny(res, 404, 'this server takes in nothing from outside')
+    const owner = intake.owner()
+    const people = this.opts.people?.() ?? { users: [] }
+    const held = this.opts.settings?.(owner) ?? null
+    const ctx: IntakeRouteContext = {
+      user,
+      may: (act) => this.mayAct(user, act),
+      role: this.roleOf(user),
+      people,
+      mode: this.opts.team?.mode ?? 'personal',
+      owner,
+      owned: { id: owner, name: people.users.find((one) => one.id === owner)?.name ?? null },
+      holder: intake.held(),
+      groups: async () => (await settingsHere(this.opts.home, held)).groups,
+      write: held ? (at, value) => held.write(at, value, 'desk') : null,
+      answered: intake.answered ?? null,
+    }
+    const answered: Answered =
+      path === '/v1/intake'
+        ? await intakeRead(ctx)
+        : path === '/v1/intake/act'
+          ? await intakeAct(ctx, await bodyOf(req))
+          : await intakeSourceWrite(ctx, await bodyOf(req))
+    send(res, answered.status, answered.body)
+    return true
+  }
+
+  /**
+   * Grants' routes (`desk-grants.ts`): who may work where, and Could … start
+   * here?, read by whoever may manage the server; a change is theirs, through
+   * the team, which refuses in its own words what their role may not do.
+   */
+  private async grantsAsked(req: IncomingMessage, res: ServerResponse, path: string, url: URL) {
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    const people = this.opts.people?.() ?? { users: [] }
+    const ctx: GrantsRouteContext = {
+      user,
+      may: (act) => this.mayAct(user, act),
+      role: this.roleOf(user),
+      people,
+      mode: this.opts.team?.mode ?? 'personal',
+      owner: people.users.find((one) => one.role === 'owner')?.id ?? OWNER,
+      projects: () => this.opts.projects?.() ?? [],
+      team: this.opts.team ?? null,
+      // Read only for the grants themselves, where each row says since when and by whom.
+      ...(path === '/v1/grants' && this.opts.grantLines
+        ? { lines: await this.opts.grantLines() }
+        : {}),
+    }
+    const answered: Answered =
+      path === '/v1/grants'
+        ? grantsRead(ctx)
+        : path === '/v1/grants/could'
+          ? couldRead(ctx, url.searchParams)
+          : req.method === 'POST'
+            ? await grantsWrite(ctx, path.slice('/v1/grants/'.length), await bodyOf(req))
+            : { status: 404, body: { why: 'no such route' } }
+    send(res, answered.status, answered.body)
+    return true
+  }
+
+  /**
+   * Boxes & nodes' routes (`desk-nodes.ts`): the fleet and each project's
+   * environment, read by whoever may start work here — their own boxes, or
+   * everybody's for whoever manages the server — and Drain and Build again, theirs alone.
+   */
+  private async nodesAsked(req: IncomingMessage, res: ServerResponse, path: string) {
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    const people = this.opts.people?.() ?? { users: [] }
+    const fleet = this.opts.fleet ?? null
+    const ctx: NodesRouteContext = {
+      user,
+      may: (act) => this.mayAct(user, act),
+      role: this.roleOf(user),
+      people,
+      mode: this.opts.team?.mode ?? 'personal',
+      owner: people.users.find((one) => one.role === 'owner')?.id ?? OWNER,
+      fleet: fleet === null ? null : () => fleet.now(),
+      environment: this.opts.environment ?? null,
+      projects: () => this.opts.projects?.() ?? [],
+      drain: fleet === null ? null : (node, draining, by) => fleet.drain(node, draining, by),
+      rebuild: this.opts.rebuild ?? null,
+    }
+    const answered: Answered =
+      path === '/v1/nodes'
+        ? await fleetRead(ctx)
+        : path === '/v1/nodes/build'
+          ? await rebuildWrite(ctx, await bodyOf(req))
+          : await drainWrite(ctx, await bodyOf(req))
+    send(res, answered.status, answered.body)
+    return true
+  }
+
+  /**
+   * Records' routes (`desk-records.ts`): the audit and its chain, read by
+   * whoever manages the server; Keeping written through the owner's Tade's one
+   * write by whoever may change its settings; export by anybody of their own,
+   * and erasure by whoever manages people — each refused again by the server's
+   * own rule whatever the page offered.
+   */
+  private async recordsAsked(req: IncomingMessage, res: ServerResponse, path: string, url: URL) {
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    const people = this.opts.people?.() ?? { users: [{ id: OWNER, role: 'owner' as const }] }
+    const owner = people.users.find((one) => one.role === 'owner')?.id ?? OWNER
+    const held = this.opts.settings?.(owner) ?? null
+    const records = this.opts.records ?? null
+    const ctx: RecordsRouteContext = {
+      user,
+      may: (act) => this.mayAct(user, act),
+      role: this.roleOf(user),
+      people,
+      mode: this.opts.team?.mode ?? 'personal',
+      projects: () => this.opts.projects?.() ?? [],
+      audit: records === null ? null : (ask) => records.page(ask),
+      verify: records === null ? null : () => records.verify(),
+      swept: async () => (records === null ? null : await records.swept()),
+      groups: async () => (await settingsHere(this.opts.home, held)).groups,
+      write: held ? (at, value) => held.write(at, value, 'desk') : null,
+      exportUser: records === null ? null : (by, one) => records.exportUser(by, one),
+      erase: records === null ? null : (by, one) => records.erase(by, one),
+    }
+    const method = req.method ?? 'GET'
+    const answered: Answered =
+      method === 'GET'
+        ? path === '/v1/records'
+          ? await recordsRead(ctx, url.searchParams)
+          : await chainRead(ctx)
+        : path === '/v1/records/keep'
+          ? await keepWrite(ctx, await bodyOf(req))
+          : path === '/v1/records/export'
+            ? await exportWrite(ctx, await bodyOf(req))
+            : path === '/v1/records/erase'
+              ? await eraseWrite(ctx, await bodyOf(req))
+              : { status: 404, body: { why: 'no such route' } }
+    send(res, answered.status, answered.body)
     return true
   }
 
@@ -892,6 +1166,7 @@ export class Desk {
     this.credentials.push({ ...made.credential, rpId: set.rpId, handle, user })
     this.opts.noted?.({ type: 'web_proved', detail: { what: 'somebody took an invitation up' } })
     const device = await this.opts.link().enrol(user, ask.data)
+    await this.loggedIn(device.id)
     send(res, 201, {
       ok: true,
       user,
@@ -919,8 +1194,39 @@ export class Desk {
         manage: this.mayAct(user, 'manage'),
         settings: this.mayAct(user, 'settings'),
       },
+      // Your seat, your Tade, how far you reach and who asked you to link (`desk-people.ts`).
+      ...yourself(this.peopleContext(user)),
     })
     return true
+  }
+
+  /** What People and You are read and changed with, for whoever is signed in. */
+  private peopleContext(user: string): PeopleRouteContext {
+    const people = this.opts.people?.() ?? { users: [{ id: OWNER, role: 'owner' }] }
+    const nodeHome = this.opts.setup?.nodeHome ?? null
+    const link = this.opts.link()
+    return {
+      user,
+      people,
+      mode: this.opts.team?.mode ?? 'personal',
+      now: this.clock(),
+      active: (one) => this.active(one),
+      devices: (one) => link.devicesOf(one),
+      logins: this.logins,
+      // The names the node here keeps a key under: never a value.
+      kept: () => (nodeHome === null ? null : new Set(readNodeKeys(keysPath(nodeHome)).keys())),
+      tades: this.opts.tades ?? null,
+      projects: () => this.opts.projects?.() ?? [],
+      asks: this.linkAsks,
+      revoke: async (device) => {
+        await link.revoke(device)
+      },
+      unlink: this.opts.team
+        ? async (by, one, identity) => {
+            await this.opts.team?.unlink(by, one, identity)
+          }
+        : null,
+    }
   }
 
   /** A signed-in person's own changes: a link code, a suggested link answered, an account unlinked. */
@@ -933,6 +1239,8 @@ export class Desk {
     try {
       if (path === '/v1/me/link-code') {
         send(res, 200, team.linkCode(user))
+        // Whoever asked them to link is answered: they took a code.
+        this.linkAsks.done(user)
         return true
       }
       if (path === '/v1/me/offers/answer') {
@@ -942,17 +1250,12 @@ export class Desk {
         send(res, 200, { identity: body.identity, linked: body.yes, ...done })
         return true
       }
-      const unlink = /^\/v1\/me\/unlink(\/challenge)?$/.exec(path)
-      if (unlink) {
+      if (path === '/v1/me/unlink') {
         const identity = body?.identity
         if (typeof identity !== 'string' || !IDENTITY.test(identity))
           return deny(res, 400, 'say which account')
         if (!(team.user(user)?.linked ?? []).includes(identity))
           return deny(res, 404, 'that account is not linked to you')
-        if (
-          !(await this.pressedFor(res, user, `unlink ${identity}`, unlink[1] !== undefined, body))
-        )
-          return true
         await team.unlink(user, user, identity)
         send(res, 200, { unlinked: identity })
         return true
@@ -969,31 +1272,15 @@ export class Desk {
     if (user === null) return deny(res, 401, 'not signed in')
     if (!this.mayAct(user, 'manage') && !this.mayAct(user, 'invite'))
       return deny(res, 403, 'only an owner or an admin sees who uses the server')
-    const people = this.opts.people?.() ?? { users: [] }
-    send(res, 200, {
-      mode: this.opts.team?.mode ?? 'personal',
-      users: people.users.map((one) => ({
-        id: one.id,
-        role: one.role,
-        name: one.name ?? null,
-        linked: one.linked ?? [],
-        disabled: one.disabled ?? null,
-        active: this.active(one.id),
-      })),
-      invites: (people.invites ?? []).map((one) => ({
-        id: one.id,
-        role: one.role,
-        until: one.until,
-        name: one.name ?? null,
-      })),
-    })
+    const answered = peopleRead(this.peopleContext(user))
+    send(res, answered.status, answered.body)
     return true
   }
 
   /**
-   * A change to who uses the server, by an owner or admin, each proved with
-   * their passkey for exactly it (`people <verb> …`); the rules are the
-   * team's, which refuses in words what this role may not do to that person.
+   * A change to who uses the server, by an owner or admin (`people <verb> …`);
+   * the rules are the team's, which refuses in words what this role may not do
+   * to that person.
    */
   private async peopleWrite(
     req: IncomingMessage,
@@ -1004,7 +1291,18 @@ export class Desk {
     if (user === null) return deny(res, 401, 'not signed in')
     const team = this.opts.team
     if (!team) return deny(res, 404, 'this server is its owner’s alone')
-    const asked = /^\/v1\/people\/(invite|withdraw|role|disable|enable)(\/challenge)?$/.exec(path)
+    const more = /^\/v1\/people\/(revoke|tade|link-ask|unlink)$/.exec(path)?.[1]
+    if (more !== undefined) {
+      // Each checked against whose it is (`mayChange`), and a person's own Tade by them too.
+      const answered = await peopleAct(
+        this.peopleContext(user),
+        more as PeopleVerb,
+        await bodyOf(req),
+      )
+      send(res, answered.status, answered.body)
+      return true
+    }
+    const asked = /^\/v1\/people\/(invite|withdraw|role|disable|enable)$/.exec(path)
     if (!asked) return deny(res, 404, 'no such route')
     const verb = asked[1] as 'invite' | 'withdraw' | 'role' | 'disable' | 'enable'
     if (!this.mayAct(user, verb === 'invite' || verb === 'withdraw' ? 'invite' : 'manage'))
@@ -1021,7 +1319,6 @@ export class Desk {
       verb === 'invite'
         ? `people invite ${role}`
         : `people ${verb} ${target}${verb === 'role' ? ` ${role}` : ''}`
-    if (!(await this.pressedFor(res, user, act, asked[2] !== undefined, body))) return true
     try {
       if (verb === 'invite') {
         const made = await team.invite(user, {
@@ -1060,6 +1357,21 @@ export class Desk {
     return true
   }
 
+  /**
+   * The nodes lost now, for whoever may manage the server: which boxes each
+   * held, which were started again elsewhere and which wait, and why
+   * (`Nodes.lost`). Starting one again is the `start` verb of the task's own
+   * Tade, which places it anywhere but the lost node.
+   */
+  private lostNodes(req: IncomingMessage, res: ServerResponse): true {
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    if (!this.mayAct(user, 'manage'))
+      return deny(res, 403, 'the server’s nodes are for whoever manages it')
+    send(res, 200, { nodes: this.opts.lost?.() ?? [] })
+    return true
+  }
+
   /** The devices a signed-in desk may list: its user's. */
   async devices(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
     const user = this.signedIn(req)
@@ -1074,6 +1386,97 @@ export class Desk {
     )
     return true
   }
+}
+
+/** `desk.html`, the one page the desk serves at every address it answers. */
+export const DESK_PAGE = join(DESK_DIR, 'desk.html')
+
+/** Every script path the desk serves: `desk.js` and the modules it imports. */
+export const DESK_SCRIPTS: readonly string[] = [
+  '/desk/desk.js',
+  ...[...DESK_MODULES].map((one) => `/desk/${one}`),
+  '/desk/passkey.js',
+  '/desk/glyphs.js',
+  '/desk/waiting.js',
+  '/desk/client.js',
+  ...[...AWAY_MODULES].map((one) => `/desk/away/${one}`),
+]
+
+/**
+ * The script the desk serves at a path, or null where it serves none: what a
+ * browser loads, and what the desk's pictures (`scripts/desk-still-visit.ts`)
+ * load, so the two never disagree about a module.
+ */
+export async function deskScript(path: string): Promise<string | null> {
+  // The desk's own modules, by name, never a path a browser chose.
+  const name = path.startsWith('/desk/') ? path.slice('/desk/'.length) : null
+  if (name !== null && (name === 'desk.js' || DESK_MODULES.has(name)))
+    return readFile(join(DESK_DIR, name), 'utf8')
+  // The away view's own ceremonies: one encoding of a passkey's answer, for both pages.
+  if (path === '/desk/passkey.js')
+    return readFile(join(dirname(require.resolve('@tade/web')), 'assets', 'passkey.js'), 'utf8')
+  // The away view's own words for a state — the queue's are `describeQueueState`'s,
+  // held to it by `glyphs.test.ts` — so the desk draws none of its own.
+  if (path === '/desk/glyphs.js')
+    return readFile(join(dirname(require.resolve('@tade/web')), 'assets', 'glyphs.js'), 'utf8')
+  // Every surface's words for what waits (`@tade/core`'s), so the desk's
+  // Inbox heads its groups as the window's DECISIONS and the away view do.
+  if (path === '/desk/waiting.js') return waitingWordsModule()
+  // The protocol's own client: the desk and local Tade run one client.
+  if (path === '/desk/client.js') return deskClient(require.resolve('@tade/protocol/client'))
+  // The away view's own work view and what it imports, by name, never a path a browser chose.
+  const away = path.startsWith('/desk/away/') ? path.slice('/desk/away/'.length) : null
+  if (away !== null && AWAY_MODULES.has(away)) return readFile(join(awayAssets(), away), 'utf8')
+  return null
+}
+
+/** The away view's stylesheet the desk serves at a path, or null where it serves none. */
+export async function deskStyle(path: string): Promise<string | null> {
+  const name = path.startsWith('/desk/away/next/') ? path.slice('/desk/away/next/'.length) : null
+  if (name === null || !AWAY_STYLES.has(name)) return null
+  return scopedStyle(await readFile(join(awayAssets(), 'next', name), 'utf8'))
+}
+
+/**
+ * The page's own rules in an away view stylesheet: its fonts, its tokens and
+ * its resets of `html`, `body` and every element, which are the desk's to
+ * say. A rule is a top-level block, its selector the text before its `{`.
+ */
+const PAGE_RULE =
+  /^(@font-face|:root|\[data-theme|\*|html\b|body\b|button\b|a\b|p,|ol,|code,|summary\b|kbd\b|::selection|:focus-visible|\[hidden\])/
+
+/**
+ * An away view stylesheet as the desk lays it: its page rules left out, and
+ * the rest in `@scope (.place-work)`, which an `@keyframes` cannot be in.
+ */
+export function scopedStyle(css: string): string {
+  const kept: string[] = []
+  const frames: string[] = []
+  let at = 0
+  while (at < css.length) {
+    const open = css.indexOf('{', at)
+    if (open < 0) break
+    let depth = 0
+    let end = open
+    for (; end < css.length; end++) {
+      if (css[end] === '{') depth++
+      else if (css[end] === '}' && --depth === 0) break
+    }
+    const rule = css.slice(at, end + 1)
+    const head = rule
+      .slice(0, open - at)
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .trim()
+    if (head.startsWith('@keyframes')) frames.push(rule)
+    else if (!PAGE_RULE.test(head)) kept.push(rule)
+    at = end + 1
+  }
+  return `${frames.join('\n')}\n@scope (.place-work) {\n${kept.join('\n')}\n}\n`
+}
+
+/** `/desk/waiting.js`: core's group words, as a module the desk's browser imports. */
+export function waitingWordsModule(): string {
+  return `export const WAITING_GROUP_WORDS = Object.freeze(${JSON.stringify(WAITING_GROUP_WORDS)})\n`
 }
 
 function deny(res: ServerResponse, status: number, why: string): true {
@@ -1108,6 +1511,33 @@ export async function deskClient(resolved: string): Promise<string> {
   }
   stripped = stripTypeScriptTypes(await readFile(resolved, 'utf8'), { mode: 'strip' })
   return stripped
+}
+
+/**
+ * When each browser device last logged in (`logins.jsonl`): the newest line a
+ * device's. A line that does not read is skipped, as a passkey's is.
+ */
+export async function readLogins(home: string): Promise<Map<string, number>> {
+  const text = await readFile(loginsPath(home), 'utf8').catch((cause: NodeJS.ErrnoException) => {
+    if (cause.code === 'ENOENT') return ''
+    throw cause
+  })
+  const at = new Map<string, number>()
+  for (const one of text.split('\n')) {
+    if (one.trim() === '') continue
+    let line: Partial<LoginLine>
+    try {
+      line = JSON.parse(one) as Partial<LoginLine>
+    } catch (cause) {
+      // A torn line is skipped, as a passkey's is; anything else is not this file's to hide.
+      if (!(cause instanceof SyntaxError)) throw cause
+      continue
+    }
+    const when = typeof line.at === 'string' ? Date.parse(line.at) : Number.NaN
+    if (typeof line.device === 'string' && Number.isFinite(when))
+      at.set(line.device, Math.max(when, at.get(line.device) ?? 0))
+  }
+  return at
 }
 
 /** A user's passkeys, with the newest counter each was seen at and the name it is held to. */

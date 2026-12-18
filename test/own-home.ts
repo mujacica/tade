@@ -147,10 +147,9 @@ export const PROVIDER_KEYS = [
 /**
  * What a running Tade hands its children, and none of it the suite's: the
  * home's three names, everything a harness's launch gives an agent
- * (`WORKER_ENV`, and Claude Code's own status line and the
- * workspace its permission prompt is answered for), and the window's socket
- * and CLI that `toolEnv` gives the orchestrator's tools. What a check run gives
- * the suite itself — `TADE_CHECK`, `TADE_CHECKS_SLOT` — stays.
+ * (`WORKER_ENV`), and the window's socket and CLI that `toolEnv` gives the
+ * orchestrator's tools — and nothing nobody hands down any more. What a check
+ * run gives the suite itself — `TADE_CHECK`, `TADE_CHECKS_SLOT` — stays.
  */
 export const HANDED_DOWN = [
   'TADE_HOME',
@@ -163,8 +162,6 @@ export const HANDED_DOWN = [
   'TADE_EXTENSION_TOOLS',
   'TADE_TITLE',
   'TADE_CALLED',
-  'TADE_CLAUDE_STATUSLINE',
-  'TADE_CLAUDE_WORKSPACE',
   'TADE_SOCKET',
   'TADE_CLI',
   'TADE_CLI_ARGS',

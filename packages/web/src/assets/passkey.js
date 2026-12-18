@@ -1,6 +1,8 @@
 // This device's passkey, from the page's side: made once in the minutes after
-// pairing, used before acting from the public name, and never asked for
-// anywhere else (`src/passkeys.ts` is the machine's half).
+// pairing, and the login off this machine's door — a remote device that has not
+// logged in lately reads nothing and does nothing, so its page is the login and
+// nothing else (`mustLogIn`). On this machine's own door nothing is asked
+// (`src/passkeys.ts` is the machine's half).
 //
 // **A press and only a press starts a ceremony.** Nothing here calls
 // `navigator.credentials` on load, on a beat or after a refusal: Safari
@@ -18,10 +20,11 @@
 // press's first act is `create()` or `get()` with nothing awaited before it.
 //
 // **The machine decides which ceremony**, and this page only draws what it
-// was told on `/api/devices` (`you.passkey`): whether acting from here asks,
-// whether this device made one, whether its last proof counts now — by the
-// machine's clock, never this page's — and until when it may still make one.
-// A drawing hint, like `clear` beside it; the gate is `proven` at every act.
+// was told on `/api/devices` (`you.passkey`): whether this door asks, whether a
+// passkey works at this address, whether this device made one, whether its
+// last login holds now — by the machine's clock, never this page's — and until
+// when it may still make one. A drawing hint; the gate is `proven` at every
+// request.
 //
 // **The Signal API is never called** (`PublicKeyCredential.signal*`): on iOS 26
 // it deletes the passkeys of other accounts on the same name (WebKit bug
@@ -29,6 +32,31 @@
 
 /** How old a held challenge may be at a press. The machine's are five minutes. */
 export const FRESH_MS = 4 * 60_000
+
+/** What a refusal the browser made by itself says: the certificate, and the way out. */
+export const UNTRUSTED =
+  'This browser refused before asking: it does not trust this address’s certificate, and a passkey needs one it trusts. Open /ca at this address over http (not https), install the certificate, then press again.'
+
+/**
+ * Faster than this, a refusal was the browser's own: no sheet can be drawn and
+ * dismissed by a person in under half a second. Measured on 17 Dec in real
+ * browsers: Chromium refused an untrusted certificate in ~150 ms, and WebKit
+ * refuses with a bare `NotAllowedError` ("…possibly because the user denied
+ * permission") in under 10 ms, its message the same whatever the cause.
+ */
+export const AT_ONCE_MS = 500
+
+/**
+ * What a refusal nobody could have made says at the home network's `.local`
+ * name, whose certificate is this machine's own: Safari names no cause, and an
+ * untrusted certificate is the likeliest one there.
+ */
+export const AT_ONCE_LOCAL =
+  'This browser refused at once, without asking you. At this address that is usually its certificate: open /ca at this address over http (not https), install the certificate, then press again.'
+
+/** The same, anywhere else: nothing about a certificate the page cannot see. */
+export const AT_ONCE =
+  'This browser refused at once, without asking you. Press again with this page in front; if it refuses again, this browser cannot make a passkey here.'
 
 /** How long a ceremony may take before this page stops waiting for it. */
 export const GIVE_UP_MS = 150_000
@@ -41,55 +69,60 @@ export const GIVE_UP_MS = 150_000
 export const RETRY_MS = 30_000
 
 /**
- * Whether this device acts at all, which is what a passkey would be asked for:
- * every paired device does, but one paired in the clear (`you.clear`).
- */
-export function actsAtAll(you) {
-  return you !== null && you !== undefined && you.clear !== true
-}
-
-/**
- * Which of the three bars this device needs, or null — pure, so a test holds
- * every row of it.
+ * Which login this device needs before anything here, or null — pure, so a test
+ * holds every row of it.
  *
- * - `make`: no passkey yet and the minutes after pairing are still running.
- *   Drawn whatever the device may do, because this is the one chance to make
- *   one.
- * - `use`: a passkey whose last proof has run out, on a device that may act.
- * - `missed`: no passkey and the chance gone, on a device that may act — it
- *   reads, and acting needs pairing again. Said, because a press that is
- *   refused for ever with nothing saying why is the silence this page exists
- *   to avoid.
+ * - `nowhere`: this door asks for a passkey and none can be made or used at
+ *   this address (no https name), so nothing logs in here.
+ * - `make`: no passkey yet and the minutes after pairing are still running: the
+ *   one chance to make one, which is the first login too.
+ * - `use`: a passkey whose last login has run out.
+ * - `missed`: no passkey and the chance gone — it can do nothing from here
+ *   until it pairs again. Said, because a page that is refused for ever with
+ *   nothing saying why is the silence this page exists to avoid.
  */
 export function passkeyNeed(you) {
   const passkey = you?.passkey
   if (passkey === null || passkey === undefined || passkey.asks !== true) return null
   // **The machine's answers, never this page's clock**: a phone's clock is
-  // somebody else's, and an hour of drift would draw a bar the act then
-  // contradicts. A proof that runs out with the page open is said by the act
-  // it refuses, which asks `/api/devices` again (`next/boot.js`).
-  if (passkey.made !== true) {
-    if (typeof passkey.makeBy === 'string') return 'make'
-    return actsAtAll(you) ? 'missed' : null
-  }
+  // somebody else's, and an hour of drift would draw a login the machine then
+  // contradicts. A login that runs out with the page open is said by the
+  // request it refuses, which asks `/api/devices` again (`next/boot.js`).
   if (passkey.proven === true) return null
-  return actsAtAll(you) ? 'use' : null
+  if (passkey.offered !== true) return 'nowhere'
+  if (passkey.made !== true) return typeof passkey.makeBy === 'string' ? 'make' : 'missed'
+  return 'use'
+}
+
+/** Whether this page may draw nothing but the login: the door asks, and none holds. */
+export function mustLogIn(you) {
+  return passkeyNeed(you) !== null
 }
 
 /** The bar for a need, in the page's own words. `said` is the last thing that went wrong. */
 export function passkeyBar(need, you, now, state) {
   if (need === null) return null
   const hours = you.passkey.hours
-  const lasts = `Using it lets this device act from here for ${hours === 1 ? 'an hour' : `${hours} hours`}; reading never asks.`
+  const lasts = `It logs this device in for ${hours === 1 ? 'an hour' : `${hours} hours`}.`
+  if (need === 'nowhere') {
+    return {
+      key: 'passkey-nowhere',
+      tone: 'is-stale',
+      glyph: '◆',
+      lead: 'No passkey works at this address',
+      under:
+        'From anywhere but the machine itself, this device logs in with its passkey, and a passkey needs an https name. Open Tade at its public name, or at the machine.',
+    }
+  }
   if (need === 'missed') {
     return {
       key: 'passkey-missed',
       tone: 'is-stale',
       glyph: '◆',
       // Short enough for a phone's one line; the rest is behind the `?`.
-      lead: 'No passkey: reading only',
+      lead: 'No passkey: pair again',
       under:
-        'This device can read from here and not act: it made no passkey in the minutes after it paired, which is the only time one can be made. Pair it again at the machine to act from here.',
+        'This device made no passkey in the minutes after it paired, which is the only time one can be made, and from here it logs in with one. Pair it again at the machine.',
     }
   }
   const by = Date.parse(you.passkey.makeBy ?? '')
@@ -102,8 +135,8 @@ export function passkeyBar(need, you, now, state) {
     lead: busy
       ? 'Waiting for the passkey…'
       : need === 'make'
-        ? 'Make a passkey to act'
-        : 'Use your passkey to act',
+        ? 'Make a passkey to log in'
+        : 'Log in with your passkey',
     under: `${state.said ?? ''}${state.said ? ' ' : ''}${lasts}${need === 'make' ? left : ''}`,
     press: { said: need === 'make' ? 'Make passkey' : 'Use passkey', does: state.does },
   }
@@ -170,6 +203,7 @@ export function passkeys({
     busy = true
     said = ''
     let made = null
+    const began = now()
     const stop = typeof AbortController === 'function' ? new AbortController() : null
     const timer = setTimeout(() => stop?.abort(), GIVE_UP_MS)
     try {
@@ -180,7 +214,7 @@ export function passkeys({
           ? await credentials().create({ publicKey: creationIn(using.options), ...signal })
           : await credentials().get({ publicKey: requestIn(using.options), ...signal })
     } catch (error) {
-      said = refusedBy(error)
+      said = refusedBy(error, { ms: now() - began, host: globalThis.location?.hostname })
     } finally {
       clearTimeout(timer)
     }
@@ -229,9 +263,21 @@ export function passkeys({
  * What the browser's refusal of a ceremony means, in the page's words. Its
  * name is the whole of what it says: *not allowed* is a cancel, a timeout or
  * a page without focus, and the specification keeps them apart on purpose.
+ *
+ * `ms` is how long the browser took. A `NotAllowedError` faster than
+ * `AT_ONCE_MS` is no cancel — nobody was asked — and `host` says whether this
+ * is the `.local` name, where the likeliest cause is its certificate.
  */
-export function refusedBy(error) {
+export function refusedBy(error, { ms, host } = {}) {
   const name = typeof error?.name === 'string' ? error.name : ''
+  const message = typeof error?.message === 'string' ? error.message : ''
+  // **The browser refusing before anybody was asked** is not a cancel: a page
+  // whose certificate this browser does not trust gets no passkey at all, and
+  // Chromium says so in the message ("… sites with TLS certificate errors").
+  // Drawn as "No passkey was used", it was a button that did nothing.
+  if (/certificate/i.test(message)) return UNTRUSTED
+  if (name === 'NotAllowedError' && typeof ms === 'number' && ms < AT_ONCE_MS)
+    return /\.local$/i.test(String(host ?? '')) ? AT_ONCE_LOCAL : AT_ONCE
   if (name === 'NotAllowedError') return 'No passkey was used.'
   if (name === 'AbortError') return 'The passkey took too long.'
   if (name === 'SecurityError') return 'This address cannot use a passkey.'

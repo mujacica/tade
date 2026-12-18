@@ -81,12 +81,22 @@ describe('running a program', () => {
 
   it('kills what it started, and what that started, at its deadline', async () => {
     // The grandchild holds the output open, so without the whole group going
-    // this would wait the full thirty seconds rather than one.
-    const ran = await runProgram('sh', ['-c', 'sleep 30 & echo $!; wait'], { timeoutMs: 1_000 })
-    expect(ran.timedOut).toBe(true)
-    expect(ran.code).toBe(137)
-    expect(ran.stderr).toContain('took longer than 1s')
-    const grandchild = Number(ran.stdout.trim())
+    // this would wait the full thirty seconds rather than one. On a loaded
+    // machine the deadline can come before the shell has started the
+    // grandchild at all — nothing to ask about — so the deadline doubles until
+    // it came after the grandchild was started.
+    let said = ''
+    for (const seconds of [1, 2, 4, 8]) {
+      const ran = await runProgram('sh', ['-c', 'sleep 30 & echo $!; wait'], {
+        timeoutMs: seconds * 1_000,
+      })
+      expect(ran.timedOut).toBe(true)
+      expect(ran.code).toBe(137)
+      expect(ran.stderr).toContain(`took longer than ${seconds}s`)
+      said = ran.stdout.trim()
+      if (said) break
+    }
+    const grandchild = Number(said)
     expect(grandchild).toBeGreaterThan(0)
     expect(await gone(grandchild)).toBe(true)
   })

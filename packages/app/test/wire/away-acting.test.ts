@@ -158,13 +158,11 @@ describe('one park, all the way through', () => {
 })
 
 describe('work that came from outside this machine', () => {
-  it('cannot be picked up again from away, because that is approving it', async () => {
-    // **A proposed intake *is* a parked task** — that is the shape the queue
-    // fix chose, and approving one is `parkTask(id, false)`. So a device that
-    // could lift any park could approve a stranger's ticket into an agent
-    // here, which is *accept work from an outside source* by a
-    // longer route: an act with two re-checks of its own that no phase builds.
-    // Until it is built, the verb does not reach it.
+  it('is picked up again from away, which is the person approving it', async () => {
+    // **A proposed intake *is* a parked task**, and approving one is
+    // `parkTask(id, false)`. A device past the door is the person (two doors,
+    // decided 16 Dec), so it approves as the keyboard does; the request is
+    // still material whoever presses.
     const one = await ready()
     const came = await one.client.createTask({
       project: 'app',
@@ -183,9 +181,8 @@ describe('work that came from outside this machine', () => {
       key: KEY,
       rev: 0,
     })
-    expect(answer.status).toBe(403)
-    expect(answer.body.error).toBe('out_of_scope')
-    expect(parkedIn(one.home, came.id)).toBe(true)
+    expect(answer.status).toBe(200)
+    expect(parkedIn(one.home, came.id)).toBe(false)
   })
 
   it('can still be set aside from away, because a hold is always safe', async () => {

@@ -90,6 +90,17 @@ export function normalKey(name: string): string {
 }
 
 /**
+ * What a keystroke is called when it comes after the leader, where it means
+ * nothing on its own: `0` is the machine rail's (`rail`), and a digit the
+ * machine in that place down it (`machine-2`). Null for anything else.
+ */
+export function afterLeader(data: string): string | null {
+  const key = parseKey(data)
+  if (key === '0') return 'rail'
+  return key !== undefined && /^[1-9]$/.test(key) ? `machine-${key}` : null
+}
+
+/**
  * Name a keystroke the way the model does, or null to let the focused agent
  * have it.
  */

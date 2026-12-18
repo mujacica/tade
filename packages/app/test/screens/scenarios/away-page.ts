@@ -6,6 +6,7 @@ import type {
   Device,
   IntakeIn,
   NoteIn,
+  Place,
   ProjectIn,
   QueueIn,
   Reach,
@@ -17,7 +18,7 @@ import type {
   WorkIn,
   WorkPageOut,
 } from '@tade/web'
-import { noWork, workOut } from '@tade/web'
+import { HERE, noWork, workOut } from '@tade/web'
 import type { World } from '../../../../web/scripts/still.ts'
 import { ableOn } from '../../../src/away.ts'
 import { NOW } from './fixtures.ts'
@@ -78,7 +79,7 @@ function listed(tokens: number, usd: number): Spend {
 type Agent = Omit<TaskIn, 'mark' | 'can' | 'cannot'>
 
 /** One task, with the window's own mark and the window's own controls. */
-function task(over: Partial<Agent> & Pick<Agent, 'id' | 'state' | 'title'>): TaskIn {
+export function task(over: Partial<Agent> & Pick<Agent, 'id' | 'state' | 'title'>): TaskIn {
   const made: Agent = {
     project: over.id.split('/')[0] ?? '',
     reason: { kind: 'clause', said: '' },
@@ -754,6 +755,116 @@ function device(id: string, label: string, pairedDaysAgo: number): Device {
 export const DESK = device('dev_4e1d9b07', 'MacBook Air', 12)
 export const PHONE = device('dev_9a2c6f31', 'iPhone', 9)
 
+/**
+ * A phone that reaches this machine from outside, at its public name: it made
+ * a passkey when it paired, and its last login with it ran out an hour ago, so
+ * the page it opens is the login and nothing else (`passkeyNeed`'s `use`).
+ */
+export const AWAY_PHONE: Device = {
+  ...device('dev_c51e8a40', 'Pixel', 20),
+  host: 'tade.example.com',
+  from: '198.51.100.24',
+  passkey: {
+    id: 'cGl4ZWwtcGFzc2tleQ',
+    key: '',
+    alg: -7,
+    counter: 41,
+    synced: true,
+    transports: ['internal', 'hybrid'],
+    at: NOW - 20 * 86_400_000,
+    proved: NOW - 13 * 3_600_000,
+  },
+}
+
+/** An agent at the linked server, as that server listed it. */
+function there(
+  task: string,
+  title: string,
+  mark: Place['projects'][number]['agents'][number]['mark'],
+  reason: string,
+  movedMinutesAgo: number,
+): Place['projects'][number]['agents'][number] {
+  return {
+    task,
+    title,
+    mark,
+    reason,
+    movedAt: ago(movedMinutesAgo),
+    rev: `r-${task}`,
+    queued: false,
+    parked: false,
+    can: mark === 'working' || mark === 'needs-you' ? ['park', 'stop'] : [],
+    cannot: [],
+  }
+}
+
+/**
+ * The machine rail: this Mac, and the Tade Server it is linked to — a box that
+ * runs the nightly work, with one agent there waiting on you. Its projects are
+ * its own, so a server chosen on the rail is a different screen of work, not
+ * this machine's again.
+ */
+const PLACES: readonly Place[] = [
+  {
+    id: HERE,
+    name: 'Mac Studio',
+    kind: 'this',
+    state: 'live',
+    asOf: null,
+    said: null,
+    inbox: null,
+    rev: null,
+    verbs: [],
+    projects: [],
+  },
+  {
+    id: 'build-box',
+    name: 'build-box',
+    kind: 'server',
+    state: 'live',
+    asOf: ago(0.2),
+    said: null,
+    inbox: 1,
+    rev: 214,
+    verbs: ['answer', 'park', 'stop'],
+    projects: [
+      {
+        name: 'mobile',
+        title: 'Mobile app',
+        rev: 'p-mobile',
+        can: [],
+        cannot: [],
+        agents: [
+          there(
+            'mobile/release-notes',
+            'Draft the 4.2 release notes',
+            'needs-you',
+            'asks which of two changelogs to start from',
+            6,
+          ),
+          there('mobile/flaky-e2e', 'Find why the login e2e test flakes', 'working', 'working', 2),
+        ],
+      },
+      {
+        name: 'nightly',
+        title: 'Nightly builds',
+        rev: 'p-nightly',
+        can: [],
+        cannot: [],
+        agents: [there('nightly/bump-deps', 'Bump the minor dependencies', 'done', 'finished', 95)],
+      },
+    ],
+    talk: [
+      { who: 'person', text: 'what is build-box doing tonight?', at: ago(40) },
+      {
+        who: 'tade',
+        text: 'The flaky login test in mobile, and the 4.2 release notes, which wait on you.',
+        at: ago(39),
+      },
+    ],
+  },
+]
+
 const GB = 1024 ** 3
 
 /** A trail of looks for a sparkline: a morning's shape, five seconds apart. */
@@ -806,6 +917,7 @@ function input(reach: Reach): SnapshotInput {
     machineUpSince: ago(300),
     spendSince: MIDNIGHT,
     checks: CHECKS,
+    places: PLACES,
     talk: {
       lines: [
         {
@@ -858,7 +970,7 @@ function input(reach: Reach): SnapshotInput {
 
 export const PAGE_WORLD: World = {
   now: NOW,
-  devices: [DESK, PHONE],
+  devices: [DESK, PHONE, AWAY_PHONE],
   input,
   agent: (id) => (id === 'checkout/stripe-v15' ? STRIPE : null),
   work: (id) => (id === 'checkout/stripe-v15' ? STRIPE_WORK : null),

@@ -1,21 +1,21 @@
  ▄▀   T A D E      keys ⠋◌   ×  ≡     +                        ⠋ 1      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  1        +    █│ layout-…    agent    actions     +          claude-opus-5 ▾     ×   
-                         █│─────────────────────────────────────────────────────────────────────
- ▌ ⠋ layout-js…          █│                                                                     
+ ▌ ⠋ layout-js…          █│─────────────────────────────────────────────────────────────────────
  ▌   working             █│                                                                     
                          █│                                                                     
  ▾ SMART QUEUE  5        █│                                                                     
    all   next            █│                                                                     
-                         █│                                                                     
-   ◌ keycaps-… 1 ahead   ▕│                                                                     
-   │ ◆ after layout-js…  ▕│                                                                     
+   ◌ keycaps-… 1 ahead   █│                                                                     
+   │ ◆ after layout-js…  █│                                                                     
    │ “Do keycaps-and-r…  ▕│                                                                     
    │                     ▕│                                                                     
    ╰─◌ stagger-and-sp…   ▕│                                                                     
      │ ◆ after keycaps…  ▕│                                                                     
      │ “Do stagger-and…  ▕│                                                                     
      │                   ▕│                                                                     
+     ╰─◌ legends-and-…   ▕│                                                                     
+       │ ◆ after stagg…  ▕│                                                                     
 ██████████████████▕▕▕▕▕▕▕ │                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                 

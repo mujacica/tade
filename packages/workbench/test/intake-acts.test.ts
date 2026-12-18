@@ -213,7 +213,7 @@ describe('what a person does about a request from outside', () => {
       why: 'not this week',
       by: 'you',
     })
-    expect(acted.said).toContain('nothing was posted anywhere')
+    expect(acted.said).toContain('nothing was posted from here')
     expect((await readTaskFile(home, 'app/linear-req-1'))?.parked).toBe(true)
     const one = await row()
     expect(one.state).toBe('refused')

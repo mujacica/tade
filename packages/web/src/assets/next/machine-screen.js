@@ -8,7 +8,7 @@
 import { el, into, keyed, textIn } from '../dom.js'
 import { signInLabel } from '../figures.js'
 import { rowsOf } from '../store.js'
-import { projectsIn, sectionsOf } from './folds.js'
+import { projectsIn, sectionsOf, shareSaid } from './folds.js'
 import { inboxGroupOf } from './inbox.js'
 import { listOf } from './list.js'
 import { HOME, pathOf, shellPlace } from './place.js'
@@ -63,9 +63,13 @@ export function signInsOf(store) {
     name: signInLabel(row, plans)
       .replace(/^claude-code/, 'Claude')
       .replace(/^codex/, 'Codex'),
+    // A remembered share is at least what it was; a window that started over is said as that.
     words:
-      row.windows.length > 0
-        ? row.windows.map((one) => `${one.label} ${Math.round(one.used)}%`).join(', ')
+      row.windows.length > 0 || (row.reset ?? []).length > 0
+        ? [
+            ...row.windows.map((one) => `${one.label} ${shareSaid(row, Math.round(one.used))}`),
+            ...(row.reset ?? []).map((one) => `${one.label} reset`),
+          ].join(', ')
         : row.pays === 'per-token'
           ? 'Paid per token'
           : (row.cannotTell ?? 'Its limits were not read yet'),

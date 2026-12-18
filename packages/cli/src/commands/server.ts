@@ -315,9 +315,10 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
       )
     })
 
-  server
+  const intake = server
     .command('intake')
     .description('Requests that came from outside — a GitHub issue, a Linear one')
+  intake
     .command('approve <item>')
     .description(
       'Approve a request from outside, as the window’s Approve did: the park comes off, the grant is read again now, and the queue asks its source again as it starts. <item> is the id the desk shows (`github:acme/app#12`). Asked of the running server over its socket, so only its own Unix user can — no paired device does',
@@ -333,6 +334,53 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
           socketPath(opts.home ?? serverHome()),
           { op: 'intake-approve', ask: { item, ...(opts.start ? { start: true } : {}) } },
           30_000,
+        )
+        io.out(String(answered.said))
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.error)
+      }
+    })
+
+  intake
+    .command('refuse <item>')
+    .description(
+      'Refuse a request from outside: written down with your reason, what has not started is parked and held, and an agent already working is left alone and said so. Nothing is posted from here; where the grant lets its source be answered, it is told the request was declined — never your reason. Asked of the running server over its socket, so only its own Unix user can',
+    )
+    .option(...homeOption)
+    .option('--why <reason>', 'why, for the journal and the inbox: never said back to the source')
+    .action(async (item: string, opts: { home?: string; why?: string }) => {
+      const { serverHome } = await import('@tade/server')
+      const { ask } = await import('@tade/server/socket')
+      const { socketPath } = await import('@tade/server/home')
+      try {
+        const answered = await ask(
+          socketPath(opts.home ?? serverHome()),
+          { op: 'intake-refuse', ask: { item, ...(opts.why ? { why: opts.why } : {}) } },
+          30_000,
+        )
+        io.out(String(answered.said))
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.error)
+      }
+    })
+
+  intake
+    .command('retry <item>')
+    .description(
+      'Try a request whose delivery failed again, now: its source is asked for it once more and it goes through the same door the watch uses, past the three tries Tade makes on its own, and the work a failed try made is recognised rather than made twice. Asked of the running server over its socket, so only its own Unix user can',
+    )
+    .option(...homeOption)
+    .action(async (item: string, opts: { home?: string }) => {
+      const { serverHome } = await import('@tade/server')
+      const { ask } = await import('@tade/server/socket')
+      const { socketPath } = await import('@tade/server/home')
+      try {
+        const answered = await ask(
+          socketPath(opts.home ?? serverHome()),
+          { op: 'intake-retry', ask: { item } },
+          60_000,
         )
         io.out(String(answered.said))
       } catch (err) {
@@ -833,11 +881,15 @@ function registerLinked(server: Command, io: Io, setExit: (code: number) => void
       'Link this machine to a Tade Server: prints a code to approve at the desk with your passkey, then keeps this machine’s device key for it',
     )
     .option('--name <name>', 'what this machine calls it (default: its host’s first word)')
-    .option('--label <label>', 'what the server calls this machine (default: its hostname)')
+    .option(
+      '--label <label>',
+      'what the server calls this machine (default: its machine.name, or the kind of machine it is)',
+    )
     .option('--json', 'the outcome as JSON')
     .action(async (url: string, opts: { name?: string; label?: string; json?: boolean }) => {
-      const { hostname } = await import('node:os')
-      const { serverDir, tadeHome } = await import('@tade/core/home')
+      const { defaultConfigPath, serverDir, tadeHome } = await import('@tade/core/home')
+      const { loadConfig } = await import('@tade/core/config-file')
+      const { machineLabel } = await import('@tade/core/machine-name')
       const { askToLink, waitToBeLinked } = await import('@tade/protocol/linking')
       const { keepLinked, readLinked } = await import('@tade/protocol/linked')
       const { makeDeviceKey } = await import('@tade/protocol/keys')
@@ -869,12 +921,15 @@ function registerLinked(server: Command, io: Io, setExit: (code: number) => void
         setExit(Exit.invalidInput)
         return
       }
+      // Named as `test/hostname.test.ts` says a machine is called, never by its host name: a
+      // config that does not load leaves the default for its kind of machine.
+      if (opts.label === undefined) await loadConfig(defaultConfigPath())
       const key = makeDeviceKey()
       try {
         const given = await askToLink({
           url: base.origin,
           key: key.publicKey,
-          label: (opts.label ?? hostname()).slice(0, 64) || 'a machine',
+          label: (opts.label ?? machineLabel()).slice(0, 64) || 'a machine',
           kind: 'local',
         })
         io.err(`Approve this machine at ${given.approve} with your passkey.`)

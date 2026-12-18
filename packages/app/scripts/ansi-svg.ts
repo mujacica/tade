@@ -66,6 +66,18 @@ const escapeXml = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 /**
+ * Text going inside an attribute's quotes. A `"` left bare there ends the
+ * attribute early, the SVG stops being XML, and an `<img>` of it shows
+ * nothing at all. Text between tags needs only `escapeXml`, which keeps its
+ * quotes as they are.
+ */
+export const escapeAttribute = (text: string) =>
+  escapeXml(text).replace(/"/g, '&quot;').replace(/'/g, '&apos;')
+
+/** A comment may not hold `--`, so a run of hyphens is spaced out. */
+const commented = (text: string) => escapeXml(text).replace(/-(?=-)/g, '- ')
+
+/**
  * A coordinate, short enough to repeat ten thousand times.
  *
  * Rounded rather than trimmed: `12 + 72 * 8.4` is `621.0000000000001`, which
@@ -417,7 +429,7 @@ function chrome(grid: Grid, opts: ShotOptions): Chrome {
 }
 
 const open = (width: number, height: number, label: string) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${round(width)} ${round(height)}" width="${round(width)}" height="${round(height)}" font-family="${FONT_STACK}" font-size="${FONT}" role="img" aria-label="${escapeXml(label)}">`
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${round(width)} ${round(height)}" width="${round(width)}" height="${round(height)}" font-family="${FONT_STACK}" font-size="${FONT}" role="img" aria-label="${escapeAttribute(label)}">`
 
 /** A still of one screen. */
 export function shot(grid: Grid, opts: ShotOptions = {}): string {
@@ -508,6 +520,6 @@ export function cuts(holds: readonly number[], inner?: string): string[] {
  * once. An animation overrides both.
  */
 export function framed(i: number, drawn: string, about?: string): string {
-  const comment = about ? `<!-- ${escapeXml(about)} -->` : ''
+  const comment = about ? `<!-- ${commented(about)} -->` : ''
   return `${comment}<g id="f${i}" class="f"${i === 0 ? ' style="opacity:1"' : ' opacity="0"'}>${drawn}</g>`
 }

@@ -75,11 +75,20 @@ describe('an agent’s menu, from away', () => {
     ])
   })
 
-  it('draws what stays at the machine off, with why, and never as a press', () => {
-    const items = awayMenuOf(running(), EXTRAS)
-    const editor = items.find((one) => one.id === 'editor')
-    expect(editor?.act).toEqual({ kind: 'here', asks: false })
-    expect(editor?.off).toContain('machine')
+  it('opens an agent’s files on the page, where each is edited, rather than an editor at the machine', () => {
+    const editor = awayMenuOf(running(), EXTRAS).find((one) => one.id === 'editor')
+    expect(editor?.act).toEqual({ kind: 'page', does: 'files' })
+    expect(editor?.off).toBeNull()
+  })
+
+  it('draws an item it does not know off, with why, and as something Tade may be asked', () => {
+    const items = awayMenuOf(
+      [...running(), { id: 'somewhere-new', label: 'Somewhere new' }],
+      EXTRAS,
+    )
+    const unknown = items.find((one) => one.id === 'somewhere-new')
+    expect(unknown?.act).toEqual({ kind: 'here', asks: true })
+    expect(unknown?.off).toContain('machine')
   })
 
   it('opens an agent’s changes as its own screen, off with the window’s word while it has none', () => {
@@ -127,6 +136,41 @@ describe('an agent’s menu, from away', () => {
       with: { change: 'resume' },
     })
     expect(acts['queue-remove']).toEqual({ kind: 'verb', verb: 'remove' })
-    expect(acts['queue-after']).toEqual({ kind: 'here', asks: true })
+  })
+
+  it('carries Wait on… and Retell… through the retell verb, from what the work says now', () => {
+    const queued = { was: 'w-1', prompt: 'do the thing', waits: ['app/one', 'app/two'] }
+    const items = awayMenuOf(queueMenuItems({ state: { kind: 'paused' } }), { ...EXTRAS, queued })
+    const of = (id: string) => items.find((one) => one.id === id)
+    expect(of('queue-retell')).toMatchObject({
+      off: null,
+      act: {
+        kind: 'type',
+        verb: 'retell',
+        value: 'do the thing',
+        with: { change: 'told', was: 'w-1' },
+        lines: true,
+      },
+    })
+    expect(of('queue-after')).toMatchObject({
+      off: null,
+      act: {
+        kind: 'type',
+        verb: 'retell',
+        value: 'app/one\napp/two',
+        with: { change: 'waits', was: 'w-1' },
+        lines: true,
+        empty: true,
+      },
+    })
+  })
+
+  it('draws Wait on… and Retell… off, saying so, where the queued work could not be read', () => {
+    const items = awayMenuOf(queueMenuItems({ state: { kind: 'paused' } }), EXTRAS)
+    for (const id of ['queue-after', 'queue-retell']) {
+      const item = items.find((one) => one.id === id)
+      expect(item?.off, id).toBe('what it waits on and is told could not be read now')
+      expect(item?.act).toMatchObject({ kind: 'type', verb: 'retell' })
+    }
   })
 })

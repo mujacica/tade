@@ -44,7 +44,7 @@ describe('what a subscription has left, in the strip', () => {
     runtime: { ...noRuntime(), ms: 80 * 60_000, runs: 2, running: true },
   }
   const standing = (over: Partial<PlanStanding> = {}): PlanStanding => ({
-    harness: 'claude-code',
+    harness: 'durable',
     account: null,
     pays: 'plan',
     at: NOW - 60_000,
@@ -135,6 +135,37 @@ describe('what a subscription has left, in the strip', () => {
     expect(text).toContain('7d █░░░░░ 21%')
   })
 
+  it('says a window that started over since the reading as reset, and never its old share', () => {
+    // The shape `planStandings` hands it for a reading whose session has gone by.
+    const text = plain(
+      foot(
+        strip({
+          width: 180,
+          plan: [
+            standing({
+              windows: [{ label: '7d', used: 21, resetsAt: NOW + 40 * HOUR }],
+              reset: [{ label: '5h', resetAt: NOW - HOUR }],
+            }),
+          ],
+        }),
+      ),
+    )
+    expect(text).toContain('7d █░░░░░ 21% ↻ 1d 16h · 5h reset')
+    expect(text).not.toContain('78%')
+  })
+
+  it('marks a remembered reading as at least what it said, and says how long ago', () => {
+    const text = plain(
+      foot(strip({ width: 180, plan: [standing({ remembered: true, at: NOW - 3 * HOUR })] })),
+    )
+    expect(text).toContain('5h █████░ ≥78% ↻ 2h 0m · 7d █░░░░░ ≥21% ↻ 1d 16h · 3h 0m ago')
+    // A reading a harness holds now is drawn as it always was: no mark, no age.
+    const held = plain(foot(strip({ width: 180 })))
+    expect(held).toContain('78% ↻ 2h 0m · 7d')
+    expect(held).not.toContain('≥')
+    expect(held).not.toContain(' ago')
+  })
+
   it('opens the same overview as the money beside it, and lights with it', () => {
     const pointed = strip({}, { hover: { kind: 'action', name: 'spend' } })
     const row = foot(pointed)
@@ -170,39 +201,45 @@ describe('what a subscription has left, in the strip', () => {
     expect(quiet).not.toContain('has not said')
   })
 
-  /** Two harnesses that can say, a third sign-in that cannot, and a fourth nobody read. */
+  /** Two sign-ins that can say, a third whose window started over, and a fourth nobody read. */
   const four = [
     standing(),
     standing({
-      harness: 'codex',
       account: 'work',
       windows: [{ label: '5h', used: 91, resetsAt: NOW + HOUR }],
     }),
     // Its window started over since it last said, so `planStandings` has
     // nothing true left to draw and it is not one of the ones to move between.
     standing({
-      harness: 'claude-code',
       account: 'reviews',
       windows: [],
       cannotTell: 'started over',
     }),
-    standing({ harness: 'pi', windows: [], at: null, cannotTell: 'prices every turn instead' }),
+    standing({
+      account: 'keyed',
+      pays: 'per-token',
+      windows: [],
+      at: null,
+      cannotTell: 'prices every turn instead',
+    }),
   ]
 
   it('names whose plan it is only when more than one account has one', () => {
-    expect(plain(foot(strip()))).not.toContain('claude-code 5h')
+    expect(plain(foot(strip()))).not.toContain('durable 5h')
     const two = plain(foot(strip({ plan: four })))
     // The fullest is the one that stops somebody working, and it is named.
-    expect(two).toContain('codex @work ⇄ 5h █████░ 91%')
+    expect(two).toContain('durable @work ⇄ 5h █████░ 91%')
     // One account's windows, never the fullest of each: the 7d beside it is
-    // the one that account named, and codex named none.
+    // the one that account named, and @work named none.
     expect(two).not.toContain('7d')
   })
 
   it('offers no way to move between accounts when only one reports anything', () => {
     // A control that moves between a single thing is a control that lies about
     // there being somewhere to go, so there is none — and nothing to press.
-    const one = strip({ plan: [standing(), standing({ harness: 'pi', windows: [], at: null })] })
+    const one = strip({
+      plan: [standing(), standing({ account: 'keyed', windows: [], at: null })],
+    })
     expect(plain(foot(one))).not.toContain('⇄')
     expect(
       one.hits.some((hit) => hit.target.kind === 'action' && hit.target.name === 'plan-next'),
@@ -210,11 +247,11 @@ describe('what a subscription has left, in the strip', () => {
   })
 
   it('moves to the sign-in somebody chose, and keeps it while it can still say', () => {
-    const chosen = strip({ plan: four }, { planShown: { harness: 'claude-code', account: null } })
+    const chosen = strip({ plan: four }, { planShown: { harness: 'durable', account: null } })
     const row = plain(foot(chosen))
     // Not the tightest any more: 91% is somebody else's, and a person who went
     // to look at this one did not ask to be moved back.
-    expect(row).toContain('claude-code ⇄ 5h █████░ 78%')
+    expect(row).toContain('durable ⇄ 5h █████░ 78%')
     expect(row).not.toContain('91%')
   })
 
@@ -222,15 +259,15 @@ describe('what a subscription has left, in the strip', () => {
     // Its every window has started over. A stale share is the one thing worse
     // than somebody else's figure, so the choice heals rather than pins.
     const gone = plain(
-      foot(strip({ plan: four }, { planShown: { harness: 'claude-code', account: 'reviews' } })),
+      foot(strip({ plan: four }, { planShown: { harness: 'durable', account: 'reviews' } })),
     )
-    expect(gone).toContain('codex @work ⇄ 5h █████░ 91%')
+    expect(gone).toContain('durable @work ⇄ 5h █████░ 91%')
     expect(gone).not.toContain('reviews')
   })
 
   it('makes the name the thing you press, and lights it on its own', () => {
     const pointed = strip({ plan: four }, { hover: { kind: 'action', name: 'plan-next' } })
-    expect(linked(foot(pointed), 'codex @work')).toBe(true)
+    expect(linked(foot(pointed), 'durable @work')).toBe(true)
     const hit = pointed.hits.find(
       (one) => one.target.kind === 'action' && one.target.name === 'plan-next',
     )

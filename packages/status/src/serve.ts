@@ -98,7 +98,6 @@ function isRow(value: unknown): boolean {
 
 function isWorkspace(value: unknown): boolean {
   if (!object(value) || typeof value.generatedAt !== 'string') return false
-  if (!object(value.toolServers) || typeof value.toolServers.looked !== 'boolean') return false
   if (!Array.isArray(value.elsewhere) || !Array.isArray(value.warnings)) return false
   if (!value.warnings.every((one) => typeof one === 'string')) return false
   if (!Array.isArray(value.projects)) return false

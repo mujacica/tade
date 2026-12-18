@@ -617,6 +617,65 @@ describe('who runs as each sign-in', () => {
     expect(projects.indexOf('▸')).toBe(plain.indexOf('claude-code'))
     expect(marked.indexOf('5h')).toBe(plain.indexOf('cannot tell'))
   })
+
+  // What `plansSaidFrom` hands a sign-in after a restart: the last reading in
+  // the journal, its session long started over and its week still running.
+  const remembered: PlanSource = {
+    ...own,
+    said: {
+      at: NOW - 3 * 3_600_000,
+      remembered: true,
+      windows: [
+        { label: '5h', used: 78, resetsAt: NOW - 3_600_000 },
+        { label: '7d', used: 40, resetsAt: NOW + 2 * 86_400_000 },
+      ],
+    },
+  }
+  const recalled = (sources: PlanSource[]) =>
+    drawPanel(
+      { ...spendPanel(), by: 'harness' },
+      context({ width: 120, spend: viewBy('harness', [onPlan()], [], sources) }),
+    ).panel.rows.map((row) => inside(stripTerminalSequences(row)))
+
+  it('says a remembered reading as at least what it said, and when, never as fresh', () => {
+    const rows = recalled([remembered])
+    expect(
+      rows.some((row) =>
+        /^claude-code\s+7d\s+\S+\s+≥40%\s+resets in 2d 0h\s+recalled 3h ago\s+≈\$2\.33 at list$/.test(
+          row,
+        ),
+      ),
+    ).toBe(true)
+    expect(rows.some((row) => row.includes('said 3h'))).toBe(false)
+  })
+
+  it('says a window that started over since the reading as reset, never as its old share', () => {
+    const rows = recalled([remembered])
+    expect(rows.some((row) => /^5h\s+reset\s+1h 0m ago$/.test(row))).toBe(true)
+    expect(rows.some((row) => row.includes('78%'))).toBe(false)
+    // Every window started over: each is still said as reset, rather than the
+    // sign-in going back to `cannot tell` as if nothing had ever been said.
+    const gone = recalled([
+      {
+        ...remembered,
+        said: {
+          at: NOW - 9 * 86_400_000,
+          remembered: true,
+          windows: [{ label: '7d', used: 40, resetsAt: NOW - 2 * 86_400_000 }],
+        },
+      },
+    ])
+    expect(
+      gone.some((row) => /^claude-code\s+7d\s+reset\s+2d 0h ago\s+≈\$2\.33 at list$/.test(row)),
+    ).toBe(true)
+    expect(gone.some((row) => row.includes('cannot tell') || row.includes('40%'))).toBe(false)
+  })
+
+  it('keeps the columns it always had where nothing is remembered', () => {
+    const held = recalled([own]).find((row) => row.includes('said 1m ago')) ?? ''
+    // `said 1m ago` padded to the sixteen columns it always had.
+    expect(held).toMatch(/resets in 1h 0m {2}said 1m ago {5}≈\$2\.33 at list$/)
+  })
   // Amir's four gauges all said `claude-code`: two sign-ins of one harness must
   // never read as one, at any width the page is drawn at.
   it('names two sign-ins of one harness apart, whole, and marks the orchestrator’s', () => {

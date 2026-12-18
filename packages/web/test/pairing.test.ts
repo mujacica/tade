@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { readDevices, writeDevices } from '../src/devices.ts'
+import { appendDevice, readDevices, writeDevices } from '../src/devices.ts'
 import { CSRF_HEADER, labelOf } from '../src/request.ts'
 import { type Confirmed, webServer } from '../src/server.ts'
 import { COOKIE, HOST_COOKIE, SESSION_MS } from '../src/sessions.ts'
@@ -17,6 +17,29 @@ import { ask, BASE, closeAll, pair, type Running, reading, said, start } from '.
 // rather than on the answer.
 
 afterEach(closeAll)
+
+/** A passkey login's hours, for a test whose device reads through a name off this machine's door. */
+const LOGIN = { passkeyMs: 12 * 3_600_000 }
+
+/**
+ * Off this machine's door nothing is answered without a passkey login (two
+ * doors, d55eab214), and a device's first passkey is its first login: the line
+ * it leaves, as `public.test.ts` writes it (`passkey-routes.test.ts` holds the
+ * ceremony).
+ */
+async function loggedIn(one: Running, device: string): Promise<void> {
+  await appendDevice(one.home, {
+    kind: 'passkey',
+    device,
+    at: new Date().toISOString(),
+    id: 'a'.repeat(43),
+    key: 'b'.repeat(120),
+    alg: -7,
+    counter: 0,
+    synced: true,
+    transports: ['internal'],
+  })
+}
 
 describe('pairing', () => {
   it('asks at the machine, mints a session and sets a cookie a script cannot read', async () => {
@@ -53,11 +76,12 @@ describe('pairing', () => {
     // `tailscale serve` and Caddy do: the loopback listener, a plaintext
     // socket and an `https` origin. The prefix is the browser's promise that
     // no other name can plant this cookie, so it is set wherever it can be.
-    const one = await start()
+    const one = await start(LOGIN)
     const host = 'studio.yak-bebop.ts.net'
     const through = { host, origin: `https://${host}` }
     const paired = await pair(one, { headers: through })
     expect(paired.answer.status).toBe(201)
+    await loggedIn(one, paired.device)
     const set = paired.answer.headers['set-cookie'] ?? ''
     expect(set.startsWith(`${HOST_COOKIE}=`)).toBe(true)
     for (const flag of ['Secure', 'Path=/', 'HttpOnly', 'SameSite=Strict'])
@@ -412,11 +436,13 @@ describe('a session over time', () => {
     // on one, so through `tailscale serve` it arrives as plain HTTP from a
     // name the config trusts. The cookie it renews is still the prefixed,
     // `Secure` one it was given.
-    const one = await start()
+    const one = await start(LOGIN)
     const host = 'studio.yak-bebop.ts.net'
     const paired = await pair(one, { headers: { host, origin: `https://${host}` } })
     expect(paired.cookie.startsWith(`${HOST_COOKIE}=`)).toBe(true)
     await aged(one)
+    // After the ageing, which writes the paired line alone.
+    await loggedIn(one, paired.device)
     const renewed = await ask(one, '/api/snapshot', { headers: { host, cookie: paired.cookie } })
     expect(renewed.status).toBe(200)
     const set = renewed.headers['set-cookie'] ?? ''

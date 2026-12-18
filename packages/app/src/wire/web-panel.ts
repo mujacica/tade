@@ -3,6 +3,7 @@ import {
   DEVICES_SEEN_BY_AGENTS,
   type Health,
   LAN_IS_PLAINTEXT_SHORT,
+  NETWORK_CA_IS_HERE_SHORT,
   PUBLIC_IS_THE_INTERNET_SHORT,
   routesOf,
 } from '@tade/core'
@@ -10,6 +11,7 @@ import {
   blocksFor,
   codeFor,
   type Device,
+  noPairingSaid,
   type PairingAsk,
   pairingUrl,
   type Surface,
@@ -42,6 +44,11 @@ export interface PanelFacts {
   /** The socket Caddy connects to while the public listener is up, and why not where it is not. */
   publicAt: string | null
   publicTrouble: string | null
+  /**
+   * The home network's door while it is up: `name:port`, and the page that
+   * serves its certificate. Absent or null where it is not.
+   */
+  network?: { at: string; ca: string } | null
   /** The public listener's certificate and version (`web-public.ts`). */
   health: readonly Health[]
   /** The ticket outstanding, if one is, and when it was minted. */
@@ -101,7 +108,29 @@ export function awayView(facts: PanelFacts): AwayView {
     agents: DEVICES_SEEN_BY_AGENTS,
     problem: facts.problem,
     public: publicOf(facts),
+    network: networkOf(facts),
+    ...(pairingUrl(facts.surface) === null ? { cannotPair: noPairingSaid(facts.surface) } : {}),
   }
+}
+
+/**
+ * The home network's door as the panel says it: up, with who that lets in, or
+ * on in the config and not up, with where the warning is — never silent about
+ * a door the person was told is there. Null where it is off.
+ */
+export function networkOf(facts: PanelFacts): AwayView['network'] {
+  const wanted = facts.surface.network ?? null
+  if (wanted === null || !facts.listening) return null
+  const up = facts.network ?? null
+  if (up === null) {
+    return {
+      at: `${wanted.name}:${wanted.port}`,
+      up: false,
+      ca: null,
+      said: 'not listening: what went wrong is in the conversation',
+    }
+  }
+  return { at: up.at, up: true, ca: up.ca, said: NETWORK_CA_IS_HERE_SHORT }
 }
 
 /**

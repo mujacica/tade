@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { IN_LANE_KINDS } from './in-lane.ts'
-import { Setup } from './prepare.ts'
+import { Setup, SetupEnded } from './prepare.ts'
 
 // The object model. These schemas are the single source of truth for the shape
 // of a Task: the CLI, the RPC layer and the orchestrator's tool definitions
@@ -62,7 +62,7 @@ export type LaneId = z.infer<typeof LaneId>
  * answered on the master from the knowledge layer (`@tade/answers`) and never
  * gets an agent either; **research** is a read-only agent that reads across
  * repositories, documents and notes and ends in a document; **investigate** is
- * research that starts from an error — Sentry's tools and Seer first — and
+ * research that starts from an error — Sentry's tools first — and
  * ends in a proposed change.
  */
 export const TASK_KINDS = ['change', 'operate', 'answer', 'research', 'investigate'] as const
@@ -78,7 +78,7 @@ export const TASK_KIND_MEANS: Readonly<Record<TaskKind, string>> = {
   research:
     'a read-only agent that reads across repositories, documents and notes, changes no code and ends in a document (name it in produces)',
   investigate:
-    'research that starts from an error: Sentry’s tools and Seer first, read-only, ending in a document that proposes the change',
+    'research that starts from an error: Sentry’s tools first, read-only, ending in a document that proposes the change',
 }
 
 /**
@@ -200,17 +200,6 @@ export const TaskFile = z.object({
    * there is never anything to keep in sync.
    */
   effort: z.string().optional(),
-  /**
-   * The race this task is one entrant in, by its slug: the same request given
-   * to several agents, each in a worktree of its own. Like an effort, a race is
-   * nothing but the fold of the task files that name it (`race.ts`).
-   */
-  race: z.string().optional(),
-  /**
-   * The replay this task is one entrant in (`replay.ts`): landed work asked for
-   * again. Never pushed or put up for review — it is a measurement.
-   */
-  replay: z.string().optional(),
   /** The harness its agent runs in, when it is not the route's. */
   harness: z.string().optional(),
   /** The account its agent runs as, when it is not its harness's usual one. */
@@ -219,6 +208,23 @@ export const TaskFile = z.object({
   by: z.string().optional(),
   /** What kind of work it is (`TASK_KINDS`); `change` unless said. */
   kind: z.enum(TASK_KINDS).optional(),
+  /**
+   * The persona its agent is told as, written once when the task was made and
+   * never read again from the persona's file (`personaByOrigin`,
+   * `core/src/persona-origin.ts`): a task made in March says what it was told
+   * in March. What an agent is told and nothing else — a persona never says
+   * what it is allowed (`PERSONA_RULE`).
+   */
+  persona: z
+    .object({
+      name: z.string(),
+      title: z.string(),
+      /** What its agent is told, verbatim: the persona's body. */
+      prompt: z.string(),
+      /** Why this one, in Tade's words: the rule that chose it. */
+      why: z.string(),
+    })
+    .optional(),
   /**
    * Whose it is on a server (design §6.3): the user whose orchestrator made it,
    * whose notes its agent is told and whose budget it spends. Absent is the
@@ -252,7 +258,10 @@ export const TaskFile = z.object({
   produces: z.string().optional(),
   /** When it starts, for work asked for now and started later. */
   start: StartCondition.optional(),
-  /** What its worktree runs before its first agent starts, as read when it was made. */
+  /**
+   * What its worktree runs before its first agent starts, as read when it was
+   * made — or, for a boxed agent's task that had none, what its box ran (`nameTaskSetup`).
+   */
   setup: Setup.optional(),
   /**
    * The disk sweep took its worktree, the task being done, its branch merged
@@ -266,6 +275,8 @@ export const TaskFile = z.object({
     .optional(),
 })
 export type TaskFile = z.infer<typeof TaskFile>
+/** The persona a task's agent is told as, as its task file keeps it. */
+export type TaskPersona = NonNullable<TaskFile['persona']>
 
 /**
  * Who asked for a task, as the task file and the journal say it: `you`,
@@ -323,46 +334,10 @@ export const HARNESS_CHOICES: readonly {
   orchestrates: boolean
 }[] = [
   {
-    id: 'pi',
-    title: 'pi',
-    about: 'the pi coding agent, supervised by Tade',
-    ready: true,
-    orchestrates: true,
-  },
-  {
-    id: 'claude-code',
-    title: 'Claude Code',
-    about: 'the official claude, signed in with your own account, supervised by Tade',
-    ready: true,
-    orchestrates: true,
-  },
-  {
-    id: 'codex',
-    title: 'Codex',
-    about: 'the official codex, signed in with your own account, supervised by Tade',
-    ready: true,
-    orchestrates: true,
-  },
-  {
-    id: 'acp',
-    title: 'ACP',
+    id: 'durable',
+    title: 'Pi Durable',
     about:
-      'any agent that speaks the Agent Client Protocol — Gemini CLI, opencode, goose, Copilot CLI, Kiro CLI — signed in its own way, supervised by Tade',
-    ready: true,
-    orchestrates: false,
-  },
-  {
-    id: 'grok',
-    title: 'Grok Build',
-    about: 'the official grok from xAI, signed in with your own account, supervised by Tade',
-    ready: true,
-    orchestrates: true,
-  },
-  {
-    id: 'opencode',
-    title: 'OpenCode',
-    about:
-      'OpenCode 2 in a private server of its own, on the ChatGPT, Copilot or Go plan it is signed in to, supervised by Tade',
+      'Tade’s own agent on Pi Durable, every step stored as it happens: Claude on your Claude Code plan and accounts, or GPT on a ChatGPT one',
     ready: true,
     orchestrates: true,
   },
@@ -405,6 +380,27 @@ export const TurnState = z.enum(['running', 'idle', 'unknown'])
 export type TurnState = z.infer<typeof TurnState>
 
 /**
+ * The kinds of work an agent can leave running past the end of its turn, which
+ * wakes it again when it is done: a command, a watch on one that reports as it
+ * goes, a helper agent, a tool call moved off its turn, and a wakeup it set.
+ */
+export const BACKGROUND_KINDS = ['command', 'watch', 'helper', 'call', 'wakeup'] as const
+
+/**
+ * One piece of work an agent left running when its turn ended, as its harness
+ * said (`WorkerCapabilities.background`). `until` is when it is over whether or
+ * not anything says so — a wakeup's time, a watch's timeout — and `null` where
+ * only its own end can say.
+ */
+export const BackgroundWork = z.object({
+  kind: z.enum(BACKGROUND_KINDS),
+  /** The harness's own id for it. */
+  id: z.string(),
+  until: z.number().nullable(),
+})
+export type BackgroundWork = z.infer<typeof BackgroundWork>
+
+/**
  * One agent attached to a task, however it was found: a Tade lane, or a
  * session adopted from a provider's transcript files.
  */
@@ -430,6 +426,12 @@ export const AgentSignal = z.object({
     .object({ kind: z.enum(IN_LANE_KINDS), says: z.string() })
     .nullable()
     .optional(),
+  /**
+   * Work it left running past its turn, which will wake it again: between
+   * turns with any of it outstanding, it is still working, not waiting on you.
+   * Absent where its harness cannot say (`WorkerCapabilities.background`).
+   */
+  background: z.array(BackgroundWork).optional(),
   consecutiveFailures: z.number().int().default(0),
   exitCode: z.number().int().nullable().default(null),
   /**
@@ -481,8 +483,8 @@ export const Task = z.object({
   workspace: z.enum(['checkout', 'worktree']).optional(),
   /** The change it is one repository's share of, as its task file says. */
   effort: z.string().optional(),
-  /** The race it is one entrant in, as its task file says. */
-  race: z.string().optional(),
+  /** The persona its agent is told as, by name, as its task file says (`TaskFile.persona`). */
+  persona: z.string().optional(),
   /** The harness its agent runs in, where its task file names one rather than the route's. */
   harness: z.string().optional(),
   /** The directory its work is in: the project's checkout, or its worktree. */
@@ -504,6 +506,12 @@ export const Task = z.object({
   produces: z.string().optional(),
   /** When it starts, when it is queued work. */
   start: StartCondition.optional(),
+  /**
+   * How its setup ended, as its worktree's lane or its box's readying wrote it (`SetupEnded`):
+   * present once a setup has ended, absent where none ran or one is running.
+   * `setupSaid` is how it reads beside the state.
+   */
+  setup: SetupEnded.optional(),
   created: z.string(),
   state: TaskState,
   reason: z.string(),
@@ -547,37 +555,11 @@ export const Project = z.object({
 })
 export type Project = z.infer<typeof Project>
 
-/**
- * Tade's own tools, lent into an agent as an MCP server of its own, as a look
- * at the machine found them.
- *
- * The other direction from a brokered server: a harness that speaks MCP starts
- * a small program of Tade's and every tool the agent calls through it comes
- * back into the window. It is the harness's child, so Tade never started it and
- * is never told when it goes — looking is the only way to know.
- *
- * `looked` is why this is two fields rather than one number: nought from a scan
- * that could not run is `unknown`, and reading it as "every one of them has
- * gone" is the one lie that would make a light about this worthless.
- */
-export const ToolServers = z.object({
-  looked: z.boolean(),
-  /**
-   * How many agents have one alive beside them. Only ones still beside a living
-   * harness are counted, so a server left behind by an agent that has gone
-   * cannot prop the figure up.
-   */
-  alive: z.number(),
-})
-export type ToolServers = z.infer<typeof ToolServers>
-
 export const Workspace = z.object({
   generatedAt: z.string(),
   projects: z.array(Project),
   /** Recently active agent sessions outside any known project. */
   elsewhere: z.array(AgentSignal.extend({ cwd: z.string() })),
-  /** Which agents still have Tade's own tools beside them. */
-  toolServers: ToolServers,
   warnings: z.array(z.string()),
 })
 export type Workspace = z.infer<typeof Workspace>

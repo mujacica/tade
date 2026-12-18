@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto'
 import { estimateFrom, estimateSays, taskCostsFrom } from '@tade/core/estimate'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
-import { InLane } from '@tade/core/in-lane'
 import { agentless, TASK_KINDS, type TaskKind } from '@tade/core/model'
 import { spendFrom } from '@tade/core/spend'
 import {
@@ -150,7 +149,7 @@ export function keyOf(...parts: string[]): string {
 }
 
 /** What a task's plan message says it is doing. */
-type Standing = 'queued' | 'working' | 'waiting' | 'stopped' | 'done'
+type Standing = 'queued' | 'working' | 'stopped' | 'done'
 
 /** Somebody nobody linked asked for something: put to the owner, until they decide. */
 interface Proposal {
@@ -199,8 +198,6 @@ interface Attached {
   /** The agent's last step, as the plan message last said it. */
   step: string | null
   edited: number
-  /** What is up in its lane now, and the message asking it. */
-  asking: { id: string; receipt: Receipt | null; inLane: InLane } | null
   intent: string
   created: number
   /** Its pull request, once the forge has one for its branch. */
@@ -548,7 +545,6 @@ export class Surfaces {
       standing: 'queued',
       step: null,
       edited: 0,
-      asking: null,
       intent,
       created,
       review: null,
@@ -983,7 +979,6 @@ export class Surfaces {
     // A press on one of Tade's buttons.
     const pressed = this.tasks.get(envelope.value.split('|')[0] ?? '')
     if (envelope.action === 'stop' && pressed) void this.stopTask(pressed, user, envelope.id)
-    if (envelope.action === 'answer' && pressed) void this.answerPress(pressed, user, envelope)
   }
 
   /** A message as its user's turn, in their orchestrator's conversation, on the surface it came from. */
@@ -1562,10 +1557,7 @@ export class Surfaces {
       .filter((one) => (UP as readonly string[]).includes(one.type))
       .map((one) => one.task as string)
     if (running.length === 0) return `${head} No agent is running.`
-    const shown = running.slice(0, 10).map((task) => {
-      const standing = this.tasks.get(task)?.standing
-      return `• \`${task}\`${standing === 'waiting' ? ' — waiting on you' : ''}`
-    })
+    const shown = running.slice(0, 10).map((task) => `• \`${task}\``)
     const more = running.length - shown.length
     return [
       `${head} ${running.length === 1 ? 'One agent is' : `${running.length} agents are`} running:`,
@@ -1752,38 +1744,7 @@ export class Surfaces {
       this.warn(`a message on ${task.task}'s thread was not kept: ${words(cause)}`)
     }
     if (!theirs || task.standing === 'done') return
-    const asking = task.asking
-    const question = asking?.inLane.questions[0]
-    const picked = question?.options.findIndex(
-      (one) => one.label.trim().toLowerCase() === envelope.text.trim().toLowerCase(),
-    )
-    if (
-      asking?.inLane.pressable &&
-      asking.inLane.questions.length === 1 &&
-      picked !== undefined &&
-      picked >= 0
-    ) {
-      await this.verb(task, user, 'reply', envelope.id, { asked: asking.id, picks: [[picked]] })
-      return
-    }
     await this.verb(task, user, 'steer', envelope.id, { said: envelope.text })
-  }
-
-  private async answerPress(
-    task: Attached,
-    user: string,
-    envelope: Extract<Envelope, { kind: 'press' }>,
-  ) {
-    const [, asked, pick] = envelope.value.split('|')
-    const option = Number(pick)
-    if (!asked || !Number.isInteger(option)) return
-    // The answer pressed is part of the thread, as one typed there is (design §8.5).
-    const label =
-      task.asking?.id === asked
-        ? task.asking.inLane.questions[0]?.options[option]?.label
-        : undefined
-    if (label !== undefined && user === task.user) await this.keepInThread(task, task.user, label)
-    await this.verb(task, user, 'reply', envelope.id, { asked, picks: [[option]] })
   }
 
   /** One of the away view's verbs on a task, as the person; what it refused is said in the thread. */
@@ -2013,32 +1974,8 @@ export class Surfaces {
     const task = this.tasks.get(name)
     if (task) task.running = now?.turn === 'running'
     if (!task || task.standing === 'done' || task.standing === 'stopped') return
+    // What an older node says is up in its lane (`LaneDoing.inLane`) is not read: nothing puts anything up so.
     if (now === null) return
-    const up = now.inLane ? InLane.safeParse(now.inLane) : null
-    const inLane = up?.success ? up.data : null
-    if (inLane && task.asking?.id !== inLane.id) {
-      task.asking = { id: inLane.id, receipt: null, inLane }
-      task.standing = 'waiting'
-      void this.ask(task, inLane)
-      return
-    }
-    if (!inLane && task.asking) {
-      const was = task.asking
-      task.asking = null
-      task.standing = 'working'
-      void this.queue(task.at, 'that the question was answered', async () => {
-        if (was.receipt)
-          await this.say(
-            task.at,
-            `asked:${task.task}:${was.id}:answered`,
-            { text: `${questionText(task.task, was.inLane)}\n_Answered._`, replaces: was.receipt },
-            { user: task.user, task: task.task },
-          )
-      })
-      void this.editPlan(task)
-      void this.status(task.at, 'working')
-      return
-    }
     if (task.standing === 'queued') task.standing = 'working'
     // A turn of its agent ended: what it made may be a pull request now.
     if (now.ends.length > task.turns) {
@@ -2049,53 +1986,6 @@ export class Surfaces {
     if (step !== null && step !== task.step && this.clock() - task.edited >= PLAN_EDIT_MS) {
       task.step = step
       void this.editPlan(task)
-    }
-  }
-
-  private ask(task: Attached, inLane: InLane): Promise<void> {
-    const question = inLane.questions[0]
-    // A button per option where one press is the whole answer; a reply in the thread otherwise.
-    const buttons =
-      inLane.pressable && inLane.questions.length === 1 && question && !question.many
-        ? question.options.slice(0, 9).map((one, place) => ({
-            label: one.label,
-            value: `${task.task}|${inLane.id}|${place}`,
-          }))
-        : []
-    void this.status(task.at, 'idle')
-    void this.editPlan(task)
-    return this.queue(task.at, `${task.task}'s question`, async () => {
-      const integration = this.integrations.get(task.at.integration)
-      if (!integration) return
-      const key = `asked:${task.task}:${inLane.id}`
-      const text = `${questionText(task.task, inLane)}${buttons.length > 0 ? '' : '\nReply in this thread to answer.'}`
-      // Its agent's question is part of its thread (design §8.5), once.
-      if (!this.posted.has(key)) await this.keepInThread(task, `agent:${task.task}`, text)
-      const receipt =
-        this.posted.get(key) ??
-        (await this.say(
-          task.at,
-          key,
-          { text, buttons: buttons.map((one) => ({ action: 'answer', ...one })) },
-          { user: task.user, task: task.task },
-          { text, options: buttons },
-        ))
-      if (task.asking?.id === inLane.id) task.asking.receipt = receipt
-    })
-  }
-
-  /** A line of a task's thread that is not a platform message: its agent's question, an answer pressed. */
-  private async keepInThread(task: Attached, author: string, text: string): Promise<void> {
-    try {
-      await this.opts.conversations.thread(task.task, {
-        author,
-        surface: surfaceOf(task.at),
-        text,
-        for: task.user,
-        actor: author,
-      })
-    } catch (cause) {
-      this.warn(`a line of ${task.task}'s thread was not kept: ${words(cause)}`)
     }
   }
 
@@ -2122,7 +2012,6 @@ export class Surfaces {
   private async finished(task: Attached, event: TadeEvent): Promise<void> {
     if (task.standing === 'done') return
     task.standing = 'done'
-    task.asking = null
     await this.sayDone(task, event, {
       kind: 'done',
       key: `done:${task.task}`,
@@ -2252,7 +2141,6 @@ const LINK_SAID = /^(?:<@[A-Z0-9]+>\s*)?link\s+([B-DF-HJ-NP-TV-XZ]{4}-[B-DF-HJ-N
 const STANDING: Record<Standing, string> = {
   queued: 'waiting to start',
   working: 'working',
-  waiting: 'waiting on you: its question is below',
   stopped: '⏹ stopped',
   done: '✅ done',
 }
@@ -2261,18 +2149,13 @@ const STANDING: Record<Standing, string> = {
 const STEPS: Record<Standing, readonly PlanStep['state'][]> = {
   queued: ['doing', 'pending', 'pending'],
   working: ['done', 'doing', 'pending'],
-  waiting: ['done', 'doing', 'pending'],
   stopped: ['done', 'dropped', 'dropped'],
   done: ['done', 'done', 'done'],
 }
 
 function stepsOf(task: Attached): PlanStep[] {
   const work =
-    task.standing === 'waiting'
-      ? 'Wait for your answer to its question'
-      : task.step && task.standing === 'working'
-        ? `Do the work — ${task.step}`
-        : 'Do the work'
+    task.step && task.standing === 'working' ? `Do the work — ${task.step}` : 'Do the work'
   const contents = [
     `Start \`${task.task}\``,
     work,
@@ -2322,11 +2205,6 @@ function planOf(
       ...open,
     ],
   }
-}
-
-function questionText(task: string, inLane: InLane): string {
-  const asked = inLane.questions[0]?.ask ?? inLane.says
-  return `❓ ${task} asks: ${asked}`
 }
 
 /** What a task cost, from its usage lines: `—` where nothing was recorded, never `$0.00`. */

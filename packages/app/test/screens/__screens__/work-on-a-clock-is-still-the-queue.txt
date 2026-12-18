@@ -1,22 +1,22 @@
  ▄▀   T A D E      checkout ⠋ ◌   ×  ≡     +        ⠋ 1 working      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  1            +    █│ checkout › bump-mailer    agent    actions     +     claude-opus-5 ▾     high ▾     ×   
-                             █│─────────────────────────────────────────────────────────────────────────────────────────
- ▌ ⠋ bump-mailer             █│                                                                                         
+ ▌ ⠋ bump-mailer             █│─────────────────────────────────────────────────────────────────────────────────────────
  ▌   working                 █│                                                                                         
                              █│                                                                                         
  ▾ SMART QUEUE  1            █│                                                                                         
-                             █│                                                                                         
    ◷ release-notes   18:00   █│                                                                                         
      ❯ waits for its time    █│                                                                                         
      “Draft the release n…   █│                                                                                         
-                             ▕│                                                                                         
- ▾ SCHEDULES  3              ▕│                                                                                         
-                             ▕│                                                                                         
-   ↻ morning brief   08:45   ▕│                                                                                         
+                             █│                                                                                         
+ ▾ SCHEDULES  3              █│                                                                                         
+   ↻ morning brief   08:45   █│                                                                                         
      every weekday … tells   ▕│                                                                                         
      “Say what the agents…   ▕│                                                                                         
                              ▕│                                                                                         
+   ↻ deps weekly     09:00   ▕│                                                                                         
+     every Monday … agents   ▕│                                                                                         
+     “Update dependencies…   ▕│                                                                                         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

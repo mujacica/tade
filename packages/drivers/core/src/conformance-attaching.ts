@@ -37,7 +37,7 @@ export function terminal(command: string, cols = 80, rows = 24) {
   term.onData((chunk) => seen.push(chunk))
   // Gone the way a terminal window goes: its end of the pty closed, then the
   // shell hung up (`destroy`). Never only a signal to the shell (`kill`), which
-  // leaves the tmux client it runs to the kernel's hang-up of the foreground
+  // leaves the client it runs to the kernel's hang-up of the foreground
   // group when the shell ends — Linux does that and gVisor does not, so under
   // gVisor the client stayed attached and these cases timed out (server p0
   // gVisor spike; the reproducer is `sandboxes/gvisor/test/hangup.test.ts`).
@@ -54,9 +54,9 @@ export function testAttaching(at: Attaching): void {
   const attach = (id: LaneId, options?: AttachOptions) => at.driver().attachCommand(id, options)
 
   // The line reaches its lane, however that lane is titled by then. It used to
-  // be held to naming the lane, which tmux's did by the window's name — and
-  // `setTitle` renames the window, so a lane somebody retitled opened on
-  // whichever lane tmux had in front: another agent. So the lane is retitled,
+  // be held to naming the lane, which a driver once did by the window's name —
+  // and `setTitle` renamed the window, so a lane somebody retitled opened on
+  // whichever lane was in front: another agent. So the lane is retitled,
   // another is put in front where there is a front, and the line is run.
   it('attachCommand reaches its lane however it is titled', async () => {
     const s = at.spec()
@@ -128,9 +128,9 @@ export function testAttaching(at: Attaching): void {
     }
   })
 
-  // Two agents opened at once are two panes. `tmux attach` puts both terminals
-  // on one session, whose current window is one for all of them: the second
-  // moved the first to its own lane, and the two panes showed one agent.
+  // Two agents opened at once are two panes. A driver that put both terminals
+  // on one session, whose current window is one for all of them, had the second
+  // move the first to its own lane, and the two panes showed one agent.
   it('two terminals attached to two lanes each show their own, and leave both running', async () => {
     if (!at.driver().capabilities.remoteAttach) return
     const one = at.spec()
@@ -154,8 +154,8 @@ export function testAttaching(at: Attaching): void {
       b.close()
     }
     // A terminal going away is somebody closing a pane, or a connection
-    // dropping: never the lane. On tmux 3.4 the obvious way of tidying up
-    // after one ended the whole server, every lane on it.
+    // dropping: never the lane. Once, the obvious way of tidying up after one
+    // ended the whole server, every lane on it.
     for (const s of [one, two]) {
       await at.driver().write(s.id, line('after'))
       await at.waitFor(s.id, 'got:after')
@@ -163,8 +163,8 @@ export function testAttaching(at: Attaching): void {
   })
 
   // Embedded is a pane of another window: every key is the lane's, a backend's
-  // own prefix key included (ctrl+b, which tmux keeps by default and which
-  // turns the `t` after it into a clock), and the lane is drawn at the size of
+  // own prefix key included (a ctrl+b that would turn the `t` after it into
+  // a clock), and the lane is drawn at the size of
   // the pane rather than cut to the size it was opened at.
   it('an embedded terminal hands the lane every key and its own size', async () => {
     if (!at.driver().capabilities.remoteAttach) return
@@ -237,7 +237,7 @@ export function testAttaching(at: Attaching): void {
   // Tade started again keeps for its looks inherits the master of the terminal
   // already open, so closing that terminal hangs nothing up, and gVisor does not
   // hang up the foreground job when the shell ends either. The driver hangs up
-  // a client whose session has lost its leader (`tmux/src/hangup.ts`; the
+  // a client whose session has lost its leader (the
   // reproducer is `sandboxes/gvisor/test/held.test.ts`).
   it('a Tade started again leaves a lane the size of the terminal showing it', async () => {
     if (!at.driver().capabilities.remoteAttach || !at.driver().capabilities.adopt) return

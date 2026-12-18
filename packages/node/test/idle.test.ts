@@ -1,61 +1,33 @@
-import { chmodSync, writeFileSync } from 'node:fs'
 import { type AddressInfo, createServer } from 'node:net'
 import { join } from 'node:path'
-import { ROUTES } from '@tade/egress'
+import { ROUTES, withUpstreams } from '@tade/egress'
 import { makeScriptedIndex } from '@tade/journal-index-scripted'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { BOXED_HARNESSES, type BoxedHarness } from '../src/harnesses.ts'
 import { IDLE_PAUSE_MS, NodeAgent } from '../src/node.ts'
+import { fakeModel, type ModelFake } from './fakes/model.ts'
 import { PausingBoxes } from './fakes/pausing.ts'
 
 // A box nothing needs is paused where it is (design §17 phase 4, "idle
 // pause"), and carried on the moment something does. Paced by a clock the
 // test holds, never by waiting.
 
-/**
- * Claude Code's shape, not Claude Code: it runs the hooks of the settings it
- * was launched with, as the binary does — its session started, then a turn —
- * and ends that turn only once a file called \`done\` is in its working folder,
- * so a test holds the turn open as long as it likes. It stays running after,
- * as an agent waiting for its next prompt does. Nothing reaches a model.
- */
-const AGENT = `
-import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
-const args = process.argv.slice(2)
-const after = (flag) => args[args.indexOf(flag) + 1]
-const settings = JSON.parse(readFileSync(after('--settings'), 'utf8'))
-const session = after('--session-id') ?? after('--resume')
-const hook = (name, more) => {
-  for (const one of settings.hooks[name] ?? [])
-    for (const h of one.hooks)
-      spawnSync('sh', ['-c', h.command], { input: JSON.stringify({ hook_event_name: name, session_id: session, transcript_path: '/nowhere.jsonl', cwd: process.cwd(), ...more }) })
-}
-hook('SessionStart', { source: 'startup', model: 'claude-sonnet-5-5' })
-hook('UserPromptSubmit', { prompt: args.at(-1) })
-const waiting = setInterval(() => {
-  if (!existsSync('done')) return
-  clearInterval(waiting)
-  hook('Stop', { last_assistant_message: 'done' })
-  setInterval(() => {}, 60_000)
-}, 50)
-`
+const KEY = 'sk-ant-api03-FAKE-idle'
 
-const agents = tmp('tade-idle-agent-')
-const CLAUDE = join(agents, 'claude')
-writeFileSync(`${CLAUDE}.mjs`, AGENT)
-writeFileSync(CLAUDE, `#!/bin/sh\nexec node "$0.mjs" "$@"\n`)
-chmodSync(CLAUDE, 0o755)
-
-const HARNESSES: Record<string, BoxedHarness> = {
-  ...BOXED_HARNESSES,
-  'claude-code': {
-    ...(BOXED_HARNESSES['claude-code'] as BoxedHarness),
-    adapter: (at) =>
-      (BOXED_HARNESSES['claude-code'] as BoxedHarness).adapter({ ...at, bin: CLAUDE }),
-  },
-}
+// Its agent is Tade's own (`BOXED_HARNESSES.durable`), beside its box, on a
+// scripted model reached through the box's way out (`fakes/model.ts`): asked
+// to `run:` a line that waits for a file called `done` in its working folder,
+// so a test holds its turn open as long as it likes. It stays running after,
+// as an agent waiting for its next prompt does.
+const MODEL = 'family/default'
+const HOLD = 'run: until [ -e done ]; do sleep 0.05; done; echo held'
+let model: ModelFake
+beforeAll(async () => {
+  model = await fakeModel({ key: KEY, reply: 'ok from the fake' })
+})
+afterAll(async () => {
+  await model.close()
+})
 
 function freePort(): Promise<number> {
   return new Promise((resolve) => {
@@ -77,19 +49,18 @@ async function aNode(opts: { idlePauseMs?: number } = {}) {
       boxes = new PausingBoxes(root)
       return boxes
     },
-    secret: (name) => (name === 'anthropic' ? 'sk-ant-api03-FAKE-idle' : undefined),
-    routes: ROUTES,
+    secret: (name) => (name === 'anthropic' ? KEY : undefined),
+    routes: withUpstreams(ROUTES, { anthropic: model.url }),
     makeIndex: makeScriptedIndex,
     relayPort: await freePort(),
     now: () => clock,
-    harnesses: HARNESSES,
     ...opts,
   })
   await node.start({
     id: 'box-idle',
     task: 'api/idle',
     person: null,
-    harness: 'claude-code',
+    harness: 'durable',
     route: { kind: 'anthropic' },
   })
   return {
@@ -181,7 +152,8 @@ describe('a box nothing needs', () => {
       await node.launch({
         box: 'box-idle',
         lane: 'api/idle/agent',
-        prompt: 'work',
+        prompt: HOLD,
+        model: MODEL,
         cols: 80,
         rows: 24,
       })
@@ -203,7 +175,8 @@ describe('a box nothing needs', () => {
       await node.launch({
         box: 'box-idle',
         lane: 'api/idle/agent',
-        prompt: 'work',
+        prompt: HOLD,
+        model: MODEL,
         cols: 80,
         rows: 24,
       })

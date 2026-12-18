@@ -1,6 +1,7 @@
 import type { EventInput } from '@tade/core/events'
 import { printable } from '@tade/core/pure'
 import { type Stall, stallStep } from '@tade/core/stalls'
+import type { PlaceActed } from '@tade/web'
 import { foldForgotten } from '@tade/workbench/servers-forgotten'
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
@@ -14,6 +15,7 @@ import {
   type Machines,
   type Place,
   type RemoteScreen,
+  standOn,
   toggleClosedThere,
   unhideProjectsThere,
   unhideThere,
@@ -39,6 +41,7 @@ import { projectSays } from '../view/top.ts'
 import type { Actions, Menus, Prompts, Subject, Submits, Wiring } from './context.ts'
 import {
   actOnServer,
+  actThere,
   addOnServer,
   noteOnServer,
   pressOnServer,
@@ -270,6 +273,17 @@ export class Servers implements Subject {
     return actOnServer(this.serverActsDeps(), machine, verb, body)
   }
 
+  /**
+   * One verb carried to a linked server for the away view's rail (`places.ts`):
+   * answered as a place answers, never thrown — but for a window that reads
+   * no linked servers, where there is no such place.
+   */
+  placeAct(machine: string, verb: string, body: Record<string, unknown>): Promise<PlaceActed> {
+    const source = this.deps.linkedServers
+    if (!source) return Promise.reject(new Error('this window reads no linked servers'))
+    return actThere({ source }, machine, verb, body)
+  }
+
   /** Words put in a project's queue on a linked server: its `+`. */
   addOnServer(machine: string, project: string, words: string): Promise<string> {
     return addOnServer(this.serverActsDeps(), this.machines(), machine, project, words)
@@ -288,11 +302,7 @@ export class Servers implements Subject {
   private serverActsDeps(): ServerActsDeps {
     const source = this.deps.linkedServers
     if (!source) throw new Error('this window reads no linked servers')
-    return {
-      source,
-      say: (said) => this.deps.say(said),
-      ...(this.deps.openLink ? { openLink: this.deps.openLink } : {}),
-    }
+    return { source }
   }
 
   /** What was typed, sent to the server whose orchestrator's tab is in front: false where none is. */
@@ -323,6 +333,16 @@ export class Servers implements Subject {
       ...this.agents?.actions(),
       // How a server is seen here: a view each, never a word to the server.
       'there-close:': (machine) => this.deps.view?.((state) => toggleClosedThere(state, machine)),
+      // A machine's box down the rail: standing on it, this one for none named.
+      'stand:': (machine) => this.stand(machine === '' ? null : machine),
+      // The leader, then a digit: the machine in that place down the rail,
+      // this one first.
+      'stand-nth:': (n) => {
+        const at = Number(n) - 2
+        if (at === -1) return this.stand(null)
+        const name = this.machines().remotes[at]?.name
+        if (name !== undefined) this.stand(name)
+      },
       // A row's `×` there (`side.ts`): out of this window's list.
       'there-hide:': (id) => {
         const ref = refOf(id)
@@ -335,6 +355,21 @@ export class Servers implements Subject {
 
   prompts(): Prompts {
     return this.agents?.prompts() ?? {}
+  }
+
+  /**
+   * Stand on a machine (`standOn`): in the project there you are in, or its
+   * first shown here, or — with none to stand in — on the machine itself,
+   * where its orchestrator is the one below.
+   */
+  private stand(machine: string | null): void {
+    const there = this.deps.there?.()
+    const machines = there === undefined ? this.machines() : withoutHidden(this.machines(), there)
+    // A machine's tile is the agents' list there: off the Inbox, if it was open.
+    this.deps.view?.((state) => {
+      const stood = standOn(state, machine, machines)
+      return stood.side === 'decisions' ? { ...stood, side: 'agents' } : stood
+    })
   }
 
   /** Stand in a project on a server. */

@@ -1,4 +1,4 @@
-import { PICKS_MOST, TaskId, THINKING_LEVELS } from '@tade/core'
+import { TaskId, THINKING_LEVELS } from '@tade/core'
 import { z } from 'zod'
 import {
   BOUNDS,
@@ -13,7 +13,9 @@ import {
   type WebActing,
 } from './acting.ts'
 import type { Scope } from './surface.ts'
+import { SOURCE_MOST, TreePath } from './trees.ts'
 import { MACHINE_VERBS } from './verbs-machine.ts'
+import { PRESS_VERBS } from './verbs-presses.ts'
 
 // Every verb a paired device may ask for, as a closed table.
 //
@@ -103,26 +105,6 @@ const AnswerBody = z.strictObject({
   /** The approval, by the harness's own id for it. Compared, never parsed. */
   approval: z.string().min(1).max(200),
   allow: z.boolean(),
-})
-
-const ReplyBody = z.strictObject({
-  ...Every,
-  /** What is up in its lane, by its harness's own id for it. Compared, never parsed. */
-  asked: z.string().min(1).max(200),
-  /** For each question, the options picked by their place: digits, never words. */
-  picks: z
-    .array(
-      z
-        .array(
-          z
-            .int()
-            .nonnegative()
-            .max(PICKS_MOST.options - 1),
-        )
-        .max(PICKS_MOST.options),
-    )
-    .min(1)
-    .max(PICKS_MOST.questions),
 })
 
 const SteerBody = z.strictObject({ ...Every, said: authored(BOUNDS.said) })
@@ -220,6 +202,29 @@ const DecideBody = z
   .refine((body) => projectOf(body.task) === body.project)
   .refine((body) => body.decision !== 'answer' || body.said.trim() !== '')
 
+/**
+ * A question put with `tade_ask`, answered from the Inbox: about this machine,
+ * since one the orchestrator put names no task. An option by its number, read
+ * again at the machine (never the words the page drew), or the person's own
+ * words — exactly one of the two.
+ */
+const QuestionBody = z
+  .strictObject({
+    machine: z.literal('here'),
+    was: Was,
+    key: z.string().regex(KEY),
+    rev: z.int().nonnegative(),
+    /** `question_asked`'s id: compared with the open ones, never parsed. */
+    id: z
+      .string()
+      .min(1)
+      .max(80)
+      .regex(/^[A-Za-z0-9_.:-]+$/),
+    picked: z.int().nonnegative().max(19).nullable(),
+    words: z.string().max(BOUNDS.said).default(''),
+  })
+  .refine((body) => (body.picked === null) === (body.words.trim() !== ''))
+
 /** Where the checks are: a task's own tree, or the project's checkout where it names none. */
 const Tree = z.union([z.literal(''), TaskId])
 
@@ -260,6 +265,30 @@ const CommentBody = z.strictObject({
   // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is refused.
   words: authored(BOUNDS.comment).refine((text) => !/[\0-\x08\x0b-\x1f\x7f]/.test(text)),
 })
+
+/**
+ * All of a file, as the person left it: what was shown of it is `was`, its
+ * blob's id (`blobOf`). Its lines end `\n`, as a page's text box gives them,
+ * and the window writes them back as the file had them; no `\0`, which no text
+ * has, and at most `SOURCE_MOST` bytes, which is what may be opened. Empty is a
+ * file somebody emptied.
+ */
+const SaveBody = z
+  .strictObject({
+    ...OnProject,
+    task: Tree,
+    path: TreePath,
+    text: z
+      .string()
+      .max(SOURCE_MOST)
+      .refine((text) => !/[\0\r]/.test(text))
+      .refine((text) => new TextEncoder().encode(text).length <= SOURCE_MOST),
+  })
+  .refine((body) => body.task === '' || projectOf(body.task) === body.project)
+  .refine((body) => /^[0-9a-f]{40}$/.test(body.was))
+
+/** What a body carrying all of a file may come to on the wire: every byte escaped, and the rest. */
+export const SAVE_BODY_MOST = SOURCE_MOST * 6 + 16 * 1024
 
 const MergeBody = z.strictObject({
   ...OnProject,
@@ -308,8 +337,9 @@ export interface Verb {
   name: string
   /**
    * What kind of act it is (`SCOPES`): every paired device may do every one,
-   * and the kind is what the guard asks an act of — a trusted origin, a
-   * session not paired in the clear and, from the public name, the passkey.
+   * and the kind is what the guard asks an act of — a trusted origin and a
+   * session not paired in the clear. No verb asks a passkey of its own: off
+   * this machine's door the login already did (`proven`).
    */
   needs: Scope
   /** What it is, in a sentence, for anything that lists the verbs. */
@@ -323,15 +353,8 @@ export interface Verb {
    * neither carries the other's.
    */
   on: 'task' | 'project' | 'machine'
-  /** From the public name, only with a passkey used minutes ago (`FRESH_MS`). */
-  fresh?: true
-  /**
-   * The passkey is used for this very press: the body carries an answer to a
-   * challenge set for exactly this act, and the answer is good once
-   * (`Passkeys.proveAct`). `always` is everywhere, so where no passkey works it is
-   * refused; `public` is on the public listener, where passkeys are asked for.
-   */
-  proof?: 'always' | 'public'
+  /** How many bytes its body may be, where that is more than any other's (`BODY_MAX`). */
+  most?: number
   read(body: unknown): Reading
 }
 
@@ -394,45 +417,6 @@ export const ANSWER: Verb = {
         run: (acting, from) =>
           acting.answer(
             { task: call.task, was: call.was, approval: call.approval, allow: call.allow },
-            from,
-          ),
-      },
-    }
-  },
-}
-
-/**
- * Answer what an agent put up in its own lane, by the options a person would
- * press there: its harness's yes/no, or a question as a form.
- *
- * `steer`, as `answer` is: it answers what is already waiting. **What is up is
- * named and the picks are the payload**, so a key bound to one answer to one
- * question is never an answer to the next, and the harness writes only the
- * keys for options it read off its own tool — never words from here.
- */
-export const REPLY: Verb = {
-  name: 'reply',
-  needs: 'steer',
-  about: 'answer what an agent put up in its own lane, by the options a person would press there',
-  on: 'task',
-  read(body) {
-    const got = ReplyBody.safeParse(body)
-    if (!got.success) return { ok: false }
-    const call = got.data
-    return {
-      ok: true,
-      asked: {
-        verb: 'reply',
-        task: call.task,
-        project: projectOf(call.task),
-        was: call.was,
-        key: call.key,
-        rev: call.rev,
-        payload: `asked=${call.asked}\npicks=${call.picks.map((one) => one.join(',')).join(';')}`,
-        said: 'answered in its lane',
-        run: (acting, from) =>
-          acting.reply(
-            { task: call.task, was: call.was, asked: call.asked, picks: call.picks },
             from,
           ),
       },
@@ -935,7 +919,11 @@ export const QUEUES: Verb = {
   },
 }
 
-/** Pause one schedule or watch, or turn it back on: never made, changed or removed from away. */
+/**
+ * Pause one schedule or watch, or turn it back on. Running one now, renaming
+ * and removing one is `timer`'s (`verbs-machine.ts`); making one has no verb
+ * yet, so from away it is asked of Tade in words.
+ */
 export const CLOCK: Verb = {
   name: 'clock',
   needs: 'steer',
@@ -991,6 +979,44 @@ export const DECIDE: Verb = {
           from,
         ),
     )
+  },
+}
+
+/**
+ * Answer a question put with `tade_ask`, as the window's DECISIONS does: the
+ * answer is written down with who gave it — the device, in the trace — and
+ * whoever asked is told. `steer`, as `answer` is: it answers what is already
+ * waiting. **The question's id and the pick are the payload**, so a key bound
+ * to one answer is never an answer to the next question.
+ */
+export const QUESTION: Verb = {
+  name: 'question',
+  needs: 'steer',
+  about: 'answer a question put with tade_ask, by one of its options or in your own words',
+  on: 'machine',
+  read(body) {
+    const got = QuestionBody.safeParse(body)
+    if (!got.success) return { ok: false }
+    const call = got.data
+    return {
+      ok: true,
+      asked: {
+        verb: 'question',
+        task: '',
+        project: '',
+        machine: true,
+        was: call.was,
+        key: call.key,
+        rev: call.rev,
+        payload: `id=${call.id}\npicked=${call.picked ?? ''}\nwords=${call.words}`,
+        said: 'answered a question',
+        run: (acting, from) =>
+          acting.question(
+            { was: call.was, id: call.id, picked: call.picked, words: call.words },
+            from,
+          ),
+      },
+    }
   },
 }
 
@@ -1053,15 +1079,13 @@ export const MERGE: Verb = {
 /**
  * Write a comment on a review, or a reply in one of its conversations: the
  * person's own words, as the account the screen showed. `projects`: other people
- * read it. From the public name the passkey is used for these very words
- * (`proof`), so nothing on the page can send others under it.
+ * read it.
  */
 export const COMMENT: Verb = {
   name: 'comment',
   needs: 'projects',
   about: 'write a comment on a review, or a reply in one of its conversations',
   on: 'project',
-  proof: 'public',
   read(body) {
     const got = CommentBody.safeParse(body)
     if (!got.success) return { ok: false }
@@ -1074,6 +1098,35 @@ export const COMMENT: Verb = {
       // Never the words: the journal says only that one was written.
       'wrote a comment on a review',
       (acting, from) => acting.comment({ project, was, review, thread, as, words }, from),
+    )
+  },
+}
+
+/**
+ * Write all of one file in a project's checkout or a task's own tree, where it
+ * still is what the screen showed (`was`, its blob's id): the editor's Save.
+ * `projects`: a project's files are what everybody's work is made of. Never a
+ * new file, a folder, a link or anything of git's own (`TreePath`), and the
+ * window asks again where the path leads at the act (`web-save.ts`).
+ */
+export const SAVE: Verb = {
+  name: 'save',
+  needs: 'projects',
+  about: 'write all of a file in a project’s tree, where it is still what was opened',
+  on: 'project',
+  most: SAVE_BODY_MOST,
+  read(body) {
+    const got = SaveBody.safeParse(body)
+    if (!got.success) return { ok: false }
+    const { project, was, task, path, text } = got.data
+    return onProjectOf(
+      'save',
+      got.data,
+      // The words last, so nothing in them can read as another field.
+      `task=${task}\npath=${path}\ntext=${text}`,
+      // Never the words: the journal says which file, and nothing of what is in it.
+      `saved ${path}`,
+      (acting, from) => acting.save({ project, was, task, path, text }, from),
     )
   },
 }
@@ -1094,7 +1147,9 @@ export const COMMENT: Verb = {
  * comment written on one. What they have in common is
  * the shape the first one established — a target, the state it expects, and a
  * method on `WebActing` — and what they have in common is also the limit:
- * **none of them takes a path, a command, a credential or a setting**, and
+ * **none of them takes a command, a credential or a setting**, one alone takes
+ * a path — `save`, a file inside a project's tree, all of whose bytes the page
+ * was shown and whose blob is its `was` — and
  * none starts an agent on words a device sent: `add` makes queued work of them,
  * which the queue's own rule starts. A model or an account is a *name* out of
  * what the machine itself offered, asked again at the act. There is no push and no
@@ -1107,8 +1162,10 @@ export const COMMENT: Verb = {
  * - **a diff, a review's text, a lane's output.** Each ships source or an
  *   agent's bytes to a phone and to a browser cache; that is a *reading*
  *   with its own threat model (`fields.ts`'s `NEVER_A_FIELD`), not a verb:
- *   nothing writes a file or types into a lane from away, and what a person
- *   says to an agent goes through `steer` or through Tade.
+ *   a file is written from away only as all of it, by `save`. What a person
+ *   says to an agent goes through `steer` or through Tade, and the keys they
+ *   type into an agent's own screen go the way a terminal's do: the shells'
+ *   route (`shells.ts`), never a verb.
  *
  * **Stopping an agent used to be another**, because it was not a hold and
  * not undoable by the same verb. It is here now beside `start`, which
@@ -1119,7 +1176,6 @@ export const COMMENT: Verb = {
 export const VERBS: readonly Verb[] = [
   PARK,
   ANSWER,
-  REPLY,
   STEER,
   QUEUE,
   DONE,
@@ -1137,11 +1193,14 @@ export const VERBS: readonly Verb[] = [
   QUEUES,
   CLOCK,
   DECIDE,
+  QUESTION,
   CHECK,
   OVERRULE,
   MERGE,
   COMMENT,
+  SAVE,
   ...MACHINE_VERBS,
+  ...PRESS_VERBS,
 ]
 
 /** The verb of that name, or null. The one lookup, and it is closed. */
@@ -1166,23 +1225,6 @@ export function verbFor(name: string): Verb | null {
  */
 export function boundTo(device: string, asked: Asked): string {
   return [device, asked.verb, targetOf(asked), asked.payload].join('\n')
-}
-
-/** What one use of the passkey is good for: this act, on what that screen showed, under this key. */
-export function provedFor(device: string, asked: Asked): string {
-  return [boundTo(device, asked), asked.was, asked.key].join('\n')
-}
-
-/**
- * Whether a Tade Server asks for the passkey on the very press of this verb:
- * every `proof` one, and every `fresh` one too. A server is reached over its
- * public name, so `fresh` holds there as it does on the away view's public
- * listener; but a `tade/1` session is a device key's bearer token, with no
- * passkey use behind it to be minutes old, so the one way a server can hold
- * `fresh` is the press itself.
- */
-export function provedOnServer(verb: Pick<Verb, 'proof' | 'fresh'>): boolean {
-  return verb.proof !== undefined || verb.fresh === true
 }
 
 /** What an act is about: its task, or its project where it is about a whole one. */

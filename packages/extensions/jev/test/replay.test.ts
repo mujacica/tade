@@ -27,13 +27,13 @@ async function readOnce() {
     home: repo.home,
     projects: { shop: { root: repo.root } },
     env: { TYPESAFE_API_KEY: 'k' },
-    fetch: typesafe({ shell_injection: 0.93, test_missing: 0.71, severity: 2 }),
+    fetch: typesafe({ shell_injection: 0.93, error_swallowed: 0.71, severity: 2 }),
   })
   await recorded.call('jev_review', { project: 'shop', task: 'shop/add-refunds' }, asked)
   // A person said the first was right and the second was not.
   for (const [question, was] of [
     ['shell_injection', 'confirmed'],
-    ['test_missing', 'false positive'],
+    ['error_swallowed', 'false positive'],
   ] as const) {
     recordVerdict(repo.home, {
       project: 'shop',
@@ -61,7 +61,7 @@ describe('a judge asked again', () => {
       projects: { shop: { root: repo.root } },
       env: { TYPESAFE_API_KEY: 'k' },
       // Misses the confirmed finding, and raises the dismissed one again.
-      fetch: typesafe({ shell_injection: 0.2, test_missing: 0.9 }),
+      fetch: typesafe({ shell_injection: 0.2, error_swallowed: 0.9 }),
     })
     const answer = await candidate.call(
       'jev_replay',

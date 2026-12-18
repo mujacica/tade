@@ -2,10 +2,11 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ConfigSchema } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { ON_THIS_MACHINE } from '../../src/faces.ts'
 import { acknowledge, FLASH_MS } from '../../src/flash.ts'
+import { type Machine, NO_DETAIL, type RemoteAgent } from '../../src/machines.ts'
 import { type AppState, initialState, ORCHESTRATOR_TAB, withTranscript } from '../../src/model.ts'
 import { fromThinker, type ThinkerEvent } from '../../src/transcript.ts'
 import type { Wiring } from '../../src/wire/context.ts'
@@ -36,6 +37,21 @@ describe('the window, remembering itself', () => {
     const title = terminal.titles.at(-1) ?? ''
     expect(title).toContain('tade')
     expect(title).toMatch(/idle|working|waiting|nothing running/)
+  })
+
+  it("never writes a bar on the terminal's tab, Ghostty included", async () => {
+    // Ghostty drew it (OSC 9;4) as a line across the top of the whole window,
+    // over Tade's own top row; the title says what it said.
+    vi.stubEnv('TERM_PROGRAM', 'ghostty')
+    vi.stubEnv('TERM_PROGRAM_VERSION', '1.4.0')
+    try {
+      const app = await start()
+      await until('the window to name itself', () => terminal.titles.length > 0)
+      await app.stop()
+      expect(terminal.written).not.toContain('\x1b]9;4;')
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   // The harness's own word on a wait that never came true: what the window
@@ -304,6 +320,24 @@ describe('the window, remembering itself', () => {
 // frame for nothing; one made once would go on saying a time from yesterday
 // as if it were today's. Built by hand: the whole of it is what `facts` hands
 // over as the day goes by, which no screen could show without waiting a day.
+describe('the rail the lanes are sized by', () => {
+  const windowWaiting = (waiting: number) =>
+    new Window(
+      {
+        opts: { config: ConfigSchema.parse({}), home: '/tmp/tade-home' },
+        state: initialState(),
+        now: () => 0,
+        face: ON_THIS_MACHINE,
+      } as unknown as Wiring,
+      { setTitle: () => {}, stop: async () => {}, news: () => {}, waiting: () => waiting },
+    )
+
+  it('is there while anything waits on you, with no server linked, as the drawing has it', () => {
+    expect(windowWaiting(0).layout().rail).toBe(false)
+    expect(windowWaiting(2).layout().rail).toBe(true)
+  })
+})
+
 describe('how the window says a moment', () => {
   function windowAt(now: { at: number }): Window {
     const wire = {
@@ -313,7 +347,11 @@ describe('how the window says a moment', () => {
       // The machine's own window: a real Wiring always has its face.
       face: ON_THIS_MACHINE,
     } as unknown as Wiring
-    return new Window(wire, { setTitle: () => {}, stop: async () => {}, news: () => {} })
+    return new Window(wire, {
+      setTitle: () => {},
+      stop: async () => {},
+      news: () => {},
+    })
   }
 
   it('hands the frame one clock all day, and another one the next', () => {
@@ -425,7 +463,11 @@ describe('the frame the window owes', () => {
       now: () => now.at,
       face: ON_THIS_MACHINE,
     } as unknown as Wiring
-    return new Window(wire, { setTitle: () => {}, stop: async () => {}, news: () => {} })
+    return new Window(wire, {
+      setTitle: () => {},
+      stop: async () => {},
+      news: () => {},
+    })
   }
 
   it('is one when a flash runs out, and none while it is still up', () => {
@@ -460,5 +502,88 @@ describe('the frame the window owes', () => {
     expect(window.facts().unread).toBe(false)
     land('And the deploy.')
     expect(window.facts().unread).toBe(true)
+  })
+})
+
+// The title counts what the top row counts. There is no bar on the terminal's
+// tab any more (`OSC 9;4`): Ghostty drew it as a line across the top of the
+// whole window, and the title says what it said.
+describe("the window's title", () => {
+  it('counts every linked machine’s agents, as the top row does, and not a project hidden here', () => {
+    const now = { at: 10_000 }
+    const agent = (id: string, mark: RemoteAgent['mark']): RemoteAgent => ({
+      id,
+      name: id,
+      title: null,
+      mark,
+      counts: mark,
+      queued: false,
+      reason: '',
+      movedAt: 0,
+      rev: 'r1',
+      parked: false,
+      can: [],
+      cannot: [],
+    })
+    const project = (name: string, agents: RemoteAgent[]) => ({
+      name,
+      title: null,
+      more: 0,
+      rev: 'p1',
+      can: [],
+      cannot: [],
+      agents,
+    })
+    const vps: Machine = {
+      name: 'vps',
+      link: 'live',
+      rev: 1,
+      said: null,
+      asOf: 0,
+      heard: true,
+      projects: [project('tade', [agent('door', 'working')])],
+      talk: null,
+      detail: NO_DETAIL,
+    }
+    const machines = { now: { here: 'this Mac', remotes: [vps] } }
+    const state = { now: initialState() }
+    const titles: string[] = []
+    const wire = {
+      opts: { config: ConfigSchema.parse({}), home: '/tmp/tade-home' },
+      get state() {
+        return state.now
+      },
+      now: () => now.at,
+      face: ON_THIS_MACHINE,
+      // Looked once, so a title with nothing in it says so rather than `looking…`.
+      live: { hasLooked: true },
+    } as unknown as Wiring
+    const window = new Window(wire, {
+      setTitle: (title) => titles.push(title),
+      stop: async () => {},
+      news: () => {},
+      machines: () => machines.now,
+    })
+    // Nothing here at all, and an agent working on vps.
+    window.title(null)
+    expect(titles.at(-1)).toContain('1 working')
+
+    // One there asking for you is said, as one here would be.
+    machines.now = {
+      ...machines.now,
+      remotes: [
+        {
+          ...vps,
+          projects: [project('tade', [agent('door', 'working'), agent('ask', 'needs-you')])],
+        },
+      ],
+    }
+    window.title(null)
+    expect(titles.at(-1)).toContain('1 waiting')
+
+    // A project put out of this window is out of its counts too.
+    state.now = { ...initialState(), there: { vps: { projects: ['tade'] } } }
+    window.title(null)
+    expect(titles.at(-1)).toContain('nothing running')
   })
 })

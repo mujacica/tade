@@ -1,31 +1,31 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  search settings            │ Accounts                                                                       │────
- ▌ !│                             │                                                                                │    
- ▌  │  Orchestrator              ▕│ pi                                                                            █│    
-    │                            ▕│ ▸ its own sign-in       ● anthropic, openrouter · 1 agent                     █│    
-   ⠋│  Queue                     ▕│     Sign in again…                                                            █│    
-    │                            █│   pi keeps one set of sign-ins, in ~/.pi: its providers are its accounts, and █│    
-    │  Checks                    █│   you sign in to them inside pi.                                              █│    
- ▸ S│                            █│                                                                               █│    
- ▸ S│  Voice                     █│ Claude Code                                                                   █│    
- ▾ C│                            █│ ▸ its own sign-in       ● you@example.com · max · 34% of 5h · 2 agents        █│    
-  M │  Window                    █│     Sign in again…     Sign out     Name it…                                  █│    
-  A │                            █│   work                  ○ not signed in yet                                   █│    
-  M │  Away view                 █│                         new agents in infra                                   █│    
-    │                            █│     Sign in…     Use for new agents     Remove                                █│    
- ▾ F│  Intake                    █│                                                                               █│    
-   ▾│                            █│     Add an account…     Add an API-key account…                               █│    
-    │  Projects              ● 1 █│                                                                               █│    
-    │                            █│ Codex                                                                         █│    
-   ▸│  Journal                   █│ ▸ its own sign-in       ● you@example.com · pro · 1 agent                     █│    
-    │                            █│     Sign in again…     Sign out     Name it…                                  █│    
-━   │  Telemetry                 █│                                                                               █│   ━
-    │                            █│     Add an account…     Add an API-key account…                               ▕│    
+ ▌ !│  search settings            │ Accounts                                                                       │────
+ ▌  │                             │                                                                                │    
+    │  Orchestrator              ▕│ Pi Durable                                                                    ▕│    
+   ⠋│                            ▕│ ▸ its own sign-in       ● you@example.com · max · 34% of 5h · 3 agents        ▕│    
+    │  Queue                     ▕│     Sign in again…     Sign out     Name it…                                  ▕│    
+    │                            █│   work                  ○ not signed in yet                                   ▕│    
+ ▸ S│  Checks                    █│                         new agents in infra                                   ▕│    
+ ▸ S│                            █│     Sign in…     Use for new agents     Remove                                ▕│    
+ ▾ C│  Voice                     █│                                                                               ▕│    
+  M │                            █│     Add an account…     Add an API-key account…                               ▕│    
+  A │  Window                    █│                                                                               ▕│    
+  M │                            █│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕│    
+    │  Away view                 █│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕│    
+ ▾ F│                            █│ them. To keep one out of the file, export its variable instead, which wins    ▕│    
+   ▾│  Intake                    █│ and is never written down, or leave this unset.                               ▕│    
+    │                            █│                                                                               ▕│    
+    │  Projects              ● 1 █│                                                                               ▕│    
+   ▸│                            █│                                                                               ▕│    
+    │  Journal                   █│                                                                               ▕│    
+    │                            █│                                                                               ▕│    
+━   │  Telemetry                 █│                                                                               ▕│   ━
+    │                            █│                                                                               ▕│    
     │  Shortcuts                 █│                                                                               ▕│   ▕
-    │                            █│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕│   ▕
-    │▌ Accounts              ● 3 ▕│ ● Saved as you change it.                                                      │   ▕
+    │                            █│                                                                               ▕│   ▕
+    │▌ Accounts              ● 1 ▕│ ● Saved as you change it.                                                      │   ▕
     │▌                           ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

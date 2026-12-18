@@ -224,7 +224,7 @@ describe('reading a change', () => {
       home,
       projects: { shop: { root: repo.root } },
       env: { TYPESAFE_API_KEY: 'k' },
-      fetch: typesafe({ shell_injection: 0.93, test_missing: 0.71, severity: 2 }),
+      fetch: typesafe({ shell_injection: 0.93, error_swallowed: 0.71, severity: 2 }),
     })
     const answer = await loaded.call(
       'jev_review',
@@ -243,7 +243,7 @@ describe('reading a change', () => {
       unit: 'shop/add-refunds',
       tasks: ['shop/add-refunds'],
       version: 'jev-1.14.0',
-      raised: ['shell_injection', 'test_missing'],
+      raised: ['shell_injection', 'error_swallowed'],
     })
     // Every answer, not only the ones that fired: a threshold changed later is
     // a question to re-ask, not an experiment to re-run.
@@ -531,7 +531,7 @@ describe('the record', () => {
       home,
       projects: { shop: { root: repo.root } },
       env: { TYPESAFE_API_KEY: 'k' },
-      fetch: typesafe({ test_missing: 0.77 }),
+      fetch: typesafe({ error_swallowed: 0.77 }),
     })
     await loaded.call('jev_review', { project: 'shop', task: 'shop/add-refunds' }, asked)
     const before = await loaded.call('jev_findings', { project: 'shop' }, asked)
@@ -540,25 +540,25 @@ describe('the record', () => {
     // today.
     expect(before.text).toMatch(/## Read ever/)
     expect(before.text).toMatch(/1 change · 1 flagged/)
-    expect(before.text).toMatch(/test_missing\s+1\s+█+\s+none judged/)
+    expect(before.text).toMatch(/error_swallowed\s+1\s+█+\s+none judged/)
 
     await loaded.call(
       'jev_verdict',
       {
-        finding: 'shop/add-refunds:test_missing',
+        finding: 'shop/add-refunds:error_swallowed',
         was: 'confirmed',
         said: 'src/refund.ts adds a refund path with no test at all',
       },
       asked,
     )
     const after = await loaded.call('jev_findings', { project: 'shop' }, asked)
-    expect(after.text).toMatch(/test_missing\s+1\s+█+\s+1 of 1, too few to call/)
+    expect(after.text).toMatch(/error_swallowed\s+1\s+█+\s+1 of 1, too few to call/)
     expect(after.text).toMatch(/## By probability/)
     await expect(
       loaded.call(
         'jev_verdict',
         {
-          finding: 'shop/nothing:test_missing',
+          finding: 'shop/nothing:error_swallowed',
           was: 'confirmed',
           said: 'src/nothing.ts has no test',
         },
@@ -633,13 +633,121 @@ describe('advising, never deciding', () => {
     expect(answer.text).toMatch(/port \+ tmux: same_behaviour 0\.90/)
     expect(answer.text).toMatch(/Nothing here refuses a plan/)
 
+    // Past fifteen pairs it narrows by counting — the pairs whose touches
+    // overlap — and names the rest, where it used to refuse the whole plan.
     const many = Array.from({ length: 7 }, (_, index) => ({
       name: `agent-${index}`,
       prompt: `do thing ${index}`,
+      touches: index < 2 ? ['src/shared.ts'] : [`src/own-${index}.ts`],
     }))
-    await expect(loaded.call('jev_plan_check', { agents: many }, asked)).rejects.toThrow(
-      /more plan than anybody can reason about/,
+    const narrowed = await loaded.call('jev_plan_check', { agents: many }, asked)
+    expect(narrowed.text).toMatch(/1 pair\(s\) that could run at the same time/)
+    expect(narrowed.text).toMatch(/20 of 21 pairs that could run together were not read/)
+  })
+
+  it('reads a kept plan by itself, as advice, and writes the reading down', async () => {
+    const home = tmp('tade-jev-')
+    const loaded = await host({
+      home,
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: typesafe({ same_files: 0.92 }),
+    })
+    const said = await loaded.advise({
+      act: 'plan',
+      project: 'shop',
+      agents: [
+        {
+          task: 'shop/refunds',
+          prompt: 'add refunds to the charge flow',
+          touches: ['src/charge.ts'],
+          after: [],
+        },
+        {
+          task: 'shop/receipts',
+          prompt: 'email a receipt after a charge',
+          touches: ['src/charge.ts'],
+          after: [],
+        },
+      ],
+      signal: new AbortController().signal,
+    })
+    expect(said.problems).toEqual([])
+    const advice = said.advice[0]
+    expect(advice?.by).toBe('jev')
+    expect(advice?.lines.join('\n')).toMatch(/refunds \+ receipts: same_files 0\.92/)
+    expect(advice?.lines.join('\n')).toMatch(/advice only: nothing was refused, held or reordered/)
+    // By task, so the journal line can be folded against what happened next.
+    expect(advice?.pairs).toEqual([
+      { first: 'shop/refunds', second: 'shop/receipts', concerns: { same_files: 0.92 } },
+    ])
+    expect(advice?.read).toEqual([['shop/refunds', 'shop/receipts']])
+    const record = readFileSync(join(home, 'jev', 'plans.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+    expect(record).toHaveLength(1)
+    expect(JSON.parse(record[0] ?? '{}')).toMatchObject({ project: 'shop', act: 'plan' })
+  })
+
+  it('asks the start questions of each planned brief, at the bar a start is held at', async () => {
+    const loaded = await host({
+      home: tmp('tade-jev-'),
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: typesafe({ unnamed_work: 0.9 }),
+    })
+    const said = await loaded.advise({
+      act: 'plan',
+      project: 'shop',
+      agents: [
+        { task: 'shop/one', prompt: 'Fix it.', touches: [], after: [] },
+        { task: 'shop/two', prompt: 'add a --json flag to tade spend', touches: [], after: [] },
+      ],
+      signal: new AbortController().signal,
+    })
+    const lines = said.advice[0]?.lines.join('\n') ?? ''
+    expect(lines).toMatch(
+      /one's brief: neither what its agent would be told nor its context file says what to work on/,
     )
+    expect(said.advice[0]?.agents?.['shop/one']).toMatchObject({ unnamed_work: 0.9 })
+  })
+
+  it('says one quiet line when nothing stood out, and leaves a plan of one alone', async () => {
+    const loaded = await host({
+      home: tmp('tade-jev-'),
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: typesafe({}),
+    })
+    const two = await loaded.advise({
+      act: 'plan',
+      project: 'shop',
+      agents: [
+        { task: 'shop/a', prompt: 'rename the docs page', touches: ['docs/a.md'], after: [] },
+        { task: 'shop/b', prompt: 'add a test for refunds', touches: ['test/r.ts'], after: [] },
+      ],
+      signal: new AbortController().signal,
+    })
+    expect(two.advice[0]?.lines).toEqual(['Jev read the plan: nothing stood out.'])
+    expect(two.advice[0]?.pairs).toEqual([])
+    const one = await loaded.advise({
+      act: 'plan',
+      project: 'shop',
+      agents: [{ task: 'shop/a', prompt: 'rename the docs page', touches: [], after: [] }],
+      signal: new AbortController().signal,
+    })
+    expect(one.advice).toEqual([])
+  })
+
+  it('advises nothing without a key, and never reaches the network to say so', async () => {
+    const loaded = await host({ home: tmp('tade-jev-'), fetch: offline })
+    const said = await loaded.advise({
+      act: 'plan',
+      project: 'shop',
+      agents: [
+        { task: 'shop/a', prompt: 'one', touches: [], after: [] },
+        { task: 'shop/b', prompt: 'two', touches: [], after: [] },
+      ],
+      signal: new AbortController().signal,
+    })
+    expect(said).toEqual({ advice: [], problems: [] })
   })
 
   it('suggests an order, counting what can be counted rather than asking it', async () => {
@@ -706,8 +814,8 @@ describe('the rubric', () => {
     expect(pack.filter((one) => one.kind === 'rate').map((one) => one.id)).toEqual(['severity'])
     for (const one of pack) expect(one.ask.trim().endsWith('?')).toBe(true)
 
-    expect(reviewQuestions(['test_missing']).map((one) => one.id)).toEqual([
-      'test_missing',
+    expect(reviewQuestions(['error_swallowed']).map((one) => one.id)).toEqual([
+      'error_swallowed',
       'severity',
     ])
     expect(() => reviewQuestions(['no_such_question'])).toThrow(/is a question in the review pack/)
@@ -731,7 +839,7 @@ describe('what the window shows', () => {
       home,
       projects: { shop: { root: repo.root } },
       env: { TYPESAFE_API_KEY: 'k' },
-      fetch: typesafe({ test_missing: 0.77 }),
+      fetch: typesafe({ error_swallowed: 0.77 }),
     })
     expect(await loaded.statuses(tade)).toEqual([])
 
@@ -780,9 +888,9 @@ describe('what the window shows', () => {
         part: null,
         requests: 3,
         cost_usd: 0.0011,
-        answers: { test_missing: 0.7, shell_injection: 0.1 },
-        where: { test_missing: 'src/thing.ts' },
-        raised: ['test_missing'],
+        answers: { error_swallowed: 0.7, shell_injection: 0.1 },
+        where: { error_swallowed: 'src/thing.ts' },
+        raised: ['error_swallowed'],
         account: {},
         verdict: {},
       })),

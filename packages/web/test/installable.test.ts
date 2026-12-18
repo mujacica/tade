@@ -249,11 +249,12 @@ describe('the real folder', () => {
     )
     const later = new Set(desk.filter((name) => !first.has(name) && name !== 'next/pair.js'))
     expect([...later].sort()).toEqual([
+      'next/findable.js',
       'next/machine-screen.js',
       'next/plain-own.js',
       'next/plain-screen.js',
       'next/project-screen.js',
-      'next/proof.js',
+      'next/question-sheet.js',
       'next/queue-graph.js',
       'next/queue-part.js',
       'next/settings-groups.js',
@@ -261,7 +262,9 @@ describe('the real folder', () => {
       'next/shell-grid.js',
       'next/shell-screen.js',
       'next/shells.js',
+      'next/timeline-screen.js',
       'next/tree-checks.js',
+      'next/tree-edit.js',
       'next/tree-files.js',
       'next/tree-findings.js',
       'next/tree-line.js',
@@ -305,13 +308,36 @@ describe('the real folder', () => {
     // drawing of what waits on what (`work.js`, `work.css`, `queue-part.js`):
     // 2.1 KB, asked for by the person the same day. 123 KB until the Queue screen
     // went, its queue drawn by a project's overview, so `queue-part.js` is read
-    // with that screen (120.6 KB then).
-    expect(wire).toBeLessThan(121 * 1024)
+    // with that screen (120.6 KB then). 121 KB until the Ledger restyle (the Away
+    // spike's piece 8, 2026-12-17): answers on an Inbox row, the confirm drawer
+    // that replaced "press again", ⌘K's acts and the login screen (`inbox.js`,
+    // `inbox-press.js`, `make.js`, `boot.js`, `desk.css`): about 6 KB, asked for by
+    // the person, which put it at 124.96 KB — the question sheet read when opened.
+    // 126 KB until the Inbox's card the same day (`inbox-card.js`, `inbox.css`, and
+    // its parts of `inbox.js` and `inbox-press.js`): one item in front, its answers
+    // numbered, Up next under it — the design the person chose for the window, and
+    // the first thing a wide Inbox draws, so not read later: 6.2 KB, 131.2 KB then.
+    // 132 KB until the Inbox became every machine's (2026-12-18, asked for by the
+    // person): a linked machine's items in it wearing its tile, its card's answers
+    // carried there (`thereRows`, `thereActs`) and the pill's All machines, about
+    // 1.8 KB, which put it at 132.2 KB.
+    // Answering what an agent put up in its lane by its options went the same day
+    // (`lane-reply.js`, its lines in `pane.js`, the Inbox's deadline and presses),
+    // since no harness puts anything up so: the bound stays where it was.
+    expect(wire).toBeLessThan(134 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
     // `queue-part.js` came over from the first visit when the Queue screen went.
-    expect(after).toBeLessThan(54 * 1024)
+    // 54 KB until 2026-12-17, when a file could be edited in the page and lines
+    // of a change commented to its agent (`tree-edit.js`, and the comments in
+    // `tree-line.js`): about 5.1 KB, asked for by the person (the spike's P11).
+    // 57 KB until the Ledger restyle's question sheet (`question-sheet.js`, a
+    // `tade_ask` question whose answers do not fit its row) joined it, 56.5 KB then.
+    // 58 KB until 2026-12-17, when ⌘K's items (`findable.js`, 2.9 KB) came over
+    // from the first visit, read the first time Find opens, as boot.js was cut
+    // along its seams to be read (`assets.test.ts`): 60.2 KB then.
+    expect(after).toBeLessThan(61 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -359,7 +385,24 @@ describe('the real folder', () => {
     // 308 KB until the Desk carried Start, Hold and Put back to another
     // machine's rows and the add box got Ask Tade (e7efc6e2, in `work-acts.js`,
     // `queue-part.js`, `acts.js`, `there.js`), asked for by the person: about
-    // 1.5 KB, which put the whole at 308.2 KB on 2026-12-07.
-    expect(wire).toBeLessThan(310 * 1024)
+    // 1.5 KB, which put the whole at 308.2 KB on 2026-12-07. 310 KB until a file
+    // could be edited in the page and a change's lines commented to its agent
+    // (`tree-edit.js`, `tree-line.js`): about 5.6 KB, asked for by the person
+    // (the spike's P11), which put the whole at 310.1 KB on 2026-12-17. 312 KB
+    // until the Ledger restyle the same day (the spike's piece 8, asked for by the
+    // person): the Inbox answered on its rows, a confirm for what cannot be undone,
+    // ⌘K over every act and the passkey login, about 6 KB, which put it at 316.8 KB.
+    // 318 KB until an agent's Timeline tab and its screen (`timeline-screen.js`,
+    // read when opened; the spike's agent head, asked for by the person): about
+    // 2.4 KB, which put the whole at 319.3 KB on 2026-12-17. 321 KB until boot.js
+    // and frame.css were cut along their seams to be read (`keys.js`, `findable.js`,
+    // `login.js`, `rail.css`; `assets.test.ts`'s lines) and ⌘K's items were read
+    // when Find opens: each file compressed on its own, and Find given its items
+    // after it opened, about 1.8 KB, which put the whole at 321.2 KB that day.
+    // Reading a screen later moves no bytes out of this figure, only out of a
+    // first visit's, so this is raised rather than a screen moved. 322 KB until
+    // the Inbox's card (above), asked for by the person: 328.5 KB then. 329 KB
+    // until the Inbox became every machine's (above): about 1.8 KB, 329.7 KB then.
+    expect(wire).toBeLessThan(331 * 1024)
   })
 })

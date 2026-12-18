@@ -214,6 +214,31 @@ describe('a refreshable subscription on the node', () => {
   })
 })
 
+describe('a Claude subscription on the node', () => {
+  it('attaches its setup-token token as kept, and never refreshes it', async () => {
+    const token = 'sk-ant-oat01-FAKE-claude-plan-0123456789'
+    const subscriptions = new Subscriptions({
+      secret: (name) => (name === 'subscription:u_ada' ? `${token}\n` : undefined),
+      keep: () => {
+        throw new Error('nothing is kept: a Claude token is not refreshed')
+      },
+      now: () => NOW,
+    })
+    expect(await subscriptions.attach('anthropic', 'u_ada')).toEqual({ token })
+    expect(await subscriptions.attach('anthropic', null)).toBeUndefined()
+  })
+
+  it('refuses what is kept where it is not a setup-token token, rather than sending it', async () => {
+    const subscriptions = new Subscriptions({
+      secret: () => 'sk-ant-api03-a-key-not-a-plan',
+      now: () => NOW,
+    })
+    await expect(subscriptions.attach('anthropic', null)).rejects.toThrow(
+      'the Claude sign-in kept here is not a claude setup-token token: sign in again',
+    )
+  })
+})
+
 describe('the route a subscription box leaves by', () => {
   const secrets: Record<string, string> = {
     subscription: 'sk-ant-oat01-FAKE',
@@ -221,12 +246,10 @@ describe('the route a subscription box leaves by', () => {
   }
   const secret = (name: string) => secrets[name]
 
-  it('hands a token vendor’s box its token, and keeps a refreshable one on the node', () => {
-    expect(subscriptionRoute('anthropic', null, secret)).toEqual({
-      kind: 'subscription',
-      vendor: 'anthropic',
-      token: 'sk-ant-oat01-FAKE',
-    })
+  it('keeps every vendor’s credential on the node: the route names the vendor and nothing else', () => {
+    const claude = subscriptionRoute('anthropic', null, secret)
+    expect(claude).toEqual({ kind: 'subscription', vendor: 'anthropic' })
+    expect(JSON.stringify(claude)).not.toContain('sk-ant')
     const codex = subscriptionRoute('openai', 'u_ada', secret)
     expect(codex).toEqual({ kind: 'subscription', vendor: 'openai' })
     expect(JSON.stringify(codex)).not.toContain('"r"')
@@ -234,7 +257,7 @@ describe('the route a subscription box leaves by', () => {
 
   it('refuses somebody the node holds nothing of, saying how they would give it one', () => {
     expect(() => subscriptionRoute('anthropic', 'u_ada', secret)).toThrow(
-      /no subscription token for u_ada: run claude setup-token and give it to the node as subscription:u_ada/,
+      /no subscription to anthropic for u_ada: sign in to it from the server's setup, which keeps it on the node as subscription:u_ada$/,
     )
     expect(() => subscriptionRoute('openai', null, secret)).toThrow(
       /no subscription to openai for its owner: .* as subscription\.openai$/,

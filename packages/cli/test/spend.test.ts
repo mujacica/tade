@@ -261,3 +261,63 @@ it('says how close each plan ran to its ceiling, out of what was written down as
     { label: '7d', used: 20 },
   ])
 }, 30_000)
+
+it('says where each sign-in stands now out of its last reading, a window that reset as reset', async () => {
+  const home = tmp('tade-cli-spend-last-')
+  window = await Workbench.open({ home })
+  const now = Date.now()
+  // Said two hours ago, and nothing since: the conversation that heard it is over.
+  const said = now - 2 * 3_600_000
+  await window.log.append({
+    type: 'plan_said',
+    task: 'app/refunds',
+    run: 'app/refunds/agent',
+    detail: {
+      at: said,
+      windows: [
+        // The five hours ran out an hour ago; the week is still running.
+        { minutes: 300, used: 93, resetsAt: now - 3_600_000 },
+        { minutes: 10_080, used: 41, resetsAt: now + 3 * 86_400_000 + 3_600_000 },
+      ],
+      harness: 'durable',
+    },
+  })
+  const spend = (args: string[]) =>
+    new Promise<{ code: number | null; stdout: string }>((resolve) => {
+      const child = spawn(process.execPath, [bin, 'spend', ...args], {
+        env: { ...process.env, TADE_HOME: home, HOME: home },
+      })
+      let stdout = ''
+      child.stdout.setEncoding('utf8')
+      child.stdout.on('data', (chunk: string) => {
+        stdout += chunk
+      })
+      child.on('exit', (code) => resolve({ code, stdout }))
+    })
+  // Nothing ran today, which is exactly when the last reading is all there is.
+  const out = await spend([])
+  expect(out.code).toBe(0)
+  expect(out.stdout).toContain('nothing spent or run today')
+  expect(out.stdout).toContain('plans now, as each sign-in last said')
+  // At least what it said, with how old the saying is — never as fresh.
+  expect(out.stdout).toMatch(/durable\s+7d\s+≥41%\s+resets in 3d[^\n]*recalled 2h ago/)
+  // And the window that started over is reset, never its old 93%.
+  expect(out.stdout).toMatch(/\s+5h\s+reset 1h ago/)
+  expect(out.stdout).not.toContain('93%')
+  const json = await spend(['--json'])
+  const report = JSON.parse(json.stdout) as {
+    lastSaid: {
+      harness: string
+      at: number
+      remembered?: boolean
+      windows: { label: string; used: number }[]
+      reset?: { label: string }[]
+    }[]
+  }
+  expect(report.lastSaid).toHaveLength(1)
+  expect(report.lastSaid[0]).toMatchObject({ harness: 'durable', at: said, remembered: true })
+  expect(report.lastSaid[0]?.windows.map(({ label, used }) => ({ label, used }))).toEqual([
+    { label: '7d', used: 41 },
+  ])
+  expect(report.lastSaid[0]?.reset?.map(({ label }) => label)).toEqual(['5h'])
+}, 30_000)

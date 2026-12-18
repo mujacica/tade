@@ -3,6 +3,7 @@ import {
   cannot,
   FACE_OWN,
   FACE_SHARED,
+  faceSkin,
   NOBODY_LOOKING,
   ON_ANOTHER_MACHINE,
   ON_THIS_MACHINE,
@@ -12,6 +13,7 @@ import {
   sharedFrom,
 } from '../src/faces.ts'
 import { type AppState, initialState } from '../src/model.ts'
+import { COLOUR, PLAIN, skinFor } from '../src/skin.ts'
 
 // What is whose when a heart has more than one face (`faces.ts`): where a face
 // is looking is its own, and everything else is every face's.
@@ -90,5 +92,26 @@ describe('what a face can do on its machine', () => {
       expect(cannot(ON_ANOTHER_MACHINE, what)).toMatch(/\w{4,}/)
       expect(cannot(NOBODY_LOOKING, what)).toMatch(/\w{4,}/)
     }
+  })
+})
+
+describe('what a face is painted in', () => {
+  // The machine's window in Ghostty once its terminal has said its colours:
+  // greys stepped off `#282c34`, in true colour.
+  const env = { TERM: 'xterm-ghostty', COLORTERM: 'truecolor' }
+  const ghostty = { ground: { r: 0x28, g: 0x2c, b: 0x34 }, text: { r: 255, g: 255, b: 255 } }
+  const derived = skinFor(env, true, ghostty)
+
+  it('is the skin its maker declared for the terminal it draws on, whatever the window’s is', () => {
+    expect(faceSkin(PLAIN, derived)).toBe(PLAIN)
+    expect(faceSkin(COLOUR, derived)).toBe(COLOUR)
+  })
+
+  it('is otherwise the window’s as it is now: designed before its terminal answers, derived after', () => {
+    expect(faceSkin(undefined, skinFor(env, true))).toBe(COLOUR)
+    expect(faceSkin(undefined, derived)).toBe(derived)
+    expect(derived.chrome('─'), 'the derived rules are steps off the ground').toContain(
+      '\x1b[38;2;',
+    )
   })
 })

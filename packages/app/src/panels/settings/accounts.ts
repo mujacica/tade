@@ -124,10 +124,32 @@ export function accountActions(accounts: readonly AccountShown[]): AccountAction
   return actions
 }
 
-/** Carry out an account action, asking twice for the one that cannot be undone. */
+/**
+ * Carry out an account action, asking twice for the one that cannot be undone.
+ *
+ * Removing signs the account out and deletes its folder, which for one that
+ * has run agents is gigabytes and takes seconds: the page says so while it
+ * happens, and a press on the button meanwhile does nothing. Left to say
+ * "Remove" again with the row still there, it read as a second press that
+ * had been thrown away — so it was pressed twice more, and the account was
+ * removed twice at once.
+ */
 export function accountChoice(panel: SettingsPanel, id: string): PanelOutcome {
-  if (id.startsWith('account:remove:') && panel.confirm !== id) {
-    return stay({ ...panel, confirm: id, saved: null, error: null })
+  if (panel.removing === id) return stay(panel)
+  if (!id.startsWith('account:remove:')) {
+    return { panel: { ...panel, confirm: null }, submit: true, choice: id }
   }
-  return { panel: { ...panel, confirm: null }, submit: true, choice: id }
+  if (panel.confirm !== id) return stay({ ...panel, confirm: id, saved: null, error: null })
+  const name = id.split(':')[3] ?? ''
+  return {
+    panel: {
+      ...panel,
+      confirm: null,
+      removing: id,
+      saved: `Removing ${name}: signing it out and deleting its folder…`,
+      error: null,
+    },
+    submit: true,
+    choice: id,
+  }
 }

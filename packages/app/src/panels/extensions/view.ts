@@ -351,7 +351,7 @@ export function extensionView(panel: ExtensionViewPanel, ctx: PanelContext): Dra
   const inner = width - 2 - BAR
   const shown = ctx.extensionView
   const lines = shown
-    ? markdownLines(shown.markdown, inner - 2, !skin.colour).map((line) =>
+    ? markdownLines(shown.markdown, inner - 2, skin).map((line) =>
         linkedRow(` ${line}`, inner, skin, ctx.pointer),
       )
     : [new Row(inner, skin).space().text('Looking…', skin.hint).build()]
@@ -566,7 +566,7 @@ export function extensionSetup(panel: ExtensionSetupPanel, ctx: PanelContext): D
     blank(inner),
   )
   for (const step of setup.guide) {
-    for (const line of markdownLines(step, inner - 2, !skin.colour)) {
+    for (const line of markdownLines(step, inner - 2, skin)) {
       rows.push(linkedRow(`  ${line}`, inner, skin, pointer))
     }
   }

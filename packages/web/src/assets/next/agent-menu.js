@@ -4,7 +4,7 @@
 
 import { confirms } from '../acts.js'
 import { el, into, textIn } from '../dom.js'
-import { press } from './acts.js'
+import { press, sureOf } from './acts.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
 import { askInTime, readSaid } from './in-time.js'
 import { button, sureButton } from './make.js'
@@ -94,7 +94,7 @@ export function agentMenuOf(ctx, on) {
       )
     const go = () => void does(one.verb, one.typed, [made])
     const made = one.sure
-      ? sureButton(one.word, go, { kind: 'wide', sure: `${one.word}? Press again` })
+      ? sureButton(one.word, go, { kind: 'wide', sure: sureOf(one.verb, one.word, row.task) })
       : button(one.word, { kind: 'wide', does: go })
     return into(line, made)
   }
@@ -144,7 +144,7 @@ export function agentMenuOf(ctx, on) {
     const kind = item.danger ? 'wide is-danger' : 'wide'
     switch (act.kind) {
       case 'verb': {
-        const opts = { kind, sure: `${item.label}? Press again` }
+        const opts = { kind, sure: sureOf(act.verb, item.label, row.task) }
         const go = () => void does(act.verb, act.with ?? {}, [made])
         const made = confirms(act.verb)
           ? sureButton(item.label, go, opts)
@@ -166,7 +166,13 @@ export function agentMenuOf(ctx, on) {
           class: `btn ${kind}`,
           text: item.label,
           attrs: {
-            href: pathOf(treePlace(HOME, { project: row.project, of: row.id }, 'changes')),
+            href: pathOf(
+              treePlace(
+                HOME,
+                { project: row.project, of: row.id },
+                act.does === 'files' ? 'files' : 'changes',
+              ),
+            ),
           },
         })
       default:
@@ -184,23 +190,31 @@ export function agentMenuOf(ctx, on) {
     }
   }
 
-  /** One act whose body carries what is typed. */
+  /**
+   * One act whose body carries what is typed: one line as `title`, or several
+   * (`lines`) as `words`, beside the fields the item carries (`with`).
+   */
   function typing(item) {
+    const { act } = item
     back.hidden = false
     textIn(title, item.label)
     say('')
-    const form = el('form', { class: 'wmenu-type' })
-    const input = el('input', {
-      class: 'find-in',
-      attrs: { type: 'text', 'aria-label': item.label, autocomplete: 'off' },
-    })
-    input.value = item.act.value
+    const form = el('form', { class: act.lines ? 'wmenu-type is-lines' : 'wmenu-type' })
+    const input = act.lines
+      ? el('textarea', { class: 'find-in', attrs: { rows: '5', 'aria-label': item.label } })
+      : el('input', {
+          class: 'find-in',
+          attrs: { type: 'text', 'aria-label': item.label, autocomplete: 'off' },
+        })
+    input.value = act.value
     const save = button('Save', { kind: 'main' })
     save.setAttribute('type', 'submit')
     form.addEventListener('submit', (event) => {
       event.preventDefault()
-      const title = input.value.trim()
-      if (title !== '') void does(item.act.verb, { title }, [save])
+      const text = act.lines ? input.value : input.value.trim()
+      if (text.trim() === '' && act.empty !== true) return
+      const typed = act.lines ? { words: text } : { title: text }
+      void does(act.verb, { ...(act.with ?? {}), ...typed }, [save])
     })
     body.replaceChildren(into(form, input, save))
     input.focus()

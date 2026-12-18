@@ -20,12 +20,12 @@ const screen = (panel = evaluationsPanel(), width = 120, height = 34, view = eva
   )
 
 describe('the Evaluations panel', () => {
-  it('tabs through the groupings, the judge and the replays, and ← → through the ranges', () => {
+  it('tabs through the groupings and the judge, and ← → through the ranges', () => {
     const panel = evaluationsPanel()
     expect(panel).toMatchObject({ tab: 'harness', window: 'all' })
     const next = evaluationsKey(panel, 'tab').panel
     expect(next).toMatchObject({ tab: 'model', scroll: 0 })
-    expect(evaluationsKey(panel, 'shift+tab').panel).toMatchObject({ tab: 'replays' })
+    expect(evaluationsKey(panel, 'shift+tab').panel).toMatchObject({ tab: 'judge' })
     expect(evaluationsKey(panel, 'left').panel).toMatchObject({ window: 'month' })
     expect(evaluationsKey(panel, 'right').panel).toMatchObject({ window: 'today' })
     // A line up the table, which the window moves it by (`panelMoved`).
@@ -47,20 +47,20 @@ describe('the Evaluations panel', () => {
     expect(rateCell(3, 5)).toBe('3/5 60%')
   })
 
-  it('draws a row per harness and the whole of it under them', () => {
-    const rows = screen()
+  it('draws a row per group and the whole of it under them', () => {
+    const rows = screen(evaluationsPanel('model'))
     const line = (name: string) => rows.find((row) => row.includes(`│ ${name} `)) ?? ''
-    expect(line('claude-code')).toMatch(/claude-code\s+6\s+6\/6 100%\s+6\/6 100%/)
+    expect(line('claude-opus-5')).toMatch(/claude-opus-5\s+5\s+5\/5 100%\s+5\/5 100%/)
     // Nothing recorded is said as that, never as a harness called unknown.
     expect(line('not recorded')).toMatch(/not recorded\s+1\s+0\/1/)
     expect(line('all')).toMatch(/all\s+11\s+8\/11 73%/)
   })
 
   it('draws billed money and a plan’s list price over their own denominators', () => {
-    const rows = screen()
-    // Six landed on a plan, none billed: list price only.
-    expect(rows.find((row) => row.includes('│ claude-code '))).toContain('≈$2.00')
-    // Across every harness: the billed two at their own price, beside the plan's six.
+    const rows = screen(evaluationsPanel('model'))
+    // Five landed on a plan, none billed: list price only.
+    expect(rows.find((row) => row.includes('│ claude-opus-5 '))).toContain('≈$2.18')
+    // Across every model: the billed two at their own price, beside the plan's six.
     const all = rows.find((row) => row.includes('│ all ')) ?? ''
     expect(all).toContain('$0.48 ≈$2.00')
   })
@@ -90,10 +90,10 @@ describe('the Evaluations panel', () => {
   })
 
   it('gives up whole columns rather than the name, and keeps the window its size', () => {
-    const narrow = screen(evaluationsPanel(), 60, 24)
-    expect(narrow.some((row) => row.includes('claude-code'))).toBe(true)
+    const narrow = screen(evaluationsPanel('model'), 60, 24)
+    expect(narrow.some((row) => row.includes('claude-opus-5'))).toBe(true)
     expect(narrow.some((row) => row.includes('TOKENS'))).toBe(false)
-    for (const tab of ['harness', 'model', 'persona', 'template', 'judge', 'replays'] as const) {
+    for (const tab of ['harness', 'model', 'persona', 'template', 'judge'] as const) {
       for (const width of [40, 60, 80, 120, 200]) {
         for (const height of [10, 24, 50]) {
           const drawn = draw(

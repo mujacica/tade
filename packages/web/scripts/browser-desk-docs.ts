@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Outcome, WebActing } from '../src/acting.ts'
+import type { SnapshotInput } from '../src/input.ts'
 import { Streams } from '../src/peers.ts'
 import type { Reach } from '../src/reach.ts'
 import { projector } from '../src/reading.ts'
@@ -56,6 +57,17 @@ const acting = Object.fromEntries([
 
 const held = new Map<string, ReturnType<typeof projector>>()
 
+/** A machine that lets this device delete a document, as one does for a person logged in. */
+function deleting(input: SnapshotInput): SnapshotInput {
+  return {
+    ...input,
+    projects: input.projects.map((one) => ({
+      ...one,
+      can: [...one.can, { verb: 'discard', how: 'now' as const }],
+    })),
+  }
+}
+
 async function serve(home: string) {
   const tickets = new Tickets()
   const work = deskWorkOf(() => record)
@@ -71,7 +83,7 @@ async function serve(home: string) {
       picture: (wanted) => documents.picture(wanted),
     },
     readingFor: (reach: Reach) => {
-      const made = held.get(reach.device) ?? projector(docsInput({ reach }), NOW)
+      const made = held.get(reach.device) ?? projector(deleting(docsInput({ reach })), NOW)
       held.set(reach.device, made)
       return made
     },
@@ -165,6 +177,16 @@ const LOOKS: { name: string; path: string; before?(): void; does?(page: Page): P
     name: 'doc-decided',
     path: '?t=doc:kestrel-etl/backfill:backfill.md',
     does: (page) => press(page, '.doc-fold', 'Show'),
+  },
+  // Deleted for the reason in the box (the Away spike's piece 4): the confirm it asks first.
+  {
+    name: 'doc-delete',
+    path: `?t=${PLAN}`,
+    does: async (page) => {
+      await press(page, '.doc-fold', 'Decide')
+      await page.fill('.doc-decide textarea', 'The indexing plan replaced it.')
+      await press(page, '.doc-decide button', 'Delete it')
+    },
   },
   { name: 'doc-missing', path: '?t=doc:parcel-api/labels:labels.md' },
   { name: 'doc-gone', path: '?t=doc:pantry-app/none:none.md' },
@@ -371,6 +393,23 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
     'used',
     sent.endsWith('\nZPL\n\nWhich sizes?\nA6, 4 by 6 inches'),
     sent.slice(-60),
+  )
+  // Deleted, for the reason typed: nothing by the first press, then once by the confirm's.
+  world()
+  await go(page, origin, `?t=${PLAN}`)
+  asked.length = 0
+  await press(page, '.doc-fold', 'Decide')
+  await page.fill('.doc-decide textarea', 'The indexing plan replaced it.')
+  await press(page, '.doc-decide button', 'Delete it')
+  note('delete asks first', 'used', asked.length === 0, `${asked.length} sent by one press`)
+  await page.evaluate(`document.querySelector('dialog.confirm[open] .btn.main')?.click()`)
+  await page.waitForTimeout(400)
+  const gone = asked.at(-1) ?? {}
+  note(
+    'deleted',
+    'used',
+    asked.length === 1 && gone.verb === 'discard' && gone.why === 'The indexing plan replaced it.',
+    JSON.stringify(gone),
   )
   note('quiet', 'used', noise.length === 0, noise.join('; ') || 'nothing thrown')
   await context.close()

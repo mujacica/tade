@@ -36,7 +36,7 @@ async function worldFor(config: Parameters<typeof ConfigSchema.parse>[0], home: 
     home,
     tadeHome: home,
     pr: false,
-    processes: async () => ({ processes: [], servers: { looked: true, alive: 0 }, warnings: [] }),
+    processes: async () => ({ processes: [], warnings: [] }),
   })
 }
 

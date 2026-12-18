@@ -127,8 +127,8 @@ export interface UpdateLook {
  * program.
  *
  * Every registered implementation is asked, not only the ones in use: knowing
- * whether tmux is installed is what somebody wants *before* they switch to
- * it, and a row that says nothing here needs it yet is a better answer than
+ * whether a program is installed is what somebody wants *before* they switch
+ * to what needs it, and a row that says nothing here needs it yet is a better answer than
  * no row. Constructing one to ask is what the registries are for — the
  * alternative is a list of names at this call site, which is the thing the
  * ports were given a declaration to avoid.

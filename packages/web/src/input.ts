@@ -4,6 +4,8 @@ import type { Places } from './command.ts'
 import type { CallWaiting } from './conversation.ts'
 import type { DeskIn } from './desk.ts'
 import type { IntakeIn, RunIn, SourceIn } from './factory.ts'
+import type { InboxIn } from './inbox-out.ts'
+import type { Place } from './places.ts'
 import type { CHAT_LINE_KINDS, Host } from './protocol.ts'
 import type { Reach } from './reach.ts'
 
@@ -122,8 +124,7 @@ export interface CheckTreeIn {
  * `deriveState`'s clause is Tade's own vocabulary in every case but one: a task
  * blocked on an approval reads `wants approval: <the harness's one-line
  * summary>`, and that summary is **the tool call itself** —
- * `describeToolCall` in the Claude and Codex adapters renders `Bash: <the whole
- * command>`, `Read <an absolute file path>`, or the tool's name with 200
+ * a harness renders `Bash: <the whole command>`, `Read <an absolute file path>`, or the tool's name with 200
  * characters of its JSON arguments. It is a raw tool payload with a machine
  * path in it, and it is the single most common reason a task is blocked.
  *
@@ -158,33 +159,6 @@ export interface DoingIn {
   about: string
   at: number
   ok: boolean | null
-}
-
-/**
- * What an agent has up in its own lane, as the window cleaned it for a device:
- * `InLane` from `@tade/core` with every word through `commandOut`, and never
- * an empty string (a name that would be one is said instead).
- */
-export interface InLaneIn {
-  /** Which one is up, as its harness named it: what an answer names (`reply`). */
-  id: string
-  kind: 'permission' | 'question' | 'plan'
-  /** In one line: the question, or what wants permission. */
-  says: string
-  /** The tool a yes/no is about, by name, where its harness said. */
-  tool: string | null
-  questions: readonly {
-    ask: string
-    header: string | null
-    many: boolean
-    options: readonly { label: string; detail: string | null }[]
-  }[]
-  /** Whether picking its options answers it from here; where not, `why` in its harness's words. */
-  pressable: boolean
-  why: string | null
-  /** When it went up (ms since the epoch), and how long its harness leaves it up before giving up; null where it did not say. */
-  since?: number | null
-  waits?: number | null
 }
 
 export interface TaskIn {
@@ -264,6 +238,8 @@ export interface TaskIn {
   shared: boolean
   /** Metadata: the effort's slug. Empty for none. */
   effort: string
+  /** Metadata: the persona its agent is told as, by name (`TaskFile.persona`). Absent for none. */
+  persona?: string
   /** Metadata. Null where the task file says nothing. */
   done: DoneRule | null
   /** Metadata: the document's name, and whether it has been written. */
@@ -315,14 +291,6 @@ export interface TaskIn {
    * crosses into this package. Null where nothing said what it runs.
    */
   approval: { id: string; tool: string; sinceAt: number; command: string | null } | null
-  /**
-   * What its agent has up in its own lane for a person (`InLane`): its
-   * harness's yes/no, or a question put up as a form, with every option and
-   * whether picking them answers it from here (`reply`). **Every word in it is
-   * as `commandOut` lets it leave** — a yes/no's line is a command — built by
-   * the window with the places only it knows. Absent where nothing is up.
-   */
-  inLane?: InLaneIn | null
   /**
    * Whether the journal already says this task is finished. Metadata.
    *
@@ -751,4 +719,14 @@ export interface SnapshotInput {
    * looked, which projects as none rather than as nought.
    */
   host?: Host | null
+  /**
+   * The machine rail's places, this machine first (`PlaceSource.places`).
+   * Absent where the window hands none, which is this machine alone.
+   */
+  places?: readonly Place[]
+  /**
+   * What waits on the person and what was answered (`inbox-out.ts`), every
+   * word already cleaned. Absent where the window hands none.
+   */
+  inbox?: InboxIn
 }

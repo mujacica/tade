@@ -257,15 +257,12 @@ describe('a change reaches the tests that read it as text', () => {
 
   it('in this repository: the tests that let broken code be committed are picked', () => {
     // Only where the answers are: this runs on every change, and the whole suite is seconds to read.
-    const asked = tests.filter((test) =>
-      /^(test|packages\/(web|telemetry|harnesses\/claude)\/test)\//.test(test),
-    )
+    const asked = tests.filter((test) => /^(test|packages\/(web|telemetry)\/test)\//.test(test))
     const picked = testsReading(new Graph(workspaceAt(ROOT)), asked, ['packages/web/src/new.ts'])
     for (const test of [
       'packages/web/test/protocol.test.ts',
       'packages/web/test/separation.test.ts',
       'packages/web/test/guard.test.ts',
-      'packages/harnesses/claude/test/background.test.ts',
       'test/own-files.test.ts',
       'test/swallowed.test.ts',
       'test/masked.test.ts',

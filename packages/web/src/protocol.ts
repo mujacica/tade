@@ -2,6 +2,8 @@ import { AGENT_MARKS, DONE_RULES, ReviewState, TaskState } from '@tade/core'
 import { z } from 'zod'
 import { AGENT_LANES, HOWS } from './acting.ts'
 import { DeskOutSchema } from './desk.ts'
+import { InboxOutSchema } from './inbox-out.ts'
+import { PLACE_KINDS } from './places.ts'
 import {
   type IntakeRow,
   IntakeRowSchema,
@@ -227,37 +229,6 @@ export const TaskRowSchema = z.strictObject({
         .nullable(),
     })
     .nullable(),
-  /**
-   * What its agent has up in its own lane (`TaskIn.inLane`): a yes/no of its
-   * harness's or a question as a form, each option, and whether picking them
-   * answers it from here (`reply`). Absent where nothing is up — and from a
-   * Tade older than it.
-   */
-  inLane: z
-    .strictObject({
-      id: z.string(),
-      kind: z.enum(['permission', 'question', 'plan']),
-      says: z.string(),
-      tool: z.string().nullable(),
-      questions: z.array(
-        z.strictObject({
-          ask: z.string(),
-          header: z.string().nullable(),
-          many: z.boolean(),
-          options: z.array(z.strictObject({ label: z.string(), detail: z.string().nullable() })),
-        }),
-      ),
-      pressable: z.boolean(),
-      why: z.string().nullable(),
-      /**
-       * When it went up, and how long its harness leaves it up before giving up
-       * by itself (a yes/no nobody answered is refused), in ms: a page counts the
-       * time left down. Null where the harness did not say.
-       */
-      since: z.number().nullable(),
-      waits: z.number().int().positive().nullable(),
-    })
-    .optional(),
   /** Whether the journal already says it is finished. Not a state: a record. */
   finished: z.boolean(),
   /**
@@ -664,6 +635,19 @@ export const PlanRowSchema = z.strictObject({
   /** Why there is nothing to show, in words. Null when there is something. */
   cannotTell: z.string().nullable(),
   /**
+   * Read back out of the journal rather than held by a harness now
+   * (`PlanStanding.remembered`): nothing has said anything since `at`, so each
+   * share is at least what was used then, never a fresh figure. On every row,
+   * false as well as true, because a delta never sends a key that went away.
+   */
+  remembered: z.boolean(),
+  /**
+   * The windows of the reading that have started over since, and when: drawn as
+   * reset and never as the share they had, which nobody has said of the new
+   * one. Empty, never absent, for the same reason as `remembered`.
+   */
+  reset: z.array(z.strictObject({ label: z.string(), resetAt: z.string() })),
+  /**
    * Whose subscription it is, as a mark the same on every machine signed in
    * as the same (`identityOf` in `@tade/workbench`), so a page or another
    * machine draws one plan used on two machines once. Absent where nobody
@@ -774,6 +758,61 @@ export const HostSchema = z.strictObject({
 })
 export type Host = z.infer<typeof HostSchema>
 
+/** What may be asked of a thing at another place, and what may not with why: that place's words. */
+const PlaceVerbs = {
+  can: z.array(z.string().max(40)).max(64),
+  cannot: z.array(z.strictObject({ verb: z.string().max(40), why: z.string().max(300) })).max(64),
+}
+
+/** One agent at another place (`places.ts`' `PlaceAgent`), as it crosses. */
+export const PlaceAgentRowSchema = z.strictObject({
+  task: z.string().max(200),
+  title: z.string().max(300).nullable(),
+  mark: z.enum(AGENT_MARKS),
+  reason: z.string().max(300),
+  movedAt: z.string().max(40).nullable(),
+  /** Its `was` there, echoed by an act and never read. */
+  rev: z.string().max(64).nullable(),
+  queued: z.boolean(),
+  parked: z.boolean(),
+  ...PlaceVerbs,
+})
+export type PlaceAgentRow = z.infer<typeof PlaceAgentRowSchema>
+
+/**
+ * One tile on the machine rail (`places.ts`): this machine, or a Tade Server
+ * it is linked to, with its Inbox count and — for another place — the
+ * projects and agents it listed, which the page draws when it is chosen.
+ * **Another place's words are that place's**, so every string is bounded here
+ * and drawn as text.
+ */
+export const PlaceRowSchema = z.strictObject({
+  id: z.string().max(64),
+  name: z.string().max(80),
+  kind: z.enum(PLACE_KINDS),
+  state: z.enum(['live', 'stale', 'down']),
+  /** When it was last heard from; null for this machine and before anything. */
+  asOf: z.string().max(40).nullable(),
+  said: z.string().max(300).nullable(),
+  /** What waits on the person there; null where it cannot be counted, never drawn as nought. */
+  inbox: z.int().nonnegative().nullable(),
+  /** The projection revision an act there echoes as `rev`; null for this machine. */
+  rev: z.int().nonnegative().nullable(),
+  verbs: z.array(z.string().max(40)).max(64),
+  projects: z
+    .array(
+      z.strictObject({
+        name: z.string().max(200),
+        title: z.string().max(300).nullable(),
+        rev: z.string().max(64).nullable(),
+        ...PlaceVerbs,
+        agents: z.array(PlaceAgentRowSchema).max(500),
+      }),
+    )
+    .max(200),
+})
+export type PlaceRow = z.infer<typeof PlaceRowSchema>
+
 export const SnapshotSchema = z.strictObject({
   v: z.literal(PROTOCOL_VERSION),
   fresh: FreshnessSchema,
@@ -814,6 +853,17 @@ export const SnapshotSchema = z.strictObject({
   machines: z.array(z.never()),
   /** This machine's own figures, or null before its first look or where it cannot look. */
   host: HostSchema.nullable(),
+  /**
+   * The machine rail: this machine first, then each Tade Server it is linked
+   * to (`places.ts`). Absent from an older Tade, which is this machine alone.
+   */
+  places: z.array(PlaceRowSchema).max(64).optional(),
+  /**
+   * What waits on the person and who answered what (`inbox-out.ts`): the one
+   * fold the page's Inbox, DECISIONS and this machine's tile all read. Absent
+   * from an older Tade, whose page groups its own rows.
+   */
+  inbox: InboxOutSchema.optional(),
 })
 export type Snapshot = z.infer<typeof SnapshotSchema>
 
@@ -881,6 +931,10 @@ export const DeltaSchema = z.strictObject({
   settled: z.array(SettledSchema).optional(),
   /** This machine's figures, whole, whenever they moved. */
   host: HostSchema.nullable().optional(),
+  /** The machine rail, whole, whenever any place on it moved. */
+  places: z.array(PlaceRowSchema).max(64).optional(),
+  /** What waits and what was answered, whole, whenever any of it moved. */
+  inbox: InboxOutSchema.optional(),
 })
 export type Delta = z.infer<typeof DeltaSchema>
 
@@ -1070,3 +1124,24 @@ export const AgentOutSchema = z.strictObject({
   unread: z.enum(CONVERSATION_WHY).nullable(),
 })
 export type AgentOut = z.infer<typeof AgentOutSchema>
+
+/**
+ * One agent's moments and nothing else (`?only=activity`, or `?before=` for
+ * the stretch before a cursor): what its Timeline reads, which draws neither
+ * its screen nor its conversation, so neither is read for it nor sent.
+ */
+export const ActivityOutSchema = AgentOutSchema.pick({
+  v: true,
+  task: true,
+  here: true,
+  activity: true,
+  earlier: true,
+}).extend({
+  /**
+   * Why the moments asked for could not be read now — the journal did not
+   * answer in time — with `earlier` the cursor that was asked, so the page
+   * asks again. Null where they were read.
+   */
+  unread: z.literal('could not read').nullable(),
+})
+export type ActivityOut = z.infer<typeof ActivityOutSchema>

@@ -140,7 +140,7 @@ export function outside(at: string): boolean {
  * screen shows, on its own answer and never on a snapshot, as `lines` after `screen.ts` has taken the machine's
  * paths and keys out — and it is still never a field called `output`: that
  * name is a lane's raw bytes arriving by the name a driver reaches for. The
- * others are each behind their own `never`-tier setting in a later phase.
+ * others are each behind a setting of their own in a later phase.
  *
  * **These are field *names*, and nothing here is a word list over values.** A
  * leakage test that searched values for `token` would pass on every credential

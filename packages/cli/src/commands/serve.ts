@@ -35,8 +35,8 @@ import { ownUnit, restartAsService } from './serve-restart.ts'
 // `tade serve` — the window with no screen, for a machine nobody sits at.
 //
 // It is the window itself, opened unseen (`App.start`'s `unseen`): the beat,
-// and on it the queue, schedules and watches, intake, and the full checks once
-// a batch; the orchestrator, started as the window starts it
+// and on it the queue, schedules and watches, and the full checks once a
+// batch; the orchestrator, started as the window starts it
 // (`orchestrating.ts`) and told what happens; and the away view, with the
 // notifications it sends — over the same workbench and the same lock
 // as `tade app`, so the two never run on one home at once and every "while a
@@ -51,15 +51,15 @@ import { ownUnit, restartAsService } from './serve-restart.ts'
 //
 // Under the unit `tade host service` writes, it tells systemd it is ready
 // (`notify.ts`) once it holds the home, its away view listens and a stop
-// would close it as a signal does — so a Mac's link can reach it the moment
-// the unit is active — and that it is stopping when it closes. Under that
+// would close it as a signal does — so a phone can reach its away view the
+// moment the unit is active — and that it is stopping when it closes. Under that
 // unit the person's phone can restart it, and so can the orchestrator's
 // `tade_reload` (`App.updateTools`, answered as the heart's), as systemd's restart
 // (`serve-restart.ts`), where a window would have re-execed itself.
 
 /** What runs here with no screen, said first. */
 export const SERVES =
-  'the beat, the queue, schedules and watches, intake, the batched full checks, the orchestrator, the links to other machines, and the away view with its notifications'
+  'the beat, the queue, schedules and watches, the batched full checks, the orchestrator, and the away view with its notifications'
 
 /**
  * What does not run here yet, said beside it, because a person reading the
@@ -80,7 +80,7 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
   program
     .command('serve')
     .description(
-      'The window with no screen: the beat, the queue, schedules and watches, and intake, for a machine nobody sits at. Holds the home as `tade app` does, writes what it says to standard error, and stops on a signal',
+      'The window with no screen: the beat, the queue, and schedules and watches, for a machine nobody sits at. Holds the home as `tade app` does, writes what it says to standard error, and stops on a signal',
     )
     .option('-c, --config <path>', 'config file path', defaultConfigPath())
     .action(async (opts: { config: string }) => {
@@ -118,8 +118,9 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
       let warn: (message: string) => Promise<void> = async (message) => {
         io.err(message)
       }
-      // The servers a person turned on, and the extensions — the watches and
-      // intake's sources among them — loaded as the window loads them.
+      // The servers a person turned on, and the extensions — the watches among
+      // them — loaded as the window loads them: intake's sources are not, being
+      // a Tade Server's, which only its held Tade loads.
       const mcp = brokerFor({
         config: cfg.config,
         home,
@@ -286,7 +287,7 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
               { name: 'the reading of agents’ records', close: async () => work.close() },
             ],
             between: stopWatching,
-            // Last, and alone: lets go of the lanes; under tmux the agents carry on working.
+            // Last, and alone: lets go of the lanes; the agents carry on working in their agent host.
             last: { name: 'the workbench', close: () => client.close() },
             meanwhile: [
               { name: 'the reporter', close: () => report.close() },

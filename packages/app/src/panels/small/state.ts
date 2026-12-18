@@ -22,11 +22,35 @@ export interface ConfirmRemovePanel {
    * closing and no reason by itself to stop and ask.
    */
   unread: string | null
-  field: 'keep' | 'remove'
+  /**
+   * Nothing has said it is finished (`task_done`): where it is, in a few
+   * words, and whether its agent is still running — or absent for a task that
+   * is finished. A press of `×` on one is never a silent removal: the question
+   * says so, and offers what it probably meant instead.
+   */
+  unfinished?: { said: string; running: boolean } | null
+  /** It works in the project's checkout, which removing it leaves alone. */
+  shared?: boolean
+  field: RemoveAnswer
   busy: boolean
   /** On another machine that has not said what came of it: what is being checked, said while it is. */
   checking?: string | null
   error: string | null
+}
+
+/** The answers to removing an agent: keep it, pick it back up, say it is finished, or remove it. */
+export type RemoveAnswer = 'keep' | 'resume' | 'finish' | 'remove'
+
+/**
+ * The answers this question offers, in the order the keyboard walks them: a
+ * finished agent's is keep or remove; an unfinished one's adds picking it back
+ * up — where nothing is running — and saying it is finished.
+ */
+export function removeAnswers(panel: ConfirmRemovePanel): RemoveAnswer[] {
+  if (!panel.unfinished) return ['keep', 'remove']
+  return panel.unfinished.running
+    ? ['keep', 'finish', 'remove']
+    : ['keep', 'resume', 'finish', 'remove']
 }
 
 /**
@@ -104,6 +128,12 @@ export interface PromptPanel {
      * machine and its project there, joined by a NUL.
      */
     | 'note-there'
+    /**
+     * What to do about a document, in the person's own words, from DECISIONS:
+     * `target` is the item's key. It goes through the away view's own act as
+     * an answer (`decide`, `answer`), and the orchestrator acts on it.
+     */
+    | 'document-answer'
   /**
    * The terminal or agent it is about, for renaming one or running a command
    * in it; for a note being changed, when it was said and what it said, joined
@@ -364,10 +394,60 @@ export function closeDonePanel(
   }
 }
 
-export function confirmRemovePanel(task: string, unread: string | null = null): ConfirmRemovePanel {
+export function confirmRemovePanel(
+  task: string,
+  unread: string | null = null,
+  about: Pick<ConfirmRemovePanel, 'unfinished' | 'shared'> = {},
+): ConfirmRemovePanel {
   // Keep is where the keyboard starts: enter on a question like this should
   // be the answer that loses nothing.
-  return { kind: 'confirm-remove', task, unread, field: 'keep', busy: false, error: null }
+  return {
+    kind: 'confirm-remove',
+    task,
+    unread,
+    ...(about.unfinished ? { unfinished: about.unfinished } : {}),
+    ...(about.shared ? { shared: true } : {}),
+    field: 'keep',
+    busy: false,
+    error: null,
+  }
+}
+
+/**
+ * Removing an agent, by key: tab and the arrows walk its answers, enter gives
+ * the one lit. Keep closes; resume and finish are answers of their own, carried
+ * as the choice; remove is what the question was about.
+ */
+export function confirmRemoveKey(panel: ConfirmRemovePanel, key: string | undefined): PanelOutcome {
+  // Being checked on another machine may take a minute, which nobody is held to.
+  if (panel.busy) return key === 'escape' && checking(panel) ? close : stay(panel)
+  if (key === 'escape') return close
+  const answers = removeAnswers(panel)
+  const at = Math.max(0, answers.indexOf(panel.field))
+  if (key === 'tab' || key === 'right' || key === 'shift+tab' || key === 'left') {
+    const by = key === 'tab' || key === 'right' ? 1 : -1
+    return stay({ ...panel, field: answers[(at + by + answers.length) % answers.length] ?? 'keep' })
+  }
+  if (key === 'enter') return answer(panel, answers[at] ?? 'keep')
+  return stay(panel)
+}
+
+function answer(panel: ConfirmRemovePanel, choice: RemoveAnswer): PanelOutcome {
+  if (choice === 'keep') return close
+  // Asked for already: a second press on it would be a second ask.
+  if (panel.busy || !removeAnswers(panel).includes(choice)) return stay(panel)
+  return {
+    panel: { ...panel, field: choice, busy: true, error: null },
+    submit: true,
+    ...(choice === 'remove' ? {} : { choice }),
+  }
+}
+
+/** Removing an agent, by its buttons. */
+export function confirmRemoveClick(panel: ConfirmRemovePanel, control: string): PanelOutcome {
+  return (['keep', 'resume', 'finish', 'remove'] as const).includes(control as RemoveAnswer)
+    ? answer(panel, control as RemoveAnswer)
+    : stay(panel)
 }
 
 /** Typing narrows; enter and ↑ go to an older match, ↓ to a newer one. */
@@ -461,18 +541,15 @@ export function branchKey(
 }
 
 /** Whether what was asked for is being checked on another machine (`ConfirmRemovePanel.checking`). */
-function checking(
-  panel: ConfirmRemovePanel | ConfirmPanel | CloseDonePanel | ForgetServerPanel,
-): boolean {
-  return panel.kind === 'confirm-remove' && panel.checking != null
+function checking(panel: ConfirmRemovePanel): boolean {
+  return panel.checking != null
 }
 
 export function confirmKey(
-  panel: ConfirmRemovePanel | ConfirmPanel | CloseDonePanel | ForgetServerPanel,
+  panel: ConfirmPanel | CloseDonePanel | ForgetServerPanel,
   key: string | undefined,
 ): PanelOutcome {
-  // Being checked on another machine may take a minute, which nobody is held to.
-  if (panel.busy) return key === 'escape' && checking(panel) ? close : stay(panel)
+  if (panel.busy) return stay(panel)
   if (key === 'escape') return close
   if (key === 'tab' || key === 'shift+tab' || key === 'left' || key === 'right') {
     return stay({ ...panel, field: panel.field === 'keep' ? 'remove' : 'keep' })
@@ -570,7 +647,7 @@ export function branchClick(
 
 /** The three panels that ask before doing something: keep it, or go ahead. */
 export function confirmClick(
-  panel: ConfirmPanel | ConfirmRemovePanel | CloseDonePanel | ForgetServerPanel,
+  panel: ConfirmPanel | CloseDonePanel | ForgetServerPanel,
   control: string,
 ): PanelOutcome {
   if (control === 'keep') return close

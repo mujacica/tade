@@ -1,0 +1,34 @@
+ ▄▀   T A D E      checkout ! ✕ ⠋3 ● ○ ‖   ×  ≡     +        ! 1     ctrl   +   k   search      ctrl   +   space   talk 
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ▾ AGENTS  9   H  X     +    █│ checkout › refunds    agent    actions     +            gpt-6-luna ▾     high ▾     ×   
+   ⠋ Agent spend i…  $5.73   █│─────────────────────────────────────────────────────────────────────────────────────────
+     working                 █│                                                                                         
+                             █│                                                                                         
+   ● Update notes …          █│                                                                                         
+     idle · waiting for y…   █│                                                                                         
+                             █│ ❯ a refund must reach the card exactly once, retries or not                             
+   ! stripe-v15      $1.26   █│                                                                                         
+     wants you to approve…   █│● A retry sent the refund again because the write came before the ledger said yes.       
+                             ▕│                                                                                         
+ ▌ ✓ refunds         ×  ≡    ▕│  Read refunds.ts, edited refunds.ts, ran 1 command · +6 −2 · 28s                        
+ ▌   finished · Refunds c…   ▕│                                                                                         
+                             ▕│● The write waits for the ledger’s acknowledgement now, and a test sends the same refund 
+   ⠋ Receipts prin…          ▕│  twice.                                                                                 
+     working                 ▕│                                                                                         
+                             ▕│✻ Worked for 41s · 3 tool calls · ↑ 31k ↓ 2.1k tokens · done 1:00                        
+   ⠋ Retry failed …          ▕│                                                                                         
+     working                 ▕│─────────────────────────────────────────────────────────────────────────────────────────
+                             ▕│❯                                                                                        
+   ✕ reload                  ▕│─────────────────────────────────────────────────────────────────────────────────────────
+     agent exited with co…   ▕│  worked 41s · ↑ 31k ↓ 2.1k tokens                                         ctrl+e unfolds
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                        
+                                                                                                                       ▕
+                                                                                                                       ▕
+                                                                                                                       ▕
+                                                                                                                       ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                  ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Extensions     Settings     Mute     Keep awake     claude-opus-5 ▾ · openrouter │ high ▾ │ 900k tok │ $1.90 today ▾ 

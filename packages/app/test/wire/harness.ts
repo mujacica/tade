@@ -499,8 +499,8 @@ export function windowUnderTest(bind?: (wired: Wired) => void): Wired {
     sidebar(): string {
       return screenOf(terminal.written)
         .map((line) => {
-          const edge = Math.max(line.indexOf('│'), line.indexOf('┃'))
-          return edge > 0 ? line.slice(0, edge) : line
+          const { from, to } = sideOf(line)
+          return line.slice(from, to)
         })
         .join('\n')
     },
@@ -554,6 +554,17 @@ export function windowUnderTest(bind?: (wired: Wired) => void): Wired {
 }
 
 /**
+ * Where the side is in a row of the window: past the machine rail and its
+ * edge, where a server is linked, and up to the side's own edge.
+ */
+function sideOf(line: string): { from: number; to: number } {
+  const from = /^.{5}[│┃]/.test(line) ? 6 : 0
+  const rest = line.slice(from)
+  const edge = Math.max(rest.indexOf('│'), rest.indexOf('┃'))
+  return { from, to: edge > 0 ? from + edge : line.length }
+}
+
+/**
  * Press an agent's row down the side, where the pane beside it may say its
  * name too. A miss says what the screen showed, as `wired.find` does.
  */
@@ -561,9 +572,9 @@ export function pressRow(wired: Wired, label: string): void {
   const lines = screenOf(wired.terminal.written)
   for (let at = 1; at < lines.length; at++) {
     const line = lines[at] ?? ''
-    const edge = Math.max(line.indexOf('│'), line.indexOf('┃'))
-    const col = line.indexOf(label)
-    if (col >= 0 && (edge < 0 || col < edge)) {
+    const { from, to } = sideOf(line)
+    const col = line.indexOf(label, from)
+    if (col >= 0 && col < to) {
       wired.click(col + 1, at)
       return
     }

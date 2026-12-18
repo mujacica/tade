@@ -8,7 +8,6 @@ import {
   type LaneId,
   type LastWords,
   needsReflection,
-  orchestratorAccount,
   ownSignInName,
   PICKED_BY_HARNESS,
   parseUtterance,
@@ -38,12 +37,12 @@ import {
   type AppState,
   focusTask,
   notice,
-  ORCHESTRATOR_TAB,
   setQuestion,
   shownName,
   type TaskSnapshot,
   withTranscript,
 } from '../model.ts'
+import { ownTalkInFront } from '../talk-tab.ts'
 import {
   deviceSaid,
   deviceTurn,
@@ -137,6 +136,8 @@ export class Orchestrator implements Subject {
    * Tade could have, and everything except free text works meanwhile.
    */
   private thinker: Thinker | null = null
+  /** A move after a swap is under way (`followSwap`). */
+  private following = false
   /**
    * Stops hearing the thinker this one replaced. One stopped to start it again,
    * on another account or model, ends after its successor is up — Claude Code
@@ -345,18 +346,24 @@ export class Orchestrator implements Subject {
    * own account (`afterTurn`), once that turn is over: started again under it,
    * the turn that asked would end with its answer unsaid.
    */
-  moveAccount(afterTurn: boolean): void {
+  moveAccount(afterTurn: boolean, settled: () => void = () => {}): void {
     const restart = this.wire.opts.restartThinker
-    if (!restart) return
+    if (!restart) {
+      settled()
+      return
+    }
     const go = () => {
       const config = this.wire.opts.config
+      // Where a swap sent it, if one did (`orchestratorSignIn`): what it starts as.
       const as =
-        orchestratorAccount(config) ??
+        this.wire.opts.client.orchestratorSignIn() ??
         ownSignInName(config, config.orchestrator.harness) ??
         'its own sign-in'
       notify(this.wire, `the orchestrator is starting again as ${as}`)
       this.wire.draw()
-      void restart().catch((err: unknown) => this.failed(why(err)))
+      void restart()
+        .catch((err: unknown) => this.failed(why(err)))
+        .finally(settled)
     }
     const thinker = this.thinker
     if (!afterTurn || !thinker?.busy?.()) {
@@ -369,6 +376,24 @@ export class Orchestrator implements Subject {
       go()
     })
     if (!off) go()
+  }
+
+  /**
+   * After a pass of `workers.swap`: where the sign-in it runs as is not the
+   * one it should (a plan that ran low moved that sign-in's work, or the swap
+   * ended), started again there once its turn is over, its conversation
+   * carried — as an agent is moved. One move at a time: a pass every few
+   * seconds during a long turn would otherwise queue a restart each.
+   */
+  followSwap(): void {
+    if (this.following) return
+    const runs = this.thinker?.signIn?.()
+    if (runs === undefined) return
+    if (this.wire.opts.client.orchestratorSignIn() === runs) return
+    this.following = true
+    this.moveAccount(true, () => {
+      this.following = false
+    })
   }
 
   /**
@@ -652,7 +677,7 @@ export class Orchestrator implements Subject {
   ): void {
     this.wire.put(
       withTranscript(
-        { ...this.wire.state, bottom: ORCHESTRATOR_TAB },
+        ownTalkInFront(this.wire.state),
         deviceSaid(this.wire.state.transcript, text, this.wire.now(), device, sent),
       ),
     )
@@ -776,7 +801,7 @@ export class Orchestrator implements Subject {
     for (const item of found.items) {
       if (item.ask) transcript = suggest(transcript, item.said, item.ask, at)
     }
-    this.wire.put(withTranscript({ ...this.wire.state, bottom: ORCHESTRATOR_TAB }, transcript))
+    this.wire.put(withTranscript(ownTalkInFront(this.wire.state), transcript))
     if (found.problems.length > 0) notify(this.wire, found.problems.join(' · '))
     this.wire.draw()
     return composed.spoken

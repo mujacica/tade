@@ -9,6 +9,8 @@ if (process.stdin.isTTY) process.stdin.setRawMode(true)
 const POINTER_REPORT = new RegExp(`${String.fromCharCode(27)}\\[<(\\d+;\\d+;\\d+[Mm])`, 'g')
 /** The markers round a bracketed paste, written out so a capture shows whether they came. */
 const PASTE_MARKER = new RegExp(`${String.fromCharCode(27)}\\[(200|201)~`, 'g')
+/** The reports a terminal sends a program that asked when it gains and loses focus. */
+const FOCUS_REPORT = new RegExp(`${String.fromCharCode(27)}\\[([IO])`, 'g')
 
 let buffer = ''
 process.stdout.write(`ready ${process.stdout.columns}x${process.stdout.rows}\r\n`)
@@ -27,6 +29,11 @@ process.stdin.on('data', (chunk) => {
     return ''
   })
   buffer = buffer.replace(PASTE_MARKER, (_all, which) => (which === '200' ? '[paste:' : ':paste]'))
+  // A focus report has no newline either: answered on its own, as a pointer report is.
+  buffer = buffer.replace(FOCUS_REPORT, (_all, which) => {
+    process.stdout.write(`focus:${which === 'I' ? 'in' : 'out'}\r\n`)
+    return ''
+  })
   let i = buffer.indexOf('\r')
   let j = buffer.indexOf('\n')
   while (i >= 0 || j >= 0) {
@@ -72,6 +79,8 @@ process.stdin.on('data', (chunk) => {
     // around the program it starts.
     if (line === 'bracketed') process.stdout.write('\x1b[?2004h')
     if (line === 'unbracketed') process.stdout.write('\x1b[?2004l')
+    // Ask to be told about focus, as a lane Tade draws itself does.
+    if (line === 'focus') process.stdout.write('\x1b[?1004h')
     // Give the screen back, as a full-screen program does when it ends.
     if (line === 'normal') process.stdout.write('\x1b[?1049l')
     // The same, without asking for the mouse: nobody can scroll this at all.

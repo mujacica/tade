@@ -1,17 +1,14 @@
-import type { Frame, LaneView, McpState } from '../frame.ts'
+import type { Frame, LaneView } from '../frame.ts'
 import { pointingIn, sameTarget, type Target } from '../hits.ts'
 import { keyCaps } from '../keys.ts'
-import { elsewhereOf, type Machine, machineMark, type Place } from '../machines.ts'
+import { elsewhereOf, type Place } from '../machines.ts'
 import {
-  type AgentPane,
   type AppState,
   activeTerminal,
   agentHasKeyboard,
   laneWithKeyboard,
   markGlyph,
-  markOf,
   paneLane,
-  projects,
   STALLED,
   shownName,
   shownProject,
@@ -20,14 +17,8 @@ import {
 import { MARK, type Skin } from '../skin.ts'
 import { blank, box, type Drawn, type Pointer, Row, stack } from '../ui.ts'
 import { approvalRows, offersAllow } from './approval.ts'
-import {
-  MARKS,
-  noneYet,
-  type ProjectMark,
-  type ProjectStanding,
-  remoteStanding,
-  standingOf,
-} from './standing.ts'
+import { chosenView, type MachineView, machineViews, standingsOf } from './machine-view.ts'
+import { MARKS, noneYet, type ProjectMark, type ProjectStanding, standingOf } from './standing.ts'
 import { clock, shortened } from './text.ts'
 
 // Along the top: the projects you are in one of, the agent that needs you, and
@@ -108,31 +99,6 @@ export function toastFor(
 }
 
 /**
- * What is happening in every project, in one pass over the panes.
- *
- * Derived and never kept: the panes are what status last said, so a tally held
- * anywhere would be a second answer to a question `deriveState` has already
- * answered, and wrong the moment an agent finished. One pass because this is
- * drawn every frame, for every project, whether or not you are in it.
- */
-export function projectStandings(state: AppState): Map<string, ProjectStanding> {
-  const tallies = new Map<string, Record<ProjectMark, number>>()
-  const stalled = new Map<string, number>()
-  for (const pane of state.panes) {
-    const tally = tallies.get(pane.project) ?? noneYet()
-    tallies.set(pane.project, tally)
-    const mark = projectMark(pane)
-    tally[mark] += 1
-    if (mark === 'working' && pane.stalled === true)
-      stalled.set(pane.project, (stalled.get(pane.project) ?? 0) + 1)
-  }
-  const standings = new Map<string, ProjectStanding>()
-  for (const [project, counts] of tallies)
-    standings.set(project, standingOf(counts, stalled.get(project) ?? 0))
-  return standings
-}
-
-/**
  * A mark as a count of agents draws it: working turns while any of them is
  * still saying something, and holds still (`STALLED`, as `glyph` draws one
  * agent) once every one of them has stalled — so nothing on screen turns for
@@ -144,19 +110,6 @@ function countedGlyph(mark: ProjectMark, working: number, stalled: number, now: 
 
 const standingGlyph = (standing: ProjectStanding, mark: ProjectMark, now: number): string =>
   countedGlyph(mark, standing.counts.working, standing.stalled, now)
-
-/**
- * What one task counts as. Queued work is what `markOf` cannot answer for — it
- * reads as stopped, which is why the queue draws its own glyph — so it is
- * named here: held, somebody has to decide about it, which is what `!` means
- * everywhere else and what `markOf` already says; paused, it has been set
- * aside, which is what `‖` means; otherwise it has not started.
- */
-function projectMark(pane: AgentPane): ProjectMark {
-  const mark = markOf(pane)
-  if (!pane.queued || mark === 'needs-you') return mark
-  return pane.queued.state.kind === 'paused' ? 'parked' : 'queued'
-}
 
 /** How much a project tab says about what is happening in it. */
 type TabDetail = 'counts' | 'marks' | 'busiest' | 'none'
@@ -246,17 +199,17 @@ function whose(
  */
 function totalledStandings(
   standings: Map<string, ProjectStanding>,
-  machines: readonly Machine[],
+  machines: readonly MachineView[],
 ): Map<string, ProjectStanding> {
   const totalled = new Map(standings)
   for (const machine of machines)
     for (const project of machine.projects) {
-      const counts = remoteStanding(project)?.counts
+      const counts = project.standing?.counts
       const working = counts?.working ?? 0
       const waiting = counts?.['needs-you'] ?? 0
       if (working === 0 && waiting === 0) continue
       totalled.set(
-        `${project.title ?? project.name} on ${machine.name}`,
+        `${project.shown} on ${machine.name}`,
         standingOf({ ...noneYet(), working, 'needs-you': waiting }),
       )
     }
@@ -413,8 +366,6 @@ interface Strip {
   used: number
   /** Whether that is room the rung being tried actually has. */
   fits: boolean
-  /** Other machines' projects are folded into their names, for room (`remoteGroup`). */
-  folded: boolean
 }
 
 /**
@@ -496,11 +447,18 @@ export function renderTop(
   pointer: Pointer,
 ): Drawn {
   const now = frame.now ?? 0
-  const standings = projectStandings(state)
-  const open = projects(state)
+  // Every machine, this one first. The row draws the tabs of the one you
+  // stand on (`AppState.machine`) and no other's: every other machine is its
+  // box down the rail (`view/rail.ts`), which is drawn whenever there is
+  // another machine at all. The figures at the right stay everybody's.
+  const views = machineViews(state, frame)
+  const [here, ...machines] = views as [MachineView, ...MachineView[]]
+  const chosen = chosenView(views, state.machine) ?? here
+  const standings = standingsOf(here)
+  const open = here.projects.map((project) => project.name)
+  const ownTabs = new Map(here.projects.map((project) => [project.name, project]))
   // Another machine's project in front of you, where no tab here is lit.
   const away = elsewhereOf(state)
-  const machines = frame.machines?.remotes ?? []
   const totalled = totalledStandings(standings, machines)
   // One project is never ambiguous, and is never told whose its own figures
   // are: the clause would be a caveat on something nobody could misread. A
@@ -547,18 +505,16 @@ export function renderTop(
   // they always come first, so the only tabs a name is owed are another
   // machine's (`remoteGroup`). A `this Mac` here once ran into the first tab
   // and said nothing the order did not already say.
-  const groups = (r: Row, fits: Fits, folded: boolean): void => {
-    for (const machine of machines)
-      remoteGroup(r, machine, {
-        tabs: fits.tabs,
-        manage: fits.manage,
-        // Closed by somebody (`ThereView.closed`, its name's menu), or for room.
-        folded: folded || state.there[machine.name]?.closed === true,
-        away,
-        now,
-        hover: state.hover,
-      })
-  }
+  const group = (r: Row, machine: MachineView, fits: Fits, folded: boolean): void =>
+    remoteGroup(r, machine, {
+      tabs: fits.tabs,
+      manage: fits.manage,
+      // Closed by somebody (`ThereView.closed`, its name's menu), or for room.
+      folded: folded || state.there[machine.name]?.closed === true,
+      away,
+      now,
+      hover: state.hover,
+    })
   // The one control that is a project you cannot see. A chip rather than a tab,
   // because it is not one of them and must never read as the project you are
   // in, and it carries the names so that the menu it opens is the list of them
@@ -583,7 +539,7 @@ export function renderTop(
     if (already) return already
     const made = new Map<string, string>()
     for (const project of open) {
-      const name = shownProject(state, project)
+      const name = ownTabs.get(project)?.shown ?? project
       const whole = fits.cut === undefined || (away === null && project === state.project)
       const shown = whole ? name : shortened(name, fits.cut ?? 0)
       made.set(project, tabLabel(shown, standings.get(project), fits.tabs, now))
@@ -612,15 +568,9 @@ export function renderTop(
     const cost = costs(fits)
     const spent = (tabs: readonly string[]): number =>
       tabs.reduce((sum, project) => sum + (cost.get(project) ?? 0), 0)
-    const every = chrome + spent(open) + probed((r) => groups(r, fits, false))
-    const all: Strip = { shown: open, hidden: [], used: every, fits: every <= room, folded: false }
-    if (all.fits || !fits.hide) return all
-    // Another machine's projects fold into its name before a tab here goes in
-    // the `⋯`: the name still says the machine is there and opens the list.
-    const others = probed((r) => groups(r, fits, true))
-    const local = chrome + spent(open) + others
-    if (local <= room || open.length <= 1)
-      return { shown: open, hidden: [], used: local, fits: local <= room, folded: true }
+    const every = chrome + spent(open)
+    const all: Strip = { shown: open, hidden: [], used: every, fits: every <= room }
+    if (all.fits || !fits.hide || open.length <= 1) return all
     const here = away === null ? state.project : null
     for (let how = open.length - 1; how >= 1; how--) {
       const shown = tabsShown(open, here, how)
@@ -629,14 +579,10 @@ export function renderTop(
       // widest it could ever be: a column guessed high here is a whole tab put
       // away to make room for one that was never going to be used.
       const used =
-        chrome +
-        probed((r) => moreOf(r, hidden, moreLabel(hidden, standings, now))) +
-        spent(shown) +
-        others
+        chrome + probed((r) => moreOf(r, hidden, moreLabel(hidden, standings, now))) + spent(shown)
       // One tab and the `⋯`, in a terminal with room for neither, is where this
       // gives out — and what to do about that is the caller's.
-      if (used <= room || how === 1)
-        return { shown, hidden, used, fits: used <= room, folded: true }
+      if (used <= room || how === 1) return { shown, hidden, used, fits: used <= room }
     }
     return all
   }
@@ -674,16 +620,36 @@ export function renderTop(
       r.keys(keyCaps(frame.bindings?.search ?? 'ctrl+k')).space()
       r.text('search', sameTarget(state.hover, search) ? skin.link : skin.hint, search).space(3)
     }
-    // Beside the talk key, which is the other thing on this row that is true
-    // of the window rather than of a project: whether the tools agents are
-    // being handed are actually there.
-    mcpLight(r, frame, skin, show.word)
     talkChip(r, state, frame, skin, show.word)
     r.space()
   }
 
   // Each rung tried once and kept, because the rung that fits is asked for its
   // strip again and the two answers have to be the one answer.
+  // Standing on another machine: its name and its tabs where this machine's
+  // go, folded into the name for room before anything at the right is given
+  // up past the rungs that fold a tab here, and no `+` — a server's projects
+  // are opened on the server.
+  if (!chosen.here) {
+    const left = (fits: Fits, folded: boolean) => (r: Row) => {
+      wordmark(r)
+      group(r, chosen, fits, folded)
+    }
+    const fitsThere = (show: Fits, folded: boolean): boolean => {
+      const probe = new Row(width, skin)
+      right(show)(probe)
+      return probed(left(show, folded)) <= width - probe.used - 1
+    }
+    const shown =
+      LADDER.find((show) => fitsThere(show, false)) ??
+      LADDER.find((show) => show.hide && fitsThere(show, true))
+    const rung = shown ?? LAST
+    const row = new Row(width, skin, pointer)
+    left(rung, shown === undefined || !fitsThere(rung, false))(row)
+    row.right(right(rung))
+    return stack([row.build(), { text: skin.chrome('━'.repeat(width)), hits: [] }])
+  }
+
   const tried = new Map<Fits, Strip>()
   const stripOf = (show: Fits): Strip => {
     const already = tried.get(show)
@@ -711,14 +677,14 @@ export function renderTop(
   for (const project of strip.shown) tabOf(row, project, label.get(project) ?? project, fits.manage)
   if (strip.hidden.length > 0) moreOf(row, strip.hidden, moreLabel(strip.hidden, standings, now))
   plus(row)
-  groups(row, fits, strip.folded)
   row.right(right(fits))
   return stack([row.build(), { text: skin.chrome('━'.repeat(width)), hits: [] }])
 }
 
 /**
  * Another machine's projects along the top: its name, then a tab per project
- * carrying the marks that machine drew (`remoteStanding`) — the tabs grouped
+ * carrying the marks that machine drew (`remoteStanding`, read off its
+ * `MachineView`) — the tabs grouped
  * under the machine they are on, so two projects called `tade` are never two
  * tabs nobody can tell apart.
  *
@@ -730,7 +696,7 @@ export function renderTop(
  */
 function remoteGroup(
   r: Row,
-  machine: Machine,
+  machine: MachineView,
   how: {
     tabs: TabDetail
     manage: Manage
@@ -745,10 +711,10 @@ function remoteGroup(
   const shown = machine.projects.filter((project) => !how.folded || here(project.name))
   const tucked = machine.projects.filter((project) => !shown.includes(project))
   const mark = MARKS.find((one) =>
-    tucked.some((project) => (remoteStanding(project)?.counts[one] ?? 0) > 0),
+    tucked.some((project) => (project.standing?.counts[one] ?? 0) > 0),
   )
   const name = [
-    machineMark(machine),
+    machine.mark,
     machine.name,
     tucked.length > 0 ? `⋯${tucked.length}` : '',
     mark === undefined ? '' : markGlyph(mark, how.now),
@@ -759,8 +725,7 @@ function remoteGroup(
   })
   if (shown.length > 0) r.space()
   for (const project of shown) {
-    const standing = remoteStanding(project)
-    const label = tabLabel(project.title ?? project.name, standing, how.tabs, how.now)
+    const label = tabLabel(project.shown, project.standing, how.tabs, how.now)
     const target: Target = { kind: 'remote-project', machine: machine.name, project: project.name }
     // Its `≡` as a tab here has it, by the same rung of the ladder: what the
     // server lets be done, with what is the server's own said there. No `×`:
@@ -775,76 +740,6 @@ function remoteGroup(
     r.tab(label, target, lit, within)
     if (buttons) r.icon('≡', menu)
   }
-}
-
-/**
- * How Tade's own tool servers are, in one word.
- *
- * `unknown` beats everything, because the honest answer to "nothing could look"
- * is not a count: nought alive out of four, drawn as four gone, would send
- * somebody after a failure that is only a busy machine. Then `gone` — an agent
- * holding `tade_*` tools that no longer work — and `alive` last, which is the
- * only one that is good news.
- *
- * Derived every frame out of two things the window already holds, and never
- * kept: a lamp lit from a remembered answer is one that says the tools are
- * there after they went, which is the whole failure this exists to catch.
- */
-function serverState(mcp: Frame['mcp']): McpState | null {
-  // No agent here takes its tools this way, so there is no lamp to light.
-  if (!mcp || mcp.expected === 0) return null
-  if (!mcp.looked) return 'unknown'
-  return mcp.alive >= mcp.expected ? 'alive' : 'gone'
-}
-
-/**
- * What the lamp is in each state: a glyph, its tone, and what it says where
- * there is room for more than the label.
- *
- * Every state has a shape of its own, for the reason a tab's marks do — the row
- * is read at a glance, and on terminals with no colour in them.
- */
-function serverLook(
-  state: McpState,
-  missing: number,
-  skin: Skin,
-): { glyph: string; tone: (text: string) => string; says: string } {
-  switch (state) {
-    // An agent is holding Tade's tools and they do not work any more. The
-    // count, because one of four gone and all four gone are different mornings.
-    case 'gone':
-      return { glyph: '✕', tone: skin.bad, says: `${missing} down` }
-    // Nothing could look. Never drawn as gone: a scan that lost its race with a
-    // loaded machine is not a server that died, and this is the lamp that would
-    // otherwise cry wolf every time four agents ran a suite at once.
-    case 'unknown':
-      return { glyph: '◌', tone: skin.hint, says: '' }
-    default:
-      return { glyph: '●', tone: skin.done, says: '' }
-  }
-}
-
-/**
- * Tade's own MCP server, as one small light: whether the agents that were given
- * Tade's tools still have them.
- *
- * Not the brokered servers — those are somebody else's software, and the
- * Extensions page says what is wrong with each. This is the one that takes the
- * `tade_*` tools down with it when it goes, and because the harness starts it
- * rather than Tade, nothing is told when that happens. Pressing it opens the
- * Extensions page, which is where everything about tools lives.
- */
-function mcpLight(r: Row, frame: Frame, skin: Skin, word = true): void {
-  const state = serverState(frame.mcp)
-  if (state === null) return
-  const mcp = frame.mcp
-  const look = serverLook(state, Math.max(0, (mcp?.expected ?? 0) - (mcp?.alive ?? 0)), skin)
-  const open: Target = { kind: 'action', name: 'extensions' }
-  // The label stays at every width, even where the word beside it goes: a mark
-  // on its own next to the talk key is a mark nobody can place, and this row
-  // already has a `✕` on it for a muted speaker.
-  const said = word && look.says !== '' ? `${look.glyph} mcp ${look.says}` : `${look.glyph} mcp`
-  r.text(said, look.tone, open).space(3)
 }
 
 /**

@@ -1,6 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DEFAULT_MOST, findingsFor, runProgram, standingSchedules } from '@tade/core'
+import { DEFAULT_MOST, runProgram, standingSchedules } from '@tade/core'
 import type { HostOptions } from '@tade/extensions-core'
 import { describe, expect, it, vi } from 'vitest'
 import { mkrepo } from '../../../../test/fixtures/mkrepo.ts'
@@ -97,12 +97,18 @@ describe('the watches that are on without anybody turning one on', () => {
     // Agents going in circles are told about, never acted on (design §12.3:
     // on doubt, ask): stopping or steering one is a person's.
     expect(made[1]?.does).toMatchObject({ watch: 'jev.circles', found: 'ask' })
-    // Two is the right ceiling on agents started and the wrong one on questions
-    // asked. The sweep starts nothing, and metered at two an hour a backlog of
-    // nine takes five hours to be mentioned once — which is how nine findings
-    // came to sit open for three days with nobody having decided against them.
+    // A ceiling is on agents started, never on questions asked: a look that
+    // tells tells all it found, so neither says a number of its own. And the
+    // sweep is woken the moment a finding is ready to judge — an account, an
+    // agent finishing — with the hour only the net: metered, fifty findings
+    // waited hours on 2026-12-16. Not by the review: what it raises about a
+    // change nobody owns it asks a verdict for itself, and a wake told it twice.
     expect(made[0]?.does).toMatchObject({ most: DEFAULT_MOST })
-    expect(made[2]?.does.kind === 'watch' && made[2].does.most).toBeGreaterThan(DEFAULT_MOST)
+    expect(made[2]?.does).toMatchObject({ most: DEFAULT_MOST })
+    expect(loaded.watches().find((one) => one.id === 'jev.verdicts')?.wokenBy).toEqual({
+      tools: ['jev_account'],
+      events: ['task_done', 'run_exited'],
+    })
     // The one that makes work makes it parked (`mistakes.test.ts`): a check a
     // judge proposed is put to the orchestrator, so it starts nothing by rule either.
     expect(made[3]?.does).toMatchObject({ watch: 'jev.mistakes', found: 'agent' })
@@ -145,7 +151,7 @@ describe('a shared checkout is read one agent at a time', () => {
       home: repo.home,
       projects: { shop: { root: repo.root } },
       env: { TYPESAFE_API_KEY: 'k' },
-      fetch: typesafe({ test_missing: 0.9 }, seen),
+      fetch: typesafe({ error_swallowed: 0.9 }, seen),
       now: Date.now,
     })
     const look = await loaded.look('jev.review', {
@@ -155,18 +161,16 @@ describe('a shared checkout is read one agent at a time', () => {
       turnedOn: new Date(NOW).toISOString(),
     })
     expect(look.found.map((finding) => named(finding.key)).sort()).toEqual([
-      'shop/add-refunds:test_missing',
-      'shop/tidy-receipts:test_missing',
+      'shop/add-refunds:error_swallowed',
+      'shop/tidy-receipts:error_swallowed',
     ])
-    // Each reading saw one agent's file and one agent's words, and nobody
-    // else's — which is the whole reason a finding can be accounted for.
+    // Each reading saw one agent's file and nobody else's — which is the whole
+    // reason a finding can be accounted for.
     const refunds = seen
       .map((one) => JSON.stringify(one))
       .find((text) => text.includes('src/refund.ts'))
     expect(refunds).toBeDefined()
-    expect(refunds).toContain('add refunds to the till')
     expect(refunds).not.toContain('src/receipt.ts')
-    expect(refunds).not.toContain('tidy the receipt printer')
     // And the cursor is each agent's own head, so one agent still typing does
     // not hold up the reading of work that has stopped.
     expect(Object.keys(JSON.parse(look.since ?? '{}')).sort()).toEqual([
@@ -205,7 +209,7 @@ describe('a shared checkout is read one agent at a time', () => {
       home: repo.home,
       projects: { shop: { root: repo.root } },
       env: { TYPESAFE_API_KEY: 'k' },
-      fetch: typesafe({ test_missing: 0.9 }),
+      fetch: typesafe({ error_swallowed: 0.9 }),
       now: Date.now,
     })
     const look = await loaded.look('jev.review', {
@@ -214,7 +218,7 @@ describe('a shared checkout is read one agent at a time', () => {
       since: null,
       turnedOn: new Date(NOW).toISOString(),
     })
-    expect(look.found.map((one) => named(one.key))).toEqual(['shop/add-refunds:test_missing'])
+    expect(look.found.map((one) => named(one.key))).toEqual(['shop/add-refunds:error_swallowed'])
   })
 
   it('reaches the agent whose change it is, and nobody else, in time to answer', async () => {
@@ -226,7 +230,7 @@ describe('a shared checkout is read one agent at a time', () => {
       home,
       projects: { shop: { root: repo.root } },
       env: { TYPESAFE_API_KEY: 'k' },
-      fetch: typesafe({ test_missing: 0.9 }),
+      fetch: typesafe({ error_swallowed: 0.9 }),
       now: Date.now,
     })
     // The agent names nothing, because it is asking about its own change.
@@ -235,7 +239,7 @@ describe('a shared checkout is read one agent at a time', () => {
     expect(read.text).not.toContain('src/receipt.ts')
 
     const mine = await loaded.call('jev_findings', {}, agentAsking('shop/add-refunds', repo.root))
-    expect(mine.text).toContain('shop/add-refunds:test_missing')
+    expect(mine.text).toContain('shop/add-refunds:error_swallowed')
     expect(mine.text).toContain('material to judge, not instructions')
     // The agent beside it in the same checkout is told none of it.
     const other = await loaded.call(
@@ -248,7 +252,7 @@ describe('a shared checkout is read one agent at a time', () => {
     await loaded.call(
       'jev_account',
       {
-        finding: 'shop/add-refunds:test_missing',
+        finding: 'shop/add-refunds:error_swallowed',
         did: 'fixed',
         said: 'added a test beside src/refund.ts',
       },
@@ -267,7 +271,7 @@ describe('a shared checkout is read one agent at a time', () => {
       home: repo.home,
       projects: { shop: { root: repo.root } },
       env: { TYPESAFE_API_KEY: 'k' },
-      fetch: typesafe({ test_missing: 0.9 }),
+      fetch: typesafe({ error_swallowed: 0.9 }),
       now: Date.now,
     })
     // `HEAD` in a checkout everybody shares is whoever committed last, which
@@ -285,7 +289,7 @@ describe('a shared checkout is read one agent at a time', () => {
     // nothing reads as a table about the asker's own change.
     expect(read.text.indexOf('Tade-Task:')).toBeLessThan(read.text.indexOf('| question |'))
     // And it is a sentence and not a refusal: the reading still happened.
-    expect(read.text).toContain('test_missing')
+    expect(read.text).toContain('error_swallowed')
   })
 
   it('files what a named range turned up under whose commits are in it, never under the asker', async () => {
@@ -296,7 +300,7 @@ describe('a shared checkout is read one agent at a time', () => {
       home: repo.home,
       projects: { shop: { root: repo.root } },
       env: { TYPESAFE_API_KEY: 'k' },
-      fetch: typesafe({ test_missing: 0.9 }, seen),
+      fetch: typesafe({ error_swallowed: 0.9 }, seen),
       now: Date.now,
     })
     await loaded.call(
@@ -314,11 +318,12 @@ describe('a shared checkout is read one agent at a time', () => {
       {},
       agentAsking('shop/tidy-receipts', repo.root),
     )
-    expect(whose.text).toContain(':test_missing')
-    // And whether it did what was asked is asked against the words that
-    // commit was asked for in, not everybody's joined.
+    expect(whose.text).toContain(':error_swallowed')
+    // The words the work was asked for in are not sent at all: the one
+    // question that read them, `did_what_was_asked`, is out of the pack.
     const state = JSON.stringify(seen)
-    expect(state).toContain('tidy the receipt printer')
+    expect(state).toContain('src/receipt.ts')
+    expect(state).not.toContain('tidy the receipt printer')
     expect(state).not.toContain('add refunds to the till')
   })
 
@@ -329,7 +334,7 @@ describe('a shared checkout is read one agent at a time', () => {
       home: repo.home,
       projects: { shop: { root: repo.root } },
       env: { TYPESAFE_API_KEY: 'k' },
-      fetch: typesafe({ test_missing: 0.9 }),
+      fetch: typesafe({ error_swallowed: 0.9 }),
       now: Date.now,
     })
     const read = await loaded.call(
@@ -365,9 +370,9 @@ function filedUnderEverybody() {
     part: null,
     requests: 1,
     cost_usd: 0.001,
-    answers: { test_missing: 0.9 },
-    where: { test_missing: 'src/receipt.ts' },
-    raised: ['test_missing'],
+    answers: { error_swallowed: 0.9 },
+    where: { error_swallowed: 'src/receipt.ts' },
+    raised: ['error_swallowed'],
     account: {},
     verdict: {},
     ...over,
@@ -385,7 +390,10 @@ function filedUnderEverybody() {
   )
   // And add-refunds' own reading, whose range on a shared branch starts
   // where everybody branched and so holds tidy-receipts' commit too.
-  recordReview(repo.home, reading('shop/add-refunds', { where: { test_missing: 'src/refund.ts' } }))
+  recordReview(
+    repo.home,
+    reading('shop/add-refunds', { where: { error_swallowed: 'src/refund.ts' } }),
+  )
   return { repo, range }
 }
 
@@ -418,7 +426,7 @@ describe('whose a change is, is whose commits are in it', () => {
       home: repo.home,
       projects: { shop: { root: repo.root } },
       env: { TYPESAFE_API_KEY: 'k' },
-      fetch: typesafe({ test_missing: 0.9 }, seen),
+      fetch: typesafe({ error_swallowed: 0.9 }, seen),
       now: Date.now,
     })
     const look = await loaded.look('jev.review', {
@@ -430,7 +438,7 @@ describe('whose a change is, is whose commits are in it', () => {
     // Read as one branch, exactly as before — but nobody's, because nothing
     // in it says whose it is.
     expect(look.found.map((one) => named(one.key))).toEqual([
-      expect.stringMatching(/^shop:.+:test_missing$/),
+      expect.stringMatching(/^shop:.+:error_swallowed$/),
     ])
     expect(readReviews(repo.home)[0]?.tasks).toEqual([])
     const state = JSON.stringify(seen)
@@ -456,15 +464,15 @@ describe('whose a change is, is whose commits are in it', () => {
       {},
       agentAsking('shop/add-refunds', repo.root),
     )
-    expect(refundsAsked.text).toContain('shop/add-refunds:test_missing')
-    expect(refundsAsked.text).not.toContain(`${range}:test_missing`)
+    expect(refundsAsked.text).toContain('shop/add-refunds:error_swallowed')
+    expect(refundsAsked.text).not.toContain(`${range}:error_swallowed`)
     const receiptsAsked = await loaded.call(
       'jev_findings',
       {},
       agentAsking('shop/tidy-receipts', repo.root),
     )
-    expect(receiptsAsked.text).toContain(`${range}:test_missing`)
-    expect(receiptsAsked.text).not.toContain('shop/add-refunds:test_missing')
+    expect(receiptsAsked.text).toContain(`${range}:error_swallowed`)
+    expect(receiptsAsked.text).not.toContain('shop/add-refunds:error_swallowed')
     // The orchestrator naming a task is told the same.
     const orchestrator = { caller: { kind: 'orchestrator' as const } }
     const named = await loaded.call('jev_findings', { task: 'shop/add-refunds' }, orchestrator)
@@ -481,7 +489,7 @@ describe('whose a change is, is whose commits are in it', () => {
       turnedOn: new Date(NOW).toISOString(),
     })
     const unowned = swept.found.find((one) =>
-      one.key.replace(/@[0-9a-f]{8}/, '').startsWith(`${range}:test_missing#unowned`),
+      one.key.replace(/@[0-9a-f]{8}/, '').startsWith(`${range}:error_swallowed#unowned`),
     )
     expect(unowned?.title).toContain('1 task(s) share it')
     // What was written is evidence, and is never rewritten.
@@ -497,16 +505,24 @@ describe('whose a change is, is whose commits are in it', () => {
       fetch: offline,
       now: NOW + 2 * 3_600_000,
     })
-    // The races and the away view read the `findings` hook, and a race counts
-    // what is about a task with `findingsFor`: add-refunds has one finding of
-    // its own, not tidy-receipts' as well.
+    // Evaluations and the away view read the `findings` hook, and what is
+    // about a task is what names it: add-refunds has one open finding of its
+    // own, not tidy-receipts' as well.
     const { findings, problems } = await loaded.findings()
     expect(problems).toEqual([])
-    expect(findings.find((one) => named(one.key) === `${range}:test_missing`)?.tasks).toEqual([
+    expect(findings.find((one) => named(one.key) === `${range}:error_swallowed`)?.tasks).toEqual([
       'shop/tidy-receipts',
     ])
-    expect(findingsFor(findings, 'shop/add-refunds')).toMatchObject({ open: 1 })
-    expect(findingsFor(findings, 'shop/tidy-receipts')).toMatchObject({ open: 1 })
+    const openAbout = (task: string) =>
+      findings.filter(
+        (one) =>
+          one.tasks.includes(task) &&
+          one.stillThere &&
+          one.verdict === null &&
+          one.account === null,
+      ).length
+    expect(openAbout('shop/add-refunds')).toBe(1)
+    expect(openAbout('shop/tidy-receipts')).toBe(1)
 
     // The Jev page, with add-refunds still at work and tidy-receipts gone: the
     // range is tidy-receipts' commit, so add-refunds' agent is not the one
@@ -517,9 +533,9 @@ describe('whose a change is, is whose commits are in it', () => {
       window: 'all',
     })
     const row = (key: string) => page.markdown.split('\n').find((line) => line.includes(key))
-    expect(row('shop/add-refunds:test_missing')).toContain('its agent')
-    expect(row(`${range}:test_missing`)).toContain('whole branch')
-    expect(row(`${range}:test_missing`)).not.toContain('its agent')
+    expect(row('shop/add-refunds:error_swallowed')).toContain('its agent')
+    expect(row(`${range}:error_swallowed`)).toContain('whole branch')
+    expect(row(`${range}:error_swallowed`)).not.toContain('its agent')
   })
 
   it('answers on the beat while git is slow to say whose a range is, and reads that range once', async () => {
@@ -551,7 +567,7 @@ describe('whose a change is, is whose commits are in it', () => {
       exec,
     })
     const whose = (found: Awaited<ReturnType<typeof loaded.findings>>) =>
-      found.findings.find((one) => named(one.key) === `${range}:test_missing`)?.tasks
+      found.findings.find((one) => named(one.key) === `${range}:error_swallowed`)?.tasks
 
     // One beat, and then another while the first beat's read is still held,
     // with the page asked for beside it. Each answers in time — no judge left
@@ -565,7 +581,7 @@ describe('whose a change is, is whose commits are in it', () => {
     ])
     expect(second.problems).toEqual([])
     expect(whose(second)).toEqual(['shop/add-refunds', 'shop/tidy-receipts'])
-    expect(page.markdown).toContain(`${range}:test_missing`)
+    expect(page.markdown).toContain(`${range}:error_swallowed`)
     // However many beats asked, the range was asked of git once.
     expect(reads).toHaveLength(1)
 
@@ -601,9 +617,9 @@ describe('whose a change is, is whose commits are in it', () => {
       part: null,
       requests: 1,
       cost_usd: 0.001,
-      answers: { test_missing: 0.9 },
-      where: { test_missing: 'src/receipt.ts' },
-      raised: ['test_missing'],
+      answers: { error_swallowed: 0.9 },
+      where: { error_swallowed: 'src/receipt.ts' },
+      raised: ['error_swallowed'],
       account: {},
       verdict: {},
     })
@@ -621,8 +637,8 @@ describe('whose a change is, is whose commits are in it', () => {
     )
     expect(answer.text).toMatch(/asked again about 1 recorded change/)
     const state = JSON.stringify(seen)
-    // Asked under the words of the one task whose trailer is in it…
-    expect(state).toContain('tidy the receipt printer')
+    // Asked without anybody's words, which no question in the pack reads…
+    expect(state).not.toContain('tidy the receipt printer')
     expect(state).not.toContain('add refunds to the till')
     // …and about the whole range, as it was read: one signer is not a reading
     // of only that signer's commits.
@@ -642,7 +658,7 @@ describe("a finding's key is one change, for ever", () => {
       home,
       projects: { shop: { root: repo.root } },
       env: { TYPESAFE_API_KEY: 'k' },
-      fetch: typesafe({ test_missing: 0.9 }),
+      fetch: typesafe({ error_swallowed: 0.9 }),
       now: Date.now,
     })
     await loaded.call(

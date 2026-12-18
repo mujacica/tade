@@ -189,7 +189,7 @@ export class Fitting {
     const split = terminalSplitShown(this.wire.state)
     return halvesOf(
       {
-        cols: Math.max(20, layout.sidebarWidth + layout.mainWidth + 1 - (split ? 0 : BAR)),
+        cols: Math.max(20, layout.stripWidth - (split ? 0 : BAR)),
         rows: Math.max(1, layout.stripHeight - 2),
       },
       split,
@@ -198,13 +198,13 @@ export class Fitting {
 
   /**
    * How big a terminal opened here is made: the whole width under the window,
-   * and the strip's height less its own two rows of frame. One answer, because
+   * which the rail never takes (`Layout.stripWidth`), and the strip's height less its own two rows of frame. One answer, because
    * a terminal made one size and read at another is a screen that jumps.
    */
   terminalSize(): Size {
     const layout = this.resolved()
     return {
-      cols: layout.sidebarWidth + layout.mainWidth + 1,
+      cols: layout.stripWidth,
       rows: Math.max(4, layout.stripHeight - 2),
     }
   }

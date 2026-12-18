@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  search settings            │ Intake                                                                         │────
- ▌ !│                             │ from  GitHub    Linear                                                         │    
- ▌  │  Agents             bypass █│                                                                                │    
-    │                            █│ Accept work from outside       ────████ on                                    █│    
-   ⠋│  Models                    █│                                                                               █│    
+ ▌ !│  search settings            │ Intake                                                                         │────
+ ▌  │                             │ from  GitHub    Linear                                                         │    
+    │  Agents             bypass █│                                                                                │    
+   ⠋│                            █│ Accept work from outside       ────████ on                                    █│    
+    │  Models                    █│                                                                               █│    
     │                            █│ Connect GitHub                                                Open     Copy   █│    
-    │  Orchestrator              █│   http://localhost:7654/connect                                               █│    
+ ▸ S│  Orchestrator              █│   http://localhost:7654/connect                                               █│    
  ▸ S│                            █│   here, or from another machine through `ssh -L 7654:localhost:7654`          █│    
- ▸ S│  Queue                     █│                                                                               █│    
- ▾ C│                            █│▌Accept requests                ────████ on                                    █│    
-  M │  Checks                    █│▌                               on: requests github hands over may become work █│    
-  A │                            █│▌                               in the projects below; off: they are read and… █│    
-  M │  Voice                     █│▌                                                                              █│    
-    │                            █│ Projects it may make work in    checkout                                      █│    
- ▾ F│  Window                    █│                                                                               █│    
-   ▾│                            █│ Whose requests count            kim                                           █│    
+ ▾ C│  Queue                     █│                                                                               █│    
+  M │                            █│▌Accept requests                ────████ on                                    █│    
+  A │  Checks                    █│▌                               on: requests github hands over may become work █│    
+  M │                            █│▌                               in the projects below; off: they are read and… █│    
+    │  Voice                     █│▌                                                                              █│    
+ ▾ F│                            █│ Projects it may make work in    checkout                                      █│    
+   ▾│  Window                    █│                                                                               █│    
+    │                            █│ Whose requests count            kim                                           █│    
     │  Away view                 █│                                                                               █│    
-    │                            █│ What an accepted request does    ◉ propose     ○ queue                        █│    
-   ▸│▌ Intake                    █│                                                                               █│    
+   ▸│                            █│ What an accepted request does    ◉ propose     ○ queue                        █│    
+    │▌ Intake                    █│                                                                               █│    
     │▌                           █│ Template                        github-bug                                    █│    
 ━   │  Projects              ● 1 █│                                                                               █│   ━
     │                            ▕│ Which document it fills         the obvious one                               ▕│    

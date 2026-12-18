@@ -198,7 +198,7 @@ describe('the finding of 3 Dec, and the verdict of 29 Sep', () => {
 })
 
 describe('a task that goes on working after a verdict', () => {
-  const key = 'shop/add-refunds:test_missing'
+  const key = 'shop/add-refunds:error_swallowed'
 
   async function judged(was: 'confirmed' | 'false positive' = 'false positive') {
     const repo = mkrepo()
@@ -208,7 +208,7 @@ describe('a task that goes on working after a verdict', () => {
       home: repo.home,
       projects: { shop: { root: repo.root } },
       env: { TYPESAFE_API_KEY: 'k' },
-      fetch: typesafe({ test_missing: 0.88 }),
+      fetch: typesafe({ error_swallowed: 0.88 }),
       // The watch leaves alone what has only just been committed, by the fixture's own clock.
       now: Date.now,
     })
@@ -304,7 +304,7 @@ describe('a change read again that nobody touched', () => {
       home: repo.home,
       projects: { shop: { root: repo.root } },
       env: { TYPESAFE_API_KEY: 'k' },
-      fetch: typesafe({ test_missing: 0.88 }),
+      fetch: typesafe({ error_swallowed: 0.88 }),
       now: Date.now,
     })
     const look = (watch: string) =>
@@ -316,6 +316,8 @@ describe('a change read again that nobody touched', () => {
       })
     const first = await look('jev.review')
     expect(first.found).toHaveLength(1)
+    // The watch tells what it raises as it raises it, and says so in the record.
+    expect(readReviews(repo.home)[0]?.told).toBe(true)
     // Offered again by a look that lost its place, it is the same key, which is
     // what the window's "seen" is kept by.
     expect((await look('jev.review')).found.map((one) => one.key)).toEqual(
@@ -350,14 +352,14 @@ describe('a mistake made twice', () => {
         tasks: ['shop/one'],
         head: commits.at(-1) ?? '',
         commits,
-        answers: { test_missing: 0.9 },
-        raised: ['test_missing'],
+        answers: { error_swallowed: 0.9 },
+        raised: ['error_swallowed'],
       })
       recordReview(home, one)
       recordVerdict(home, {
         project: 'shop',
         unit: 'shop/one',
-        question: 'test_missing',
+        question: 'error_swallowed',
         verdict: verdict('confirmed', new Date(NOW + at * 3_600_000 + 60_000).toISOString()),
       })
     }

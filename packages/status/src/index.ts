@@ -1,4 +1,3 @@
-export * from './adoption.ts'
 export * from './collector.ts'
 export * from './collectors.ts'
 export * from './commits.ts'

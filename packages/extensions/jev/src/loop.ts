@@ -111,6 +111,8 @@ export interface OpenFinding {
   verdict: Verdict | null
   /** The later changes that hold all of this one and were flagged for the same question. */
   within: readonly string[]
+  /** Whether the review watch raised it, and so told it the moment it did (`Review.told`). */
+  told?: boolean
 }
 
 /** Which commits a reading read, kept: the record is folded on the window's beat. */
@@ -183,6 +185,7 @@ function raised(reviews: readonly Review[]): { ofName: Map<string, Raising[]>; a
         earlier: null,
         verdict: null,
         within: [],
+        ...(review.told || had?.finding.told ? { told: true } : {}),
       }
       if (had) {
         had.finding = finding
@@ -364,11 +367,17 @@ export interface Sweep {
 /**
  * What is waiting, sorted into what to do about it.
  *
- * `gone` is the caller's to answer, because it is a fact about the window and
- * about the journal rather than about the record — and `after` is the grace an
- * agent gets to answer for its own work before anybody else is asked, so a
- * finding raised four minutes ago is never swept out from under the agent it
- * was raised about.
+ * `gone` and `finished` are the caller's to answer, because they are facts
+ * about the window and about the journal rather than about the record — and
+ * `after` is the grace an agent that may still be there gets to answer for its
+ * own work before anybody else is asked, so a finding raised four minutes ago
+ * is never swept out from under the agent it was raised about.
+ *
+ * Grace is only for somebody who could still answer. A finding is ready to
+ * judge the moment that stops being true — accounted for, its agent finished
+ * by the journal's word, or the change nobody's in particular — and waiting an
+ * hour after that only made the backlog older. An agent that is merely not in
+ * the window is not finished: it may be opened again, or not listed yet.
  */
 export function sweepOf(
   findings: readonly OpenFinding[],
@@ -376,6 +385,12 @@ export function sweepOf(
     now: number
     after: number
     gone: (finding: OpenFinding) => boolean
+    /**
+     * Whether the journal says every agent it is about has finished
+     * (`task_done`), so nobody is left to answer and no grace is owed.
+     * Unsaid, nobody has, and an absent agent waits out `after`.
+     */
+    finished?: (finding: OpenFinding) => boolean
     /** Whether the change was one agent's own commits, and so somebody's to answer for. */
     owned?: (finding: OpenFinding) => boolean
   },
@@ -383,12 +398,15 @@ export function sweepOf(
   const unresolved = findings.filter((one) => !one.verdict)
   const accounted = unresolved.filter((one) => one.account !== null)
   const waited = (one: OpenFinding) => about.now - one.at >= about.after
-  const quiet = unresolved.filter((one) => one.account === null && waited(one))
+  const finished = about.finished ?? (() => false)
+  const quiet = unresolved.filter((one) => one.account === null)
   const owned = about.owned ?? (() => true)
-  const orphaned = quiet.filter((one) => owned(one) && about.gone(one))
+  const orphaned = quiet.filter(
+    (one) => owned(one) && about.gone(one) && (finished(one) || waited(one)),
+  )
   // Whose it is decides which bucket, and `gone` is not asked: a change nobody
   // in particular wrote will not be accounted for whether its agents are still
-  // at their desks or not.
+  // at their desks or not — so there is no grace to wait out either.
   const unowned = quiet.filter((one) => !owned(one))
   const oldest = unresolved.reduce((worst, one) => Math.min(worst, one.at), about.now)
   return { accounted, orphaned, unowned, unresolved, oldestMs: Math.max(0, about.now - oldest) }
@@ -466,7 +484,10 @@ export function sweepFindings(sweep: Sweep, now: number): Finding[] {
     ),
     detail: accountDetail(one, now),
   }))
-  const unowned = sweep.unowned.map((one) => ({
+  // The review watch's own line about one of these already asked for its
+  // verdict (`NOBODYS`), so the first rung is its and not said again here.
+  const unasked = sweep.unowned.filter((one) => !one.told || rungOf(since(one.at)) !== '')
+  const unowned = unasked.map((one) => ({
     key: sweepKey(one.key, 'unowned', since(one.at)),
     title: shorten(
       `${one.key}: flagged at ${one.probability.toFixed(2)} ${waited(one.at)} ago about a change that is nobody's in particular — ${one.tasks.length === 0 ? 'no commit in its range names a task' : `${one.tasks.length} task(s) share it`} — so no agent will account for it.`,

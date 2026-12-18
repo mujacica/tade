@@ -190,12 +190,16 @@ describe('the strip’s chip', () => {
 
 describe('running an update', () => {
   const behind = () =>
-    lookWith({ programs: [program('gh', { title: 'GitHub CLI', behind: true }), program('tmux')] })
+    lookWith({
+      programs: [program('gh', { title: 'GitHub CLI', behind: true }), program('restic')],
+    })
 
   it('types the exact command into the updates terminal and says what it updated', async () => {
     // Read three times: the check that found it behind, the machine again as the
     // run starts (how each is installed, never a kept answer's), and the check after.
-    const after = lookWith({ programs: [program('gh', { title: 'GitHub CLI' }), program('tmux')] })
+    const after = lookWith({
+      programs: [program('gh', { title: 'GitHub CLI' }), program('restic')],
+    })
     const one = world({ asking: true, looks: [behind(), behind(), after] })
     await one.subject.tools().read(true)
     await one.subject.run([
@@ -332,11 +336,11 @@ describe('the Updates page’s buttons', () => {
   })
 
   it('runs one program’s update the way the chip runs them all', async () => {
-    const one = world({ asking: true, looks: [lookWith({ programs: [program('tmux')] })] })
+    const one = world({ asking: true, looks: [lookWith({ programs: [program('restic')] })] })
     await one.subject.tools().read(true)
-    await one.subject.action('updates:update:tmux')
+    await one.subject.action('updates:update:restic')
     await waitFor(() => one.told.length > 0)
-    expect(typed(one.did)).toEqual(['brew upgrade tmux'])
+    expect(typed(one.did)).toEqual(['brew upgrade restic'])
   })
 
   it('does nothing for a button that is not on the page', async () => {

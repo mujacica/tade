@@ -22,7 +22,7 @@ describe('what can move forward', () => {
       tadeNewer: true,
       programs: [
         program('gh', { title: 'GitHub CLI', behind: true }),
-        program('tmux'),
+        program('restic'),
         program('claude', { behind: true, run: null }),
       ],
     })
@@ -55,12 +55,15 @@ describe('what can move forward', () => {
 
   it('takes what somebody named, by command, title or tade, behind or not', () => {
     const look = lookWith({
-      programs: [program('gh', { title: 'GitHub CLI' }), program('tmux', { behind: true })],
+      programs: [program('gh', { title: 'GitHub CLI' }), program('restic', { behind: true })],
     })
     expect(stepsNamed(look, ['GitHub CLI']).map((step) => step.about)).toEqual(['gh'])
-    expect(stepsNamed(look, ['TADE', 'tmux']).map((step) => step.about)).toEqual(['tade', 'tmux'])
+    expect(stepsNamed(look, ['TADE', 'restic']).map((step) => step.about)).toEqual([
+      'tade',
+      'restic',
+    ])
     // Nothing named is everything behind.
-    expect(stepsNamed(look, []).map((step) => step.about)).toEqual(['tmux'])
+    expect(stepsNamed(look, []).map((step) => step.about)).toEqual(['restic'])
     // A name with no command behind it is not a step: Tade types only what it knows.
     expect(stepsNamed(lookWith({ tadeRun: null }), ['tade'])).toEqual([])
     expect(stepsNamed(look, ['nothing-here'])).toEqual([])

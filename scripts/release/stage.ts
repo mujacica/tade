@@ -83,7 +83,9 @@ export function stage(opts: { out?: string; version: string; changelog?: string 
     for (const path of tracked(manifest.dir)) {
       const name = posix.basename(path)
       const under = path.slice(manifest.dir.length + 1)
-      if (!under.startsWith('src/') && !under.startsWith('skills/')) continue
+      // `vendor/` is code somebody else wrote that a package's `src/` imports
+      // (Pi Durable's pi-claude-code, its LICENSE beside it), so it ships too.
+      if (!['src/', 'skills/', 'vendor/'].some((dir) => under.startsWith(dir))) continue
       const text = path.endsWith('.ts') ? readFileSync(join(ROOT, path), 'utf8') : null
       if (notShipped(name)) {
         if (text !== null) held.push(...imported(text))
@@ -151,8 +153,7 @@ function put(to: string, text: string | null, from: string | null): void {
  * which the root manifest's `exports` answers by self-reference. A relative
  * path ending in `.ts` becomes the same path ending in `.js` — and that is not
  * only the imports: `new URL('./hook.ts', import.meta.url)` is how a harness is
- * told which file to run, and those are the files Claude Code, Codex and pi
- * are handed. A bare `'extension.ts'` is left alone on purpose: that one names
+ * told which file to run, and those are the files Pi Durable is handed. A bare `'extension.ts'` is left alone on purpose: that one names
  * a file in somebody's own `~/.tade/extensions`, which is not in this tarball
  * and is not under `node_modules`, so Node strips its types the ordinary way.
  */

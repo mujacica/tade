@@ -9,13 +9,10 @@ import { classOn, el, into, textIn } from '../dom.js'
 import { TROUBLES } from '../trouble.js'
 import { button } from './make.js'
 import { dialogOf } from './over.js'
-import { NO_PASSKEY, proofNeed, prover } from './proof.js'
 import { treePath, whySaid } from './trees.js'
 
 /** The machine's own bound on one comment (`BOUNDS.comment`). */
 export const COMMENT_MOST = 10_000
-/** From the public name these very words ask for the passkey. */
-const PROOF = { proof: 'public' }
 /** What no screen can show, so the machine takes none of it. */
 // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is refused.
 const UNSENT = /[\0-\x08\x0b-\x1f\x7f]/
@@ -59,7 +56,6 @@ export function sayOf(ctx, again) {
   into(head, title, button('Close', { does: () => node.close() }))
   const body = el('div', { class: 'wline-in' })
   into(node, head, body)
-  const proving = prover({ ask: ctx.ask })
   /** What was written and where it got to, by what it is about, while this page is open. */
   const all = new Map()
   let open = null
@@ -99,11 +95,10 @@ export function sayOf(ctx, again) {
   const unseen = el('p', { class: 'is-bad' })
   const post = button('', { kind: 'main', does: (event) => void send(event) })
   const edit = button('Change it', { does: () => write() })
-  const locked = el('p', { class: 'quiet', text: NO_PASSKEY })
   const look = el('a', { class: 'btn', attrs: { target: '_blank', rel: 'noreferrer' } })
   const not = button('I looked and it is not there', { does: () => write() })
   into(shown, facts, talk, el('p', { class: 'say-of', text: 'Your words' }), words, unseen)
-  into(shown, into(el('div', { class: 'wline-foot' }), post, edit, look, not), locked)
+  into(shown, into(el('div', { class: 'wline-foot' }), post, edit, look, not))
 
   const done = el('p', { class: 'lead' })
   const came = el('p', { class: 'came', attrs: { role: 'status' } })
@@ -138,13 +133,11 @@ export function sayOf(ctx, again) {
     )
     unseen.hidden = count === 0
     textIn(post.querySelector('.btn-words'), `Post it as ${saying.as}`)
-    const off = proofNeed(PROOF, ctx.session()) === 'off'
     const unknown = one.step === 'unknown'
-    post.hidden = unknown || off
+    post.hidden = unknown
     post.disabled = one.step !== 'check' || one.ready !== true
     edit.hidden = unknown
     edit.disabled = one.step === 'sending'
-    locked.hidden = unknown || !off
     not.hidden = !unknown
     look.hidden = !unknown || review.url === ''
     if (look.hidden) return
@@ -235,17 +228,8 @@ export function sayOf(ctx, again) {
       as: got.saying.as,
       words: one.words,
     }
-    one.ready = proofNeed(PROOF, ctx.session()) !== 'yes'
+    one.ready = true
     draw()
-    if (!one.ready) await getReady(one)
-  }
-
-  /** The passkey's challenge, for exactly these words. */
-  async function getReady(one) {
-    const refused = await proving.ready(one.body.key, 'comment', one.body)
-    if (one.step !== 'check') return
-    one.ready = refused === null
-    say(one, refused === null ? one.said : ctx.sentence(refused), refused !== null)
   }
 
   // ── the press ───────────────────────────────────────────────────────────
@@ -256,18 +240,7 @@ export function sayOf(ctx, again) {
     if (one?.step !== 'check' || one.ready !== true || event.isTrusted === false) return
     const at = open
     one.step = 'sending'
-    let { body } = one
-    if (proofNeed(PROOF, ctx.session()) === 'yes') {
-      const used = await proving.use(body.key)
-      if (used.body === undefined) {
-        one.step = 'check'
-        one.ready = false
-        say(one, used.said, used.again !== true)
-        await getReady(one)
-        return
-      }
-      body = used.body
-    }
+    const { body } = one
     say(one, 'Sending…')
     const answer = await ctx.ask('POST', '/api/act/comment', body)
     const kind = cameOf(answer)

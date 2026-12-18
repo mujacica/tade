@@ -34,6 +34,11 @@ describe('the Projects page, which is one project at a time', () => {
       'projects.checkout.budget.usd_per_day',
       'projects.checkout.checks.before',
       'projects.checkout.checks.on_red',
+      'projects.checkout.budget.tokens_per_day',
+      'projects.checkout.checks.full',
+      'projects.checkout.checks.ci',
+      'projects.checkout.checks.only',
+      'projects.checkout.checks.keep',
       'projects.checkout.checks.parallel',
     ])
     // And only that project's: the row beside it is somebody else's budget.

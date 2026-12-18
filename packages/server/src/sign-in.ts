@@ -15,7 +15,7 @@ import type { NodeAsk } from './lending.ts'
 // desk**: the node answers with the name it kept it under, and the step's fold
 // reads that the node's `keys.env` has it.
 //
-// A sign-in is the owner's act, approved with their passkey when it begins
+// A sign-in is the owner's act, from their signed-in desk when it begins
 // (`setup models`), and finished by the same signed-in owner with a handle the
 // server minted: good once, for ten minutes, so a code never reaches a box
 // somebody else began.
@@ -92,12 +92,12 @@ export class SignIns {
    */
   async begin(
     user: string,
-    harness: string,
+    account: string,
     person: string | null = null,
   ): Promise<{ handle: string; link: string; code?: string }> {
     const node = await this.node()
     if (typeof node !== 'function') throw new Error(node ?? NO_NODE)
-    const begun = await node('sign-in', { harness, person }, SIGN_IN_ASK_MS)
+    const begun = await node('sign-in', { account, person }, SIGN_IN_ASK_MS)
     this.forget()
     const handle = randomBytes(18).toString('base64url')
     this.held.set(handle, { box: begun.id, user, until: this.clock() + HELD_MS })

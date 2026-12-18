@@ -1,0 +1,488 @@
+// The machine rail (`places.ts`): this machine, then each Tade Server it is
+// linked to, as the window's machine tabs list them. On a wide screen a column
+// of tiles at the far left; on a phone a machine pill at the top and a sheet.
+//
+// **Everything else on the page is the chosen machine's.** This machine is the
+// Desk as it always was; another place is its own screen of its projects and
+// agents, pressed through the same verbs with `place` on the body — the machine
+// that holds the agents decides (`acted.ts`). Nothing of another place is drawn
+// but its tile, its badge and its state, until it is chosen.
+//
+// **One place is no rail**: a person with no linked Tade Server sees the Desk
+// exactly as it was. Which place is chosen is in the address (`?m=`), so a
+// reload and the back button land where you were.
+//
+// The rules are pure (`test/desk-rail.test.ts`); the four nodes are below them.
+
+import { keyOf } from '../controls.js'
+import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { deliver } from './acts.js'
+import { groupOf, MARK_WORDS } from './folds.js'
+import { button, markIn, markOf, sureButton } from './make.js'
+import { agoSaid } from './words.js'
+
+/** This machine's id on the rail: `places.ts`' `HERE`. */
+export const HERE = 'here'
+
+/** The rail's places: the snapshot's, or this machine alone from a Tade that sends none. */
+export function placesIn(places) {
+  return Array.isArray(places) && places.length > 0 ? places : []
+}
+
+/** Whether there is a rail at all: more than one place. */
+export const railShown = (places) => placesIn(places).length > 1
+
+/** The place an address chose: `?m=`, where it names one on the rail, else this machine. */
+export function chosenOf(search, places) {
+  const asked = new URLSearchParams(search).get('m') ?? ''
+  return placesIn(places).some((one) => one.id === asked && one.id !== HERE) ? asked : HERE
+}
+
+/** The address of a place: this machine's Desk, or `/?m=<place>`. */
+export const placePath = (id) => (id === HERE ? '/' : `/?m=${encodeURIComponent(id)}`)
+
+/**
+ * Two letters a tile is known by: the capitals of `MacBook`, the first letters
+ * of `build-box`, else the name's first two as it is spelt (`ipax` is `ip`).
+ */
+export function monogramOf(name) {
+  const said = String(name ?? '').trim()
+  const parts = said.split(/[\s._-]+/).filter((one) => one !== '')
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
+  const caps = said.match(/[A-Z]/g) ?? []
+  if (caps.length >= 2) return caps[0] + caps[1]
+  return Array.from(said).slice(0, 2).join('') || '?'
+}
+
+const KIND_WORDS = { this: 'this machine', server: 'Tade Server' }
+
+/** How a place stands, after its name: kind, state, and what needs you there. */
+export function placeLine(place, need, now) {
+  const parts = [KIND_WORDS[place.kind] ?? place.kind]
+  if (place.state === 'live') parts.push('up')
+  else {
+    const at = place.asOf === null ? null : Date.parse(place.asOf)
+    const ago = at === null || Number.isNaN(at) ? '' : agoSaid(at, now)
+    const heard =
+      ago === '' ? '' : ago === 'now' ? ', last heard just now' : `, last heard ${ago} ago`
+    parts.push(`${place.state === 'stale' ? 'reconnecting' : (place.said ?? 'down')}${heard}`)
+  }
+  if (need === null) parts.push('cannot count what needs you')
+  else if (need > 0) parts.push(`${need} ${need === 1 ? 'needs' : 'need'} you`)
+  return parts.join(' · ')
+}
+
+/** What one place's tile says to whoever cannot see it: its name, then its line. */
+export const tileSaid = (place, need, now) => `${place.name} · ${placeLine(place, need, now)}`
+
+/** A badge's words: the count, or nothing past 99, where the badge is a dot. */
+export const badgeSaid = (need) => (need === null || need <= 0 ? '' : need > 99 ? '' : String(need))
+
+/**
+ * The tiles, in the rail's order. This machine's badge is the page's own Inbox
+ * count (`hereNeed`), so its tile and its Inbox never disagree; another's is
+ * what that place said waits there.
+ */
+export function tilesOf(places, chosen, hereNeed, now) {
+  return placesIn(places).map((place) => {
+    const need = place.id === HERE ? hereNeed : place.inbox
+    return {
+      id: place.id,
+      name: place.name,
+      mono: monogramOf(place.name),
+      state: place.state,
+      kind: place.kind,
+      need,
+      on: place.id === chosen,
+      line: placeLine(place, need, now),
+      said: tileSaid(place, need, now),
+      href: placePath(place.id),
+    }
+  })
+}
+
+/** What needs you on every place but the chosen one: the pill's count. */
+export function elsewhereNeed(tiles) {
+  return tiles.reduce((sum, one) => sum + (!one.on && one.need !== null ? one.need : 0), 0)
+}
+
+/** The presses an agent at another place offers, in order, as that place said it may be asked. */
+const PRESSES = ['start', 'park', 'stop']
+
+/** The presses one agent there offers: each a verb its place said may be asked now. */
+export function pressesThere(agent) {
+  const can = new Set(agent.can)
+  return PRESSES.filter((verb) => can.has(verb)).map((verb) => ({
+    verb,
+    word:
+      verb === 'start'
+        ? 'Start'
+        : verb === 'stop'
+          ? 'Stop'
+          : agent.parked
+            ? 'Pick up again'
+            : 'Set aside',
+    sure: verb === 'stop',
+  }))
+}
+
+/**
+ * The body of a verb carried to another place: its target and `was` as that
+ * place said them, its projection `rev`, a key, and `place`. Null where the
+ * place has not said enough to act on it — a `was` or a `rev` it never sent.
+ */
+export function bodyThere(verb, place, agent, key) {
+  if (agent.rev === null || place.rev === null) return null
+  const every = { place: place.id, task: agent.task, was: agent.rev, key, rev: place.rev }
+  if (verb === 'park') return { ...every, parked: !agent.parked }
+  if (verb === 'stop') return { ...every, confirm: true }
+  return every
+}
+
+/** A place's projects with the agents it listed, as the screen draws them: what needs you first. */
+export function placeView(place, now) {
+  const ORDER = ['need', 'fail', 'work', 'idle', 'queue', 'review', 'done', 'off']
+  return place.projects
+    .map((project) => ({
+      key: project.name,
+      name: project.title ?? project.name,
+      rows: project.agents
+        .map((agent) => {
+          const group = groupOf({
+            mark: agent.mark,
+            state: agent.queued ? 'queued' : '',
+            parked: agent.parked,
+          })
+          const at = agent.movedAt === null ? null : Date.parse(agent.movedAt)
+          return {
+            key: agent.task,
+            agent,
+            group,
+            name: agent.title ?? agent.task.slice(agent.task.indexOf('/') + 1),
+            what: agent.reason,
+            ago: at === null || Number.isNaN(at) ? '' : agoSaid(at, now),
+            presses: pressesThere(agent),
+          }
+        })
+        .sort((a, b) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group)),
+    }))
+    .filter((project) => project.rows.length > 0)
+}
+
+/**
+ * The place ⌘1…⌘9 (or `g` then 1…9) chooses: the rail's `n`th tile, in the
+ * rail's order, or null where there is no rail or no such tile. In a browser
+ * tab the browser keeps ⌘1…⌘9 for its own tabs; an installed app's window and
+ * `g` then a digit reach the page everywhere.
+ */
+export function nthPlace(places, n) {
+  if (!railShown(places) || !Number.isInteger(n) || n < 1 || n > 9) return null
+  return placesIn(places)[n - 1]?.id ?? null
+}
+
+/** Where a result in ⌘K is, with the machine it is on in front: Tab's results say which machine. */
+export function whereOn(machine, where) {
+  const at = where ?? ''
+  if (machine === '') return at
+  return at === '' ? machine : `${machine} · ${at}`
+}
+
+/**
+ * ⌘K's acts on other places: each agent's presses there, as its place said it
+ * may be asked, and where each is with the machine first. The chosen place's
+ * alone, or with `every` (Tab in ⌘K) every place's but this machine's.
+ */
+export function actsThere(places, chosen, every) {
+  return placesIn(places)
+    .filter((place) => place.id !== HERE && (every || place.id === chosen))
+    .flatMap((place) =>
+      place.projects.flatMap((project) =>
+        project.agents.flatMap((agent) =>
+          pressesThere(agent).map((one) => ({
+            key: `there:${place.id}:${agent.task}:${one.verb}`,
+            name: `${one.word}: ${agent.title ?? agent.task.slice(agent.task.indexOf('/') + 1)}`,
+            said: agent.reason,
+            where: whereOn(place.name, project.title ?? project.name),
+            group: 'Do',
+            place: place.id,
+            task: agent.task,
+            verb: one.verb,
+            word: one.word,
+            sure: one.sure,
+          })),
+        ),
+      ),
+    )
+}
+
+// ── The nodes ─────────────────────────────────────────────────────────────────
+
+/**
+ * Press a verb on one agent at another place, from its screen or from ⌘K:
+ * the sentence that says what came of it, never nothing.
+ */
+export async function pressThere(ctx, place, task, verb) {
+  const agent = place?.projects.flatMap((one) => one.agents).find((one) => one.task === task)
+  if (place === undefined || agent === undefined)
+    return `${place?.name ?? 'That machine'} no longer lists ${task}.`
+  const body = bodyThere(verb, place, agent, keyOf())
+  if (body === null) return `${place.name} has not said enough about ${task} to act on it yet.`
+  return (await deliver(ctx, verb, body)).said
+}
+
+/** One tile: its monogram, its state ring and its badge. */
+function tileNode(ctx) {
+  const node = el('a', { class: 'rail-tile' })
+  const mono = el('span', { attrs: { 'aria-hidden': 'true' } })
+  const badge = el('span', { class: 'rail-badge', attrs: { 'aria-hidden': 'true' } })
+  into(node, mono, badge)
+  node.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    ctx.choose(node.dataset.place ?? HERE)
+  })
+  return node
+}
+
+function tileIn(node, tile) {
+  node.dataset.place = tile.id
+  textIn(node.firstChild, tile.mono)
+  const words = badgeSaid(tile.need)
+  textIn(node.lastChild, words)
+  node.lastChild.hidden = tile.need === null || tile.need <= 0
+  classOn(node.lastChild, 'is-dot', words === '' && (tile.need ?? 0) > 0)
+  classOn(node, 'on', tile.on)
+  classOn(node, 'stale', tile.state === 'stale')
+  classOn(node, 'down', tile.state === 'down')
+  if (node.getAttribute('href') !== tile.href) node.setAttribute('href', tile.href)
+  if (node.getAttribute('aria-label') !== tile.said) node.setAttribute('aria-label', tile.said)
+  if (node.title !== tile.said) node.title = tile.said
+  if (tile.on) node.setAttribute('aria-current', 'page')
+  else node.removeAttribute('aria-current')
+}
+
+/** The rail: a column of tiles on a wide screen, and nothing where there is one place. */
+export function railOf(ctx) {
+  const node = el('nav', { class: 'rail', attrs: { 'aria-label': 'Machines' } })
+  const tiles = el('div', { class: 'rail-tiles' })
+  node.append(tiles)
+  return {
+    node,
+    update(tilesNow) {
+      keyed(
+        tiles,
+        tilesNow,
+        (one) => one.id,
+        () => tileNode(ctx),
+        tileIn,
+      )
+    },
+  }
+}
+
+/** The words the pill says while the Inbox is shown, which is every machine's (`thereRows`). */
+export const ALL_MACHINES = 'All machines'
+
+/**
+ * What the pill says: on this machine's Inbox, every machine — its items are
+ * already in the list, so nothing is counted as elsewhere; anywhere else, the
+ * chosen machine and what needs you on the others.
+ */
+export function pillSaid(tilesNow, inbox) {
+  const on = tilesNow.find((one) => one.on) ?? tilesNow[0]
+  if (on === undefined) return null
+  const all = inbox && on.id === HERE
+  const name = all ? ALL_MACHINES : on.name
+  const n = all ? 0 : elsewhereNeed(tilesNow)
+  const said = `${name}: choose a machine${n > 0 ? `, ${n} ${n === 1 ? 'needs' : 'need'} you elsewhere` : ''}`
+  return { mono: on.mono, name, n, said }
+}
+
+/** The phone's machine pill: the chosen machine, and what needs you elsewhere. */
+export function pillOf(ctx) {
+  const node = el('button', {
+    class: 'machine-pill',
+    attrs: { type: 'button', 'aria-haspopup': 'dialog' },
+  })
+  const mono = el('span', { class: 'mono-tile', attrs: { 'aria-hidden': 'true' } })
+  const name = el('span', { class: 'pill-name' })
+  const elsewhere = el('span', { class: 'else' })
+  into(node, mono, name, elsewhere)
+  node.addEventListener('click', () => ctx.openSheet())
+  return {
+    node,
+    /** `inbox`: this machine's Inbox is what is shown, so the pill says every machine. */
+    update(tilesNow, inbox = false) {
+      const is = pillSaid(tilesNow, inbox)
+      node.hidden = tilesNow.length < 2 || is === null
+      if (is === null) return
+      textIn(mono, is.mono)
+      textIn(name, is.name)
+      textIn(elsewhere, is.n > 0 ? String(is.n) : '')
+      elsewhere.hidden = is.n === 0
+      if (node.getAttribute('aria-label') !== is.said) node.setAttribute('aria-label', is.said)
+    },
+  }
+}
+
+/** The phone's sheet of machines: the rail's list, one row each. */
+export function sheetOf(ctx) {
+  const node = el('div', {
+    class: 'sheet places-sheet',
+    attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Machines' },
+  })
+  const head = el('h2', { text: 'Machines' })
+  const rows = el('div', { class: 'm-rows' })
+  const shut = button('Close', { kind: 'bare', does: () => ctx.closeSheet() })
+  into(node, head, rows, shut)
+  node.hidden = true
+  node.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') ctx.closeSheet()
+  })
+  return {
+    node,
+    open() {
+      node.hidden = false
+      ;(rows.querySelector('.m-row.on') ?? rows.querySelector('.m-row'))?.focus()
+    },
+    close() {
+      node.hidden = true
+    },
+    update(tilesNow) {
+      keyed(
+        rows,
+        tilesNow,
+        (one) => one.id,
+        () => {
+          const row = el('a', { class: 'm-row' })
+          const tile = el('span', { class: 'rail-tile', attrs: { 'aria-hidden': 'true' } })
+          into(tile, el('span'), el('span', { class: 'rail-badge' }))
+          const words = el('span', { class: 'm-words' })
+          into(words, el('b'), el('span', { class: 'sub' }))
+          into(row, tile, words)
+          row.addEventListener('click', (event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+            event.preventDefault()
+            ctx.closeSheet()
+            ctx.choose(row.dataset.place ?? HERE)
+          })
+          return row
+        },
+        (row, one) => {
+          row.dataset.place = one.id
+          const [tile, words] = row.children
+          tileIn(tile, one)
+          tile.removeAttribute('href')
+          tile.removeAttribute('title')
+          tile.removeAttribute('aria-label')
+          textIn(words.firstChild, one.name)
+          textIn(words.lastChild, one.line)
+          classOn(row, 'on', one.on)
+          if (row.getAttribute('href') !== one.href) row.setAttribute('href', one.href)
+          if (one.on) row.setAttribute('aria-current', 'page')
+          else row.removeAttribute('aria-current')
+        },
+      )
+    },
+  }
+}
+
+/**
+ * Another place's screen: its name and how it stands, then its projects with
+ * the agents it listed, each with the presses its place said it may be asked.
+ * What came of a press is said under the press that made it.
+ */
+export function placeScreenOf(ctx) {
+  const node = el('main', { class: 'place-screen', attrs: { 'aria-labelledby': 'place-name' } })
+  const head = el('header', { class: 'place-head' })
+  const title = el('h1', { attrs: { id: 'place-name' } })
+  const line = el('p', { class: 'quiet' })
+  into(head, title, line)
+  const said = el('p', { class: 'place-said', attrs: { role: 'status' } })
+  const none = el('p', { class: 'empty' })
+  const projects = el('div', { class: 'place-projects' })
+  into(node, head, said, none, projects)
+  node.hidden = true
+  let drawn = null
+
+  async function pressOn(verb, key) {
+    if (drawn === null) return
+    textIn(said, await pressThere(ctx, drawn.place, key, verb))
+  }
+
+  return {
+    node,
+    /** Its heading, where the phone's pill goes while it is shown. */
+    head,
+    /** `{ place, tile, now }`: the chosen place and its tile. */
+    update(view) {
+      drawn = view
+      const { place, tile, now } = view
+      textIn(title, place.name)
+      textIn(line, tile.line)
+      const sections = placeView(place, now)
+      none.hidden = sections.length > 0
+      textIn(
+        none,
+        place.projects.length === 0 && place.state !== 'live'
+          ? `Nothing heard from ${place.name} yet.`
+          : `Nothing is running on ${place.name}, and nothing there needs you.`,
+      )
+      keyed(
+        projects,
+        sections,
+        (one) => one.key,
+        () => {
+          const sec = el('section', { class: 'sec place-project' })
+          into(sec, el('h2', { class: 'grp-word' }), el('ol', { class: 'grp-rows' }))
+          return sec
+        },
+        (sec, section) => {
+          textIn(sec.firstChild, section.name)
+          keyed(
+            sec.lastChild,
+            section.rows,
+            (row) => row.key,
+            () => {
+              const item = el('li', { class: 'place-row' })
+              const first = el('span', { class: 'row-1' })
+              into(first, el('b'), el('span', { class: 't' }))
+              into(
+                item,
+                markOf('off'),
+                first,
+                el('span', { class: 's' }),
+                el('div', { class: 'presses' }),
+              )
+              return item
+            },
+            (item, row) => {
+              const [mark, first, what, presses] = item.children
+              markIn(mark, row.group)
+              textIn(first.firstChild, row.name)
+              textIn(first.lastChild, row.ago)
+              textIn(what, row.what === MARK_WORDS[row.group] ? '' : row.what)
+              const words = row.presses.map((one) => one.word).join('|')
+              if (presses.dataset.words === words) return
+              presses.dataset.words = words
+              presses.replaceChildren(
+                ...row.presses.map((one) =>
+                  one.sure
+                    ? sureButton(one.word, () => void pressOn(one.verb, row.key), { kind: 'quiet' })
+                    : button(one.word, {
+                        kind: 'quiet',
+                        does: () => void pressOn(one.verb, row.key),
+                      }),
+                ),
+              )
+            },
+          )
+        },
+      )
+    },
+    rest() {
+      drawn = null
+      textIn(said, '')
+    },
+  }
+}

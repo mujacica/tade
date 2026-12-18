@@ -1,6 +1,7 @@
+import { waitingCounts } from '@tade/core/pure'
 import type { Frame } from './frame.ts'
 import { type Hit, rowHit, sameTarget, shift, type Target } from './hits.ts'
-import { resolveLayout } from './layout.ts'
+import { railShown, resolveLayout } from './layout.ts'
 import { type AppState, conversing } from './model.ts'
 import { drawPanel } from './panels/context.ts'
 import type { MenuPanel } from './panels/menu/state.ts'
@@ -11,6 +12,7 @@ import { type Drawn, overlay, type Pointer, shiftRegions } from './ui.ts'
 import { renderFoot } from './view/foot.ts'
 import { drawnFor, fittedRows, type LastFrame, type RegionName } from './view/last-frame.ts'
 import { renderMain } from './view/main.ts'
+import { openRows, renderRail } from './view/rail.ts'
 import { renderSidebar } from './view/sidebar.ts'
 import { renderStrip } from './view/strip.ts'
 import { clockOf } from './view/text.ts'
@@ -56,13 +58,25 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
   // filling — and grown for the conversation as the window holds it, which
   // outlasts the turn (`grownSince`); a frame that does not say goes by the turn.
   const grow = frame.layout?.grow ?? conversing(state)
-  const { sidebarWidth, stripHeight, mainWidth, bodyHeight } = resolveLayout(
-    { ...frame.layout, ...state.sizes, bottom: state.bottomMode, grow },
+  // The rail is drawn while a server is linked or anything waits on you: the
+  // same answer the window sizes its lanes by (`Window.layout`, `railShown`).
+  const rail = railShown(
+    frame.machines?.remotes.length ?? 0,
+    waitingCounts(frame.waiting ?? []).total,
+    state.side === 'decisions',
+  )
+  const { railWidth, stripWidth, sidebarWidth, stripHeight, mainWidth, bodyHeight } = resolveLayout(
+    { ...frame.layout, ...state.sizes, bottom: state.bottomMode, grow, rail },
     frame,
   )
+  // The sidebar and the pane start past the rail and its edge.
+  const railCols = railWidth > 0 ? railWidth + 1 : 0
   // The clamped width, not the asked-for one: a terminal too narrow to hold a
   // readable sidebar and a pane still gets whole rows, just wider than itself.
-  const width = sidebarWidth + mainWidth + 1
+  // The bottom panel and the buttons are the whole of it: the rail stops above
+  // them, so the line you type on is as wide as the editor wrapped it
+  // (`Layout.stripWidth`).
+  const width = stripWidth
   // Each region with what it is drawn with besides the state and the frame,
   // which is what it is kept against as well as what it reads of those two.
   // Not the pointer: that is the state's, and kept against by where the region
@@ -84,24 +98,27 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
   const seenPointer: Pointer = elsewhere
     ? { hover: seen.state.hover, pressed: seen.state.pressed, busy: state.busy }
     : pointer
-  const carry = (drawn: Drawn): Drawn =>
-    elsewhere ? carriedTo(drawn, elsewhere.place.machine) : drawn
+  const carry = (drawn: Drawn): Drawn => (elsewhere ? carriedTo(drawn, elsewhere.machine) : drawn)
 
   const rows: string[] = []
   const hits: Hit[] = []
   // Where each scrolling region ended up, moved with its rows exactly as its
   // hits are: a selection anchored in one is projected back through this.
   let regions: Regions = {}
-  const add = (drawn: Drawn) => {
+  const add = (drawn: Drawn, col = 0) => {
     const placed = last
-      ? last.placed(drawn, rows.length)
-      : { regions: shiftRegions(drawn.regions, rows.length), hits: shift(drawn.hits, rows.length) }
+      ? last.placed(drawn, rows.length, col)
+      : {
+          regions: shiftRegions(drawn.regions, rows.length),
+          hits: shift(drawn.hits, rows.length, col),
+        }
     regions = { ...regions, ...placed.regions }
     hits.push(...placed.hits)
     rows.push(...drawn.rows)
   }
 
   add(region('top', [width], (s, f) => renderTop(s, f, width, skin, pointer)))
+  const below = rows.length
 
   const right = carry(
     region(
@@ -112,6 +129,7 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     ),
   )
   composeBody(right)
+  composeRail()
 
   add(
     region('strip', [width, stripHeight], (s, f) =>
@@ -119,6 +137,36 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     ),
   )
   add(region('foot', [width], (s, f) => renderFoot(s, f, width, skin, pointer)))
+
+  /**
+   * The rail down the left of the sidebar and the pane, and its edge: a
+   * handle like the sidebar's, with a grip halfway down to say so. Asked for
+   * in every frame, drawn into none where `railShown` says no. It stops where
+   * the bottom panel starts, which is the whole window's width.
+   */
+  function composeRail(): void {
+    const height = bodyHeight
+    const drawn = region('rail', [railWidth, height], (s, f) =>
+      renderRail(s, f, railWidth, height, skin, pointer),
+    )
+    if (railWidth <= 0) return
+    const edge: Target = { kind: 'divider', edge: 'rail' }
+    const lit = state.resizing === 'rail' || sameTarget(state.hover, edge)
+    const line = lit ? skin.signal('┃') : skin.chrome('│')
+    const grip = lit ? line : skin.edge('┃')
+    const middle = Math.floor(height / 2)
+    // The open tile runs on through its edge, so it is the tab of the page
+    // beside it: its rows of the divider take its ground (`openRows`).
+    const open = lit ? [] : openRows(state, frame, height)
+    const lefts = last?.fitted(drawn, railWidth, height) ?? fittedRows(drawn, railWidth, height)
+    for (let i = 0; i < height; i++) {
+      const cell = open.includes(i) ? skin.selected(' ') : i === middle ? grip : line
+      rows[below + i] = `${lefts[i]}${cell}${rows[below + i]}`
+    }
+    hits.push(...(last?.placed(drawn, below).hits ?? shift(drawn.hits, below)))
+    for (let i = 0; i < height; i++)
+      hits.push({ row: below + i, from: railWidth, to: railWidth, target: edge })
+  }
 
   /** The sidebar, the divider and the agent's side, laid side by side in the same rows. */
   function composeBody(right: Drawn): void {
@@ -159,7 +207,7 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
         ],
       }
     }
-    add(last ? last.composed(left, right, between, compose) : compose())
+    add(last ? last.composed(left, right, between, compose) : compose(), railCols)
   }
 
   let window: Drawn = { rows, hits, regions }
@@ -195,9 +243,8 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     panes: state.panes,
     project: state.project,
     items: extra.items ?? [],
-    races: frame.races ?? [],
     evaluations: frame.evaluations ?? null,
-    replays: frame.replays ?? null,
+    judgesAgain: frame.judgesAgain ?? null,
     now: frame.now ?? 0,
     changes: extra.changes ?? frame.changes ?? [],
     ahead: extra.ahead ?? null,

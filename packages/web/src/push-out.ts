@@ -62,7 +62,8 @@ import { type Notice, payloadOf } from './noticed.ts'
 //    honours `HTTPS_PROXY`, so a machine with one set would send every
 //    notification through whatever that variable says — which is *where Tade
 //    sends something* being decided by a variable rather than by a setting,
-//    and that is a `never` in `reach.ts`'s own words.
+//    and where Tade sends something is a setting only the person's own words
+//    reach (`ASKED` in `reach.ts`), never an environment variable.
 // 3. **Nothing waits without a deadline.** The window draws on this thread.
 //
 // The host name is still what TLS is verified against (`servername`), so

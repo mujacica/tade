@@ -40,7 +40,6 @@ function world(): Workspace {
     generatedAt: new Date(NOW).toISOString(),
     projects: [{ name: 'checkout', root: WORK, brief: null, untracked: [], tasks: [blocked()] }],
     elsewhere: [],
-    toolServers: { looked: true, alive: 0 },
     warnings: [],
   } as unknown as Workspace
 }

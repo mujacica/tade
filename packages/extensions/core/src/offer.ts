@@ -1,5 +1,6 @@
 import type { WatchDoorbell } from '@tade/core'
 import type { JsonSchema } from './port.ts'
+import type { WatchWokenBy } from './watch.ts'
 
 // A watch as the host offers it to whoever turns one on — the window, the
 // watch tool, `tade_schedule` — read off what the watch declares and never
@@ -46,4 +47,31 @@ export interface WatchOffer {
   problem: string | null
   /** What delivery wakes it now (`WatchDoorbell`), where it says; nothing rings one that does not. */
   doorbell?: WatchDoorbell
+  /** What on this machine wakes it now (`WatchWokenBy`), where it says. */
+  wokenBy?: WatchWokenBy
+}
+
+/** Something that happened on this machine that a watch may be woken by. */
+export type WakeCause = { tool: string; extension: string } | { watch: string } | { event: string }
+
+/**
+ * Which watches, by `<extension>.<id>`, `cause` wakes (`WatchOffer.wokenBy`):
+ * a tool or a watch only its own extension's, a journal line anybody's. A watch
+ * is never woken by its own look finding something, which would be a look
+ * waking itself for ever.
+ */
+export function wokenBy(offers: readonly WatchOffer[], cause: WakeCause): string[] {
+  return offers
+    .filter((offer) => {
+      const by = offer.wokenBy
+      if (!by) return false
+      if ('event' in cause) return (by.events ?? []).includes(cause.event)
+      if ('tool' in cause) {
+        return offer.extension === cause.extension && (by.tools ?? []).includes(cause.tool)
+      }
+      if (offer.id === cause.watch) return false
+      const [extension, ...rest] = cause.watch.split('.')
+      return offer.extension === extension && (by.watches ?? []).includes(rest.join('.'))
+    })
+    .map((offer) => offer.id)
 }

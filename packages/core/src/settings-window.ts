@@ -60,6 +60,31 @@ export function windowGroup(config: Config): SettingGroup {
         keywords: ['updates', 'update', 'upgrade', 'out of date', 'current', 'version', 'network'],
       },
       {
+        path: 'surfaces.window.notify',
+        saidAs: [
+          'desktop notifications',
+          'desktop notification',
+          'tade notifications',
+          'window notifications',
+        ],
+        title: 'Notifications',
+        means:
+          'a desktop notification when an agent starts wanting you while the window is behind something else, once each time it waits — where the terminal shows one: Ghostty',
+        value: window.notify ? 'on' : 'off',
+        fallback: 'on',
+        type: { kind: 'flag' },
+        live: true,
+        keywords: [
+          'notify',
+          'notification',
+          'alert',
+          'desktop',
+          'ghostty',
+          'wants you',
+          'unfocused',
+        ],
+      },
+      {
         path: 'surfaces.search.context',
         title: 'What search sends',
         means:

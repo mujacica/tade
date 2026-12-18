@@ -13,10 +13,10 @@ import {
 import { admit, type Standing } from './acts.ts'
 import { DevicesUnread } from './devices.ts'
 import { type Refusal, refuse, refuseUnread } from './errors.ts'
-import { proven } from './guard.ts'
+import { bodyPlace, HERE, NoSuchPlace, PLACE_ID, type PlaceSource } from './places.ts'
 import type { Claimed, Receipts } from './receipts.ts'
 import type { Route } from './routes.ts'
-import { type Asked, boundTo, provedFor, targetOf, type Verb, verbFor } from './verbs.ts'
+import { type Asked, boundTo, targetOf, verbFor } from './verbs.ts'
 
 // One act, from a parsed body to what the device is told and what the journal
 // is told — and **no sockets at all**.
@@ -79,11 +79,18 @@ export interface Did {
    * task read a task by that name. `project` is in telemetry's `KEPT` list.
    */
   project?: string
-  /** The other machine an answer went to, and the task there: none now, read in older lines. */
+  /**
+   * The other place on the rail a verb was carried to (`places.ts`); the
+   * target is that place's own. Older lines may carry a machine a link went to.
+   */
   machine?: string
   about?: string
   /** Who pressed it and on which machine, for an act a machine's link carried: none now, read in older lines. */
   via?: string
+  /** How many keys a terminal was typed (`keysTyped`), never which: a typing act alone. */
+  keys?: number
+  /** Whether that typing was a paste. */
+  pasted?: boolean
   /** Tade's own word for what was asked, or `refused`. */
   state: string
   /** What came of it, in one word. */
@@ -101,23 +108,17 @@ export type Answered = {
   warning: string | null
 }
 
-/** How old a passkey's use may be for a verb that asks for a fresh one, from the public name. */
-export const FRESH_MS = 10 * 60_000
-
 /** Everything one act is decided against. */
 export interface Acted extends Standing {
   acting: WebActing
   receipts: Receipts
   /** The authenticated device. The first thing a key is bound to. */
   device: string
-  /** When this device last used its passkey, or null for never: what `fresh` asks. */
-  proved?: number | null
   /**
-   * Whether `proof` is this device's passkey used for this very act, now
-   * (`Passkeys.proveAct`): null where it is. Absent is a listener with none, and
-   * an act that wants one is refused.
+   * The machine rail's places: where a verb whose body names another place
+   * is carried. Absent, a body naming one is no such place.
    */
-  prove?(act: string, proof: unknown): Promise<Refusal | null>
+  places?: PlaceSource
   now: number
   /** The id of the one journal line that would hold a `broke`'s detail. */
   request: string
@@ -137,35 +138,17 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
   // acting wiring, and whoever is probing learns nothing either way.
   if (verb === null) return nothing(ctx, refuse('no_such'))
 
-  const { sent, proof } = unproved(verb, body)
-  const reading = verb.read(sent)
+  // Which place on the rail it is for (`places.ts`): never part of what is asked.
+  const { place, rest } = bodyPlace(body)
+  // **No passkey per press** (decided 16 Dec): the door asked it once, at the
+  // login (`proven`, `guard.ts`), and a logged-in device is the terminal.
+  const reading = verb.read(rest)
   if (!reading.ok) return nothing(ctx, refuse('malformed'), route.verb ?? '')
   const asked = reading.asked
-
-  // A passkey used minutes ago, from the public name, for what changes more than work.
-  if (
-    verb.fresh === true &&
-    !proven(
-      ctx.origin,
-      ctx.proved ?? null,
-      { ...ctx.surface, passkeyMs: Math.min(FRESH_MS, ctx.surface.passkeyMs) },
-      ctx.now,
-    )
-  ) {
-    return no(ctx, asked, refuse('unproven'))
-  }
+  if (place !== HERE) return carryElsewhere(place, asked, rest, ctx)
 
   const allowed = admit(asked, ctx)
   if (!allowed.ok) return no(ctx, asked, allowed.refusal)
-
-  // After everything else that would refuse it, so a press that goes nowhere
-  // spends nothing; and before the claim, so a repeat is told what came of the
-  // first only to somebody who used the passkey again.
-  if (verb.proof === 'always' || (verb.proof === 'public' && ctx.origin.listener === 'public')) {
-    if (ctx.prove === undefined) return no(ctx, asked, refuse('at_machine'))
-    const refused = await ctx.prove(provedFor(ctx.device, asked), proof)
-    if (refused !== null) return no(ctx, asked, refused)
-  }
 
   const bound = boundTo(ctx.device, asked)
   let claim: Claimed
@@ -193,17 +176,7 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
   if (claim.kind === 'reused') return no(ctx, asked, refuse('reused'))
   if (claim.kind === 'unsure') return no(ctx, asked, refuse('unsure'))
   if (claim.kind === 'again') return did(ctx, asked, claim.outcome, 'already done')
-  if (claim.kind === 'running') {
-    // **The same answer as the first call's, and the verb ran once.** A
-    // failure in the first is not this one's to re-run: its `asked` line
-    // stands with nothing after it, so this answers `unsure` exactly as a
-    // later repeat would, rather than racing it.
-    try {
-      return did(ctx, asked, await claim.outcome, 'already going')
-    } catch {
-      return no(ctx, asked, refuse('unsure'))
-    }
-  }
+  if (claim.kind === 'running') return alreadyGoing(ctx, asked, claim.outcome)
 
   let outcome: Outcome
   try {
@@ -249,16 +222,103 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
   return did(ctx, asked, outcome, outcome.did ? 'done' : 'nothing to do')
 }
 
-/** A body without the passkey's answer, which is no part of what is asked for. */
-function unproved(verb: Verb, body: unknown): { sent: unknown; proof: unknown } {
-  if (verb.proof === undefined || typeof body !== 'object' || body === null) {
-    return { sent: body, proof: undefined }
+/**
+ * A verb for another place on the machine rail (`places.ts`): checked here as
+ * far as this door goes — the setting, the project, the origin — and claimed
+ * under its key, then **carried**, never run: the place that holds the agents
+ * runs its own verb table, its own `was` check and its own receipts, so its
+ * revision is not asked here (the screen's `rev` is that place's).
+ *
+ * What it answered is kept by the key like any act's: done, or not done in
+ * its own words (a `200` with `did: false`, which no retry turns into a yes);
+ * one that may have been done there is `unsure`, and that key is never
+ * carried again.
+ */
+async function carryElsewhere(
+  place: string,
+  asked: Asked,
+  body: unknown,
+  ctx: Acted,
+): Promise<Answered> {
+  const places = ctx.places
+  const listed =
+    places !== undefined &&
+    PLACE_ID.test(place) &&
+    places.places().some((one) => one.id === place && one.id !== HERE)
+  if (!listed || places === undefined) return onPlace(no(ctx, asked, refuse('no_such')), place)
+  const allowed = admit(asked, { ...ctx, rev: asked.rev })
+  if (!allowed.ok) return onPlace(no(ctx, asked, allowed.refusal), place)
+
+  // Bound to the place too: one key carried to two places is two acts, refused as reused.
+  const bound = `${place}\n${boundTo(ctx.device, asked)}`
+  let claim: Claimed
+  try {
+    claim = await ctx.receipts.claim({
+      key: asked.key,
+      bound,
+      device: ctx.device,
+      verb: asked.verb,
+      task: targetOf(asked),
+      now: ctx.now,
+    })
+  } catch (error) {
+    return {
+      ...onPlace(no(ctx, asked, refuse('broke', { request: ctx.request })), place),
+      warning: `the away view could not write down that ${asked.verb} was asked for on ${place}: ${String(error).slice(0, 200)}`,
+    }
   }
-  const { proof, ...sent } = body as Record<string, unknown>
-  return { sent, proof }
+  if (claim.kind === 'reused') return onPlace(no(ctx, asked, refuse('reused')), place)
+  if (claim.kind === 'unsure') return onPlace(no(ctx, asked, refuse('unsure')), place)
+  if (claim.kind === 'again') return onPlace(did(ctx, asked, claim.outcome, 'already done'), place)
+  if (claim.kind === 'running') return onPlace(await alreadyGoing(ctx, asked, claim.outcome), place)
+
+  let outcome: Outcome
+  try {
+    outcome = await ctx.receipts.while(asked.key, async () => {
+      const acted = await places.act(place, asked.verb, body as Record<string, unknown>, {
+        how: 'remote',
+        device: ctx.device,
+      })
+      if (acted.kind === 'did') return acted.outcome
+      if (acted.kind === 'not') return { did: false, rev: '', said: acted.said }
+      throw new Unsure(acted.said)
+    })
+  } catch (error) {
+    if (error instanceof Unsure) return onPlace(no(ctx, asked, refuse('unsure')), place)
+    if (error instanceof NoSuchPlace) return onPlace(no(ctx, asked, refuse('no_such')), place)
+    return {
+      ...onPlace(no(ctx, asked, refuse('broke', { request: ctx.request })), place),
+      warning: `the away view could not carry ${asked.verb} to ${place}: ${String(error).slice(0, 200)}`,
+    }
+  }
+  await ctx.receipts.came(asked.key, bound, outcome, ctx.now)
+  return onPlace(did(ctx, asked, outcome, outcome.did ? 'done' : 'nothing to do'), place)
+}
+
+/** An answer's journal line, naming the place the verb was carried to. */
+function onPlace(answered: Answered, place: string): Answered {
+  return { ...answered, did: { ...answered.did, machine: place } }
 }
 
 /** What came of it: the body, and the line that says it happened. */
+/**
+ * **The same answer as the first call's, and the verb ran once.** A failure in
+ * the first is not this one's to re-run: its `asked` line stands with nothing
+ * after it, so this answers `unsure` exactly as a later repeat would, rather
+ * than racing it. Here and on another place alike, so it is caught once.
+ */
+async function alreadyGoing(
+  ctx: Acted,
+  asked: Asked,
+  outcome: Promise<Outcome>,
+): Promise<Answered> {
+  try {
+    return did(ctx, asked, await outcome, 'already going')
+  } catch {
+    return no(ctx, asked, refuse('unsure'))
+  }
+}
+
 function did(ctx: Acted, asked: Asked, outcome: Outcome, why: string): Answered {
   return {
     body: { did: outcome.did, rev: outcome.rev, said: outcome.said },

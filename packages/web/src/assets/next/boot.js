@@ -11,7 +11,7 @@ import { shortClockOf } from '../figures.js'
 import { forget, startInstall, takeUpdate } from '../install.js'
 import { connectionOf, outsideOf, standingOf } from '../live.js'
 import { countsOf, forgetView, readView, saveView } from '../offline.js'
-import { passkeys } from '../passkey.js'
+import { mustLogIn, passkeys } from '../passkey.js'
 import { looking, resend } from '../push.js'
 import { restarter } from '../restart.js'
 import { roomOn } from '../room.js'
@@ -20,7 +20,6 @@ import { shellBars } from '../shell-bars.js'
 import { emptyStore, talkOf } from '../store.js'
 import { typing } from '../switch.js'
 import { forgetUnsent } from '../unsent.js'
-import { headActs, press } from './acts.js'
 import { asker, sentence, stream } from './ask.js'
 import { docsPaneOf } from './docs-pane.js'
 import {
@@ -33,12 +32,28 @@ import {
   openedIn,
   projectsIn,
   queuedIn,
-  sorted,
 } from './folds.js'
-import { frameOf, limitsOf as limitsNode, talkBeside, themeActions } from './frame.js'
-import { deadlineOf, emptySaid, inboxGroupOf, inboxOf, needCount, seenIn } from './inbox.js'
-import { rowPress } from './inbox-press.js'
+import { frameOf, limitsOf as limitsNode, talkBeside } from './frame.js'
+import {
+  answeredRows,
+  cardIn,
+  cardQueue,
+  emptySaid,
+  foldedRows,
+  inboxGroupOf,
+  inboxOf,
+  itemIdOf,
+  needCount,
+  nextOf,
+  seenIn,
+  thereRows,
+} from './inbox.js'
+import { inboxCardOf } from './inbox-card.js'
+import { answerOn, rowPress } from './inbox-press.js'
+import { wireKeys } from './keys.js'
 import { listOf } from './list.js'
+import { loginScreen } from './login.js'
+import { confirmsOn } from './make.js'
 import { filterOf, findOf } from './over.js'
 import { paneOf } from './pane.js'
 import {
@@ -46,33 +61,39 @@ import {
   docOf,
   filtered,
   HOME,
-  inFilter,
-  MACHINE,
+  onCard,
   onPlain,
   onShells,
+  onTimeline,
   onTree,
   pathOf,
   placeAt,
   placeOf,
-  shellPlace,
-  TREE_VIEWS,
-  TREE_WORDS,
-  treePlace,
 } from './place.js'
-import { PLAIN_VIEWS, PLAIN_WORDS } from './plain.js'
+import {
+  chosenOf,
+  HERE,
+  monogramOf,
+  pillOf,
+  placePath,
+  placeScreenOf,
+  placesIn,
+  railOf,
+  railShown,
+  sheetOf,
+  tilesOf,
+} from './rail.js'
 import { reviewRows } from './review-rows.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
 import { standingScreen, standingView } from './standing.js'
 import { talkScreen } from './talk.js'
 import { followSystem, themeKept, themeOn } from './theme.js'
 import { unreached } from './unreached.js'
-import { hostsOf } from './work.js'
-import { standingOn } from './work-acts.js'
 
 themeOn(themeKept())
 followSystem()
 
-/** Everything this page holds. `auto` is the row opened for you because nothing was picked. */
+/** Everything this page holds. */
 const held = { session: null, shell: null, store: emptyStore(), unproven: () => void freshen() }
 let place = placeAt(location.pathname, location.search)
 // An old address is this page's own from here on: another page's, or the Queue
@@ -80,11 +101,21 @@ let place = placeAt(location.pathname, location.search)
 const oldAddress =
   location.pathname !== DESK || new URLSearchParams(location.search).get('v') === 'queue'
 if (oldAddress) history.replaceState(null, '', pathOf(place))
-let auto = null
 let wanted = null
 let rows = []
+/** The Inbox's rows: this machine's, then what waits at every other place on the rail (`thereRows`). */
+let inboxRows = []
 /** Where each Inbox row was first drawn, so none moves under a finger (`inbox.js`). */
 const seen = new Map()
+/**
+ * What was answered from the card, by its id, and when: out of the card's turn
+ * until the machine says it no longer waits, or a while has gone by and it
+ * still does — then it is back, because the answer did not take.
+ */
+const answeredHere = new Map()
+const ANSWERED_HOLDS_MS = 30_000
+/** The card's items, in order, as last drawn: where an item that went was (`cardIn`). */
+let cardBefore = []
 let broke = null
 let changed = false
 let restart = false
@@ -108,7 +139,7 @@ const ctx = {
   announce: (said) => textIn(frame.announce, said),
   revOf: () => held.store.fresh?.rev ?? 0,
   place: () => place,
-  find: () => find.open(),
+  find: () => void openFind(),
   openFilter: () => {
     filter.open()
     paint()
@@ -122,6 +153,7 @@ const ctx = {
   screen: (view) => go({ ...place, view, task: null }, 'push'),
   back: () => {
     if (history.state?.opened === true) history.back()
+    else if (place.item !== null) go({ ...place, item: null }, 'replace')
     else if (place.task !== null) go({ ...place, task: null }, 'replace')
     else if (onTree(place)) go(outOf(place), 'replace')
     else if (onShells(place)) go(outOfShells(place), 'replace')
@@ -130,13 +162,22 @@ const ctx = {
     else if (onPlain(place))
       go(place.view === 'settings' ? HOME : { ...HOME, view: 'settings' }, 'replace')
     else if (place.view === 'machine') go(HOME, 'replace')
+    // An agent's Timeline goes back to the agent.
+    else if (onTimeline(place)) go({ ...HOME, task: place.of }, 'replace')
     else go({ ...place, view: 'projects', project: null }, 'replace')
   },
   peek: (link) => {
     // Moving through the list reads each agent beside it, where there is a beside.
     if (!narrow()) go(placeOf(new URL(link.href).search), 'replace')
   },
-  findable: () => findable(),
+  /** ⌘K's items: the chosen machine's, or with `every` (Tab in it) every machine's. */
+  /** Null while `findable.js` is read, the first time Find opens. */
+  findable: (every) => (findableIn === null ? null : findableIn(every)),
+  findScope: () => {
+    const places = placesIn(held.store.places)
+    const name = places.find((one) => one.id === HERE)?.name ?? ''
+    return { many: railShown(places), here: chosen === HERE, name }
+  },
   deep: (typed, heard) => talk.search(typed, heard),
   /** Words about an agent's work, put in its box and shown there. Nothing is sent. */
   tell: (row, words) => {
@@ -160,10 +201,19 @@ const ctx = {
   },
   shell: () => held.shell,
   signedOut: () => signedOut(),
-  rowPress: (row, now) => rowPress(ctx, row, () => pane.type(), now),
+  rowPress: (row) => rowPress(ctx, row, () => pane.type()),
   openSaid: (one) => {
     ctx.screen('tade')
     void one.open()
+  },
+  /** Choose a place on the machine rail: this machine's Desk, or another's screen. */
+  choose: (id) => choose(id),
+  openSheet: () => {
+    sheet.open()
+  },
+  closeSheet: () => {
+    sheet.close()
+    pill.node.focus()
   },
 }
 
@@ -179,13 +229,74 @@ const proving = passkeys({
 /** Restarting Tade: pressed on Settings → Updates, and said by the bars while it goes. */
 const restarting = restarter(ctx, () => paint())
 const frame = frameOf(ctx)
-const list = listOf(ctx)
+const list = listOf(ctx, { card: true })
 const pane = paneOf(ctx)
+/** The Inbox's card: one item in front, answered in turn (`inbox-card.js`). */
+const card = inboxCardOf(ctx, {
+  step: (id) => {
+    card.forget()
+    go({ ...place, task: null, item: id }, onCard(place) ? 'replace' : 'push')
+  },
+  answered: (id) => {
+    const following = nextOf(cardQueue(inboxOf(inboxRows, place, seen, Date.now()), skipped()), id)
+    answeredHere.set(id, Date.now())
+    // The next one is in front at once; on a phone with nothing after it, the list.
+    const to = following === null || itemIdOf(following) === id ? null : itemIdOf(following)
+    go({ ...place, task: null, item: to }, 'replace')
+  },
+})
 const docs = docsPaneOf(ctx)
 const screens = screensOf(ctx)
 const filter = filterOf(ctx)
 const find = findOf(ctx)
+/**
+ * A question put with `tade_ask` whose answers do not fit on its row, answered
+ * in a sheet over the Inbox: read the first time one is opened (`later.js`'s
+ * reason), so a phone that never needs it never pays for it.
+ */
+let questions = null
+ctx.askQuestion = async (_row, question, says) => {
+  if (questions === null) {
+    let made = null
+    try {
+      made = (await import('./question-sheet.js')).questionSheetOf
+    } catch (err) {
+      // A machine that is away cannot hand over the sheet: said, with why, and asked again on a press.
+      const why = err instanceof Error ? err.message : String(err)
+      ctx.announce(`The question could not be opened, as the machine did not answer (${why}).`)
+      return
+    }
+    if (questions === null) {
+      questions = made((typed) => answerOn(ctx, 'question', null, typed))
+      document.body.append(questions.node)
+    }
+  }
+  questions.open(question, says)
+}
 const talk = talkScreen(ctx)
+/**
+ * Everything there is to find (`findable.js`): read the first time Find is
+ * opened (`later.js`'s reason), so a first open never pays for it. Find opens at
+ * once, so nothing typed is lost, and is given its items when they come.
+ */
+let findableIn = null
+let readingFind = false
+async function openFind() {
+  find.open()
+  if (findableIn !== null || readingFind) return
+  readingFind = true
+  try {
+    const made = (await import('./findable.js')).findableOf
+    findableIn = made(ctx, { opened: () => opened(), chosen: () => chosen, pane, screens, talk })
+    find.arrived()
+  } catch (err) {
+    // A machine that is away cannot hand it over: said, with why, and asked again at the next opening.
+    const why = err instanceof Error ? err.message : String(err)
+    ctx.announce(`Find could not read what there is, as the machine did not answer (${why}).`)
+  } finally {
+    readingFind = false
+  }
+}
 /** Where things stand, in the pane's place on a wide screen with nothing open. */
 const standingPane = standingScreen()
 /** The plan limits again, at the foot of the list, where there is no sidebar to say them. */
@@ -201,6 +312,21 @@ frame.list.append(list.node)
 
 const narrow = () => globalThis.matchMedia('(max-width: 720px)').matches
 
+/** The machine rail (`rail.js`): drawn only where there is more than one place. */
+const rail = railOf(ctx)
+const pill = pillOf(ctx)
+const sheet = sheetOf(ctx)
+const placeScreen = placeScreenOf(ctx)
+/** The place on the rail that is chosen: this machine unless the address says another. */
+let chosen = HERE
+
+/** Choose a place: the address says it, so a reload and the back button land there. */
+function choose(id) {
+  const path = id === HERE ? pathOf(place) : placePath(id)
+  if (`${location.pathname}${location.search}` !== path) history.pushState({}, '', path)
+  paint()
+}
+
 // ── where we are ────────────────────────────────────────────────────────────
 
 /** Go somewhere: a screen or an agent opened is a step back can undo, a filter is not. */
@@ -209,14 +335,15 @@ function go(next, how) {
   place = next
   const opened =
     next.task !== null ||
+    onCard(next) ||
     next.view === 'project' ||
     next.view === 'machine' ||
+    onTimeline(next) ||
     onTree(next) ||
     onShells(next) ||
     onPlain(next)
   if (how === 'push') history.pushState({ opened }, '', path)
   else if (how === 'replace') history.replaceState(history.state, '', path)
-  if (next.task !== null) auto = null
   paint()
 }
 
@@ -245,8 +372,15 @@ function wireLinks() {
     if (url.origin !== location.origin || url.pathname !== DESK) return
     event.preventDefault()
     const next = placeOf(url.search)
-    go(next, next.task !== null && place.task !== null && !narrow() ? 'replace' : 'push')
-    if (next.task !== null && narrow())
+    // One item to another on the card is a step, never a page Back has to walk through.
+    const stepped = onCard(next) && onCard(place)
+    if (stepped) card.forget()
+    go(
+      next,
+      stepped || (next.task !== null && place.task !== null && !narrow()) ? 'replace' : 'push',
+    )
+    if (onCard(next) && narrow()) card.node.focus({ preventScroll: true })
+    else if (next.task !== null && narrow())
       (docOf(next.task) === null ? pane : docs).node.focus({ preventScroll: true })
     else if (next.view !== 'you' && next.task === null)
       (onTalk() ? talk : screens).node.focus({ preventScroll: true })
@@ -255,222 +389,6 @@ function wireLinks() {
     place = placeOf(location.search)
     paint()
   })
-}
-
-function wireKeys() {
-  let g = 0
-  document.addEventListener('keydown', (event) => {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-      event.preventDefault()
-      find.open()
-      return
-    }
-    if (event.ctrlKey || event.metaKey || event.altKey) return
-    if (document.querySelector('dialog[open]') !== null) return
-    const field = event.target.closest?.('input, textarea, select, [contenteditable]')
-    if (field !== null && field !== undefined) {
-      if (event.key === 'Escape') field.blur()
-      return
-    }
-    const key = event.key.toLowerCase()
-    const after = performance.now() - g < 1_000
-    g = 0
-    if (after && key === 'h') ctx.screen('you')
-    else if (after && key === 'p') ctx.screen('projects')
-    else if (after && key === 't') ctx.screen('tade')
-    else if (after && key === 'd') ctx.screen('docs')
-    else if (key === 'g') g = performance.now()
-    else if (key === '/') find.open()
-    else if (key === 'f' && event.shiftKey) ctx.filter({ projects: [] })
-    else if (key === 'f') ctx.openFilter()
-    else if (key === 'p') ctx.byProject()
-    else if (key === 'j' || event.key === 'ArrowDown') moving().move(1)
-    else if (key === 'k' || event.key === 'ArrowUp') moving().move(-1)
-    // Only with the command in front of you: a screen has the pane's place otherwise.
-    else if ((key === 'y' || key === 'n') && !pane.node.hidden) {
-      if (key === 'y') pane.allow()
-      else pane.deny()
-    } else if (key === 'r') {
-      if (onTalk()) talk.type()
-      else if (onScreen()) screens.type()
-      else if (!docs.node.hidden) docs.type()
-      else pane.type()
-    } else if (key === 's' && !pane.node.hidden) pane.search()
-    else if (key === 'm' && !pane.node.hidden) pane.menu()
-    else if (key === 'm' && onScreen()) screens.press()
-    else if (event.key === 'Escape') {
-      const out =
-        place.view === 'project' ||
-        place.view === 'machine' ||
-        onTree(place) ||
-        onShells(place) ||
-        onPlain(place)
-      if (place.task !== null || out) ctx.back()
-      else if (filtered(place)) ctx.filter({ projects: [] })
-      return
-    } else return
-    event.preventDefault()
-  })
-}
-
-// ── everything there is to find ─────────────────────────────────────────────
-
-/** What each kind of row is called in Find. */
-const KINDS = { task: 'Agent', queue: 'Queue', ask: 'Request', doc: 'Document', review: 'Review' }
-
-/** What each of a project's own screens has, for Find. */
-const TREE_SAYS = {
-  changes: 'What is changed and not committed',
-  commits: 'Each commit and what it changed',
-  checks: 'How they stand, each whole log, running them, and the automatic review',
-  reviews: 'What is out for review, with its conversations',
-  files: 'Every file of it',
-}
-
-function findable() {
-  const open = opened()
-  const acts =
-    open === null
-      ? []
-      : headActs(open, held.session)
-          .filter((one) => !one.sure)
-          .map((one) => ({
-            key: `act:${one.verb}:${one.word}`,
-            name: `${one.word}: ${open.name}`,
-            said: open.project,
-            where: open.project,
-            group: 'Do',
-            does: () =>
-              void press(ctx, open, one.verb, one.typed).then((came) =>
-                textIn(frame.announce, came.said),
-              ),
-          }))
-  return [
-    ...acts,
-    ...[...rows].sort(sorted).map((row) => ({
-      key: `row:${row.key}`,
-      id: row.id,
-      name: row.name,
-      said: `${row.project}, ${row.what}`,
-      where: row.project,
-      group: KINDS[row.kind],
-      does: () =>
-        go(row.tree === undefined ? { ...HOME, task: row.id } : { ...HOME, ...row.tree }, 'push'),
-    })),
-    ...hostsOf(held.store, HOME)
-      .filter((host) => standingOn(host, 'queues', held.session).kind === 'yes')
-      .map((host) => {
-        const paused = host.desk.queue.paused !== null
-        return {
-          key: `queue:${host.key}`,
-          name: `${paused ? 'Resume' : 'Pause'} ${host.project}’s queue`,
-          said: paused ? `Paused by ${host.desk.queue.paused.by}` : '',
-          where: host.project,
-          group: 'Do',
-          does: () =>
-            void screens
-              .turn(host, paused ? 'resume' : 'pause')
-              .then((came) => textIn(frame.announce, came.said)),
-        }
-      }),
-    ...projectsIn(held.store, rows).map((one) => ({
-      key: `open:${one.name}`,
-      name: one.name,
-      said: 'Its queue, its agents, its schedules, its checks',
-      where: '',
-      group: 'Project',
-      does: () => go({ ...place, view: 'project', project: one.name, ...NOTHING }, 'push'),
-    })),
-    ...hostsOf(held.store, HOME).flatMap((host) =>
-      TREE_VIEWS.map((view) => ({
-        key: `tree:${view}:${host.key}`,
-        name: `${TREE_WORDS[view]} of ${host.project}`,
-        said: TREE_SAYS[view],
-        where: host.project,
-        group: 'Project',
-        does: () => go(treePlace(HOME, { project: host.project, of: '' }, view), 'push'),
-      })),
-    ),
-    ...projectsIn(held.store, rows).map((one) => ({
-      key: `project:${one.name}`,
-      name: `Inbox: only ${one.name}`,
-      said: 'Show only this project in the Inbox',
-      where: '',
-      group: 'Do',
-      does: () => go({ ...HOME, projects: [one.name] }, 'push'),
-    })),
-    ...machinesIn(rows, live()).map((one) => ({
-      key: 'machine:here',
-      name: one.name,
-      said: `Its overview, ${one.said}`,
-      where: one.said,
-      group: 'Machine',
-      does: () => go(MACHINE, 'push'),
-    })),
-    {
-      key: 'go:you',
-      name: 'Inbox',
-      said: 'What needs you: questions, approvals, documents, red checks',
-      group: 'Screen',
-      does: () => ctx.screen('you'),
-    },
-    {
-      key: 'go:projects',
-      name: 'Projects',
-      said: 'Each project, what needs you in it and its queue',
-      group: 'Screen',
-      does: () => ctx.screen('projects'),
-    },
-    {
-      key: 'go:docs',
-      name: 'Documents',
-      said: 'What agents wrote for you, and what was decided',
-      group: 'Screen',
-      does: () => ctx.screen('docs'),
-    },
-    {
-      key: 'go:tade',
-      name: 'Tade',
-      said: 'The conversation with Tade',
-      group: 'Screen',
-      does: () => ctx.screen('tade'),
-    },
-    {
-      key: 'go:terminals',
-      name: 'Shells',
-      said: 'Open a terminal on this machine and type in it',
-      group: 'Screen',
-      does: () => go({ ...HOME, view: 'terminals' }, 'push'),
-    },
-    ...hostsOf(held.store, HOME).map((host) => ({
-      key: `terminals:${host.key}`,
-      name: `Shells of ${host.project}`,
-      said: 'Open a shell in it',
-      group: 'Project',
-      does: () => go(shellPlace(host.project), 'push'),
-    })),
-    ...PLAIN_VIEWS.map((view) => ({
-      key: `go:${view}`,
-      name: PLAIN_WORDS[view].name,
-      said: PLAIN_WORDS[view].said,
-      where: view === 'settings' ? '' : 'Settings',
-      group: 'Screen',
-      does: () => go({ ...HOME, view }, 'push'),
-    })),
-    {
-      key: 'go:all',
-      name: 'Show every project',
-      said: '',
-      group: 'Do',
-      does: () => ctx.filter({ projects: [] }),
-    },
-    ...themeActions(),
-    ...talk.findable((id) => {
-      ctx.screen('tade')
-      // Once it is drawn where it is now.
-      requestAnimationFrame(() => requestAnimationFrame(() => talk.reveal(id)))
-    }),
-  ]
 }
 
 // ── the paint ───────────────────────────────────────────────────────────────
@@ -484,25 +402,38 @@ const standing = () => {
 const live = () => standing() === 'live'
 
 /**
- * The row in the pane: the one the address names, or on a wide screen the first
- * that needs you. Never an agent that is only working: with nothing waiting,
- * the pane says where things stand (`standingOf` in `machine-screen.js`).
+ * The row in the pane: the one the address names. Nothing is opened for you:
+ * on the Inbox, what waits is on the card (`cardNow`), and with nothing
+ * waiting the pane says where things stand (`standingOf` in `machine-screen.js`).
  */
 function opened() {
-  const named = openedIn(rows, place)
-  if (named !== null || place.task !== null || narrow()) return named
-  if (PANE_VIEWS.includes(place.view) || place.view === 'tade') return null
-  const waits = (row) => {
-    const group = inboxGroupOf(row)
-    return group !== null && group !== 'running' && row.kind !== 'review'
+  return openedIn(rows, place)
+}
+
+/** What the card holds out of its turn: answered here a moment ago. */
+function skipped() {
+  return new Set(answeredHere.keys())
+}
+
+/**
+ * The card, where the Inbox has the pane: the item the address names, or on a
+ * wide screen the first that waits. An item that went — answered here or
+ * anywhere — gives its place to the one after it, and the address follows.
+ */
+function cardNow(sections, now, alone) {
+  const answered = new Set(inboxRows.map((row) => itemIdOf(row)))
+  for (const [id, at] of answeredHere)
+    if (!answered.has(id) || now - at > ANSWERED_HOLDS_MS) answeredHere.delete(id)
+  const queue = cardQueue(sections, skipped())
+  const wanted = place.view === 'you' && place.task === null && (place.item !== null || !alone)
+  const row = wanted ? cardIn(queue, place.item, cardBefore) : null
+  cardBefore = queue.map(itemIdOf)
+  if (place.item !== null && wanted && itemIdOf(row ?? { key: '' }) !== place.item) {
+    // The address says what is in front, so a reload lands on it.
+    place = { ...place, item: row === null ? null : itemIdOf(row) }
+    history.replaceState(history.state, '', pathOf(place))
   }
-  const still = rows.find((row) => row.key === auto && inFilter(place, row) && waits(row))
-  if (still !== undefined) return still
-  const first = inboxOf(rows, place, seen, Date.now())
-    .flatMap((section) => section.rows)
-    .find(waits)
-  auto = first?.key ?? null
-  return first ?? null
+  return { row, queue }
 }
 
 /**
@@ -532,10 +463,8 @@ const onScreen = () => PANE_VIEWS.includes(place.view) && place.task === null
 const onTalk = () => place.view === 'tade' && place.task === null
 /** What up and down move through. */
 const moving = () => (onScreen() ? screens : list)
-const NOTHING = { task: null }
 
 let painting = false
-let ticking = 0
 
 /** Paint on the next frame, once, however many changes came in together. */
 function paint() {
@@ -549,21 +478,24 @@ function paint() {
 
 function draw() {
   const now = Date.now()
-  rows = everyRow(held.store)
+  // Grouped by the machine's own fold where it sends one (`foldedRows`).
+  rows = foldedRows(everyRow(held.store), held.store.inbox, keyOf)
   offered.due(now)
   rows.push(...offered.rows(rows))
+  // The Inbox is every machine's: what waits elsewhere wears its machine's tile.
+  inboxRows = [...rows, ...thereRows(placesIn(held.store.places), keyOf, monogramOf)]
   const open = opened()
   const how = standing()
   const screen = onScreen()
   const read = screen || onTalk() ? null : docOpen(open)
-  seenIn(seen, rows, now)
+  seenIn(seen, inboxRows, now)
   const counts = {
-    need: needCount(rows, place),
+    need: needCount(inboxRows, place),
     queue: queuedIn(rows, place),
     docs: docsIn(rows, place),
   }
   const all = {
-    need: needCount(rows),
+    need: needCount(inboxRows),
     queue: queuedIn(rows, HOME),
     docs: docsIn(rows, HOME),
   }
@@ -574,11 +506,17 @@ function draw() {
     ...one,
     need: needCount(rows),
   }))
+  // This machine's tile counts its own: every other place's tile counts its.
+  railIn(needCount(rows), now)
   const projects = projectsIn(held.store, rows).map((one) => ({
     ...one,
     need: needIn('project', one.name),
   }))
-  document.body.classList.toggle('pushed', place.task !== null)
+  const alone = narrow()
+  const sections = inboxOf(inboxRows, place, seen, now, answeredRows(held.store.inbox, keyOf))
+  const front = cardNow(sections, now, alone)
+  const carded = front.row !== null && !onScreen() && !onTalk()
+  document.body.classList.toggle('pushed', place.task !== null || (carded && place.item !== null))
   document.body.classList.toggle('on-screen', onScreen() || onTalk())
   document.body.classList.toggle('on-talk', onTalk())
   document.body.classList.toggle('talk-beside', talkBeside())
@@ -596,24 +534,27 @@ function draw() {
     outside: all.need - counts.need,
   })
   list.update({
-    sections: inboxOf(rows, place, seen, now),
+    sections,
     place,
-    open: read?.key ?? open?.key ?? null,
+    open: read?.key ?? open?.key ?? (carded ? front.row.key : null),
     now,
     none: noneSaid(),
   })
   foot.update(limits, now)
-  // A row counting down to its harness giving up is drawn again each second, and only then.
-  clearTimeout(ticking)
-  if (rows.some((row) => deadlineOf(row, now)?.lapsed === false)) ticking = setTimeout(paint, 1_000)
   filter.update({ place, projects })
   screens.node.hidden = !screen
-  const alone = narrow()
+  // What waits on you, one at a time, where nothing else was opened.
+  card.node.hidden = !carded || read !== null || open !== null
+  if (!card.node.hidden) {
+    const here = placesIn(held.store.places).find((one) => one.id === HERE)?.name ?? ''
+    card.update({ row: front.row, queue: front.queue, now, machine: here })
+  }
   // Wide, with nothing waiting on you open: where things stand, never an agent nobody picked.
-  const summary = !alone && !screen && !onTalk() && read === null && open === null
+  const summary =
+    !alone && !screen && !onTalk() && read === null && open === null && card.node.hidden
   standingPane.node.hidden = !summary
   if (summary) standingPane.update(standingView(rows, machines, limits, now))
-  pane.node.hidden = screen || onTalk() || read !== null || summary
+  pane.node.hidden = screen || onTalk() || read !== null || summary || !card.node.hidden
   if (screen) screens.update({ store: held.store, rows, place, now, alone })
   else screens.rest()
   if (!screen && !pane.node.hidden) pane.update({ row: open, now, none: noPaneSaid(), alone })
@@ -622,6 +563,34 @@ function draw() {
   talk.update({ store: held.store, rows, now, on: onTalk(), alone })
   titleIn()
   keep(now)
+}
+
+/**
+ * The machine rail, the phone's pill and sheet, and another place's screen
+ * where one is chosen: this machine's badge is its own Inbox count (`need`).
+ */
+function railIn(need, now) {
+  const places = placesIn(held.store.places)
+  chosen = chosenOf(location.search, places)
+  const shown = railShown(places)
+  const tiles = shown ? tilesOf(places, chosen, need, now) : []
+  document.body.classList.toggle('has-rail', shown)
+  rail.update(tiles)
+  // On this machine's Inbox the pill says every machine, as the Inbox is.
+  pill.update(tiles, place.view === 'you' && place.task === null)
+  sheet.update(tiles)
+  if (!shown) sheet.close()
+  const there = chosen === HERE ? undefined : places.find((one) => one.id === chosen)
+  const tile = tiles.find((one) => one.on)
+  // An act you cannot undo says which machine it is on, where the rail names one.
+  confirmsOn(places.find((one) => one.id === chosen)?.name ?? '')
+  document.body.classList.toggle('elsewhere', there !== undefined)
+  placeScreen.node.hidden = there === undefined
+  if (there !== undefined && tile !== undefined) placeScreen.update({ place: there, tile, now })
+  else placeScreen.rest()
+  // The pill heads whichever is shown: another place's screen, or this machine's list.
+  const head = there === undefined ? frame.list.querySelector('.lh') : placeScreen.head
+  if (head !== null && pill.node.parentNode !== head) head.prepend(pill.node)
 }
 
 /** The last view, kept on this device where the machine allows it: counts and a time (`offline.js`). */
@@ -634,7 +603,7 @@ function keep(now) {
 /** What needs you everywhere, filtered or not: the tab's title and the home screen's badge. */
 let badged = -1
 function titleIn() {
-  const need = rows.filter((row) => {
+  const need = inboxRows.filter((row) => {
     const group = inboxGroupOf(row)
     return group !== null && group !== 'running'
   })
@@ -715,10 +684,16 @@ function tookDevices(body) {
   held.shell = body.shell ?? null
 }
 
+/** Where this device stands, on the Desk: a login that ran out is the login screen again. */
+function stillIn(body) {
+  tookDevices(body)
+  if (mustLogIn(held.session)) location.reload()
+}
+
 async function freshen() {
   const mine = await ask('GET', '/api/devices')
   if (mine.status !== 200 || mine.body === null) return
-  tookDevices(mine.body)
+  stillIn(mine.body)
   paint()
 }
 
@@ -748,7 +723,7 @@ const link = stream(held.store, ask, {
     return true
   },
   signedOut: () => void signedOut(),
-  devices: tookDevices,
+  devices: stillIn,
   reload: () => {
     // Never over something half written: the bar asks instead.
     if (!typing()) location.reload()
@@ -774,9 +749,15 @@ function unpaired() {
   location.replace('/pair')
 }
 
+/** Off this machine's door with no login that holds: the passkey and nothing else (`login.js`). */
+function login(devices) {
+  loginScreen({ ask, held, devices, took: tookDevices, signedOut })
+}
+
 /** What the machine answers at the start, and whether it did. */
 function answered(mine) {
-  if (mine.status === 200 && mine.body !== null) opens(mine.body)
+  if (mine.status === 200 && mine.body !== null && mustLogIn(mine.body.you)) login(mine.body)
+  else if (mine.status === 200 && mine.body !== null) opens(mine.body)
   else if (outsideOf(mine.status) === 'unpaired') unpaired()
   else return false
   return true
@@ -822,9 +803,11 @@ function opens(devices) {
   const sprite = document.querySelector('svg.sprite')
   document.body.replaceChildren(
     sprite,
+    rail.node,
     frame.side.node,
     frame.list,
     pane.node,
+    card.node,
     standingPane.node,
     docs.node,
     screens.node,
@@ -832,10 +815,12 @@ function opens(devices) {
     frame.tabs.node,
     filter.node,
     find.node,
+    placeScreen.node,
+    sheet.node,
     frame.announce,
   )
   wireLinks()
-  wireKeys()
+  wireKeys(ctx, { moving, pane, docs, screens, talk, card, onTalk, onScreen })
   roomOn()
   globalThis.matchMedia('(max-width: 720px)').addEventListener('change', paint)
   setInterval(paint, 5_000)

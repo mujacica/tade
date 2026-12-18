@@ -21,6 +21,7 @@ import {
   type Elsewhere,
   refusalBody,
   refusedLine,
+  type SaidLimits,
 } from './budget.ts'
 import {
   keyFor,
@@ -175,6 +176,8 @@ export class EgressProxy {
    * as `again`, however long its harness goes on retrying.
    */
   private readonly wanting = new Set<string>()
+  /** A person's day and the month as the node's server last said them (`limiting`): over `opts.limits`. */
+  private limitsSaid: SaidLimits | null = null
 
   constructor(opts: ProxyOptions) {
     this.opts = opts
@@ -244,6 +247,20 @@ export class EgressProxy {
     const open = this.boxes.get(socket)
     if (!open) throw new Error(`${socket} is not open`)
     open.box = { ...open.box, taskUsd }
+  }
+
+  /**
+   * A person's day and the month as the node's server says them now
+   * (`boxes.budgets`): every box's next call is held to them, and one already
+   * forwarded is left be.
+   */
+  limiting(limits: SaidLimits): void {
+    this.limitsSaid = { personDayUsd: limits.personDayUsd, orgMonthUsd: limits.orgMonthUsd }
+  }
+
+  /** What every call is held to now, but for a box's own task budget. */
+  private limitsNow(): BudgetLimits {
+    return { ...(this.opts.limits ?? DEFAULT_LIMITS), ...this.limitsSaid }
   }
 
   async close(socket: string): Promise<void> {
@@ -434,9 +451,7 @@ export class EgressProxy {
       before,
       { task: box.task, person: box.person },
       this.now(),
-      box.taskUsd === undefined
-        ? (this.opts.limits ?? DEFAULT_LIMITS)
-        : { ...(this.opts.limits ?? DEFAULT_LIMITS), taskUsd: box.taskUsd },
+      box.taskUsd === undefined ? this.limitsNow() : { ...this.limitsNow(), taskUsd: box.taskUsd },
       this.opts.elsewhere?.() ?? null,
     )
     if (!budget.ok) {

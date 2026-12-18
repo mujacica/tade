@@ -4,17 +4,19 @@ import { type Arming, attentionFor, closeBy, type Unclosed } from '@tade/core'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import { VoiceSurface } from '@tade/voice-core'
 import { Speaker } from '@tade/voice-tts'
-import { type FaceCapabilities, NOBODY_LOOKING, ON_THIS_MACHINE } from './faces.ts'
+import { type FaceCapabilities, faceSkin, NOBODY_LOOKING, ON_THIS_MACHINE } from './faces.ts'
 import { Heart, type Said } from './heart.ts'
 import { freeViewportKeys } from './keys.ts'
 import { knownTasks } from './live.ts'
+import { withoutHidden } from './machines.ts'
 import { type AppState, addTurn, focusTask, setQuestion } from './model.ts'
 import { FRAME_MS } from './pace.ts'
-import { pointerSequence, pointerShapes, type Skin, skinFor } from './skin.ts'
+import { following, pointerSequence, pointerShapes, type Skin, skinFor } from './skin.ts'
 import { Router } from './wire/actions.ts'
 import type { Agents } from './wire/agents.ts'
 import { Awake, caffeineHold } from './wire/awake.ts'
 import { Checks } from './wire/checks.ts'
+import { Colours } from './wire/colours.ts'
 import { Comments } from './wire/comments.ts'
 import {
   type AppOptions,
@@ -42,12 +44,12 @@ import { Machine } from './wire/machine.ts'
 import { Mouse } from './wire/mouse.ts'
 import { newWhereFor } from './wire/new-where.ts'
 import { Notes } from './wire/notes.ts'
+import { Notices, notifies } from './wire/notify.ts'
 import type { Orchestrator } from './wire/orchestrator.ts'
 import { kittyActive, Repaint, repaintScreen, type Screen, screenFor } from './wire/paint.ts'
 import { Plans } from './wire/plans.ts'
 import type { Projects, ProjectTools } from './wire/projects.ts'
 import type { Queue, QueueTools } from './wire/queue.ts'
-import { Races } from './wire/race-panel.ts'
 import { Routes } from './wire/routes.ts'
 import type { Schedules, WatchTools } from './wire/schedules.ts'
 import { Screens } from './wire/screens.ts'
@@ -88,7 +90,7 @@ export class App {
   private readonly tui: Screen
   /**
    * The part that runs with no screen — the beat, the queue, schedules and
-   * watches, intake, the orchestrator, the away view and its notifications,
+   * watches, the orchestrator, the away view and its notifications,
    * and the settings, projects and agents they act through — which this window
    * is a face over (`heart.ts`). It holds the state, and the window reads and
    * writes it through `state` below.
@@ -96,12 +98,41 @@ export class App {
   private readonly heart: Heart
   /** The terminal lent to a form, and the conversation kept where you were reading it. */
   private readonly screens: Screens
-  private readonly skin: Skin = skinFor(process.env, process.stdout.isTTY === true)
+  /** What the skin is read from: the process's environment and terminal unless given (`AppOptions.skinFrom`). */
+  private readonly skinFrom: { env: NodeJS.ProcessEnv; tty: boolean }
+  /**
+   * What the window paints with: the designed palette until the terminal says
+   * its colours, then the greys stepped from its ground (`skinFor`). Drawn into
+   * every frame, so the frame that follows the answer is drawn whole in it —
+   * every face's that declared no skin of its own too (`faceSkin`).
+   */
+  private skin: Skin
+  /** The skin a face's frame is being painted in, while one is (`FaceScreenDeps.paint`). */
+  private painting: Skin | null = null
+  /** The same skin for the subjects handed one at start: always whichever it is now. */
+  private readonly skinNow = following(() => this.skin)
+  /**
+   * What the line you type on is painted in: the face's whose frame it is drawn
+   * into, and otherwise the window's — the one subject that paints into a frame.
+   */
+  private readonly lineSkin = following(() => this.painting ?? this.skin)
   private readonly pointerShapes = pointerShapes(process.env)
   /** When the lanes are looked at, one look at a time. */
   private readonly looks: Looks
   private timer: NodeJS.Timeout | null = null
   private readonly repaint = new Repaint()
+  /** Whether the terminal shows a desktop notification for `OSC 777` (`notifies`). */
+  private readonly notifies = notifies(process.env)
+  /** One notification per wait, for an agent that starts wanting you while the window is behind. */
+  private readonly notices = new Notices({
+    away: () => this.repaint.away(),
+    wanted: () => this.notifies && this.opts.config.surfaces.window.notify,
+    write: (sequence) => {
+      if (!this.stopped) this.terminal.write(sequence)
+    },
+  })
+  /** The terminal's own ground and text, once it has said them (`wire/colours.ts`). */
+  private readonly colours = new Colours()
   private release: (() => void) | null = null
   private stopped = false
   private settle: (late: Unclosed[]) => void = () => {}
@@ -175,6 +206,8 @@ export class App {
   private constructor(opts: AppOptions, unseen: Unseen | null) {
     this.opts = opts
     this.unseen = unseen
+    this.skinFrom = opts.skinFrom ?? { env: process.env, tty: process.stdout.isTTY === true }
+    this.skin = skinFor(this.skinFrom.env, this.skinFrom.tty)
     // The face's halves of everything the heart runs, each asked for when it
     // is needed: every subject named here is made below, after the heart.
     this.heart = new Heart(
@@ -301,6 +334,8 @@ export class App {
       setTitle: (title) => this.terminal.setTitle(title),
       stop: () => this.stop(),
       news: () => this.news(),
+      machines: () => this.servers.machines(),
+      waiting: () => this.heart.decisions.count(),
     })
     this.machine = new Machine(this.wire, {
       reload: () => this.window.reload(),
@@ -363,7 +398,7 @@ export class App {
       tui: this.tui,
       size: () => this.room(),
       kitty: () => kittyActive(this.terminal),
-      skin: this.skin,
+      skin: this.lineSkin,
       stopped: () => this.stopped,
       stop: () => void this.stop(),
       panelInputs: () => this.router.panelInputs(),
@@ -392,14 +427,14 @@ export class App {
     })
     this.lanes = new Lanes(this.wire, {
       size: () => this.room(),
-      skin: this.skin,
+      skin: this.skinNow,
       soonTick: () => this.looks.soonTick(),
       printed: () => this.looks.printed(),
       say: (said) => this.orchestrator.say(said),
     })
     this.extensions = new Extensions(this.wire, {
       size: () => this.faceRoom(),
-      skin: this.skin,
+      skin: this.skinNow,
       takeConfig: () => this.heart.takeConfig(),
       dateOf: (at) => this.window.dateOf(at),
       anchored: (next) => this.screens.anchored(next),
@@ -423,7 +458,7 @@ export class App {
     })
     this.files = new Files(this.wire, {
       size: () => this.faceRoom(),
-      skin: this.skin,
+      skin: this.skinNow,
       copy: (text) => copySaying(this.wire, text, (data) => this.terminal.write(data)),
       openSearch: (query) => this.search.open(query),
       onScreenWith: (flow) => this.screens.onScreenWith(flow),
@@ -476,7 +511,6 @@ export class App {
       this.checks,
       new Spend(this.wire),
       this.plans,
-      new Races(this.wire),
       new Evaluations(this.wire),
       this.notes,
       this.schedules,
@@ -501,6 +535,7 @@ export class App {
       this.awake,
       this.images,
       this.away,
+      this.heart.decisions,
     ]
     this.router = new Router(this.wire, {
       subjects: () => this.subjects,
@@ -576,7 +611,7 @@ export class App {
 
   /** What extensions may ask of this window, once it exists to be asked. */
   useExtensionWorkbench(workbench: ExtensionWorkbench): void {
-    this.opts.extensionWorkbench = workbench
+    this.heart.useExtensionWorkbench(workbench)
   }
 
   /** Put a terminal in front, once the window knows about it. For whoever opened it elsewhere. */
@@ -597,6 +632,8 @@ export class App {
    * `terminal`, at its size and from its own place in the window, sharing every
    * fact with this one and doing on its machine only what `capabilities` says.
    * This window keeps drawing as it was. Keys typed there go nowhere yet.
+   * Painted in `skin`, its terminal's, where whoever made it declared one, and
+   * otherwise in this window's, whichever that is by the frame (`faceSkin`).
    */
   attach(
     terminal: Terminal,
@@ -607,7 +644,16 @@ export class App {
       attach: (spec) => this.heart.attach(spec),
       subjects: () => this.subjects,
       terminal,
-      skin: face.skin ?? this.skin,
+      skin: () => faceSkin(face.skin, this.skin),
+      paint: (skin, fn) => {
+        const was = this.painting
+        this.painting = skin
+        try {
+          return fn()
+        } finally {
+          this.painting = was
+        }
+      },
       capabilities: face.capabilities,
     })
     const first = !this.looked()
@@ -748,6 +794,13 @@ export class App {
     this.release = this.tui.addInputListener((data) => this.keyboard.onInput(data))
     this.opts.takingScreen?.()
     this.tui.start()
+    // Asked once the screen is reading input, which is where the answer comes
+    // back; never waited on. Nobody's terminal is behind an unseen window.
+    if (this.unseen === null)
+      this.colours.ask(this.tui, (colours) => {
+        this.skin = skinFor(this.skinFrom.env, this.skinFrom.tty, colours)
+        this.draw()
+      })
     void Promise.all([this.keyboard.load(), this.earlier.load()])
     this.timer = setInterval(() => void this.looks.tick(), this.opts.frameMs ?? FRAME_MS)
     this.timer.unref?.()
@@ -772,6 +825,10 @@ export class App {
       repaintScreen(this.tui, this.terminal)
     const at = await this.lanes.fitPane()
     this.window.titleHere()
+    this.notices.look(
+      this.state.panes,
+      withoutHidden(this.servers.machines(), this.state.there).remotes,
+    )
     // Side by side, and drawn once: neither screen waits behind the other's read.
     const [paneScreen, terminal] = this.looked()
       ? await Promise.all([this.lanes.readPane(at), this.lanes.captureTerminal()])
@@ -784,7 +841,7 @@ export class App {
   /**
    * Whether anybody is looking at what this window reads. Nobody is at an unseen
    * one until another terminal draws it: read all the same, the agent
-   * in front was twenty programs a second under tmux, for a frame nobody sees.
+   * in front was programs run every second, for a frame nobody sees.
    */
   private looked(): boolean {
     return this.unseen === null || this.faces.size > 0

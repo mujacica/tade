@@ -277,8 +277,7 @@ describe('rewriting a specifier', () => {
 
   it('takes the extension off a relative path, imports and file names alike', () => {
     expect(rewrite("from './helper.ts'")).toBe("from './helper.js'")
-    // Not an import: this is how a harness is told which file to run, and
-    // Claude Code, Codex and pi are the ones that run it.
+    // Not an import: this is how a harness is told which file to run.
     expect(rewrite("new URL('./hook.ts', import.meta.url)")).toBe(
       "new URL('./hook.js', import.meta.url)",
     )

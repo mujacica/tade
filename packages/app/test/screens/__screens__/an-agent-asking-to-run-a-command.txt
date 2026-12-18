@@ -1,0 +1,34 @@
+ ▄▀   T A D E      checkout ! ✕ ⠋3 ● ○ ‖   ×  ≡     +        ! 1     ctrl   +   k   search      ctrl   +   space   talk 
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ▾ AGENTS  9   H  X     +    █│ checkout › stripe-v15    agent    actions     +        gpt-6-astra ▾     high ▾     ×   
+   ⠋ Agent spend i…  $5.73   █│─────────────────────────────────────────────────────────── default · 88% of 7d left ▾ ──
+     working                 █│                                                                                         
+                             █│ ❯ upgrade stripe to v15                                                                 
+   ● Update notes …          █│                                                                                         
+     idle · waiting for y…   █│● The webhook signature API changed in v15: constructEvent takes the raw body and a      
+                             █│  header, not the parsed event.                                                          
+ ▌ ! stripe-v15      ×  ≡    █│                                                                                         
+ ▌   wants you to approve…   █│  Read webhooks.ts, edited webhooks.ts · +6 −2 · 8s                                      
+                             ▕│                                                                                         
+   ✓ refunds                 ▕│  ◇ waiting for Tade to allow: npm i stripe@15                                           
+     finished · Refunds c…   ▕│                                                                                         
+                             ▕│─────────────────────────────────────────────────────────────────────────────────────────
+   ⠋ Receipts prin…          ▕│❯                                                                                        
+     working                 ▕│─────────────────────────────────────────────────────────────────────────────────────────
+                             ▕│  worked 30s                                                               ctrl+e unfolds
+   ⠋ Retry failed …          ▕│  ╭─ wants approval ─────────────────────────────────────────────╮                       
+     working                 ▕│  │ bash  npm i stripe@15                                        │                       
+                             ▕│  │   Allow once     Deny                                        │                       
+   ✕ reload                  ▕│  ╰──────────────────────────────────────────────────────────────╯                       
+     agent exited with co…   ▕│                                                                                         
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                        
+                                                                                                                       ▕
+                                                                                                                       ▕
+                                                                                                                       ▕
+                                                                                                                       ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                  ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Extensions     Settings     Mute     Keep awake     claude-opus-5 ▾ · openrouter │ high ▾ │ 900k tok │ $1.90 today ▾ 

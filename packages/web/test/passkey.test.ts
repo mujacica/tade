@@ -178,8 +178,8 @@ describe('a passkey, made in the minutes after pairing', () => {
       const p = await phone()
       expect(await standing(p)).toMatchObject({ asks: true, made: false, until: null, hours: 12 })
       expect((await standing(p)).makeBy).toBe(new Date(p.clock.at + ENROL_MS).toISOString())
-      // Reading never asks; acting does, before anything about the act is read.
-      expect((await as(p, '/api/snapshot')).status).toBe(200)
+      // Reading asks too: a session off this machine's door is a passkey login.
+      expect((await as(p, '/api/snapshot')).status).toBe(403)
       expect(await park(p)).toEqual({ status: 403, error: 'unproven' })
       expect(
         p.one.told.some((line) => line.type === 'web_did' && line.detail.why === 'unproven'),
@@ -220,7 +220,7 @@ describe('a passkey, made in the minutes after pairing', () => {
   })
 
   itSetgid(
-    'is never made later: past the minutes after pairing, the phone reads and does not act',
+    'is never made later: past the minutes after pairing, the phone does nothing',
     async () => {
       const p = await phone()
       p.clock.at += ENROL_MS
@@ -228,7 +228,7 @@ describe('a passkey, made in the minutes after pairing', () => {
       const set = await challenge(p)
       expect(set.status).toBe(404)
       expect(await park(p)).toEqual({ status: 403, error: 'unproven' })
-      expect((await as(p, '/api/snapshot')).status).toBe(200)
+      expect((await as(p, '/api/snapshot')).status).toBe(403)
     },
   )
 
@@ -236,8 +236,8 @@ describe('a passkey, made in the minutes after pairing', () => {
     'stands in front of the person’s own phone talking to Tade, which reaches what the Mac does',
     async () => {
       // Full access answers a phone's message with the keyboard's reach, so the
-      // public name asks the same proof of it as of any act: a session copied
-      // off the phone reads and cannot start, sync or change anything.
+      // public name asks the login of it as of everything: a session copied
+      // off the phone cannot start, sync or change anything.
       const p = await phone(12, true)
       const ask = async () => {
         const got = await as(p, '/api/ask/ask', { said: 'sync sentry', was: 'idle' })
@@ -423,12 +423,12 @@ describe('what is said where the hours are set', () => {
     // A passkey is not *only that phone can act*: a synced one is the
     // keychain's, and the proof still rides on that device's session.
     // `separation.test.ts` holds it to never calling anything safe or secure.
-    expect(PASSKEY_BEFORE_ACTING).toContain('a session copied off it reads and cannot act')
+    expect(PASSKEY_BEFORE_ACTING).toContain('a session copied off it reads nothing and cannot act')
     expect(PASSKEY_BEFORE_ACTING).toContain('in the minutes after it pairs')
-    expect(PASSKEY_BEFORE_ACTING).toContain('reads until it pairs again')
+    expect(PASSKEY_BEFORE_ACTING).toContain('can do nothing from away until it pairs again')
     expect(PASSKEY_BEFORE_ACTING).toContain('your keychain’s rather than the phone’s')
     expect(PASSKEY_BEFORE_ACTING).toContain('still needs that device’s own session')
-    expect(PASSKEY_BEFORE_ACTING).toContain('Reading never asks')
+    expect(PASSKEY_BEFORE_ACTING).toContain('Anywhere but this machine itself')
     // An hour at least: nought was a session acting unasked (`PASSKEY_FLOOR_HOURS`).
     expect(PASSKEY_BEFORE_ACTING).toContain(
       'It is an hour at least, so a session never acts unasked',
@@ -439,13 +439,14 @@ describe('what is said where the hours are set', () => {
 })
 
 describe('where nothing is asked', () => {
-  // A surface asking nothing is one whose away view is off (`surfaceOf`): no
-  // number of hours in the file makes one any more. The guard still answers it.
-  itSetgid('asks nothing and offers nothing with the hours at nought', async () => {
+  // A surface with the hours at nought is one whose away view is off
+  // (`surfaceOf`): no number in the file makes one any more. The guard still
+  // answers it, and off this machine's door no login holds at all.
+  itSetgid('offers no passkey and lets nothing in with the hours at nought', async () => {
     const p = await phone(0)
-    expect(await standing(p)).toMatchObject({ asks: false, makeBy: null })
+    expect(await standing(p)).toMatchObject({ asks: true, offered: false, makeBy: null })
     expect((await challenge(p)).status).toBe(404)
-    expect(await park(p)).toEqual({ status: 400, error: 'malformed' })
+    expect(await park(p)).toEqual({ status: 403, error: 'unproven' })
   })
 
   it('asks nothing on this machine, nor offers a passkey there', async () => {

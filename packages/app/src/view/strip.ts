@@ -13,6 +13,7 @@ import { blank, type Drawn, fit, type Pointer, Row, shiftRegions } from '../ui.t
 import { bottomTabs, terminalBody } from './foot.ts'
 import { pointedIn, typingIn } from './lane.ts'
 import { inputBox, inputRows } from './line.ts'
+import { machineViews } from './machine-view.ts'
 import { barBeside } from './rows.ts'
 import { splitView } from './split.ts'
 import { clock, wrapWords } from './text.ts'
@@ -51,15 +52,7 @@ export function renderStrip(
     left.text(tail, skin.chrome)
     bar = left.build().text
   } else {
-    const tabs = bottomTabs(
-      state,
-      width,
-      skin,
-      pointer,
-      frame.now ?? 0,
-      frame.unread === true,
-      frame.talkTabs ?? [],
-    )
+    const tabs = bottomTabs(state, width, skin, pointer, machineViews(state, frame))
     bar = tabs.text
     barHits = tabs.hits
   }

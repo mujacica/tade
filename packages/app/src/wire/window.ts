@@ -7,24 +7,28 @@ import {
   grownSince,
   type LayoutPrefs,
   type RememberedWindow,
+  railShown,
   whereYouWere,
   worthKeeping,
 } from '../layout.ts'
+import { type Machines, withoutHidden } from '../machines.ts'
 import {
   type AgentMark,
   type AppState,
   conversing,
   FOLDED_AT_START,
   focusTask,
+  laneWithKeyboard,
   markOf,
   ORCHESTRATOR_TAB,
   shownName,
   toggleDone,
 } from '../model.ts'
 import { narrowing } from '../queue-view.ts'
-import { windowTitle } from '../title.ts'
+import { type TitleFacts, windowTitle } from '../title.ts'
 import { type Entry, onATurn } from '../transcript.ts'
 import { type Shown, turnedSince, turning, untilTurns } from '../turning.ts'
+import { countedThere } from '../view/machine-view.ts'
 import {
   type Actions,
   clockOf,
@@ -34,6 +38,7 @@ import {
   type Wiring,
   whenShort,
 } from './context.ts'
+import { LaneKeyboard } from './lane-keyboard.ts'
 
 // The window as a window: how big its regions are, what it says in the
 // terminal's own title, and where you were last time.
@@ -55,6 +60,13 @@ export interface WindowDeps {
   stop(): Promise<void>
   /** A frame for news (`TimedScreen.requestNews`): what the spinner's clock asks for. */
   news(): void
+  /**
+   * The linked Tade Servers, whose agents the title and the tab's bar count
+   * beside this machine's own; none linked where absent.
+   */
+  machines?(): Machines
+  /** What waits on the person here (DECISIONS' count): while any does, the rail is drawn. */
+  waiting?(): number
 }
 
 /** The lanes ending this Tade now would end, counting `besides` beside the agents' own. */
@@ -116,10 +128,13 @@ export class Window implements Subject {
    * closed keeps it. Undefined until the view is put back.
    */
   private thereWritten: AppState['there'] | undefined = undefined
+  /** Which lane has the keyboard, told to the lanes when it changes (`lane-keyboard.ts`). */
+  private readonly keyboard: LaneKeyboard
 
   constructor(wire: Wiring, deps: WindowDeps) {
     this.wire = wire
     this.deps = deps
+    this.keyboard = new LaneKeyboard(wire.opts.client, (err) => wire.note(err))
   }
 
   /**
@@ -134,6 +149,8 @@ export class Window implements Subject {
     const layout = this.layout()
     this.drawnGrown = layout.grow === true
     const state = this.wire.state
+    // Only the face somebody sits at says which lane its keyboard is in: a phone's is its own.
+    if (this.wire.face.fronts) this.keyboard.now(laneWithKeyboard(state))
     // Only the face somebody sits at writes the window's file (`faces.ts`).
     if (
       this.wire.face.fronts &&
@@ -273,11 +290,16 @@ export class Window implements Subject {
    * the order of agents and projects, where you were in each, what was folded.
    */
   restoreView(): void {
-    const { sidebarWidth, stripHeight, order, projectOrder, spots, ...view } = this.recall()
+    const { sidebarWidth, stripHeight, railWidth, order, projectOrder, spots, ...view } =
+      this.recall()
     const state = this.wire.state
     this.wire.put({
       ...state,
-      sizes: { ...(sidebarWidth ? { sidebarWidth } : {}), ...(stripHeight ? { stripHeight } : {}) },
+      sizes: {
+        ...(sidebarWidth ? { sidebarWidth } : {}),
+        ...(stripHeight ? { stripHeight } : {}),
+        ...(railWidth ? { railWidth } : {}),
+      },
       order: order ?? {},
       projectOrder: projectOrder ?? [],
       // Where you were in each project, so coming back to one tomorrow is the
@@ -380,11 +402,21 @@ export class Window implements Subject {
     const sizes = this.wire.state.sizes
     const sidebarWidth = sizes.sidebarWidth ?? window.sidebar_width
     const stripHeight = sizes.stripHeight ?? window.strip_height
+    // The rail while a server is linked or anything waits on you, as the
+    // drawing has it (`view.ts`, `railShown`): a lane sized without its
+    // columns would draw under it.
+    const rail = railShown(
+      this.wire.opts.linkedServers?.held().length ?? 0,
+      this.deps.waiting?.() ?? 0,
+      this.wire.state.side === 'decisions',
+    )
     return {
       ...(sidebarWidth ? { sidebarWidth } : {}),
       ...(stripHeight ? { stripHeight } : {}),
+      ...(sizes.railWidth ? { railWidth: sizes.railWidth } : {}),
       bottom: this.wire.state.bottomMode,
       grow: this.growing(),
+      rail,
     }
   }
 
@@ -417,11 +449,19 @@ export class Window implements Subject {
     const now = this.wire.now()
     const count = (mark: AgentMark) =>
       this.wire.state.panes.filter((pane) => markOf(pane) === mark).length
-    const title = windowTitle({
-      working: count('working'),
-      waiting: count('needs-you'),
-      failed: count('failed'),
-      agents: this.wire.state.panes.length,
+    // Every machine's agents, not only this one's: one asking for you on vps
+    // is as much somebody waiting as one here, and the bar is what is seen
+    // from another tab. Counted as the top row's tabs count them, the
+    // projects hidden here left out as the top row leaves them out.
+    const machines = this.deps.machines?.()
+    const there = countedThere(
+      machines === undefined ? [] : withoutHidden(machines, this.wire.state.there).remotes,
+    )
+    const facts: TitleFacts = {
+      working: count('working') + there.working,
+      waiting: count('needs-you') + there.waiting,
+      failed: count('failed') + there.failed,
+      agents: this.wire.state.panes.length + there.agents,
       // The same rule the tab at the foot draws its mark from (`onATurn`), so
       // the title and the window can never say two things about one turn. The
       // microphone wins it: that is never something to have to infer.
@@ -434,7 +474,11 @@ export class Window implements Subject {
       where,
       now,
       looking: this.wire.live?.hasLooked !== true,
-    })
+    }
+    const title = windowTitle(facts)
+    // No bar on the terminal's tab (`OSC 9;4`): Ghostty draws one as a line
+    // across the top of the whole window, over Tade's own top row, and the
+    // title and the top row already say what it said.
     const due = now - this.titledAt >= RETITLE_MS
     if (title === this.titled && !due) return
     this.titled = title

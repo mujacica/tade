@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { HookRung, NetworkAddress } from '@tade/core'
 import type { WebAccounts } from './accounts.ts'
 import type { WebActing } from './acting.ts'
+import type { WebActivity } from './activity.ts'
 import type { WebMenus } from './agent-menu.ts'
 import type { WebAnswers } from './answered.ts'
 import type { WebAsking } from './asking.ts'
@@ -12,6 +13,7 @@ import type { WebEarlier } from './earlier.ts'
 import type { WebFinding } from './finding.ts'
 import type { WebSaidPicture } from './handed.ts'
 import type { Streams } from './peers.ts'
+import type { PlaceSource } from './places.ts'
 import type { WebPlain } from './plain.ts'
 import type { WebPushing } from './pushing.ts'
 import type { Reach } from './reach.ts'
@@ -135,6 +137,13 @@ export interface ServerOptions {
    */
   acting?: WebActing
   /**
+   * The machine rail's places (`places.ts`): where a verb whose body names
+   * another place is carried (`acted.ts`). Handed over beside
+   * `acting` and only with it; absent, a verb naming another place is no
+   * such place, and one naming none is this machine's as it always was.
+   */
+  places?: PlaceSource
+  /**
    * What a paired device may *say to Tade*, where a person turned talking on.
    *
    * **Optional, and its absence is the guarantee**, exactly as `acting` is: a
@@ -208,6 +217,11 @@ export interface ServerOptions {
    */
   earlier?: WebEarlier
   /**
+   * One agent's moments read further back than the window holds, out of the
+   * whole journal (`activity.ts`). Absent, what the window holds is all there is.
+   */
+  activity?: WebActivity
+  /**
    * Finding something in the whole of it, and reading the record around what
    * was found (`finding.ts`). Absent, only what a page holds can be searched.
    */
@@ -276,6 +290,11 @@ export interface ServerOptions {
    * whoever runs it.
    */
   interfaces?: () => Readonly<Record<string, readonly NetworkAddress[] | undefined>>
+  /**
+   * Where the home network's listener binds (`surfaces.web.network`): every
+   * interface unless a test says otherwise, because no test may bind the LAN.
+   */
+  networkAt?: readonly string[]
 }
 
 /** The away view, as the window holds it. */
@@ -293,6 +312,13 @@ export interface WebServer {
   readonly bound: readonly string[]
   /** The socket Caddy connects to, while the public listener is up; null otherwise. */
   readonly public: string | null
+  /** The home network's `name:port`, while its listener is up; null otherwise. */
+  readonly network: string | null
+  /**
+   * The certificate authority a phone installs to trust it, while it is up:
+   * its fingerprint as a phone draws it, and the plain-http page that serves it.
+   */
+  readonly networkCa: { fingerprint: string; page: string } | null
   /** Why there is no public listener where a public name is set: the warning's own words. */
   readonly publicTrouble: string | null
   /**

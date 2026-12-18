@@ -15,12 +15,12 @@ import { readBody } from './request.ts'
 // window, or `tade serve` on a machine nobody sits at, so a server is managed
 // without stopping it.
 //
-// **The person's, and never the orchestrator's.** A paired device's: adding
-// or signing in an account is what the person may do at the machine, and every
-// paired device is the person's own. No orchestrator tool
-// reaches these doors, and in `settingReach` the `accounts` subtree — what
-// makes a sign-in exist — is `never`, while which one new agents run as is
-// `asked`, so only the person's own words can move it.
+// **The person's.** A paired device's: adding or signing in an account is
+// what the person may do at the machine, and every paired device is the
+// person's own. No orchestrator tool reaches these doors; the orchestrator
+// adds or removes one through `tade_setting_change` on `accounts.<name>
+// .harness`, on the person's own words naming it (`settingReach`), and never
+// signs one in or types a key.
 
 /** The most a name or a harness may be on the wire. */
 const NAME_MAX = 64

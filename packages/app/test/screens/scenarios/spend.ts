@@ -24,12 +24,14 @@ import { base, frame, NOW, ran, type Scenario, usage } from './fixtures.ts'
  */
 const spent = [
   usage(null, 'openrouter/anthropic/claude-opus-5', 412_000, 0.58, {
-    harness: 'pi',
+    harness: 'durable',
     provider: 'openrouter',
     priced: 'exact',
   }),
   usage('checkout/stripe-v15', 'claude-opus-5', 880_000, 1.26, {
-    harness: 'claude-code',
+    harness: 'durable',
+    provider: 'claude-code',
+    plan: true,
     priced: 'estimate',
     // How they divide, which is the whole of what the estimate beside the plan
     // is made of: at the input rate alone this morning would be a fifth of what
@@ -37,21 +39,21 @@ const spent = [
     parts: { input: 80_000, output: 120_000, cacheRead: 680_000 },
   }),
   usage('checkout/refunds', 'anthropic/claude-opus-5', 460_000, 0.62, {
-    harness: 'pi',
+    harness: 'durable',
     provider: 'anthropic',
     priced: 'exact',
   }),
   usage('search/pagination', 'anthropic/claude-sonnet-5', 148_000, 0.2, {
-    harness: 'pi',
+    harness: 'durable',
     provider: 'anthropic',
     priced: 'exact',
   }),
-  // Codex counts tokens and prices none of them, and this one is on an API
-  // key, so the work was billed per token and nobody who ran it will say what
-  // it cost. Tade prices it off the published rate for the model and marks it
-  // `≈` — its own claim, never a bill, and never added to one in silence.
+  // A turn on a model nobody priced, on an API key, so the work was billed per
+  // token and nobody who ran it will say what it cost. Tade prices it off the
+  // published rate for the model and marks it `≈` — its own claim, never a
+  // bill, and never added to one in silence.
   usage('search/reindex', 'gpt-5.3-codex', 620_000, 0, {
-    harness: 'codex',
+    harness: 'durable',
     account: 'work',
     priced: 'none',
     parts: { input: 60_000, output: 20_000, cacheRead: 540_000 },
@@ -62,22 +64,19 @@ const spent = [
  * What every sign-in there is says about its plan: the list the strip's toggle
  * moves along, and what somebody is told when one of them is nearly gone.
  *
- * Two harnesses that can say, and one that cannot. Claude Code's own sign-in
- * has most of a five-hour window gone, Codex's own is barely touched — which is
- * what the strip has a name and a toggle for rather than one bar — and pi prices
- * every turn and never hears about a plan at all.
- *
- * And who runs as each: new agents run as every harness's own sign-in, and the
- * `search` project runs its Codex agents on the work account the reindex was
- * billed to, which has said nothing about a plan because it is paid per token.
+ * Pi Durable's own sign-in, a Claude Code plan with most of a five-hour window
+ * gone; a second one the orchestrator runs as, nearly out for the week — which
+ * is what the strip has a name and a toggle for rather than one bar; and a
+ * work account on a key, which the `search` project runs as and which says
+ * nothing about a plan because it is paid per token.
  */
 const plans: PlanSource[] = [
   {
-    harness: 'claude-code',
+    harness: 'durable',
     account: null,
     can: 'while-working',
     pays: 'plan',
-    why: 'reports it as one of its agents replies, so there is nothing to show until one has',
+    why: 'hears a Claude Code plan’s windows with every answer, so there is nothing to say until one of its agents has replied',
     said: {
       at: NOW - 6 * 60_000,
       windows: [
@@ -87,14 +86,14 @@ const plans: PlanSource[] = [
     },
     uses: { newAgents: true, projects: [] },
   },
-  // A second sign-in of the same harness, which the orchestrator runs as: the
-  // two must read as two, on every surface that names them.
+  // A second sign-in, which the orchestrator runs as: the two must read as two,
+  // on every surface that names them.
   {
-    harness: 'claude-code',
+    harness: 'durable',
     account: 'personal',
     can: 'while-working',
     pays: 'plan',
-    why: 'reports it as one of its agents replies, so there is nothing to show until one has',
+    why: 'hears a Claude Code plan’s windows with every answer, so there is nothing to say until one of its agents has replied',
     said: {
       at: NOW - 22 * 60_000,
       windows: [{ label: '7d', used: 93, resetsAt: NOW + 86_400_000 }],
@@ -102,34 +101,13 @@ const plans: PlanSource[] = [
     uses: { newAgents: false, projects: [], orchestrator: true },
   },
   {
-    harness: 'codex',
-    account: null,
-    can: 'while-working',
-    pays: 'plan',
-    why: 'says it as each turn ends, so nothing shows until an agent has worked',
-    said: {
-      at: NOW - 41 * 60_000,
-      windows: [{ label: '5h', used: 12, resetsAt: NOW + 7_200_000 }],
-    },
-    uses: { newAgents: true, projects: [] },
-  },
-  {
-    harness: 'codex',
+    harness: 'durable',
     account: 'work',
     can: 'while-working',
     pays: 'per-token',
-    why: 'says it as each turn ends, so nothing shows until an agent has worked',
+    why: 'hears a Claude Code plan’s windows with every answer, so there is nothing to say until one of its agents has replied',
     said: null,
     uses: { newAgents: false, projects: ['search'] },
-  },
-  {
-    harness: 'pi',
-    account: null,
-    can: 'none',
-    pays: 'per-token',
-    why: 'is never told what a plan has left; it prices each turn instead',
-    said: null,
-    uses: { newAgents: true, projects: [] },
   },
 ]
 

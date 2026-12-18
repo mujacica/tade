@@ -5,12 +5,13 @@ import { join } from 'node:path'
 import { configTools } from './tools-config.ts'
 import { documentTools } from './tools-documents.ts'
 import { type Gateable, gateTools } from './tools-gate.ts'
+import { inboxTools } from './tools-inbox.ts'
 import { lessonTools } from './tools-lessons.ts'
 import { listedTools } from './tools-listed.ts'
 import { machineTools } from './tools-machine.ts'
 import { noteTools } from './tools-notes.ts'
+import { personaTools } from './tools-personas.ts'
 import { done, PLAN_AFTER, PLAN_CONTEXT, queueTools, stringList, TOUCHES } from './tools-queue.ts'
-import { raceTools, replayTools } from './tools-race.ts'
 import { intakeTools, templateTools } from './tools-templates.ts'
 
 /** Where extensions live. Set by the orchestrator that launched us. */
@@ -141,7 +142,7 @@ export function orchestratorTools(
 
   tool(
     'tade_limits',
-    'Where every sign-in stands against its plan: each account of each harness, how much of each rolling window it has used, what is left of it and when it starts over \u2014 with the ones at their limit named, and what else there is to run as. Use it when somebody asks whether they are about to run out, when an agent has stopped or slowed and a plan could be the reason, and before telling somebody they can keep working. Each says whether new agents run as it, and which projects name it as theirs. Say what you would move to \u2014 another account of the same harness, another harness, or an API key rather than a subscription \u2014 and move new agents to another account only when the person asked for it in their own words, with tade_setting_change on that harness\u2019s account row (`workers.accounts.<harness>`, or `projects.<name>.accounts.<harness>` for one project): an agent already working stays where it is unless they ask for it to be moved, which is tade_agent_account, and which one you yourself run as is `orchestrator.account`, the same way. Adding, removing or signing in an account is never yours. A sign-in that reports nothing has not reported nothing used: the harnesses that only hear about a plan while one of their agents is working say so in their own words, and that reads as cannot tell, never as zero. None of it is money \u2014 a subscription has no price per turn \u2014 so never add a plan to what anything cost.',
+    'Where every sign-in stands against its plan: each account of each harness, how much of each rolling window it has used, what is left of it and when it starts over \u2014 with the ones at their limit named, and what else there is to run as. Use it when somebody asks whether they are about to run out, when an agent has stopped or slowed and a plan could be the reason, and before telling somebody they can keep working. Each says whether new agents run as it, and which projects name it as theirs. Say what you would move to \u2014 another account of the same harness, another harness, or an API key rather than a subscription \u2014 and move new agents to another account only when the person asked for it in their own words, with tade_setting_change on that harness\u2019s account row (`workers.accounts.<harness>`, or `projects.<name>.accounts.<harness>` for one project): an agent already working stays where it is unless they ask for it to be moved, which is tade_agent_account, and which one you yourself run as is `orchestrator.account`, the same way. Where `workers.swap` is on, as it is unless the person turned it off, Tade itself moves work off a sign-in whose window reaches its threshold to another signed-in account of that harness with room \u2014 new agents at once, running ones between turns \u2014 and back once the window resets, and tells you each move: say what moved rather than moving it again. Adding or removing an account is tade_setting_change on `accounts.<name>.harness`, on their words naming that account; signing one in is theirs, in its harness’s own sign-in. A sign-in that reports nothing has not reported nothing used: the harnesses that only hear about a plan while one of their agents is working say so in their own words, and that reads as cannot tell, never as zero. A sign-in nothing is talking to now carries the last reading Tade remembers (`remembered`, `saidAgo`): each share is at least what was used then, and a window that has started over since is listed under `reset` with no figure \u2014 say it as remembered and how old, never as fresh. None of it is money \u2014 a subscription has no price per turn \u2014 so never add a plan to what anything cost.',
     object({}),
     // From the window: only the process holding the harnesses knows what each
     // last said, and nothing asks anybody on the way.
@@ -197,6 +198,15 @@ export function orchestratorTools(
     'for an agent that writes something up rather than changing code — a plan, an audit, an analysis: the name of the file it writes. Tade keeps it in the project’s documents folder in its home, never in the repository and never committed, and it outlives the task. Tade tells you when the task finishes, with the full path, so you read it and decide what follows. A file that belongs to the project itself — a README, a changelog — is an ordinary change and not this.',
   )
 
+  // Work made from a document names it, so the document reads as acted on
+  // rather than waiting for weeks after its follow-ups landed.
+  const follows = {
+    type: 'array',
+    items: { type: 'string' },
+    description:
+      'the tasks whose documents this work acts on, like app/audit-scopes, when it waits on none of them: what marks each document acted on. Name every one you queue work from; a wait on a task in after already does. Refused for a task that produced no document.',
+  }
+
   tool(
     'tade_task_create',
     "Create a task: a branch, a worktree, and the human's intent recorded verbatim. Pass the intent exactly as they said it, never paraphrased. Give it the context and links you gathered, so the agent that works on it starts knowing what you know.",
@@ -209,13 +219,14 @@ export function orchestratorTools(
         links,
         done,
         produces,
+        follows,
         kind: {
           type: 'string',
           // Self-contained, so `TASK_KINDS` and `TASK_KIND_MEANS` (`@tade/core`)
           // are written out here; a test holds the two the same.
           enum: ['change', 'operate', 'answer', 'research', 'investigate'],
           description:
-            'change (the default): work on code, which its agent does, ending in a branch; operate: status, steering, stopping, approving, scheduling or settings, which you do with your own tools and never an agent — a record of it, with nothing started; answer: a question answered from what the knowledge layer holds (knowledge_ask), on the server, with no agent — a record of it; research: a read-only agent that reads across repositories, documents and notes, changes no code and ends in a document (name it in produces); investigate: research that starts from an error: Sentry’s tools and Seer first, read-only, ending in a document that proposes the change',
+            'change (the default): work on code, which its agent does, ending in a branch; operate: status, steering, stopping, approving, scheduling or settings, which you do with your own tools and never an agent — a record of it, with nothing started; answer: a question answered from what the knowledge layer holds (knowledge_ask), on the server, with no agent — a record of it; research: a read-only agent that reads across repositories, documents and notes, changes no code and ends in a document (name it in produces); investigate: research that starts from an error: Sentry’s tools first, read-only, ending in a document that proposes the change',
         },
       },
       ['project', 'name', 'intent'],
@@ -229,6 +240,7 @@ export function orchestratorTools(
         ...(Array.isArray(p.links) ? { links: p.links } : {}),
         ...(p.done ? { done: String(p.done) } : {}),
         ...(p.produces ? { produces: String(p.produces) } : {}),
+        ...(Array.isArray(p.follows) ? { follows: p.follows.map(String) } : {}),
         ...(p.kind ? { kind: String(p.kind) } : {}),
       }),
   )
@@ -276,6 +288,7 @@ export function orchestratorTools(
               prompt: string('what to tell the agent first'),
               done,
               produces,
+              follows,
               after: PLAN_AFTER,
               touches: stringList(TOUCHES),
               at: string(
@@ -373,7 +386,9 @@ export function orchestratorTools(
     object(
       {
         task: string('task id, like checkout/refunds'),
-        harness: string('the harness id: pi or claude-code'),
+        harness: string(
+          'the harness id: pi, claude-code, codex, acp, grok, opencode or durable (Pi Durable, on trial)',
+        ),
       },
       ['task', 'harness'],
     ),
@@ -491,12 +506,12 @@ export function orchestratorTools(
 
   tool(
     'tade_run_cleanup',
-    'Stop agents that match a state filter: idle (not actively working), done (ready to merge, in review state), failed, or all (any non-working agent). Use when the human asks to clean up finished or failed agents.',
+    'Stop agents that match a state filter: idle (not actively working), done (finished: the journal says so, by tade_done, its done rule or a person — never an agent that only stopped), failed, or all (any non-working agent). Use when the human asks to clean up finished or failed agents.',
     object({ filter: string('which agents to stop: idle, done, failed, or all') }, ['filter']),
     async (p) => {
       const filter = String(p.filter).toLowerCase()
       const status = JSON.parse(await runCli(['status', '--json'])) as {
-        projects: Array<{ tasks: Array<{ id: string; state: string }> }>
+        projects: Array<{ tasks: Array<{ id: string; state: string; finished?: object | null }> }>
       }
       const toStop: string[] = []
       for (const project of status.projects) {
@@ -506,8 +521,11 @@ export function orchestratorTools(
               ? task.state !== 'working'
               : filter === 'idle'
                 ? task.state !== 'working'
-                : filter === 'done'
-                  ? task.state === 'review'
+                : // Finished is `task_done` and nothing else: `review` is an agent
+                  // whose turn ended, which one that stopped mid-work also is.
+                  // Put back to work after it, it is working.
+                  filter === 'done'
+                  ? task.finished != null && task.state !== 'working'
                   : filter === 'failed'
                     ? task.state === 'failed'
                     : false
@@ -573,7 +591,9 @@ export function orchestratorTools(
     'tade_chat_open',
     'Open a chat: an agent in the lower pane with no task, no project, no branch and nothing to commit — for asking about this machine, or researching something that is nobody\'s repository. Use it when somebody wants an agent to talk to rather than work done: "give me an agent", "open me a claude", "I just want to ask something". Not for work on a project — that is a task with an agent in it (tade_task_create, tade_run_start) — and not instead of a terminal, which runs commands rather than answering. It starts in their home folder unless you say otherwise, and it costs money like any other agent: say which harness you opened and that stopping it is tade_run_stop with the id it comes back with.',
     object({
-      harness: string('which agent to talk to: pi, claude-code or codex. The default unless said'),
+      harness: string(
+        'which agent to talk to: pi, claude-code, codex, acp, grok, opencode or durable (Pi Durable, on trial). The default unless said',
+      ),
       prompt: string('what to ask it first, in their words. Leave it out to just open one'),
       cwd: string(
         'a folder for it to look at, when they named one. Work on a project is a task with an agent in it, never a chat standing in its checkout',
@@ -692,7 +712,7 @@ export function orchestratorTools(
 
   // Tade configuring itself, and the work it runs. Each in a file of its own
   // because what it may touch is a boundary, worth reading in one place.
-  const groups = [configTools, documentTools, lessonTools, templateTools, raceTools, replayTools]
+  const groups = [configTools, documentTools, inboxTools, lessonTools, personaTools, templateTools]
   const intake = opts.intake ?? process.env.TADE_INTAKE === '1'
   for (const group of intake ? [...groups, intakeTools] : groups) tools.push(...group(rpc))
   tools.push(...machineTools(rpc, runTade), ...noteTools(rpc, runTade))

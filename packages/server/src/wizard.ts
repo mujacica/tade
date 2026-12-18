@@ -1,5 +1,7 @@
 import { HOOK_SECRETS } from '@tade/core'
+import { JIRA_ACCOUNT } from '@tade/core/jira-account'
 import { LINEAR_AGENT } from '@tade/core/linear-agent'
+import { NOTION_CONNECTION } from '@tade/core/notion-connection'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import { linearAgentInstallUrl, linearAgentMakeUrl } from '@tade/integrations-linear'
 import type { ProjectEnvironment, SetupFacts } from './setup.ts'
@@ -48,7 +50,7 @@ export interface WizardStep {
 
 /** An app the Apps step connects, as its tile and its numbered steps need it. */
 export interface WizardApp {
-  id: 'slack' | 'linear' | 'github' | 'sentry'
+  id: 'slack' | 'linear' | 'github' | 'sentry' | 'notion' | 'jira'
   title: string
   blurb: string
   done: boolean
@@ -60,6 +62,11 @@ export interface WizardApp {
   held: Record<string, boolean>
   /** Links the person opens in that service, by what they are for. */
   links: Record<string, string>
+  /**
+   * What the service delivered to the door before the server held its secret
+   * (Notion's verification token), for the person to paste back; null where nothing came.
+   */
+  offered: string | null
 }
 
 export interface Wizard {
@@ -145,7 +152,7 @@ export const moveToTunnel = (name: string) =>
 /** A kept model, in the words the cards use. */
 const KEPT_TITLES: Record<string, string> = {
   subscription: 'Claude subscription',
-  codex: 'ChatGPT subscription',
+  chatgpt: 'ChatGPT subscription',
   anthropic: 'Anthropic key',
   openrouter: 'OpenRouter key',
   openai: 'OpenAI key',
@@ -169,10 +176,10 @@ export function wizardOf(facts: SetupFacts): Wizard {
   // Claude's subscription is the `subscription` key, signed in to or pasted.
   const models = facts.models ?? []
   const kept = [
-    ...(models.includes('subscription') || facts.subscriptions?.includes('claude-code')
+    ...(models.includes('subscription') || facts.subscriptions?.includes('claude')
       ? ['subscription']
       : []),
-    ...(facts.subscriptions?.includes('codex') ? ['codex'] : []),
+    ...(facts.subscriptions?.includes('chatgpt') ? ['chatgpt'] : []),
     ...models.filter((one) => one !== 'subscription'),
   ].map((id) => ({ id, title: KEPT_TITLES[id] ?? id }))
 
@@ -249,7 +256,7 @@ export function wizardOf(facts: SetupFacts): Wizard {
     {
       id: 'apps',
       title: 'Apps',
-      blurb: 'Slack, Linear, webhooks',
+      blurb: 'Slack, Linear, Jira, Sentry, Notion, webhooks',
       need: 'optional',
       done: apps.some((one) => one.done),
       summary: apps.some((one) => one.done)
@@ -316,6 +323,7 @@ function appsOf(facts: SetupFacts, reachable: boolean): WizardApp[] {
   const at = (source: string) => (reachable ? `${facts.origin}/hooks/${source}` : null)
   const slack = facts.slack ?? { bot: false, app: false }
   const linear = facts.linear ?? { clientId: null, clientSecret: false, token: false }
+  const jira = facts.jira ?? { site: false, email: false, account: false, token: false }
   return [
     {
       id: 'slack',
@@ -328,6 +336,7 @@ function appsOf(facts: SetupFacts, reachable: boolean): WizardApp[] {
       url: at('slack'),
       held: { 'hooks.slack': facts.hooks.slack, 'slack.bot': slack.bot, 'slack.app': slack.app },
       links: { apps: 'https://api.slack.com/apps' },
+      offered: null,
     },
     {
       id: 'linear',
@@ -353,6 +362,7 @@ function appsOf(facts: SetupFacts, reachable: boolean): WizardApp[] {
               : {}),
           }
         : {},
+      offered: null,
     },
     {
       id: 'github',
@@ -371,6 +381,7 @@ function appsOf(facts: SetupFacts, reachable: boolean): WizardApp[] {
       url: at('github'),
       held: { 'hooks.github': reachable && facts.hooks.github },
       links: {},
+      offered: null,
     },
     {
       id: 'sentry',
@@ -383,6 +394,38 @@ function appsOf(facts: SetupFacts, reachable: boolean): WizardApp[] {
       links: {
         integrations: 'https://sentry.io/settings/developer-settings/new-internal/',
       },
+      offered: null,
+    },
+    {
+      id: 'notion',
+      title: 'Notion',
+      blurb: 'pages your agents can read',
+      // Its token is what reads Notion; the webhook only makes an edit read sooner.
+      done: facts.notion ?? false,
+      // The half-hourly reconcile needs no public name, so Notion is never locked.
+      locked: null,
+      url: at('notion'),
+      held: { 'notion.token': facts.notion ?? false, 'hooks.notion': facts.hooks.notion },
+      links: { integrations: 'https://www.notion.so/my-integrations' },
+      offered: facts.hooks.notion ? null : (facts.offered?.notion ?? null),
+    },
+    {
+      id: 'jira',
+      title: 'Jira',
+      blurb: 'assign an issue to Tade',
+      // Heard by its webhook, and answered as the account.
+      done: facts.hooks.jira && jira.site && jira.email && jira.account && jira.token,
+      locked: reachable ? null : NEEDS_NAME,
+      url: at('jira'),
+      held: {
+        'hooks.jira': facts.hooks.jira,
+        'jira.site': jira.site,
+        'jira.email': jira.email,
+        'jira.account': jira.account,
+        'jira.token': jira.token,
+      },
+      links: { tokens: 'https://id.atlassian.com/manage-profile/security/api-tokens' },
+      offered: null,
     },
   ]
 }
@@ -415,6 +458,20 @@ export const APPLIES_ON_RESTART: ReadonlyArray<{ title: string; paths: readonly 
       `extensions.intake.${LINEAR_AGENT.clientId.key}`,
       `extensions.intake.${LINEAR_AGENT.clientSecret.key}`,
       `extensions.intake.${LINEAR_AGENT.token.key}`,
+    ],
+  },
+  {
+    title: 'Notion',
+    paths: [
+      `extensions.${HOOK_SECRETS.notion.extension}.${HOOK_SECRETS.notion.key}`,
+      `extensions.${NOTION_CONNECTION.extension}.${NOTION_CONNECTION.key}`,
+    ],
+  },
+  {
+    title: 'Jira',
+    paths: [
+      `extensions.intake.${HOOK_SECRETS.jira.key}`,
+      ...Object.values(JIRA_ACCOUNT).map((one) => `extensions.intake.${one.key}`),
     ],
   },
 ]

@@ -15,7 +15,7 @@ import type { Wiring } from '../../src/wire/context.ts'
 // is ask the client, and a real window answers that with a real PTY.
 
 const VIEW = {
-  harness: 'claude-code',
+  harness: 'durable',
   name: 'work',
   ownName: null,
   kind: 'subscription' as const,
@@ -100,8 +100,8 @@ describe('this machine’s accounts, at its door', () => {
     expect(answer.keys).toBe(KEYS_AND_AGENTS)
     expect(answer.accounts).toEqual([
       {
-        harness: 'claude-code',
-        title: 'Claude Code',
+        harness: 'durable',
+        title: 'Pi Durable',
         name: 'work',
         ownName: null,
         kind: 'subscription',
@@ -123,14 +123,11 @@ describe('this machine’s accounts, at its door', () => {
 
   it('carries a press out with the workbench’s own act, the window following what it wrote, written down as the device’s', async () => {
     const { subject, did, journal } = world()
-    const answer = await subject.carry(
-      { do: 'use', harness: 'claude-code', account: 'work' },
-      'phone1',
-    )
-    expect(answer.said).toBe('New Claude Code agents run as work.')
+    const answer = await subject.carry({ do: 'use', harness: 'durable', account: 'work' }, 'phone1')
+    expect(answer.said).toBe('New Pi Durable agents run as work.')
     expect(answer.trouble).toBe(false)
     expect(did).toEqual([
-      { what: 'useAccount', with: ['claude-code', 'work'] },
+      { what: 'useAccount', with: ['durable', 'work'] },
       { what: 'use', with: [] },
       { what: 'reread', with: [] },
     ])
@@ -138,15 +135,15 @@ describe('this machine’s accounts, at its door', () => {
     expect(journal).toEqual([
       { type: 'web_did', detail: { device: 'phone1', verb: 'account use', state: 'done' } },
     ])
-    await subject.carry({ do: 'add', harness: 'claude-code', name: 'Ci', kind: 'api-key' }, 'p')
+    await subject.carry({ do: 'add', harness: 'durable', name: 'Ci', kind: 'api-key' }, 'p')
     await subject.carry({ do: 'key', account: 'ci', key: 'sk-test' }, 'p')
-    await subject.carry({ do: 'name', harness: 'claude-code', name: '' }, 'p')
+    await subject.carry({ do: 'name', harness: 'durable', name: '' }, 'p')
     expect(did.filter((one) => !['use', 'reread'].includes(one.what))).toEqual([
-      { what: 'useAccount', with: ['claude-code', 'work'] },
-      { what: 'addAccount', with: [{ name: 'Ci', harness: 'claude-code', kind: 'api-key' }] },
+      { what: 'useAccount', with: ['durable', 'work'] },
+      { what: 'addAccount', with: [{ name: 'Ci', harness: 'durable', kind: 'api-key' }] },
       { what: 'saveAccountKey', with: ['ci', 'sk-test'] },
       // An empty name takes the name away.
-      { what: 'nameOwnSignIn', with: ['claude-code', null] },
+      { what: 'nameOwnSignIn', with: ['durable', null] },
     ])
     // A key typed on the phone is never written down.
     expect(JSON.stringify(journal)).not.toContain('sk-test')
@@ -167,12 +164,12 @@ describe('this machine’s accounts, at its door', () => {
 describe('what a terminal beside `tade serve` asked of the accounts', () => {
   it('is done on the beat with the workbench’s own act, answered, and the window follows it', async () => {
     const { subject, did, home } = world()
-    const id = await requestAccount(home, { do: 'use', harness: 'claude-code', account: 'work' })
+    const id = await requestAccount(home, { do: 'use', harness: 'durable', account: 'work' })
     const waiting = awaitAccount(home, id, { takeMs: 2_000, doMs: 2_000, everyMs: 10 })
     await subject.takeRequests()
     expect(await waiting).toEqual({ ok: true, named: 'work' })
     expect(did).toEqual([
-      { what: 'useAccount', with: ['claude-code', 'work', undefined] },
+      { what: 'useAccount', with: ['durable', 'work', undefined] },
       { what: 'use', with: [] },
       { what: 'reread', with: [] },
     ])

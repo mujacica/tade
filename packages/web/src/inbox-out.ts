@@ -1,0 +1,97 @@
+import { type Answered, WAITING_GROUPS, WAITING_KINDS, type Waiting } from '@tade/core/pure'
+import { z } from 'zod'
+import { type Budget, textOf } from './page.ts'
+import { SaidSchema } from './said.ts'
+
+// What waits on the person, as the away view carries it: `@tade/core`'s
+// `waitingItems` and its trace (`answeredFrom`), folded by the window — the
+// one list DECISIONS draws, this machine's tile counts and the page's Inbox
+// is grouped by, so none of the three can disagree.
+//
+// **A leaf of its own**, as `said.ts` is: `protocol.ts` composes it, and every
+// string in it is somebody's words — an agent's question, a proposal's title,
+// what was answered — so each crosses as a `Said` cut to the text budget, and
+// arrives already cleaned by the window (`cleanText`), never raw.
+
+/** One thing that waits, as a page reads it. */
+export const WaitingRowSchema = z.strictObject({
+  /** Stable while it waits (`Waiting.key`): what a page keys a row by. */
+  key: z.string(),
+  kind: z.enum(WAITING_KINDS),
+  group: z.enum(WAITING_GROUPS),
+  owner: z.enum(['person', 'orchestrator']),
+  project: z.string(),
+  /** The task it is about, or null for a question nobody's task put. */
+  task: z.string().nullable(),
+  /** A document's name inside its task's folder, as the page's document rows name it. */
+  doc: z.string().nullable(),
+  /** When it began waiting (ms), or null where nothing said. */
+  since: z.number().nullable(),
+  says: SaidSchema.nullable(),
+  options: z.array(z.string()).max(20),
+  recommended: z.int().nonnegative().nullable(),
+  /** The open question about it (`tade_ask`'s id), or null. */
+  asked: z.string().nullable(),
+  seen: z.boolean(),
+})
+export type WaitingRow = z.infer<typeof WaitingRowSchema>
+
+/** One thing that waited and was answered, and by whom. */
+export const AnsweredRowSchema = z.strictObject({
+  key: z.string(),
+  kind: z.enum(['asked', 'approval', 'lane', 'document', 'proposal']),
+  task: z.string().nullable(),
+  says: SaidSchema.nullable(),
+  answer: SaidSchema.nullable(),
+  by: z.enum(['person', 'orchestrator', 'agent', 'rule', 'unknown']),
+  /** The paired device it was answered from, by id, where it was one. */
+  device: z.string().nullable(),
+  at: z.number(),
+})
+export type AnsweredRow = z.infer<typeof AnsweredRowSchema>
+
+/** The most of each a snapshot carries: a backlog past this is the window's to show. */
+export const INBOX_MOST = { waiting: 200, answered: 50 } as const
+
+export const InboxOutSchema = z.strictObject({
+  waiting: z.array(WaitingRowSchema).max(INBOX_MOST.waiting),
+  answered: z.array(AnsweredRowSchema).max(INBOX_MOST.answered),
+})
+export type InboxOut = z.infer<typeof InboxOutSchema>
+
+/** What the window hands the projection: the fold, every word in it already cleaned. */
+export interface InboxIn {
+  waiting: readonly (Waiting & { doc: string | null })[]
+  answered: readonly Answered[]
+}
+
+/** The fold as a page reads it: every word a `Said` within the text budget. */
+export function inboxOut(inbox: InboxIn, budget: Pick<Budget, 'text'>): InboxOut {
+  return {
+    waiting: inbox.waiting.slice(0, INBOX_MOST.waiting).map((one) => ({
+      key: one.key,
+      kind: one.kind,
+      group: one.group,
+      owner: one.owner,
+      project: one.project,
+      task: one.task,
+      doc: one.doc,
+      since: one.since,
+      says: textOf(one.says, budget.text),
+      options: one.options.slice(0, 20).map((option) => textOf(option, 120)?.words ?? ''),
+      recommended: one.recommended,
+      asked: one.asked,
+      seen: one.seen,
+    })),
+    answered: inbox.answered.slice(0, INBOX_MOST.answered).map((one) => ({
+      key: one.key,
+      kind: one.kind,
+      task: one.task,
+      says: textOf(one.says, budget.text),
+      answer: textOf(one.answer, budget.text),
+      by: one.by,
+      device: one.device,
+      at: one.at,
+    })),
+  }
+}

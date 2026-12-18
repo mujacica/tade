@@ -32,7 +32,9 @@ describe('the unit', () => {
     expect(line('ExecStart')).toEqual([
       'ExecStart=/usr/bin/node /home/you/.local/lib/tade/packages/cli/src/bin.ts serve',
     ])
-    expect(unit).not.toContain('tmux -L')
+    expect(unit).not.toContain('tmux')
+    // What it says of the agents is the agent host, as it is.
+    expect(unit).toContain('# Agents are held by Tade’s agent host, in a scope of its own')
     expect(line('PIDFile')).toEqual([])
     expect(line('ExecStop')).toEqual([])
   })

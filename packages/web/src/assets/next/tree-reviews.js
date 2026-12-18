@@ -68,6 +68,7 @@ export function mergeBand(ctx, again) {
     const press = sureButton('Merge', () => void go(), {
       kind: 'main',
       sure: `Merge ${review.said}? Press again`,
+      again: 'm',
     })
     press.append(kbd('M'))
     return press
@@ -200,6 +201,14 @@ function reviewPart(ctx) {
   const none = el('p', { class: 'quiet', attrs: { role: 'status' } })
   const retry = button('Try again', { does: () => reader.again() })
   const band = mergeBand(ctx, () => reader.again())
+  // Approving it, as you, at the head the screen read: the person's own verdict (`approve`).
+  const verdict = el('section', { class: 'band', attrs: { 'aria-label': 'Approving it' } })
+  const approve = sureButton('Approve', () => void approveIt(), {
+    sure: 'Approve it as you? Press again',
+  })
+  const verdictCame = el('p', { class: 'came', attrs: { role: 'status' } })
+  verdictCame.hidden = true
+  into(verdict, approve, verdictCame)
   /** The checks where its work is: its task's own tree, or the project's where that is its branch. */
   const own = listReader(ctx, 'checks', 'checks', () => ctx.paint())
   const held = el('div', { class: 'review-held' })
@@ -247,7 +256,38 @@ function reviewPart(ctx) {
     return page.saying?.as ? '' : page.saying?.why || 'this machine does not take it'
   }
   into(held, verdicts.node, checks.node, whole.node, talk.node, files.node)
-  into(node, back, title, meta, out, none, retry, band.node, held)
+  into(node, back, title, meta, out, none, retry, band.node, verdict, held)
+
+  /** What a press on approving or resolving came to, said under the band. */
+  function came(got) {
+    textIn(verdictCame, got.said)
+    classOn(verdictCame, 'is-bad', !got.ok)
+    verdictCame.hidden = false
+    verdict.hidden = false
+    reader.again()
+  }
+
+  async function approveIt() {
+    const page = reader.held()
+    if (view?.host === null || view?.host === undefined || page?.review == null) return
+    came(
+      await pressOn(ctx, view.host, 'approve', {
+        review: { rev: page.rev, number: page.review.number },
+      }),
+    )
+  }
+
+  async function resolveIt(thread) {
+    const page = reader.held()
+    if (view?.host === null || view?.host === undefined || page?.review == null) return
+    came(await pressOn(ctx, view.host, 'resolve', { review: page.review.number, thread }))
+  }
+
+  /** Whether this device may press `verb` on this project now. */
+  const may = (verb) =>
+    view?.host !== null &&
+    view?.host !== undefined &&
+    standingOn(view.host, verb, ctx.session()).kind === 'yes'
   let view = null
 
   function lineNode() {
@@ -271,19 +311,24 @@ function reviewPart(ctx) {
 
   function threadNode() {
     const reply = button('Reply', { does: () => void say(item.tadeThread) })
+    // Settled, as you: the conversation as the screen showed it (`resolve`).
+    const settle = button('Resolve', { does: () => void resolveIt(item.tadeThread) })
     const item = into(
       el('li', { class: 'thread' }),
       el('p', { class: 'thread-at' }),
       el('ol'),
       reply,
+      settle,
     )
     return item
   }
 
   function threadIn(item, thread) {
-    const [where, list, reply] = item.children
+    const [where, list, reply, settle] = item.children
     item.tadeThread = thread
     reply.hidden = comment.hidden
+    settle.hidden = thread.resolved || !may('resolve')
+    settle.setAttribute('aria-label', `Resolve the conversation: ${thread.path || 'all of it'}`)
     const at = thread.line === null ? thread.path : `${thread.path}, line ${thread.line}`
     const said = [
       thread.path === '' ? 'About all of it' : at,
@@ -349,6 +394,9 @@ function reviewPart(ctx) {
         read: stood !== null || own.failed(),
       })
       held.hidden = row === null
+      approve.hidden = row === null || row.state !== 'open' || row.decision === 'approved'
+      approve.hidden ||= !may('approve')
+      verdict.hidden = approve.hidden && verdictCame.hidden
       if (row === null) return
       verdicts.say(page.verdicts.length === 0 ? 'Nobody has said yes or no yet.' : '')
       keyed(

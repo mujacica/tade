@@ -1,5 +1,4 @@
 import { type Config, type LivenessTable, livenessOf, type Workspace } from '@tade/core'
-import { newTranscriptReads, type TranscriptReads } from './adoption.ts'
 import { type ConflictsHeld, newConflictsHeld } from './conflicts.ts'
 import { keepIndexesFresh } from './fresh-index.ts'
 import { newProbeGate, type ProbeGate } from './gate.ts'
@@ -99,14 +98,12 @@ export interface StatusCollector {
 export const CLOSED = 'status is no longer being looked at: the window that asked has closed'
 
 /**
- * What whoever polls holds between looks: the gates, what was read of each
- * transcript, the processes, the ports, and the forecast's merges.
+ * What whoever polls holds between looks: the gates, the processes, the ports, and the forecast's merges.
  */
 export interface Held {
   gate: ProbeGate
   projectGate: ProjectGate
   sampler: ProcessSampler
-  transcripts: TranscriptReads
   portsHeld: PortsHeld
   conflicts: ConflictsHeld
 }
@@ -152,7 +149,6 @@ export function lookHere(): StatusCollector {
     gate: newProbeGate(),
     projectGate: newProjectGate(),
     sampler: newProcessSampler(),
-    transcripts: newTranscriptReads(),
     portsHeld: newPortsHeld(),
     conflicts: newConflictsHeld(),
   }

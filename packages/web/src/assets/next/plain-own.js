@@ -202,8 +202,26 @@ export function devicesPage(away, mine, told, now) {
       }),
       part('pair', 'Pair a device', {
         said: away.cannot ?? '',
-        rows:
-          away.code === null
+        rows: [
+          // A device at the door with this machine's own code: let in or turned away here.
+          ...(away.asking === null || away.asking === undefined
+            ? []
+            : [
+                row('asking', `${away.asking.label || 'A device'} asks to pair`, {
+                  said: 'Waiting for you',
+                  tone: 'warn',
+                  facts: [fact('From', away.asking.from)],
+                  presses: [
+                    call(
+                      'Let it in',
+                      { press: 'allow', at: away.asking.at, allow: true },
+                      { sure: 'It will do anything you can. Let it in? Press again' },
+                    ),
+                    call('Turn it away', { press: 'allow', at: away.asking.at, allow: false }),
+                  ],
+                }),
+              ]),
+          ...(away.code === null
             ? away.codes.map((one) =>
                 row(`code:${one.device}`, 'A code waits to be used', {
                   said: `${Math.ceil(one.secondsLeft / 60)} min left`,
@@ -214,8 +232,28 @@ export function devicesPage(away, mine, told, now) {
                   said: `${Math.ceil(away.code.secondsLeft / 60)} min left`,
                   long: away.code.url,
                 }),
-              ],
+              ]),
+        ],
         presses: [call('Make a pairing link', { press: 'code' })],
+      }),
+      // This machine linked to a Tade Server, approved at that server's desk with
+      // your passkey, as `tade server link` does.
+      part('link', 'Link a Tade Server', {
+        rows:
+          away.linking === null || away.linking === undefined
+            ? []
+            : [
+                row('linking', `Approve it at ${away.linking.server}’s desk`, {
+                  said: `code ${away.linking.code}`,
+                  facts: [
+                    fact('Code', away.linking.code),
+                    fact('Key', away.linking.fingerprint),
+                    fact('Good for', `${away.linking.minutes} min`),
+                  ],
+                  long: away.linking.approve,
+                }),
+              ],
+        presses: [call('Link one', { press: 'link' }, { asks: [ask('url', 'Its https address')] })],
       }),
       part('devices', 'Devices', {
         said: away.devices.length === 0 ? 'None is paired.' : '',

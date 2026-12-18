@@ -14,18 +14,12 @@ import {
   type RemoteScreen,
   withoutHidden,
 } from '../machines.ts'
-import {
-  doneTasks,
-  leaveLine,
-  notice,
-  ORCHESTRATOR_TAB,
-  type ScheduleView,
-  showQueue,
-} from '../model.ts'
+import { doneTasks, leaveLine, notice, type ScheduleView, showQueue } from '../model.ts'
 import type { MenuItem } from '../panels/menu/state.ts'
 import { closeDonePanel, confirmRemovePanel, promptPanel } from '../panels/small/state.ts'
 import { QUEUE_SCOPES } from '../queue-view.ts'
 import { notSentThere, type ServerTerminal } from '../servers.ts'
+import { orchestratorTabOf } from '../talk-tab.ts'
 import {
   paneOf,
   queuedOf,
@@ -378,7 +372,7 @@ export class ServerAgents implements Subject, ThereDoor {
       elsewhere: { ...place, tab: { there: lane, lane: id } },
       keyboard: 'pane',
       paneScroll: 0,
-      ...(state.bottom === id ? { bottom: ORCHESTRATOR_TAB } : {}),
+      ...(state.bottom === id ? { bottom: orchestratorTabOf(state.machine) } : {}),
     })
     this.wire.draw()
   }
@@ -651,7 +645,7 @@ export class ServerAgents implements Subject, ThereDoor {
       elsewhere: { ...withoutTab(looked.place), lane: id },
       ...(opts.keyboard ? { keyboard: 'pane' as const } : {}),
       paneScroll: 0,
-      ...(state.bottom === id ? { bottom: ORCHESTRATOR_TAB } : {}),
+      ...(state.bottom === id ? { bottom: orchestratorTabOf(state.machine) } : {}),
     })
     this.wire.draw()
   }

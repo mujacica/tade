@@ -76,16 +76,6 @@ export const FLOOR: Record<string, number> = {
   // the fixing, which starts an agent.
   // 85 -> 89 with ec87e9f4, which wrote a comment from the Desk and tested it (90.7% on Linux).
   'packages/extensions/review': 89,
-  'packages/harnesses/claude': 77,
-  // 67.4% with no `grok` on the PATH and 79.1% with one (MOVES). 67 -> 69
-  // with `still.ts` tested as Claude Code's is (69.7% with no `grok`). What is
-  // measured and untested is `sessions.ts`'s carrying a conversation across.
-  'packages/harnesses/grok': 69,
-  // 93% with no `opencode` on the PATH, its adapter driven against a stand-in
-  // that answers as OpenCode 2.4.1 did; the live lane adds what only the real
-  // one does (MOVES). Its plugin runs inside OpenCode and is measured here
-  // through `plugin.test.ts`, which loads it as OpenCode does.
-  'packages/harnesses/opencode': 91,
   'packages/orchestrator': 77,
   // `src/wire/` is the hole and everything else here is over 89%: the pure
   // layers (`view/` at 97%) are what the goldens hold, and the wiring is what
@@ -93,10 +83,9 @@ export const FLOOR: Record<string, number> = {
   'packages/app': 88,
   // 83 -> 87 at 88.7%, as the ratchet asked once agents running as a Unix
   // user of their own had taken 117 lines out of `src` (9b6725f6).
-  'packages/harnesses/codex': 90,
-  // 93.9 when it came in, every line of it driven against the scripted ACP
-  // agent; 90 -> 93 when it read 94.0 and the ratchet asked.
-  'packages/harnesses/acp': 93,
+  // Not measured when it came in (its tests were written, not run, under the rule that agents
+  // run none): the first full run sets it — at or just under what it reads.
+  'packages/harnesses/durable': 75,
   'packages/extensions/sentry': 84,
   // Went up when `checks_propose` went: what a project checks is read from its
   // own CI and its own hook, so the tool that wrote it down had nothing left to
@@ -197,7 +186,6 @@ export const FLOOR: Record<string, number> = {
   'packages/protocol': 92,
   // 89 -> 92 at 93.3 once the conversation replication went with the machine
   // links (80a50ae3): its take/reload paths were the least-covered part.
-  'packages/harnesses/pi': 92,
   // 89 -> 91 when macOS runners read 93.0. Not 92: `askCwds` reads `/proc` on
   // Linux and `lsof` everywhere else, so ubuntu covers three lines fewer.
   // 91 -> 93 when macOS runners read 95.2 and a laptop 94.7: 1.7 under the
@@ -221,12 +209,6 @@ export const FLOOR: Record<string, number> = {
   'packages/extensions/deps': 94,
   'packages/mcp/stdio': 91,
   // 92 -> 95 when CI's own merged reports read 96.1 on Linux and 96.6 on macOS.
-  'packages/drivers/tmux': 95,
-  // 100 of its lines when it came in, under the driver suite in a `none` box
-  // (and gVisor's where runsc is here, which covers nothing more of it): it is
-  // the tmux driver given a place, and what is left of it is a box that
-  // cannot hold tmux's folder, which its own test makes.
-  'packages/drivers/sandbox': 96,
   'packages/voice/tts': 96,
   // 93 -> 94 when the emulators moved to a thread of their own and read
   // 96.4: what a frame promises is held in place by `emulator.test.ts`, and the
@@ -266,21 +248,9 @@ export const FLOOR: Record<string, number> = {
  * Packages whose coverage is a fact about the machine as well as about the
  * tests, and so have no one reading a ratchet can hold them to.
  *
- * `harnesses/claude/test/live-lane.test.ts` and
- * `orchestrator/test/claude.test.ts` are `describe.runIf(claude)`: they drive
- * the real Claude Code binary where it is on the machine and are skipped where
- * it is not. That is the right test to have — a harness nobody proved can
- * drive the program it adapts is a harness nobody should ship — and it means
- * `harnesses/claude` reads about 79% on a runner with no Claude Code and about
- * 93% on the laptop of somebody who works on Tade. The floor is the lower one,
- * because a floor has to be true everywhere; the slack rule is skipped, because
- * on half the machines that run it the slack is fourteen points and is nobody's
- * to close.
- *
- * `orchestrator`'s spread is two points rather than fourteen, and it is here
- * for the same reason rather than a smaller one: a floor that has to sit inside
- * a two-point window between what a runner reads and what a laptop does is a
- * floor that goes red on somebody the first time either end moves.
+ * Each is skipped where the machine lacks what it drives — a provider that can
+ * make a box — so it reads differently on a runner and on a laptop, and the
+ * floor is the lower one: a floor has to be true everywhere.
  */
 export const MOVES: Record<string, string> = {
   'packages/sandboxes/core':
@@ -289,11 +259,6 @@ export const MOVES: Record<string, string> = {
     'its conformance suite runs only where Firecracker can make a microVM, with KVM',
   'packages/sandboxes/gvisor':
     'its conformance suite, limits and hang-up tests run only where rootless runsc can make a box',
-  'packages/harnesses/claude': 'its live-lane tests run only where Claude Code is installed',
-  'packages/harnesses/grok':
-    'its live-lane and headless tests run only where Grok Build is installed',
-  'packages/harnesses/opencode': 'its live-lane tests run only where OpenCode 2 is installed',
-  'packages/orchestrator': 'claude.test.ts runs only where Claude Code is installed',
 }
 
 /**
@@ -363,24 +328,21 @@ export const UNSEEN: Record<string, string> = {
   // importing one runs it, which is why no test can hold one in its own
   // process. Two of them are driven for real by a test that spawns them
   // (`tools-mcp.test.ts`, and `print-secret` through `accounts.test.ts`); the
-  // five that Claude Code and Codex run have no test at all, which is a hole
-  // and not something this list closes.
+  // rest have no test at all, which is a hole and not something this list
+  // closes.
   'packages/core/src/print-secret.ts': 'run by a program asking for its key',
   'packages/orchestrator/src/tools-mcp.ts': "Tade's tools, served to a harness over stdio",
-  'packages/harnesses/claude/src/hook.ts': 'run by Claude Code, once per hook',
-  'packages/harnesses/claude/src/mcp.ts': 'run by Claude Code for the life of a session',
-  'packages/harnesses/claude/src/statusline.ts': 'run by Claude Code after every reply',
-  'packages/harnesses/codex/src/hook.ts': 'run by Codex, once per hook',
-  'packages/harnesses/codex/src/mcp.ts': 'run by Codex for the life of a session',
-  'packages/harnesses/grok/src/hook.ts': 'run by Grok Build, once per hook',
-  'packages/harnesses/grok/src/mcp.ts': 'run by Grok Build for the life of a session',
-  'packages/harnesses/grok/src/statusline.ts': 'run by Grok Build after every reply',
   'packages/harnesses/core/src/reaper.ts': 'runs between Tade and a headless harness',
-  // Both driven for real by `acp/test/lane.test.ts`, which starts the lane the
-  // way a driver would and the tools server the way an agent would; what the
-  // lane does is `client.ts` and `draw.ts`, which are measured in place.
-  'packages/harnesses/acp/src/lane.ts': 'the program in an ACP agent’s lane',
-  'packages/harnesses/acp/src/tools.ts': 'run by an ACP agent for the life of a session',
+  // What it does is `signals.ts`, `gate.ts` and `tools.ts`, held against a real Harness in
+  // `durable/test/harness.test.ts`; the lane itself has no test that starts it yet.
+  'packages/harnesses/durable/src/lane.ts': 'the program in a durable agent’s lane',
+  // Started for real by `durable/test/host.test.ts` (one per home, a lane gone, an agent ended,
+  // SIGTERM) and `calls.test.ts` (a command outliving the process holding it); what they hold is
+  // `agent.ts`, `calls.ts` and `lane-view.ts`, which are measured in place.
+  'packages/harnesses/durable/src/host.ts': 'the agent host: one detached process per home',
+  'packages/harnesses/durable/src/view.ts':
+    'the program in a durable agent’s lane, a view onto the host',
+  'packages/harnesses/durable/src/keeper.ts': 'what holds one command a durable agent runs',
   // Driven for real by `forked.test.ts`, which forks it and kills it; what it
   // does with its channel is `serve.ts`, which is measured.
   'packages/status/src/child.ts': 'the process a window looks at status in',

@@ -292,7 +292,12 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
         holds = []
       }
       for (const action of mine) {
-        const label = panel.confirm === action.id ? 'Press again to remove' : action.label
+        const label =
+          panel.removing === action.id
+            ? 'Removing…'
+            : panel.confirm === action.id
+              ? 'Press again to remove'
+              : action.label
         const width = visibleWidth(label) + 3
         if (row.used + width > form - 1 && row.used > 3) {
           put()

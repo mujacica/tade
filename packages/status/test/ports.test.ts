@@ -335,7 +335,6 @@ describe.skipIf(!hasLsof && process.platform !== 'linux')('listeningPorts, on th
         ports,
         processes: async () => ({
           processes: [],
-          servers: { looked: true, alive: 0 },
           warnings: [],
         }),
         liveness: {

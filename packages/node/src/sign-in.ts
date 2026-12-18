@@ -252,7 +252,8 @@ export class SigningIn {
   readonly box: Sandbox
   readonly socket: string
   readonly way: SignInWay
-  readonly harness: string
+  /** What is signed in to, as the desk names it: `claude`, `chatgpt`. */
+  readonly account: string
   readonly person: string | null
   private said = ''
   /** Everything it ever said, counted: what it said is cut to its last `SAID_MOST`. */
@@ -273,7 +274,7 @@ export class SigningIn {
     box: Sandbox
     socket: string
     way: SignInWay
-    harness: string
+    account: string
     person: string | null
     terminal: SandboxTerminal
   }) {
@@ -281,7 +282,7 @@ export class SigningIn {
     this.box = opts.box
     this.socket = opts.socket
     this.way = opts.way
-    this.harness = opts.harness
+    this.account = opts.account
     this.person = opts.person
     this.terminal = opts.terminal
     this.terminal.onData((chunk) => {

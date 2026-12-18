@@ -88,7 +88,7 @@ describe('reading a change that will not fit', () => {
       home,
       projects: { shop: { root: repo.root } },
       env: { TYPESAFE_API_KEY: 'k' },
-      fetch: typesafe({ test_missing: 0.9 }, seen),
+      fetch: typesafe({ error_swallowed: 0.9 }, seen),
     })
     // It comes back. Losing the whole reading to a refusal is what this is
     // about: a judge that cannot look at everything can still look at
@@ -98,7 +98,7 @@ describe('reading a change that will not fit', () => {
       { project: 'shop', task: 'shop/big-rewrite' },
       asked,
     )
-    expect(answer.text).toMatch(/\| test_missing \| 0\.90 \|/)
+    expect(answer.text).toMatch(/\| error_swallowed \| 0\.90 \|/)
     // And it says plainly that it read part of it, rather than letting a table
     // of probabilities about half a change read as a table about the change.
     expect(answer.text).toMatch(/Read in part: \d+ of 40 files were not read/)
@@ -269,7 +269,7 @@ describe('an ask is built to fit, rather than sent to be refused', () => {
   const asking = { judge: { capabilities: { stateTokens: 32_000 } } } as Parameters<
     typeof roomFor
   >[0]
-  const unit = { intent: 'add refunds', branch: 'tade/add-refunds', tasks: ['shop/add-refunds'] }
+  const unit = { branch: 'tade/add-refunds', tasks: ['shop/add-refunds'] }
   const file = (name: string, size: number) => ({ file: name, patch: 'x'.repeat(size), cut: 0 })
 
   it('never puts more in a batch than the budget, one oversized file included', () => {
@@ -298,23 +298,21 @@ describe('an ask is built to fit, rather than sent to be refused', () => {
   })
 
   it('takes the state around the patches off the budget, measured rather than guessed', () => {
-    // The 0.6 this replaces was a ratio standing in for the intent, the branch,
-    // the task names and every file name — the part that varies most. An agent
-    // whose intent is three paragraphs puts thousands of characters into every
-    // ask before a line of diff.
+    // The 0.6 this replaces was a ratio standing in for the branch, the task
+    // names and every file name — the part that varies most.
     const small = roomFor(
       asking,
       unit,
       { files: [file('a.ts', 10)], unread: [], cut: 0, left: [] },
       [],
     )
-    const wordy = roomFor(
+    const crowded = roomFor(
       asking,
-      { ...unit, intent: 'x'.repeat(20_000) },
+      { ...unit, tasks: Array.from({ length: 400 }, (_, at) => `shop/task-number-${at}`) },
       { files: [file('a.ts', 10)], unread: [], cut: 0, left: [] },
       [],
     )
-    expect(small - wordy).toBeGreaterThan(19_000)
+    expect(small - crowded).toBeGreaterThan(8_000)
     // And the file names are all of them, whichever batch a file lands in.
     const many = roomFor(
       asking,
@@ -368,14 +366,14 @@ describe('an ask is built to fit, rather than sent to be refused', () => {
       home: repo.home,
       projects: { shop: { root: repo.root } },
       env: { TYPESAFE_API_KEY: 'k' },
-      fetch: refusing(/src\/zrefused\.ts/, typesafe({ test_missing: 0.9 })),
+      fetch: refusing(/src\/zrefused\.ts/, typesafe({ error_swallowed: 0.9 })),
     })
     const answer = await loaded.call(
       'jev_review',
       { project: 'shop', task: 'shop/many-files' },
       asked,
     )
-    expect(answer.text).toMatch(/\| test_missing \| 0\.90 \|/)
+    expect(answer.text).toMatch(/\| error_swallowed \| 0\.90 \|/)
     // And it names what it could not read, because what it did not read it
     // cannot have answered about — **with what was said about it**, since "was
     // not read" is an absence and this is a failure, and telling those two apart

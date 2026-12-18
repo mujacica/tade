@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { type Setting, type SettingGroup, settingLabel, settingReach } from '@tade/core'
+import { type Setting, type SettingGroup, settingLabel } from '@tade/core'
 import {
   askOf,
   isCredential,
@@ -20,27 +20,12 @@ import {
 //
 // **A key never leaves.** A credential's row says whether one is set and where
 // it comes from, its field is empty, and its revision is made of that alone.
-
-/**
- * Why one is changed at the machine and nowhere else, or the empty string.
- *
- * What no words of the person's reach through the orchestrator (`settingReach`)
- * no page reaches either: what agents may do unasked, a grant, whose words make
- * work, where Tade sends anything. A key of an extension's is the one exception:
- * it is typed here by the person and never read back.
- */
-export function heldAtMachine(path: string, secret: boolean): string {
-  if (path === 'surfaces.web' || path.startsWith('surfaces.web.'))
-    return 'It decides what this page may do, so it is changed at the machine.'
-  if (path === 'surfaces.intake' || path.startsWith('surfaces.intake.'))
-    return 'It decides what others may ask for, so it is changed at the machine.'
-  if (/^(mcp|accounts)(\.|$)/.test(path) || /^extensions\.[^.]+\.enabled$/.test(path))
-    return 'It decides what agents are given, so it is changed at the machine.'
-  if (secret && path.startsWith('extensions.')) return ''
-  if (settingReach(path).reach === 'never')
-    return 'It decides what agents may do or where Tade sends things, so it is changed at the machine.'
-  return ''
-}
+//
+// **Every setting has its press** (decided 16 Dec): a device that got this far
+// is this machine's own door or logged in with its passkey, and either is the
+// person at the keyboard, whose Settings page writes every one. The
+// orchestrator's reach (`settingReach`) is about what a model can be talked
+// into, and a press is not a model.
 
 /** What a setting stands at, in a word that moves when it does and tells nothing. */
 export function settingRev(group: Pick<SettingGroup, 'id'>, one: Setting): string {
@@ -110,7 +95,6 @@ const says = (group: SettingGroup, one: Setting): string =>
 
 function settingRow(group: SettingGroup, one: Setting, wide: boolean): PlainRow {
   const secret = isCredential(group, one)
-  const held = heldAtMachine(one.path, secret)
   const now = secret
     ? one.value !== ''
       ? 'Set'
@@ -126,10 +110,9 @@ function settingRow(group: SettingGroup, one: Setting, wide: boolean): PlainRow 
         ? [{ name: 'When nothing is set', words: shownAs(one, one.fallback), tone: '' as const }]
         : []),
       ...(one.live ? [] : [{ name: 'A change', words: 'needs a restart', tone: '' as const }]),
-      ...(held === '' ? [] : [{ name: 'Change', words: held, tone: '' as const }]),
     ],
     long: one.means,
-    presses: held === '' ? pressesOf(group, one, secret) : [],
+    presses: pressesOf(group, one, secret),
   })
 }
 

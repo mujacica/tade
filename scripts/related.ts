@@ -3,7 +3,7 @@ import { existsSync, globSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import config from '../vitest.config.ts'
-import { STANDS_ASIDE, standsAside, tookFrom } from './related-aside.ts'
+import { EVERYTHING, STANDS_ASIDE, standsAside, tookFrom } from './related-aside.ts'
 import { Graph, testsReaching, workspaceAt } from './related-graph.ts'
 import { testsReading } from './related-reads.ts'
 
@@ -68,17 +68,6 @@ function tookHere(): Map<string, number> {
   )
   return tookFrom(texts)
 }
-
-/** Paths every test runs under: touching one is touching all of them. */
-const EVERYTHING = [
-  /^vitest\.config\.ts$/,
-  /^test\/(no-gui|own-home|one-suite|own-tmp)\.ts$/,
-  // Any manifest, as vitest's own `forceRerunTriggers` has it.
-  /(^|\/)package\.json$/,
-  /^pnpm-lock\.yaml$/,
-  /^pnpm-workspace\.yaml$/,
-  /^tsconfig(\.[^/]*)?\.json$/,
-]
 
 function git(args: readonly string[]): string {
   return execFileSync('git', [...args], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64_000_000 })

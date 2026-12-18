@@ -360,13 +360,15 @@ describe('a document that is open', () => {
     expect(decided.node.querySelector('.doc-fold')?.textContent).toBe('Show')
   })
 
-  it('is approved by a press that asks once more, with the note as its words', async () => {
+  it('is approved by a press that asks once more in its confirm, with the note as its words', async () => {
     const one = await paneWith(PLAN)
     await one.note('The second way')
     await one.press('Go ahead')
     expect(one.posts()).toEqual([])
-    expect(one.text()).toContain('Press again')
-    await one.press('Go ahead')
+    // The confirm says what it asks and where, and its own press does it.
+    expect(one.text()).toContain('Go ahead, starting search-build?')
+    expect(one.text()).toContain('On this machine')
+    await one.press('Yes, go ahead')
     expect(one.posts()).toMatchObject([
       {
         path: '/api/act/decide',
@@ -397,14 +399,10 @@ describe('a document that is open', () => {
     expect(one.node.querySelector('textarea')?.value).toBe('Not now')
   })
 
-  it('answers its agent only with words, and only where one is running', async () => {
+  it('answers with words, which go to Tade whether or not its agent is running', async () => {
     const one = await paneWith(PLAN)
-    expect(one.button('Answer its agent')?.hidden).toBe(true)
-    expect(one.text()).toContain('Its agent is not running')
-    const agent = { kind: 'task', id: 'atlas-docs/search-plan' }
-    one.rows.push({ ...agent, task: { can: [{ verb: 'steer', how: 'now' }], cannot: [] } })
-    await one.open()
     expect(one.button('Answer its agent')).toMatchObject({ hidden: false, disabled: true })
+    expect(one.text()).not.toContain('Its agent is not running')
     await one.press('Answer its agent')
     expect(one.posts()).toEqual([])
     await one.note('x'.repeat(2_001))
@@ -455,21 +453,15 @@ describe('a document that is open', () => {
     expect(one.posts()).toMatchObject([{ path: '/api/act/decide', body: { decision: 'nothing' } }])
   })
 
-  it('answered where its agent is not running goes to Tade, and says what came of it', async () => {
+  it('answered, is one press to the machine, never a second message to Tade', async () => {
     const tade = fakeTade()
     const one = await paneWith(PLAN)
     await one.note('Every hour')
     await one.press('Answer its agent')
-    expect(one.posts()).toEqual([])
-    expect(tade.sent).toHaveLength(1)
-    expect(tade.sent[0]).toMatch(/^From the Desk, in atlas-docs: /)
-    expect(tade.sent[0]).toContain('Its agent is not running, so open it again with this')
-    await one.open()
-    expect(one.text()).toContain('Tade has it.')
-    tade.answer = 'Opened search-plan again with your answer.'
-    await one.open()
-    expect(one.text()).toContain('Tade: Opened search-plan again with your answer.')
-    expect(one.button('Open the conversation')?.hidden).toBe(false)
+    expect(one.posts()).toMatchObject([
+      { path: '/api/act/decide', body: { decision: 'answer', said: 'Every hour' } },
+    ])
+    expect(tade.sent).toEqual([])
   })
 })
 

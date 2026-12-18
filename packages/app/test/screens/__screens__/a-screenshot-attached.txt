@@ -1,8 +1,7 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2            +    █│ checkout › refunds    agent    actions     +         claude-opus-5 ▾     high ▾     ×   
-                             █│─────────────────────────────────────────────────────────────────────────────────────────
-   ! stripe-v15   880k tok   █│                                                                                         
+   ! stripe-v15   880k tok   █│─────────────────────────────────────────────────────────────────────────────────────────
      wants you to approve…   █│                                                                                         
                              █│                                                                                         
  ▌ ⠋ refunds         $0.62   █│                                                                                         
@@ -13,7 +12,7 @@
  ▾ CHANGES  3        vs main █│                                                                                         
   M package.json       +2 −1 █│                                                                                         
   A …/webhooks.test.ts   +48 █│                                                                                         
-  M src/webhooks.ts   +12 −4 ▕│                                                                                         
+  M src/webhooks.ts   +12 −4 █│                                                                                         
                              ▕│                                                                                         
  ▾ FILES                     ▕│                                                                                         
    ▾ src/                    ▕│                                                                                         
@@ -21,6 +20,7 @@
        webhooks.ts           ▕│                                                                                         
    ▸ test/                   ▕│                                                                                         
      package.json            ▕│                                                                                         
+     README.md               ▕│                                                                                         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

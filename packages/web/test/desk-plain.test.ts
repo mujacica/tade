@@ -129,7 +129,11 @@ describe('devices', () => {
     const presses = pressesOf(devicesPage(AWAY(NOW), 'phone1', told, NOW))
     for (const press of presses.filter((one) => one.post?.does === undefined)) {
       expect(press.post?.path).toBe('/api/away')
-      expect(AwayAskSchema.safeParse(press.post?.body).success).toBe(true)
+      // What its box asks for is sent with it: a server's address, for Link one.
+      const url = press.asks.some((one) => one.name === 'url')
+        ? { url: 'https://ipax.example' }
+        : {}
+      expect(AwayAskSchema.safeParse({ ...press.post?.body, ...url }).success).toBe(true)
     }
     expect(presses.map((one) => one.post?.does).filter(Boolean)).toEqual(['sign-out', 'notify'])
     // On, a test can be shown; off, there is nothing to show one with.

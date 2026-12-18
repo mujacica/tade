@@ -3,14 +3,27 @@ import { join } from 'node:path'
 import { type PlannedAgent, taskDir } from '@tade/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
+import { documentsOf } from '../src/documents.ts'
 import { makePlan } from '../src/plans.ts'
 import { taskContextPath } from '../src/tasks.ts'
 import { Workbench } from '../src/workbench.ts'
+import { FakeAdapter } from './workers-harness.ts'
 
 // Making a plan is all or nothing about names, against real git and a real
 // journal. On 2026-10-11 a plan made its first task, then threw on its second
 // agent's name — used before, and only asked as each task was made — and the
 // task it left behind was the name the next attempt was refused over.
+
+/**
+ * A harness that files `a.b` and `a-b` as one conversation, as pi once did: Pi Durable's key is a
+ * hash of the whole name, so the rule against carrying on another task's conversation is held
+ * over a harness whose keys can meet.
+ */
+class Folding extends FakeAdapter {
+  override conversationKey(task: string) {
+    return task.replace(/[^a-zA-Z0-9/-]+/g, '-')
+  }
+}
 
 const agent = (name: string, over: Partial<PlannedAgent> = {}): PlannedAgent => ({
   name,
@@ -33,8 +46,11 @@ describe('making a plan', () => {
       join(home, 'config.yaml'),
       `agents:\n  workspace: checkout\nprojects:\n  app:\n    root: ${repo.root}\n`,
     )
-    // Its own sessions, so nothing of a real ~/.pi is read or written.
-    client = await Workbench.open({ home, version: '9.9.9', sessionsRoot: tmp('tade-sessions-') })
+    client = await Workbench.open({
+      home,
+      version: '9.9.9',
+      harnesses: { durable: () => new Folding() },
+    })
   })
 
   afterEach(async () => {
@@ -76,6 +92,45 @@ describe('making a plan', () => {
     expect(made.warnings.slice(1).join('\n')).not.toContain('precise says')
   })
 
+  it('marks the document work follows as acted on, and refuses one there is not, before making anything', async () => {
+    // A research task, long finished and removed: work from it waits on nothing.
+    await client.log.append({
+      type: 'task_done',
+      task: 'app/audit',
+      detail: { by: 'agent', produces: join(home, 'projects/app/documents/audit/A.md') },
+    })
+    await expect(
+      client.planTasks({
+        project: 'app',
+        said: 'fix what it found',
+        agents: [
+          agent('fix-one', { follows: ['app/audit'] }),
+          agent('fix-two', { follows: ['app/none'] }),
+        ],
+      }),
+    ).rejects.toThrow('fix-two: app/none produced no document')
+    expect(existsSync(taskDir(home, 'app/fix-one'))).toBe(false)
+    await client.planTasks({
+      project: 'app',
+      said: 'fix what it found',
+      agents: [agent('fix-one', { follows: ['app/audit'] })],
+    })
+    const [created] = await client.events({ types: ['task_created'], task: 'app/fix-one' })
+    expect(created?.detail.follows).toEqual(['app/audit'])
+    const [doc] = await documentsOf(client)
+    expect(doc?.followed).toEqual(['app/fix-one'])
+    // A document's own agent may not say it is acted on.
+    await expect(
+      client.createTask({
+        project: 'app',
+        slug: 'self-mark',
+        intent: 'x',
+        follows: ['app/audit'],
+        by: 'agent:app/audit',
+      }),
+    ).rejects.toThrow('cannot say work follows its own document')
+  })
+
   it('makes nothing, and names no effort, when a later agent’s name was used before', async () => {
     await usedUp('key-echo-not-paced')
     await expect(
@@ -113,7 +168,7 @@ describe('making a plan', () => {
         agent('fine'),
         agent('gone'),
         agent('here'),
-        // pi keeps both `app/a.b` and `app/a-b` as one conversation.
+        // The harness keeps both `app/a.b` and `app/a-b` as one conversation.
         agent('a.b'),
         agent('lost', { after: [{ agent: 'ghost', why: 'it said so' }] }),
       ],

@@ -149,8 +149,9 @@ export function headersFor(
  * here can know that. What a deliberate proxy gets instead is a deliberate
  * configuration: its name in `surfaces.web.trusted_hosts` or `public`, which
  * is what makes its host pass the allow-list and its `https` origin a trusted
- * one (`schemesFor`, `trusted`) — a person's act in the `never` subtree, not a
- * header anybody on the network can write. The client's address behind Caddy
+ * one (`schemesFor`, `trusted`) — a setting only the person's own words reach
+ * (`surfaces.web`, `asked` in `reach.ts`), not a header anybody on the network
+ * can write. The client's address behind Caddy
  * is the PROXY header on a socket only Caddy can open (`proxied.ts`), which
  * comes before the request and so is nothing a client sends.
  *

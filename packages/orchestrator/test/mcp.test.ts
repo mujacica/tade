@@ -1,9 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { ConfigSchema } from '@tade/core'
-import { ClaudeAdapter } from '@tade/harnesses-claude'
-import { CodexAdapter } from '@tade/harnesses-codex'
 import { WORKER_ENV } from '@tade/harnesses-core'
-import { PiAdapter } from '@tade/harnesses-pi'
+import { DurableAdapter } from '@tade/harnesses-durable'
+import { listed, tadeExtension, tadeSpecs } from '@tade/harnesses-durable/tools'
 import { brokered } from '@tade/mcp-broker'
 import { type CachedServer, nameProblem, RESERVED } from '@tade/mcp-core'
 import { makeScriptedTransport } from '@tade/mcp-scripted'
@@ -18,9 +17,8 @@ import { orchestratorTools } from '../src/tools-extension.ts'
 // An MCP server somebody turned on becomes an extension whose tools are that
 // server's tools, and every harness is already handed extensions' tools in
 // its own terms. So this asserts the thing that would otherwise be believed
-// rather than known — that a fake server's tools actually arrive at pi, at
-// Claude Code, at Codex and at the orchestrator, without one adapter knowing
-// MCP exists.
+// rather than known — that a fake server's tools actually arrive at an agent
+// and at the orchestrator, without the adapter knowing MCP exists.
 
 const catalogue = [
   {
@@ -52,7 +50,17 @@ async function withServer() {
       servers: config.mcp.servers,
       home,
       catalogue,
-      transports: { scripted: () => makeScriptedTransport({ servers: { linear: {} } }) },
+      transports: {
+        scripted: () =>
+          makeScriptedTransport({
+            servers: {
+              linear: {
+                tools: cached.tools,
+                answers: { searchIssues: { text: 'two issues', failed: false } },
+              },
+            },
+          }),
+      },
       cache: () => cached,
     }),
   })
@@ -80,11 +88,11 @@ describe('a server somebody turned on', () => {
 })
 
 describe('its tools, as each harness is handed them', () => {
-  it('reach a pi agent, in the list pi registers its tools from', async () => {
+  it('reach a durable agent, in the list its lane registers its tools from', async () => {
     const { home, host } = await withServer()
     const tools = writeToolList(host, 'agent', home)
-    const pi = new PiAdapter({ runDir: tmp('tade-pi-'), bin: '/pi' })
-    const spec = pi.launchSpec({
+    const durable = new DurableAdapter({ runDir: tmp('tade-durable-'), home: tmp('tade-home-') })
+    const spec = durable.launchSpec({
       run: 'app/t/agent',
       task: 'app/t',
       cwd: tmp('tade-wt-'),
@@ -93,43 +101,31 @@ describe('its tools, as each harness is handed them', () => {
     })
     expect(spec.env?.[WORKER_ENV.tools]).toBe(tools)
     expect(names(tools)).toContain('mcp_linear_searchissues')
-  })
 
-  it('reach a Claude Code agent, inside the one server Tade already serves it', async () => {
-    const { home, host } = await withServer()
-    const tools = writeToolList(host, 'agent', home)
-    const claude = new ClaudeAdapter({ runDir: tmp('tade-cc-'), configDir: tmp('tade-cc-cfg-') })
-    const spec = claude.launchSpec({
-      run: 'app/t/agent',
-      task: 'app/t',
-      cwd: '/wt/t',
-      prompt: '',
-      extras: { tools },
-    })
-    const config = spec.args[spec.args.indexOf('--mcp-config') + 1] ?? ''
-    const written = JSON.parse(readFileSync(config, 'utf8')) as {
-      mcpServers: { tade: { env: Record<string, string> } }
+    // The lane registers it from that file as one of its own tools (`lane.ts`, `agent.ts`), with
+    // no MCP client of its own: the call goes to the window, and the broker answers it there.
+    const calls: string[] = []
+    const door = {
+      connected: () => true,
+      call: async (name: string, input: Record<string, unknown>) => {
+        calls.push(name)
+        const answer = await host.call(name, input, {
+          caller: { kind: 'agent', task: 'app/t', project: 'app', cwd: '/src/app' },
+        })
+        return { ok: true, text: answer.text }
+      },
+      done: () => {},
     }
-    // One server, Tade's own, with every brokered tool riding inside it —
-    // never a second server written for somebody else's.
-    expect(Object.keys(written.mcpServers)).toEqual(['tade'])
-    expect(names(written.mcpServers.tade.env[WORKER_ENV.tools] ?? '')).toContain(
-      'mcp_linear_searchissues',
-    )
-  })
-
-  it('reach a Codex agent, through the same one server', async () => {
-    const { home, host } = await withServer()
-    const tools = writeToolList(host, 'agent', home)
-    const codex = new CodexAdapter({ runDir: tmp('tade-cx-') })
-    const spec = codex.launchSpec({
-      run: 'app/t/agent',
-      task: 'app/t',
-      cwd: '/wt/t',
-      prompt: '',
-      extras: { tools },
-    })
-    expect(names(spec.env?.[WORKER_ENV.tools] ?? '')).toContain('mcp_linear_searchissues')
+    const registered = tadeExtension(tadeSpecs(listed(spec.env?.[WORKER_ENV.tools])), door)
+    const search = registered.tools?.find((one) => one.name === 'mcp_linear_searchissues')
+    expect(search).toBeDefined()
+    const result = (await search?.execute({ query: 'refunds' }, {} as never, {} as never)) as {
+      output: { text: string }[]
+      isError?: boolean
+    }
+    expect(calls).toEqual(['mcp_linear_searchissues'])
+    expect(result.isError).toBeUndefined()
+    expect(result.output[0]?.text).toContain('two issues')
   })
 
   it('reach the orchestrator, whichever harness it runs in', async () => {

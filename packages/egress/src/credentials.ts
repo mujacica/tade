@@ -83,30 +83,9 @@ export function refusedSubscription(route: string, vendor: string): Wanting {
 }
 
 /**
- * A long-lived token a subscription's binary was handed, refused by its
- * vendor — expired or revoked. The proxy only tunnels such a box's calls and
- * cannot see it, so its harness says so (`signedOut`); and the token is in
- * the box's environment, fixed when the box was made, so a new one reaches
- * its agent only in a box made again.
- */
-export function refusedToken(vendor: string, person: string | null): Wanting {
-  const held = subscriptionOf(vendor)
-  const name = subscriptionSecret(person, vendor)
-  const give =
-    held.held === 'token'
-      ? held.given.replace('%s', name)
-      : `sign ${whose(person)} in to their ${vendor} subscription again on the server's setup`
-  return {
-    says: `${whose(person)}'s ${vendor} subscription token was refused by ${vendor}: it has expired or been revoked`,
-    fix: `${give}, then start the task again, since its box was made with the token that was refused`,
-  }
-}
-
-/**
  * What a box on `route`, for `person`, wants before a model call can leave,
- * or null where nothing: a key route's key, read by its name; a subscription
- * the proxy attaches, kept on the node for the person; or the long-lived token
- * a subscription's binary is handed, which a route carries. Whether a held
+ * or null where nothing: a key route's key, read by its name; or a subscription
+ * the proxy attaches, kept on the node for the person. Whether a held
  * subscription can be made current is the call's to find out, not this.
  */
 export function wantingFor(
@@ -117,8 +96,6 @@ export function wantingFor(
 ): Wanting | null {
   if (route.kind === 'subscription') {
     const held = subscriptionOf(route.vendor)
-    if (held.held === 'token')
-      return route.token ? null : noSubscription(route.vendor, route.vendor, person)
     return secret(subscriptionSecret(person, route.vendor))
       ? null
       : noSubscription(held.route, route.vendor, person)

@@ -44,6 +44,9 @@ export class Spend implements Subject {
     // Null until the journal has been read, and then there is no figure at
     // all rather than a nought: what was spent is unknown, not nothing.
     const spent = live?.spendToday() ?? null
+    // An agent's row is its whole life, never the day's share of it: an agent
+    // that ran across midnight said half on its row and all of it in its lane.
+    const ever = live?.spendByTask() ?? null
     const ran = live?.runtimeToday() ?? null
     return {
       spendView: this.page(),
@@ -59,7 +62,7 @@ export class Spend implements Subject {
               usdOnPlan: spent.total.usdOnPlan,
               onPlan: onPlanOf(spent.total),
               unpricedBill: spent.total.tokensUnpriced > spent.total.tokensOnPlan,
-              byTask: spent.byTask,
+              byTask: ever ?? {},
               ...(ran ? { runtime: ran.total } : {}),
             },
           }

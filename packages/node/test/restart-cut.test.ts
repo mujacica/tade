@@ -40,10 +40,11 @@ function journal(before: Array<{ type: 'turn_started' | 'turn_done'; run: string
 
 async function takenBack(
   before: Parameters<typeof journal>[0],
-  opts: { continues?: boolean } = {},
+  opts: { continues?: boolean; typed?: boolean } = {},
 ) {
   const adapter = new FakeAdapter()
   if (opts.continues === false) adapter.capabilities.continues = false
+  if (opts.typed) adapter.capabilities.typed = true
   const harness: BoxedHarness = {
     routes: ['anthropic'],
     why: '',
@@ -73,6 +74,7 @@ async function takenBack(
     warned,
     ended: (status: string) => adapter.emit(RUN, { type: 'turn_done', status }),
     continued: () => log.lines.filter((line) => line.type === 'agent_continued'),
+    answered: () => log.lines.filter((line) => line.type === 'person_answered'),
     later: (ms: number) => {
       now += ms
     },
@@ -101,6 +103,17 @@ describe('a boxed agent its node restarted under', () => {
     await settled()
     expect(box.adapter.prompted).toHaveLength(1)
     expect(box.continued()).toHaveLength(1)
+  })
+
+  it('is never taken for the person where its harness hears the nudge typed', async () => {
+    const box = await takenBack([{ type: 'turn_started', run: RUN }], { typed: true })
+    box.ended('error')
+    await expect.poll(() => box.continued()).toHaveLength(1)
+    box.adapter.emit(RUN, { type: 'typed_in_lane', words: CONTINUE_AFTER_RESTART })
+    // What the person does type after it is still theirs.
+    box.adapter.emit(RUN, { type: 'typed_in_lane', words: 'and run the tests' })
+    await expect.poll(() => box.answered()).toHaveLength(1)
+    expect(box.answered()[0]?.detail).toMatchObject({ words: 'and run the tests', how: 'lane' })
   })
 
   it('is left alone where it was idle when the node went', async () => {

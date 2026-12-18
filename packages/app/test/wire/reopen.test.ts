@@ -1,4 +1,4 @@
-import { ConfigSchema } from '@tade/core'
+import { ConfigSchema, WORKTREE_MISSING } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { type AppState, focusTask, initialState, withTasks } from '../../src/model.ts'
 import { Agents, type AgentsDeps } from '../../src/wire/agents.ts'
@@ -13,6 +13,9 @@ import type { Wiring } from '../../src/wire/context.ts'
 // look taken while git was still at it listed the task one more time — failed,
 // "worktree missing", in front of you, with no lane. That is exactly an agent
 // that stopped, so the window opened it again, in a folder that was gone.
+// Removed from anywhere else — the orchestrator, the CLI — the window has no
+// close of its own to remember, so the reason is what says there is nowhere
+// to open it (`WORKTREE_MISSING`).
 //
 // Over a stubbed workbench rather than a real one, because what is under test
 // is which of the window's own rules fires on a look it was handed — and a look
@@ -21,9 +24,10 @@ import type { Wiring } from '../../src/wire/context.ts'
 
 const TASK = 'app/refunds'
 
-/** One task, in front of you, as a look taken mid-removal saw it: failed, with no lane. */
+/** One task, in front of you, failed with no lane: its agent exited, unless `reason` says otherwise. */
 function windowWith(
   opts: {
+    reason?: string
     limit?: number
     running?: string[]
     lost?: boolean
@@ -36,7 +40,7 @@ function windowWith(
       {
         task: TASK,
         state: 'failed',
-        reason: 'worktree missing',
+        reason: opts.reason ?? 'agent exited with code 1',
         branch: 'tade/refunds',
         lane: null,
         ...(opts.finished ? { finished: { by: 'agent', summary: 'wrote it' } } : {}),
@@ -114,6 +118,7 @@ function windowWith(
     agents,
     asked,
     notice: () => state.notice,
+    panel: () => state.panel,
     failing: () => {
       reopenFails = true
     },
@@ -134,11 +139,24 @@ describe('opening an agent again by itself', () => {
   })
 
   it('never opens one it closed, though a look taken mid-removal still lists it', async () => {
-    const { agents, asked } = windowWith()
+    const { agents, asked, panel } = windowWith()
+    // Not finished, so `×` asks first; removing it anyway is the close.
     await agents.closeAgent(TASK)
+    const asking = panel()
+    if (asking?.kind !== 'confirm-remove') throw new Error('closing it asked nothing')
+    await agents.removeTask(asking)
     agents.reopenStopped()
     await settled()
     expect(asked).toEqual([`stop ${TASK}`, `remove ${TASK}`])
+  })
+
+  it('never opens one removed from outside the window, read mid-removal as its worktree gone', async () => {
+    // The orchestrator or the CLI took it away: no close here to remember,
+    // and a look between git removing the worktree and the task file going.
+    const { agents, asked } = windowWith({ reason: WORKTREE_MISSING })
+    agents.reopenStopped()
+    await settled()
+    expect(asked).toEqual([])
   })
 
   it('leaves a stopped one shut in a project at its limit, saying so once', async () => {
@@ -193,5 +211,30 @@ describe('opening an agent again by itself', () => {
     await settled()
     // It did not come back, so it is not holding the room any more.
     expect(agents.comingBack()).toEqual([])
+  })
+
+  it('tells extensions a lane is lost only while the window is opening it again', async () => {
+    // The lane keeps its `lost` mark in the registry until it is opened,
+    // closed or relaunched; one the window leaves shut is gone to an
+    // extension, or jev's sweep waits on `task_done` for a finding about it.
+    const lostLane = { id: `${TASK}/agent`, task: TASK, kind: 'agent', pid: null, alive: false }
+    const window = { pid: 1, lanes: () => [{ ...lostLane, lost: true }] }
+    const lostOf = (agents: Agents) =>
+      agents.forExtensions(window as never).lanes()[0]?.lost === true
+
+    const coming = windowWith({ lost: true, limit: 1 })
+    expect(lostOf(coming.agents)).toBe(true)
+    coming.failing()
+    coming.agents.reopenLost()
+    expect(lostOf(coming.agents)).toBe(true)
+    await settled()
+    await settled()
+    // The reopen failed: nothing is bringing it back.
+    expect(lostOf(coming.agents)).toBe(false)
+
+    // Owed a close because it finished: never opened again at all.
+    const closing = windowWith({ lost: true, closing: true })
+    expect(lostOf(closing.agents)).toBe(false)
+    expect(closing.agents.forExtensions(window as never).lanes()).toEqual([lostLane])
   })
 })

@@ -37,7 +37,7 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
 | `packages/app/src/wire/schedules.ts` | the one door: `Schedules.set`, `turnWatch`, `writeStanding`, and `where` |
 | `packages/app/src/wire/queue-holds.ts` | what holds work as it starts besides the rule: `planHold`, `intakeSays`, `plansFor` (asking first), `probingNow` |
 | `packages/app/src/wire/watch-tools.ts` | the orchestrator's `tade_watches` and `tade_watch_change`, held to `WATCH_REACH` (`mayWatch`) |
-| `packages/app/src/wire/watch-where.ts` | a watch whose project is not open, written down as a quiet look: `notLooking` |
+| `packages/app/src/wire/watch-where.ts` | a watch whose project is not open is skipped, not looked with: `notLooking` |
 | `packages/app/src/wire/proposals.ts` | what a look's findings become, and a decision carried out: `actOnFound`, `offerProposals`, `putToOrchestrator`, `workNow`, `decideProposal` |
 | `packages/app/src/wire/leftovers.ts` | what an agent left, told to the orchestrator the moment it is written down: `offerLeftovers` (from `tellNow`, `wire/handed.ts`) |
 | `packages/app/src/wire/batches.ts`, `core/src/batches.ts` | the full checks once a batch, and a red batch made one proposal (`change-the-checks`) |
@@ -379,11 +379,11 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   `queue.hold_scheduled` says so, on by default (`planHold`, `wire/queue-holds.ts`). It is what stops a
   night of watches on a box with nobody there from spending the morning's window. **It reads one
   plan: the sign-in that start would run as** (`spentBy`, the workbench's own `agentHarness`, which
-  is the question the start asks) — read across every sign-in, the Codex sign-in every machine
-  lists kept a box that never runs Codex one request at a time for good, and a Codex window nearly
-  full held work bound for Claude Code. Each difference is
-  argued where it is written. For scheduled work **an unknown plan does not hold**, because both
-  subscription harnesses only say how full a plan is as their agents run, so holding on unknown would
+  is the question the start asks) — read across every sign-in, a sign-in every machine lists but
+  a box never runs on kept it one request at a time for good, and one plan's window nearly full
+  held work bound for another. Each difference is
+  argued where it is written. For scheduled work **an unknown plan does not hold**, because a
+  subscription's harness only says how full a plan is as its agents run, so holding on unknown would
   hold the one start that could make it known, for good. For outside work **an unknown plan lets one
   start through at a time** (`StartSays`: `probe`, saying in `queue_started`'s `why` that is why it
   went; any other `waits` for it, `probingNow`) — it held every one, which on a restarted VPS whose only
@@ -433,6 +433,16 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   so every schedule written before it is routed: `itself` is the old way, for a schedule somebody
   wants run unwatched, and `Schedules.set` refuses `decides` where nothing starts (an ask, a watch
   that only tells) rather than keep a word nothing reads.
+- **A harness fault is a proposal too, one per kind** (`core/src/faults.ts`,
+  `app/src/wire/faults.ts`). A tool call the harness or Tade failed is declared by the harness and
+  written as `harness_fault`; the window gathers a kind for `GATHER_MS`, and where no work of that
+  kind stands (`faultWorkOf`) and none was left within `LEFT_QUIET_MS`, makes **one** parked task
+  `by: extension:faults` in Tade's own repository — the project whose root is the checkout this
+  Tade runs from (`opts.checkout`) — and tells the orchestrator now, naming the kind, how often,
+  on which harness and tool and which agents. Later occurrences are counted on it and never
+  proposed again, so a recurring fault is one fix. An installed Tade has no such project: it is
+  said once per kind, and Sentry's `new-errors` watch is where it becomes work. A fault the
+  harness healed in place is said on screen once per kind and never proposed.
 - **What an agent found and did not fix is a proposal too** (`core/src/leftovers.ts`). Agents leave
   what is outside their task — rightly — and used to say so only in their last message, where nobody
   acted on it: `bind: lan` refusing the phone's own address, the away cookie never renewed, Debian
@@ -466,6 +476,13 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   outside told anything, and a look that finds nothing spending nothing. Its first look is one
   interval away rather than the moment it is written, so opening Tade is never a reading of
   everything.
+- **A watch may be woken by what makes its findings true** (`ExtensionWatch.wokenBy`,
+  `wire/wakes.ts`): one of its own extension's tools answering, one of its own extension's watches
+  finding something, a journal line of a type it names. A wake only calls `Schedules.wake`, as a
+  doorbell does, so the look, its keys and what it may do are the ordinary ones, and the clock
+  stays as the net. Wakes are gathered for `WAKE_GATHER_MS` so what became true together is one
+  look and one message. **`most` bounds agents started, never what is told**: a look with
+  `found: 'ask'` tells everything new, and `set` refuses a `most` on one.
 - **One door for turning a watch on, and one id for naming it.** Every way in goes through
   `Schedules.set` — the first minute, the Extensions page, `tade_watch_change` and `tade_schedule` —
   so `WATCH_REACH` is checked there (`mayWatch`) and not in each tool: a rule with a door beside it
@@ -505,10 +522,12 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   tade-web)` came to be said about a project that had been open for an hour, by three watches, every
   ten minutes, until Tade was started again. The other half is the opposite case: a watch outlives
   the project it names, because closing a project leaves its schedules exactly where they are, so a
-  look at a closed one is a look at nothing (`nothingToWatch`). That is not a failed look — nobody
-  has anything to do about a project somebody closed on purpose — so it is a `watch_checked` with a
-  `said` and no `problem`, on the same terms as every other quiet fact: said once, when it starts
-  being true, and the watch keeps everything it has found for when the project is opened again.
+  look at a closed one is a look at nothing (`nothingToWatch`). That is neither a failed look nor a
+  quiet one: it is **skipped** — nothing fired, nothing written, nothing said (`notLooking`), but to
+  somebody who asked for that one look. Writing it down as a quiet look said "not open" once per
+  watch every time somebody closed a project, and stood between the last real look and the next, so
+  reopening said an unchanged result again. Never paused or removed: opening the project again is
+  its next look, compared with the last real one, and it keeps everything it has found.
 - **A watch that edits the project is defined by what it will not do.** `deps.updates` is the worked
   example, and every decision in it is about the morning after, because a daily robot that edits
   manifests is the kind of thing people turn off after one bad morning. **Patch and minor, never
@@ -543,12 +562,6 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   told now through `putToOrchestrator`, narrowed by rule to the commit that broke it and the task its
   trailer names, and steering that task's agent is offered first; never one agent per covered task.
   `change-the-checks` has the rest.
-- **A replay is paced by the queue, never beside it** (`core/src/replay.ts`, `wire/replays.ts`): its
-  entrants wait on the one `atOnce` places before them (`after`), `at` puts it off, and the queue's
-  own pass first runs `replaysLook` — the ceiling, entrants whose agent stopped (finished so the
-  chain moves, scored on what they left), and one grading run at a time through the checks' own
-  door — then refreshes before `readyToStart`, so nothing a ceiling stopped is started in the same
-  pass. Its record (`REPLAY_EVENTS`) is in `QUEUE_READS`, the whole journal, never a tail.
 - **Every word for the orchestrator is in one place**: `app/src/queue.ts` and core's `describe*`.
   The view draws `QueuedView` and `ScheduleView` and nothing else.
 

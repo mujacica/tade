@@ -34,8 +34,8 @@ const NOTHING_ELSE: SettingsDeps = {
   copy: () => Promise.resolve(false),
   releases: () => false,
   holdSleep: () => {},
-  // Nothing to follow: `surfaces.web` is a `never` subtree, so no change from
-  // away can turn the listener on or off.
+  // Nothing to follow: the harness builds the listener itself, so a setting
+  // written through this door does not bring it up or down.
   away: () => ({ follow: () => {}, carry: () => Promise.resolve() }),
 }
 

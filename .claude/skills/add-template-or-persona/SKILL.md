@@ -36,9 +36,10 @@ is still the executor.
    is an error, and the authority keys — `account`, `approvals`, `extensions`, `mcp`, `workspace`,
    `root`, `network`, `push`, a credential, which tools it may call — are refused **by name** with
    the reason, because "unrecognized key: account" teaches nobody why and somebody would add it.
-   Every one of them is in `settingReach`'s `never` subtree already. **A field leaving `never` there
-   does not make it a persona's**: a persona is stamped out by a template nobody re-reads, so a field
-   here is authority arriving without anybody deciding it that time.
+   Every one of them takes the person's own words in `settingReach` (most moved from `never` to
+   `ASKED` on 2026-12-17). **A field opened to their words there does not make it a persona's**: a
+   persona is stamped out by a template nobody re-reads, so a field here is authority arriving
+   without anybody deciding it that time.
 2. **A prompt is literal.** Nothing is substituted into one — not an input, not a path, not a ticket
    body, and nothing ever reaches a shell, because there is no substitution function to reach one
    with. Everything derived goes in the task's **context file**, under `OUTSIDE_IS_MATERIAL`
@@ -94,16 +95,6 @@ not in the suite, because nothing mechanical can check it against a tree nobody 
 - **An input's kind decides where its value may go.** `project` routes, `slug` builds a name, `text`
   becomes `said` and is refused if it has a newline in it, `document` goes **only** into every task's
   context file. What came from outside is always a `document`.
-- **`race: true` makes its agents a race** (`core/src/race.ts`): the same prompt to each, none
-  waiting on another, 2 to 4 of them, a `name_suffix` to call the race by, and every entrant in a
-  worktree of its own whatever the project says. A template names no harness, so a stamped-out race
-  is one route against itself; `tade_race` is where entrants are named. The built-in `race` is it.
-- **A replay is a plan too, and never a template's** (`core/src/replay.ts`, `Plan.replay`): one
-  agent per landed task, told that task's own words verbatim as both `said` and `prompt`, each with
-  `from` — the commit its original began on, which `startFrom` honours over anything it waits on —
-  `done: committed`, a worktree each whatever the project says, and `after` chaining them a few at a
-  time. `replayProblems` refuses one that begins nowhere or is a race too. Its entrants are never
-  pushed (`TaskFile.replay`, read by the agent's prompt as `push: never`).
 - **A done rule may be given per workspace** — `done: { worktree: committed, checkout: said }` —
   which is what lets one published template be used in both kinds of project. `checkPlan` refuses
   `committed` and `merged` in a shared checkout; this is how a template covers both answers rather
@@ -180,6 +171,35 @@ has three to five steps with one shape, and a canvas is for a graph you do not a
 - **A new orchestrator reach**: read `add-orchestrator-tool` first, and then ask the question this
   file is mostly about — whether the act is a person's. Writing, publishing and reaching a draft are,
   and they stay enforced by there being no method rather than by a check inside one.
+
+## The orchestrator's personality is not a persona
+
+`orchestrator.personality` (`core/src/personality.ts`) is how the one you talk to *sounds*:
+`PERSONALITY_RULE`. It shares the name's spirit and none of its code, because the orchestrator has
+no task start to default. It is a section of `composePrompt`, placed **before `RULES`** so the rules
+have the last word, and **vanilla renders nothing**, so the instructions stay byte-identical and
+nobody's conversation is re-cached for a feature they never chose.
+
+- **Built-ins are source, and nobody writes one.** Prose in the instructions is the shortest path to
+  "you may approve things". A learned one is counted traits rendered by code, never free text.
+- **`PERSONALITY_PREAMBLE` comes from Tade and not from the personality**: the first sentence is the
+  plain finding (it is what gets spoken), unknown stays unknown, and anything written for somebody
+  else stays plain. **There is no swearing** (the person's call, 2026-12-16): a censored one at most,
+  and `speakable` drops it from anything spoken, so that part does not rest on a prompt.
+- **A new one**: add it to `PERSONALITIES`, `PERSONALITY_ABOUT` and `VOICES`, and it joins
+  `PERSONALITY_CASES` in `live.test.ts`. Run that test (`TADE_LIVE=1`): it is the only evidence that
+  a voice did not bend which tool gets picked.
+- **`you` is counted, never written** (`personality-you.ts`). It's built from the journal's `said`
+  lines only: the person's own words to the orchestrator, never an agent's terminal or a note. What
+  is kept is traits plus at most eight phrases made only of `COMMON` words and used on
+  `PHRASE_MIN_DAYS` different days, so no name, path or number survives. `renderYou` turns that into
+  fixed sentences. The profile is recounted only at a fresh start (`keepYou`, wired in
+  `cli/src/orchestrating.ts`), so it never moves the instructions mid-conversation.
+  `orchestrator.learn_you` is `never`: only the person decides what is read about them, and off
+  deletes the file. A server's per-user profiles, and erasure reaching them, are not built.
+- **Switching it** is an `asked` setting, so the person's own words have to name it. It restarts the
+  orchestrator on its conversation between turns (`wire/keeping.ts`), which reads the whole
+  conversation again once. That cost is said in its `means`.
 
 ## Then
 

@@ -27,7 +27,7 @@ const FAKE = fileURLToPath(new URL('./fixtures/fake-child.ts', import.meta.url))
 const WINDOW = fileURLToPath(new URL('./fixtures/window.ts', import.meta.url))
 
 const ask: StatusAsk = {
-  config: ConfigSchema.parse({ workspace: { adopt: false } }),
+  config: ConfigSchema.parse({}),
   now: 0,
   home: '/nowhere',
   tadeHome: '/nowhere',

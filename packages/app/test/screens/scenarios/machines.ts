@@ -1,4 +1,4 @@
-import { IDLE_REASON } from '@tade/core/pure'
+import { IDLE_REASON, type Waiting } from '@tade/core/pure'
 import type { Frame } from '../../../src/frame.ts'
 import {
   goElsewhere,
@@ -9,6 +9,7 @@ import {
   type RemoteTalk,
 } from '../../../src/machines.ts'
 import {
+  type AppState,
   focusTask,
   initialState,
   withProjects,
@@ -201,6 +202,80 @@ export const onThisMac = () =>
 
 const wide = (over: Partial<Frame> = {}): Frame => frame({ width: 160, height: 34, ...over })
 
+/** One thing waiting, as `waitingItems` would fold it. */
+const waits = (
+  over: Partial<Waiting> & Pick<Waiting, 'key' | 'kind' | 'project' | 'task' | 'says'>,
+): Waiting => ({
+  rev: 'r1',
+  group: 'asks',
+  owner: 'person',
+  since: NOW - 10 * MINUTE,
+  options: [],
+  recommended: null,
+  asked: null,
+  seen: true,
+  ...over,
+})
+
+/** The morning's Inbox, across this Mac and the VPS: what each surface counts and lists. */
+export const INBOX: Waiting[] = [
+  waits({
+    key: 'approval:checkout/stripe-v15:r9',
+    kind: 'approval',
+    project: 'checkout',
+    task: 'checkout/stripe-v15',
+    says: 'allow Bash: npm i stripe@15',
+    since: NOW - 2 * MINUTE,
+    seen: false,
+  }),
+  waits({
+    key: 'asked:q1',
+    kind: 'asked',
+    project: 'tade',
+    task: 'tade/intake-webhooks',
+    says: 'Register the webhook on acme/checkout now, or wait for the doorbell? Registering now means a test delivery reaches the watch today; waiting keeps the repository untouched until the doorbell lands.',
+    options: ['Register it now', 'Wait for the doorbell'],
+    recommended: 0,
+    asked: 'q1',
+    since: NOW - 14 * MINUTE,
+    seen: false,
+  }),
+  waits({
+    key: 'doc:search/rankings-audit:/r/audit.md',
+    kind: 'document',
+    group: 'decide',
+    project: 'search',
+    task: 'search/rankings-audit',
+    says: 'The ranking cache never expires: fix it in place, or rebuild the index nightly?',
+    since: NOW - 62 * MINUTE,
+  }),
+  waits({
+    key: 'proposal:checkout/ledger-retry',
+    kind: 'proposal',
+    group: 'proposed',
+    project: 'checkout',
+    task: 'checkout/ledger-retry',
+    says: 'Leftover: a refund retried after a timeout can post twice to the ledger.',
+    since: NOW - 190 * MINUTE,
+  }),
+  waits({
+    key: 'red:checkout/refunds',
+    kind: 'red',
+    group: 'red',
+    project: 'checkout',
+    task: 'checkout/refunds',
+    says: 'tests failed at 4f2a91c: refunds.test.ts › partial refund rounds down',
+    since: NOW - 25 * MINUTE,
+  }),
+]
+
+/** Standing in the Inbox, the question in front. */
+const inInbox = (state: AppState): AppState => ({
+  ...state,
+  side: 'decisions',
+  decision: 'asked:q1',
+})
+
 /** What the agent waiting on you there shows on its own screen, as the VPS read it. */
 const DOORBELL = [
   '> wire the GitHub webhook to the doorbell, then prove a delivery wakes the watch',
@@ -223,10 +298,11 @@ export const MACHINE_SCREENS: Scenario[] = [
   {
     name: 'projects-on-two-machines',
     about:
-      'This Mac’s two projects first, then each remote under its own name: the VPS with tade, ' +
-      'where an agent wants you and two are working, and web, which is done — and the lab box, ' +
-      'where nothing has been asked of firmware yet. Each tab carries the marks its own machine ' +
-      'gave its agents, so two projects called tade are never two tabs nobody can tell apart.',
+      'Standing on this Mac, with two servers linked: the rail down the left is every machine, a ' +
+      'letter in a box of its own colour, the bar on the one you stand on and under each box the ' +
+      'most urgent thing there — `!` on the VPS says something waits on you on a machine you are ' +
+      'not looking at. The tabs are this Mac’s, and the lower pane has its orchestrator and no ' +
+      'other machine’s.',
     state: onThisMac(),
     frame: wide({ machines: machines(vps(), lab) }),
   },
@@ -242,7 +318,8 @@ export const MACHINE_SCREENS: Scenario[] = [
   {
     name: 'a-machine-whose-link-is-down',
     about:
-      'The link to the VPS is down: its name wears `○`, the rows stay as it last said them with ' +
+      'The link to the VPS is down: its name wears `○`, and so does its box down the rail, turned ' +
+      'grey; the rows stay as it last said them with ' +
       'their ages as of then, the heading says `as of 13:52`, and the pane says why — never an ' +
       'empty list, which would read as nothing running on a machine whose agents are working.',
     state: goElsewhere(onThisMac(), { machine: 'vps', project: 'tade' }),
@@ -251,9 +328,9 @@ export const MACHINE_SCREENS: Scenario[] = [
   {
     name: 'machines-in-a-narrow-window',
     about:
-      'No room for every tab: each remote folds its projects into its name — `vps ⋯2 !` says two ' +
-      'projects and the most urgent mark among them — before any tab of this Mac’s goes in the `⋯`, ' +
-      'and the project you are standing in keeps its tab wherever it is.',
+      'Standing on the VPS in a narrow window: its tabs are the row, and every machine keeps its ' +
+      'box down the rail — short of room the VPS folds its own tabs into its name, keeping the one ' +
+      'you are standing in.',
     state: goElsewhere(onThisMac(), { machine: 'vps', project: 'web' }),
     frame: frame({ width: 100, height: 28, machines: machines(vps(), lab) }),
   },
@@ -297,10 +374,13 @@ export const MACHINE_SCREENS: Scenario[] = [
   {
     name: 'another-machines-orchestrator',
     about:
-      'The laptop opened: beside this Mac’s orchestrator, a tab for the VPS’s. On it, what was ' +
-      'said to it last night and what the VPS told it since, and where a sentence typed here ' +
-      'goes: to the orchestrator on the VPS.',
-    state: { ...showTalk(onThisMac(), talkTab('vps')), sizes: { stripHeight: 16 } },
+      'Standing on the VPS, its orchestrator is the orchestrator: the one tab below, and the only ' +
+      'one. On it, what was said to it last night and what the VPS told it since, and where a ' +
+      'sentence typed here goes: to the orchestrator on the VPS.',
+    state: {
+      ...showTalk(goElsewhere(onThisMac(), { machine: 'vps', project: 'tade' }), talkTab('vps')),
+      sizes: { stripHeight: 16 },
+    },
     frame: wide({
       machines: machines(vps({ talk: TALK }), lab),
       talkTabs: talkTabsOf(machines(vps({ talk: TALK }), lab), [], NOW),
@@ -314,11 +394,11 @@ export const MACHINE_SCREENS: Scenario[] = [
   {
     name: 'a-machines-projects',
     about:
-      'A machine’s name opened: its projects, each saying what its tab says, and choosing one ' +
-      'stands in it.',
+      'A machine’s menu, from its box down the rail (a right-click) or its name along the top: its ' +
+      'projects, each saying what its tab says, and choosing one stands in it.',
     state: {
       ...onThisMac(),
-      panel: menuPanel({ kind: 'machine', machine: 'vps' }, 'vps', { row: 1, col: 61 }),
+      panel: menuPanel({ kind: 'machine', machine: 'vps' }, 'vps', { row: 5, col: 2 }),
     },
     frame: wide({
       machines: machines(vps(), lab),
@@ -329,6 +409,52 @@ export const MACHINE_SCREENS: Scenario[] = [
         ]),
       },
     }),
+  },
+  {
+    name: 'the-machine-rail-half-way',
+    about:
+      'The rail dragged out part of the way: each machine’s name beside its box and a line under ' +
+      'it — how many projects it has, or how its link stands, `down · as of 13:52` — while the ' +
+      'boxes stay in the columns they had at their narrowest.',
+    state: {
+      ...goElsewhere(onThisMac(), { machine: 'vps', project: 'tade' }),
+      sizes: { railWidth: 20 },
+    },
+    frame: wide({ machines: machines(down, lab) }),
+  },
+  {
+    name: 'the-machine-rail-all-the-way-out',
+    about:
+      'The rail all the way out (dragged, or the leader then `0`): every name whole, and on its row ' +
+      'what is counted there — `!1 ⠋2` — so what waits where is read without standing on it.',
+    state: { ...onThisMac(), sizes: { railWidth: 28 } },
+    frame: wide({ machines: machines(vps(), lab) }),
+  },
+  {
+    name: 'the-inbox',
+    about:
+      'The Inbox, the rail’s first tile: what waits on you on every machine, grouped, each item ' +
+      'its agent and how long, and the project it is of. The question in front is read at a ' +
+      'width a line can be read at: where it came from, what it asks, its answers numbered and ' +
+      'apart with the one recommended in amber, the doors in a group of their own, and handing ' +
+      'it to Tade out of both — and what comes after it beside it.',
+    state: inInbox(onThisMac()),
+    frame: wide({ machines: machines(vps(), lab), waiting: INBOX }),
+  },
+  {
+    name: 'the-inbox-in-a-narrow-window',
+    about:
+      'The same Inbox in a narrow window: what comes after the question in front goes under it.',
+    state: inInbox(onThisMac()),
+    frame: frame({ width: 100, height: 40, machines: machines(vps(), lab), waiting: INBOX }),
+  },
+  {
+    name: 'the-inbox-with-no-server',
+    about:
+      'One machine and something waiting: the rail is drawn for the Inbox alone, its count in a ' +
+      'violet box, and this machine under it, the way back to its agents — with nothing waiting it is not drawn at all.',
+    state: onThisMac(),
+    frame: wide({ waiting: INBOX.slice(0, 3) }),
   },
   {
     name: 'forgetting-a-server',

@@ -14,6 +14,7 @@ import {
   loadConfig,
   modelChosen,
   nameThisMachine,
+  openedGroup,
   orchestratorAccount,
   ownSignInName,
   parseSetting,
@@ -359,7 +360,14 @@ export class Settings implements Subject {
     const rows = this.rows()
     const shown = new Set(rows.flatMap((group) => group.settings.map((one) => one.path)))
     const extensions = extensionsGroup(this.wire.opts.extensions?.declared() ?? [], shown)
-    return extensions ? [...rows, extensions] : rows
+    // What the person opened to their own words (`openedGroup`): rows the
+    // page has doors of its own for — the Accounts page, the Extensions page.
+    const names = (this.wire.opts.extensions?.list() ?? [])
+      .filter((one) => one.source !== 'mcp')
+      .map((one) => one.name)
+    const opened = openedGroup(this.wire.opts.config, names)
+    opened.settings = opened.settings.filter((one) => !shown.has(one.path))
+    return [...rows, ...(extensions ? [extensions] : []), opened]
   }
 
   /** What the orchestrator may do with the config, and the boundary it is held to (`settingTools`). */
@@ -377,7 +385,32 @@ export class Settings implements Subject {
     return {
       rows: () => this.reachable(),
       write: (path, value, by, said) => this.write(path, value, by, said),
+      account: (name, harness, by, said) => this.account(name, harness, by, said),
     }
+  }
+
+  /**
+   * An account added to `harness`, or taken away where it is null, with the
+   * workbench's own acts — the ones the Accounts page presses — written down
+   * as `config_changed` by whoever asked, with their words, and the config the
+   * window holds made the one they wrote.
+   */
+  private async account(
+    name: string,
+    harness: string | null,
+    by: string,
+    said: string,
+  ): Promise<string> {
+    const client = this.wire.opts.client
+    const asked = { by, said }
+    if (harness === null) await client.removeAccount(name, asked)
+    else await client.addAccount({ name, harness, by: asked })
+    this.use(client.config)
+    this.deps.loadAccounts()
+    if (harness === null) return `${name} is gone, and signed out.`
+    return client.config.accounts[name]?.kind === 'api-key'
+      ? `${name} is added: its key is theirs to type into Settings › Accounts.`
+      : `${name} is added. Signing in is theirs, in ${harness}'s own sign-in — Settings › Accounts or \`tade accounts sign-in ${harness} ${name}\` — and never through me.`
   }
 
   /** Where the config is, for the page that says so and the button that opens it. */
@@ -669,8 +702,8 @@ export class Settings implements Subject {
     // A route's model of another provider than the one kept beside it takes
     // that provider away on the same press, because handed both pi starts new
     // agents on a model nobody has (`providerBeside`). Read before the write,
-    // for the same reason. The orchestrator is refused this before it gets
-    // here (`askedSetting`): which provider a route sends work to is never its.
+    // for the same reason. The orchestrator gets here only on their words
+    // naming the provider too (`askedSetting`, `providerNamed`).
     const beside = providerBeside(this.wire.opts.config, path, value)
     // A public name is trusted on its own (`surfaceOf`), so it is written
     // alone, and changing or clearing it takes back every copy of one Tade

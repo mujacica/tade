@@ -4,7 +4,6 @@ import {
   DOCUMENT_EVENTS,
   INTAKE_EVENTS,
   OVERRIDE_TOOL,
-  REPLAY_EVENTS,
   type ReadableEventType,
   RUNTIME_EVENTS,
   SETTLED_READS,
@@ -73,16 +72,24 @@ export const QUEUE_READS = [
   'hook_rung',
   // What agents left unfixed, each made parked work: what later work is related on.
   'leftovers_reported',
+  // Tool calls the harness or Tade failed, counted by kind on the one proposal each is (`faults.ts`).
+  'harness_fault',
   // Which queued work came from outside, so its grant, plan and source are asked
   // again as it starts: without these the queue read every piece as yours.
   ...INTAKE_EVENTS,
   // Whether the person approved a document queued work waits on (`approvedFrom`),
   // which is a fold over every line about documents and not only the triage.
   ...DOCUMENT_EVENTS,
-  // Which entrant a race kept, which closes the rest: told once, and never in a tail.
-  'race_won',
-  // What a replay took, graded and stopped at: its whole record, never a tail of it.
-  ...REPLAY_EVENTS,
+  // What waits on somebody and who answered it (`@tade/core`'s `waiting.ts`):
+  // a proposal decided, a question put and answered, and what was looked at —
+  // each a line nothing else will say again, so never read from a tail.
+  'proposal_decided',
+  'question_asked',
+  'question_answered',
+  'inbox_seen',
+  // A persona proposed and what was decided about it (`persona-proposals.ts`).
+  'persona_proposed',
+  'persona_decided',
   // Where a task went and where one came from, as moving work wrote them:
   // why a task taken here was placed here (`placedFrom`) is read off its take.
   'task_moved',

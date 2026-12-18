@@ -48,13 +48,13 @@ describe('Lending', () => {
     const asked: unknown[] = []
     const lending = new Lending({ node: async () => fakeNode(socket, asked) })
     try {
-      const lent = await lending.lend('claude-code')
+      const lent = await lending.lend('durable')
       if (typeof lent === 'string') throw new Error(lent)
       expect(asked).toEqual([
         {
           verb: 'lend',
           body: {
-            harness: 'claude-code',
+            harness: 'durable',
             person: null,
             base: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/),
             key: lent.env.ANTHROPIC_API_KEY,
@@ -88,11 +88,11 @@ describe('Lending', () => {
       reachable: () => false,
     })
     try {
-      expect(await lending.lend('claude-code')).toContain('is not on this machine')
+      expect(await lending.lend('durable')).toContain('is not on this machine')
       const none = new Lending({ node: async () => 'the node on this machine is not linked' })
-      expect(await none.lend('claude-code')).toBe('the node on this machine is not linked')
+      expect(await none.lend('durable')).toBe('the node on this machine is not linked')
       expect(none.said()).toBe(
-        'your orchestrator (claude-code) has no way to a model: the node on this machine is not linked',
+        'your orchestrator (durable) has no way to a model: the node on this machine is not linked',
       )
       await none.close()
     } finally {
@@ -105,7 +105,7 @@ describe('Lending', () => {
     const proxy = await fakeProxy(socket)
     const lending = new Lending({ node: async () => fakeNode(socket, []) })
     try {
-      const lent = await lending.lend('claude-code')
+      const lent = await lending.lend('durable')
       if (typeof lent === 'string') throw new Error(lent)
       await new Promise((resolve) => proxy.close(resolve))
       const answer = await fetch(`${lent.env.ANTHROPIC_BASE_URL}/v1/messages`, {
@@ -125,12 +125,17 @@ describe('Lending', () => {
 
   it('says Claude Code\'s own "Not logged in" as what to do, and leaves anything else as it was', async () => {
     const lending = new Lending({ node: async () => 'no node here' })
-    await lending.lend('claude-code')
+    await lending.lend('durable')
     expect(lending.plainly('Not logged in · Please run /login')).toBe(
       'Your orchestrator has no sign-in: finish Setup › Models on the desk with an Anthropic or OpenRouter key (no node here).',
     )
     expect(lending.plainly('Invalid API key · Please run /login')).toContain(
       'Your orchestrator has no sign-in',
+    )
+    // Anybody but the owner is sent to You, which they see, never to Setup, which they may not.
+    await lending.lend('durable', 'ann')
+    expect(lending.plainly('Not logged in · Please run /login', 'ann')).toBe(
+      "Your orchestrator has no sign-in: sign in to your own subscription or keep your own Anthropic or OpenRouter key on You on the desk, or ask an admin for the team's (no node here).",
     )
     // A reply that only mentions /login is the orchestrator's own words.
     expect(lending.plainly('Type /login on your phone to sign in.')).toBe(

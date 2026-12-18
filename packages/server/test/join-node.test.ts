@@ -52,4 +52,41 @@ describe('a node joined with a token', () => {
       'no node called far is linked to this server now',
     )
   })
+
+  it('is called node-2 where a node called node is linked already, joined or through the socket', async () => {
+    const home = tmp('tade-server-join-names-')
+    const server = await Server.open({
+      home,
+      journal: { batch: { events: 64, ms: 1 } },
+      link: { port: 0 },
+    })
+    running.push(server)
+    const url = `http://127.0.0.1:${server.port as number}`
+    const socket = socketPath(home)
+
+    const enrolled = await ask(socket, {
+      op: 'enrol',
+      ask: { key: makeDeviceKey().publicKey, label: 'node', kind: 'node' },
+    })
+    expect(enrolled.label).toBe('node')
+    const joined = await joinWithToken({
+      url,
+      token: String((await ask(socket, { op: 'join-token' })).token),
+      key: makeDeviceKey().publicKey,
+      label: 'node',
+    })
+    expect(joined.label).toBe('node-2')
+    const again = await ask(socket, {
+      op: 'enrol',
+      ask: { key: makeDeviceKey().publicKey, label: 'node', kind: 'node' },
+    })
+    expect(again.label).toBe('node-3')
+    expect(
+      server.linked
+        ?.devicesOf(server.owner)
+        .filter((one) => one.kind === 'node')
+        .map((one) => one.label)
+        .sort(),
+    ).toEqual(['node', 'node-2', 'node-3'])
+  })
 })

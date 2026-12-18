@@ -18,13 +18,8 @@ import {
 } from '../src/model.ts'
 import { COLOUR, MARK, PLAIN } from '../src/skin.ts'
 import { NO_POINTER } from '../src/ui.ts'
-import {
-  projectSays,
-  projectStandings,
-  renderTop,
-  searchIsTheLanes,
-  tabsShown,
-} from '../src/view/top.ts'
+import { projectStandings } from '../src/view/standing.ts'
+import { projectSays, renderTop, searchIsTheLanes, tabsShown } from '../src/view/top.ts'
 
 // What the row along the top says about the projects you are not looking at.
 //
@@ -64,7 +59,12 @@ const wantsYou: TaskSnapshot = {
   waiting: true,
   approval: { tool: 'bash', summary: 'npm i stripe@15' },
 }
-const finished: TaskSnapshot = { task: 'search/pagination', state: 'review' }
+// Finished as the journal says: a turn that ended (`review`) is not, by itself.
+const finished: TaskSnapshot = {
+  task: 'search/pagination',
+  state: 'review',
+  finished: { by: 'agent', summary: 'Pages by cursor' },
+}
 const held: TaskSnapshot = {
   task: 'infra/rotate-keys',
   state: 'queued',
@@ -290,80 +290,102 @@ describe('the figures at the right', () => {
     expect(there(standing)).toContain('! 1 waiting')
     expect(there(standing)).toContain('⠋ 1 working')
     expect(there(standing)).toContain('in tade on vps')
-    // Added to the figures here, never in place of them.
+    // Added to the figures here, never in place of them — and with vps's
+    // tabs folded into its name, as every machine but the one you stand on
+    // is, there is room to say them in words.
     const both = there(world([working, wantsYou], ['checkout']))
-    expect(both).toContain('! 2  ⠋ 2')
+    expect(both).toContain('! 2 waiting')
+    expect(both).toContain('⠋ 2 working')
     expect(both).toContain('in 2 projects')
   })
 })
 
-describe('Tade’s own MCP server, as the light along the top', () => {
-  const lit = (mcp: Frame['mcp'], width = 160): string =>
+describe('one machine at a time along the top', () => {
+  const vps: Machine = {
+    name: 'vps',
+    link: 'live',
+    rev: 1,
+    said: null,
+    asOf: 0,
+    heard: true,
+    projects: ['web', 'api'].map((name) => ({
+      name,
+      title: null,
+      more: 0,
+      rev: 'p1',
+      can: [],
+      cannot: [],
+      agents: [],
+    })),
+    talk: null,
+    detail: NO_DETAIL,
+  }
+  const top = (state: AppState, width = 160) =>
     stripTerminalSequences(
-      renderTop(world([]), frame({ width, mcp }), width, COLOUR, NO_POINTER).rows[0] ?? '',
+      renderTop(
+        state,
+        frame({ machines: { here: 'this Mac', remotes: [vps] } }),
+        width,
+        COLOUR,
+        NO_POINTER,
+      ).rows[0] ?? '',
     )
 
-  it('is not there at all where no agent takes its tools that way', () => {
-    // pi is handed Tade's tools directly rather than over MCP, so a window with
-    // only pi agents in it has no server of this kind to be lit about.
-    expect(lit(undefined)).not.toContain('mcp')
-    expect(lit({ expected: 0, alive: 0, looked: true })).not.toContain('mcp')
+  // Every other machine is its box down the rail (`view/rail.ts`), never a
+  // name along the top: the rail retired the folded `vps ⋯2` chips.
+  it('draws this machine’s tabs, and no other machine’s, not even its name', () => {
+    const row = top(world([wantsYou], ['checkout', 'infra']))
+    expect(row).toContain('checkout')
+    expect(row).toContain('infra')
+    expect(row).not.toContain('vps')
+    expect(row).not.toContain(' web ')
   })
 
-  it('is a quiet dot while every agent still has its tools', () => {
-    expect(lit({ expected: 4, alive: 4, looked: true })).toContain('● mcp')
-  })
-
-  it('says how many agents have lost their tools, which is the drop', () => {
-    // One of four gone and all four gone are different mornings, so the lamp
-    // says which: the count is the part you could not have guessed.
-    expect(lit({ expected: 4, alive: 3, looked: true })).toContain('✕ mcp 1 down')
-    expect(lit({ expected: 4, alive: 0, looked: true })).toContain('✕ mcp 4 down')
-  })
-
-  it('never draws a scan that could not look as every server having gone', () => {
-    // A `ps` that lost its race with four agents running a suite is not four
-    // dead servers, and a lamp that cried wolf then would be worth nothing.
-    const text = lit({ expected: 4, alive: 0, looked: false })
-    expect(text).toContain('◌ mcp')
-    expect(text).not.toContain('down')
-    expect(text).not.toContain('✕')
-  })
-
-  it('is a dot and never a complaint where more are alive than were expected', () => {
-    // A run that has just ended still has its server for a moment, so `alive`
-    // can lead `expected`. That is not news, and must not read as one.
-    expect(lit({ expected: 1, alive: 2, looked: true })).toContain('● mcp')
-  })
-
-  it('gives up the word beside it before the label, which says which lamp it is', () => {
-    // Swept rather than asserted at one width: which rung of the ladder a
-    // width lands on is the tabs' business and moves when they do, and what
-    // this is about is the order the lamp gives ground in. A bare `✕` beside
-    // the talk key is a mark nobody can place — this row already has one on it
-    // for a muted speaker — so the label outlives the word every time.
-    const forms = new Set<string>()
-    for (let width = 40; width <= 200; width++) {
-      const text = lit({ expected: 2, alive: 1, looked: true }, width)
-      if (!text.includes('✕')) continue
-      expect(text, `at ${width} columns`).toContain('✕ mcp')
-      forms.add(text.includes('1 down') ? 'with the count' : 'the label alone')
-    }
-    expect([...forms].sort()).toEqual(['the label alone', 'with the count'])
-  })
-
-  it('goes to the Extensions page, which is where everything about tools lives', () => {
-    const width = 160
+  it('draws the tabs of the machine it stands on, and leaves this one to the rail', () => {
+    const state = goElsewhere(world([wantsYou], ['checkout', 'infra']), {
+      machine: 'vps',
+      project: 'web',
+    })
+    expect(state.machine).toBe('vps')
+    const row = top(state)
+    expect(row).toContain(' web ')
+    expect(row).toContain(' api ')
+    // The figures at the right are everybody's: an agent here wanting you is
+    // still counted from the other machine's row.
+    expect(row).toContain('! 1 waiting')
+    expect(row).not.toContain('this Mac')
+    expect(row).not.toContain(' infra ')
     const drawn = renderTop(
-      world([]),
-      frame({ width, mcp: { expected: 1, alive: 0, looked: true } }),
-      width,
+      state,
+      frame({ machines: { here: 'this Mac', remotes: [vps] } }),
+      160,
       COLOUR,
       NO_POINTER,
     )
-    expect(
-      drawn.hits.some((hit) => hit.target.kind === 'action' && hit.target.name === 'extensions'),
-    ).toBe(true)
+    expect(drawn.hits.map((hit) => hit.target)).not.toContainEqual({
+      kind: 'menu',
+      subject: { kind: 'projects', hidden: ['checkout', 'infra'], on: 'this Mac' },
+    })
+    // No `+` there: a server's projects are opened on the server.
+    expect(drawn.hits.map((hit) => hit.target)).not.toContainEqual({
+      kind: 'action',
+      name: 'open-project',
+    })
+  })
+
+  it('folds the machine it stands on into its name before it runs out of room, keeping the tab it is in', () => {
+    const state = goElsewhere(world([], ['checkout']), { machine: 'vps', project: 'api' })
+    for (const width of [24, 40, 60, 80]) {
+      const row = top(state, width)
+      expect(visibleWidth(row)).toBe(width)
+    }
+    expect(top(state, 60)).toContain('api')
+  })
+
+  it('goes back to this machine with any project here, or an agent here put in front', () => {
+    const there = goElsewhere(world([wantsYou], ['checkout']), { machine: 'vps', project: 'web' })
+    expect(selectProject(there, 'checkout').machine).toBeNull()
+    expect(focusTask(there, 'checkout/stripe-v15').machine).toBeNull()
   })
 })
 

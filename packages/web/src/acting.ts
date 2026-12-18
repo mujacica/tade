@@ -1,4 +1,5 @@
-import { byOf, type InLanePicks, type Who } from '@tade/core'
+import { byOf, type Who } from '@tade/core'
+import type { PressActing } from './presses.ts'
 import type { Scope } from './surface.ts'
 
 // What a paired device may *do*, as the one interface the window implements.
@@ -30,19 +31,18 @@ import type { Scope } from './surface.ts'
 //   window works out where that task's own files are, so there is no path on
 //   the wire to contain, no `..` to refuse and no symlink to resolve;
 // - no command, so nothing to run;
-// - no push, no approval of a review and no conversation settled. A check is **run** by the project's name, its
-//   own commands and none of a device's; a red one is **overruled** by a reason
-//   that is written down, and stays red; a review is **merged** by its number
-//   and only where the person's own merge setting allows it, which no route
-//   changes. A **comment** on one is the words the person typed, sent once by
-//   their own press, as the account the screen showed. All four are a person's:
-//   another machine's link is refused them;
-// - **a setting by its name, and only where the window's own page writes it**
-//   (`set`): through the one path, never one that decides what this page may do
-//   or who may ask for work, and never a key read back. Like an extension or a
-//   tool server turned on and an update run, it is a person's alone and, from
-//   the public name, asks for a passkey used minutes ago (`FRESH_MS`). No
-//   device is paired and no intake grant is given by a verb;
+// - a check is **run** by the project's name, its own commands and none of a
+//   device's; a red one is **overruled** by a reason that is written down, and
+//   stays red; a review is **merged** by its number and only where the
+//   person's own merge setting allows it. A **comment** on one is the words the
+//   person typed, sent once by their own press, as the account the screen
+//   showed. All four are a person's: another machine's link is refused them;
+// - **a setting by its name** (`set`), through the one path the window's own
+//   Settings page writes, never a key read back. Like an extension or a tool
+//   server turned on and an update run, it is the person's, as at the
+//   keyboard: a device that got this far is this machine's own door or logged
+//   in with its passkey (`proven`, `guard.ts`). No device is paired and no
+//   intake grant is given by a verb;
 // - one folder (`open`), which the window checks as its own Open project does,
 //   and nothing of what is in it. Running an agent as another account names one
 //   **by its name**, among what this machine already set up;
@@ -107,22 +107,6 @@ export interface AnswerCall extends Target {
    */
   approval: string
   allow: boolean
-}
-
-/**
- * Answer what an agent has up in its own lane — its harness's yes/no, or a
- * question put up as a form — by the options a person would press there.
- */
-export interface ReplyCall extends Target {
-  /**
-   * What is up, by the id its harness gave it. **Named in the act**, as
-   * `AnswerCall.approval` is: a revision can say something is up, never
-   * *which*, and an agent that answered one form and put up the next looks
-   * the same from a revision.
-   */
-  asked: string
-  /** For each question, the options picked, by their place in its list. */
-  picks: InLanePicks
 }
 
 /** Say something to a running agent: an answer to its question, or a nudge. */
@@ -383,6 +367,16 @@ export interface CommentCall extends ProjectTarget {
   words: string
 }
 
+/** All of one file, written where it is still what was opened: `was` is its blob's id. */
+export interface SaveCall extends ProjectTarget {
+  /** The task whose tree it is in, or the empty string for the project's checkout. */
+  task: string
+  /** Inside that tree, as `TreePath` takes one. */
+  path: string
+  /** All of it, its lines ending `\n`. */
+  text: string
+}
+
 /**
  * Where one task's agent stands, as its lane says.
  *
@@ -458,7 +452,7 @@ export { byOf }
  * 3. **carry `from` into the record** — a remote act is `device <id>` and
  *    never `you`, and never a `said` line.
  */
-export interface WebActing {
+export interface WebActing extends PressActing {
   /**
    * Whether acting is still unlocked, read **at the act**.
    *
@@ -471,7 +465,6 @@ export interface WebActing {
   unlocked(): boolean
   park(call: ParkCall, from: From): Promise<Outcome>
   answer(call: AnswerCall, from: From): Promise<Outcome>
-  reply(call: ReplyCall, from: From): Promise<Outcome>
   steer(call: SteerCall, from: From): Promise<Outcome>
   queue(call: QueueCall, from: From): Promise<Outcome>
   done(call: DoneCall, from: From): Promise<Outcome>
@@ -493,6 +486,8 @@ export interface WebActing {
   overrule(call: OverruleCall, from: From): Promise<Outcome>
   merge(call: MergeCall, from: From): Promise<Outcome>
   comment(call: CommentCall, from: From): Promise<Outcome>
+  /** Write all of a file, where it is still what was opened. */
+  save(call: SaveCall, from: From): Promise<Outcome>
   set(call: SetCall, from: From): Promise<Outcome>
   note(call: NoteCall, from: From): Promise<Outcome>
   tool(call: ToolCall, from: From): Promise<Outcome>
@@ -508,7 +503,6 @@ export interface WebActing {
   timer(call: TimerCall, from: From): Promise<Outcome>
   retell(call: RetellCall, from: From): Promise<Outcome>
   branch(call: BranchCall, from: From): Promise<Outcome>
-  pick(call: PickCall, from: From): Promise<Outcome>
 }
 
 /** One setting, by its dotted name, and what it should be. Empty puts it back. */
@@ -609,13 +603,6 @@ export interface BranchCall {
   branch: string
 }
 
-/** One entrant of a race. */
-export interface PickCall {
-  project: string
-  was: string
-  task: string
-}
-
 /** That the thing moved on since the caller looked. Thrown by a verb. */
 export class Moved extends Error {
   /** What is true now, so the page can draw the truth rather than an error. */
@@ -639,12 +626,10 @@ export class NotThere extends Error {
 /**
  * That the verb exists and this device may not have it for *this* target.
  *
- * The one refusal a verb can raise that the gate could not: the gate knows the
- * project and the origin, and this is about what the target **is** — work that
- * came from outside the machine, which only a person at the machine approves
- * (`parked.ts`'s `NotYours`). `out_of_scope` and not a `404`, because the task
- * is one this device can see and the honest answer is that it may not do that
- * rather than that there is nothing there.
+ * A refusal about *who* is asking that the gate could not make: a machine link
+ * an older Tade made, or a device no longer paired (`armOf` in the window's
+ * `web-asking.ts`). `out_of_scope` and not a `404`, because the honest answer
+ * is that this one may not, rather than that there is nothing there.
  */
 export class OutOfScope extends Error {
   constructor(said: string) {

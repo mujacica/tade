@@ -55,6 +55,12 @@ export function keepGroup(config: Config): SettingGroup {
       },
       {
         path: 'transcripts.keep_days',
+        saidAs: [
+          "keep a server's transcripts",
+          'keep a server’s transcripts',
+          'server transcripts',
+          'transcript retention',
+        ],
         title: 'Keep a server’s transcripts',
         means:
           'days, on a Tade Server; a finished task’s agent transcript, conversation and thread are deleted this long after it finished, and the journal says so — its own lines hold no words and are kept',
@@ -143,6 +149,7 @@ export function keepGroup(config: Config): SettingGroup {
       },
       {
         path: 'drivers.pty.scrollback',
+        saidAs: ['lane scrollback', 'scrollback', 'scroll back'],
         title: 'Lane scrollback',
         means:
           'lines each lane keeps to scroll back through, when lanes run under pty; every line is memory in every lane for as long as it lives, and fewer is history you cannot get back',

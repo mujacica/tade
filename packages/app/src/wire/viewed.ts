@@ -1,4 +1,5 @@
 import type { ParsedDiff } from '../diff.ts'
+import { type Tints, tintsOf } from '../highlight.ts'
 import { type InlineRow, inlineRows } from '../panels/file/inline.ts'
 import { fileViewSize } from '../panels/file/view.ts'
 import {
@@ -17,7 +18,10 @@ import { readForView, saveEdited } from './file-read.ts'
 // The viewer keeps the file it read rather than reading again per frame: a file
 // is coloured as a whole file, Markdown is laid out for the width it has, and
 // what git says about it is a pass over the whole of it — so all three are kept
-// beside the lines and redone only when what they are made of moves.
+// beside the lines and redone only when what they are made of moves. The skin
+// is one of those things: when the terminal says its theme changed the window
+// is painted in new colours (`wire/colours.ts`), and the file is coloured again
+// in them on the next frame rather than when it is next opened.
 //
 // It is here rather than in `files.ts` because none of it is about what is on
 // disk *here*: the tree, the marks, the branches and the changes are one
@@ -37,6 +41,8 @@ export interface Showing {
 interface Held {
   file: ViewedFile
   source: string[]
+  /** The colours `source` was coloured in (`tintsOf`), so another skin's are noticed. */
+  tints: string
   /** The same lines uncoloured: what a find looks through and a caret counts in. */
   text: string[]
   formatted: { width: number; lines: string[] } | null
@@ -60,15 +66,16 @@ export class Viewed {
   private held: Held | null = null
 
   /** Read a file in, throwing away whatever was open. */
-  open(path: string, plain: boolean): void {
-    this.hold(readForView(path), plain)
+  open(path: string, skin: Tints): void {
+    this.hold(readForView(path), skin)
   }
 
   /** A file read somewhere else — on another machine — held as one read here is. */
-  hold(file: ViewedFile, plain: boolean): void {
+  hold(file: ViewedFile, skin: Tints): void {
     this.held = {
       file,
-      source: sourceLines(file, plain),
+      source: sourceLines(file, skin),
+      tints: tintsOf(skin),
       text: textLines(file),
       formatted: null,
       diff: null,
@@ -138,16 +145,25 @@ export class Viewed {
     return held.rows.shown
   }
 
-  /** What the viewer draws, with Markdown laid out for the width it has now. */
-  showing(width: number, height: number, plain: boolean, edit: Edited | null): Showing | null {
+  /**
+   * What the viewer draws, with Markdown laid out for the width it has now and
+   * the source coloured in the skin it is drawn in now.
+   */
+  showing(width: number, height: number, skin: Tints, edit: Edited | null): Showing | null {
     const held = this.held
     if (!held) return null
+    const tints = tintsOf(skin)
+    if (held.tints !== tints) {
+      held.source = sourceLines(held.file, skin)
+      held.tints = tints
+      held.formatted = null
+    }
     const inline = this.rows(edit)
     if (!formattable(held.file))
       return { file: held.file, source: held.source, text: held.text, formatted: null, inline }
     const room = fileViewSize(width, height).width - 4
     if (held.formatted?.width !== room) {
-      held.formatted = { width: room, lines: formattedLines(held.file, room, plain) }
+      held.formatted = { width: room, lines: formattedLines(held.file, room, skin) }
     }
     return {
       file: held.file,
@@ -172,11 +188,11 @@ export class Viewed {
     inline: boolean
     width: number
     height: number
-    plain: boolean
+    skin: Tints
   }): number {
     const held = this.held
     if (!held) return 0
-    const showing = this.showing(at.width, at.height, at.plain, at.edit)
+    const showing = this.showing(at.width, at.height, at.skin, at.edit)
     if (at.inline && showing?.inline) return showing.inline.length
     if (at.edit) return at.edit.lines.length
     return at.formatted && showing?.formatted ? showing.formatted.length : held.source.length
@@ -188,13 +204,14 @@ export class Viewed {
    * line. Throws what the viewer throws, with nothing lost: the file stays open
    * and everything typed is still in it.
    */
-  save(edit: Edited, plain: boolean): readonly string[] {
+  save(edit: Edited, skin: Tints): readonly string[] {
     const held = this.held
     if (!held) throw new Error('There is no file open to save.')
     const file = saveEdited(held.file, editedText(edit, held.file))
     this.held = {
       file,
-      source: sourceLines(file, plain),
+      source: sourceLines(file, skin),
+      tints: tintsOf(skin),
       text: textLines(file),
       formatted: null,
       // What git said is about the file as it was: it is asked again now.

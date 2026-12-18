@@ -310,7 +310,10 @@ describe('a connection into a box', () => {
     stream.came(Buffer.alloc(1_000))
     expect(told).toEqual(['pause'])
     // Read, and it goes on; read while it is going on, and nothing more is said.
-    expect(stream.read()?.length).toBe(stream.readableHighWaterMark + 1_000)
+    // Asked by size: a bare read() hands back all of it on Node 22, only the first chunk on 26.
+    const waiting = stream.readableLength
+    expect(waiting).toBe(stream.readableHighWaterMark + 1_000)
+    expect(stream.read(waiting)?.length).toBe(waiting)
     expect(told).toEqual(['pause', 'resume'])
     stream.came(Buffer.alloc(10))
     stream.read()

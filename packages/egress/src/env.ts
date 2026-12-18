@@ -3,31 +3,27 @@ import { subscriptionOf } from './subscriptions.ts'
 
 // What a box's environment says about its way out. Every value here is safe
 // to be in a box and to be written down: a base URL, and a placeholder where a
-// harness insists on a key. A subscription whose vendor's binary takes a
-// long-lived token of its own (`SUBSCRIPTIONS`) is handed that token — the
-// account's and not Tade's (egress spike, correction 5) — as one of the box's
-// secrets (`routeSecrets`, `SandboxSpec.secrets`), which no file on the node
-// holds. A refreshable credential is never in a box at all.
+// harness insists on a key. No credential is ever in a box: a key route's key
+// and a person's subscription (`SUBSCRIPTIONS`) are both attached by the
+// node's proxy on the way out.
 
 /** What a harness that insists on a key is given instead: the proxy strips it and attaches the real one. */
 export const PLACEHOLDER = 'tade-egress-placeholder'
 
 export type BoxRoute =
-  /** Claude Code on an Anthropic key, through the proxy. */
+  /** An Anthropic key, through the proxy. */
   | { kind: 'anthropic' }
-  /** Claude Code on OpenRouter's Anthropic API, through the proxy. */
+  /** An OpenRouter key, through the proxy. */
   | { kind: 'openrouter' }
-  /** Codex on an OpenAI key, through the proxy (`[model_providers.tade]`, env_key `OPENAI_API_KEY`). */
+  /** An OpenAI key, through the proxy. */
   | { kind: 'openai' }
   /**
-   * The person's own subscription to `vendor`, used through that vendor's
-   * binary (`SUBSCRIPTIONS`): Claude Code's `claude setup-token` year-long
-   * `token`, tunnelled to `api.anthropic.com:443` with the harness's own usage
-   * the record; or — for a vendor whose credential is refreshable, Codex's —
-   * no token at all, the vendor's route through the proxy, which attaches a
-   * current access token the node refreshed.
+   * The person's own subscription to `vendor` (`SUBSCRIPTIONS`): the vendor's
+   * route through the proxy, which attaches the credential the node keeps for
+   * them — Claude's `claude setup-token` token, or a ChatGPT access token the
+   * node refreshed — and reads what each call used.
    */
-  | { kind: 'subscription'; vendor: string; token?: string }
+  | { kind: 'subscription'; vendor: string }
 
 export interface BoxEnvOptions {
   route: BoxRoute
@@ -74,24 +70,9 @@ export function routeEnv(route: BoxRoute, base: string, key = PLACEHOLDER): Reco
       ANTHROPIC_API_KEY: '',
     }
   if (route.kind === 'openai') return { OPENAI_BASE_URL: `${base}/openai/v1`, OPENAI_API_KEY: key }
+  // The credential stays on the node: the harness has the vendor's route and a key that is not one.
   const held = subscriptionOf(route.vendor)
-  // Its token is a secret (`routeSecrets`), and it needs nothing else.
-  if (held.held === 'token') return {}
-  // The token stays on the node: the harness has the vendor's route and a key that is not one.
   return { [held.variables.base]: `${base}/${held.route}`, [held.variables.key]: key }
-}
-
-/**
- * What a box on this route is handed beside its environment and never in it
- * (`SandboxSpec.secrets`): a token subscription's token, under the variable
- * its vendor's binary reads. None on any other route.
- */
-export function routeSecrets(route: BoxRoute): Record<string, string> {
-  if (route.kind !== 'subscription') return {}
-  const held = subscriptionOf(route.vendor)
-  if (held.held !== 'token') return {}
-  if (!route.token) throw new Error(`a subscription to ${route.vendor} is used with its token`)
-  return { [held.variable]: route.token }
 }
 
 export function boxEnv(opts: BoxEnvOptions): Record<string, string> {
@@ -111,29 +92,24 @@ export function boxEnv(opts: BoxEnvOptions): Record<string, string> {
 }
 
 /**
- * The tunnels a box on this route may open: its route's own — a subscription
- * box its vendor's, a key route's box none — and then `also`, each once. `also`
- * is the server's `boxes.allow`, which a person writes and a box is started with.
+ * The tunnels a box may open: none of its route's own — every model call goes
+ * through a route, where the proxy attaches its credential — and `also`, each
+ * once: the server's `boxes.allow`, which a person writes and a box is started with.
  */
-export function allowFor(route: BoxRoute, also: readonly string[] = []): string[] {
-  const held = route.kind === 'subscription' ? subscriptionOf(route.vendor) : null
-  return [...new Set([...(held?.held === 'token' ? held.allow : []), ...also])]
+export function allowFor(_route: BoxRoute, also: readonly string[] = []): string[] {
+  return [...new Set(also)]
 }
 
-/** The proxy routes a box on this route may use. */
+/** The proxy routes a box on this route may use: its key route's, or its subscription's vendor's. */
 export function routesFor(route: BoxRoute, git: readonly string[] = []): string[] {
   if (route.kind !== 'subscription') return [route.kind, ...git]
-  const held = subscriptionOf(route.vendor)
-  return [...(held.held === 'proxy' ? [held.route] : []), ...git]
+  return [subscriptionOf(route.vendor).route, ...git]
 }
 
 /**
- * Who writes down what a box on this route spent: the proxy, which reads
- * every call through a route; or the harness, whose own record is all there
- * is of a subscription tunnelled past the proxy.
+ * The proxy route a box on this route reaches its model by: the key route
+ * itself, or its subscription's vendor's (`SUBSCRIPTIONS`).
  */
-export function spentByOf(route: BoxRoute): 'egress' | 'harness' {
-  return route.kind === 'subscription' && subscriptionOf(route.vendor).held === 'token'
-    ? 'harness'
-    : 'egress'
+export function proxyRouteOf(route: BoxRoute): string {
+  return route.kind === 'subscription' ? subscriptionOf(route.vendor).route : route.kind
 }

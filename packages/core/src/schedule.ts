@@ -46,8 +46,8 @@ export type When = z.infer<typeof When>
  *
  * Two, because the thing being bounded is usually *agents started*: a watch
  * that finds nine new Sentry issues must not put nine agents in nine lanes on
- * the strength of one look. A watch that starts nothing and only asks a
- * question says its own number (`ExtensionWatch.most`).
+ * the strength of one look. A look that only tells is not bounded at all:
+ * everything new is told in one message (`ExtensionWatch.most`).
  */
 export const DEFAULT_MOST = 2
 
@@ -96,8 +96,9 @@ export const ScheduleDoes = z.discriminatedUnion('kind', [
      */
     found: z.enum(['agent', 'ask']).default('agent'),
     /**
-     * At most this many new things acted on from one look — agents started, or
-     * told to the orchestrator. The rest wait for its next look.
+     * At most this many agents started from one look; the rest wait for its
+     * next look. Not read where it tells (`found: 'ask'`): a look that tells,
+     * tells everything new, in one message.
      */
     most: z.number().int().positive().default(DEFAULT_MOST),
     /** Who decides whether work on what it finds starts, where it finds work; the orchestrator unless said. */
@@ -645,8 +646,9 @@ export function standingSchedules(
  * on, and `there is no project called zahlenzauber (there is tade, tade-web)`
  * is a red line about a decision somebody made on purpose — every ten minutes,
  * forever, with nothing to do about it. Nothing is wrong: there is nothing to
- * watch, and that is a quiet fact said in the same shape as the other quiet
- * facts a look can have — once, when it starts being true.
+ * watch, so the window does not look at all — nothing is fired, written or
+ * said — and these words are only for somebody who asked for that one look
+ * (`app/src/wire/watch-where.ts`).
  *
  * One sentence for closed, removed and never-opened, because they are one
  * situation: this project is not one Tade is working in. Which of the three it

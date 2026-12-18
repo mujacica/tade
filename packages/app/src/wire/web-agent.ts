@@ -34,7 +34,7 @@ import { type ActingDeps, after, onTask } from './web-acting.ts'
 /** The seven verbs this file carries out, as `WebActing` declares them. */
 export type AgentActing = Pick<
   WebActing,
-  'start' | 'remove' | 'rename' | 'model' | 'thinking' | 'account' | 'budget'
+  'start' | 'remove' | 'rename' | 'model' | 'thinking' | 'account' | 'budget' | 'harness'
 >
 
 /** What the seven need beyond `ActingDeps`: the window's doors for its agent menu. */
@@ -135,6 +135,11 @@ export function agentActing(deps: AgentActingDeps): AgentActing {
       alone(call, async (facts) => {
         const said = await menus().budget(call.task, byOf(from))
         return { did: true, rev: after(facts), said: `it ${said}` }
+      }),
+    harness: (call, from) =>
+      alone(call, async (facts) => {
+        const said = await menus().harness(call.task, call.harness, byOf(from))
+        return { did: true, rev: afterNow(deps, call.task, facts), said: `it ${said}` }
       }),
   }
 }

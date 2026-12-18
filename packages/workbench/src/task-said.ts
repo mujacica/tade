@@ -12,14 +12,14 @@ export interface TaskSaid {
   chosen: string | null
   produces: string
   workspace: 'checkout' | 'worktree'
-  /** It is a replay's entrant, a measurement: nothing of it is pushed. */
-  replay: boolean
   /** It merges two machines' copies of a branch: pushed onto it in its own words, never put up for review. */
   merges: boolean
   /** Its done rule is `settled`: it finishes when the review it opened is merged or closed. */
   settles: boolean
   /** Its work is reading (`research`, `investigate`), which commits and pushes nothing. */
   reads: 'research' | 'investigate' | null
+  /** The persona it was made with (`TaskFile.persona`), read loosely: a broken one is none. */
+  persona: { name: string; title: string; prompt: string; why: string } | null
 }
 
 const NONE: TaskSaid = {
@@ -27,10 +27,22 @@ const NONE: TaskSaid = {
   chosen: null,
   produces: '',
   workspace: 'worktree',
-  replay: false,
   merges: false,
   settles: false,
   reads: null,
+  persona: null,
+}
+
+/** A task file's persona, field by field: anything not all four strings is no persona. */
+function personaOf(raw: unknown): TaskSaid['persona'] {
+  if (!raw || typeof raw !== 'object') return null
+  const one = raw as Record<string, unknown>
+  const text = (key: string) => (typeof one[key] === 'string' ? (one[key] as string) : null)
+  const name = text('name')
+  const title = text('title')
+  const prompt = text('prompt')
+  const why = text('why')
+  return name && title && prompt !== null && why !== null ? { name, title, prompt, why } : null
 }
 
 /** What a task's file says: what was asked, and the name a person chose, if any. */
@@ -43,20 +55,20 @@ export async function taskSaid(home: string, task?: string): Promise<TaskSaid> {
       title_named?: unknown
       produces?: unknown
       workspace?: unknown
-      replay?: unknown
       merges?: unknown
       done?: unknown
       kind?: unknown
+      persona?: unknown
     } | null
     return {
       intent: typeof file?.intent_spoken === 'string' ? file.intent_spoken : '',
       chosen: file?.title_named === true && typeof file.title === 'string' ? file.title : null,
       produces: typeof file?.produces === 'string' ? file.produces : '',
       workspace: file?.workspace === 'checkout' ? 'checkout' : 'worktree',
-      replay: typeof file?.replay === 'string',
       merges: typeof file?.merges === 'string',
       settles: file?.done === 'settled',
       reads: file?.kind === 'research' || file?.kind === 'investigate' ? file.kind : null,
+      persona: personaOf(file?.persona),
     }
   } catch {
     // No task file: an agent opened on a worktree Tade did not make.

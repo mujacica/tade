@@ -22,9 +22,11 @@ import {
   withoutCredentials,
 } from '@tade/web'
 import type { Workbench } from '@tade/workbench'
-import { shellBeside, shellOf } from './shell-lane.ts'
+import { shellBeside, typeableOf } from './shell-lane.ts'
 
 // This machine's terminals, for the Desk: what they show, and the one act on them.
+// An agent's own lane is one too, for following and typing into (its Screen tab),
+// and never for closing: stopping an agent is `stop`, which keeps its spec.
 //
 // **A terminal nobody has open costs nothing**: it is read only while a page
 // follows it, when it prints, one read at a time with a deadline, and never
@@ -67,6 +69,7 @@ export interface ShellDoors {
     | 'spawn'
     | 'openTerminal'
     | 'closeLane'
+    | 'setTitle'
     | 'write'
     | 'paste'
     | 'resize'
@@ -160,7 +163,7 @@ export class Shells implements WebShells, WebShellActing {
   list(): readonly ShellRow[] {
     const projects = this.doors.projects()
     return this.doors.client.lanes().flatMap((lane) => {
-      const place = shellOf(lane, projects)
+      const place = typeableOf(lane, projects)
       if (place === null) return []
       const name = lane.title || lane.id.split('/').slice(1).join(' ')
       return [
@@ -219,6 +222,19 @@ export class Shells implements WebShells, WebShellActing {
     if (lane === null) throw new Moved(`${call.id} is not the terminal that page shows`, 'gone')
     const { client } = this.doors
     const on = call.id as LaneId
+    if (call.do === 'close' && lane.kind === 'agent') {
+      throw new NotOffered('an agent is stopped from its menu, never closed as a terminal')
+    }
+    if (call.do === 'rename') {
+      // As the window's own Rename… on a terminal: the lane's title, nothing else.
+      if (lane.kind === 'agent') throw new NotOffered('an agent is renamed from its menu')
+      const name = call.name.trim()
+      if (lane.title === name)
+        return { did: false, rev: call.id, said: 'it is called that already' }
+      await client.setTitle(on, name)
+      this.doors.moved()
+      return { did: true, rev: call.id, said: 'renamed' }
+    }
     if (call.do === 'type') {
       if (call.pasted) await client.paste(on, call.data)
       else await client.write(on, call.data)
@@ -275,7 +291,7 @@ export class Shells implements WebShells, WebShellActing {
   private shell(id: string, since: number) {
     const lane = this.doors.client.lane(id as LaneId)
     if (lane === null || lane.startedAt !== since) return null
-    return shellOf(lane, this.doors.projects()) === null ? null : lane
+    return typeableOf(lane, this.doors.projects()) === null ? null : lane
   }
 
   /** What is held of a terminal, started where nobody had it; null for one that is not there. */

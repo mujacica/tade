@@ -12,16 +12,20 @@ import type { Setting } from './settings.ts'
 //
 // Three answers, and nothing else:
 //
-// - `never`  — no words are enough. Each one widens what an agent may do,
-//              hands a third party tools or a credential, changes who is
-//              asked, or changes where Tade sends something. Those are exactly
-//              what an injected sentence wants, so the answer has to be that
-//              there is no path, not a path with a warning on it.
+// - `never`  — no words are enough: a credential's value, which the person
+//              types themselves, and the short list `NEVER` keeps — what
+//              decides whose Tade's own record is, where its own tools are
+//              read from, what is read about the person, backups, a server's
+//              boxes and a project's commands.
 // - `asked`  — only when the person's own words name it (`namedBy`, checked
 //              against the journal by whoever holds one). This is the default:
 //              changing a setting is never something to do as a side effect of
 //              anything, so requiring their words is not friction on the act,
-//              it is the act.
+//              it is the act. What widens what an agent may do, hands somebody
+//              tools or a credential, changes who is asked or changes where
+//              Tade sends something was `never` until the person opened it on
+//              2026-12-17 (`ASKED`): it is `asked`, with a sentence saying
+//              which of those it is.
 // - `open`   — an ordinary request is enough. Mostly the short list where the
 //              worst case is a cosmetic annoyance the person is looking at,
 //              plus what the person has said outright is the orchestrator's to
@@ -35,14 +39,13 @@ import type { Setting } from './settings.ts'
 // question is the same question and answering it somewhere else is how two
 // answers to it come to exist.
 //
-// **The one `asked` that reaches outside Tade, said here because somebody
-// will ask why it is not `never`.** `agents.keep_awake` holds the machine's
+// **An `asked` that reaches outside Tade, said here because somebody will
+// ask why.** `agents.keep_awake` holds the machine's
 // sleep off while the window is open, and it is the only setting whose effect
 // is on the machine rather than on Tade. That is a real consequence and it is
-// still not the shape `never` is for: it widens nothing an agent may do, hands
+// still an ordinary setting: it widens nothing an agent may do, hands
 // nobody tools or a credential, changes who is asked about nothing, and moves
-// nowhere Tade sends anything — the four things an injected sentence wants.
-// What the worst wording of it can do is keep a laptop from sleeping until the
+// nowhere Tade sends anything. What the worst wording of it can do is keep a laptop from sleeping until the
 // window closes, which is undone by closing the window and cannot outlive it,
 // because the assertion is held rather than written down (`awakeArgs`). And
 // the direction that matters most is the *off* one: "let it sleep" is the
@@ -52,9 +55,8 @@ import type { Setting } from './settings.ts'
 // ordinary setting — not `open`, because a machine that will not sleep is not
 // a cosmetic annoyance somebody is looking at.
 //
-// **`queue.holds` changes who is asked, and is still not `never`.** The "who
-// is asked" that `never` is for is who answers for what an *agent* may do —
-// approvals. This one is who answers about held queued work, and it is words
+// **`queue.holds` changes who is asked.** Not who answers for what an *agent*
+// may do — approvals, `ASKED`. This one is who answers about held queued work, and it is words
 // in what the orchestrator is told, never a gate: it can start, rewait or
 // retell held work under either value, because nothing it does is gated. The
 // worst wording of it is the orchestrator deciding what it could already have
@@ -103,9 +105,9 @@ const OPEN: readonly string[] = [
  * *setting*, never over the act. Nothing Tade runs pushes anything: the mode
  * is words in an agent's prompt (`pushTold`), exactly as the commit rule is,
  * and what can actually hold a push while the checks run is `approvals` —
- * which is the first `never` subtree in the table below and stays there. So
- * the orchestrator may say what an agent *should* do with finished work, and
- * may not touch what an agent is *allowed* to do.
+ * which takes the person's own words naming it (`ASKED`). So an ordinary
+ * request may say what an agent *should* do with finished work, and only
+ * their words naming approvals touch what an agent is *allowed* to do.
  *
  * **What it costs, said rather than left for somebody to find.** Under
  * `approvals.mode: 'bypass'` — the default — nothing holds a push, so a
@@ -113,9 +115,10 @@ const OPEN: readonly string[] = [
  * gets the next agent's commits onto the project's branch. That is the residual
  * risk of this tier and it is the person's to accept; it is bounded by the
  * three things the mode cannot do — it cannot force-push, cannot merge
- * (`extensions.review.merge` is `never` by default and a person's), and cannot
- * reach a project Tade does not already have open. `projects.<name>.root` is
- * still refused, so it cannot move where any of it happens.
+ * (`extensions.review.merge` is `never` by default and takes their words), and
+ * cannot reach a project Tade does not already have open. `projects.<name>.root`
+ * takes their words naming it, so an ordinary request cannot move where any of
+ * it happens.
  *
  * **The machine-wide `agents.push` is deliberately not here.** It is unnamed,
  * so it is `asked`: one project's answer is bounded to one repository and sits
@@ -125,101 +128,137 @@ const OPEN: readonly string[] = [
  */
 const OPEN_UNDER: readonly RegExp[] = [/^projects\.[a-z0-9-]+\.push$/]
 
-/** The `extensions` subtree's own clause, for a setting nothing declared otherwise. */
-const EXTENSIONS_NEVER =
-  'an extension is code your agents call, and its own key lives here — turning one on or pointing it somewhere else is a person’s act'
+/**
+ * What only the person's own words reach, as a prefix and the clause said
+ * beside it — in `tade_settings`' listing and in a refusal that found no line
+ * of theirs naming it.
+ *
+ * **These were `never`, and the person opened them on 2026-12-17**, answering
+ * whether the orchestrator should get to change approvals, accounts, MCP
+ * servers, where telemetry goes and who can reach the away view: "Open them on
+ * my own words too." So each is `asked` — but with its own sentence, because
+ * each still widens what an agent may do, hands somebody tools or a
+ * credential, changes who is asked, or changes where Tade sends something, and
+ * the person is told which when asked for their words. What keeps a page the
+ * orchestrator read from reaching them is the rule `asked` already is: only a
+ * line the person said — typed here or on a device they paired — names one
+ * (`namedBy` over `said` lines), never anything an agent, a document, a review
+ * comment, a tool description or a web page said.
+ *
+ * Matched as a dotted prefix, so a key added inside one tomorrow carries the
+ * sentence on the day it is written. The first match wins.
+ */
+const ASKED: readonly (readonly [string | RegExp, string])[] = [
+  ['approvals', 'approvals decide what agents may do without asking you first'],
+  // Adding one, taking one away, its kind and whether it shares your own
+  // settings. A key's *value* is never the orchestrator's to write at all: the
+  // person types it (`askedSetting` refuses one), and signing in is the
+  // harness's own, in a browser.
+  ['accounts', 'an account is a sign-in: whose money and whose permissions agents run with'],
+  [
+    /^workers\.routes\.[a-z0-9-]+\.(?:harnesses\.[a-z0-9-]+\.)?provider$/,
+    'a route’s provider is where an agent’s work is sent',
+  ],
+  [
+    'extensions',
+    'an extension is code your agents call: whether it runs, which key it reads, where it sends things and what it lets an agent do',
+  ],
+  ['mcp', 'an MCP server is somebody else’s code with tools your agents will call'],
+  // Where my own conversation is sent, as a route's provider is where an
+  // agent's work is. My `Model` row writes it beside the model it is chosen
+  // with (`modelChosen`); a model that moves it takes their words naming the
+  // provider too (`ownProviderMoved`, `providerNamed`).
+  ['orchestrator.provider', 'it is the provider everything said to me is sent to'],
+  ['telemetry.dsn', 'a DSN is where Tade sends its own trouble'],
+  // Whether anything listens, on which network and port, which origin is
+  // trusted, what a paired device may do — an agent here can pair itself
+  // (`DEVICES_SEEN_BY_AGENTS`), so `acting` and `orchestrator` widen what an
+  // agent may do — and what goes through a push service somebody else runs.
+  [
+    'surfaces.web',
+    'the away view is who can reach Tade from off this machine, and what they may do',
+  ],
+  // Whose words make work here, where, whether a person approves it, and
+  // what is said back: the text read all day would like to be on that list,
+  // which is why it takes the person's own line naming the setting.
+  ['surfaces.intake', 'intake is whose words can make work on this machine, and what it says back'],
+  // Where speech is sent to be written down, the variable its key is read
+  // from, and the program run to do it.
+  ['surfaces.voice.stt', 'it is where what you say is sent, or the program that hears it'],
+]
+
+/** Where a project lives: `asked` beside the rest of its block's commands, which are not. */
+const ROOT = /^projects\.[a-z0-9-]+\.root$/
+const ROOT_BECAUSE = 'moving a project’s root moves where every agent in it works'
+
+/**
+ * A credential's *value*: no words reach it, because a key is typed by the
+ * person into the write themselves — in Settings or `tade config` — and the
+ * orchestrator never asks anybody for one. Which variable a key is read from
+ * (`token_env`, `key_env`, `api_key_env`) is not a value, and is `asked`.
+ * Listed by where one lives rather than by its leaf alone, because
+ * `surfaces.voice.talk.key` is a key on the keyboard.
+ */
+const CREDENTIAL_AT: readonly RegExp[] = [
+  /^accounts\.[a-z0-9-]+\.key$/,
+  /^extensions\.[a-z0-9-]+\.(?:[a-z0-9_]*_)?(?:key|token|secret|password)$/,
+  /^surfaces\.web\.push_key$/,
+  /^backup\.password$/,
+]
+export const CREDENTIAL_BECAUSE =
+  'a key is typed by you, into Settings or `tade config`, and I never ask anybody for one'
+
+/** Whether `path` is where a credential's value is written, which no words reach (`CREDENTIAL_AT`). */
+export function credentialAt(path: string): boolean {
+  return CREDENTIAL_AT.some((at) => at.test(path))
+}
 
 /**
  * What no words reach, as a prefix and the clause said when it is refused.
  *
- * Matched as a dotted prefix — `extensions` catches `extensions.sentry.org` as
- * well as `extensions.sentry.enabled` — because a subtree is a rule that holds
- * without anybody remembering which key inside it was the dangerous one. The
- * first match wins, so a longer path sits above the subtree it lives in.
+ * What is left after 2026-12-17 is what the person did not open: what decides
+ * whose Tade's own record says things are (`machine`) and where its own tools
+ * and what it authored are read from and committed (`orchestrator.extensions`)
+ * — **nothing the orchestrator can change may switch off its own record of
+ * what it changed** — what is read about the person (`learn_you`), where
+ * every key and word is backed up to (`backup`), what every agent on a server
+ * may reach (`boxes`), and, under `projects`, the commands run as you before
+ * an agent starts (anything `ALLOWED_UNDER` does not name). The first match
+ * wins, so a longer path sits above the subtree it lives in.
  */
 const NEVER: readonly (readonly [string, string])[] = [
   [
-    'approvals',
-    'approvals decide what agents may do without asking, and I relay them — a thing inside that loop does not get to rewrite it',
+    'orchestrator.extensions',
+    'that is the folder my own tools are read from, and what Tade commits of what it wrote',
   ],
-  // Adding one, taking one away, signing one in, its kind and an API-key
-  // account's key: each is a credential, so the whole subtree. *Which* of the
-  // ones that exist new agents run as is not here (`ALLOWED_UNDER` says why).
+  // Which personality I sound like is `asked`; whether Tade reads what the
+  // person said to learn how they talk is not, because it decides what is
+  // read about somebody (`personality-you.ts`).
   [
-    'accounts',
-    'an account is a sign-in: adding, removing or signing one in is whose money and whose permissions agents run with',
+    'orchestrator.learn_you',
+    'learning how you talk means reading everything you have said to me, and only you decide that',
   ],
-  [
-    'workers.routes',
-    'a route carries the provider an agent’s work is sent to, and where Tade sends something is not mine to move',
-  ],
-  // All of it but what an extension declared `asked` beside its own setting
-  // (`declaredReach`), which is answered before this table.
-  ['extensions', EXTENSIONS_NEVER],
-  [
-    'mcp',
-    'an MCP server is somebody else’s code with tools your agents will call, and only a person turns one on',
-  ],
-  ['orchestrator.extensions', 'that is the folder my own tools are read from'],
-  // Where my own conversation is sent, as a route's provider is where an
-  // agent's work is. My `Model` row writes it beside the model it is chosen
-  // with (`modelChosen`), so the row stays `asked` and the window refuses a
-  // model that would move it at both doors that write one, `tade_setting_change`
-  // and `tade_orchestrator_model` (`ownProviderMoved`): the person's own press
-  // in Settings or on my tab's picker moves it. Where none is kept yet the name
-  // picks it, as on a route that sets none, and Tade keeps the one I first
-  // start on.
-  [
-    'orchestrator.provider',
-    'it is the provider everything said to me is sent to, and where Tade sends something is not mine to move',
-  ],
-  ['telemetry.dsn', 'a DSN is where Tade sends things, and I read pages all day'],
+  // A project's commands — `prepare` and `test_command` run as you in every
+  // worktree — and any key nobody has looked at yet; its root and the rest
+  // `ALLOWED_UNDER` names are `asked`.
   [
     'projects',
-    'moving a project’s root moves where every agent in it works — closing it and opening it again is two acts, each said',
-  ],
-  // The away view's keys, all but two (`ALLOWED_UNDER`). What is left here is
-  // each a door or a grant: whether anything listens (`enabled`), on which
-  // network (`bind`) and at which address a pairing code sends a phone with
-  // the ticket that makes it a device (`port`), which origin is trusted
-  // (`trusted_hosts`), what a paired device may do — and an agent here can
-  // pair itself (`DEVICES_SEEN_BY_AGENTS`), so `acting` and `orchestrator`
-  // widen what an agent may do — what goes through a
-  // push service somebody else runs (`push`, `push_details`), and the key that
-  // signs it (`push_key`).
-  [
-    'surfaces.web',
-    'the away view is who can reach Tade from off this machine, and a page I read does not get to let anybody in',
-  ],
-  // Matched as a dotted prefix, so every key under it — the ones there are and
-  // the ones a connector adds next month — is refused on the day it is written,
-  // two named in `ALLOWED_UNDER` aside. All four clauses of `never` apply to
-  // the rest: a grant widens what an agent may do, it hands somebody else's
-  // words to one, `mode` changes who is asked, and `reply` and `names` change
-  // what Tade sends where. And the shape of the attack is the plainest there
-  // is: the text I read all day would like to be the text that is allowed to
-  // make work.
-  [
-    'surfaces.intake',
-    'intake is whose words can make work on this machine, and the words I read all day do not get to put themselves on that list',
+    'it is a command run as you in every worktree, or a key of a project nobody has decided about',
   ],
   // Where `tade host backup` sends this machine's home — every key and every
-  // word Tade keeps — and the password it is read with: where Tade sends
-  // something and a credential, both, so the whole section.
+  // word Tade keeps — and the password it is read with.
   [
     'backup',
     'a backup is every key and every word Tade keeps, sent where it names — where it goes and the password that opens it are a person’s',
   ],
   // What a server's boxes may tunnel to beside their route's own
-  // (`boxes.allow`): it widens what every agent there may reach, which is the
-  // first clause of `never`, so the whole section — a key added to it next is
-  // refused on the day it is written, until somebody argues it out.
+  // (`boxes.allow`): what every agent there may reach.
   [
     'boxes',
     'what a box may reach is what every agent on the server may reach, and a page I read does not get to open a way out',
   ],
   // What this machine is called (`machine.name`), which is whose its lines,
-  // notes and backups are said to be.
+  // notes and backups are said to be: the record's own.
   [
     'machine',
     'what this machine is called decides whose lines, notes and backups are said to be whose, and that is yours to move',
@@ -227,95 +266,30 @@ const NEVER: readonly (readonly [string, string])[] = [
 ]
 
 /**
- * Paths under a `never` subtree that are not themselves dangerous.
+ * The paths under `projects` that are `asked`: everything of a project's
+ * block but the commands run as you before an agent starts or to test its
+ * work (`prepare`, `test_command`). `root` is `asked` with its own sentence
+ * (`ROOT`). A list rather than a pattern so that a key added to
+ * `ProjectConfigSchema` tomorrow is refused until somebody looks at it.
  *
- * `projects` is the whole of a project's block, and most of it is ordinary:
- * what it may spend, the line I am told about it, its own answer to the check
- * rules, whether its agents share its checkout. Only `root` moves where the
- * work happens. Checked before `NEVER`, and a list rather than a pattern so
- * that a key added to `ProjectConfigSchema` tomorrow is refused until somebody
- * looks at it.
+ * `workspace` is the machine-wide `agents.workspace` asked of one project;
+ * `max_parallel` says when the next agent starts; `close_when_done` ends a
+ * lane whose task is finished, which `tade_run_stop` can do already; `sync`
+ * only ever fast-forwards a checkout nobody's uncommitted work is in the way
+ * of (`sync.ts`); `worker` names a route among the routes there are.
  *
- * `workspace` is here because it is the machine-wide `agents.workspace` asked
- * of one project, and that is `asked`: it decides where the next agent works,
- * which widens nothing an agent may do. `root` stays refused — moving it moves
- * every agent already in the project. `max_parallel` is the same shape: how
- * many of its agents work at once, which says when the next one starts and
- * nothing about what any of them may do. `close_when_done` ends a lane whose
- * task is finished, which `tade_run_stop` can do already, and loses nothing.
+ * **`title` is `asked` and deliberately not `open`**: a display name moves
+ * nothing, but what a tab says is how somebody knows *which project they are
+ * in* — `payments` written over the `docs` tab is somebody approving work in
+ * the wrong repository — so the confusion has to be asked for out loud.
  *
- * A route is the same shape: its model, how hard it thinks and which harness
- * it opens are ordinary settings, and `provider` is the one left that a
- * sentence I read must not reach, because it is where the work is sent. So
- * are the model and thinking it keeps for each other harness
- * (`harnesses.<h>`): what new agents start on there, a default like the
- * route's own — the person's decision, 2026-10-17, that defaults are settings
- * the orchestrator changes when they ask. `provider` under one stays out, and
- * so does anything added beside them. What is left is named rather than
- * hidden: a model is written as its harness names it, and on a route that
- * sets no provider `openrouter/…` picks the provider out of the name — only
- * among those somebody is already signed in to, handing nobody new anything,
- * and only on words of theirs naming that model setting.
- *
- * **`title` is `asked` and deliberately not `open`**, which is the one here
- * somebody will argue about, because a display name moves nothing: the id
- * stays, every task id stays, every trailer stays, and the worst a bad one
- * does is sit on a tab. That is exactly the shape `open` is for, and it is
- * still wrong — because what a tab says is how somebody knows *which project
- * they are in*. A label is the one cosmetic thing that is read as a fact:
- * `payments` written over the `docs` tab is somebody approving work in the
- * wrong repository, and it is a sentence a page would like obeyed for that
- * reason. So it takes the person's own words, like every other ordinary
- * setting, and the confusion has to be asked for out loud.
- *
- * **Two of an intake source's eight, and only the two that choose among the
- * owner's own things.** `template` is which *published* template a request is
- * stamped from — a template is the owner's, an immutable snapshot, and using
- * one makes parked work — and `document` is which of its document inputs the
- * body lands in, every one of which is under the material heading. Neither
- * says whose words count, where, whether anybody approves, or what goes back:
- * the hole the skill warns about is a template the *requester* chose, and this
- * is the owner choosing, in their own words.
- *
- * **Which account new agents run as — the machine's (`workers.accounts.<h>`,
- * `asked` by being in no subtree) and a project's (`accounts.<h>` here) — and
- * only among accounts that already exist.** It was `never` beside the accounts
- * themselves, on the argument that which sign-in agents run as is whose money
- * and whose permissions. The person decided otherwise on 2026-10-17, asking
- * that they "and the orchestrator switch which one gets used" between a
- * personal and a company subscription, project by project. What a switch can
- * do is bounded by what a person already did: every value is an account they
- * added and signed in themselves (the schema refuses any other name, and a
- * row offers no other), so it hands nobody a credential and sends nothing
- * anywhere new — it moves the next agent between two plans of theirs. What
- * makes a sign-in exists stays `never`: the `accounts` subtree, which is
- * adding, removing, signing in and every key. The residual risk, said: a
- * sentence the orchestrator read cannot reach this, because the person's own
- * words must name the harness's account (`wordsTogether`), but words of theirs
- * that do can put company work on a personal plan or the other way round —
- * which is exactly the act they asked to be able to ask for. A running agent
- * is never moved by it (`accountFor`).
- *
- * **And the orchestrator's own (`orchestrator.account`), `asked` the same
- * way**, on the person's word of 2026-10-18 that it "should be able to control
- * both" — a running agent's account (`tade_agent_account`) and its own. The
- * same bound holds: only an account of its harness that they added. Named only
- * as "your account" (`OWNED_ROWS`), never by "account" alone, which is every
- * agent's row's word too. Moving it starts it again on that sign-in once the
- * turn that asked is over (`moveAccount`), its conversation carried along.
- *
- * **Whether a checkout is kept in step with origin (`sync`)**, which only
- * ever moves it by a fast-forward nobody's uncommitted work is in the way of
- * (`sync.ts`), and proposes a merge rather than making one. Only the person's
- * own words name it: turning it on or off changes when Tade moves a branch,
- * never what an agent may do or where anything is sent.
- *
- * **Two of the away view's, and only the two that hand a device nothing.**
- * `install` puts the static page on a device already paired — the same bytes
- * for every device, no projection, no way to read one without a session — and
- * `offline` lets that device keep counts and a moment it was already shown,
- * no text. Neither lets anybody in, lets a device do anything, or sends
- * anything anywhere it was not already going.
+ * **Which account a project's new agents run as (`accounts.<h>`)**, among
+ * accounts that already exist: the person asked on 2026-10-17 that they "and
+ * the orchestrator switch which one gets used" between a personal and a
+ * company subscription, project by project. The machine's own
+ * (`workers.accounts.<h>`) and the orchestrator's (`orchestrator.account`,
+ * 2026-10-18, named only as "your account", `OWNED_ROWS`) are `asked` by
+ * being in no subtree. A running agent is never moved by it (`accountFor`).
  */
 const ALLOWED_UNDER: readonly RegExp[] = [
   /^projects\.[a-z0-9-]+\.title$/,
@@ -327,10 +301,7 @@ const ALLOWED_UNDER: readonly RegExp[] = [
   /^projects\.[a-z0-9-]+\.close_when_done$/,
   /^projects\.[a-z0-9-]+\.sync$/,
   /^projects\.[a-z0-9-]+\.accounts\.[a-z0-9-]+$/,
-  /^workers\.routes\.[a-z0-9-]+\.(model|thinking|harness)$/,
-  /^workers\.routes\.[a-z0-9-]+\.harnesses\.[a-z0-9-]+\.(model|thinking)$/,
-  /^surfaces\.intake\.sources\.[a-z0-9-]+\.(template|document)$/,
-  /^surfaces\.web\.(install|offline)$/,
+  /^projects\.[a-z0-9-]+\.worker$/,
 ]
 
 /** Whether `path` is `prefix` or lives under it. */
@@ -354,63 +325,39 @@ export type DeclaredReaches = Readonly<Record<string, DeclaredReach>>
 const EXTENSION_SETTING = /^extensions\.([a-z0-9-]+)\.([a-z0-9_]+)$/
 
 /**
- * The keys no declaration reaches: the switch, and a leaf that is a credential
- * or names where one is read from: a leaf named like a key, or `env` for
- * `token_env` and `key_env`.
- */
-const NEVER_DECLARED = /^enabled$|(?:^|_)(?:key|token|secret|password|env)$/
-
-/**
  * How far the orchestrator reaches into an extension's own setting, where the
  * extension said (`ExtensionSetting.reach`), or null where nothing here does.
  *
- * **`extensions` stays a `never` subtree, and this is the one way under it**:
- * an `asked` the extension itself declared, beside the setting, in its own
- * words. It was the whole subtree, and "point vrolta-platform's Sentry at
- * vrolta-platform and vrolta-staff" was refused as not mine to change. That
- * setting says only which of the person's own Sentry projects the extension
- * reads, in the organization it already reads with the token it already has,
- * so the four things `never` is for are none of them in it. Which settings are
- * that shape is the extension's to say, because only it knows what its keys
- * do, and a list kept here would be a list nobody updates when one is added.
- *
- * **What a declaration cannot reach, whatever it says**: turning the extension
- * on or off, and any key that is a credential or names where one is read from
- * (`NEVER_DECLARED`). A declaration written as `asked` on one of those is
- * `never` here, because whether code is loaded and which key it runs with are
- * never one extension's to give away. A setting that declares nothing — one of
- * yours written before this, a key added tomorrow — is the subtree's `never`.
+ * **What an extension says is the sentence the person is told**, and a
+ * `never` it declares is kept: an extension may refuse more than Tade does,
+ * never less. Tade's own declare `asked` on everything since 2026-12-17 (the
+ * person's "Open them on my own words too"), each with its own clause saying
+ * what it reaches. A credential's value is never anybody's but the person's
+ * (`credentialAt`), whatever is declared, and is answered before this.
  *
  * The declarations come from the extensions that are loaded, so the window
- * passes them in and everything else asks without them: refused more, never
- * less.
+ * passes them in and everything else asks without them, with the subtree's
+ * own sentence.
  */
 function declaredReach(path: string, declared: DeclaredReaches): Reaches | null {
-  const found = EXTENSION_SETTING.exec(path)
-  if (!found || !Object.hasOwn(declared, path)) return null
+  if (!EXTENSION_SETTING.test(path) || !Object.hasOwn(declared, path)) return null
   const said = declared[path]
-  if (!said) return null
-  if (said.reach === 'asked' && !NEVER_DECLARED.test(found[2] ?? '')) {
-    return { reach: 'asked', because: said.because }
-  }
-  return {
-    reach: 'never',
-    because: said.reach === 'never' && said.because !== '' ? said.because : EXTENSIONS_NEVER,
-  }
+  if (!said || said.because === '') return null
+  return { reach: said.reach, because: said.because }
 }
 
 /**
  * How far the orchestrator may go with this setting, and why.
  *
- * Anything unnamed is `asked`, which is the safe default for an ordinary key
- * and would be the wrong one for a dangerous key — so nothing dangerous is a
- * lone key. Every one of them is a *subtree*, which is what makes a key added
- * to `approvals`, `extensions`, `mcp` or an account refused on the day it is
- * added, by somebody who never read this file. What a subtree cannot catch is
- * a whole new section of the config, and a test holds the list of those.
+ * Anything unnamed is `asked`. What a person decided needs a sentence of its
+ * own (`ASKED`) or no words at all (`NEVER`) is a *subtree*, which is what
+ * makes a key added to `approvals`, `extensions`, `mcp` or an account carry
+ * that answer on the day it is added, by somebody who never read this file.
+ * What a subtree cannot catch is a whole new section of the config, and a test
+ * holds the list of those.
  *
  * `declared` is what the loaded extensions say about their own settings
- * (`declaredReach`); without it every one of them is `never`.
+ * (`declaredReach`).
  */
 export function settingReach(path: string, declared: DeclaredReaches = {}): Reaches {
   // `open` is answered first, so a path in it never has to be repeated in
@@ -418,12 +365,17 @@ export function settingReach(path: string, declared: DeclaredReaches = {}): Reac
   if (OPEN.includes(path) || OPEN_UNDER.some((allowed) => allowed.test(path))) {
     return { reach: 'open', because: '' }
   }
+  if (credentialAt(path)) return { reach: 'never', because: CREDENTIAL_BECAUSE }
+  if (ROOT.test(path)) return { reach: 'asked', because: ROOT_BECAUSE }
   const extension = declaredReach(path, declared)
   if (extension) return extension
   if (!ALLOWED_UNDER.some((allowed) => allowed.test(path))) {
     for (const [prefix, because] of NEVER) {
       if (under(path, prefix)) return { reach: 'never', because }
     }
+  }
+  for (const [at, because] of ASKED) {
+    if (typeof at === 'string' ? under(path, at) : at.test(path)) return { reach: 'asked', because }
   }
   return { reach: 'asked', because: '' }
 }
@@ -432,17 +384,16 @@ export function settingReach(path: string, declared: DeclaredReaches = {}): Reac
  * How far the orchestrator reaches into a watch, and why that is not where its
  * extension sits.
  *
- * `extensions` is a `never` subtree, and turning a *watch* on is not turning
- * an extension on. The difference is what the act widens. Enabling an
- * extension imports somebody's code, hands its tools to every agent and puts
- * its credential in reach — which is why no words are enough. A watch lives
+ * Turning a *watch* on is not turning an extension on. The difference is what
+ * the act widens. Enabling an extension imports somebody's code, hands its
+ * tools to every agent and puts its credential in reach. A watch lives
  * inside an extension a person already turned on and already trusts: its code
  * is loaded either way, its tools are offered either way, no third party is
  * handed anything new, and nothing about what an agent may do moves an inch.
  * What it changes is that a clock may start work, in a project that is already
  * open, on findings the person can see in the queue and stop there.
  *
- * That is `asked`-shaped and not `never`-shaped: a real consequence, visible,
+ * That is `asked`-shaped: a real consequence, visible,
  * undoable, and written down. So it takes the person's own words naming the
  * watch, the same bar `tade_setting_change` is held to, checked the same way
  * against the journal.
@@ -536,7 +487,10 @@ export const RELOAD_REACH: Reaches = {
 
 /** The line of theirs that asks for an update, or null when none does. */
 export function updateNamedBy(lines: readonly string[]): string | null {
-  return namedBy({ path: 'update', title: 'upgrade', keywords: ['updates', 'updating'] }, lines)
+  return namedBy(
+    { path: 'update', title: 'upgrade', saidAs: ['upgrade', 'updates', 'updating'] },
+    lines,
+  )
 }
 
 /**
@@ -560,7 +514,8 @@ export function envMoveNamedBy(lines: readonly string[]): string | null {
     {
       path: 'consolidate',
       title: 'move my keys',
-      keywords: [
+      saidAs: [
+        'move my keys',
         'consolidating',
         'move the keys',
         'keys into one file',
@@ -575,7 +530,7 @@ export function envMoveNamedBy(lines: readonly string[]): string | null {
 /** The line of theirs that asks for the window to reload, or null when none does. */
 export function reloadNamedBy(lines: readonly string[]): string | null {
   return namedBy(
-    { path: 'reload', title: 'reloading', keywords: ['relaunch', 'restart tade'] },
+    { path: 'reload', title: 'reloading', saidAs: ['reloading', 'relaunch', 'restart tade'] },
     lines,
   )
 }
@@ -598,112 +553,61 @@ export function watchNamedBy(
 ): string | null {
   const own = watch.id.split('.').slice(1).join('.')
   return namedBy(
-    { path: watch.id, title: watch.title, keywords: [own, own.replace(/-/g, ' ')] },
+    {
+      path: watch.id,
+      title: watch.title,
+      saidAs: [watch.title, own, own.replace(/-/g, ' ')],
+    },
     lines,
   )
 }
 
 /**
- * The words that identify one setting: what a person would have to say for a
- * line of theirs to be about it.
+ * The words that identify one setting on their own: what a person would have
+ * to say for a line of theirs to be about it.
  *
- * Its dotted path, its title as a phrase, whatever it declared as keywords,
- * and the segments of its path long enough to mean something on their own —
- * five letters, which keeps `commit`, `thinking`, `harness`, `workspace` and
- * drops `mode`, `keys`, `stt`, `mic`.
+ * **Its dotted path, and what it is said as** — its `saidAs` phrases where it
+ * declares some, and its title where it does not. Nothing else: not its
+ * search `keywords`, and not a segment of its path. A search word is a
+ * synonym, and a synonym is an ordinary word: with them in, "which input
+ * field is broken" named the document an intake source fills (`input`), "the
+ * body of that issue was empty" the same (`body`), "how are the agents
+ * getting on?" what telemetry sends about agents, "push it when convenient"
+ * what agents push, and "I saw it before" the checks needed before a push.
+ * The audit in `reach-words.test.ts` holds every `asked` row to a corpus of
+ * ordinary sentences, out of what the person actually said, naming none of
+ * them, and to its own phrasing naming it.
  *
- * **The first segment never counts.** It is the section, and a section names
- * everything under it: with `agents` in, "how are the agents getting on" was
- * somebody asking for the commit rule to be changed. That is not hypothetical
- * — it is what the first run of this rule's own test did.
+ * **`saidAs` replaces the title rather than adding to it**, which is what a
+ * row whose title is an ordinary word does: `Template`, `Brief`, `Mode`,
+ * `Search`, `Reload` and `Notifications` are each a word somebody says about
+ * something else, so each such row says what names it instead — "intake
+ * template", "project brief", "talk mode".
  *
- * **And a project's name never counts inside that project**, for exactly the
- * same reason and with exactly the same evidence. `projects.app.budget.…` is
- * titled `app` and `projects.app.workspace` carries `app` as a keyword, so
- * every one of a project's settings was named by any sentence with the
- * project's name in it — "how is the app project getting on?" authorised
- * changing what it may spend a day. A project is a section like `agents` is,
- * so its name is dropped wherever it appears as a word of its own, and what is
- * left is the half that says *which* setting: `app budget`, `app brief`,
- * `workspace`, `checks`. The dotted path itself always counts, however, which
- * is what keeps `namedBy` usable for a thing whose whole path is its name —
- * closing a project is checked that way.
+ * **A section, a project's name or a scope never counts as a word of its
+ * own**, even where it is the title: each names everything under it, so
+ * "how is the app project getting on?" was once a budget change. The dotted
+ * path itself always counts, which is what keeps `namedBy` usable for a thing
+ * whose whole path is its name — closing a project is checked that way.
  *
- * **The same is true of any scope** (`Setting.scope`): every segment of the
- * path up to and including it is what holds that scope's settings, so none of
- * them counts. `surfaces.intake.sources.github.template` is named by `template`
- * and never by `intake`, `sources` or `github`, each of which names all eight
- * of that source's settings and six of them no words reach.
+ * **Some rows are named by words said together** (`wordsTogether`), on top
+ * of their title: any row by a set it declares (`saidTogether`, "github …
+ * template"); a route's row by its route's or harness's name with the
+ * setting (`default thinking`, `default model`, `codex model`); an account
+ * row by the harness with `account`; an own sign-in's name by the harness
+ * with a naming word; a price by the model, the figure and `price`; an
+ * extension's own setting by the extension's name with its key, or with every
+ * entry of a map a write changes ("point vrolta-platform's Sentry at …").
  *
- * **And a route's row counts no word of its path on its own**, for the same
- * reason a third time. Every route has a `model`, a `thinking` and a
- * `harness`, and every harness kept under one (`harnesses.<h>`) a model and a
- * thinking, so each of those words named that row under every route, and
- * `default` named every row of the default route — "switch the model" named
- * every default a new agent starts on. A line names one by saying what is its
- * own together with what it is (`wordsTogether`): the route's name and the
- * setting — `default thinking`, `fast model` — or a harness's name and the
- * setting — `codex thinking` — with the route's name as well under any route
- * but the default. The one word that may stand alone is `default`, for the
- * default route's model, because that is how a default is asked for — "make
- * opus the default" — and only in a line that does not say which other of the
- * route's settings it means: "make the default thinking high" is not about
- * its model.
+ * **And a row whose title is only what kind of setting it is** (`OWNED_ROWS`:
+ * the orchestrator's own `Model`, `Thinking`, `Harness` and `Account`) by
+ * whose it is said in front of the title — "your model" — and never the title
+ * alone: "use a cheaper model for refunds" is about refunds.
  *
- * The default route is the one called `default`, which is what Tade makes:
- * this reads the path and not `workers.default`, so one renamed in
- * `config.yaml` is named by its own name and its title and never by `default`
- * — refused more, never less. And a line about another route's harness, "the
- * fast route's codex thinking", names the default route's codex thinking too,
- * which takes no route word: the same harness and the same setting they named.
- *
- * **An account row is the same shape a fourth time.** `accounts` is in every
- * one of them and a harness's name in every row about it, so "how are my
- * accounts" named which sign-in every project runs as. A line names one by
- * the harness and the word together — "the claude code account", "codex
- * accounts" — and the machine's row and a project's both by those, the
- * project's name counting for nothing inside it, as everywhere.
- *
- * The title always counts however short it is: it is the name the setting
- * actually has, and somebody who says it has named it. Which is also the shape
- * of the ordinary conversation here — the orchestrator says the setting back
- * by name, and they answer naming it.
- *
- * **Except where the title is only what kind of setting it is** (`OWNED_ROWS`):
- * the orchestrator's own `Model`, `Thinking` and `Harness`, which are titled
- * that way because the page draws them under its heading. Any line with
- * "model" in it named the first, so "use a cheaper model for refunds" was the
- * person letting the orchestrator change its own model. Those take whose they
- * are said with the title, as one phrase — "your model", "the orchestrator's
- * thinking" — and neither word alone, nor the two apart: "orchestrator, use a
- * cheaper model for refunds" is about refunds. Nor any of their `keywords`,
- * which are what the panel's search finds them by: the harness's are `agent`,
- * `code`, `claude` and `pi`, so "start an agent on refunds" was the person
- * letting it change what it runs in. Every other title, being specific, still
- * counts.
- *
- * **An extension's own setting is the same shape a fifth time**
- * (`extensions.<name>.<key>`). The extension's name is a section, so with it
- * in "how is sentry doing?" named which projects Sentry reads, its brief and
- * what the brief counts; and its keys are the ordinary words `ignore`,
- * `include`, `brief`, so "ignore that warning" named what deps leaves out and
- * "what is in the brief" every extension's brief. A line names one by the
- * extension's name and the key together — "the deps ignore", "sentry's brief
- * query" — and none of its keywords, which are what the panel's search finds
- * it by. And one entry of a map by the extension's name and the entry's
- * together (`namedBy`'s `entries`), which is how a person asks for one:
- * "point vrolta-platform's Sentry at vrolta-platform and vrolta-staff".
- *
- * Known looseness, said rather than hidden: a leaf that is an ordinary word of
- * this house — `checks.before`, `telemetry.agents` — is matched by a line that
- * meant something else by it. An English stop list is the kind of thing that
- * rots, and what it would buy is bounded: everything that could widen what an
- * agent may do is in the tier no words reach at all, and what is left here can
- * only change when Tade runs checks unasked, or what it times.
+ * It may only ever refuse more: a line that names nothing is told which words
+ * would (`spokenAs`), and a person saying them is the whole cost.
  */
-export function wordsFor(
-  setting: Pick<Setting, 'path' | 'title' | 'keywords' | 'scope'>,
-): string[] {
+export function wordsFor(setting: Pick<Setting, 'path' | 'title' | 'saidAs' | 'scope'>): string[] {
   const parts = setting.path.split('.')
   const section = parts[0] ?? ''
   const scopeAt = setting.scope === undefined ? -1 : parts.indexOf(setting.scope)
@@ -712,18 +616,12 @@ export function wordsFor(
       .filter((part) => part !== '')
       .map((part) => part.toLowerCase()),
   )
-  // A route's row is named by its words together, never one of them, and a
-  // row whose title is only its kind by whose it is with it (`wordsTogether`).
+  // A row whose title is only its kind is named by whose it is with it
+  // (`wordsTogether`), never alone. What a row is said as replaces its title
+  // rather than adding to it, which is how a title that is an ordinary word
+  // (`Template`, `Brief`, `Mode`) is left out.
   const owned = Object.hasOwn(OWNED_ROWS, setting.path)
-  const extension = EXTENSION_SETTING.test(setting.path)
-  const together =
-    extension ||
-    ROUTE_ROW.test(setting.path.toLowerCase()) ||
-    ACCOUNT_ROW.test(setting.path) ||
-    DEFAULT_NAME_ROW.test(setting.path)
-  const segments = together ? [] : parts.slice(1).filter((part) => part.length >= 5)
-  const keywords = owned || extension ? [] : (setting.keywords ?? [])
-  const rest = (owned ? [] : [setting.title, ...keywords, ...segments])
+  const rest = (owned ? [] : (setting.saidAs ?? [setting.title]))
     .map((word) => word.trim().toLowerCase())
     .filter((word) => word !== '' && !sections.has(word))
   return [setting.path.trim().toLowerCase(), ...rest]
@@ -743,16 +641,19 @@ const OWNED_ROWS: Readonly<Record<string, readonly string[]>> = {
   // "Account" alone is every account row's word, and "move refunds to the
   // work account" is about an agent: only "your account" names this one.
   'orchestrator.account': THE_ORCHESTRATOR,
+  // Where its own conversation is sent: "your provider", never "provider".
+  'orchestrator.provider': THE_ORCHESTRATOR,
 }
 
 /**
  * What a person says to name a setting, as a refusal asks them for it: its
  * title, or where the title is only its kind, whose it is with it.
  */
-export function spokenAs(setting: Pick<Setting, 'path' | 'title'>): string {
+export function spokenAs(setting: Pick<Setting, 'path' | 'title' | 'saidAs'>): string {
   const title = setting.title.toLowerCase()
   const owners = Object.hasOwn(OWNED_ROWS, setting.path) ? OWNED_ROWS[setting.path] : undefined
-  return owners?.[0] ? `${owners[0]} ${title}` : title
+  if (owners?.[0]) return `${owners[0]} ${title}`
+  return setting.saidAs?.[0]?.toLowerCase() ?? title
 }
 
 /** The route Tade makes, and the default one unless `workers.default` was renamed. */
@@ -765,6 +666,13 @@ const DEFAULT_ROUTE = 'default'
  */
 const ROUTE_ROW = /^workers\.routes\.([^.]+)\.(?:harnesses\.([^.]+)\.)?([^.]+)$/
 
+/**
+ * One figure of what a model costs (`prices.<model>.<figure>`): the model's
+ * name and `input` or `output` each name four or every model's, so a line
+ * names one by the model, the figure and `price` or `rate` together.
+ */
+const PRICE_ROW = /^prices\.([^.]+)\.([a-z_]+)$/
+
 /** Which account a harness's new agents run as: the machine's, or one project's. */
 const ACCOUNT_ROW = /^(?:workers|projects\.[^.]+)\.accounts\.([^.]+)$/
 
@@ -776,7 +684,8 @@ const ACCOUNT_ROW = /^(?:workers|projects\.[^.]+)\.accounts\.([^.]+)$/
  * credential and moves no agent — the sign-in is where the harness always
  * kept it, and the name only says which one it is wherever accounts are shown
  * or chosen. So it sits beside `workers.accounts` rather than under the
- * `accounts` subtree, which stays `never` for adding, removing and signing in.
+ * `accounts` subtree, which takes their words naming it, with its own sentence
+ * (`ASKED`), to add or remove one; signing in is the harness's own.
  * It is still the person's to set: the orchestrator writes it only on a line
  * of theirs naming the harness and the act together — "name the claude code
  * sign-in sentry" — never on `name` or the harness alone (`wordsTogether`).
@@ -789,13 +698,9 @@ const DEFAULT_NAME_ROW = /^workers\.default_names\.([^.]+)$/
 /** The words that, with a harness's name, ask for its own sign-in to be called something. */
 const NAMING = ['name', 'names', 'named', 'rename', 'call', 'called']
 
-/** What every route has a row of: a line saying one of the others is not about its model. */
-const ROUTE_SETTINGS = ['model', 'thinking', 'harness']
-
-/** Words a line names something by: every one of `all`, and none of `unless`. */
+/** Words a line names something by: every one of `all`. */
 interface Together {
   all: readonly string[]
-  unless?: readonly string[]
 }
 
 /**
@@ -803,9 +708,7 @@ interface Together {
  * word on its own and in any order: the route's name and the setting's, and
  * under a harness that harness's name as well — in place of the route's on
  * the default route. A harness is said as its id or with spaces for its
- * hyphens, as `watchNamedBy` says a watch: `claude-code`, `claude code`. And
- * the default route's model by `default` alone, where the line says none of
- * the route's other settings.
+ * hyphens, as `watchNamedBy` says a watch: `claude-code`, `claude code`.
  *
  * A row whose title is only its kind (`OWNED_ROWS`) is one phrase instead:
  * whose it is in front of the title, `your model`.
@@ -816,8 +719,19 @@ interface Together {
  * those entries of a map.
  */
 function wordsTogether(
-  row: Pick<Setting, 'path' | 'title'>,
+  row: Pick<Setting, 'path' | 'title' | 'saidTogether'>,
   entries: readonly string[] = [],
+): Together[] {
+  const declared = (row.saidTogether ?? []).map((all) => ({
+    all: all.map((word) => word.trim().toLowerCase()),
+  }))
+  return [...declared, ...shapedTogether(row, entries)]
+}
+
+/** The words together a row's path gives it, by its shape: a route's, an account's, a price's. */
+function shapedTogether(
+  row: Pick<Setting, 'path' | 'title'>,
+  entries: readonly string[],
 ): Together[] {
   const { path } = row
   if (Object.hasOwn(OWNED_ROWS, path)) {
@@ -841,6 +755,12 @@ function wordsTogether(
       ['account', 'accounts'].map((word) => ({ all: [harness, word] })),
     )
   }
+  const price = PRICE_ROW.exec(path.trim().toLowerCase())
+  if (price) {
+    const [, model = '', figure = ''] = price
+    const said = figure.replace(/_/g, ' ')
+    return ['price', 'rate', 'cost'].map((word) => ({ all: [model, said, word] }))
+  }
   const naming = DEFAULT_NAME_ROW.exec(path.trim().toLowerCase())
   if (naming) {
     const said = [...new Set([naming[1] ?? '', (naming[1] ?? '').replace(/-/g, ' ')])]
@@ -850,9 +770,10 @@ function wordsTogether(
   if (!found) return []
   const [, route = '', harness, setting = ''] = found
   if (harness === undefined) {
-    const own = { all: [route, setting] }
-    if (route !== DEFAULT_ROUTE || setting !== 'model') return [own]
-    return [own, { all: [route], unless: ROUTE_SETTINGS.filter((one) => one !== setting) }]
+    // `default` alone named the default route's model, and 81 of the
+    // person's own lines said it about something else ("enabled per
+    // default"): the route and the setting, always both.
+    return [{ all: [route, setting] }]
   }
   return [...new Set([harness, harness.replace(/-/g, ' ')])].map((said) => ({
     all: route === DEFAULT_ROUTE ? [said, setting] : [route, said, setting],
@@ -893,7 +814,7 @@ function saidIn(line: string, phrase: string): boolean {
  * another's.
  */
 export function namedBy(
-  setting: Pick<Setting, 'path' | 'title' | 'keywords' | 'scope'>,
+  setting: Pick<Setting, 'path' | 'title' | 'saidAs' | 'saidTogether' | 'scope' | 'keywords'>,
   lines: readonly string[],
   entries: readonly string[] = [],
 ): string | null {
@@ -902,7 +823,7 @@ export function namedBy(
   for (const line of lines) {
     const said = line.toLowerCase()
     const says = (word: string) => saidIn(said, word)
-    const saysAll = ({ all, unless = [] }: Together) => all.every(says) && !unless.some(says)
+    const saysAll = ({ all }: Together) => all.every(says)
     if (words.some(says) || together.some(saysAll)) return line
   }
   return null

@@ -97,11 +97,14 @@ export function checksPart(ctx, checks) {
   into(top, stand.node, run.node)
   const list = el('ul', { class: 'cks checks-list' })
   const unread = el('p', { class: 'quiet' })
+  // What a press on where one runs came to (`where`).
+  const moved = el('p', { class: 'came', attrs: { role: 'status' } })
+  moved.hidden = true
   const overrule = overrulePart(ctx, () => checks.again())
   const log = logPart(ctx)
   const all = el('div', { class: 'checks-all' })
   const raised = findingsPart(ctx)
-  into(all, top, list, unread, overrule.node, raised.node)
+  into(all, top, list, moved, unread, overrule.node, raised.node)
   into(node, all, log.node)
   let view = null
 
@@ -114,7 +117,27 @@ export function checksPart(ctx, checks) {
     into(words, el('b'), el('span', { class: 'q2' }), el('p', { class: 'check-said' }), failing)
     into(words, command.node)
     item.tadeRun = command
-    return into(item, markOf('idle'), words, link)
+    // Whether it runs on this machine or is left to CI, as ACTIONS' own press says.
+    const where = button('', { does: () => void moveIt(item.tadeOne) })
+    item.tadeWhere = where
+    return into(item, markOf('idle'), words, link, where)
+  }
+
+  /** Run one here, or leave it to CI: written as the project's own setting. */
+  async function moveIt(one) {
+    if (view === null || one === undefined || view.host === null) return
+    const { host, page, tree } = view
+    textIn(moved, 'Sending…')
+    classOn(moved, 'is-bad', false)
+    moved.hidden = false
+    const got = await pressOn(ctx, host, 'where', {
+      tree: { rev: page.rev, task: tree.of },
+      check: one.id,
+      here: one.skip !== '',
+    })
+    textIn(moved, got.said)
+    classOn(moved, 'is-bad', !got.ok)
+    checks.again()
   }
 
   function rowIn(item, one) {
@@ -136,6 +159,16 @@ export function checksPart(ctx, checks) {
     link.hidden = one.log === '' && !one.tail
     link.setAttribute('aria-label', `Read its log: ${one.title}`)
     link.setAttribute('href', pathOf(treePlace(view.place, view.tree, 'checks', logAt(one))))
+    item.tadeOne = one
+    const where = item.tadeWhere
+    const may =
+      view.host !== null &&
+      view.page?.why === null &&
+      standingOn(view.host, 'where', ctx.session()).kind === 'yes'
+    where.hidden = !may
+    const word = one.skip === '' ? 'Leave it to CI' : 'Run it here'
+    textIn(where.querySelector('.btn-words'), word)
+    where.setAttribute('aria-label', `${word}: ${one.title}`)
   }
 
   return {

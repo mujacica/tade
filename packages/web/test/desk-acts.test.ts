@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { headActs, press, standing } from '../src/assets/next/acts.js'
-import { everyRow } from '../src/assets/next/folds.js'
+import { headActs, press, standing, sureOf } from '../src/assets/next/acts.js'
+import { everyRow, MARK_WORDS } from '../src/assets/next/folds.js'
+import { MARK_GLYPHS, sureMain, sureQuestion } from '../src/assets/next/make.js'
 import { pressOn } from '../src/assets/next/work-acts.js'
 import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import { TROUBLES } from '../src/assets/trouble.js'
@@ -56,6 +57,37 @@ describe('what may be pressed', () => {
   it('asks twice before what cannot be taken back, and only there', () => {
     const acts = headActs(rowNamed('webhook-retries'), DEVICE)
     expect(acts.filter((one) => one.sure === true).map((one) => one.verb)).toEqual(['done', 'stop'])
+  })
+
+  it('says, before removing an agent nothing has said is finished, that it is not', () => {
+    const { task } = rowNamed('webhook-retries')
+    expect(task?.finished).toBe(false)
+    expect(sureOf('remove', 'Remove agent…', task)).toBe(
+      'Nothing has said it is finished. Remove it anyway? Press again',
+    )
+    expect(sureOf('remove', 'Close', { ...task, finished: true })).toBe('Close? Press again')
+    expect(sureOf('stop', 'Stop', task)).toBe('Stop? Press again')
+  })
+
+  it('confirms what cannot be taken back by its question, on the machine it names', () => {
+    // The question the second press used to ask, without its old words.
+    expect(
+      sureQuestion('Remove agent', sureOf('remove', 'Remove agent', { finished: false })),
+    ).toBe('Nothing has said it is finished. Remove it anyway?')
+    expect(sureQuestion('Done', undefined)).toBe('Done?')
+    // The confirm's own press says the act and where; with no machine named, a plain yes.
+    expect(sureMain('Merge #412', 'ipax')).toBe('Merge #412 on ipax')
+    expect(sureMain('Remove agent', '')).toBe('Yes, remove agent')
+  })
+
+  it('draws every state the window draws with the window’s own glyph, and its word beside it', () => {
+    expect(Object.keys(MARK_GLYPHS).sort()).toEqual(Object.keys(MARK_WORDS).sort())
+    expect([MARK_GLYPHS.need, MARK_GLYPHS.work, MARK_GLYPHS.queue, MARK_GLYPHS.done]).toEqual([
+      '!',
+      '⠿',
+      '◌',
+      '✓',
+    ])
   })
 
   it('is nothing for a device that may not act', () => {
@@ -218,7 +250,13 @@ describe('a command that is not shown whole', () => {
     const files = readdirSync(desk).filter((name) => name.endsWith('.js'))
     const holding = (words: RegExp) =>
       files.filter((name) => words.test(readFileSync(join(desk, name), 'utf8')))
-    expect(holding(/does\('answer'|Allow once/)).toEqual(['pane.js'])
+    // And the Inbox's card (`inbox-press.js`'s `cardActsOf`), which offers Allow only
+    // for a command shown whole, through `press`, which refuses any other.
+    expect(holding(/does\('answer'|Allow once/)).toEqual(['inbox-press.js', 'pane.js'])
+    const card = readFileSync(join(desk, 'inbox-press.js'), 'utf8')
+    expect(card).toMatch(
+      /if \(shownWhole\(row\.task\)\)\s*add\('Allow once', \(\) => press\(ctx, row, 'answer'/,
+    )
     // Every other press is sent by `deliver`, but a comment's, which tells apart what came of it itself.
     expect(holding(/\/api\/act\//)).toEqual(['acts.js', 'tree-say.js'])
     expect(readFileSync(join(desk, 'plain-screen.js'), 'utf8')).not.toContain("answer'")

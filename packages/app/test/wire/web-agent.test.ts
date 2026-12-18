@@ -30,6 +30,7 @@ function windowOf(lane: 'none' | 'running' | 'stopped', starts = 1) {
     thinking: door('thinking', 'high') as AgentMenuDoors['thinking'],
     account: door('account', 'runs as work') as AgentMenuDoors['account'],
     budget: door('budget', 'may spend $20.00 in all') as AgentMenuDoors['budget'],
+    harness: door('harness', 'runs in claude-code') as AgentMenuDoors['harness'],
     menu: () => Promise.resolve(null),
   }
   const deps = {
@@ -61,6 +62,7 @@ describe('each verb of an agent’s menu, at the window', () => {
       ['model', { model: 'claude-opus-5' }, ['claude-opus-5']],
       ['thinking', { level: 'high' }, ['high']],
       ['account', { account: 'work' }, ['work']],
+      ['harness', { harness: 'claude-code' }, ['claude-code']],
       ['budget', {}, []],
       ['remove', { confirm: true }, []],
     ] as const

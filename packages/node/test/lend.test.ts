@@ -8,12 +8,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type AnthropicFake, fakeAnthropic } from '../../egress/test/fakes/anthropic.ts'
 import { nodeHandler } from '../src/link.ts'
 import { NodeAgent } from '../src/node.ts'
+import { VENDOR, withVendor } from './fakes/vendor.ts'
 
 // A server's orchestrator lent its node's way to a model (`NodeAgent.lend`,
 // `@tade/server`'s `Lending`): the whole path with fakes only — the server's
 // carrier on loopback, the node's handler reading the `lend` body, its egress
 // proxy attaching the key, and a stand-in for Anthropic's API that lets in
-// that key alone. No real key, subscription or harness anywhere.
+// that key alone. No real key, subscription or harness anywhere: what is lent
+// to is a vendor's binary the test declares (`fakes/vendor.ts`), which says it
+// is pointed at a route by its environment alone (`BoxedHarness.lent`).
 
 const KEY = 'sk-ant-api03-FAKE-lent'
 const dir = mkdtempSync(join(tmpdir(), 'tade-lend-'))
@@ -35,6 +38,7 @@ async function nodeWith(name: string, secrets: Record<string, string>): Promise<
     secret: (one) => secrets[one],
     routes: withUpstreams(ROUTES, { anthropic: anthropic.url }),
     makeIndex: makeScriptedIndex,
+    harnesses: withVendor(),
   })
 }
 
@@ -62,7 +66,7 @@ describe('a way to a model lent to the server’s orchestrator', () => {
     const lending = new Lending({ node: async () => asking(node) })
     try {
       expect(lending.said()).toBeNull()
-      const lent = await lending.lend('claude-code')
+      const lent = await lending.lend(VENDOR)
       if (typeof lent === 'string') throw new Error(lent)
       expect(lent.route).toBe('anthropic')
       // A base URL on the server's loopback and the server's own key: never the node's.
@@ -89,7 +93,7 @@ describe('a way to a model lent to the server’s orchestrator', () => {
     const node = await nodeWith('refuses', secrets)
     const lending = new Lending({ node: async () => asking(node) })
     try {
-      const lent = await lending.lend('claude-code')
+      const lent = await lending.lend(VENDOR)
       if (typeof lent === 'string') throw new Error(lent)
       for (const key of [undefined, 'not-the-lent-key-at-all', KEY]) {
         const answer = await message(lent.env, key)
@@ -109,17 +113,22 @@ describe('a way to a model lent to the server’s orchestrator', () => {
     const node = await nodeWith('only-subscription', secrets)
     const lending = new Lending({ node: async () => asking(node) })
     try {
-      const lent = await lending.lend('claude-code')
+      const lent = await lending.lend(VENDOR)
       expect(lent).toBe(
-        'this node holds no Anthropic API key or OpenRouter key for its owner, and a claude-code subscription is used only inside a box, never lent',
+        'this node holds no Anthropic API key or OpenRouter key for its owner, and a subscription is used only for an agent in a box, never lent',
       )
       expect(lending.lent).toBe(false)
       expect(lending.said()).toBe(
-        `your orchestrator (claude-code) has no way to a model: ${lent as string}`,
+        `your orchestrator (vendor) has no way to a model: ${lent as string}`,
       )
       expect(lending.runsOn()).toBeNull()
-      // A harness pointed at a route by more than its environment is lent nothing.
-      expect(await lending.lend('pi')).toContain('this node lends no way to a model to pi')
+      // A harness that declares no route it can be lent is lent nothing: Tade's own, as it stands,
+      // and what to do instead is its own sign-in — never a harness that is gone.
+      const durable = await lending.lend('durable')
+      expect(durable).toBe(
+        'this node lends no way to a model to durable running outside a box: on a server, sign its orchestrator in there with `tade accounts sign-in --orchestrator`',
+      )
+      expect(durable).not.toContain('claude-code')
     } finally {
       await lending.close()
       await node.close()
@@ -131,7 +140,7 @@ describe('a way to a model lent to the server’s orchestrator', () => {
     const node = await nodeWith('openrouter', secrets)
     const lending = new Lending({ node: async () => asking(node) })
     try {
-      const lent = await lending.lend('claude-code')
+      const lent = await lending.lend(VENDOR)
       if (typeof lent === 'string') throw new Error(lent)
       expect(lent.route).toBe('openrouter')
       expect(lent.env.ANTHROPIC_BASE_URL).toMatch(/\/openrouter\/api$/)

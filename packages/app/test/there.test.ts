@@ -13,6 +13,7 @@ import {
   there,
   thereItems,
   thereScheduleItems,
+  waitingItemsThere,
   waitingThere,
 } from '../src/there.ts'
 import { NOW } from './screens/scenarios/fixtures.ts'
@@ -298,5 +299,23 @@ describe('the agents there that want you', () => {
     expect(nextWaiting(atAsking, away)).toBe('checkout/stripe')
     // Nothing wants you anywhere: nowhere to go.
     expect(nextWaiting(withProjects(initialState(), ['checkout']), [])).toBeNull()
+  })
+})
+
+describe('the agents there as Inbox items', () => {
+  it('lists what asks and what failed there, by their machine, offering no answer from here', () => {
+    const vps = machine([
+      row(),
+      row({ id: 'tade/asking', mark: 'needs-you', counts: 'needs-you', reason: 'which branch?' }),
+      row({ id: 'tade/broke', mark: 'failed', counts: 'failed', reason: 'tests failed' }),
+      row({ id: 'tade/queued', mark: 'stopped', counts: 'queued', queued: true }),
+    ])
+    const items = waitingItemsThere({ here: 'this Mac', remotes: [vps] })
+    expect(items.map((one) => [one.key, one.group, one.task, one.says])).toEqual([
+      ['there:vps:tade/asking', 'asks', there('vps', 'tade/asking'), 'which branch?'],
+      ['there:vps:tade/broke', 'stuck', there('vps', 'tade/broke'), 'tests failed'],
+    ])
+    expect(items.every((one) => one.owner === 'person' && one.options.length === 0)).toBe(true)
+    expect(refOf(items[0]?.task ?? '')).toEqual({ machine: 'vps', id: 'tade/asking' })
   })
 })

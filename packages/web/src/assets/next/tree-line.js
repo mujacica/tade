@@ -1,13 +1,17 @@
 // One line of a file or of a change, told to the agent whose work it is: which
-// lines can be pressed, and what is written before it goes in that agent's box.
-// Nothing is sent from here: the words wait in the box until Send is pressed.
+// lines can be pressed, and what is written before it goes in that agent's box —
+// or kept as a comment on that line, with the others on its work, until all of
+// them are sent to it as one message by a press of their own. Nothing else is
+// sent from here: words put in the box wait there until Send is pressed.
 // Read once there is a line to press (`tree-screen.js`), not with the page.
 
 import { classOn, el, into, textIn } from '../dom.js'
+import { press, standing } from './acts.js'
 import { NOT_KEPT } from './composer.js'
 import { button } from './make.js'
 import { dialogOf } from './over.js'
 import { boxesOf, boxName } from './unsent.js'
+import { STEER_MOST } from './words.js'
 
 /** What goes in the box: where the line is, and what the person says of it. */
 export function lineSaid({ path, line, removed = false, sha = '' }, words) {
@@ -15,6 +19,23 @@ export function lineSaid({ path, line, removed = false, sha = '' }, words) {
   const of = `${removed ? ' (removed)' : ''}${sha === '' ? '' : ` in ${sha.slice(0, 7)}`}`
   return `${at}${of}: ${words.trim()}`
 }
+
+/** Where one agent's comments are kept, each under the line it is on (`lineSaid` of no words). */
+export const commentsName = (key) => boxName(key, 'comment')
+const commentName = (key, of) => boxName(key, 'comment', lineSaid(of, ''))
+
+/** The one message all of an agent's comments go in, in the order they were made. */
+export function commentsSaid(comments) {
+  const lines = comments.map((one) => `${one.at}${one.words.trim()}`)
+  return `Comments on your work, one a line:\n${lines.join('\n')}`
+}
+
+/** A kept comment as it is drawn and sent: where it is, from its name, and its words. */
+const commentOf = ({ name, words }) => ({
+  name,
+  at: name.slice(name.lastIndexOf('\u001f') + 1),
+  words,
+})
 
 /**
  * The lines in `node` as something to press, by a tap, a click or the keyboard.
@@ -111,12 +132,25 @@ function lineDialog(ctx) {
   const input = el('textarea', { attrs: { rows: '3', 'aria-label': 'What to say about it' } })
   const put = button('Put it in its message', { kind: 'main' })
   put.setAttribute('type', 'submit')
-  const said = el('p', { class: 'quiet', text: 'It is sent when you press Send there.' })
+  const comment = button('Add as a comment', { does: () => commented() })
+  const kept = el('p', { class: 'quiet wline-kept' })
+  const said = el('p', {
+    class: 'quiet',
+    text: 'A message is sent when you press Send there; comments, all together, when you send them.',
+  })
   const above = button('Line above', { does: () => move(-1) })
   const below = button('Line below', { does: () => move(1) })
   const top = into(el('div', { class: 'wline-foot' }), where, above, below)
   const loosely = el('p', { class: 'quiet', text: NOT_KEPT, attrs: { role: 'status' } })
-  into(form, top, line, input, loosely, into(el('div', { class: 'wline-foot' }), put, said))
+  into(
+    form,
+    top,
+    line,
+    kept,
+    input,
+    loosely,
+    into(el('div', { class: 'wline-foot' }), put, comment, said),
+  )
   into(node, head, form)
   let open = null
 
@@ -128,6 +162,22 @@ function lineDialog(ctx) {
     const words = boxes.words(name())
     if (input.value !== words) input.value = words
     loosely.hidden = !boxes.isLoose(name())
+    const before = boxes.words(commentName(open.row.key, open.of))
+    textIn(kept, before.trim() === '' ? '' : `Your comment here: ${before.trim()}`)
+    kept.hidden = before.trim() === ''
+    textIn(
+      comment.querySelector('.btn-words'),
+      kept.hidden ? 'Add as a comment' : 'Comment this instead',
+    )
+  }
+  /** Kept on the line as a comment, in place of one there was, until all are sent. */
+  function commented() {
+    if (open === null || input.value.trim() === '') return input.focus()
+    const { row, of } = open
+    boxes.keep(commentName(row.key, of), input.value)
+    boxes.keep(name(), '')
+    node.close()
+    ctx.paint?.()
   }
   input.addEventListener('input', () => {
     boxes.keep(name(), input.value)
@@ -161,6 +211,7 @@ function lineDialog(ctx) {
   }
   return {
     node,
+    boxes,
     /** `of`: `{ path, line, removed, sha, words, beside }`; `row` the agent whose work it is. */
     open(row, of) {
       open = { row, of }
@@ -175,13 +226,117 @@ function lineDialog(ctx) {
   }
 }
 
+/**
+ * One agent's comments on its work, over the screen: each where it is, with a
+ * press to take it out, and one press that sends all of them as one message
+ * (`steer`) where it may be told something now. Sent, they are cleared.
+ */
+function commentsBar(ctx, boxes) {
+  const node = el('section', { class: 'wcomments', attrs: { 'aria-label': 'Your comments' } })
+  const head = el('p', { class: 'wcomments-head' })
+  const list = el('ol', { class: 'wcomments-list' })
+  const send = button('', { kind: 'main', does: () => void sent() })
+  const why = el('p', { class: 'quiet' })
+  const came = el('p', { class: 'came', attrs: { role: 'status' } })
+  into(node, head, list, into(el('div', { class: 'wline-foot' }), send, why), came)
+  node.hidden = true
+  let at = null
+  let sending = false
+  let left = { said: '', bad: false }
+
+  const all = () => (at === null ? [] : boxes.under(commentsName(at.row.key)).map(commentOf))
+
+  async function sent() {
+    if (at?.can !== true || sending) return
+    const comments = all()
+    const said = commentsSaid(comments)
+    if (comments.length === 0 || said.length > STEER_MOST) return
+    sending = true
+    left = { said: 'Sending…', bad: false }
+    draw()
+    const { row } = at
+    const got = await press(ctx, row, 'steer', { said })
+    sending = false
+    // Only what was sent is cleared: one added while it went stays.
+    if (got.ok)
+      for (const one of comments) if (boxes.words(one.name) === one.words) boxes.keep(one.name, '')
+    left = { said: got.said, bad: !got.ok }
+    draw()
+    ctx.paint?.()
+  }
+
+  function draw() {
+    const comments = all()
+    node.hidden = at === null || (comments.length === 0 && left.said === '')
+    if (node.hidden) return
+    const many = comments.length === 1 ? 'comment' : 'comments'
+    textIn(
+      head,
+      comments.length === 0 ? '' : `${comments.length} ${many} for ${at.row.name}, not sent yet`,
+    )
+    head.hidden = comments.length === 0
+    list.replaceChildren(
+      ...comments.map((one) =>
+        into(
+          el('li'),
+          el('code', { class: 'wline-at', text: one.at.replace(/: $/, '') }),
+          el('p', { class: 'say-text', text: one.words.trim() }),
+          button('Take it out', {
+            does: () => {
+              boxes.keep(one.name, '')
+              draw()
+              ctx.paint?.()
+            },
+          }),
+        ),
+      ),
+    )
+    const over = commentsSaid(comments).length - STEER_MOST
+    textIn(send.querySelector('.btn-words'), `Send them to ${at.row.name}`)
+    send.hidden = !at.can || comments.length === 0
+    send.disabled = sending || over > 0
+    const said = !at.can
+      ? `It cannot be sent them now${at.why === '' ? '' : `: ${at.why}`}.`
+      : over > 0
+        ? `${over} characters too long for one message: take some out, or say less.`
+        : ''
+    textIn(why, said)
+    why.hidden = said === '' || comments.length === 0
+    textIn(came, left.said)
+    classOn(came, 'is-bad', left.bad)
+    came.hidden = left.said === ''
+  }
+
+  return {
+    node,
+    /** Whose work is open: its row and whether it may be told something now, or null. */
+    update(row) {
+      const was = at?.row.key
+      if (row === null || row?.task === undefined) at = null
+      else {
+        const can = standing(row, 'steer', ctx.session())
+        at = { row, can: can.kind === 'yes', why: can.why }
+      }
+      if (at?.row.key !== was) left = { said: '', bad: false }
+      draw()
+    },
+    /** Which lines have a comment, by their name. */
+    names: () => new Set(all().map((one) => one.name)),
+  }
+}
+
 /** The lines of one screen. `ctx.tell(row, words)` puts words in that agent's box. */
 export function linesOf(ctx) {
   const dialog = lineDialog(ctx)
   const held = new WeakMap()
+  const bar = commentsBar(ctx, dialog.boxes)
   return {
     node: dialog.node,
     close: dialog.close,
+    /** The comments on one agent's work, kept over its screens. */
+    bar: bar.node,
+    /** Whose work the screen is of, where it is an agent's: `row` or null. */
+    comments: (row) => bar.update(row),
     /** Lines were drawn in `node`, of the file at `path`: to be told to `who.row`, or to nobody. */
     see(node, path, who) {
       let one = held.get(node)
@@ -196,6 +351,17 @@ export function linesOf(ctx) {
       one.who = who
       const label = `Lines of ${path}. Press one to tell ${who?.row.name ?? ''} about it`
       one.lines.update(who !== null, label)
+      // The lines with a comment on them, gone over only where those or the lines moved.
+      const names = who === null ? new Set() : bar.names()
+      const mark = `${[...names].join('\n')}\n${path}\n${who?.sha ?? ''}`
+      if (one.mark === mark && one.drawn === node.tadeDrawn) return
+      one.mark = mark
+      one.drawn = node.tadeDrawn
+      for (const line of node.querySelectorAll('.dl')) {
+        if (line.tadeLine === undefined) continue
+        const of = { ...line.tadeLine, path, sha: who?.sha ?? '' }
+        classOn(line, 'is-said', who !== null && names.has(commentName(who.row.key, of)))
+      }
     },
   }
 }

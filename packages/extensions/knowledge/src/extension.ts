@@ -261,8 +261,8 @@ export function knowledgeExtension(parts: KnowledgeParts): TadeExtension {
         kind: 'string',
         means: 'The model that drafts an answer first (Haiku 5.5 unless said).',
         reach: {
-          reach: 'never',
-          because: 'which model your questions are sent to is yours to choose',
+          reach: 'asked',
+          because: 'which model your questions are sent to',
         },
       },
       {
@@ -271,8 +271,8 @@ export function knowledgeExtension(parts: KnowledgeParts): TadeExtension {
         means:
           'The model that drafts again when Jev doubts the first draft (Sonnet 5.5 unless said).',
         reach: {
-          reach: 'never',
-          because: 'which model your questions are sent to is yours to choose',
+          reach: 'asked',
+          because: 'which model your questions are sent to',
         },
       },
       {
@@ -281,8 +281,8 @@ export function knowledgeExtension(parts: KnowledgeParts): TadeExtension {
         means:
           'A private GitHub repository (owner/name) the server keeps its pages, notes, personas and templates in, two ways: an edit there becomes a note, a retirement, a draft or a proposal. Off unless said; stopped, and said, if it is ever public.',
         reach: {
-          reach: 'never',
-          because: 'where Tade sends your notes and pages is yours to choose',
+          reach: 'asked',
+          because: 'where Tade sends your notes and pages',
         },
       },
       {
@@ -291,8 +291,8 @@ export function knowledgeExtension(parts: KnowledgeParts): TadeExtension {
         means:
           'Other routes the weekly evals also ask every question on, each as cheap→dear model names (either may be default), each scored against its own baseline.',
         reach: {
-          reach: 'never',
-          because: 'which model your questions are sent to is yours to choose',
+          reach: 'asked',
+          because: 'which model your questions are sent to',
         },
       },
     ],

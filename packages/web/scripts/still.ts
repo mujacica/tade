@@ -44,8 +44,34 @@ export interface Visit {
    * page that ask how much room they have (`StillDocument.measured`).
    */
   measured?: Readonly<Record<string, number>>
+  /**
+   * The colours the page is drawn in: chosen on the device, as a person's press
+   * keeps it, and the system's too, so either way the page reads it the same.
+   * Dark where it is not said.
+   */
+  theme?: 'dark' | 'light'
   paths: readonly string[]
+  /**
+   * What a person does on the screen before it is taken, in order: press the
+   * button a name names — its `aria-label`, else its words — or type into
+   * whatever has focus. How a picture shows what opens only on a press: Find
+   * (`'Find or do anything'`), the confirm an act you cannot undo opens. Only
+   * for a visit of one path, so which screen it is done on is never a guess,
+   * and a name no button has is a page that changed, said rather than drawn.
+   */
+  presses?: readonly Press[]
+  /**
+   * The screen is the passkey login, drawn on purpose: the one page off the
+   * Desk a picture may be of. Its device must be one the login is asked of —
+   * reaching the machine from outside, at a name served over https, with a
+   * login that has run out — or the visit is refused, as a login is anywhere
+   * else.
+   */
+  outside?: 'login'
 }
+
+/** One thing a person does: press a button by its name, or type into what has focus. */
+export type Press = string | { type: string }
 
 /** The made-up world a visit is drawn against. */
 export interface World {
@@ -72,6 +98,12 @@ export interface Still {
   bodyClass: string
   body: string
   title: string
+  /**
+   * Which page it is of, where it is not the away view's: `server-desk` is Tade
+   * Server's desk (`packages/server/src/desk/desk.html`), whose own stylesheet
+   * and sprite `page-svg.ts` draws it with.
+   */
+  page?: 'server-desk'
 }
 
 /**
@@ -81,6 +113,13 @@ export interface Still {
 export interface WorldAt {
   module: string
   name: string
+  /**
+   * Which page is visited over it: the away view's (absent), or Tade Server's
+   * desk (`server-desk`), whose world is a `DeskWorld`
+   * (`packages/server/scripts/desk-world.ts`) and whose visit boots `desk.js`
+   * (`packages/server/scripts/desk-still-visit.ts`).
+   */
+  page?: 'server-desk'
 }
 
 /** The world itself, from where it is. */
@@ -92,6 +131,11 @@ export async function worldAt(at: WorldAt): Promise<World> {
 }
 
 const VISIT = fileURLToPath(new URL('./still-visit.ts', import.meta.url))
+
+/** The server desk's visit: the same shape of process, booting `desk.js` instead. */
+const DESK_VISIT = fileURLToPath(
+  new URL('../../server/scripts/desk-still-visit.ts', import.meta.url),
+)
 
 /** How long one visit may take before it is a page that hung rather than a slow one. */
 const DEADLINE_MS = 60_000
@@ -110,7 +154,8 @@ export async function stillsOf(at: WorldAt, visits: readonly Visit[]): Promise<S
  */
 function visitedApart(at: WorldAt, visit: Visit): Promise<Still[]> {
   return new Promise((done, failed) => {
-    const child = spawn(process.execPath, [VISIT, at.module, at.name, JSON.stringify(visit)], {
+    const script = at.page === 'server-desk' ? DESK_VISIT : VISIT
+    const child = spawn(process.execPath, [script, at.module, at.name, JSON.stringify(visit)], {
       env: { TZ: 'UTC', PATH: process.env.PATH ?? '' },
       stdio: ['ignore', 'pipe', 'pipe'],
     })

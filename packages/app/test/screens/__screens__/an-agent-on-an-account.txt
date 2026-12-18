@@ -1,0 +1,34 @@
+ ▄▀   T A D E      checkout ! ✕ ⠋3 ● ○ ‖   ×  ≡     +        ! 1     ctrl   +   k   search      ctrl   +   space   talk 
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ▾ AGENTS  9   H  X     +    █│ Update notes panel to…    agent    actions     +     claude-opus-5 ▾     high ▾     ×   
+   ⠋ Agent spend i…  $5.73   █│───────────────────────────────────────────────────────── @personal · 62% of 5h left ▾ ──
+     working                 █│                                                                                         
+                             █│                                                                                         
+ ▌ ● Update notes …  ×  ≡    █│                                                                                         
+ ▌   idle · waiting for y…   █│                                                                                         
+                             █│ ❯ the notes panel should read like the agent rows do now                                
+   ! stripe-v15      $1.26   █│                                                                                         
+     wants you to approve…   █│● The rows went to two lines each in 4f2a1c9 — a name, and what it is doing. The notes   
+                             ▕│  panel is still one line and a date.                                                    
+   ✓ refunds                 ▕│                                                                                         
+     finished · Refunds c…   ▕│  Read notes.ts, edited notes.ts · +5 −2 · 6s                                            
+                             ▕│                                                                                         
+   ⠋ Receipts prin…          ▕│● A note is two lines now, like an agent: its headline, then who said it and when.       
+     working                 ▕│                                                                                         
+                             ▕│✻ Worked for 16s · 2 tool calls · ↑ 22k ↓ 1.4k tokens · done 1:00                        
+   ⠋ Retry failed …          ▕│                                                                                         
+     working                 ▕│─────────────────────────────────────────────────────────────────────────────────────────
+                             ▕│❯                                                                                        
+   ✕ reload                  ▕│─────────────────────────────────────────────────────────────────────────────────────────
+     agent exited with co…   ▕│  worked 16s · ↑ 22k ↓ 1.4k tokens                                         ctrl+e unfolds
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                        
+                                                                                                                       ▕
+                                                                                                                       ▕
+                                                                                                                       ▕
+                                                                                                                       ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                  ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Extensions     Settings     Mute     Keep awake     claude-opus-5 ▾ · openrouter │ high ▾ │ 900k tok │ $1.90 today ▾ 

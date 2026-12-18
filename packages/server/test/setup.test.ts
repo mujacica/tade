@@ -45,6 +45,10 @@ describe('the steps', () => {
       'hooks',
     ])
     expect(fresh.filter((one) => one.done).map((one) => one.id)).toEqual(['mode'])
+    // Team mode is built: a personal server says how to switch, not that it cannot.
+    expect(fresh.find((one) => one.id === 'mode')?.says).toBe(
+      'personal: one owner, your subscriptions allowed. tade server mode team lets others in',
+    )
     expect(fresh.find((one) => one.id === 'address')?.says).toContain(
       '--origin https://<name> --caddy',
     )
@@ -78,15 +82,14 @@ describe('the steps', () => {
       setupSteps({ ...FACTS, ...facts }).find((one) => one.id === 'models')
     expect(models({})).toMatchObject({ done: false })
     expect(models({})?.says).toContain('sign in to your Claude or ChatGPT subscription')
-    expect(models({ subscriptions: ['codex'] })).toMatchObject({
+    expect(models({ subscriptions: ['chatgpt'] })).toMatchObject({
       done: true,
-      says: 'subscriptions: ChatGPT (Codex)',
+      says: 'subscriptions: ChatGPT',
     })
     // Claude's is the `subscription` key, signed in to or pasted, and said once.
     expect(
-      models({ models: ['anthropic', 'subscription'], subscriptions: ['claude-code', 'codex'] })
-        ?.says,
-    ).toBe('keys for anthropic; subscriptions: Claude, ChatGPT (Codex)')
+      models({ models: ['anthropic', 'subscription'], subscriptions: ['claude', 'chatgpt'] })?.says,
+    ).toBe('keys for anthropic; subscriptions: Claude, ChatGPT')
     expect(models({ models: ['subscription'] })?.says).toBe('subscriptions: Claude')
   })
 
@@ -138,7 +141,7 @@ describe('the webhooks step', () => {
     ])
     const sentry = named[0]!.how.join(' ')
     expect(sentry).toContain('Internal Integration')
-    expect(sentry).toContain('tick issue and seer')
+    expect(sentry).toContain('under Webhooks tick issue. Save.')
     expect(sentry).toContain('$SENTRY_CLIENT_SECRET')
     // GitHub's is made with the App, so there is nothing of the person's to do once it is.
     expect(named[1]!.how).toEqual([])
@@ -280,6 +283,11 @@ class Person {
     })
   }
 
+  /** A write as the signed-in session: no act asks for the passkey again (the two doors). */
+  act(path: string, body: Record<string, unknown> = {}) {
+    return this.post(path, body)
+  }
+
   async signIn(): Promise<void> {
     const key = makeDeviceKey()
     this.token = ''
@@ -394,32 +402,20 @@ async function changes(server: Server) {
 }
 
 describe('the wizard on the desk', () => {
-  it('answers nobody who is not signed in, and nothing is written without the passkey', async () => {
+  it('answers nobody who is not signed in, and writes nothing for them', async () => {
     const { home, person } = await open()
     expect((await person.steps()).status).toBe(401)
     await person.makePasskey(home)
     await person.signIn()
     const steps = (await person.steps()).json.steps as Array<{ id: string; done: boolean }>
     expect(steps.filter((one) => one.done).map((one) => one.id)).toEqual(['owner', 'mode'])
-    // A session alone is not the passkey.
-    const bare = await person.post('/v1/setup/jev', {
-      values: { 'jev.key': 'FAKE-typesafe-key-123' },
-    })
-    expect(bare.status).toBe(403)
-    // Nor is a passkey proved for another step.
-    const asked = await person.post('/v1/setup/sentry/challenge', {})
-    person.passkey.counter++
-    const other = await person.post('/v1/setup/jev', {
-      ceremony: asked.json.ceremony,
-      assertion: person.passkey.prove({
-        challenge: asked.json.options.challenge,
-        origin: new URL(person.url).origin,
-        rpId: asked.json.options.rpId,
-        counter: person.passkey.counter,
-      }),
-      values: { 'jev.key': 'FAKE-typesafe-key-123' },
-    })
-    expect(other.status).toBe(403)
+    // Nobody signed in writes nothing: a step is an act of a passkey login's session.
+    const bare = await person.post(
+      '/v1/setup/jev',
+      { values: { 'jev.key': 'FAKE-typesafe-key-123' } },
+      '',
+    )
+    expect(bare.status).toBe(401)
     expect(configOf(home).extensions?.jev).toBeUndefined()
   })
 
@@ -427,7 +423,7 @@ describe('the wizard on the desk', () => {
     const { home, server, person } = await open()
     await person.makePasskey(home)
     await person.signIn()
-    const sentry = await person.prove('/v1/setup/sentry', '/v1/setup/sentry/challenge', {
+    const sentry = await person.act('/v1/setup/sentry', {
       values: {
         'sentry.dsn': 'https://abc123@o1.ingest.sentry.example/42',
         'sentry.token': 'sntrys_FAKE_token_that_is_long_enough',
@@ -441,7 +437,7 @@ describe('the wizard on the desk', () => {
       says: 'To use it now, stop the server where it runs (`tade server run`) and start it again the same way.',
       run: null,
     })
-    const jev = await person.prove('/v1/setup/jev', '/v1/setup/jev/challenge', {
+    const jev = await person.act('/v1/setup/jev', {
       values: { 'jev.key': 'FAKE-typesafe-key-123' },
     })
     expect(jev.status).toBe(200)
@@ -465,11 +461,11 @@ describe('the wizard on the desk', () => {
     expect(steps.find((one) => one.id === 'sentry')?.done).toBe(true)
     expect(steps.find((one) => one.id === 'jev')?.done).toBe(true)
     // Something that is not that step's, or not the shape of its key, is refused whole.
-    const wrong = await person.prove('/v1/setup/jev', '/v1/setup/jev/challenge', {
+    const wrong = await person.act('/v1/setup/jev', {
       values: { 'sentry.org': 'acme' },
     })
     expect(wrong.status).toBe(400)
-    const shape = await person.prove('/v1/setup/sentry', '/v1/setup/sentry/challenge', {
+    const shape = await person.act('/v1/setup/sentry', {
       values: { 'sentry.dsn': 'not a dsn' },
     })
     expect(shape.status).toBe(400)
@@ -481,7 +477,7 @@ describe('the wizard on the desk', () => {
     await person.signIn()
     const SENTRY = 'f'.repeat(64)
     const SLACK = '8f742231b10e8888abcd99eeeeee85a5'
-    const kept = await person.prove('/v1/setup/hooks', '/v1/setup/hooks/challenge', {
+    const kept = await person.act('/v1/setup/hooks', {
       values: {
         'hooks.sentry': SENTRY,
         'hooks.slack': SLACK,
@@ -526,11 +522,11 @@ describe('the wizard on the desk', () => {
       ['jira', false],
     ])
     // Not this step's, or not the shape of a secret, is refused whole.
-    const other = await person.prove('/v1/setup/hooks', '/v1/setup/hooks/challenge', {
+    const other = await person.act('/v1/setup/hooks', {
       values: { 'jev.key': 'FAKE-typesafe-key-123' },
     })
     expect(other.status).toBe(400)
-    const shape = await person.prove('/v1/setup/hooks', '/v1/setup/hooks/challenge', {
+    const shape = await person.act('/v1/setup/hooks', {
       values: { 'hooks.sentry': 'not hex' },
     })
     expect(shape.status).toBe(400)
@@ -549,7 +545,7 @@ describe('the wizard on the desk', () => {
 
     const BOT = 'xoxb-1111-2222-FAKEFAKEFAKE'
     const APP = 'xapp-1-A111-2222-FAKEFAKEFAKE'
-    const kept = await person.prove('/v1/setup/hooks', '/v1/setup/hooks/challenge', {
+    const kept = await person.act('/v1/setup/hooks', {
       values: { 'slack.bot': BOT, 'slack.app': APP },
     })
     expect(kept.status).toBe(200)
@@ -571,11 +567,11 @@ describe('the wizard on the desk', () => {
     expect(after.tokens.map((one: Loose) => one.set)).toEqual([true, true])
 
     // A token of the other kind, in either box, is refused whole.
-    const swapped = await person.prove('/v1/setup/hooks', '/v1/setup/hooks/challenge', {
+    const swapped = await person.act('/v1/setup/hooks', {
       values: { 'slack.bot': APP },
     })
     expect(swapped.status).toBe(400)
-    const other = await person.prove('/v1/setup/jev', '/v1/setup/jev/challenge', {
+    const other = await person.act('/v1/setup/jev', {
       values: { 'slack.app': APP },
     })
     expect(other.status).toBe(400)
@@ -598,7 +594,7 @@ describe('the wizard on the desk', () => {
 
     const ID = 'a1b2c3d4e5f60718293a4b5c6d7e8f90'
     const SECRET = 'FAKE0f1e2d3c4b5a69788796a5b4c3d2e1'
-    const kept = await person.prove('/v1/setup/hooks', '/v1/setup/hooks/challenge', {
+    const kept = await person.act('/v1/setup/hooks', {
       values: { 'linear.client_id': ID, 'linear.client_secret': SECRET },
     })
     expect(kept.status).toBe(200)
@@ -619,7 +615,7 @@ describe('the wizard on the desk', () => {
     expect(after.how.join(' ')).toContain('actor=app')
 
     // A personal API key is not the app's token, and is refused whole.
-    const personal = await person.prove('/v1/setup/hooks', '/v1/setup/hooks/challenge', {
+    const personal = await person.act('/v1/setup/hooks', {
       values: { 'linear.token': 'lin_api_FAKEFAKEFAKEFAKEFAKE' },
     })
     expect(personal.status).toBe(400)
@@ -641,7 +637,7 @@ describe('the wizard on the desk', () => {
     expect(before.how.join(' ')).toContain('$TADE_JIRA_API_TOKEN')
 
     const TOKEN = 'ATATT3xFAKEFAKEFAKEFAKEFAKE'
-    const kept = await person.prove('/v1/setup/hooks', '/v1/setup/hooks/challenge', {
+    const kept = await person.act('/v1/setup/hooks', {
       values: {
         'jira.site': 'https://acme.atlassian.net',
         'jira.email': 'tade@acme.test',
@@ -667,7 +663,7 @@ describe('the wizard on the desk', () => {
     expect(after.tokens.map((one: Loose) => one.set)).toEqual([true, true, true, true])
 
     // A site over plain http, which a token would cross in the clear, is refused whole.
-    const plain = await person.prove('/v1/setup/hooks', '/v1/setup/hooks/challenge', {
+    const plain = await person.act('/v1/setup/hooks', {
       values: { 'jira.site': 'http://acme.atlassian.net' },
     })
     expect(plain.status).toBe(400)
@@ -677,14 +673,14 @@ describe('the wizard on the desk', () => {
     const { home, nodeHome, server, person, providers } = await open()
     await person.makePasskey(home)
     await person.signIn()
-    const refused = await person.prove('/v1/setup/models', '/v1/setup/models/challenge', {
+    const refused = await person.act('/v1/setup/models', {
       route: 'openrouter',
       value: 'sk-or-v1-FAKEFAKEFAKEFAKEFAKEBAD',
     })
     expect(refused.status).toBe(422)
     expect(refused.json.why).toBe('openrouter.ai did not take that key (401)')
     expect(readNodeKeys(keysPath(nodeHome)).size).toBe(0)
-    const taken = await person.prove('/v1/setup/models', '/v1/setup/models/challenge', {
+    const taken = await person.act('/v1/setup/models', {
       route: 'openrouter',
       value: 'sk-or-v1-FAKEFAKEFAKEFAKEFAKEGOOD',
     })
@@ -697,7 +693,7 @@ describe('the wizard on the desk', () => {
       'sk-or-v1-FAKEFAKEFAKEFAKEFAKEGOOD',
     )
     // A subscription's token is never tried from here: only its vendor's own program uses it.
-    const subscription = await person.prove('/v1/setup/models', '/v1/setup/models/challenge', {
+    const subscription = await person.act('/v1/setup/models', {
       route: 'subscription',
       value: 'sk-ant-oat01-FAKEFAKEFAKEFAKEFAKEFAKE',
     })
@@ -723,13 +719,13 @@ describe('the wizard on the desk', () => {
     const routes = (await person.steps()).json.routes as Array<{ route: string; tried: boolean }>
     expect(routes.find((one) => one.route === 'openai')?.tried).toBe(true)
     // Another vendor's `sk-` key is not an OpenAI key, and nothing is asked.
-    const wrong = await person.prove('/v1/setup/models', '/v1/setup/models/challenge', {
+    const wrong = await person.act('/v1/setup/models', {
       route: 'openai',
       value: 'sk-ant-api03-FAKEFAKEFAKEFAKEFAKEGOOD',
     })
     expect(wrong.status).toBe(400)
     expect(providers.asked).toHaveLength(0)
-    const taken = await person.prove('/v1/setup/models', '/v1/setup/models/challenge', {
+    const taken = await person.act('/v1/setup/models', {
       route: 'openai',
       value: 'sk-proj-FAKE_FAKE-FAKEFAKEFAKEGOOD',
     })
@@ -746,7 +742,7 @@ describe('the wizard on the desk', () => {
     const { home, server, person, github } = await open()
     await person.makePasskey(home)
     await person.signIn()
-    const form = await person.prove('/v1/setup/github/form', '/v1/setup/github/challenge')
+    const form = await person.act('/v1/setup/github/form')
     expect(form.status).toBe(200)
     expect(form.json.url).toMatch(/^https:\/\/github\.example\/settings\/apps\/new\?state=/)
     const want = github.forms[0] as {
@@ -810,7 +806,7 @@ describe('the wizard on the desk', () => {
     const { home, person, github } = await open()
     await person.makePasskey(home)
     await person.signIn()
-    await person.prove('/v1/setup/github/form', '/v1/setup/github/challenge')
+    await person.act('/v1/setup/github/form')
     const { state } = github.forms[0] as { state: string }
     let letGo = () => {}
     github.hold = new Promise<void>((resolve) => {
@@ -831,7 +827,7 @@ describe('the wizard on the desk', () => {
     const { home, person, github } = await open()
     await person.makePasskey(home)
     await person.signIn()
-    await person.prove('/v1/setup/github/form', '/v1/setup/github/challenge')
+    await person.act('/v1/setup/github/form')
     const { state } = github.forms[0] as { state: string }
     github.down = true
     const failed = await person.post('/v1/setup/github/made', { state, code: 'code-1' })
@@ -850,7 +846,7 @@ describe('the wizard on the desk', () => {
     const first = await open()
     await first.person.makePasskey(first.home)
     await first.person.signIn()
-    await first.person.prove('/v1/setup/github/form', '/v1/setup/github/challenge')
+    await first.person.act('/v1/setup/github/form')
     const { state } = first.github.forms[0] as { state: string }
     await first.server.close()
     // GitHub sends the browser back to a server that started again meanwhile.

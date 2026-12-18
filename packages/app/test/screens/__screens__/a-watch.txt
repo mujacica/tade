@@ -1,36 +1,36 @@
  ▄▀   T A D E      checkout ! ✕ ⠋2 ◌3 ‖   ×  ≡     +         ! 1     ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  3            +    █│ checkout › New Sentry err…  ◎ every hour              Run now     ‖ Pause     ≡     ×   
-                             █│─────────────────────────────────────────────────────────────────────────────────────────
-   ✕ fix-charge              █│                                                                                         
-     tests failed twice      █│  Every hour, it looks with sentry.new-errors, and starts work on what it finds.         
+   ✕ fix-charge              █│─────────────────────────────────────────────────────────────────────────────────────────
+     tests failed twice      █│                                                                                         
+                             █│  Every hour, it looks with sentry.new-errors, and starts work on what it finds.         
+   ⠋ bump-mailer             █│                                                                                         
+     working                 █│  NEXT       Mon 14 Sep 10:00 · Mon 14 Sep 11:00 · Mon 14 Sep 12:00                      
+                             █│  IF MISSED  runs once when Tade opens                                                   
+   ⠋ fix-checkout-…          █│  AT MOST    2 agents a look                                                             
+     working                 █│  FROM       sentry · turned on by you                                                   
                              █│                                                                                         
-   ⠋ bump-mailer             █│  NEXT       Mon 14 Sep 10:00 · Mon 14 Sep 11:00 · Mon 14 Sep 12:00                      
-     working                 █│  IF MISSED  runs once when Tade opens                                                   
-                             █│  AT MOST    2 agents a look                                                             
-   ⠋ fix-checkout-…          █│  FROM       sentry · turned on by you                                                   
-     working                 █│                                                                                         
-                             █│  FOUND                                                                                  
- ▾ SMART QUEUE  5      plan  █│  Mon 14 Sep 09:00  could not start · CHECKOUT-3F: Error: card_declined is not handled   
-   all   next                █│                    Sentry answered 502: Bad Gateway                                     
-                             █│  Mon 14 Sep 09:00  ⠋ fix-checkout-3e · CHECKOUT-3E: TypeError: Cannot read properties…  
-   ◌ docs-typos       next   █│  Sun 13 Sep 16:00  fix-checkout-3a · CHECKOUT-3A: RangeError: Invalid currency code     
-     ◆ waiting for room      █│                                                                                         
-     “Fix the typos in do…   █│  LOOKS                                                                                  
-                             █│  Mon 14 Sep 09:00  found 3, 3 new, 1 waits for the next look                            
-   ◷ release-notes   18:00   █│  Mon 14 Sep 08:00  found 1, nothing new                                                 
-     ❯ waits for its time    █│  Mon 14 Sep 07:00  could not look: Sentry is rate limiting these requests (429): try …  
-     “Draft the release n…   █│                                                                                         
-                             ▕│                                                                                         
- ▾ SCHEDULES  4              ▕│                                                                                         
-                             ▕│                                                                                         
-   ↻ morning brief   08:45   ▕│                                                                                         
-     every weekday … tells   ▕│                                                                                         
+ ▾ SMART QUEUE  5      plan  █│  FOUND                                                                                  
+   all   next                █│  Mon 14 Sep 09:00  could not start · CHECKOUT-3F: Error: card_declined is not handled   
+   ◌ docs-typos       next   █│                    Sentry answered 502: Bad Gateway                                     
+     ◆ waiting for room      █│  Mon 14 Sep 09:00  ⠋ fix-checkout-3e · CHECKOUT-3E: TypeError: Cannot read properties…  
+     “Fix the typos in do…   █│  Sun 13 Sep 16:00  fix-checkout-3a · CHECKOUT-3A: RangeError: Invalid currency code     
+                             █│                                                                                         
+   ◷ release-notes   18:00   █│  LOOKS                                                                                  
+     ❯ waits for its time    █│  Mon 14 Sep 09:00  found 3, 3 new, 1 waits for the next look                            
+     “Draft the release n…   █│  Mon 14 Sep 08:00  found 1, nothing new                                                 
+                             █│  Mon 14 Sep 07:00  could not look: Sentry is rate limiting these requests (429): try …  
+ ▾ SCHEDULES  4              █│                                                                                         
+   ↻ morning brief   08:45   █│                                                                                         
+     every weekday … tells   █│                                                                                         
      “Say what the agents…   ▕│                                                                                         
                              ▕│                                                                                         
    ↻ deps weekly     09:00   ▕│                                                                                         
      every Monday … agents   ▕│                                                                                         
      “Update dependencies…   ▕│                                                                                         
+                             ▕│                                                                                         
+ ▌ ◎ New Sentry err… 10:00   ▕│                                                                                         
+ ▌   every hour     agents   ▕│                                                                                         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

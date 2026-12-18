@@ -1,0 +1,84 @@
+import type { Waiting } from '@tade/core'
+import { describe, expect, it } from 'vitest'
+import { applyDelta, deltaBetween } from '../src/delta.ts'
+import { INBOX_MOST, type InboxIn, inboxOut } from '../src/inbox-out.ts'
+import { DeltaSchema, SnapshotSchema } from '../src/protocol.ts'
+import { snapshotOf } from '../src/snapshot.ts'
+import { input, NOW, reach } from './fixtures.ts'
+
+// What waits on the person crosses to the page as one field, whole: the fold
+// the window folded (`waitingItems`) with every word a `Said` in the budget,
+// so the page's Inbox and this machine's tile are grouped by the same list
+// DECISIONS draws.
+
+const waiting = (over: Partial<Waiting & { doc: string | null }> = {}) => ({
+  key: 'asked:q1',
+  rev: 'person:q1',
+  kind: 'asked' as const,
+  group: 'asks' as const,
+  owner: 'person' as const,
+  project: 'sentry',
+  task: 'sentry/server-ui',
+  since: NOW - 60_000,
+  says: 'Which direction should the Server desk take?',
+  options: ['A', 'B'],
+  recommended: 0,
+  asked: 'q1',
+  seen: false,
+  doc: null,
+  ...over,
+})
+
+const inbox = (over: Partial<InboxIn> = {}): InboxIn => ({
+  waiting: [waiting()],
+  answered: [
+    {
+      key: 'proposal:sentry/x',
+      kind: 'proposal',
+      task: 'sentry/x',
+      says: 'x',
+      answer: 'leave: done already',
+      by: 'orchestrator',
+      device: null,
+      at: NOW - 3_600_000,
+    },
+  ],
+  ...over,
+})
+
+describe('what waits, on the snapshot', () => {
+  it('carries the fold as the page reads it, and the schema holds it', () => {
+    const snapshot = snapshotOf(input({ reach: reach(), inbox: inbox() }), NOW)
+    expect(SnapshotSchema.parse(snapshot).inbox?.waiting[0]).toMatchObject({
+      key: 'asked:q1',
+      group: 'asks',
+      says: { words: 'Which direction should the Server desk take?', more: false },
+      options: ['A', 'B'],
+    })
+    expect(snapshot.inbox?.answered[0]?.by).toBe('orchestrator')
+  })
+
+  it('carries none where the window hands none, as an older Tade’s', () => {
+    expect(snapshotOf(input({ reach: reach() }), NOW).inbox).toBeUndefined()
+  })
+
+  it('cuts every word to the text budget, and the list to its most', () => {
+    const long = 'x'.repeat(5_000)
+    const many = Array.from({ length: INBOX_MOST.waiting + 7 }, (_, i) =>
+      waiting({ key: `asked:${i}`, says: long }),
+    )
+    const out = inboxOut(inbox({ waiting: many }), { text: 100 })
+    expect(out.waiting).toHaveLength(INBOX_MOST.waiting)
+    expect(out.waiting[0]?.says).toEqual({ words: 'x'.repeat(100), more: true })
+  })
+
+  it('sends it whole in a delta when it moved, and nothing when it did not', () => {
+    const was = snapshotOf(input({ reach: reach(), inbox: inbox() }), NOW)
+    expect(deltaBetween(was, snapshotOf(input({ reach: reach(), inbox: inbox() }), NOW))).toBeNull()
+    const answered = inbox({ waiting: [] })
+    const is = snapshotOf(input({ reach: reach(), inbox: answered }), NOW)
+    const delta = deltaBetween(was, is)
+    expect(DeltaSchema.parse(delta).inbox?.waiting).toEqual([])
+    expect(applyDelta(was, delta!).inbox?.waiting).toEqual([])
+  })
+})

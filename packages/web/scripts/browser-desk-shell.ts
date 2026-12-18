@@ -127,7 +127,7 @@ const terminals = new Map<string, Terminal>()
 function opened(project: string, task: string, name: string): Terminal {
   const n = terminals.size + 1
   const id = task === '' ? `${project}/terminals/${n}` : `${task}/shell-${n}`
-  const made = new Terminal({ id, since: n, project, task, name })
+  const made = new Terminal({ id, since: n, project, task, name, agent: false })
   terminals.set(id, made)
   return made
 }
@@ -254,6 +254,12 @@ const LOOKS: {
     },
   },
   { name: 'shell-none', path: '?v=terminals&j=parcel-api' },
+  // Called something else, as the window's own Rename… does (the Away spike's piece 4).
+  {
+    name: 'shell-rename',
+    path: `?v=terminals&j=${PROJECT}`,
+    does: (page) => press(page, 'Rename'),
+  },
   {
     name: 'shell-no-acts',
     path: `?v=terminals&j=${PROJECT}`,
@@ -327,7 +333,7 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   const page = await context.newPage()
   await go(page, origin, `?t=${TASK}`)
   await page.evaluate(
-    `[...document.querySelectorAll('.pane .mtabs a')].find((one) => one.textContent === 'Shells').click()`,
+    `[...document.querySelectorAll('.pane .mtabs a')].find((one) => one.textContent === 'Screen').click()`,
   )
   await page.waitForTimeout(900)
   note('from the agent', 'used', page.url().includes('v=terminals'), page.url())
@@ -403,9 +409,21 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
     acted.some((one) => one.do === 'open' && one.task === TASK),
     page.url(),
   )
+  await press(page, 'Rename')
+  await page.fill('.term-name input', 'build watcher')
+  await press(page, 'Save')
+  await page.waitForTimeout(400)
+  const named = acted.findLast((one) => one.do === 'rename')
+  note(
+    'renamed',
+    'used',
+    named?.do === 'rename' && named.name === 'build watcher',
+    JSON.stringify(named ?? null),
+  )
   await press(page, 'Close')
   note('asks twice', 'used', !acted.some((one) => one.do === 'close'), 'one press closes nothing')
-  await press(page, 'Close? What runs')
+  // The confirm's own press: what it asks, and on which machine.
+  await page.evaluate(`document.querySelector('dialog.confirm[open] .btn.main')?.click()`)
   await page.waitForTimeout(500)
   note(
     'closed',

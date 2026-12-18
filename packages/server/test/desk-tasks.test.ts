@@ -72,8 +72,10 @@ describe('a task’s page on the desk', () => {
       '/',
     ])
       expect(taskOfPage(path), path).toBe(taskOfDeskPath(path))
-    expect(page).toContain("void deskPage('talk', taskOfPage(page))")
-    expect(page).toContain("async function deskPage(start = 'talk', task = null, returned = null)")
+    expect(page).toContain("void deskPage('tade', taskOfPage(page))")
+    expect(page).toContain("async function deskPage(start = 'tade', task = null, returned = null)")
+    // A task named in the address opens on Agents, its agent's conversation in the pane.
+    expect(page).toContain("if (task !== null) start = 'agents'")
   })
 
   it('is served as the desk’s page at that address, and nothing else under it is', async () => {

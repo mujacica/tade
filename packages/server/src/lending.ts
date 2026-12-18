@@ -165,7 +165,9 @@ export class Lending {
 
   /**
    * A turn's failure, said so the person can act on it where it was for want
-   * of a sign-in; anything else as it was.
+   * of a sign-in; anything else as it was. The owner is sent to Setup › Models;
+   * anybody else to You, since Setup is only the owner's and admins' and You is
+   * where a person keeps their own key or signs in to their own subscription.
    */
   plainly(text: string, person: string | null = null): string {
     if (!NO_SIGN_IN.test(text)) return text
@@ -173,7 +175,7 @@ export class Lending {
     const why = last && 'why' in last ? ` (${last.why})` : ''
     return person === null
       ? `Your orchestrator has no sign-in: finish Setup › Models on the desk with an Anthropic or OpenRouter key${why}.`
-      : `Your orchestrator has no sign-in: keep your own Anthropic or OpenRouter key in Setup › Models on the desk, or ask an admin for the team's${why}.`
+      : `Your orchestrator has no sign-in: sign in to your own subscription or keep your own Anthropic or OpenRouter key on You on the desk, or ask an admin for the team's${why}.`
   }
 
   /** Whether the owner's orchestrator's last start had a way to a model lent it. */

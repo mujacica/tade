@@ -10,6 +10,8 @@ declare module '*/desk/for-you.js' {
     project: string | null
     step: string | null
     find: string
+    /** The laptop chosen on the rail (`?m=`); null for this server. */
+    machine?: string | null
   }
   export interface Proposal {
     id: string
@@ -21,12 +23,63 @@ declare module '*/desk/for-you.js' {
   export interface Row {
     key: string
     group: string
-    kind: 'task' | 'queued' | 'proposal'
+    kind: 'task' | 'queued' | 'proposal' | 'request' | 'blueprint' | 'node'
     project: string | null
     task?: GlanceTask
     queued?: GlanceQueued
     proposal?: Proposal
+    request?: { item: string; project: string; work: { task: string }[] }
+    blueprint?: { project: string; applied: string | null; was: string; one: BlueprintProposal }
+    node?: LostNode
   }
+  export interface BlueprintProposal {
+    id: string
+    text: string
+    by: string
+    why: string
+    at?: string
+  }
+  export interface Blueprints {
+    project: string
+    applied: string | null
+    was: string
+    open: BlueprintProposal[]
+  }
+  export interface LostNode {
+    name: string
+    lostAt: string
+    provider: string
+    boxes: {
+      task: string
+      state: 'moved' | 'moving' | 'waits'
+      to: string | null
+      why: string | null
+    }[]
+  }
+  export interface Named {
+    task: string
+    seq: number | null
+    ts: string | null
+    type: string | null
+    text: string | null
+  }
+  export interface Agent extends Named {
+    mark: GlanceTask['mark'] | null
+    title?: string | null
+    unsure?: true
+  }
+  export function agentsOf(
+    named: Named[],
+    glance: Glance | null,
+  ): { live: Agent[]; finished: Agent[]; count: number | null }
+  export function lostWaiting(nodes: LostNode[] | null | undefined): LostNode[]
+  export function lostLine(node: LostNode): string
+  export function wordOf(
+    group: { word?: string; core?: string },
+    words: Record<string, string>,
+  ): string
+  export const MARK_WORDS: Record<GlanceTask['mark'], string>
+  export const MARK_LOOK: Record<GlanceTask['mark'], [string, string]>
   export function toldOf(
     standing: { queued: { task: string; told: string; cut: number }[] } | null,
     task: string,
@@ -35,7 +88,7 @@ declare module '*/desk/for-you.js' {
     one: { when: string; paused: boolean; next: string | null; kind: string; prompt?: string },
     clock: (at: string) => string,
   ): { when: string; told: string }
-  export const FOR_YOU: { key: string; word: string }[]
+  export const FOR_YOU: { key: string; word?: string; core?: string }[]
   export const VIEWS: string[]
   export function placeFrom(search: string): Place
   export function historyPath(place: Place): string
@@ -48,8 +101,10 @@ declare module '*/desk/for-you.js' {
     glance: Glance | null,
     proposals: Proposal[],
     only: string[],
+    requests?: { item: string; project: string; work: { task: string }[] }[],
+    server?: { blueprints?: Blueprints[]; lost?: LostNode[] },
   ): {
-    sections: { key: string; word: string; rows: Row[] }[]
+    sections: { key: string; word?: string; core?: string; rows: Row[] }[]
     count: number
     outside: number
   }

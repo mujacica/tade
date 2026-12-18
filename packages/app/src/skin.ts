@@ -2,7 +2,10 @@
 //
 // The window draws with xterm's 256 colours rather than true colour, because
 // Terminal.app shows those and not the other: the values here are the ones the
-// design was drawn in, so what was designed is what you get.
+// design was drawn in, on a near-black ground. Where the terminal says what its
+// own ground and text are and that it takes true colour, the greys are sent as
+// steps from that ground instead (`skinFor`), so what you get is what was
+// designed, relative to your ground — light ones included.
 //
 // Every control has a fixed width that does not depend on colour. A button is
 // `  label  ` on its own ground painted and `[ label ]` plain, both label + 4
@@ -19,6 +22,8 @@
 //
 // Separate from the setup screen's palette on purpose: that one names the roles
 // a form has, this one the roles a window has.
+
+import { fading, flattened } from './fade.ts'
 
 /** How a list item is lit: the one you are on, or the one under the pointer. */
 export type Band = 'selected' | 'hovered'
@@ -83,10 +88,21 @@ export interface Skin {
   done(text: string): string
   /** What you are typing right now, and the names that matter. */
   you(text: string): string
+  /** Where something is: a project's name beside what came from it. The cyan, the one complement. */
+  where(text: string): string
   /** Anything said quietly: hints, paths, prices. */
   hint(text: string): string
   /** The window behind a panel: there, but not asking for attention. */
   faded(text: string): string
+  /**
+   * A whole row of the window behind a modal panel, as it was drawn: every
+   * colour in it kept and taken most of the way to the terminal's ground where
+   * the skin knows that ground and the terminal takes 24-bit colour (`fading`);
+   * stripped and painted `faded` where it does not, which is the 256 and the
+   * pictures. Plain, the row's words. The row's columns either way, and nothing
+   * left in it that could be pressed.
+   */
+  fade(row: string): string
   /** A link under the pointer. */
   link(text: string): string
   /**
@@ -127,6 +143,27 @@ export interface Skin {
   keycap(label: string, hover?: boolean): string
   /** A count: ` 3 `. */
   badge(text: string): string
+  /**
+   * A machine's box down the rail: its letter, a column of ground either side,
+   * on the machine's own tone (`MACHINE_TONES`) — or on a grey, its letter
+   * quiet, where its link is not up (`tone` null). Plain, `[M]`: the letter is
+   * what tells machines apart, and the colour only ever helps.
+   */
+  machine(letter: string, tone: number | null): string
+  /**
+   * One row of a tile down the rail (`view/rail.ts`): `text`, exactly its own
+   * columns, on the tile's tone — the machine's, or the Inbox's violet — or on
+   * a grey with the text quiet where it is down (`tone` null). A tile is three
+   * of these, the letter in the middle one. Plain, the text as it is: the rail
+   * brackets the letter itself.
+   */
+  tile(text: string, tone: number | null): string
+  /**
+   * The edge down a tile's left: one cell, a bar in the mark's own tone — the
+   * most severe of what is on that machine (`MARK_TONES`) — and `dim` the same
+   * hue a step down, which is how working breathes. Plain, `▌`.
+   */
+  railEdge(tone: 'waiting' | 'bad' | 'busy' | 'done', dim?: boolean): string
   /** A field's body, already padded to its width by the caller. */
   field(text: string, hint: boolean, hover?: boolean): string
   /**
@@ -208,12 +245,29 @@ export interface Skin {
   hovered(row: string): string
   /** A whole row laid on a panel's surface. */
   surface(row: string): string
+
+  /**
+   * One of the 256 as a foreground for words on the terminal's ground, as SGR
+   * parameters (`38;5;176`, `38;2;…`), for what keeps a palette of its own in
+   * the designed numbers — code highlighting. Designed, it is that number; on
+   * the terminal's own colours a grey keeps the contrast it had on the designed
+   * ground and an accent keeps its hue, darkened where it would not read
+   * (`derived`). Plain is nothing.
+   */
+  tint(tone: number): string
 }
 
 const ESC = '\x1b['
 const RESET = `${ESC}0m`
-const fg = (n: number) => `${ESC}38;5;${n}m`
-const bg = (n: number) => `${ESC}48;5;${n}m`
+/**
+ * A colour the window paints with: one of xterm's 256, or red, green and blue
+ * where the terminal takes them (`derived`).
+ */
+type Shade = number | Rgb
+const sgr = (shade: Shade) =>
+  typeof shade === 'number' ? `5;${shade}` : `2;${shade[0]};${shade[1]};${shade[2]}`
+const fg = (shade: Shade) => `${ESC}38;${sgr(shade)}m`
+const bg = (shade: Shade) => `${ESC}48;${sgr(shade)}m`
 const BOLD = `${ESC}1m`
 
 /**
@@ -289,6 +343,9 @@ const TONE = {
   inkLight: 231,
 } as const
 
+/** Where something is, as words: the cyan, read through each palette's own ink (`Palette.ink`). */
+const CYAN = TONE.cyan
+
 /** Greys, darkest first: the window is built from these and lit by the tones. */
 const GREY = {
   /** A panel's own surface. */
@@ -327,6 +384,14 @@ const GREY = {
 
 /** The quiet grey, for the tables that paint in codes: Markdown, the highlighter. */
 export const QUIET = GREY.quiet
+
+/**
+ * The tones a machine's box is painted in down the rail (`view/rail.ts`):
+ * blue, rose, teal, olive, mauve, sky, clay and sage — eight hues no mark
+ * uses, since amber, violet, green, red and cyan already mean something.
+ * Grounds, never words, so each takes whichever ink reads on it (`inkOn`).
+ */
+export const MACHINE_TONES: readonly number[] = [68, 168, 73, 143, 139, 110, 173, 108]
 
 /**
  * The amber the big wordmark is shaded with, light at the crown: the corner
@@ -409,7 +474,7 @@ function rgbOf(tone: number): [number, number, number] {
 export type Rgb = readonly [number, number, number]
 
 /** Relative luminance, the WCAG one: 0 for black, 1 for white. */
-function luminance(colour: number | Rgb): number {
+function luminance(colour: Shade): number {
   const channel = (value: number) => {
     const part = value / 255
     return part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4
@@ -419,7 +484,7 @@ function luminance(colour: number | Rgb): number {
 }
 
 /** How far apart two colours are, as the WCAG ratio: 1 for the same, 21 at most. */
-export function contrast(a: number | Rgb, b: number | Rgb): number {
+export function contrast(a: Shade, b: Shade): number {
   const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x)
   return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05)
 }
@@ -437,7 +502,7 @@ export function contrast(a: number | Rgb, b: number | Rgb): number {
  * only way to get it wrong is to say so out loud (`ink` on a `Paint`, which
  * two looks do and both say why).
  */
-export function inkOn(ground: number): number {
+export function inkOn(ground: Shade): number {
   return contrast(ground, TONE.ink) >= contrast(ground, TONE.inkLight) ? TONE.ink : TONE.inkLight
 }
 
@@ -451,7 +516,7 @@ const paint =
  * end the background part-way along, so each one puts it back.
  */
 const under =
-  (n: number) =>
+  (n: Shade) =>
   (row: string): string =>
     `${bg(n)}${row.replaceAll(RESET, `${RESET}${bg(n)}`)}${RESET}`
 
@@ -461,26 +526,10 @@ const under =
  * — it is what the screen says when the colour is stripped off it, which is
  * how the golden screens read a bar — but nothing of it is seen.
  */
-const solid = (tone: number, glyph: string) => `${bg(tone)}${fg(tone)}${glyph}${RESET}`
-
-/**
- * A change marked down a scrollbar, in the tones the rest of the window
- * already says it in: new is `done`'s green, gone is `bad`'s red, both is the
- * violet FILES marks a modified file with (`markTone`).
- */
-const MARK_TONE = { add: TONE.green, remove: TONE.red, change: TONE.violetText } as const
+const solid = (tone: Shade, glyph: string) => `${bg(tone)}${fg(tone)}${glyph}${RESET}`
 
 /** The same, said in the signs the file's own lines wear, for a skin with no colour. */
 const SIGN_OF = { add: '+', remove: '−', change: '±' } as const
-
-/**
- * The one cell a marked row is marked with: the dark amber, filled edge to
- * edge. Amber because that is Tade's own colour and what the rest of the
- * chrome is lit with, and the dark step of it because a bar beside every
- * selected row is always on screen — the bright one would shout over the row
- * it is pointing at.
- */
-const MARKER = solid(TONE.amberDark, '▌')
 
 /**
  * How a block is painted: the ground, and whether its label is bold.
@@ -490,46 +539,16 @@ const MARKER = solid(TONE.amberDark, '▌')
  * not ordinary text on a ground, and says which it is.
  */
 interface Paint {
-  ground: number
+  ground: Shade
   bold?: boolean
   /** Ink the ground does not decide. Only ever for a reason written beside it. */
-  ink?: number
+  ink?: Shade
 }
 
 /** A block in the control's own colour, label centred on its ground. */
 function block(label: string, paint: Paint, pad = '  '): string {
   const ink = paint.ink ?? inkOn(paint.ground)
   return `${bg(paint.ground)}${fg(ink)}${paint.bold === true ? BOLD : ''}${pad}${label}${pad}${RESET}`
-}
-
-const LOOKS: Record<Look, Paint> = {
-  rest: { ground: GREY.control },
-  hover: { ground: GREY.hovered },
-  pressed: { ground: GREY.pressed },
-  primary: { ground: TONE.amber, bold: true },
-  attention: { ground: TONE.greenMuted, bold: true },
-  go: { ground: TONE.green, bold: true },
-  danger: { ground: TONE.red, bold: true },
-  // The one control meant to be hard to read: it cannot be pressed, and a
-  // label the ground can carry would say it could.
-  off: { ground: GREY.raised, ink: GREY.chrome },
-  // The label *is* the signal here, so it is the brand's amber rather than
-  // ink at all: a `+` that has to be found at a glance on a grey block.
-  add: { ground: GREY.control, ink: TONE.amber, bold: true },
-  harm: { ground: GREY.control },
-}
-
-/**
- * The same looks under the pointer, for the ones whose colour is their
- * meaning: a shade lighter, the way every other control lights. A look not in
- * here lights by becoming `hover`, and `off` never lights at all.
- */
-const LIT: Partial<Record<Look, Paint>> = {
-  primary: { ground: TONE.amberLight, bold: true },
-  attention: { ground: TONE.greenMutedLight, bold: true },
-  go: { ground: TONE.greenLit, bold: true },
-  danger: { ground: TONE.redLight, bold: true },
-  harm: { ground: TONE.redLight, bold: true },
 }
 
 const identity = (text: string) => text
@@ -549,34 +568,298 @@ export const markLabel = (label: string) => [...label].join(' ')
 export const MARK = '▄▀'
 
 /**
- * A tab, painted: filled in the brand's amber when it is the one you are on,
- * lit under the pointer, quiet otherwise.
- *
- * Its own function because the corner mark is drawn with it — the mark *is*
- * this block, spelt out — and two hand-styled amber blocks in one row are two
- * things that drift apart the first time the palette moves.
+ * What a painted skin is painted with: every grey, every tone as a ground, and
+ * the tones that are also said as words on the terminal's ground, apart —
+ * because on a light ground the words have to darken and a button's ground
+ * does not (`derived`).
  */
-function tabBlock(label: string, on: boolean, hover: boolean): string {
-  // The one you are on lights too, a shade lighter, the way a primary button
-  // does: it keeps the colour that says it is the one, and still says it is
-  // under the hand. Not lighting it at all left the tab you were about to
-  // press as the only control in the window that gave no sign of it.
-  if (on) return block(label, { ground: hover ? TONE.amberLight : TONE.amber, bold: true })
-  if (hover) return block(label, { ground: GREY.control })
-  return paint(fg(GREY.tab))(`  ${label}  `)
+interface Palette {
+  readonly grey: { readonly [K in keyof typeof GREY]: Shade }
+  readonly tone: { readonly [K in keyof typeof TONE]: Shade }
+  /** The accents as words on the terminal's own ground. */
+  readonly said: {
+    readonly amber: Shade
+    readonly violet: Shade
+    readonly green: Shade
+    readonly red: Shade
+  }
+  /** `add`'s label: the amber as words on a button at rest. */
+  readonly addInk: Shade
+  /** Any of the 256 as words on the terminal's ground (`Skin.tint`). */
+  readonly ink: (tone: number) => Shade
+  /**
+   * The ground and text the terminal said it has, where the palette was
+   * derived from them: what the window behind a panel fades toward (`fading`).
+   * None for the designed palette, which fades by stripping (`Skin.fade`).
+   */
+  readonly terminal?: { readonly ground: Rgb; readonly text: Rgb }
 }
 
-/** The grounds of a lit tab down the side: pointed at, and the one you are on. */
-const TAB_GROUNDS: Record<Band, number> = { selected: GREY.control, hovered: GREY.raised }
+/** The palette as it was designed, on `#1c1c1c`: every value one of the 256. */
+const DESIGNED: Palette = {
+  grey: GREY,
+  tone: TONE,
+  said: { amber: TONE.amber, violet: TONE.violetText, green: TONE.green, red: TONE.red },
+  addInk: TONE.amber,
+  ink: (tone) => tone,
+}
 
-const ICONS: Record<IconState, [ground: number | null, ink: number, bold: boolean]> = {
-  // The two with no ground are glyphs on the window's own near-black, so
-  // their ink is a text tone; the three with one take what the ground gives.
-  rest: [null, GREY.tab, false],
-  signal: [null, TONE.amber, true],
-  hover: [GREY.hovered, inkOn(GREY.hovered), false],
-  danger: [TONE.red, inkOn(TONE.red), true],
-  pressed: [GREY.pressed, inkOn(GREY.pressed), false],
+/** Every look of a painted skin, out of the palette it is painted with. */
+function painted(p: Palette): Skin {
+  // Named as the module's own so every look below reads as it did when it
+  // painted the designed numbers directly: here they are whichever were given.
+  const { grey: GREY, tone: TONE, said } = p
+
+  /**
+   * A change marked down a scrollbar, in the tones the rest of the window
+   * already says it in: new is `done`'s green, gone is `bad`'s red, both is the
+   * violet FILES marks a modified file with (`markTone`).
+   */
+  const MARK_TONE = { add: said.green, remove: said.red, change: said.violet } as const
+
+  /**
+   * The one cell a marked row is marked with: the dark amber, filled edge to
+   * edge. Amber because that is Tade's own colour and what the rest of the
+   * chrome is lit with, and the dark step of it because a bar beside every
+   * selected row is always on screen — the bright one would shout over the row
+   * it is pointing at.
+   */
+  const MARKER = solid(TONE.amberDark, '▌')
+
+  /**
+   * The edge down a rail tile, in the tones the marks are said in, each with
+   * the step of its own hue that working breathes down to (`railEdge`).
+   */
+  const EDGE_TONES: Record<'waiting' | 'bad' | 'busy' | 'done', readonly [Shade, Shade]> = {
+    waiting: [said.violet, p.ink(133)],
+    bad: [said.red, p.ink(167)],
+    busy: [said.amber, p.ink(136)],
+    done: [said.green, p.ink(71)],
+  }
+
+  const LOOKS: Record<Look, Paint> = {
+    rest: { ground: GREY.control },
+    hover: { ground: GREY.hovered },
+    pressed: { ground: GREY.pressed },
+    primary: { ground: TONE.amber, bold: true },
+    attention: { ground: TONE.greenMuted, bold: true },
+    go: { ground: TONE.green, bold: true },
+    danger: { ground: TONE.red, bold: true },
+    // The one control meant to be hard to read: it cannot be pressed, and a
+    // label the ground can carry would say it could.
+    off: { ground: GREY.raised, ink: GREY.chrome },
+    // The label *is* the signal here, so it is the brand's amber rather than
+    // ink at all: a `+` that has to be found at a glance on a grey block.
+    add: { ground: GREY.control, ink: p.addInk, bold: true },
+    harm: { ground: GREY.control },
+  }
+
+  /**
+   * The same looks under the pointer, for the ones whose colour is their
+   * meaning: a shade lighter, the way every other control lights. A look not in
+   * here lights by becoming `hover`, and `off` never lights at all.
+   */
+  const LIT: Partial<Record<Look, Paint>> = {
+    primary: { ground: TONE.amberLight, bold: true },
+    attention: { ground: TONE.greenMutedLight, bold: true },
+    go: { ground: TONE.greenLit, bold: true },
+    danger: { ground: TONE.redLight, bold: true },
+    harm: { ground: TONE.redLight, bold: true },
+  }
+
+  /**
+   * A tab, painted: filled in the brand's amber when it is the one you are on,
+   * lit under the pointer, quiet otherwise.
+   *
+   * Its own function because the corner mark is drawn with it — the mark *is*
+   * this block, spelt out — and two hand-styled amber blocks in one row are two
+   * things that drift apart the first time the palette moves.
+   */
+  function tabBlock(label: string, on: boolean, hover: boolean): string {
+    // The one you are on lights too, a shade lighter, the way a primary button
+    // does: it keeps the colour that says it is the one, and still says it is
+    // under the hand. Not lighting it at all left the tab you were about to
+    // press as the only control in the window that gave no sign of it.
+    if (on) return block(label, { ground: hover ? TONE.amberLight : TONE.amber, bold: true })
+    if (hover) return block(label, { ground: GREY.control })
+    return paint(fg(GREY.tab))(`  ${label}  `)
+  }
+
+  /** The grounds of a lit tab down the side: pointed at, and the one you are on. */
+  const TAB_GROUNDS: Record<Band, Shade> = { selected: GREY.control, hovered: GREY.raised }
+
+  const ICONS: Record<IconState, [ground: Shade | null, ink: Shade, bold: boolean]> = {
+    // The two with no ground are glyphs on the window's own near-black, so
+    // their ink is a text tone; the three with one take what the ground gives.
+    rest: [null, GREY.tab, false],
+    signal: [null, said.amber, true],
+    hover: [GREY.hovered, inkOn(GREY.hovered), false],
+    danger: [TONE.red, inkOn(TONE.red), true],
+    pressed: [GREY.pressed, inkOn(GREY.pressed), false],
+  }
+
+  return {
+    colour: true,
+    tint: (tone) => `38;${sgr(p.ink(tone))}`,
+    chrome: paint(fg(GREY.chrome)),
+    edge: paint(fg(GREY.edge)),
+    brand: paint(`${fg(said.amber)}${BOLD}`),
+    // The tab of the project you are on, spelt out: the same block, the same
+    // bright amber, the same ink, the same two columns of ground either side —
+    // drawn by the very function the tabs are, so the corner and the project
+    // beside it can never come to disagree about what the brand looks like. The
+    // spelling is the whole difference, and is what keeps the mark from reading
+    // as one more tab you could press.
+    mark: (label) => tabBlock(markLabel(label), true, false),
+    signal: paint(`${fg(said.amber)}${BOLD}`),
+    tab: paint(fg(GREY.tab)),
+    label: paint(`${fg(GREY.heading)}${BOLD}`),
+    waiting: paint(fg(said.violet)),
+    busy: paint(fg(said.amber)),
+    bad: paint(fg(said.red)),
+    done: paint(fg(said.green)),
+    you: paint(`${fg(GREY.bright)}${BOLD}`),
+    where: paint(fg(p.ink(CYAN))),
+    hint: paint(fg(GREY.quiet)),
+    faded: paint(fg(GREY.faded)),
+    // Hue kept where the terminal's ground is known; otherwise the one grey,
+    // which is all the 256 can say without the window behind becoming a second
+    // screen of colour competing with the panel.
+    fade: p.terminal
+      ? fading(p.terminal.ground, p.terminal.text, rgbOf)
+      : flattened(paint(fg(GREY.faded))),
+    link: paint(`${fg(said.amber)}${ESC}4m`),
+    // Opened and closed on the one row, so nothing after it is part of the link;
+    // pi-tui closes one at every line's end as well. A URL with a control
+    // character in it would end the sequence early, so it is no link at all.
+    hyperlink: (url, text) =>
+      [...url].some((ch) => ch < ' ' || ch === '\x7f')
+        ? text
+        : `\x1b]8;;${url}\x07${text}\x1b]8;;\x07`,
+    cursor: paint(`${bg(GREY.bright)}${fg(inkOn(GREY.bright))}`),
+    found: (text, on) =>
+      paint(
+        on
+          ? `${bg(TONE.amber)}${fg(inkOn(TONE.amber))}`
+          : `${bg(GREY.control)}${fg(inkOn(GREY.control))}`,
+      )(text),
+    // The track is the ground a step up from the window, quiet enough to sit
+    // beside a divider without competing with it; the thumb is the grey the
+    // window's rules are drawn in, and while you hold it the grey of anything
+    // said out loud — a handle you have taken hold of should say so.
+    scrollTrack: () => solid(GREY.raised, '▕'),
+    scrollThumb: (lit) => solid(lit ? GREY.quiet : GREY.chrome, '█'),
+    // Half the cell in the change's own tone and half the ground it is on: the
+    // tones the file's lines and FILES' marks are drawn in, and on the thumb the
+    // thumb's own grey, so a change in view still leaves the thumb a thumb.
+    scrollMark: (kind, thumb, lit) =>
+      `${bg(thumb ? (lit ? GREY.quiet : GREY.chrome) : GREY.raised)}${fg(MARK_TONE[kind])}▐${RESET}`,
+    // The track's own ground with a dashed rule over it: the same column,
+    // visibly not a handle. The ink is the grey things are said quietly in
+    // rather than the thumb's, because a thumb is a filled cell and this is a
+    // few strokes of one — at the thumb's tone the dashes all but disappear,
+    // and a mark too faint to notice is a bar that looks broken, which is the
+    // thing this is here to stop being.
+    scrollElsewhere: () => `${bg(GREY.raised)}${fg(GREY.quiet)}┆${RESET}`,
+    button: (label, look, lit) =>
+      block(label, (lit === true ? LIT[look] : undefined) ?? LOOKS[look]),
+    chip: (label, look, lit) =>
+      block(label, (lit === true ? LIT[look] : undefined) ?? LOOKS[look], ' '),
+    // A machine that is down keeps its letter, said quietly: the grey takes it
+    // out of the colours that tell live machines apart, and the ink the ground
+    // would choose would say it is as much there as the rest.
+    machine: (letter, tone) =>
+      tone === null
+        ? block(letter, { ground: GREY.control, ink: GREY.quiet }, ' ')
+        : block(letter, { ground: tone, bold: true }, ' '),
+    tile: (text, tone) =>
+      tone === null
+        ? block(text, { ground: GREY.control, ink: GREY.quiet }, '')
+        : block(text, { ground: tone, bold: true }, ''),
+    // Each tone's bright step, and the one below it that working breathes to:
+    // the same hue, so the edge is never read as a second state.
+    railEdge: (tone, dim) => paint(fg(EDGE_TONES[tone][dim === true ? 1 : 0]))('▌'),
+    tabbed: tabBlock,
+    keycap: (label, hover) => {
+      const ground = hover === true ? GREY.bright : GREY.pressed
+      return `${bg(ground)}${fg(inkOn(ground))}${BOLD} ${label} ${RESET}`
+    },
+    // A count, not a label: it keeps a quiet grey of its own rather than the
+    // ink the ground would give it, so a number beside a heading or a button
+    // reads as a remark about it and not as a second control.
+    badge: paint(`${bg(GREY.control)}${fg(GREY.pressed)}`),
+    field: (text, hint, hover) =>
+      paint(
+        `${bg(hover === true ? GREY.hovered : GREY.raised)}${fg(hint ? GREY.quiet : GREY.bright)}`,
+      )(text),
+    // A knob in a track: four cells of solid knob at the end the switch is
+    // thrown to, and the four it is not at are the track, with a rule along them.
+    //
+    // The knob is what says the state, and it says it twice — by which end it is
+    // at, and by its colour: Tade's amber for on, the grey of a key cap for off,
+    // both of them about five to one against the track, so off is as easy to
+    // read as on and the word beside it confirms the control rather than
+    // carrying it.
+    //
+    // The track keeps its own colour whichever way the switch is thrown, which
+    // is what makes a column of them scan: the same housing every time, with the
+    // knob at one end or the other. Colouring the track instead — which this did
+    // — made on a block of amber with a dot in it and off a dark block with a
+    // dot in it, two controls of quite different weight and neither of them
+    // reading as a switch.
+    //
+    // The track is one step off the ground of the row you are on, so on that one
+    // row the paint alone all but disappears and would leave a knob with no ends
+    // to be at. Hence the rule: the track is painted *and* drawn, so where the
+    // paint cannot be told from the row under it the line still says how far the
+    // switch reaches. Both parts are otherwise cells painted in their own
+    // colour, for the reason written beside `solid`.
+    //
+    // Held down, the knob is drawn mid-track: while you are pressing it, it is
+    // on its way from one end to the other.
+    toggle: (on, state) => {
+      const rest = state === 'rest'
+      const track = rest ? GREY.control : GREY.hovered
+      const rule = rest ? GREY.quiet : GREY.heading
+      const knob = on ? (rest ? TONE.amber : TONE.amberLight) : rest ? GREY.pressed : GREY.bright
+      const groove = (cells: number) => `${bg(track)}${fg(rule)}${'─'.repeat(cells)}${RESET}`
+      const held = `${bg(knob)}${fg(knob)}████${RESET}`
+      const shown =
+        state === 'pressed'
+          ? `${groove(2)}${held}${groove(2)}`
+          : on
+            ? `${groove(4)}${held}`
+            : `${held}${groove(4)}`
+      const word = on
+        ? `${fg(GREY.bright)}${BOLD}on ${RESET}`
+        : `${fg(rest ? GREY.tab : GREY.bright)}off${RESET}`
+      return `${shown} ${word}`
+    },
+    // The microphone open, said on the red: dark letters, because that is what
+    // the red carries. White on it is 3:1 and was the worst-read thing drawn.
+    transmit: paint(`${bg(TONE.red)}${fg(inkOn(TONE.red))}${BOLD}`),
+    // Done, said in the green `done` is said in, and on no ground: it is drawn in
+    // the rule straight over the foot's buttons, and a block there sat on them.
+    flash: paint(`${fg(said.green)}${BOLD}`),
+    item: (row, band) => {
+      if (!band) return ` ${row} `
+      const ground = TAB_GROUNDS[band]
+      // No end pieces: the ground is what says how far the row reaches, and the
+      // columns the half-blocks took are kept and filled with it, so squaring
+      // the ends off moved nothing. The one you are on is marked down its left
+      // by the same bar every other marked row in the window gets.
+      const left = band === 'selected' ? MARKER : solid(ground, ' ')
+      return `${left}${under(ground)(row)}${solid(ground, ' ')}`
+    },
+    marker: () => MARKER,
+    icon: (label, state) => {
+      const [ground, ink, bold] = ICONS[state]
+      return `${ground === null ? '' : bg(ground)}${fg(ink)}${bold ? BOLD : ''} ${label} ${RESET}`
+    },
+    selected: under(GREY.chosen),
+    hovered: under(GREY.raised),
+    surface: under(GREY.surface),
+  }
 }
 
 export const PLAIN: Skin = {
@@ -598,8 +881,10 @@ export const PLAIN: Skin = {
   bad: identity,
   done: identity,
   you: identity,
+  where: identity,
   hint: identity,
   faded: identity,
+  fade: flattened(identity),
   link: identity,
   // A pipe or a log gets the words, never an escape code it would print.
   hyperlink: (_url, text) => text,
@@ -621,6 +906,7 @@ export const PLAIN: Skin = {
   // The same rule, dashed: what a bar looks like where there is no thumb to
   // draw and never will be.
   scrollElsewhere: () => '┆',
+  tint: () => '',
   button: (label) => `[ ${label} ]`,
   // A chip that is on has to say so in its shape here, because the colour that
   // says it elsewhere is gone: `<H>` switched on against `[H]` at rest, the
@@ -630,6 +916,9 @@ export const PLAIN: Skin = {
   tabbed: (label, on) => (on ? `[ ${label} ]` : `  ${label}  `),
   keycap: (label) => `[${label}]`,
   badge: (text) => `(${text.trim()})`.padEnd(text.length),
+  machine: (letter) => `[${letter}]`,
+  tile: (text) => text,
+  railEdge: () => '▌',
   field: (text) => text,
   // The same 12 columns and the same shape the painted switch has: a knob in a
   // track, at the right for on and at the left for off, with the word saying
@@ -648,156 +937,189 @@ export const PLAIN: Skin = {
   surface: identity,
 }
 
-export const COLOUR: Skin = {
-  colour: true,
-  chrome: paint(fg(GREY.chrome)),
-  edge: paint(fg(GREY.edge)),
-  brand: paint(`${fg(TONE.amber)}${BOLD}`),
-  // The tab of the project you are on, spelt out: the same block, the same
-  // bright amber, the same ink, the same two columns of ground either side —
-  // drawn by the very function the tabs are, so the corner and the project
-  // beside it can never come to disagree about what the brand looks like. The
-  // spelling is the whole difference, and is what keeps the mark from reading
-  // as one more tab you could press.
-  mark: (label) => tabBlock(markLabel(label), true, false),
-  signal: paint(`${fg(TONE.amber)}${BOLD}`),
-  tab: paint(fg(GREY.tab)),
-  label: paint(`${fg(GREY.heading)}${BOLD}`),
-  waiting: paint(fg(TONE.violetText)),
-  busy: paint(fg(TONE.amber)),
-  bad: paint(fg(TONE.red)),
-  done: paint(fg(TONE.green)),
-  you: paint(`${fg(GREY.bright)}${BOLD}`),
-  hint: paint(fg(GREY.quiet)),
-  faded: paint(fg(GREY.faded)),
-  link: paint(`${fg(TONE.amber)}${ESC}4m`),
-  // Opened and closed on the one row, so nothing after it is part of the link;
-  // pi-tui closes one at every line's end as well. A URL with a control
-  // character in it would end the sequence early, so it is no link at all.
-  hyperlink: (url, text) =>
-    [...url].some((ch) => ch < ' ' || ch === '\x7f')
-      ? text
-      : `\x1b]8;;${url}\x07${text}\x1b]8;;\x07`,
-  cursor: paint(`${bg(GREY.bright)}${fg(inkOn(GREY.bright))}`),
-  found: (text, on) =>
-    paint(
-      on
-        ? `${bg(TONE.amber)}${fg(inkOn(TONE.amber))}`
-        : `${bg(GREY.control)}${fg(inkOn(GREY.control))}`,
-    )(text),
-  // The track is the ground a step up from the window, quiet enough to sit
-  // beside a divider without competing with it; the thumb is the grey the
-  // window's rules are drawn in, and while you hold it the grey of anything
-  // said out loud — a handle you have taken hold of should say so.
-  scrollTrack: () => solid(GREY.raised, '▕'),
-  scrollThumb: (lit) => solid(lit ? GREY.quiet : GREY.chrome, '█'),
-  // Half the cell in the change's own tone and half the ground it is on: the
-  // tones the file's lines and FILES' marks are drawn in, and on the thumb the
-  // thumb's own grey, so a change in view still leaves the thumb a thumb.
-  scrollMark: (kind, thumb, lit) =>
-    `${bg(thumb ? (lit ? GREY.quiet : GREY.chrome) : GREY.raised)}${fg(MARK_TONE[kind])}▐${RESET}`,
-  // The track's own ground with a dashed rule over it: the same column,
-  // visibly not a handle. The ink is the grey things are said quietly in
-  // rather than the thumb's, because a thumb is a filled cell and this is a
-  // few strokes of one — at the thumb's tone the dashes all but disappear,
-  // and a mark too faint to notice is a bar that looks broken, which is the
-  // thing this is here to stop being.
-  scrollElsewhere: () => `${bg(GREY.raised)}${fg(GREY.quiet)}┆${RESET}`,
-  button: (label, look, lit) => block(label, (lit === true ? LIT[look] : undefined) ?? LOOKS[look]),
-  chip: (label, look, lit) =>
-    block(label, (lit === true ? LIT[look] : undefined) ?? LOOKS[look], ' '),
-  tabbed: tabBlock,
-  keycap: (label, hover) => {
-    const ground = hover === true ? GREY.bright : GREY.pressed
-    return `${bg(ground)}${fg(inkOn(ground))}${BOLD} ${label} ${RESET}`
-  },
-  // A count, not a label: it keeps a quiet grey of its own rather than the
-  // ink the ground would give it, so a number beside a heading or a button
-  // reads as a remark about it and not as a second control.
-  badge: paint(`${bg(GREY.control)}${fg(GREY.pressed)}`),
-  field: (text, hint, hover) =>
-    paint(
-      `${bg(hover === true ? GREY.hovered : GREY.raised)}${fg(hint ? GREY.quiet : GREY.bright)}`,
-    )(text),
-  // A knob in a track: four cells of solid knob at the end the switch is
-  // thrown to, and the four it is not at are the track, with a rule along them.
-  //
-  // The knob is what says the state, and it says it twice — by which end it is
-  // at, and by its colour: Tade's amber for on, the grey of a key cap for off,
-  // both of them about five to one against the track, so off is as easy to
-  // read as on and the word beside it confirms the control rather than
-  // carrying it.
-  //
-  // The track keeps its own colour whichever way the switch is thrown, which
-  // is what makes a column of them scan: the same housing every time, with the
-  // knob at one end or the other. Colouring the track instead — which this did
-  // — made on a block of amber with a dot in it and off a dark block with a
-  // dot in it, two controls of quite different weight and neither of them
-  // reading as a switch.
-  //
-  // The track is one step off the ground of the row you are on, so on that one
-  // row the paint alone all but disappears and would leave a knob with no ends
-  // to be at. Hence the rule: the track is painted *and* drawn, so where the
-  // paint cannot be told from the row under it the line still says how far the
-  // switch reaches. Both parts are otherwise cells painted in their own
-  // colour, for the reason written beside `solid`.
-  //
-  // Held down, the knob is drawn mid-track: while you are pressing it, it is
-  // on its way from one end to the other.
-  toggle: (on, state) => {
-    const rest = state === 'rest'
-    const track = rest ? GREY.control : GREY.hovered
-    const rule = rest ? GREY.quiet : GREY.heading
-    const knob = on ? (rest ? TONE.amber : TONE.amberLight) : rest ? GREY.pressed : GREY.bright
-    const groove = (cells: number) => `${bg(track)}${fg(rule)}${'─'.repeat(cells)}${RESET}`
-    const held = `${bg(knob)}${fg(knob)}████${RESET}`
-    const shown =
-      state === 'pressed'
-        ? `${groove(2)}${held}${groove(2)}`
-        : on
-          ? `${groove(4)}${held}`
-          : `${held}${groove(4)}`
-    const word = on
-      ? `${fg(GREY.bright)}${BOLD}on ${RESET}`
-      : `${fg(rest ? GREY.tab : GREY.bright)}off${RESET}`
-    return `${shown} ${word}`
-  },
-  // The microphone open, said on the red: dark letters, because that is what
-  // the red carries. White on it is 3:1 and was the worst-read thing drawn.
-  transmit: paint(`${bg(TONE.red)}${fg(inkOn(TONE.red))}${BOLD}`),
-  // Done, said in the green `done` is said in, and on no ground: it is drawn in
-  // the rule straight over the foot's buttons, and a block there sat on them.
-  flash: paint(`${fg(TONE.green)}${BOLD}`),
-  item: (row, band) => {
-    if (!band) return ` ${row} `
-    const ground = TAB_GROUNDS[band]
-    // No end pieces: the ground is what says how far the row reaches, and the
-    // columns the half-blocks took are kept and filled with it, so squaring
-    // the ends off moved nothing. The one you are on is marked down its left
-    // by the same bar every other marked row in the window gets.
-    const left = band === 'selected' ? MARKER : solid(ground, ' ')
-    return `${left}${under(ground)(row)}${solid(ground, ' ')}`
-  },
-  marker: () => MARKER,
-  icon: (label, state) => {
-    const [ground, ink, bold] = ICONS[state]
-    return `${ground === null ? '' : bg(ground)}${fg(ink)}${bold ? BOLD : ''} ${label} ${RESET}`
-  },
-  selected: under(GREY.chosen),
-  hovered: under(GREY.raised),
-  surface: under(GREY.surface),
+/** The window as it was designed: the 256 numbers above, exactly. */
+export const COLOUR: Skin = painted(DESIGNED)
+
+/** A channel's worth of each of red, green and blue, as a terminal reports them. */
+export interface Channels {
+  readonly r: number
+  readonly g: number
+  readonly b: number
+}
+
+/** What the terminal said its ground (OSC 11) and its text (OSC 10) are: `wire/colours.ts` asks. */
+export interface TerminalColours {
+  readonly ground: Channels
+  readonly text: Channels
+}
+
+/** The ground the palette was designed on: the README's pictures are drawn on it too. */
+export const DESIGNED_GROUND: Rgb = [0x1c, 0x1c, 0x1c]
+
+/** WCAG's ratio for ordinary text: what anything said in words has to reach on its ground. */
+export const READABLE = 4.5
+
+/** The greys that are words rather than grounds and rules, so they never go under `READABLE`. */
+const WORDS: ReadonlySet<keyof typeof GREY> = new Set(['quiet', 'tab', 'heading', 'bright'])
+
+/** How finely a step is looked for: a channel moves at most one in this many of its range. */
+const STEPS = 256
+
+const WHITE: Rgb = [255, 255, 255]
+const BLACK: Rgb = [0, 0, 0]
+
+/** `at` of the way from one colour to another, a whole number a channel. */
+function mix(from: Rgb, to: Rgb, at: number): Rgb {
+  const channel = (i: 0 | 1 | 2) => Math.round(from[i] + (to[i] - from[i]) * at)
+  return [channel(0), channel(1), channel(2)]
+}
+
+/**
+ * The first colour on the way from the ground to the text that stands `ratio`
+ * off the ground — and past the text toward white or black, where the text the
+ * terminal has is too close to its ground to reach it. Whichever way the ramp
+ * runs, dark ground or light, a step is always on the text's side of it.
+ */
+function stepOff(ground: Rgb, text: Rgb, ratio: number): Rgb {
+  const far = luminance(text) >= luminance(ground) ? WHITE : BLACK
+  for (let i = 1; i <= 2 * STEPS; i++) {
+    const shade = i <= STEPS ? mix(ground, text, i / STEPS) : mix(text, far, i / STEPS - 1)
+    if (contrast(shade, ground) >= ratio) return shade
+  }
+  return far
+}
+
+/**
+ * An accent as words on a ground: the tone itself where it already reads there,
+ * and otherwise the same tone taken toward black or white, whichever is away
+ * from the ground, until it does. Mixing with black or white keeps the hue, so
+ * the amber is still the amber, darker, on a light theme.
+ */
+function readable(tone: number, on: Shade): Shade {
+  if (contrast(tone, on) >= READABLE) return tone
+  const colour = rgbOf(tone)
+  const far = luminance(colour) < luminance(on) ? BLACK : WHITE
+  for (let i = 1; i <= STEPS; i++) {
+    const shade = mix(colour, far, i / STEPS)
+    if (contrast(shade, on) >= READABLE) return shade
+  }
+  return far
+}
+
+/**
+ * The palette for the terminal's own colours: what was designed, relative to
+ * the ground somebody actually has.
+ *
+ * Every grey keeps the contrast it has against the designed ground, found as a
+ * step from the terminal's ground toward its text, so a panel's surface stands
+ * as far off a blue-grey or a white ground as it does off near-black, on the
+ * right side of it — where the 256 numbers on Ghostty's `#282c34` put the
+ * surface *under* the ground and a field at 1.06:1, and on white every grey
+ * was a dark slab. The greys that are words never go under `READABLE`.
+ *
+ * The accents keep their hue. As grounds they are what was designed, because
+ * the ink on them is `inkOn`'s and reads either way; as words on the terminal's
+ * ground they are darkened (or lightened) only where they would not read, which
+ * on a dark ground is nowhere, so there they are the very same 256 numbers.
+ */
+function derived(colours: TerminalColours): Palette {
+  const rgb = ({ r, g, b }: Channels): Rgb => [r, g, b]
+  const ground = rgb(colours.ground)
+  const text = rgb(colours.text)
+  const grey = {} as Record<keyof typeof GREY, Rgb>
+  for (const role of Object.keys(GREY) as (keyof typeof GREY)[]) {
+    const designed = contrast(GREY[role], DESIGNED_GROUND)
+    grey[role] = stepOff(ground, text, WORDS.has(role) ? Math.max(designed, READABLE) : designed)
+  }
+  return {
+    grey,
+    tone: TONE,
+    said: {
+      amber: readable(TONE.amber, ground),
+      violet: readable(TONE.violetText, ground),
+      green: readable(TONE.green, ground),
+      red: readable(TONE.red, ground),
+    },
+    // On a button at rest rather than on the terminal's ground: the block it
+    // is drawn on is a step off the ground, and the `+` has to read on that.
+    addInk: readable(TONE.amber, grey.control),
+    ink: inksOn(ground, text),
+    terminal: { ground, text },
+  }
+}
+
+/**
+ * Any of the 256 as words on a ground, the way the palette's own are: a grey
+ * (red, green and blue all one) is the step off the ground that stands as far
+ * off it as the designed grey stood off the designed ground, and anything else
+ * is that tone, kept where it reads and darkened or lightened in its own hue
+ * where it does not (`readable`). Worked out once a tone: a file is coloured
+ * token by token.
+ */
+function inksOn(ground: Rgb, text: Rgb): (tone: number) => Shade {
+  const known = new Map<number, Shade>()
+  return (tone) => {
+    // The first sixteen are the terminal's theme's own, already its to say.
+    if (tone < 16) return tone
+    let ink = known.get(tone)
+    if (ink === undefined) {
+      const [r, g, b] = rgbOf(tone)
+      ink =
+        r === g && g === b
+          ? stepOff(ground, text, contrast(tone, DESIGNED_GROUND))
+          : readable(tone, ground)
+      known.set(tone, ink)
+    }
+    return ink
+  }
+}
+
+/** Whether the terminal says it takes 24-bit colour: declared in `COLORTERM`, never guessed. */
+function truecolour(env: NodeJS.ProcessEnv): boolean {
+  return env.COLORTERM === 'truecolor' || env.COLORTERM === '24bit'
 }
 
 /**
  * Colour, where the terminal is one that shows it. `NO_COLOR` is honoured, and
  * a dumb terminal or a pipe gets none: escape codes in a log are worse than
  * plain text.
+ *
+ * Where the terminal has said its ground and text (`colours`) *and* that it
+ * takes 24-bit colour, the greys are steps from its ground (`derived`), sent as
+ * red, green and blue. Anything else — no answer yet, no answer ever, or a
+ * terminal that shows only the 256, which is Terminal.app — gets the palette
+ * as it was designed, exactly.
  */
-export function skinFor(env: NodeJS.ProcessEnv = process.env, tty = true): Skin {
+export function skinFor(
+  env: NodeJS.ProcessEnv = process.env,
+  tty = true,
+  colours: TerminalColours | null = null,
+): Skin {
   if (!tty) return PLAIN
   if (env.NO_COLOR !== undefined && env.NO_COLOR !== '') return PLAIN
   if (env.TERM === 'dumb' || !env.TERM) return PLAIN
-  return COLOUR
+  if (colours === null || !truecolour(env)) return COLOUR
+  return painted(derived(colours))
+}
+
+/**
+ * A skin that is always whichever `now` answers, for what is handed one skin
+ * once and keeps it: the terminal's colours arrive after the window has
+ * started, and a part still painting with the skin it was given then would
+ * lay the designed near-black under a selection on a white ground.
+ */
+export function following(now: () => Skin): Skin {
+  const skin = {
+    get colour() {
+      return now().colour
+    },
+  }
+  for (const key of Object.keys(PLAIN) as (keyof Skin)[]) {
+    if (key === 'colour') continue
+    const call = (...args: unknown[]) => (now()[key] as (...given: unknown[]) => string)(...args)
+    Object.defineProperty(skin, key, { value: call, enumerable: true })
+  }
+  return skin as Skin
 }
 
 /**

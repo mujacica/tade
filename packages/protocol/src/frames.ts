@@ -12,6 +12,7 @@ import {
   ToolCall,
 } from './node.ts'
 import { PeekAsk, PeekNow } from './peek.ts'
+import { PlaceReport, PlaceView, READ_MOST, ReadAsk, TELL_MOST } from './place.ts'
 import { ProjectName, ProjectStanding } from './standing.ts'
 
 // `tade/1`, defined once (design §8.4): the frames a server and every client —
@@ -182,10 +183,54 @@ export const CAPABILITIES = [
   'renew',
   /** It says what a project's checkout and notes hold for the agent in front: CHANGES, FILES, GIT, NOTES (`peek`). */
   'peeks',
+  /** It takes what a node's agent left running past its turn on a `doing` (`LaneDoing.background`). */
+  'background',
+  /**
+   * The Server as hub (`place.ts`): a local Tade that says it in its hello
+   * reports itself up and runs the verbs relayed down to it; a server that
+   * says it in its welcome holds those reports and relays its owner's acts.
+   */
+  'hub',
+  /**
+   * Words for a local Tade's orchestrator (`place.ts`'s `tell`): a place that
+   * says it in its hello takes them, and reads a report's waiting approval
+   * and question; a server that says it in its welcome relays them down and
+   * takes a device's `tell` for a place on its rail.
+   */
+  'tells',
+  /**
+   * A look at one agent of a local Tade (`place.ts`'s `view`): a place that
+   * says it in its hello answers one with its own screen and conversation of
+   * that agent, cleaned there; a server that says it in its welcome relays a
+   * device's `view` of a place on its rail down to it.
+   */
+  'views',
+  /**
+   * A read of a local Tade's own halves by name (`place.ts`'s `READS`): a
+   * place that says it in its hello answers one with the JSON its own route
+   * answers, made there; a server that says it in its welcome relays a
+   * device's `read` of a place on its rail down to it.
+   */
+  'reads',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
-const Caps = z.partialRecord(z.enum(CAPABILITIES), z.boolean())
-const Why = z.partialRecord(z.enum(CAPABILITIES), z.string().min(1).max(300))
+
+/**
+ * A side's capabilities as the other reads them: a name it does not know is
+ * dropped, never refused. A side newer than the one it talks to says names the
+ * older never heard of — a laptop updated before its Server says `tells` — and
+ * not knowing one is exactly not having it, where refusing the hello would end
+ * the socket as `malformed` and the two could never link.
+ */
+function known<V extends z.ZodType>(value: V) {
+  return z.record(z.string().min(1).max(40), value).transform((said) => {
+    const kept: Partial<Record<Capability, z.output<V>>> = {}
+    for (const cap of CAPABILITIES) if (Object.hasOwn(said, cap)) kept[cap] = said[cap]
+    return kept
+  })
+}
+const Caps = known(z.boolean())
+const Why = known(z.string().min(1).max(300))
 
 /** An idempotency key, as the client mints one (the away view's `KEY`). */
 export const Key = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/)
@@ -195,36 +240,6 @@ const Id = z.string().min(1).max(32)
 
 /** A lane, as the server names one: `<task>/agent` and the like. */
 const Lane = z.string().min(1).max(240)
-
-/** A passkey ceremony the server set for one act: random, short-lived, and good once. */
-export const Ceremony = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/)
-
-/**
- * The person's passkey used for one act (design §8.4: the away view's `proof`,
- * carried): the ceremony the server set for exactly that act — this device,
- * this verb on this target with these words, what its screen showed and its
- * key (`@tade/web`'s `provedFor`) — and the authenticator's answer to it.
- *
- * **A device that holds no passkey sends no answer.** Local Tade and a node
- * have a device key, never a passkey: they ask for the challenge, open the page
- * it names (`challenge.at`) for the person, and send the act with the ceremony
- * alone. The server holds that act until the person presses their passkey on
- * that page, or the challenge runs out — so local Tade's keys stay the
- * server's verbs, and the passkey is still pressed by a person for that very act.
- */
-export const Proof = z.strictObject({ ceremony: Ceremony, assertion: z.unknown().optional() })
-export type Proof = z.infer<typeof Proof>
-
-/** A passkey ceremony the server set for one act: what a `challenge` frame carries but its id. */
-export interface Challenge {
-  ceremony: string
-  /** WebAuthn's request options, for a browser to hand its authenticator. */
-  options: Record<string, unknown>
-  /** The page where the person presses their passkey for it, for a device that holds none. */
-  at: string
-  /** When it runs out, as an ISO date. */
-  until: string
-}
 
 export const ClientFrame = z.discriminatedUnion('t', [
   /** The first frame, always. */
@@ -297,19 +312,42 @@ export const ClientFrame = z.discriminatedUnion('t', [
     id: Id,
     verb: z.string().min(1).max(32),
     body: z.unknown(),
-    /** The person's passkey for exactly this act, where its verb asks for one (`prove`). */
-    proof: Proof.optional(),
   }),
   /**
-   * Set a passkey ceremony for exactly this act, which its verb asks for on the
-   * very press: answered by `challenge`, or `refused`. `body` is the act's body
-   * as it will be sent, so the challenge is good for that act and no other.
+   * Words for the orchestrator of a place on this user's rail (`place.ts`),
+   * said as this person: relayed down to that local Tade, once per key, and
+   * answered `told` in its words. Only to a server whose welcome says `tells`.
    */
   z.strictObject({
-    t: z.literal('prove'),
+    t: z.literal('tell'),
     id: Id,
-    verb: z.string().min(1).max(32),
-    body: z.unknown(),
+    place: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/),
+    text: z.string().min(1).max(TELL_MOST),
+    key: Key,
+  }),
+  /**
+   * A look at one agent of a place on this user's rail (`place.ts`): relayed
+   * down to that local Tade and answered `viewed` with its own screen and
+   * conversation of it. `seen` is the conversation's `rev` this device holds.
+   * Only to a server whose welcome says `views`.
+   */
+  z.strictObject({
+    t: z.literal('view'),
+    id: Id,
+    place: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/),
+    task: z.string().min(1).max(300),
+    seen: z.string().min(1).max(200).nullable(),
+  }),
+  /**
+   * One read of a place on this user's rail, by name (`place.ts`'s `READS`):
+   * relayed down to that local Tade and answered `readed` with the JSON its
+   * own route answers. Only to a server whose welcome says `reads`.
+   */
+  z.strictObject({
+    t: z.literal('read'),
+    id: Id,
+    place: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/),
+    ask: ReadAsk,
   }),
   /** A lane's terminal: watch it, or `take` the keyboard. */
   z.strictObject({
@@ -372,11 +410,64 @@ export const ClientFrame = z.discriminatedUnion('t', [
    */
   z.strictObject({ t: z.literal('doing'), lane: LaneName, now: LaneDoing.nullable() }),
   /**
-   * What the node is and how full it is (`NodeReport`), every 10 s and on
-   * every link: what its server places boxes by, and what says it is alive.
-   * Nothing answers it.
+   * What the node is and how full it is (`report`, a `NodeReport`), every
+   * 10 s and on every link: what its server places boxes by, and what says it
+   * is alive. Or — from a local Tade welcomed with `hub` — what it says of
+   * itself as a place on its server's rail (`place`, `place.ts`), as it moves
+   * and on every link. Nothing answers it.
    */
-  z.strictObject({ t: z.literal('report'), report: NodeReport }),
+  z.strictObject({
+    t: z.literal('report'),
+    report: NodeReport.optional(),
+    place: PlaceReport.optional(),
+  }),
+  /**
+   * What a local Tade's own verb table did with an `act` its server relayed
+   * down: its outcome, or why not in its words. Only from a device welcomed
+   * with `hub`.
+   */
+  z.strictObject({
+    t: z.literal('acted'),
+    id: Id,
+    outcome: z.strictObject({ did: z.boolean(), rev: z.string(), said: z.string() }).nullable(),
+    again: z.boolean(),
+    refused: z.string().min(1).max(300).nullable(),
+  }),
+  /**
+   * What a local Tade did with words its server relayed down (`tell`): handed
+   * to its orchestrator, or why not in its words. Only from a device welcomed
+   * with `hub` whose hello said `tells`.
+   */
+  z.strictObject({
+    t: z.literal('told'),
+    id: Id,
+    outcome: z.strictObject({ did: z.boolean(), rev: z.string(), said: z.string() }).nullable(),
+    again: z.boolean(),
+    refused: z.string().min(1).max(300).nullable(),
+  }),
+  /**
+   * A local Tade's answer to a look its server relayed down (`view`): its own
+   * screen and conversation of that agent, cleaned there and fitted to a
+   * frame, or why not in its words. Only from a device welcomed with `hub`
+   * whose hello said `views`.
+   */
+  z.strictObject({
+    t: z.literal('viewed'),
+    id: Id,
+    agent: PlaceView.nullable(),
+    refused: z.string().min(1).max(300).nullable(),
+  }),
+  /**
+   * A local Tade's answer to a read its server relayed down (`read`): the JSON
+   * its own route answers, cut to a frame, or why not in its words. Only from
+   * a device welcomed with `hub` whose hello said `reads`.
+   */
+  z.strictObject({
+    t: z.literal('readed'),
+    id: Id,
+    body: z.string().max(READ_MOST).nullable(),
+    refused: z.string().min(1).max(300).nullable(),
+  }),
 ])
 export type ClientFrame = z.infer<typeof ClientFrame>
 
@@ -455,7 +546,7 @@ export const ServerFrame = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('caught'), sub: Id, at: Cursor }),
   /** The cursor was of another epoch: forget what the stream held; it starts again from its start. */
   z.strictObject({ t: z.literal('resync'), sub: Id, epoch: z.string() }),
-  /** A `sub`, `say`, `interrupt`, `look`, `glance`, `peek`, `open`, `prove`, `give` or `call` that was not done, and why, in words. */
+  /** A `sub`, `say`, `interrupt`, `look`, `glance`, `peek`, `open`, `give` or `call` that was not done, and why, in words. */
   z.strictObject({ t: z.literal('refused'), id: Id, why: z.string().min(1).max(300) }),
   /** A say was taken: the journal's line for it, or the first answer again. */
   z.strictObject({ t: z.literal('said'), id: Id, at: Cursor, again: z.boolean() }),
@@ -474,19 +565,27 @@ export const ServerFrame = z.discriminatedUnion('t', [
     again: z.boolean(),
     refused: z.string().nullable(),
   }),
-  /**
-   * The passkey ceremony a `prove` asked for: the options a browser hands its
-   * authenticator (WebAuthn's request options, the challenge in them set for
-   * exactly that act), the page where the person can press it for a device that
-   * holds no passkey, and when it runs out.
-   */
+  /** What came of a `tell`: what that place's Tade answered, or why it was not handed over. */
   z.strictObject({
-    t: z.literal('challenge'),
+    t: z.literal('told'),
     id: Id,
-    ceremony: Ceremony,
-    options: z.record(z.string(), z.unknown()),
-    at: z.string().min(1).max(500),
-    until: z.string(),
+    outcome: Outcome.nullable(),
+    again: z.boolean(),
+    refused: z.string().nullable(),
+  }),
+  /** What a `view` came to: that place's own answer about the agent, or why there is none. */
+  z.strictObject({
+    t: z.literal('viewed'),
+    id: Id,
+    agent: PlaceView.nullable(),
+    refused: z.string().max(300).nullable(),
+  }),
+  /** What a `read` came to: that place's own route's JSON, or why there is none. */
+  z.strictObject({
+    t: z.literal('readed'),
+    id: Id,
+    body: z.string().max(READ_MOST).nullable(),
+    refused: z.string().max(300).nullable(),
   }),
   /** A terminal is open on `channel`; its bytes follow as binary frames. */
   z.strictObject({
@@ -548,6 +647,60 @@ export const ServerFrame = z.discriminatedUnion('t', [
     cols: z.int().min(1).max(1000),
     rows: z.int().min(1).max(1000),
   }),
+  // --- to a local Tade welcomed with `hub` (`place.ts`) ---
+  /**
+   * One of the away view's verbs, relayed down from a device of this user's
+   * that pressed it at the server: `body` is that verb's own body as the
+   * device sent it, less `place`, and `by` the server's id for that device.
+   * The local Tade runs it by its own table, `was` check and receipts, and
+   * answers `acted` of the same id.
+   */
+  z.strictObject({
+    t: z.literal('act'),
+    id: Id,
+    verb: z.string().min(1).max(32),
+    body: z.unknown(),
+    by: z.string().min(1).max(64),
+  }),
+  /**
+   * The person's own words for this local Tade's orchestrator, relayed down
+   * from a device of theirs that said them on the server's desk; `by` is the
+   * server's id for that device. Only to a place whose hello said `tells`. It
+   * hands them over as its own away view hands a paired phone's, once per
+   * `key`, and answers `told` of the same id.
+   */
+  z.strictObject({
+    t: z.literal('tell'),
+    id: Id,
+    text: z.string().min(1).max(TELL_MOST),
+    key: Key,
+    by: z.string().min(1).max(64),
+  }),
+  /**
+   * A look at one of this local Tade's agents, relayed down for a device of
+   * the person's that asked on the server's desk; `by` is the server's id for
+   * that device. Only to a place whose hello said `views`. It answers `viewed`
+   * of the same id with its own away view's answer about that agent.
+   */
+  z.strictObject({
+    t: z.literal('view'),
+    id: Id,
+    task: z.string().min(1).max(300),
+    seen: z.string().min(1).max(200).nullable(),
+    by: z.string().min(1).max(64),
+  }),
+  /**
+   * One read of this local Tade's own halves, by name, relayed down for a
+   * device of the person's; `by` is the server's id for that device. Only to
+   * a place whose hello said `reads`. It answers `readed` of the same id with
+   * the JSON its own route answers a paired phone.
+   */
+  z.strictObject({
+    t: z.literal('read'),
+    id: Id,
+    ask: ReadAsk,
+    by: z.string().min(1).max(64),
+  }),
 ])
 export type ServerFrame = z.infer<typeof ServerFrame>
 
@@ -592,8 +745,16 @@ export const LinkGiven = z.strictObject({
 })
 export type LinkGiven = z.infer<typeof LinkGiven>
 
-/** `POST /v1/devices/link/poll`'s answer once approved. */
-export const Linked = z.strictObject({ device: z.string(), user: UserId })
+/**
+ * `POST /v1/devices/link/poll`'s answer once approved, and `/v1/devices/join`'s.
+ * `label` only where the server called the device something other than it
+ * asked: a node whose name another linked node has already (`node-2`).
+ */
+export const Linked = z.strictObject({
+  device: z.string(),
+  user: UserId,
+  label: z.string().min(1).max(64).optional(),
+})
 export type Linked = z.infer<typeof Linked>
 
 /** `POST /v1/sessions`: the device's signature over `sessionProof`. */

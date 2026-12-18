@@ -1,0 +1,113 @@
+import type { PlaceReadAsk } from './places.ts'
+import {
+  noPiece,
+  noWork,
+  type WorkPageOut,
+  type WorkWanted,
+  workTextWanted,
+  workWanted,
+} from './work.ts'
+import type { WebWorkFinding } from './work-find.ts'
+import { noFound, workFindWanted } from './work-find.ts'
+
+// A read of this machine's own halves, as a Tade Server relays one down for a
+// device of the person's on its desk (`@tade/protocol`'s `read`): one of a
+// closed table of names (`READS`) and its route's query, answered with the
+// JSON **that route answers a paired phone here** — the same parsers, the same
+// halves, cleaned by the same code — so the desk draws an agent of this
+// machine with the very work view its own Desk draws (`agent-work.js`).
+//
+// **A name, never a path**: nothing here is routed, so a read reaches only
+// what the table names, and a query its route would refuse is refused here.
+//
+// **One frame**: an answer is cut to `most` bytes of JSON as a page that
+// held fewer events would be (`fitPage`) — the far end goes, and `earlier` or
+// `next` says where to carry on — so a page is only ever shorter, never wrong.
+// A piece of one long text is asked for in pieces that fit, which is what the
+// view already does. Pure: no `node:` import, no clock.
+
+/** The most of one piece of a long text a read carries, in characters: well inside a frame at four bytes each. */
+export const READ_PIECE = 12 * 1024
+
+/** What a read came to here: the route's JSON, or why it was not one. */
+export type ReadHere = { body: string; refused: null } | { body: null; refused: string }
+
+const malformed: ReadHere = { body: null, refused: 'that read was not one this machine answers' }
+
+/**
+ * How many bytes a text is once it rides in a frame: as UTF-8, and escaped as
+ * a JSON string, since the frame carries it as one.
+ */
+const bytes = (text: string) => new TextEncoder().encode(JSON.stringify(text)).length
+
+/** Answer one read with this machine's own work half, cut to `most` bytes. */
+export async function readHere(
+  ask: PlaceReadAsk,
+  work: WebWorkFinding | undefined,
+  signal: AbortSignal,
+  most: number,
+): Promise<ReadHere> {
+  const query = new URLSearchParams(ask.query)
+  if (ask.name === 'work') {
+    const wanted = workWanted(query)
+    if (wanted === null) return malformed
+    const body = work ? await work.page(ask.task, wanted, signal) : JSON.stringify(noWork('off'))
+    return { body: fitPage(body, wanted, most), refused: null }
+  }
+  if (ask.name === 'work text') {
+    const wanted = workTextWanted(String(ask.n ?? ''), query)
+    if (wanted === null) return malformed
+    if (!work) return { body: JSON.stringify(noPiece('off')), refused: null }
+    const body = await work.piece(ask.task, wanted, signal)
+    return { body: fitPiece(body, wanted.from), refused: null }
+  }
+  if (ask.name === 'work find') {
+    const wanted = workFindWanted(query)
+    if (wanted === null) return malformed
+    const body = work ? await work.find(ask.task, wanted, signal) : JSON.stringify(noFound('off'))
+    return bytes(body) <= most
+      ? { body, refused: null }
+      : { body: null, refused: 'what was found is too long to carry; search for more words' }
+  }
+  return malformed
+}
+
+/**
+ * A page cut to `most` bytes by its far end: from the oldest side where
+ * it was the newest or read back (`earlier` moves up to the first kept), from
+ * the newest side where it was read on (`next` moves down to the last kept,
+ * with `more`). Every page that fits is handed back as it came.
+ */
+export function fitPage(body: string, wanted: WorkWanted, most: number): string {
+  if (bytes(body) <= most) return body
+  const page = JSON.parse(body) as WorkPageOut
+  const forth = wanted.after !== null
+  let events = page.events
+  const size = (kept: typeof events) => bytes(JSON.stringify({ ...page, events: kept }))
+  while (events.length > 1 && size(events) > most)
+    events = forth ? events.slice(0, Math.ceil(events.length / 2)) : events.slice(events.length / 2)
+  // One event alone past a frame: said rather than sent, as a too-long event is here.
+  if (size(events) > most) events = []
+  const first = events[0]?.n
+  const last = events.at(-1)?.n
+  const out: WorkPageOut = forth
+    ? { ...page, events, next: last ?? page.next, more: true }
+    : { ...page, events, earlier: first === undefined ? page.earlier : first }
+  return JSON.stringify(out)
+}
+
+/** A piece of a long text cut to `READ_PIECE` characters, its `more` counting what is left. */
+function fitPiece(body: string, from: number): string {
+  const piece = JSON.parse(body) as { words?: string; more?: number; from?: number }
+  if (typeof piece.words !== 'string' || piece.words.length <= READ_PIECE) return body
+  let cut = READ_PIECE
+  const last = piece.words.charCodeAt(cut - 1)
+  if (last >= 0xd800 && last <= 0xdbff) cut -= 1
+  const left = piece.words.length - cut
+  return JSON.stringify({
+    ...piece,
+    from: piece.from ?? from,
+    words: piece.words.slice(0, cut),
+    more: (piece.more ?? 0) + left,
+  })
+}

@@ -23,10 +23,11 @@ describe('an agent is titled by its work', () => {
     repo = mkrepo()
     home = tmp('tade-titles-')
     writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
-    client = await Workbench.open({ home, version: '9.9.9', sessionsRoot: tmp('tade-sessions-') })
+    client = await Workbench.open({ home, version: '9.9.9' })
   })
 
   afterEach(async () => {
+    for (const lane of client.lanes()) await client.stopAgent(lane.task).catch(() => {})
     await client.close().catch(() => {})
   })
 
@@ -43,9 +44,11 @@ describe('an agent is titled by its work', () => {
     await setTitle(home, task.id, 'Read your context file first', false)
     const lane = await client.startAgent({ task: task.id, cwd: task.worktree, prompt: OPENING })
     expect(titleOf(task.id)).toBe('Agents are titled by their work')
-    // Its session is called that too, not after the first thing it is told.
-    expect(lane.spec.env?.TADE_CALLED).toBe('Agents are titled by their work')
+    // Nor is its lane told the opening as its name. A durable conversation is
+    // named by its task and has no session name of its own (`rename: 'none'`),
+    // so there is nothing further to call it.
     expect(lane.spec.env?.TADE_TITLE).toBeUndefined()
+    expect(JSON.stringify(lane.spec.env)).not.toContain('Read your context file')
     // And its harness, taking a title from that first thing, changes nothing.
     await takeTitle(home, task.id, 'Read your context file first, then', false)
     expect(titleOf(task.id)).toBe('Agents are titled by their work')

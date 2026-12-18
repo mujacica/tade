@@ -81,7 +81,7 @@ describe('task/park over the socket', () => {
       home: tmp('tade-park-home-'),
       tadeHome: home,
       pr: false,
-      processes: async () => ({ processes: [], servers: { looked: true, alive: 0 }, warnings: [] }),
+      processes: async () => ({ processes: [], warnings: [] }),
     })
     expect(before.projects[0]?.tasks[0]).toMatchObject({ id: 'app/migration', state: 'queued' })
 
@@ -97,7 +97,7 @@ describe('task/park over the socket', () => {
       home: tmp('tade-park-home-'),
       tadeHome: home,
       pr: false,
-      processes: async () => ({ processes: [], servers: { looked: true, alive: 0 }, warnings: [] }),
+      processes: async () => ({ processes: [], warnings: [] }),
     })
     expect(after.projects[0]?.tasks[0]).toMatchObject({
       id: 'app/migration',
@@ -120,7 +120,7 @@ describe('task/park over the socket', () => {
       home: tmp('tade-park-home-'),
       tadeHome: home,
       pr: false,
-      processes: async () => ({ processes: [], servers: { looked: true, alive: 0 }, warnings: [] }),
+      processes: async () => ({ processes: [], warnings: [] }),
     })
     expect(status.projects[0]?.tasks[0]?.state).toBe('queued')
   })
@@ -272,19 +272,28 @@ describe('work that came from outside this machine', () => {
     return task.id
   }
 
-  it('is not picked up again by a request from off the machine', async () => {
+  it('is not picked up again by anybody but the person', async () => {
     // **A proposed intake is a parked task**, so lifting one is approving it —
-    // *accept work from an outside source*, which is never
-    // remote, and whose `answer`-tier cousin needs two re-checks nothing has
-    // built. The verb does not reach it until something does.
+    // *accept work from an outside source*, which is the person's: never the
+    // orchestrator's, which reads the request's own words, nor a `by` that is
+    // not one of their devices.
     const id = await fromATicket()
-    await expect(client.parkTask(id, false, { by: 'device 00112233445566aa' })).rejects.toThrow(
-      NotYours,
-    )
+    for (const by of ['orchestrator', 'device not-a-device'] as const) {
+      await expect(client.parkTask(id, false, { by }), by).rejects.toThrow(NotYours)
+    }
     // Refused before the write, so nothing moved and no line claims it did.
     expect(parse(readFileSync(join(taskDir(home, id), 'task.yaml'), 'utf8')).parked).toBe(true)
     const changes = await client.events({ types: ['state_change'] })
     expect(changes.map((one) => one.detail.state)).toEqual(['parked'])
+  })
+
+  it('is picked up from a device of the person, which is them (decided 16 Dec)', async () => {
+    // The away view's door is the passkey login; past it a device is the
+    // terminal, so its press is the person's approval.
+    const id = await fromATicket()
+    await expect(
+      client.parkTask(id, false, { by: 'device 00112233445566aa' }),
+    ).resolves.toMatchObject({ parked: false })
   })
 
   it('is set aside from away perfectly well, because a hold is always safe', async () => {

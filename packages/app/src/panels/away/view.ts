@@ -82,6 +82,18 @@ export interface AwayView {
    * whether Tade is behind, or why nothing listens for Caddy. Loud ones first.
    */
   public: { name: string; up: boolean; lines: readonly Health[] } | null
+  /**
+   * The home network's door, where it is on (`surfaces.web.network`): its
+   * `name:port`, whether it came up, and the plain-http page that serves the
+   * certificate a phone installs once — or why it is not up. Absent is off.
+   */
+  network?: { at: string; up: boolean; ca: string | null; said: string } | null
+  /**
+   * Why no code is drawn where none can be: a plain `lan` bind pairs nothing
+   * (`LAN_CANNOT_PAIR`), because a phone paired over plain http could never
+   * log in. Absent where a code can be made.
+   */
+  cannotPair?: string
   /** Said always, beside Disconnect everything. `DEVICES_SEEN_BY_AGENTS`. */
   agents: string
   /** What could not be done, in Tade's own words. */
@@ -222,6 +234,16 @@ function headOf(view: AwayView, ctx: PanelContext, inner: number, panel: boolean
     // is the bind setting's own `means`.
     lines.push(...said(row, inner, { said: `▲ ${view.lan}`, tone: skin.waiting }))
   }
+  const network = view.network ?? null
+  if (network !== null) {
+    // Who your wifi lets in, said the way a LAN is and for the same reason.
+    lines.push(
+      ...said(row, inner, {
+        said: network.up ? `● ${network.at}: ${network.said}` : `○ ${network.at} — ${network.said}`,
+        tone: network.up ? skin.waiting : skin.hint,
+      }),
+    )
+  }
   if (view.public !== null) {
     // The internet, said the way a LAN is and for the same reason; then what
     // the health look found, a loud line red and first, because a certificate
@@ -299,6 +321,9 @@ function pairingOf(view: AwayView, ctx: PanelContext, inner: number): Line[] {
       row().space().text('No network: nothing could reach this machine.', skin.bad).build(),
     ]
   }
+  if (view.cannotPair !== undefined && view.ticket === null) {
+    return [heading.build(), ...said(row, inner, { said: view.cannotPair, tone: skin.waiting })]
+  }
   const lines: Line[] = [heading.right((r) => r.chip('New code', code).space()).build()]
   // No row between the heading and the code: the code carries its own quiet
   // zone, and a row of ours on top of it is three empty rows.
@@ -326,6 +351,17 @@ function pairingOf(view: AwayView, ctx: PanelContext, inner: number): Line[] {
   lines.push(
     ...said(row, inner, { said: `${how} · ${left(view.ticket.secondsLeft)}`, tone: skin.hint }),
   )
+  // **The home network's https is trusted once per phone**, so the code's
+  // https link opens only after that: where to go first, over plain http.
+  const ca = view.network?.up === true ? view.network.ca : null
+  if (ca !== null && view.ticket.url.startsWith(`https://${view.network?.at}/`)) {
+    lines.push(
+      ...said(row, inner, {
+        said: `First time on a phone? Trust this machine: ${ca}`,
+        tone: skin.hint,
+      }),
+    )
+  }
   return lines
 }
 
@@ -427,6 +463,7 @@ function said(row: () => Row, inner: number, text: Said): Line[] {
 function state(view: AwayView): string {
   if (!view.listening) return '○ Off — nothing is listening'
   if (view.bind === 'lan') return '● On — anyone on your network can reach it'
+  if (view.network?.up === true) return `● On — ${view.machine} and your home network reach it`
   // Its public name is said on the line under this one, with who that lets in.
   if (view.public?.up === true) return `● On — ${view.machine} and its public name reach it`
   return `● On — only ${view.machine} can reach it`

@@ -16,6 +16,7 @@ import { BAR, barAcross } from '../scrollbar.ts'
 import type { Band, Look, Skin } from '../skin.ts'
 import { blank, type Drawn, NO_POINTER, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
+import { decisionSections, inboxHead } from './decisions.ts'
 import { listItem, rowsHere } from './list.ts'
 import { type QueueTree, queueSection, queueSpread, queueStems } from './queue.ts'
 import {
@@ -89,182 +90,191 @@ export function renderSidebar(
   const done = doneTasks(state).length
   const all = agentsHere(state).length
 
-  const sections: Section[] = [
-    {
-      id: 'agents',
-      label: 'AGENTS',
-      count: tasks.length,
-      of: all,
-      actions: [
-        ...(done > 0 || state.hidingDone
-          ? [
-              {
-                // Letters, not glyphs: two fonts drew the pair as a blob and a
-                // box, and a control nobody can make out is a control nobody
-                // presses. `H` hides, and it is a switch — so while the
-                // finished ones are hidden it is filled in the brand's amber,
-                // what being on looks like everywhere else in the window,
-                // rather than a shade of grey nobody reads as pressed — and
-                // `<H>` rather than `[H]` where there is no colour to fill.
-                label: 'H',
-                look: state.hidingDone ? ('primary' as const) : ('rest' as const),
-                target: { kind: 'action' as const, name: 'toggle-done' },
-                small: true,
-              },
-            ]
-          : []),
-        ...(done > 0
-          ? [
-              {
-                // `X` closes them, and is red only under the pointer.
-                label: 'X',
-                target: { kind: 'action' as const, name: 'close-done' },
-                small: true,
-                danger: true,
-              },
-            ]
-          : []),
-        // Where, once there is another machine to ask about (`new-where.ts`).
-        { label: ' + ', target: { kind: 'action' as const, name: 'new-agent-where' } },
-      ],
-      banded: true,
-      rows: (row) =>
-        tasks.length === 0
-          ? [
-              blank(width),
-              row()
-                .space(3)
-                // Hiding every agent there is leaves an empty list that would
-                // otherwise say nobody has ever started one; and before the
-                // first look there is no telling whether anybody has.
-                .text(
-                  all > 0
-                    ? `${all} finished — H shows them`
-                    : frame.looking
-                      ? 'looking…'
-                      : 'none yet — + starts one',
-                  skin.hint,
-                )
-                .build(),
-              blank(width),
-            ]
-          : groups.flatMap((group) => [
-              // The name it was given, not the sentence it came from: the side
-              // is twenty-odd columns wide and a sentence cut to that says
-              // less than the slug everything else already calls the work.
-              // A press on it opens that plan's own page on the Plans screen:
-              // the heading is where the side says the plan is, so it is the
-              // door to the rest of it — the steps in other projects too.
-              ...(group.effort ? [effortHeading(row(), group.effort, skin, pointer)] : []),
-              ...tabList(
-                group.tasks.map((task) =>
-                  taskRow(width, skin, pointer, task, spend[task.task], frame.now ?? 0),
-                ),
-                width,
-              ),
-            ]),
-    },
-    // Always, so the queue is somewhere you can look rather than something
-    // that appears: with nothing in it, its heading is all it costs the side.
-    queueSection(state, frame, width, skin, pointer, tree, waiting, queueOpen),
-    // And the clockwork under it, its own section: a standing rule fires again
-    // and again and nothing waits on it, which is not what a queue is. Always
-    // too, and for the same reason — a watch failing every ten minutes must be
-    // somewhere a person can find without having set one first.
-    schedulesSection(
-      state,
-      frame,
-      width,
-      skin,
-      pointer,
-      clocks,
-      sectionOpen(state, 'schedules', clocks.length === 0),
-    ),
-    // What an extension keeps here — reviews, most of all — between the work
-    // that is waiting and the work in front of you, and only what is open on
-    // the project you are standing in. A section with no rows and nothing
-    // wrong is not drawn at all.
-    ...listSections(frame, width, skin, pointer, frame.now ?? 0, state.project),
-    {
-      id: 'changes',
-      label: 'CHANGES',
-      count: changes?.length ?? null,
-      ...(frame.base ? { note: `vs ${frame.base.replace(/^origin\//, '')}` } : {}),
-      rows: (row) =>
-        changes === null && where
-          ? notLookedYet(row, width, skin, room.changes)
-          : !changes?.length
-            ? [
-                // Nothing changed is about the checkout, not about the agent: it
-                // used to say "open an agent to see", which was true of what it
-                // read and not of what git knew.
-                row()
-                  .space(3)
-                  .text(where ? 'nothing changed' : 'no checkout here', skin.hint)
-                  .build(),
-              ]
-            : changes.map((change) => changeRow(row(), change, skin, state.focused)),
-    },
-    {
-      id: 'files',
-      label: 'FILES',
-      count: null,
-      rows: (row) =>
-        files === null
-          ? notLookedYet(row, width, skin, room.files)
-          : files.length === 0
-            ? [row().space(3).text('—', skin.hint).build()]
-            : files.map((entry) => fileRow(row(), entry, skin, frame.fileMarks ?? {})),
-    },
-    {
-      id: 'notes',
-      label: 'NOTES',
-      count: notes.length,
-      actions: [{ label: ' + ', target: { kind: 'action', name: 'add-note' } }],
-      banded: true,
-      rows: (row) =>
-        notes.length === 0
-          ? [
-              blank(width),
-              row().space(3).text('tell Tade "remember …"', skin.hint).build(),
-              blank(width),
-            ]
-          : tabList(
-              notes.map((note) => noteRow(width, skin, pointer, note, state.project)),
-              width,
-            ),
-    },
-    // Retired notes are told to nobody, and read here on asking: folded until
-    // somebody opens it, and no heading at all where none were.
-    ...(retired.length > 0
-      ? [
+  // DECISIONS in place of everything else, while the side draws them: what
+  // waits on you is the whole of that list (`view/decisions.ts`).
+  const sections: Section[] =
+    state.side === 'decisions'
+      ? decisionSections(state, frame, width, skin, pointer)
+      : [
           {
-            id: 'retired-notes',
-            label: 'RETIRED NOTES',
-            count: retired.length,
-            quiet: true,
+            id: 'agents',
+            label: 'AGENTS',
+            count: tasks.length,
+            of: all,
+            actions: [
+              ...(done > 0 || state.hidingDone
+                ? [
+                    {
+                      // Letters, not glyphs: two fonts drew the pair as a blob and a
+                      // box, and a control nobody can make out is a control nobody
+                      // presses. `H` hides, and it is a switch — so while the
+                      // finished ones are hidden it is filled in the brand's amber,
+                      // what being on looks like everywhere else in the window,
+                      // rather than a shade of grey nobody reads as pressed — and
+                      // `<H>` rather than `[H]` where there is no colour to fill.
+                      label: 'H',
+                      look: state.hidingDone ? ('primary' as const) : ('rest' as const),
+                      target: { kind: 'action' as const, name: 'toggle-done' },
+                      small: true,
+                    },
+                  ]
+                : []),
+              ...(done > 0
+                ? [
+                    {
+                      // `X` closes them, and is red only under the pointer.
+                      label: 'X',
+                      target: { kind: 'action' as const, name: 'close-done' },
+                      small: true,
+                      danger: true,
+                    },
+                  ]
+                : []),
+              // Where, once there is another machine to ask about (`new-where.ts`).
+              { label: ' + ', target: { kind: 'action' as const, name: 'new-agent-where' } },
+            ],
             banded: true,
-            rows: () =>
-              tabList(
-                retired.map((note) => noteRow(width, skin, pointer, note, state.project)),
-                width,
-              ),
+            rows: (row) =>
+              tasks.length === 0
+                ? [
+                    blank(width),
+                    row()
+                      .space(3)
+                      // Hiding every agent there is leaves an empty list that would
+                      // otherwise say nobody has ever started one; and before the
+                      // first look there is no telling whether anybody has.
+                      .text(
+                        all > 0
+                          ? `${all} finished — H shows them`
+                          : frame.looking
+                            ? 'looking…'
+                            : 'none yet — + starts one',
+                        skin.hint,
+                      )
+                      .build(),
+                    blank(width),
+                  ]
+                : groups.flatMap((group) => [
+                    // The name it was given, not the sentence it came from: the side
+                    // is twenty-odd columns wide and a sentence cut to that says
+                    // less than the slug everything else already calls the work.
+                    // A press on it opens that plan's own page on the Plans screen:
+                    // the heading is where the side says the plan is, so it is the
+                    // door to the rest of it — the steps in other projects too.
+                    ...(group.effort ? [effortHeading(row(), group.effort, skin, pointer)] : []),
+                    ...tabList(
+                      group.tasks.map((task) =>
+                        taskRow(width, skin, pointer, task, spend[task.task], frame.now ?? 0),
+                      ),
+                      width,
+                    ),
+                  ]),
+          },
+          // Always, so the queue is somewhere you can look rather than something
+          // that appears: with nothing in it, its heading is all it costs the side.
+          queueSection(state, frame, width, skin, pointer, tree, waiting, queueOpen),
+          // And the clockwork under it, its own section: a standing rule fires again
+          // and again and nothing waits on it, which is not what a queue is. Always
+          // too, and for the same reason — a watch failing every ten minutes must be
+          // somewhere a person can find without having set one first.
+          schedulesSection(
+            state,
+            frame,
+            width,
+            skin,
+            pointer,
+            clocks,
+            sectionOpen(state, 'schedules', clocks.length === 0),
+          ),
+          // What an extension keeps here — reviews, most of all — between the work
+          // that is waiting and the work in front of you, and only what is open on
+          // the project you are standing in. A section with no rows and nothing
+          // wrong is not drawn at all.
+          ...listSections(frame, width, skin, pointer, frame.now ?? 0, state.project),
+          {
+            id: 'changes',
+            label: 'CHANGES',
+            count: changes?.length ?? null,
+            ...(frame.base ? { note: `vs ${frame.base.replace(/^origin\//, '')}` } : {}),
+            rows: (row) =>
+              changes === null && where
+                ? notLookedYet(row, width, skin, room.changes)
+                : !changes?.length
+                  ? [
+                      // Nothing changed is about the checkout, not about the agent: it
+                      // used to say "open an agent to see", which was true of what it
+                      // read and not of what git knew.
+                      row()
+                        .space(3)
+                        .text(where ? 'nothing changed' : 'no checkout here', skin.hint)
+                        .build(),
+                    ]
+                  : changes.map((change) => changeRow(row(), change, skin, state.focused)),
+          },
+          {
+            id: 'files',
+            label: 'FILES',
+            count: null,
+            rows: (row) =>
+              files === null
+                ? notLookedYet(row, width, skin, room.files)
+                : files.length === 0
+                  ? [row().space(3).text('—', skin.hint).build()]
+                  : files.map((entry) => fileRow(row(), entry, skin, frame.fileMarks ?? {})),
+          },
+          {
+            id: 'notes',
+            label: 'NOTES',
+            count: notes.length,
+            actions: [{ label: ' + ', target: { kind: 'action', name: 'add-note' } }],
+            banded: true,
+            rows: (row) =>
+              notes.length === 0
+                ? [
+                    blank(width),
+                    row().space(3).text('tell Tade "remember …"', skin.hint).build(),
+                    blank(width),
+                  ]
+                : tabList(
+                    notes.map((note) => noteRow(width, skin, pointer, note, state.project)),
+                    width,
+                  ),
+          },
+          // Retired notes are told to nobody, and read here on asking: folded until
+          // somebody opens it, and no heading at all where none were.
+          ...(retired.length > 0
+            ? [
+                {
+                  id: 'retired-notes',
+                  label: 'RETIRED NOTES',
+                  count: retired.length,
+                  quiet: true,
+                  banded: true,
+                  rows: () =>
+                    tabList(
+                      retired.map((note) => noteRow(width, skin, pointer, note, state.project)),
+                      width,
+                    ),
+                },
+              ]
+            : []),
+          {
+            id: 'where',
+            label: 'GIT',
+            count: null,
+            rows: (row) =>
+              where
+                ? whereRows(row, where, skin, state.focused !== null)
+                : [row().space(3).text('—', skin.hint).build()],
           },
         ]
-      : []),
-    {
-      id: 'where',
-      label: 'GIT',
-      count: null,
-      rows: (row) =>
-        where
-          ? whereRows(row, where, skin, state.focused !== null)
-          : [row().space(3).text('—', skin.hint).build()],
-    },
-  ]
 
   const out: { text: string; hits: Hit[] }[] = []
   const make = () => new Row(width, skin, pointer)
+  // The Inbox's head while it is the list: what it is, and that it is every
+  // machine's. Which list this is was the tabs' to say; it is the rail's now,
+  // whose first tile is the Inbox (`view/rail.ts`).
+  if (state.side === 'decisions') out.push(...inboxHead(frame, width, skin, pointer))
   let previousOpen = false
   let previousBanded = false
   sections.forEach((section, i) => {

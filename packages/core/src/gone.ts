@@ -108,6 +108,60 @@ export const SYNC_IS_ORIGIN =
   'a checkout is kept in step with origin only now that machine links are gone, so this reads as origin'
 
 /**
+ * What became of Seer in the Sentry extension — `sentry_root_cause`, the
+ * `sentry.seer` watch and `extensions.sentry.seer`, which asked Seer for an
+ * issue's root cause and told you what it found: Seer is asked in Sentry
+ * itself, where it already is, so Tade neither asks it nor reads it back.
+ */
+export const SEER_IS_SENTRYS =
+  'Seer is asked in Sentry itself now: Tade neither asks it for a root cause nor tells you what it found'
+
+/**
+ * What became of every agent harness but one: Claude Code, Codex, Grok, OpenCode, ACP agents and
+ * pi in a lane were harnesses an agent could run in, and Tade's own agent on Pi Durable is the one
+ * left — for projects, chats and the orchestrator alike. A config naming one of the others is read
+ * as `durable`, so the agents it meant still start; on Claude, Pi Durable runs on the same Claude
+ * Code sign-ins, so an account or a choice of account filed under `claude-code` is Pi Durable's.
+ */
+export const ONE_HARNESS =
+  'Tade runs every agent on its own, Pi Durable — Claude through your Claude Code sign-in, ChatGPT through pi’s — so this reads as durable'
+
+/** The harnesses there were, beside the one there is. */
+const GONE_HARNESSES = ['pi', 'claude-code', 'codex', 'acp', 'grok', 'opencode'] as const
+
+/**
+ * What became of tmux as a place for lanes: an agent is not in a lane any more, only viewed
+ * through one, and it works on when Tade closes in its agent host. A lane is Tade's own terminal.
+ */
+export const LANES_ARE_TADES =
+  'agents keep working when Tade closes in their agent host, so a lane is Tade’s own terminal and tmux is not needed'
+
+/**
+ * What became of adopting sessions started outside Tade (`workspace.adopt`), which read Claude
+ * Code's, Codex's and Grok's transcripts to show agents somebody ran in a terminal: every agent is
+ * Tade's own now, and Tade reads no other program's transcripts.
+ */
+export const NOTHING_TO_ADOPT =
+  'every agent is Tade’s own, so there are no sessions started elsewhere to adopt'
+
+/**
+ * Watches Tade used to offer and does not any more, and what to say about
+ * each: a schedule written for one — by hand, or as a standing watch — is
+ * skipped rather than failing every look for ever, and said once.
+ *
+ * The schedule is never touched, for the reason the file above never is: it is
+ * the person's to pause or remove, and a removal is a fact that outlives it.
+ */
+const GONE_WATCHES: readonly (readonly [watch: string, said: string])[] = [
+  ['sentry.seer', SEER_IS_SENTRYS],
+]
+
+/** Why a watch is one Tade no longer has, or null for one it may still have. */
+export function goneWatch(watch: string): string | null {
+  return GONE_WATCHES.find(([id]) => id === watch)?.[1] ?? null
+}
+
+/**
  * Keys Tade used to read and does not any more, and what to say about each.
  *
  * A setting somebody wrote down is a sentence they meant. Refusing the whole
@@ -142,6 +196,8 @@ const GONE: readonly (readonly [pattern: string, said: string])[] = [
   ['projects.*.batches', MACHINE_LINKS_GONE],
   ['machine.hub', MACHINE_LINKS_GONE],
   ['remotes', MACHINE_LINKS_GONE],
+  ['extensions.sentry.seer', SEER_IS_SENTRYS],
+  ['workspace.adopt', NOTHING_TO_ADOPT],
 ]
 
 /**
@@ -155,7 +211,40 @@ const GONE_ANSWERS: readonly (readonly [
   answers: readonly string[],
   readAs: string,
   said: string,
-])[] = [['projects.*.sync', ['ff', 'merge'], 'origin', SYNC_IS_ORIGIN]]
+])[] = [
+  ['projects.*.sync', ['ff', 'merge'], 'origin', SYNC_IS_ORIGIN],
+  ['orchestrator.harness', GONE_HARNESSES, 'durable', ONE_HARNESS],
+  ['workers.routes.*.harness', GONE_HARNESSES, 'durable', ONE_HARNESS],
+  ['accounts.*.harness', GONE_HARNESSES, 'durable', ONE_HARNESS],
+  ['workspace.driver', ['tmux'], 'pty', LANES_ARE_TADES],
+  ['workspace.fallback', ['tmux'], 'pty', LANES_ARE_TADES],
+]
+
+/**
+ * Keys named after something gone, under maps keyed by it, and the key each is read as now —
+ * `workers.accounts.claude-code` is `workers.accounts.durable`. Moved, never dropped, so the
+ * account somebody chose stays chosen; where both are there, the one under the new name stands.
+ * A harness's routes (`workers.routes.*.harnesses`) are per harness, and one for a harness that
+ * is gone names models it never offered, so those are dropped and said.
+ */
+const GONE_NAMES: readonly (readonly [
+  pattern: string,
+  were: readonly string[],
+  readAs: string,
+  said: string,
+])[] = [
+  ['workers.accounts', ['claude-code'], 'durable', ONE_HARNESS],
+  ['workers.default_names', ['claude-code'], 'durable', ONE_HARNESS],
+  ['projects.*.accounts', ['claude-code'], 'durable', ONE_HARNESS],
+]
+
+/** Per-harness entries for a harness that is gone, dropped: what they say means nothing to Pi Durable. */
+const GONE_PER_HARNESS = [
+  'workers.routes.*.harnesses',
+  'workers.accounts',
+  'workers.default_names',
+  'projects.*.accounts',
+]
 
 /**
  * Whether the first `path.length` segments of `pattern` accept `path`, `*`
@@ -185,6 +274,7 @@ export function dropGone(raw: unknown): string[] {
     said,
   }))
   const warnings: string[] = []
+  renameGone(raw, warnings)
   const walk = (node: unknown, at: readonly string[]): void => {
     if (typeof node !== 'object' || node === null || Array.isArray(node)) return
     const fields = node as Record<string, unknown>
@@ -215,4 +305,57 @@ export function dropGone(raw: unknown): string[] {
   }
   walk(raw, [])
   return warnings
+}
+
+/** Every object `pattern` reaches in `raw`, `*` standing for any one key, with its dotted path. */
+function reached(
+  raw: unknown,
+  pattern: readonly string[],
+): { at: string; node: Record<string, unknown> }[] {
+  let level: { at: string[]; node: unknown }[] = [{ at: [], node: raw }]
+  for (const part of pattern) {
+    const next: { at: string[]; node: unknown }[] = []
+    for (const one of level) {
+      if (typeof one.node !== 'object' || one.node === null || Array.isArray(one.node)) continue
+      const fields = one.node as Record<string, unknown>
+      for (const key of part === '*' ? Object.keys(fields) : [part]) {
+        if (key in fields) next.push({ at: [...one.at, key], node: fields[key] })
+      }
+    }
+    level = next
+  }
+  return level
+    .filter((one) => typeof one.node === 'object' && one.node !== null && !Array.isArray(one.node))
+    .map((one) => ({ at: one.at.join('.'), node: one.node as Record<string, unknown> }))
+}
+
+/**
+ * Keys named after something gone read as what they are named now (`GONE_NAMES`), and per-harness
+ * entries for a harness that is gone dropped (`GONE_PER_HARNESS`), each said.
+ */
+function renameGone(raw: unknown, warnings: string[]): void {
+  for (const [pattern, were, readAs, said] of GONE_NAMES) {
+    for (const { at, node } of reached(raw, pattern.split('.'))) {
+      for (const was of were) {
+        if (!(was in node)) continue
+        const value = node[was]
+        delete node[was]
+        if (readAs in node) {
+          warnings.push(`${at}.${was} is ignored: ${at}.${readAs} is there too. ${said}`)
+        } else {
+          node[readAs] = value
+          warnings.push(`${at}.${was} is read as ${at}.${readAs}: ${said}`)
+        }
+      }
+    }
+  }
+  for (const pattern of GONE_PER_HARNESS) {
+    for (const { at, node } of reached(raw, pattern.split('.'))) {
+      for (const was of GONE_HARNESSES) {
+        if (!(was in node)) continue
+        delete node[was]
+        warnings.push(`${at}.${was} is ignored: ${ONE_HARNESS}`)
+      }
+    }
+  }
 }

@@ -22,7 +22,7 @@ import {
 } from '@tade/forges-core'
 import { appFormAt, appToken, botAuthor, madeFrom } from './app.ts'
 import { asCheckRun, asDetail, asReview } from './map.ts'
-import { DRAFT, NODE_ID, OF_BRANCH, ONE, READY, REPLY, SEARCH } from './queries.ts'
+import { DRAFT, NODE_ID, OF_BRANCH, ONE, READY, REPLY, RESOLVE, SEARCH } from './queries.ts'
 import { githubTickets } from './tickets.ts'
 
 // GitHub, through one credential and one HTTP client.
@@ -85,6 +85,9 @@ export function makeGithubForge(options: ForgeOptions): Forge {
     mergeQueue: false,
     stacks: false,
     write: true,
+    // A person's own press (the away view's `approve`): one review with the
+    // `APPROVE` event, at the commit that was read.
+    approve: true,
     since: true,
     tickets: true,
     patches: true,
@@ -1014,6 +1017,26 @@ export function makeGithubForge(options: ForgeOptions): Forge {
         // GitHub's own check of it, made where the merge is: a head pushed since is a 409.
         body: { merge_method: how, ...(head === undefined ? {} : { sha: head }) },
       })
+    },
+
+    async approve(ref, head) {
+      // `commit_id` pins it to what was read: GitHub refuses one that is not
+      // the head now, and refuses an author approving their own.
+      await request(rest(`/repos/${ref.repo}/pulls/${ref.number}/reviews`), {
+        method: 'POST',
+        body: { event: 'APPROVE', commit_id: head },
+        about: ref.repo,
+        write: 'pull_requests',
+      })
+    },
+
+    async resolve(ref, thread) {
+      const done = (await graphql(RESOLVE, { thread }, ref.repo, 'pull_requests')) as {
+        resolveReviewThread?: { thread?: { isResolved?: boolean } }
+      } | null
+      if (done?.resolveReviewThread === undefined) {
+        throw new ForgeError('server', `${host} did not say whether it was resolved`)
+      }
     },
 
     // The issues half, in its own file: a ticket is not a review, and the two

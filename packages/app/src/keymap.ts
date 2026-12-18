@@ -1,14 +1,15 @@
+import { railToggled } from './layout.ts'
 import {
   type AppState,
   focusBy,
   focusNumber,
   type KeyAction,
   notice,
-  ORCHESTRATOR_TAB,
   openLine,
   projectNumber,
 } from './model.ts'
 import type { PanelOutcome } from './panels/outcome.ts'
+import { orchestratorTabOf } from './talk-tab.ts'
 
 // What a key the window claims does, as data: the half of a keystroke that is
 // the same wherever the window is drawn.
@@ -82,19 +83,30 @@ export function keyOutcome(action: KeyAction, state: AppState, now: number): Key
   switch (action.kind) {
     case 'lead':
       return { state: { ...state, leading: true }, draw: true }
+    case 'rail':
+      return {
+        state: {
+          ...state,
+          sizes: { ...state.sizes, railWidth: railToggled(state.sizes.railWidth) },
+        },
+        draw: true,
+      }
     case 'focus-next':
       return { state: focusBy(state, 1), draw: true }
     case 'focus-previous':
       return { state: focusBy(state, -1), draw: true }
-    case 'talk-start':
-      // What you say goes to the orchestrator, so its tab comes to the front.
+    case 'talk-start': {
+      // What you say is what you would have typed, so it goes to the
+      // orchestrator of the machine you stand on (`orchestratorTabOf`), and
+      // its tab comes to the front — never this machine's while you are on
+      // a server, whose is the only one the lower pane draws.
+      const tab = orchestratorTabOf(state.machine)
       return {
-        ...(state.bottom !== ORCHESTRATOR_TAB && {
-          state: { ...state, bottom: ORCHESTRATOR_TAB },
-        }),
+        ...(state.bottom !== tab && { state: { ...state, bottom: tab } }),
         does: { kind: 'talk', down: true },
         draw: false,
       }
+    }
     case 'talk-stop':
       return { does: { kind: 'talk', down: false }, draw: false }
     case 'approve':
@@ -107,7 +119,9 @@ export function keyOutcome(action: KeyAction, state: AppState, now: number): Key
       return { does: { kind: 'search' }, draw: false }
     case 'orchestrator':
       // Back to the line, on whatever was left on it.
-      return { state: { ...openLine(state), bottom: ORCHESTRATOR_TAB }, draw: true }
+      // Back to the line, on whatever was left on it: the orchestrator of the
+      // machine you stand on, which is the only one the lower pane draws.
+      return { state: { ...openLine(state), bottom: orchestratorTabOf(state.machine) }, draw: true }
     case 'run':
       return { does: { kind: 'run', action: action.action }, draw: false }
     case 'agent-number':

@@ -23,7 +23,7 @@ import { type QueueView, shownBy, WHOLE_QUEUE } from './queue-view.ts'
 import { endOf, type Reach, scrollable } from './scroll.ts'
 import { offsetAt, thumbOf } from './scrollbar.ts'
 import { terminalSplitShown, typingLane } from './split.ts'
-import { isTalkTab, talkingTo } from './talk-tab.ts'
+import { isOrchestratorTab, isTalkTab, orchestratorTabOf, talkingTo } from './talk-tab.ts'
 import { emptyTranscript, fromTurn, onATurn, type Transcript, tadeDid } from './transcript.ts'
 
 // What the app is showing, as data.
@@ -90,6 +90,8 @@ export interface AgentPane {
    * is more than one — and what makes them readable at all.
    */
   effort?: string
+  /** The persona its agent is told as, by name: a quiet mark beside its row and its header. */
+  persona?: string
   /** The ports its lanes listen on that a dev server likely serves a page on (`devServerPorts`). */
   servers?: readonly number[]
   /** What it would collide with, as the last look forecast it (`conflictsOn`). */
@@ -175,6 +177,23 @@ export interface AppState {
    * while no agent here is (`elsewhereOf`, `machines.ts`). Never written down.
    */
   elsewhere: Place | null
+  /**
+   * The machine this face stands on, by the name it was linked under, or null
+   * for this one: the top row draws its projects and the lower pane its
+   * orchestrator, and no other machine's. A face's own (`faces.ts`), so a
+   * phone and the Mac can stand on two machines. Moved only with the doors
+   * that move you between machines (`onMachine`): going to a project there
+   * (`goElsewhere`), and anything here coming in front of you.
+   */
+  machine: string | null
+  /**
+   * Standing on another machine, the moment of the newest line in this
+   * machine's conversation when this face went there: what Tade says here
+   * after it — a refusal, a notice — is said in the conversation in front
+   * too, which is that machine's (`ServerTalks`), or it would be said where
+   * nobody is looking. Null standing here.
+   */
+  standingSince: number | null
   /** Task id of the focused pane, or null when only the orchestrator is up. */
   focused: string | null
   /** The conversation with the orchestrator, step by step as it happens. */
@@ -209,6 +228,11 @@ export interface AppState {
   paneScroll: number
   /** How far down the ACTIONS tab is scrolled, in rows: a page, counted from the top. */
   actionsScroll: number
+  /**
+   * How far down the machine rail is scrolled, in rows from its top: only
+   * ever more than none where it has more machines than the window has rows.
+   */
+  railScroll: number
   /** How far back the terminal in front is scrolled, in lines; 0 follows its newest. */
   terminalScroll: number
   /**
@@ -257,6 +281,17 @@ export interface AppState {
    * hiding one is a view, never a decision about it.
    */
   hidingDone: boolean
+  /**
+   * Which list the side draws: the agents, or what waits on somebody
+   * (DECISIONS, `@tade/core`'s `waitingItems`). A view, switched only by the
+   * person: a list that flipped by itself when something arrived would move
+   * under the pointer.
+   */
+  side: 'agents' | 'decisions'
+  /** The DECISIONS item in the main pane, by its `Waiting.key`; null for none. */
+  decision: string | null
+  /** The DECISIONS items ticked to answer together, by key, in the order ticked. */
+  ticked: string[]
   /**
    * How each linked server is seen here, by its name: its tabs closed, and
    * agents hidden from the list by a row's `×` (`ThereView`, `shownThere`). A
@@ -347,7 +382,7 @@ export interface AppState {
    */
   leading: boolean
   /** Sizes you dragged the dividers to, over the ones the config gives. */
-  sizes: { sidebarWidth?: number; stripHeight?: number }
+  sizes: { sidebarWidth?: number; stripHeight?: number; railWidth?: number }
   /**
    * What is on the orchestrator's line, open or not: it belongs to the
    * orchestrator rather than to the focus, so moving away keeps it and coming
@@ -363,7 +398,7 @@ export interface AppState {
    */
   turnThere: string | null
   /** A divider being dragged. */
-  resizing: 'sidebar' | 'bottom' | 'split' | 'terminal-split' | null
+  resizing: 'rail' | 'sidebar' | 'bottom' | 'split' | 'terminal-split' | null
   /**
    * A scrollbar being dragged: which region's, where its track is on the
    * screen, what it was drawn from, and where in the thumb it was taken hold
@@ -425,6 +460,21 @@ export interface TerminalTab {
 /** The orchestrator's tab in the bottom panel, which cannot be closed. */
 export const ORCHESTRATOR_TAB = 'orchestrator'
 
+/**
+ * Standing on a machine (`AppState.machine`, null for this one): and the
+ * orchestrator in front below, where one is, that machine's — the lower pane
+ * draws no other. A terminal or a chat in front stays in front. Staying on the
+ * machine you are on changes nothing, so a server's orchestrator somebody
+ * asked for while standing here (`showTalk`) is not taken away by the next
+ * click on an agent here.
+ */
+export function onMachine(state: AppState, machine: string | null): AppState {
+  if (state.machine === machine) return state
+  const bottom = isOrchestratorTab(state.bottom) ? orchestratorTabOf(machine) : state.bottom
+  const standingSince = machine === null ? null : (state.transcript.entries.at(-1)?.at ?? 0)
+  return { ...state, machine, standingSince, bottom }
+}
+
 /** Sections that start folded: the ones you look at on purpose, not all the time. */
 export const FOLDED_AT_START = ['notes']
 
@@ -436,11 +486,14 @@ export function initialState(): AppState {
     projectOrder: [],
     project: null,
     elsewhere: null,
+    machine: null,
+    standingSince: null,
     focused: null,
     transcript: emptyTranscript(),
     transcriptScroll: 0,
     paneScroll: 0,
     actionsScroll: 0,
+    railScroll: 0,
     terminalScroll: 0,
     attached: [],
     listening: false,
@@ -461,6 +514,9 @@ export function initialState(): AppState {
     folded: [...FOLDED_AT_START],
     opened: [],
     hidingDone: false,
+    side: 'agents',
+    decision: null,
+    ticked: [],
     there: {},
     queueViews: {},
     hushed: [],
@@ -523,6 +579,8 @@ export interface TaskSnapshot {
   touches?: readonly string[]
   /** The change it is one repository's share of, as its task file says. */
   effort?: string
+  /** The persona its agent is told as, by name (`TaskFile.persona`): drawn as a quiet mark. */
+  persona?: string
   servers?: readonly number[]
   conflicts?: readonly ConflictOn[]
   stalled?: boolean
@@ -552,6 +610,7 @@ export function withTasks(state: AppState, tasks: TaskSnapshot[]): AppState {
     ...(task.done ? { done: task.done } : {}),
     ...(task.by ? { by: task.by } : {}),
     ...(task.effort ? { effort: task.effort } : {}),
+    ...(task.persona ? { persona: task.persona } : {}),
     ...(task.queued ? { queued: task.queued } : {}),
     ...(task.servers ? { servers: task.servers } : {}),
     ...(task.conflicts ? { conflicts: task.conflicts } : {}),
@@ -567,7 +626,8 @@ export function withTasks(state: AppState, tasks: TaskSnapshot[]): AppState {
   // where you were is caught up with here, not at each place focus can move —
   // and an agent here put in front by any of them is leaving another machine.
   const elsewhere = focused === null ? state.elsewhere : null
-  const next = { ...state, panes, focused, project, answered, elsewhere }
+  const moved = { ...state, panes, focused, project, answered, elsewhere }
+  const next = focused === null ? moved : onMachine(moved, null)
   return { ...next, spots: whereYouWere(next) }
 }
 
@@ -651,20 +711,23 @@ export function selectProject(state: AppState, project: string): AppState {
   const arrived = stand.focused
     ? focusTask(left, stand.focused)
     : { ...left, focused: null, paneScroll: 0 }
-  return {
-    ...arrived,
-    project,
-    elsewhere: null,
-    bottom: stand.bottom ?? ORCHESTRATOR_TAB,
-    ...(stand.bottom ? {} : { keyboard: 'pane' as const }),
-    chose: true,
-    scroll: 0,
-    across: 0,
-    showingPlan: false,
-    plans: null,
-    planAcross: 0,
-    schedule: null,
-  }
+  return onMachine(
+    {
+      ...arrived,
+      project,
+      elsewhere: null,
+      bottom: stand.bottom ?? ORCHESTRATOR_TAB,
+      ...(stand.bottom ? {} : { keyboard: 'pane' as const }),
+      chose: true,
+      scroll: 0,
+      across: 0,
+      showingPlan: false,
+      plans: null,
+      planAcross: 0,
+      schedule: null,
+    },
+    null,
+  )
 }
 
 /**
@@ -1001,7 +1064,8 @@ function refocus(state: AppState, panes: AgentPane[]): string | null {
         state.showingPlan ||
         state.plans !== null ||
         state.schedule !== null ||
-        state.elsewhere !== null
+        state.elsewhere !== null ||
+        state.machine !== null
       return went ? null : (here[0]?.task ?? null)
     }
     return panes.some((pane) => pane.task === state.focused)
@@ -1016,34 +1080,40 @@ function refocus(state: AppState, panes: AgentPane[]): string | null {
 export function focusTask(state: AppState, task: string): AppState {
   const pane = state.panes.find((one) => one.task === task)
   return pane
-    ? {
-        ...state,
-        focused: task,
-        project: pane.project,
-        elsewhere: null,
-        chose: true,
-        paneScroll: 0,
-        // A different chain is a different picture: it is read from its front.
-        planAcross: 0,
-        showingPlan: false,
-        plans: null,
-        schedule: null,
-      }
+    ? onMachine(
+        {
+          ...state,
+          focused: task,
+          project: pane.project,
+          elsewhere: null,
+          chose: true,
+          paneScroll: 0,
+          // A different chain is a different picture: it is read from its front.
+          planAcross: 0,
+          showingPlan: false,
+          plans: null,
+          schedule: null,
+        },
+        null,
+      )
     : state
 }
 
 /** The plan in front of you, where an agent's screen was: which work comes first, and what waits on what. */
 export function showPlan(state: AppState): AppState {
-  return {
-    ...state,
-    focused: null,
-    elsewhere: null,
-    chose: true,
-    showingPlan: true,
-    plans: null,
-    schedule: null,
-    planAcross: 0,
-  }
+  return onMachine(
+    {
+      ...state,
+      focused: null,
+      elsewhere: null,
+      chose: true,
+      showingPlan: true,
+      plans: null,
+      schedule: null,
+      planAcross: 0,
+    },
+    null,
+  )
 }
 
 /**
@@ -1051,29 +1121,35 @@ export function showPlan(state: AppState): AppState {
  * or one plan's own graph. Read from its front, like any other picture.
  */
 export function showPlans(state: AppState, effort: string | null = null): AppState {
-  return {
-    ...state,
-    focused: null,
-    elsewhere: null,
-    chose: true,
-    showingPlan: false,
-    plans: { effort },
-    schedule: null,
-    planAcross: 0,
-  }
+  return onMachine(
+    {
+      ...state,
+      focused: null,
+      elsewhere: null,
+      chose: true,
+      showingPlan: false,
+      plans: { effort },
+      schedule: null,
+      planAcross: 0,
+    },
+    null,
+  )
 }
 
 /** A schedule in front of you, where an agent's screen was. */
 export function openSchedule(state: AppState, id: string): AppState {
-  return {
-    ...state,
-    focused: null,
-    elsewhere: null,
-    chose: true,
-    showingPlan: false,
-    plans: null,
-    schedule: id,
-  }
+  return onMachine(
+    {
+      ...state,
+      focused: null,
+      elsewhere: null,
+      chose: true,
+      showingPlan: false,
+      plans: null,
+      schedule: id,
+    },
+    null,
+  )
 }
 
 /**
@@ -1302,7 +1378,7 @@ export function withTerminals(state: AppState, terminals: readonly TerminalTab[]
   return {
     ...state,
     terminals: [...terminals],
-    ...(gone ? { bottom: ORCHESTRATOR_TAB, keyboard: 'pane' as const } : {}),
+    ...(gone ? { bottom: orchestratorTabOf(state.machine), keyboard: 'pane' as const } : {}),
   }
 }
 
@@ -1349,17 +1425,23 @@ export function showOrchestrator(state: AppState): AppState {
 }
 
 /**
- * Drag a divider to a cell. The sidebar is as wide as the column you let go
- * at; the bottom panel as tall as the rows from there to the buttons. `draw`
- * clamps both to what the window can hold.
+ * Drag a divider to a cell. The rail is as wide as the column you let go at,
+ * and the sidebar as wide as the columns from the rail's edge to there
+ * (`window.left`, the rail and its edge, none without one); the bottom panel
+ * as tall as the rows from there to the buttons. `draw` clamps all three to
+ * what the window can hold, and snaps the rail (`railWidthOf`).
  */
 export function resizeTo(
   state: AppState,
   at: { x: number; y: number },
-  window: { height: number },
+  window: { height: number; left?: number },
 ): AppState {
+  if (state.resizing === 'rail') {
+    return { ...state, sizes: { ...state.sizes, railWidth: Math.max(1, at.x) } }
+  }
   if (state.resizing === 'sidebar') {
-    return { ...state, sizes: { ...state.sizes, sidebarWidth: Math.max(1, at.x) } }
+    const sidebarWidth = Math.max(1, at.x - (window.left ?? 0))
+    return { ...state, sizes: { ...state.sizes, sidebarWidth } }
   }
   if (state.resizing === 'bottom') {
     // Two rows at the foot are the rule and the buttons.
@@ -1408,6 +1490,9 @@ export function offsetOf(
 ): number {
   const back = (lines: number) => Math.max(0, total - shown - lines)
   switch (area) {
+    // Counted from the top, as the side is: the first machine is this one.
+    case 'rail':
+      return Math.max(0, Math.min(state.railScroll, total - shown))
     case 'sidebar':
       return Math.max(0, Math.min(state.scroll, total - shown))
     // A page rather than a screen: it counts down from the top, as the
@@ -1608,6 +1693,8 @@ export function atOffset(
   }
   const back = Math.max(0, reach.total - reach.shown - offset)
   switch (area) {
+    case 'rail':
+      return { ...state, railScroll: offset }
     case 'sidebar':
       return { ...state, scroll: offset }
     case 'actions':
@@ -2057,8 +2144,10 @@ export type KeyAction =
   | { kind: 'agent-number'; n: number }
   /** The project in this place along the top, counting from one. */
   | { kind: 'project-number'; n: number }
-  /** The leader, in a lane with the keyboard: the next key is the window's. */
+  /** The leader: the next key is the window's, in a lane with the keyboard or not. */
   | { kind: 'lead' }
+  /** The machine rail folded to its boxes, or opened all the way out (the leader, then `0`). */
+  | { kind: 'rail' }
   /** The leader pressed twice, or before a key the lane has after it: the lane is sent the key itself. */
   | { kind: 'lead-through' }
   /**
@@ -2195,12 +2284,19 @@ export function keyAction(key: string, state: AppState): KeyAction {
   if (key === 'talk-down') return { kind: 'talk-start' }
   if (key === 'talk-up') return state.listening ? { kind: 'talk-stop' } : { kind: 'none' }
   // ctrl+c throws away what you were about to send, and quits once there is
-  // nothing left to throw away — which is what pi, Claude Code and Codex all
-  // do, and why "press it again" needs no timer here: the second press has
+  // nothing left to throw away — which is what the agent's own editor does
+  // too, and why "press it again" needs no timer here: the second press has
   // nothing to clear, so it quits however long you took over it.
   if (key === 'ctrl+c') return somethingTyped(state) ? { kind: 'discard' } : { kind: 'quit' }
   if (key === 'search') return { kind: 'search' }
   if (key === 'orchestrator') return { kind: 'orchestrator' }
+  // The leader where the window has the keyboard too: the keys that only ever
+  // follow it — the rail's, and a machine by its place down it — are the same
+  // wherever you are typing.
+  if (key === 'leader') return state.leading ? { kind: 'none' } : { kind: 'lead' }
+  if (key === 'rail') return state.leading ? { kind: 'rail' } : { kind: 'none' }
+  const machine = /^machine-([1-9])$/.exec(key)
+  if (machine && state.leading) return { kind: 'run', action: `stand-nth:${machine[1]}` }
   if (key === 'keys' || key === 'mute') return { kind: 'run', action: key }
   if (RUNS.has(key)) return { kind: 'run', action: key }
   const numbered = numberAction(key)

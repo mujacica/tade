@@ -126,7 +126,10 @@ describe('the tabs', () => {
 })
 
 describe('the AGENTS heading', () => {
-  const finished: TaskSnapshot[] = [...tasks, { task: 'checkout/shipped', state: 'review' }]
+  const finished: TaskSnapshot[] = [
+    ...tasks,
+    { task: 'checkout/shipped', state: 'review', finished: { by: 'agent', summary: '' } },
+  ]
   const here = (over: Partial<AppState> = {}): AppState => ({
     ...withTasks(withProjects(initialState(), ['checkout', 'search']), finished),
     ...over,
@@ -552,6 +555,19 @@ describe('the focused agent', () => {
   it('says so when there is no screen to show', () => {
     const text = renderApp(focusTask(state(), 'search/pagination'), frame()).join('\n')
     expect(text).toContain('no agent is running')
+  })
+
+  it('never calls an agent that stopped before it finished ready for review', () => {
+    const stopped = focusTask(state(), 'search/pagination')
+    const pane = stopped.panes.find((one) => one.task === 'search/pagination')
+    expect(pane).toMatchObject({ state: 'review', lane: null })
+    const text = renderApp(stopped, frame({ width: 160 })).join('\n')
+    expect(text).toContain('Stopped before it finished, and no agent is running.')
+    expect(text).not.toContain('Ready for review')
+    if (pane) pane.finished = { by: 'agent', summary: 'done' }
+    expect(renderApp(stopped, frame({ width: 160 })).join('\n')).toContain(
+      'Finished, and no agent is running.',
+    )
   })
 
   it('says when it is waiting on you, by the mark the list uses for it', () => {

@@ -58,6 +58,10 @@ export type Wrote =
   | { kind: 'merged'; ref: ReviewRef; how: string }
   /** A mark on a commit (`Forge.markCommit`). */
   | { kind: 'marked commit'; repo: string; commit: string; mark: CommitMark }
+  /** A person's approval, at the commit they read (`Forge.approve`). */
+  | { kind: 'approved'; ref: ReviewRef; head: string }
+  /** One conversation settled (`Forge.resolve`). */
+  | { kind: 'resolved'; ref: ReviewRef; thread: string }
   /** One of Tade's own sentences on a ticket, as the app (`Forge.answer`). */
   | { kind: 'answered'; ref: TicketRef; by: string; body: string; mark: string }
   | {
@@ -156,6 +160,7 @@ export function makeScriptedForge(options: ScriptedForgeOptions = {}): ScriptedF
     mergeQueue: false,
     stacks: false,
     write: true,
+    approve: true,
     since: true,
     // A table has one sign-in and no URLs to read one out of. Declaring it
     // false is the answer the port wants: `placeOf` then never names an
@@ -421,6 +426,27 @@ export function makeScriptedForge(options: ScriptedForgeOptions = {}): ScriptedF
       }
       one.state = 'merged'
       wrote.push({ kind: 'merged', ref, how })
+    },
+    async approve(ref, head) {
+      writable()
+      if (!capabilities.approve) throw new ForgeError('unsupported', 'this forge approves nothing')
+      const one = found(ref)
+      if (one.head.sha !== head) {
+        throw new ForgeError(
+          'refused',
+          'its head moved: what would be approved is not what was read',
+        )
+      }
+      one.decision = 'approved'
+      wrote.push({ kind: 'approved', ref, head })
+    },
+    async resolve(ref, thread) {
+      writable()
+      const one = found(ref)
+      const at = one.threads.findIndex((each) => each.id === thread)
+      if (at < 0) throw new ForgeError('missing', `there is no conversation ${thread} on it`)
+      one.threads = one.threads.map((each, n) => (n === at ? { ...each, resolved: true } : each))
+      wrote.push({ kind: 'resolved', ref, thread })
     },
     async tickets(query: TicketQuery): Promise<TicketPage> {
       complain()

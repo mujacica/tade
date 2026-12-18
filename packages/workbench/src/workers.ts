@@ -2,11 +2,10 @@ import { randomUUID } from 'node:crypto'
 import {
   type Approval,
   type ApprovalSettings,
+  type BackgroundWork,
   type Caution,
   decideApproval,
-  type InLane,
   type InLaneKind,
-  type InLanePicks,
   modelDetail,
   modelIdentity,
   type PastLimit,
@@ -21,7 +20,6 @@ import {
   withCaution,
 } from '@tade/core'
 import {
-  offer,
   type PermissionDecision,
   PermissionNotPendingError,
   type RunId,
@@ -31,7 +29,6 @@ import {
   type WorkerImage,
   type WorkerModel,
   WorkerNotFoundError,
-  WorkerRefusedError,
   type WorkerSignal,
 } from '@tade/harnesses-core'
 import { type AgentTurns, agentTurns, noReporter, type Reporter } from '@tade/telemetry'
@@ -39,12 +36,17 @@ import { type Doing, Doings, type TurnEnd } from './doing.ts'
 import { finishedAlready } from './done-once.ts'
 import type { EventStore } from './events.ts'
 import { adapterParts } from './harnesses.ts'
+import { PERSON_ANSWERED, personAnswered, plainWords, sameWords } from './person-answered.ts'
 import { producedDetail } from './tasks.ts'
 
 // Runs agents and decides what they may do. Every tool call arrives here held;
 // the approval policy answers it, and the log records what happened either
 // way — including in bypass mode, where nothing is ever held up but the
 // journal still knows a force push went through.
+
+/** How long, and how many, of what Tade said to a run are kept to tell its words from the person's. */
+const TOLD_KEPT_MS = 60 * 60_000
+const TOLD_KEPT = 20
 
 export interface StartRunRequest {
   task: TaskId
@@ -213,11 +215,11 @@ let starts = 0
 
 export type { Doing, TurnEnd } from './doing.ts'
 
-/** What an agent has up in its own lane: a question or form, or a yes/no of its harness's. */
+/** What an agent has up in its own lane: a question it asked, which waits on its answer. */
 export interface UpInLane {
   asks: string
   form: boolean
-  /** Which of the three it is: a form's is its own, a yes/no is a permission. */
+  /** Which of the three it is: what `inLaneReason` says of it. */
   kind: InLaneKind
 }
 
@@ -275,6 +277,12 @@ export class WorkerSupervisor {
   /** By run: a turn begun and not ended — `turns` stays `running` through one. */
   private readonly inTurn = new Set<string>()
   /**
+   * By run: what it left running past its turn, as a harness that can say
+   * (`capabilities.background`) last said — absent for one that cannot, which
+   * is not the same as nothing running.
+   */
+  private readonly background = new Map<string, BackgroundWork[]>()
+  /**
    * By run: the usage of the turn it is in, not yet written, each line merged
    * with any alike in everything but its counts (`usageKeyOf`).
    *
@@ -293,17 +301,11 @@ export class WorkerSupervisor {
   /** Orders held lines, so a merge keeps the newer's facts (`usageMerged`). */
   private usageSeq = 0
   /**
-   * By run: what it has up in its own lane for a person — a harness's yes/no
-   * nothing answered, or a question it put up as a form (`asks`) — with the
-   * call it belongs to where there is one. Its turn is still running, and it
-   * goes nowhere until somebody answers there, so it is not drawn as working.
+   * By run: a question it asked a person (`asks`), with the call it belongs
+   * to. Its turn is still running, and it goes nowhere until somebody answers,
+   * so it is not drawn as working.
    */
-  private readonly upInLane = new Map<
-    string,
-    { call: string | null; asks: string; whole: InLane | null }
-  >()
-  /** By run: who answered what is up there from elsewhere, for the line its answer writes. */
-  private readonly answering = new Map<string, string>()
+  private readonly upInLane = new Map<string, { call: string; asks: string }>()
   /** By run: what each agent has been doing lately; by task, what it wrote (`doing.ts`). */
   private readonly doing = new Doings()
   /**
@@ -329,6 +331,13 @@ export class WorkerSupervisor {
    * agent runs is how people learn to scroll past it.
    */
   private readonly saidAbout = new Map<string, Set<string>>()
+  /**
+   * By run: what Tade itself said to it lately — its opening, steers, queued
+   * words — so words it says the person typed are never Tade's own said back
+   * (`saidByTade`): an agent cannot tell a steer from typing, and a harness
+   * that tells them apart is checked here too.
+   */
+  private readonly toldBy = new Map<string, { words: string; at: number }[]>()
 
   /** Each agent's turn while it is in it, as the work of a model. */
   private readonly timing: AgentTurns
@@ -409,6 +418,8 @@ export class WorkerSupervisor {
     const worktree = request.worktree ?? request.cwd
 
     const adapter = this.harness(request.harness)
+    // Its opening is Tade's words, which its harness may hear typed.
+    if (request.prompt) this.told(run, request.prompt)
     // Subscribe before starting: the first signals arrive during start().
     const stop = adapter.onSignal(run, (signal) => {
       void this.onSignal(run, signal).finally(() => this.onChanged?.(run))
@@ -427,6 +438,7 @@ export class WorkerSupervisor {
       })
     } catch (err) {
       stop()
+      this.toldBy.delete(run)
       throw err
     }
     const facts = factsOf(request, adapter)
@@ -476,57 +488,10 @@ export class WorkerSupervisor {
     return [...this.runs.values()].map((r) => ({ ...r.handle, harness: r.adapter.id }))
   }
 
-  /**
-   * What a run has up in its own lane for a person, in one line, or null for
-   * nothing: a question or form it put up (`form`, with the call it is), or the
-   * harness's own yes/no (no call).
-   */
+  /** What a run has up in its own lane for a person, in one line — a question it asked — or null for nothing. */
   upInLaneOf(run: string): UpInLane | null {
     const up = this.upInLane.get(run)
-    if (up === undefined) return null
-    const form = up.call !== null
-    return { asks: up.asks, form, kind: up.whole?.kind ?? (form ? 'question' : 'permission') }
-  }
-
-  /**
-   * What a task's agent has up in its own lane, whole — every question and
-   * option, and whether they can be pressed — or null for nothing, or where
-   * its harness did not say it whole.
-   */
-  inLaneOf(task: TaskId): InLane | null {
-    for (const [run, state] of this.runs) {
-      if (state.task !== task) continue
-      const whole = this.upInLane.get(run)?.whole ?? null
-      if (whole !== null) return whole
-    }
-    return null
-  }
-
-  /**
-   * Answer what a task's agent has up in its lane (`id`) with the options
-   * picked, through its harness, which writes the keys a person presses there.
-   * `by` is who answered, written on the line its answer makes. Throws the
-   * harness's refusal where it is not up any more or cannot be answered so.
-   */
-  async answerInLane(task: TaskId, id: string, picks: InLanePicks, by: string): Promise<void> {
-    const run = [...this.runs.keys()].find(
-      (one) => this.runs.get(one)?.task === task && this.upInLane.get(one)?.whole?.id === id,
-    )
-    if (run === undefined) throw new WorkerRefusedError('that is not up in its lane any more')
-    const adapter = this.adapterOf(run)
-    if (adapter.answerInLane === undefined) {
-      const said = offer(adapter.capabilities, 'answerInLane', adapter.capabilities.answerInLane)
-      throw new WorkerRefusedError(said.note ?? 'its harness cannot answer it from here')
-    }
-    // Only a yes/no's answer comes back as a line to put a name on; a form's is
-    // its tool's result, and kept past it the name would go on the next yes/no.
-    if (this.upInLane.get(run)?.whole?.kind === 'permission') this.answering.set(run, by)
-    try {
-      await adapter.answerInLane(run, id, picks)
-    } catch (err) {
-      this.answering.delete(run)
-      throw err
-    }
+    return up === undefined ? null : { asks: up.asks, form: true, kind: 'question' }
   }
 
   /** Approvals waiting on a human, newest last. */
@@ -537,12 +502,57 @@ export class WorkerSupervisor {
 
   async steer(run: RunId, message: string): Promise<void> {
     this.require(run)
+    this.told(run, message)
     await this.adapterOf(run).steer(run, message)
+    await this.sent(run, 'steer', message)
   }
 
   async queue(run: RunId, message: string): Promise<void> {
     this.require(run)
+    this.told(run, message)
     await this.adapterOf(run).queue(run, message)
+    await this.sent(run, 'queue', message)
+  }
+
+  /**
+   * Words Tade said to a run, written down once its harness took them, so
+   * "did it get my message" has an answer: `message_delivered` follows from a
+   * harness that can say its agent read them, `message_unsent` from any that
+   * could not give them. `typed` is the workbench's fallback, at the terminal.
+   */
+  async sent(
+    run: RunId,
+    how: 'steer' | 'queue' | 'prompt' | 'typed',
+    words: string,
+    of: TaskId | null = null,
+  ): Promise<void> {
+    const task = this.runs.get(run)?.task ?? of
+    await this.log.append({ type: 'message_sent', task, run, detail: { how, said: words } })
+  }
+
+  /**
+   * Words Tade said to a run, by whatever way it said them — the workbench
+   * types a steer at the terminal where the adapter could not — so they are
+   * never taken for the person's (`saidByTade`). Before they are said: the
+   * harness may hear them typed before the call returns.
+   */
+  told(run: RunId, words: string): void {
+    const now = Date.now()
+    const kept = (this.toldBy.get(run) ?? []).filter((one) => now - one.at < TOLD_KEPT_MS)
+    kept.push({ words: plainWords(words), at: now })
+    this.toldBy.set(run, kept.slice(-TOLD_KEPT))
+  }
+
+  /**
+   * Whether words said to be the person's are words Tade itself said to this
+   * run lately; `quoted` where its agent says so, and may quote part of them.
+   */
+  saidByTade(run: RunId, words: string, quoted = false): boolean {
+    const typed = plainWords(words)
+    const now = Date.now()
+    return (this.toldBy.get(run) ?? []).some(
+      (one) => now - one.at < TOLD_KEPT_MS && sameWords(one.words, typed, quoted),
+    )
   }
 
   async setModel(run: RunId, model: WorkerModel): Promise<void> {
@@ -562,7 +572,9 @@ export class WorkerSupervisor {
 
   async prompt(run: RunId, message: string): Promise<void> {
     this.require(run)
+    this.told(run, message)
     await this.adapterOf(run).prompt(run, message)
+    await this.sent(run, 'prompt', message)
   }
 
   /** Answer an approval a human was asked for. */
@@ -727,6 +739,7 @@ export class WorkerSupervisor {
     for (const controller of this.reading.get(run) ?? []) controller.abort()
     this.reading.delete(run)
     this.saidAbout.delete(run)
+    this.toldBy.delete(run)
     this.timing.gone(run)
     this.doing.forget(run)
     const state = this.runs.get(run)
@@ -734,13 +747,18 @@ export class WorkerSupervisor {
     this.runs.delete(run)
     this.turns.delete(run)
     this.inTurn.delete(run)
+    this.background.delete(run)
     this.upInLane.delete(run)
-    this.answering.delete(run)
   }
 
   /** Whether an agent is in the middle of a turn: unknown until it has said. */
   turnOf(run: string): 'running' | 'idle' | 'unknown' {
     return this.turns.get(run) ?? 'unknown'
+  }
+
+  /** What an agent left running past its turn; undefined where its harness cannot say. */
+  backgroundOf(run: string): BackgroundWork[] | undefined {
+    return this.background.get(run)
   }
 
   /**
@@ -806,19 +824,11 @@ export class WorkerSupervisor {
       case 'permission_request':
         await this.onPermissionRequest(run, signal, state)
         return
-      case 'permission_prompt':
-        // Up until something says it was answered; one Tade answered by rule never was.
-        if (!signal.answered) {
-          this.upInLane.set(run, { call: null, asks: signal.summary, whole: signal.up ?? null })
-        } else if (this.upInLane.get(run)?.call === null) this.upInLane.delete(run)
-        await this.onPermissionPrompt(run, signal, task)
-        return
       case 'turn_done': {
         const spent = this.takeUsage(run)
         this.inTurn.delete(run)
-        // A form put away with Escape runs no hook: the turn's end is all that says so.
+        // A question is never left up past its turn.
         this.upInLane.delete(run)
-        this.answering.delete(run)
         this.doing.ended(run, { at: signal.at, status: signal.status })
         this.timing.done(run, { status: signal.status, at: signal.at })
         // In the same tick as the turn's usage, so a `failed` told just after
@@ -859,6 +869,22 @@ export class WorkerSupervisor {
         // Marked finished already — by the orchestrator, a person or its rule
         // — and not started since: this finish is written down once (`done-once.ts`).
         if (task && (await finishedAlready(this.log, task))) return
+        // Not finished while it is owed words it has not read: what it was
+        // told may change what finished is. Its harness refuses the call
+        // itself where it can; this is the rule for one that did not.
+        const unread = this.adapterOf(run).unread?.(run) ?? 0
+        if (unread > 0) {
+          const what = unread === 1 ? 'a message' : `${unread} messages`
+          await this.log.append({
+            type: 'warning',
+            task,
+            run,
+            detail: {
+              message: `its agent said it was finished with ${what} from Tade not read yet, so it is not marked done: it reads them next`,
+            },
+          })
+          return
+        }
         const made = await producedDetail(this.home, task)
         const detail = { by: 'agent', summary: signal.summary, ...made }
         await this.log.append({ type: 'task_done', task, run, detail })
@@ -870,9 +896,38 @@ export class WorkerSupervisor {
         await this.log.append({ type: 'message_unsent', task, run, detail })
         return
       }
+      case 'delivered':
+        await this.log.append({
+          type: 'message_delivered',
+          task,
+          run,
+          detail: { said: signal.words },
+        })
+        return
+      case 'typed_in_lane':
+        // Declared, never sniffed: only a harness that says it can tell is heard.
+        if (!state?.adapter.capabilities.typed) return
+        // A prompt was submitted in its lane, so nothing is up there any more.
+        this.upInLane.delete(run)
+        if (!task) return
+        // And never Tade's own words, whatever the harness made of them.
+        if (this.saidByTade(run, signal.words)) return
+        await personAnswered(this.log, { task, run, words: signal.words, how: 'lane' })
+        return
       case 'idle':
         this.turns.set(run, 'idle')
         return
+      case 'background': {
+        // Declared, never sniffed: only a harness that says it can is heard.
+        if (!state?.adapter.capabilities.background) return
+        const before = this.background.get(run)
+        this.background.set(run, signal.work)
+        // Written down when it changes, for whoever cannot ask this window —
+        // `tade status` in another terminal (`backgroundFrom`).
+        if (before && JSON.stringify(before) === JSON.stringify(signal.work)) return
+        await this.log.append({ type: 'background_work', task, run, detail: { work: signal.work } })
+        return
+      }
       case 'started':
         // A session just opened has nothing in flight until it is given
         // something. A model changed mid-turn says `started` too, and must not
@@ -947,8 +1002,7 @@ export class WorkerSupervisor {
       case 'tool_call':
         this.timing.tool(run, { callId: signal.callId, tool: signal.tool, at: signal.at })
         if (signal.asks) {
-          const whole = signal.form ?? null
-          this.upInLane.set(run, { call: signal.callId, asks: signal.asks, whole })
+          this.upInLane.set(run, { call: signal.callId, asks: signal.asks })
         }
         this.doing.called(run, task, signal, signal.asks ?? aboutToolCall(signal.input))
         return
@@ -956,6 +1010,34 @@ export class WorkerSupervisor {
         if (this.upInLane.get(run)?.call === signal.callId) this.upInLane.delete(run)
         this.timing.toolDone(run, { callId: signal.callId, ok: signal.ok, at: signal.at })
         this.doing.answered(run, signal)
+        // A call that failed because of the harness or Tade, as the harness declared it: written
+        // down (Tade's own trouble, reported and proposed by kind, `faults.ts`), never its words.
+        if (signal.fault) {
+          await this.log.append({
+            type: 'harness_fault',
+            task,
+            run,
+            detail: {
+              kind: signal.fault.kind,
+              harness: this.adapterOf(run).id,
+              ...(signal.fault.tool ? { tool: signal.fault.tool } : {}),
+              healed: signal.fault.healed === true,
+            },
+          })
+        }
+        return
+      case 'harness_fault':
+        // The same, outside any tool call: a provider's check before a turn, say.
+        await this.log.append({
+          type: 'harness_fault',
+          task,
+          run,
+          detail: {
+            kind: signal.kind,
+            harness: this.adapterOf(run).id,
+            healed: signal.healed === true,
+          },
+        })
         return
       default:
         // Streamed messages are noise in the journal; tool calls are recorded
@@ -1029,8 +1111,7 @@ export class WorkerSupervisor {
    *
    * `limits()` is the last thing the service said and nothing before it, so a
    * reading not written here is gone once the next one arrives. Read as the
-   * turn ends because both subscription harnesses have heard their figure by
-   * then (`onStatus` as Claude Code replies, `sayUsage` before Codex settles),
+   * turn ends because a subscription's harness has heard its figure by then,
    * and a share only grows inside a window, so the last reading of a turn is
    * the most that turn took it to.
    */
@@ -1081,6 +1162,16 @@ export class WorkerSupervisor {
     let result: { ok: boolean; text: string }
     if (!this.onExtensionCall || !state) {
       result = { ok: false, text: 'Tade has no extension tools to run here' }
+    } else if (
+      signal.tool === PERSON_ANSWERED &&
+      typeof signal.input.words === 'string' &&
+      this.saidByTade(run, signal.input.words, true)
+    ) {
+      // Only this supervisor knows what Tade said to its runs (`saidByTade`).
+      result = {
+        ok: false,
+        text: 'those words are what Tade passed on to you, not something the person typed in your terminal: there is nothing to report, so carry on with them',
+      }
     } else {
       const key = `${run}:${signal.callId}`
       const controller = new AbortController()
@@ -1119,59 +1210,6 @@ export class WorkerSupervisor {
     await this.adapterOf(run)
       .answer(run, signal.callId, result)
       .catch(() => {})
-  }
-
-  /**
-   * The harness's own yes/no, written down: answered by rule, as granted or
-   * denied (`by: 'rule'`), or still up in its lane for a person, as a request
-   * with no id — nothing here can answer it, so nothing waits on it either.
-   * Either way the orchestrator hears it from the journal (`eventNews`,
-   * `eventTell`). No request id on either: what the gate holds is a balance
-   * of requests and answers, and this was never one of its requests.
-   */
-  private async onPermissionPrompt(
-    run: RunId,
-    signal: Extract<WorkerSignal, { type: 'permission_prompt' }>,
-    task: TaskId | null,
-  ): Promise<void> {
-    const answered = signal.answered
-    if (!answered) {
-      await this.log.append({
-        type: 'permission_request',
-        task,
-        run,
-        detail: {
-          prompt: 'lane',
-          summary: `a yes/no in its lane — ${signal.summary}`,
-          asked: signal.summary,
-          ...(signal.tool ? { tool: signal.tool } : {}),
-        },
-      })
-      return
-    }
-    await this.log.append({
-      type: answered.allowed ? 'permission_granted' : 'permission_denied',
-      task,
-      run,
-      // A refusal is what the agent must find its way round, so above the routine.
-      urgency: answered.allowed ? 'routine' : 'notable',
-      detail: {
-        // Who pressed it, where somebody answered it from elsewhere.
-        by: this.answered(run, answered.by),
-        prompt: 'harness',
-        ...(signal.tool ? { tool: signal.tool } : {}),
-        summary: signal.summary,
-        rule: answered.rule,
-        reason: answered.reason,
-      },
-    })
-  }
-
-  /** Who answered a run's yes/no: whoever did so from elsewhere, else as its harness said. */
-  private answered(run: RunId, said: string): string {
-    const by = this.answering.get(run)
-    this.answering.delete(run)
-    return by ?? said
   }
 
   private async onPermissionRequest(

@@ -1,14 +1,14 @@
-import { AcpAdapter } from '@tade/harnesses-acp'
-import { ClaudeAdapter } from '@tade/harnesses-claude'
-import { CodexAdapter } from '@tade/harnesses-codex'
 import type { HarnessAccount, RunId, WorkerAdapter } from '@tade/harnesses-core'
-import { GrokAdapter } from '@tade/harnesses-grok'
-import { OpenCodeAdapter } from '@tade/harnesses-opencode'
-import { PiAdapter } from '@tade/harnesses-pi'
+import { DurableAdapter } from '@tade/harnesses-durable'
 
 // The harnesses agents can run in, by name: the one registry every call site
 // goes through, so adding a harness is an adapter and a line here — never a
-// `new` somewhere that assumed there was only ever pi.
+// `new` somewhere that assumed there was only ever one.
+//
+// Today there is one: Pi Durable, Tade's own agent, for projects, chats and the
+// orchestrator alike. Claude Code, Codex, Grok, OpenCode, ACP agents and pi in
+// a lane were harnesses here once; an old journal line naming one still reads,
+// and a config naming one is read as durable and said (`gone.ts`).
 
 export interface HarnessOptions {
   runDir: string
@@ -37,6 +37,8 @@ export interface HarnessOptions {
   args?: string[]
   /** The environment its processes start from, when not this one's. */
   env?: NodeJS.ProcessEnv
+  /** Whether letting go hands the agent host the agents whose lanes had not reached it yet. */
+  handOver?: boolean
 }
 
 /**
@@ -61,10 +63,5 @@ export function accountKey(name: string): string {
 }
 
 export const HARNESS_ADAPTERS: Readonly<Record<string, (opts: HarnessOptions) => WorkerAdapter>> = {
-  pi: (opts) => new PiAdapter({ ...opts, supervise: opts.supervised ?? true }),
-  'claude-code': (opts) => new ClaudeAdapter(opts),
-  codex: (opts) => new CodexAdapter(opts),
-  acp: (opts) => new AcpAdapter(opts),
-  grok: (opts) => new GrokAdapter(opts),
-  opencode: (opts) => new OpenCodeAdapter(opts),
+  durable: (opts) => new DurableAdapter(opts),
 }

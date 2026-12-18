@@ -110,6 +110,63 @@ describe('tade status', () => {
     expect(again.find((l) => l.includes('fresh'))).toMatch(/^ {2}fresh\s+working\s+agent running$/)
   })
 
+  it('calls an idle agent with a command it left running working, as the window draws it', () => {
+    // The window hears what an agent left running from the run itself; from
+    // another terminal only the journal can say, and without it an agent
+    // waiting on its own tests read waiting on you here.
+    const env = setup()
+    const run = 'app/fresh/agent'
+    const now = Date.now()
+    writeFileSync(
+      join(env.TADE_HOME, 'lanes.json'),
+      JSON.stringify({
+        lanes: [
+          {
+            id: run,
+            task: 'app/fresh',
+            kind: 'agent',
+            spec: { id: run, cwd: '/tmp', command: '/usr/bin/claude', args: [] },
+            pid: process.pid,
+            startedAt: now,
+            title: 'an agent',
+            alive: true,
+            exitCode: null,
+            lastOutputAt: now,
+          },
+        ],
+      }),
+    )
+    let seq = 0
+    const line = (type: string, detail: Record<string, unknown> = {}) =>
+      JSON.stringify({
+        seq: ++seq,
+        ts: new Date(now - 60_000 + seq * 1_000).toISOString(),
+        type,
+        urgency: 'routine',
+        task: 'app/fresh',
+        lane: null,
+        run,
+        detail,
+      })
+    const left = [{ kind: 'command', id: 'bmpdy2jeu', until: null }]
+    const journal = [
+      line('run_started'),
+      line('turn_started'),
+      line('background_work', { work: left }),
+      line('turn_done', { status: 'ok' }),
+    ]
+    const fresh = () => {
+      writeFileSync(join(env.TADE_HOME, 'events.jsonl'), `${journal.join('\n')}\n`)
+      return tade(['status'], env)
+        .stdout.split('\n')
+        .find((l) => l.includes('fresh'))
+    }
+    expect(fresh()).toMatch(/^ {2}fresh\s+working\s+waiting on its background command$/)
+    // Once nothing is left, it is waiting on you.
+    journal.push(line('background_work', { work: [] }))
+    expect(fresh()).not.toMatch(/working/)
+  })
+
   it('refuses a Tade Server’s home, saying what reads it, rather than call every task queued', async () => {
     // Pointed at a server's home, it read the `events.jsonl` a personal Tade
     // had left there and knew nothing of boxes: thirty-nine tasks, finished
@@ -127,7 +184,6 @@ describe('tade status', () => {
     expect(json.code).toBe(1)
     const ws = JSON.parse(json.stdout)
     expect(ws.projects).toEqual([])
-    expect(ws.toolServers.looked).toBe(false)
     expect(ws.warnings[0]).toContain('tade server log')
   })
 

@@ -1,0 +1,197 @@
+import type { From, Outcome } from './acting.ts'
+
+// The presses a paired device was missing (the Away spike's piece 4): each a
+// verb the window, the CLI or the orchestrator already had and a phone did
+// not. Under the 16 Dec rule a device past the door is the person, so each of
+// these was a gap rather than a line somebody drew, and each is built the way
+// every other verb is: a target, the state it expects (`was`), and a method
+// here that the window carries out through the door its own press goes
+// through (`packages/app/src/wire/web-presses.ts`).
+//
+// Their own file so `acting.ts` keeps the argument and this keeps the list:
+// `WebActing` extends `PressActing`, so a method here is a method every
+// `WebActing` owes, and a fake that forgot one fails to compile.
+
+/** The decisions about a proposal, as `tade_proposal_decide` takes them (`PROPOSAL_DECISIONS`). */
+export const PROPOSAL_CHOICES = ['start', 'after', 'steer', 'leave'] as const
+export type ProposalChoice = (typeof PROPOSAL_CHOICES)[number]
+
+/** What a schedule does each time it runs. */
+export const SCHEDULE_DOES = ['agent', 'ask', 'watch'] as const
+
+/** What may become of a lesson Tade proposed for itself. */
+export const SKILL_CHANGES = ['activate', 'reject'] as const
+
+/** What becomes of a persona the orchestrator proposed, as DECISIONS' Use it / Leave. */
+export const PERSONA_CHOICES = ['use', 'leave'] as const
+export type PersonaChoice = (typeof PERSONA_CHOICES)[number]
+
+/** The ways a tool server is reached, as `tade mcp add` writes one. */
+export const SERVER_TRANSPORTS = ['stdio', 'http', 'sse'] as const
+
+/** Run an agent in another harness, by the harness's id among those the machine offers. */
+export interface HarnessCall {
+  task: string
+  was: string
+  harness: string
+}
+
+/** What is decided about work a schedule, a watch or a check put to the person. */
+export interface ProposalCall {
+  project: string
+  task: string
+  was: string
+  decision: ProposalChoice
+  /** Why, in a sentence: the only record of what was decided. */
+  because: string
+  /** For `after`, the task it waits on; for `steer`, whose agent is told. */
+  on: string
+  /** For `steer`: what that agent is told. */
+  message: string
+}
+
+/** Close every agent that has finished. `was` names which ones the screen showed. */
+export interface FinishedCall {
+  was: string
+}
+
+/** A new schedule on a project, or the one of that name changed. */
+export interface ScheduleCall {
+  project: string
+  was: string
+  name: string
+  does: (typeof SCHEDULE_DOES)[number]
+  /** What its agent is told, what is asked, or which watch looks. */
+  words: string
+  /** When: `every 2h`, `day 09:00`, `cron 0 9 * * 1`, or a moment. */
+  when: string
+}
+
+/** Quiet a watch's trouble on its row, for as long as it is that trouble. */
+export interface HushCall {
+  project: string
+  was: string
+  clock: string
+}
+
+/** Whether one check of a project runs on this machine, or is CI's alone. */
+export interface WhereCall {
+  project: string
+  /** The tree it was read in: a task, or the project's own checkout where empty. */
+  task: string
+  was: string
+  check: string
+  /** What it should be: run here, or not. */
+  here: boolean
+}
+
+/** Delete one document a task wrote, for a reason that is written down. */
+export interface DiscardCall {
+  project: string
+  task: string
+  was: string
+  name: string
+  why: string
+}
+
+/** Let a lesson Tade proposed for itself count, or turn it down. */
+export interface SkillCall {
+  was: string
+  name: string
+  change: (typeof SKILL_CHANGES)[number]
+}
+
+/** Write down a tool server of the person's own, off until somebody turns it on. */
+export interface ServerCall {
+  was: string
+  name: string
+  transport: (typeof SERVER_TRANSPORTS)[number]
+  command: string
+  args: string
+  url: string
+  about: string
+}
+
+/** One of an extension's own actions, run as the person's own call. */
+export interface RunCall {
+  was: string
+  extension: string
+  action: string
+  /** The project it works on, where the action works on one. */
+  project: string
+}
+
+/** Push a task's branch to where it is reviewed: never forced. */
+export interface BranchPushCall {
+  project: string
+  task: string
+  was: string
+}
+
+/** Approve a review as whoever Tade is signed in as there, at the head the screen read. */
+export interface ApproveCall {
+  project: string
+  was: string
+  review: number
+}
+
+/** Mark one conversation on a review settled. */
+export interface ResolveCall {
+  project: string
+  was: string
+  review: number
+  thread: string
+}
+
+/**
+ * Answer a question put with `tade_ask`, as the window's DECISIONS does: one
+ * of its options by number, read again at the machine — never the words the
+ * page drew — or the person's own words where it offered none that fit.
+ */
+export interface QuestionCall {
+  /** `open` while nobody has answered it (`questionRev`). */
+  was: string
+  /** The question's own id (`question_asked`'s). */
+  id: string
+  /** The option picked, or null for `words`. */
+  picked: number | null
+  /** The person's own answer, where nothing was picked. */
+  words: string
+}
+
+/** What a question's `was` is: whether anybody has answered it yet. */
+export function questionRev(asked: { answered: unknown }): string {
+  return asked.answered === null || asked.answered === undefined ? 'open' : 'answered'
+}
+
+/** What a proposed persona's `was` is: when it was proposed, so one proposed again is another. */
+export function personaRev(persona: { at: number }): string {
+  return String(persona.at)
+}
+
+/** Use a persona the orchestrator proposed, or leave it. */
+export interface PersonaCall {
+  /** When it was proposed (`personaRev`): one proposed again since is another. */
+  was: string
+  name: string
+  decision: PersonaChoice
+}
+
+/** The presses, one method each, owed by every `WebActing`. */
+export interface PressActing {
+  harness(call: HarnessCall, from: From): Promise<Outcome>
+  proposal(call: ProposalCall, from: From): Promise<Outcome>
+  finished(call: FinishedCall, from: From): Promise<Outcome>
+  schedule(call: ScheduleCall, from: From): Promise<Outcome>
+  hush(call: HushCall, from: From): Promise<Outcome>
+  where(call: WhereCall, from: From): Promise<Outcome>
+  discard(call: DiscardCall, from: From): Promise<Outcome>
+  skill(call: SkillCall, from: From): Promise<Outcome>
+  server(call: ServerCall, from: From): Promise<Outcome>
+  run(call: RunCall, from: From): Promise<Outcome>
+  push(call: BranchPushCall, from: From): Promise<Outcome>
+  approve(call: ApproveCall, from: From): Promise<Outcome>
+  resolve(call: ResolveCall, from: From): Promise<Outcome>
+  question(call: QuestionCall, from: From): Promise<Outcome>
+  persona(call: PersonaCall, from: From): Promise<Outcome>
+}

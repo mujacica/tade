@@ -21,6 +21,7 @@ export class ServerTades {
   private readonly held = new Map<string, ServerTade>()
   private changing: Promise<void> = Promise.resolve()
   private unlisten: () => void = () => {}
+  private unheld: () => void = () => {}
   private closed = false
 
   private constructor(opts: ServerTadesOptions) {
@@ -44,6 +45,8 @@ export class ServerTades {
           tades.say(`who uses the server changed, and their Tades did not follow: ${whyOf(err)}`),
         )
     })
+    // The desk's Start it again, on People and You.
+    tades.unheld = opts.server.holdTades((user) => tades.again(user))
     return tades
   }
 
@@ -60,6 +63,38 @@ export class ServerTades {
   /** The Tade of a user, while it is open. */
   of(user: string): ServerTade | null {
     return this.held.get(user) ?? null
+  }
+
+  /**
+   * Close one user's Tade and open it again — the desk's Start it again — in
+   * turn with every other change. Never the owner's, which holds the server's
+   * own work: that one starts again with the server. Thrown, in words, where
+   * they do not use the server now or it would not open.
+   */
+  again(user: string): Promise<void> {
+    if (user === this.opts.server.owner)
+      return Promise.reject(
+        new Error('the owner’s Tade is the server’s own: it starts again with the server'),
+      )
+    const done = this.changing.then(async () => {
+      if (this.closed) throw new Error('the server is stopping')
+      if (!this.opts.server.team.active().some((one) => one.id === user))
+        throw new Error('they do not use the server now')
+      const open = this.held.get(user)
+      if (open) {
+        this.held.delete(user)
+        for (const left of await open.close().catch((err: unknown) => [{ name: user, error: err }]))
+          this.say(
+            `${user}’s Tade did not close cleanly: ${left.name}${left.error === undefined ? '' : `: ${whyOf(left.error)}`}`,
+          )
+      }
+      this.held.set(user, await this.openOne(user))
+    })
+    // The asker hears a failure, and the server's log too; the changes after it go on.
+    this.changing = done.catch((err: unknown) =>
+      this.say(`${user}’s Tade did not start again: ${whyOf(err)}`),
+    )
+    return done
   }
 
   /** Wait for whatever changes are under way. */
@@ -106,6 +141,7 @@ export class ServerTades {
   async close(): Promise<Unclosed[]> {
     this.closed = true
     this.unlisten()
+    this.unheld()
     await this.changing
     const left: Unclosed[] = []
     const owner = this.opts.server.owner

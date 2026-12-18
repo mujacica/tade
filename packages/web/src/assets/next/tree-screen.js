@@ -27,6 +27,7 @@ import {
   whySaid,
 } from './trees.js'
 import { hostsOf } from './work.js'
+import { standingOn } from './work-acts.js'
 
 export function treeScreen(ctx, shell) {
   const agent = el('a', { class: 'btn', text: 'Open its work' })
@@ -51,6 +52,8 @@ export function treeScreen(ctx, shell) {
   /** What presses a line, read once there is one to press; and whom it would tell. */
   let lines = null
   let who = null
+  /** The agent whose work this is, whose comments on it are drawn over it. */
+  let owner = null
   let reading = false
   const unread = el('p', { class: 'quiet', attrs: { role: 'status' } })
   const again = button('Try again', { does: () => readLines() })
@@ -59,7 +62,7 @@ export function treeScreen(ctx, shell) {
   shell.col.prepend(noLines)
   function see(node, path) {
     if (lines !== null) lines.see(node, path, who)
-    else if (who !== null && !reading) void readLines()
+    else if ((who !== null || owner !== null) && !reading) void readLines()
   }
   async function readLines() {
     reading = true
@@ -68,10 +71,26 @@ export function treeScreen(ctx, shell) {
       const { linesOf } = await import('./tree-line.js')
       lines ??= linesOf(ctx)
       into(shell.node, lines.node)
+      if (lines.bar.parentNode === null) noLines.after(lines.bar)
       ctx.paint()
     } catch (err) {
       const why = err instanceof Error ? err.message : String(err)
       textIn(unread, `You cannot press a line here: part of this page did not load. ${why}`)
+      noLines.hidden = false
+    }
+  }
+  /** The file editor, read once a file is to be edited; and whether Save is pressed here. */
+  let editor = null
+  let saves = false
+  async function edit(tree, path) {
+    try {
+      const { editorOf } = await import('./tree-edit.js')
+      editor ??= editorOf(ctx)
+      if (editor.node.parentNode === null) into(shell.node, editor.node)
+      editor.open({ tree, path, saves })
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err)
+      textIn(unread, `You cannot edit a file here: part of this page did not load. ${why}`)
       noLines.hidden = false
     }
   }
@@ -88,6 +107,7 @@ export function treeScreen(ctx, shell) {
       for (const part of Object.values(parts)) part.close()
       checks.close()
       lines?.close()
+      editor?.close()
       noLines.hidden = true
       reading = false
       was = null
@@ -99,6 +119,7 @@ export function treeScreen(ctx, shell) {
         for (const part of Object.values(parts)) part.close()
         checks.close()
         lines?.close()
+        editor?.close()
       }
       if (was === null || was.path !== pathOf(place)) shell.scroll.scrollTop = 0
       was = { tree, path: pathOf(place) }
@@ -129,8 +150,14 @@ export function treeScreen(ctx, shell) {
         row?.kind === 'task' && standing(row, 'steer', ctx.session()).kind === 'yes'
           ? { row, sha: place.view === 'commits' ? place.at : '' }
           : null
+      owner = row?.kind === 'task' ? row : null
+      lines?.comments(owner)
+      // A file is saved where this device may change the project's files.
+      saves = host !== null && standingOn(host, 'save', ctx.session()).kind === 'yes'
       const said = parts[place.view].update({
         see,
+        // Only where this device may save: there is nothing else to do in the editor.
+        edit: saves ? (path) => void edit(tree, path) : undefined,
         tree,
         place,
         host,
@@ -283,6 +310,7 @@ function changesPart(ctx, checks) {
         next: held === null ? 0 : held.all - held.files.length,
         key: held?.tree?.head ?? '',
         see: view.see,
+        edit: view.edit,
       })
       return held
     },
@@ -384,7 +412,10 @@ function folderPart(ctx) {
   const more = button('', { does: () => folder.more(folder.held()?.entries.length ?? 0) })
   const text = textPart(ctx, () => ctx.paint(), 'It is empty.', true)
   const again = button('Read it again', { does: () => text.reader.again() })
-  into(node, crumbs, none.node, list, more, again, text.node)
+  let editing = null
+  const edit = button('Edit', { does: () => editing?.() })
+  const acts = into(el('div', { class: 'stand-row' }), again, edit)
+  into(node, crumbs, none.node, list, more, acts, text.node)
 
   const sizeSaid = (n) =>
     n === null
@@ -401,9 +432,11 @@ function folderPart(ctx) {
       folder.close()
       text.reader.close()
     },
-    update({ tree, place, now, see }) {
+    update({ tree, place, now, see, edit: editIt }) {
       const { at } = place
       const isFile = at !== '' && !at.endsWith('/')
+      editing = editIt === undefined ? null : () => editIt(at)
+      edit.hidden = editing === null
       const linkTo = (to) => pathOf(treePlace(place, tree, 'files', to))
       keyed(
         crumbs,
@@ -418,7 +451,7 @@ function folderPart(ctx) {
         },
       )
       text.node.hidden = !isFile
-      again.hidden = !isFile
+      acts.hidden = !isFile
       list.hidden = isFile
       if (isFile) {
         folder.close()

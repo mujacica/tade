@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  blobOf,
   checksRev,
   isTreeKind,
+  lineEndsOf,
   NOTHING,
   pieceFrom,
   pieceUpTo,
   reviewRev,
+  SOURCE_MOST,
   type Stretch,
+  sourceOf,
   TREE_ASIDE,
   TREE_LINE,
   TREE_PIECE,
@@ -37,6 +41,7 @@ const ASKS: Record<TreeKind, string> = {
   patch: 'project=shop&number=12&path=a.ts',
   folder: 'project=shop',
   file: 'project=shop&path=.github/workflows/ci.yml',
+  source: 'project=shop&task=shop/refunds&path=src/a b.ts',
 }
 const wanted = (kind: TreeKind, query: string) => treeWanted(kind, new URLSearchParams(query))
 
@@ -74,6 +79,7 @@ describe('what may be asked', () => {
     ]) {
       const query = `project=shop&path=${encodeURIComponent(path)}`
       expect(wanted('file', query), path).toBeNull()
+      expect(wanted('source', query), path).toBeNull()
       expect(wanted('diff', query), path).toBeNull()
       expect(wanted('patch', `${query}&number=1`), path).toBeNull()
       if (path !== '') expect(wanted('folder', query), path).toBeNull()
@@ -117,6 +123,53 @@ describe('what an act assumes', () => {
     const review = { head: SHA, state: 'open', decision: 'approved' }
     expect(reviewRev(review)).not.toBe(reviewRev({ ...review, decision: 'pending' }))
     expect(reviewRev({ head: '', state: '', decision: '' })).toBe('m.')
+  })
+})
+
+describe('a file to be edited', () => {
+  const text = (words: string) => Buffer.from(words)
+  const kept = () => true
+
+  it('is named by its blob, as git names one, so a file that moved is told apart', () => {
+    // `git hash-object` of nothing, and of `hello\n`.
+    expect(blobOf(text(''))).toBe('e69de29bb2d1d6434b8b29ae775ad8c2e48c5391')
+    expect(blobOf(text('hello\n'))).toBe('ce013625030ba8dba906f756967f9e9ca394464a')
+  })
+
+  it('says how its lines end, and that more than one way is neither', () => {
+    expect(lineEndsOf('a\nb\n')).toBe('lf')
+    expect(lineEndsOf('one line')).toBe('lf')
+    expect(lineEndsOf('a\r\nb\r\n')).toBe('crlf')
+    expect(lineEndsOf('a\r\nb\n')).toBe('mixed')
+    expect(lineEndsOf('a\rb')).toBe('mixed')
+  })
+
+  it('is all of it, its blob and how its lines end, with the mark at its start kept', () => {
+    expect(sourceOf('a.ts', text('const a = 1\n'), kept)).toEqual({
+      path: 'a.ts',
+      text: 'const a = 1\n',
+      blob: blobOf(text('const a = 1\n')),
+      crlf: false,
+      bytes: 12,
+      why: null,
+    })
+    const windows = sourceOf('a.bat', text('\uFEFFecho\r\nexit\r\n'), kept)
+    expect(windows).toMatchObject({ text: '\uFEFFecho\nexit\n', crlf: true, why: null })
+    expect(windows.blob).toBe(blobOf(text('\uFEFFecho\r\nexit\r\n')))
+    expect(sourceOf('empty', text(''), kept)).toMatchObject({ text: '', why: null })
+  })
+
+  it('is nothing, and says why, where it is not text, too big, of two line ends or holds a key', () => {
+    const why = (bytes: Buffer, keeps = kept) => sourceOf('x', bytes, keeps).why
+    expect(why(Buffer.from([0x61, 0, 0x62]))).toBe('binary')
+    expect(why(Buffer.from([0xc3, 0x28]))).toBe('binary')
+    expect(why(Buffer.alloc(SOURCE_MOST + 1, 0x61))).toBe('too big')
+    expect(why(Buffer.alloc(SOURCE_MOST, 0x61))).toBeNull()
+    expect(why(text('a\r\nb\n'))).toBe('line ends')
+    expect(why(text('KEY=sk-live\n'), () => false)).toBe('kept here')
+    // Nothing of it crosses where it may not be edited.
+    const no = sourceOf('x', text('KEY=sk-live\n'), () => false)
+    expect(no).toMatchObject({ text: '', blob: '', path: 'x', bytes: 12 })
   })
 })
 

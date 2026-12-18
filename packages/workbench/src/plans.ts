@@ -3,6 +3,8 @@ import {
   agentStarted,
   type Config,
   checkPlan,
+  DOCUMENT_EVENTS,
+  documentsIn,
   type EventFilter,
   joined,
   type Plan,
@@ -13,6 +15,7 @@ import {
   type TadeEvent,
   workspaceFor,
 } from '@tade/core'
+import { followsProblem } from './documents.ts'
 import { packagesOf } from './packages.ts'
 import { sameConversation, type TaskWorktree } from './tasks.ts'
 import type { CreateTaskRequest } from './workbench.ts'
@@ -41,10 +44,8 @@ export interface PlanDeps {
   /** Write a line down: the effort's name and sentence. */
   note(event: { type: 'effort_named'; detail: Record<string, unknown> }): Promise<void>
   createTask(req: CreateTaskRequest): Promise<TaskWorktree>
-  /** A model named for the work, resolved by the harness it is for: the route's when unsaid. */
-  resolveModel(said: string, harness?: string): Promise<{ provider: string; id: string }>
-  /** The harnesses there are, so an agent named for one that is not is refused before anything is made. */
-  harnesses?: readonly string[]
+  /** A model named for the work, resolved by the route's harness. */
+  resolveModel(said: string): Promise<{ provider: string; id: string }>
   /**
    * Each harness's own answer for what conversation a task name makes — what
    * `guardName` asks of one name — so a plan whose `a.b` would carry on the
@@ -128,13 +129,11 @@ export async function makePlan(
   // each was made, a plan made its first task and then threw on its second,
   // and the next attempt was refused over the task that one had left behind.
   const taken = namesTaken(deps.keyOf, plan, used, tasks, unstarted)
-  const strange = harnessesUnknown(plan, deps.harnesses)
-  if (!check.ok || taken || strange) {
-    const problems = [
-      ...(check.ok ? [] : check.problems),
-      ...(taken ? [taken] : []),
-      ...(strange ? [strange] : []),
-    ]
+  // What an agent says it follows has to be a document somebody can act on:
+  // asked of the whole plan here, so it is refused before anything is made.
+  const follows = await followsProblems(deps, plan, by)
+  if (!check.ok || taken || follows.length > 0) {
+    const problems = [...(check.ok ? [] : check.problems), ...(taken ? [taken] : []), ...follows]
     throw new Error(`the plan was not made: ${problems.join('; ')}`)
   }
   // Every model named for the work settled first: a plan that starts half its
@@ -142,7 +141,7 @@ export async function makePlan(
   const models = new Map<string, { provider: string; id: string }>()
   for (const agent of check.order) {
     if (agent.model) {
-      models.set(agentId(plan, agent), await deps.resolveModel(agent.model, agent.harness))
+      models.set(agentId(plan, agent), await deps.resolveModel(agent.model))
     }
   }
   // Written once nothing is left that could refuse the plan, before the tasks,
@@ -173,14 +172,9 @@ export async function makePlan(
           intent: agent.said,
           by,
           ...(plan.effort ? { effort: plan.effort } : {}),
-          // An entrant in a race gets a worktree of its own wherever the
-          // project has its agents work — never wider (`raceProblems`).
-          ...(plan.race ? { race: plan.race, workspace: 'worktree' as const } : {}),
-          // And so does a replayed task, at the commit its original began on.
-          ...(plan.replay ? { replay: plan.replay, workspace: 'worktree' as const } : {}),
-          ...(agent.harness ? { harness: agent.harness } : {}),
           ...(agent.done ? { done: agent.done } : {}),
           ...(agent.produces ? { produces: agent.produces } : {}),
+          ...(agent.follows?.length ? { follows: agent.follows } : {}),
           // Written beside the task file for its agent to read first, exactly
           // as a task made one at a time gets it. A template's plan puts what
           // it filled in here, never into the prompt below; the orchestrator's
@@ -194,7 +188,6 @@ export async function makePlan(
             ...(agent.at ? { at: new Date(Date.parse(agent.at)).toISOString() } : {}),
             ...(model ? { model } : {}),
             ...(agent.thinking ? { thinking: agent.thinking } : {}),
-            ...(agent.from ? { from: agent.from } : {}),
           },
         }),
       )
@@ -205,12 +198,18 @@ export async function makePlan(
   return { made, warnings: check.warnings }
 }
 
-/** The agents named for a harness Tade does not run, in a sentence, or undefined. */
-function harnessesUnknown(plan: Plan, known: readonly string[] | undefined): string | undefined {
-  if (!known) return undefined
-  const strange = plan.agents.filter((agent) => agent.harness && !known.includes(agent.harness))
-  if (strange.length === 0) return undefined
-  return `${joined(strange.map((agent) => `${agent.name} names the harness ${agent.harness}`))}, and Tade runs ${joined([...known])}`
+/**
+ * What the plan's agents say they follow and cannot (`followsProblem`), each
+ * a sentence: the same rule `createTask` holds every task to, asked of the
+ * whole plan before anything is made.
+ */
+async function followsProblems(deps: PlanDeps, plan: Plan, by: string): Promise<string[]> {
+  if (!plan.agents.some((agent) => (agent.follows ?? []).length > 0)) return []
+  const documents = documentsIn(await deps.events({ types: [...DOCUMENT_EVENTS] }))
+  return plan.agents.flatMap((agent) => {
+    const problem = followsProblem(documents, agent.follows ?? [], by)
+    return problem ? [`${agent.name}: ${problem}`] : []
+  })
 }
 
 /**

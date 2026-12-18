@@ -24,6 +24,27 @@ export const RENAMED_TYPES = {
   wilco_closing: 'tade_closing',
 } as const satisfies Record<string, EventType>
 
+/**
+ * Names Tade wrote once and now neither writes nor reads: the races (best of
+ * N) and the replays (a model or harness tried again on landed work), removed
+ * on 16 Dec 2026. A journal from before still has them, and they stay there —
+ * events.jsonl is append-only — so every reader **skips** them rather than
+ * throwing: nothing validates a line's type on the way in (`readJournal`), no
+ * fold has a case for one, and a filter asking for current types never
+ * matches one. Not an alias, because nothing they said has a meaning now.
+ *
+ * What they left in *other* lines is read the same way: an old `task_created`
+ * whose `detail.replay` names a replay is a measurement and never work, so the
+ * scorecards and the estimates still leave it out (`evaluationsFrom`,
+ * `taskCostsFrom`).
+ */
+export const RETIRED_TYPES = [
+  'race_won',
+  'replay_started',
+  'replay_graded',
+  'replay_stopped',
+] as const
+
 /** A name in the journal that Tade no longer writes. */
 export type LegacyEventType = keyof typeof RENAMED_TYPES
 

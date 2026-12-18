@@ -1,15 +1,13 @@
 import { execFile, spawn } from 'node:child_process'
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { ConfigSchema } from '../packages/core/src/config.ts'
 import { extensionsRoot, tadeHome } from '../packages/core/src/home.ts'
-import { ClaudeAdapter } from '../packages/harnesses/claude/src/adapter.ts'
-import { CodexAdapter } from '../packages/harnesses/codex/src/adapter.ts'
 import { WORKER_ENV, type WorkerSpec } from '../packages/harnesses/core/src/port.ts'
-import { PiAdapter } from '../packages/harnesses/pi/src/adapter.ts'
+import { DurableAdapter } from '../packages/harnesses/durable/src/adapter.ts'
 import { toolEnv } from '../packages/orchestrator/src/launch.ts'
 import { tmp } from './fixtures/mkrepo.ts'
 import {
@@ -62,12 +60,8 @@ describe("a test never reaches the person's own Tade home", () => {
       called: 'refunds',
       extras: { tools: join(tmp('tade-handed-tools-'), 'tools.json') },
     }
-    const claudeDir = tmp('tade-handed-claude-')
-    writeFileSync(join(claudeDir, 'settings.json'), '{"statusLine":{"command":"theirs"}}')
     const launches = {
-      claude: new ClaudeAdapter({ runDir: tmp('tcc-'), configDir: claudeDir, home: tmp() }),
-      codex: new CodexAdapter({ runDir: tmp('tcx-'), codexHome: tmp(), home: tmp() }),
-      pi: new PiAdapter({ runDir: tmp('tade-pi-'), env: {} }),
+      durable: new DurableAdapter({ runDir: tmp('tade-durable-'), home: tmp(), env: {} }),
     }
     const handed = new Set<string>(Object.values(WORKER_ENV))
     for (const adapter of Object.values(launches))
@@ -83,9 +77,10 @@ describe("a test never reaches the person's own Tade home", () => {
 
     const tade = [...handed].filter((name) => name.startsWith('TADE_')).sort()
     expect(tade).toContain('TADE_RUN_SOCKET')
-    expect(tade).toContain('TADE_CLAUDE_STATUSLINE')
     expect(tade).toContain('TADE_SOCKET')
     expect(tade.filter((name) => !(HANDED_DOWN as readonly string[]).includes(name))).toEqual([])
+    // Nor a name nothing hands down any more, which is a harness that is gone.
+    expect(HANDED_DOWN.filter((name) => !tade.includes(name))).toEqual([])
     for (const name of HANDED_DOWN) expect(process.env[name], name).toBeUndefined()
   })
 
@@ -96,7 +91,7 @@ describe("a test never reaches the person's own Tade home", () => {
     const pi = realpathSync(
       fileURLToPath(
         new URL(
-          '../packages/harnesses/pi/node_modules/@earendil-works/pi-coding-agent',
+          '../packages/harnesses/durable/node_modules/@earendil-works/pi-coding-agent',
           import.meta.url,
         ),
       ),
