@@ -61,15 +61,15 @@ it('says what it would run, and runs none of it', async () => {
   expect(result.stdout).not.toContain('installing')
 }, 60_000)
 
-it('says a tmux older than its driver’s floor is too old, read off the driver', async () => {
-  // Debian 11's tmux, first on PATH: the floor is the tmux driver's own
-  // declaration, and nothing in the CLI knows there is such a thing as tmux.
+it('says a program older than its declared floor is too old, read off its declaration', async () => {
+  // Debian 12's caddy, first on PATH: the floor is the public listener's own
+  // declaration, and nothing in the CLI knows what Caddy needs to be.
   const home = tmp('tade-cli-update-old-')
   const fake = tmp('tade-cli-update-bin-')
-  writeFileSync(join(fake, 'tmux'), '#!/bin/sh\necho "tmux 3.1c"\n', { mode: 0o755 })
+  writeFileSync(join(fake, 'caddy'), '#!/bin/sh\necho "v2.6.2 h1:abc="\n', { mode: 0o755 })
   const result = await run(['update'], home, { PATH: `${fake}:${process.env.PATH ?? ''}` })
   expect(result.code).toBe(0)
-  expect(result.stdout).toMatch(/^tmux\s+3\.1\s+too old, needs 3\.2/m)
+  expect(result.stdout).toMatch(/^caddy\s+2\.6\.2\s+too old, needs 2\.7/m)
 }, 60_000)
 
 it('says a caution before the command it is about', () => {

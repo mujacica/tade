@@ -1,13 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { type AddressInfo, createServer } from 'node:net'
 import { join } from 'node:path'
-import {
-  BOXED_HARNESSES,
-  type BoxedHarness,
-  NodeAgent,
-  nodeHandler,
-  openProvider,
-} from '@tade/node'
+import { NodeAgent, nodeHandler, openProvider } from '@tade/node'
 import { LinkClient } from '@tade/protocol/client'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { Server } from '@tade/server'
@@ -27,34 +21,21 @@ import { openServerTade } from '../src/server-tade.ts'
 //
 // a task queued on the server's own Tade before any node has linked waits for
 // one, held and said so, and is started by its queue, by rule, once one has; its
-// agent is launched in a box on the node linked to it, under its harness's own
-// adapter, in a lane held by tmux inside the box; `box_started` is journalled;
-// the lane opens from a linked device over `tade/1`; and stopping the agent
-// takes the box down and journals `box_stopped`. Nothing about the agent is on
-// the server's machine: no lane of its own, no process.
+// agent is launched on the node linked to it, Tade's own Pi Durable agent beside
+// a box (`BOXED_HARNESSES.durable`), its tools in the box and its lane held by
+// tmux on the node; `box_started` is journalled; the lane opens from a linked
+// device over `tade/1`, and what is typed there reaches the agent's model; and
+// stopping the agent takes the box down and journals `box_stopped`. Nothing
+// about the agent is on the server's machine: no lane of its own, no process.
 //
 // In a `none` box everywhere, and in gVisor where runsc can make one. Real:
 // the server, its journal, its Tade and queue, `tade/1`, the node, its proxy,
-// the box and its tmux. Stand-ins: the model the orchestrator would use
-// (`stand-in-model.ts`, never asked here), the agent (Claude Code's shape,
-// `harnesses-claude`'s `claude-in-a-box.mjs`, in the package a box is shown)
-// and the provider its model call reaches (a fake).
+// the box, the agent and its tmux. Stand-ins: the model the orchestrator would
+// use (`stand-in-model.ts`, never asked here) and the provider the agent's
+// model calls reach through the node's way out (a fake).
 
 const KEY = 'sk-ant-api03-FAKE-server-boxes'
-const STAND_IN_CLAUDE = join(
-  import.meta.dirname,
-  '../../harnesses/claude/test/fixtures/claude-in-a-box.mjs',
-)
 const PROJECT = 'tade'
-
-const HARNESSES: Record<string, BoxedHarness> = {
-  ...BOXED_HARNESSES,
-  'claude-code': {
-    ...(BOXED_HARNESSES['claude-code'] as BoxedHarness),
-    adapter: (at) =>
-      (BOXED_HARNESSES['claude-code'] as BoxedHarness).adapter({ ...at, bin: STAND_IN_CLAUDE }),
-  },
-}
 
 const closing: Array<() => Promise<unknown>> = []
 afterEach(async () => {
@@ -111,7 +92,7 @@ describe.each(['none', 'gvisor'])('a queued task on the server, in a %s box', (p
         'workers:',
         '  routes:',
         '    default:',
-        '      harness: claude-code',
+        '      harness: durable',
         '      provider: anthropic',
         '',
       ].join('\n'),
@@ -138,7 +119,6 @@ describe.each(['none', 'gvisor'])('a queued task on the server, in a %s box', (p
       secret,
       routes: withUpstreams(ROUTES, { anthropic: anthropic.url }),
       relayPort: await freePort(),
-      harnesses: HARNESSES,
     })
     closing.push(async () => {
       for (const one of node.held()) await node.stop(one.box)
@@ -172,7 +152,7 @@ describe.each(['none', 'gvisor'])('a queued task on the server, in a %s box', (p
       project: PROJECT,
       slug: 'boxed',
       intent: 'say ok from a box',
-      harness: 'claude-code',
+      harness: 'durable',
       start: { after: [], prompt: 'say ok', touches: [] },
     })
     expect(server.nodes.linked).toEqual([])
@@ -194,7 +174,7 @@ describe.each(['none', 'gvisor'])('a queued task on the server, in a %s box', (p
     expect(started[0]?.detail).toMatchObject({
       node: expect.any(String),
       lane: `${task}/agent`,
-      harness: 'claude-code',
+      harness: 'durable',
       route: 'anthropic',
     })
     expect(await tade.client.events({ types: ['queue_started'], task })).toHaveLength(1)
@@ -208,9 +188,15 @@ describe.each(['none', 'gvisor'])('a queued task on the server, in a %s box', (p
     const terminal = await laptop.open(`${task}/agent`, 'take', {
       bytes: (data) => (shown += new TextDecoder().decode(data)),
     })
-    await until('the agent’s answer', () => shown.includes('answer: ok from the fake'))
-    terminal.write(new TextEncoder().encode('hello\r'))
-    await until('what was typed, at the agent', () => shown.includes('got:hello'))
+    await until('the agent’s answer', () => shown.includes('ok from the fake'))
+    // What is typed there is said to the agent, which takes it to its model.
+    const asked = anthropic.heard.length
+    terminal.write(new TextEncoder().encode('hello from the laptop\r'))
+    await until('what was typed, at the agent’s model', () =>
+      anthropic.heard
+        .slice(asked)
+        .some((one) => one.body.toString('utf8').includes('hello from the laptop')),
+    )
     // The key is the node's: it reached the provider, and the box never held it.
     expect(anthropic.heard.at(-1)?.headers['x-api-key']).toBe(KEY)
 

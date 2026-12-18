@@ -4,25 +4,20 @@ import { connect, createServer } from 'node:net'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WHILE_STARTING } from '@tade/app/heart'
+import { ConfigSchema } from '@tade/core'
+import { storePath } from '@tade/harnesses-durable'
 import { ORCHESTRATOR_TASK } from '@tade/orchestrator'
 import { Workbench } from '@tade/workbench'
 import { afterEach, expect, it } from 'vitest'
-import {
-  type FakeModel,
-  startFakeModel,
-  writeProviderExtension,
-} from '../../../test/fixtures/fake-model.ts'
+import { type FakeModel, startFakeModel } from '../../../test/fixtures/fake-model.ts'
 import { mkrepo } from '../../../test/fixtures/mkrepo.ts'
-import {
-  claudeFiledName as filedName,
-  claudeHomeApart as homeApart,
-  claudeSessionIdFor as sessionIdFor,
-} from '../../../test/fixtures/old-harnesses.ts'
+import { calling, stored } from '../../harnesses/durable/test/stored.ts'
 import { NOT_SERVED, SERVES } from '../src/commands/serve.ts'
+import { recordAt } from '../src/record-search.ts'
 
 // `tade serve` as somebody's service manager runs it: the real binary, with
 // no terminal on any of its streams, over a home with a project in it — and
-// a real pi as its orchestrator, on a scripted model, so what it is told and
+// a real Pi Durable orchestrator, on a scripted model, so what it is told and
 // what it decides with nobody at a screen is the real thing.
 
 const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
@@ -87,6 +82,52 @@ async function until(what: string, ok: () => boolean | Promise<boolean>): Promis
   throw new Error(why(what))
 }
 
+/**
+ * pi-ai's faux answer in words, as `fauxAssistantMessage` makes one — this package has no pi-ai of
+ * its own — stamped when it is given rather than when the list of them is made.
+ */
+const answered = (text: string) =>
+  (() => ({
+    role: 'assistant',
+    content: [{ type: 'text', text }],
+    api: 'faux',
+    provider: 'faux',
+    model: 'm',
+    usage: {
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+    stopReason: 'stop',
+    timestamp: Date.now(),
+  })) as unknown as ReturnType<typeof calling>
+
+/** Once the clock has moved past `at`. */
+async function laterThan(at: number): Promise<void> {
+  while (Date.now() <= at) await new Promise((resolve) => setImmediate(resolve))
+}
+
+/** pi's `models.json` in `dir`, naming the scripted model at `url` as `tade-test/fake`. */
+function writeModels(dir: string, url: string): void {
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(
+    join(dir, 'models.json'),
+    JSON.stringify({
+      providers: {
+        'tade-test': {
+          baseUrl: url,
+          api: 'openai-completions',
+          apiKey: 'test-key',
+          models: [{ id: 'fake', name: 'Fake', contextWindow: 128000, maxTokens: 4096 }],
+        },
+      },
+    }),
+  )
+}
+
 /** A port the machine has just said is free. */
 async function freePort(): Promise<number> {
   const server = createServer()
@@ -111,11 +152,10 @@ it('runs what came due with no screen, tells the orchestrator, which decides, an
     tool: { name: 'tade_queue', arguments: {} },
     finalText: 'Nothing is waiting on you.',
   })
-  // The scripted model is a provider pi loads from its own folder, as it
-  // loads a person's: nothing of Tade's is told about it.
-  const piExtensions = join(home, '.pi', 'agent', 'extensions')
-  mkdirSync(piExtensions, { recursive: true })
-  writeProviderExtension(piExtensions)
+  // The scripted model is an endpoint in pi's own `models.json`, as a
+  // person's is: nothing of Tade's is told about it.
+  const piDir = join(home, '.pi', 'agent')
+  writeModels(piDir, model.url)
   const port = await freePort()
   writeFileSync(
     join(home, 'config.yaml'),
@@ -124,12 +164,13 @@ it('runs what came due with no screen, tells the orchestrator, which decides, an
       '  app:',
       `    root: ${repo.root}`,
       'orchestrator:',
-      '  harness: pi',
-      '  provider: tade-test',
-      '  model: fake',
+      '  harness: durable',
+      '  model: tade-test/fake',
       'surfaces:',
       '  web:',
       '    enabled: true',
+      // On this machine alone, so a code is claimed at its plain door.
+      '    network: false',
       `    port: ${port}`,
       '',
     ].join('\n'),
@@ -152,7 +193,7 @@ it('runs what came due with no screen, tells the orchestrator, which decides, an
   )
   await before.close()
 
-  const serving = tade(['serve'], home, { TADE_TEST_BASE_URL: model.url })
+  const serving = tade(['serve'], home, { PI_CODING_AGENT_DIR: piDir })
   await until('it says what it runs', () => serving.err().includes(`${SERVES}, with no screen.`))
   // Its own line, written after that one: a pipe may hand them over apart.
   await until('it says what it does not serve', () => serving.err().includes(NOT_SERVED))
@@ -230,6 +271,8 @@ it('tells its service manager it is ready once its away view listens, and that i
       'surfaces:',
       '  web:',
       '    enabled: true',
+      // On this machine alone, so a code is claimed at its plain door.
+      '    network: false',
       `    port: ${port}`,
       '',
     ].join('\n'),
@@ -270,8 +313,8 @@ it('tells its service manager it is ready once its away view listens, and that i
   expect(serving.err()).not.toContain('systemd was not told')
 }, 120_000)
 
-// Started again, what was said before is still in the harness's own record: the
-// Talk page is sent its newest page, and reads back to the first line of it.
+// Started again, what was said before is still in the orchestrator's Pi Durable
+// store: the Talk page is sent its newest page, and reads back to the first line of it.
 it('serves the conversation from before it started, a page at a time, to a paired device', async () => {
   const repo = mkrepo()
   repo.commit('first')
@@ -281,52 +324,54 @@ it('serves the conversation from before it started, a page at a time, to a paire
     join(home, 'config.yaml'),
     [
       'orchestrator:',
-      '  harness: claude-code',
+      '  harness: durable',
       'projects:',
       '  app:',
       `    root: ${repo.root}`,
       'surfaces:',
       '  web:',
       '    enabled: true',
+      '    network: false',
       '    talking: true',
       `    port: ${port}`,
       '',
     ].join('\n'),
   )
-  const folder = join(home, '.claude', 'projects', 'somewhere')
-  mkdirSync(folder, { recursive: true })
-  const began = Date.parse('2026-10-01T10:00:00.000Z')
-  const line = (type: string, content: unknown, at: number) =>
-    JSON.stringify({
-      type,
-      timestamp: new Date(at).toISOString(),
-      message: { role: type, content },
-    })
-  const lines = Array.from({ length: 200 }, (_, n) => [
-    line('user', `What they said:\nquestion ${n}`, began + n * 60_000),
-    line('assistant', [{ type: 'text', text: `answer ${n}` }], began + n * 60_000 + 1_000),
-  ]).flat()
-  // And one tool call, whose answer is longer than a page of the record keeps of it.
+  // The orchestrator's own Pi Durable store, where it keeps it, written by a
+  // real Harness on a faux model: 200 questions and answers, then one call
+  // whose answer is longer than a page of the record keeps of it.
   const key = `sk-ant-${'a1B2c3D4'.repeat(6)}`
-  const long = Array.from({ length: 3_000 }, (_, n) => `row ${n} at /srv/deep/vault/file`)
-  const used = began + 300 * 60_000
-  const result = [`the key is ${key}`, ...long, 'the last row'].join('\n')
-  lines.push(
-    line('user', 'What they said:\nlook at the disk', used),
-    line(
-      'assistant',
-      [{ type: 'tool_use', id: 'toolu_disk', name: 'Bash', input: { command: 'du' } }],
-      used + 1_000,
-    ),
-    line(
-      'user',
-      [{ type: 'tool_result', tool_use_id: 'toolu_disk', content: result }],
-      used + 2_000,
-    ),
+  const long = Array.from({ length: 1_000 }, (_, n) => `row ${n} at /srv/deep/vault/file`)
+  writeFileSync(
+    join(home, 'disk.txt'),
+    `${[`the key is ${key}`, ...long, 'the last row'].join('\n')}\n`,
   )
-  // This home is not `~/.tade`, so its conversation is filed apart from that one's (`homeApart`).
-  const filed = filedName(ORCHESTRATOR_TASK, homeApart({ TADE_HOME: home }, home))
-  writeFileSync(join(folder, `${sessionIdFor(filed)}.jsonl`), `${lines.join('\n')}\n`)
+  const record = await stored(
+    storePath(recordAt(home, ConfigSchema.parse({})).runDir, ORCHESTRATOR_TASK),
+    home,
+    [
+      ...Array.from({ length: 200 }, (_, n) => answered(`answer ${n}`)),
+      // Made when it is given, as each answer is, so it is stamped after what came before it.
+      (() =>
+        calling({
+          type: 'toolCall',
+          id: 'toolu_disk',
+          name: 'bash',
+          arguments: { command: 'cat disk.txt' },
+        } as Parameters<typeof calling>[0])) as unknown as ReturnType<typeof calling>,
+      answered('That is the disk.'),
+    ],
+  )
+  for (let n = 0; n < 200; n++) {
+    await record.turn(`What they said:\nquestion ${n}`)
+    // Each turn on a millisecond of its own, as anything typed is: a line's id
+    // is its millisecond and its place among the lines of that millisecond a
+    // page holds, so two pages that split one millisecond name its lines apart.
+    await laterThan(Date.now())
+  }
+  await record.turn('What they said:\nlook at the disk')
+  // Let go of, as a host that ended does: `tade serve` reads what it left.
+  await record.close()
   // No Claude Code is started: the record is read whether or not one could be.
   const none = join(home, 'no-claude')
   mkdirSync(none)
@@ -377,7 +422,7 @@ it('serves the conversation from before it started, a page at a time, to a paire
     text: string
   }
   expect(opened.says).toBe('words')
-  expect(opened.text.split('\n')).toHaveLength(3_002)
+  expect(opened.text.split('\n')).toHaveLength(1_002)
   expect(opened.text).toContain('the last row')
   expect(opened.text).not.toContain('a1B2c3D4')
   expect(opened.text).not.toContain('/srv/deep')

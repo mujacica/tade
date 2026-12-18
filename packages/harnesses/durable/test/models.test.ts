@@ -121,3 +121,47 @@ describe('falling back from a model with no sign-in', () => {
     if (fell) expect(fallbackWords(fell)).toContain('now runs on claude-code/claude-opus-5-5')
   })
 })
+
+describe('the models the adapter offers', () => {
+  it('include an endpoint pi’s models.json adds, which a route or the orchestrator then runs on', async () => {
+    const { mkdirSync, writeFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const { tmp } = await import('../../../../test/fixtures/mkrepo.ts')
+    const { DurableAdapter } = await import('../src/adapter.ts')
+    const home = tmp('tade-durable-models-')
+    const dir = join(home, '.pi', 'agent')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(
+      join(dir, 'models.json'),
+      JSON.stringify({
+        providers: {
+          openrouter: {
+            baseUrl: 'http://127.0.0.1:1/v1',
+            api: 'openai-completions',
+            apiKey: 'or-key',
+            models: [{ id: 'moonshotai/kimi-k3', name: 'Kimi K3', contextWindow: 256000 }],
+          },
+        },
+      }),
+    )
+    const adapter = new DurableAdapter({ runDir: tmp('tade-durable-models-run-'), home, env: {} })
+    const models = await adapter.models()
+    // Beside the families and the plans, never in place of them, and listed once.
+    expect(models.map((one) => one.id)).toContain('family/default')
+    expect(models.filter((one) => one.id === 'openrouter/moonshotai/kimi-k3')).toEqual([
+      expect.objectContaining({ provider: 'openrouter', name: 'Kimi K3', contextWindow: 256000 }),
+    ])
+    expect(await adapter.resolveModel('openrouter/moonshotai/kimi-k3')).toEqual({
+      ok: true,
+      provider: 'openrouter',
+      id: 'moonshotai/kimi-k3',
+    })
+    // And with nothing set up, a provider nobody named is still refused rather than guessed.
+    const bare = new DurableAdapter({
+      runDir: tmp('tade-durable-models-run-'),
+      home: tmp('tade-durable-models-bare-'),
+      env: {},
+    })
+    expect((await bare.resolveModel('openrouter/moonshotai/kimi-k3')).ok).toBe(false)
+  })
+})

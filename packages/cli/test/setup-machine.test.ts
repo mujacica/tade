@@ -245,6 +245,9 @@ describe('a tmux older than its driver can use', () => {
     )
   })
 
+  // Agents run in their Pi Durable host whatever the machine, so there is no
+  // driver left to choose and nothing to write down: tmux, old or new, is
+  // never offered as where agents run.
   describe('where agents run', () => {
     let was: string | undefined
     const home = tmp('tade-setup-workspace-')
@@ -256,39 +259,16 @@ describe('a tmux older than its driver can use', () => {
       if (was === undefined) delete process.env.TADE_HOME
       else process.env.TADE_HOME = was
     })
-    const config = () => readFileSync(join(home, 'config.yaml'), 'utf8')
 
-    it('offers the line that brings it up to date before choosing tmux', async () => {
-      const ui = recorder({ choose: [0], confirm: [true] })
-      await setUpWorkspace(ui, look(apt, ['apt-get'], 'linux'))
-      expect(ui.said).toContain('  tmux is too old: 3.1, needs 3.2')
-      expect(ui.asked).toContain('install a newer tmux?')
-      expect(ui.ran).toEqual([apt])
-      expect(config()).toMatch(/driver: tmux/)
-    })
-
-    // Under tmux an agent outlives the window and keeps running Tade's own
-    // files, which under npx are a cache entry npm may swap out.
-    it('says what tmux means for a Tade run out of npx’s cache, and only there', async () => {
-      const there = recorder({ choose: [0], confirm: [true] })
-      await setUpWorkspace(there, { ...look(apt, ['apt-get'], 'linux'), npx: '3f2a9c1d0e8b7a65' })
-      const said = there.said.join('\n')
-      expect(said).toContain('you ran Tade with npx')
-      expect(said).toContain('`npm install -g tade-sh`')
-      const installed = recorder({ choose: [0], confirm: [true] })
-      await setUpWorkspace(installed, look(apt, ['apt-get'], 'linux'))
-      expect(installed.said.join('\n')).not.toContain('npx')
-      // And never where agents stop with the window.
-      const pty = recorder({ choose: [1] })
-      await setUpWorkspace(pty, { ...look(apt, ['apt-get'], 'linux'), npx: '3f2a9c1d0e8b7a65' })
-      expect(pty.said.join('\n')).not.toContain('npx')
-    })
-
-    it('leaves it on pty when the newer one is declined, rather than a driver that will not start', async () => {
-      const ui = recorder({ choose: [0], confirm: [false] })
-      await setUpWorkspace(ui, look(apt, ['apt-get'], 'linux'))
+    it('says agents outlive the window, asks nothing, runs nothing and writes nothing', async () => {
+      const ui = recorder({})
+      await setUpWorkspace(ui, { ...look(apt, ['apt-get'], 'linux'), npx: '3f2a9c1d0e8b7a65' })
+      expect(ui.said).toEqual([
+        '  agents run in their agent host and keep working when you close Tade',
+      ])
+      expect(ui.asked).toEqual([])
       expect(ui.ran).toEqual([])
-      expect(config()).toMatch(/driver: pty/)
+      expect(existsSync(join(home, 'config.yaml'))).toBe(false)
     })
   })
 

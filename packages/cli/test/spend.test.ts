@@ -279,7 +279,7 @@ it('says where each sign-in stands now out of its last reading, a window that re
         { minutes: 300, used: 93, resetsAt: now - 3_600_000 },
         { minutes: 10_080, used: 41, resetsAt: now + 3 * 86_400_000 + 3_600_000 },
       ],
-      harness: 'claude-code',
+      harness: 'durable',
     },
   })
   const spend = (args: string[]) =>
@@ -300,7 +300,7 @@ it('says where each sign-in stands now out of its last reading, a window that re
   expect(out.stdout).toContain('nothing spent or run today')
   expect(out.stdout).toContain('plans now, as each sign-in last said')
   // At least what it said, with how old the saying is — never as fresh.
-  expect(out.stdout).toMatch(/claude-code\s+7d\s+≥41%\s+resets in 3d[^\n]*recalled 2h ago/)
+  expect(out.stdout).toMatch(/durable\s+7d\s+≥41%\s+resets in 3d[^\n]*recalled 2h ago/)
   // And the window that started over is reset, never its old 93%.
   expect(out.stdout).toMatch(/\s+5h\s+reset 1h ago/)
   expect(out.stdout).not.toContain('93%')
@@ -315,7 +315,7 @@ it('says where each sign-in stands now out of its last reading, a window that re
     }[]
   }
   expect(report.lastSaid).toHaveLength(1)
-  expect(report.lastSaid[0]).toMatchObject({ harness: 'claude-code', at: said, remembered: true })
+  expect(report.lastSaid[0]).toMatchObject({ harness: 'durable', at: said, remembered: true })
   expect(report.lastSaid[0]?.windows.map(({ label, used }) => ({ label, used }))).toEqual([
     { label: '7d', used: 41 },
   ])

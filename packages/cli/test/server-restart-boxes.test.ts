@@ -1,7 +1,7 @@
 import { appendFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { type AddressInfo, createServer } from 'node:net'
 import { join } from 'node:path'
-import { BOXED_HARNESSES, type BoxedHarness, NodeAgent, nodeHandler } from '@tade/node'
+import { NodeAgent, nodeHandler } from '@tade/node'
 import { LinkClient } from '@tade/protocol/client'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { Server } from '@tade/server'
@@ -24,24 +24,12 @@ import { openServerTade } from '../src/server-tade.ts'
 // every agent on ipax was, on 2026-12-11) nor a second agent launched beside it.
 //
 // In a \`none\` box. Real: the server, its journal, its Tade and queue,
-// \`tade/1\`, the node, its proxy, the box and its tmux. Stand-ins: the
-// orchestrator's model (never asked), the agent and its provider (fakes).
+// \`tade/1\`, the node, its proxy, the box, Tade's own Pi Durable agent beside
+// it and its tmux. Stand-ins: the orchestrator's model (never asked) and the
+// provider the agent's model calls reach (a fake).
 
 const KEY = 'sk-ant-api03-FAKE-server-restart'
-const STAND_IN_CLAUDE = join(
-  import.meta.dirname,
-  '../../harnesses/claude/test/fixtures/claude-in-a-box.mjs',
-)
 const PROJECT = 'tade'
-
-const HARNESSES: Record<string, BoxedHarness> = {
-  ...BOXED_HARNESSES,
-  'claude-code': {
-    ...(BOXED_HARNESSES['claude-code'] as BoxedHarness),
-    adapter: (at) =>
-      (BOXED_HARNESSES['claude-code'] as BoxedHarness).adapter({ ...at, bin: STAND_IN_CLAUDE }),
-  },
-}
 
 const closing: Array<() => Promise<unknown>> = []
 afterEach(async () => {
@@ -90,7 +78,7 @@ describe('a server restarted while its agent works in a box', () => {
         'workers:',
         '  routes:',
         '    default:',
-        '      harness: claude-code',
+        '      harness: durable',
         '      provider: anthropic',
         '',
       ].join('\n'),
@@ -106,7 +94,6 @@ describe('a server restarted while its agent works in a box', () => {
         secret,
         routes: withUpstreams(ROUTES, { anthropic: anthropic.url }),
         relayPort,
-        harnesses: HARNESSES,
       })
     /** The server, its Tade and the node, opened on their homes and linked. */
     const open = async () => {
@@ -156,7 +143,7 @@ describe('a server restarted while its agent works in a box', () => {
       project: PROJECT,
       slug: 'boxed',
       intent: 'say ok from a box',
-      harness: 'claude-code',
+      harness: 'durable',
       start: { after: [], prompt: 'say ok', touches: [] },
     })
     await until('its box on the node', async () => {

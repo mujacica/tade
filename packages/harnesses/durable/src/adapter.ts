@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
@@ -63,6 +64,7 @@ import { endOnHost, gaveUpSaid } from './lane-view.ts'
 import type { DurableLaunch } from './launch.ts'
 import { keptLimits, limitsIn, newer } from './limits.ts'
 import { CLAUDE_CODE, FAMILIES, type Offered, OPENAI_CODEX, resolveSaid, wanted } from './models.ts'
+import { availableModels } from './pi-models.ts'
 import { conversationKey, DURABLE, forgetConversation, storePath } from './record.ts'
 import {
   answerInStore,
@@ -355,7 +357,10 @@ export class DurableAdapter implements WorkerAdapter {
    * The families first, then the models each plan reaches, from pi-ai's own catalog: Claude's as
    * Claude Code offers them, OpenAI's as a ChatGPT login does. Not asked whether each is signed in —
    * that is a `claude` and a token refresh, and a picker asks this every time it opens; a model
-   * with no sign-in falls back when its agent starts (`fallbackFor`), and says so.
+   * with no sign-in falls back when its agent starts (`fallbackFor`), and says so. Then what pi's
+   * own `models.json` and model store add (`availableModels`) — an OpenRouter or a local endpoint
+   * somebody set up — which a route or the orchestrator may name; left out, a name like that was
+   * refused and the agent fell back to Claude Code with nothing said.
    */
   async models(): Promise<HarnessModel[]> {
     const families: HarnessModel[] = Object.entries(FAMILIES).map(([name, family]) => ({
@@ -378,7 +383,12 @@ export class DurableAdapter implements WorkerAdapter {
       name: `${model.name} on a ChatGPT plan`,
       contextWindow: model.contextWindow,
     }))
-    return [...families, ...claude, ...codex]
+    const offered = [...families, ...claude, ...codex]
+    const ids = new Set(offered.map((one) => one.id))
+    const configured = (
+      await availableModels(this.opts.home ?? homedir(), this.opts.env ?? process.env)
+    ).filter((one) => !ids.has(one.id))
+    return [...offered, ...configured]
   }
 
   async resolveModel(said: string): Promise<ModelFound> {
