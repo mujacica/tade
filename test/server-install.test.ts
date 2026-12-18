@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 import { CADDY_ADMIN } from '../packages/core/src/public-listener.ts'
+import { signInsOf } from '../packages/node/src/harnesses.ts'
 import { rootManifest } from '../scripts/release/repo.ts'
 
 // What has to be true of `curl -fsSL https://tade.sh/server | sudo sh` (design
@@ -550,5 +551,24 @@ describe('the server install', () => {
     // The link is asked of the running server as its own user, never made by the script.
     expect(text).toContain('until said="$(runuser -u "$USER_NAME" -- env HOME=/var/lib/tade-server')
     expect(text).toContain('"$tade" server owner-link --home /var/lib/tade-server 2>&1)"; do')
+  })
+
+  it('installs, pinned, every program the node signs a person in with, and nothing of pi or tmux', () => {
+    const ran = run([...ORIGIN, '--dry-run'])
+    expect(ran.status).toBe(0)
+    const install = ran.out.split('\n').find((line) => line.includes('install --global'))
+    for (const way of Object.values(signInsOf())) {
+      const pkg = way.program.install?.npm
+      expect(pkg, way.program.command).toBeDefined()
+      // A version pinned in the script, and that pin in the plan said and the npm line run.
+      const pin = new RegExp(`='(${pkg}@\\d+\\.\\d+\\.\\d+)'$`, 'm').exec(text)?.[1]
+      expect(pin, `${pkg} is pinned`).toBeDefined()
+      expect(ran.out).toContain(`${pin}`)
+      expect(install).toContain(` ${pin} `)
+    }
+    // Pi Durable comes with tade-sh: no harness of its own beside it, and no tmux to hold lanes.
+    expect(text).not.toContain('pi-coding-agent')
+    expect(text).not.toMatch(/\btmux\b/)
+    expect(ran.out).not.toMatch(/\btmux\b|pi-coding-agent/)
   })
 })

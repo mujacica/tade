@@ -1,4 +1,6 @@
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import type { Declared, RequiredProgram } from '@tade/core/programs'
 import type { BoxRoute } from '@tade/egress'
 import type { RunId, WorkerAdapter } from '@tade/harnesses-core'
 import { DurableAdapter } from '@tade/harnesses-durable'
@@ -114,6 +116,8 @@ interface SignInCommon {
   vendor: string
   /** The program, as run in the box. */
   argv: readonly string[]
+  /** That program, declared as every program Tade runs is: the install script puts it in place. */
+  program: RequiredProgram
   /** Its environment beyond the box's way out. */
   env: Readonly<Record<string, string>>
   /** The vendor's hosts it reaches, as `host:443`: the box's tunnels, and nothing else. */
@@ -156,6 +160,14 @@ export interface SignInHome {
 export const CLAUDE_SIGN_IN: SignInWay = {
   vendor: 'anthropic',
   argv: ['claude', 'setup-token'],
+  program: {
+    command: 'claude',
+    title: 'Claude Code',
+    why: 'signing a person in to their Claude plan (`claude setup-token`)',
+    versionArgs: ['--version'],
+    optional: true,
+    install: { npm: '@anthropic-ai/claude-code' },
+  },
   // A box's user is root inside, and Claude Code refuses to run as root unless told it is in a sandbox. It is.
   env: { IS_SANDBOX: '1' },
   hosts: [
@@ -181,6 +193,14 @@ export const CLAUDE_SIGN_IN: SignInWay = {
 export const CHATGPT_SIGN_IN: SignInWay = {
   vendor: 'openai',
   argv: ['codex', 'login', '--device-auth'],
+  program: {
+    command: 'codex',
+    title: 'Codex',
+    why: 'signing a person in to their ChatGPT plan (`codex login --device-auth`)',
+    versionArgs: ['--version'],
+    optional: true,
+    install: { npm: '@openai/codex' },
+  },
   env: {},
   hosts: ['auth.openai.com:443'],
   linkHosts: ['openai.com'],
@@ -265,4 +285,23 @@ export function signInWayOf(
       `there is no ${account} sign-in here: no agent on this node runs on it, and one can be signed in to ${Object.keys(all).join(' or ') || 'nothing'}`,
     )
   return way
+}
+
+/**
+ * The programs the node signs a person in with, in the shape the ports'
+ * declarations are folded in (`programsNeeded`, as `also`): so `claude` and
+ * `codex` are rows on the Programs list a person reads where a node is, which
+ * the install script puts in place. In use where a node has been linked in
+ * `home` — its `master` folder is there — as `sandboxesDeclared` reads it.
+ */
+export function signInsDeclared(
+  home: string,
+  registry: Readonly<Record<string, BoxedHarness>> = BOXED_HARNESSES,
+): Declared[] {
+  const linked = existsSync(join(home, 'master'))
+  return Object.entries(signInsOf(registry)).map(([account, way]) => ({
+    what: `the ${account} sign-in`,
+    inUse: linked,
+    programs: [way.program],
+  }))
 }

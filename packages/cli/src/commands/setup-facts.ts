@@ -145,22 +145,23 @@ export function speechDeclared(
 
 /**
  * What Tade Server's own steps declare — gVisor's runsc for the node's boxes,
- * cloudflared for its tunnel — folded into the same Programs list as every
- * port's, where Tade Server is installed: its home or its node's is on this
+ * Claude Code and Codex for its sign-ins, cloudflared for its tunnel —
+ * folded into the same Programs list as every port's, where Tade Server is installed: its home or its node's is on this
  * machine. Elsewhere nothing, as speech is nothing on a server: a laptop has
  * no box to run and no tunnel to keep. Imported only when asked, so neither
  * package is loaded for a question about anything else.
  */
 export async function serverDeclared(env: NodeJS.ProcessEnv = process.env): Promise<Declared[]> {
-  const [{ nodeHome, sandboxesDeclared }, { serverHome }, { tunnelDeclared }] = await Promise.all([
-    import('@tade/node'),
-    import('@tade/server/home'),
-    import('@tade/server/tunnel'),
-  ])
+  const [{ nodeHome, sandboxesDeclared, signInsDeclared }, { serverHome }, { tunnelDeclared }] =
+    await Promise.all([
+      import('@tade/node'),
+      import('@tade/server/home'),
+      import('@tade/server/tunnel'),
+    ])
   const server = serverHome(env)
   const node = nodeHome(env)
   if (!existsSync(server) && !existsSync(node)) return []
-  return [...sandboxesDeclared(node), ...tunnelDeclared(server)]
+  return [...sandboxesDeclared(node), ...signInsDeclared(node), ...tunnelDeclared(server)]
 }
 
 /**

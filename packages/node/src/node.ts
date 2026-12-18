@@ -1866,7 +1866,7 @@ export class NodeAgent {
     return { run, held }
   }
 
-  /** Words said to a lane's agent, into its turn, by its harness's own adapter — on Claude Code, typed into its lane. */
+  /** Words said to a lane's agent, into its turn, by its harness's own adapter. */
   async steer(lane: string, message: string): Promise<void> {
     const { run, held } = this.runOn(lane)
     await this.awake(held.start.id, 'steer')

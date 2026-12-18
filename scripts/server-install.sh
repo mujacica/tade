@@ -29,7 +29,9 @@
 #
 #   - the `tade-server` system user (no sudo, no login shell), its home
 #     `/var/lib/tade-server` and its node's `/var/lib/tade-node`;
-#   - Node, `tade-sh`, the harnesses its boxes run and pnpm, in `/opt/tade-server`;
+#   - Node, `tade-sh` (which carries Pi Durable, the one harness its boxes
+#     run), Claude Code and Codex for the node's subscription sign-ins, and
+#     pnpm, in `/opt/tade-server`;
 #   - gVisor's `runsc`, and the AppArmor profile that lets that one binary make
 #     user namespaces (Ubuntu restricts them; rootless gVisor needs them);
 #   - the two user units, `tade-server` and `tade-node`, as `tade server unit`
@@ -84,9 +86,14 @@ GVISOR_SHA512_X64='8f8f9763dc3dc7df0962ad1cd694d06542154f9b56bfc5d385d94efb698a5
 CLOUDFLARED_VERSION='2026.11.2'
 CLOUDFLARED_SHA256_X64='56f13335143ec0e22772963290683a84a04114a35ec64cbc794a4d39ff9bb8cf'
 CLOUDFLARED_SHA256_ARM64='04a7b7f08bce85d56b26ffe1fdbfbb21a074495a363d16f0783c40e25b5c5281'
-# The harnesses a box runs, pinned as Tade declares them.
+# Pi Durable, the one harness a box runs, is `tade-sh`'s own dependency (pi's
+# libraries with it), so nothing of pi's is installed beside it. What is, is
+# the two programs the node signs a person in to a subscription with, each
+# run in a box of its own (`CLAUDE_SIGN_IN`, `CHATGPT_SIGN_IN` in
+# packages/node/src/harnesses.ts, which declares them): Claude Code's `claude
+# setup-token` and Codex's `codex login --device-auth`.
 CLAUDE_CODE='@anthropic-ai/claude-code@2.1.337'
-PI='@earendil-works/pi-coding-agent@1.8.0'
+CODEX='@openai/codex@0.179.0'
 # pnpm, which a box's checks and its project's setup run (`pnpm install`), in
 # the Node every box is given: a box sees `/usr` and this Node's folder and no
 # home, so a pnpm the machine's user installed is not there. Its own copy and
@@ -242,11 +249,11 @@ plan() {
   say 'It installs, each pinned and checked:'
   say "  Node $NODE_VERSION                  $OPT/node"
   say "  ${from:-tade-sh${version:+@$version}}  $OPT/node (the command is $OPT/node/bin/tade)"
-  say "  $CLAUDE_CODE and $PI, the harnesses its boxes run"
+  say "  $CLAUDE_CODE and $CODEX, which the node signs in to Claude and ChatGPT with"
   say "  gVisor runsc $GVISOR_VERSION           /usr/local/lib/gvisor-$GVISOR_VERSION, and AppArmor's tade-runsc"
   [ -z "$tunnel" ] || say "  cloudflared $CLOUDFLARED_VERSION         /usr/local/lib/cloudflared-$CLOUDFLARED_VERSION"
   missing=''
-  for program in git tmux; do have "$program" || missing="$missing $program"; done
+  for program in git; do have "$program" || missing="$missing $program"; done
   [ -z "$missing" ] || say "  from this machine's packages:$missing"
   say "It makes the $USER_NAME user, /var/lib/tade-server, /var/lib/tade-node, and their two units."
   [ -z "$caddy" ] || say "It adds $name to Caddy's file, which then asks for its certificate, and moves Caddy's admin API off localhost:2019."
@@ -291,12 +298,13 @@ install_node() {
 
 install_tade() {
   npm="$OPT/node/bin/npm"
-  # The tarball, or the package, the two harnesses and pnpm, into the server's
-  # own Node: nothing of the machine's global npm, and none of their install
-  # scripts but Claude Code's own, run by path below, which fetches nothing —
-  # it links the binary its platform package already brought.
+  # The tarball, or the package, the two sign-in programs and pnpm, into the
+  # server's own Node: nothing of the machine's global npm, and none of their
+  # install scripts but Claude Code's own, run by path below, which fetches
+  # nothing — it links the binary its platform package already brought.
+  # Codex has none: its `bin` finds the binary its platform package brought.
   run env PATH="$OPT/node/bin:/usr/bin:/bin" "$npm" install --global --ignore-scripts \
-    "${from:-tade-sh${version:+@$version}}" "$CLAUDE_CODE" "$PI" "$PNPM"
+    "${from:-tade-sh${version:+@$version}}" "$CLAUDE_CODE" "$CODEX" "$PNPM"
   run env PATH="$OPT/node/bin:/usr/bin:/bin" "$OPT/node/bin/node" \
     "$OPT/node/lib/node_modules/@anthropic-ai/claude-code/install.cjs"
   tade="$OPT/node/bin/tade"
@@ -456,7 +464,7 @@ write_units() {
     chown "$USER_NAME:$USER_NAME" "$units/tade-server.service" "$units/tade-node.service"
   fi
   # What its services and their children find on PATH: the server's own Node,
-  # pi and Claude Code first, then the machine's.
+  # Claude Code and Codex first, then the machine's.
   say "+ write /var/lib/tade-server/.config/environment.d/tade-server.conf"
   if [ -z "$dry" ]; then
     install -d -o "$USER_NAME" -g "$USER_NAME" -m 0755 /var/lib/tade-server/.config/environment.d
