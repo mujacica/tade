@@ -7,6 +7,7 @@
 import { CALL_STATES, wordsIn } from '../conversation.js'
 import { classOn, el, into, keyed, textIn, toneOn } from '../dom.js'
 import { icon } from '../icons.js'
+import { answerShown } from '../tool-said.js'
 import { agentItems, HELPERS, helperSaid, textSaid } from './agent-items.js'
 import { button, foldable, markIn, markOf } from './make.js'
 import { briefSaid, callSaid, daySaid, runOf, runSaid } from './talk-items.js'
@@ -298,16 +299,45 @@ function stepBody(body, call, view) {
       textOf('What it was given'),
       restOf(),
       el('p', { class: 'ui-call-label' }),
+      el('p', { class: 'ui-call-head' }),
       textOf('What came of it'),
       restOf(),
+      el('button', { class: 'more ui-call-raw', attrs: { type: 'button' } }),
       el('p', { class: 'ui-call-label' }),
     )
+    body.children[7].addEventListener('click', () => {
+      body.tadeRaw = body.tadeRaw !== true
+      stepBody(body, body.tadeCall, body.tadeView)
+    })
   }
-  const [givenLabel, given, givenRest, cameLabel, came, cameRest, none] = body.children
+  body.tadeCall = call
+  body.tadeView = view
+  const [givenLabel, given, givenRest, cameLabel, head, came, cameRest, raw, none] = body.children
   textPart(givenLabel, given, givenRest, call.input, view)
   const text = call.result ?? (call.outcome === 'running' ? (call.progress?.text ?? null) : null)
   textIn(cameLabel, call.result === null ? 'So far' : 'Came of it')
-  textPart(cameLabel, came, cameRest, text !== null && text.words === '' ? null : text, view)
+  const shown = text === null || text.words === '' ? null : text
+  textPart(cameLabel, came, cameRest, shown, view)
+  // What came of it, as the window draws it: a table's count over its aligned
+  // lines, a failure's one sentence, the text as it came a press away.
+  const read =
+    call.result === null || shown === null
+      ? null
+      : answerShown(shown.words, call.outcome === 'failed')
+  const asWritten = body.tadeRaw === true
+  head.hidden = read === null || read.kind === 'text' || (read.kind === 'error' && !read.more)
+  textIn(head, read?.head ?? '')
+  classOn(head, 'is-failed', read?.kind === 'error')
+  raw.hidden = read === null || !read.more
+  textIn(raw, asWritten ? 'Show it read' : 'Show it as written')
+  if (read !== null && !asWritten && read.kind === 'table') {
+    textIn(came.firstElementChild, read.lines.join('\n'))
+    cameRest.hidden = true
+  }
+  if (read !== null && !asWritten && read.kind === 'error' && read.more) {
+    came.hidden = true
+    cameRest.hidden = true
+  }
   const said =
     call.result === null
       ? call.outcome === 'running'

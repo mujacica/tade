@@ -14,7 +14,6 @@ import { TROUBLES, troubleOf } from '../trouble.js'
 import { forgetUnsent } from '../unsent.js'
 import { asker } from './ask.js'
 import { button } from './make.js'
-import { followSystem, themeKept, themeOn } from './theme.js'
 
 const OPEN = { title: 'Open Tade on the machine', sub: 'Settings › Away view' }
 const NAME = { title: 'Name this device', sub: 'so you can tell it apart and remove it' }
@@ -235,8 +234,6 @@ export async function inHere(ask, agent) {
 
 /** The page at `/pair`, started. */
 export async function startPairing() {
-  themeOn(themeKept())
-  followSystem()
   const ask = asker({ session: null })
   const ticket = ticketIn()
   const standing = await ask('GET', '/api/devices')

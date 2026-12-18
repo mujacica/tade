@@ -63,6 +63,32 @@ declare module '*/assets/glyphs.js' {
   export function toolNamed(tool: unknown): string
 }
 
+declare module '*/assets/tool-said.js' {
+  export interface Tabular {
+    columns: string[]
+    rows: unknown[][]
+  }
+  export const CELL_MOST: number
+  export const TABLE_ROWS: number
+  export function parsedJson(text: string): { value: unknown; cut: boolean } | null
+  export function tabularOf(value: unknown): Tabular | null
+  export function tableSaid(table: Tabular, cut?: boolean): string
+  export function cellOf(value: unknown): string
+  export function tableLines(table: Tabular, cut?: boolean, most?: number): string[]
+  export function tableIn(text: string): { table: Tabular; cut: boolean } | null
+  export function errorSaid(text: string): string
+  export function answerShown(
+    text: string,
+    failed?: boolean,
+  ): {
+    kind: 'table' | 'error' | 'text'
+    head: string
+    lines: string[] | null
+    whole: string
+    more: boolean
+  }
+}
+
 declare module '*/assets/store.js' {
   export const SPEAKS: number
   /**
@@ -1023,12 +1049,91 @@ declare module '*/assets/next/words.js' {
   export function untilSaid(at: number | null | undefined, now: number): string
 }
 
-declare module '*/assets/next/theme.js' {
-  export const THEMES: readonly string[]
-  export function themeKept(): string
-  export function isDark(theme: string, systemDark: boolean): boolean
-  export function nextTheme(theme: string): string
-  export function keepTheme(theme: string): void
+declare module '*/assets/next/sizes.js' {
+  export const SIZES: Record<
+    'rail' | 'side' | 'list' | 'orch',
+    { prop: string; min: number; max: number; start: number; axis: 'x' | 'y'; word: string }
+  >
+  export const STEP: number
+  export function sized(name: string, px: number, room?: number): number
+  export function sizesIn(text: string | null | undefined): Record<string, number>
+  export function sizesKept(): Record<string, number>
+  export function dragged(name: string, from: number, by: number, room?: number): number
+  export function sizesOn(
+    body: unknown,
+    room?: (name: string) => number,
+  ): {
+    now(name: string): number
+    set(name: string, px: number, kept?: boolean): number
+    reset(name: string): number
+    grip(name: string): any
+  }
+}
+
+declare module '*/assets/next/foot.js' {
+  import type { Store } from '*/assets/store.js'
+  export function meteredOf(
+    limits: readonly unknown[],
+    now: number,
+    most?: number,
+  ): {
+    key: string
+    name: string
+    label: string
+    used: number
+    said: string
+    tone: string
+    resets: string
+  }[]
+  export function todayOf(
+    store: Store,
+  ): { spend: Record<string, number | boolean>; floor: boolean } | null
+  export function todaySaid(today: unknown): { list: string; billed: string }
+}
+
+declare module '*/assets/next/agents.js' {
+  import type { Row } from '*/assets/next/folds.js'
+  import type { Place } from '*/assets/next/place.js'
+  import type { Store } from '*/assets/store.js'
+  export function projectNow(
+    place: Place,
+    rows: readonly Row[],
+    names: readonly string[],
+  ): string | null
+  export function countsOf(
+    rows: readonly Row[],
+    project: string,
+  ): { key: string; glyph: string; n: number }[]
+  export function tabsView(
+    names: readonly string[],
+    rows: readonly Row[],
+    chosen: string | null,
+    place: Place,
+  ): {
+    key: string
+    name: string
+    accent: number
+    on: boolean
+    counts: { key: string; n: number }[]
+    href: string
+  }[]
+  export function agentsView(
+    store: Store,
+    rows: readonly Row[],
+    project: string | null,
+    place: Place,
+    now: number,
+  ): {
+    project: string
+    agents: { key: string; group: string; name: string; what: string; on: boolean; href: string }[]
+    queue: { key: string; name: string; why: string; href: string }[]
+    paused: boolean
+    clocks: unknown[]
+    links: { key: string; word: string; said: string; href: string }[]
+    started: string
+  } | null
+  export function projectTabsOf(): { node: any; update(tabs: unknown[]): void }
+  export function agentsSideOf(): { node: any; update(view: unknown): void }
 }
 
 declare module '*/assets/next/restart-hidden.js' {
@@ -1066,7 +1171,9 @@ declare module '*/assets/next/over.js' {
 
 declare module '*/assets/next/frame.js' {
   export function frameOf(ctx: unknown): {
-    side: { node: any }
+    top: { node: any; slot: any; here: any }
+    foot: { node: any }
+    bars: any
     tabs: { node: any }
     list: any
     announce: any
@@ -1970,6 +2077,8 @@ declare module '*/assets/next/rail.js' {
     mono: string
     state: 'live' | 'stale' | 'down'
     kind: 'this' | 'server'
+    tone: number | null
+    edge: 'need' | 'fail' | 'work' | null
     need: number | null
     on: boolean
     line: string
@@ -2002,7 +2111,23 @@ declare module '*/assets/next/rail.js' {
     chosen: string,
     hereNeed: number | null,
     now: number,
+    hereMarks?: readonly string[],
   ): Tile[]
+  export const MACHINE_TONE_COUNT: number
+  export function hashOf(name: string): number
+  export function badgesOf(
+    places: readonly { id: string; name: string }[],
+  ): { letter: string; tone: number }[]
+  export function edgeOf(
+    marks: readonly string[],
+    reached?: boolean,
+  ): 'need' | 'fail' | 'work' | null
+  export function inboxFace(counts: { total: number; unseen: number; tade: number }): {
+    mood: 'clear' | 'tade' | 'new' | 'seen'
+    label: string
+    edge: 'need' | 'work' | null
+    line: string
+  }
   export function elsewhereNeed(tiles: readonly Tile[]): number
   export const ALL_MACHINES: string
   export function pillSaid(

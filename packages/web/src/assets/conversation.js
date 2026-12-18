@@ -31,6 +31,7 @@
 import { classOn, el, into, textIn, toneOn } from './dom.js'
 import { toolNamed } from './glyphs.js'
 import { markdownIn } from './markdown.js'
+import { answerShown } from './tool-said.js'
 
 /**
  * How a call went, as its glyph, its word and its tone — never colour alone,
@@ -171,6 +172,7 @@ export function callIn(node, one, at = null) {
     node.tadeAnswer = {
       where,
       answered: call.answered,
+      failed: one.outcome === 'failed',
       carried,
       read: carried === null ? null : { says: 'words', text: carried },
     }
@@ -217,19 +219,27 @@ function partsOf(row, one, state, call) {
 /** What a call was handed and what it answered, each under its own label. */
 function partsIn(body, call, held) {
   if (body.children.length === 0) {
+    const raw = el('button', { class: 'more ui-call-raw', attrs: { type: 'button' } })
+    raw.addEventListener('click', () => {
+      body.tadeRaw = body.tadeRaw !== true
+      partsIn(body, null, body.tadeHeld)
+    })
     into(
       body,
       el('p', { class: 'ui-call-label', text: 'Handed' }),
       callText('What it was handed'),
       el('p', { class: 'ui-call-label', text: 'Answered' }),
+      el('p', { class: 'ui-call-head' }),
       callText('What it answered'),
+      raw,
       el('p', { class: 'ui-call-label' }),
     )
   }
-  const [handedLabel, handed, answeredLabel, answered, none] = body.children
+  body.tadeHeld = held
+  const [handedLabel, handed, answeredLabel, head, answered, raw, none] = body.children
   if (call !== null) fill(handedLabel, handed, call.input?.words ?? null)
   const whole = held.read?.says === 'words' ? held.read.text : null
-  fill(answeredLabel, answered, whole)
+  shownIn(answeredLabel, head, answered, raw, whole, held.failed === true, body.tadeRaw === true)
   const said = noAnswer(held)
   textIn(none, said)
   none.hidden = said === ''
@@ -255,6 +265,24 @@ const NO_ANSWER = {
   unread: 'Its harness’s record is there and could not be read. Open it again to try again.',
   gone: 'The machine did not answer. Open it again to try again.',
   'not here': 'What it answered is not on this device',
+}
+
+/**
+ * A call's answer as the window draws it (`answerShown`): a table's count and
+ * columns over its aligned lines, an error's one sentence in red, and the text
+ * as it came a press away; anything else as it came.
+ */
+function shownIn(label, head, frame, raw, whole, failed, asWritten) {
+  const shown = whole === null ? null : answerShown(whole, failed)
+  const table = shown?.kind === 'table' && !asWritten
+  fill(label, frame, shown === null ? null : table ? shown.lines.join('\n') : whole)
+  // An error says its sentence over the text, which stays a press away where it says more.
+  head.hidden = shown === null || shown.kind === 'text' || (shown.kind === 'error' && !shown.more)
+  textIn(head, shown?.head ?? '')
+  classOn(head, 'is-failed', shown?.kind === 'error')
+  if (shown?.kind === 'error' && shown.more && !asWritten) frame.hidden = true
+  raw.hidden = shown === null || !shown.more
+  textIn(raw, asWritten ? 'Show it read' : 'Show it as written')
 }
 
 function fill(label, frame, words) {

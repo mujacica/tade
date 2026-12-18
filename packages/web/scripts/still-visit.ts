@@ -130,12 +130,9 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
   const win = new Listening()
   const streams: (Listening & { readyState: number; close: () => void })[] = []
   const at = { pathname: '/', hash: '', search: '' }
-  // The theme a visit asks for is the one kept on this device (`theme.js`'s key),
-  // and the system's, so neither the kept choice nor `system` draws the other.
-  const theme = visit.theme ?? 'dark'
-  const store = new Map<string, string>(
-    visit.theme === undefined ? [] : [['tade.next.theme', visit.theme]],
-  )
+  // The page is dark, the one theme there is: the system is said to be dark too.
+  const theme = 'dark'
+  const store = new Map<string, string>()
 
   /** What the server answers each `GET` the page makes, out of the same functions. */
   const fetched = (path: string, init: { method?: string } = {}) => {

@@ -324,7 +324,12 @@ describe('the real folder', () => {
     // Answering what an agent put up in its lane by its options went the same day
     // (`lane-reply.js`, its lines in `pane.js`, the Inbox's deadline and presses),
     // since no harness puts anything up so: the bound stays where it was.
-    expect(wire).toBeLessThan(134 * 1024)
+    // 134 KB until the redesign (2026-12-18, the mock the person approved): the
+    // window's own regions drawn for a browser — the rail with the Inbox's tile,
+    // the project tabs, the agents sidebar, the foot bar, and every pane resized
+    // by dragging and kept per device (`agents.js`, `foot.js`, `sizes.js`,
+    // `side.css`), with the light theme taken out: about 2.1 KB, 136.1 KB then.
+    expect(wire).toBeLessThan(137 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -403,6 +408,9 @@ describe('the real folder', () => {
     // first visit's, so this is raised rather than a screen moved. 322 KB until
     // the Inbox's card (above), asked for by the person: 328.5 KB then. 329 KB
     // until the Inbox became every machine's (above): about 1.8 KB, 329.7 KB then.
-    expect(wire).toBeLessThan(331 * 1024)
+    // 331 KB until the redesign (above), asked for by the person, with a tool's
+    // answer read as the window reads it (`tool-said.js`, a table and an error's
+    // one sentence, asked for the same day): about 5 KB, 336.4 KB then.
+    expect(wire).toBeLessThan(338 * 1024)
   })
 })

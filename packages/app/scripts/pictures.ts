@@ -93,11 +93,11 @@ export const REEL: Reel = {
 export const PAGE_REEL = {
   file: 'away-page.svg',
   about:
-    'Tade’s page on a laptop and then a phone, drawing the same morning as the window: the ' +
-    'machine rail with this Mac and the Tade Server it links to, the projects, every agent by ' +
-    'what it needs — waiting on you, failed, open for ' +
-    'review, working — and the agent waiting on `npm i stripe@15` open beside them with Allow ' +
-    'and Deny; on the phone the list, that agent and the conversation with Tade, side by side.',
+    'Tade’s page on a laptop and then a phone, laid out as the window is: the rail with the ' +
+    'Inbox and this Mac and the Tade Server it links to, the projects as tabs, checkout’s ' +
+    'agents, queue and work down the side, the agent waiting on `npm i stripe@15` open with ' +
+    'Allow and Deny, the orchestrator along the bottom and the plan windows in the foot bar; on ' +
+    'the phone the agents, that agent and the Inbox, side by side.',
   width: 1280,
   height: 800,
   /** Where a phone would type it, which is where `tade web` says it listens. */
@@ -112,7 +112,7 @@ export const PAGE_REEL = {
     width: 1280,
     height: 800,
     pointer: 'fine',
-    paths: ['/?t=checkout/stripe-v15'],
+    paths: ['/?v=agents&j=checkout&t=checkout/stripe-v15'],
   } satisfies Visit,
   deskHold: 4,
   phone: {
@@ -120,7 +120,7 @@ export const PAGE_REEL = {
     width: 360,
     height: 744,
     pointer: 'coarse',
-    paths: ['/', '/?t=checkout/stripe-v15', '/?v=tade'],
+    paths: ['/?v=agents&j=checkout', '/?t=checkout/stripe-v15', '/?v=you'],
   } satisfies Visit,
   phoneHold: 6,
 } as const

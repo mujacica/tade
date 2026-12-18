@@ -475,7 +475,7 @@ export function talkScreen(ctx) {
       outbox.seen(lines.all().slice(-200), ctx.session()?.device ?? null)
       names = next.rows.map((row) => `${row.key}:${row.name}`).join('|')
       byKey = new Map(next.rows.map((row) => [row.key, row]))
-      textIn(sub, talk?.model ? `Runs on ${talk.model}` : next.on ? '' : 'Always here')
+      textIn(sub, talk?.model ? `Runs on ${talk.model}` : '')
       classOn(node, 'is-off', talk === null)
       composer.update(talk)
       draw()

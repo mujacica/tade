@@ -459,6 +459,22 @@
   white-space: pre-wrap;
   line-height: 1.5;
 }
+.ui-call-head {
+  font: 500 13px / 1.4 var(--mono);
+  color: var(--ink);
+}
+.ui-call-head.is-failed {
+  color: var(--st-fail);
+  font-family: var(--ui);
+  font-size: 14px;
+}
+/* A table keeps its columns: it scrolls sideways rather than wrapping a row. */
+.ui-call-head:not([hidden]):not(.is-failed) + .ui-call-text pre {
+  white-space: pre;
+}
+.ui-call-raw {
+  justify-self: start;
+}
 
 @media (max-width: 1100px) {
   .mh {

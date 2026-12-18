@@ -185,13 +185,15 @@ given the ones that concern their work.
 
 The away view is the same work in a browser. On this machine it just opens, at any of its addresses —
 no code, no passkey, the way the terminal needs none. A phone pairs by scanning a code and then logs
-in with a passkey, and acts as you until the session runs out. It has every agent in one list — the
-Inbox first, from every machine, then what is working and for how long, and what finished — and
-beside it the one you opened, its words as they are written, and the conversation with Tade. The
-queue, documents, changes, checks, reviews, terminals and settings are each a screen, and Ctrl K
-finds any of them. **Sign out** or `tade web revoke` takes a device back.
+in with a passkey, and acts as you until the session runs out. It is laid out as the window is: the
+Inbox and each machine down a rail, the projects as tabs, a project's agents, queue and work down the
+side, the agent you opened in the middle, the conversation with Tade along the bottom and the plan
+windows in the foot bar. Every edge drags, and each device keeps its own sizes. On a phone the same
+parts are stacked, with Agents, Inbox, Tade and Settings along the bottom. The queue, documents,
+changes, checks, reviews, terminals and settings are each a screen, and Ctrl K finds any of them.
+**Sign out** or `tade web revoke` takes a device back.
 
-![Tade's page on a laptop and then a phone: every agent in one list, the one waiting first with Allow and Deny, and an agent's own words beside it](https://raw.githubusercontent.com/mujacica/tade/main/images/away-page.svg)
+![Tade's page on a laptop and then a phone, laid out as the window is: the machines rail, the projects as tabs, a project's agents down the side and the one waiting on you open with Allow and Deny](https://raw.githubusercontent.com/mujacica/tade/main/images/away-page.svg)
 
 `away` in the strip opens the **AWAY VIEW** panel: what is listening and who could reach it, the
 code to scan, and every device paired, each with **Sign out**.

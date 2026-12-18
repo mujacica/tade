@@ -39,7 +39,7 @@ const PAGES = ['next/index.html', 'next/pair.html']
 
 /** The files that keep something on a device, and the one key each keeps it under. */
 const KEEPERS = new Map([
-  ['next/theme.js', 'THEME_KEY'],
+  ['next/sizes.js', 'SIZES_KEY'],
   ['next/restart-hidden.js', 'RESTART_HIDDEN_KEY'],
   ['unsent.js', 'UNSENT_KEY'],
   ['next/unsent.js', 'UNSENT_KEY'],
@@ -229,8 +229,8 @@ describe('what the client may never do', () => {
       const text = readFileSync(join(DIR, name), 'utf8')
       expect(text, name).not.toContain('document.cookie')
       expect(text, name).not.toContain('sessionStorage')
-      // **Three things are kept in `localStorage`.** Whether the Desk is dark or
-      // light (`next/theme.js`), which version of Tade the restart bar was put
+      // **Three things are kept in `localStorage`.** How wide or tall each pane
+      // was dragged (`next/sizes.js`), which version of Tade the restart bar was put
       // away for (`next/restart-hidden.js`), and **the person's own words**, on
       // their yes: what they typed to Tade or an agent on the Desk and have not sent
       // (`next/unsent.js`, deleted by `unsent.js`; `desk-unsent.test.ts`,
@@ -240,7 +240,7 @@ describe('what the client may never do', () => {
     }
   })
 
-  it('keeps nothing in localStorage but the Desk’s colours and its unsent words, each under one key', () => {
+  it('keeps nothing in localStorage but the Desk’s pane sizes and its unsent words, each under one key', () => {
     for (const [name, named] of KEEPERS) {
       const text = readFileSync(join(DIR, name), 'utf8')
       const uses = [...text.matchAll(/localStorage\?\.(\w+)\(([^)]*)\)/g)].map((one) => [

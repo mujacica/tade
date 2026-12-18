@@ -72,6 +72,79 @@ export function placeLine(place, need, now) {
   return parts.join(' · ')
 }
 
+/** How many tones the machines are painted in: `skin.ts`' `MACHINE_TONES`, `--m-0`…`--m-7`. */
+export const MACHINE_TONE_COUNT = 8
+
+/** A name's place on the wheel of tones, as the window's `hashOf` (`view/rail.ts`): the same every day. */
+export function hashOf(name) {
+  let hash = 0
+  for (const ch of String(name)) hash = (hash * 31 + (ch.codePointAt(0) ?? 0)) >>> 0
+  return hash
+}
+
+/**
+ * Each place's letter and tone, in the rail's order, as the window's
+ * `badgesOf` gives them: the name's first letter no place before it has (this
+ * machine's, its last word's), and this machine the first tone, every other
+ * the one its name falls on, or the next free one.
+ */
+export function badgesOf(places) {
+  const letters = new Set()
+  const taken = new Set()
+  return places.map((place) => {
+    const here = place.id === HERE
+    const name = String(place.name ?? '')
+    const word = here ? (name.split(' ').at(-1) ?? name) : name
+    const candidates = [...word.toUpperCase()].filter((ch) => /[A-Z0-9]/.test(ch))
+    const letter = candidates.find((ch) => !letters.has(ch)) ?? candidates[0] ?? '?'
+    letters.add(letter)
+    const first = here ? 0 : hashOf(name) % MACHINE_TONE_COUNT
+    let tone = first
+    for (let step = 0; step < MACHINE_TONE_COUNT; step++) {
+      const next = (first + step) % MACHINE_TONE_COUNT
+      if (!taken.has(next)) {
+        tone = next
+        break
+      }
+    }
+    taken.add(tone)
+    return { letter, tone }
+  })
+}
+
+/**
+ * The edge a tile wears, as the window's `edgeOf`: the most severe of what is
+ * on that machine — what waits on you, what failed, what is going — and
+ * nothing where nothing is, or where it is not reached.
+ */
+export function edgeOf(marks, reached = true) {
+  if (!reached) return null
+  if (marks.includes('needs-you')) return 'need'
+  if (marks.includes('failed')) return 'fail'
+  if (marks.includes('working')) return 'work'
+  return null
+}
+
+/** The marks of every agent a place listed. */
+const marksAt = (place) => place.projects.flatMap((one) => one.agents.map((agent) => agent.mark))
+
+/**
+ * The Inbox's tile, as the window's `inboxFace` draws it: amber while nothing
+ * waits on you (`✓`, or `◆` while Tade is deciding something), violet with the
+ * count the moment something does — the bright one while any of it is new, a
+ * step deeper once all of it was seen.
+ */
+export function inboxFace({ total, unseen, tade }) {
+  if (total > 0) {
+    const mood = unseen > 0 ? 'new' : 'seen'
+    const label = total > 99 ? '99' : String(total)
+    const line = mood === 'new' ? `${unseen} new` : `${total} seen`
+    return { mood, label, edge: 'need', line }
+  }
+  if (tade > 0) return { mood: 'tade', label: '◆', edge: 'work', line: `${tade} with Tade` }
+  return { mood: 'clear', label: '✓', edge: null, line: 'all clear' }
+}
+
 /** What one place's tile says to whoever cannot see it: its name, then its line. */
 export const tileSaid = (place, need, now) => `${place.name} · ${placeLine(place, need, now)}`
 
@@ -83,13 +156,19 @@ export const badgeSaid = (need) => (need === null || need <= 0 ? '' : need > 99 
  * count (`hereNeed`), so its tile and its Inbox never disagree; another's is
  * what that place said waits there.
  */
-export function tilesOf(places, chosen, hereNeed, now) {
-  return placesIn(places).map((place) => {
-    const need = place.id === HERE ? hereNeed : place.inbox
+export function tilesOf(places, chosen, hereNeed, now, hereMarks = []) {
+  const all = placesIn(places)
+  const badges = badgesOf(all)
+  return all.map((place, at) => {
+    const here = place.id === HERE
+    const need = here ? hereNeed : place.inbox
+    const badge = badges[at] ?? { letter: '?', tone: 0 }
     return {
       id: place.id,
       name: place.name,
-      mono: monogramOf(place.name),
+      mono: badge.letter,
+      tone: place.state === 'down' ? null : badge.tone,
+      edge: edgeOf(here ? hereMarks : marksAt(place), here || place.state === 'live'),
       state: place.state,
       kind: place.kind,
       need,
@@ -230,12 +309,13 @@ export async function pressThere(ctx, place, task, verb) {
   return (await deliver(ctx, verb, body)).said
 }
 
-/** One tile: its monogram, its state ring and its badge. */
+/** One tile: its letter on its tone, its edge, its badge, and its name under it. */
 function tileNode(ctx) {
   const node = el('a', { class: 'rail-tile' })
-  const mono = el('span', { attrs: { 'aria-hidden': 'true' } })
+  const mono = el('span', { class: 'rail-letter', attrs: { 'aria-hidden': 'true' } })
   const badge = el('span', { class: 'rail-badge', attrs: { 'aria-hidden': 'true' } })
-  into(node, mono, badge)
+  const tip = el('span', { class: 'rail-tip', attrs: { 'aria-hidden': 'true' } })
+  into(node, mono, badge, tip)
   node.addEventListener('click', (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
@@ -244,13 +324,22 @@ function tileNode(ctx) {
   return node
 }
 
+/** The class a tile's tone and edge are drawn with. */
+const toneClass = (tile) => `tone-${tile.tone === null ? 'off' : tile.tone}`
+
 function tileIn(node, tile) {
   node.dataset.place = tile.id
   textIn(node.firstChild, tile.mono)
+  for (const one of [...node.classList])
+    if (one.startsWith('tone-') || one.startsWith('edge-')) node.classList.remove(one)
+  node.classList.add(toneClass(tile))
+  if (tile.edge) node.classList.add(`edge-${tile.edge}`)
+  if (node.children[2] !== undefined) textIn(node.children[2], tile.name)
   const words = badgeSaid(tile.need)
-  textIn(node.lastChild, words)
-  node.lastChild.hidden = tile.need === null || tile.need <= 0
-  classOn(node.lastChild, 'is-dot', words === '' && (tile.need ?? 0) > 0)
+  const badge = node.children[1]
+  textIn(badge, words)
+  badge.hidden = tile.need === null || tile.need <= 0
+  classOn(badge, 'is-dot', words === '' && (tile.need ?? 0) > 0)
   classOn(node, 'on', tile.on)
   classOn(node, 'stale', tile.state === 'stale')
   classOn(node, 'down', tile.state === 'down')
@@ -261,14 +350,32 @@ function tileIn(node, tile) {
   else node.removeAttribute('aria-current')
 }
 
-/** The rail: a column of tiles on a wide screen, and nothing where there is one place. */
+/**
+ * The rail: Tade's mark, the Inbox's tile — what waits on you on every machine —
+ * then under a rule each machine, this one first. Always there on a wide
+ * screen, as the window's rail is while anything waits or a server is linked.
+ */
 export function railOf(ctx) {
-  const node = el('nav', { class: 'rail', attrs: { 'aria-label': 'Machines' } })
+  const node = el('nav', { class: 'rail', attrs: { 'aria-label': 'Inbox and machines' } })
+  const brand = el('span', { class: 'rail-brand', attrs: { 'aria-hidden': 'true' } })
+  const inbox = el('a', { class: 'rail-tile rail-inbox', attrs: { href: '/' } })
+  into(
+    inbox,
+    el('span', { class: 'rail-letter', attrs: { 'aria-hidden': 'true' } }),
+    el('span', { class: 'rail-tip', text: 'Inbox', attrs: { 'aria-hidden': 'true' } }),
+  )
+  inbox.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    ctx.inbox()
+  })
+  const rule = el('span', { class: 'rail-rule', attrs: { 'aria-hidden': 'true' } })
   const tiles = el('div', { class: 'rail-tiles' })
-  node.append(tiles)
+  into(node, brand, inbox, rule, tiles)
   return {
     node,
-    update(tilesNow) {
+    /** The machines' tiles, and the Inbox's face (`inboxFace`) with whether it is the one shown. */
+    update(tilesNow, face = null, on = false) {
       keyed(
         tiles,
         tilesNow,
@@ -276,6 +383,19 @@ export function railOf(ctx) {
         () => tileNode(ctx),
         tileIn,
       )
+      inbox.hidden = face === null
+      if (face === null) return
+      textIn(inbox.firstChild, face.label)
+      for (const one of [...inbox.classList])
+        if (one.startsWith('mood-') || one.startsWith('edge-')) inbox.classList.remove(one)
+      inbox.classList.add(`mood-${face.mood}`)
+      if (face.edge) inbox.classList.add(`edge-${face.edge}`)
+      classOn(inbox, 'on', on)
+      const said = `Inbox · ${face.line}`
+      if (inbox.getAttribute('aria-label') !== said) inbox.setAttribute('aria-label', said)
+      if (inbox.title !== said) inbox.title = said
+      if (on) inbox.setAttribute('aria-current', 'page')
+      else inbox.removeAttribute('aria-current')
     },
   }
 }

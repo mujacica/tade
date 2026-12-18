@@ -857,7 +857,7 @@ describe('what is typed to it and not sent', () => {
     const other = JSON.parse(kept())
     other.talks[`agent:\u001f${WORKING}`].draft.words = 'the same box, and more'
     stored.set('tade.next.unsent', JSON.stringify(other))
-    tell('tade.next.theme')
+    tell('tade.next.sizes')
     expect(page.input.value).toBe('the same box')
     tell('tade.next.unsent')
     expect(page.input.value).toBe('the same box, and more')

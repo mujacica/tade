@@ -1,56 +1,50 @@
-// What stands around the list and the pane: the sidebar on a wide screen, the
-// bottom bar on a narrow one, the head of the list, and the bars the page
-// raises about itself. Built once and patched, never rebuilt.
+// What stands around everything else, as the window's own regions: the rail
+// (`rail.js`), the project tabs along the top with Find, the agents sidebar
+// (`agents.js`), the pane, the orchestrator's strip (`talk.js`) and the foot
+// bar under it — the buttons that are not about an agent, the plan windows
+// with the least room, and what today came to. On a phone the same parts are
+// stacked, and the foot's pages are the tabs along the bottom.
+// Built once and patched, never rebuilt.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
-import { pressureOf, shareSaid } from './folds.js'
-import { button, kbd } from './make.js'
-import { filtered, filterSaid, HOME, MACHINE, onPlain, pathOf } from './place.js'
-import { keepTheme, nextTheme, THEMES, themeKept } from './theme.js'
-import { agoSaid, untilSaid } from './words.js'
-
-/**
- * The screens at the top of the sidebar: the Inbox, which is what waits on you,
- * then Documents, Projects and Settings. The queue is drawn in each project, and
- * the conversation with Tade is at the sidebar's foot (`TALK`).
- */
-const SCREENS = [
-  { key: 'you', word: 'Inbox', icon: 'inbox', count: 'need', hot: true },
-  { key: 'docs', word: 'Documents', icon: 'file', count: 'docs' },
-  { key: 'projects', word: 'Projects', icon: 'folder', also: 'project' },
-  // Every setting, and the screens that are about the machine (`settings-groups.js`).
-  { key: 'settings', word: 'Settings', icon: 'more', side: true, plain: true },
-]
-const TALK = { key: 'tade', word: 'Tade', icon: 'talk' }
-/** Five fit along a phone's foot, Find the fifth: Settings is at the end of the list, and in Find. */
-const TABS = [...SCREENS.filter((screen) => screen.side !== true), TALK]
-
-export const THEME_WORDS = {
-  system: 'Colours: as the system',
-  dark: 'Colours: dark',
-  light: 'Colours: light',
-}
+import { meteredOf, todaySaid } from './foot.js'
+import { button } from './make.js'
+import { filtered, filterSaid, HOME, onPlain, pathOf } from './place.js'
 
 /** The key that opens Find and every act: ⌘K where the keyboard has one, else Ctrl K. */
 export const FIND_KEY = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '')
   ? '⌘K'
   : 'Ctrl K'
 
+/**
+ * The phone's tabs: the agents, the Inbox, the conversation with Tade, and
+ * Settings — Usage is one of its screens. `also` are the views each is lit on.
+ */
+const TABS = [
+  { key: 'agents', word: 'Agents', icon: 'queue', also: ['project'] },
+  { key: 'you', word: 'Inbox', icon: 'inbox', count: true },
+  { key: 'tade', word: 'Tade', icon: 'talk' },
+  { key: 'settings', word: 'Settings', icon: 'more', plain: true },
+]
+
+/** The foot bar's pages, as the window's foot has them: a press each, and nothing about an agent. */
+const PAGES = [
+  { key: 'extensions', word: 'Extensions' },
+  { key: 'settings', word: 'Settings' },
+  { key: 'usage', word: 'Usage' },
+]
+
 export function frameOf(ctx) {
-  const side = sideOf(ctx)
+  const top = topOf(ctx)
   const tabs = tabsOf(ctx)
+  const foot = footOf()
   const bars = el('div', { class: 'bars', attrs: { role: 'status' } })
-  const list = el('section', { class: 'list', attrs: { 'aria-label': 'List' } })
+  const list = el('section', { class: 'list', attrs: { 'aria-label': 'Inbox' } })
   const head = el('header', { class: 'lh' })
   const title = el('h1')
+  const count = el('span', { class: 'lh-n' })
   const outside = el('p', { class: 'quiet outside-need' })
-  const find = button('Find or do anything', {
-    kind: 'bare find-press',
-    icon: 'search',
-    key: FIND_KEY,
-    does: () => ctx.find(),
-  })
   const tools = el('div', { class: 'tools' })
   const pick = button('', {
     kind: 'pick-press',
@@ -66,18 +60,21 @@ export function frameOf(ctx) {
   })
   const by = button('By project', { kind: 'by', does: () => ctx.byProject() })
   into(tools, pick, clear, by)
-  into(head, title, find)
-  into(list, head, tools, outside, bars)
+  into(head, title, count)
+  into(list, head, tools, outside)
   const announce = el('p', { class: 'sr-only', attrs: { 'aria-live': 'polite' } })
 
   return {
-    side,
+    top,
     tabs,
+    foot,
+    bars,
     list,
     announce,
     update(view) {
       const { place } = view
       textIn(title, 'Inbox')
+      textIn(count, view.all.need > 0 ? String(view.all.need) : '')
       textIn(pick.querySelector('.btn-words'), filterSaid(place))
       classOn(pick, 'is-on', filtered(place))
       clear.hidden = !filtered(place)
@@ -90,258 +87,153 @@ export function frameOf(ctx) {
           : `${needs} outside this filter.`,
       )
       by.setAttribute('aria-pressed', place.byProject ? 'true' : 'false')
-      side.update(view)
+      top.update(view)
       tabs.update(view)
+      foot.update(view)
       barsIn(bars, view.bars)
     },
   }
 }
 
-/** One screen's link, for the sidebar and the bottom bar alike. */
-function screenLink(ctx, screen, drawn) {
-  const link = el('a', { attrs: { href: HOME_OF(screen.key, HOME) } })
-  if (drawn) link.append(icon(screen.icon))
-  into(link, el('span', { text: screen.word }), el('span', { class: 'n' }))
+/** A link to a place on the page, opened in it unless a new tab was asked for. */
+function placeLink(ctx, klass, go) {
+  const link = el('a', { class: klass })
   link.addEventListener('click', (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
-    ctx.screen(screen.key)
+    go()
   })
   return link
 }
 
-const HOME_OF = (view, place) =>
-  pathOf({
-    ...HOME,
-    view,
-    projects: place.projects,
-    byProject: place.byProject,
+/** Along the top: the machine you are on (a phone's), the project tabs, and Find. */
+function topOf(ctx) {
+  const node = el('header', { class: 'top' })
+  const here = el('div', { class: 'top-here' })
+  const brand = el('span', { class: 'brand', attrs: { 'aria-hidden': 'true' } })
+  const name = el('span', { class: 'top-name' })
+  into(here, brand, name)
+  const slot = el('div', { class: 'top-tabs' })
+  const find = button('Find or do anything', {
+    kind: 'find-press',
+    icon: 'search',
+    key: FIND_KEY,
+    does: () => ctx.find(),
   })
-
-function screensIn(links, view, screens = SCREENS) {
-  for (const [at, screen] of screens.entries()) {
-    const link = links[at]
-    const { view: now } = view.place
-    const on =
-      now === screen.key || now === screen.also || (screen.plain === true && onPlain(view.place))
-    classOn(link, 'on', on)
-    if (on) link.setAttribute('aria-current', 'page')
-    else link.removeAttribute('aria-current')
-    const n = screen.count === undefined ? 0 : view.counts[screen.count]
-    classOn(link, 'hot', screen.hot === true && n > 0)
-    const all = screen.count === undefined ? 0 : view.all[screen.count]
-    // The Inbox says all clear in Tade's amber, as the window's tile does
-    // (`inbox-tile.ts`): only when nothing waits anywhere, never under a filter.
-    const clear = screen.hot === true && all === 0
-    classOn(link, 'clear', clear)
-    // Filtered, how many of how many, so a small number is never read as all of it.
-    textIn(link.lastChild, clear ? '✓' : n === all ? (n > 0 ? String(n) : '') : `${n} of ${all}`)
-    link.setAttribute('href', HOME_OF(screen.key, view.place))
+  into(node, here, slot, find)
+  return {
+    node,
+    /** Where the project tabs go (`agents.js`'s `projectTabsOf`). */
+    slot,
+    /** Where the phone's machine pill goes, beside the name. */
+    here,
+    update(view) {
+      textIn(name, view.machine ?? '')
+    },
   }
 }
 
+/** The phone's tabs along the bottom. */
 function tabsOf(ctx) {
   const node = el('nav', { class: 'tabs', attrs: { 'aria-label': 'Screens' } })
-  const links = TABS.map((screen) => screenLink(ctx, screen, true))
-  const find = el('button', { attrs: { type: 'button' } })
-  into(find, icon('search'), el('span', { text: 'Find' }))
-  find.addEventListener('click', () => ctx.find())
-  into(node, ...links, find)
-  return { node, update: (view) => screensIn(links, view, TABS) }
-}
-
-/**
- * Whether the conversation with Tade stays open beside everything on a very
- * wide screen: off at every load, as the person asked for it folded by default,
- * and kept in memory alone (nothing new goes on a device's disk, `assets.test.ts`).
- */
-let beside = false
-export const talkBeside = () => beside
-const keepBeside = (on) => {
-  beside = on
-}
-
-function sideOf(ctx) {
-  const node = el('aside', {
-    class: 'side',
-    attrs: { 'aria-label': 'Screens, projects and machines' },
+  const links = TABS.map((tab) => {
+    const link = placeLink(ctx, 'tab', () => ctx.screen(tab.key))
+    into(link, icon(tab.icon), el('span', { text: tab.word }), el('span', { class: 'n' }))
+    return link
   })
-  const brand = el('div', { class: 'brand' })
-  into(brand, el('i', { attrs: { 'aria-hidden': 'true' } }), el('span', { text: 'Tade' }))
-  const nav = el('nav', { class: 'nav' })
-  const links = SCREENS.map((screen) => screenLink(ctx, screen, false))
-  const find = el('button', { attrs: { type: 'button' } })
-  into(find, el('span', { text: 'Find or do' }), kbd(FIND_KEY))
-  find.addEventListener('click', () => ctx.find())
-  into(nav, ...links, find)
-  const projects = linksOf('Projects')
-  const machines = linksOf('Machines')
-  machines.node.classList.add('is-machines')
-  // The conversation is always at the foot, and stays beside only when asked to.
-  const talk = el('div', { class: 'nav side-talk' })
-  const talkLink = screenLink(ctx, TALK, false)
-  const beside = el('button', { class: 'beside', attrs: { type: 'button' } })
-  beside.addEventListener('click', () => {
-    keepBeside(!talkBeside())
-    ctx.paint()
-  })
-  into(talk, into(el('div', { class: 'side-talk-row' }), talkLink, beside))
-  const foot = el('div', { class: 'foot' })
-  const limits = limitsOf()
-  const live = el('p', { class: 'live' })
-  const theme = el('button', { class: 'foot-press', attrs: { type: 'button' } })
-  const themeIn = () => textIn(theme, THEME_WORDS[themeKept()])
-  theme.addEventListener('click', () => {
-    keepTheme(nextTheme(themeKept()))
-    themeIn()
-  })
-  themeIn()
-  into(foot, limits.node, live, theme)
-  into(node, brand, nav, projects.node, machines.node, talk, foot)
+  into(node, ...links)
   return {
     node,
     update(view) {
-      screensIn(links, view)
-      screensIn([talkLink], view, [TALK])
-      const on = talkBeside()
-      beside.setAttribute('aria-pressed', on ? 'true' : 'false')
-      textIn(beside, on ? 'Beside: on' : 'Beside')
-      beside.title = on
-        ? 'The conversation stays open beside everything on a wide screen'
-        : 'Keep the conversation open beside everything on a wide screen'
-      projects.in(
-        view.projects.map((one) => ({
-          key: one.name,
-          name: one.name,
-          need: one.need,
-          said: one.work > 0 ? `${one.work} working` : '',
-          href: PROJECT_AT(view.place, one.name),
-          here: view.place.view === 'project' && view.place.project === one.name,
-        })),
-      )
-      machines.in(
-        view.machines.map((one) => ({
-          key: 'here',
-          name: one.name,
-          need: one.need,
-          said: one.said,
-          href: pathOf(MACHINE),
-          here: view.place.view === 'machine',
-        })),
-      )
-      limits.update(view.limits, view.now)
-      textIn(live, view.live)
+      for (const [at, tab] of TABS.entries()) {
+        const link = links[at]
+        const now = view.place.view
+        const on =
+          now === tab.key ||
+          (tab.also ?? []).includes(now) ||
+          (tab.plain === true && onPlain(view.place))
+        classOn(link, 'on', on)
+        if (on) link.setAttribute('aria-current', 'page')
+        else link.removeAttribute('aria-current')
+        const n = tab.count === true ? view.all.need : 0
+        classOn(link, 'hot', tab.count === true && n > 0)
+        textIn(link.lastChild, n > 0 ? String(n) : '')
+        const href = pathOf({ ...HOME, view: tab.key, project: view.place.project })
+        if (link.getAttribute('href') !== href) link.setAttribute('href', href)
+      }
     },
   }
 }
 
 /**
- * Names that each open their own overview: a project's screen, or a machine's.
- * Filtering is the Inbox's (its filter), never a press here.
+ * The foot bar: one line, as the window's foot is — its pages, the plan
+ * windows with the least room and when each starts again, today `≈ at list`
+ * and billed, and whether this page is live. What does not fit is given up
+ * from the middle (`frame.css`), never wrapped onto a second line.
  */
-function linksOf(word) {
-  const node = el('div', { class: 'nav picks-side' })
-  const list = el('div')
-  into(node, el('p', { class: 'cap', text: word }), list)
+function footOf() {
+  const node = el('footer', { class: 'footbar' })
+  const pages = el('div', { class: 'fb-pages' })
+  for (const page of PAGES)
+    pages.append(
+      el('a', {
+        class: 'fb-b',
+        text: page.word,
+        attrs: { href: pathOf({ ...HOME, view: page.key }) },
+      }),
+    )
+  const meters = el('div', { class: 'fb-meters' })
+  const grow = el('span', { class: 'fb-grow' })
+  const money = el('a', { class: 'fb-money', attrs: { href: pathOf({ ...HOME, view: 'usage' }) } })
+  const list = el('span', { class: 'fb-list' })
+  const billed = el('span', { class: 'fb-billed' })
+  into(money, list, billed)
+  const live = el('span', { class: 'fb-live' })
+  into(node, pages, meters, grow, money, live)
   return {
     node,
-    in(rows) {
+    update(view) {
+      const on = view.place.view
+      for (const [at, page] of PAGES.entries()) classOn(pages.children[at], 'on', on === page.key)
       keyed(
-        list,
-        rows,
-        (one) => one.key,
-        () => saidOf(el('a', { class: 'side-pick' })),
-        (link, one) => {
-          saidIn(link, one)
-          if (link.getAttribute('href') !== one.href) link.setAttribute('href', one.href)
-          classOn(link, 'on', one.here)
-          if (one.here) link.setAttribute('aria-current', 'page')
-          else link.removeAttribute('aria-current')
-        },
-      )
-    },
-  }
-}
-
-/**
- * A name in the sidebar and what is said of it. What is spoken is what is shown,
- * with the words a figure alone leaves out after it.
- */
-function saidOf(node) {
-  const more = el('span', { class: 'sr-only' })
-  return into(node, el('span', { class: 'pick-name' }), ' ', el('span', { class: 'n' }), ' ', more)
-}
-
-function saidIn(node, one) {
-  const [name, n, more] = node.children
-  textIn(name, one.name)
-  classOn(node, 'hot', one.need > 0)
-  textIn(n, one.need > 0 ? String(one.need) : one.said)
-  textIn(more, one.need === 0 ? '' : one.need === 1 ? 'needs you' : 'need you')
-}
-
-/** Where a project's screen is, with the filter as it is. */
-const PROJECT_AT = (place, name) => pathOf({ ...place, view: 'project', project: name, task: null })
-
-/**
- * The plan limits: a bar for each window of each sign-in, with its share in
- * figures. A sign-in that could not say is left out (its account says why), and
- * two of the same name are told apart by where they are.
- */
-export function limitsOf() {
-  const node = el('div', { class: 'limits' })
-  return {
-    node,
-    update(limits, now) {
-      const told = namedApart(limits.filter((one) => one.why === null))
-      const rows = told.flatMap((one) => [
-        ...one.windows.map((window) => ({
-          key: `${one.key}|${window.label}`,
-          word: `${one.name}, ${window.label}`,
-          said: shareSaid(one, window.used),
-          used: window.used,
-          why: untilSaid(window.resetsAt, now),
-        })),
-        // Started over since the reading: a word and an empty bar, never the
-        // share it had, and no tone, because how full the new one is nobody said.
-        ...one.reset.map((window) => ({
-          key: `${one.key}|${window.label}`,
-          word: `${one.name}, ${window.label}`,
-          said: 'reset',
-          used: null,
-          why: startedSaid(window.at, now),
-        })),
-      ])
-      keyed(
-        node,
-        rows,
+        meters,
+        meteredOf(view.limits, view.now),
         (one) => one.key,
         () => {
-          const item = el('div', { class: 'lim' })
-          into(item, into(el('p'), el('span'), el('b')), into(el('div', { class: 'bar' }), el('i')))
+          const item = el('span', { class: 'meter' })
+          into(
+            item,
+            el('span', { class: 'm-name' }),
+            into(el('span', { class: 'm-track' }), el('i')),
+            el('b', { class: 'm-used' }),
+            el('span', { class: 'm-reset' }),
+          )
           return item
         },
         (item, one) => {
-          const [line, bar] = item.children
-          textIn(line.firstChild, one.word)
-          textIn(line.lastChild, one.said)
-          if (item.title !== one.why) item.title = one.why
-          const width = `${Math.min(100, one.used ?? 0)}%`
-          if (bar.firstChild.style.width !== width) bar.firstChild.style.width = width
-          const tone = one.used === null ? null : pressureOf(one.used)
-          classOn(item, 'is-warm', tone === 'need')
-          classOn(item, 'is-tight', tone === 'fail')
+          const [name, track, used, reset] = item.children
+          textIn(name, `${one.name} ${one.label}`)
+          const width = `${Math.min(100, one.used)}%`
+          if (track.firstChild.style.width !== width) track.firstChild.style.width = width
+          item.className = `meter is-${one.tone}`
+          textIn(used, one.said)
+          textIn(reset, one.resets === '' ? '' : `· ${one.resets}`)
+          const said = `${one.name}, ${one.label}: ${one.said} used${one.resets ? `, starts again ${one.resets}` : ''}`
+          if (item.title !== said) item.title = said
         },
       )
+      const today = todaySaid(view.today)
+      textIn(list, today.list)
+      textIn(billed, today.billed)
+      list.hidden = today.list === ''
+      billed.hidden = today.billed === ''
+      money.hidden = today.list === '' && today.billed === ''
+      if (!money.hidden)
+        money.title = 'Today, every project: a plan’s turns at list price are in no total'
+      textIn(live, view.live)
+      classOn(live, 'is-live', view.isLive === true)
     },
   }
-}
-
-/** When a window started over, in words: `started again 2 h ago`, and nothing where it is not known. */
-function startedSaid(at, now) {
-  const ago = agoSaid(at, now)
-  if (ago === '') return ''
-  return ago === 'now' ? 'started again just now' : `started again ${ago} ago`
 }
 
 /** Sign-ins with their names told apart: one name twice is numbered. */
@@ -392,15 +284,4 @@ function barsIn(node, bars) {
       )
     },
   )
-}
-
-/** The colour choices as things Find can do. */
-export function themeActions() {
-  return THEMES.map((one) => ({
-    key: `theme:${one}`,
-    name: THEME_WORDS[one],
-    said: one === themeKept() ? 'now' : '',
-    group: 'Colours',
-    does: () => keepTheme(one),
-  }))
 }

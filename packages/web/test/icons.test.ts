@@ -67,8 +67,8 @@ function decode(bytes: Buffer): { width: number; height: number; colour: number;
 function tone(name: 'ground' | 'amber'): [number, number, number] {
   if (name === 'amber') return [0xff, 0xaf, 0x00]
   const css = readFileSync(join(DIR, 'next/desk.css'), 'utf8')
-  const found = /\[data-theme="dark"\] \{[^}]*--bg:\s*#([0-9a-f]{6})/.exec(css)
-  if (found === null) throw new Error('no dark --bg in desk.css')
+  const found = /:root \{[^}]*--bg:\s*#([0-9a-f]{6})/.exec(css)
+  if (found === null) throw new Error('no --bg in desk.css')
   const hex = found[1] ?? ''
   return [
     Number.parseInt(hex.slice(0, 2), 16),

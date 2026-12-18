@@ -7,10 +7,15 @@ import {
   ALL_MACHINES,
   actsThere,
   badgeSaid,
+  badgesOf,
   bodyThere,
   chosenOf,
+  edgeOf,
   elsewhereNeed,
   HERE,
+  hashOf,
+  inboxFace,
+  MACHINE_TONE_COUNT,
   monogramOf,
   nthPlace,
   type PlaceRow,
@@ -229,5 +234,38 @@ describe('the keys and ⌘K across the rail', () => {
     expect(await pressThere(never, { ...ipax, rev: null }, 'shop/a', 'park')).toBe(
       'ipax has not said enough about shop/a to act on it yet.',
     )
+  })
+})
+
+describe('the rail as the window draws it', () => {
+  it('gives each machine the window’s letter and tone: this one first, the rest by name', () => {
+    const badges = badgesOf([
+      { id: HERE, name: 'this Mac' },
+      { id: 'lab', name: 'lab' },
+      { id: 'lambda', name: 'lambda' },
+    ])
+    expect(badges.map((one) => one.letter)).toEqual(['M', 'L', 'A'])
+    expect(badges[0]?.tone).toBe(0)
+    expect(new Set(badges.map((one) => one.tone)).size).toBe(3)
+    expect(badgesOf([{ id: 'lab', name: 'lab' }])[0]?.tone).toBe(hashOf('lab') % MACHINE_TONE_COUNT)
+  })
+
+  it('draws a machine’s edge in its most severe mark, and none where it is not reached', () => {
+    expect(edgeOf(['working', 'needs-you', 'failed'])).toBe('need')
+    expect(edgeOf(['working', 'failed'])).toBe('fail')
+    expect(edgeOf(['idle', 'working'])).toBe('work')
+    expect(edgeOf(['idle', 'done'])).toBeNull()
+    expect(edgeOf(['needs-you'], false)).toBeNull()
+  })
+
+  it('says the Inbox’s mood as the window’s tile: amber clear or deciding, violet new or seen', () => {
+    expect(inboxFace({ total: 0, unseen: 0, tade: 0 })).toMatchObject({ mood: 'clear', label: '✓' })
+    expect(inboxFace({ total: 0, unseen: 0, tade: 2 })).toMatchObject({ mood: 'tade', label: '◆' })
+    expect(inboxFace({ total: 3, unseen: 1, tade: 0 })).toMatchObject({ mood: 'new', label: '3' })
+    expect(inboxFace({ total: 3, unseen: 0, tade: 0 })).toMatchObject({
+      mood: 'seen',
+      edge: 'need',
+    })
+    expect(inboxFace({ total: 140, unseen: 1, tade: 0 }).label).toBe('99')
   })
 })

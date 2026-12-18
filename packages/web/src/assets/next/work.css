@@ -367,44 +367,6 @@
   flex: none;
 }
 
-/* The sidebar's projects: the name opens one, the funnel shows only it. */
-.side-project {
-  display: flex;
-}
-.side-project > a {
-  flex: 1;
-  min-width: 0;
-}
-.nav .side-project > button {
-  width: 34px;
-  flex: none;
-  justify-content: center;
-  padding: 0;
-  color: var(--dim);
-}
-/* With a pointer the funnel takes the count's place, so the counts stay in a line. */
-@media (hover: hover) {
-  .side-project {
-    position: relative;
-  }
-  .nav .side-project > button {
-    position: absolute;
-    right: 0;
-    top: 0;
-    bottom: 0;
-    min-height: 0;
-    opacity: 0;
-  }
-  .side-project:is(:hover, :focus-within) > button,
-  .nav .side-project > button[aria-pressed="true"] {
-    opacity: 1;
-  }
-  .side-project:is(:hover, :focus-within) .n,
-  .side-project:has(> button[aria-pressed="true"]) .n {
-    margin-right: var(--s5);
-  }
-}
-
 @media (max-width: 1100px) {
   .wfacts {
     grid-template-columns: 1fr 1fr;
@@ -428,7 +390,7 @@
     display: none;
   }
   body.on-screen .tabs {
-    display: flex;
+    display: grid;
   }
   .screen:not(.project-screen) .mh {
     row-gap: var(--s2);

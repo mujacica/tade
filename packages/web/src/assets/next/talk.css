@@ -1,19 +1,49 @@
-/* The conversation with Tade: in the pane's place on its own screen, and on a
-   wide one the column that is always there. */
+/* The conversation with Tade: the orchestrator's strip along the bottom, as
+   the window's — always there, its height dragged by its top edge — and on
+   its own screen the strip grown over the pane. One node either way. */
 .tade {
-  display: none;
+  display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   position: relative;
   container-type: inline-size;
+  border-top: 1px solid var(--line);
+  background: var(--side);
+}
+.tade .mh {
+  min-height: 40px;
+  padding-top: var(--s1);
+  padding-bottom: var(--s1);
+  border-bottom: 0;
+}
+.tade .mh h2 {
+  font-size: 14px;
+}
+.tade .mh h2::before {
+  content: "◆ ";
+  color: var(--amber);
+}
+@media (min-width: 721px) {
+  body.on-talk .tade {
+    grid-row: 3 / 5;
+    grid-column: 2 / -1;
+  }
+  body.on-talk :is(.pane, .side, .list, .place-screen),
+  body.on-talk .grip-orch {
+    display: none !important;
+  }
+  body.on-talk .tade .mh {
+    min-height: 52px;
+    border-bottom: 1px solid var(--line);
+  }
+  body.on-talk .tade .mh h2 {
+    font-size: 18px;
+  }
 }
 .tade:focus,
 .tade:focus-visible {
   outline: 0;
-}
-body.on-talk .tade {
-  display: flex;
 }
 .talk-beside-links {
   display: flex;
@@ -292,32 +322,20 @@ body.on-talk .tade {
   pointer-events: none;
 }
 
-/* Beside everything only when asked (the sidebar's Beside): by default it is a
-   screen of its own, so a wide desk is not a third of conversation. */
-@media (min-width: 1700px) {
-  body.talk-beside:not(.on-talk) {
-    grid-template-columns: 240px 420px minmax(0, 1fr) 420px;
-  }
-  body.talk-beside .tade {
-    display: flex;
-  }
-  body.talk-beside:not(.on-talk) .tade {
-    border-left: 1px solid var(--line);
-  }
-  body.talk-beside:not(.on-talk) .talk-scroll {
-    padding: 0 var(--s5);
-  }
-  body.talk-beside:not(.on-talk) .tade .dock {
-    padding: var(--s3) var(--s4) var(--s4);
-  }
-}
 @media (max-width: 1100px) {
   .talk-scroll {
     padding: 0 var(--s4);
   }
 }
 @media (max-width: 720px) {
-  .tade {
+  /* Off its own screen, a phone keeps the line alone, pinned over the tabs. */
+  body:not(.on-talk) .tade :is(.mh, .talk-scroll, .latest, .talk-opening) {
+    display: none;
+  }
+  body:not(.on-talk) .tade {
+    background: var(--rail);
+  }
+  body.pushed:not(.on-talk) .tade {
     display: none;
   }
   body.on-talk .list {
@@ -400,4 +418,8 @@ body.on-talk .tade {
   .talk-field textarea {
     max-height: 92px;
   }
+}
+/* In the strip the newest lines are what matter: no room held above the first. */
+body:not(.on-talk) .tade .ti:first-child {
+  padding-top: var(--s2);
 }

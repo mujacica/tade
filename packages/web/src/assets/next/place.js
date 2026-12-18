@@ -13,6 +13,7 @@ export const DESK = '/'
 /** The screens the Desk has so far. One that takes the pane whole is in `screens.js` too. */
 export const VIEWS = [
   'you',
+  'agents',
   'tade',
   'projects',
   'project',
@@ -78,7 +79,9 @@ export function placeOf(search) {
   const shells = asked === 'terminals'
   const timeline = asked === 'timeline'
   const takes = tree || shells || timeline || asked === 'project'
-  const project = takes && named !== null && named !== '' ? named : null
+  // A project's agents, where a phone keeps the sidebar: its project, or the one last looked at.
+  const agents = asked === 'agents'
+  const project = (takes || agents) && named !== null && named !== '' ? named : null
   // A project's screen with no project is the list of them, and so is a Timeline of nobody.
   const view =
     (takes && !shells && project === null) || (timeline && !query.get('w')) ? 'projects' : asked
@@ -128,7 +131,10 @@ export function pathOf(place) {
   const tree = onTree(place)
   const shells = onShells(place)
   const timeline = onTimeline(place)
-  if ((tree || shells || timeline || place.view === 'project') && place.project !== null) {
+  if (
+    (tree || shells || timeline || place.view === 'project' || place.view === 'agents') &&
+    place.project !== null
+  ) {
     query.set('j', place.project)
   }
   if ((shells || timeline) && place.project !== null && place.of !== '') query.set('w', place.of)

@@ -1,720 +1,542 @@
-/* The Desk's frame: the sidebar, the list and the pane, and how each screen
-   puts them. One set of rules from a phone's 390 px to 1920. */
+/* The page's frame: the window's own regions, drawn for a browser. The rail
+   down the left, the project tabs along the top, the agents sidebar (or, on
+   the Inbox, its list), the pane, the orchestrator's strip and the foot bar —
+   each edge a grip (`sizes.js`) whose size is a variable on `<body>`. One set
+   of rules from a phone's 360px to 1920. */
 body {
+  --w-rail: 64px;
+  --w-side: 280px;
+  --w-list: 400px;
+  --h-orch: 184px;
+  --h-top: 52px;
+  --h-foot: 34px;
   display: grid;
-  grid-template-columns: 224px 384px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: var(--w-rail) var(--w-side) minmax(0, 1fr);
+  grid-template-rows: var(--h-top) auto minmax(0, 1fr) var(--h-orch) var(--h-foot);
+  grid-template-areas:
+    "rail top top"
+    "rail bars bars"
+    "rail side main"
+    "rail orch orch"
+    "rail foot foot";
   height: 100dvh;
   overflow: hidden;
   padding-left: var(--sal);
   padding-right: var(--sar);
 }
+body.on-inbox {
+  grid-template-columns: var(--w-rail) var(--w-list) minmax(0, 1fr);
+}
+/* A screen of its own (Settings, Usage, a project's overview…) takes the sidebar's room too. */
+body.on-screen {
+  grid-template-columns: var(--w-rail) 0 minmax(0, 1fr);
+}
+body.on-screen .side,
+body.on-screen .grip-side {
+  display: none;
+}
+.rail {
+  grid-area: rail;
+}
+.top {
+  grid-area: top;
+}
+.bars {
+  grid-area: bars;
+}
+.side,
+.list {
+  grid-area: side;
+}
+.pane,
+.place-screen {
+  grid-area: main;
+}
+.tade {
+  grid-area: orch;
+}
+.footbar {
+  grid-area: foot;
+}
+body.on-inbox .side,
+body:not(.on-inbox) .list,
 .tabs {
   display: none;
 }
+/* Only work moves: everything else holds still while something is dragged. */
+body.dragging {
+  user-select: none;
+}
+body.dragging-x {
+  cursor: col-resize;
+}
+body.dragging-y {
+  cursor: row-resize;
+}
 
-.side {
-  background: var(--side);
+/* The grips: an edge a few pixels wide over the line between two regions. */
+.grip {
+  position: fixed;
+  z-index: 6;
+  touch-action: none;
+}
+.grip::after {
+  content: "";
+  position: absolute;
+  background: var(--amber);
+  opacity: 0;
+  transition: opacity 0.12s var(--ease);
+}
+.grip:hover::after,
+.grip:focus-visible::after,
+.dragging .grip::after {
+  opacity: 0.6;
+}
+.grip:focus-visible {
+  outline: 0;
+}
+.grip-rail,
+.grip-side,
+.grip-list {
+  top: 0;
+  bottom: calc(var(--h-orch) + var(--h-foot));
+  width: 7px;
+  cursor: col-resize;
+}
+.grip-rail::after,
+.grip-side::after,
+.grip-list::after {
+  inset: 0 3px;
+}
+.grip-rail {
+  top: 0;
+  bottom: 0;
+  left: calc(var(--sal) + var(--w-rail) - 4px);
+}
+.grip-side {
+  top: var(--h-top);
+  left: calc(var(--sal) + var(--w-rail) + var(--w-side) - 4px);
+}
+.grip-list {
+  top: var(--h-top);
+  left: calc(var(--sal) + var(--w-rail) + var(--w-list) - 4px);
+}
+body:not(.on-inbox) .grip-list,
+body.on-inbox .grip-side {
+  display: none;
+}
+.grip-orch {
+  left: calc(var(--sal) + var(--w-rail));
+  right: var(--sar);
+  bottom: calc(var(--h-foot) + var(--h-orch) - 4px);
+  height: 7px;
+  cursor: row-resize;
+}
+.grip-orch::after {
+  inset: 3px 0;
+}
+
+/* The rail: Tade's mark, the Inbox's tile, a rule, then each machine. */
+.rail {
   display: flex;
   flex-direction: column;
-  gap: var(--s4);
-  padding: calc(var(--s4) + var(--sat)) var(--s3) calc(var(--s3) + var(--sab));
-  min-height: 0;
-  overflow: auto;
-}
-.brand {
-  display: flex;
   align-items: center;
   gap: var(--s2);
-  padding: 2px var(--s3) 0;
-  font-weight: 700;
-  letter-spacing: 0.01em;
+  padding: calc(var(--s3) + var(--sat)) 0 var(--s3);
+  background: var(--rail);
+  border-right: 1px solid var(--line);
+  overflow: auto;
+  min-height: 0;
 }
-.brand i {
-  width: 18px;
-  height: 18px;
+.rail-brand,
+.brand {
+  flex: none;
+  width: 22px;
+  height: 22px;
   background:
     linear-gradient(var(--amber) 0 0) 100% 0 / 50% 50% no-repeat,
     linear-gradient(var(--amber) 0 0) 0 100% / 50% 50% no-repeat;
 }
-.nav {
-  display: grid;
-  gap: 1px;
-  flex: none;
+.rail-brand {
+  margin-bottom: var(--s2);
 }
-.nav > div {
-  display: grid;
-  gap: 1px;
-}
-.nav a,
-.nav button {
+.rail-tiles {
   display: flex;
+  flex-direction: column;
   align-items: center;
   gap: var(--s2);
-  min-height: 34px;
-  padding: var(--s1) var(--s3);
-  border-radius: var(--r);
   width: 100%;
 }
-.nav a:hover,
-.nav button:hover {
-  background: var(--hover);
+.rail-rule {
+  flex: none;
+  width: 28px;
+  height: 1px;
+  background: var(--line2);
 }
-.nav .on {
-  background: var(--sel);
-  font-weight: 600;
+.rail-tile {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r2);
+  display: grid;
+  place-items: center;
+  background: var(--tile, var(--m-off));
+  color: var(--main-ink);
+  font: 600 15px / 1 var(--mono);
+  text-decoration: none;
+  margin-bottom: var(--s3);
 }
-.nav .n {
-  margin-left: auto;
+.rail-tile:hover {
+  filter: brightness(1.08);
+}
+.rail-tip {
+  position: absolute;
+  top: calc(100% + 1px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(var(--w-rail) - var(--s2));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  font: 500 10.5px / 1.2 var(--ui);
   color: var(--dim);
-  font-weight: 400;
-  font-size: 13px;
-  text-align: right;
 }
-/* A machine's state is a line of its own on every one, so the column reads the same down. */
-.is-machines .side-pick:not(.hot) .n {
-  flex-basis: 100%;
-  margin-left: 0;
-  text-align: left;
+.rail-tile.on .rail-tip {
+  color: var(--ink);
 }
-/* A name is never broken to make room: what is said of it takes a line of its own. */
-.nav .side-pick,
-.filter .pick {
-  flex-wrap: wrap;
-  row-gap: 0;
+/* Where you are: the window lays the one shown on the selected row's ground. */
+.rail-tile.on {
+  box-shadow:
+    0 0 0 2px var(--rail),
+    0 0 0 4px var(--line2);
 }
-.nav .n:empty {
+/* The edge says what is happening there, in the tone the marks are drawn in. */
+.rail-tile::before {
+  content: "";
+  position: absolute;
+  left: calc((40px - var(--w-rail)) / 2);
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+}
+.rail-tile.edge-need::before {
+  background: var(--st-need);
+}
+.rail-tile.edge-fail::before {
+  background: var(--st-fail);
+}
+.rail-tile.edge-work::before {
+  background: var(--st-work);
+  animation: breathe 2.4s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+.tone-0 {
+  --tile: var(--m-0);
+}
+.tone-1 {
+  --tile: var(--m-1);
+}
+.tone-2 {
+  --tile: var(--m-2);
+}
+.tone-3 {
+  --tile: var(--m-3);
+}
+.tone-4 {
+  --tile: var(--m-4);
+}
+.tone-5 {
+  --tile: var(--m-5);
+}
+.tone-6 {
+  --tile: var(--m-6);
+}
+.tone-7 {
+  --tile: var(--m-7);
+}
+.tone-off {
+  --tile: var(--m-off);
+  color: var(--dim);
+}
+.mood-clear {
+  --tile: var(--inbox-clear);
+}
+.mood-tade {
+  --tile: var(--inbox-tade);
+}
+.mood-new {
+  --tile: var(--inbox-new);
+}
+.mood-seen {
+  --tile: var(--inbox-seen);
+}
+.rail-tile.stale {
+  opacity: 0.7;
+}
+.rail-badge {
+  position: absolute;
+  top: -6px;
+  right: -7px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 var(--s1);
+  border-radius: 9px;
+  background: var(--st-need);
+  color: var(--main-ink);
+  font: 700 11px / 18px var(--ui);
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--rail);
+}
+.rail-badge.is-dot {
+  min-width: 10px;
+  height: 10px;
+  padding: 0;
+  top: -3px;
+  right: -3px;
+}
+
+/* Along the top: the machine's name (a phone's), the project tabs, and Find. */
+.top {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--sat) var(--s3) 0 var(--s4);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+  min-width: 0;
+}
+.top-here {
   display: none;
 }
-.nav .hot .n,
-.tabs .hot .n {
-  background: var(--st-need);
-  color: var(--bg);
-  font-weight: 600;
-  border-radius: 9px;
-  padding: 0 var(--s2);
-  font-size: 13px;
-  line-height: 18px;
+.top-tabs {
+  flex: 1;
+  min-width: 0;
 }
-/* Nothing waits on you: all clear, in Tade's amber, as the window's Inbox tile. */
-.nav .clear .n,
-.tabs .clear .n {
-  background: var(--amber);
-  color: var(--main-ink);
-  font-weight: 600;
-  border-radius: 9px;
-  padding: 0 var(--s2);
-  font-size: 13px;
-  line-height: 18px;
+.ptabs-row {
+  display: flex;
+  gap: var(--s1);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
-.nav kbd {
-  margin-left: auto;
+.ptabs-row::-webkit-scrollbar {
+  display: none;
 }
-.cap {
-  font-size: 12px;
-  color: var(--dim);
-  padding: 0 var(--s3) var(--s1);
-}
-.foot {
-  margin-top: auto;
-  padding: var(--s3);
-  color: var(--dim);
-  font-size: 13px;
-  display: grid;
+.ptab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
   gap: var(--s2);
+  height: 32px;
+  padding: 0 var(--s3);
+  border-radius: var(--r);
+  color: var(--dim);
+  font-weight: 500;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.ptab:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.ptab.on {
+  background: var(--sel);
+  color: var(--ink);
+}
+.pdot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
   flex: none;
 }
-.foot-press {
-  color: var(--dim);
-  min-height: 24px;
+.accent-0 {
+  background: var(--amber);
 }
-.foot-press:hover {
-  color: var(--ink);
+.accent-1 {
+  background: var(--m-2);
 }
-.limits {
-  display: grid;
-  gap: var(--s2);
+.accent-2 {
+  background: var(--m-4);
+}
+.accent-3 {
+  background: var(--m-5);
+}
+.accent-4 {
+  background: var(--m-3);
+}
+.accent-5 {
+  background: var(--m-1);
+}
+.accent-6 {
+  background: var(--m-6);
+}
+.accent-7 {
+  background: var(--m-7);
+}
+.ptab-n {
+  display: inline-flex;
+  gap: var(--s1);
+  font: 500 12px var(--mono);
+}
+.ptab-n:empty {
+  display: none;
+}
+.tc-need {
+  color: var(--st-need);
+}
+.tc-fail {
+  color: var(--st-fail);
+}
+.tc-work {
+  color: var(--st-work);
+}
+.find-press {
+  flex: none;
+  min-height: 32px;
+  width: clamp(160px, 22vw, 300px);
+  border-color: var(--line2);
   color: var(--dim);
   font-size: 13px;
+  font-weight: 400;
+  padding: 0 var(--s2) 0 var(--s3);
 }
-.lim p {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--s2);
-}
-.lim b {
-  font-weight: 600;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-.lim .bar {
-  height: 3px;
-  background: var(--line2);
-  border-radius: 2px;
+.find-press .btn-words {
+  flex: 1;
   overflow: hidden;
-  margin-top: 3px;
+  text-overflow: ellipsis;
 }
-.lim .bar i {
+
+/* The foot bar: one line, as the window's. What does not fit is given up from
+   the middle — a meter's reset first, then its name, then a meter — never
+   wrapped onto a second line (`foot.js`). */
+.footbar {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: 0 var(--s3) var(--sab);
+  border-top: 1px solid var(--line);
+  background: var(--rail);
+  font: 500 12px / 1 var(--mono);
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  min-width: 0;
+  container-type: inline-size;
+}
+.fb-pages {
+  display: flex;
+  gap: var(--s1);
+  flex: none;
+}
+.fb-b {
+  padding: var(--s1) var(--s2);
+  border-radius: 5px;
+  background: var(--raised);
+  color: var(--dim);
+  font: 500 12px / 1.2 var(--ui);
+}
+.fb-b:hover,
+.fb-b.on {
+  color: var(--ink);
+  background: var(--sel);
+}
+.fb-meters {
+  display: flex;
+  gap: var(--s3);
+  min-width: 0;
+  overflow: hidden;
+}
+.meter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  flex: none;
+}
+.m-name {
+  color: var(--dim);
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.m-track {
+  width: 64px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--line2);
+  overflow: hidden;
+}
+.m-track i {
   display: block;
   height: 100%;
   background: var(--st-done);
 }
-.lim.is-warm .bar i {
+.meter.is-need .m-track i {
   background: var(--st-need);
 }
-.lim.is-tight .bar i {
+.meter.is-fail .m-track i {
   background: var(--st-fail);
 }
-.lim.is-warm b {
-  color: var(--st-need);
+.m-used {
+  color: var(--ink);
+  font-weight: 500;
 }
-.lim.is-tight b {
+.meter.is-fail .m-used {
   color: var(--st-fail);
 }
-.limits-foot {
-  display: none;
+.m-reset {
+  color: var(--faint);
 }
-
-.list {
-  border-right: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-}
-.lh {
-  min-height: calc(56px + var(--sat));
-  padding: var(--sat) var(--s4) 0;
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-}
-.lh h1 {
-  font-size: 20px;
-  font-weight: 650;
-  margin-right: auto;
-}
-.find-press {
-  color: var(--dim);
-  font-size: 13px;
-}
-.tools {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--s1);
-  padding: 0 var(--s4) var(--s2);
-}
-.pick-press {
-  min-width: 0;
-  flex: 0 1 auto;
-  border-color: var(--line);
-  padding: var(--s1) var(--s3);
-  font-size: 13px;
-  min-height: 32px;
-  white-space: normal;
-  line-height: 1.3;
-}
-.pick-press .btn-words {
-  min-width: 0;
-}
-.pick-press.is-on {
-  border-color: var(--ink);
-  font-weight: 600;
-}
-.tools .by {
-  margin-left: auto;
-  font-size: 13px;
-  min-height: 32px;
-  padding: 0 var(--s3);
-  border-color: var(--line);
-  flex: none;
-}
-.by[aria-pressed="true"] {
-  background: var(--sel);
-  border-color: var(--ink);
-}
-.clear {
-  flex: none;
-  min-height: 32px;
-}
-.outside-need {
-  padding: 0 var(--s4) var(--s2);
-}
-.bars {
-  flex: none;
-}
-.note {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: var(--s3) var(--s4);
-  background: var(--mark);
-  font-size: 14px;
-}
-.note p {
+.fb-grow {
   flex: 1;
-  min-width: 0;
 }
-.rows {
-  overflow: auto;
-  flex: 1;
-  min-height: 0;
-  padding-bottom: var(--s3);
-  overscroll-behavior: contain;
-}
-.rows:focus-visible {
-  outline: 0;
-}
-.grp-fold {
-  display: flex;
-  align-items: center;
-  gap: var(--s1);
-  width: 100%;
-  padding: var(--s3) var(--s4) var(--s1) var(--s3);
-  font-size: 12.5px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  color: var(--dim);
-}
-.grp-fold:hover {
-  color: var(--ink);
-}
-.grp-fold .ic {
-  width: 12px;
-  height: 12px;
-}
-.is-closed .grp-fold .ic {
-  transform: rotate(-90deg);
-}
-.is-project > .grp .grp-word {
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 650;
-}
-/* A heading's count is beside its word, as every section's is (`.sec .cn`). */
-.grp-n {
-  font-variant-numeric: tabular-nums;
-}
-/* What came since the first paint: said, never pushed in above what is there. */
-.grp-new {
-  color: var(--ink);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.grp-new::before {
-  content: "· ";
-  color: var(--dim);
-  font-weight: 400;
-}
-.grp-new:empty {
-  display: none;
-}
-.grp-rest {
-  margin: 2px var(--s4) var(--s1) calc(var(--s4) + 22px);
-}
-/* A row: its glyph, its title and age, and one plain line (the Ledger's `row`). */
-.row {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
-  column-gap: 2px;
-  padding: calc(var(--s2) + 2px) var(--s4) calc(var(--s2) + 2px) calc(var(--s4) - 3px);
-  border-left: 3px solid transparent;
-  align-items: baseline;
-}
-.grp-rows > li + li {
-  border-top: 1px solid var(--line);
-}
-.row .mk {
-  align-self: start;
-  margin-top: 6px;
-}
-.row:hover {
-  background: var(--hover);
-}
-.row.on {
-  background: var(--sel);
-  border-left-color: var(--amber);
-}
-/* One line: its name and project, cut at the end rather than wrapped. */
-.row-1 {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.row-1 b {
-  font-weight: 600;
-  font-size: 15px;
-  margin-right: var(--s2);
-}
-.row .row-machine {
-  display: inline-grid;
-  place-items: center;
-  min-width: 22px;
-  height: 20px;
-  padding: 0 3px;
-  margin-right: var(--s2);
-  border-radius: 6px;
-  background: var(--sel);
-  color: var(--ink);
-  font-size: 11px;
-  font-weight: 700;
-  vertical-align: 1px;
-}
-.row .pj {
-  display: inline-block;
-  color: var(--dim);
-  font-size: 13px;
-}
-/* In the Inbox the project is where it came from, said in the colour where-you-are
-   is said in, as the window's DECISIONS says it (`skin.where`). */
-.grp-rows .row .pj {
-  color: var(--st-here);
-}
-.row .t {
-  /* Not --faint: at 12.5px on the light theme's white that is 4.4:1, which axe refuses. */
-  color: var(--dim);
-  font-size: 12.5px;
-  white-space: nowrap;
-  padding-left: var(--s3);
-  font-variant-numeric: tabular-nums;
-}
-.row .s {
-  grid-column: 2 / 4;
-  color: var(--dim);
-  font-size: 14px;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.row.is-need .s {
-  color: var(--ink);
-}
-/* A command is said whole or not at all (`agentDoing` names a long one by its
-   length), because a row whose command is short enough offers Allow. */
-.row.is-command .s {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.row.is-new .row-1 b::after {
-  content: " · new";
-  color: var(--dim);
-  font-weight: 400;
-  font-size: 12px;
-}
-/* The one press that answers a row, beside its link (`rowPressOf`), in a column
-   of one width: mark | words | time | press, so the times line up down a list
-   whichever word each press says, and a row with none keeps the column empty. */
-.grp-rows:has(> li.has-press) > li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 102px;
-  align-items: center;
-}
-.row-press {
-  margin-right: var(--s3);
-  min-height: 32px;
-  width: 88px;
-  text-align: center;
-  padding: 0 var(--s2);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--bg);
-  color: var(--ink);
-  font-size: 13px;
-  white-space: nowrap;
-}
-.row-press:hover {
-  background: var(--hover);
-}
-/* The press is part of its row: the row's highlight reaches under it too. */
-.grp-rows > li:has(> .row:hover) {
-  background: var(--hover);
-}
-.grp-rows > li:has(> .row.on) {
-  background: var(--sel);
-}
-/* A question's, a form's or a persona's answers, each a press, under the row's line. */
-.row-choices {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  /* Apart, so two answers never read as one control. */
+.fb-money {
+  display: inline-flex;
   gap: var(--s2);
-  padding: 0 var(--s4) calc(var(--s2) + 2px) calc(var(--s6) + var(--s1));
-}
-.row-choices .btn {
-  min-height: 30px;
-  padding: 0 var(--s3);
-  font-size: 13px;
-  white-space: normal;
-  text-align: left;
-}
-.grp-rows > li:has(> .row:hover) > .row-choices,
-.grp-rows > li:has(> .row.on) > .row-choices {
-  background: inherit;
-}
-@media (pointer: coarse) {
-  .row-press,
-  .row-choices .btn {
-    min-height: 44px;
-  }
-}
-body.held .rows,
-body.held .pane .scroll {
-  opacity: 0.6;
-}
-
-/* A screen of its own takes the list's place as well as the pane's: the Inbox
-   is one press away at the top of the sidebar, never left open beside Settings
-   or a project, where it read as part of them. */
-@media (min-width: 721px) {
-  body.on-screen .list,
-  body.on-talk .list {
-    display: none;
-  }
-  body.on-screen .screen-pane,
-  body.on-talk .tade {
-    grid-column: 2 / span 2;
-  }
-}
-@media (min-width: 721px) and (max-width: 1100px) {
-  body.on-screen .screen-pane,
-  body.on-talk .tade {
-    grid-column: 1 / -1;
-  }
-}
-/* The conversation, always at the sidebar's foot, and whether it stays beside. */
-.side-talk {
-  border-top: 1px solid var(--line);
-  padding-top: var(--s2);
-}
-.side-talk-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--s1);
-}
-.side-talk .beside {
-  width: auto;
-  min-height: 28px;
-  padding: 2px var(--s2);
-  font-size: 12px;
-  color: var(--dim);
-}
-.side-talk .beside[aria-pressed="true"] {
+  flex: none;
   color: var(--ink);
 }
-/* Wider than a laptop only: below it the conversation is a screen, never beside. */
-@media (max-width: 1699px) {
-  .side-talk .beside {
-    display: none;
-  }
-}
-
-/* A machine's overview, and where things stand. */
-.machine-said {
-  margin: var(--s3) 0 var(--s1);
-}
-.machine-part {
-  margin-top: var(--s4);
-}
-.machine-facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: var(--s2);
-  margin: var(--s3) 0 0;
-}
-.machine-facts .fact {
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  padding: var(--s3);
-}
-.machine-facts dt {
+.fb-billed {
   color: var(--dim);
-  font-size: 13px;
 }
-.machine-facts dd {
-  margin: 2px 0 0;
-}
-.machine-facts .is-bad {
-  color: var(--st-fail);
-}
-.machine-links {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.machine-link {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s1) var(--s3);
-  min-height: 44px;
-  padding: var(--s1) 0;
-  border-bottom: 1px solid var(--line);
-}
-.machine-link .mc {
+.fb-live {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: var(--s1);
-  font-size: 13px;
 }
-.machine-link:hover {
-  background: var(--hover);
+.fb-live::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--st-idle);
 }
-.machine-link.is-away {
-  color: var(--dim);
+.fb-live.is-live {
+  color: var(--st-here);
 }
-
-@media (min-width: 1700px) {
-  body {
-    grid-template-columns: 240px 420px minmax(0, 1fr);
-  }
+.fb-live.is-live::before {
+  background: var(--st-here);
 }
-/* No room for a sidebar: the list and the pane, and the screens along the bottom. */
-@media (max-width: 1100px) {
-  body {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-  .side {
+@container (max-width: 1100px) {
+  .m-reset {
     display: none;
   }
-  .tabs {
-    display: flex;
-    grid-column: 1 / -1;
-    border-top: 1px solid var(--line);
-    background: var(--side);
-    margin: 0 calc(0px - var(--sar)) 0 calc(0px - var(--sal));
-    padding: 0 var(--sar) var(--sab) var(--sal);
-  }
-  .tabs a,
-  .tabs button {
-    flex: 1;
-    min-height: 52px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-    font-size: 12px;
-    color: var(--dim);
-    position: relative;
-  }
-  .tabs .on {
-    color: var(--ink);
-    font-weight: 600;
-  }
-  .tabs .n {
-    white-space: nowrap;
-    position: absolute;
-    top: 4px;
-    left: calc(50% + 8px);
-    font-size: 11px;
-    line-height: 16px;
-    min-width: 16px;
-    text-align: center;
-    padding: 0 var(--s1);
-  }
-  .tabs .n:empty {
+}
+@container (max-width: 900px) {
+  .meter + .meter,
+  .fb-billed {
     display: none;
   }
-  .tabs .hot .n,
-  .tabs .clear .n {
-    font-size: 11px;
-    line-height: 16px;
-    padding: 0 var(--s1);
-    border-radius: 8px;
-  }
-  .find-press {
+}
+@container (max-width: 680px) {
+  .m-name,
+  .fb-live {
     display: none;
   }
-  .limits-foot {
-    display: grid;
-    padding: var(--s4);
-    margin-top: var(--s3);
-    border-top: 1px solid var(--line);
-  }
-}
-/* The large foldable sideways: the two panes meet at the fold. */
-@media (min-width: 900px) and (max-width: 1000px) and (max-height: 720px) {
-  body {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-}
-/* One column: the list, and what you open over it. */
-@media (max-width: 720px) {
-  body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .list {
-    border-right: 0;
-  }
-  body:not(.pushed) .pane {
-    display: none;
-  }
-  body.pushed .list,
-  body.pushed .tabs {
-    display: none;
-  }
-  .lh,
-  .tools,
-  .note {
-    padding-left: var(--s4);
-    padding-right: var(--s4);
-  }
-  .row {
-    padding: var(--s3) var(--s4) var(--s3) calc(var(--s4) - 3px);
-  }
-  .grp-fold {
-    padding-left: var(--s3);
-    padding-right: var(--s4);
-  }
-}
-@media (max-height: 520px) {
-  .tabs a,
-  .tabs button {
-    min-height: 44px;
-    flex-direction: row;
-    gap: var(--s2);
-  }
-  .tabs .n {
-    position: static;
-  }
-  .lh {
-    min-height: calc(46px + var(--sat));
-  }
-}
-@media (pointer: coarse) {
-  .pick-press,
-  .tools .by,
-  .clear {
-    min-height: 44px;
-  }
-  .clear {
-    min-width: 44px;
-    justify-content: center;
-  }
-  .grp-fold {
-    min-height: 44px;
-    padding-top: var(--s2);
-    padding-bottom: var(--s2);
-  }
-  .nav a,
-  .nav button,
-  .foot-press {
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-  }
-}
-/* The keys are up: the page is the room above them (`room.js`). */
-.keyboard-up body {
-  height: var(--room);
-}
-.keyboard-up .tabs {
-  display: none;
 }

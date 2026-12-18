@@ -71,6 +71,26 @@ export const CUT_ALLOWED: readonly Cut[] = [
   // The phone's machine pill (the machine rail, the spike's piece 9): its spoken
   // name says the machine whole, and pressing it opens the sheet of machines.
   { selector: '.machine-pill .pill-name', how: 'ellipsis', mark: null },
+  // The redesign (2026-12-18, the mock the person approved), as the window's own
+  // regions cut a name to their width: each one opens what it names whole.
+  // A machine's name under its tile on the rail; its label and title say it whole.
+  { selector: '.rail-tip', how: 'ellipsis', mark: null },
+  // Find's own words on its press, which opens Find.
+  { selector: '.find-press .btn-words', how: 'ellipsis', mark: null },
+  // Whose plan a meter on the foot bar is; its title says the window whole, and Usage all of it.
+  { selector: '.m-name', how: 'ellipsis', mark: null },
+  // The project the sidebar is of, said whole on its tab along the top.
+  { selector: '.side-title', how: 'ellipsis', mark: null },
+  // An agent down the side, one line each, as the window's side: the row opens it.
+  { selector: '.ag-1 b', how: 'ellipsis', mark: null },
+  { selector: '.ag-s', how: 'ellipsis', mark: null },
+  // Queued work down the side: the row opens it, where why it waits is whole.
+  { selector: '.qi b', how: 'ellipsis', mark: null },
+  { selector: '.qi-why', how: 'ellipsis', mark: null },
+  // A schedule's name down the side; Schedules in Settings has every word.
+  { selector: '.ci > span:first-child', how: 'ellipsis', mark: null },
+  // A branch and its commit beside Git, which opens them.
+  { selector: '.wl-s', how: 'ellipsis', mark: null },
 ]
 
 /** What `CUT` found: each element drawn cut, each rule asking to, and the folds with their mark. */

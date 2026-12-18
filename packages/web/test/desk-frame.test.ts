@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StillDocument, type StillElement } from '../scripts/still-dom.ts'
-import { everyRow, projectsIn } from '../src/assets/next/folds.js'
+import { agentsSideOf, agentsView } from '../src/assets/next/agents.js'
+import { everyRow } from '../src/assets/next/folds.js'
 import { frameOf } from '../src/assets/next/frame.js'
 import { paneOf } from '../src/assets/next/pane.js'
 import { HOME } from '../src/assets/next/place.js'
@@ -87,11 +88,10 @@ describe('the top heading, on a phone and beside the list', () => {
       counts: { need: 0, queue: 0 },
       all: { need: 0, queue: 0 },
       limits: [],
-      machines: [],
-      projects: projectsIn(store, rows),
       now: NOW,
       bars: [],
       live: 'Live',
+      today: null,
       outside: 0,
     })
     return made
@@ -160,21 +160,17 @@ describe('the top heading, on a phone and beside the list', () => {
     expect(talk.node.textContent).toContain('this may have been done already')
   })
 
-  it('is followed by names that start with what is shown', () => {
-    const all = frame().side.node as StillElement
-    const links = all.querySelectorAll('a.side-pick')
-    expect(links.length).toBeGreaterThan(3)
-    for (const link of links) {
-      // Nothing speaks over the words that are there.
-      expect(link.getAttribute('aria-label')).toBeNull()
-    }
-    const said = links.map((one) => one.textContent.trim().replace(/\s+/g, ' '))
-    expect(said).toContain('parcel-api 1 needs you')
-    expect(said.filter((one) => /\d (working)$/.test(one)).length).toBeGreaterThan(0)
+  it('names each agent down the side by the words shown, nothing spoken over them', () => {
+    const side = agentsSideOf()
+    side.update(agentsView(store, rows, 'parcel-api', HOME, NOW))
+    const links = (side.node as StillElement).querySelectorAll('a.ag')
+    expect(links.length).toBeGreaterThan(0)
+    for (const link of links) expect(link.getAttribute('aria-label')).toBeNull()
+    expect(tops(side.node)).toEqual([])
   })
 })
 
-describe('the Inbox’s badge', () => {
+describe('the Inbox’s count', () => {
   const inbox = (need: number, all = need) => {
     const made = frameOf(ctx)
     made.update({
@@ -182,36 +178,35 @@ describe('the Inbox’s badge', () => {
       counts: { need, queue: 0 },
       all: { need: all, queue: 0 },
       limits: [],
-      machines: [],
-      projects: projectsIn(store, rows),
       now: NOW,
       bars: [],
       live: 'Live',
+      today: null,
       outside: all - need,
     })
-    const node = made.side.node as StillElement
-    return node
-      .querySelectorAll('a')
-      .find((one) => one.textContent.startsWith('Inbox')) as StillElement
+    return made
   }
 
-  it('says all clear in Tade’s amber while nothing waits on you, as the window’s tile does', () => {
-    const link = inbox(0)
-    expect(link.textContent).toBe('Inbox✓')
-    expect(link.classList.contains('clear')).toBe(true)
-    expect(link.classList.contains('hot')).toBe(false)
+  it('is beside its heading while anything waits, and nothing while nothing does', () => {
+    expect((inbox(2).list.querySelector('.lh-n') as StillElement).textContent).toBe('2')
+    expect((inbox(0).list.querySelector('.lh-n') as StillElement).textContent).toBe('')
   })
 
-  it('is violet with its count the moment something does', () => {
-    const link = inbox(2)
-    expect(link.textContent).toBe('Inbox2')
-    expect(link.classList.contains('hot')).toBe(true)
-    expect(link.classList.contains('clear')).toBe(false)
+  it('is on the phone’s Inbox tab, in violet, with its count', () => {
+    const tab = (inbox(3).tabs.node as StillElement)
+      .querySelectorAll('a.tab')
+      .find((one) => one.textContent.startsWith('Inbox')) as StillElement
+    expect(tab.textContent).toBe('Inbox3')
+    expect(tab.classList.contains('hot')).toBe(true)
   })
 
-  it('never says all clear when a filter hides what waits', () => {
-    const link = inbox(0, 3)
-    expect(link.textContent).toBe('Inbox0 of 3')
-    expect(link.classList.contains('clear')).toBe(false)
+  it('says the plan windows and the day in one line, never a nought', () => {
+    const foot = inbox(0).foot.node as StillElement
+    expect(foot.textContent).not.toContain('$0.00')
+    expect(foot.querySelectorAll('a.fb-b').map((one) => one.textContent)).toEqual([
+      'Extensions',
+      'Settings',
+      'Usage',
+    ])
   })
 })

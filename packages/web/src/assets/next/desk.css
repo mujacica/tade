@@ -20,10 +20,13 @@
   src: url(fonts/ibm-plex-mono-latin-400-normal.woff2);
   font-display: swap;
 }
-/* The Ledger's tokens (the Away spike, decided 16 Dec): the Desk's own, with
-   the rail, a card and a raised surface, three radii and the one easing. The
-   faint ink stays a shade darker than the mockup's, which read under 4.5:1. */
+/* The tokens: the window's own palette (`skin.ts`), drawn for a browser, and
+   dark only, as the window is (the redesign, decided 18 Dec). Flat grounds a
+   step apart, one hairline, and colour only where it says something: the
+   states are the window's xterm tones exactly, and so are the machines and the
+   Inbox's moods (`desk-design.test.ts` reads both out of the window's files). */
 :root {
+  color-scheme: dark;
   --ui: Schibsted, system-ui, sans-serif;
   --mono: Plex, ui-monospace, monospace;
   --r: 6px;
@@ -31,28 +34,42 @@
   --r3: 14px;
   --tap: 44px;
   --ease: cubic-bezier(0.2, 0, 0, 1);
-  --rail: #e9e9e6;
-  --bg: #fff;
-  --card: #fff;
-  --raised: #fafaf9;
-  --code: #f6f6f4;
-  --side: #f4f4f3;
-  --ink: #171716;
-  --dim: #62625e;
-  --faint: #7b7b75;
-  --line: #e7e7e4;
-  --line2: #cfcfca;
-  --hover: #f0f0ee;
-  --sel: #eeeeeb;
+  --rail: #121314;
+  --bg: #1c1c1c;
+  --card: #222326;
+  --raised: #26272b;
+  --code: #161618;
+  --side: #18191b;
+  --ink: #ededea;
+  --dim: #a8a8a4;
+  --faint: #8b8b87;
+  --line: #2c2d31;
+  --line2: #3f4148;
+  --hover: #242529;
+  --sel: #2a2b30;
   --amber: #ffaf00;
-  /* State, named for the state and the window's own (`skin.ts` `TONE`): dark is
-     its xterm tone exactly (`desk-design.test.ts`), light the same hue at 4.5:1. */
-  --st-work: #985a00;
-  --st-need: #9a3d9a;
-  --st-fail: #c62828;
-  --st-done: #1f7a3a;
-  --st-idle: #686864;
-  --st-here: #007373;
+  /* State, named for the state: the window's tone for it (`TONE`), exactly. */
+  --st-work: #ffaf00;
+  --st-need: #d787d7;
+  --st-fail: #ff5f5f;
+  --st-done: #87d787;
+  --st-idle: #949494;
+  --st-here: #5fd7d7;
+  /* The machines, in `MACHINE_TONES`' order: this machine the first. */
+  --m-0: #5f87d7;
+  --m-1: #d75f87;
+  --m-2: #5fafaf;
+  --m-3: #afaf5f;
+  --m-4: #af87af;
+  --m-5: #87afd7;
+  --m-6: #d7875f;
+  --m-7: #87af87;
+  --m-off: #4e4e4e;
+  /* The Inbox's tile, by its mood (`INBOX_TONES`): amber asks nothing of you. */
+  --inbox-clear: #ffaf00;
+  --inbox-tade: #ffaf00;
+  --inbox-new: #d787d7;
+  --inbox-seen: #af5faf;
   --s1: 4px;
   --s2: 8px;
   --s3: 12px;
@@ -60,48 +77,17 @@
   --s5: 24px;
   --s6: 32px;
   --main: var(--amber);
-  --main-ink: #171716;
-  --mark: #ffe3a1;
-  --focus: #171716;
-  --add: #19713c;
-  --del: #b3261e;
-  --veil: #17171640;
-  --shade: #00000026;
-  --sat: env(safe-area-inset-top, 0px);
-  --sab: env(safe-area-inset-bottom, 0px);
-  --sal: env(safe-area-inset-left, 0px);
-  --sar: env(safe-area-inset-right, 0px);
-}
-[data-theme="dark"] {
-  color-scheme: dark;
-  --rail: #101010;
-  --bg: #1c1c1c;
-  --card: #212121;
-  --raised: #242424;
-  --code: #171717;
-  --side: #161616;
-  --ink: #ededea;
-  --dim: #a2a29c;
-  --faint: #8b8b85;
-  --line: #2c2c2b;
-  --line2: #454543;
-  --hover: #262625;
-  --sel: #2b2b2a;
-  --st-work: #ffaf00;
-  --st-need: #d787d7;
-  --st-fail: #ff5f5f;
-  --st-done: #87d787;
-  --st-idle: #949494;
-  --st-here: #5fd7d7;
+  --main-ink: #121212;
   --mark: #4a3a12;
   --focus: #ffaf00;
   --add: #7fd197;
   --del: #ff8a80;
   --veil: #000000a0;
   --shade: #000000a0;
-}
-[data-theme="light"] {
-  color-scheme: light;
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
 }
 *,
 *::before,

@@ -20,7 +20,6 @@ import { signInsOf } from '../src/assets/next/machine-screen.js'
 import { findIn } from '../src/assets/next/over.js'
 import { factsOf, STEER_MOST, steerSaid } from '../src/assets/next/pane.js'
 import { HOME } from '../src/assets/next/place.js'
-import { isDark, keepTheme, nextTheme, THEMES, themeKept } from '../src/assets/next/theme.js'
 import { agentDoing, agoSaid, untilSaid } from '../src/assets/next/words.js'
 import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import type { SnapshotInput } from '../src/input.ts'
@@ -281,19 +280,6 @@ describe('Find', () => {
     expect(findIn(items, 'CRASH').map((one) => one.name)).toEqual(['crash-log', 'camera-crash'])
     expect(findIn(items, 'crash ios').map((one) => one.name)).toEqual(['camera-crash'])
     expect(findIn(items, 'nowhere')).toEqual([])
-  })
-})
-
-describe('the colours', () => {
-  it('go round, and follow the system until one is picked', () => {
-    expect(THEMES.map(nextTheme)).toEqual(['dark', 'light', 'system'])
-    expect([isDark('system', true), isDark('light', true), isDark('dark', false)]).toEqual([
-      true,
-      false,
-      true,
-    ])
-    expect(themeKept()).toBe('system')
-    expect(keepTheme).toBeTypeOf('function')
   })
 })
 

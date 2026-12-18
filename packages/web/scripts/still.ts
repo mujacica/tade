@@ -44,12 +44,6 @@ export interface Visit {
    * page that ask how much room they have (`StillDocument.measured`).
    */
   measured?: Readonly<Record<string, number>>
-  /**
-   * The colours the page is drawn in: chosen on the device, as a person's press
-   * keeps it, and the system's too, so either way the page reads it the same.
-   * Dark where it is not said.
-   */
-  theme?: 'dark' | 'light'
   paths: readonly string[]
   /**
    * What a person does on the screen before it is taken, in order: press the
@@ -92,7 +86,7 @@ export interface Still {
   pointer: 'fine' | 'coarse'
   /** The `<html>` element's classes, which the stylesheet reads as `:root`'s. */
   rootClass: string
-  /** The colours the page chose, off its `<html>`: `dark` or `light`. */
+  /** The colours the page chose, off its `<html>`: `dark`, the one there is. */
   theme: string
   /** The `<body>`'s classes, and everything in it, as XHTML. */
   bodyClass: string

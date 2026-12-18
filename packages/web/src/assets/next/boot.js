@@ -17,9 +17,10 @@ import { restarter } from '../restart.js'
 import { roomOn } from '../room.js'
 import { barsFor, endingBar } from '../shell.js'
 import { shellBars } from '../shell-bars.js'
-import { emptyStore, talkOf } from '../store.js'
+import { emptyStore, projectsOf, talkOf } from '../store.js'
 import { typing } from '../switch.js'
 import { forgetUnsent } from '../unsent.js'
+import { agentsSideOf, agentsView, projectNow, projectTabsOf, tabsView } from './agents.js'
 import { asker, sentence, stream } from './ask.js'
 import { docsPaneOf } from './docs-pane.js'
 import {
@@ -33,7 +34,8 @@ import {
   projectsIn,
   queuedIn,
 } from './folds.js'
-import { frameOf, limitsOf as limitsNode, talkBeside } from './frame.js'
+import { todayOf } from './foot.js'
+import { frameOf } from './frame.js'
 import {
   answeredRows,
   cardIn,
@@ -73,6 +75,7 @@ import {
 import {
   chosenOf,
   HERE,
+  inboxFace,
   monogramOf,
   pillOf,
   placePath,
@@ -86,13 +89,10 @@ import {
 import { keepRestartHidden, restartHiddenKept, restartPutAway } from './restart-hidden.js'
 import { reviewRows } from './review-rows.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
+import { sizesOn } from './sizes.js'
 import { standingScreen, standingView } from './standing.js'
 import { talkScreen } from './talk.js'
-import { followSystem, themeKept, themeOn } from './theme.js'
 import { unreached } from './unreached.js'
-
-themeOn(themeKept())
-followSystem()
 
 /** Everything this page holds. */
 const held = { session: null, shell: null, store: emptyStore(), unproven: () => void freshen() }
@@ -129,6 +129,9 @@ let refused = null
 /** When the last view was written, so a paint is not a write. */
 let keptAt = 0
 
+// Dark, as the window is: the one theme there is (`desk.css`).
+document.documentElement.setAttribute('data-theme', 'dark')
+
 const ask = asker(held)
 answersWith(ask)
 
@@ -152,7 +155,9 @@ const ctx = {
   go: (next, how) => go(next, how),
   filter: (part) => go({ ...place, ...part, task: null }, 'replace'),
   byProject: () => go({ ...place, byProject: !place.byProject }, 'replace'),
-  screen: (view) => go({ ...place, view, task: null }, 'push'),
+  screen: (view) => go({ ...place, view, task: null, item: null }, 'push'),
+  /** The Inbox's tile on the rail: every machine's Inbox, on this machine's page. */
+  inbox: () => go({ ...HOME, projects: place.projects, byProject: place.byProject }, 'push'),
   back: () => {
     if (history.state?.opened === true) history.back()
     else if (place.item !== null) go({ ...place, item: null }, 'replace')
@@ -301,15 +306,16 @@ async function openFind() {
 }
 /** Where things stand, in the pane's place on a wide screen with nothing open. */
 const standingPane = standingScreen()
-/** The plan limits again, at the foot of the list, where there is no sidebar to say them. */
-const foot = limitsNode()
-foot.node.classList.add('limits-foot')
+/** The agents sidebar and the project tabs over everything (`agents.js`). */
+const side = agentsSideOf()
+const projectTabs = projectTabsOf()
+frame.top.slot.append(projectTabs.node)
 /** Where there is no sidebar, the way to every document. */
 const allDocs = el('a', { class: 'all-docs', text: 'All documents' })
 allDocs.setAttribute('href', pathOf({ ...HOME, view: 'docs' }))
 const allSettings = el('a', { class: 'all-docs', text: 'Settings' })
 allSettings.setAttribute('href', pathOf({ ...HOME, view: 'settings' }))
-list.node.append(allDocs, allSettings, foot.node)
+list.node.append(allDocs, allSettings)
 frame.list.append(list.node)
 
 const narrow = () => globalThis.matchMedia('(max-width: 720px)').matches
@@ -478,6 +484,12 @@ function paint() {
   })
 }
 
+/** The open projects the tabs are of: the machine's list, else whatever its rows are in. */
+function projectNames(projects) {
+  const open = projectsOf(held.store).map((one) => one.name)
+  return open.length > 0 ? open : projects.map((one) => one.name)
+}
+
 function draw() {
   const now = Date.now()
   // Grouped by the machine's own fold where it sends one (`foldedRows`).
@@ -508,12 +520,12 @@ function draw() {
     ...one,
     need: needCount(rows),
   }))
-  // This machine's tile counts its own: every other place's tile counts its.
-  railIn(needCount(rows), now)
   const projects = projectsIn(held.store, rows).map((one) => ({
     ...one,
     need: needIn('project', one.name),
   }))
+  // This machine's tile counts its own: every other place's tile counts its.
+  railIn(needCount(rows), now, all.need)
   const alone = narrow()
   const sections = inboxOf(inboxRows, place, seen, now, answeredRows(held.store.inbox, keyOf))
   const front = cardNow(sections, now, alone)
@@ -521,17 +533,23 @@ function draw() {
   document.body.classList.toggle('pushed', place.task !== null || (carded && place.item !== null))
   document.body.classList.toggle('on-screen', onScreen() || onTalk())
   document.body.classList.toggle('on-talk', onTalk())
-  document.body.classList.toggle('talk-beside', talkBeside())
+  document.body.classList.toggle('on-inbox', place.view === 'you')
+  document.body.classList.toggle('on-agents', place.view === 'agents')
   document.body.classList.toggle('held', how === 'unreachable' || how === 'closed')
+  const names = projectNames(projects)
+  const project = projectNow(place, rows, names)
+  projectTabs.update(tabsView(names, rows, project, place))
+  side.update(agentsView(held.store, rows, project, place, now))
   frame.update({
     place,
     counts,
     limits,
-    machines,
-    projects,
     now,
     bars: barsNow(how, now),
     live: liveSaid(how),
+    isLive: how === 'live',
+    machine: placesIn(held.store.places).find((one) => one.id === HERE)?.name ?? 'This machine',
+    today: todayOf(held.store),
     all,
     outside: all.need - counts.need,
   })
@@ -542,7 +560,6 @@ function draw() {
     now,
     none: noneSaid(),
   })
-  foot.update(limits, now)
   filter.update({ place, projects })
   screens.node.hidden = !screen
   // What waits on you, one at a time, where nothing else was opened.
@@ -571,13 +588,23 @@ function draw() {
  * The machine rail, the phone's pill and sheet, and another place's screen
  * where one is chosen: this machine's badge is its own Inbox count (`need`).
  */
-function railIn(need, now) {
+function railIn(need, now, total) {
   const places = placesIn(held.store.places)
   chosen = chosenOf(location.search, places)
   const shown = railShown(places)
-  const tiles = shown ? tilesOf(places, chosen, need, now) : []
+  const onInbox = place.view === 'you' && chosen === HERE
+  const marks = rows.filter((row) => row.kind === 'task').map((row) => row.task.mark)
+  const tiles = tilesOf(places, onInbox ? '' : chosen, need, now, marks)
   document.body.classList.toggle('has-rail', shown)
-  rail.update(tiles)
+  // What waits on you on every machine, the window's tile's own face (`inboxFace`).
+  const waiting = held.store.inbox?.waiting ?? null
+  const unseen =
+    waiting === null
+      ? total
+      : waiting.filter((one) => one.owner === 'person' && !one.seen).length +
+        Math.max(0, total - waiting.filter((one) => one.owner === 'person').length)
+  const tade = (waiting ?? []).filter((one) => one.owner === 'orchestrator').length
+  rail.update(tiles, inboxFace({ total, unseen: Math.min(total, unseen), tade }), onInbox)
   // On this machine's Inbox the pill says every machine, as the Inbox is.
   pill.update(tiles, place.view === 'you' && place.task === null)
   sheet.update(tiles)
@@ -590,9 +617,8 @@ function railIn(need, now) {
   placeScreen.node.hidden = there === undefined
   if (there !== undefined && tile !== undefined) placeScreen.update({ place: there, tile, now })
   else placeScreen.rest()
-  // The pill heads whichever is shown: another place's screen, or this machine's list.
-  const head = there === undefined ? frame.list.querySelector('.lh') : placeScreen.head
-  if (head !== null && pill.node.parentNode !== head) head.prepend(pill.node)
+  // The phone's pill is beside the machine's name along the top.
+  if (pill.node.parentNode !== frame.top.here) frame.top.here.append(pill.node)
 }
 
 /** The last view, kept on this device where the machine allows it: counts and a time (`offline.js`). */
@@ -800,27 +826,50 @@ async function start() {
   void installed()
 }
 
+/**
+ * How much room the window has for a region now: the pane keeps 360px beside
+ * the rail and a column, and whatever the strip is over keeps 240px.
+ */
+/** The dragged sizes (`sizes.js`), once the page is open. */
+let sizes = null
+
+function roomFor(name) {
+  const width = globalThis.innerWidth ?? Number.POSITIVE_INFINITY
+  const height = globalThis.innerHeight ?? Number.POSITIVE_INFINITY
+  if (name === 'orch') return height - 240 - 96
+  if (name === 'rail') return Number.POSITIVE_INFINITY
+  return width - (sizes?.now('rail') ?? 64) - 360
+}
+
 /** The page, for a session the machine knows. */
 function opens(devices) {
   tookDevices(devices)
   held.ended = () => void signedOut()
   talk.restore()
   const sprite = document.querySelector('svg.sprite')
+  sizes = sizesOn(document.body, roomFor)
   document.body.replaceChildren(
     sprite,
     rail.node,
-    frame.side.node,
+    frame.top.node,
+    frame.bars,
+    side.node,
     frame.list,
     pane.node,
     card.node,
     standingPane.node,
     docs.node,
     screens.node,
+    placeScreen.node,
     talk.node,
+    frame.foot.node,
     frame.tabs.node,
+    sizes.grip('rail'),
+    sizes.grip('side'),
+    sizes.grip('list'),
+    sizes.grip('orch'),
     filter.node,
     find.node,
-    placeScreen.node,
     sheet.node,
     frame.announce,
   )

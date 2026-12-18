@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { PLAN_TIGHT, PLAN_WARM } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { PLAN_TIGHT as PAGE_TIGHT, PLAN_WARM as PAGE_WARM } from '../src/assets/next/folds.js'
+import { MACHINE_TONE_COUNT } from '../src/assets/next/rail.js'
 import { barsFor, ENDING_WARNS_MS, endingBar } from '../src/assets/shell.js'
 import { emptyStore } from '../src/assets/store.js'
 import { assetsDir } from '../src/assets.ts'
@@ -99,10 +100,10 @@ describe('how a pane and a list are laid out', () => {
   })
 
   it('draws a row’s press in a column of one width, and its rule under the press too', () => {
-    expect(ruled('next/frame.css', '.grp-rows:has(> li.has-press) > li')).toMatch(
+    expect(ruled('next/side.css', '.grp-rows:has(> li.has-press) > li')).toMatch(
       /grid-template-columns: minmax\(0, 1fr\) \d+px/,
     )
-    expect(ruled('next/frame.css', '.row-press')).toMatch(/(^|\s)width: \d+px/)
+    expect(ruled('next/side.css', '.row-press')).toMatch(/(^|\s)width: \d+px/)
     expect(ruled('next/work.css', '.in-work .row')).not.toContain('border-bottom')
     expect(ruled('next/work.css', '.in-work .grp-rows > li')).toContain('border-bottom')
   })
@@ -182,29 +183,59 @@ describe('the state colours', () => {
     '--st-here': 'cyan',
   }
   const sheet = read('next/desk.css')
-  const block = (open: string) =>
-    sheet.slice(sheet.indexOf(open), sheet.indexOf('}', sheet.indexOf(open)))
-  const value = (text: string, name: string) =>
-    text.match(new RegExp(`${name}: (#[0-9a-f]{3,6});`))?.[1] ?? `no ${name}`
-  const light = block(':root {')
-  const dark = block('[data-theme="dark"] {')
+  const root = sheet.slice(sheet.indexOf(':root {'), sheet.indexOf('}', sheet.indexOf(':root {')))
+  const value = (name: string) =>
+    root.match(new RegExp(`${name}: (#[0-9a-f]{3,6});`))?.[1] ?? `no ${name}`
 
-  it('are the window’s own tones in the dark, exactly', () => {
+  it('are the window’s own tones, exactly', () => {
     for (const [name, role] of Object.entries(ROLES))
-      expect(value(dark, name), `${name} is ${role}`).toBe(hexOf(tone(role)))
+      expect(value(name), `${name} is ${role}`).toBe(hexOf(tone(role)))
   })
 
-  it('read at 4.5:1 on every ground a row is drawn on, in both themes', () => {
-    for (const [theme, text] of [
-      ['light', light],
-      ['dark', dark],
-    ] as const)
-      for (const ground of ['--bg', '--side', '--sel'])
-        for (const name of Object.keys(ROLES))
-          expect(
-            contrast(value(text, name), value(text, ground)),
-            `${theme} ${name} on ${ground}`,
-          ).toBeGreaterThanOrEqual(4.5)
+  it('are drawn dark, as the window is, and in nothing else', () => {
+    expect(root).toContain('color-scheme: dark')
+    for (const name of [...SHEETS, ...PAGES]) {
+      expect(read(name), name).not.toContain('[data-theme="light"]')
+      expect(read(name), name).not.toMatch(/prefers-color-scheme:\s*light/)
+    }
+  })
+
+  it('read at 4.5:1 on every ground a row is drawn on', () => {
+    for (const ground of ['--bg', '--side', '--sel', '--card'])
+      for (const name of Object.keys(ROLES))
+        expect(contrast(value(name), value(ground)), `${name} on ${ground}`).toBeGreaterThanOrEqual(
+          4.5,
+        )
+  })
+
+  it('paint each machine in the window’s tone for it, in its order', () => {
+    // `MACHINE_TONES` read out of `skin.ts`, so a tone added there is one the page lacks.
+    const tones = (skin.match(/MACHINE_TONES: readonly number\[\] = \[([^\]]+)\]/)?.[1] ?? '')
+      .split(',')
+      .map((one) => Number(one.trim()))
+    expect(tones.length).toBeGreaterThan(3)
+    expect(tones.length).toBe(MACHINE_TONE_COUNT)
+    for (const [at, one] of tones.entries())
+      expect(value(`--m-${at}`), `--m-${at}`).toBe(hexOf(one))
+  })
+
+  it('give the Inbox’s tile the window’s mood tones, none of them a machine’s', () => {
+    const tile = readFileSync(join(DIR, '../../../app/src/view/inbox-tile.ts'), 'utf8')
+    for (const mood of ['clear', 'tade', 'new', 'seen']) {
+      const found = Number(tile.match(new RegExp(`\\b${mood}: (\\d+),`))?.[1])
+      expect(Number.isNaN(found), mood).toBe(false)
+      expect(value(`--inbox-${mood}`), mood).toBe(hexOf(found))
+      for (let at = 0; at < MACHINE_TONE_COUNT; at++)
+        expect(value(`--inbox-${mood}`)).not.toBe(value(`--m-${at}`))
+    }
+  })
+
+  it('give a tile’s letter 4.5:1 on its machine’s tone and the Inbox’s', () => {
+    const ink = value('--main-ink')
+    for (let at = 0; at < MACHINE_TONE_COUNT; at++)
+      expect(contrast(ink, value(`--m-${at}`)), `--m-${at}`).toBeGreaterThanOrEqual(4.5)
+    for (const mood of ['clear', 'new', 'seen'])
+      expect(contrast(ink, value(`--inbox-${mood}`)), mood).toBeGreaterThanOrEqual(4.5)
   })
 
   it('turn warm and tight where the window’s do', () => {

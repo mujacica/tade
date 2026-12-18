@@ -4,7 +4,6 @@
 
 import { headActs, press, sureOf } from './acts.js'
 import { machinesIn, projectsIn, sorted } from './folds.js'
-import { themeActions } from './frame.js'
 import { needCount } from './inbox.js'
 import { rowPress } from './inbox-press.js'
 import { confirmAct, confirmsOn } from './make.js'
@@ -137,7 +136,7 @@ export function findableOf(ctx, { opened, chosen, pane, screens, talk }) {
         does: on(one.place, one.sure ? () => confirmAct(one.word, run) : run),
       }
     })
-    if (!every) return chosen() === HERE ? findable() : [...there, ...themeActions()]
+    if (!every) return chosen() === HERE ? findable() : there
     const mine = findable().map((one) =>
       one.group === 'Colours' || one.words !== undefined
         ? one
@@ -281,7 +280,6 @@ export function findableOf(ctx, { opened, chosen, pane, screens, talk }) {
         group: 'Do',
         does: () => ctx.filter({ projects: [] }),
       },
-      ...themeActions(),
       ...talk.findable((id) => {
         ctx.screen('tade')
         // Once it is drawn where it is now.

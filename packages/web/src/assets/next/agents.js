@@ -1,0 +1,321 @@
+// The agents sidebar: one project's, as the window's side draws it — AGENTS,
+// SMART QUEUE, SCHEDULES, then links to its work — and the project tabs over
+// it. `agentsView` and `tabsView` are pure (`test/desk-agents.test.ts`); the
+// two nodes are below them.
+
+import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { icon } from '../icons.js'
+import { sorted } from './folds.js'
+import { markIn, markOf } from './make.js'
+import { HOME, pathOf, treePlace } from './place.js'
+import { agoSaid } from './words.js'
+import { clocksOf, hostsOf, queueView } from './work.js'
+
+/** An agent is in the sidebar while it is going or waits: what is over is the project's own screen's. */
+const LISTED = new Set(['need', 'fail', 'review', 'work', 'idle'])
+
+/**
+ * The project a sidebar is of: the one the address names, else the one the
+ * open agent is in, else where something needs you, else the first open.
+ */
+export function projectNow(place, rows, names) {
+  if (place.project !== null && names.includes(place.project)) return place.project
+  const open = place.task === null ? null : rows.find((row) => row.id === place.task)
+  if (open && names.includes(open.project)) return open.project
+  const needs = rows.find((row) => row.group === 'need' && names.includes(row.project))
+  return needs?.project ?? names[0] ?? null
+}
+
+/** The marks a tab counts: what waits on you, what failed, what is going — in the window's tones. */
+export function countsOf(rows, project) {
+  const mine = rows.filter((row) => row.project === project && row.kind === 'task')
+  const n = (group) => mine.filter((row) => row.group === group).length
+  return [
+    { key: 'need', glyph: '!', n: n('need') },
+    { key: 'fail', glyph: '✕', n: n('fail') },
+    { key: 'work', glyph: '⠿', n: n('work') },
+  ].filter((one) => one.n > 0)
+}
+
+/**
+ * The tabs along the top, one an open project, each with its counted marks and
+ * the accent dot it is told apart by: its place in the list, on the machines'
+ * wheel, so two projects on one page never wear the same.
+ */
+export function tabsView(names, rows, chosen, place) {
+  return names.map((name, at) => ({
+    key: name,
+    name,
+    accent: at % 8,
+    on: name === chosen,
+    counts: countsOf(rows, name),
+    href: pathOf({ ...HOME, view: 'agents', project: name, task: place.task }),
+  }))
+}
+
+/** One project's sidebar: its agents, its queue, its schedules and where its work is. */
+export function agentsView(store, rows, project, place, now) {
+  if (project === null) return null
+  const agents = rows
+    .filter((row) => row.project === project && row.kind === 'task' && LISTED.has(row.group))
+    .sort(sorted)
+    .map((row) => ({
+      key: row.key,
+      row,
+      group: row.group === 'work' && row.task?.stalled === true ? 'stall' : row.group,
+      name: row.name,
+      ago: agoSaid(row.at, now),
+      what: row.what,
+      on: row.id === place.task,
+      href: pathOf({ ...HOME, view: 'agents', project, task: row.id }),
+    }))
+  const host = hostsOf(store, { ...HOME, projects: [project] })[0] ?? null
+  const queue = host === null ? null : queueView(host, rows, now)
+  const branch = host?.desk?.branch ?? null
+  const tree = { project, of: '' }
+  return {
+    project,
+    agents,
+    queue:
+      queue === null
+        ? []
+        : [...queue.items, ...queue.aside].map((one) => ({
+            key: one.key,
+            name: one.row.name,
+            why: one.why,
+            href: pathOf({ ...HOME, view: 'agents', project, task: one.row.id }),
+          })),
+    paused: queue?.paused !== null && queue?.paused !== undefined,
+    clocks: host === null ? [] : clocksOf(host, now),
+    links: [
+      {
+        key: 'changes',
+        word: 'Changes',
+        said: branch?.dirty ? String(branch.dirty) : '',
+        href: pathOf(treePlace(HOME, tree, 'changes')),
+      },
+      { key: 'files', word: 'Files', said: '', href: pathOf(treePlace(HOME, tree, 'files')) },
+      {
+        key: 'commits',
+        word: 'Git',
+        said: branch === null ? '' : [branch.name, branch.head].filter(Boolean).join(' · '),
+        href: pathOf(treePlace(HOME, tree, 'commits')),
+      },
+      {
+        key: 'overview',
+        word: 'Overview',
+        said: '',
+        href: pathOf({ ...HOME, view: 'project', project }),
+      },
+      { key: 'notes', word: 'Notes', said: '', href: pathOf({ ...HOME, view: 'notes' }) },
+    ],
+    started: pathOf({ ...HOME, view: 'start' }),
+  }
+}
+
+// ── The nodes ─────────────────────────────────────────────────────────────────
+
+/** Links on the page open in it, not as a load: the page's own click handler takes them. */
+function counted(node, counts) {
+  keyed(
+    node,
+    counts,
+    (one) => one.key,
+    (one) => el('span', { class: `tc tc-${one.key}` }),
+    (span, one) => textIn(span, `${one.glyph}${one.n}`),
+  )
+}
+
+/** The project tabs: a row along the top, scrolling sideways where there are many. */
+export function projectTabsOf() {
+  const node = el('nav', { class: 'ptabs', attrs: { 'aria-label': 'Projects' } })
+  const list = el('div', { class: 'ptabs-row' })
+  node.append(list)
+  return {
+    node,
+    update(tabs) {
+      node.hidden = tabs.length === 0
+      keyed(
+        list,
+        tabs,
+        (one) => one.key,
+        () => {
+          const link = el('a', { class: 'ptab' })
+          into(
+            link,
+            el('span', { class: 'pdot', attrs: { 'aria-hidden': 'true' } }),
+            el('span', { class: 'ptab-name' }),
+            el('span', { class: 'ptab-n' }),
+          )
+          return link
+        },
+        (link, one) => {
+          const [dot, name, n] = link.children
+          dot.className = `pdot accent-${one.accent}`
+          textIn(name, one.name)
+          counted(n, one.counts)
+          classOn(link, 'on', one.on)
+          if (one.on) link.setAttribute('aria-current', 'page')
+          else link.removeAttribute('aria-current')
+          if (link.getAttribute('href') !== one.href) link.setAttribute('href', one.href)
+        },
+      )
+    },
+  }
+}
+
+/** A heading that folds what is under it, with its count beside its word. */
+function sectionOf(word, open = true) {
+  const node = el('section', { class: 'sb' })
+  const head = el('button', { class: 'sb-h', attrs: { type: 'button' } })
+  into(
+    head,
+    icon('chevron'),
+    el('span', { class: 'sb-w', text: word }),
+    el('span', { class: 'sb-n' }),
+    el('span', { class: 'sb-r' }),
+  )
+  const body = el('div', { class: 'sb-body' })
+  let shut = !open
+  const fold = () => {
+    head.setAttribute('aria-expanded', shut ? 'false' : 'true')
+    classOn(node, 'is-shut', shut)
+    body.hidden = shut
+  }
+  head.addEventListener('click', () => {
+    shut = !shut
+    fold()
+  })
+  fold()
+  into(node, head, body)
+  return {
+    node,
+    body,
+    head,
+    count(n, right = '') {
+      textIn(head.children[2], n === null ? '' : String(n))
+      textIn(head.children[3], right)
+    },
+  }
+}
+
+/** The sidebar: one project's agents, queue, schedules and work. */
+export function agentsSideOf() {
+  const node = el('aside', { class: 'side', attrs: { 'aria-label': 'Agents' } })
+  const head = el('div', { class: 'side-head' })
+  const title = el('h2', { class: 'side-title' })
+  const start = el('a', { class: 'side-add', attrs: { 'aria-label': 'Start an agent' } })
+  start.textContent = '+'
+  into(head, title, start)
+  const agents = sectionOf('Agents')
+  const list = el('ol', { class: 'ag-list' })
+  const none = el('p', { class: 'sb-none', text: 'Nobody is working here.' })
+  into(agents.body, list, none)
+  const queue = sectionOf('Smart queue')
+  const queued = el('ol', { class: 'q-list' })
+  queue.body.append(queued)
+  const clocks = sectionOf('Schedules', false)
+  const clockList = el('ol', { class: 'c-list' })
+  clocks.body.append(clockList)
+  const work = sectionOf('Work')
+  const links = el('ul', { class: 'w-links' })
+  work.body.append(links)
+  const empty = el('p', { class: 'sb-none side-empty', text: 'No project is open here.' })
+  into(node, head, agents.node, queue.node, clocks.node, work.node, empty)
+  return {
+    node,
+    update(view) {
+      const has = view !== null
+      empty.hidden = has
+      for (const one of [head, agents.node, queue.node, clocks.node, work.node]) one.hidden = !has
+      if (!has) return
+      textIn(title, view.project)
+      if (start.getAttribute('href') !== view.started) start.setAttribute('href', view.started)
+      agents.count(view.agents.length)
+      none.hidden = view.agents.length > 0
+      keyed(
+        list,
+        view.agents,
+        (one) => one.key,
+        () => {
+          const item = el('li')
+          const link = el('a', { class: 'ag' })
+          const top = el('span', { class: 'ag-1' })
+          into(top, el('b'), el('span', { class: 'ag-t' }))
+          into(link, markOf('off'), top, el('span', { class: 'ag-s' }))
+          item.append(link)
+          return item
+        },
+        (item, one) => {
+          const link = item.firstChild
+          const [mark, top, what] = link.children
+          markIn(mark, one.group)
+          textIn(top.firstChild, one.name)
+          textIn(top.lastChild, one.ago)
+          textIn(what, one.what)
+          link.className = `ag is-${one.group}${one.on ? ' on' : ''}`
+          if (one.on) link.setAttribute('aria-current', 'true')
+          else link.removeAttribute('aria-current')
+          if (link.getAttribute('href') !== one.href) link.setAttribute('href', one.href)
+        },
+      )
+      queue.node.hidden = view.queue.length === 0
+      queue.count(view.queue.length, view.paused ? 'paused' : '')
+      keyed(
+        queued,
+        view.queue,
+        (one) => one.key,
+        () => {
+          const item = el('li')
+          const link = el('a', { class: 'qi' })
+          into(
+            link,
+            el('span', { class: 'mk mk-queue', text: '◌', attrs: { 'aria-hidden': 'true' } }),
+            el('b'),
+            el('span', { class: 'qi-why' }),
+          )
+          item.append(link)
+          return item
+        },
+        (item, one) => {
+          const link = item.firstChild
+          textIn(link.children[1], one.name)
+          textIn(link.children[2], one.why)
+          if (link.getAttribute('href') !== one.href) link.setAttribute('href', one.href)
+        },
+      )
+      clocks.node.hidden = view.clocks.length === 0
+      const off = view.clocks.filter((one) => one.paused).length
+      clocks.count(view.clocks.length, off === 0 ? '' : `${off} paused`)
+      keyed(
+        clockList,
+        view.clocks,
+        (one) => one.key,
+        () => into(el('li', { class: 'ci' }), el('span'), el('span', { class: 'ci-when' })),
+        (item, one) => {
+          textIn(item.firstChild, one.name)
+          textIn(item.lastChild, one.paused ? 'paused' : one.clock.when)
+          classOn(item, 'is-bad', one.bad)
+        },
+      )
+      keyed(
+        links,
+        view.links,
+        (one) => one.key,
+        () => {
+          const item = el('li')
+          const link = el('a', { class: 'wl' })
+          into(link, el('span'), el('span', { class: 'wl-s' }))
+          item.append(link)
+          return item
+        },
+        (item, one) => {
+          const link = item.firstChild
+          textIn(link.firstChild, one.word)
+          textIn(link.lastChild, one.said)
+          if (link.getAttribute('href') !== one.href) link.setAttribute('href', one.href)
+        },
+      )
+    },
+  }
+}
