@@ -249,6 +249,8 @@ export const FROM_AWAY: Readonly<Record<string, string>> = {
   '/workflows': 'Workflows are here: open Find and choose Templates.',
   '/evals': 'Evaluations are here: open Find and choose Evaluations.',
   '/plans': 'Plans are here: open Find and choose Requests from outside. They are its Runs tab.',
+  '/decisions':
+    'What waits on you is the Inbox here, every machine’s: its first tile, with one item in front to answer.',
   '/help': 'Everything this page can do is in Find. Its keys are the machine’s own window’s only.',
   '/quit':
     "Closing the window is done at the machine: type /quit on Tade's own line there. Agents carry on if they can.",
