@@ -60,7 +60,7 @@ it('makes a box as part of the server’s trace, times its calls out, and starts
   const start = {
     task: 'shop/refunds-are-slow',
     person: null,
-    harness: 'claude-code',
+    harness: 'durable',
     route: 'anthropic',
   }
   try {
@@ -75,7 +75,7 @@ it('makes a box as part of the server’s trace, times its calls out, and starts
         name: 'make a box',
         op: 'sandbox.make',
         attributes: {
-          'app.harness': 'claude-code',
+          'app.harness': 'durable',
           'app.route.kind': 'anthropic',
           'app.provider': 'none',
         },
@@ -85,7 +85,7 @@ it('makes a box as part of the server’s trace, times its calls out, and starts
         name: 'make a box',
         op: 'sandbox.make',
         attributes: {
-          'app.harness': 'claude-code',
+          'app.harness': 'durable',
           'app.route.kind': 'anthropic',
           'app.provider': 'none',
         },
@@ -112,7 +112,7 @@ it('makes a box as part of the server’s trace, times its calls out, and starts
         'http.request.method': 'POST',
         'app.egress.route': 'anthropic',
         'app.egress.kind': 'model',
-        'app.harness': 'claude-code',
+        'app.harness': 'durable',
       },
     })
     expect(call?.about).toEqual({ 'http.response.status_code': 200 })
