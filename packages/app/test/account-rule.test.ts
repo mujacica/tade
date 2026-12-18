@@ -14,7 +14,7 @@ describe('the account on the rule under an agent’s header', () => {
   }
 
   it('says the account and what is left of its plan, and is the Account menu', () => {
-    const drawn = scenario('an-agent-on-claude-code')
+    const drawn = scenario('an-agent-on-an-account')
     const rows = drawn.rows.map((row) => stripTerminalSequences(row))
     const at = rows.findIndex((row) => row.includes('@personal · 62% of 5h left ▾'))
     expect(at).toBeGreaterThan(0)
@@ -26,8 +26,8 @@ describe('the account on the rule under an agent’s header', () => {
   })
 
   it('says how old an old reading is, and that a remembered one is at most that much left', () => {
-    const one = SCENARIOS.find((s) => s.name === 'an-agent-on-claude-code')
-    if (!one) throw new Error('no scenario an-agent-on-claude-code')
+    const one = SCENARIOS.find((s) => s.name === 'an-agent-on-an-account')
+    if (!one) throw new Error('no scenario an-agent-on-an-account')
     const account = {
       label: '@personal',
       left: { percent: 62, window: '5h', atMost: true as const, ago: 40 * 60_000 },
@@ -40,8 +40,8 @@ describe('the account on the rule under an agent’s header', () => {
   })
 
   it('says no share at all for a plan nobody has said, never all of it left', () => {
-    const one = SCENARIOS.find((s) => s.name === 'an-agent-on-claude-code')
-    if (!one) throw new Error('no scenario an-agent-on-claude-code')
+    const one = SCENARIOS.find((s) => s.name === 'an-agent-on-an-account')
+    if (!one) throw new Error('no scenario an-agent-on-an-account')
     const account = { label: '@personal', left: null, movable: true }
     const rows = draw(one.state, { ...one.frame, account }).rows.map((row) =>
       stripTerminalSequences(row),
@@ -51,7 +51,7 @@ describe('the account on the rule under an agent’s header', () => {
   })
 
   it('is a plain rule where nothing has said which account it is on', () => {
-    const rows = scenario('an-agent-on-pi').rows.map((row) => stripTerminalSequences(row))
+    const rows = scenario('an-agent-on-pi-durable').rows.map((row) => stripTerminalSequences(row))
     expect(rows.some((row) => row.includes('left ▾'))).toBe(false)
   })
 })

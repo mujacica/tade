@@ -47,8 +47,8 @@ describe('the scorecards', () => {
   it('draws a scorecard with nothing recorded as that, and never as nought', () => {
     const rate = { said: 'not recorded' }
     const card = {
-      key: 'pi',
-      label: 'pi',
+      key: 'durable',
+      label: 'durable',
       named: true,
       tasks: 3,
       done: rate,
@@ -90,7 +90,7 @@ describe('chats', () => {
   const lane = {
     id: 'chats/3/agent',
     task: 'chats/3',
-    harness: 'pi',
+    harness: 'durable',
     alive: true,
     spec: { cwd: '/w' },
     startedAt: 1,
@@ -99,7 +99,7 @@ describe('chats', () => {
   const shown = (over: Partial<ChatsShown>): ChatsShown => ({
     open: [],
     found: { closed: [], others: [], problems: [] },
-    harnesses: [{ id: 'pi', title: 'Pi' }],
+    harnesses: [{ id: 'durable', title: 'Pi Durable' }],
     where: (path) => path,
     when: (at) => `at ${at}`,
     ...over,
@@ -149,18 +149,20 @@ describe('chats', () => {
 
 describe('every kind of chat', () => {
   it('is listed with its own press, and what could not be asked is said', () => {
-    const open = { id: 'chats/3/agent', name: 'pi 3', cwd: '/w', openedAt: 1 }
+    const open = { id: 'chats/3/agent', name: 'durable 3', cwd: '/w', openedAt: 1 }
     const page = chatsPage(
       {
         open: [open],
         found: {
-          closed: [{ task: 'chats/2', name: 'pi 2', cwd: '/w', closedAt: null, first: 'hello' }],
-          others: [
-            { harness: 'codex', account: null, cwd: '/v', session: 's', at: 2, first: 'hi' },
+          closed: [
+            { task: 'chats/2', name: 'durable 2', cwd: '/w', closedAt: null, first: 'hello' },
           ],
-          problems: ['codex could not be asked.'],
+          others: [
+            { harness: 'durable', account: null, cwd: '/v', session: 's', at: 2, first: 'hi' },
+          ],
+          problems: ['durable could not be asked.'],
         },
-        harnesses: [{ id: 'pi', title: 'Pi' }],
+        harnesses: [{ id: 'durable', title: 'Pi Durable' }],
         where: (path: string) => path,
         when: (at: number) => `at ${at}`,
       } as never,
@@ -172,7 +174,7 @@ describe('every kind of chat', () => {
       'bring',
       'bring',
     ])
-    expect(page.parts.find((one) => one.key === 'closed')?.said).toBe('codex could not be asked.')
+    expect(page.parts.find((one) => one.key === 'closed')?.said).toBe('durable could not be asked.')
   })
 })
 

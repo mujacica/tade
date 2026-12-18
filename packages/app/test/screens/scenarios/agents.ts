@@ -1,5 +1,4 @@
 import { IDLE_REASON } from '@tade/core/pure'
-import { offer } from '@tade/harnesses-core/offer'
 import {
   emptyScreen,
   drawn as laneDrawn,
@@ -260,8 +259,8 @@ const alternateScreen = [
  * A morning's agents: one of every kind there is.
  *
  * Shared rather than written out per scenario, because seven screens are drawn
- * from it — the list itself, and each of the six harnesses opened in turn
- * (`onEveryHarness`) — and the whole point of those six is that the window
+ * from it — the list itself, and an agent of it opened in turn
+ * (`onEveryHarness`) — and the whole point of those is that the window
  * round them does not change. A list copied four times is a sidebar that quietly differs between
  * two pictures of the same window.
  */
@@ -311,134 +310,181 @@ const morning = {
   },
 }
 
-// ── six harnesses, and six lanes that look nothing like each other ────────
+// ── an agent's lane, as Pi Durable draws it ────────────────────────────────
 //
-// A lane is another program's terminal, so what the window has of an agent is
-// whatever that program painted — and the harnesses Tade runs paint
-// differently. pi writes a line per step; Claude Code repaints a bordered
-// conversation; Codex writes its own bullets and its own rules; Grok Build and
-// OpenCode draw their own terminals again; and an ACP agent has no terminal at
-// all, so its lane is Tade's own drawing of the conversation (`acp/src/draw.ts`).
-// That difference is the whole of what these six screens are for, and it is
-// why each one is its own drawing rather than one house style under six names.
-//
-// Each is written to the rows the pane actually has — nineteen, or fourteen
-// where Tade's approval card takes the bottom of it — because a canned lane
-// longer than its pane is a picture of a window with its first lines cut off.
-
-/** pi, on the spend bug: a line per step, and a sentence when it has read enough. */
-const piOnSpend = [
-  '',
-  '  ● The spend manager filters usage by project, so an agent',
-  '    started outside one is counted and never shown.',
-  '',
-  '  ▸ Read src/spend.ts',
-  '  ▸ Grep byProject  3 files',
-  '  ▸ Read src/agents.ts',
-  '',
-  '  ● Two readers, one filter. `byTask` already carries the',
-  '    project, so the filter can go and the rollup stays.',
-  '',
-  '  ▸ Edit src/spend.ts  +9 −14',
-  '  ▸ Edit test/spend.test.ts  +31',
-  '  ▸ bash pnpm vitest run test/spend.test.ts',
-  '    12 passed',
-  '',
-  '  ● Waiting on the rest of the suite.',
-].join('\n')
+// Every agent runs on Pi Durable, and its lane is Tade's own drawing of the
+// conversation (`durable/src/draw.ts`). The screens below run that drawing over
+// a turn rather than copy what it once looked like, so a picture cannot fall
+// behind the lane. Each is drawn to the rows the pane actually has — nineteen,
+// or fourteen where Tade's approval card takes the bottom of it — because a
+// lane longer than its pane is a picture of a window with its first lines cut
+// off.
 
 /**
- * Claude Code, on the notes panel: its own conversation, drawn in boxes on the
- * alternate screen and repainted in place, ending on the prompt it is idle at.
+ * A durable lane drawn over one turn: what was asked, then what was said, at
+ * `now` into it, the width of the pane `openOn` opens and `rows` high.
  */
-const claudeOnNotes = [
-  '╭──────────────────────────────────────────────────────────────╮',
-  '│ ✻ Notes panel                                                │',
-  '╰──────────────────────────────────────────────────────────────╯',
-  '',
-  '> the notes panel should read like the agent rows do now',
-  '',
-  '● The rows went to two lines each in 4f2a1c9 — a name, and what',
-  '  it is doing. The notes panel is still one line and a date.',
-  '  ⎿ Read src/view/notes.ts (168 lines)',
-  '  ⎿ Read src/view/sidebar.ts (402 lines)',
-  '',
-  '● Giving a note the same two lines: its headline, then who said',
-  '  it and when.',
-  '  ⎿ Edit src/view/notes.ts  +24 −11',
-  '',
-  '╭──────────────────────────────────────────────────────────────╮',
-  '│ >                                                            │',
-  '╰──────────────────────────────────────────────────────────────╯',
-  '  ? for shortcuts',
-].join('\n')
+function durableLane(
+  asked: string,
+  model: string,
+  said: readonly [number, Parameters<typeof signalled>[1]][],
+  now: number,
+  rows = 19,
+): string {
+  let screen = withStatus(emptyScreen('/w'), { model })
+  screen = laneDrawn(laneDrawn(screen, { kind: 'typed', text: asked }), {
+    kind: 'you',
+    text: asked,
+  })
+  for (const [at, one] of said) screen = signalled(screen, one, at)
+  const { print, live } = laneFrame(
+    { ...screen, framed: true, focused: false },
+    89,
+    rows,
+    paintFor(true),
+    now,
+  )
+  return [...print, ...live].join('\n')
+}
+
+/** The notes panel, its turn over and the agent waiting for what you say next. */
+const durableOnNotes = durableLane(
+  'the notes panel should read like the agent rows do now',
+  'claude-opus-5',
+  [
+    [0, { type: 'turn_started' }],
+    [
+      3_000,
+      {
+        type: 'message',
+        text: 'The rows went to two lines each in 4f2a1c9 — a name, and what it is doing. The notes panel is still one line and a date.',
+      },
+    ],
+    [
+      4_000,
+      { type: 'tool_call', callId: '1', tool: 'read', input: { path: '/w/src/view/notes.ts' } },
+    ],
+    [5_000, { type: 'tool_result', callId: '1', ok: true, summary: '' }],
+    [
+      9_000,
+      {
+        type: 'tool_call',
+        callId: '2',
+        tool: 'edit',
+        input: { path: '/w/src/view/notes.ts', oldText: 'a\nb', newText: 'a\nb\nc\nd\ne' },
+      },
+    ],
+    [10_000, { type: 'tool_result', callId: '2', ok: true, summary: '' }],
+    [
+      14_000,
+      {
+        type: 'message',
+        text: 'A note is two lines now, like an agent: its headline, then who said it and when.',
+      },
+    ],
+    [15_000, { type: 'usage', input: 22_000, output: 1_400 }],
+    [16_000, { type: 'idle' }],
+  ],
+  60_000,
+)
 
 /**
- * Codex, on the stripe upgrade: its own bullets, and the command it has asked
- * to run — which is the command Tade's card below it is holding.
+ * The stripe upgrade, held at the install it wants to run: the same command
+ * Tade's approval card under it is holding for you to allow once or deny.
  */
-const codexOnStripe = [
-  '› upgrade stripe to v15',
-  '',
-  '• Thought for 4s',
-  '  └ The webhook signature API changed in v15: constructEvent',
-  '    takes the raw body and a header, not the parsed event.',
-  '',
-  '• Read src/webhooks.ts',
-  '  └ 212 lines',
-  '',
-  '• Edited src/webhooks.ts',
-  '  └ +12 −4',
-  '',
-  '• Running npm i stripe@15',
-].join('\n')
+const durableAsking = durableLane(
+  'upgrade stripe to v15',
+  'gpt-6-astra',
+  [
+    [0, { type: 'turn_started' }],
+    [
+      4_000,
+      {
+        type: 'message',
+        text: 'The webhook signature API changed in v15: constructEvent takes the raw body and a header, not the parsed event.',
+      },
+    ],
+    [
+      5_000,
+      { type: 'tool_call', callId: '1', tool: 'read', input: { path: '/w/src/webhooks.ts' } },
+    ],
+    [6_000, { type: 'tool_result', callId: '1', ok: true, summary: '' }],
+    [
+      12_000,
+      {
+        type: 'tool_call',
+        callId: '2',
+        tool: 'edit',
+        input: { path: '/w/src/webhooks.ts', oldText: 'a\nb', newText: 'a\nb\nc\nd\ne\nf' },
+      },
+    ],
+    [13_000, { type: 'tool_result', callId: '2', ok: true, summary: '' }],
+    [
+      20_000,
+      { type: 'tool_call', callId: '3', tool: 'bash', input: { command: 'npm i stripe@15' } },
+    ],
+    [
+      20_000,
+      {
+        type: 'permission_request',
+        requestId: 'p1',
+        tool: 'bash',
+        input: { command: 'npm i stripe@15' },
+        summary: 'npm i stripe@15',
+      },
+    ],
+  ],
+  30_000,
+  14,
+)
 
-/**
- * Grok Build, on receipts: its own terminal, a line per call it makes, and the
- * sentence it says between them — still at work, so it ends thinking.
- */
-const grokOnReceipts = [
-  '',
-  '> receipts should print the tax line each order was charged',
-  '',
-  '  ⏺ read_file src/receipts.ts',
-  '  ⏺ search "taxRate"  4 matches',
-  '  ⏺ read_file src/tax/rates.ts',
-  '',
-  '  Receipts work the tax out again from the total, so a rate',
-  '  that changed since prints the wrong line. Reading it off the',
-  '  order instead, which kept what it was charged.',
-  '',
-  '  ⏺ edit_file src/receipts.ts  +17 −9',
-  '  ⏺ run pnpm vitest run test/receipts.test.ts',
-  '    9 passed',
-  '',
-  '  ⠹ Thinking…  esc to interrupt',
-].join('\n')
-
-/**
- * OpenCode, on refunds, which it has finished: what was asked under its bar,
- * what it did, and its own line to type on with the mode and model it is in.
- */
-const opencodeOnRefunds = [
-  '┃ a refund must reach the card exactly once, retries or not',
-  '┃',
-  '',
-  '  A retry sent the refund again because the write came before',
-  '  the ledger said yes. The write waits for the ledger’s',
-  '  acknowledgement now, and a test sends the same refund twice.',
-  '',
-  '  → Read src/refunds.ts',
-  '  ← Edit src/refunds.ts  +18 −6',
-  '  ← Edit test/refunds.test.ts  +27',
-  '  $ pnpm vitest run test/refunds.test.ts',
-  '    11 passed',
-  '',
-  '  ▣ Build · glm-5 · 41s',
-  '',
-  '┃',
-  '┃  Build  glm-5  OpenCode Go',
-].join('\n')
+/** Refunds, which it finished: what it did and said, and the line to type on at rest. */
+const durableFinished = durableLane(
+  'a refund must reach the card exactly once, retries or not',
+  'gpt-6-luna',
+  [
+    [0, { type: 'turn_started' }],
+    [
+      5_000,
+      {
+        type: 'message',
+        text: 'A retry sent the refund again because the write came before the ledger said yes.',
+      },
+    ],
+    [6_000, { type: 'tool_call', callId: '1', tool: 'read', input: { path: '/w/src/refunds.ts' } }],
+    [7_000, { type: 'tool_result', callId: '1', ok: true, summary: '' }],
+    [
+      15_000,
+      {
+        type: 'tool_call',
+        callId: '2',
+        tool: 'edit',
+        input: { path: '/w/src/refunds.ts', oldText: 'a\nb', newText: 'a\nb\nc\nd\ne\nf' },
+      },
+    ],
+    [16_000, { type: 'tool_result', callId: '2', ok: true, summary: '' }],
+    [
+      25_000,
+      {
+        type: 'tool_call',
+        callId: '3',
+        tool: 'bash',
+        input: { command: 'pnpm vitest run test/refunds.test.ts' },
+      },
+    ],
+    [34_000, { type: 'tool_result', callId: '3', ok: true, summary: '11 passed' }],
+    [
+      38_000,
+      {
+        type: 'message',
+        text: 'The write waits for the ledger’s acknowledgement now, and a test sends the same refund twice.',
+      },
+    ],
+    [39_000, { type: 'usage', input: 31_000, output: 2_100 }],
+    [41_000, { type: 'idle' }],
+  ],
+  120_000,
+)
 
 /**
  * Tade's own agent on Pi Durable, on webhook retries. Its lane is Tade's
@@ -608,11 +654,10 @@ export const durableOnStripe = ((): string => {
 })()
 
 /**
- * The morning with one agent on each of the six harnesses: `kinds`, its
- * finished agent still in its lane, and two more at work, so every harness has
- * a lane to open — with the six of them first, where the list has room for
- * them. The rail of six is drawn from this one list, so the window round each
- * harness is the same window.
+ * The morning with a lane to open on each kind of agent: `kinds`, its finished
+ * agent still in its lane, and two more at work — with those first, where the
+ * list has room for them. Every agent opened is drawn from this one list, so
+ * the window round each is the same window.
  */
 const refunds = kinds.find((one) => one.task === 'checkout/refunds')
 const onEveryHarness: TaskSnapshot[] = [
@@ -634,7 +679,7 @@ const onEveryHarness: TaskSnapshot[] = [
 ]
 
 /**
- * The window with one of `onEveryHarness` open on the harness it runs.
+ * The window with one of `onEveryHarness` open on its lane.
  *
  * The state is the same window every time — the same seven agents, the same
  * folded sections, the same morning's money — and the only difference is which
@@ -642,8 +687,8 @@ const onEveryHarness: TaskSnapshot[] = [
  * pane. `hover` is on that row too, because the pointer is where the click was.
  *
  * `route` is what the agent is configured to run and `vitals` is what its
- * harness says it is actually on, which are not the same string: Claude Code is
- * told `anthropic/claude-opus-5` and reports `claude-opus-5`.
+ * harness says it is actually on, which are not the same string: Pi Durable is
+ * told `claude-code/claude-opus-5` and reports `claude-opus-5`.
  */
 function openOn(
   task: string,
@@ -784,68 +829,42 @@ export const AGENT_SCREENS: Scenario[] = [
     frame: frame(morning),
   },
   {
-    name: 'an-agent-on-pi',
+    name: 'an-agent-on-an-account',
     about:
-      'The same list of agents with the working one clicked: it is marked in the list on the left and its lane is open on the right, which is pi’s own drawing — a line per step, and a sentence when it has read enough. The model it runs on and how hard it thinks are along the top of the pane.',
-    ...openOn('checkout/agent-spend', piOnSpend, {
-      harness: 'pi',
-      model: 'anthropic/claude-opus-5',
+      'The same window with the idle agent clicked instead: its Pi Durable lane has finished its turn and waits at the line you type on. Along the top, beside its model, the account it runs as and what is left of that plan’s fullest window — a menu that moves it to another.',
+    ...openOn('checkout/notes-design', durableOnNotes, {
+      harness: 'durable',
+      model: 'claude-code/claude-opus-5',
       reports: 'claude-opus-5',
-      provider: 'anthropic',
-      credential: 'signed in',
-      context: 41,
-    }),
-  },
-  {
-    name: 'an-agent-on-claude-code',
-    about:
-      'The same window with the idle agent clicked instead: its lane is Claude Code, which draws nothing like pi — a bordered conversation repainted in place, its tool results indented under what asked for them, resting on the prompt it is waiting at. Along the top, beside its model, the account it runs as and what is left of that plan’s fullest window — a menu that moves it to another.',
-    ...openOn('checkout/notes-design', claudeOnNotes, {
-      harness: 'claude-code',
-      model: 'anthropic/claude-opus-5',
-      reports: 'claude-opus-5',
-      provider: 'anthropic',
+      provider: 'claude-code',
       credential: 'signed in',
       context: 63,
       account: { label: '@personal', left: { percent: 62, window: '5h' }, movable: true },
     }),
   },
   {
-    name: 'an-agent-on-codex',
+    name: 'an-agent-asking-to-run-a-command',
     about:
-      'The same window again with the agent that wants you clicked: its lane is Codex, in its own bullets and its own rules, and the last thing in it is the command it asked to run — which is the command in Tade’s card under it, waiting for you to allow it once or deny it.',
-    ...openOn('checkout/stripe-v15', codexOnStripe, {
-      harness: 'codex',
-      model: 'openai/gpt-5.3-codex',
-      reports: 'gpt-5.3-codex',
-      provider: 'openai',
+      'The same window again with the agent that wants you clicked: the last thing in its lane is the command it asked to run — which is the command in Tade’s card under it, waiting for you to allow it once or deny it.',
+    ...openOn('checkout/stripe-v15', durableAsking, {
+      harness: 'durable',
+      model: 'openai-codex/gpt-6-astra',
+      reports: 'gpt-6-astra',
+      provider: 'openai-codex',
       credential: 'signed in',
       context: 22,
       account: { label: 'default', left: { percent: 88, window: '7d' }, movable: true },
     }),
   },
   {
-    name: 'an-agent-on-grok',
+    name: 'an-agent-that-finished',
     about:
-      'The same window with an agent on Grok Build clicked: its lane is Grok’s own terminal, a line per call it makes and a sentence between them, still thinking at the bottom. The model it runs on is xAI’s, along the top of the pane.',
-    ...openOn('checkout/receipts', grokOnReceipts, {
-      harness: 'grok',
-      model: 'xai/grok-4.7',
-      reports: 'grok-4.7',
-      provider: 'xai',
-      credential: 'signed in',
-      context: 18,
-    }),
-  },
-  {
-    name: 'an-agent-on-opencode',
-    about:
-      'The same window with the finished agent clicked: its lane is OpenCode, what was asked under its bar, what it did and said, and its own line to type on at rest — the mode it is in, the model and the plan that pays for it.',
-    ...openOn('checkout/refunds', opencodeOnRefunds, {
-      harness: 'opencode',
-      model: 'opencode-go/glm-5',
-      reports: 'glm-5',
-      provider: 'opencode-go',
+      'The same window with the finished agent clicked: what was asked, what it did and said, how long the turn took, and its line to type on at rest — on a ChatGPT plan rather than Claude, which the model along the top says.',
+    ...openOn('checkout/refunds', durableFinished, {
+      harness: 'durable',
+      model: 'openai-codex/gpt-6-luna',
+      reports: 'gpt-6-luna',
+      provider: 'openai-codex',
       credential: 'signed in',
       context: 34,
     }),
