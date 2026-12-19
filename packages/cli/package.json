@@ -41,7 +41,7 @@
     "yaml": "^2.9.1"
   },
   "devDependencies": {
-    "@lydell/node-pty": "1.2.0-beta.18",
+    "@lydell/node-pty": "1.2.0-beta.19",
     "@tade/drivers-core": "workspace:*"
   }
 }

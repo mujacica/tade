@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@tade/integrations-core": "workspace:*",
-    "ws": "^8.23.2"
+    "ws": "^8.23.3"
   },
   "devDependencies": {
     "@tade/web": "workspace:*",
