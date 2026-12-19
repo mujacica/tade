@@ -34,7 +34,7 @@ import {
   type WebActing,
 } from '@tade/web'
 import { decidePersona } from '@tade/workbench/persona-proposals'
-import { handedSays, waitingTasksOf } from '../decisions.ts'
+import { handedSays, proposalsStanding, waitingTasksOf } from '../decisions.ts'
 import type { Frame } from '../frame.ts'
 import { goElsewhere, type Machines } from '../machines.ts'
 import { focusTask } from '../model.ts'
@@ -139,6 +139,28 @@ export class Decisions implements Subject {
     return this.wire.live?.queueFacts().events ?? []
   }
 
+  /**
+   * The proposals still put to somebody (`proposalsStanding`): one whose task
+   * finished, went, was picked up or is in a project not open here waits on
+   * nobody, and Start or Leave on it could only fail.
+   */
+  private proposals(
+    rows: readonly TaskIn[],
+    events: readonly TadeEvent[],
+  ): ReturnType<typeof proposalsIn> {
+    const live = this.wire.live
+    const finished = live?.queueFacts().finished
+    return proposalsStanding(proposalsIn(events), {
+      rows,
+      looked: live?.hasLooked === true && rows.length > 0,
+      open: (project) => {
+        const projects = this.wire.opts.config?.projects
+        return projects === undefined || Object.hasOwn(projects, project)
+      },
+      finished: (task) => finished?.has(task) === true,
+    })
+  }
+
   /** Everything that waits, folded once per beat and per minute (an age moves with the clock). */
   waiting(): Waiting[] {
     const rows = this.deps.rows()
@@ -157,7 +179,7 @@ export class Decisions implements Subject {
     const waiting = waitingItems({
       tasks: waitingTasksOf(rows),
       documents: documentsHeld(events),
-      proposals: proposalsIn(events),
+      proposals: this.proposals(rows, events),
       personas: personaProposalsIn(events),
       asked: askedIn(events),
       seen: inboxSeenIn(events),
@@ -496,6 +518,15 @@ export class Decisions implements Subject {
       )
     }
     if (item.kind === 'proposal') {
+      // Gone since it was drawn — finished, removed, picked up, its project
+      // closed: nothing to decide, and the list drops it on this redraw.
+      const standing = this.proposals(this.deps.rows(), this.events()).find(
+        (one) => one.proposal.task === task && one.settled === null,
+      )
+      if (standing === undefined) {
+        this.kept = null
+        return `${task} is not waiting any more: nothing to decide`
+      }
       return this.deps.decideProposal({
         task,
         decision: n === 0 ? 'start' : 'leave',

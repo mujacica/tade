@@ -386,6 +386,8 @@ export function proposalsIn(events: readonly TadeEvent[]): ProposalStanding[] {
       decided.add(task)
     } else if (one.settled !== null) continue
     else if (event.type === 'task_removed') one.settled = 'it was removed'
+    // Marked finished without a decision: nothing is left to start or drop.
+    else if (event.type === 'task_done') one.settled = 'it was marked finished'
     // A box on a server's node is its start there (`AGENT_STARTS`).
     else if (agentStarted(event)) one.settled = 'it has started'
     else if (event.type === 'state_change' && event.detail.state === 'resumed') {

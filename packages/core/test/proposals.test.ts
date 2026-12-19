@@ -311,6 +311,9 @@ describe('what is still waiting for a decision', () => {
       event('state_change', 'tade/b', { state: 'resumed', by: 'you' }),
       event('run_started', 'tade/c', {}),
       event('task_removed', 'tade/d', {}),
+      // Marked finished with nothing decided (19 Dec): it waits on nobody.
+      found('tade/i', 'k-i'),
+      event('task_done', 'tade/i', { by: 'orchestrator', summary: 'not needed' }),
       // A box on a server's node is its start there (`AGENT_STARTS`).
       found('tade/h', 'k-h'),
       event('box_started', 'tade/h', {}),
@@ -336,6 +339,7 @@ describe('what is still waiting for a decision', () => {
       ['tade/d', 'it was removed'],
       ['tade/e', null],
       ['tade/nightly-1016', null],
+      ['tade/i', 'it was marked finished'],
       ['tade/h', 'it has started'],
       ['tade/g', 'you decided: start'],
     ])

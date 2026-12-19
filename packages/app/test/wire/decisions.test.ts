@@ -26,7 +26,14 @@ function windowWith(
   rows = [blocked(), task()],
   events: TadeEvent[] = [],
   home = '/nowhere',
-  linked: { machines?: Machines; there?: ThereDoor } = {},
+  linked: {
+    machines?: Machines
+    there?: ThereDoor
+    /** The projects open here; every one where not said. */
+    projects?: readonly string[]
+    finished?: readonly string[]
+    looked?: boolean
+  } = {},
 ) {
   let state: AppState = initialState()
   const appended: EventInput[] = []
@@ -34,9 +41,13 @@ function windowWith(
   const told: string[] = []
   const answered: unknown[] = []
   const steered: [string, string][] = []
+  const decided: unknown[] = []
   const wire = {
     opts: {
       home,
+      ...(linked.projects
+        ? { config: { projects: Object.fromEntries(linked.projects.map((one) => [one, {}])) } }
+        : {}),
       client: {
         log: {
           append: async (line: EventInput) => {
@@ -51,7 +62,15 @@ function windowWith(
     put: (next: AppState) => {
       state = next
     },
-    live: { queueFacts: () => ({ events }), events: [], refresh: async () => {} },
+    live: {
+      queueFacts: () => ({
+        events,
+        finished: new Map((linked.finished ?? []).map((one) => [one, {}])),
+      }),
+      hasLooked: linked.looked ?? false,
+      events: [],
+      refresh: async () => {},
+    },
     now: () => NOW,
     openedAt: 0,
     draw: () => {},
@@ -70,7 +89,10 @@ function windowWith(
     rows: () => rows,
     acting: () => acting,
     revOf: (id) => (id === 'sentry/blocked' ? 'rev-1' : null),
-    decideProposal: async () => 'decided',
+    decideProposal: async (req) => {
+      decided.push(req)
+      return 'decided'
+    },
     note: (text) => noted.push(text),
     tell: async (text) => {
       told.push(text)
@@ -88,6 +110,7 @@ function windowWith(
     told,
     answered,
     steered,
+    decided,
     get state() {
       return state
     },
@@ -477,6 +500,122 @@ describe('answering from a paired device, as DECISIONS answers', () => {
         type: 'persona_decided',
         detail: { name: 'researcher', decision: 'use', because: 'used from the Inbox', by: DEVICE },
       }),
+    ])
+  })
+})
+
+describe('a proposal that waits on nobody any more', () => {
+  // 19 Dec: vrolta/a-roster-helper-reset-the-shared-git stayed under "With
+  // Tade" for 51 days — its project closed, then the task marked finished —
+  // and Start and Leave each answered "not parked any more".
+  let seq = 0
+  const line = (
+    type: TadeEvent['type'],
+    id: string,
+    detail: Record<string, unknown>,
+  ): TadeEvent => ({
+    seq: ++seq,
+    ts: new Date(NOW - 3_600_000 + seq * 1000).toISOString(),
+    type,
+    urgency: 'notable',
+    task: id,
+    lane: null,
+    run: null,
+    detail,
+  })
+  const left = (id: string): TadeEvent =>
+    line('leftovers_reported', 'sentry/finder', {
+      items: [
+        {
+          task: id,
+          title: `left: ${id}`,
+          where: 'src/a.ts:1',
+          why: 'out of scope',
+          sure: 'likely',
+        },
+      ],
+    })
+  const parkedRow = (id: string) => task({ id, state: 'parked', parked: true })
+  const proposals = (w: ReturnType<typeof windowWith>) =>
+    w.decisions
+      .waiting()
+      .filter((one) => one.kind === 'proposal')
+      .map((one) => one.task)
+
+  it('stays while its task is parked in an open project and nothing settled it', () => {
+    const w = windowWith([parkedRow('sentry/fix-it')], [left('sentry/fix-it')], '/nowhere', {
+      projects: ['sentry'],
+      looked: true,
+    })
+    expect(proposals(w)).toEqual(['sentry/fix-it'])
+  })
+
+  it('leaves once its task is marked finished, with nothing decided', () => {
+    const events = [
+      left('sentry/fix-it'),
+      line('task_done', 'sentry/fix-it', { by: 'orchestrator' }),
+    ]
+    const w = windowWith([parkedRow('sentry/fix-it')], events, '/nowhere', {
+      projects: ['sentry'],
+      looked: true,
+    })
+    expect(proposals(w)).toEqual([])
+  })
+
+  it('leaves once the queue says it finished, before the journal line reaches this fold', () => {
+    const w = windowWith([parkedRow('sentry/fix-it')], [left('sentry/fix-it')], '/nowhere', {
+      projects: ['sentry'],
+      finished: ['sentry/fix-it'],
+      looked: true,
+    })
+    expect(proposals(w)).toEqual([])
+  })
+
+  it('leaves once its task is no longer parked, or no longer there', () => {
+    const events = [left('sentry/picked-up'), left('sentry/gone')]
+    const w = windowWith([task({ id: 'sentry/picked-up', parked: false })], events, '/nowhere', {
+      projects: ['sentry'],
+      looked: true,
+    })
+    expect(proposals(w)).toEqual([])
+  })
+
+  it('is left out while its project is not open here', () => {
+    const w = windowWith([], [left('vrolta/a-roster-helper')], '/nowhere', {
+      projects: ['sentry'],
+      looked: true,
+    })
+    expect(proposals(w)).toEqual([])
+  })
+
+  it('stays until the first look, rather than reading every task as gone', () => {
+    const w = windowWith([], [left('sentry/fix-it')], '/nowhere', { projects: ['sentry'] })
+    expect(proposals(w)).toEqual(['sentry/fix-it'])
+  })
+
+  it('answers Start or Leave on one that went since it was drawn with words, never an error', async () => {
+    const rows = [parkedRow('sentry/fix-it')]
+    const events = [left('sentry/fix-it')]
+    const w = windowWith(rows, events, '/nowhere', { projects: ['sentry'], looked: true })
+    const [item] = w.decisions.waiting()
+    expect(item?.kind).toBe('proposal')
+    // Marked finished meanwhile, by the orchestrator.
+    events.push(line('task_done', 'sentry/fix-it', { by: 'orchestrator' }))
+    w.set({ side: 'decisions', decision: item?.key ?? null })
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`0 ${item?.key}`)
+    expect(w.decided).toEqual([])
+    expect(w.decisions.waiting()).toEqual([])
+  })
+
+  it('still decides one that waits, through the queue’s door', async () => {
+    const w = windowWith([parkedRow('sentry/fix-it')], [left('sentry/fix-it')], '/nowhere', {
+      projects: ['sentry'],
+      looked: true,
+    })
+    const [item] = w.decisions.waiting()
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`1 ${item?.key}`)
+    expect(w.decided).toEqual([
+      { task: 'sentry/fix-it', decision: 'leave', because: 'left from the Inbox', by: 'you' },
     ])
   })
 })

@@ -1,3 +1,4 @@
+import type { ProposalStanding } from '@tade/core/proposals'
 import type { Waiting, WaitingTask } from '@tade/core/pure'
 import type { TaskIn } from '@tade/web'
 
@@ -32,6 +33,38 @@ export function waitingTasksOf(rows: readonly TaskIn[]): WaitingTask[] {
       red: row.checks.state === 'fail' && !row.checks.overridden,
       since: row.since ?? null,
     }
+  })
+}
+
+/**
+ * The proposals that still wait on a decision: unsettled in the journal, and
+ * still a piece of parked work in an open project. One whose task was marked
+ * finished, removed, picked up some other way or is in a project that is not
+ * open has nothing left for Start or Leave to do, so it leaves the Inbox rather
+ * than staying there for every press to fail on (`vrolta/a-roster-helper-…`,
+ * 51 days, 19 Dec).
+ *
+ * `rows` are the task rows of the open projects; `looked` says whether they
+ * have been looked at yet, so a window that has not looked yet never reads
+ * every task as gone.
+ */
+export function proposalsStanding(
+  proposals: readonly ProposalStanding[],
+  facts: {
+    rows: readonly TaskIn[]
+    looked: boolean
+    open: (project: string) => boolean
+    finished: (task: string) => boolean
+  },
+): ProposalStanding[] {
+  const rows = new Map(facts.rows.map((row) => [row.id, row]))
+  return proposals.filter((one) => {
+    if (one.settled !== null) return true
+    const task = one.proposal.task
+    const project = task.slice(0, task.indexOf('/'))
+    if (!facts.open(project) || facts.finished(task)) return false
+    if (!facts.looked) return true
+    return rows.get(task)?.parked === true
   })
 }
 
