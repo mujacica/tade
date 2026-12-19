@@ -62,6 +62,8 @@ function only(
     tasks: items.map((one) =>
       task({
         id: one?.task ?? '',
+        // Named by its id: a title would be drawn in its place.
+        title: '',
         project: 'app',
         state: 'queued',
         lane: 'none',

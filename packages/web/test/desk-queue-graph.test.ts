@@ -39,6 +39,8 @@ function only(items: Item[], agents: Parameters<typeof task>[0][] = []) {
       ...items.map((one) =>
         task({
           id: one?.task ?? '',
+          // Named by its id: a title would be drawn in its place.
+          title: '',
           project: 'app',
           state: 'queued',
           lane: 'none',
@@ -49,7 +51,7 @@ function only(items: Item[], agents: Parameters<typeof task>[0][] = []) {
           cannot: [],
         }),
       ),
-      ...agents.map((one) => task({ project: 'app', ...one })),
+      ...agents.map((one) => task({ project: 'app', title: '', ...one })),
     ],
     queue: items.map((one, place) => queued({ project: 'app', place, waitsOn: [], ...one })),
   }

@@ -89,7 +89,8 @@ export function everyRow(store) {
       linked: null,
       project: task.project,
       hosted: open.has(task.project),
-      name: task.name ?? nameOf(task.id),
+      // Its title where it has one, as the window's `shownName` draws it: never the slug over it.
+      name: task.title?.words || task.name || nameOf(task.id),
       group,
       task,
       queued,
