@@ -127,6 +127,27 @@ describe('an event of an agent’s work, as it crosses', () => {
     const call = out[3] as Extract<WorkOut, { kind: 'call' }>
     expect(call.brief).toContain('./src/a.ts')
     expect(call.input.words).toContain('command: curl -H …')
+    // Said as its lane says it, and the key no more in those words than in the rest.
+    expect(call.words).toMatchObject({ kind: 'fetch', did: 'Fetched a page' })
+    expect(JSON.stringify(call.words)).not.toContain(KEY)
+    const read = workOut(
+      {
+        n: 9,
+        at: 1,
+        kind: 'call',
+        call: 'r',
+        tool: 'read',
+        input: { path: '/work/shop/src/a.ts' },
+      },
+      cleaning,
+    ) as Extract<WorkOut, { kind: 'call' }>
+    expect(read.words).toEqual({
+      name: 'Read',
+      did: 'Read src/a.ts',
+      doing: 'Reading src/a.ts',
+      kind: 'read',
+      arg: 'src/a.ts',
+    })
     expect(out[4]).toMatchObject({ call: 't1', ok: null })
     expect(out[5]).toMatchObject({ call: null, done: 1, of: 2 })
     expect(out[6]).toMatchObject({ thread: 'a1', name: 'Explore …', text: null })

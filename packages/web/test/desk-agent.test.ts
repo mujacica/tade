@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { feedOf, PAGE, POLL_MS, workPath } from '../src/assets/next/agent-feed.js'
 import { farSaid, kindSaid, searchOf } from '../src/assets/next/agent-find.js'
+import { thoughtNow } from '../src/assets/next/agent-head.js'
 import { heldOf, PASSES, WHY } from '../src/assets/next/agent-held.js'
 import {
   agentItems,
@@ -173,9 +174,21 @@ describe('the items of an agent’s work', () => {
     expect(agentItems(pieces).items).toMatchObject([{ key: 'e0', text: { words: 'Hello there' } }])
     const whole = agentItems([...pieces, reply(2, 'Hello there.', 'm')])
     expect(whole.items).toMatchObject([{ key: 'e0', text: { words: 'Hello there.' } }])
-    // A thought of the same message is its own.
+    // A thought of the same message is its own, and is no row: its lane draws
+    // its newest line under what it is doing, so it is what it thinks now.
     const thought = { ...reply(3, 'hm', 'm'), kind: 'thought' }
-    expect(kinds(agentItems([...pieces, thought]))).toEqual(['reply', 'thought'])
+    expect(kinds(agentItems([...pieces, thought]))).toEqual(['reply'])
+    expect(thoughtNow([...pieces, thought])).toBe('hm')
+    // Once it did something after it, it is not what it thinks now.
+    expect(thoughtNow([thought, call(4, 'a')])).toBe('')
+  })
+
+  it('says its opening was Tade’s only where these reach its first event', () => {
+    const sent = (n: number) => ({ ...base(n), kind: 'sent', text: text('go'), images: [] })
+    const from = (start: boolean) =>
+      agentItems([sent(0), sent(1)], { start }).items.map((one) => one.tade)
+    expect(from(true)).toEqual([true, false])
+    expect(from(false)).toEqual([false, false])
   })
 
   it('draws a helper in the place of the step that started it, with what is known of it', () => {

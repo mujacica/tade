@@ -10,6 +10,7 @@ import { money, shortClockOf } from '../figures.js'
 import { checkMark, originSaid, queueSaid, reviewMark, toolNamed } from '../glyphs.js'
 import { icon } from '../icons.js'
 import { headActs, maybes, press, standing, sureOf } from './acts.js'
+import { agentHead } from './agent-head-later.js'
 import { agentMenuOf } from './agent-menu.js'
 import { agentWork } from './agent-work.js'
 import { askFormOf, isOne, pressable } from './asking.js'
@@ -74,22 +75,32 @@ export function paneOf(ctx) {
     label: 'More about this agent',
     does: () => menu.open(row, ownActs()),
   })
-  // Where to look, as tabs, and apart from what is done to it (`actsIn`): its
-  // conversation, what it changed, and its Screen: the agent's own terminal,
-  // read and typed into as a shell is, with the shells beside it as its tabs.
+  // Tabs as the window's (`laneLabels`); its Timeline is in its menu.
   const tabs = el('nav', { class: 'tree-nav mtabs', attrs: { 'aria-label': 'This agent' } })
   const talking = el('span', {
     class: 'tree-tab on',
-    text: 'Conversation',
+    text: 'agent',
     attrs: { 'aria-current': 'page' },
   })
-  const changes = el('a', { class: 'tree-tab to-changes', text: 'Changes' })
-  const terminal = el('a', { class: 'tree-tab to-shells', text: 'Screen' })
-  // How its checks stand at its head, and running them: its tree's own screen.
-  const checks = el('a', { class: 'tree-tab to-checks', text: 'Checks' })
-  // What happened to its task, oldest first: a screen of its own (`timeline-screen.js`).
+  const terminal = el('a', { class: 'tree-tab to-shells', text: 'shell' })
+  const changes = el('a', { class: 'tree-tab to-changes', text: 'actions' })
   const timeline = el('a', { class: 'tree-tab to-timeline', text: 'Timeline' })
-  into(tabs, talking, terminal, changes, checks, timeline)
+  into(tabs, talking, terminal, changes)
+  let runs = null
+  const runsNow = (task) => {
+    const made = agentHead(() => {
+      if (view !== null) pane.update(view)
+    })
+    if (made === null) return
+    if (runs === null) {
+      runs = made.runsOf({
+        model: () => menu.open(row, ownActs(), 'model'),
+        thinking: () => menu.open(row, ownActs(), 'thinking'),
+      })
+      tabs.append(runs.node)
+    }
+    runs.update(task)
+  }
   into(tools, search, more)
   into(head, back, title, statePill, persona, sub, acts, tools)
 
@@ -392,7 +403,8 @@ export function paneOf(ctx) {
     const loose = () => {
       loosely.hidden = !boxes.isLoose(boxName(row?.key))
     }
-    into(box, field, long, came, loosely, why)
+    const foot = el('p', { class: 'dock-foot' })
+    into(box, field, long, came, loosely, why, foot)
     const draftOf = (key) => boxes.words(boxName(key))
     const fit = () => {
       // Empty, it is one line by its own rule: nothing hidden has a height to read.
@@ -475,6 +487,11 @@ export function paneOf(ctx) {
         tell()
         fit()
       },
+      foot(now) {
+        const said = row?.kind === 'task' ? (agentHead()?.footOf(row.task, now) ?? '') : ''
+        textIn(foot, said)
+        foot.hidden = said === ''
+      },
       update() {
         const can = row === null ? { kind: 'no', why: '' } : standing(row, 'steer', ctx.session())
         box.hidden = row === null || row.kind !== 'task' || (can.kind !== 'yes' && can.why === '')
@@ -533,11 +550,9 @@ export function paneOf(ctx) {
   function ownActs() {
     const list = row === null ? [] : listed()
     const line = over.classList.contains('is-line')
-    const links = line
-      ? [terminal, changes, checks]
-          .filter((one) => !one.hidden)
-          .map((one) => ({ word: one.textContent, href: one.getAttribute('href') }))
-      : []
+    const links = [...(line ? [terminal, changes] : []), timeline]
+      .filter((one) => !one.hidden && row?.kind === 'task')
+      .map((one) => ({ word: one.textContent, href: one.getAttribute('href') }))
     const find = { word: 'Search this conversation', does: () => work.search() }
     return [
       ...links,
@@ -623,6 +638,7 @@ export function paneOf(ctx) {
 
   /** What follows from the work having been read: what is not told, and what it waits on. */
   function aroundIn() {
+    dock.foot(Date.now())
     decide.update()
     seat()
     actsIn()
@@ -646,7 +662,7 @@ export function paneOf(ctx) {
     notes.hidden = lines.length === 0
   }
 
-  return {
+  const pane = {
     node,
     /** Draw what is open. `now` ages it; a different row starts the reading again. */
     update(next) {
@@ -693,9 +709,8 @@ export function paneOf(ctx) {
         seat()
         tabs.hidden = !agent
         changes.hidden = !agent
-        checks.hidden = !agent
         if (agent) changes.setAttribute('href', changesOf(row))
-        if (agent) checks.setAttribute('href', checksOf(row))
+        runsNow(agent ? row.task : null)
         timeline.hidden = !agent
         if (agent) timeline.setAttribute('href', pathOf(timelinePlace(row.project, row.id)))
         // Its own screen first, and the shells where it works beside it.
@@ -703,12 +718,16 @@ export function paneOf(ctx) {
         if (agent) {
           terminal.setAttribute('href', pathOf(shellPlace(row.project, row.id)))
           // What is spoken starts with what is shown, the tab's own word.
-          terminal.setAttribute('aria-label', `Screen of ${row.name ?? row.id}`)
+          terminal.setAttribute('aria-label', `shell of ${row.name ?? row.id}`)
         }
-      } else tabs.hidden = true
+      } else {
+        tabs.hidden = true
+        runsNow(null)
+      }
       handLine.update(row?.key ?? null)
       // Before the work is drawn, so what is over and under it has its room already.
       dock.update()
+      dock.foot(Date.now())
       actsIn()
       menu.update(row, row === null ? [] : ownActs())
       work.update({ ...next, row: agent ? row : null }, true)
@@ -729,6 +748,7 @@ export function paneOf(ctx) {
       if (row !== null && !more.hidden) menu.open(row, ownActs())
     },
   }
+  return pane
 }
 
 /**
@@ -776,7 +796,6 @@ const PRIMARY = {
 
 /** What its work has changed, on the screen for that. */
 const changesOf = (row) => pathOf(treePlace(HOME, { project: row.project, of: row.id }, 'changes'))
-const checksOf = (row) => pathOf(treePlace(HOME, { project: row.project, of: row.id }, 'checks'))
 
 /** What a row needs from you, as the heading over the presses. */
 function askedSaid(row) {

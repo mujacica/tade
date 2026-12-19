@@ -132,8 +132,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 .helper {
   overflow-wrap: anywhere;
 }
-.say-it > * + .more-text,
-.thought-words + .more-text {
+.say-it > * + .more-text {
   margin-top: var(--s2);
 }
 .more-text {
@@ -143,10 +142,6 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 }
 .you .more-text {
   justify-self: end;
-}
-.thought-words {
-  color: var(--dim);
-  padding: 2px 0 var(--s2);
 }
 .helper {
   border-left: 2px solid var(--line2);

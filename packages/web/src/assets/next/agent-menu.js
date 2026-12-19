@@ -44,6 +44,8 @@ export function agentMenuOf(ctx, on) {
     node.close()
   }
 
+  let wanted = null
+
   async function list() {
     back.hidden = true
     textIn(title, row.name)
@@ -65,6 +67,12 @@ export function agentMenuOf(ctx, on) {
     }
     // Opening it is this page, which is already open.
     const items = got.body.items.filter(({ act }) => act.kind !== 'page' || act.does !== 'open')
+    const at = wanted === null ? undefined : items.find((one) => one.id === wanted)
+    wanted = null
+    if (at !== undefined && at.act.kind === 'choose' && at.off === null) {
+      choosing(at)
+      return
+    }
     if (items.length === 0)
       body.replaceChildren(
         ...head,
@@ -255,9 +263,11 @@ export function agentMenuOf(ctx, on) {
 
   return {
     node,
-    open(next, acts = []) {
+    /** `at`: an item to open onto, `model` or `thinking`. */
+    open(next, acts = [], at = null) {
       row = next
       own = acts
+      wanted = at
       if (!node.open) node.showModal()
       void list()
     },

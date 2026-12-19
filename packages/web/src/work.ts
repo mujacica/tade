@@ -1,3 +1,4 @@
+import { type CallKind, callWords, kindOf } from '@tade/core/call-words'
 import { callKey } from './answered.ts'
 import { commandOut, type Places } from './command.ts'
 import { briefOut, inputText } from './conversation.ts'
@@ -117,7 +118,22 @@ export type WorkOut = {
       /** Null: a whole message. Otherwise words that follow what came before of it. */
       part: { from: number | null; end: boolean } | null
     }
-  | { kind: 'call'; call: string | null; tool: string; brief: string | null; input: WorkText }
+  | {
+      kind: 'call'
+      call: string | null
+      tool: string
+      brief: string | null
+      input: WorkText
+      /**
+       * What the call was for, in the words an agent's lane says it
+       * (`callWords`, `@tade/core`'s `call-words.ts`): `Read main.ts`, `Searched
+       * for "x" in src`, while it runs and once it ran, its kind as a fold counts
+       * it, its name as `● Name(arg)` says it and the file it is about where there
+       * is one — each a line, cleaned as the brief is. Absent from an older Tade:
+       * the page says the tool's name.
+       */
+      words?: { name: string; did: string; doing: string; kind: CallKind; arg: string }
+    }
   /** `ok` null is "not said": never drawn as having worked. */
   | { kind: 'result'; call: string | null; ok: boolean | null; text: WorkText }
   | {
@@ -261,14 +277,17 @@ function kindOut(one: WorkIn, clean: Cleaner, cleaning: WorkCleaning): Kind {
         text: clean.text(one.text),
         part: one.part === null ? null : { from: one.part.from, end: one.part.end },
       }
-    case 'call':
+    case 'call': {
+      const tool = clean.line(one.tool) ?? 'a tool'
       return {
         kind: 'call',
         call: callKey(one.call),
-        tool: clean.line(one.tool) ?? 'a tool',
+        tool,
         brief: shortened(briefOut(one.input, places, known)),
         input: clean.text(inputText(one.input)),
+        words: wordsOut(one.tool, one.input, (said) => clean.line(commandOut(said, places, known))),
       }
+    }
     case 'result':
       return { kind: 'result', call: callKey(one.call), ok: one.ok, text: clean.text(one.text) }
     case 'progress':
@@ -391,6 +410,35 @@ class Cleaner {
     return shortened(clean.text.replace(/\s+/g, ' ').trim())
   }
 }
+
+/**
+ * A call in the words its lane says it in, made of its raw input here — where
+ * the paths are said from where the agent works, as the lane says them — and
+ * each line let out as a command is (`commandOut`, then `line`).
+ */
+function wordsOut(
+  tool: string,
+  input: unknown,
+  out: (said: string) => string | null,
+): { name: string; did: string; doing: string; kind: CallKind; arg: string } {
+  const kind = kindOf(tool)
+  const raw = isRecord(input) ? input : {}
+  const inner = isRecord(raw.input) ? raw.input : raw
+  const path = [raw.path, inner.path, inner.file_path].find((one) => typeof one === 'string')
+  // Said from where it works, as the lane says it: `src/a.ts`, never `./src/a.ts`.
+  const at = typeof path === 'string' ? (out(path) ?? '').replace(/^\.\//, '') : ''
+  const words = callWords(tool, input, kind, at)
+  return {
+    name: out(words.name) ?? '',
+    did: out(words.did) ?? '',
+    doing: out(words.doing) ?? '',
+    kind: words.kind ?? kind,
+    arg: out(words.arg) ?? '',
+  }
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** Where to cut words so that no character is cut in two. */
 function cutAt(words: string, at: number): number {

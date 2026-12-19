@@ -6,12 +6,12 @@ import { el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
 import { feedOf, workPath } from './agent-feed.js'
 import { findBarOf } from './agent-find.js'
+import { agentHead, agentHeadAgain, agentHeadTrouble } from './agent-head-later.js'
 import { PASSES, WHY } from './agent-held.js'
 import { agentItems, cannotSaid, eventsOf, textSaid, todoSaid } from './agent-items.js'
 import { agentRows, holds } from './agent-row.js'
 import { button, markIn, markOf } from './make.js'
 import { vlistOf } from './vlist.js'
-import { doingSaid } from './words.js'
 
 /** How near the top reads further back, and near the end of a place gone to reads on. */
 const NEAR = 1_200
@@ -166,6 +166,9 @@ export function agentWork(ctx, on) {
     }
   }
   setInterval(() => void look(), LOOK_MS)
+  setInterval(() => {
+    if (row !== null && feed !== null && looked() && row.group === 'work') soon()
+  }, 1_000)
 
   /** Read what is before or after, where the reader is near the end of what is here. */
   function near() {
@@ -246,17 +249,27 @@ export function agentWork(ctx, on) {
 
   function draw() {
     if (row === null || view === null || feed === null) return
+    // Nothing is drawn until `agent-head.js` is read.
+    const head = agentHead(soon)
+    if (head === null) {
+      const why = agentHeadTrouble()
+      textIn(quiet, why ? `It could not be drawn: ${why}` : 'Opening…')
+      quiet.hidden = false
+      return
+    }
     const told = untold()
     const { held } = feed
     if (items.pinned() && !held.more()) held.trim(HELD)
     const events = told ? (plain?.events ?? []) : held.all()
     const working = row.group === 'work' || row.group === 'need'
+    const start = told ? !plain?.before : feed.held.earlier() === null
     made = {
       ...agentItems(events, {
         working,
         breaks: held.breaks(),
         threads: feed.meta().threads,
         waiting: held.more() ? [] : waiting(events),
+        start,
       }),
       of: row.key,
     }
@@ -264,10 +277,15 @@ export function agentWork(ctx, on) {
     const base = `${opened}.${feed.era()}${told ? 'p' : ''}`
     for (const item of made.items) item.key = `${base}${item.key}`
     // What it waits on is whole in its own place, under the list.
-    const shown = made.items.filter((item) => item !== made.asked)
-    const out = [...topOf(told, events), ...shown]
+    const shown = head.shownItems(made.items).filter((item) => item !== made.asked)
+    const banner = start && events.length > 0 ? head.bannerOf(row.task) : null
+    const out = [
+      ...(banner === null ? [] : [{ key: 'banner', kind: 'banner', banner }]),
+      ...topOf(told, events),
+      ...shown,
+    ]
     if (!held.more() && row.group === 'work')
-      out.push({ key: 'doing', kind: 'doing', said: doingNow(events) })
+      out.push({ key: 'doing', kind: 'doing', ...doingNow(head, events) })
     // What came since the reader went up is said on the press that goes there.
     const end = events.at(-1)?.n ?? -1
     if (drawnTo < 0 || items.pinned()) drawnTo = end
@@ -289,11 +307,8 @@ export function agentWork(ctx, on) {
       : [{ ...top, said: 'Reading what came before…' }]
   }
 
-  /** What it is at. A step that is going is the line above, whole, and is not said twice. */
-  function doingNow(events) {
-    const step = made.items.at(-1)
-    if (step?.kind === 'calls' && step.calls.at(-1).outcome === 'running') return 'Working…'
-    return events.at(-1)?.kind === 'reply' ? 'Working…' : doingSaid(row.task?.doing) || 'Working…'
+  function doingNow(head, events) {
+    return head.doingOf(made, events, row.task, Date.now())
   }
 
   function latestIn(end = made.end) {
@@ -330,6 +345,7 @@ export function agentWork(ctx, on) {
       row = next.row
       showing = shown && row !== null
       if ((row?.key ?? null) !== was) {
+        agentHeadAgain()
         opened += 1
         // What one agent asks is never left to be drawn, or answered, under another row.
         made = { items: [], todo: [], asked: null, of: null }

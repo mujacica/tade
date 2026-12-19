@@ -249,6 +249,7 @@ describe('the real folder', () => {
     )
     const later = new Set(desk.filter((name) => !first.has(name) && name !== 'next/pair.js'))
     expect([...later].sort()).toEqual([
+      'next/agent-head.js',
       'next/findable.js',
       'next/machine-screen.js',
       'next/plain-own.js',
@@ -283,6 +284,18 @@ describe('the real folder', () => {
         const one = beside(name, file)
         expect(first.has(one) || called.has(one), `${name} waits for ${one}`).toBe(true)
       }
+    // A stylesheet the page does not link is read with the module that puts it
+    // in (`agent-head-later.js`'s `agent-head.css`): later, as that module is.
+    const linked = new Set(
+      [...textOf('next/index.html').matchAll(/href="\/assets\/(next\/[\w-]+\.css)"/g)].map(
+        (found) => found[1] ?? '',
+      ),
+    )
+    const unlinked = (name: string) =>
+      name.endsWith('.css') && !linked.has(name) && !/pair\./.test(name)
+    expect([...assets.keys()].filter((name) => name.startsWith('next/') && unlinked(name))).toEqual(
+      ['next/agent-head.css'],
+    )
     let wire = 0
     let after = 0
     let type = 0
@@ -290,7 +303,7 @@ describe('the real folder', () => {
       if (!name.startsWith('next/') || /pair\./.test(name)) continue
       const bytes = brotliCompressSync(one.bytes).length
       if (name.endsWith('.woff2')) type += one.bytes.length
-      else if (later.has(name)) after += bytes
+      else if (later.has(name) || unlinked(name)) after += bytes
       else wire += bytes
     }
     // Its own scripts and sheets, on the wire, all fetched once: the list, the Queue,
@@ -346,8 +359,13 @@ describe('the real folder', () => {
     // `tade_ask` question whose answers do not fit its row) joined it, 56.5 KB then.
     // 58 KB until 2026-12-17, when ⌘K's items (`findable.js`, 2.9 KB) came over
     // from the first visit, read the first time Find opens, as boot.js was cut
-    // along its seams to be read (`assets.test.ts`): 60.2 KB then.
-    expect(after).toBeLessThan(61 * 1024)
+    // along its seams to be read (`assets.test.ts`): 60.2 KB then. 61 KB until an
+    // agent was drawn as the window draws its lane (asked for by the person,
+    // 2026-12-19): its banner, model, thinking and context, its steps folded in
+    // its lane's words, what it is doing and the line under its box, read when an
+    // agent is first opened so the first visit stays under its bound
+    // (`agent-head.js`, `agent-head.css`): about 5 KB, 65.2 KB then.
+    expect(after).toBeLessThan(67 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -422,7 +440,9 @@ describe('the real folder', () => {
     // until the Inbox and a machine were told apart (above): about 2.8 KB, 340.8 KB then.
     // 342 KB until an agent's work said its calls in its lane's own words, out of
     // a generated copy of `@tade/core`'s `call-words.ts` (`call-words.js`), asked
-    // for by the person to align the page with the window: about 9.2 KB.
-    expect(wire).toBeLessThan(352 * 1024)
+    // for by the person to align the page with the window: about 9.2 KB. 352 KB
+    // until the agent's head (above, `agent-head.js`), read when an agent is
+    // first opened, for the same alignment: about 5 KB, 355 KB then.
+    expect(wire).toBeLessThan(356 * 1024)
   })
 })

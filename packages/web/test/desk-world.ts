@@ -95,6 +95,18 @@ export function deskTasks(): TaskIn[] {
     }),
     work('parcel-api', 'refill-limiter', 14, {
       doing: doing('Bash', 'pnpm vitest run test/limiter.test.ts'),
+      // What the window says over and under its lane (`agent-head.js`).
+      vitals: {
+        model: 'anthropic/claude-opus-5-5',
+        thinking: 'high',
+        context: { tokens: 124_000, percent: 62 },
+        account: {
+          label: '@personal',
+          left: { percent: 56, window: '7d', atMost: false, ago: null },
+        },
+        worked: { ms: 874_000, unknown: false, since: ago(1) },
+        tokens: { input: 4_000_000, output: 78_000 },
+      },
     }),
     work('harbor-web', 'checkout-form', 31, { doing: doing('Edit', 'src/checkout/Address.tsx') }),
     work('fieldnotes-ios', 'offline-sync', 48, {

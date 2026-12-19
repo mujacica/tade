@@ -8,9 +8,10 @@ import { CALL_STATES, wordsIn } from '../conversation.js'
 import { classOn, el, into, keyed, textIn, toneOn } from '../dom.js'
 import { icon } from '../icons.js'
 import { answerShown } from '../tool-said.js'
+import { agentHead } from './agent-head-later.js'
 import { agentItems, HELPERS, helperSaid, textSaid } from './agent-items.js'
 import { button, foldable, markIn, markOf } from './make.js'
-import { briefSaid, callSaid, daySaid, runOf, runSaid } from './talk-items.js'
+import { briefSaid, callSaid, daySaid } from './talk-items.js'
 import { filesIn } from './talk-row.js'
 
 /** Words longer than this fold, with a press that shows them all. */
@@ -20,8 +21,10 @@ const TOLD_FOLDS = 420
 const KINDS = {
   you: { make: youOf, fill: youIn },
   reply: { make: replyOf, fill: replyIn },
-  thought: { make: thoughtOf, fill: thoughtIn },
-  calls: { make: callsOf, fill: callsIn },
+  calls: {
+    make: () => agentHead().callsRow(),
+    fill: (node, item, view) => agentHead().callsIn(node, item, view),
+  },
   helper: { make: helperOf, fill: helperIn },
   question: { make: questionOf, fill: questionIn },
   answer: { make: answerOf, fill: (node, item) => answerIn(node, item.answered) },
@@ -29,7 +32,15 @@ const KINDS = {
   line: { make: lineOf, fill: lineIn },
   waiting: { make: waitingOf, fill: waitingIn },
   top: { make: topOf, fill: topIn },
-  doing: { make: doingOf, fill: (node, item) => textIn(node.firstChild, item.said) },
+  // Made by `agent-head.js`, which an item of these kinds is drawn only once it is read.
+  doing: {
+    make: () => agentHead().doingRow(),
+    fill: (node, item) => agentHead().doingIn(node, item),
+  },
+  banner: {
+    make: () => agentHead().bannerRow(),
+    fill: (node, item) => agentHead().bannerIn(node, item),
+  },
 }
 
 /** The items' own making and filling. `on`: `retry()`. */
@@ -55,9 +66,9 @@ export function agentRows(on) {
     guess,
     /** Open what folds an event away, so that it can be seen where it was found. */
     show(node, n) {
-      const run = node.querySelector('.steps')
-      const folded = run?.tadeCalls ?? []
-      if (run !== null && folded.some((call) => isOf(call, n))) {
+      for (const run of node.querySelectorAll('.steps')) {
+        const folded = run.tadeCalls ?? []
+        if (!folded.some((call) => isOf(call, n))) continue
         run.open = true
         foldedIn(run)
       }
@@ -87,7 +98,7 @@ function guess(item) {
     case 'reply':
       return 26 + 24 * lines(item.text)
     case 'calls':
-      return 18 + 36 * Math.max(1, runOf(item.calls).shown.length)
+      return 18 + 36 * Math.max(1, agentHead()?.runParts(item.calls).length ?? 1)
     case 'question':
       return 60 + 70 * item.asks.length
     default:
@@ -127,16 +138,19 @@ export function restSaid(whole) {
 
 // ── what it was told, and what it said ──────────────────────────────────────
 
+/** What it was sent, on its lane's band after `❯`, and `◆ from Tade` where Tade's. */
 function youOf() {
-  const node = el('div', { class: 'you' })
+  const node = el('div', { class: 'you is-band' })
+  const from = el('p', { class: 'from-tade', text: 'from Tade' })
   const bubble = foldable('say-you-words', YOURS_FOLDS)
   bubble.node.classList.add('say-you')
   node.tadeBubble = bubble
-  return into(node, el('div', { class: 'files' }), bubble.node, restOf())
+  return into(node, from, el('div', { class: 'files' }), bubble.node, restOf())
 }
 
 function youIn(node, item, view) {
-  const [files, bubble, rest] = node.children
+  const [from, files, bubble, rest] = node.children
+  from.hidden = item.tade !== true
   filesIn(
     files,
     item.images.map((said, at) => {
@@ -162,49 +176,21 @@ function replyIn(node, item, view) {
   wordsIn(words, { words: restIn(rest, item.text, view) }, true)
 }
 
-function thoughtOf() {
-  const node = el('details', { class: 'steps thought' })
-  const line = el('summary')
-  into(line, icon('chevron'), el('span', { class: 'steps-said', text: 'Thought about it' }))
-  const body = el('div')
-  node.addEventListener('toggle', () => node.tadeDraw?.())
-  return into(node, line, into(body, el('div', { class: 'thought-words' }), restOf()))
-}
-
-function thoughtIn(node, item, view) {
-  node.tadeDraw = () => {
-    if (!node.open) return
-    const [words, rest] = node.lastChild.children
-    wordsIn(words, { words: restIn(rest, item.text, view) }, true)
-  }
-  node.tadeDraw()
-}
-
 // ── its steps ───────────────────────────────────────────────────────────────
 
-function callsOf() {
-  const node = el('div', { class: 'calls' })
-  const steps = el('details', { class: 'steps' })
-  const line = el('summary')
-  into(line, icon('chevron'), el('span', { class: 'steps-said' }))
-  into(steps, line, el('div', { class: 'steps-list' }))
-  steps.addEventListener('toggle', () => foldedIn(steps))
-  return into(node, steps, el('div', { class: 'steps-list' }))
-}
+// A run of steps is drawn as its lane folds one (`agent-head.js`).
 
-function callsIn(node, item, view) {
-  const [steps, shown] = node.children
-  const run = runOf(item.calls)
-  steps.hidden = run.folded.length === 0
-  steps.tadeCalls = run.folded
-  steps.tadeView = view
-  textIn(steps.querySelector('.steps-said'), runSaid(run.folded))
-  foldedIn(steps)
-  eachCall(shown, run.shown, view)
+/** A step in words: what its lane says it did, or its tool's name from an older Tade. */
+export function stepSaid(call) {
+  if (call.tool === null) return 'A step'
+  const words = call.words
+  if (words !== null && words !== undefined)
+    return call.outcome === 'running' ? words.doing || words.did : words.did || words.doing
+  return callSaid(call.tool, call.outcome)
 }
 
 /** The steps in a fold, made only once somebody opens it. */
-function foldedIn(steps) {
+export function foldedIn(steps) {
   if (steps.open) eachCall(steps.lastChild, steps.tadeCalls ?? [], steps.tadeView)
 }
 
@@ -222,7 +208,7 @@ function eachCall(node, calls, view) {
 let steps = 0
 
 /** One step on a line that opens onto what it was given and what came of it. */
-function stepOf() {
+export function stepOf() {
   steps += 1
   const id = `step${steps}`
   const node = el('div', { class: 'ui-call ac' })
@@ -259,7 +245,7 @@ function opened(node, open) {
 /** A line of a step longer than this shows its first three rows until it is opened. */
 const BRIEF_FOLDS = 240
 
-function stepIn(node, call, view) {
+export function stepIn(node, call, view) {
   node.tadeCall = call
   node.tadeView = view
   const [press, body] = node.children
@@ -269,8 +255,9 @@ function stepIn(node, call, view) {
   classOn(glyph, 'is-spinning', call.outcome === 'running')
   toneOn(glyph, state.tone)
   classOn(node, 'is-failed', call.outcome === 'failed')
-  textIn(name, call.tool === null ? 'A step' : callSaid(call.tool, call.outcome))
-  const said = briefSaid(call.brief)
+  textIn(name, stepSaid(call))
+  // Its lane's words say what it was for; what it was handed is a press away.
+  const said = call.words ? '' : briefSaid(call.brief)
   const [words, more] = brief.children
   textIn(words, said)
   brief.hidden = said === ''
@@ -580,8 +567,4 @@ function topIn(node, item) {
   const [said, again] = node.children
   textIn(said, item.said)
   again.hidden = item.again !== true
-}
-
-function doingOf() {
-  return into(el('p', { class: 'doing' }), el('span', { attrs: { role: 'status' } }))
 }

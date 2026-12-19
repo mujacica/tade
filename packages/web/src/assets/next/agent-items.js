@@ -9,12 +9,13 @@ const went = (result) => (result.ok === true ? 'ok' : result.ok === false ? 'fai
 
 /**
  * `{ items, todo, asked, ends }`: `ends` is the question it ends in, '' for none and
- * nothing where that is not here. `opts`: `working` whether its agent is at it now, `breaks` the numbers a run of steps starts anew at, `threads` the
- * helpers whose own work can be read, `waiting` what was sent from here and is
- * not in the record yet.
+ * nothing where that is not here. `opts`: `working` whether its agent is at it now, `breaks` the numbers
+ * a run of steps starts anew at, `threads` the helpers whose own work can be
+ * read, `waiting` what was sent from here and is not in the record yet, and
+ * `start` whether these reach the conversation's first event.
  */
 export function agentItems(events, opts = {}) {
-  const { working = false, breaks = new Set(), threads = [], waiting = [] } = opts
+  const { working = false, breaks = new Set(), threads = [], waiting = [], start = false } = opts
   const items = []
   /** Steps, messages, helpers and questions by what names them. */
   const calls = new Map()
@@ -53,14 +54,18 @@ export function agentItems(events, opts = {}) {
           kind: 'you',
           at,
           n,
+          // Its opening is Tade's (`LaunchSpec.opening`); the rest, nobody says.
+          tade: start && !items.some((one) => one.kind === 'you'),
           text: of(one.text),
           images: one.images ?? [],
           // An older Tade says none.
           pictures: one.pictures ?? [],
         })
         break
-      case 'reply':
-      case 'thought': {
+      case 'thought':
+        // Never a row, as in its lane: `thoughtNow` (`agent-head.js`) says it.
+        break
+      case 'reply': {
         const named = one.message === null ? null : `${one.kind} ${one.message}`
         const was = named === null ? undefined : messages.get(named)
         if (was !== undefined) {
@@ -69,7 +74,7 @@ export function agentItems(events, opts = {}) {
           break
         }
         // It speaks again only once its steps were answered, or never will be.
-        if (one.kind === 'reply') over()
+        over()
         const item = add({ key: `e${n}`, kind: one.kind, at, n, text: of(one.text) })
         if (named !== null) messages.set(named, item)
         break
@@ -81,6 +86,8 @@ export function agentItems(events, opts = {}) {
           id: one.call,
           tool: one.tool,
           brief: one.brief ?? '',
+          // Its lane's words for it (`work.ts`); none from an older Tade.
+          words: one.words ?? null,
           input: of(one.input),
           result: null,
           progress: null,
@@ -104,6 +111,7 @@ export function agentItems(events, opts = {}) {
             id: one.call,
             tool: null,
             brief: '',
+            words: null,
             input: null,
             progress: null,
             result: of(one.text),

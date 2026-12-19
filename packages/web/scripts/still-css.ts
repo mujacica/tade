@@ -38,9 +38,11 @@ const ASSETS = fileURLToPath(new URL('../src/assets/', import.meta.url))
 /** The stylesheets the Desk links, in the order it links them — which is the cascade. */
 export function sheetsLinked(): string[] {
   const shell = readFileSync(`${ASSETS}next/index.html`, 'utf8')
-  return [...shell.matchAll(/<link rel="stylesheet" href="\/assets\/([^"]+)"/g)].map(
+  const linked = [...shell.matchAll(/<link rel="stylesheet" href="\/assets\/([^"]+)"/g)].map(
     (one) => one[1] ?? '',
   )
+  // And what an agent is drawn with, linked once one is opened (`agent-head.js`).
+  return [...linked, 'next/agent-head.css']
 }
 
 /**

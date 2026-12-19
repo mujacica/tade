@@ -19,6 +19,12 @@ import { xhtmlOf } from './still-xhtml.ts'
 // Started with `TZ=UTC`, so a time the page spells is the same everywhere.
 
 const BOOT = new URL('../src/assets/next/boot.js', import.meta.url)
+/**
+ * What an agent is drawn with, read when one is first opened (`agent-head-later.js`).
+ * A picture is one moment, never the moment before it arrived: it is read before
+ * the page boots, its sheet with the page's own (`sheetsLinked` names it).
+ */
+const AGENT_HEAD = new URL('../src/assets/next/agent-head-later.js', import.meta.url)
 
 async function visited(world: World, visit: Visit): Promise<Still[]> {
   const device = world.devices.find((one) => one.id === visit.device)
@@ -29,6 +35,13 @@ async function visited(world: World, visit: Visit): Promise<Still[]> {
   const page = staged(world, device, visit, reading)
   const doc = page.doc
   page.go(visit.paths[0] ?? '/')
+  // Its sheet is the picture's already (`sheetsLinked`): linked here, so it is not asked for.
+  const sheet = doc.createElement('link')
+  sheet.setAttribute('class', 'agent-head-sheet')
+  sheet.setAttribute('rel', 'stylesheet')
+  sheet.setAttribute('href', '/assets/next/agent-head.css')
+  doc.head.append(sheet)
+  await ((await import(AGENT_HEAD.href)) as { agentHeadRead(): Promise<unknown> }).agentHeadRead()
   await import(BOOT.href)
   await page.settle()
   // The login opens no stream: the machine answers nothing more until it is used.

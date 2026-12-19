@@ -150,13 +150,14 @@ const DESK_MODULES = new Set([
  * it imports, by their path under `@tade/web`'s `assets/`: an agent on a
  * laptop on the machine rail is drawn by **the very view this machine's Desk
  * draws one with** (`rail-view.js`), fed by `read` over `tade/1`, never a
- * second drawing. Served at `/desk/away/<path>` by name from this list alone,
+ * second drawing, and what it reads when first opened (`agent-head.js`). Served at `/desk/away/<path>` by name from this list alone,
  * so their imports of each other resolve as they do on the away view, and a
  * path a browser chose never reaches a file. `desk-away.test.ts` holds the
  * list to the view's whole import closure.
  */
 export const AWAY_MODULES = new Set([
   'acts.js',
+  'call-words.js',
   'controls.js',
   'conversation.js',
   'dom.js',
@@ -170,6 +171,8 @@ export const AWAY_MODULES = new Set([
   'next/acts.js',
   'next/agent-feed.js',
   'next/agent-find.js',
+  'next/agent-head.js',
+  'next/agent-head-later.js',
   'next/agent-held.js',
   'next/agent-items.js',
   'next/agent-row.js',
@@ -194,12 +197,19 @@ export const AWAY_MODULES = new Set([
  * The away view's stylesheets the work view's rows are drawn with, by name,
  * served at `/desk/away/next/<name>`: its tokens and components (`desk.css`),
  * a pane's steps (`pane.css`), the conversation's rows (`talk.css`) and an
- * agent's work (`agent.css`).
+ * agent's work (`agent.css`, and `agent-head.css`, which the away view links
+ * only once an agent is opened and the desk links with the rest).
  * Each is served wrapped in `@scope (.place-work)`, with its `@font-face`s,
  * `:root` tokens and page resets left out — the desk has its own — so they
  * draw the work view alone and never restyle the desk (`desk.html`).
  */
-export const AWAY_STYLES = new Set(['desk.css', 'pane.css', 'talk.css', 'agent.css'])
+export const AWAY_STYLES = new Set([
+  'desk.css',
+  'pane.css',
+  'talk.css',
+  'agent.css',
+  'agent-head.css',
+])
 
 /** Where the away view's own files are, under `@tade/web`. */
 const awayAssets = () => join(dirname(require.resolve('@tade/web')), 'assets')

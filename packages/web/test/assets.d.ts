@@ -1600,6 +1600,7 @@ declare module '*/assets/next/agent-items.js' {
       breaks?: Set<number>
       threads?: readonly any[]
       waiting?: readonly any[]
+      start?: boolean
     },
   ): { items: any[]; todo: any[]; asked: any; ends: string | undefined }
   export function todoSaid(todo: readonly any[]): string
@@ -1608,6 +1609,46 @@ declare module '*/assets/next/agent-items.js' {
   export const HELPERS: Record<string, { word: string; mark: string }>
   export function cannotSaid(can: Record<string, string | null> | undefined): string[]
   export function eventsOf(turns: readonly any[]): any[]
+}
+
+declare module '*/assets/next/agent-head-later.js' {
+  export function agentHead(ready?: () => void): any
+  export function agentHeadRead(): Promise<any>
+  export function agentHeadTrouble(): string | null
+  export function agentHeadAgain(): void
+}
+
+declare module '*/assets/next/agent-head.js' {
+  export const BANNER_SAYS: string
+  export function modelSaid(model: string | null): string
+  export function bannerOf(
+    task: any,
+  ): { says: string; task: string; runs: string; where: string } | null
+  export function headOf(task: any): {
+    model: string
+    thinking: string | null
+    context: { percent: number; said: string; tone: string; tokens: string | null } | null
+    account: string
+  }
+  export function accountSaid(account: any): string
+  export function statusOf(
+    task: any,
+    doing: string,
+    since: number | null,
+    now: number,
+  ): {
+    what: string
+    right: string
+  }
+  export function footOf(task: any, now: number): string
+  export function shownItems(items: readonly any[]): any[]
+  export function thoughtNow(events: readonly any[]): string
+  export function doingOf(
+    made: { items: any[] },
+    events: readonly any[],
+    task: any,
+    now: number,
+  ): { what: string; right: string; line: string }
 }
 
 declare module '*/assets/next/agent-row.js' {

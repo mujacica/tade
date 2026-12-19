@@ -1,0 +1,252 @@
+/* An agent drawn as the window draws its lane (`agent-head.js`). */
+
+.mruns {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  margin-left: auto;
+  font: var(--fs2) / 1 var(--mono);
+  color: var(--dim);
+}
+.mruns[hidden] {
+  display: none;
+}
+.mruns .run-pick {
+  min-height: 32px;
+  padding: 0 var(--s2);
+  font: inherit;
+  color: var(--ink);
+}
+.mruns .run-pick:disabled {
+  color: var(--dim);
+  opacity: 1;
+}
+.ctx {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: 0 var(--s2);
+  white-space: nowrap;
+}
+.ctx[hidden] {
+  display: none;
+}
+.ctx-meter {
+  width: 42px;
+  height: 6px;
+  border-radius: 3px;
+  background:
+    linear-gradient(var(--tone) 0 0) 0 0 / var(--ctx, 0%) 100% no-repeat,
+    var(--line2);
+}
+.ctx.is-work {
+  --tone: var(--st-work);
+}
+.ctx.is-need {
+  --tone: var(--st-need);
+}
+.ctx.is-fail {
+  --tone: var(--st-fail);
+}
+.macct {
+  padding-left: var(--s2);
+  border-left: 1px solid var(--line2);
+  white-space: nowrap;
+}
+.macct[hidden] {
+  display: none;
+}
+@media (max-width: 720px) {
+  .mruns {
+    flex: none;
+    margin-left: var(--s2);
+  }
+}
+
+.banner {
+  display: flex;
+  gap: var(--s4);
+  align-items: center;
+  padding: var(--s3) 0;
+}
+.banner-mark {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  background:
+    linear-gradient(#ffd75f 0 0) 100% 0 / 50% 25% no-repeat,
+    linear-gradient(#ffaf00 0 0) 100% 25% / 50% 25% no-repeat,
+    linear-gradient(#ffaf00 0 0) 0 50% / 50% 25% no-repeat,
+    linear-gradient(#ff8700 0 0) 0 75% / 50% 25% no-repeat;
+}
+.banner-words {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font: var(--fs2) / 1.4 var(--mono);
+  color: var(--dim);
+}
+.banner-words p {
+  overflow-wrap: anywhere;
+}
+.banner-head b {
+  color: var(--amber);
+  font-weight: 600;
+}
+.banner-head span,
+.banner-task {
+  color: var(--ink);
+}
+.banner-task {
+  font-weight: 600;
+}
+
+.you.is-band {
+  justify-items: stretch;
+  background: var(--raised);
+  border-radius: var(--r);
+  padding: var(--s2) var(--s3);
+}
+.you.is-band .say-you {
+  max-width: none;
+  background: none;
+  padding: 0 0 0 var(--s4);
+  border-radius: 0;
+  position: relative;
+  font-weight: 500;
+}
+.you.is-band .say-you::before {
+  content: "❯";
+  position: absolute;
+  left: 0;
+  color: var(--ink);
+}
+.you.is-band .more-text {
+  justify-self: start;
+}
+.from-tade {
+  color: var(--dim);
+  font-size: var(--fs2);
+}
+.from-tade[hidden] {
+  display: none;
+}
+.from-tade::before {
+  content: "◆ ";
+  color: var(--amber);
+}
+
+.steps.fold {
+  border-left: 0;
+  padding-left: 0;
+}
+.steps.fold > summary {
+  display: block;
+  min-height: 28px;
+  padding: var(--s1) 0;
+  color: var(--dim);
+  cursor: pointer;
+  list-style: none;
+}
+.steps.fold > summary::-webkit-details-marker {
+  display: none;
+}
+.steps.fold[open] > summary {
+  color: var(--ink);
+}
+.steps.fold > .steps-list {
+  border-left: 2px solid var(--line2);
+  padding-left: var(--s3);
+}
+.steps-bad {
+  color: var(--st-fail);
+}
+.steps-failed {
+  padding-left: var(--s3);
+}
+.steps-failed:empty {
+  display: none;
+}
+.block-head {
+  display: flex;
+  gap: var(--s2);
+  align-items: baseline;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.block-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--st-done);
+}
+.block.is-failed .block-dot {
+  background: var(--st-fail);
+}
+.block-step {
+  padding-left: var(--s4);
+}
+
+.ti-doing .doing {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 2px var(--s2);
+  align-items: baseline;
+  color: var(--st-work);
+}
+.ti-doing .doing::before {
+  content: none;
+}
+.doing-mark {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--st-work);
+  animation: beat 1.6s ease-in-out infinite;
+}
+.doing-turn {
+  color: var(--dim);
+  font: var(--fs2) / 1.4 var(--mono);
+  white-space: nowrap;
+}
+.doing-line {
+  grid-column: 2 / -1;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.doing-turn[hidden],
+.doing-line[hidden] {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .doing-mark {
+    animation: none;
+  }
+}
+
+.dock-foot {
+  color: var(--dim);
+  font: var(--fs1) / 1.4 var(--mono);
+  padding: var(--s1) 2px 0;
+}
+.dock-foot[hidden] {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .mruns .run-pick,
+  .steps.fold > summary {
+    min-height: var(--tap);
+  }
+  .steps.fold > summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+  }
+}
+@media (max-height: 760px) {
+  .dock-foot {
+    display: none;
+  }
+}

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
+import { doingOf, shownItems } from '../src/assets/next/agent-head.js'
+import { agentHeadRead } from '../src/assets/next/agent-head-later.js'
 import { agentItems } from '../src/assets/next/agent-items.js'
 import { agentRows } from '../src/assets/next/agent-row.js'
 import { everyRow, keyOf } from '../src/assets/next/folds.js'
@@ -11,6 +13,10 @@ import type { WorkOut } from '../src/work.ts'
 import { DeskRecord, deskHelper, deskWork, deskWorkOf } from './desk-work-world.ts'
 import { deskInput } from './desk-world.ts'
 import { NOW, reach } from './fixtures.ts'
+
+// How its steps and what it is doing are drawn is read the first time an agent is
+// opened (`agent-head-later.js`): read here once, as a page that opened one has it.
+await agentHeadRead()
 
 // The nodes of an agent's screen on the Desk, in the stand-in document. How it
 // looks and scrolls in a real browser is `scripts/browser-desk-agent.ts`.
@@ -145,7 +151,7 @@ async function drawn(record: DeskRecord, view: object = VIEW) {
     working: true,
     threads: record.threads ?? [],
   })
-  return items.map((item) => {
+  return shownItems(items).map((item) => {
     const node = rows.create(item) as StillElement
     rows.fill(node, item, view)
     return { item, node, rows }
@@ -163,7 +169,8 @@ describe('an item of an agent’s work', () => {
     const all = await drawn(deskWork({ question: true, going: true }))
     const kinds = new Set(all.map((one) => one.item.kind))
     expect([...kinds].sort()).toEqual(
-      ['calls', 'helper', 'line', 'problem', 'question', 'reply', 'thought', 'you'].sort(),
+      // What it thought is no row, as its lane draws none: it is the line under what it is doing.
+      ['calls', 'helper', 'line', 'problem', 'question', 'reply', 'you'].sort(),
     )
     for (const { item, node, rows } of all) {
       expect(node.classList.contains(`ti-${item.kind}`)).toBe(true)
@@ -177,7 +184,6 @@ describe('an item of an agent’s work', () => {
       new DeskRecord('r', [
         { kind: 'reply', message: null, text: 'It is **done**. <script>x</script>', part: null },
         { kind: 'sent', text: '<b>hi</b>', images: ['picture', 'a.png'] },
-        { kind: 'thought', message: null, text: 'maybe **so**', part: null },
       ]),
     )
     const reply = kind(all, 'reply').node
@@ -190,14 +196,9 @@ describe('an item of an agent’s work', () => {
       'A picture',
       'a.png',
     ])
-    // What it thought is drawn once somebody opens it.
-    const thought = kind(all, 'thought').node
-    expect(thought.querySelector('strong')).toBeNull()
-    const fold = thought.querySelector('details')
-    if (fold === null) throw new Error('no fold')
-    fold.open = true
-    fold.dispatchEvent(new StillEvent('toggle'))
-    expect(thought.querySelector('strong')?.textContent).toBe('so')
+    // What it was sent is on its lane's band; whose it was, said only of its opening.
+    expect(you.querySelector('.you.is-band')).not.toBe(null)
+    expect(you.querySelector('.from-tade')?.hidden).toBe(true)
   })
 
   it('that has a picture sent to it shows it, and its name where it cannot be shown', async () => {
@@ -237,11 +238,17 @@ describe('an item of an agent’s work', () => {
     }
   })
 
-  it('that is a run of steps folds all but the last, and a step opens onto what came of it', async () => {
+  it('that is a run of steps folds as its lane folds it, and a step opens onto what came of it', async () => {
     const { node, rows, item } = kind(await drawn(deskWork()), 'calls')
-    const names = () => node.querySelectorAll('.ac').length
+    const names = () => node.querySelectorAll('.steps-list .ac').length
     expect(item.calls).toHaveLength(5)
-    expect(names()).toBeLessThan(5)
+    // One grey line of what it did, in its lane's words, with what failed under it.
+    expect(node.querySelector('.steps-said')?.textContent).toBe(
+      'Read retry.ts and retry.test.ts, searched 1 time, ran 2 commands',
+    )
+    expect(node.querySelector('.steps-bad')?.textContent).toBe(' · 1 failed')
+    expect(node.querySelectorAll('.steps-failed .ac')).toHaveLength(1)
+    expect(names()).toBe(0)
     expect(rows.keeps(node)).toBe(false)
     rows.show(node, item.calls[2].result.n)
     expect(names()).toBe(5)
@@ -267,14 +274,19 @@ describe('an item of an agent’s work', () => {
     expect(VIEW.rest).toHaveBeenCalledWith(item.calls[4].result)
   })
 
-  it('that is going says so, and how far it is', async () => {
+  it('that is going is the line over the box, with how far it is and what it printed last', async () => {
     const record = deskWork({ going: true })
-    record.add({ kind: 'progress', call: 'going', text: 'half of it', done: 3, of: 9 })
-    const { node, rows, item } = kind(await drawn(record), 'calls', 2)
-    expect(node.querySelector('.ui-call-state')?.textContent).toBe('3 of 9')
-    rows.show(node, item.calls.at(-1).n)
-    expect(node.querySelector('.ui-call-body')?.textContent).toContain('So far')
-    expect(node.querySelector('.ui-call-body')?.textContent).toContain('half of it')
+    record.add({ kind: 'progress', call: 'going', text: 'one\nhalf of it\n', done: 3, of: 9 })
+    const events = await eventsOf(record)
+    const made = agentItems(events, { working: true })
+    // Not a row of its own: its lane says what is going over its box.
+    expect(made.items.at(-1)?.kind).toBe('calls')
+    expect(shownItems(made.items).at(-1)?.kind).not.toBe('calls')
+    // From when the step that is going was called.
+    const at = Date.parse(events.findLast((one) => one.kind === 'call')?.at ?? '')
+    const said = doingOf(made, events, null, at + 36_000)
+    expect(said.what).toMatch(/^Running the tests \(3 of 9\) · 36s$/)
+    expect(said.line).toBe('half of it')
   })
 
   it('that is a question shows every option, and what it was answered', async () => {
@@ -1113,7 +1125,8 @@ describe('its menu', () => {
     const changes = item('changes', 'Changes', { kind: 'page', does: 'changes' })
     const { dialog, page } = await menu({ items: [changes], why: null })
     const href = '/?v=changes&j=parcel-api&w=parcel-api/refill-limiter'
-    expect(dialog.querySelector('a')?.getAttribute('href')).toBe(href)
+    const inMenu = dialog.querySelectorAll('a').find((one) => one.textContent === 'Changes')
+    expect(inMenu?.getAttribute('href')).toBe(href)
     const link = page.node.querySelector('.to-changes')
     expect(link?.getAttribute('href')).toBe(href)
     expect(link?.hidden).toBe(false)
@@ -1127,25 +1140,25 @@ describe('its menu', () => {
     expect(page.node.querySelector('.to-changes')?.hidden).toBe(true)
   })
 
-  it('goes to what happened to it, on its Timeline', async () => {
-    const { page } = await menu()
-    const link = () => page.node.querySelector('.to-timeline')
+  it('goes to what happened to it, on its Timeline, from its menu', async () => {
+    const { page, dialog } = await menu()
+    const link = () => dialog.querySelectorAll('a').find((one) => one.textContent === 'Timeline')
+    // The window has no tab for it, so it is in the menu and not among the tabs.
+    expect(page.node.querySelector('.mtabs .to-timeline')).toBe(null)
     expect(link()?.getAttribute('href')).toBe(
       '/?v=timeline&j=parcel-api&w=parcel-api/refill-limiter',
     )
-    expect(link()?.hidden).toBe(false)
     await page.open('camera-crash')
+    page.it.menu()
+    await settled()
     expect(link()?.getAttribute('href')).toBe(
       '/?v=timeline&j=fieldnotes-ios&w=fieldnotes-ios/camera-crash',
     )
-    // A request from outside has no life of its own to show.
-    await page.open('refill-limiter', { kind: 'asked' })
-    expect(link()?.hidden).toBe(true)
   })
 
   it('goes to a terminal where it works', async () => {
     const { page } = await menu()
-    const link = () => page.node.querySelectorAll('a').find((one) => one.textContent === 'Screen')
+    const link = () => page.node.querySelectorAll('a').find((one) => one.textContent === 'shell')
     expect(link()?.getAttribute('href')).toBe(
       '/?v=terminals&j=parcel-api&w=parcel-api/refill-limiter',
     )
@@ -1160,20 +1173,15 @@ describe('its menu', () => {
     node.querySelectorAll('.acts > *').map((one) => one.textContent)
 
   const tabsOf = (node: StillElement) =>
-    node.querySelectorAll('.mtabs > *').map((one) => one.textContent)
+    node.querySelectorAll('.mtabs > .tree-tab').map((one) => one.textContent)
 
   it('has one press on its head for the state it is in, where to look as tabs, and the rest in its menu', async () => {
     const upright = await menu()
     // Working: Stop, and never beside where to look.
     expect(onHead(upright.page.node)).toEqual(['Stop'])
-    expect(tabsOf(upright.page.node)).toEqual([
-      'Conversation',
-      'Screen',
-      'Changes',
-      'Checks',
-      'Timeline',
-    ])
-    expect(items(upright.dialog).slice(0, 3)).toEqual(['Done', 'Set aside', 'Changes'])
+    // Named and grouped as the window's pane names its tabs.
+    expect(tabsOf(upright.page.node)).toEqual(['agent', 'shell', 'actions'])
+    expect(items(upright.dialog).slice(0, 4)).toEqual(['Timeline', 'Done', 'Set aside', 'Changes'])
     expect(items(upright.dialog)).not.toContain('Stop')
   })
 
@@ -1185,16 +1193,16 @@ describe('its menu', () => {
     })
     expect(onHead(page.node)).toEqual(['Stop'])
     expect([...items(dialog)].slice(0, 5)).toEqual([
-      'Screen',
-      'Changes',
-      'Checks',
+      'shell',
+      'actions',
+      'Timeline',
       'Done',
       'Set aside',
     ])
     expect(items(dialog).filter((one) => one === 'Changes')).toHaveLength(1)
     expect(items(dialog)).not.toContain('Mark finished')
     expect(items(dialog)).toContain('Remove agent')
-    const link = dialog.querySelectorAll('a').find((one) => one.textContent === 'Screen')
+    const link = dialog.querySelectorAll('a').find((one) => one.textContent === 'shell')
     expect(link?.getAttribute('href')).toContain('v=terminals')
     await pick('Done')
     expect(page.posts()).toEqual([])
@@ -1208,7 +1216,7 @@ describe('its menu', () => {
   it('has them where the machine’s own is not answered', async () => {
     low = true
     const none = await menu({ items: [], why: 'the machine took too long' })
-    expect(items(none.dialog)).toEqual(['Screen', 'Changes', 'Checks', 'Done', 'Set aside'])
+    expect(items(none.dialog)).toEqual(['shell', 'actions', 'Timeline', 'Done', 'Set aside'])
     expect(none.dialog.textContent).toContain('the machine took too long.')
     low = false
   })

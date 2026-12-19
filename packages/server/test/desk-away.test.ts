@@ -21,6 +21,9 @@ function closure(): string[] {
     const text = readFileSync(file, 'utf8')
     for (const one of text.matchAll(/^import[^'"]*['"](\.[^'"]+)['"]/gm))
       go(resolve(dirname(file), one[1] ?? ''))
+    // And what it reads once it is needed (`import('./agent-head.js')`).
+    for (const one of text.matchAll(/\bimport\(\s*'(\.[^']+)'\s*\)/g))
+      go(resolve(dirname(file), one[1] ?? ''))
   }
   go(join(ASSETS, 'next/agent-work.js'))
   return [...seen].map((one) => relative(ASSETS, one)).sort()
@@ -53,7 +56,11 @@ describe('the away view’s work view on the desk', () => {
       // Its rules, only inside the work view: nothing of the page's own, and every name kept.
       expect(style).toMatch(/@scope \(\.place-work\) \{/)
       expect(style).not.toMatch(/@font-face|^:root|^body \{|^html \{/m)
-      expect(page).toContain(`<link rel="stylesheet" href="/desk/away/next/${one}">`)
+      expect(page).toMatch(
+        new RegExp(
+          `<link (class="agent-head-sheet" )?rel="stylesheet" href="/desk/away/next/${one}">`,
+        ),
+      )
     }
     expect(await deskStyle('/desk/away/next/talk.css')).toContain('.tlist')
     expect(await deskStyle('/desk/away/next/agent.css')).toContain('.work-scroll')
