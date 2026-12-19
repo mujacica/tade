@@ -46,7 +46,7 @@
   align-self: flex-start;
 }
 :is(.commit, .review, .log) > h3 {
-  font-size: 20px;
+  font-size: var(--fs4);
   line-height: 1.25;
   font-weight: 650;
   margin: 0;
@@ -103,7 +103,7 @@
 }
 .findings h3 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--fs3);
   font-weight: 650;
 }
 .findings-said {
@@ -135,7 +135,7 @@
 }
 .aside-checks h3 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--fs3);
   font-weight: 650;
 }
 .aside-checks .more {
@@ -205,7 +205,7 @@
 }
 .checks-short .quiet {
   grid-column: 2;
-  font-size: 13px;
+  font-size: var(--fs2);
 }
 .check {
   flex-wrap: wrap;
@@ -217,7 +217,7 @@
   overflow-wrap: anywhere;
 }
 .check-run {
-  font: 400 13px / 1.5 var(--mono);
+  font: 400 var(--fs2) / 1.5 var(--mono);
   color: var(--dim);
   white-space: pre-wrap;
 }
@@ -301,11 +301,11 @@
 }
 .file-name code,
 .sha {
-  font: 400 13px / 1.5 var(--mono);
+  font: 400 var(--fs2) / 1.5 var(--mono);
 }
 .file-was {
   display: block;
-  font-size: 13px;
+  font-size: var(--fs2);
 }
 .file-was[hidden],
 .tag[hidden] {
@@ -313,7 +313,7 @@
 }
 .tag {
   flex: none;
-  font-size: 12px;
+  font-size: var(--fs2);
   color: var(--dim);
   border: 1px solid var(--line2);
   border-radius: 3px;
@@ -323,7 +323,7 @@
 .k-del {
   flex: none;
   font-variant-numeric: tabular-nums;
-  font-size: 13px;
+  font-size: var(--fs2);
 }
 .k-add {
   color: var(--add);
@@ -356,7 +356,7 @@
 
 /* A diff, line by line, each folded where it is long. */
 .diff {
-  font: 400 13px / 1.55 var(--mono);
+  font: 400 var(--fs2) / 1.55 var(--mono);
   padding-bottom: var(--s1);
 }
 .dl {
@@ -416,7 +416,7 @@
 }
 .wline-at,
 .wline-line {
-  font: 400 13px / 1.5 var(--mono);
+  font: 400 var(--fs2) / 1.5 var(--mono);
   overflow-wrap: anywhere;
 }
 .wline-line {
@@ -545,7 +545,7 @@
 }
 /* A file edited in the page: its lines as they are, side to side rather than wrapped. */
 .wline-in .wedit-text {
-  font: 400 13px / 1.5 var(--mono);
+  font: 400 var(--fs2) / 1.5 var(--mono);
   min-height: min(50dvh, 420px);
   white-space: pre;
   overflow-wrap: normal;
@@ -555,7 +555,7 @@
 /* A phone zooms into a box whose words are smaller than this. */
 @media (pointer: coarse) {
   .wline-in .wedit-text {
-    font-size: 16px;
+    font-size: var(--field);
   }
 }
 .file-edit {
@@ -585,7 +585,7 @@
 }
 .text-body {
   margin: 0;
-  font: 400 13px / 1.55 var(--mono);
+  font: 400 var(--fs2) / 1.55 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   border: 1px solid var(--line);
@@ -608,7 +608,7 @@
 }
 .thread-at {
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs2);
   overflow-wrap: anywhere;
 }
 .thread ol {
@@ -663,7 +663,7 @@
   min-height: 36px;
 }
 .entry {
-  font: 400 14px / 1.5 var(--mono);
+  font: 400 var(--fs2) / 1.5 var(--mono);
   min-width: 0;
 }
 .entry a:hover {
@@ -672,7 +672,7 @@
 }
 .entries .quiet {
   flex: none;
-  font-size: 13px;
+  font-size: var(--fs2);
 }
 .tree-links {
   display: flex;
@@ -693,7 +693,7 @@
   }
   .diff,
   .text-body {
-    font-size: 12.5px;
+    font-size: var(--fs2);
   }
   .run-checks {
     justify-items: start;
@@ -737,6 +737,6 @@
     min-width: 44px;
   }
   .overrule .composer textarea {
-    font-size: 16px;
+    font-size: var(--field);
   }
 }

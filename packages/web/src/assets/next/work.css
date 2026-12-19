@@ -39,7 +39,7 @@
   padding-bottom: var(--s4);
 }
 .wfacts dt {
-  font-size: 13px;
+  font-size: var(--fs2);
   color: var(--dim);
 }
 .wfacts b {
@@ -49,7 +49,7 @@
 .wfacts span {
   display: block;
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs2);
 }
 .wfacts .is-bad b,
 .work .is-bad {
@@ -74,11 +74,11 @@
 }
 .sec > header :is(h3, h4) {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--fs3);
   font-weight: 650;
 }
 .sec > header h4 {
-  font-size: 14px;
+  font-size: var(--fs2);
 }
 .sec > header a:hover {
   text-decoration: underline;
@@ -86,7 +86,7 @@
 }
 .sec .cn {
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs2);
 }
 .sec > header .r {
   margin-left: auto;
@@ -100,7 +100,7 @@
 .ck .btn {
   min-height: 32px;
   padding: 0 var(--s3);
-  font-size: 13px;
+  font-size: var(--fs2);
 }
 .sec .lead {
   margin: var(--s2) 0 2px;
@@ -140,7 +140,7 @@
 }
 .qn {
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs2);
   align-self: start;
   padding-top: var(--s3);
   font-variant-numeric: tabular-nums;
@@ -165,7 +165,7 @@
 }
 .q2 {
   color: var(--dim);
-  font-size: 14px;
+  font-size: var(--fs2);
   display: block;
 }
 .is-you .q2 {
@@ -183,7 +183,7 @@
   font-weight: 500;
 }
 .nx {
-  font-size: 12px;
+  font-size: var(--fs2);
   font-weight: 600;
   border: 1px solid var(--line2);
   border-radius: 3px;
@@ -211,7 +211,7 @@
 .qb {
   min-height: 34px;
   padding: 0 var(--s3);
-  font-size: 14px;
+  font-size: var(--fs2);
 }
 .qa-why {
   flex-basis: 100%;
@@ -266,7 +266,7 @@
   text-underline-offset: 3px;
 }
 .ck-when {
-  font-size: 14px;
+  font-size: var(--fs2);
 }
 .ck.is-off b {
   color: var(--dim);
@@ -291,7 +291,7 @@
 }
 .pneed {
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--fs2);
   align-self: baseline;
 }
 .pneed:not(:empty)::before {
@@ -339,7 +339,7 @@
 .in-work .grp-fold {
   padding: var(--s4) 0 var(--s2);
   border-bottom: 1px solid var(--line2);
-  font: 650 16px / 1.3 var(--ui);
+  font: 650 var(--fs3) / 1.3 var(--ui);
   letter-spacing: 0;
   text-transform: none;
   color: var(--ink);
@@ -348,7 +348,7 @@
   padding-top: 0;
 }
 .in-work .grp-n {
-  font-size: 13px;
+  font-size: var(--fs2);
   color: var(--dim);
 }
 
@@ -476,7 +476,7 @@
     min-width: 44px;
   }
   .addw select {
-    font-size: 16px;
+    font-size: var(--field);
     min-height: 44px;
   }
 }
@@ -514,22 +514,22 @@ button.gl:hover {
   background: var(--hover);
 }
 .gl-n {
-  font-size: 24px;
+  font-size: var(--fs5);
   font-weight: 650;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
 }
 .gl.is-word .gl-n {
-  font-size: 18px;
+  font-size: var(--fs4);
   line-height: 1.5;
   font-variant-numeric: normal;
 }
 .gl-w {
-  font-size: 13px;
+  font-size: var(--fs2);
   font-weight: 600;
 }
 .gl-s {
-  font-size: 13px;
+  font-size: var(--fs2);
   color: var(--dim);
   overflow-wrap: anywhere;
   text-wrap: pretty;
@@ -565,7 +565,7 @@ button.gl:hover {
   margin: var(--s3) 0 var(--s2);
 }
 .qg-said {
-  font-size: 13px;
+  font-size: var(--fs2);
   color: var(--dim);
 }
 .qg-chains {
@@ -633,11 +633,11 @@ button.gl:hover {
   line-height: 1.2;
 }
 .qg-box b {
-  font-size: 13px;
+  font-size: var(--fs2);
   font-weight: 600;
 }
 .qg-w {
-  font-size: 12px;
+  font-size: var(--fs2);
   color: var(--dim);
 }
 .qg-box.is-other a {
@@ -691,14 +691,14 @@ button.gl:hover {
 }
 .qg-why summary {
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--fs2);
   color: var(--dim);
   min-height: 32px;
   display: flex;
   align-items: center;
 }
 .qg-why li {
-  font-size: 14px;
+  font-size: var(--fs2);
   padding: var(--s1) 0;
   border-bottom: 1px solid var(--line);
 }
@@ -718,7 +718,7 @@ button.gl:hover {
     padding: var(--s2) var(--s3);
   }
   .gl-n {
-    font-size: 20px;
+    font-size: var(--fs4);
   }
   /* A tile with nothing in it is one line on a phone: the room is for what has. */
   .gl.t-quiet {

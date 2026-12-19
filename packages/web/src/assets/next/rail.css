@@ -35,7 +35,7 @@
   background: var(--sel);
   display: grid;
   place-items: center;
-  font-size: 12px;
+  font-size: var(--fs2);
 }
 .machine-pill .pill-name {
   overflow: hidden;
@@ -49,7 +49,7 @@
   border-radius: 9px;
   background: var(--st-need);
   color: var(--bg);
-  font-size: 11px;
+  font-size: var(--fs1);
   display: grid;
   place-items: center;
 }
@@ -72,7 +72,7 @@
 }
 .places-sheet h2 {
   margin: 0;
-  font-size: 19px;
+  font-size: var(--fs4);
 }
 .m-rows {
   display: grid;
@@ -102,7 +102,7 @@
 }
 .m-words .sub {
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs2);
 }
 /* Another place, chosen: its own screen, and nothing of this machine's beside it. */
 body.elsewhere > .side,
@@ -132,7 +132,7 @@ body.elsewhere {
 }
 .place-head h1 {
   margin: 0;
-  font-size: 22px;
+  font-size: var(--fs5);
 }
 .place-head .quiet {
   flex-basis: 100%;
@@ -146,7 +146,7 @@ body.elsewhere {
 }
 .place-project h2 {
   margin: 0 0 var(--s2);
-  font-size: 15px;
+  font-size: var(--fs3);
 }
 .place-project ol {
   list-style: none;
@@ -169,7 +169,7 @@ body.elsewhere {
 }
 .place-row .t {
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs2);
 }
 .place-row .s,
 .place-row .presses {

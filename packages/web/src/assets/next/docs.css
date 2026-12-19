@@ -9,7 +9,7 @@
   overflow-wrap: anywhere;
 }
 .doc-pages > .ui-md {
-  font-size: 16px;
+  font-size: var(--fs3);
   line-height: 1.6;
 }
 .doc-pages > .ui-md + .ui-md {
@@ -22,14 +22,14 @@
   margin-top: 0;
 }
 .doc-pages h3 {
-  font-size: 24px;
+  font-size: var(--fs5);
   line-height: 1.25;
 }
 .doc-pages h4 {
-  font-size: 19px;
+  font-size: var(--fs4);
 }
 .doc-pages h5 {
-  font-size: 17px;
+  font-size: var(--fs4);
 }
 .doc-picture {
   display: block;
@@ -200,7 +200,7 @@ fieldset.ask + fieldset.ask {
 @media (pointer: coarse) {
   .opt-other,
   .doc-decide .composer textarea {
-    font-size: 16px;
+    font-size: var(--field);
     min-height: 44px;
   }
 }
@@ -222,7 +222,7 @@ fieldset.ask + fieldset.ask {
   min-width: 0;
 }
 .hand-said {
-  font-size: 13px;
+  font-size: var(--fs2);
   color: var(--dim);
   overflow-wrap: anywhere;
   min-width: 0;

@@ -76,6 +76,16 @@
   --s4: 16px;
   --s5: 24px;
   --s6: 32px;
+  /* The type scale: every size a sheet draws words at is one of these five
+     (`desk-design.test.ts`). A mark and a count are --fs1, what is beside the
+     words --fs2, the words --fs3, a heading --fs4, a page's title --fs5. */
+  --fs1: 11px;
+  --fs2: 13px;
+  --fs3: 15px;
+  --fs4: 18px;
+  --fs5: 24px;
+  /* A box somebody types into: a phone zooms into one whose words are smaller. */
+  --field: 16px;
   --main: var(--amber);
   --main-ink: #121212;
   --mark: #4a3a12;
@@ -103,7 +113,7 @@ body {
   -webkit-tap-highlight-color: transparent;
   background: var(--bg);
   color: var(--ink);
-  font: 400 15px / 1.5 var(--ui);
+  font: 400 var(--fs3) / 1.5 var(--ui);
   letter-spacing: -0.005em;
   -webkit-font-smoothing: antialiased;
   overflow-wrap: anywhere;
@@ -159,7 +169,7 @@ pre {
   background: var(--mark);
 }
 kbd {
-  font: 500 11px / 1 var(--ui);
+  font: 500 var(--fs1) / 1 var(--ui);
   padding: 3px var(--s1);
   border-radius: 4px;
   border: 1px solid var(--line2);
@@ -213,7 +223,7 @@ body:has(> .outside) {
   justify-items: start;
 }
 .outside h1 {
-  font-size: 22px;
+  font-size: var(--fs5);
   color: var(--ink);
 }
 /* A remote device's passkey login (the Ledger's phone 5): once a session, and
@@ -226,7 +236,7 @@ body:has(> .outside) {
   padding-right: max(var(--s6), 50% - 210px);
 }
 .login h1 {
-  font-size: 30px;
+  font-size: var(--fs5);
   letter-spacing: -0.02em;
   line-height: 1.15;
 }
@@ -245,13 +255,13 @@ body:has(> .outside) {
 }
 .login-press {
   min-height: 50px;
-  font-size: 16px;
+  font-size: var(--fs3);
 }
 .login-not {
   text-align: center;
 }
 .outside h2 {
-  font-size: 15px;
+  font-size: var(--fs3);
   color: var(--ink);
   margin-top: var(--s2);
 }
@@ -269,10 +279,10 @@ body:has(> .outside) {
   border-radius: var(--r);
 }
 .last-counts dt {
-  font-size: 13px;
+  font-size: var(--fs2);
 }
 .last-counts dd {
-  font-size: 20px;
+  font-size: var(--fs4);
   color: var(--ink);
 }
 /* Opening took long: shown after a while by the sheet alone, with no script. */
@@ -294,7 +304,7 @@ body:has(> .outside) {
 }
 .quiet {
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs2);
 }
 .quiet a {
   text-decoration: underline;
@@ -368,7 +378,7 @@ body:has(> .outside) {
   min-height: 22px;
   padding: 0 var(--s2);
   border-radius: 11px;
-  font-size: 12px;
+  font-size: var(--fs2);
   font-weight: 600;
   white-space: nowrap;
   color: var(--tone, var(--dim));
@@ -397,7 +407,7 @@ body:has(> .outside) {
 }
 .more {
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs2);
   min-height: 28px;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -412,7 +422,7 @@ body:has(> .outside) {
   overflow: hidden;
 }
 .came {
-  font-size: 13px;
+  font-size: var(--fs2);
   color: var(--dim);
 }
 .came.is-bad {
@@ -431,7 +441,7 @@ body:has(> .outside) {
   /* The system's mono, not Plex: of the glyphs only `!` is in Plex's latin
      subset, and every first open would fetch its 15 KB for that one. */
   font:
-    700 15px / 1 ui-monospace,
+    700 var(--fs3) / 1 ui-monospace,
     monospace;
   color: var(--st-idle);
 }

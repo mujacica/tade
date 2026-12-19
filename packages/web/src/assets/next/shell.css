@@ -34,7 +34,7 @@
   position: relative;
 }
 .term-rows {
-  font: 400 13px / 18px var(--mono);
+  font: 400 var(--fs2) / 18px var(--mono);
   font-variant-ligatures: none;
 }
 .term-row {
@@ -77,7 +77,7 @@
   background: transparent;
   color: transparent;
   caret-color: transparent;
-  font: 400 16px / 20px var(--mono);
+  font: 400 var(--field) / 20px var(--mono);
   pointer-events: none;
 }
 .term-type:focus-visible {

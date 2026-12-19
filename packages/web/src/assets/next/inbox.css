@@ -31,7 +31,7 @@
   border-radius: var(--r);
   background: color-mix(in srgb, var(--st-done) 12%, var(--bg));
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--fs2);
 }
 .card-did::before {
   content: "✓ ";
@@ -58,7 +58,7 @@
   flex-wrap: wrap;
 }
 .icard-from {
-  font-size: 15px;
+  font-size: var(--fs3);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -75,16 +75,16 @@
 }
 .icard-machine {
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs2);
   white-space: nowrap;
 }
 .icard-kind {
-  font-size: 14px;
+  font-size: var(--fs2);
   color: var(--dim);
 }
 .icard-glyph {
   font:
-    700 15px / 1 ui-monospace,
+    700 var(--fs3) / 1 ui-monospace,
     monospace;
   margin-right: var(--s2);
 }
@@ -103,13 +103,13 @@
   color: var(--st-fail);
 }
 .icard-asked {
-  font-size: 17px;
+  font-size: var(--fs4);
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .icard-asked.is-command {
-  font: 400 14px / 1.5 var(--mono);
+  font: 400 var(--fs2) / 1.5 var(--mono);
   background: var(--side);
   padding: var(--s3) var(--s4);
   border-radius: 8px;
@@ -132,7 +132,7 @@
   justify-content: flex-start;
   text-align: left;
   border-radius: 10px;
-  font-size: 16px;
+  font-size: var(--fs3);
   font-weight: 600;
   white-space: normal;
 }
@@ -141,7 +141,7 @@
   min-width: 120px;
 }
 .icard-n {
-  font: 600 13px / 1 var(--mono);
+  font: 600 var(--fs2) / 1 var(--mono);
   color: var(--dim);
   min-width: 1ch;
 }
@@ -153,7 +153,7 @@
   flex: 1;
 }
 .icard-star {
-  font-size: 13px;
+  font-size: var(--fs2);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -175,7 +175,7 @@
 }
 .icard-doors .btn {
   min-height: 40px;
-  font-size: 14px;
+  font-size: var(--fs2);
 }
 .icard-doors .btn:not(.main) {
   color: var(--dim);
@@ -192,7 +192,7 @@
   gap: var(--s3);
   padding-top: var(--s2);
   border-top: 1px solid var(--line);
-  font-size: 14px;
+  font-size: var(--fs2);
 }
 .icard-else {
   color: var(--dim);
@@ -213,7 +213,7 @@
 }
 .up-next-h {
   /* As the list's headings are (`.grp-fold`). */
-  font: 650 11px / 1.2 var(--ui);
+  font: 650 var(--fs1) / 1.2 var(--ui);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--dim);
@@ -235,7 +235,7 @@
 }
 .up-glyph {
   font:
-    700 15px / 1 ui-monospace,
+    700 var(--fs3) / 1 ui-monospace,
     monospace;
 }
 .up-glyph.t-need {
@@ -257,21 +257,21 @@
 }
 .up-t {
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs2);
   padding-left: var(--s3);
   font-variant-numeric: tabular-nums;
 }
 .up-pj,
 .up-s {
   grid-column: 2 / -1;
-  font-size: 13px;
+  font-size: var(--fs2);
   color: var(--st-here);
 }
 /* What it asks, on one line as the chosen design draws it: the row opens its card,
    where all of it is (`CUT_ALLOWED` in test/browser-plan.ts). */
 .up-s {
   color: var(--dim);
-  font-size: 14px;
+  font-size: var(--fs2);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -299,7 +299,7 @@
     padding-left: calc(1ch + var(--s3));
   }
   .icard-asked {
-    font-size: 16px;
+    font-size: var(--fs3);
   }
 }
 @media (pointer: coarse) {

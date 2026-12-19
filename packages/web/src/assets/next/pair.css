@@ -22,7 +22,7 @@
   height: 28px;
   border: 1px solid var(--line2);
   border-radius: 50%;
-  font-size: 13px;
+  font-size: var(--fs2);
   color: var(--dim);
 }
 .step[data-state="done"] .step-dot {
@@ -48,7 +48,7 @@
   font-weight: 400;
 }
 .step-sub {
-  font-size: 13px;
+  font-size: var(--fs2);
 }
 .pair-form,
 .pair-trouble {
@@ -63,7 +63,7 @@
   color: var(--ink);
 }
 .pair-trouble h2 {
-  font-size: 16px;
+  font-size: var(--fs3);
   color: var(--st-fail);
 }
 .pair-trouble ol {
@@ -74,7 +74,7 @@
   display: grid;
   gap: var(--s1);
   width: 100%;
-  font-size: 13px;
+  font-size: var(--fs2);
 }
 .pair input {
   width: 100%;
@@ -84,7 +84,7 @@
   border-radius: 6px;
   background: var(--bg);
   color: var(--ink);
-  font-size: 16px;
+  font-size: var(--field);
 }
 .pair .btn {
   min-height: 44px;

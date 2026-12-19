@@ -140,6 +140,25 @@ describe('how a pane and a list are laid out', () => {
     expect(off).toEqual([])
   })
 
+  it('sizes its words by the scale it defines, --fs1 to --fs5', () => {
+    // Eleven sizes, a pixel or two apart, read as noise rather than as order. The
+    // one more is a box somebody types into, which a phone zooms into below 16px;
+    // code is drawn a little under the words it sits in, whichever size they are.
+    const off: string[] = []
+    for (const name of SHEETS.filter((one) => one.startsWith('next')))
+      for (const [, size = ''] of read(name)
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .matchAll(/font(?:-size)?:\s*(?:\d{3}\s+)?([^\s;/,]+)/g))
+        if (!/^var\(--(fs[1-5]|field)\)$|^(inherit|var\(--(ui|mono)\)|0\.88em)$/.test(size))
+          off.push(`${name}: ${size}`)
+    expect(off).toEqual([])
+    const scale = [1, 2, 3, 4, 5].map((step) =>
+      Number(read('next/desk.css').match(new RegExp(`--fs${step}: (\\d+)px`))?.[1]),
+    )
+    expect(scale).toEqual([...scale].sort((a, b) => a - b))
+    expect(new Set(scale).size).toBe(5)
+  })
+
   it('says a heading’s count beside its word, one way everywhere', () => {
     for (const name of SHEETS)
       for (const selector of ['.grp-n', '.sec .cn', '.in-work .grp-n'])

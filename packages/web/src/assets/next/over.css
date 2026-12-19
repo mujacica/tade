@@ -28,7 +28,7 @@
   flex: none;
 }
 .over-head h2 {
-  font-size: 16px;
+  font-size: var(--fs3);
   font-weight: 650;
   margin-right: auto;
 }
@@ -45,7 +45,7 @@
   min-width: 0;
 }
 .picks legend {
-  font-size: 12px;
+  font-size: var(--fs2);
   color: var(--dim);
   padding: 0;
 }
@@ -86,7 +86,7 @@
 .pick-said {
   margin-left: auto;
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs2);
   text-align: right;
 }
 .find-line {
@@ -104,7 +104,7 @@
   background: none;
   outline: 0;
   min-height: 44px;
-  font-size: 16px;
+  font-size: var(--field);
 }
 .find-in::placeholder {
   color: var(--faint);
@@ -141,11 +141,11 @@
 }
 .hit-said {
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs2);
 }
 .hit-group {
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs2);
 }
 .over .more {
   margin: var(--s1) var(--s4);
@@ -234,7 +234,7 @@
   animation: drawer-in 0.18s var(--ease);
 }
 .confirm-h {
-  font-size: 19px;
+  font-size: var(--fs4);
   font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.3;
@@ -246,7 +246,7 @@
   border: 1px solid var(--line);
   border-radius: var(--r2);
   background: var(--raised);
-  font-size: 14px;
+  font-size: var(--fs2);
 }
 .confirm-acts {
   margin-top: auto;

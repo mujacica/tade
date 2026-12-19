@@ -29,7 +29,7 @@
   align-items: center;
   min-height: 38px;
   padding: var(--s1) var(--s5);
-  font-size: 14px;
+  font-size: var(--fs2);
 }
 .about > summary:hover {
   background: var(--hover);
@@ -60,7 +60,7 @@
   padding: 0;
 }
 .about-body .asked {
-  font-size: 14px;
+  font-size: var(--fs2);
   font-weight: 400;
 }
 .about-notes {
@@ -166,7 +166,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 }
 .helper > summary .s {
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs2);
 }
 .helper-body {
   display: grid;
@@ -249,7 +249,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   padding: var(--s2) 0;
   display: flex;
   align-items: center;
-  font-size: 14px;
+  font-size: var(--fs2);
   color: var(--dim);
 }
 .todo > summary:hover {
@@ -270,7 +270,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   gap: var(--s2);
   align-items: start;
   padding: var(--s1) 0;
-  font-size: 14px;
+  font-size: var(--fs2);
 }
 .todo-list li > .mk {
   align-self: start;
@@ -278,7 +278,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 }
 .todo-list li .s {
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs2);
 }
 
 /* The search over it. */
@@ -298,7 +298,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   padding: var(--s1) var(--s4) var(--s1) var(--s5);
 }
 .wfind-line .find-in {
-  font-size: 15px;
+  font-size: var(--fs3);
   padding: 0;
 }
 .wfind-line .btn {
@@ -310,7 +310,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   transform: rotate(180deg);
 }
 .wfind-count {
-  font-size: 13px;
+  font-size: var(--fs2);
   white-space: nowrap;
   padding: 0 var(--s2);
 }
@@ -328,7 +328,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   text-align: left;
   padding: var(--s2) var(--s5);
   min-height: 44px;
-  font-size: 14px;
+  font-size: var(--fs2);
   border-bottom: 1px solid var(--line);
 }
 .whit:hover,
@@ -340,7 +340,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 }
 .whit .when {
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs2);
 }
 .whit .s {
   grid-column: 1 / -1;
@@ -378,7 +378,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 }
 .wmenu-item .quiet,
 .wmenu-line {
-  font-size: 13px;
+  font-size: var(--fs2);
 }
 .wmenu-line {
   padding: var(--s3) var(--s4);
@@ -401,7 +401,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 .wmenu-type textarea.find-in {
   padding: var(--s2) var(--s3);
   font: inherit;
-  font-size: 16px;
+  font-size: var(--field);
   resize: vertical;
 }
 .wmenu-came {
@@ -461,7 +461,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
     min-height: 44px;
   }
   .wfind-line .find-in {
-    font-size: 16px;
+    font-size: var(--field);
   }
 }
 /* Too short for what it asks and its work at once: the pane itself scrolls. */
@@ -549,17 +549,17 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   overflow-wrap: anywhere;
 }
 .is-line .about-name h2 {
-  font-size: 15px;
+  font-size: var(--fs3);
   line-height: 19px;
 }
 .is-line.is-long .about-name h2 {
-  font-size: 13px;
+  font-size: var(--fs2);
   line-height: 16px;
   word-break: break-all;
 }
 .is-line .state {
   gap: var(--s1);
-  font-size: 13px;
+  font-size: var(--fs2);
   line-height: 18px;
 }
 .is-line .about-who {
@@ -574,7 +574,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   min-height: 44px;
   justify-content: center;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--fs2);
   line-height: 16px;
   padding: 0 var(--s1);
   border: 1px solid var(--line2);
@@ -640,7 +640,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
     gap: var(--s1);
   }
   .is-line ~ .decide :is(h3, .ask-said, .opt, .cut) {
-    font-size: 14px;
+    font-size: var(--fs2);
     line-height: 19px;
   }
   .is-line ~ .decide .ask legend {

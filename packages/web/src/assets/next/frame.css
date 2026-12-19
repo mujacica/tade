@@ -189,7 +189,7 @@ body.on-inbox .grip-side {
   place-items: center;
   background: var(--tile, var(--m-off));
   color: var(--main-ink);
-  font: 600 15px / 1 var(--mono);
+  font: 600 var(--fs3) / 1 var(--mono);
   text-decoration: none;
   /* Room for the name under it, which is part of the press. */
   margin-bottom: var(--s4);
@@ -207,7 +207,7 @@ body.on-inbox .grip-side {
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: center;
-  font: 500 11px / 1.2 var(--ui);
+  font: 500 var(--fs1) / 1.2 var(--ui);
   color: var(--dim);
 }
 /* A tile's letter and badge, drawn (`rail.js` `drawnIn`). */
@@ -301,7 +301,7 @@ body.on-inbox .grip-side {
   border-radius: 9px;
   background: var(--st-need);
   color: var(--main-ink);
-  font: 700 11px / 18px var(--ui);
+  font: 700 var(--fs1) / 18px var(--ui);
   text-align: center;
   box-shadow: 0 0 0 2px var(--rail);
 }
@@ -373,7 +373,7 @@ body.on-inbox .grip-side {
   border-radius: var(--r);
   color: var(--dim);
   font-weight: 500;
-  font-size: 14px;
+  font-size: var(--fs2);
   white-space: nowrap;
 }
 .ptab:hover {
@@ -420,7 +420,7 @@ body.on-inbox .grip-side {
   /* The system's mono, not Plex, as a row's mark (`desk.css`'s `.mk`): of the
      marks only `!` is in Plex's subset, and every first open fetched its 14 KB. */
   font:
-    500 12px ui-monospace,
+    500 var(--fs2) ui-monospace,
     monospace;
 }
 .ptab-n:empty {
@@ -441,7 +441,7 @@ body.on-inbox .grip-side {
   width: clamp(160px, 22vw, 300px);
   border-color: var(--line2);
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs2);
   font-weight: 400;
   padding: 0 var(--s2) 0 var(--s3);
 }
@@ -461,7 +461,7 @@ body.on-inbox .grip-side {
   padding: 0 var(--s3) var(--sab);
   border-top: 1px solid var(--line);
   background: var(--rail);
-  font: 500 12px / 1 var(--mono);
+  font: 500 var(--fs2) / 1 var(--mono);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -478,7 +478,7 @@ body.on-inbox .grip-side {
   border-radius: 5px;
   background: var(--raised);
   color: var(--dim);
-  font: 500 12px / 1.2 var(--ui);
+  font: 500 var(--fs2) / 1.2 var(--ui);
 }
 .fb-b:hover,
 .fb-b.on {

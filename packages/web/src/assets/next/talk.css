@@ -18,7 +18,7 @@
   border-bottom: 0;
 }
 .tade .mh h2 {
-  font-size: 14px;
+  font-size: var(--fs2);
 }
 .tade .mh h2::before {
   content: "◆ ";
@@ -42,7 +42,7 @@
     border-bottom: 1px solid var(--line);
   }
   body.on-talk .tade .mh h2 {
-    font-size: 18px;
+    font-size: var(--fs4);
   }
 }
 .tade:focus,
@@ -79,7 +79,7 @@
 }
 .ti-day {
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs2);
   text-align: center;
   padding: var(--s2) 0 var(--s4);
 }
@@ -102,7 +102,7 @@
 }
 .by-line {
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs2);
 }
 .say-you {
   max-width: 85%;
@@ -212,7 +212,7 @@
 .calls .ui-call-press {
   min-height: 30px;
   padding: var(--s1) 0;
-  font-size: 13px;
+  font-size: var(--fs2);
   color: var(--dim);
 }
 .calls .ui-call-name {
@@ -220,11 +220,11 @@
   font-weight: 400;
 }
 .calls .ui-call-words {
-  font-size: 12.5px;
+  font-size: var(--fs2);
 }
 .told {
   color: var(--dim);
-  font-size: 13px;
+  font-size: var(--fs2);
   border-left: 2px solid var(--line2);
   padding-left: var(--s3);
 }
@@ -268,7 +268,7 @@
 }
 .talk-field textarea {
   max-height: 200px;
-  font-size: 15px;
+  font-size: var(--fs3);
 }
 .talk-clip {
   color: var(--dim);
@@ -298,7 +298,7 @@
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 2px 2px 2px var(--s2);
-  font-size: 13px;
+  font-size: var(--fs2);
 }
 .chip img {
   width: 32px;
@@ -378,7 +378,7 @@
 }
 @media (pointer: coarse) {
   .talk-field textarea {
-    font-size: 16px;
+    font-size: var(--field);
     min-height: 44px;
   }
   .ref {
