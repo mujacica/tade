@@ -2,7 +2,8 @@
 // it is, and what it offers to press — the window's chosen design on the page
 // (`inbox-card.js`, its pure parts in `inbox.js` and `inbox-press.js`).
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import type { Row } from '../src/assets/next/folds.js'
 import {
   agentOf,
@@ -431,5 +432,112 @@ describe('every machine’s Inbox', () => {
     expect(told?.word).toBe('Tell it what to do')
     await told?.go('try again')
     expect(posted[0]).toMatchObject({ place: 'ipax', task: 'shop/c', said: 'try again' })
+  })
+})
+
+describe('the card’s own words', () => {
+  const was = {
+    document: Reflect.get(globalThis, 'document'),
+    match: Reflect.get(globalThis, 'matchMedia'),
+  }
+  let keyboard = true
+
+  beforeEach(() => {
+    keyboard = true
+    const doc = new StillDocument()
+    Object.defineProperty(globalThis, 'document', {
+      value: doc,
+      configurable: true,
+      writable: true,
+    })
+    Reflect.set(globalThis, 'matchMedia', () => ({ matches: keyboard }))
+  })
+
+  afterEach(() => {
+    Object.defineProperty(globalThis, 'document', {
+      value: was.document,
+      configurable: true,
+      writable: true,
+    })
+    Reflect.set(globalThis, 'matchMedia', was.match)
+  })
+
+  async function cardWith() {
+    const { inboxCardOf } = await import('../src/assets/next/inbox-card.js')
+    const posted: Record<string, unknown>[] = []
+    const ctx = {
+      ask: async (_m: string, _p: string, body: Record<string, unknown>) => {
+        posted.push(body)
+        return { status: 200, body: { said: 'Answered.' } }
+      },
+      sentence: () => 'Answered.',
+      announce: () => {},
+      session: () => ({ device: 'one' }),
+      revOf: () => 0,
+      back: () => {},
+    }
+    const asked = row({
+      id: 'asked:q1',
+      kind: 'asked',
+      task: null,
+      waiting: {
+        asked: 'q1',
+        options: ['A tile', 'A page'],
+        recommended: 1,
+        says: { words: 'Which?' },
+      },
+    })
+    const card = inboxCardOf(ctx, { step: () => {}, answered: () => {} })
+    card.update({ row: asked, queue: [asked], now: NOW, machine: '' })
+    const node = card.node as StillElement
+    const box = node.querySelector('.icard-own textarea') as StillElement
+    const type = (words: string) => {
+      box.value = words
+      box.dispatchEvent(new StillEvent('input'))
+    }
+    const enter = (over: object = {}) =>
+      box.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: 'Enter', ...over }))
+    const settled = () => new Promise((done) => setTimeout(done, 0))
+    return { node, box, type, enter, posted, settled }
+  }
+
+  it('is the same box as every composer: one line, the arrow inside it, quiet while empty', async () => {
+    const at = await cardWith()
+    const own = at.node.querySelector('.icard-own') as StillElement
+    expect(own.matches('.composer')).toBe(true)
+    expect(at.box.getAttribute('rows')).toBe('1')
+    const send = own.querySelector('.send') as StillElement
+    expect(send.getAttribute('aria-label')).toBe('Send')
+    expect(send.matches('.is-quiet')).toBe(true)
+    at.type('neither')
+    expect(send.matches('.is-quiet')).toBe(false)
+  })
+
+  it('sends on Enter at a keyboard, never with shift or mid-composition', async () => {
+    const at = await cardWith()
+    at.type('neither')
+    at.enter({ shiftKey: true })
+    at.enter({ isComposing: true })
+    await at.settled()
+    expect(at.posted).toEqual([])
+    at.enter()
+    await at.settled()
+    expect(at.posted).toHaveLength(1)
+    expect(at.posted[0]).toMatchObject({ id: 'q1', words: 'neither' })
+    expect(at.box.value).toBe('')
+  })
+
+  it('never sends on Enter on a phone, where it is the only new line', async () => {
+    keyboard = false
+    const at = await cardWith()
+    at.type('neither')
+    at.enter()
+    await at.settled()
+    expect(at.posted).toEqual([])
+    ;(at.node.querySelector('.icard-own .send') as StillElement).dispatchEvent(
+      new StillEvent('click'),
+    )
+    await at.settled()
+    expect(at.posted).toHaveLength(1)
   })
 })

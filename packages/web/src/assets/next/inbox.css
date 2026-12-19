@@ -161,26 +161,6 @@
   display: none;
 }
 
-/* An answer in the person's own words. */
-.icard-own {
-  display: grid;
-  gap: var(--s2);
-}
-.icard-own textarea {
-  width: 100%;
-  min-height: 64px;
-  padding: var(--s2) var(--s3);
-  border: 1px solid var(--line2);
-  border-radius: var(--r);
-  background: var(--bg);
-  color: var(--ink);
-  font: inherit;
-  resize: none;
-}
-.icard-own-acts {
-  display: flex;
-  justify-content: flex-end;
-}
 .icard .came:empty {
   display: none;
 }

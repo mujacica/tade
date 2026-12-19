@@ -1955,6 +1955,19 @@ declare module '*/assets/next/composer.js' {
   }
 }
 
+declare module '*/assets/next/inbox-card.js' {
+  export function inboxCardOf(
+    ctx: unknown,
+    opts: { step(id: string, how: string): void; answered(id: string): void },
+  ): {
+    node: any
+    update(view: { row: unknown; queue: readonly unknown[]; now: number; machine: string }): void
+    forget(): void
+    pick(n: number): void
+    type(): void
+  }
+}
+
 declare module '*/assets/next/talk-row.js' {
   export function rowsOf(on: {
     ask(words: string): void

@@ -70,10 +70,13 @@ export function inboxCardOf(ctx, opts) {
   into(kind, glyph, kindWords, waited)
   const asked = el('p', { class: 'icard-asked' })
   const answers = el('ol', { class: 'icard-answers', attrs: { 'aria-label': 'Answers' } })
-  const own = el('div', { class: 'icard-own' })
-  const box = el('textarea', { attrs: { rows: '2', maxlength: String(STEER_MOST) } })
-  const send = button('Send', { kind: 'main', does: () => void sendWords() })
-  into(own, box, into(el('div', { class: 'icard-own-acts' }), send))
+  // The same box as every other composer: the arrow inside it, and Enter sends at a keyboard.
+  const own = el('div', { class: 'composer icard-own' })
+  const box = el('textarea', {
+    attrs: { rows: '1', maxlength: String(STEER_MOST), enterkeyhint: 'send' },
+  })
+  const send = button('', { kind: 'send', icon: 'send', label: 'Send', does: () => sendWords() })
+  into(own, box, send)
   const came = el('p', { class: 'came', attrs: { role: 'status' } })
   const doors = el('div', { class: 'icard-doors', attrs: { role: 'group', 'aria-label': 'Or' } })
   const main = button('', { kind: 'main icard-main' })
@@ -106,8 +109,28 @@ export function inboxCardOf(ctx, opts) {
     if (id === null) return
     if (box.value === '') typed.delete(id)
     else typed.set(id, box.value)
-    send.disabled = sending || box.value.trim() === ''
+    fit()
+    quiet()
   })
+  box.addEventListener('keydown', (event) => {
+    // Enter sends where there is a shift to hold; on a phone it is a new line.
+    const keyboard = globalThis.matchMedia?.('(pointer: fine)').matches === true
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing || !keyboard) return
+    event.preventDefault()
+    sendWords()
+  })
+
+  /** One line empty, growing with what is typed until it scrolls. */
+  function fit() {
+    box.style.height = ''
+    if (box.value !== '') box.style.height = `${Math.min(box.scrollHeight, 180)}px`
+  }
+
+  /** Nothing to send: the arrow alone, quiet, as every other box draws it. */
+  function quiet() {
+    send.disabled = sending
+    classOn(send, 'is-quiet', box.value.trim() === '')
+  }
 
   function step(by, later = false) {
     if (view === null || view.row === null) return
@@ -129,6 +152,7 @@ export function inboxCardOf(ctx, opts) {
     if (got.ok) {
       typed.delete(itemIdOf(row))
       box.value = ''
+      fit()
       say('', true)
       textIn(did, `${word} · ${row.project || 'Tade'} › ${agentOf(row)}`)
       opts.answered(itemIdOf(row))
@@ -139,7 +163,7 @@ export function inboxCardOf(ctx, opts) {
   function sendWords() {
     const words = view?.acts?.words ?? null
     const said = box.value.trim()
-    if (words === null || said === '') return
+    if (sending || words === null || said === '') return
     void answer(() => words.go(said), 'Answered')
   }
 
@@ -215,9 +239,12 @@ export function inboxCardOf(ctx, opts) {
       box.setAttribute('aria-label', acts.words.word)
       box.setAttribute('placeholder', acts.words.word)
       const kept = typed.get(itemIdOf(row)) ?? ''
-      if (box.value !== kept && document.activeElement !== box) box.value = kept
+      if (box.value !== kept && document.activeElement !== box) {
+        box.value = kept
+        fit()
+      }
     }
-    send.disabled = sending || box.value.trim() === ''
+    quiet()
     main.hidden = acts.main === null
     if (acts.main !== null) {
       textIn(main.querySelector('.btn-words'), acts.main.word)
@@ -275,6 +302,7 @@ export function inboxCardOf(ctx, opts) {
       if (other) {
         say('', true)
         box.value = next.row === null ? '' : (typed.get(itemIdOf(next.row)) ?? '')
+        fit()
         scroll.scrollTop = 0
       }
       draw()
