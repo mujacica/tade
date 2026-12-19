@@ -129,12 +129,22 @@ function comparableContent(content: AssistantMessage["content"]): unknown[] {
  * `mcp__pi__<name>`, yet the model sometimes names one bare (`bash` for `mcp__pi__bash`). Both resolve to
  * Pi's name; a name Pi does not have stays a tool call, which Pi answers with a "not available" tool error
  * the model recovers from, instead of ending the turn.
+ *
+ * Tade: the model also misspells the prefix (`mcp_pi__checks_run`, one underscore short), which Pi Durable
+ * answered `tool_unavailable`, a harness fault, for a tool it had all along. Where `offered` holds the
+ * request's tools, such a name resolves to the tool after the misspelt prefix — only when that tool is
+ * offered and the name as written is not, so a brokered server's own `mcp_pi_<tool>` is never taken.
  */
-export function piToolName(nativeName: string): string {
-  return nativeName.startsWith(TOOL_PREFIX) ? nativeName.slice(TOOL_PREFIX.length) : nativeName;
+const MISSPELT_PREFIX = /^mcp_{1,2}pi_{1,2}/;
+
+export function piToolName(nativeName: string, offered?: ReadonlySet<string>): string {
+  if (nativeName.startsWith(TOOL_PREFIX)) return nativeName.slice(TOOL_PREFIX.length);
+  if (!offered || offered.has(nativeName)) return nativeName;
+  const rest = nativeName.replace(MISSPELT_PREFIX, "");
+  return rest !== nativeName && offered.has(rest) ? rest : nativeName;
 }
 
-function nativeContent(content: NativeContentBlock[]): AssistantMessage["content"] {
+function nativeContent(content: NativeContentBlock[], offered?: ReadonlySet<string>): AssistantMessage["content"] {
   const converted: AssistantMessage["content"] = [];
   for (const block of content) {
     if (block.type === "text") {
@@ -153,7 +163,7 @@ function nativeContent(content: NativeContentBlock[]): AssistantMessage["content
         redacted: true,
       });
     } else if (block.type === "tool_use") {
-      converted.push({ type: "toolCall", id: block.id, name: piToolName(block.name), arguments: block.input as never });
+      converted.push({ type: "toolCall", id: block.id, name: piToolName(block.name, offered), arguments: block.input as never });
     }
   }
   return converted;
@@ -166,12 +176,19 @@ class EventTranslator {
   private readonly model: Model<any>;
   private readonly output: AssistantMessage;
   private readonly stream: AssistantMessageEventStream;
+  private readonly offered?: ReadonlySet<string>;
 
   // Tade: parameter properties written out, so Node can strip this file's types.
-  constructor(model: Model<any>, output: AssistantMessage, stream: AssistantMessageEventStream) {
+  constructor(
+    model: Model<any>,
+    output: AssistantMessage,
+    stream: AssistantMessageEventStream,
+    offered?: ReadonlySet<string>,
+  ) {
     this.model = model;
     this.output = output;
     this.stream = stream;
+    this.offered = offered;
   }
 
   event(event: AnthropicStreamEvent): void {
@@ -207,10 +224,10 @@ class EventTranslator {
     usage: NativeUsage,
     initialSystemMessages?: unknown[],
   ): void {
-    const authoritative = nativeContent(message.content);
+    const authoritative = nativeContent(message.content, this.offered);
     // Replay the call under the name the request offers, so the history never shows a bare name working.
     for (const block of message.content) {
-      if (block.type === "tool_use") block.name = `${TOOL_PREFIX}${piToolName(block.name)}`;
+      if (block.type === "tool_use") block.name = `${TOOL_PREFIX}${piToolName(block.name, this.offered)}`;
     }
     if (!this.sawContentEvent) {
       this.emitComplete(authoritative);
@@ -258,7 +275,7 @@ class EventTranslator {
       this.output.content.push({
         type: "toolCall",
         id: native.id,
-        name: piToolName(native.name),
+        name: piToolName(native.name, this.offered),
         arguments: (native.input ?? {}) as ToolCall["arguments"],
         nativeIndex,
         partialJson: "",
@@ -382,7 +399,7 @@ export function streamClaudeCode(
         nativeTranscript?.requestTools ?? preparedTools.nativeTools,
         options,
       );
-      const translator = new EventTranslator(model, output, stream);
+      const translator = new EventTranslator(model, output, stream, preparedTools.names);
 
       stream.push({ type: "start", partial: output });
       const response = await runClaudeRequest({
