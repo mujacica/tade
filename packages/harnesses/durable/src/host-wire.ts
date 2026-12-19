@@ -59,7 +59,7 @@ export const HostToLane = z.discriminatedUnion('type', [
   /** What the lane draws beside the signals (`Drawn`). */
   z.object({
     type: z.literal('drawn'),
-    kind: z.enum(['you', 'typed', 'thought', 'note', 'problem']),
+    kind: z.enum(['you', 'typed', 'sending', 'unsent', 'thought', 'note', 'problem']),
     text: z.string(),
   }),
   /** The status line, said over what it said before. */

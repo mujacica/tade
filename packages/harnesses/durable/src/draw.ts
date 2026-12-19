@@ -89,8 +89,17 @@ export type Entry =
    * Drawn in place while `open`, then printed once and left to scroll away with the rest.
    */
   | { kind: 'banner'; banner: Banner; open: boolean }
-  /** Words the agent was sent: yours (`you`), Tade's (`tade`), or not known whose (`null`). */
-  | { kind: 'you'; text: string; from: 'you' | 'tade' | null; pending: boolean }
+  /**
+   * Words the agent was sent: yours (`you`), Tade's (`tade`), or not known whose (`null`).
+   * `pending` until the agent has them; `lost` where they will never reach it.
+   */
+  | {
+      kind: 'you'
+      text: string
+      from: 'you' | 'tade' | null
+      pending: boolean
+      lost?: boolean
+    }
   /**
    * What the agent said. `whole` once the harness said the message whole (`message`), so the
    * whole is never drawn a second time beside the parts it streamed in.
@@ -329,12 +338,21 @@ function settleSaying(screen: Screen): Screen {
 }
 
 /**
+ * Tade's words drawn before the agent has read them: they start no new answer until it has, so
+ * what it is still saying goes on round them rather than being cut in two (`sending`).
+ */
+function unread(entry: Entry): boolean {
+  return entry.kind === 'you' && entry.from === 'tade' && entry.pending
+}
+
+/**
  * The entry a whole message takes the place of: the newest thing said that is not whole yet, in
  * the turn under way — never past words sent to the agent, which start a new answer.
  */
 function partsOf(screen: Screen): number {
   for (let i = screen.entries.length - 1; i >= 0; i--) {
     const entry = screen.entries[i] as Entry
+    if (unread(entry)) continue
     if (entry.kind === 'you' || entry.kind === 'turn') return -1
     if (entry.kind === 'said') return entry.whole ? -1 : i
   }
@@ -348,6 +366,7 @@ function partsOf(screen: Screen): number {
 function noteOf(screen: Screen, text: string): Screen | null {
   for (let i = screen.entries.length - 1; i >= 0; i--) {
     const entry = screen.entries[i] as Entry
+    if (unread(entry)) continue
     if (entry.kind === 'you' || entry.kind === 'turn' || entry.kind === 'said') return null
     if (entry.kind !== 'tools' || !entry.notes) continue
     const at = entry.notes.findLastIndex((note) => text.trim().startsWith(note.text))
@@ -377,14 +396,26 @@ export function inOrder(lines: readonly RecordLine[]): RecordLine[] {
   return out
 }
 
-/** Words the agent was sent. Yours, typed here, are already drawn: they are only confirmed. */
-function sent(screen: Screen, text: string, now: number): Screen {
-  const at = screen.entries.findIndex(
-    (entry, i) =>
-      i >= screen.printed && entry.kind === 'you' && entry.pending && entry.text === text,
+/** The oldest words drawn as not read yet that say `text`: -1 where there are none. */
+function pendingOf(screen: Screen, text: string): number {
+  return screen.entries.findIndex(
+    (entry) => entry.kind === 'you' && entry.pending && entry.text === text,
   )
+}
+
+/**
+ * Words the agent was sent. Drawn already as they arrived — typed here, or Tade's the moment the
+ * lane had them (`sending`) — they are only confirmed in place. One printed already, because
+ * what came after it pushed it off the bottom, cannot be drawn again: it is confirmed under it.
+ */
+function sent(screen: Screen, text: string, now: number): Screen {
+  const at = pendingOf(screen, text)
   const was = screen.entries[at]
-  if (at >= 0 && was?.kind === 'you') return replaceAt(screen, at, { ...was, pending: false })
+  if (at >= 0 && was?.kind === 'you') {
+    const confirmed = replaceAt(screen, at, { ...was, pending: false })
+    if (at >= screen.printed) return confirmed
+    return push(confirmed, { kind: 'note', text: 'the agent has read it now' })
+  }
   return push(
     { ...settleSaying(screen), held: null, since: now },
     { kind: 'you', text, from: 'tade', pending: false },
@@ -403,6 +434,23 @@ export function drawn(screen: Screen, event: Drawn, now = 0): Screen {
         from: 'you',
         pending: true,
       })
+    // Tade's words, the moment the lane has them: a steer waits for the call under way to end,
+    // which can be many minutes, and words not drawn till then look as if nothing was sent.
+    case 'sending':
+      return push(screen, {
+        kind: 'you',
+        text: event.text,
+        from: 'tade',
+        pending: true,
+      })
+    case 'unsent': {
+      const at = pendingOf(screen, event.text)
+      const was = screen.entries[at]
+      if (at < 0 || was?.kind !== 'you') return screen
+      const lost = replaceAt(screen, at, { ...was, pending: false, lost: true })
+      if (at >= screen.printed) return lost
+      return push(lost, { kind: 'problem', text: 'those words never reached the agent' })
+    }
     case 'thought':
       return { ...screen, doing: { ...screen.doing, thought: event.text } }
     case 'note':
@@ -568,14 +616,18 @@ export function signalled(screen: Screen, said: Said, now: number): Screen {
         doing: null,
         turn: { input: 0, output: 0, calls: 0 },
       }
-    case 'message_delta':
-      if (last?.kind === 'said' && last.streaming && screen.entries.length > screen.printed) {
-        return replaceAt({ ...screen, since: screen.since ?? now }, screen.entries.length - 1, {
-          ...last,
-          text: last.text + said.text,
+    case 'message_delta': {
+      // Past Tade's words not read yet: the agent is still saying what it was saying.
+      const at = screen.entries.findLastIndex((entry) => !unread(entry))
+      const was = screen.entries[at]
+      if (was?.kind === 'said' && was.streaming && at >= screen.printed) {
+        return replaceAt({ ...screen, since: screen.since ?? now }, at, {
+          ...was,
+          text: was.text + said.text,
         })
       }
       return push(settleSaying(screen), { kind: 'said', text: said.text, streaming: true })
+    }
     case 'message': {
       // The whole block, which is the truth about what the parts added up to. It takes the place
       // of the parts it streamed in, wherever they are now — a call that arrived first settled
@@ -1061,8 +1113,17 @@ export function entryLines(
       const body = wrapped(entry.text, width - 1, '❯ ', 2).map((line, i) =>
         i === 0 ? ` ${paint.you('❯')} ${paint.you(line.slice(2))}` : ` ${paint.you(line)}`,
       )
-      if (entry.pending && body.length > 0) {
-        body[body.length - 1] = `${body.at(-1)}${paint.hint(' · not read yet')}`
+      // Where it stands, after the words: on a line of its own where it would not fit beside them.
+      const mark = entry.pending
+        ? paint.hint('not read yet')
+        : entry.lost
+          ? paint.bad('never reached the agent')
+          : ''
+      const end = body.at(-1)
+      if (mark && end !== undefined) {
+        if (visibleWidth(end) + 3 + visibleWidth(mark) <= width)
+          body[body.length - 1] = `${end} · ${mark}`
+        else body.push(`   ${mark}`)
       }
       return [...out, ...body.map((line) => paint.band(line, width))]
     }

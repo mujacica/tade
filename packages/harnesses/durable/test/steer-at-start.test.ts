@@ -77,7 +77,7 @@ describe('a steer to a durable agent that is still opening', () => {
     const told: string[] = []
     const inbox = new Inbox(
       {
-        received: (id) => told.push(`received ${id}`),
+        received: (id, words) => told.push(`received ${id}`, `drawn ${words}`),
         delivered: (id) => told.push(`delivered ${id}`),
         lost: (id, _words, why) => told.push(`lost ${id}: ${why}`),
         unsure: (why) => told.push(`unsure: ${why}`),
@@ -86,7 +86,9 @@ describe('a steer to a durable agent that is still opening', () => {
     )
     // Arrives before there is any conversation: the moment that lost it.
     inbox.say('Amir decided: keep us-east-1.', 'steer', 's1')
-    expect(told).toEqual(['received s1'])
+    // The lane has the words at once, to draw as not read yet, long before the agent reads them.
+    expect(told).toEqual(['received s1', 'drawn Amir decided: keep us-east-1.'])
+    expect(inbox.waiting()).toEqual(['Amir decided: keep us-east-1.'])
     expect(await inbox.count()).toBe(1)
 
     const { root } = await conversation(2)

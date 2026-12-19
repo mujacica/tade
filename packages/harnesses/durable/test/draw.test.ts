@@ -84,6 +84,62 @@ describe('a lane’s conversation', () => {
     expect(lines.filter((line) => line.includes('still going?'))).toEqual([' ❯ still going?'])
   })
 
+  it('draws a steer the moment the lane has it, mid-call, and confirms it in place once read', () => {
+    let screen = play([
+      (s) => signalled(s, { type: 'turn_started' }, 0),
+      call('c1', 'bash', { command: 'sleep 600' }),
+      (s) => drawn(s, { kind: 'sending', text: 'your fix is live' }),
+    ])
+    // Drawn at once, under Tade's band, while the call is still running.
+    let lines = shown(screen, 1_000)
+    expect(lines).toContain(' ◆ from Tade')
+    expect(lines).toContain(' ❯ your fix is live · not read yet')
+    // The call ends and the agent reads it: the same words, confirmed, and never twice.
+    screen = result('c1', true, '', 2_000)(screen)
+    screen = drawn(screen, { kind: 'you', text: 'your fix is live' }, 2_000)
+    lines = shown(screen, 2_000)
+    expect(lines.filter((line) => line.includes('your fix is live'))).toEqual([
+      ' ❯ your fix is live',
+    ])
+    expect(lines.filter((line) => line.includes('from Tade'))).toHaveLength(1)
+  })
+
+  it('keeps what the agent was saying whole round a steer it has not read yet', () => {
+    const screen = play([
+      (s) => signalled(s, { type: 'turn_started' }, 0),
+      (s) => signalled(s, { type: 'message_delta', text: 'Looking at ' }, 0),
+      (s) => drawn(s, { kind: 'sending', text: 'stop there' }),
+      (s) => signalled(s, { type: 'message_delta', text: 'the deploy.' }, 0),
+      (s) => signalled(s, { type: 'message', text: 'Looking at the deploy.' }, 0),
+    ])
+    const lines = shown(screen)
+    expect(lines.filter((line) => line.includes('Looking at'))).toEqual([
+      '● Looking at the deploy.',
+    ])
+  })
+
+  it('says so, in words, when a steer will never reach the agent', () => {
+    const screen = play([
+      (s) => drawn(s, { kind: 'sending', text: 'go on' }),
+      (s) => drawn(s, { kind: 'unsent', text: 'go on' }),
+    ])
+    expect(shown(screen)).toContain(' ❯ go on · never reached the agent')
+    expect(shown(screen).join('\n')).not.toContain('not read yet')
+  })
+
+  it('wraps a long steer like any long message, the mark on its last line', () => {
+    const words = 'the deploy is live now, so count the untagged writes again '.repeat(3).trim()
+    const screen = play([(s) => drawn(s, { kind: 'sending', text: words })])
+    const lines = plainOf(entryLines(screen.entries[0] as never, 40, plain, 0)).map((line) =>
+      line.trimEnd(),
+    )
+    expect(lines[0]).toBe(' ◆ from Tade')
+    expect(lines.length).toBeGreaterThan(3)
+    expect(lines.every((line) => line.length <= 40)).toBe(true)
+    expect(lines.at(-1)).toMatch(/not read yet$/)
+    expect(lines.join(' ').replace(/\s+/g, ' ')).toContain('untagged writes again the deploy')
+  })
+
   it('renders an answer’s markdown rather than printing its marks', () => {
     const screen = play([
       (s) =>

@@ -252,11 +252,15 @@ const door: TadeDoor = {
 /** Tade's words, held until the conversation is open and told back as they land. */
 const inbox = new Inbox(
   {
-    received: (id) => link?.send({ type: 'received', run: RUN, at: Date.now(), id }),
+    received(id, words) {
+      link?.send({ type: 'received', run: RUN, at: Date.now(), id })
+      show({ kind: 'sending', text: words })
+    },
     delivered: (id, words) =>
       link?.send({ type: 'delivered', run: RUN, at: Date.now(), id, words }),
     lost(id, words, why) {
       trouble('could not say that to the agent', new Error(why))
+      show({ kind: 'unsent', text: words })
       link?.send({
         type: 'unsent',
         run: RUN,

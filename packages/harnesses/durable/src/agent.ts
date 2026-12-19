@@ -168,10 +168,14 @@ export class Agent {
     })
     this.inbox = new Inbox(
       {
-        received: (id) => this.up({ type: 'received', id }),
+        received: (id, words) => {
+          this.up({ type: 'received', id })
+          this.show({ kind: 'sending', text: words })
+        },
         delivered: (id, words) => this.up({ type: 'delivered', id, words }),
         lost: (id, words, why) => {
           this.trouble('could not say that to the agent', new Error(why))
+          this.show({ kind: 'unsent', text: words })
           this.up({ type: 'unsent', words, why, stands: 'lost', ...(id ? { id } : {}) })
         },
       },
@@ -228,6 +232,11 @@ export class Agent {
     out.push({ type: 'status', status: this.status() })
     if (this.settled) out.push({ type: 'settled' })
     if (this.watcher.working) out.push({ type: 'said', said: { type: 'turn_started' } })
+    // Tade's words the agent has not read yet are not in its record: drawn as they were.
+    // One placed and not looked at yet is in the record already, so it is not drawn twice.
+    const placed = new Set(lines.flatMap((line) => (line.type === 'sent' ? [line.text] : [])))
+    for (const text of this.inbox.waiting())
+      if (!placed.has(text)) out.push({ type: 'drawn', kind: 'sending', text })
     return out
   }
 

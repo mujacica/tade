@@ -15,7 +15,8 @@ type Context = Parameters<Conversation['submit']>[1]
 
 /** What the lane tells Tade about words with an id; words a person typed here have none. */
 export interface InboxSays {
-  received(id: string): void
+  /** The lane has Tade's words: drawn at once, as not read yet, whatever the agent is doing. */
+  received(id: string, words: string): void
   delivered(id: string, words: string): void
   lost(id: string | null, words: string, why: string): void
   /** A look at whether words landed failed: tried again at the next view, and said. */
@@ -53,7 +54,7 @@ export class Inbox {
     const key = id ?? `here-${++this.keys}`
     const one: Owed = { id: id ?? null, words, whenBusy, submission: null }
     this.owed.set(key, one)
-    if (id) this.says.received(id)
+    if (id) this.says.received(id, words)
     if (this.root) this.admit(key, one)
   }
 
@@ -67,6 +68,11 @@ export class Inbox {
   /** The ids of what is still owed, to say again to a Tade that connects. */
   ids(): string[] {
     return [...this.owed.values()].flatMap((one) => (one.id ? [one.id] : []))
+  }
+
+  /** Tade's words the lane has and the agent has not read yet, oldest first: for a lane opening. */
+  waiting(): string[] {
+    return [...this.owed.values()].flatMap((one) => (one.id ? [one.words] : []))
   }
 
   /** How many messages are not in the conversation yet, looked at now. */
