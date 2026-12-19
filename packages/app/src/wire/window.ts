@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { isChatLane } from '@tade/core/pure'
 import { conversationShown, flashing, unreadSince } from '../flash.ts'
 import type { Frame } from '../frame.ts'
 import {
@@ -69,20 +70,26 @@ export interface WindowDeps {
   waiting?(): number
 }
 
-/** The lanes ending this Tade now would end, counting `besides` beside the agents' own. */
-function stoppingOf(wire: Pick<Wiring, 'opts' | 'state'>, besides: number): number {
-  if (wire.opts.client.driver.capabilities.detach) return 0
-  return wire.state.panes.reduce((n, pane) => n + pane.lanes.length, 0) + besides
-}
-
 /**
- * How many lanes starting Tade again would end — the agents' and the
- * terminals', which a close leaves running and a reload does not: none where
- * the driver's lanes outlive it. The window's reload panel asks on it, and so
- * does a restart from away, with a face or without one (`web-restart.ts`).
+ * How many terminals ending this Tade — closing it or starting it again —
+ * would close: the shells along the bottom and the ones beside an agent, none
+ * where the driver's lanes outlive the window. **Never an agent**: an agent
+ * lives in its agent host and its lane is only a view onto it, so it keeps
+ * working and its lane opens again where it was — a chat's and another
+ * machine's agent's tab included. The window's reload and close panels ask on
+ * it, and so does a restart from away, with a face or without one
+ * (`web-restart.ts`).
  */
 export function reloadStopsOf(wire: Pick<Wiring, 'opts' | 'state'>): number {
-  return stoppingOf(wire, wire.state.terminals.length)
+  if (wire.opts.client.driver.capabilities.detach) return 0
+  const beside = wire.state.panes.reduce(
+    (n, pane) => n + pane.lanes.filter((lane) => lane.kind !== 'agent').length,
+    0,
+  )
+  const below = wire.state.terminals.filter(
+    (tab) => tab.agentThere !== true && !isChatLane(tab.id),
+  ).length
+  return beside + below
 }
 
 export class Window implements Subject {
@@ -205,11 +212,11 @@ export class Window implements Subject {
   }
 
   /**
-   * Close, asking first only when closing would stop something: agents that
-   * live inside this window and cannot be found again once it is gone.
+   * Close, asking first only when closing would end something that does not
+   * come back: a terminal. Agents keep working in their host.
    */
   quit(): void {
-    if (this.wouldStop(0)) {
+    if (this.reloadStops() > 0) {
       this.wire.put({ ...this.wire.state, panel: { kind: 'quit', field: 'cancel', busy: false } })
       this.wire.draw()
       return
@@ -217,10 +224,7 @@ export class Window implements Subject {
     void this.deps.stop()
   }
 
-  /**
-   * Reload, asking first for the same reason — and counting the terminals too,
-   * which a close leaves running and a reload does not.
-   */
+  /** Reload, asking first for the same reason. */
   reload(): void {
     if (this.reloadStops() > 0) {
       this.wire.put({ ...this.wire.state, panel: { kind: 'reload', field: 'cancel', busy: false } })
@@ -246,19 +250,15 @@ export class Window implements Subject {
     return { reload: () => this.reloadNow() }
   }
 
-  /** How many lanes a reload would end: none where the driver's lanes outlive the window. */
+  /** How many terminals a reload or a close would end (`reloadStopsOf`). */
   reloadStops(): number {
     return reloadStopsOf(this.wire)
   }
 
-  /** Whether going now would end work nobody could find again. */
-  private wouldStop(besides: number): boolean {
-    return this.stopping(besides) > 0
-  }
-
-  /** The lanes going now would end, counting `besides` beside the agents' own. */
-  private stopping(besides: number): number {
-    return stoppingOf(this.wire, besides)
+  /** What the close and reload panels say would close: the count they were opened on. */
+  panel(): Frame['panel'] {
+    const kind = this.wire.state.panel?.kind
+    return kind === 'quit' || kind === 'reload' ? { running: this.reloadStops() } : {}
   }
 
   /** The bottom panel at that size, or back to the size it was. */

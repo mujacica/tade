@@ -468,8 +468,8 @@ describe('the orchestrator’s tools', () => {
     })
     const said = await phone.subject.tools().reload({ said: 'restart tade' })
     expect(said).toBe(stopsAndComeBack(2))
-    expect(said).toContain('2 lanes run inside this window, so they stop now')
-    expect(said).toContain('comes back where it left off')
+    expect(said).toContain('2 terminals open here close now. Agents keep working')
+    expect(said).toContain('Tade opens again where it was')
     // In the conversation, which is what the phone shows: no panel at a screen it cannot reach.
     expect(phone.at().transcript.entries.at(-1)).toMatchObject({ kind: 'tade', text: said })
     expect(phone.did.some((d) => d.what === 'reloadWindow')).toBe(false)
@@ -522,7 +522,7 @@ describe('the orchestrator’s tools', () => {
           ...(arm ? { arm } : {}),
         })
         await expect(serve.subject.tools().reload({ said: 'restart tade' })).rejects.toThrow(
-          '1 lane run inside this Tade and would stop',
+          '1 terminal is open here and would close',
         )
         // Refused before anything is put on a clock to start it again.
         expect(serve.did.some((d) => d.what === 'reload' || d.what === 'reloadWindow')).toBe(false)

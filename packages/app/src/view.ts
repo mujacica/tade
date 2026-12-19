@@ -267,7 +267,7 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     talkKey: extra.talkKey ?? (frame.voice?.keys ?? ['ctrl', 'space']).join('+'),
     talkMode: extra.talkMode ?? 'hold',
     bindings: frame.bindings ?? {},
-    running: extra.running ?? state.panes.reduce((n, pane) => n + pane.lanes.length, 0),
+    running: extra.running ?? 0,
     searching: extra.searching ?? false,
     viewing: extra.viewing ?? null,
     branches: extra.branches ?? [],

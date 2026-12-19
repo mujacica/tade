@@ -624,7 +624,7 @@ export const WINDOW_SCREENS: Scenario[] = [
   },
   {
     name: 'closing',
-    about: 'Closing asks only when it would stop agents, and says what happens to them.',
+    about: 'Closing asks only when it would close terminals, and says agents keep working.',
     state: { ...base(), panel: { kind: 'quit', field: 'cancel', busy: false } },
     frame: frame({ panel: { running: 2 } }),
   },
@@ -639,8 +639,8 @@ export const WINDOW_SCREENS: Scenario[] = [
   {
     name: 'reload-into-a-new-tade',
     about:
-      'Tade itself was updated: the window offers to reload into it, and says what that costs ' +
-      'where the driver’s lanes would not survive it.',
+      'Tade itself was updated: the window offers to reload into it, and says which terminals ' +
+      'would close where they would not survive it — agents keep working.',
     state: {
       ...base(),
       panel: {

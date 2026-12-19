@@ -22,7 +22,13 @@ import { clockOf, shortened } from './text.ts'
 // the next `TILE.box` and then `TILE.after` columns of room before the divider,
 // at every width; every tile takes `TILE.rows` row and one under it, and a
 // machine one of room before the next. The edge is as tall as the tile: the
-// box's row folded, opened the name's and the line's under it. Widening the
+// box's row folded, opened the name's and the line's under it — and so is the
+// box. Two rows have no middle row for a one-row box to sit on, and a box on
+// the first row alone read as belonging to the name and not the line under it;
+// one painted down both rows is the tile's own height, centred by being as tall
+// as what it is beside, with its letter on the name's row, where the eye reads
+// across. Half blocks cannot lift a letter between rows, and a letter on the
+// second row would sit beside the quieter line. Widening the
 // rail only draws what is to the right: from `RAIL.named` the name beside the
 // box and a line in the row under it, from `RAIL.counted` the counted marks
 // beside the name. Small on purpose: the rail is a column of letters to choose
@@ -305,7 +311,11 @@ export function renderRail(
         // ground, its edge carried down beside it.
         const under = new Row(wide, skin, pointer)
         edgeOn(under)
-        under.space(before - 1)
+        under.space()
+        // The box carried down too, blank: two rows tall, as the tile is.
+        const blankFace = ' '.repeat(TILE.box)
+        under.text(blankFace, () => skin.tile(blankFace, tile.tone), tile.target)
+        under.space(TILE.after)
         under.text(shortened(tile.line, Math.max(1, room)), skin.hint, tile.target)
         rows.push(ground(under.build()))
       } else rows.push({ text: ' '.repeat(wide), hits: [] })

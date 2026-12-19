@@ -143,9 +143,12 @@ describe('updating from the strip', () => {
     expect(screen()).toContain('Tade was updated to 1a2b3c4')
     // And the chip carries it for as long as it is not taken.
     expect(screenOf(terminal.written).at(-1)).toContain('reload Tade')
-    // Nothing an agent runs would stop, so it is the plain press, not "anyway".
-    expect(screen()).toContain('Terminals close under pty')
-    const press = find('Reload ]')
+    // The updates terminal it ran in closes on a reload, and no agent stops:
+    // said so, without naming the driver.
+    expect(screen()).toContain('1 terminal is open in this window.')
+    expect(screen()).toContain('Agents keep working')
+    expect(screen()).not.toMatch(/\bpty\b/)
+    const press = find('Reload anyway ]')
     click(press.col + 1, press.row)
     await until('reloaded', () => reloads.length === 1)
   })

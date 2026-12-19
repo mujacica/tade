@@ -117,6 +117,11 @@ export function keysSheet(panel: KeysPanel, ctx: PanelContext): Drawn {
   return box('Shortcuts', drawn.rows, width, skin, { corner: 'esc' })
 }
 
+/** How many terminals are open, said as what a close or a reload would close. */
+function terminalsOpen(count: number): string {
+  return `${count} terminal${count === 1 ? ' is' : 's are'} open in this window.`
+}
+
 export function quit(panel: QuitPanel, ctx: PanelContext): Drawn {
   const { skin } = ctx
   const { width } = panelSize(ctx, { max: 62 })
@@ -128,31 +133,16 @@ export function quit(panel: QuitPanel, ctx: PanelContext): Drawn {
   const running = ctx.running
   const rows: { text: string; hits: Hit[] }[] = [
     blank(inner),
-    row()
-      .space()
-      .text(
-        `${running} agent${running === 1 ? ' is' : 's are'} running inside this window.`,
-        skin.you,
-      )
-      .build(),
+    row().space().text(terminalsOpen(running), skin.you).build(),
     blank(inner),
-    row()
-      .space()
-      .text('Closing stops them under ')
-      .text('pty', skin.busy)
-      .text('; they reopen where they were.')
-      .build(),
-    row()
-      .space()
-      .text('Settings › Agents › Where agents run', skin.link, { kind: 'control', id: 'where' })
-      .build(),
+    row().space().text('Closing Tade closes them. Agents keep working.').build(),
     blank(inner),
     row()
       .right((r) =>
         r
           .button('Cancel', { kind: 'control', id: 'cancel' })
           .space()
-          .button('Stop agents and close', { kind: 'control', id: 'quit' }, 'attention')
+          .button('Close anyway', { kind: 'control', id: 'quit' }, 'attention')
           .space(),
       )
       .build(),
@@ -170,9 +160,10 @@ export function reload(panel: ReloadPanel, ctx: PanelContext): Drawn {
   const row = () => new Row(inner, skin, pointer)
   const running = ctx.running
   const updated = panel.updated
-  // Asked because it would stop something, or offered because Tade moved: the
-  // second says what to, and says what it costs only where it costs something.
-  const stops = updated ? running > 0 && !updated.survives : true
+  // Only terminals end on a reload: an agent lives in its host and its lane
+  // opens again where it was. Asked because one would close, or offered
+  // because Tade moved, which says what it costs only where it costs something.
+  const stops = running > 0 && updated?.survives !== true
   const rows: { text: string; hits: Hit[] }[] = [blank(inner)]
   if (updated) {
     for (const line of wrapTo(
@@ -188,25 +179,21 @@ export function reload(panel: ReloadPanel, ctx: PanelContext): Drawn {
     rows.push(
       row()
         .space()
-        .text(
-          `${running} agent${running === 1 ? ' is' : 's are'} running inside this window.`,
-          updated ? skin.hint : skin.you,
-        )
+        .text(terminalsOpen(running), updated ? skin.hint : skin.you)
         .build(),
       ...(updated ? [] : [blank(inner)]),
       row()
         .space()
-        .text('Reload stops them under ', updated ? skin.hint : undefined)
-        .text('pty', skin.busy)
-        .text('; they reopen where they were.', updated ? skin.hint : undefined)
+        .text('Reloading closes them. Agents keep working.', updated ? skin.hint : undefined)
         .build(),
     )
   } else {
-    // Nothing that is an agent's stops; under pty the shells still close.
-    const said = updated?.survives
-      ? 'Agents keep working, and the conversation carries on.'
-      : 'Terminals close under pty; the conversation carries on.'
-    rows.push(row().space().text(said, skin.hint).build())
+    rows.push(
+      row()
+        .space()
+        .text('Agents keep working, and the conversation carries on.', skin.hint)
+        .build(),
+    )
   }
   rows.push(
     blank(inner),

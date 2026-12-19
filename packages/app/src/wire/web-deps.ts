@@ -83,7 +83,7 @@ export interface AwayDeps {
   /** The window's clipboard, for the pairing link's `Copy` (`web-link.ts`). */
   copy(text: string): Promise<boolean>
   /**
-   * How many lanes starting the window again would end (`Window.reloadStops`),
+   * How many terminals starting the window again would close (`Window.reloadStops`),
    * for a restart from the person's own phone (`web-restart.ts`): the face's,
    * because only a window starts again. Absent with no window at all (a bare
    * heart), where the phone is told this Tade cannot start itself again.

@@ -26,9 +26,18 @@ function wiring(
     state: {
       panes: lanes.panes.map((n, at) => ({
         task: `shop/${at}`,
-        lanes: Array.from({ length: n }, (_, one) => ({ id: `shop/${at}/${one}`, kind: 'agent' })),
+        // Its agent's own lane first, then the shells beside it.
+        lanes: Array.from({ length: n }, (_, one) => ({
+          id: `shop/${at}/${one}`,
+          kind: one === 0 ? 'agent' : 'shell',
+        })),
       })),
-      terminals: Array.from({ length: lanes.terminals }, (_, one) => ({ id: `t${one}` })),
+      terminals: [
+        ...Array.from({ length: lanes.terminals }, (_, one) => ({ id: `shop/terminals/${one}` })),
+        // A chat's tab and another machine's agent's: agents, which a reload never stops.
+        { id: 'chats/3/agent' },
+        { id: 'remotes/lab/1', agentThere: true },
+      ],
     },
     opts: {
       ...(reload && {
@@ -61,10 +70,12 @@ describe('restarting from the person’s own phone', () => {
     expect(restartingFrom(wiring(false).wire, () => 0).standing()).toEqual({ cannot: NO_WINDOW })
   })
 
-  it('counts, with no face, what the window’s reload panel would: every lane, where they die with Tade', () => {
-    // `tade serve` under the unit: its reload is the service's restart.
+  it('counts, with no face, what the window’s reload panel would: the terminals, never an agent', () => {
+    // `tade serve` under the unit: its reload is the service's restart. The
+    // agents are their host's and keep working; the shell beside one and the
+    // terminal below are the window's own, and end with it.
     const dying = wiring(true, { detach: false, panes: [2, 1], terminals: 1 })
-    expect(restartingFrom(dying.wire).standing()).toEqual({ stops: 4 })
+    expect(restartingFrom(dying.wire).standing()).toEqual({ stops: 2 })
     const outliving = wiring(true, { detach: true, panes: [2, 1], terminals: 1 })
     expect(restartingFrom(outliving.wire).standing()).toEqual({ stops: 0 })
   })

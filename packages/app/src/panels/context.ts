@@ -176,7 +176,10 @@ export interface PanelContext {
   talkMode: 'hold' | 'toggle'
   /** The window's other keys as set: `surfaces.window.keys`. */
   bindings: Readonly<Record<string, string>>
-  /** Agents that closing would stop. */
+  /**
+   * Terminals that closing or reloading would end (`reloadStopsOf`): never an
+   * agent, which keeps working in its host and opens again where it was.
+   */
   running: number
   /** The project's branches, for switching its checkout. */
   branches: readonly BranchRow[]

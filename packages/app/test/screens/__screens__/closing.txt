@@ -8,13 +8,13 @@
    ⠋ refunds                      $0.62   █│                                                                            
      working                 ╭─ Close Tade? ──────────────────────────────────────── esc ─╮                             
                              │                                                            │                             
- ▸ SMART QUEUE          nothi│ 2 agents are running inside this window.                   │                             
+ ▸ SMART QUEUE          nothi│ 2 terminals are open in this window.                       │                             
  ▸ SCHEDULES           nothin│                                                            │                             
- ▾ CHANGES  3                │ Closing stops them under pty; they reopen where they were. │ure API changed,             
-  M package.json             │ Settings › Agents › Where agents run                       │vent signature.              
-  A src/webhooks.test.ts     │                                                            │                             
-  M src/webhooks.ts          │                         Cancel     Stop agents and close   │                             
-                             ╰────────────────────────────────────────────────────────────╯                             
+ ▾ CHANGES  3                │ Closing Tade closes them. Agents keep working.             │ure API changed,             
+  M package.json             │                                                            │vent signature.              
+  A src/webhooks.test.ts     │                                  Cancel     Close anyway   │                             
+  M src/webhooks.ts          ╰────────────────────────────────────────────────────────────╯                             
+                                          ▕│  ▸ Edit src/webhooks.ts  +12 −4                                            
  ▾ FILES                                  ▕│  ▸ bash npm i stripe@15                                                    
    ▾ src/                                 ▕│  ╭─ wants approval ─────────────────────────────────────────────╮          
        webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                        │          

@@ -75,7 +75,7 @@ const TAIL = 4_096
 export interface UpdatesDeps {
   /** Start Tade again, the way every reload goes: asking first where it would stop something. */
   reload(): void
-  /** How many lanes a reload would stop: none where the driver's lanes outlive the window. */
+  /** How many terminals a reload would close (`reloadStopsOf`): never an agent. */
   reloadStops(): number
   /**
    * How far the orchestrator's turn in flight reaches (`Orchestrator.arm`):
@@ -599,7 +599,7 @@ export class Updates implements Subject {
           if (!reload) throw new Error(NO_WINDOW)
           if (stops > 0 && !theirs) {
             throw new Error(
-              `${stops} lane${stops === 1 ? '' : 's'} run inside this Tade and would stop, and with no screen there is no panel to ask at: a restart that stops them is theirs to ask for from their own phone, or to press on its restart bar.`,
+              `${terminalsWould(stops)} close, and with no screen there is no panel to ask at: a restart that closes them is theirs to ask for from their own phone, or to press on its restart bar. Agents keep working either way.`,
             )
           }
         }
@@ -627,7 +627,7 @@ export class Updates implements Subject {
         // the turn the answer would have gone to.
         setTimeout(() => this.deps.reload(), ANSWERED_MS)
         return stops > 0
-          ? `Asked them: ${stops} lane${stops === 1 ? '' : 's'} run inside this window and would stop, so the reload panel is theirs to press.`
+          ? `Asked them: ${terminalsWould(stops)} close, so the reload panel is theirs to press. Agents keep working either way.`
           : RELOADING_SAID
       },
     }
@@ -660,10 +660,17 @@ export class Updates implements Subject {
   }
 }
 
-/** What a reload asked from the person's own phone says it ends, and that it comes back. */
+/** How many terminals a reload would close, said as a sentence's start. */
+function terminalsWould(stops: number): string {
+  return stops === 1
+    ? '1 terminal is open here and would'
+    : `${stops} terminals are open here and would`
+}
+
+/** What a reload asked from the person's own phone says it closes, and that agents carry on. */
 export function stopsAndComeBack(stops: number): string {
-  const lanes = `${stops} lane${stops === 1 ? '' : 's'}`
-  return `Restarting Tade in a moment, as asked from your phone: ${lanes} run inside this window, so ${stops === 1 ? 'it stops' : 'they stop'} now, and every agent among them comes back where it left off when Tade opens again.`
+  const terminals = `${stops} terminal${stops === 1 ? '' : 's'}`
+  return `Restarting Tade in a moment, as asked from your phone: ${terminals} open here ${stops === 1 ? 'closes' : 'close'} now. Agents keep working, and Tade opens again where it was.`
 }
 
 /** The answer, or null when it did not come in time. */

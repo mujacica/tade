@@ -8,10 +8,10 @@ import { context, plainRows } from './settings-panel.ts'
 // The reload, offered because Tade itself was updated in this window.
 //
 // What is held here is that it says what Tade moved to, and says what
-// reloading costs in the driver's own terms — the agents that would stop where
-// lanes do not survive, the shells that close under pty where no agent runs,
-// and that work carries on where they do — and that an enter meant for
-// something else never reloads, because the offer arrives on its own.
+// reloading costs: the terminals that would close where lanes do not outlive
+// the window, and that agents keep working whatever the driver, since an agent
+// is its host's — in words, never a driver's name — and that an enter meant
+// for something else never reloads, because the offer arrives on its own.
 
 const offer = (survives: boolean): ReloadPanel => ({
   kind: 'reload',
@@ -38,21 +38,35 @@ describe('the reload offered after Tade moved', () => {
   it('says agents keep working where the driver’s lanes survive, and asks plainly', () => {
     const rows = shown(offer(true), 2).join('\n')
     expect(rows).toContain('Agents keep working')
-    expect(rows).not.toContain('running inside this window')
+    expect(rows).not.toContain('terminals are open')
     expect(rows).toContain('Later')
     expect(rows).toMatch(/Reload(?! anyway)/)
   })
 
-  it('names the agents that would stop where they do not, and says anyway', () => {
+  it('names the terminals that would close where they do not, and says anyway', () => {
     const rows = shown(offer(false), 2).join('\n')
-    expect(rows).toContain('2 agents are running inside this window.')
+    expect(rows).toContain('2 terminals are open in this window.')
+    expect(rows).toContain('Reloading closes them. Agents keep working.')
     expect(rows).toContain('Reload anyway')
   })
 
-  it('says only the shells close under pty where no agent is running', () => {
+  it('asks plainly where no terminal would close, and says agents keep working', () => {
     const rows = shown(offer(false), 0).join('\n')
-    expect(rows).toContain('Terminals close under pty')
+    expect(rows).toContain('Agents keep working')
     expect(rows).not.toContain('Reload anyway')
+  })
+
+  it('never names the driver', () => {
+    for (const [survives, running] of [
+      [true, 0],
+      [false, 2],
+      [false, 0],
+    ] as const) {
+      expect(shown(offer(survives), running).join('\n')).not.toMatch(/\bpty\b/)
+    }
+    const asked: ReloadPanel = { kind: 'reload', field: 'cancel', busy: false }
+    expect(shown(asked, 1).join('\n')).not.toMatch(/\bpty\b/)
+    expect(shown(asked, 1).join('\n')).toContain('1 terminal is open in this window.')
   })
 
   it('keeps every row the panel’s width', () => {
