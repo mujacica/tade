@@ -50,6 +50,7 @@ import {
   type TaskIn,
   Tickets,
   type Told,
+  tailnetFor,
   taskRev,
   turnsAway,
   type WebActing,
@@ -233,6 +234,12 @@ export class Away implements Subject {
    * until `localNameHere` has answered, which on a Mac is Bonjour's own name.
    */
   private localName: string | null = localNameAtOnce()
+  /**
+   * This machine's tailnet name while `tailscale serve` puts the away view on
+   * it (`tailnet.ts`), and why not where it does not: asked each time the
+   * listener opens or a setting is followed, as the `.local` name is.
+   */
+  private tailnet: { name: string | null; why: string | null } = { name: null, why: null }
   /** The devices the strip's chip last drew: one more or fewer since is a frame owed. */
   private readers = 0
   /** The certificate and the version, while a public listener is up (`web-public.ts`). */
@@ -415,7 +422,24 @@ export class Away implements Subject {
    * built again (`builtFrom`), with a certificate for the new name.
    */
   private surface(): Surface {
-    return surfaceOf(this.config().surfaces.web, this.localName)
+    return surfaceOf(this.config().surfaces.web, this.localName, this.tailnet.name)
+  }
+
+  /**
+   * The tailnet asked again (`tailnetFor`), serving the away view on it where
+   * it can — only for a loopback bind that is on, which is the one a tailnet
+   * name is put in front of (`surfaceOf`). Never throws; every command it runs
+   * has a deadline.
+   */
+  private async askTailnet(): Promise<void> {
+    const web = this.config().surfaces.web
+    if (!web.enabled || web.bind !== 'loopback') {
+      this.tailnet = { name: null, why: null }
+      return
+    }
+    const found = await tailnetFor(web.port, true)
+    this.tailnet =
+      found.name === null ? { name: null, why: found.why } : { name: found.name, why: null }
   }
 
   /** The listener made to match the config as a setting changes (`Settings.use`, `web-follow.ts`). */
@@ -444,9 +468,10 @@ export class Away implements Subject {
    * Sharing builds it for the new name, as `open` would. Never throws.
    */
   private followName(): void {
-    void localNameHere().then((name) => {
-      if (name === this.localName) return
+    const was = { local: this.localName, tailnet: this.tailnet.name }
+    void Promise.all([localNameHere(), this.askTailnet()]).then(([name]) => {
       this.localName = name
+      if (name === was.local && this.tailnet.name === was.tailnet) return
       this.follow()
     })
   }
@@ -551,7 +576,8 @@ export class Away implements Subject {
    * know whether anything was reachable at all.
    */
   async open(): Promise<void> {
-    this.localName = await localNameHere()
+    const [name] = await Promise.all([localNameHere(), this.askTailnet()])
+    this.localName = name
     const surface = this.surface()
     this.wanted = builtFrom(surface)
     if (!surface.enabled || this.server !== null) return
@@ -1143,6 +1169,7 @@ export class Away implements Subject {
         this.server?.network != null && this.server.networkCa !== null
           ? { at: this.server.network, ca: this.server.networkCa.page }
           : null,
+      tailnet: this.tailnet,
       health: this.health.lines(),
       ticket,
       asking: this.asking,

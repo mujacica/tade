@@ -35,6 +35,7 @@ import {
   revokeAll,
   type Surface,
   surfaceOf,
+  tailnetFor,
   ticketed,
   writeCode,
 } from '@tade/web'
@@ -173,7 +174,11 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
       }
       // This machine's `.local` name, so a code goes to the home network's
       // https door where it is on, as the window's does.
-      const surface = surfaceOf(loaded.config.surfaces.web, await localNameHere())
+      const surface = surfaceOf(
+        loaded.config.surfaces.web,
+        await localNameHere(),
+        await tailnetHere(loaded.config.surfaces.web),
+      )
       if (!surface.enabled) {
         io.err('the away view is off: `tade web on` first')
         setExit(Exit.error)
@@ -378,6 +383,21 @@ export interface Looked {
   skipped: number
 }
 
+/**
+ * The tailnet's name where `tailscale serve` already puts this away view on it
+ * (`tailnet.ts`), or null: only looked at, never served from here — the window
+ * that listens is the one that serves it, so a code this writes goes where a
+ * phone can reach.
+ */
+async function tailnetHere(web: {
+  enabled: boolean
+  bind: string
+  port: number
+}): Promise<string | null> {
+  if (!web.enabled || web.bind !== 'loopback') return null
+  return (await tailnetFor(web.port, false)).name
+}
+
 async function look(): Promise<Looked> {
   const home = tadeHome()
   const loaded = await loadConfig(defaultConfigPath())
@@ -388,7 +408,11 @@ async function look(): Promise<Looked> {
   // This machine's `.local` name, as the window's listener asks it: with it
   // the home network's door is on by default, and saying "alone" is wrong.
   const surface = loaded.ok
-    ? surfaceOf(loaded.config.surfaces.web, await localNameHere())
+    ? surfaceOf(
+        loaded.config.surfaces.web,
+        await localNameHere(),
+        await tailnetHere(loaded.config.surfaces.web),
+      )
     : {
         enabled: false,
         bind: 'loopback' as const,

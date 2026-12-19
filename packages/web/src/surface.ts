@@ -100,6 +100,16 @@ export interface Surface {
    */
   network?: Network | null
   /**
+   * This machine's tailnet name (`<machine>.<tailnet>.ts.net`), where
+   * `tailscale serve` puts the away view on it with Tailscale's own
+   * certificate (`tailnet.ts`) — or null for none. Absent is none.
+   *
+   * Set, it is among `trustedHosts` (a proxy's name, so never this machine's
+   * own door) and it is where a pairing code goes; and the home network's
+   * `.local` door is not opened, because nothing would need its certificate.
+   */
+  tailnet?: string | null
+  /**
    * How long a passkey login lasts off this machine's door, in milliseconds
    * (`surfaces.web.passkey_hours`): never under an hour while the away view is
    * on (`passkeyHoursOf`), and nought only while it is off — when no login
@@ -242,21 +252,41 @@ export const OFF: Surface = {
  * by whoever read the host name, so this stays pure; with none there is no
  * home network door, whatever the setting says.
  */
-export function surfaceOf(web: WebConfig, localName: string | null = null): Surface {
+export function surfaceOf(
+  web: WebConfig,
+  localName: string | null = null,
+  tailnetName: string | null = null,
+): Surface {
   const named = web.public === '' ? [] : [web.public.toLowerCase()]
+  // Only in front of this machine's own listener: a `lan` bind is somebody
+  // asking for every interface, and is left as it is asked.
+  const tailnet =
+    web.enabled && web.bind === 'loopback' && tailnetName !== null
+      ? tailnetName.toLowerCase()
+      : null
   // The port after the away view's own, so it never meets the loopback
   // listener's: a wildcard and a loopback bind of one port collide on Linux.
+  // **Only where the tailnet is not**: a phone there trusts the https with
+  // nothing installed, so a door whose certificate it would have to install
+  // is the fallback and not a second way in (19 Dec).
   const network =
-    web.enabled && web.network === true && localName !== null && web.port < 65535
+    web.enabled &&
+    web.network === true &&
+    localName !== null &&
+    web.port < 65535 &&
+    tailnet === null
       ? { name: localName, port: web.port + 1 }
       : null
   return {
     enabled: web.enabled,
     bind: web.enabled ? web.bind : 'loopback',
     port: web.port,
-    trustedHosts: web.enabled ? [...new Set([...named, ...web.trusted_hosts])] : [],
+    trustedHosts: web.enabled
+      ? [...new Set([...named, ...(tailnet === null ? [] : [tailnet]), ...web.trusted_hosts])]
+      : [],
     publicName: web.enabled ? (named[0] ?? null) : null,
     network,
+    tailnet,
     passkeyMs: web.enabled ? passkeyHoursOf(web.passkey_hours) * 3_600_000 : 0,
     acting: web.enabled && web.acting,
     talking: web.enabled && web.orchestrator,

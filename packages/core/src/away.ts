@@ -76,6 +76,15 @@ export const NETWORK_CA_IS_HERE_SHORT =
   'anybody on your wifi can load it and ask to pair; a phone installs this machine’s certificate once'
 
 /**
+ * Which https a phone gets where Tailscale serves this machine's tailnet name
+ * (`@tade/web`'s `tailnet.ts`), said once in Settings › Away: only devices
+ * signed in to the tailnet reach it, with Tailscale's own certificate, so they
+ * install nothing — and pairing and the passkey still stand.
+ */
+export const TAILNET_IS_YOURS_SHORT =
+  'https through Tailscale: only your tailnet’s devices reach it, and they install nothing'
+
+/**
  * Why a cookie prefix is not the answer to a port, said where somebody would
  * otherwise believe it is.
  *

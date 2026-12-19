@@ -6,6 +6,7 @@ import {
   LAN_IS_PLAINTEXT_SHORT,
   NETWORK_CA_IS_HERE_SHORT,
   PUBLIC_IS_THE_INTERNET_SHORT,
+  TAILNET_IS_YOURS_SHORT,
 } from '@tade/core'
 import { blocksFor, codeFor, surfaceOf } from '@tade/web'
 import { describe, expect, it } from 'vitest'
@@ -702,6 +703,62 @@ describe('the home network', () => {
     expect(text).not.toContain('New code')
     // With the home network on, a lan bind still has a code: the https one.
     expect(awayView(facts({ bind: 'lan' })).cannotPair).toBeUndefined()
+  })
+
+  describe('the tailnet', () => {
+    const NAME = 'studio.yak-bebop.ts.net'
+    const facts = (tailnet: { name: string | null; why: string | null }) => ({
+      surface: surfaceOf(
+        ConfigSchema.parse({ surfaces: { web: { enabled: true } } }).surfaces.web,
+        'studio.local',
+        tailnet.name,
+      ),
+      bound: ['127.0.0.1:7654'],
+      listening: true,
+      ticket: null,
+      asking: null,
+      devices: [],
+      live: new Set<string>(),
+      streams: 0,
+      problem: null,
+      publicAt: null,
+      publicTrouble: null,
+      health: [],
+      tailnet,
+      now: 0,
+    })
+
+    it('says once which https a phone gets: the tailnet’s name, or why not', () => {
+      expect(awayView(facts({ name: NAME, why: null })).tailnet).toEqual({
+        name: NAME,
+        said: TAILNET_IS_YOURS_SHORT,
+      })
+      expect(
+        awayView(facts({ name: null, why: 'Tailscale is not on this machine' })).tailnet,
+      ).toEqual({
+        name: null,
+        said: 'Tailscale is not on this machine',
+      })
+      expect(awayView(facts({ name: null, why: null })).tailnet).toBeNull()
+    })
+
+    it('draws the tailnet’s line, and no certificate to install', () => {
+      const url = `https://${NAME}/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8`
+      const code = codeFor(url)
+      const text = words(
+        said(
+          {
+            ticket: { url, secondsLeft: 84 },
+            code: code === null ? [] : blocksFor(code),
+            tailnet: { name: NAME, said: TAILNET_IS_YOURS_SHORT },
+          },
+          { height: 90 },
+        ),
+      )
+      expect(text).toContain('On — this Mac and your tailnet reach it')
+      expect(text).toContain(`${NAME}: ${TAILNET_IS_YOURS_SHORT}`)
+      expect(text).not.toContain('Trust this machine')
+    })
   })
 })
 

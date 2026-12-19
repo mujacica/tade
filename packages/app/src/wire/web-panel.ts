@@ -6,6 +6,7 @@ import {
   NETWORK_CA_IS_HERE_SHORT,
   PUBLIC_IS_THE_INTERNET_SHORT,
   routesOf,
+  TAILNET_IS_YOURS_SHORT,
 } from '@tade/core'
 import {
   blocksFor,
@@ -49,6 +50,11 @@ export interface PanelFacts {
    * serves its certificate. Absent or null where it is not.
    */
   network?: { at: string; ca: string } | null
+  /**
+   * The tailnet as last asked (`tailnet.ts`): its name while `tailscale serve`
+   * puts the away view on it, or why not. Absent is never asked.
+   */
+  tailnet?: { name: string | null; why: string | null }
   /** The public listener's certificate and version (`web-public.ts`). */
   health: readonly Health[]
   /** The ticket outstanding, if one is, and when it was minted. */
@@ -109,6 +115,7 @@ export function awayView(facts: PanelFacts): AwayView {
     problem: facts.problem,
     public: publicOf(facts),
     network: networkOf(facts),
+    tailnet: tailnetOf(facts),
     ...(pairingUrl(facts.surface) === null ? { cannotPair: noPairingSaid(facts.surface) } : {}),
   }
 }
@@ -131,6 +138,21 @@ export function networkOf(facts: PanelFacts): AwayView['network'] {
     }
   }
   return { at: up.at, up: true, ca: up.ca, said: NETWORK_CA_IS_HERE_SHORT }
+}
+
+/**
+ * Which https a phone is sent to, said once: the tailnet's name, where
+ * Tailscale serves it and nothing is installed on the phone; otherwise why not,
+ * so the `.local` door's certificate is never the answer without a reason.
+ * Null while nothing listens or nobody asked.
+ */
+export function tailnetOf(facts: PanelFacts): AwayView['tailnet'] {
+  const tailnet = facts.tailnet ?? null
+  if (tailnet === null || !facts.listening) return null
+  if (tailnet.name !== null && facts.surface.tailnet === tailnet.name) {
+    return { name: tailnet.name, said: TAILNET_IS_YOURS_SHORT }
+  }
+  return tailnet.why === null ? null : { name: null, said: tailnet.why }
 }
 
 /**

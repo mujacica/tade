@@ -89,6 +89,12 @@ export interface AwayView {
    */
   network?: { at: string; up: boolean; ca: string | null; said: string } | null
   /**
+   * The tailnet's door (`tailnet.ts`): its name and who that lets in, where
+   * Tailscale serves the away view — or, with no name, why a phone is sent to
+   * the home network's door instead. Absent is never asked.
+   */
+  tailnet?: { name: string | null; said: string } | null
+  /**
    * Why no code is drawn where none can be: a plain `lan` bind pairs nothing
    * (`LAN_CANNOT_PAIR`), because a phone paired over plain http could never
    * log in. Absent where a code can be made.
@@ -233,6 +239,19 @@ function headOf(view: AwayView, ctx: PanelContext, inner: number, panel: boolean
     // a phone up to the screen. One clause: the whole of it, with the way out,
     // is the bind setting's own `means`.
     lines.push(...said(row, inner, { said: `▲ ${view.lan}`, tone: skin.waiting }))
+  }
+  const tailnet = view.tailnet ?? null
+  if (tailnet !== null) {
+    // Said once, above the home network's door: which https a phone gets.
+    lines.push(
+      ...said(row, inner, {
+        said:
+          tailnet.name === null
+            ? `○ Tailscale — ${tailnet.said}`
+            : `● ${tailnet.name}: ${tailnet.said}`,
+        tone: tailnet.name === null ? skin.hint : skin.done,
+      }),
+    )
   }
   const network = view.network ?? null
   if (network !== null) {
@@ -463,6 +482,7 @@ function said(row: () => Row, inner: number, text: Said): Line[] {
 function state(view: AwayView): string {
   if (!view.listening) return '○ Off — nothing is listening'
   if (view.bind === 'lan') return '● On — anyone on your network can reach it'
+  if (view.tailnet?.name != null) return `● On — ${view.machine} and your tailnet reach it`
   if (view.network?.up === true) return `● On — ${view.machine} and your home network reach it`
   // Its public name is said on the line under this one, with who that lets in.
   if (view.public?.up === true) return `● On — ${view.machine} and its public name reach it`

@@ -139,7 +139,7 @@ export function awayGroup(config: Config, keptBy: string | null = null): Setting
         // than a third `bind`: on by default (16 Dec), so a phone on the same
         // wifi reaches it with nothing turned on, and one press to turn off.
         title: 'On your home network',
-        means: `on: also listens on every interface over https, on the port after this one, at this machine’s .local name, with a certificate from a certificate authority this machine made — a phone installs it once, from the link under the pairing code; off: this machine alone. ${NETWORK_CA_IS_HERE}`,
+        means: `on: also listens on every interface over https, on the port after this one, at this machine’s .local name, with a certificate from a certificate authority this machine made — a phone installs it once, from the link under the pairing code — used only where Tailscale does not serve this machine’s tailnet name, which needs nothing installed; off: this machine alone. ${NETWORK_CA_IS_HERE}`,
         short: NETWORK_CA_IS_HERE_SHORT,
         value: String(web.network),
         fallback: 'true',
