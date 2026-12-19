@@ -1,4 +1,4 @@
-import type { Host, InboxIn, PlaceSource, WebAccounts } from '@tade/web'
+import type { FootIn, Host, InboxIn, PlaceSource, WebAccounts } from '@tade/web'
 import type { Waking } from './doorbell.ts'
 import type { Settings } from './settings.ts'
 import type { Talking } from './web-asking.ts'
@@ -19,6 +19,12 @@ export interface AwayDeps {
    * before its first look. Absent, the projection names no figures.
    */
   host?: () => Host | null
+  /**
+   * What the extensions keep in the window's foot (`Frame.statuses`): Jev's
+   * reviews and their cost, the machine's resources. Cleaned in the projection
+   * with the keys known here (`footOut`). Absent, a page's foot says none.
+   */
+  foot?: () => readonly FootIn[]
   /**
    * The machine rail's places (`wire/places.ts`): what the snapshot draws as
    * tiles, and where a verb naming another place is carried. Absent, the

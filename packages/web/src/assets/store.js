@@ -60,6 +60,8 @@ export function emptyStore() {
     fresh: null,
     you: null,
     host: null,
+    // What the extensions keep in the window's foot (`foot.ts`).
+    foot: [],
     // The machine rail (`places.ts`): null is an older Tade, which is this machine alone.
     places: null,
     // What waits on the person (`inbox-out.ts`): null is an older Tade, whose rows are grouped here.
@@ -90,6 +92,7 @@ export function applySnapshot(store, snapshot) {
   // `places`, the rail's, and the work drawn is the machine this page talks to.
   // This machine's own figures; an older Tade sends none, which is none and not nought.
   store.host = snapshot.host ?? null
+  store.foot = snapshot.foot ?? []
   store.places = snapshot.places ?? null
   store.inbox = snapshot.inbox ?? null
   store.rev = snapshot.fresh.rev
@@ -121,6 +124,7 @@ export function applyDelta(store, delta) {
   if (delta.fresh !== null && delta.fresh !== undefined) store.fresh = delta.fresh
   if (delta.you !== undefined) store.you = delta.you
   if (delta.host !== undefined) store.host = delta.host
+  if (delta.foot !== undefined) store.foot = delta.foot
   if (delta.places !== undefined) store.places = delta.places
   if (delta.inbox !== undefined) store.inbox = delta.inbox
   store.rev = delta.rev

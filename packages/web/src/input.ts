@@ -4,6 +4,7 @@ import type { Places } from './command.ts'
 import type { CallWaiting } from './conversation.ts'
 import type { DeskIn } from './desk.ts'
 import type { IntakeIn, RunIn, SourceIn } from './factory.ts'
+import type { FootItem } from './foot.ts'
 import type { InboxIn } from './inbox-out.ts'
 import type { Place } from './places.ts'
 import type { CHAT_LINE_KINDS, Host } from './protocol.ts'
@@ -719,6 +720,11 @@ export interface SnapshotInput {
    * looked, which projects as none rather than as nought.
    */
   host?: Host | null
+  /**
+   * What the extensions keep in the window's foot, already cleaned
+   * (`footOut`). Absent where the window hands none.
+   */
+  foot?: readonly FootItem[]
   /**
    * The machine rail's places, this machine first (`PlaceSource.places`).
    * Absent where the window hands none, which is this machine alone.

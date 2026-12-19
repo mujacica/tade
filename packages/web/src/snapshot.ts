@@ -731,6 +731,8 @@ export function snapshotOf(
     // Always empty (`SnapshotSchema.machines` says why it is still here).
     machines: [],
     host: input.host ?? null,
+    // The foot's lines, where the window hands them (`foot.ts`).
+    ...(input.foot === undefined ? {} : { foot: [...input.foot] }),
     // The machine rail, where the window hands one (`place-rows.ts`).
     ...(input.places === undefined ? {} : { places: placeRows(input.places) }),
     // What waits on the person, where the window hands it (`inbox-out.ts`).

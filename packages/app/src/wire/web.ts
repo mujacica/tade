@@ -26,6 +26,7 @@ import {
   type Device,
   DevicesUnread,
   factsOf,
+  footOut,
   localNameAtOnce,
   localNameHere,
   PARTS_EVERY_MS,
@@ -1511,6 +1512,8 @@ export class Away implements Subject {
       talk: parts.talk === null ? null : { ...parts.talk, mine: this.mayAsk(reach.device) },
       // This machine's own figures: its processors, memory and disk, and Tade's share of them.
       host: this.deps.host?.() ?? null,
+      // What the extensions keep in the window's foot, cleaned of every key known here.
+      ...(this.deps.foot ? { foot: footOut(this.deps.foot(), this.known()) } : {}),
       // The machine rail: this machine, then each Tade Server it is linked to.
       ...(this.deps.places ? { places: this.deps.places.places() } : {}),
       // What waits on the person: the one fold DECISIONS and the tiles read.

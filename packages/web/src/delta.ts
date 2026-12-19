@@ -126,9 +126,10 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
   const you = !same(was.you, is.you)
   const settled = !same(was.settled ?? [], is.settled ?? [])
   const host = !same(was.host ?? null, is.host ?? null)
+  const foot = !same(was.foot ?? [], is.foot ?? [])
   const places = !same(was.places ?? [], is.places ?? [])
   const inbox = !same(was.inbox ?? null, is.inbox ?? null)
-  if (!moved && !fresh && !you && !settled && !host && !places && !inbox) return null
+  if (!moved && !fresh && !you && !settled && !host && !foot && !places && !inbox) return null
 
   // Six row types, one shape: the maps are built loosely and named once here.
   // The schema is what holds them (`DeltaSchema`), and the test that parses
@@ -151,6 +152,7 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
   if (you) delta.you = is.you
   if (settled) delta.settled = is.settled ?? []
   if (host) delta.host = is.host ?? null
+  if (foot) delta.foot = is.foot ?? []
   if (places) delta.places = is.places ?? []
   if (inbox && is.inbox !== undefined) delta.inbox = is.inbox
   return delta
@@ -235,6 +237,12 @@ export function applyDelta(snapshot: Snapshot, delta: Delta): Snapshot {
     machines: [],
     // An older Tade's snapshot has no figures, which is none rather than missing.
     host: delta.host === undefined ? (snapshot.host ?? null) : delta.host,
+    // The foot's lines, whole, as the rail is.
+    ...(delta.foot !== undefined
+      ? { foot: delta.foot }
+      : snapshot.foot !== undefined
+        ? { foot: snapshot.foot }
+        : {}),
     // The rail, whole: a handful of tiles, so nothing finer than replacing them.
     ...(delta.places !== undefined
       ? { places: delta.places }

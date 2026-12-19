@@ -274,6 +274,8 @@ export class App {
           copy: (text) => this.toClipboard(text),
           // A restart from the person's own phone ends what this window would.
           reloadStops: () => this.window.reloadStops(),
+          // What the extensions keep in this window's foot, for the page's foot.
+          foot: () => this.extensions?.strip() ?? [],
           // The window itself, for a phone that draws its own copy of it.
           // What only a window has of the Desk's plain screens, asked when one is read.
           plain: {

@@ -2,6 +2,7 @@ import { AGENT_MARKS, DONE_RULES, ReviewState, TaskState } from '@tade/core'
 import { z } from 'zod'
 import { AGENT_LANES, HOWS } from './acting.ts'
 import { DeskOutSchema } from './desk.ts'
+import { FOOT_MOST, FootItemSchema } from './foot.ts'
 import { InboxOutSchema } from './inbox-out.ts'
 import { PLACE_KINDS } from './places.ts'
 import {
@@ -854,6 +855,11 @@ export const SnapshotSchema = z.strictObject({
   /** This machine's own figures, or null before its first look or where it cannot look. */
   host: HostSchema.nullable(),
   /**
+   * What the extensions keep in the window's foot (`foot.ts`): Jev's reviews and
+   * their cost, the machine's resources. Absent from an older Tade, which is none.
+   */
+  foot: z.array(FootItemSchema).max(FOOT_MOST).optional(),
+  /**
    * The machine rail: this machine first, then each Tade Server it is linked
    * to (`places.ts`). Absent from an older Tade, which is this machine alone.
    */
@@ -931,6 +937,8 @@ export const DeltaSchema = z.strictObject({
   settled: z.array(SettledSchema).optional(),
   /** This machine's figures, whole, whenever they moved. */
   host: HostSchema.nullable().optional(),
+  /** The foot's lines, whole, whenever any of them moved. */
+  foot: z.array(FootItemSchema).max(FOOT_MOST).optional(),
   /** The machine rail, whole, whenever any place on it moved. */
   places: z.array(PlaceRowSchema).max(64).optional(),
   /** What waits and what was answered, whole, whenever any of it moved. */
