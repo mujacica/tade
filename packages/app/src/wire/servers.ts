@@ -39,6 +39,7 @@ import { refOf } from '../there.ts'
 import { remoteStanding } from '../view/standing.ts'
 import { projectSays } from '../view/top.ts'
 import type { Actions, Menus, Prompts, Subject, Submits, Wiring } from './context.ts'
+import { hereName } from './places.ts'
 import {
   actOnServer,
   actThere,
@@ -51,7 +52,6 @@ import {
 import { ServerAgents, type ThereDoor } from './server-agent.ts'
 import { ServerHere } from './server-here.ts'
 import { ServerTalks } from './server-talk.ts'
-import { MACHINE } from './web-panel.ts'
 
 // The Tade Servers this machine is linked to (`tade server link`, design
 // §8.4), in the window: each drawn as a machine of its own — a tab per project
@@ -548,12 +548,19 @@ export class Servers implements Subject {
     this.foldTrouble = trouble
   }
 
-  /** Every linked server, folded, in the order the source holds them. */
+  /**
+   * Every linked server, folded, in the order the source holds them, and this
+   * machine by the one name every surface gives it (`hereName`: `machine.name`,
+   * or `laptop`) — the away view's tile and a server's rail say the same, so
+   * the window's rail does not call it `this Mac`. Read each time, so a rename
+   * in Settings is on the rail at the next frame.
+   */
   machines(): Machines {
     const servers = this.deps.linkedServers?.held() ?? NO_SERVERS
+    const here = hereName()
     const was = this.folded
-    if (was !== null && was.servers === servers) return was.machines
-    const machines: Machines = { here: MACHINE, remotes: servers.map((one) => serverMachine(one)) }
+    if (was !== null && was.servers === servers && was.machines.here === here) return was.machines
+    const machines: Machines = { here, remotes: servers.map((one) => serverMachine(one)) }
     this.folded = { servers, machines }
     return machines
   }

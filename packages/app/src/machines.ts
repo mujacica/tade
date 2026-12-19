@@ -170,7 +170,7 @@ export interface RemoteScreen {
 
 /** Every machine the window draws: this one's name in a sentence, and the linked servers. */
 export interface Machines {
-  /** `this Mac`, `this machine`. */
+  /** This machine's name, as every surface gives it (`hereName`): `machine.name`, or `laptop`. */
   here: string
   remotes: readonly Machine[]
 }
