@@ -299,7 +299,7 @@ describe('the real folder', () => {
     // until they were read when they are opened.
     // 112 KB until 2026-12-06: 404b0ff8 stood at 112.6 KB, and the Inbox, its one
     // press a row and where things stand (`inbox.js`, `inbox-press.js`,
-    // `standing.js`) came with the page for another 5.3 KB, asked for by the person.
+    // `standing.js`, now `empty.js`) came with the page for another 5.3 KB, asked for by the person.
     // A machine's overview and Settings' sections are read when opened.
     // 118 KB until 2026-12-06, when an agent's page came to answer what is up in
     // its own lane by its options (`lane-reply.js`, and its lines in `pane.js`,
@@ -331,7 +331,7 @@ describe('the real folder', () => {
     // `side.css`), with the light theme taken out: about 2.1 KB, 136.1 KB then.
     // 137 KB until the Inbox and a machine were told apart (2026-12-19, asked for
     // by the person): the foot's Jev and machine figures (`foot.js`, `foot.ts`),
-    // Tade's mark in the Inbox's empty pane (`standing.js`, `inbox.css`), the
+    // Tade's mark in the Inbox's empty pane (`empty.js`, `inbox.css`), the
     // Inbox's own top row and the certificate's bar in place of one nobody could
     // act on (`copy-hidden.js`, `shell-bars.js`): about 1.4 KB, 138.4 KB then.
     expect(wire).toBeLessThan(140 * 1024)

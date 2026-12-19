@@ -675,7 +675,7 @@ body.held .pane .scroll {
   body.on-screen .list,
   body:not(.pushed):is(.on-agents, .on-inbox) .pane,
   body:not(.pushed):is(.on-agents, .on-inbox) .card-pane,
-  body:not(.pushed):is(.on-agents, .on-inbox) .standing-pane {
+  body:not(.pushed):is(.on-agents, .on-inbox) .empty-pane {
     display: none;
   }
   body.on-talk .tade {

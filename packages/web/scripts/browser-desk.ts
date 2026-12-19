@@ -541,9 +541,44 @@ async function railed(made: Engine, origin: string, state: object): Promise<void
     there.url.includes('v=agents') && there.side && there.tabs,
     `${there.url}: agents ${there.side}, tabs ${there.tabs}`,
   )
+  // A machine with no agent open is the window's empty pane: the mark, and what starts work there.
+  const empty = (await page.evaluate(`(() => {
+    const pane = document.querySelector('.empty-pane')
+    const acts = [...(pane?.querySelectorAll('.empty-acts a') ?? [])].filter((one) => one.checkVisibility())
+    return {
+      shown: pane?.checkVisibility() ?? false,
+      mark: pane?.querySelector('.quiet-mark')?.checkVisibility() ?? false,
+      acts: acts.map((one) => one.textContent),
+      standing: document.body.textContent.includes('Where things stand'),
+    }
+  })()`)) as { shown: boolean; mark: boolean; acts: string[]; standing: boolean }
+  note(
+    'machine empty',
+    'desk',
+    empty.shown &&
+      empty.mark &&
+      !empty.standing &&
+      empty.acts.join('|') === '+ New agent|Open project',
+    `pane ${empty.shown}, mark ${empty.mark}, acts ${empty.acts.join('|')}, standing ${empty.standing}`,
+  )
+  await page.click('.empty-pane .empty-acts a:has-text("New agent")')
+  await page.waitForTimeout(300)
+  note('empty new agent', 'desk', page.url().includes('v=start'), page.url())
+  await page.goBack()
+  await page.waitForTimeout(300)
+  await page.click('.empty-pane .empty-acts a:has-text("Open project")')
+  await page.waitForTimeout(300)
+  note('empty open project', 'desk', page.url().includes('v=folders'), page.url())
+  await page.goBack()
+  await page.waitForTimeout(300)
   await page.click('.rail-inbox')
   await page.waitForTimeout(300)
   note('inbox again', 'desk', !page.url().includes('v='), page.url())
+  // The Inbox holds what needs you and nothing that merely runs, as the window's DECISIONS.
+  const groups = (await page.evaluate(
+    `[...document.querySelectorAll('.list .sec')].map((one) => one.getAttribute('data-key'))`,
+  )) as string[]
+  note('inbox only', 'desk', !groups.includes('running'), groups.join(', '))
   await context.close()
 }
 

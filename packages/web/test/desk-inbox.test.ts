@@ -2,7 +2,8 @@
 // what the machine really sends (the same world as `desk-folds.test.ts`).
 
 import { describe, expect, it } from 'vitest'
-import { everyRow, limitsOf, machinesIn, type Row } from '../src/assets/next/folds.js'
+import { emptyActs } from '../src/assets/next/empty.js'
+import { everyRow, type Row } from '../src/assets/next/folds.js'
 import { namedApart } from '../src/assets/next/frame.js'
 import {
   answeredRows,
@@ -29,7 +30,6 @@ import {
   settingsIndex,
   siblingsOf,
 } from '../src/assets/next/settings-groups.js'
-import { standingView } from '../src/assets/next/standing.js'
 import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import { projector } from '../src/reading.ts'
 import { deskInput } from './desk-world.ts'
@@ -56,7 +56,7 @@ const row = (over: Partial<Row> & { key: string }): Row =>
   }) as Row
 
 describe('the Inbox', () => {
-  it('holds only what waits on you, in the order it is answered, and folds what runs', () => {
+  it('holds only what waits on you, in the order it is answered, and never what runs', () => {
     const rows = everyRow(storeOf())
     const seen = seenIn(new Map(), rows, NOW)
     const sections = inboxOf(rows, HOME, seen, NOW)
@@ -64,13 +64,15 @@ describe('the Inbox', () => {
     const keys = sections.map((one) => one.key)
     expect(keys).toEqual([...keys].sort((a, b) => order.indexOf(a) - order.indexOf(b)))
     expect(keys[0]).toBe('asks')
-    expect(sections.find((one) => one.key === 'running')?.open).toBe(false)
+    expect(sections.some((one) => one.key === 'running')).toBe(false)
+    expect(INBOX.map((one) => one.key)).not.toContain('running')
     for (const section of sections)
       for (const one of section.rows) expect(inboxGroupOf(one)).toBe(section.key)
     // Nothing queued, finished or stopped is in it.
     const all = sections.flatMap((one) => one.rows)
     expect(all.some((one) => ['queue', 'done', 'off'].includes(one.group))).toBe(false)
-    expect(needCount(rows)).toBe(all.filter((one) => one.inbox !== 'running').length)
+    expect(all.some((one) => one.group === 'work' && one.inbox === undefined)).toBe(false)
+    expect(needCount(rows)).toBe(all.filter((one) => one.inbox !== 'tade').length)
   })
 
   it('puts each kind where it is answered', () => {
@@ -82,7 +84,8 @@ describe('the Inbox', () => {
     expect(inboxGroupOf(row({ key: 'f', group: 'fail' }))).toBe('stuck')
     const quiet = { approval: null, stalled: true, checks: { state: 'unknown' } }
     expect(inboxGroupOf(row({ key: 's', group: 'work', task: quiet }))).toBe('stuck')
-    expect(inboxGroupOf(row({ key: 'w', group: 'work' }))).toBe('running')
+    expect(inboxGroupOf(row({ key: 'w', group: 'work' }))).toBeNull()
+    expect(inboxGroupOf(row({ key: 'i', group: 'idle' }))).toBeNull()
     expect(inboxGroupOf(row({ key: 'q', kind: 'queue', group: 'queue' }))).toBeNull()
     expect(inboxGroupOf(row({ key: 'o', group: 'done', task: red }))).toBeNull()
   })
@@ -209,7 +212,7 @@ describe('the Inbox, grouped by the machine’s fold', () => {
     expect(groups).toEqual({
       'app/r': 'red',
       'app/p': 'tade',
-      'app/w': 'running',
+      'app/w': null,
       // The page's own rule would say asks; the machine's fold says nothing waits.
       'app/n': null,
       asked: 'asks',
@@ -381,12 +384,12 @@ describe('a machine’s overview', () => {
     expect(healthOf(null)).toEqual([])
   })
 
-  it('stands everything together where nothing is open', () => {
-    const store = storeOf()
-    const rows = everyRow(store)
-    const view = standingView(rows, machinesIn(rows, true), limitsOf(store), NOW)
-    expect(view.waits).toBe(needCount(rows))
-    expect(view.machines[0]?.name).toBe('This machine')
+  it('offers, where nothing is open, a new agent in the project and opening one, as the window does', () => {
+    expect(emptyActs('parcel-api')).toEqual({
+      start: '/?v=start&at=parcel-api',
+      open: '/?v=folders',
+    })
+    expect(emptyActs(null).start).toBe('/?v=start')
   })
 })
 

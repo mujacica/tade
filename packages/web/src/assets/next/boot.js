@@ -25,13 +25,13 @@ import { agentsSideOf, agentsView, projectNow, projectTabsOf, tabsView } from '.
 import { asker, sentence, stream } from './ask.js'
 import { copyBarOf } from './copy-hidden.js'
 import { docsPaneOf } from './docs-pane.js'
+import { emptyScreen } from './empty.js'
 import {
   crossed,
   docsIn,
   everyRow,
   keyOf,
   limitsOf,
-  machinesIn,
   openedIn,
   projectsIn,
   queuedIn,
@@ -92,7 +92,6 @@ import { keepRestartHidden, restartHiddenKept, restartPutAway } from './restart-
 import { reviewRows } from './review-rows.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
 import { sizesOn } from './sizes.js'
-import { standingScreen, standingView } from './standing.js'
 import { talkScreen } from './talk.js'
 import { unreached } from './unreached.js'
 
@@ -308,8 +307,8 @@ async function openFind() {
     readingFind = false
   }
 }
-/** Where things stand, in the pane's place on a wide screen with nothing open. */
-const standingPane = standingScreen()
+/** Tade's mark in the pane's place on a wide screen with nothing open, as the window's empty pane. */
+const emptyPane = emptyScreen()
 /** The agents sidebar and the project tabs over everything (`agents.js`). */
 const side = agentsSideOf()
 const projectTabs = projectTabsOf()
@@ -524,10 +523,6 @@ function draw() {
   const limits = limitsOf(held.store)
   // What needs you in each is the Inbox's count, so a badge never says less than it.
   const needIn = (key, name) => needCount(rows.filter((row) => row[key] === name))
-  const machines = machinesIn(rows, how === 'live').map((one) => ({
-    ...one,
-    need: needCount(rows),
-  }))
   const projects = projectsIn(held.store, rows).map((one) => ({
     ...one,
     need: needIn('project', one.name),
@@ -578,13 +573,11 @@ function draw() {
     const here = placesIn(held.store.places).find((one) => one.id === HERE)?.name ?? ''
     card.update({ row: front.row, queue: front.queue, now, machine: here })
   }
-  // Wide, with nothing waiting on you open: where things stand, never an agent nobody picked.
-  const summary =
-    !alone && !screen && !onTalk() && read === null && open === null && card.node.hidden
-  standingPane.node.hidden = !summary
-  const standingNow = summary ? standingView(rows, machines, limits, now) : null
-  if (summary) standingPane.update({ ...standingNow, inbox: place.view === 'you' })
-  pane.node.hidden = screen || onTalk() || read !== null || summary || !card.node.hidden
+  // Wide, with nothing open: the window's empty pane, never an agent nobody picked.
+  const empty = !alone && !screen && !onTalk() && read === null && open === null && card.node.hidden
+  emptyPane.node.hidden = !empty
+  if (empty) emptyPane.update({ inbox: place.view === 'you', project })
+  pane.node.hidden = screen || onTalk() || read !== null || empty || !card.node.hidden
   if (screen) screens.update({ store: held.store, rows, place, now, alone })
   else screens.rest()
   if (!screen && !pane.node.hidden) pane.update({ row: open, now, none: noPaneSaid(), alone })
@@ -667,7 +660,7 @@ let noticed = null
 function titleIn() {
   const need = inboxRows.filter((row) => {
     const group = inboxGroupOf(row)
-    return group !== null && group !== 'running' && group !== 'tade'
+    return group !== null && group !== 'tade'
   })
   const n = need.length
   if (n !== badged) {
@@ -904,7 +897,7 @@ function opens(devices) {
     frame.list,
     pane.node,
     card.node,
-    standingPane.node,
+    emptyPane.node,
     docs.node,
     screens.node,
     placeScreen.node,

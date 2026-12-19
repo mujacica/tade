@@ -22,7 +22,7 @@ export function listOf(ctx, opts = {}) {
   const node = el('div', { class: 'rows', attrs: { tabindex: '-1' } })
   const held = el('div', { class: 'secs' })
   const none = el('p', { class: 'empty' })
-  // Said above the folded Running group: nothing needing you is the news.
+  // Said above the quiet folds (With Tade, Answered): nothing needing you is the news.
   into(node, none, held)
   /** Which sections were opened or closed by a press, by their keys. */
   const pressed = new Map()
@@ -71,7 +71,7 @@ export function listOf(ctx, opts = {}) {
     textIn(fold.children[3], fresh === 0 ? '' : `${fresh} new`)
     fold.setAttribute('aria-expanded', open ? 'true' : 'false')
     rest.hidden = !open || over.length === 0
-    textIn(rest, restOpen ? 'Hide what is running' : `Show ${over.length} running`)
+    textIn(rest, restOpen ? 'Hide what is with Tade' : `Show ${over.length} with Tade`)
     const shown = open ? [...section.rows, ...(restOpen ? over : [])] : []
     keyed(
       list,
@@ -171,7 +171,7 @@ export function listOf(ctx, opts = {}) {
   function draw() {
     if (drawn === null) return
     keyed(held, drawn.sections, (one) => one.key, sectionNode, sectionIn)
-    none.hidden = drawn.sections.some((one) => one.key !== 'running')
+    none.hidden = drawn.sections.some((one) => one.key !== 'tade' && one.key !== 'answered')
     textIn(none, drawn.none)
   }
 

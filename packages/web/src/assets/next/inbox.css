@@ -311,11 +311,31 @@
   }
 }
 
-/* The Inbox with nothing open: Tade's mark in the pane's place, breathing
-   slowly — the two amber squares of the rail's own mark, drawn large. */
-.standing-pane.is-quiet {
+/* Nothing open: Tade's mark in the pane's place, breathing slowly — the two
+   amber squares of the rail's own mark, drawn large — and on a machine, as the
+   window's empty pane, + New agent and Open project under it. */
+.empty-pane {
   display: grid;
-  place-items: center;
+  place-content: center;
+  justify-items: center;
+  gap: var(--s4);
+  padding: var(--s4);
+}
+.empty-pane[hidden] {
+  display: none;
+}
+.empty-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s2);
+}
+.empty-acts[hidden],
+.empty-in[hidden] {
+  display: none;
+}
+.empty-in {
+  margin: 0;
 }
 .quiet-mark[hidden] {
   display: none;

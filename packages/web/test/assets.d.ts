@@ -1374,14 +1374,8 @@ declare module '*/assets/next/machine-screen.js' {
   }
 }
 
-declare module '*/assets/next/standing.js' {
-  import type { Row } from '*/assets/next/folds.js'
-  export function standingView(
-    rows: readonly Row[],
-    machines: readonly unknown[],
-    limits: readonly unknown[],
-    now: number,
-  ): { waits: number; finished: number; red: number; machines: { name: string }[] }
+declare module '*/assets/next/empty.js' {
+  export function emptyActs(project: string | null): { start: string; open: string }
 }
 
 declare module '*/assets/next/settings-groups.js' {

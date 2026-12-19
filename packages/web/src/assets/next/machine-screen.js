@@ -1,18 +1,18 @@
 // The machine's overview, opened from its name in the sidebar: how it is, what
 // waits on you there, its agents by what they are doing, its projects, the
 // sign-ins it runs agents as, and its health. Read when it is first opened
-// (`screens.js`); where things stand is `standing.js`.
+// (`screens.js`). With nothing open, the pane is `empty.js`'s.
 //
 // `machineView` is pure (`test/desk-inbox.test.ts`).
 
 import { el, into, keyed, textIn } from '../dom.js'
 import { signInLabel } from '../figures.js'
 import { rowsOf } from '../store.js'
+import { factsIn, partOf } from './empty.js'
 import { projectsIn, sectionsOf, shareSaid } from './folds.js'
 import { inboxGroupOf } from './inbox.js'
 import { listOf } from './list.js'
 import { HOME, pathOf, shellPlace } from './place.js'
-import { factsIn, partOf } from './standing.js'
 import { untilSaid } from './words.js'
 
 const GB = 1024 ** 3

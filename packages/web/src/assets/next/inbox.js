@@ -1,8 +1,10 @@
 // The Inbox: what waits on the person, and nothing else, in the order it is
 // answered — what an agent asks, documents to decide, proposals and requests,
-// red checks on live work, agents that failed or went quiet — with what is
-// merely running folded at the foot. Working, idle and queued work is drawn in
-// each project and on the machine's overview; here it would bury what needs you.
+// red checks on live work, agents that failed or went quiet — and only that,
+// as the window's DECISIONS: what Tade decides first and what was answered are
+// folded at the foot, quiet. Working, idle and queued work is drawn in each
+// project and on the machine's screen, never here, where it would bury what
+// needs you.
 //
 // **Rows never move under a finger.** Within a group a row keeps the place it
 // was first drawn in (`seenIn`): what was there at the first paint is oldest
@@ -22,7 +24,7 @@ export const PERSONA_KEY = 'persona:'
 
 import { laneAsked } from './words.js'
 
-/** The groups, in the order they are answered. Only `running` is not counted. */
+/** The groups, in the order they are answered: core's `WAITING_GROUPS`. Only `tade` is not counted. */
 export const INBOX = [
   // The spike's word for it (16 Dec): what waits on you, of every kind, first.
   { key: 'asks', word: 'Needs you', open: true },
@@ -32,11 +34,10 @@ export const INBOX = [
   { key: 'stuck', word: 'Failed or stuck', open: true },
   // What the orchestrator decides first (`waitingItems`' owner): shown, never counted.
   { key: 'tade', word: 'With Tade', open: false },
-  { key: 'running', word: 'Running', open: false },
 ]
 
 /** The groups that are not waiting on the person: drawn, and never in a count. */
-const UNCOUNTED = new Set(['running', 'tade'])
+const UNCOUNTED = new Set(['tade'])
 
 /** How long a row that came after the first paint is drawn as new. */
 export const NEW_MS = 120_000
@@ -47,11 +48,7 @@ const LIVE = new Set(['work', 'idle', 'review'])
 /** The group a row goes in, or null where it is not the Inbox's at all. */
 export function inboxGroupOf(row) {
   // The machine's fold says (`foldedRows`): what waits, and nothing else.
-  if (row.folded !== undefined) {
-    if (row.folded !== null) return row.folded
-    if (row.kind === 'task' && (row.group === 'work' || row.group === 'idle')) return 'running'
-    return null
-  }
+  if (row.folded !== undefined) return row.folded
   if (row.kind === 'doc') return 'decide'
   if (row.kind === 'ask' || row.kind === 'review') return 'proposed'
   // Another machine's agent (`thereRows`): what asks, and what failed, as its tile counts.
@@ -61,7 +58,6 @@ export function inboxGroupOf(row) {
   if (row.group === 'fail') return 'stuck'
   if (row.group === 'work' && row.task?.stalled === true) return 'stuck'
   if (LIVE.has(row.group) && row.task?.checks?.state === 'fail') return 'red'
-  if (row.group === 'work' || row.group === 'idle') return 'running'
   return null
 }
 
@@ -231,7 +227,7 @@ export function seenIn(seen, rows, now) {
 /**
  * The Inbox's sections inside the filter: each group with its rows in the order
  * they were first drawn, `fresh` how many of them are new. By project, each
- * project is a section with its rows in the same order, what is running last.
+ * project is a section with its rows in the same order, what is with Tade last.
  */
 export function inboxOf(rows, place, seen, now, answered = []) {
   const held = []
