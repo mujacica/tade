@@ -299,7 +299,7 @@ body.on-inbox .grip-side {
   height: 18px;
   padding: 0 var(--s1);
   border-radius: 9px;
-  background: var(--st-need);
+  background: var(--need-fill);
   color: var(--main-ink);
   font: 700 var(--fs1) / 18px var(--ui);
   text-align: center;

@@ -42,6 +42,7 @@ const KEEPERS = new Map([
   ['next/sizes.js', 'SIZES_KEY'],
   ['next/restart-hidden.js', 'RESTART_HIDDEN_KEY'],
   ['next/copy-hidden.js', 'COPY_HIDDEN_KEY'],
+  ['next/theme.js', 'THEME_KEY'],
   ['unsent.js', 'UNSENT_KEY'],
   ['next/unsent.js', 'UNSENT_KEY'],
 ])
@@ -230,10 +231,11 @@ describe('what the client may never do', () => {
       const text = readFileSync(join(DIR, name), 'utf8')
       expect(text, name).not.toContain('document.cookie')
       expect(text, name).not.toContain('sessionStorage')
-      // **Four things are kept in `localStorage`.** How wide or tall each pane
+      // **Five things are kept in `localStorage`.** How wide or tall each pane
       // was dragged (`next/sizes.js`), which version of Tade the restart bar was put
       // away for (`next/restart-hidden.js`), why no copy of the page was kept when
-      // its bar was put away (`next/copy-hidden.js`), and **the person's own words**, on
+      // its bar was put away (`next/copy-hidden.js`), light, dark or the system's as
+      // this device chose it (`next/theme.js`), and **the person's own words**, on
       // their yes: what they typed to Tade or an agent on the Desk and have not sent
       // (`next/unsent.js`, deleted by `unsent.js`; `desk-unsent.test.ts`,
       // `UNSENT_IS_KEPT`). Another file

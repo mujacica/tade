@@ -189,11 +189,12 @@ in with a passkey, and acts as you until the session runs out. It is laid out as
 Inbox and each machine down a rail, the projects as tabs, a project's agents, queue and work down the
 side, the agent you opened in the middle, the conversation with Tade along the bottom and the plan
 windows in the foot bar. Every edge drags, and each device keeps its own sizes. On a phone the same
-parts are stacked, with Agents, Inbox, Tade and Settings along the bottom. The queue, documents,
-changes, checks, reviews, terminals and settings are each a screen, and Ctrl K finds any of them.
+parts are stacked, with Agents, Inbox, Tade and Settings along the bottom. It is light or dark as
+the device's system is, or as Settings says on that device. The queue, documents, changes, checks,
+reviews, terminals and settings are each a screen, and Ctrl K finds any of them.
 **Sign out** or `tade web revoke` takes a device back.
 
-![Tade's page on a laptop and then a phone, laid out as the window is: the machines rail, the projects as tabs, a project's agents down the side and the one waiting on you open with Allow and Deny](https://raw.githubusercontent.com/mujacica/tade/main/images/away-page.svg)
+![Tade's page on a laptop and then a phone, in dark and then light, laid out as the window is: the machines rail, the projects as tabs, a project's agents down the side and the one waiting on you open with Allow and Deny](https://raw.githubusercontent.com/mujacica/tade/main/images/away-page.svg)
 
 `away` in the strip opens the **AWAY VIEW** panel: what is listening and who could reach it, the
 code to scan, and every device paired, each with **Sign out**.
@@ -296,7 +297,7 @@ The desk is the server's own page, behind your passkey: its Inbox, its agents an
 conversation with its Tade, the requests that came in from outside, and the laptops linked to it
 down the side, each one's agents answered from there.
 
-![Tade Server's desk on a laptop and a phone: its Inbox, a linked Mac Studio's agents with Allow and Deny, Intake, and the conversation with Tade](https://raw.githubusercontent.com/mujacica/tade/main/images/server-desk.svg)
+![Tade Server's desk on a laptop and a phone, in dark and then light: its Inbox, a linked Mac Studio's agents with Allow and Deny, Intake, and the conversation with Tade](https://raw.githubusercontent.com/mujacica/tade/main/images/server-desk.svg)
 
 ### Linking a Tade Server
 

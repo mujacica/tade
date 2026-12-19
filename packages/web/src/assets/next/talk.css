@@ -22,7 +22,7 @@
 }
 .tade .mh h2::before {
   content: "◆ ";
-  color: var(--amber);
+  color: var(--st-work);
 }
 @media (min-width: 721px) {
   body.on-talk .tade {
@@ -282,7 +282,7 @@
 }
 .talk-mic.is-on {
   background: var(--amber);
-  color: #171716;
+  color: var(--main-ink);
 }
 .chips {
   display: flex;

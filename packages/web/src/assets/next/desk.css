@@ -20,13 +20,16 @@
   src: url(fonts/ibm-plex-mono-latin-400-normal.woff2);
   font-display: swap;
 }
-/* The tokens: the window's own palette (`skin.ts`), drawn for a browser, and
-   dark only, as the window is (the redesign, decided 18 Dec). Flat grounds a
-   step apart, one hairline, and colour only where it says something: the
-   states are the window's xterm tones exactly, and so are the machines and the
-   Inbox's moods (`desk-design.test.ts` reads both out of the window's files). */
+/* The tokens: Graphite (the colour scheme decided 19 Dec), in a light and a
+   dark shade each — `light-dark(light, dark)` — so the page follows the
+   system's setting, and `data-theme` holds what this device chose in Settings
+   (`theme.js`). Neutral greys a step apart, one hairline, and colour only
+   where it says something. Each state, machine and Inbox mood is the window's
+   tone for the same meaning (`skin.ts`): the same hue, a shade each theme's
+   grounds read it at — `desk-design.test.ts` ties each one to the window's
+   files and holds every text to 4.5:1 and every edge to 3:1, in both. */
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
   --ui: Schibsted, system-ui, sans-serif;
   --mono: Plex, ui-monospace, monospace;
   --r: 6px;
@@ -34,42 +37,46 @@
   --r3: 14px;
   --tap: 44px;
   --ease: cubic-bezier(0.2, 0, 0, 1);
-  --rail: #121314;
-  --bg: #1c1c1c;
-  --card: #222326;
-  --raised: #26272b;
-  --code: #161618;
-  --side: #18191b;
-  --ink: #ededea;
-  --dim: #a8a8a4;
-  --faint: #8b8b87;
-  --line: #2c2d31;
-  --line2: #3f4148;
-  --hover: #242529;
-  --sel: #2a2b30;
-  --amber: #ffaf00;
-  /* State, named for the state: the window's tone for it (`TONE`), exactly. */
-  --st-work: #ffaf00;
-  --st-need: #d787d7;
-  --st-fail: #ff5f5f;
-  --st-done: #87d787;
-  --st-idle: #949494;
-  --st-here: #5fd7d7;
-  /* The machines, in `MACHINE_TONES`' order: this machine the first. */
-  --m-0: #5f87d7;
-  --m-1: #d75f87;
-  --m-2: #5fafaf;
-  --m-3: #afaf5f;
-  --m-4: #af87af;
-  --m-5: #87afd7;
-  --m-6: #d7875f;
-  --m-7: #87af87;
-  --m-off: #4e4e4e;
+  --rail: light-dark(#e8e9ec, #0e0f11);
+  --bg: light-dark(#fafafb, #16171a);
+  --card: light-dark(#ffffff, #1c1d21);
+  --raised: light-dark(#eff0f3, #232429);
+  --code: light-dark(#f2f3f5, #101113);
+  --side: light-dark(#f2f3f5, #121315);
+  --ink: light-dark(#17181c, #ececef);
+  --dim: light-dark(#4f525b, #a9abb3);
+  --faint: light-dark(#62656e, #8d9099);
+  --line: light-dark(#e0e2e6, #2a2c31);
+  /* The edge of every button and box: 3:1 on every ground it is drawn on. */
+  --line2: light-dark(#797d87, #727680);
+  --hover: light-dark(#eef0f2, #1f2024);
+  --sel: light-dark(#e6e8ec, #26282e);
+  /* Tade's amber as a ground, under --main-ink: never words on the page's ground. */
+  --amber: #f5a524;
+  /* Waiting on you as a ground (a count, a badge), under --main-ink. */
+  --need-fill: light-dark(#9b6ae0, #b98cf5);
+  /* State, named for the state, as words and marks: the window's tone for it (`TONE`). */
+  --st-work: light-dark(#975700, #f5a524);
+  --st-need: light-dark(#7b3fc4, #c4a0f7);
+  --st-fail: light-dark(#bf2828, #ff6b6b);
+  --st-done: light-dark(#18703f, #6fcf8b);
+  --st-idle: light-dark(#62656e, #8d9099);
+  --st-here: light-dark(#086a7e, #5ccfe6);
+  /* The machines, in `MACHINE_TONES`' order: this machine the first. Grounds, under --main-ink. */
+  --m-0: light-dark(#6383e4, #6d8ef0);
+  --m-1: light-dark(#d6577f, #e8789f);
+  --m-2: light-dark(#1f9a8b, #3db8a8);
+  --m-3: light-dark(#8aa63a, #a9c25a);
+  --m-4: light-dark(#8a80ec, #8f86f0);
+  --m-5: light-dark(#3b93d1, #5fb0e8);
+  --m-6: light-dark(#dd6c48, #ee8a6a);
+  --m-7: light-dark(#5e9a6b, #7fb28a);
+  --m-off: light-dark(#d4d6db, #3a3c42);
   /* The Inbox's tile, by its mood (`INBOX_TONES`): amber asks nothing of you. */
-  --inbox-clear: #ffaf00;
-  --inbox-tade: #ffaf00;
-  --inbox-new: #d787d7;
-  --inbox-seen: #af5faf;
+  --inbox-clear: #f5a524;
+  --inbox-tade: #f5a524;
+  --inbox-new: light-dark(#9b6ae0, #b98cf5);
+  --inbox-seen: light-dark(#b49ad6, #a58bd0);
   --s1: 4px;
   --s2: 8px;
   --s3: 12px;
@@ -87,17 +94,36 @@
   /* A box somebody types into: a phone zooms into one whose words are smaller. */
   --field: 16px;
   --main: var(--amber);
-  --main-ink: #121212;
-  --mark: #4a3a12;
-  --focus: #ffaf00;
-  --add: #7fd197;
-  --del: #ff8a80;
-  --veil: #000000a0;
-  --shade: #000000a0;
+  /* Ink on any ground of a tone: the amber, a machine, the Inbox. */
+  --main-ink: light-dark(#17181c, #16171a);
+  /* A found word and a selection: where you are, as a tint. Never the amber, which went brown. */
+  --mark: light-dark(#def2f7, #1d292e);
+  --focus: light-dark(#975700, #f5a524);
+  --add: light-dark(#18703f, #6fcf8b);
+  --del: light-dark(#bf2828, #ff8a80);
+  --veil: light-dark(#17181c66, #000000a0);
+  --shade: light-dark(#17181c29, #000000a0);
+  /* A terminal: dark in both themes, as what runs in it chose its colours for one (`shell.css`). */
+  --term-bg: #16171a;
+  --term-ink: #d0d0d0;
+  --term-dim: #a9abb3;
+  --term-line: #2a2c31;
+  --term-key: #232429;
+  --term-key-ink: #ececef;
+  --term-key-line: #727680;
+  --term-lost: #2a2418;
+  --term-lost-ink: #f5c26b;
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
+}
+/* What this device chose in Settings (`theme.js`); `system` is the default above. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 *,
 *::before,
@@ -370,7 +396,8 @@ body:has(> .outside) {
   background: var(--bg);
   color: var(--st-fail);
 }
-/* A state, in words, on a tinted ground of its own tone: never colour alone. */
+/* A state, in words, in its own tone with a dot of it, on a neutral chip: never
+   colour alone, and never a tint of the tone, which over grey went brown. */
 .pill {
   display: inline-flex;
   align-items: center;
@@ -382,7 +409,15 @@ body:has(> .outside) {
   font-weight: 600;
   white-space: nowrap;
   color: var(--tone, var(--dim));
-  background: color-mix(in srgb, var(--tone, var(--dim)) 14%, transparent);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.pill::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
 }
 .pill.is-need {
   --tone: var(--st-need);

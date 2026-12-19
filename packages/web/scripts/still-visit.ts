@@ -55,7 +55,8 @@ async function visited(world: World, visit: Visit): Promise<Still[]> {
       height: visit.height,
       pointer: visit.pointer,
       rootClass: doc.documentElement.className,
-      theme: doc.documentElement.getAttribute('data-theme') ?? '',
+      // The page follows the system unless the device chose (`theme.js`): either is this.
+      theme: doc.documentElement.getAttribute('data-theme') ?? visit.theme ?? 'dark',
       bodyClass: doc.body.className,
       body: doc.body.childNodes
         .map((node) => xhtmlOf(node, 'http://www.w3.org/1999/xhtml'))
@@ -130,8 +131,8 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
   const win = new Listening()
   const streams: (Listening & { readyState: number; close: () => void })[] = []
   const at = { pathname: '/', hash: '', search: '' }
-  // The page is dark, the one theme there is: the system is said to be dark too.
-  const theme = 'dark'
+  // What the system says, light or dark: the page follows it, as it follows a device's.
+  const theme = visit.theme ?? 'dark'
   const store = new Map<string, string>()
 
   /** What the server answers each `GET` the page makes, out of the same functions. */

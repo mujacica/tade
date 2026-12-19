@@ -8,6 +8,7 @@ import { el, into, keyed, textIn } from '../dom.js'
 import { HOME, pathOf } from './place.js'
 import { PLAIN_WORDS } from './plain.js'
 import { linkMatches, settingsIndex } from './settings-groups.js'
+import { keepTheme, THEMES, themeKept } from './theme.js'
 
 const hrefOf = (link) =>
   pathOf(
@@ -16,17 +17,59 @@ const hrefOf = (link) =>
       : { ...HOME, view: link.view },
   )
 
+/**
+ * How this page looks on this device: light, dark or the system's. Not one of
+ * the machine's settings, so it is not found by its search: each device keeps
+ * its own (`theme.js`).
+ */
+function themeChoice() {
+  const node = el('section', { class: 'sec settings-section theme-choice' })
+  const head = el('header')
+  head.append(el('h3', { text: 'Appearance on this device' }))
+  const presses = el('div', {
+    class: 'theme-presses',
+    attrs: { role: 'radiogroup', 'aria-label': 'Appearance on this device' },
+  })
+  const made = THEMES.map((one) => {
+    const press = el('button', {
+      class: 'btn pick-press',
+      text: one.word,
+      attrs: { type: 'button', role: 'radio' },
+    })
+    press.addEventListener('click', () => drawn(keepTheme(document.documentElement, one.value)))
+    return press
+  })
+  presses.append(...made)
+  const said = el('p', {
+    class: 'quiet',
+    text: 'System follows this device’s own light or dark setting.',
+  })
+  into(node, head, presses, said)
+  const drawn = (chosen) => {
+    for (const [at, one] of THEMES.entries()) {
+      const on = one.value === chosen
+      made[at].setAttribute('aria-checked', on ? 'true' : 'false')
+      made[at].classList.toggle('is-on', on)
+    }
+  }
+  drawn(themeKept())
+  return node
+}
+
 export function settingsHome() {
   const node = el('div', { class: 'settings-home' })
   const sections = el('div', { class: 'settings-sections' })
   const none = el('p', { class: 'quiet' })
-  into(node, sections, none)
+  const theme = themeChoice()
+  into(node, theme, sections, none)
   return {
     node,
     /** `tabs` the machine's groups; `typed` what is in the search; hidden where it is not the screen. */
     update({ tabs, typed, on }) {
       node.hidden = !on
       if (!on) return
+      // What is typed finds the machine's settings, which this is not one of.
+      theme.hidden = typed !== ''
       const all = settingsIndex(tabs, PLAIN_WORDS)
         .map((one) => ({
           ...one,

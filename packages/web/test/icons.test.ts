@@ -61,14 +61,17 @@ function decode(bytes: Buffer): { width: number; height: number; colour: number;
 }
 
 /**
- * The icon's two colours: the Desk's own dark ground, read out of its sheet so
- * the icons cannot be a second palette, and the window's amber, the mark.
+ * The icon's two colours: the terminal's ground, which the window, its pictures
+ * and tade-web stand on, read out of the window's own theme so the icons cannot
+ * be a second palette, and the window's amber, the mark. Not the Desk's `--bg`:
+ * that is light or dark as each device chose (`desk.css`), and an icon on a
+ * home screen is one picture for both.
  */
 function tone(name: 'ground' | 'amber'): [number, number, number] {
   if (name === 'amber') return [0xff, 0xaf, 0x00]
-  const css = readFileSync(join(DIR, 'next/desk.css'), 'utf8')
-  const found = /:root \{[^}]*--bg:\s*#([0-9a-f]{6})/.exec(css)
-  if (found === null) throw new Error('no --bg in desk.css')
+  const theme = readFileSync(join(DIR, '../../../app/scripts/terminal.ts'), 'utf8')
+  const found = /\bbackground: '#([0-9a-f]{6})'/.exec(theme)
+  if (found === null) throw new Error('no background in the window’s theme')
   const hex = found[1] ?? ''
   return [
     Number.parseInt(hex.slice(0, 2), 16),

@@ -8,6 +8,20 @@
   gap: var(--s5);
   margin-top: var(--s1);
 }
+.theme-presses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: var(--s2) 0;
+}
+.theme-presses .pick-press {
+  min-height: var(--tap);
+  min-width: 96px;
+  justify-content: center;
+}
+.theme-presses .pick-press.is-on {
+  background: var(--sel);
+}
 .settings-links {
   margin: 0;
   padding: 0;

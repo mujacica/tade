@@ -50,23 +50,28 @@
   --r: 6px; --r2: 10px; --r3: 14px;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
   --tap: 44px;
-  --amber: #ffaf00; --main: var(--amber); --main-ink: #121212;
+  --amber: #f5a524; --main: var(--amber); --main-ink: light-dark(#17181c, #16171a);
   --ease: cubic-bezier(.2, 0, 0, 1);
   /* Type: one scale, a step apart — caption, small, body, lead, title, display. */
   --t-cap: 12px; --t-sm: 13px; --t-body: 15px; --t-lead: 17px; --t-title: 22px; --t-display: 26px;
   --lh-tight: 1.25; --lh-body: 1.5; --lh-loose: 1.6;
   --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px);
-  /* The away view's palette (its `desk.css`), dark only as it and the window
-     are: every name the two share has its value, held by `desk-away.test.ts`. */
-  color-scheme: dark;
-  --side: #18191b; --bg: #1c1c1c; --card: #222326; --raised: #26272b;
-  --ink: #ededea; --dim: #a8a8a4; --faint: #8b8b87;
-  --line: #2c2d31; --line2: #3f4148; --hover: #242529; --sel: #2a2b30;
-  --st-work: #ffaf00; --st-need: #d787d7; --st-fail: #ff5f5f; --st-done: #87d787; --st-idle: #949494; --st-here: #5fd7d7;
-  --code: #161618; --veil: #000000a0; --shade: #000000a0;
-  --mark: #4a3a12; --focus: #ffaf00; --on-need: #1a0f1a;
+  /* The away view's palette (its `desk.css`): Graphite, light and dark as the
+     system says. Every name the two share has its value, held by `desk-away.test.ts`. */
+  color-scheme: light dark;
+  --rail: light-dark(#e8e9ec, #0e0f11);
+  --side: light-dark(#f2f3f5, #121315); --bg: light-dark(#fafafb, #16171a); --card: light-dark(#ffffff, #1c1d21); --raised: light-dark(#eff0f3, #232429);
+  --ink: light-dark(#17181c, #ececef); --dim: light-dark(#4f525b, #a9abb3); --faint: light-dark(#62656e, #8d9099);
+  --line: light-dark(#e0e2e6, #2a2c31); --line2: light-dark(#797d87, #727680); --hover: light-dark(#eef0f2, #1f2024); --sel: light-dark(#e6e8ec, #26282e);
+  --st-work: light-dark(#975700, #f5a524); --st-need: light-dark(#7b3fc4, #c4a0f7); --st-fail: light-dark(#bf2828, #ff6b6b); --st-done: light-dark(#18703f, #6fcf8b); --st-idle: light-dark(#62656e, #8d9099); --st-here: light-dark(#086a7e, #5ccfe6);
+  --need-fill: light-dark(#9b6ae0, #b98cf5);
+  --code: light-dark(#f2f3f5, #101113); --veil: light-dark(#17181c66, #000000a0); --shade: light-dark(#17181c29, #000000a0);
+  --mark: light-dark(#def2f7, #1d292e); --focus: light-dark(#975700, #f5a524); --on-need: light-dark(#17181c, #16171a);
 }
+/* A page that says which it is drawn in (a picture of it does) is that one, whatever the system says. */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 /* ── base ── */
 *, *::before, *::after { box-sizing: border-box; }
@@ -193,15 +198,15 @@ input.find, .find {
 .pill {
   display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border: 0; border-radius: 11px;
   font-size: 12px; font-weight: 600; color: var(--c, var(--dim)); white-space: nowrap; text-decoration: none;
-  background: color-mix(in srgb, var(--c, var(--dim)) 14%, transparent);
+  background: var(--raised); box-shadow: inset 0 0 0 1px var(--line);
 }
 .pill.work { --c: var(--st-work); } .pill.need { --c: var(--st-need); } .pill.fail { --c: var(--st-fail); } .pill.done { --c: var(--st-done); } .pill.here { --c: var(--st-here); } .pill.idle { --c: var(--st-idle); }
 .pill.proj { --c: var(--dim); font-weight: 500; }
 .pill.quiet { --c: var(--faint); font-weight: 500; }
-button.pill:hover { background: color-mix(in srgb, var(--c, var(--dim)) 24%, transparent); }
+button.pill:hover { background: var(--sel); }
 .fold { display: flex; align-items: center; gap: 6px; padding: 10px 16px; color: var(--dim); font-size: 13px; border-top: 1px solid var(--line); }
 .filter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin: 0 16px 10px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r); font-size: 13.5px; }
-.filter.only { border-color: var(--amber); background: color-mix(in srgb, var(--amber) 12%, var(--bg)); font-weight: 600; }
+.filter.only { border-color: var(--line2); box-shadow: inset 3px 0 0 var(--amber); background: var(--card); font-weight: 600; }
 .filter details { margin: 0; }
 .filter summary { color: var(--dim); }
 .picks { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
@@ -360,7 +365,7 @@ td a:hover { text-decoration: underline; }
 .reason.mark-failed { color: var(--st-fail); }
 .finish {
   display: grid; gap: var(--s2); margin: 0 16px 12px; padding: 12px 14px; border-radius: var(--r2);
-  border: 1px solid color-mix(in srgb, var(--amber) 55%, var(--line)); background: color-mix(in srgb, var(--amber) 10%, var(--card));
+  border: 1px solid var(--line); box-shadow: inset 3px 0 0 var(--amber); background: var(--card);
 }
 .finish .acts { display: flex; gap: var(--s2); flex-wrap: wrap; }
 
@@ -538,9 +543,9 @@ pre.diff .same { color: var(--dim); }
   }
   .tabbar button { display: grid; justify-items: center; gap: 2px; font-size: 11px; color: var(--dim); position: relative; padding: 4px 0 0; border: 0; background: none; min-height: var(--tap); }
   .tabbar button[aria-current="page"] { color: var(--ink); font-weight: 600; }
-  .tabbar button[aria-current="page"] svg.i { color: var(--amber); }
+  .tabbar button[aria-current="page"] svg.i { color: var(--st-work); }
   .tabbar svg.i { width: 23px; height: 23px; }
-  .tabbar .bdg { position: absolute; top: 0; left: calc(50% + 6px); min-width: 16px; height: 16px; border-radius: 8px; background: var(--st-need); color: var(--on-need); font-size: 10px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; }
+  .tabbar .bdg { position: absolute; top: 0; left: calc(50% + 6px); min-width: 16px; height: 16px; border-radius: 8px; background: var(--need-fill); color: var(--on-need); font-size: 10px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; }
   .tabbar .bdg:empty { display: none; }
   .tabbar .bdg.clear { background: var(--amber); color: var(--main-ink); }
   /* A lost node: More carries the fail mark the sidebar's Boxes & nodes count does. */
@@ -639,12 +644,12 @@ pre.diff .same { color: var(--dim); }
 .rail-tile.on { background: var(--sel); color: var(--ink); border-color: var(--line2); }
 .rail-tile.stale { border-style: dashed; border-color: var(--faint); }
 .rail-tile.down { border-color: var(--st-fail); color: var(--st-fail); }
-.rail-badge { position: absolute; top: -6px; right: -7px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--st-need); color: var(--bg); font-size: 11px; font-weight: 700; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--side); }
+.rail-badge { position: absolute; top: -6px; right: -7px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--need-fill); color: var(--on-need); font-size: 11px; font-weight: 700; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--side); }
 .rail-badge.is-dot { min-width: 10px; height: 10px; padding: 0; top: -3px; right: -3px; }
 .machine-pill { align-items: center; gap: var(--s2); min-height: 44px; max-width: 60vw; padding: 0 var(--s3) 0 4px; border-radius: 22px; background: var(--side); border: 1px solid var(--line); color: var(--ink); font: inherit; font-weight: 700; }
 .machine-pill .mono-tile { width: 32px; height: 32px; flex: none; border-radius: 16px; background: var(--sel); display: grid; place-items: center; font-size: 12px; }
 .machine-pill .pill-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.machine-pill .else { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--st-need); color: var(--bg); font-size: 11px; display: grid; place-items: center; }
+.machine-pill .else { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--need-fill); color: var(--on-need); font-size: 11px; display: grid; place-items: center; }
 .m-rows { display: grid; gap: var(--s1); }
 .m-row { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: var(--s3); min-height: 56px; padding: var(--s2); border: 0; border-radius: 10px; background: none; color: var(--ink); font: inherit; text-align: left; }
 .m-row.on { background: var(--sel); }

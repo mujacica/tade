@@ -63,3 +63,25 @@ export function contrast(a: string, b: string): number {
   const [light, dark] = [luminance(channelsOf(a)), luminance(channelsOf(b))].sort((x, y) => y - x)
   return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05)
 }
+
+/**
+ * The hue of a colour, in degrees round the wheel (0 red, 120 green, 240
+ * blue), and how much colour it has (0 a grey, 1 a pure tone): HSL's, which
+ * is CSS's own.
+ */
+export function hueOf(hex: string): { hue: number; chroma: number } {
+  const [r, g, b] = channelsOf(hex).map((one) => one / 255) as [number, number, number]
+  const most = Math.max(r, g, b)
+  const least = Math.min(r, g, b)
+  const span = most - least
+  if (span === 0) return { hue: 0, chroma: 0 }
+  const turn =
+    most === r ? ((g - b) / span + 6) % 6 : most === g ? (b - r) / span + 2 : (r - g) / span + 4
+  return { hue: turn * 60, chroma: span }
+}
+
+/** How far apart two hues are round the wheel, in degrees: 0 to 180. */
+export function hueApart(a: number, b: number): number {
+  const apart = Math.abs(a - b) % 360
+  return apart > 180 ? 360 - apart : apart
+}

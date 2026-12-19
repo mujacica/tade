@@ -97,7 +97,7 @@ export const PAGE_REEL = {
     'Inbox and this Mac and the Tade Server it links to, the projects as tabs, checkout’s ' +
     'agents, queue and work down the side, the agent waiting on `npm i stripe@15` open with ' +
     'Allow and Deny, the orchestrator along the bottom and the plan windows in the foot bar; on ' +
-    'the phone the agents, that agent and the Inbox, side by side.',
+    'the phone the agents, that agent and the Inbox, side by side. Each in dark, then in light.',
   width: 1280,
   height: 800,
   /** Where a phone would type it, which is where `tade web` says it listens. */
@@ -205,7 +205,8 @@ export const SERVER_REEL = {
     'notes asking which changelog to start from, and a GitHub issue waiting to be approved — with ' +
     'the machine rail holding build-box and the Mac Studio linked to it; the Mac Studio chosen, its ' +
     'own agents with Allow, Deny and Stop relayed down to it; Intake with the request and every ' +
-    'check it must pass; and on the phone the Inbox, the Mac Studio and the conversation with Tade.',
+    'check it must pass; and on the phone the Inbox, the Mac Studio and the conversation with Tade. ' +
+    'Each in dark, then in light.',
   width: 1280,
   height: 800,
   /** The server's own name: what the desk heads itself with. */
@@ -577,28 +578,39 @@ export interface Written {
   bytes: number
 }
 
-/** A page's reel: the page run over its world, a frame a screen on a laptop, then the phones. */
+/**
+ * A page's reel: the page run over its world, a frame a screen on a laptop,
+ * then the phones — in dark, then again in light. The page follows the
+ * device's system (`desk.css`), so the README shows both: the same screens,
+ * the second time on a system set to light.
+ */
 async function drawPage(
   reel: typeof PAGE_REEL | typeof SERVER_REEL,
   label: string,
 ): Promise<Drawn> {
-  const stills = await stillsOf(reel.world, [reel.desk, reel.phone])
-  const desk = stills.slice(0, reel.desk.paths.length)
-  const phone = stills.slice(reel.desk.paths.length)
-  const frames = [
-    ...desk.map((still) => ({
-      stills: [still],
-      hold: reel.deskHold,
-      caption: `${reel.at}${still.path}`,
-      about: `${still.path} on a laptop`,
-    })),
-    {
-      stills: phone,
-      hold: reel.phoneHold,
-      caption: `${reel.at} on a phone`,
-      about: `${reel.phone.paths.join(', ')} on a phone`,
-    },
-  ]
+  const frames = []
+  for (const theme of ['dark', 'light'] as const) {
+    const stills = await stillsOf(reel.world, [
+      { ...reel.desk, theme },
+      { ...reel.phone, theme },
+    ])
+    const desk = stills.slice(0, reel.desk.paths.length)
+    const phone = stills.slice(reel.desk.paths.length)
+    frames.push(
+      ...desk.map((still) => ({
+        stills: [still],
+        hold: reel.deskHold,
+        caption: `${reel.at}${still.path} · ${theme}`,
+        about: `${still.path} on a laptop, ${theme}`,
+      })),
+      {
+        stills: phone,
+        hold: reel.phoneHold,
+        caption: `${reel.at} on a phone · ${theme}`,
+        about: `${reel.phone.paths.join(', ')} on a phone, ${theme}`,
+      },
+    )
+  }
   return {
     file: reel.file,
     svg: pageReel(frames, { width: reel.width, height: reel.height, label }),

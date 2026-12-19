@@ -40,6 +40,11 @@ export interface Visit {
   height: number
   pointer: 'fine' | 'coarse'
   /**
+   * What the device's system says, light or dark: the page follows it
+   * (`desk.css`'s `light-dark()`), and the still is drawn in it. Dark unless said.
+   */
+  theme?: 'light' | 'dark'
+  /**
    * What a browser measured at this size, by selector, for the places in the
    * page that ask how much room they have (`StillDocument.measured`).
    */
@@ -86,7 +91,7 @@ export interface Still {
   pointer: 'fine' | 'coarse'
   /** The `<html>` element's classes, which the stylesheet reads as `:root`'s. */
   rootClass: string
-  /** The colours the page chose, off its `<html>`: `dark`, the one there is. */
+  /** The colours the page is drawn in: `light` or `dark`, as the visit's system said. */
   theme: string
   /** The `<body>`'s classes, and everything in it, as XHTML. */
   bodyClass: string

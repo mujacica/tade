@@ -7,7 +7,7 @@ import { MACHINE_TONE_COUNT } from '../src/assets/next/rail.js'
 import { barsFor, ENDING_WARNS_MS, endingBar } from '../src/assets/shell.js'
 import { emptyStore } from '../src/assets/store.js'
 import { assetsDir } from '../src/assets.ts'
-import { contrast, hexOf } from './colour.ts'
+import { contrast, hexOf, hueApart, hueOf } from './colour.ts'
 
 // Rules about everything the page is made of, asked of the files themselves.
 
@@ -203,28 +203,113 @@ describe('the state colours', () => {
   }
   const sheet = read('next/desk.css')
   const root = sheet.slice(sheet.indexOf(':root {'), sheet.indexOf('}', sheet.indexOf(':root {')))
-  const value = (name: string) =>
-    root.match(new RegExp(`${name}: (#[0-9a-f]{3,6});`))?.[1] ?? `no ${name}`
+  /**
+   * A token's two shades, light then dark: `light-dark(a, b)`, or one hex for
+   * both. Followed through `var()`, so `--main: var(--amber)` is the amber's.
+   */
+  const shades = (name: string): [string, string] => {
+    const said = root.match(new RegExp(`\\n\\s*${name}: ([^;]+);`))?.[1]?.trim()
+    if (said === undefined) throw new Error(`desk.css names no ${name}`)
+    const via = said.match(/^var\((--[\w-]+)\)$/)?.[1]
+    if (via !== undefined) return shades(via)
+    const two = said.match(/^light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)$/)
+    if (two !== null) return [two[1] ?? '', two[2] ?? '']
+    if (/^#[0-9a-f]{6}$/.test(said)) return [said, said]
+    throw new Error(`${name} is ${said}, not a shade or two`)
+  }
+  const THEMES = [
+    ['light', 0],
+    ['dark', 1],
+  ] as const
+  /** Every ground a row, a card or a bar is drawn on. */
+  const GROUNDS = ['--bg', '--side', '--card', '--raised', '--sel', '--hover', '--rail']
+  // How far round the wheel a shade may sit from the window's xterm tone and still
+  // be that tone. Graphite is the scheme chosen for a browser (19 Dec): the cube's
+  // nearest steps were chosen for a terminal and read as autumn on a page, so the
+  // page has shades of its own and only the meaning is the window's.
+  //
+  // Each is the hue the window's tone is, but violet: the window's `violetText`
+  // (176, #d787d7) is a pink-violet at 300°, the cube's nearest; on a browser's
+  // neutral grounds it read as mauve, so the page's is a true violet at ~266°,
+  // 35° away. That is the widest a state moves, and it stays the one violet on
+  // the page — nearer to it than to any other state's tone.
+  const NEAR = 40
 
-  it('are the window’s own tones, exactly', () => {
-    for (const [name, role] of Object.entries(ROLES))
-      expect(value(name), `${name} is ${role}`).toBe(hexOf(tone(role)))
-  })
-
-  it('are drawn dark, as the window is, and in nothing else', () => {
-    expect(root).toContain('color-scheme: dark')
-    for (const name of [...SHEETS, ...PAGES]) {
-      expect(read(name), name).not.toContain('[data-theme="light"]')
-      expect(read(name), name).not.toMatch(/prefers-color-scheme:\s*light/)
+  it('mean what the window’s tone for each means, and read as that tone', () => {
+    for (const [name, role] of Object.entries(ROLES)) {
+      const window = hueOf(hexOf(tone(role)))
+      for (const [theme, at] of THEMES) {
+        const page = hueOf(shades(name)[at])
+        // A grey for a grey, a colour for a colour: idle is quiet, never a tone.
+        expect(page.chroma > 0.15, `${name} ${theme} is as coloured as ${role}`).toBe(
+          window.chroma > 0.15,
+        )
+        if (window.chroma <= 0.15) continue
+        expect(hueApart(page.hue, window.hue), `${name} ${theme} is ${role}`).toBeLessThan(NEAR)
+        // And nearer to its own tone than to any other state's.
+        for (const [other, its] of Object.entries(ROLES))
+          if (other !== name && hueOf(hexOf(tone(its))).chroma > 0.15)
+            expect(
+              hueApart(page.hue, window.hue),
+              `${name} ${theme} is nearer ${role} than ${its}`,
+            ).toBeLessThan(hueApart(page.hue, hueOf(hexOf(tone(its))).hue))
+      }
     }
   })
 
-  it('read at 4.5:1 on every ground a row is drawn on', () => {
-    for (const ground of ['--bg', '--side', '--sel', '--card'])
-      for (const name of Object.keys(ROLES))
-        expect(contrast(value(name), value(ground)), `${name} on ${ground}`).toBeGreaterThanOrEqual(
-          4.5,
-        )
+  it('follow the system, light or dark, and a device’s own choice over it', () => {
+    expect(root).toContain('color-scheme: light dark')
+    expect(sheet).toMatch(/:root\[data-theme="light"\] \{\s*color-scheme: light;/)
+    expect(sheet).toMatch(/:root\[data-theme="dark"\] \{\s*color-scheme: dark;/)
+    // One palette: every shade is in `:root`, never a second sheet's own.
+    for (const name of [...SHEETS, ...PAGES])
+      if (name !== 'next/desk.css') expect(read(name), name).not.toMatch(/--[\w-]+:\s*light-dark/)
+    // Every colour a sheet draws is a token, so it changes with the theme. The
+    // one exception is Tade's mark in the window's own wordmark shades
+    // (`WORDMARK_SHADES`), which is the brand on either ground, never a theme's.
+    const mark = /linear-gradient\(#[0-9a-f]{6} 0 0\)/gi
+    for (const name of SHEETS.filter((one) => one.startsWith('next') && one !== 'next/desk.css'))
+      expect(
+        read(name)
+          .replace(/\/\*[\s\S]*?\*\//g, '')
+          .replace(mark, ''),
+        name,
+      ).not.toMatch(/#[0-9a-f]{3,8}\b/i)
+  })
+
+  it('read at 4.5:1 on every ground a row is drawn on, in both themes', () => {
+    for (const [theme, at] of THEMES)
+      for (const ground of GROUNDS)
+        for (const name of [...Object.keys(ROLES), '--ink', '--dim', '--faint', '--focus'])
+          expect(
+            contrast(shades(name)[at], shades(ground)[at]),
+            `${name} on ${ground}, ${theme}`,
+          ).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('draw every edge of a button or a box at 3:1, in both themes', () => {
+    // WCAG's for a control's boundary. Today's dark was 1.67:1, and boxes vanished.
+    for (const [theme, at] of THEMES)
+      for (const ground of GROUNDS)
+        expect(
+          contrast(shades('--line2')[at], shades(ground)[at]),
+          `--line2 on ${ground}, ${theme}`,
+        ).toBeGreaterThanOrEqual(3)
+  })
+
+  it('read a found word and a change at 4.5:1 on what they are drawn on', () => {
+    for (const [theme, at] of THEMES) {
+      for (const name of ['--ink', '--dim', '--faint'])
+        expect(
+          contrast(shades(name)[at], shades('--mark')[at]),
+          `${name} on --mark, ${theme}`,
+        ).toBeGreaterThanOrEqual(4.5)
+      for (const name of ['--ink', '--add', '--del'])
+        expect(
+          contrast(shades(name)[at], shades('--code')[at]),
+          `${name} on --code, ${theme}`,
+        ).toBeGreaterThanOrEqual(4.5)
+    }
   })
 
   it('paint each machine in the window’s tone for it, in its order', () => {
@@ -234,8 +319,23 @@ describe('the state colours', () => {
       .map((one) => Number(one.trim()))
     expect(tones.length).toBeGreaterThan(3)
     expect(tones.length).toBe(MACHINE_TONE_COUNT)
-    for (const [at, one] of tones.entries())
-      expect(value(`--m-${at}`), `--m-${at}`).toBe(hexOf(one))
+    for (const [theme, at] of THEMES) {
+      const hues = tones.map((_, n) => hueOf(shades(`--m-${n}`)[at]).hue)
+      for (const [n, one] of tones.entries()) {
+        const window = hueOf(hexOf(one)).hue
+        // Machine 4 is the one that moved past `NEAR`: the window's 139 is a
+        // greyed mauve (#af87af, 300°) a browser draws as dust, beside the
+        // Inbox's violet. The page's is an indigo (~245°) — still the window's
+        // only blue-violet machine, and still not the Inbox's or a state's.
+        const room = n === 4 ? 60 : NEAR
+        expect(hueApart(hues[n] ?? 0, window), `--m-${n} ${theme}`).toBeLessThan(room)
+      }
+      // Each is its own: no two machines drawn in one hue.
+      for (const [n, hue] of hues.entries())
+        for (const [m, other] of hues.entries())
+          if (n < m)
+            expect(hueApart(hue, other), `--m-${n} and --m-${m}, ${theme}`).toBeGreaterThan(8)
+    }
   })
 
   it('give the Inbox’s tile the window’s mood tones, none of them a machine’s', () => {
@@ -243,18 +343,37 @@ describe('the state colours', () => {
     for (const mood of ['clear', 'tade', 'new', 'seen']) {
       const found = Number(tile.match(new RegExp(`\\b${mood}: (\\d+),`))?.[1])
       expect(Number.isNaN(found), mood).toBe(false)
-      expect(value(`--inbox-${mood}`), mood).toBe(hexOf(found))
-      for (let at = 0; at < MACHINE_TONE_COUNT; at++)
-        expect(value(`--inbox-${mood}`)).not.toBe(value(`--m-${at}`))
+      for (const [theme, at] of THEMES) {
+        const shade = shades(`--inbox-${mood}`)[at]
+        // Amber where the window's is amber, violet where it is violet.
+        const role =
+          hueApart(hueOf(hexOf(found)).hue, hueOf(hexOf(tone('amber'))).hue) < 10
+            ? '--st-work'
+            : '--st-need'
+        expect(
+          hueApart(hueOf(shade).hue, hueOf(shades(role)[at]).hue),
+          `--inbox-${mood} ${theme} is ${role}`,
+        ).toBeLessThan(10)
+        for (let n = 0; n < MACHINE_TONE_COUNT; n++)
+          expect(shade, `--inbox-${mood} is --m-${n}`).not.toBe(shades(`--m-${n}`)[at])
+      }
     }
   })
 
-  it('give a tile’s letter 4.5:1 on its machine’s tone and the Inbox’s', () => {
-    const ink = value('--main-ink')
-    for (let at = 0; at < MACHINE_TONE_COUNT; at++)
-      expect(contrast(ink, value(`--m-${at}`)), `--m-${at}`).toBeGreaterThanOrEqual(4.5)
-    for (const mood of ['clear', 'new', 'seen'])
-      expect(contrast(ink, value(`--inbox-${mood}`)), mood).toBeGreaterThanOrEqual(4.5)
+  it('give a tile’s letter and a count 4.5:1 on its ground, in both themes', () => {
+    for (const [theme, at] of THEMES) {
+      const ink = shades('--main-ink')[at]
+      for (let n = 0; n < MACHINE_TONE_COUNT; n++)
+        expect(contrast(ink, shades(`--m-${n}`)[at]), `--m-${n}, ${theme}`).toBeGreaterThanOrEqual(
+          4.5,
+        )
+      for (const name of ['--inbox-clear', '--inbox-new', '--inbox-seen', '--need-fill', '--main'])
+        expect(contrast(ink, shades(name)[at]), `${name}, ${theme}`).toBeGreaterThanOrEqual(4.5)
+      expect(
+        contrast(shades('--dim')[at], shades('--m-off')[at]),
+        `--m-off, ${theme}`,
+      ).toBeGreaterThanOrEqual(4.5)
+    }
   })
 
   it('turn warm and tight where the window’s do', () => {

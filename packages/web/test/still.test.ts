@@ -193,9 +193,10 @@ describe('a visit', () => {
     expect(two?.body).toBe(one?.body)
   })
 
-  it('is drawn dark, the one theme there is', async () => {
-    const [one] = await stillsOf(at, [visit])
+  it('is drawn in the theme the system says, dark unless said', async () => {
+    const [one, two] = await stillsOf(at, [visit, { ...visit, theme: 'light' }])
     expect(one?.theme).toBe('dark')
+    expect(two?.theme).toBe('light')
   })
 
   it('refuses a screen the page could not draw, rather than taking a picture of it', async () => {

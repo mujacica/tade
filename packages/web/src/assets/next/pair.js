@@ -14,6 +14,7 @@ import { TROUBLES, troubleOf } from '../trouble.js'
 import { forgetUnsent } from '../unsent.js'
 import { asker } from './ask.js'
 import { button } from './make.js'
+import { themeKept, themeOn } from './theme.js'
 
 const OPEN = { title: 'Open Tade on the machine', sub: 'Settings › Away view' }
 const NAME = { title: 'Name this device', sub: 'so you can tell it apart and remove it' }
@@ -265,4 +266,8 @@ export async function startPairing() {
 }
 
 // A test brings no address to start at.
-if (globalThis.location?.pathname === '/pair') void startPairing()
+if (globalThis.location?.pathname === '/pair') {
+  // In the theme this device chose, where it chose one before (`theme.js`).
+  themeOn(document.documentElement, themeKept())
+  void startPairing()
+}

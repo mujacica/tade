@@ -93,6 +93,7 @@ import { reviewRows } from './review-rows.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
 import { sizesOn } from './sizes.js'
 import { talkScreen } from './talk.js'
+import { themeKept, themeOn } from './theme.js'
 import { unreached } from './unreached.js'
 
 /** Everything this page holds. */
@@ -132,8 +133,8 @@ const copyBar = copyBarOf(() => paint())
 /** When the last view was written, so a paint is not a write. */
 let keptAt = 0
 
-// Dark, as the window is: the one theme there is (`desk.css`).
-document.documentElement.setAttribute('data-theme', 'dark')
+// Light, dark or the system's, as this device chose in Settings (`theme.js`).
+themeOn(document.documentElement, themeKept())
 
 const ask = asker(held)
 answersWith(ask)

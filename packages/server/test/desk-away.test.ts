@@ -64,22 +64,23 @@ describe('the away view’s work view on the desk', () => {
     for (const icon of ['chevron', 'file']) expect(page).toContain(`id="i-${icon}"`)
   })
 
-  it('draws the desk in the away view’s own colours, dark only as it is', () => {
+  it('draws the desk in the away view’s own colours, light and dark as it is', () => {
     const page = readFileSync(
       join(dirname(fileURLToPath(import.meta.url)), '../src/desk/desk.html'),
       'utf8',
     )
     const tokens = (css: string) =>
       new Map(
-        [...css.matchAll(/(--[\w-]+):\s*(#[0-9a-f]{3,8})\s*;/gi)].map((one) => [
-          one[1],
-          (one[2] ?? '').toLowerCase(),
-        ]),
+        [
+          ...css.matchAll(
+            /(--[\w-]+):\s*(#[0-9a-f]{3,8}|light-dark\(#[0-9a-f]{3,8}, #[0-9a-f]{3,8}\))\s*;/gi,
+          ),
+        ].map((one) => [one[1], (one[2] ?? '').toLowerCase()]),
       )
     const desk = tokens(page)
     const away = tokens(readFileSync(join(ASSETS, 'next/desk.css'), 'utf8'))
-    // A second sheet for light, or one the system picks, is a page the away view is not.
-    expect(page).not.toMatch(/prefers-color-scheme|data-theme=|color-scheme:\s*light/)
+    // The system picks, as it does on the away view: both shades of every token are in it.
+    expect(page).toContain('color-scheme: light dark')
     const shared = [...desk.keys()].filter((name) => away.has(name))
     expect(shared).toEqual(expect.arrayContaining(['--bg', '--ink', '--side', '--card', '--line']))
     for (const name of shared) expect(desk.get(name), name).toBe(away.get(name))

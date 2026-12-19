@@ -382,6 +382,9 @@ const ALLOWED: Record<string, number> = {
   // A browser that keeps nothing (a private window): each pane starts at its own
   // size, and a size dragged holds until the page closes — nothing of anybody's work.
   'packages/web/src/assets/next/sizes.js': 2,
+  // A browser that keeps nothing: the page follows the system's light or dark,
+  // and a theme chosen holds until the page closes — nothing of anybody's work.
+  'packages/web/src/assets/next/theme.js': 2,
   // A browser that keeps nothing: the answer says so, and closing the page asks first.
   'packages/web/src/assets/next/unsent.js': 2,
   'packages/web/src/assets/offline.js': 3,

@@ -22,7 +22,7 @@
   padding: 0 var(--s3) 0 var(--s1);
   border-radius: 22px;
   background: var(--side);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line2);
   color: var(--ink);
   font: inherit;
   font-weight: 700;
@@ -47,8 +47,8 @@
   height: 18px;
   padding: 0 var(--s1);
   border-radius: 9px;
-  background: var(--st-need);
-  color: var(--bg);
+  background: var(--need-fill);
+  color: var(--main-ink);
   font-size: var(--fs1);
   display: grid;
   place-items: center;

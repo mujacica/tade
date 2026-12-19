@@ -3,7 +3,7 @@
   Pairing a device: a page of its own, at /pair. It carries no data and asks
   for one thing only, to be let in (`pair.js`), so it loads nothing else.
 -->
-<html lang="en" data-theme="dark">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <title>Pair this device · Tade</title>
@@ -11,8 +11,9 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#1c1c1c" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafb" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#16171a" />
     <link rel="manifest" href="/assets/tade.webmanifest" />
     <link rel="icon" href="/assets/icon-192.png" />
     <link rel="apple-touch-icon" href="/assets/icon-180.png" />

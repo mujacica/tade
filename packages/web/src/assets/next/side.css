@@ -226,7 +226,7 @@
   min-width: 22px;
   padding: 0 var(--s2);
   border-radius: var(--r);
-  background: var(--st-need);
+  background: var(--need-fill);
   color: var(--main-ink);
   font-size: var(--fs2);
   font-weight: 600;
@@ -246,7 +246,6 @@
 .pick-press {
   min-width: 0;
   flex: 0 1 auto;
-  border-color: var(--line);
   padding: var(--s1) var(--s3);
   font-size: var(--fs2);
   min-height: 30px;
@@ -265,7 +264,6 @@
   font-size: var(--fs2);
   min-height: 30px;
   padding: 0 var(--s3);
-  border-color: var(--line);
   flex: none;
 }
 .by[aria-pressed="true"] {
@@ -287,7 +285,10 @@
   align-items: center;
   gap: var(--s2);
   padding: var(--s2) var(--s4);
-  background: var(--mark);
+  /* A card with Tade's edge, never a slab of amber across the page. */
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+  box-shadow: inset 3px 0 0 var(--amber);
   font-size: var(--fs2);
 }
 .note p {
@@ -711,7 +712,7 @@ body.held .pane .scroll {
     height: 20px;
   }
   .tab.on {
-    color: var(--amber);
+    color: var(--st-work);
   }
   .tab .n {
     position: absolute;
@@ -720,7 +721,7 @@ body.held .pane .scroll {
     min-width: 16px;
     padding: 0 var(--s1);
     border-radius: 8px;
-    background: var(--st-need);
+    background: var(--need-fill);
     color: var(--main-ink);
     font: 700 var(--fs1) / 16px var(--ui);
     text-align: center;

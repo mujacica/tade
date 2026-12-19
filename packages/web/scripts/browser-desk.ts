@@ -14,7 +14,7 @@ import { Tickets } from '../src/tickets.ts'
 import { exitFor, said, sayReport, worstOf } from '../test/browser-plan.ts'
 import { deskAgent, deskInput } from '../test/desk-world.ts'
 import { NOW } from '../test/fixtures.ts'
-import { DUO_SHAPE } from './browser-snippets.ts'
+import { DUO_SHAPE, EDGE_CONTRAST } from './browser-snippets.ts'
 import {
   contextOf,
   type Engine,
@@ -69,6 +69,8 @@ const LOOKS = [
   { name: 'very-long', path: '/?t=lumen-cli/very-long' },
   { name: 'very-long-end', path: '/?t=lumen-cli/very-long', last: '.cmdline' },
   { name: 'gone', path: '/?t=parcel-api/not-here' },
+  // Settings' first page, with how this device draws the page: light, dark or the system's.
+  { name: 'settings', path: '/?v=settings', waits: '.theme-presses' },
 ] as const
 
 /** What the page asked of the window, as it asked it. */
@@ -379,6 +381,9 @@ async function run(): Promise<void> {
             await spoken(page, where)
             if (look.name === 'very-long-end') await scrolledUp(page, size, where)
             if (dark) await measured(page, size, where)
+            // axe holds every word to 4.5:1 in both themes (`uncut`); the edge of a
+            // button or a box is not words, and is held to its own 3:1 here.
+            await edged(page, where)
           } catch (problem) {
             note('drawn', where, false, said(problem))
           }
@@ -393,6 +398,7 @@ async function run(): Promise<void> {
       }
     }
     await judged(made, origin, state)
+    await themed(made, origin, state)
     await railed(made, origin, state)
     await pressed(made, origin, state)
     await timed(made, origin, state)
@@ -401,6 +407,17 @@ async function run(): Promise<void> {
     await server.close()
     await rm(home, { recursive: true, force: true })
   }
+}
+
+/**
+ * Every button's and box's edge at 3:1 on the ground behind it, WCAG's for a
+ * control's boundary (1.4.11), which axe does not ask. A control that is a
+ * filled ground of its own (the amber press) is told apart by its fill, and
+ * one with no edge drawn is not asked.
+ */
+async function edged(page: Page, where: string): Promise<void> {
+  const faint = (await page.evaluate(EDGE_CONTRAST)) as string[]
+  note('edges 3:1', where, faint.length === 0, faint.slice(0, 4).join('; ') || 'every edge 3:1')
 }
 
 /** Every machine's name in one piece, unless it is wider than the whole of its row. */
@@ -485,6 +502,55 @@ async function judged(made: Engine, origin: string, state: object): Promise<void
  * and the foot run the whole width under the rail, the foot saying what Jev
  * and the machine say.
  */
+/**
+ * The theme a device chose in Settings is the one drawn, whatever its system
+ * says, and it is kept: pressed on a system set to dark, Light draws the light
+ * ground and still does after a reload; System gives it back to the system.
+ */
+async function themed(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of [SIZES[0], SIZES[6]]) {
+    const context = await contextOf(made, size, true, state)
+    const page = await context.newPage()
+    const ground = async () =>
+      (await page.evaluate(
+        `getComputedStyle(document.body).backgroundColor + ' ' + (document.documentElement.getAttribute('data-theme') ?? 'system')`,
+      )) as string
+    try {
+      await page.goto(`${origin}/?v=settings`)
+      await page.waitForSelector('.theme-presses', { state: 'attached', timeout: 8_000 })
+      const before = await ground()
+      await page.click('.theme-presses [role="radio"]:nth-child(2)')
+      const pressed = await ground()
+      await page.goto(`${origin}/`)
+      await page.waitForSelector('.row', { state: 'attached', timeout: 8_000 })
+      const kept = await ground()
+      await page.goto(`${origin}/?v=settings`)
+      await page.waitForSelector('.theme-presses', { state: 'attached', timeout: 8_000 })
+      const checked = (await page.evaluate(
+        `[...document.querySelectorAll('.theme-presses [aria-checked="true"]')].map((one) => one.textContent).join()`,
+      )) as string
+      await page.click('.theme-presses [role="radio"]:nth-child(1)')
+      const back = await ground()
+      // The system is dark here: #16171a dark, #fafafb light (`desk.css`'s `--bg`).
+      const DARK = 'rgb(22, 23, 26)'
+      const LIGHT = 'rgb(250, 250, 251)'
+      note(
+        'theme',
+        size.name,
+        before === `${DARK} system` &&
+          pressed === `${LIGHT} light` &&
+          kept === `${LIGHT} light` &&
+          checked === 'Light' &&
+          back === `${DARK} system`,
+        `on a dark system: ${before}; Light pressed ${pressed}; after a reload ${kept}, ${checked} checked; System ${back}`,
+      )
+    } catch (problem) {
+      note('theme', size.name, false, said(problem))
+    }
+    await context.close()
+  }
+}
+
 async function railed(made: Engine, origin: string, state: object): Promise<void> {
   const context = await contextOf(made, SIZES[6], true, state)
   const page = await context.newPage()
@@ -845,7 +911,10 @@ async function timed(made: Engine, origin: string, state: object): Promise<void>
     // marks, 14 KB, which went again (`frame.css`'s `.ptab-n`). 223.5 KB then.
     // 225 KB until the Inbox and a machine were told apart (2026-12-19, asked for
     // by the person; `installable.test.ts` says the same): 225.3 KB then.
-    Number(bytes) < 227 * 1024,
+    // 227 KB until Graphite, light and dark (2026-12-19, asked for by the person):
+    // each token's second shade and Settings' choice of theme (`theme.js`), about
+    // 0.9 KB, 227.5 KB then.
+    Number(bytes) < 229 * 1024,
     `${Math.round(Number(bytes) / 1024)} KB of files`,
   )
   await context.close()

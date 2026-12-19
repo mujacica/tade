@@ -38,7 +38,8 @@ import { MANIFEST_FILE } from '../src/installable.ts'
 // and in the window.
 //
 // **The two colours are the window's own tones**, named here as literals and
-// held by the test: the ground is the Desk's dark one (`next/desk.css`). A third colour, a
+// held by the test: the ground is the window's (`app/scripts/terminal.ts`), not
+// the Desk's, which is light or dark as each device chose. A third colour, a
 // gradient or a border would be a second brand.
 
 /** `--ground`: the terminal's grey, xterm 234 — the page, and the icon's ground. */
