@@ -341,6 +341,17 @@ projects:
     expect(hourly.issues[0]?.path).toBe('surfaces.window.check_updates')
   })
 
+  it('lets things move unless somebody asked for less motion', () => {
+    const none = parseConfig('')
+    expect(none.ok && none.config.surfaces.window.reduce_motion).toBe(false)
+    const still = parseConfig('surfaces:\n  window:\n    reduce_motion: true\n')
+    expect(still.ok && still.config.surfaces.window.reduce_motion).toBe(true)
+    const bad = parseConfig('surfaces:\n  window:\n    reduce_motion: sometimes\n')
+    expect(bad.ok).toBe(false)
+    if (bad.ok) return
+    expect(bad.issues[0]?.path).toBe('surfaces.window.reduce_motion')
+  })
+
   it('holds the machine awake only when somebody has said so', () => {
     // Off is the decision rather than the absence of one: an anti-sleep hold
     // is somebody deciding about their own laptop, and Tade never decides it

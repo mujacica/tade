@@ -3,16 +3,16 @@
  ▾ AGENTS                            +    █│                    
                                           █│                    
    none yet — + starts one                █│                    
+                                          █│          ████      
+ ▸ SMART QUEUE          nothing is queued █│          ████      
+ ▸ SCHEDULES           nothing on a clock █│      ████          
+ ▾ CHANGES                                █│      ████          
+   nothing changed                        █│                    
                                           █│                    
- ▸ SMART QUEUE          nothing is queued █│                    
- ▸ SCHEDULES           nothing on a clock █│      T A D E       
- ▾ CHANGES                                █│                    
-   nothing changed                        █│  said, and done.   
-                                          █│                    
- ▾ FILES                                  █│  + New agent      O
-   ▸ src/                                 █│                    
+ ▾ FILES                                  █│    + New agent     
+   ▸ src/                                 █│    Open project    
    ▸ test/                                █│                    
-     package.json                         █│                    
+     package.json                         █│    in checkout     
      README.md                            █│                    
                                           ▕│                    
  ▸ NOTES                             +    ▕│                    

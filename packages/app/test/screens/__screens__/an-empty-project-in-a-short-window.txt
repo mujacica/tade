@@ -1,12 +1,12 @@
  ▄▀   T A D E      checkout   ×  ≡     +        ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS                            +    █│                            
-                                          █│          T A D E           
-   none yet — + starts one                █│                            
-                                          ▕│      said, and done.       
+                                          █│              ██            
+   none yet — + starts one                █│            ██              
+                                          ▕│                            
  ▸ SMART QUEUE          nothing is queued ▕│                            
- ▸ SCHEDULES           nothing on a clock ▕│  + New agent      Open proj
- ▾ CHANGES                                ▕│                            
+ ▸ SCHEDULES           nothing on a clock ▕│        + New agent         
+ ▾ CHANGES                                ▕│        Open project        
    nothing changed                        ▕│                            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                         

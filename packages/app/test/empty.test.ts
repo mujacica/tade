@@ -1,4 +1,5 @@
 import { stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui'
+import { markRows, QUIET_PACE } from '@tade/core/tade-mark'
 import { describe, expect, it } from 'vitest'
 import {
   type AppState,
@@ -8,7 +9,7 @@ import {
   withProjects,
   withTasks,
 } from '../src/model.ts'
-import { WORDMARK } from '../src/skin.ts'
+import { MARK, WORDMARK } from '../src/skin.ts'
 import { renderApp } from '../src/view.ts'
 
 // A project with nothing in it: where the window stays when you close the
@@ -60,17 +61,33 @@ describe('what an empty project draws', () => {
     ...over,
   })
 
-  it('draws the wordmark and the two things there are to press', () => {
+  it('draws the Tade mark and the two things there are to press, never the wordmark', () => {
     const text = plain(renderApp(empty(), frame({ width: 120, height: 34 })).join('\n'))
-    // The block letters, the tagline under them, and what to do next.
-    expect(text).toContain('████████')
-    expect(text).toContain('said, and done.')
+    // The mark at rest, the presses under it, and where a new agent starts.
+    for (const row of markRows(6).filter((one) => one.trim() !== ''))
+      expect(text).toContain(row.trim())
     expect(text).toContain('+ New agent')
     expect(text).toContain('Open project')
     expect(text).toContain('in checkout')
+    // The block letters are the product's name, and this pane is not where it is said.
+    expect(text).not.toContain(WORDMARK[0]?.trim())
+    expect(text).not.toContain('said, and done.')
   })
 
-  it('gives the wordmark up in steps rather than clipping it, and never the buttons', () => {
+  it('turns the mark now and then, and holds it still under reduced motion', () => {
+    const turning = QUIET_PACE.restMs + QUIET_PACE.turnMs / 2
+    const at = (now: number, reduceMotion = false) =>
+      plain(
+        renderApp(empty(), { ...frame({ width: 120, height: 34 }), now, reduceMotion }).join('\n'),
+      )
+    expect(at(0)).toBe(at(QUIET_PACE.restMs - 100))
+    expect(at(turning - 200)).not.toBe(at(0))
+    expect(at(turning - 200, true)).toBe(at(0))
+    // A whole cycle later it is where it was.
+    expect(at(QUIET_PACE.restMs + QUIET_PACE.turnMs)).toBe(at(0))
+  })
+
+  it('gives the mark up in steps rather than clipping it, and never the buttons', () => {
     for (const size of [
       { width: 200, height: 60 },
       { width: 120, height: 34 },
@@ -79,18 +96,19 @@ describe('what an empty project draws', () => {
       { width: 64, height: 12 },
       { width: 40, height: 10 },
     ]) {
-      const rows = renderApp(empty(), frame(size))
-      const text = plain(rows.join('\n'))
-      expect(rows.length).toBe(size.height)
-      for (const row of rows) expect(visibleWidth(row)).toBe(size.width)
-      // The one thing on this screen that does anything survives every size:
-      // it is the only way off it for somebody using the mouse. Half a letter
-      // of a wordmark is what stepping down exists to avoid, so the block
-      // letters are only ever every row of them or none.
-      expect(text).toContain('+ New agent')
-      const letters = WORDMARK.filter((line) => text.includes(line.trimEnd())).length
-      expect([0, WORDMARK.length]).toContain(letters)
+      for (const now of [0, QUIET_PACE.restMs + QUIET_PACE.turnMs / 3]) {
+        const rows = renderApp(empty(), { ...frame(size), now })
+        const text = plain(rows.join('\n'))
+        expect(rows.length).toBe(size.height)
+        for (const row of rows) expect(visibleWidth(row)).toBe(size.width)
+        // The one thing on this screen that does anything survives every size:
+        // it is the only way off it for somebody using the mouse.
+        expect(text).toContain('+ New agent')
+      }
     }
+    // Where nothing larger fits, the corner's own mark, beside the presses.
+    const tight = plain(renderApp(empty(), frame({ width: 64, height: 12 })).join('\n'))
+    expect(tight.split('\n').filter((row) => row.includes(MARK)).length).toBeGreaterThan(1)
   })
 
   it('is the same screen whether agents were closed here or never started', () => {
@@ -113,9 +131,9 @@ describe('what an empty project draws', () => {
     const said = rows.filter((row) => row.includes('Ask Tade')).length
     expect(said).toBe(1)
     // Below the pane, in the panel the orchestrator's conversation is in —
-    // never under the wordmark, which is where it used to be moved to.
+    // never under the mark, which is where it used to be moved to.
     const line = rows.findIndex((row) => row.includes('Ask Tade'))
-    const logo = rows.findIndex((row) => row.includes('████████'))
+    const logo = rows.findIndex((row) => row.includes('██████'))
     expect(logo).toBeGreaterThan(-1)
     expect(line).toBeGreaterThan(logo)
     expect(rows.findIndex((row) => row.includes('orchestrator'))).toBeLessThan(line)

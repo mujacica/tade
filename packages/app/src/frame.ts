@@ -429,6 +429,12 @@ export interface Frame {
    */
   looking?: boolean
   /**
+   * The person asked for less motion (`surfaces.window.reduce_motion`): what would
+   * move only to be alive — the empty pane's mark — holds still. Spinners
+   * still turn, because they say something is working.
+   */
+  reduceMotion?: boolean
+  /**
    * How much of every sign-in's plan is used, as its harness last said — and
    * for the ones that cannot say, why not.
    *

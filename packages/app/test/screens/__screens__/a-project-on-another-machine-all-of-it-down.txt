@@ -15,18 +15,18 @@
       │                                          ▕│                                                                                                             
       │   ◌ linear-door                          ▕│                                                                                                             
       │     ❯ waits its turn                     ▕│                                                                                                             
-      │                                          ▕│                                   ████████   ▄████▄   ██████▄   ████████                                    
-      │ ▾ SCHEDULES  2                           ▕│                                      ██     ██▀  ▀██  ██   ▀██  ██                                          
-      │                                          ▕│                                      ██     ████████  ██    ██  ██████                                      
-      │   ◎ New Sentry errors            14:20   ▕│                                      ██     ██    ██  ██   ▄██  ██                                          
-      │     tade · every hour            tells   ▕│                                      ██     ██    ██  ██████▀   ████████                                    
-      │                                          ▕│                                                                                                             
-      │   ‖ Nightly dependency check    paused   ▕│                                               said, and done.                                               
+      │                                          ▕│                                                      ██████                                                 
+      │ ▾ SCHEDULES  2                           ▕│                                                      ██████                                                 
+      │                                          ▕│                                                      ██████                                                 
+      │   ◎ New Sentry errors            14:20   ▕│                                                ██████                                                       
+      │     tade · every hour            tells   ▕│                                                ██████                                                       
+      │                                          ▕│                                                ██████                                                       
+      │   ‖ Nightly dependency check    paused   ▕│                                                                                                             
       │     tade · every day at 03:00   agents   ▕│                                                                                                             
-      ┃                                          ▕│                                   + New agent      Open project     in tade                                 
-      │ ▾ CHANGES                                ▕│                                                                                                             
+      ┃                                          ▕│                                                                                                             
+      │ ▾ CHANGES                                ▕│                                        + New agent      Open project                                        
       │   no checkout here                       ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                   in tade                                                   
       │ ▾ FILES                                  ▕│                                                                                                             
       │   …                                      ▕│                                                                                                             
       │                                          ▕│                                                                                                             

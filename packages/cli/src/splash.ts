@@ -1,22 +1,29 @@
 // What the terminal shows while the window opens: the Tade mark, turning, over
 // the name as the window writes it.
 //
-// The mark is the away view's favicon and tade-web's: two squares on a
-// diagonal, upper right and lower left (`▞`). A cell is about twice as tall as
-// it is wide, so half a cell is a square pixel, and the mark is drawn in those:
-// a square of side `side` is `side` columns by half as many rows. At side 1 it
-// is `▄▀`, which is the window's own corner (`MARK` in its skin, held to this
-// by a test); here it is drawn larger.
+// The mark is the away view's favicon, the window's corner at its smallest and
+// its empty pane larger: it turns half a turn at a time and rests between.
+// Every pose is a function of how long the splash has been up (`turnedAt`),
+// never of how many times a timer fired: opening loads Tade's code on this
+// same thread, so a tick lands late, and a late tick jumps to where the mark
+// should be rather than slowing it down.
 //
-// It turns about its centre, clockwise, half a turn at a time — after which it
-// is the mark again, the two squares having swapped corners — and rests
-// between turns. Every pose is a function of how long the splash has been up
-// (`turnedAt`), never of how many times a timer fired: opening loads Tade's
-// code on this same thread, so a tick lands late, and a late tick jumps to
-// where the mark should be rather than slowing it down.
+// The drawing itself is `@tade/core/tade-mark`'s, which the window's empty pane
+// and the away view draw too; this is where it goes and how it is painted.
 //
-// Pure, and no dependency of its own: `bin.ts` reaches it before the check that
-// says this Node can run Tade. The clock and the terminal are `opening.ts`'s.
+// Pure, and no dependency but `tade-mark.ts`, which has none: `bin.ts` reaches
+// it before the check that says this Node can run Tade. The clock and the
+// terminal are `opening.ts`'s.
+
+import {
+  markRows,
+  OPENING_PACE,
+  restingMark,
+  turnedAt as turnedAtPace,
+  turningRoom,
+} from '@tade/core/tade-mark'
+
+export { markRows, restingMark, turningRoom }
 
 /** How a terminal can paint: not at all, its sixteen colours, or the 256 the window uses. */
 export type Palette = 'none' | '16' | '256'
@@ -31,88 +38,11 @@ export const WORD = '  T A D E  '
 const SIDES = [6, 4, 2] as const
 
 /** How long the mark sits still between turns, and how long half a turn takes. */
-export const REST_MS = 600
-export const TURN_MS = 800
-
-/** Upper half, lower half, both: a cell's two pixels, by which of them are lit. */
-const HALVES = [' ', '▀', '▄', '█'] as const
-
-/**
- * Each pixel is looked at in a 4 × 4 grid of points and lit where at least half
- * of them are in a square: a square at an angle is a staircase either way, and
- * this is the staircase nearest to it.
- */
-const SAMPLES = 4
-
-/**
- * The mark turned by `angle` (radians, clockwise) about the centre of a box
- * `box` pixels each way — `box` columns by `box / 2` rows.
- */
-function drawn(side: number, angle: number, box: number): string[] {
-  const middle = box / 2
-  const cos = Math.cos(angle)
-  const sin = Math.sin(angle)
-  // A point is in the mark when, turned back by `angle`, it is in one of the
-  // two squares at rest: upper right and lower left of the centre.
-  const inMark = (x: number, y: number): boolean => {
-    const u = (x - middle) * cos + (y - middle) * sin
-    const v = (y - middle) * cos - (x - middle) * sin
-    return (
-      (u >= 0 && u < side && v >= -side && v < 0) || (u >= -side && u < 0 && v >= 0 && v < side)
-    )
-  }
-  const lit = (x: number, y: number): boolean => {
-    let inside = 0
-    for (let i = 0; i < SAMPLES; i++)
-      for (let j = 0; j < SAMPLES; j++)
-        if (inMark(x + (i + 0.5) / SAMPLES, y + (j + 0.5) / SAMPLES)) inside++
-    return inside * 2 >= SAMPLES * SAMPLES
-  }
-  const rows: string[] = []
-  for (let row = 0; row < box / 2; row++) {
-    let cells = ''
-    for (let x = 0; x < box; x++)
-      cells += HALVES[(lit(x, 2 * row) ? 1 : 0) | (lit(x, 2 * row + 1) ? 2 : 0)]
-    rows.push(cells)
-  }
-  return rows
-}
-
-/**
- * The mark at rest and nothing round it: `2 × side` columns by `side` rows.
- * At side 1 it is one row, `▄▀`, which is how the window's corner draws it.
- */
-export function restingMark(side: number): string[] {
-  return drawn(side, 0, 2 * side)
-}
-
-/**
- * The room the mark needs to turn in, in pixels each way. Its outer corners
- * are `side × √2` from the centre and point every way in a turn, and the
- * centre sits on a boundary between two rows, so that at rest the squares are
- * whole cells: whole rows either side of it, which is a multiple of four.
- */
-export function turningRoom(side: number): number {
-  return 4 * Math.ceil((side * Math.SQRT2) / 2)
-}
-
-/**
- * The mark `turned` half-turns round from rest, in the room it turns in. 0 is
- * the mark and so is 1: the squares have swapped corners, and nobody can tell
- * them apart.
- */
-export function markRows(side: number, turned = 0): string[] {
-  return drawn(side, turned * Math.PI, turningRoom(side))
-}
-
-/** Slow at both ends: a turn that starts and settles, rather than one that jerks. */
-const eased = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2)
+export const REST_MS = OPENING_PACE.restMs
+export const TURN_MS = OPENING_PACE.turnMs
 
 /** How many half-turns round the mark is `ms` after it was first drawn: at rest, then turning. */
-export function turnedAt(ms: number): number {
-  const into = Math.max(0, ms) % (REST_MS + TURN_MS)
-  return into < REST_MS ? 0 : eased((into - REST_MS) / TURN_MS)
-}
+export const turnedAt = (ms: number): number => turnedAtPace(ms, OPENING_PACE)
 
 /** The room the terminal has, in cells. */
 export interface Room {

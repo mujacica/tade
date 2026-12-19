@@ -28,7 +28,7 @@ import {
 import { narrowing } from '../queue-view.ts'
 import { type TitleFacts, windowTitle } from '../title.ts'
 import { type Entry, onATurn } from '../transcript.ts'
-import { type Shown, turnedSince, turning, untilTurns } from '../turning.ts'
+import { type Shown, turnedSince, turning, untilMarkMoves, untilTurns } from '../turning.ts'
 import { countedThere } from '../view/machine-view.ts'
 import {
   type Actions,
@@ -179,6 +179,7 @@ export class Window implements Subject {
       clock: this.clockOn(now),
       date: this.date,
       looking: this.wire.live?.hasLooked !== true,
+      reduceMotion: this.wire.opts.config.surfaces.window.reduce_motion,
       flash,
       unread,
     }
@@ -523,7 +524,14 @@ export class Window implements Subject {
   drew(frame: Shown & Pick<Frame, 'now'>): void {
     this.shown = frame
     const from = frame.now ?? this.wire.now()
-    if (turning(this.wire.state, frame)) this.wind(from)
+    if (turning(this.wire.state, frame)) {
+      this.wind(from)
+      return
+    }
+    // The empty pane's mark: a frame on the spinner's boundaries while it
+    // turns, and none at all while it rests until its next turn.
+    const mark = untilMarkMoves(this.wire.state, from, frame)
+    if (mark !== null) this.wind(from, mark)
     else this.stopTurning()
   }
 
@@ -533,9 +541,9 @@ export class Window implements Subject {
     this.spinning = null
   }
 
-  /** Set the clock for the spinner's next boundary after `from`, unless it already is. */
-  private wind(from: number): void {
-    const at = from + untilTurns(from)
+  /** Set the clock for the spinner's next boundary after `from` (or `after` it), unless it already is. */
+  private wind(from: number, after = untilTurns(from)): void {
+    const at = from + after
     if (this.spinning?.at === at) return
     this.stopTurning()
     const timer = setTimeout(() => this.turn(from, at), at - from)

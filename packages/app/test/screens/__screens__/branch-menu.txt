@@ -4,18 +4,18 @@
                                           █│                                                                            
    none yet — + starts one                █│                                                                            
                                           █│                                                                            
- ▸ SMART QUEUE          nothing is queued █│                                                                            
- ▸ SCHEDULES           nothing on a clock █│                   ████████   ▄████▄   ██████▄   ████████                   
- ▾ CHANGES                        vs main █│                      ██     ██▀  ▀██  ██   ▀██  ██                         
-   nothing changed                        █│                      ██     ████████  ██    ██  ██████                     
-                                          █│                      ██     ██    ██  ██   ▄██  ██                         
- ▾ FILES                                  █│                      ██     ██    ██  ██████▀   ████████                   
+ ▸ SMART QUEUE          nothing is queued █│                                      ██████                                
+ ▸ SCHEDULES           nothing on a clock █│                                      ██████                                
+ ▾ CHANGES                        vs main █│                                      ██████                                
+   nothing changed                        █│                                ██████                                      
+                                          █│                                ██████                                      
+ ▾ FILES                                  █│                                ██████                                      
    ▾ src/                                 █│                                                                            
-       webhooks.test.ts                   █│                              said, and done.                               
+       webhooks.test.ts                   █│                                                                            
        webhooks.ts                        █│                                                                            
-   ▸ test/                                █│                + New agent      Open project     in checkout               
+   ▸ test/                                █│                       + New agent      Open project                        
      package.json                         █│                                                                            
-     README.md                            █│                                                                            
+     README.md                            █│                                in checkout                                 
     ╭─ main ──────────────────────╮       █│                                                                            
  ▸ N│▌ Switch branch…            ▕│  +    █│                                                                            
  ▾ G│  New branch…               ▕│       █│                                                                            

@@ -115,7 +115,7 @@ describe('the window, remembering itself', () => {
     process.env.HOME = folders
     try {
       await start()
-      // The wordmark is spelt with the letters apart, so look for it that way.
+      // The corner's name is spelt with the letters apart, so look for it that way.
       await until('the first frame', () => terminal.written.includes('T A D E'))
       const tabs = screenOf(terminal.written)[0] ?? ''
       terminal.written = ''

@@ -1,6 +1,8 @@
+import { QUIET_PACE, untilMarkTurns } from '@tade/core/tade-mark'
 import type { Frame } from './frame.ts'
 import { type AppState, markOf, SPIN_MS } from './model.ts'
 import { onATurn } from './transcript.ts'
+import { emptyShown } from './view/empty.ts'
 
 // Whether anything on screen turns, and when it next does.
 //
@@ -11,8 +13,12 @@ import { onATurn } from './transcript.ts'
 // Pure, like the rest of the drawing: the window hands in the moments, and
 // `Window` (`wire/window.ts`) is what keeps the clock these answer for.
 
-/** What a frame shows turning that the state does not hold. */
-export type Shown = Pick<Frame, 'actions'>
+/**
+ * What a frame shows turning that the state does not hold: a check running,
+ * and whether the pane is the empty one (`emptyShown`) with its mark free to
+ * turn.
+ */
+export type Shown = Pick<Frame, 'actions' | 'waiting' | 'schedules' | 'reduceMotion'>
 
 /**
  * Whether anything on screen turns: the orchestrator on a turn, one of its
@@ -57,7 +63,35 @@ export function turnedSince(
   now: number,
   shown: Shown = {},
 ): boolean {
-  return turning(state, shown) && Math.floor(now / SPIN_MS) !== Math.floor(drawn / SPIN_MS)
+  if (Math.floor(now / SPIN_MS) === Math.floor(drawn / SPIN_MS)) return false
+  if (turning(state, shown)) return true
+  // The empty pane's mark, while it turns — or since the frame on screen was
+  // drawn part of the way round, which owes the frame that brings it to rest.
+  return markShown(state, shown) && (markTurns(drawn) || markTurns(now))
+}
+
+/** The empty pane is in front and its mark may move: not held still by reduced motion. */
+function markShown(state: AppState, shown: Shown): boolean {
+  return shown.reduceMotion !== true && emptyShown(state, shown)
+}
+
+/** Whether the empty pane's mark is part of the way through a turn at `at`. */
+const markTurns = (at: number): boolean =>
+  Number.isFinite(at) && untilMarkTurns(at, QUIET_PACE) === 0
+
+/**
+ * How long after `now` the empty pane's mark next moves, where it is on
+ * screen: the spinner's next boundary while it turns, else the start of its
+ * next turn — so a mark at rest asks for no frames at all. Null where there
+ * is no mark that moves.
+ */
+export function untilMarkMoves(state: AppState, now: number, shown: Shown = {}): number | null {
+  if (!markShown(state, shown)) return null
+  const rest = untilMarkTurns(now, QUIET_PACE)
+  if (rest === 0) return untilTurns(now)
+  // On the spinner's boundary at or after the turn starts: a wake that did not
+  // cross one would be no news (`turnedSince`), and nothing would wind again.
+  return rest + (untilTurns(now + rest) % SPIN_MS)
 }
 
 /**

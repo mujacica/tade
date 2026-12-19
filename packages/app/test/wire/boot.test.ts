@@ -61,7 +61,6 @@ describe('the window, booted', () => {
     await until('the first frame', () => sidebar().includes('AGENTS'))
     expect(sidebar()).toContain('looking…')
     expect(sidebar()).not.toContain('none yet')
-    expect(screenOf(terminal.written).join('\n')).not.toContain('said, and done.')
     expect(terminal.titles.at(-1)).toContain('looking…')
     expect(terminal.titles.at(-1)).not.toContain('nothing running')
   })

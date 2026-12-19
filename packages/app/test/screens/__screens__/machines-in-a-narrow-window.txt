@@ -2,18 +2,18 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    ✓  │ ▾ AGENTS                            +    ▕│                                                 
       │                                          ▕│                                                 
-──────│   none yet — + starts one                ▕│     ████████   ▄████▄   ██████▄   ████████      
-▌  M  │                                          ▕│        ██     ██▀  ▀██  ██   ▀██  ██            
-      │ ▸ SMART QUEUE          nothing is queued ▕│        ██     ████████  ██    ██  ██████        
-      │ ▸ SCHEDULES           nothing on a clock ▕│        ██     ██    ██  ██   ▄██  ██            
-▌  V  │ ▾ CHANGES                                ▕│        ██     ██    ██  ██████▀   ████████      
-      ┃   no checkout here                       ▕│                                                 
-      │                                          ▕│                 said, and done.                 
-   L  │ ▾ FILES                                  ▕│                                                 
-      │   …                                      ▕│     + New agent      Open project     in web    
+──────│   none yet — + starts one                ▕│                        ██████                   
+▌  M  │                                          ▕│                        ██████                   
+      │ ▸ SMART QUEUE          nothing is queued ▕│                        ██████                   
+      │ ▸ SCHEDULES           nothing on a clock ▕│                  ██████                         
+▌  V  │ ▾ CHANGES                                ▕│                  ██████                         
+      ┃   no checkout here                       ▕│                  ██████                         
       │                                          ▕│                                                 
+   L  │ ▾ FILES                                  ▕│                                                 
+      │   …                                      ▕│                                                 
+      │                                          ▕│          + New agent      Open project          
       │ ▸ NOTES                             +    ▕│                                                 
-      │ ▾ GIT                                    ▕│                                                 
+      │ ▾ GIT                                    ▕│                     in web                      
       │   —                                      ▕│                                                 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                     

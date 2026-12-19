@@ -4,18 +4,18 @@
       │                                          █│                                                                                                             
 ──────│   ! Webhooks ring the doorbell           █│                                                                                                             
 ▌  M  │     wants approval: gh api               █│                                                                                                             
-      │                                          █│                                                                                                             
-      │   ⠋ remote-link                          █│                                   ████████   ▄████▄   ██████▄   ████████                                    
-▌  V  │     working · running the suite          █│                                      ██     ██▀  ▀██  ██   ▀██  ██                                          
-      │                                          █│                                      ██     ████████  ██    ██  ██████                                      
-      │   ⠋ mirror-branches                      █│                                      ██     ██    ██  ██   ▄██  ██                                          
-   L  │     working                              █│                                      ██     ██    ██  ██████▀   ████████                                    
+      │                                          █│                                                      ██████                                                 
+      │   ⠋ remote-link                          █│                                                      ██████                                                 
+▌  V  │     working · running the suite          █│                                                      ██████                                                 
+      │                                          █│                                                ██████                                                       
+      │   ⠋ mirror-branches                      █│                                                ██████                                                       
+   L  │     working                              █│                                                ██████                                                       
       ┃                                          █│                                                                                                             
-      │ ▾ SMART QUEUE  1                         █│                                               said, and done.                                               
+      │ ▾ SMART QUEUE  1                         █│                                                                                                             
       │                                          █│                                                                                                             
-      │   ◌ linear-door                          █│                                   + New agent      Open project     in tade                                 
+      │   ◌ linear-door                          █│                                        + New agent      Open project                                        
       │     ❯ waits its turn                     █│                                                                                                             
-      │                                          █│                                                                                                             
+      │                                          █│                                                   in tade                                                   
       │ ▸ SCHEDULES           nothing on a clock ▕│                                                                                                             
       │ ▾ CHANGES                                ▕│                                                                                                             
       │   no checkout here                       ▕│                                                                                                             

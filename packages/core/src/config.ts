@@ -651,6 +651,13 @@ export const ConfigSchema = z
              */
             inbox_attention: z.enum(INBOX_ATTENTION).default('full'),
             /**
+             * Less motion: what moves only to look alive — the mark turning on
+             * an empty pane — holds still. A terminal has no system setting to
+             * ask, so it is asked here. Spinners still turn: they say work is
+             * going on.
+             */
+            reduce_motion: z.boolean().default(false),
+            /**
              * The keys the window keeps for itself, by what they do. Anything
              * not here goes to the agent or terminal you are typing at, and
              * while one has the keyboard only `leader`, talking and `search`

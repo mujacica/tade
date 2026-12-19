@@ -758,7 +758,7 @@ export const WINDOW_SCREENS: Scenario[] = [
   {
     name: 'first-open',
     about:
-      "A project and nothing running yet: the wordmark, what to do next as buttons under it, and the orchestrator's line at the foot where it is on every other screen too.",
+      "A project and nothing running yet: the Tade mark, turning now and then, what to do next as buttons under it, and the orchestrator's line at the foot where it is on every other screen too.",
     state: withProjects(initialState(), ['checkout']),
     frame: emptyProjectFrame,
   },
@@ -781,7 +781,7 @@ export const WINDOW_SCREENS: Scenario[] = [
   {
     name: 'an-empty-project-being-typed-into',
     about:
-      "Asking for work with nothing running: the wordmark keeps its place and the line stays in the orchestrator's own pane, which is where it was before the project emptied.",
+      "Asking for work with nothing running: the mark keeps its place and the line stays in the orchestrator's own pane, which is where it was before the project emptied.",
     state: setDictation(
       withProjects(initialState(), ['checkout']),
       'find out why the refund webhook retries twice',
@@ -796,13 +796,13 @@ export const WINDOW_SCREENS: Scenario[] = [
   {
     name: 'an-empty-project-in-a-short-window',
     about:
-      'The same screen with no room: the wordmark gives ground to the mark the project tabs sit beside, and the buttons, which are the only thing here a mouse can use, never do.',
+      'The same screen with no room: the mark gives ground, down to the one the project tabs sit beside, and the buttons, which are the only thing here a mouse can use, never do.',
     state: withProjects(initialState(), ['checkout']),
     frame: { ...emptyProjectFrame, width: 72, height: 18 },
   },
   {
     name: 'an-empty-project-in-a-narrow-window',
-    about: 'And with no columns: the block letters go before anything you could press does.',
+    about: 'And with no columns: the mark gets smaller before anything you could press goes.',
     state: withProjects(initialState(), ['checkout']),
     frame: { ...emptyProjectFrame, width: 64, height: 30 },
   },

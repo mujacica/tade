@@ -448,7 +448,7 @@ describe('closing the last agent in a project', () => {
       await until('the empty screen', () => shown().join('\n').includes('+ New agent'))
       expect(shown().join('\n')).toContain('in two')
       expect(shown().join('\n')).not.toContain('rounding')
-      // The wordmark, and nothing above the foot that takes what you type:
+      // The mark, and nothing above the foot that takes what you type:
       // emptying a project does not move the orchestrator's line onto it.
       expect(shown().join('\n')).toContain('Ask Tade anything')
 

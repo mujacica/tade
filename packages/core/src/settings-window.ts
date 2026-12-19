@@ -106,6 +106,17 @@ export function windowGroup(config: Config): SettingGroup {
         ],
       },
       {
+        path: 'surfaces.window.reduce_motion',
+        title: 'Reduce motion',
+        means:
+          'the Tade mark on an empty pane holds still instead of turning now and then. Spinners still turn: they say something is working',
+        value: window.reduce_motion ? 'on' : 'off',
+        fallback: 'off',
+        type: { kind: 'flag' },
+        live: true,
+        keywords: ['motion', 'animation', 'animate', 'still', 'mark', 'logo', 'accessibility'],
+      },
+      {
         path: 'surfaces.search.context',
         title: 'What search sends',
         means:

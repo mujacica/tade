@@ -2,18 +2,18 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    ✓  │ ▾ AGENTS  3                         +    █│                                                                                                             
       │                                          █│                                                                                                             
-──────│   ! Webhooks ring the doorbell           █│                                   ████████   ▄████▄   ██████▄   ████████                                    
-▌  M  │     wants approval: gh api               █│                                      ██     ██▀  ▀██  ██   ▀██  ██                                          
-      │                                          █│                                      ██     ████████  ██    ██  ██████                                      
-      │   ⠋ remote-link                          █│                                      ██     ██    ██  ██   ▄██  ██                                          
-▌  V  │     working · running the suite          █│                                      ██     ██    ██  ██████▀   ████████                                    
-      ┃                                          ▕│                                                                                                             
-      │   ⠋ mirror-branches                      ▕│                                               said, and done.                                               
+──────│   ! Webhooks ring the doorbell           █│                                                      ██████                                                 
+▌  M  │     wants approval: gh api               █│                                                      ██████                                                 
+      │                                          █│                                                      ██████                                                 
+      │   ⠋ remote-link                          █│                                                ██████                                                       
+▌  V  │     working · running the suite          █│                                                ██████                                                       
+      ┃                                          ▕│                                                ██████                                                       
+      │   ⠋ mirror-branches                      ▕│                                                                                                             
    L  │     working                              ▕│                                                                                                             
-      │                                          ▕│                                   + New agent      Open project     in tade                                 
-      │ ▾ SMART QUEUE  1                         ▕│                                                                                                             
       │                                          ▕│                                                                                                             
-      │   ◌ linear-door                          ▕│                                                                                                             
+      │ ▾ SMART QUEUE  1                         ▕│                                        + New agent      Open project                                        
+      │                                          ▕│                                                                                                             
+      │   ◌ linear-door                          ▕│                                                   in tade                                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

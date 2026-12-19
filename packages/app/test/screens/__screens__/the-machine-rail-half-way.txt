@@ -4,18 +4,18 @@
       all clear     │                                          █│                                                                                               
 ────────────────────│   ! Webhooks ring the doorbell           █│                                                                                               
 ▌  M  this Mac      │     wants approval: gh api               █│                                                                                               
-▌     2 projects    │                                          █│                                                                                               
-                    │   ⠋ remote-link                          █│                            ████████   ▄████▄   ██████▄   ████████                             
-   V  vps ○         │     working · running the suite          █│                               ██     ██▀  ▀██  ██   ▀██  ██                                   
-      down · as of… │                                          █│                               ██     ████████  ██    ██  ██████                               
-                    │   ⠋ mirror-branches                      █│                               ██     ██    ██  ██   ▄██  ██                                   
-   L  lab           │     working                              █│                               ██     ██    ██  ██████▀   ████████                             
+▌     2 projects    │                                          █│                                               ██████                                          
+                    │   ⠋ remote-link                          █│                                               ██████                                          
+   V  vps ○         │     working · running the suite          █│                                               ██████                                          
+      down · as of… │                                          █│                                         ██████                                                
+                    │   ⠋ mirror-branches                      █│                                         ██████                                                
+   L  lab           │     working                              █│                                         ██████                                                
       1 project     ┃                                          █│                                                                                               
-                    │ ▾ SMART QUEUE  1                         █│                                        said, and done.                                        
+                    │ ▾ SMART QUEUE  1                         █│                                                                                               
                     │                                          █│                                                                                               
-                    │   ◌ linear-door                          █│                            + New agent      Open project     in tade                          
+                    │   ◌ linear-door                          █│                                 + New agent      Open project                                 
                     │     ❯ waits its turn                     █│                                                                                               
-                    │                                          █│                                                                                               
+                    │                                          █│                                            in tade                                            
                     │ ▸ SCHEDULES           nothing on a clock ▕│                                                                                               
                     │ ▾ CHANGES                                ▕│                                                                                               
                     │   no checkout here                       ▕│                                                                                               

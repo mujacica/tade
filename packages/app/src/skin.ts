@@ -395,8 +395,8 @@ export const MACHINE_TONES: readonly number[] = [68, 168, 73, 143, 139, 110, 173
 
 /**
  * The amber the big wordmark is shaded with, light at the crown: the corner
- * mark, the setup screen's wordmark and the empty project's are the same
- * brand, so they are the same five steps.
+ * mark and the setup screen's wordmark are the same brand, so they are the
+ * same five steps.
  */
 export const WORDMARK_SHADES = [223, 221, TONE.amber, 208, 166]
 
@@ -438,15 +438,13 @@ const WORDMARK_LETTERS: Record<string, string[]> = {
  * One drawing of it, here beside the shades it is painted in and beside
  * `markLabel`, which is the same four letters spelt out small: a second set of
  * block letters somewhere else is a second brand, and it is the one that
- * stops being changed when this one is. The setup screen draws it, and so does
- * a project with no agents in it.
+ * stops being changed when this one is. The setup screen draws it, where the
+ * name is the point; a pane with nothing in it draws the mark instead
+ * (`view/empty.ts`).
  */
 export const WORDMARK: readonly string[] = [0, 1, 2, 3, 4].map((i) =>
   [...'TADE'].map((letter) => WORDMARK_LETTERS[letter]?.[i] ?? '').join('  '),
 )
-
-/** How wide the wordmark is drawn, so a layout can ask before it asks for it. */
-export const WORDMARK_WIDTH = WORDMARK[0]?.length ?? 0
 
 /**
  * The six levels of the xterm colour cube, and what a number in it is worth.
@@ -563,7 +561,8 @@ export const markLabel = (label: string) => [...label].join(' ')
  * The Tade mark in one row: the away view's favicon and tade-web's, two squares
  * on a diagonal (`▞`), each a half block — a cell is twice as tall as it is
  * wide, so half of one is square. The splash `tade` shows while the window
- * opens is the same drawing larger (`splash.ts` in the CLI, held to this).
+ * opens and the empty pane are the same drawing larger (`@tade/core/tade-mark`,
+ * held to this).
  */
 export const MARK = '▄▀'
 

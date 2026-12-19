@@ -4,18 +4,18 @@
                                           ▕│                                                                            
    none yet — + starts one                ▕│                                                                            
                                           ▕│                                                                            
- ▸ SMART QUEUE          nothing is queued ▕│                                                                            
- ▸ SCHEDULES           nothing on a clock ▕│                   ████████   ▄████▄   ██████▄   ████████                   
- ▾ CHANGES                                ▕│                      ██     ██▀  ▀██  ██   ▀██  ██                         
-   nothing changed                        ▕│                      ██     ████████  ██    ██  ██████                     
-                                          ▕│                      ██     ██    ██  ██   ▄██  ██                         
- ▾ FILES                                  ▕│                      ██     ██    ██  ██████▀   ████████                   
+ ▸ SMART QUEUE          nothing is queued ▕│                                      ██████                                
+ ▸ SCHEDULES           nothing on a clock ▕│                                      ██████                                
+ ▾ CHANGES                                ▕│                                      ██████                                
+   nothing changed                        ▕│                                ██████                                      
+                                          ▕│                                ██████                                      
+ ▾ FILES                                  ▕│                                ██████                                      
    ▸ src/                                 ▕│                                                                            
-   ▸ test/                                ▕│                              said, and done.                               
+   ▸ test/                                ▕│                                                                            
      package.json                         ▕│                                                                            
-     README.md                            ▕│                + New agent      Open project     in checkout               
+     README.md                            ▕│                       + New agent      Open project                        
                                           ▕│                                                                            
- ▸ NOTES                             +    ▕│                                                                            
+ ▸ NOTES                             +    ▕│                                in checkout                                 
  ▾ GIT                                    ▕│                                                                            
    repo     ~/src/checkout                ▕│                                                                            
    branch   main                          ▕│                                                                            

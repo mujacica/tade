@@ -1,7 +1,8 @@
+import { QUIET_PACE } from '@tade/core/tade-mark'
 import { describe, expect, it } from 'vitest'
 import type { ActionsView, CheckView } from '../src/frame.ts'
 import { initialState, SPIN_MS, spinner, withTasks } from '../src/model.ts'
-import { turnedSince, turning, untilTurns } from '../src/turning.ts'
+import { turnedSince, turning, untilMarkMoves, untilTurns } from '../src/turning.ts'
 
 // What makes a look a frame: something on screen turning, and having turned
 // since the frame that is there. The window asks this on every look, which is
@@ -119,6 +120,42 @@ describe('whether a look is worth a frame', () => {
     expect(turnedSince(still, 0, 10_000)).toBe(false)
     // The first frame there ever was is behind every moment.
     expect(turnedSince(working, Number.NEGATIVE_INFINITY, 0)).toBe(true)
+  })
+})
+
+describe('the empty pane’s mark', () => {
+  // Nothing works, and the pane is the empty one: the mark is the only thing
+  // that moves, and it may cost frames only while it turns.
+  const empty = initialState()
+  const turn = QUIET_PACE.restMs
+  const cycle = QUIET_PACE.restMs + QUIET_PACE.turnMs
+
+  it('asks for no frame while it rests, and wakes on the boundary its turn starts on', () => {
+    expect(turnedSince(empty, 0, SPIN_MS)).toBe(false)
+    expect(turnedSince(empty, 0, turn - 1)).toBe(false)
+    const wait = untilMarkMoves(empty, 0)
+    expect(wait).toBe(turn)
+    // The wake is news: it crosses into the turn.
+    expect(turnedSince(empty, 0, wait ?? 0)).toBe(true)
+  })
+
+  it('draws ten frames a second while it turns, and one more to bring it to rest', () => {
+    expect(untilMarkMoves(empty, turn + 30)).toBe(SPIN_MS - 30)
+    expect(turnedSince(empty, turn, turn + SPIN_MS)).toBe(true)
+    // The last frame of a turn is owed the frame that shows it at rest.
+    expect(turnedSince(empty, cycle - SPIN_MS, cycle)).toBe(true)
+    expect(turnedSince(empty, cycle, cycle + SPIN_MS)).toBe(false)
+    expect(untilMarkMoves(empty, cycle)).toBe(turn)
+  })
+
+  it('is still under reduced motion, and where the pane shows anything else', () => {
+    expect(untilMarkMoves(empty, turn, { reduceMotion: true })).toBeNull()
+    expect(turnedSince(empty, turn, turn + SPIN_MS, { reduceMotion: true })).toBe(false)
+    const plan = { ...empty, showingPlan: true }
+    expect(untilMarkMoves(plan, turn)).toBeNull()
+    const agent = withTasks(initialState(), [{ task: 'app/one', state: 'review' }])
+    const focused = { ...agent, focused: 'app/one' }
+    expect(untilMarkMoves(focused, turn)).toBeNull()
   })
 })
 

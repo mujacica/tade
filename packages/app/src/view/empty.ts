@@ -1,14 +1,34 @@
+import {
+  EMPTY_PANE,
+  emptyPaneIn,
+  markRows,
+  QUIET_PACE,
+  turnedAt,
+  turningRoom,
+} from '@tade/core/tade-mark'
+import type { Frame } from '../frame.ts'
 import type { Hit } from '../hits.ts'
 import { type AppState, shownProject } from '../model.ts'
-import { type Skin, WORDMARK, WORDMARK_SHADES, WORDMARK_WIDTH } from '../skin.ts'
+import { MARK, type Skin } from '../skin.ts'
 import { blank, type Drawn, fit, type Pointer, Row, stack } from '../ui.ts'
 
-// The screen with no agent in front of you: the wordmark, and the two things
-// there are to press.
+// The screen with no agent in front of you: the Tade mark, turning now and
+// then, and under it the two things there are to press.
 //
 // A project you closed the last agent in is a place, not a gap — the window
 // stays in it — so this is what that place looks like, and it is the first
 // thing anybody sees on a machine where nothing has been started yet.
+//
+// **The mark, not the wordmark.** The block letters are the product's name and
+// stay where the name is the point (setup, `screen.ts`); here the pane is
+// waiting for work, and the mark is the same two squares the corner, the
+// splash and the away view's empty pane draw — one drawing, `@tade/core`'s
+// `tade-mark.ts`, with the words and presses under it (`EMPTY_PANE`).
+//
+// **It moves only when it turns.** It rests most of the time (`QUIET_PACE`),
+// and a mark at rest asks for no frames: the window's clock sleeps until the
+// next turn (`untilMoves`, `turning.ts`). Held still when the person asked for
+// less motion (`Frame.reduceMotion`).
 //
 // **The line you type on is not here.** It is the orchestrator's, it lives in
 // the orchestrator's own pane at the foot, and it stays there on every screen
@@ -18,13 +38,28 @@ import { blank, type Drawn, fit, type Pointer, Row, stack } from '../ui.ts'
 // they mean everywhere else. What this screen offers is the other reading,
 // the one a mouse can take: `+ New agent` makes `agent-N` and opens it.
 
-/** What is drawn, richest first: the ladder's own vocabulary. */
+/**
+ * Whether the pane shows this screen: no agent in front of you, and no plan,
+ * schedule or decision in its place. `renderMain` asks it, and so does the
+ * window's clock, which keeps the mark turning only while it is on screen.
+ */
+export function emptyShown(state: AppState, frame: Pick<Frame, 'waiting' | 'schedules'>): boolean {
+  if (state.side === 'decisions') {
+    if (state.ticked.length > 1) return false
+    if (frame.waiting?.some((one) => one.key === state.decision)) return false
+  }
+  if (state.panes.some((p) => p.task === state.focused)) return false
+  if (state.showingPlan || state.plans !== null) return false
+  return !frame.schedules?.some((one) => one.id === state.schedule)
+}
+
+/** What is drawn, richest first. */
 interface Shown {
-  /** The wordmark: block letters, the spelt-out mark, or nothing. */
-  logo: 'block' | 'mark' | 'none'
-  /** `said, and done.` under it. */
-  tagline: boolean
-  /** The two things to press, and the project they are in. */
+  /** The side the mark is drawn at (`markRows`), 1 for the corner's own `▄▀`, 0 for none. */
+  side: 6 | 4 | 2 | 1 | 0
+  /** Where `in <project>` goes: a row of its own under the presses, or beside them. */
+  where: 'below' | 'beside'
+  /** The two things to press. */
   buttons: boolean
 }
 
@@ -33,10 +68,8 @@ interface Shown {
  *
  * The same shape the top strip's `LADDER` has, and for the same reason: what
  * fits is decided by trying, and a drawing that clips instead of stepping down
- * shows half a letter and calls it a logo. The logo gives ground first because
- * it is the one thing here that is only decoration — it becomes the same
- * spelt-out mark the project tabs sit beside rather than a second, smaller set
- * of block letters, since two drawings of a wordmark are two brands.
+ * shows half a mark. The mark gives ground first because it is the one thing
+ * here that is only decoration, down to the corner's own `▄▀`.
  *
  * The buttons give ground last, and are in every step but the empty one. They
  * are the only thing on this screen that *does* anything, and the only way off
@@ -44,31 +77,43 @@ interface Shown {
  * which this screen never takes away.
  */
 const LADDER: readonly Shown[] = [
-  { logo: 'block', tagline: true, buttons: true },
-  { logo: 'block', tagline: false, buttons: true },
-  { logo: 'mark', tagline: true, buttons: true },
-  { logo: 'mark', tagline: false, buttons: true },
-  { logo: 'none', tagline: false, buttons: true },
+  { side: 6, where: 'below', buttons: true },
+  { side: 4, where: 'below', buttons: true },
+  { side: 2, where: 'below', buttons: true },
+  { side: 2, where: 'beside', buttons: true },
+  { side: 1, where: 'beside', buttons: true },
+  { side: 0, where: 'beside', buttons: true },
 ]
 
 /** The last step, for a pane with no rows to give at all. */
-const LAST: Shown = { logo: 'none', tagline: false, buttons: false }
+const LAST: Shown = { side: 0, where: 'beside', buttons: false }
+
+/** Rows the mark takes at a side: the room it turns in, which is never cut. */
+const markHeight = (side: Shown['side']): number =>
+  side === 0 ? 0 : side === 1 ? 1 : turningRoom(side) / 2
 
 /**
- * Rows a step takes. Each part above the buttons brings the clear row under
- * itself, so the buttons are the one row they are and the screen never holds
- * two blank rows in a stack. Counted rather than sliced off at the bottom: a
- * step that does not fit gives up a part, where cutting takes the buttons off
- * a screen that still says it has them.
+ * Rows a step takes. The mark brings the clear row under itself, and so does
+ * the row of presses when the project goes under it. Counted rather than
+ * sliced off at the bottom: a step that does not fit gives up a part, where
+ * cutting takes the buttons off a screen that still says it has them.
  */
-function rowsFor(shown: Shown): number {
-  const logo = shown.logo === 'block' ? WORDMARK.length + 1 : shown.logo === 'mark' ? 2 : 0
-  return logo + (shown.tagline ? 2 : 0) + (shown.buttons ? 1 : 0)
+function rowsFor(shown: Shown, width: number): number {
+  const mark = shown.side === 0 ? 0 : markHeight(shown.side) + 1
+  if (!shown.buttons) return 0
+  return mark + (stacks(width) ? 2 : 1) + (shown.where === 'below' ? 2 : 0)
 }
 
-/** Whether a step has the columns it needs: only the block letters ask for any. */
+/** Columns the two presses take side by side: each label and its four columns of block, and two between. */
+const PRESSES = EMPTY_PANE.start.label.length + EMPTY_PANE.open.label.length + 4 + 4 + 2
+
+/** A pane too narrow for the presses side by side has them one above the other, each whole. */
+const stacks = (width: number): boolean => width < PRESSES
+
+/** Whether a step has the columns it needs: only the mark asks, with a cell either side. */
 function fitsWidth(shown: Shown, width: number): boolean {
-  return shown.logo !== 'block' || WORDMARK_WIDTH + 2 <= width
+  const columns = shown.side === 0 ? 0 : shown.side === 1 ? 2 : turningRoom(shown.side)
+  return columns + 2 <= width
 }
 
 /** A row of text placed in the middle of the pane, and its hits moved with it. */
@@ -80,62 +125,78 @@ function centred(built: { text: string; hits: Hit[] }, used: number, width: numb
   }
 }
 
+/**
+ * The mark's rows at a side: at rest under reduced motion, else where it is in
+ * its turn at the frame's moment. The moment is read only here, so a pane too
+ * small to turn the mark in, or held still, is a region the window can keep.
+ */
+function markAt(side: Shown['side'], frame: Pick<Frame, 'now' | 'reduceMotion'>): string[] {
+  if (side === 0) return []
+  if (side === 1) return [MARK]
+  return markRows(side, frame.reduceMotion === true ? 0 : turnedAt(frame.now ?? 0, QUIET_PACE))
+}
+
 export function renderEmpty(
   state: AppState,
+  frame: Pick<Frame, 'now' | 'reduceMotion' | 'looking'>,
   width: number,
   height: number,
   skin: Skin,
   pointer: Pointer,
-  /** No look at status yet: what is in this project is unknown, so the tagline says so. */
-  looking = false,
 ): Drawn {
   const project = state.project
-  const fits = LADDER.find((shown) => fitsWidth(shown, width) && rowsFor(shown) <= height) ?? LAST
+  const fits =
+    LADDER.find((shown) => fitsWidth(shown, width) && rowsFor(shown, width) <= height) ?? LAST
 
   const rows: { text: string; hits: Hit[] }[] = []
-  if (fits.logo === 'block') {
-    const left = Math.max(0, Math.floor((width - WORDMARK_WIDTH) / 2))
-    WORDMARK.forEach((line, i) => {
-      const shade = WORDMARK_SHADES[i] ?? WORDMARK_SHADES[0]
-      // Painted here rather than through the skin: the shades are a gradient
-      // down one drawing, which is not a look any control has.
-      const painted = skin.colour ? `\x1b[38;5;${shade}m${line}\x1b[0m` : line
-      rows.push({ text: fit(`${' '.repeat(left)}${painted}`, width), hits: [] })
-    })
-    rows.push(blank(width))
-  } else if (fits.logo === 'mark') {
-    const row = new Row(width, skin).mark('TADE')
-    rows.push(centred(row.build(), row.used, width))
+  if (fits.buttons && fits.side !== 0) {
+    for (const line of markAt(fits.side, frame)) {
+      const row = new Row(width, skin).text(line, skin.brand)
+      rows.push(centred(row.build(), row.used, width))
+    }
     rows.push(blank(width))
   }
 
-  if (fits.tagline) {
-    const row = new Row(width, skin).text(looking ? 'looking…' : 'said, and done.', skin.hint)
-    rows.push(centred(row.build(), row.used, width))
-    rows.push(blank(width))
-  }
-
+  // No look at status yet: what is in this project is unknown, so it says so.
+  const where =
+    frame.looking === true
+      ? EMPTY_PANE.looking
+      : project
+        ? emptyPaneIn(shownProject(state, project))
+        : null
   if (fits.buttons) {
-    const row = new Row(width, skin, pointer)
-      .button(
-        '+ New agent',
-        { kind: 'action', name: 'new-agent-where' },
+    const start = (row: Row): Row =>
+      row.button(
+        EMPTY_PANE.start.label,
+        { kind: 'action', name: EMPTY_PANE.start.action },
         project ? 'primary' : 'off',
       )
-      .space(2)
-      .button(
-        'Open project',
-        { kind: 'action', name: 'open-project' },
+    const open = (row: Row): Row =>
+      row.button(
+        EMPTY_PANE.open.label,
+        { kind: 'action', name: EMPTY_PANE.open.action },
         project ? 'rest' : 'primary',
       )
-    if (project) row.space(3).text(`in ${shownProject(state, project)}`, skin.hint)
-    rows.push(centred(row.build(), row.used, width))
+    const presses = stacks(width)
+      ? [start(new Row(width, skin, pointer)), open(new Row(width, skin, pointer))]
+      : [open(start(new Row(width, skin, pointer)).space(2))]
+    const last = presses.at(-1)
+    // Beside the presses only where it fits whole: half a project's name is a
+    // different project's.
+    if (last && where !== null && fits.where === 'beside' && last.used + 3 + where.length <= width)
+      last.space(3).text(where, skin.hint)
+    for (const row of presses) rows.push(centred(row.build(), row.used, width))
+    if (fits.where === 'below') {
+      rows.push(blank(width))
+      const under = new Row(width, skin).text(where ?? '', skin.hint)
+      rows.push(centred(under.build(), under.used, width))
+    }
   }
 
   // A picture sits a little above the middle of what it is in: dead centre in
   // a tall window reads as low, because the eye takes the top of the pane as
   // the top of the page.
-  const above = Math.max(0, Math.floor((height - rowsFor(fits)) * 0.42))
+  const above = Math.max(0, Math.floor((height - rowsFor(fits, width)) * 0.42))
   const drawn = stack([...Array.from({ length: above }, () => blank(width)), ...rows])
   const room = drawn.rows.slice(0, height)
   return {
