@@ -547,7 +547,7 @@ async function railed(made: Engine, origin: string, state: object): Promise<void
     const acts = [...(pane?.querySelectorAll('.empty-acts a') ?? [])].filter((one) => one.checkVisibility())
     return {
       shown: pane?.checkVisibility() ?? false,
-      mark: pane?.querySelector('.quiet-mark')?.checkVisibility() ?? false,
+      mark: (pane?.querySelector('.quiet-mark')?.checkVisibility() ?? false) && (pane?.querySelectorAll('.quiet-mark > span.on').length ?? 0) > 0,
       acts: acts.map((one) => one.textContent),
       standing: document.body.textContent.includes('Where things stand'),
     }
@@ -561,6 +561,27 @@ async function railed(made: Engine, origin: string, state: object): Promise<void
       empty.acts.join('|') === '+ New agent|Open project',
     `pane ${empty.shown}, mark ${empty.mark}, acts ${empty.acts.join('|')}, standing ${empty.standing}`,
   )
+  // Held still where less motion was asked for, as every context here asks;
+  // asked for motion, it turns once the quiet pace's rest (5.2 s) is over.
+  const poses = `[...document.querySelectorAll('.quiet-mark > span')].map((one) => one.className).join()`
+  const rest = await page.evaluate(poses)
+  await page.waitForTimeout(6500)
+  note('empty mark still', 'desk', (await page.evaluate(poses)) === rest, 'less motion asked for')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto(page.url())
+  await page.waitForSelector('.quiet-mark > span.on')
+  let turned = false
+  for (let tries = 0; tries < 80 && !turned; tries++) {
+    await page.waitForTimeout(100)
+    turned = (await page.evaluate(poses)) !== rest
+  }
+  note(
+    'empty mark turns',
+    'desk',
+    turned,
+    turned ? 'a pose after the rest' : 'only the first pose in 8 s',
+  )
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.click('.empty-pane .empty-acts a:has-text("New agent")')
   await page.waitForTimeout(300)
   note('empty new agent', 'desk', page.url().includes('v=start'), page.url())

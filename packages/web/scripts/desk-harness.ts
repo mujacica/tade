@@ -66,6 +66,7 @@ export interface Page {
   setInputFiles(selector: string, files: object[]): Promise<void>
   url(): string
   goBack(): Promise<unknown>
+  emulateMedia(media: object): Promise<void>
 }
 export interface Context {
   newPage(): Promise<Page>

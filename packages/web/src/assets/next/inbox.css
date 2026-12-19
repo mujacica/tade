@@ -311,9 +311,9 @@
   }
 }
 
-/* Nothing open: Tade's mark in the pane's place, breathing slowly — the two
-   amber squares of the rail's own mark, drawn large — and on a machine, as the
-   window's empty pane, + New agent and Open project under it. */
+/* Nothing open: Tade's mark in the pane's place, turning now and then — the
+   window's own frames, a square pixel each (`empty.js`) — and on a machine, as
+   the window's empty pane, + New agent and Open project under it. */
 .empty-pane {
   display: grid;
   place-content: center;
@@ -337,47 +337,12 @@
 .empty-in {
   margin: 0;
 }
-.quiet-mark[hidden] {
-  display: none;
-}
 .quiet-mark {
-  position: relative;
-  width: 96px;
-  height: 96px;
+  display: grid;
+  /* `turningRoom(4)`: twelve pixels each way, the room the mark turns in. */
+  grid-template-columns: repeat(12, 8px);
+  grid-auto-rows: 8px;
 }
-.quiet-mark > span {
-  position: absolute;
-  width: 48px;
-  height: 48px;
+.quiet-mark > span.on {
   background: var(--amber);
-  animation: quiet-mark 5.6s var(--ease) infinite;
-}
-.quiet-mark .qm-a {
-  top: 0;
-  right: 0;
-}
-.quiet-mark .qm-b {
-  bottom: 0;
-  left: 0;
-  animation-delay: -2.8s;
-}
-@keyframes quiet-mark {
-  0%,
-  100% {
-    opacity: 1;
-    transform: translate(0, 0);
-  }
-  50% {
-    opacity: 0.55;
-    transform: translate(var(--qm-x, -6px), var(--qm-y, 6px));
-  }
-}
-.quiet-mark .qm-b {
-  --qm-x: 6px;
-  --qm-y: -6px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .quiet-mark > span {
-    animation: none;
-  }
 }

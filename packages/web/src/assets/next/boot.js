@@ -577,6 +577,7 @@ function draw() {
   const empty = !alone && !screen && !onTalk() && read === null && open === null && card.node.hidden
   emptyPane.node.hidden = !empty
   if (empty) emptyPane.update({ inbox: place.view === 'you', project })
+  else emptyPane.rest()
   pane.node.hidden = screen || onTalk() || read !== null || empty || !card.node.hidden
   if (screen) screens.update({ store: held.store, rows, place, now, alone })
   else screens.rest()

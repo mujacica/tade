@@ -1376,6 +1376,19 @@ declare module '*/assets/next/machine-screen.js' {
 
 declare module '*/assets/next/empty.js' {
   export function emptyActs(project: string | null): { start: string; open: string }
+  export const MARK_BOX: number
+  export function markPixels(frame: { ms: number; rows: string[] }): boolean[][]
+  export function poseAt(
+    frames: readonly { ms: number; rows: string[] }[],
+    ms: number,
+  ): { at: number; next: number }
+}
+
+declare module '*/assets/tade-mark.js' {
+  type Mark = typeof import('@tade/core/tade-mark')
+  export const EMPTY_PANE: Mark['EMPTY_PANE']
+  export const QUIET_PACE: Mark['QUIET_PACE']
+  export const markFrames: Mark['markFrames']
 }
 
 declare module '*/assets/next/settings-groups.js' {
