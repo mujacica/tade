@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { WAITING_GROUP_WORDS, WAITING_GROUPS } from '@tade/core/waiting'
 import type { Glance, GlanceQueued, GlanceTask } from '@tade/protocol/glance'
 import { describe, expect, it } from 'vitest'
@@ -374,5 +375,46 @@ describe('the address', () => {
     const at = placeFrom('?v=history&p=pay,web&q=fix%20refunds')
     expect(historyPath(at)).toBe('/v1/history?p=pay,web&q=fix+refunds')
     expect(historyPath(placeFrom('?v=history'))).toBe('/v1/history')
+  })
+})
+
+describe('the desk putting a screen in its main', () => {
+  // The desk's own `show`, out of `desk.js` as the page has it, over a stand-in
+  // `main` that counts what is taken out: the History asks for its screen again
+  // at every pause in typing a word to find, and taking the screen out blurs the box.
+  const page = readFileSync(new URL('../src/desk/desk.js', import.meta.url), 'utf8')
+  const source = page.slice(page.indexOf('function show('), page.indexOf('/**\n * A POST'))
+  const showIn = (main: { childNodes: unknown[]; replaceChildren(...children: unknown[]): void }) =>
+    new Function('main', `${source}; return show`)(main) as (...children: unknown[]) => void
+  const mainWith = (...held: unknown[]) => {
+    const main = {
+      childNodes: held,
+      replaced: 0,
+      replaceChildren(...children: unknown[]) {
+        main.replaced++
+        main.childNodes = children
+      },
+    }
+    return main
+  }
+
+  it('leaves the screen already there where it is, so what has the focus in it keeps it', () => {
+    const history = {}
+    const main = mainWith(history)
+    showIn(main)(history)
+    expect(main.replaced).toBe(0)
+    expect(main.childNodes).toEqual([history])
+  })
+
+  it('puts another screen in place of the one there', () => {
+    const history = {}
+    const tasks = {}
+    const main = mainWith(history)
+    const show = showIn(main)
+    show(tasks)
+    expect(main.childNodes[0]).toBe(tasks)
+    show(history, tasks)
+    expect(main.replaced).toBe(2)
+    expect(main.childNodes).toEqual([history, tasks])
   })
 })
