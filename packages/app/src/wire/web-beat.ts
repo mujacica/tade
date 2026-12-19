@@ -6,6 +6,7 @@ import type {
   QueueFacts,
   Spend,
   TadeEvent,
+  TaskWorked,
   Watched,
   Workspace,
 } from '@tade/core'
@@ -13,6 +14,7 @@ import {
   markOf,
   overridesFrom,
   planStandings,
+  signsInAs,
   startOfToday,
   titlesOf,
   writtenOrder,
@@ -20,6 +22,7 @@ import {
 import type { JudgeFinding } from '@tade/extensions-core'
 import { type Offer, offer, type WorkerCapabilities } from '@tade/harnesses-core'
 import {
+  type AgentVitalsIn,
   type CheckTreeIn,
   commandOut,
   type DeskIn,
@@ -46,6 +49,7 @@ import type { ActionsView, NoteShown } from '../frame.ts'
 import type { Transcript } from '../transcript.ts'
 import type { Wiring } from './context.ts'
 import { heldFindings } from './findings.ts'
+import { accountChip } from './routes.ts'
 import type { CheckRecords } from './web-checks.ts'
 import { type DeskRead, desksHeld } from './web-desk.ts'
 import { documentsHeld } from './web-documents.ts'
@@ -227,6 +231,7 @@ export function partsFrom(
       commandOf: commandsFrom(wire),
       ...(live.stateSince ? { stateSince: (task: string) => live.stateSince?.(task) ?? null } : {}),
       doing: doingsOf(wire),
+      vitals: vitalsOf(wire, live),
       titles: titlesOf(wire.opts.config),
       plans: planStandings(wire.opts.client.planUsage(), wire.now()),
       machineUpSince: kept.upSince,
@@ -242,6 +247,58 @@ export function partsFrom(
     (task) => steeringFor(wire.opts.client, task),
     kept.factory,
   )
+}
+
+/**
+ * What the window says over and under each agent's lane, for the away view to
+ * say the same: what it runs on now (`Live.vitals`, what its harness last
+ * said), its sign-in as the rule's chip says it (`accountChip`, by the account
+ * its run started on), how long it has worked and when its turn began
+ * (`Live.workedByTask`), and its tokens over its whole life (`spendByTask`, as
+ * its lane counts them: cache reads and writes are input). All of it held
+ * already — nothing is asked of a harness or read from a disk here.
+ */
+export function vitalsOf(
+  wire: Wiring,
+  live: Held,
+): (task: string, ran: { harness: string; account: string }) => AgentVitalsIn {
+  const worked = live.workedByTask?.() ?? null
+  const spent = live.spendByTask?.() ?? null
+  const sources = wire.opts.client.planUsage()
+  const now = wire.now()
+  return (task, ran) => {
+    const said = live.vitals?.(task) ?? null
+    const time = worked?.get(task) ?? null
+    const spend = spent?.[task] ?? null
+    const input = spend === null ? 0 : spend.input + spend.cacheRead + spend.cacheWrite
+    const output = spend?.output ?? 0
+    const chip =
+      ran.harness === ''
+        ? null
+        : accountChip(signsInAs(ran.harness), ran.account || null, null, sources, now)
+    return {
+      model: said?.model ?? null,
+      thinking: said?.thinking ?? null,
+      context: { tokens: said?.contextTokens ?? null, percent: said?.contextPercent ?? null },
+      account:
+        chip === null
+          ? null
+          : {
+              label: chip.label,
+              left:
+                chip.left === null
+                  ? null
+                  : {
+                      percent: chip.left.percent,
+                      window: chip.left.window,
+                      atMost: chip.left.atMost === true,
+                      ago: chip.left.ago ?? null,
+                    },
+            },
+      worked: time === null ? null : { ms: time.ms, unknown: time.unknown, since: time.since },
+      tokens: input + output > 0 ? { input, output } : null,
+    }
+  }
 }
 
 /**
@@ -400,6 +457,9 @@ export function beatParts(
         doing: doingOut(live.doing?.get(task.id), (about) =>
           live.commandOf ? live.commandOf(about, task.worktree) : '',
         ),
+        ...(live.vitals
+          ? { vitals: live.vitals(task.id, ran.get(task.id) ?? nothingKnown().ran) }
+          : {}),
       })
     }
   }
@@ -464,6 +524,17 @@ export interface Held extends DeskRead {
   watchedOf(schedule: string): Watched
   /** When a task's agent last began a state, out of the whole journal (`StateSince`). */
   stateSince?(task: string): number | null
+  /** What an agent last said it runs on (`Live.vitals`). */
+  vitals?(task: string): {
+    model: string | null
+    thinking: string | null
+    contextPercent: number | null
+    contextTokens?: number | null
+  } | null
+  /** Each task's working time over its whole life (`Live.workedByTask`). */
+  workedByTask?(): ReadonlyMap<string, TaskWorked> | null
+  /** Each task's spend over its whole life (`Live.spendByTask`). */
+  spendByTask?(): Record<string, Spend> | null
 }
 
 /**
@@ -504,6 +575,12 @@ export interface Beatable {
   stateSince?: (task: string) => number | null
   /** Each task's agent's newest tool call the window watched, raw (`doingsOf`). */
   doing?: ReadonlyMap<string, RawDoing>
+  /**
+   * What the window says over and under each agent's lane (`vitalsOf`): its
+   * model, thinking, context, sign-in, working time and tokens. Absent, none
+   * cross.
+   */
+  vitals?: (task: string, ran: { harness: string; account: string }) => AgentVitalsIn
   machineUpSince: number | null
   /** When `spendToday`'s fold starts, which is the period every figure covers. */
   spendSince: number | null

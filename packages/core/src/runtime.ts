@@ -134,6 +134,16 @@ export interface Runtime {
   workingUnknown: number
 }
 
+/** One task's working time, as `RuntimeFold.workedByTask` folds it. */
+export interface TaskWorked {
+  /** In turns that ended. */
+  ms: number
+  /** Whether a run of it could not say what it worked: `ms` is then a floor. */
+  unknown: boolean
+  /** When the turn under way began; null between turns. */
+  since: number | null
+}
+
 export function noRuntime(): Runtime {
   return { ms: 0, runs: 0, running: false, workingMs: 0, workingUnknown: 0 }
 }
@@ -273,6 +283,31 @@ export class RuntimeFold {
    */
   get openRuns(): readonly { task: string | null; at: number }[] {
     return [...this.open.values()].map((run) => ({ task: run.task, at: run.at }))
+  }
+
+  /**
+   * How long each task's agents have worked, over its whole life, as an
+   * agent's lane says it under its box: the turns that ended (`ms`), and when
+   * the turn under way began (`since`, null between turns), so a surface adds
+   * `now - since` itself — `worked 15m 10s`, `turn 2m 4s` — and the figure it
+   * is sent moves only when a turn begins or ends, never with the clock.
+   * `unknown` where a run could not say what it worked (`workingUnknown`).
+   */
+  workedByTask(): ReadonlyMap<string, TaskWorked> {
+    const out = new Map<string, TaskWorked>()
+    const add = (run: Run, open: boolean) => {
+      if (run.task === null) return
+      const was = out.get(run.task) ?? { ms: 0, unknown: false, since: null }
+      let ms = 0
+      for (let at = 0; at < run.turns.length; at += 2)
+        ms += Math.max(0, (run.turns[at + 1] ?? 0) - (run.turns[at] ?? 0))
+      const since =
+        open && run.turnAt !== null ? Math.min(run.turnAt, was.since ?? run.turnAt) : was.since
+      out.set(run.task, { ms: was.ms + ms, unknown: was.unknown || run.unknown, since })
+    }
+    for (const run of this.ended) add(run, false)
+    for (const run of this.open.values()) add(run, true)
+    return out
   }
 
   add(event: TadeEvent): void {

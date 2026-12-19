@@ -24,6 +24,7 @@ import type { JudgeFinding } from '@tade/extensions-core'
 import type { Offer } from '@tade/harnesses-core'
 import type {
   AgentLane,
+  AgentVitalsIn,
   Can,
   Cannot,
   ChatIn,
@@ -103,6 +104,8 @@ export interface TaskExtra {
   since?: number | null
   /** Its agent's newest tool call the window saw, cleaned as a command is (`doingFrom`). */
   doing?: DoingIn | null
+  /** What the window says over and under its agent's lane (`AgentVitalsIn`); absent where not read. */
+  vitals?: AgentVitalsIn
 }
 
 /**
@@ -415,6 +418,7 @@ export function taskIn(task: Task, extra: TaskExtra, pending: number): TaskIn {
     spend: extra.spend ?? noSpendAt(),
     checks: checksIn(extra.work, extra.overridden),
     review: git?.pr ?? null,
+    ...(extra.vitals === undefined ? {} : { vitals: extra.vitals }),
   }
 }
 

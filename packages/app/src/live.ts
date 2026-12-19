@@ -30,6 +30,7 @@ import {
   summariseWork,
   type TadeEvent,
   type TaskState,
+  type TaskWorked,
   type Upstream,
   UsageFold,
   type Watched,
@@ -249,6 +250,8 @@ export class Live {
   private spentEver: { of: number; byTask: SpendReport['byTask'] } | null = null
   /** The last runtime fold: the day, the run events and the moment it was of. */
   private ran: { since: number; of: number; at: number; report: RuntimeReport } | null = null
+  /** The last whole-life working time by task, and the run events it was of. */
+  private workedEver: { of: number; byTask: ReadonlyMap<string, TaskWorked> } | null = null
   /**
    * When commits and check runs were last picked up. Opening the workbench
    * has just done it, so the window's own first look is a minute away.
@@ -925,12 +928,20 @@ export class Live {
   }
 
   /** What an agent last said it runs on. */
-  vitals(
-    task: string | null,
-  ): { model: string | null; thinking: string | null; contextPercent: number | null } | null {
+  vitals(task: string | null): {
+    model: string | null
+    thinking: string | null
+    contextPercent: number | null
+    contextTokens?: number | null
+  } | null {
     const vitals = task ? this.opts.client.vitals(task) : null
     return vitals
-      ? { model: vitals.model, thinking: vitals.thinking, contextPercent: vitals.contextPercent }
+      ? {
+          model: vitals.model,
+          thinking: vitals.thinking,
+          contextPercent: vitals.contextPercent,
+          contextTokens: vitals.contextTokens,
+        }
       : null
   }
 
@@ -1011,6 +1022,23 @@ export class Live {
     const report = this.runtime.report({ since, now })
     this.ran = { since, of: this.runtime.size, at: now, report }
     return report
+  }
+
+  /**
+   * How long each task's agents have worked, over its whole life, and when its
+   * turn under way began (`RuntimeFold.workedByTask`): what an agent's lane
+   * says as `worked 15m 10s` and `turn 2m 4s`, for the surfaces that do not
+   * draw its lane (the away view). Kept as `spendByTask` is, by the count of
+   * run lines folded — the clock is the reader's to add. Null until the lists
+   * are read: unknown, never nought.
+   */
+  workedByTask(): ReadonlyMap<string, TaskWorked> | null {
+    if (!this.read) return null
+    const kept = this.workedEver
+    if (kept && kept.of === this.runtime.size) return kept.byTask
+    const byTask = this.runtime.workedByTask()
+    this.workedEver = { of: this.runtime.size, byTask }
+    return byTask
   }
 
   /** A rendered snapshot of a lane's screen, or nothing if it has none. */

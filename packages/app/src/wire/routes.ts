@@ -113,6 +113,32 @@ export function leftOf(source: PlanSource, now: number): NonNullable<Frame['acco
   }
 }
 
+/**
+ * An agent's sign-in as its header's rule says it — `@personal · 56% of 7d
+ * left` — out of the sign-in it runs as (`signIn`, `signsInAs` of its harness)
+ * and the account's name (null: its own). One reading for the window's chip and
+ * the away view's (`web-beat.ts`), so the two never say a plan two ways.
+ *
+ * What is left is read where the strip and tade_limits read it: each harness's
+ * last reading, or the journal's newest `plan_said`, which the workbench keeps
+ * as agents write it. This asks nobody anything, so it is free on the beat.
+ */
+export function accountChip(
+  signIn: string,
+  name: string | null,
+  ownName: string | null,
+  sources: readonly PlanSource[],
+  now: number,
+): { label: string; left: NonNullable<Frame['account']>['left'] } {
+  const source = sources.find((one) => one.harness === signIn && one.account === name)
+  const called = name ?? ownName ?? source?.ownName ?? null
+  return {
+    // By the account alone: which harness it is on is never the person's to read.
+    label: called === null ? 'default' : `@${called}`,
+    left: source ? leftOf(source, now) : null,
+  }
+}
+
 /** What this subject needs from the rest of the window. */
 export interface RoutesDeps {
   /** Another machine's agents, as their rows' ids name them (`there.ts`): their header and their acts. */
@@ -456,19 +482,14 @@ export class Routes implements Subject {
     const signIn = signsInAs(harness)
     const name = this.accountByTask.get(task) ?? null
     const row = this.deps.accounts().find((one) => one.harness === signIn && one.name === name)
-    // What is left is read where the strip and tade_limits read it: each
-    // harness's last reading, or the journal's newest `plan_said`, which the
-    // workbench keeps as agents write it. The accounts list was read only at
-    // the window's start, a move or Settings, so this went stale while agents
-    // used the plan; this asks nobody anything, so it is free on the beat.
-    const source = this.wire.opts.client
-      .planUsage()
-      .find((one) => one.harness === signIn && one.account === name)
-    const called = name ?? row?.ownName ?? source?.ownName ?? null
     return {
-      // By the account alone: which harness it is on is never the person's to read.
-      label: called === null ? 'default' : `@${called}`,
-      left: source ? leftOf(source, this.wire.now()) : null,
+      ...accountChip(
+        signIn,
+        name,
+        row?.ownName ?? null,
+        this.wire.opts.client.planUsage(),
+        this.wire.now(),
+      ),
       movable: this.offersByTask.get(task)?.accounts ?? false,
     }
   }

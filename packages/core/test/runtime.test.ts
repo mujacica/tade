@@ -92,6 +92,39 @@ describe('RuntimeFold', () => {
   })
 })
 
+// What an agent's lane says under its box (`worked 15m 10s`) and beside what it
+// is doing (`turn 2m 4s`), for the away view, which draws no lane: the turns
+// that ended, and when the one under way began, so the clock is the reader's.
+describe('RuntimeFold.workedByTask', () => {
+  it('adds every turn of a task that ended, and says when the one under way began', () => {
+    const fold = new RuntimeFold()
+    for (const line of [
+      started(90),
+      event('turn_started', { ts: at(85) }),
+      event('turn_done', { ts: at(80) }),
+      exited(75),
+      started(20),
+      event('turn_started', { ts: at(12) }),
+      event('turn_done', { ts: at(10) }),
+      event('turn_started', { ts: at(4) }),
+    ])
+      fold.add(line)
+    const worked = fold.workedByTask().get('checkout/refunds')
+    expect(worked).toEqual({ ms: 7 * MINUTE, unknown: false, since: Date.parse(at(4)) })
+  })
+
+  it('says a run that could not say what it worked, and no turn between turns', () => {
+    const fold = new RuntimeFold()
+    for (const line of [started(30), event('turn_done', { ts: at(20) }), exited(10)]) fold.add(line)
+    expect(fold.workedByTask().get('checkout/refunds')).toEqual({
+      ms: 0,
+      unknown: true,
+      since: null,
+    })
+    expect(fold.workedByTask().has('checkout/search')).toBe(false)
+  })
+})
+
 describe('runtimeFrom', () => {
   it('has run for no time when nothing has run', () => {
     expect(runtimeFrom([], { now: NOW }).total).toEqual(noRuntime())

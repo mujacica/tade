@@ -347,6 +347,45 @@ export interface TaskIn {
   checks: ChecksIn
   /** The review this branch is out for. `url` is carried only with `reviews`. */
   review: { state: ReviewState; url: string } | null
+  /**
+   * What the window's header and the line under its lane say of the agent
+   * (`AgentVitalsIn`), or absent where nothing is known — before the window
+   * looked, or from an older Tade.
+   */
+  vitals?: AgentVitalsIn
+}
+
+/**
+ * What an agent runs on and has done, as the window draws it over and under its
+ * lane: `opus-5-5 · high · ctx 62%` in its header, `@personal · 56% of 7d left`
+ * on the rule, `turn 15m 10s` beside what it is doing and `worked 15m 10s ·
+ * ↑ 4.0M ↓ 78k tokens` under its box. Metadata, every field: a model's and a
+ * level's own names, a sign-in's name, percents, moments and counts — no path,
+ * no id, nothing an agent said. Absent is *not said*, never nought.
+ */
+export interface AgentVitalsIn {
+  /** The model it says it runs on now (`RunVitals.model`), or null where it has not said. */
+  model: string | null
+  /** How hard it thinks, as its harness took the level; null where it has not said. */
+  thinking: string | null
+  /** How much of its context it holds: tokens and percent, each null where not said. */
+  context: { tokens: number | null; percent: number | null }
+  /**
+   * The sign-in it runs on, as the window's rule names it (`@personal`,
+   * `default`), and what is left of that plan's fullest window; null where the
+   * window shows no chip.
+   */
+  account: {
+    label: string
+    left: { percent: number; window: string; atMost: boolean; ago: number | null } | null
+  } | null
+  /**
+   * How long it has worked over its whole life in turns that ended, and when
+   * its turn under way began (`TaskWorked`); null before the journal was read.
+   */
+  worked: { ms: number; unknown: boolean; since: number | null } | null
+  /** Its tokens over its whole life, in and out, as its lane counts them; null where none were recorded. */
+  tokens: { input: number; output: number } | null
 }
 
 /**

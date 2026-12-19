@@ -8,6 +8,7 @@ import { intakeRow, runRow, sourceRow } from './factory.ts'
 import { withoutPaths } from './fields.ts'
 import { inboxOut } from './inbox-out.ts'
 import {
+  type AgentVitalsIn,
   type ChatIn,
   type CheckRunIn,
   type CheckTreeIn,
@@ -218,8 +219,52 @@ function taskRow(task: TaskIn, budget: Budget): TaskRow {
     lanes: task.lanes,
     servers: [...(task.servers ?? [])],
     review: task.review === null ? null : { state: task.review.state, url: task.review.url },
+    ...(task.vitals === undefined ? {} : { vitals: vitalsRow(task.vitals) }),
   }
 }
+
+/**
+ * What the window says over and under an agent's lane, as a row carries it:
+ * names cut to a line (`SOME`), its turn's start a moment rather than an age,
+ * so a tick of the clock moves no row (`delta.ts`).
+ */
+function vitalsRow(vitals: AgentVitalsIn): NonNullable<TaskRow['vitals']> {
+  const line = (text: string | null) => (text === null ? null : SOME(text.slice(0, NAME_MOST)))
+  return {
+    model: line(vitals.model),
+    thinking: line(vitals.thinking),
+    context: {
+      tokens:
+        vitals.context.tokens === null ? null : Math.max(0, Math.round(vitals.context.tokens)),
+      percent: vitals.context.percent,
+    },
+    account:
+      vitals.account === null
+        ? null
+        : {
+            label: vitals.account.label.slice(0, NAME_MOST),
+            left: vitals.account.left === null ? null : { ...vitals.account.left },
+          },
+    worked:
+      vitals.worked === null
+        ? null
+        : {
+            ms: Math.max(0, vitals.worked.ms),
+            unknown: vitals.worked.unknown,
+            since: ISO_OR(vitals.worked.since),
+          },
+    tokens:
+      vitals.tokens === null
+        ? null
+        : {
+            input: Math.max(0, Math.round(vitals.tokens.input)),
+            output: Math.max(0, Math.round(vitals.tokens.output)),
+          },
+  }
+}
+
+/** How long a model's or a level's name may be on a row. */
+const NAME_MOST = 80
 
 function queueRow(item: QueueIn, budget: Budget): QueueRow {
   return {

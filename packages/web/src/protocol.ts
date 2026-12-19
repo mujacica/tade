@@ -304,6 +304,48 @@ export const TaskRowSchema = z.strictObject({
   spend: SpendOutSchema.nullable(),
   checks: ChecksOutSchema,
   review: z.strictObject({ state: ReviewState, url: z.string().nullable() }).nullable(),
+  /**
+   * What the window says over and under the agent's lane (`AgentVitalsIn`): its
+   * model, thinking and context in the header, its sign-in on the rule, its
+   * turn's time and its whole life's working time and tokens under the box.
+   * Optional because another machine's copy from an older Tade has none:
+   * absent is *not said*, and so is each null inside.
+   */
+  vitals: z
+    .strictObject({
+      model: z.string().nullable(),
+      thinking: z.string().nullable(),
+      context: z.strictObject({
+        tokens: z.int().nonnegative().nullable(),
+        percent: z.number().nullable(),
+      }),
+      account: z
+        .strictObject({
+          label: z.string(),
+          left: z
+            .strictObject({
+              percent: z.number(),
+              window: z.string(),
+              atMost: z.boolean(),
+              /** How long ago it was said, where that is worth saying. */
+              ago: z.number().nonnegative().nullable(),
+            })
+            .nullable(),
+        })
+        .nullable(),
+      /** `since` is a moment, so the row moves only when a turn begins or ends. */
+      worked: z
+        .strictObject({
+          ms: z.number().nonnegative(),
+          unknown: z.boolean(),
+          since: z.string().nullable(),
+        })
+        .nullable(),
+      tokens: z
+        .strictObject({ input: z.int().nonnegative(), output: z.int().nonnegative() })
+        .nullable(),
+    })
+    .optional(),
 })
 export type TaskRow = z.infer<typeof TaskRowSchema>
 
