@@ -43,10 +43,11 @@ const here = (relative: string) => fileURLToPath(new URL(relative, import.meta.u
 export const HOST_CODE: readonly string[] = [
   here('./'),
   here('../vendor/'),
-  here('../package.json'),
   here('../../core/src/'),
   here('../../../core/src/'),
   // A dependency moved by an install, in a checkout; absent from the tarball, so never a change.
+  // Not this package's `package.json`: the tarball has none (`stage` refuses a second one), and a
+  // dependency added to it moves this lockfile too.
   here('../../../../pnpm-lock.yaml'),
 ]
 
