@@ -312,6 +312,25 @@ describe('the agent host', () => {
     await adapter.detach()
   })
 
+  it('opens at once what a host that started again on new code handed it, counted as no throw', async () => {
+    const dir = tmp('tade-host-')
+    const cwd = tmp('tade-host-cwd-')
+    const launch = launchIn(dir, 'a')
+    const next = spawn(process.execPath, [HOST_PATH, dir, '--handed=0'], {
+      stdio: ['pipe', 'ignore', 'ignore'],
+      detached: true,
+    })
+    next.unref()
+    if (next.pid) hosts.push(next.pid)
+    const open = { type: 'open', launch, cwd, env: { PATH: process.env.PATH ?? '' }, opening: '' }
+    next.stdin?.end(`${JSON.stringify(open)}\n`)
+    const log = () =>
+      existsSync(hostPaths(dir).log) ? readFileSync(hostPaths(dir).log, 'utf8') : ''
+    await until(() => log().includes(`opening ${launch}`))
+    expect(log()).toContain('handed 1 agent(s) by a host that started again on new code')
+    expect(log()).not.toContain('in a row')
+  })
+
   it('passes what it was handed to the host holding the lock, rather than dropping it', async () => {
     const dir = tmp('tade-host-')
     const cwd = tmp('tade-host-cwd-')

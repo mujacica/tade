@@ -9,6 +9,7 @@ import { Agent, type AgentView } from './agent.ts'
 import { sweepCalls } from './calls.ts'
 import { type HostToLane, hostPaths, LaneToHost, wireLine } from './host-wire.ts'
 import { HOST_PATH, reachHost, tellHost } from './lane-view.ts'
+import { CodeWatch, codeLoads, codeStamp, HOST_CODE, LOOK_EVERY_MS } from './own-code.ts'
 
 // The agent host: one detached process per Tade home that holds every durable agent's Pi Durable
 // Harness, so agents keep working when the window closes — Tade's promise that closing it is
@@ -40,6 +41,11 @@ import { HOST_PATH, reachHost, tellHost } from './lane-view.ts'
 // (`waitBeforeOpening`): a throw that passes heals itself. Only `HANDED_AT_MOST` such throws in a
 // row end it, because a throw in opening them would otherwise go round for ever — and that is
 // left beside the log (`paths.gaveUp`) for the adapter to say to Tade, since nobody reads the log.
+//
+// **New code is started on.** Node loads a module once, so a host holding agents for days ran the
+// harness it started on while fixes landed under it (`own-code.ts`). Once its code changed,
+// settled and loads, and its agents are between turns, it hands them to a host it starts on the
+// new code (`--handed=0`: not a throw), which changes nothing of anybody's but the code.
 
 const [dir, handedFlag] = process.argv.slice(2)
 if (!dir) {
@@ -58,7 +64,10 @@ const HANDED_AT_MOST = 10
 /** Started by a host that threw, its agents' `open`s coming on stdin (`handOver`). */
 const handedAs = /^--handed(?:=(\d+))?$/.exec(handedFlag ?? '')
 const handed = handedAs !== null
-/** How many hosts in a row threw soon after being handed them, this one's start included. */
+/**
+ * How many hosts in a row threw soon after being handed them, this one's start included: nought
+ * for one handed its agents by a host that started again on new code.
+ */
 const inARow = handedAs ? Number(handedAs[1] ?? 1) : 0
 /** When it opened what it was handed: a throw within `HANDED_FOR_MS` of it is one more in a row. */
 let openedAt = Date.now()
@@ -192,7 +201,8 @@ const server = createServer((socket) => {
 })
 
 let ending = false
-async function end(why: string, handing = 0): Promise<void> {
+/** `handing`: hand the agents to a host started now, as `--handed=<handing>`; null hands nothing. */
+async function end(why: string, handing: number | null = null): Promise<void> {
   if (ending) return
   ending = true
   log(`ending: ${why}`)
@@ -208,7 +218,7 @@ async function end(why: string, handing = 0): Promise<void> {
     log(`could not remove its socket: ${err.message}`),
   )
   releaseLock()
-  if (handing > 0 && held.length > 0) {
+  if (handing !== null && held.length > 0) {
     await handOver(held, handing).catch((err: Error) =>
       log(`could not hand its agents over: ${err.message}`),
     )
@@ -266,7 +276,7 @@ process.on('uncaughtException', (err) => {
       log(`could not leave that for Tade: ${(failed as Error).message}`)
     }
   }
-  void end('it threw', next > HANDED_AT_MOST ? 0 : next)
+  void end('it threw', next > HANDED_AT_MOST ? null : next)
 })
 process.on('unhandledRejection', (err) => log(`unawaited: ${String(err)}`))
 
@@ -354,8 +364,10 @@ async function start(): Promise<void> {
   if (given.length > 0) {
     const wait = waitBeforeOpening(inARow)
     log(
-      `handed ${given.length} agent(s) by a host that threw` +
-        (wait > 0 ? `, ${inARow} in a row: opening them in ${wait / 1000}s` : ''),
+      inARow === 0
+        ? `handed ${given.length} agent(s) by a host that started again on new code`
+        : `handed ${given.length} agent(s) by a host that threw` +
+            (wait > 0 ? `, ${inARow} in a row: opening them in ${wait / 1000}s` : ''),
     )
     // Held while it waits, so a throw now hands them on still.
     for (const one of given) opens.set(one.launch, one)
@@ -372,6 +384,33 @@ async function start(): Promise<void> {
     )
   void sweep()
   setInterval(() => void sweep(), SWEEP_EVERY_MS).unref()
+  await watchOwnCode()
+}
+
+/** Look at its own code on a slow beat, and start again on it once it changed (`own-code.ts`). */
+async function watchOwnCode(): Promise<void> {
+  const watch = new CodeWatch({
+    stamp: () => codeStamp(HOST_CODE),
+    loads: () => codeLoads(HOST_PATH),
+    quiet: () => [...agents.values()].every((agent) => !agent.working),
+    now: Date.now,
+    log,
+  })
+  await watch.begin()
+  let looking = false
+  setInterval(() => {
+    if (looking || ending) return
+    looking = true
+    watch
+      .look()
+      .then((owed) => {
+        if (owed) void end('its code changed', 0)
+      })
+      .catch((err: Error) => log(`could not look at its own code: ${err.message}`))
+      .finally(() => {
+        looking = false
+      })
+  }, LOOK_EVERY_MS).unref()
 }
 
 start().catch((err: Error) => {

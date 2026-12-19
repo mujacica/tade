@@ -27,6 +27,10 @@ you will find. What is still true of them:
   provider is signed in pi's way (`pi-models.ts`, `~/.pi/agent`).
 - **A boxed agent runs beside its box on a key the node keeps**; there is no subscription route for
   a box yet.
+- **A fix to the harness reaches running agents by itself.** The agent host outlives windows for
+  days and Node loads a module once, so it watches its own code (`own-code.ts`) and, once a change
+  has settled, loads and its agents are between turns, hands them to a host on the new code
+  (`--handed=0`). Never tell a person to restart the host after a harness fix.
 
 A second harness is an adapter, a line in `HARNESS_ADAPTERS` and an id in `HARNESS_IDS` and
 `HARNESS_CHOICES` — and the conformance suite below.

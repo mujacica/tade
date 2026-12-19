@@ -210,6 +210,11 @@ export class Agent {
     this.env = agentEnv(env)
   }
 
+  /** Whether a turn is under way: the host starts again on new code only between turns. */
+  get working(): boolean {
+    return this.watcher.working
+  }
+
   /** What a lane that starts viewing now is shown: its newest entries, then where it is now. */
   replay(): HostToLane[] {
     let lines: Record<string, unknown>[] = []
