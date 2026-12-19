@@ -111,7 +111,11 @@ function deadKeys(): { found: DeadKey[]; probe: DeadKey[]; spreads: number } {
     if (file.isDeclarationFile) continue
     if (!file.fileName.startsWith(ROOT) || file.fileName.includes('node_modules')) continue
     const walk = (node: ts.Node): void => {
-      if (ts.isObjectLiteralExpression(node)) {
+      // Only a literal with a spread in it is asked its contextual type. Asking
+      // every literal — 75,000 of them against 7,500 with a spread — took the
+      // checker past 2 GB, which is the whole of the heap Node gives a worker
+      // on a 7 GB macOS runner, and the worker died of it.
+      if (ts.isObjectLiteralExpression(node) && node.properties.some(ts.isSpreadAssignment)) {
         const contextual = checker.getContextualType(node)
         // No contextual type is nothing to check against: the literal's own
         // type is whatever it says, and no key in it can be dead.
