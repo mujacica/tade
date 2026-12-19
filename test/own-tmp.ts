@@ -272,6 +272,20 @@ export const MADE_ENV = 'TADE_SUITE_MADE'
 /** Marks `node:fs` once it records, since every test file loads the setup files again. */
 const RECORDING = Symbol.for('tade.own-tmp.recording')
 
+/** Where `recordMade` keeps every folder this process made, inside the root or out of it. */
+const MADE_HERE = Symbol.for('tade.own-tmp.made-here')
+
+/**
+ * Every folder under a guarded name this process made since `recordMade`, as
+ * the path it really is: whose a home is, which `own-hosts.ts` ends the agent
+ * hosts of.
+ */
+export function madeByThisProcess(): Set<string> {
+  const globals = globalThis as Record<symbol, Set<string> | undefined>
+  globals[MADE_HERE] ??= new Set()
+  return globals[MADE_HERE]
+}
+
 /**
  * From now on, every folder this process makes under a guarded name outside
  * the run's root goes in the run's ledger (`MADE_ENV`), as the path it really
@@ -287,10 +301,11 @@ export function recordMade(env: NodeJS.ProcessEnv = process.env): void {
   let unwritten = false
   const note = (made: unknown) => {
     const ledger = env[MADE_ENV]
-    if (!ledger || typeof made !== 'string' || !guarded(basename(made))) return
+    if (typeof made !== 'string' || !guarded(basename(made))) return
     try {
       const path = join(realpathSync(dirname(made)), basename(made))
-      if (path.startsWith(`${dirname(ledger)}/`)) return
+      madeByThisProcess().add(path)
+      if (!ledger || path.startsWith(`${dirname(ledger)}/`)) return
       appendFileSync(ledger, `${path}\n`)
     } catch (err) {
       // The folder was made all the same; what is lost is the run being able

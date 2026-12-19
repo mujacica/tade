@@ -37,8 +37,14 @@ export default defineConfig({
     // why these are loaded for every file rather than asked for per package.
     // And what a test makes outside its run's temp root is written down as
     // the run's, so the temp guard answers for that and nothing else
-    // (`test/made-here.ts`).
-    setupFiles: ['./test/own-home.ts', './test/no-gui.ts', './test/made-here.ts'],
+    // (`test/made-here.ts`). And the agent hosts a file's tests started end with
+    // the file (`test/own-hosts.ts`).
+    setupFiles: [
+      './test/own-home.ts',
+      './test/no-gui.ts',
+      './test/made-here.ts',
+      './test/own-hosts.ts',
+    ],
     // A full suite waits for this machine's turn, however it was started —
     // `test/one-suite.ts` says why it is here rather than in a script.
     globalSetup: ['./test/one-suite.ts'],

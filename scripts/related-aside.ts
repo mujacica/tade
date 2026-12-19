@@ -32,7 +32,7 @@ export { STANDS_ASIDE } from '../packages/checks/core/src/related.ts'
  */
 export const EVERYTHING: readonly RegExp[] = [
   /^vitest\.config\.ts$/,
-  /^test\/(no-gui|own-home|one-suite|own-tmp)\.ts$/,
+  /^test\/(no-gui|own-home|one-suite|own-tmp|own-hosts)\.ts$/,
   // Any manifest, as vitest's own `forceRerunTriggers` has it.
   /(^|\/)package\.json$/,
   /^pnpm-lock\.yaml$/,
