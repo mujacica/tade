@@ -1,8 +1,8 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2         ╭─ Open a project ───────────────────────────────────────────────────── esc ─╮▾     high ▾     ×   
+ ▾ AGENTS  2         ╭─ Open a project ───────────────────────────────────────────────────── esc ─╮ude-opus-5 ▾     ×   
                      │   ‹    ›    ↑    ~ / src                         ▏filter, or a path        │─────────────────────
- ▌ ! stripe-v15   880│                                                                            │                     
+ ▌ ! stripe-v15      │                                                                            │                     
  ▌   wants you to app│ RECENT                                                                    ▕│                     
                      │ ● checkout     ~/src/checkout              2h ago                         ▕│                     
    ⠋ refunds         │ ● tade         ~/tade                      4 days ago                     ▕│                     
@@ -10,16 +10,16 @@
                      │ ◆ this folder                              no git                         ▕│                     
  ▸ SMART QUEUE       │▌▸ payments/                                git · main                   › ▕│                     
  ▸ SCHEDULES         │ ▸ payroll/                                 no git                       › ▕│                     
- ▾ CHANGES  3        │ ▸ search/                                  git · main                   › ▕│                     
-  M package.json     │                                                                           ▕│                     
-  A …/webhooks.test.t│                                                                           ▕│                     
+ ▾ CHANGES  3        │ ▸ search/                                  git · main                   › ▕│changed,             
+  M package.json     │                                                                           ▕│nature.              
+  A src/webhooks.test│                                                                           ▕│                     
   M src/webhooks.ts  │                                                                           ▕│                     
                      │                                                                           ▕│                     
  ▾ FILES             │                                                                           ▕│                     
-   ▾ src/            │                                                                           ▕│                     
-       webhooks.test.│                                                                           ▕│                     
-       webhooks.ts   │                                                                           ▕│                     
-   ▸ test/           │                                                                           ▕│                     
+   ▾ src/            │                                                                           ▕│──────────╮          
+       webhooks.test.│                                                                           ▕│          │          
+       webhooks.ts   │                                                                           ▕│          │          
+   ▸ test/           │                                                                           ▕│──────────╯          
      package.json    │                                                                           ▕│                     
 ━   orchestrator     │                                                                           ▕│━━━━━━━   ↑     ↓   ━
                      │                                                                            │                     

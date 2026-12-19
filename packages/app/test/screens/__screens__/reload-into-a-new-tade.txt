@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2            +    █│ stripe-v15    agent    shell    actions     +        claude-opus-5 ▾     high ▾     ×   
-                             █│─────────────────────────────────────────────────────────────────────────────────────────
- ▌ ! stripe-v15   880k tok   █│                                                                                         
- ▌   wants you to approve…   █│                                                                                         
-                             █│                                                                                         
-   ⠋ refunds         $0.62   █│                                                                                         
+ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
+                                          █│────────────────────────────────────────────────────────────────────────────
+ ▌ ! stripe-v15                880k tok   █│                                                                            
+ ▌   wants you to approve npm i stripe…   █│                                                                            
+                                          █│                                                                            
+   ⠋ refunds                      $0.62   █│                                                                            
      working                 ╭─ Reload into the new Tade? ────────────────────────── esc ─╮                             
                              │                                                            │                             
- ▸ SMART QUEUE          none │ Tade was updated to 1a2b3c4. This window runs the one it   │                             
- ▸ SCHEDULES            none │ opened on until it reloads.                                │                             
- ▾ CHANGES  3        vs main │                                                            │ed,                          
-  M package.json       +2 −1 │ 2 agents are running inside this window.                   │e.                           
-  A …/webhooks.test.ts   +48 │ Reload stops them under pty; they reopen where they were.  │                             
-  M src/webhooks.ts   +12 −4 │                                                            │                             
+ ▸ SMART QUEUE          nothi│ Tade was updated to 1a2b3c4. This window runs the one it   │                             
+ ▸ SCHEDULES           nothin│ opened on until it reloads.                                │                             
+ ▾ CHANGES  3                │                                                            │ure API changed,             
+  M package.json             │ 2 agents are running inside this window.                   │vent signature.              
+  A src/webhooks.test.ts     │ Reload stops them under pty; they reopen where they were.  │                             
+  M src/webhooks.ts          │                                                            │                             
                              │                                  Later     Reload anyway   │                             
  ▾ FILES                     ╰────────────────────────────────────────────────────────────╯                             
-   ▾ src/                    ▕│  ╭─ wants approval ─────────────────────────────────────────────╮                       
-       webhooks.test.ts      ▕│  │ bash  npm i stripe@15                                        │                       
-       webhooks.ts           ▕│  │   Allow once     Deny                                        │                       
-   ▸ test/                   ▕│  ╰──────────────────────────────────────────────────────────────╯                       
-     package.json            ▕│                                                                                         
+   ▾ src/                                 ▕│  ╭─ wants approval ─────────────────────────────────────────────╮          
+       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                        │          
+       webhooks.ts                        ▕│  │   Allow once     Deny                                        │          
+   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯          
+     package.json                         ▕│                                                                            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

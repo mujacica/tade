@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2           ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮5 ▾     high ▾     ×   
+ ▾ AGENTS  2           ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮laude-opus-5 ▾     ×   
                        │                                                                        │───────────────────────
- ▌ ! stripe-v15   880k │ ● On — only this Mac can reach it                            port 7654 │                       
+ ▌ ! stripe-v15        │ ● On — only this Mac can reach it                            port 7654 │                       
  ▌   wants you to appro│                                                                        │                       
                        │ ╭─ A DEVICE WANTS TO PAIR ───────────────────────────────────────────╮ │                       
-   ⠋ refunds         $0│ │ iPhone  from your network · 192.168.1.42                           │ │                       
+   ⠋ refunds           │ │ iPhone  from your network · 192.168.1.42                           │ │                       
      working           │ │ will get  full access  · until you sign it out                     │ │                       
                        │ │ █████████████████████████████████████████████░░░░░░░░░░░░ 47s left │ │                       
  ▸ SMART QUEUE         │ │                                                                    │ │                       
  ▸ SCHEDULES           │ │    a     Approve        d     Refuse                               │ │                       
- ▾ CHANGES  3        vs│ ╰────────────────────────────────────────────────────────────────────╯ │                       
-  M package.json       │                                                                        │                       
-  A …/webhooks.test.ts │ PAIR A DEVICE                                                New code  │                       
-  M src/webhooks.ts   +│                                                                        │                       
+ ▾ CHANGES  3          │ ╰────────────────────────────────────────────────────────────────────╯ │I changed,             
+  M package.json       │                                                                        │ignature.              
+  A src/webhooks.test.t│ PAIR A DEVICE                                                New code  │                       
+  M src/webhooks.ts    │                                                                        │                       
                        │                                                                        │                       
  ▾ FILES               │      █▀▀▀▀▀█ ▀█▀▄▀██▀ ▀ ▄▀  ▀▀ █▀▀▀▀▀█                                 │                       
-   ▾ src/              │      █ ███ █ ▄ █▄█ ▀▄█▀▄▀▀▀▄ █ █ ███ █                                 │                       
-       webhooks.test.ts│      █ ▀▀▀ █ █▀▀▀█▀▄▄▀▄ █▄██   █ ▀▀▀ █                                 │                       
-       webhooks.ts     │      ▀▀▀▀▀▀▀ █▄█ █ █ ▀▄▀ █▄█ ▀ ▀▀▀▀▀▀▀                                 │                       
-   ▸ test/             │      █▄  █ ▀█▀█▄▀▀  ███▀▀▄▀▀█▀▀▀█▀█▄ ▀                                 │                       
+   ▾ src/              │      █ ███ █ ▄ █▄█ ▀▄█▀▄▀▀▀▄ █ █ ███ █                                 │────────────╮          
+       webhooks.test.ts│      █ ▀▀▀ █ █▀▀▀█▀▄▄▀▄ █▄██   █ ▀▀▀ █                                 │            │          
+       webhooks.ts     │      ▀▀▀▀▀▀▀ █▄█ █ █ ▀▄▀ █▄█ ▀ ▀▀▀▀▀▀▀                                 │            │          
+   ▸ test/             │      █▄  █ ▀█▀█▄▀▀  ███▀▀▄▀▀█▀▀▀█▀█▄ ▀                                 │────────────╯          
      package.json      │      █ ▄▄  ▀▀▀   ██▀█▄▄ ▄ ▄██▀▄   ▀ █                                  │                       
 ━   orchestrator     + │       ▀▀▀▄█▀▄▀██▄ █▄▀▀▀▀  █▀█▀▄▀▀▀▀▄▀▀                                 │━━━━━━━━━   ↑     ↓   ━
                        │      ▀ █▄▀▀▀   ▄▀█▄ █▄██ ▄█▄▀█▄▄▀ █ ▀                                  │                       

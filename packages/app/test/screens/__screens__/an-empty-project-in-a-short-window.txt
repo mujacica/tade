@@ -1,13 +1,13 @@
  ▄▀   T A D E      checkout   ×  ≡     +        ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS           +    █│   ████████   ▄████▄   ██████▄   ████████    
-                         █│      ██     ██▀  ▀██  ██   ▀██  ██          
-   none yet — + starts on█│      ██     ████████  ██    ██  ██████      
-                         ▕│      ██     ██    ██  ██   ▄██  ██          
- ▸ SMART QUEUE      none ▕│      ██     ██    ██  ██████▀   ████████    
- ▸ SCHEDULES        none ▕│                                             
- ▾ CHANGES               ▕│  + New agent      Open project     in checko
-   nothing changed       ▕│                                             
+ ▾ AGENTS                            +    █│                            
+                                          █│          T A D E           
+   none yet — + starts one                █│                            
+                                          ▕│      said, and done.       
+ ▸ SMART QUEUE          nothing is queued ▕│                            
+ ▸ SCHEDULES           nothing on a clock ▕│  + New agent      Open proj
+ ▾ CHANGES                                ▕│                            
+   nothing changed                        ▕│                            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                         
                                                                        ▕

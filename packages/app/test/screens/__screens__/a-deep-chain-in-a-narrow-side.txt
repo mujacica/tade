@@ -1,22 +1,22 @@
  ▄▀   T A D E      keys ⠋◌   ×  ≡     +                        ⠋ 1      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  1        +    █│ layout-…    agent    actions     +          claude-opus-5 ▾     ×   
-                         █│─────────────────────────────────────────────────────────────────────
- ▌ ⠋ layout-js…          █│                                                                     
- ▌   working             █│                                                                     
-                         █│                                                                     
- ▾ SMART QUEUE  5        █│                                                                     
-   all   next            █│                                                                     
-                         █│                                                                     
-   ◌ keycaps-… 1 ahead   ▕│                                                                     
-   │ ◆ after layout-js…  ▕│                                                                     
-   │ “Do keycaps-and-r…  ▕│                                                                     
-   │                     ▕│                                                                     
-   ╰─◌ stagger-and-sp…   ▕│                                                                     
-     │ ◆ after keycaps…  ▕│                                                                     
-     │ “Do stagger-and…  ▕│                                                                     
-     │                   ▕│                                                                     
-██████████████████▕▕▕▕▕▕▕ │                                                                     
+ ▾ AGENTS  1                         +    █│ layout-…    agent    actions     +                 
+                                          █│────────────────────────────────────────────────────
+ ▌ ⠋ layout-json                          █│                                                    
+ ▌   working                              █│                                                    
+                                          █│                                                    
+ ▾ SMART QUEUE  5                   plan  █│                                                    
+   all   next                             █│                                                    
+                                          █│                                                    
+   ◌ keycaps-and-row-marks      1 ahead   █│                                                    
+   │ ◆ after layout-json — the caps ar…   ▕│                                                    
+   │ “Do keycaps-and-row-marks.”          ▕│                                                    
+   │                                      ▕│                                                    
+   ╰─◌ stagger-and-spacing                ▕│                                                    
+     │ ◆ after keycaps-and-row-marks —…   ▕│                                                    
+     │ “Do stagger-and-spacing.”          ▕│                                                    
+     │                                    ▕│                                                    
+     ╰─◌ legends-and-fonts                ▕│                                                    
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                 
                                                                                                ▕

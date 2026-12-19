@@ -1,8 +1,8 @@
  ▄▀   T A D E      checkout    search    infra      +        ctrl   +   space   
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ ╭─ Extensions ───────────────────────────────────────────────────── esc ─╮   
+ ▾ ╭─ Extensions ───────────────────────────────────────────────────── esc ─╮tio
    │  vulnerab▏        │ Dependencies  built-in                      ready  │───
- ▌ │                   │ 2 tools · 2 watches · 2 settings                   │t s
+ ▌ │                   │ 2 tools · 2 watches · 2 settings                   │new
  ▌ │ ● Dependenci…    ▕│                                                    │   
    │                  ▕│ Finds what a project depends on that is out of    █│   
    │                  ▕│ date, vulnerable or deprecated, and updates it in █│   

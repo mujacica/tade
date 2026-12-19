@@ -1,22 +1,22 @@
  ▄▀   T A D E      checkout ⠋ ◌4   ×  ≡     +       ⠋ 1 working      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  1            +    █│ checkout › schema    agent    actions     +          claude-opus-5 ▾     high ▾     ×   
-                             █│─────────────────────────────────────────────────────────────────────────────────────────
- ▌ ⠋ schema                  █│                                                                                         
- ▌   working                 █│                                                                                         
-                             █│                                                                                         
- ▾ SMART QUEUE  4      plan  █│                                                                                         
-   all   next                █│                                                                                         
-                             █│                                                                                         
-   ◌ tidy-mailer      next   █│                                                                                         
-     ❯ waiting for room      █│                                                                                         
-     “Tidy the mailer tem…   █│                                                                                         
-                             █│                                                                                         
-     ◌ api         1 ahead   █│                                                                                         
-       ◆ after schema — t…   ▕│                                                                                         
-       “Add the refunds e…   ▕│                                                                                         
-                             ▕│                                                                                         
- ▸ SCHEDULES            none ▕│                                                                                         
+ ▾ AGENTS  1                         +    █│ schema    agent    actions     +        claude-opus-5 ▾     high ▾     ×   
+                                          █│────────────────────────────────────────────────────────────────────────────
+ ▌ ⠋ schema                               █│                                                                            
+ ▌   working                              █│                                                                            
+                                          █│                                                                            
+ ▾ SMART QUEUE  4                   plan  █│                                                                            
+   all   next                             █│                                                                            
+                                          █│                                                                            
+   ◌ tidy-mailer                   next   █│                                                                            
+     ❯ waiting for room                   █│                                                                            
+     “Tidy the mailer templates.”         █│                                                                            
+                                          █│                                                                            
+     ◌ api                      1 ahead   █│                                                                            
+       ◆ after schema — the endpoints …   ▕│                                                                            
+       “Add the refunds endpoints once…   ▕│                                                                            
+                                          ▕│                                                                            
+ ▸ SCHEDULES           nothing on a clock ▕│                                                                            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

@@ -691,3 +691,29 @@ describe('the search chip with a lane at the keyboard', () => {
     expect(chip(atAgent, own)).toMatch(/k\W+search/)
   })
 })
+
+// The Inbox is every project's on every machine: a row of project tabs over it
+// read as the Inbox being the lit one's.
+describe('the row over the Inbox', () => {
+  it('draws no project tab and no `+`, says it is every project, and keeps the figures', () => {
+    const state = {
+      ...world([working, wantsYou], ['checkout', 'billing', 'infra']),
+      side: 'decisions' as const,
+    }
+    const drawn = renderTop(state, frame(), 160, COLOUR, NO_POINTER)
+    const row = stripTerminalSequences(drawn.rows[0] ?? '')
+    // No tab: what names a project at the right is whose the figures are.
+    expect(row).not.toMatch(/billing|infra/)
+    expect(row).toContain('Inbox')
+    expect(row).toContain('every project')
+    expect(row).toContain('1 waiting')
+    expect(drawn.hits.some((hit) => hit.target.kind === 'project')).toBe(false)
+    expect(drawn.hits.some((hit) => sameName(hit.target, 'open-project'))).toBe(false)
+    // Leaving the Inbox gives the tabs back.
+    expect(strip({ ...state, side: 'agents' as const })).toContain('checkout')
+  })
+})
+
+function sameName(target: { kind: string }, name: string): boolean {
+  return target.kind === 'action' && (target as { name?: string }).name === name
+}

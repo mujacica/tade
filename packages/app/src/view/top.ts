@@ -624,6 +624,27 @@ export function renderTop(
     r.space()
   }
 
+  // The Inbox open: it is every project's on every machine, so no project's
+  // tab is lit by it and none is drawn — a row of them read as the Inbox
+  // being one project's. The wordmark, what is open, and the figures at the
+  // right, which are everybody's anyway; no `+`, which opens a project.
+  if (state.side === 'decisions') {
+    const left = (r: Row): void => {
+      wordmark(r)
+      r.text('Inbox', skin.you).space(2).text('every project', skin.hint)
+    }
+    const fitsInbox = (show: Fits): boolean => {
+      const probe = new Row(width, skin)
+      right(show)(probe)
+      return probed(left) <= width - probe.used - 1
+    }
+    const rung = LADDER.find(fitsInbox) ?? LAST
+    const row = new Row(width, skin, pointer)
+    left(row)
+    row.right(right(rung))
+    return stack([row.build(), { text: skin.chrome('━'.repeat(width)), hits: [] }])
+  }
+
   // Each rung tried once and kept, because the rung that fits is asked for its
   // strip again and the two answers have to be the one answer.
   // Standing on another machine: its name and its tabs where this machine's

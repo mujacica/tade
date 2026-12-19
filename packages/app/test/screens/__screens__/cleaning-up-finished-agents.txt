@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  4   H  X     +    █│ stripe-v15    agent    shell    actions     +        claude-opus-5 ▾     high ▾     ×   
-                             █│─────────────────────────────────────────────────────────────────────────────────────────
- ▌ ! stripe-v15   880k tok   █│                                                                                         
- ▌   wants you to approve…   █│                                                                                         
-                             █│                                                                                         
-   ⠋ refunds         $0.62   █│                                                                                         
+ ▾ AGENTS  4                H  X     +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
+                                          █│────────────────────────────────────────────────────────────────────────────
+ ▌ ! stripe-v15                880k tok   █│                                                                            
+ ▌   wants you to approve npm i stripe…   █│                                                                            
+                                          █│                                                                            
+   ⠋ refunds                      $0.62   █│                                                                            
      working               ╭─ Close 2 finished agents? ─────────────────────────────── esc ─╮                           
                            │                                                                │                           
-   ✓ Send an email…        │   ✓ refund-emails                                              │                           
+   ✓ Send an email when a r│   ✓ refund-emails                                              │                           
      finished              │   ✓ webhook-retries                                            │                           
-                           │                                                                │,                          
-   ✓ webhook-retri…        │ Each stops, with its worktree and branch; conversations stay.  │                           
-     finished · Retries a… │                                                                │                           
+                           │                                                                │e API changed,             
+   ✓ webhook-retries       │ Each stops, with its worktree and branch; conversations stay.  │nt signature.              
+     finished · Retries are│                                                                │                           
                            │                                        Keep them     Close 2   │                           
- ▸ SMART QUEUE          non╰────────────────────────────────────────────────────────────────╯                           
- ▸ SCHEDULES            none ▕│  ▸ bash npm i stripe@15                                                                 
- ▾ CHANGES  3        vs main ▕│  ╭─ wants approval ─────────────────────────────────────────────╮                       
-  M package.json       +2 −1 ▕│  │ bash  npm i stripe@15                                        │                       
-  A …/webhooks.test.ts   +48 ▕│  │   Allow once     Deny                                        │                       
-  M src/webhooks.ts   +12 −4 ▕│  ╰──────────────────────────────────────────────────────────────╯                       
-                             ▕│                                                                                         
+ ▸ SMART QUEUE          not╰────────────────────────────────────────────────────────────────╯                           
+ ▸ SCHEDULES           nothing on a clock ▕│  ▸ bash npm i stripe@15                                                    
+ ▾ CHANGES  3                     vs main ▕│  ╭─ wants approval ─────────────────────────────────────────────╮          
+  M package.json                    +2 −1 ▕│  │ bash  npm i stripe@15                                        │          
+  A src/webhooks.test.ts              +48 ▕│  │   Allow once     Deny                                        │          
+  M src/webhooks.ts                +12 −4 ▕│  ╰──────────────────────────────────────────────────────────────╯          
+                                          ▕│                                                                            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

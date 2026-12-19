@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2            +    █│ stripe-v15    agent    shell    actions     +        claude-opus-5 ▾     high ▾     ×   
-                             █│─────────────────────────────────────────────────────────────────────────────────────────
- ▌ ! stripe-v15   880k tok   █│                                                                                         
- ▌   wants you to approve…   █│                                                                                         
-                             █│                                                                                         
-   ⠋ refunds         $0.62   █│                                                                                         
+ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
+                                          █│────────────────────────────────────────────────────────────────────────────
+ ▌ ! stripe-v15                880k tok   █│                                                                            
+ ▌   wants you to approve npm i stripe…   █│                                                                            
+                                          █│                                                                            
+   ⠋ refunds                      $0.62   █│                                                                            
      working            ╭─ Headline ───────────────────────────────────────────────────── esc ─╮                        
                         │                                                                      │                        
  ▸ SMART QUEUE          │ the staging key rotates on the 1st                                   │                        
- ▸ SCHEDULES            │                                                                      │                        
- ▸ CHANGES  3        vs │ WHAT IT IS ABOUT AND WHAT IT DOES                                    │                        
- ▸ FILES                │  ▏                                                                   │                        
+ ▸ SCHEDULES           n│                                                                      │                        
+ ▸ CHANGES  3           │ WHAT IT IS ABOUT AND WHAT IT DOES                                    │PI changed,             
+ ▸ FILES                │  ▏                                                                   │signature.              
  ▾ NOTES  4             │                                                                      │                        
                         │                                                  Cancel     Save ⏎   │                        
-   the staging key      ╰──────────────────────────────────────────────────────────────────────╯                        
-   rotates on the 1st        █│  ▸ bash npm i stripe@15                                                                 
-                             ▕│  ╭─ wants approval ─────────────────────────────────────────────╮                       
-   Pin dependencies          ▕│  │ bash  npm i stripe@15                                        │                       
-   we pin major versions     ▕│  │   Allow once     Deny                                        │                       
-                             ▕│  ╰──────────────────────────────────────────────────────────────╯                       
-   Refunds via the ledger    ▕│                                                                                         
+   the staging key rotat╰──────────────────────────────────────────────────────────────────────╯                        
+   the 1st                                █│  ▸ bash npm i stripe@15                                                    
+                                          ▕│  ╭─ wants approval ─────────────────────────────────────────────╮          
+   Pin dependencies                       ▕│  │ bash  npm i stripe@15                                        │          
+   we pin major versions                  ▕│  │   Allow once     Deny                                        │          
+                                          ▕│  ╰──────────────────────────────────────────────────────────────╯          
+   Refunds via the ledger                 ▕│                                                                            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2            +    █│ stripe-v15    agent    shell    actions     +        claude-opus-5 ▾     high ▾     ×   
-                             █│─────────────────────────────────────────────────────────────────────────────────────────
- ▌ ! stripe-v15   880k tok   █│                                                                                         
- ▌   wants you to approve…   █│                                                                                         
-                             █│                                                                                         
-   ⠋ refunds         $0.62   █│                                                                                         
-     working                 █│                                                                                         
-                             █│                                                                                         
- ▸ SMART QUEUE          none █│                                                                                         
- ▸ SCHEDULES            none █│                                                                                         
- ▸ CHANGES  3        vs main █│                                                                                         
- ▸ FILES                     █│                                                                                         
- ▸ NOTES  4             +    █│                                                                                         
- ▾ GIT                       █│                                                                                         
-   repo     ~/src/checkout   █│                                                                                         
-   branch   …e/fix-shop-1a   █│Reading what Tade left about SHOP-1A before touching src/refunds.ts                      
-   from     main             █│  ╭─ wants approval ─────────────────────────────────────────────╮                       
-   about    SHOP-1A ↗        █│  │ bash  npm i stripe@15                                        │                       
-   about    trace a1b2c3d4 ↗ ▕│  │   Allow once     Deny                                        │                       
-   worktree …out-fix-shop-1a ▕│  ╰──────────────────────────────────────────────────────────────╯                       
-   path     /Users/me/.tade/ ▕│                                                                                         
+ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
+                                          █│────────────────────────────────────────────────────────────────────────────
+ ▌ ! stripe-v15                880k tok   █│                                                                            
+ ▌   wants you to approve npm i stripe…   █│                                                                            
+                                          █│                                                                            
+   ⠋ refunds                      $0.62   █│                                                                            
+     working                              █│                                                                            
+                                          █│                                                                            
+ ▸ SMART QUEUE          nothing is queued █│                                                                            
+ ▸ SCHEDULES           nothing on a clock █│                                                                            
+ ▸ CHANGES  3                     vs main █│                                                                            
+ ▸ FILES                                  █│                                                                            
+ ▸ NOTES  4                          +    █│                                                                            
+ ▾ GIT                                    █│                                                                            
+   repo     ~/src/checkout                █│                                                                            
+   branch   tade/fix-shop-1a              █│Reading what Tade left about SHOP-1A before touching src/refunds.ts         
+   from     main                          █│  ╭─ wants approval ─────────────────────────────────────────────╮          
+   about    SHOP-1A ↗                     █│  │ bash  npm i stripe@15                                        │          
+   about    trace a1b2c3d4 ↗              █│  │   Allow once     Deny                                        │          
+   worktree …/checkout-fix-shop-1a        ▕│  ╰──────────────────────────────────────────────────────────────╯          
+   path     /Users/me/.tade/worktrees/    ▕│                                                                            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

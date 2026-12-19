@@ -59,7 +59,10 @@ export interface Layout {
   bodyHeight: number
 }
 
-export const DEFAULTS = { sidebarWidth: 26, stripHeight: 9 }
+// The sidebar's default is the width it was dragged to and lived at for months
+// (43, out of the window.json of the person who uses this most): a tab of task
+// names wide enough to read whole. A size somebody dragged still wins.
+export const DEFAULTS = { sidebarWidth: 43, stripHeight: 9 }
 
 /** How many rows a conversation going on gets, at least, where the window has them. */
 export const CONVERSATION_ROWS = 16
@@ -183,10 +186,10 @@ export function resolveLayout(
       : 0
   const bodyHeight = height - Math.max(stripHeight, room) - CHROME
 
-  // Unasked, the sidebar is a share of the window rather than a fixed 24: on a
-  // wide terminal that is a thin ribbon beside an ocean, and task names are the
-  // one thing in it that must stay readable.
-  const wanted = prefs.sidebarWidth ?? clamp(Math.round(width / 4), DEFAULTS.sidebarWidth, 36)
+  // Unasked, the sidebar is `DEFAULTS.sidebarWidth`, given up only to leave the
+  // pane its room below: task names are the one thing in it that must stay
+  // readable, and a share of the window drew them cut on every laptop.
+  const wanted = prefs.sidebarWidth ?? DEFAULTS.sidebarWidth
   const widest = Math.min(SIDEBAR_MOST, width - MINIMUM.main - 1)
   const sidebarWidth = clamp(wanted, MINIMUM.sidebar, Math.max(MINIMUM.sidebar, widest))
   return {

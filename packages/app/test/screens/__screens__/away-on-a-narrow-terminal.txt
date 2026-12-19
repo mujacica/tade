@@ -1,12 +1,12 @@
  ▄▀   T A D E      checkout    search    infra      +       
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ ╭─ AWAY VIEW ────────────────────────────────── esc ─╮ ac
+ ▾ ╭─ AWAY VIEW ────────────────────────────────── esc ─╮t  
    │                                                    │───
- ▌ │ ● On — only this Mac can reach it        port 7654 │he 
+ ▌ │ ● On — only this Mac can reach it        port 7654 │ks.
  ▌ │                                                    │   
-   │ PAIR A DEVICE                            New code  │   
-   │                                                    │−4 
-   │                                                    │   
+   │ PAIR A DEVICE                            New code  │ook
+   │                                                    │ook
+   │                                                    │rip
    │      █▀▀▀▀▀█ ▀█▀▄▀██▀ ▀ ▄▀  ▀▀ █▀▀▀▀▀█             │   
  ▸ │      █ ███ █ ▄ █▄█ ▀▄█▀▄▀▀▀▄ █ █ ███ █             │   
  ▸ │      █ ▀▀▀ █ █▀▀▀█▀▄▄▀▄ █▄██   █ ▀▀▀ █             │   

@@ -1,11 +1,11 @@
  ▄▀   T A D E      checkout    search    infra      +   
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ ╭─ Settings ───────── ~/.tade/config.yaml · esc ─╮l  
+ ▾ ╭─ Settings ───────── ~/.tade/config.yaml · esc ─╮t  
    │  search sett…   │ Telemetry                    │───
  ▌ │                 │                              │   
- ▌ │  Window        ▕│ Send to                   ↻ █│   
-   │                ▕│    $TADE_TELEMETRY_DSN, o…  █│+12
-   │  Away view     ▕│                             ▕│   
+ ▌ │  Window        ▕│ Send to                   ↻ █│ook
+   │                ▕│    $TADE_TELEMETRY_DSN, o…  █│ook
+   │  Away view     ▕│                             ▕│rip
    │                ▕│▌Reporter                  ↻ ▕│   
    │  Intake        ▕│▌    ◉ sentry                ▕│   
  ▸ │                █│▌    ○ none                  ▕│   

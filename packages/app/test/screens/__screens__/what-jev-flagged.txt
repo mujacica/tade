@@ -12,7 +12,7 @@
  ▸ SC│                                                                                                           █│     
  ▾ CH│   ✗ told, no verdict  1                                                                                   █│     
   M p│   ◐ its agent         1                                                                                   █│     
-  A …│   ● judged            2                                                                                   █│     
+  A s│   ● judged            2                                                                                   █│     
   M s│                                                                                                           █│     
      │ 2 findings with no verdict. The oldest has waited 6h 0m.                                                  █│     
  ▾ FI│                                                                                                           █│     

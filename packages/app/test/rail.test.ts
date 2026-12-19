@@ -153,8 +153,10 @@ describe('each machine’s box', () => {
     expect(rows[2]).toBe('─'.repeat(RAIL.boxes))
     // This machine: nothing on it, no edge.
     expect(rows.slice(3, 5)).toEqual(['  [M] ', '      '])
-    // vps: something waits on you there, so its edge, the box's height exactly.
-    expect(rows.slice(5, 7)).toEqual(['▌ [V] ', '      '])
+    // A row of room between the machines, then vps: something waits on you
+    // there, so its edge, the box's height exactly.
+    expect(rows[5]).toBe('      ')
+    expect(rows.slice(6, 8)).toEqual(['▌ [V] ', '      '])
     expect(COLOUR.machine('V', MACHINE_TONES[1] ?? 0)).toContain('48;5;168')
     expect(COLOUR.tile('  V  ', null)).not.toContain('48;5;168')
   })
@@ -162,9 +164,10 @@ describe('each machine’s box', () => {
   it('never moves: the same columns and rows at every width', () => {
     const at = (width: number) =>
       railOf(world(), linked(server('vps'), server('lab')), width).map((row) =>
-        row.slice(0, RAIL.boxes),
+        row.slice(1, RAIL.boxes),
       )
     const boxes = at(RAIL.boxes)
+    // The edge's column aside, which opened runs down beside the line under the name.
     for (const width of [RAIL.named, RAIL.counted, RAIL.most]) expect(at(width)).toEqual(boxes)
   })
 
@@ -180,7 +183,7 @@ describe('each machine’s box', () => {
         COLOUR,
         NO_POINTER,
       ).rows
-      return rows[5] ?? ''
+      return rows[6] ?? ''
     }
     expect(edge([agent('a', 'working'), agent('b', 'needs-you')])).toContain(
       COLOUR.railEdge('waiting'),
@@ -215,7 +218,7 @@ describe('each machine’s box', () => {
         20,
         COLOUR,
         NO_POINTER,
-      ).rows[5]
+      ).rows[6]
     expect(at(0, 'working')).not.toBe(at(500, 'working'))
     expect(at(0, 'needs-you')).toBe(at(500, 'needs-you'))
   })
@@ -253,6 +256,9 @@ describe('the Inbox’s tile', () => {
     expect(rows[0]).toContain('Inbox')
     expect(rows[1]).toContain('1 new')
     expect(drawn.rows[0]).toContain(COLOUR.railEdge('waiting'))
+    // Its edge covers both its rows, the count's line under it too.
+    expect(rows[1]?.startsWith('▌')).toBe(true)
+    expect(drawn.rows[1]).toContain(COLOUR.railEdge('waiting'))
     expect(drawn.hits.some((hit) => sameTarget(hit.target, INBOX_TILE) && hit.row === 0)).toBe(true)
   })
 
@@ -313,7 +319,7 @@ describe('the tile that is open', () => {
     const inbox = { ...world(), side: 'decisions' as const }
     expect(openIn(inbox, machines)).toEqual([0])
     expect(openIn(world(), machines)).toEqual([3])
-    expect(openIn(standOn(world(), 'vps', machines.machines), machines)).toEqual([5])
+    expect(openIn(standOn(world(), 'vps', machines.machines), machines)).toEqual([6])
     // Opened, the line under it is the tile's too.
     expect(openIn(world(), machines, RAIL.most)).toEqual([3, 4])
     // The divider beside it is a line like every other row's: nothing crosses into the side.
@@ -343,17 +349,18 @@ describe('each machine’s orchestrator', () => {
 describe('the rail opened', () => {
   it('names each tile from `named` beside its box, its line under, and counts its marks from `counted`', () => {
     const named = railOf(world(), linked(server('vps')), RAIL.named)
-    expect(named[5]).toBe('▌ [V] vps'.padEnd(RAIL.named))
-    expect(named[6]).toBe('      1 proj… ')
+    expect(named[6]).toBe('▌ [V] vps'.padEnd(RAIL.named))
+    // Its edge runs down beside the line under it: the two rows are one tile.
+    expect(named[7]).toBe('▌     1 proj… ')
     const counted = railOf(world(), linked(server('vps')), RAIL.most)
-    expect(counted[5]?.trimEnd()).toMatch(/^▌ \[V\] vps +!1 [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]1$/)
+    expect(counted[6]?.trimEnd()).toMatch(/^▌ \[V\] vps +!1 [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]1$/)
     // The edge keeps a column clear.
-    expect(counted[5]?.endsWith(' ')).toBe(true)
+    expect(counted[6]?.endsWith(' ')).toBe(true)
   })
 
   it('says a down machine’s copy is as old as it is', () => {
     const rows = railOf(world(), linked(server('vps', { link: 'down', asOf: 5 })), RAIL.most)
-    expect(rows[6]).toContain('down · as of 13:52')
+    expect(rows[7]).toContain('down · as of 13:52')
   })
 })
 
@@ -507,7 +514,7 @@ describe('the wheel on the rail', () => {
     const rail = drawn(world())
     expect(rail.rows).toHaveLength(10)
     const reach = reachOf(rail.hits, 'rail')
-    expect(reach).toMatchObject({ total: 19, shown: 10 })
+    expect(reach).toMatchObject({ total: 26, shown: 10 })
     // Every row answers the wheel, wherever on it the pointer is.
     for (let row = 0; row < 10; row++) expect(scrollAt(rail.hits, 1, row)).toBe('rail')
     const moved = scrollBy(world(), 'rail', 3, reach)
@@ -516,7 +523,7 @@ describe('the wheel on the rail', () => {
     // Down past the Inbox's box: its count is gone from the top.
     expect(rows.some((row) => row.includes('[0]'))).toBe(false)
     // Clamped to the last machine at the foot.
-    expect(scrollBy(world(), 'rail', 99, reach).railScroll).toBe(9)
+    expect(scrollBy(world(), 'rail', 99, reach).railScroll).toBe(16)
   })
 
   it('swallows nothing where every machine fits', () => {

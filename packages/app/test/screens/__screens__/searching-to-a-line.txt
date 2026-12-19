@@ -12,7 +12,7 @@
  ▸ SCHEDUL│ IN FILES  2                                                                                     ▕│          
  ▾ CHANGES│  ≡ src/webhooks.ts:9  checkout › stripe-v15  const event = await stripe.webhooks.constructEventA▕│          
   M packag│  ≡ README.md:7  checkout  - `pnpm test` runs everything, webhooks included                      ▕│          
-  A …/webh│                                                                                                 ▕│          
+  A src/we│                                                                                                 ▕│          
   M src/we│                                                                                                 ▕│          
           │                                                                                                 ▕│          
  ▾ FILES  │                                                                                                 ▕│          

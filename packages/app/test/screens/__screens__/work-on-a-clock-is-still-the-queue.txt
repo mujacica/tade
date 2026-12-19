@@ -1,22 +1,22 @@
  ▄▀   T A D E      checkout ⠋ ◌   ×  ≡     +        ⠋ 1 working      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  1            +    █│ checkout › bump-mailer    agent    actions     +     claude-opus-5 ▾     high ▾     ×   
-                             █│─────────────────────────────────────────────────────────────────────────────────────────
- ▌ ⠋ bump-mailer             █│                                                                                         
- ▌   working                 █│                                                                                         
-                             █│                                                                                         
- ▾ SMART QUEUE  1            █│                                                                                         
-                             █│                                                                                         
-   ◷ release-notes   18:00   █│                                                                                         
-     ❯ waits for its time    █│                                                                                         
-     “Draft the release n…   █│                                                                                         
-                             ▕│                                                                                         
- ▾ SCHEDULES  3              ▕│                                                                                         
-                             ▕│                                                                                         
-   ↻ morning brief   08:45   ▕│                                                                                         
-     every weekday … tells   ▕│                                                                                         
-     “Say what the agents…   ▕│                                                                                         
-                             ▕│                                                                                         
+ ▾ AGENTS  1                         +    █│ bump-mai…    agent    actions     +     claude-opus-5 ▾     high ▾     ×   
+                                          █│────────────────────────────────────────────────────────────────────────────
+ ▌ ⠋ bump-mailer                          █│                                                                            
+ ▌   working                              █│                                                                            
+                                          █│                                                                            
+ ▾ SMART QUEUE  1                         █│                                                                            
+                                          █│                                                                            
+   ◷ release-notes                18:00   █│                                                                            
+     ❯ waits for its time                 █│                                                                            
+     “Draft the release notes from wha…   █│                                                                            
+                                          ▕│                                                                            
+ ▾ SCHEDULES  3                           ▕│                                                                            
+                                          ▕│                                                                            
+   ↻ morning brief                08:45   ▕│                                                                            
+     every weekday at 08:45       tells   ▕│                                                                            
+     “Say what the agents did overnigh…   ▕│                                                                            
+                                          ▕│                                                                            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

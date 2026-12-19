@@ -20,9 +20,11 @@ import { clockOf, shortened } from './text.ts'
 //
 // **The tiles never move.** Column 0 is a tile's edge, column 1 a gap, the box
 // the next `TILE.box` and then `TILE.after` columns of room before the divider,
-// at every width; every tile takes `TILE.rows` row and one under it. Widening
-// the rail only draws what is to the right: from `RAIL.named` the name beside
-// the box and a line in the row under it, from `RAIL.counted` the counted marks
+// at every width; every tile takes `TILE.rows` row and one under it, and a
+// machine one of room before the next. The edge is as tall as the tile: the
+// box's row folded, opened the name's and the line's under it. Widening the
+// rail only draws what is to the right: from `RAIL.named` the name beside the
+// box and a line in the row under it, from `RAIL.counted` the counted marks
 // beside the name. Small on purpose: the rail is a column of letters to choose
 // between, and every column it takes is the sidebar's.
 //
@@ -245,6 +247,10 @@ export function renderRail(
     const room = Math.max(0, wide - before - 1)
     tiles.forEach((tile, i) => {
       if (i === 1) rows.push({ text: skin.chrome('─'.repeat(wide)), hits: [] })
+      // A row of room between one machine and the next: two rows of words
+      // each, stacked edge to edge, read as one column of text rather than
+      // things to choose between. At every width, so the tiles never move.
+      if (i > 1) rows.push({ text: ' '.repeat(wide), hits: [] })
       const lit = sameTarget(pointer.hover, tile.target)
       const ground = (row: { text: string; hits: Hit[] }) =>
         tile.on
@@ -252,16 +258,22 @@ export function renderRail(
           : lit
             ? { ...row, text: skin.hovered(row.text) }
             : row
-      const row = new Row(wide, skin, pointer)
-      if (tile.edge === null) row.space()
-      else {
-        const edge = tile.edge
-        row.text(
-          '▌',
-          () => skin.railEdge(edge, tile.dim === true || (edge === 'busy' && dim)),
-          tile.target,
-        )
+      // The edge, on every row the tile takes: opened, its name and the line
+      // under it are one tile, and an edge beside only the first read as the
+      // line under it belonging to nothing.
+      const edgeOn = (row: Row): void => {
+        if (tile.edge === null) row.space()
+        else {
+          const edge = tile.edge
+          row.text(
+            '▌',
+            () => skin.railEdge(edge, tile.dim === true || (edge === 'busy' && dim)),
+            tile.target,
+          )
+        }
       }
+      const row = new Row(wide, skin, pointer)
+      edgeOn(row)
       row.space()
       // The label in the middle of the box: a letter, or a count of one or two,
       // bracketed with no colour where the brackets fit.
@@ -289,9 +301,11 @@ export function renderRail(
       }
       rows.push(ground(row.build()))
       if (named) {
-        // Opened, the row under the tile says how it stands, on the tile's own ground.
+        // Opened, the row under the tile says how it stands, on the tile's own
+        // ground, its edge carried down beside it.
         const under = new Row(wide, skin, pointer)
-        under.space(before)
+        edgeOn(under)
+        under.space(before - 1)
         under.text(shortened(tile.line, Math.max(1, room)), skin.hint, tile.target)
         rows.push(ground(under.build()))
       } else rows.push({ text: ' '.repeat(wide), hits: [] })

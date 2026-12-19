@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ✕ ⠋3 ● ○ ‖   ×  ≡     +        ! 1     ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  9   H  X     +    █│ checkout › stripe-v15    agent    actions     +        gpt-6-astra ▾     high ▾     ×   
-                             █│─────────────────────────────────────────────────────────── default · 88% of 7d left ▾ ──
-   ⠋ Agent spend i…  $5.73   █│                                                                                         
-     working                 █│ ❯ upgrade stripe to v15                                                                 
-                             █│                                                                                         
-   ● Update notes …          █│● The webhook signature API changed in v15: constructEvent takes the raw body and a      
-     idle · waiting for y…   █│  header, not the parsed event.                                                          
-                             █│                                                                                         
- ▌ ! stripe-v15      ×  ≡    █│  Read webhooks.ts, edited webhooks.ts · +6 −2 · 8s                                      
- ▌   wants you to approve…   ▕│                                                                                         
-                             ▕│  ◇ waiting for Tade to allow: npm i stripe@15                                           
-   ✓ refunds                 ▕│                                                                                         
-     finished · Refunds c…   ▕│─────────────────────────────────────────────────────────────────────────────────────────
-                             ▕│❯                                                                                        
-   ⠋ Receipts prin…          ▕│─────────────────────────────────────────────────────────────────────────────────────────
-     working                 ▕│  worked 30s                                                               ctrl+e unfolds
-                             ▕│  ╭─ wants approval ─────────────────────────────────────────────╮                       
-   ⠋ Retry failed …          ▕│  │ bash  npm i stripe@15                                        │                       
-     working                 ▕│  │   Allow once     Deny                                        │                       
-                             ▕│  ╰──────────────────────────────────────────────────────────────╯                       
-   ✕ reload                  ▕│                                                                                         
+ ▾ AGENTS  9                H  X     +    █│ stripe-v15    agent    actions     +      gpt-6-astra ▾     high ▾     ×   
+                                          █│────────────────────────────────────────────── default · 88% of 7d left ▾ ──
+   ⠋ Agent spend invisible beca…  $5.73   █│                                                                            
+     working                              █│ ❯ upgrade stripe to v15                                                    
+                                          █│                                                                            
+   ● Update notes panel to matc…          █│● The webhook signature API changed in v15: constructEvent takes the raw bod
+     idle · waiting for you               █│  header, not the parsed event.                                             
+                                          █│                                                                            
+ ▌ ! stripe-v15                   ×  ≡    █│  Read webhooks.ts, edited webhooks.ts · +6 −2 · 8s                         
+ ▌   wants you to approve npm i stripe…   ▕│                                                                            
+                                          ▕│  ◇ waiting for Tade to allow: npm i stripe@15                              
+   ✓ refunds                              ▕│                                                                            
+     finished · Refunds charge once, w…   ▕│────────────────────────────────────────────────────────────────────────────
+                                          ▕│❯                                                                           
+   ⠋ Receipts print the tax rat…          ▕│────────────────────────────────────────────────────────────────────────────
+     working                              ▕│  worked 30s                                                               c
+                                          ▕│  ╭─ wants approval ─────────────────────────────────────────────╮          
+   ⠋ Retry failed webhooks with…          ▕│  │ bash  npm i stripe@15                                        │          
+     working                              ▕│  │   Allow once     Deny                                        │          
+                                          ▕│  ╰──────────────────────────────────────────────────────────────╯          
+   ✕ reload                               ▕│                                                                            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

@@ -1,6 +1,6 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2╭─ Bring a chat back ──────────────────────────────────────────────────────────────────── esc ─╮h ▾     ×   
+ ▾ AGENTS  2╭─ Bring a chat back ──────────────────────────────────────────────────────────────────── esc ─╮5 ▾     ×   
             │ Each comes back on its own conversation, in its folder.                                      │────────────
  ▌ ! stripe-│                                                                                              │            
  ▌   wants y│ Closed chats                                                                                ▕│            
@@ -12,14 +12,14 @@
  ▸ SCHEDULES│ Other conversations                                                                         ▕│            
  ▾ CHANGES  │  Claude Code  ~                                                            Fri 11 Sep 09:15 ▕│            
   M package.│    My disk usage is huge from unknown sources - can you analyze what is using it            ▕│            
-  A …/webhoo│ ▲ could not read codex's conversations in ~: EACCES: permission denied                      ▕│            
+  A src/webh│ ▲ could not read codex's conversations in ~: EACCES: permission denied                      ▕│            
   M src/webh│                                                                                             ▕│            
             │                                                                                             ▕│            
  ▾ FILES    │                                                                                             ▕│            
-   ▾ src/   │                                                                                             ▕│            
-       webho│                                                                                             ▕│            
-       webho│                                                                                             ▕│            
-   ▸ test/  │                                                                                             ▕│            
+   ▾ src/   │                                                                                             ▕│─╮          
+       webho│                                                                                             ▕│ │          
+       webho│                                                                                             ▕│ │          
+   ▸ test/  │                                                                                             ▕│─╯          
      package│                                                                                             ▕│            
 ━   orchestr│                                                                                             ▕│ ↑     ↓   ━
             │                                                                                             ▕│            

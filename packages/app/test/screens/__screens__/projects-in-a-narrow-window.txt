@@ -1,20 +1,20 @@
  ▄▀   T A D E      checkout   ×  ≡   search    infra    docs      +         ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2        +    █│ refunds    agent    actions     +               claude-opus-5 ▾     ×   
-                         █│─────────────────────────────────────────────────────────────────────────
-   ! stripe-… 880k tok   █│                                                                         
-     wants you to app…   █│                                                                         
-                         █│                                                                         
- ▌ ⠋ refunds     $0.62   █│                                                                         
- ▌   working             ▕│                                                                         
-                         ▕│                                                                         
- ▸ SMART QUEUE      none ▕│                                                                         
- ▸ SCHEDULES        none ▕│  ● Upgrading stripe to v15. The webhook signature API changed,          
- ▾ CHANGES  3    vs main ▕│    so src/webhooks.ts needs the new constructEvent signature.           
-  M package.json   +2 −1 ▕│                                                                         
-  A …bhooks.test.ts  +48 ▕│  ▸ Read src/webhooks.ts                                                 
-  M …webhooks.ts  +12 −4 ▕│  ▸ Edit src/webhooks.ts  +12 −4                                         
-                         ▕│  ▸ bash npm i stripe@15                                                 
+ ▾ AGENTS  2                         +    █│ refunds    agent    actions     +                      
+                                          █│────────────────────────────────────────────────────────
+   ! stripe-v15                880k tok   █│                                                        
+     wants you to approve npm i stripe…   █│                                                        
+                                          █│                                                        
+ ▌ ⠋ refunds                      $0.62   █│                                                        
+ ▌   working                              █│                                                        
+                                          ▕│                                                        
+ ▸ SMART QUEUE          nothing is queued ▕│                                                        
+ ▸ SCHEDULES           nothing on a clock ▕│  ● Upgrading stripe to v15. The webhook signature API c
+ ▾ CHANGES  3                     vs main ▕│    so src/webhooks.ts needs the new constructEvent sign
+  M package.json                    +2 −1 ▕│                                                        
+  A src/webhooks.test.ts              +48 ▕│  ▸ Read src/webhooks.ts                                
+  M src/webhooks.ts                +12 −4 ▕│  ▸ Edit src/webhooks.ts  +12 −4                        
+                                          ▕│  ▸ bash npm i stripe@15                                
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                     
                                                                                                    ▕

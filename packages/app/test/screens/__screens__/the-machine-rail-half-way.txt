@@ -1,26 +1,26 @@
  ▄▀   T A D E       ○ vps    tade ! ⠋2 ◌   ≡   web ✓   ≡       ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-   ✓  Inbox         │ ▾ AGENTS  3                 +    █│                                                                                                       
-      all clear     │                                  █│                                                                                                       
-────────────────────│   ! Webhooks ring the …          █│                                                                                                       
-▌  M  this Mac      │     wants approval: gh api       █│                                                                                                       
-      2 projects    │                                  █│                                                                                                       
-   V  vps ○         │   ⠋ remote-link                  █│                                ████████   ▄████▄   ██████▄   ████████                                 
-      down · as of… │     working · running the sui…   █│                                   ██     ██▀  ▀██  ██   ▀██  ██                                       
-   L  lab           │                                  █│                                   ██     ████████  ██    ██  ██████                                   
-      1 project     │   ⠋ mirror-branches              █│                                   ██     ██    ██  ██   ▄██  ██                                       
-                    │     working                      █│                                   ██     ██    ██  ██████▀   ████████                                 
-                    ┃                                  █│                                                                                                       
-                    │ ▾ SMART QUEUE  1                 █│                                            said, and done.                                            
-                    │                                  █│                                                                                                       
-                    │   ◌ linear-door                  █│                                + New agent      Open project     in tade                              
-                    │     ❯ waits its turn             █│                                                                                                       
-                    │                                  █│                                                                                                       
-                    │ ▸ SCHEDULES   nothing on a clock ▕│                                                                                                       
-                    │ ▾ CHANGES                        ▕│                                                                                                       
-                    │   no checkout here               ▕│                                                                                                       
-                    │                                  ▕│                                                                                                       
-                    │ ▾ FILES                          ▕│                                                                                                       
+   ✓  Inbox         │ ▾ AGENTS  3                         +    █│                                                                                               
+      all clear     │                                          █│                                                                                               
+────────────────────│   ! Webhooks ring the doorbell           █│                                                                                               
+▌  M  this Mac      │     wants approval: gh api               █│                                                                                               
+▌     2 projects    │                                          █│                                                                                               
+                    │   ⠋ remote-link                          █│                            ████████   ▄████▄   ██████▄   ████████                             
+   V  vps ○         │     working · running the suite          █│                               ██     ██▀  ▀██  ██   ▀██  ██                                   
+      down · as of… │                                          █│                               ██     ████████  ██    ██  ██████                               
+                    │   ⠋ mirror-branches                      █│                               ██     ██    ██  ██   ▄██  ██                                   
+   L  lab           │     working                              █│                               ██     ██    ██  ██████▀   ████████                             
+      1 project     ┃                                          █│                                                                                               
+                    │ ▾ SMART QUEUE  1                         █│                                        said, and done.                                        
+                    │                                          █│                                                                                               
+                    │   ◌ linear-door                          █│                            + New agent      Open project     in tade                          
+                    │     ❯ waits its turn                     █│                                                                                               
+                    │                                          █│                                                                                               
+                    │ ▸ SCHEDULES           nothing on a clock ▕│                                                                                               
+                    │ ▾ CHANGES                                ▕│                                                                                               
+                    │   no checkout here                       ▕│                                                                                               
+                    │                                          ▕│                                                                                               
+                    │ ▾ FILES                                  ▕│                                                                                               
 ━   ○ orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

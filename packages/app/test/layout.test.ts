@@ -23,11 +23,13 @@ describe('resolveLayout', () => {
     expect(layout.stripHeight).toBe(DEFAULTS.stripHeight)
   })
 
-  it('gives the sidebar more room on a wide terminal, up to a point', () => {
-    // Task names are the one thing in that column that has to stay readable,
-    // and a fixed 24 beside 200 columns of agent is a ribbon.
-    expect(resolveLayout({}, big).sidebarWidth).toBeGreaterThan(DEFAULTS.sidebarWidth)
-    expect(resolveLayout({}, { width: 400, height: 60 }).sidebarWidth).toBeLessThanOrEqual(36)
+  it('keeps the default sidebar at every width that has room for it', () => {
+    // The width it was dragged to and lived at: task names read whole.
+    expect(resolveLayout({}, big).sidebarWidth).toBe(DEFAULTS.sidebarWidth)
+    expect(resolveLayout({}, { width: 400, height: 60 }).sidebarWidth).toBe(DEFAULTS.sidebarWidth)
+    // Short of room it gives way, and the pane keeps what it needs.
+    const narrow = resolveLayout({}, { width: 50, height: 40 })
+    expect(narrow.mainWidth).toBeGreaterThanOrEqual(MINIMUM.main)
   })
 
   it('honours a preference that fits', () => {

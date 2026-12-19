@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2            +    █│ stripe-v15    agent    shell    actions     +        claude-opus-5 ▾     high ▾     ×   
-                             █│─────────────────────────────────────────────────────────────────────────────────────────
- ▌ ! stripe-v15   880k tok   █│                                                                                         
- ▌   wants you to approve…   █│                                                                                         
-                             █│                                                                                         
-   ⠋ refunds         $0.62 ╭─ Remove stripe-v15? ───────────────────────────────────── esc ─╮                           
+ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
+                                          █│────────────────────────────────────────────────────────────────────────────
+ ▌ ! stripe-v15                880k tok   █│                                                                            
+ ▌   wants you to approve npm i stripe…   █│                                                                            
+                                          █│                                                                            
+   ⠋ refunds               ╭─ Remove stripe-v15? ───────────────────────────────────── esc ─╮                           
      working               │                                                                │                           
                            │ Its worktree has work that isn't merged:                       │                           
- ▸ SMART QUEUE          non│   M package.json                                               │                           
- ▸ SCHEDULES            non│   A src/webhooks.test.ts                                       │                           
- ▾ CHANGES  3        vs mai│   M src/webhooks.ts                                            │,                          
-  M package.json       +2 −│   3 commits on tade/stripe-v15 that main doesn't have          │                           
-  A …/webhooks.test.ts   +4│                                                                │                           
-  M src/webhooks.ts   +12 −│ Deletes the worktree and branch; the conversation stays.       │                           
+ ▸ SMART QUEUE          not│   M package.json                                               │                           
+ ▸ SCHEDULES           noth│   A src/webhooks.test.ts                                       │                           
+ ▾ CHANGES  3              │   M src/webhooks.ts                                            │e API changed,             
+  M package.json           │   3 commits on tade/stripe-v15 that main doesn't have          │nt signature.              
+  A src/webhooks.test.ts   │                                                                │                           
+  M src/webhooks.ts        │ Deletes the worktree and branch; the conversation stays.       │                           
                            │                                                                │                           
  ▾ FILES                   │                                    Keep it     Remove anyway   │                           
-   ▾ src/                  ╰────────────────────────────────────────────────────────────────╯───╮                       
-       webhooks.test.ts      ▕│  │ bash  npm i stripe@15                                        │                       
-       webhooks.ts           ▕│  │   Allow once     Deny                                        │                       
-   ▸ test/                   ▕│  ╰──────────────────────────────────────────────────────────────╯                       
-     package.json            ▕│                                                                                         
+   ▾ src/                  ╰────────────────────────────────────────────────────────────────╯────────────────╮          
+       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                        │          
+       webhooks.ts                        ▕│  │   Allow once     Deny                                        │          
+   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯          
+     package.json                         ▕│                                                                            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

@@ -1,54 +1,54 @@
  ▄▀   T A D E      checkout ! ✕ ⠋ ◌3 ‖   ×  ≡     +    ! 1  ⠋ 1      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2            +    █│ checkout › fix-charge    agent    actions     +      claude-opus-5 ▾     high ▾     ×   
-                             █│─────────────────────────────────────────────────────────────────────────────────────────
- ▌ ✕ fix-charge              █│                                                                                         
- ▌   tests failed twice      █│  Its last run failed.                                                                   
-                             █│                                                                                         
-   ⠋ bump-mailer             █│    Open its agent   where it stopped                                                    
-     working                 █│                                                                                         
-                             █│                                                                                         
- ▾ SMART QUEUE  5      plan  █│                                                                                         
-   all   next                █│                                                                                         
-                             █│                                                                                         
-   ! add-refunds      held   █│                                                                                         
-   │ ◆ fix-charge failed:…   █│                                                                                         
-   │ “Add partial refunds…   █│                                                                                         
-   │                         █│                                                                                         
-   ╰─◌ refund-emails         █│                                                                                         
-       ◆ after add-refund…   █│                                                                                         
-       “Email the custome…   █│                                                                                         
-                             █│                                                                                         
-   ◌ docs-typos       next   █│                                                                                         
-     ◆ waiting for room      █│                                                                                         
-     “Fix the typos in do…   █│                                                                                         
-                             █│                                                                                         
-   ◷ release-notes   18:00   █│                                                                                         
-     ❯ waits for its time    █│                                                                                         
-     “Draft the release n…   █│                                                                                         
-                             █│                                                                                         
-   ‖ perf-check     paused   █│                                                                                         
-     ❯ paused                █│                                                                                         
-     “Run the benchmarks.”   █│                                                                                         
-                             █│                                                                                         
- ▾ SCHEDULES  5           !1 █│                                                                                         
-                             █│                                                                                         
-   ◎ CI on this bra… 14:10   █│                                                                                         
-     every 10 minut… tells   █│                                                                                         
-     14:00 · 1 new           █│                                                                                         
-                             █│                                                                                         
-   ! Vulnerable dep… 07:00   █│                                                                                         
-     every day at … agents   █│                                                                                         
-                             █│                                                                                         
-   ↻ morning brief   08:45   █│                                                                                         
-     every weekday … tells   █│                                                                                         
-     “Say what the agents…   ▕│                                                                                         
-                             ▕│                                                                                         
-   ↻ deps weekly     09:00   ▕│                                                                                         
-     every Monday … agents   ▕│                                                                                         
-     “Update dependencies…   ▕│                                                                                         
-                             ▕│                                                                                         
-   ‖ perf nightly   paused   ▕│                                                                                         
+ ▾ AGENTS  2                         +    █│ fix-char…    agent    actions     +     claude-opus-5 ▾     high ▾     ×   
+                                          █│────────────────────────────────────────────────────────────────────────────
+ ▌ ✕ fix-charge                           █│                                                                            
+ ▌   tests failed twice                   █│  Its last run failed.                                                      
+                                          █│                                                                            
+   ⠋ bump-mailer                          █│    Open its agent   where it stopped                                       
+     working                              █│                                                                            
+                                          █│                                                                            
+ ▾ SMART QUEUE  5                   plan  █│                                                                            
+   all   next                             █│                                                                            
+                                          █│                                                                            
+   ! add-refunds                   held   █│                                                                            
+   │ ◆ fix-charge failed: tests failed…   █│                                                                            
+   │ “Add partial refunds to the charg…   █│                                                                            
+   │                                      █│                                                                            
+   ╰─◌ refund-emails                      █│                                                                            
+       ◆ after add-refunds +1 — it ema…   █│                                                                            
+       “Email the customer when a refu…   █│                                                                            
+                                          █│                                                                            
+   ◌ docs-typos                    next   █│                                                                            
+     ◆ waiting for room                   █│                                                                            
+     “Fix the typos in docs/.”            █│                                                                            
+                                          █│                                                                            
+   ◷ release-notes                18:00   █│                                                                            
+     ❯ waits for its time                 █│                                                                            
+     “Draft the release notes from wha…   █│                                                                            
+                                          █│                                                                            
+   ‖ perf-check                  paused   █│                                                                            
+     ❯ paused                             █│                                                                            
+     “Run the benchmarks.”                █│                                                                            
+                                          █│                                                                            
+ ▾ SCHEDULES  5             1 not looking █│                                                                            
+                                          █│                                                                            
+   ◎ CI on this branch            14:10   █│                                                                            
+     every 10 minutes             tells   █│                                                                            
+     14:00 · 1 new                        █│                                                                            
+                                          █│                                                                            
+   ! Vulnerable dependencies      07:00   █│                                                                            
+     every day at 07:00          agents   █│                                                                            
+                                          █│                                                                            
+   ↻ morning brief                08:45   █│                                                                            
+     every weekday at 08:45       tells   █│                                                                            
+     “Say what the agents did overnigh…   ▕│                                                                            
+                                          ▕│                                                                            
+   ↻ deps weekly                  09:00   ▕│                                                                            
+     every Monday at 09:00       agents   ▕│                                                                            
+     “Update dependencies within their…   ▕│                                                                            
+                                          ▕│                                                                            
+   ‖ perf nightly                paused   ▕│                                                                            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

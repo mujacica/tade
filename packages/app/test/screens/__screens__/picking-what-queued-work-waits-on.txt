@@ -12,7 +12,7 @@
  ▸ SCHEDUL│ AGENTS AT WORK                                                                                  ▕│          
  ▾ CHANGES│  □ remote-backups-and-upgrades                                                  tade  needs you ▕│          
   M packag│    Remote backups, and upgrading a remote from the Mac                                          ▕│          
-  A …/webh│  □ pagination                                                                 checkout  working ▕│          
+  A src/we│  □ pagination                                                                 checkout  working ▕│          
   M src/we│    Paginate the order history                                                                   ▕│          
           │                                                                                                 ▕│          
  ▾ FILES  │ QUEUED                                                                                          ▕│          

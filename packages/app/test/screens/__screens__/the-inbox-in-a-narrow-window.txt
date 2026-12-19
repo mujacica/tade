@@ -1,32 +1,32 @@
- ▄▀   T A D E      checkout !   ×  ≡   search ●      +                      ctrl   +   space   talk 
+ ▄▀   T A D E    Inbox  every project         ! 2  ⠋ 3   in 2 projects      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▌  5  │ INBOX  5 ●2             ▕│                                                                  
-      │─────────────────────────▕│  tade › intake-webhooks                           2 of 5   ‹  ›  
-──────│ ▾ NEEDS YOU  2          ▕│  ? asks you · waiting 14m                                        
-▌  M  │                         ▕│                                                                  
-      │  ●! stripe-v15     2m   ▕│   Register the webhook on acme/checkout now, or wait for the     
-▌  V  │     checkout            ▕│   doorbell? Registering now means a test delivery reaches the    
-      │                         ▕│   watch today; waiting keeps the repository untouched until      
-   L  │ ▌●? intake-webho… 14m   ▕│   the doorbell lands.                                            
-      │ ▌   tade                ▕│                                                                  
-      │                         ▕│   1   Register it now    ★ recommended                           
-      │ ▾ DOCUMENTS TO DECIDE   ▕│                                                                  
-      │                         ▕│   2   Wait for the doorbell                                      
-      │   ¶ rankings-audit 1h   ▕│                                                                  
-      ┃     search              ▕│   3   Answer in your own words…                                  
-      │                         ▕│                                                                  
-      │ ▾ PROPOSALS AND REQUESTS▕│    Open agent    Later                                           
-      │                         ▕│                                                                  
-      │   ◇ ledger-retry   3h   ▕│   or hand it to Tade — say what you want in your own words       
-      │     checkout            ▕│                                                                  
-      │                         ▕│──────────────────────────────────────────────────────────────────
-      │ ▾ RED CHECKS  1         ▕│  UP NEXT  3                                                      
-      │                         ▕│                                                                  
-      │   ✗ refunds       25m   ▕│  ¶ rankings-audit                                             1h 
-      │     checkout            ▕│    search                                                        
-      │                         ▕│    The ranking cache never expires: fix it in place, or rebuil…  
-      │                         ▕│                                                                  
-      │                         ▕│  ◇ ledger-retry                                               3h 
+▌  5  │ INBOX  5 ●2       this Mac · 1 elsewhere ▕│                                                 
+      │──────────────────────────────────────────▕│  tade › intake-webhooks          2 of 5   ‹  ›  
+──────│ ▾ NEEDS YOU  2                           ▕│  ? asks you · waiting 14m                       
+▌  M  │                                          ▕│                                                 
+      │  ●! stripe-v15                      2m   ▕│   Register the webhook on acme/checkout now,    
+      │     checkout                             ▕│   or wait for the doorbell? Registering now     
+▌  V  │                                          ▕│   means a test delivery reaches the watch       
+      │ ▌●? intake-webhooks                14m   ▕│   today; waiting keeps the repository           
+      │ ▌   tade                                 ▕│   untouched until the doorbell lands.           
+   L  │                                          ▕│                                                 
+      │ ▾ DOCUMENTS TO DECIDE  1                 ▕│   1   Register it now    ★ recommended          
+      │                                          ▕│                                                 
+      │   ¶ rankings-audit                  1h   ▕│   2   Wait for the doorbell                     
+      ┃     search                               ▕│                                                 
+      │                                          ▕│   3   Answer in your own words…                 
+      │ ▾ PROPOSALS AND REQUESTS  1              ▕│                                                 
+      │                                          ▕│    Open agent    Later                          
+      │   ◇ ledger-retry                    3h   ▕│                                                 
+      │     checkout                             ▕│   or hand it to Tade — say what you want in your
+      │                                          ▕│                                                 
+      │ ▾ RED CHECKS  1                          ▕│─────────────────────────────────────────────────
+      │                                          ▕│  UP NEXT  3                                     
+      │   ✗ refunds                        25m   ▕│                                                 
+      │     checkout                             ▕│  ¶ rankings-audit                            1h 
+      │                                          ▕│    search                                       
+      │                                          ▕│    The ranking cache never expires: fix it in…  
+      │                                          ▕│                                                 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                     
                                                                                                    ▕

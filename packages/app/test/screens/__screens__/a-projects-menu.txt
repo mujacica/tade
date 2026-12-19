@@ -1,6 +1,6 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ●    infra ! ◌2    docs ✓2      +    ! 2  in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━╭─ checkout ─────────────────────────────╮━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2  │▌ Rename…       what it is called here ▕│    agent    actions     +                            claude-opus-5 ▾     high ▾   ctx ██░░░░ 41%   ×   
+ ▾ AGENTS  2  │▌ Rename…       what it is called here ▕│refunds    agent    actions     +                     claude-opus-5 ▾     high ▾   ctx ██░░░░ 41%   ×   
               │───────────────────────────────────────▕│────────────────────────────────────────────────────────────────────────────────────────────────────────
    ! stripe-v1│  Move left                it is first ▕│                                                                                                        
      wants you│  Move right                           ▕│                                                                                                        
@@ -9,18 +9,18 @@
  ▌   working  │───────────────────────────────────────▕│                                                                                                        
               │  Close         an agent keeps working ▕│                                                                                                        
  ▸ SMART QUEUE╰────────────────────────────────────────╯                                                                                                        
- ▸ SCHEDULES    nothing on a clock █│                                                                                                                           
- ▾ CHANGES  3              vs main █│                                                                                                                           
-  M package.json             +2 −1 █│                                                                                                                           
-  A src/webhooks.test.ts       +48 █│                                                                                                                           
-  M src/webhooks.ts         +12 −4 ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
- ▾ FILES                           ▕│  ● Upgrading stripe to v15. The webhook signature API changed,                                                            
-   ▾ src/                          ▕│    so src/webhooks.ts needs the new constructEvent signature.                                                             
-       webhooks.test.ts            ▕│                                                                                                                           
-       webhooks.ts                 ▕│  ▸ Read src/webhooks.ts                                                                                                   
-   ▸ test/                         ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                                                           
-     package.json                  ▕│  ▸ bash npm i stripe@15                                                                                                   
+ ▸ SCHEDULES           nothing on a clock █│                                                                                                                    
+ ▾ CHANGES  3                     vs main █│                                                                                                                    
+  M package.json                    +2 −1 █│                                                                                                                    
+  A src/webhooks.test.ts              +48 █│                                                                                                                    
+  M src/webhooks.ts                +12 −4 █│                                                                                                                    
+                                          ▕│                                                                                                                    
+ ▾ FILES                                  ▕│  ● Upgrading stripe to v15. The webhook signature API changed,                                                     
+   ▾ src/                                 ▕│    so src/webhooks.ts needs the new constructEvent signature.                                                      
+       webhooks.test.ts                   ▕│                                                                                                                    
+       webhooks.ts                        ▕│  ▸ Read src/webhooks.ts                                                                                            
+   ▸ test/                                ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                                                    
+     package.json                         ▕│  ▸ bash npm i stripe@15                                                                                            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

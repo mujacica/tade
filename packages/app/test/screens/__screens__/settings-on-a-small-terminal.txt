@@ -1,8 +1,8 @@
  ▄▀   T A D E      checkout    search    infra      +        ctrl   +   space   
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ ╭─ Settings ───────────────────────────────── ~/.tade/config.yaml · esc ─╮   
+ ▾ ╭─ Settings ───────────────────────────────── ~/.tade/config.yaml · esc ─╮tio
    │  search settin…   │ Telemetry                                          │───
- ▌ │                   │                                                    │t s
+ ▌ │                   │                                                    │new
  ▌ │  Voice           ▕│ Send to                  $TADE_TELEMETRY_DSN…   ↻ █│   
    │                  ▕│                                                   █│   
    │  Window          ▕│▌Reporter                                        ↻ █│   

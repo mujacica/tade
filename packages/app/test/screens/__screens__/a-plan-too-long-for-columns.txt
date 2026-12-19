@@ -1,34 +1,34 @@
  ▄▀   T A D E      checkout ⠋ ◌5   ×  ≡     +       ⠋ 1 working      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  1            +    █│ checkout › plan  6 tasks · 1 working · 5 waiting to start                               
-                             █│─────────────────────────────────────────────────────────────────────────────────────────
-   ⠋ ledger-schema           █│                                                                                         
-     working                 █│  FIRST               THEN                THEN                THEN                THEN   
-                             █│  ╭──────────────╮    ╭──────────────╮    ╭──────────────╮    ╭──────────────╮    ╭──────
- ▾ SMART QUEUE  5      plan  █│  │ ⠋ ledger-sc… │───▶│ ◌ ledger-api │───▶│ ◌ refund-fl… │─┬─▶│ ◌ admin-view │ ╭─▶│ ◌ rel
-   all   next                █│  │   working    │    │   ◆ after l… │    │   ◆ after l… │ │  │   ◆ after r… │ │  │   ◆ a
-                             █│  ╰──────────────╯    ╰──────────────╯    ╰──────────────╯ │  ╰──────────────╯ │  ╰──────
-   ◌ ledger-api    1 ahead   █│                                                           │                   │         
-   │ ◆ after ledger-schema…  █│                                                           │  ╭──────────────╮ │         
-   │ “Put the ledger behin…  █│                                                           ╰─▶│ ◌ refund-em… │─╯         
-   │                         █│                                                              │   ◆ after r… │           
-   ╰─◌ refund-flow           █│                                                              ╰──────────────╯           
-     │ ◆ after ledger-api …  █│                                                                                         
-     │ “Refund through the…  █│  ███████████████████████████████████████████████████████████████████████████▕▕▕▕▕▕▕▕▕▕  
-     │                       █│                                                                                         
-     ├─◌ admin-view          █│  WHY THIS ORDER                                                                         
-     │   ◆ after refund-fl…  █│  ⠋ ledger-schema                                                                        
-     │   “Show refunds in …  █│  ╰─◌ ledger-api  after ledger-schema                                                    
-     │                       █│    │ the endpoints follow the tables                                                    
-     ╰─◌ refund-emails       █│    ╰─◌ refund-flow  after ledger-api                                                    
-       │ ◆ after refund-fl…  █│      │ a refund is a ledger entry, and it posts it through the endpoint the api adds    
-       │ “Email the custom…  █│      ├─◌ admin-view  after refund-flow                                                  
-       │                     ▕│      │   it lists what the flow wrote                                                   
-       ╰─◌ release-guide     ▕│      ╰─◌ refund-emails  after refund-flow                                               
-           ◆ after refund-…  ▕│        │ it emails what refund() returns                                                
-           “Write refunds …  ▕│        ╰─◌ release-guide  after refund-emails                                           
-                             ▕│            the guide screenshots the email it sends                                     
-███████████████████████████▕▕ │                                                                                         
+ ▾ AGENTS  1                         +    █│ checkout › plan  6 tasks · 1 working · 5 waiting to start                  
+                                          █│────────────────────────────────────────────────────────────────────────────
+   ⠋ ledger-schema                        █│                                                                            
+     working                              █│  FIRST               THEN                THEN                THEN          
+                                          █│  ╭──────────────╮    ╭──────────────╮    ╭──────────────╮    ╭─────────────
+ ▾ SMART QUEUE  5                   plan  █│  │ ⠋ ledger-sc… │───▶│ ◌ ledger-api │───▶│ ◌ refund-fl… │─┬─▶│ ◌ admin-view
+   all   next                             █│  │   working    │    │   ◆ after l… │    │   ◆ after l… │ │  │   ◆ after r…
+                                          █│  ╰──────────────╯    ╰──────────────╯    ╰──────────────╯ │  ╰─────────────
+   ◌ ledger-api                 1 ahead   █│                                                           │                
+   │ ◆ after ledger-schema — the endpo…   █│                                                           │  ╭─────────────
+   │ “Put the ledger behind an endpoin…   █│                                                           ╰─▶│ ◌ refund-em…
+   │                                      █│                                                              │   ◆ after r…
+   ╰─◌ refund-flow                        █│                                                              ╰─────────────
+     │ ◆ after ledger-api — a refund i…   █│                                                                            
+     │ “Refund through the ledger.”       █│  ██████████████████████████████████████████████████████▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕  
+     │                                    █│                                                                            
+     ├─◌ admin-view                       █│  WHY THIS ORDER                                                            
+     │   ◆ after refund-flow — it list…   █│  ⠋ ledger-schema                                                           
+     │   “Show refunds in the admin.”     █│  ╰─◌ ledger-api  after ledger-schema                                       
+     │                                    █│    │ the endpoints follow the tables                                       
+     ╰─◌ refund-emails                    █│    ╰─◌ refund-flow  after ledger-api                                       
+       │ ◆ after refund-flow — it emai…   █│      │ a refund is a ledger entry, and it posts it through the endpoint    
+       │ “Email the customer when a re…   █│      │ the api adds                                                        
+       │                                  █│      ├─◌ admin-view  after refund-flow                                     
+       ╰─◌ release-guide                  █│      │   it lists what the flow wrote                                      
+           ◆ after refund-emails — the…   ▕│      ╰─◌ refund-emails  after refund-flow                                  
+           “Write refunds up for the g…   ▕│        │ it emails what refund() returns                                   
+                                          ▕│        ╰─◌ release-guide  after refund-emails                              
+ ▸ SCHEDULES           nothing on a clock ▕│            the guide screenshots the email it sends                        
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
