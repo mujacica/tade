@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SEER_IS_SENTRYS, taskDir, watchedFrom, watchSchedule } from '@tade/core'
 import { ExtensionHost } from '@tade/extensions-core'
@@ -97,6 +97,10 @@ describe('the window, and what it watches', () => {
   })
 
   it('turns a watch on from the Extensions panel, puts what it finds to the orchestrator once, and says when it cannot look', async () => {
+    // The side at the 30 columns a 120-column window gave it before the
+    // default became 43 (`DEFAULTS.sidebarWidth`): what is read below is the
+    // side's first 32 columns, and its heading in the room a narrow side leaves.
+    writeFileSync(join(home, 'window.json'), JSON.stringify({ focused: null, sidebarWidth: 30 }))
     terminal.columns = 120
     terminal.rows = 50
     let clock = Date.now()

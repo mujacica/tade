@@ -88,10 +88,14 @@ describe('a dropdown opened from a control', () => {
 
   it('drops under an agent’s thinking level, pulled back from the right edge', () => {
     const width = 120
-    const before = draw(base(), frame({ width }))
+    // The side at the 30 columns a 120-column window gave it before the
+    // default became 43 (`DEFAULTS.sidebarWidth`): the pane's header then has
+    // room for its thinking level, which is the control this is about.
+    const narrow = { ...base(), sizes: { sidebarWidth: 30 } }
+    const before = draw(narrow, frame({ width }))
     const level = control(before.hits, 'thinking:checkout/stripe-v15')
     const opened = draw(
-      { ...base(), panel: thinking('checkout/stripe-v15', level) },
+      { ...narrow, panel: thinking('checkout/stripe-v15', level) },
       frame({ width, panel: { items: thinkingMenuItems('high') } }),
     )
     const menu = menuIn(opened.rows)

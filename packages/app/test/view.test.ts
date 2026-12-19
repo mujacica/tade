@@ -395,10 +395,12 @@ describe('the ACTIONS tab', () => {
   })
 
   it('says it cannot tell whose the uncommitted files are in a shared checkout', () => {
-    expect(page(actions({ dirty: 4 }))).toContain('4 files not committed')
-    expect(page(actions({ dirty: 4 }))).toContain('shared checkout')
+    // Wide enough for the sentence beside the 43-column side (`DEFAULTS.sidebarWidth`).
+    const wide = { width: 120 }
+    expect(page(actions({ dirty: 4 }), wide)).toContain('4 files not committed')
+    expect(page(actions({ dirty: 4 }), wide)).toContain('shared checkout')
     // In a worktree of its own there is nobody else to confuse it with.
-    expect(page(actions({ dirty: 4, shared: false }))).toContain('its own worktree')
+    expect(page(actions({ dirty: 4, shared: false }), wide)).toContain('its own worktree')
   })
 
   it('never lets a check nobody ran read as one that passed', () => {
@@ -441,6 +443,8 @@ describe('the ACTIONS tab', () => {
         running: { since: 0, by: 'you', done: 1, total: 3 },
         checks: [aCheck({ state: 'running', startedAt: 0 })],
       }),
+      // Wide enough for the count beside the 43-column side (`DEFAULTS.sidebarWidth`).
+      { width: 120 },
     )
     expect(going).toContain('going now')
     expect(going).toContain('1 of 3')
@@ -553,7 +557,10 @@ describe('the focused agent', () => {
   })
 
   it('says so when there is no screen to show', () => {
-    const text = renderApp(focusTask(state(), 'search/pagination'), frame()).join('\n')
+    // Wide enough for the sentence beside the 43-column side (`DEFAULTS.sidebarWidth`).
+    const text = renderApp(focusTask(state(), 'search/pagination'), frame({ width: 120 })).join(
+      '\n',
+    )
     expect(text).toContain('no agent is running')
   })
 

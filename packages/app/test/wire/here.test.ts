@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { LaneId } from '@tade/core'
 import { makeCollector, type StatusAsk, type StatusCollector } from '@tade/status'
 import { describe, expect, it } from 'vitest'
@@ -42,8 +44,10 @@ function listening(ports: number[], asks: StatusAsk[]): StatusCollector {
 
 describe('the window, and where the work is', () => {
   let terminal: FakeTerminal
+  let home: string
   const { start, click, find, opened, sidebar } = windowUnderTest((wired) => {
     terminal = wired.terminal
+    home = wired.home
   })
 
   it('links the page an agent’s dev server serves under GIT, and a click opens it', async () => {
@@ -67,6 +71,9 @@ describe('the window, and where the work is', () => {
   })
 
   it('keeps the port where the side has no room for the host', async () => {
+    // A side as narrow as a person may drag it: the default (`DEFAULTS.sidebarWidth`)
+    // has room for the host, and this is about the side that has not.
+    writeFileSync(join(home, 'window.json'), JSON.stringify({ focused: null, sidebarWidth: 26 }))
     terminal.columns = 80
     terminal.rows = 60
     await start({ status: listening([5173], []) })

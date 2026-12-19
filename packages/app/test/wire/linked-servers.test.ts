@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { recordForgotten } from '@tade/workbench/servers-forgotten'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type {
   PeekAskThere,
   PeekThere,
@@ -11,6 +11,8 @@ import type {
   ServerSource,
   ServerTerminal,
 } from '../../src/servers.ts'
+import { badgesOf } from '../../src/view/rail.ts'
+import { hereName } from '../../src/wire/places.ts'
 import { type FakeTerminal, pressRow, screenOf, until, windowUnderTest } from './harness.ts'
 
 // A Tade Server this machine is linked to, in the window's project list
@@ -154,6 +156,16 @@ describe('a linked server in the project list', () => {
   const wired = windowUnderTest((one) => {
     terminal = one.terminal
   })
+  // The side at the 26 columns an 80-column window gave it before the default
+  // became 43 (`DEFAULTS.sidebarWidth`): beside the rail, the default leaves a
+  // server's pane too narrow to read a line of its conversation, and what is
+  // tested here is what reaches that pane, not how narrow it may get.
+  beforeEach(async () => {
+    await writeFile(
+      join(wired.home, 'window.json'),
+      JSON.stringify({ focused: null, sidebarWidth: 26 }),
+    )
+  })
   const rows = () => screenOf(terminal.written)
   const top = () => rows()[0] ?? ''
   const said = (what: string) => () => `${what}, where the screen shows:\n${rows().join('\n')}`
@@ -203,7 +215,9 @@ describe('a linked server in the project list', () => {
     // A click on a server's box stands in its project; one on this machine's, back here.
     wired.click(2, boxOf('N'))
     await until(said('its tab along the top'), () => /next\]\s*\[ shop/.test(top()), 20_000)
-    wired.click(2, boxOf('M'))
+    // This machine's box is lettered by its name (`hereName`: `machine.name`, or `laptop`).
+    const here = badgesOf([{ name: hereName(), here: true }])[0]?.letter ?? '?'
+    wired.click(2, boxOf(here))
     // The open tile is told by its ground, which a screen without colour does not keep: the top row says it.
     await until(said('back on this machine'), () => !/next\]/.test(top()))
 

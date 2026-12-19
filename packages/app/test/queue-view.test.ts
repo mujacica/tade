@@ -360,6 +360,9 @@ describe('the smart queue down the side', () => {
       ...withTasks(withProjects(initialState(), ['keys']), deep),
       project: 'keys',
       folded: ['changes', 'files', 'notes', 'where'],
+      // A side narrower than the chain, as dragged: the default
+      // (`DEFAULTS.sidebarWidth`) is wide enough that it fits and nothing slides.
+      sizes: { sidebarWidth: 26 },
     }
     const drawn = draw(state, frame({ width: 96, height: 44 }))
     const rows = drawn.rows.map(plain)
@@ -545,13 +548,13 @@ describe('the smart queue down the side', () => {
 
   it('says as much of why as a narrow side has room for, never nothing at all', () => {
     const quiet = { ...quietWindow(), folded: ['changes', 'files', 'notes', 'where'] }
-    const heading = (width: number) =>
-      renderApp(quiet, frame({ width, height: 40 }))
+    const heading = (sidebarWidth: number) =>
+      renderApp({ ...quiet, sizes: { sidebarWidth } }, frame({ width: 160, height: 40 }))
         .map(plain)
         .find((row) => row.includes('SMART QUEUE')) ?? ''
     // A side too narrow for the sentence still says the count in words.
-    expect(heading(100)).toMatch(/SMART QUEUE +none/)
-    expect(heading(160)).toContain('nothing is queued')
+    expect(heading(26)).toMatch(/SMART QUEUE +none/)
+    expect(heading(43)).toContain('nothing is queued')
   })
 
   it('opens where it is pressed, and what it opened stays open with nothing in it', () => {
