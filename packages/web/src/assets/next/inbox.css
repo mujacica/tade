@@ -1,15 +1,11 @@
-/* The Inbox's card (`inbox-card.js`): one item at a readable width, its answers
+/* The Inbox's card (`inbox-card.js`): one item across the pane, its answers
    numbered and a row apart, the doors a quieter group, Hand to Tade at its foot,
    and Up next under it — the window's card (`view/decisions.ts`), on a page.
    Colours read as they do in the window: violet waits on you, amber is what you
    can press and the recommended answer, cyan is the project, red is red. */
 
 .card-pane .col {
-  max-width: 640px;
   gap: var(--s5);
-}
-.card-pane .mh {
-  --col: 640px;
 }
 .card-count {
   font-variant-numeric: tabular-nums;
@@ -332,5 +328,56 @@
   }
   .card-step {
     min-width: 44px;
+  }
+}
+
+/* The Inbox with nothing open: Tade's mark in the pane's place, breathing
+   slowly — the two amber squares of the rail's own mark, drawn large. */
+.standing-pane.is-quiet {
+  display: grid;
+  place-items: center;
+}
+.quiet-mark[hidden] {
+  display: none;
+}
+.quiet-mark {
+  position: relative;
+  width: 96px;
+  height: 96px;
+}
+.quiet-mark > span {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  background: var(--amber);
+  animation: quiet-mark 5.6s var(--ease) infinite;
+}
+.quiet-mark .qm-a {
+  top: 0;
+  right: 0;
+}
+.quiet-mark .qm-b {
+  bottom: 0;
+  left: 0;
+  animation-delay: -2.8s;
+}
+@keyframes quiet-mark {
+  0%,
+  100% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+  50% {
+    opacity: 0.55;
+    transform: translate(var(--qm-x, -6px), var(--qm-y, 6px));
+  }
+}
+.quiet-mark .qm-b {
+  --qm-x: 6px;
+  --qm-y: -6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .quiet-mark > span {
+    animation: none;
   }
 }

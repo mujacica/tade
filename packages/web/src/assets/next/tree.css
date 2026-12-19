@@ -679,14 +679,6 @@
   flex-wrap: wrap;
   gap: var(--s1);
 }
-@media (min-width: 1700px) {
-  .tree-screen {
-    --col: 1240px;
-  }
-  .tree-screen .col {
-    max-width: 1240px;
-  }
-}
 @media (max-width: 720px) {
   .tree-nav {
     padding: 0 var(--s2);

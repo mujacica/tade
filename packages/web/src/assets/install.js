@@ -65,7 +65,7 @@ async function registered() {
 /**
  * Register, or bring an existing registration up to date — always, which is
  * how an *off* reaches a phone; a new one only where the setting is on.
- * Answers `on`, `off`, `insecure` or `cannot`; `told` hears `update` and `gone`.
+ * Answers `on`, `off`, `insecure`, `untrusted` or `cannot`; `told` hears `update` and `gone`.
  */
 export async function startInstall(shell, told) {
   // `insecure` a person can fix, where it is served from; `cannot` they cannot.
@@ -76,9 +76,9 @@ export async function startInstall(shell, told) {
     if (shell === null || shell.install !== true) return 'off'
     try {
       reg = await navigator.serviceWorker.register(workerURL(), { scope: '/' })
-    } catch {
+    } catch (err) {
       // A registration that will not take stops nothing: the page asks for all it draws.
-      return 'cannot'
+      return refusedFor(err, self.location?.protocol)
     }
   } else {
     // Not awaited: the page has a snapshot to ask for.
@@ -94,6 +94,18 @@ export async function startInstall(shell, told) {
   })
   watch(reg, told)
   return shell !== null && shell.install === true ? 'on' : 'off'
+}
+
+/**
+ * Why a registration was refused: `untrusted` where https was refused the
+ * worker by its certificate — the home network's, signed by this machine's own
+ * authority, which this browser has not been told to trust (it still opens
+ * the page, past its warning, and says *Not Secure*) — else `cannot`. The
+ * first is fixed once, on this device, by installing that authority; the
+ * second is the browser's own choice and nothing here changes it.
+ */
+export function refusedFor(err, protocol) {
+  return protocol === 'https:' && err?.name === 'SecurityError' ? 'untrusted' : 'cannot'
 }
 
 /** A new shell waiting, said only where one is already in control: a first install replaces nothing. */

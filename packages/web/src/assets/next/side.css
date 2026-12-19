@@ -593,8 +593,7 @@ body.held .pane .scroll {
     display: none;
   }
   .grip-side,
-  .grip-list,
-  .grip-orch {
+  .grip-list {
     margin-left: calc(0px - var(--w-rail));
   }
 }
@@ -778,7 +777,9 @@ body.held .pane .scroll {
     min-height: 44px;
   }
   .fb-b,
-  .fb-money {
+  .fb-money,
+  .fb-x,
+  .fb-machine {
     min-height: 44px;
     display: inline-flex;
     align-items: center;

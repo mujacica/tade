@@ -8,7 +8,7 @@
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
-import { meteredOf, todaySaid } from './foot.js'
+import { extensionsSaid, machineSaid, meteredOf, todaySaid } from './foot.js'
 import { button } from './make.js'
 import { filtered, filterSaid, HOME, onPlain, pathOf } from './place.js'
 
@@ -114,13 +114,16 @@ function topOf(ctx) {
   const name = el('span', { class: 'top-name' })
   into(here, brand, name)
   const slot = el('div', { class: 'top-tabs' })
+  // On the Inbox, in the tabs' place: it is every project's, so none is lit.
+  const inbox = el('div', { class: 'top-inbox' })
+  into(inbox, el('span', { text: 'Inbox' }), el('span', { class: 'quiet', text: 'every project' }))
   const find = button('Find or do anything', {
     kind: 'find-press',
     icon: 'search',
     key: FIND_KEY,
     does: () => ctx.find(),
   })
-  into(node, here, slot, find)
+  into(node, here, slot, inbox, find)
   return {
     node,
     /** Where the project tabs go (`agents.js`'s `projectTabsOf`). */
@@ -183,13 +186,19 @@ function footOf() {
       }),
     )
   const meters = el('div', { class: 'fb-meters' })
+  // What the extensions keep there, Jev's among them, then the machine's own figures.
+  const extensions = el('div', { class: 'fb-ext' })
+  const machine = el('a', {
+    class: 'fb-machine',
+    attrs: { href: pathOf({ ...HOME, view: 'machine' }) },
+  })
   const grow = el('span', { class: 'fb-grow' })
   const money = el('a', { class: 'fb-money', attrs: { href: pathOf({ ...HOME, view: 'usage' }) } })
   const list = el('span', { class: 'fb-list' })
   const billed = el('span', { class: 'fb-billed' })
   into(money, list, billed)
   const live = el('span', { class: 'fb-live' })
-  into(node, pages, meters, grow, money, live)
+  into(node, pages, meters, grow, extensions, machine, money, live)
   return {
     node,
     update(view) {
@@ -222,6 +231,30 @@ function footOf() {
           if (item.title !== said) item.title = said
         },
       )
+      keyed(
+        extensions,
+        extensionsSaid(view.foot),
+        (one) => one.key,
+        () =>
+          el('a', {
+            class: 'fb-x',
+            attrs: { href: pathOf({ ...HOME, view: 'extensions' }) },
+          }),
+        (item, one) => {
+          textIn(item, one.said)
+          const cls = `fb-x is-${one.tone}`
+          if (item.className !== cls) item.className = cls
+          if (item.title !== one.key) item.title = one.key
+        },
+      )
+      const host = machineSaid(view.host)
+      machine.hidden = host === null
+      if (host !== null) {
+        textIn(machine, host.said)
+        classOn(machine, 'is-need', host.tone === 'need')
+        if (machine.title !== 'This machine: processors busy, memory used')
+          machine.title = 'This machine: processors busy, memory used'
+      }
       const today = todaySaid(view.today)
       textIn(list, today.list)
       textIn(billed, today.billed)

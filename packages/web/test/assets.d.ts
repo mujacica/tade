@@ -240,6 +240,7 @@ declare module '*/assets/shell-bars.js' {
   export function shellBars(
     standing: {
       refused: string | null
+      copyHidden?: string | null
       restart: boolean
       hidden?: boolean
       theirs?: boolean
@@ -247,7 +248,14 @@ declare module '*/assets/shell-bars.js' {
       changed: boolean
       newer: boolean
     },
-    does: { reload: () => void; update: () => void; restart?: () => void; hide?: () => void },
+    does: {
+      reload: () => void
+      update: () => void
+      restart?: () => void
+      hide?: () => void
+      trust?: () => void
+      hideCopy?: (why: string) => void
+    },
   ): readonly {
     key: string
     lead: string
@@ -348,7 +356,8 @@ declare module '*/assets/install.js' {
   export function startInstall(
     shell: { install?: boolean; keepsView?: boolean } | null,
     told: (what: 'update' | 'gone') => void,
-  ): Promise<'on' | 'off' | 'insecure' | 'cannot'>
+  ): Promise<'on' | 'off' | 'insecure' | 'untrusted' | 'cannot'>
+  export function refusedFor(err: unknown, protocol: string | undefined): 'untrusted' | 'cannot'
   export function takeUpdate(): Promise<void>
   export function forget(): Promise<void>
 }
@@ -1113,6 +1122,12 @@ declare module '*/assets/next/sizes.js' {
 
 declare module '*/assets/next/foot.js' {
   import type { Store } from '*/assets/store.js'
+  export function extensionsSaid(
+    foot: unknown,
+  ): { key: string; said: string; tone: 'quiet' | 'need' | 'fail' }[]
+  export function machineSaid(
+    host: { cpu: number | null; memory: { used: number; total: number } | null } | null | undefined,
+  ): { said: string; tone: 'quiet' | 'need' } | null
   export function meteredOf(
     limits: readonly unknown[],
     now: number,
@@ -1175,6 +1190,12 @@ declare module '*/assets/next/agents.js' {
   } | null
   export function projectTabsOf(): { node: any; update(tabs: unknown[]): void }
   export function agentsSideOf(): { node: any; update(view: unknown): void }
+}
+
+declare module '*/assets/next/copy-hidden.js' {
+  export function copyHiddenKept(): string | null
+  export function keepCopyHidden(why: string): void
+  export function trustPageOf(at: string): string
 }
 
 declare module '*/assets/next/restart-hidden.js' {

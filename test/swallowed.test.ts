@@ -369,7 +369,7 @@ const ALLOWED: Record<string, number> = {
   // Three of these are still the finding on tade/away-pwa-shell: `reg.update()`'s
   // catch, which says nothing whatever the update failed on, and both of
   // `forget()`'s, which cannot know that what they failed to delete is gone.
-  'packages/web/src/assets/install.js': 5,
+  'packages/web/src/assets/install.js': 4,
   // `asker`: a machine that cannot be reached is the answer `status: 0`, and a
   // body that is not JSON is no body; `sentence` says both. `toldIn`: a closing
   // message with no words is drawn as the sentence for it.
@@ -377,6 +377,8 @@ const ALLOWED: Record<string, number> = {
   // A browser that keeps nothing (a private window) keeps the restart bar put
   // away for the page alone: it is said again on the next load, nothing lost.
   'packages/web/src/assets/next/restart-hidden.js': 2,
+  // The same for the bar about the page's copy: put away for the page alone.
+  'packages/web/src/assets/next/copy-hidden.js': 2,
   // A browser that keeps nothing (a private window): each pane starts at its own
   // size, and a size dragged holds until the page closes — nothing of anybody's work.
   'packages/web/src/assets/next/sizes.js': 2,

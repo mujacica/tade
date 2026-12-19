@@ -29,6 +29,10 @@
     grid-row: 3 / 5;
     grid-column: 2 / -1;
   }
+  /* Grown over the pane, the strip is beside the rail again: the rail runs down to the foot. */
+  body.on-talk .rail {
+    grid-row: 1 / 5;
+  }
   body.on-talk :is(.pane, .side, .list, .place-screen),
   body.on-talk .grip-orch {
     display: none !important;
@@ -435,4 +439,19 @@
 /* In the strip the newest lines are what matter: no room held above the first. */
 body:not(.on-talk) .tade .ti:first-child {
   padding-top: var(--s2);
+}
+/* The strip runs the whole width, as the window's bottom panel does: its lines
+   and its box start at the left edge rather than in a column in the middle.
+   Its own screen keeps the column a conversation is read in. */
+body:not(.on-talk) .tade .tlist,
+body:not(.on-talk) .tade .dock > * {
+  max-width: none;
+}
+body:not(.on-talk) .tade .mh {
+  padding-left: var(--s5);
+  padding-right: var(--s5);
+}
+body:not(.on-talk) .tade .ti-line {
+  text-align: left;
+  justify-items: start;
 }

@@ -2,7 +2,10 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type Asked, waitingItems } from '@tade/core/pure'
 import type { Outcome, WebActing } from '../src/acting.ts'
+import { footOut } from '../src/foot.ts'
 import type { TaskIn } from '../src/input.ts'
+import { HERE, type Place } from '../src/places.ts'
+import type { Host } from '../src/protocol.ts'
 import type { Reach } from '../src/reach.ts'
 import { projector } from '../src/reading.ts'
 import { webServer } from '../src/server.ts'
@@ -43,8 +46,13 @@ import {
 
 const LOOKS = [
   { name: 'you', path: '/' },
+  // This machine chosen on the rail: its agents, queue and work, and an agent open beside them.
+  { name: 'machine', path: '/?v=agents&j=parcel-api' },
+  { name: 'machine-agent', path: '/?v=agents&j=parcel-api&t=parcel-api/refill-limiter' },
   { name: 'project', path: '/?by=project' },
   { name: 'filtered', path: '/?p=harbor-web&p=parcel-api' },
+  // The Inbox with nothing waiting in it: Tade's mark in the pane's place.
+  { name: 'inbox-quiet', path: '/?p=atlas-docs', waits: '.sec, .empty' },
   // The Queue screen went: a project's overview draws its queue.
   { name: 'queue-open', path: '/?v=project&j=parcel-api', open: '.qr:nth-child(2) .qm' },
   { name: 'projects', path: '/?v=projects' },
@@ -219,9 +227,60 @@ function inboxOf(tasks: readonly TaskIn[]) {
   return { waiting: waiting.map((one) => ({ ...one, doc: null })), answered }
 }
 
+/**
+ * Two machines on the rail — this one and a Tade Server it is linked to — so
+ * the rail's tiles are looked at and pressed, as the README's world has them.
+ */
+const PLACES: Place[] = [
+  {
+    id: HERE,
+    name: 'laptop',
+    kind: 'this',
+    state: 'live',
+    asOf: null,
+    said: null,
+    inbox: null,
+    rev: null,
+    verbs: [],
+    projects: [],
+  },
+  {
+    id: 'tade',
+    name: 'tade',
+    kind: 'server',
+    state: 'live',
+    asOf: NOW - 12_000,
+    said: null,
+    inbox: 0,
+    rev: 14,
+    verbs: ['park', 'stop'],
+    projects: [],
+  },
+]
+
+/** The machine's own figures, and what the extensions keep in the foot. */
+const GB = 1024 ** 3
+const HOST: Host = {
+  at: new Date(NOW).toISOString(),
+  cores: 10,
+  cpu: 23,
+  load: 3.2,
+  memory: { used: 22.6 * GB, total: 32 * GB },
+  tade: { cpu: 91, memory: 0.8 * GB, processes: 8 },
+  disk: { free: 412 * GB, total: 994 * GB, volumes: 1 },
+  trail: { cpu: [], memory: [] },
+}
+const FOOT = footOut(
+  [
+    { extension: 'jev', text: 'jev 7/2 $0.31', tone: 'quiet' },
+    { extension: 'resources', text: '18% · 1.4 GB · 412 GB free', tone: 'quiet' },
+  ],
+  [],
+)
+
 /** The world, with a command of many screens. */
 function worldIn(reach: Reach) {
-  const world = deskInput({ reach })
+  const world = deskInput({ reach, places: PLACES, host: HOST, foot: FOOT })
   const held = world.tasks.find((one) => one.approval !== null)
   if (held?.approval == null) throw new Error('no agent waits in the world')
   const command = Array.from({ length: 160 }, (_, at) => `echo "line ${at + 1}" >> notes.txt`)
@@ -284,7 +343,10 @@ async function run(): Promise<void> {
           const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
           try {
             await page.goto(origin + look.path)
-            await page.waitForSelector('.row', { state: 'attached', timeout: 8_000 })
+            await page.waitForSelector('waits' in look ? look.waits : '.row', {
+              state: 'attached',
+              timeout: 8_000,
+            })
             await page.waitForTimeout(450)
             if ('end' in look) {
               await page.evaluate(
@@ -331,6 +393,7 @@ async function run(): Promise<void> {
       }
     }
     await judged(made, origin, state)
+    await railed(made, origin, state)
     await pressed(made, origin, state)
     await timed(made, origin, state)
   } finally {
@@ -412,6 +475,75 @@ async function judged(made: Engine, origin: string, state: object): Promise<void
     note('judges', one.words, told === one.told, told ? 'said to be under a band' : 'not said')
     await page.evaluate(`document.getElementById('put').remove()`)
   }
+  await context.close()
+}
+
+/**
+ * The Inbox and a machine told apart, at a desk: the Inbox has no project
+ * tabs, its pane fills the width beside its list, a machine's tile opens its
+ * agents from the Inbox and has room around it to be pressed, and the strip
+ * and the foot run the whole width under the rail, the foot saying what Jev
+ * and the machine say.
+ */
+async function railed(made: Engine, origin: string, state: object): Promise<void> {
+  const context = await contextOf(made, SIZES[6], true, state)
+  const page = await context.newPage()
+  await page.goto(`${origin}/`)
+  await page.waitForSelector('.rail-tile[data-place="here"]')
+  await page.waitForTimeout(300)
+  const inbox = (await page.evaluate(`(() => {
+    const box = (q) => document.querySelector(q)?.getBoundingClientRect() ?? null
+    const tabs = document.querySelector('.top-tabs')
+    const tiles = [...document.querySelectorAll('.rail-tiles .rail-tile')].map((one) => one.getBoundingClientRect())
+    const card = document.querySelector('.card-pane:not([hidden]) .icard')?.getBoundingClientRect() ?? null
+    const pane = box('.card-pane:not([hidden])')
+    return {
+      tabs: tabs !== null && tabs.checkVisibility(),
+      gap: tiles.length < 2 ? null : tiles[1].top - tiles[0].bottom,
+      card: card === null || pane === null ? null : card.width / pane.width,
+      strip: box('.tade')?.left ?? null,
+      foot: box('.footbar')?.left ?? null,
+      jev: document.querySelector('.fb-x')?.textContent ?? '',
+      machine: document.querySelector('.fb-machine')?.textContent ?? '',
+    }
+  })()`)) as {
+    tabs: boolean
+    gap: number | null
+    card: number | null
+    strip: number | null
+    foot: number | null
+    jev: string
+    machine: string
+  }
+  note('inbox tabs', 'desk', !inbox.tabs, inbox.tabs ? 'project tabs drawn' : 'none drawn')
+  note('tile room', 'desk', (inbox.gap ?? 0) >= 28, `${inbox.gap} px between two machines' tiles`)
+  note('inbox wide', 'desk', (inbox.card ?? 0) > 0.85, `the card is ${inbox.card} of its pane`)
+  note(
+    'strip wide',
+    'desk',
+    inbox.strip === 0 && inbox.foot === 0,
+    `the strip starts at ${inbox.strip}, the foot at ${inbox.foot}`,
+  )
+  note(
+    'foot says',
+    'desk',
+    inbox.jev.startsWith('jev') && inbox.machine.startsWith('cpu'),
+    `${inbox.jev} | ${inbox.machine}`,
+  )
+  await page.click('.rail-tile[data-place="here"]')
+  await page.waitForTimeout(300)
+  const there = (await page.evaluate(
+    `({ url: location.search, side: document.querySelector('.side')?.checkVisibility() ?? false, tabs: document.querySelector('.top-tabs')?.checkVisibility() ?? false })`,
+  )) as { url: string; side: boolean; tabs: boolean }
+  note(
+    'machine chosen',
+    'desk',
+    there.url.includes('v=agents') && there.side && there.tabs,
+    `${there.url}: agents ${there.side}, tabs ${there.tabs}`,
+  )
+  await page.click('.rail-inbox')
+  await page.waitForTimeout(300)
+  note('inbox again', 'desk', !page.url().includes('v='), page.url())
   await context.close()
 }
 
@@ -655,7 +787,9 @@ async function timed(made: Engine, origin: string, state: object): Promise<void>
     // `foot.js`), a tool's answer read as the window reads it (`tool-said.js`) and
     // `attention.js`, 11.5 KB in all; it also brought Plex back for a project tab's
     // marks, 14 KB, which went again (`frame.css`'s `.ptab-n`). 223.5 KB then.
-    Number(bytes) < 225 * 1024,
+    // 225 KB until the Inbox and a machine were told apart (2026-12-19, asked for
+    // by the person; `installable.test.ts` says the same): 225.3 KB then.
+    Number(bytes) < 227 * 1024,
     `${Math.round(Number(bytes) / 1024)} KB of files`,
   )
   await context.close()

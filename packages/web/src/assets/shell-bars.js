@@ -11,7 +11,8 @@ import { DID_NOT_GO } from './restart.js'
  * The shell's bars, in the order they stand.
  *
  * `standing` is what `next/boot.js` holds: why this browser kept no copy (`refused`,
- * null where it did), whether Tade runs older code than its own files
+ * null where it did) and whether that bar was put away for that reason
+ * (`copyHidden`), whether Tade runs older code than its own files
  * (`restart`), whether that was put away (`hidden`), whether this device
  * may restart it (`theirs`) and where a press on Settings → Updates to restart
  * it stands (`restarting`, from `restart.js`), whether the page's files changed on the machine
@@ -20,25 +21,8 @@ import { DID_NOT_GO } from './restart.js'
  */
 export function shellBars(standing, does) {
   const said = []
-  if (standing.refused !== null) {
-    // **The silent failure, said once.** A browser on a plain address over a
-    // network refuses a worker, a cache and an install without a word, so a
-    // person who turned this on at the machine sees nothing happen and has
-    // nothing to go on. The clause for the fixable half is the domain's own.
-    said.push({
-      key: 'refused',
-      tone: 'is-stale',
-      glyph: '⚠',
-      lead:
-        standing.refused === 'insecure'
-          ? 'This address cannot keep a copy of this page.'
-          : 'This browser will not keep a copy of this page.',
-      under:
-        standing.refused === 'insecure'
-          ? `Installing ${NOT_SECURE} one. Everything else here works as it is.`
-          : 'Everything else here works exactly as it does now.',
-    })
-  }
+  const copy = copyBar(standing.refused, standing.copyHidden ?? null, does)
+  if (copy !== null) said.push(copy)
   // What the machine answered a press is said on Updates, where it was pressed;
   // only a restart going, or one that never went, is said over every page.
   const going = standing.restarting ?? NOT_ASKED
@@ -93,6 +77,43 @@ function restartBar(theirs, does) {
     under: theirs ? '' : 'It is restarted at the machine.',
     ...(theirs ? { press: { said: 'Restart…', does: does.restart } } : {}),
     shut: does.hide,
+  }
+}
+
+/**
+ * **The silent failure, said once, and only where somebody can do something.**
+ * A browser refuses a worker, a cache and an install without a word, so a
+ * person who turned this on at the machine would see nothing happen. Two of
+ * the three reasons are fixed once: an https name for a plain address
+ * (`insecure`, the domain's own clause), and this machine's certificate
+ * authority on a device that opened the home network's https past its warning
+ * (`untrusted`) — its page is the same name and port over plain http
+ * (`network-listener.ts`'s `CA_PAGE`). The third, a browser that keeps no
+ * copy by its own choice (`cannot`), nobody here can change, so it is no bar
+ * at all: a yellow line over every page for something you cannot act on is
+ * noise. Put away, it stays away on this device for that reason.
+ */
+function copyBar(refused, hiddenFor, does) {
+  if (refused === null || refused === hiddenFor) return null
+  if (refused === 'untrusted')
+    return {
+      key: 'refused',
+      tone: 'is-stale',
+      glyph: '⚠',
+      lead: 'This device does not trust this machine’s certificate yet.',
+      under:
+        'Install it once and the page can be kept and added to the home screen. Everything else works as it is.',
+      ...(does.trust ? { press: { said: 'Install the certificate', does: does.trust } } : {}),
+      shut: () => does.hideCopy?.(refused),
+    }
+  if (refused !== 'insecure') return null
+  return {
+    key: 'refused',
+    tone: 'is-stale',
+    glyph: '⚠',
+    lead: 'This address cannot keep a copy of this page.',
+    under: `Installing ${NOT_SECURE} one. Everything else here works as it is.`,
+    shut: () => does.hideCopy?.(refused),
   }
 }
 

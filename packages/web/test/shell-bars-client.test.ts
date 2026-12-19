@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { refusedFor } from '../src/assets/install.js'
 import { restartVersionOf } from '../src/assets/next/ask.js'
+import { trustPageOf } from '../src/assets/next/copy-hidden.js'
 import { restartPutAway } from '../src/assets/next/restart-hidden.js'
 import { DID_NOT_GO, GONE_BY_MS, restarter } from '../src/assets/restart.js'
 import { shellBars } from '../src/assets/shell-bars.js'
@@ -24,11 +26,41 @@ describe('the shell’s own bars', () => {
     expect(all.map((one) => one.key)).toEqual(['refused', 'restart', 'changed', 'update'])
   })
 
-  it('says why a copy was refused, by which of the two it was', () => {
+  it('says why a copy was refused only where somebody can do something about it', () => {
     const [insecure] = shellBars({ ...NONE, refused: 'insecure' }, DOES)
-    const [browser] = shellBars({ ...NONE, refused: 'browser' }, DOES)
     expect(insecure?.lead).toBe('This address cannot keep a copy of this page.')
-    expect(browser?.lead).toBe('This browser will not keep a copy of this page.')
+    // A browser that keeps no copy by its own choice: nothing to press, so no bar over every page.
+    expect(shellBars({ ...NONE, refused: 'cannot' }, DOES)).toEqual([])
+  })
+
+  it('points a device that does not trust the home network’s certificate at installing it, once', () => {
+    const trust = () => {}
+    const hid: string[] = []
+    const does = { ...DOES, trust, hideCopy: (why: string) => hid.push(why) }
+    const [bar] = shellBars({ ...NONE, refused: 'untrusted' }, does)
+    expect(bar?.lead).toBe('This device does not trust this machine’s certificate yet.')
+    expect(bar?.press?.said).toBe('Install the certificate')
+    expect(bar?.press?.does).toBe(trust)
+    bar?.shut?.()
+    expect(hid).toEqual(['untrusted'])
+    // Put away, it stays away for that reason, and comes back for another.
+    expect(shellBars({ ...NONE, refused: 'untrusted', copyHidden: 'untrusted' }, does)).toEqual([])
+    expect(shellBars({ ...NONE, refused: 'insecure', copyHidden: 'untrusted' }, does)).toHaveLength(
+      1,
+    )
+  })
+
+  it('reads a worker refused over https as a certificate this device does not trust', () => {
+    const security = Object.assign(new Error('bad certificate'), { name: 'SecurityError' })
+    expect(refusedFor(security, 'https:')).toBe('untrusted')
+    expect(refusedFor(security, 'http:')).toBe('cannot')
+    expect(refusedFor(new TypeError('no'), 'https:')).toBe('cannot')
+  })
+
+  it('opens the certificate’s page on this machine’s own name and port, over plain http', () => {
+    expect(trustPageOf('https://mk7pq3xvfw.local:7655/?v=agents')).toBe(
+      'http://mk7pq3xvfw.local:7655/ca',
+    )
   })
 
   it('reloads only on a press', () => {

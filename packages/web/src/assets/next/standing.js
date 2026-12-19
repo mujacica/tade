@@ -134,11 +134,23 @@ export function standingScreen() {
   machines.body.append(list)
   into(col, tiles, machines.node)
   into(scroll, col)
-  into(node, head, scroll)
+  // The Inbox with nothing open and nothing waiting: Tade's mark, breathing,
+  // in the pane's place, rather than a machine's figures on every machine's Inbox.
+  const quiet = el('div', { class: 'quiet-mark', attrs: { role: 'img' } })
+  quiet.setAttribute('aria-label', 'Tade: nothing is open')
+  into(quiet, el('span', { class: 'qm-a' }), el('span', { class: 'qm-b' }))
+  into(node, head, scroll, quiet)
   return {
     node,
     title,
+    /** `view.inbox`: the Inbox is what is shown, so the mark rather than where things stand. */
     update(view) {
+      const inbox = view.inbox === true
+      classOn(node, 'is-quiet', inbox)
+      head.hidden = inbox
+      scroll.hidden = inbox
+      quiet.hidden = !inbox
+      if (inbox) return
       keyed(
         tiles,
         standingTiles(view),

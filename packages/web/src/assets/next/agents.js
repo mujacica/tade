@@ -203,7 +203,9 @@ function sectionOf(word, open = true) {
 export function agentsSideOf() {
   const node = el('aside', { class: 'side', attrs: { 'aria-label': 'Agents' } })
   const head = el('div', { class: 'side-head' })
-  const title = el('h2', { class: 'side-title' })
+  // The page's one top heading wherever the sidebar is what is shown: off the
+  // Inbox, whose list has the other, and never beside it.
+  const title = el('h2', { class: 'side-title', attrs: { 'aria-level': '1' } })
   const start = el('a', { class: 'side-add', attrs: { 'aria-label': 'Start an agent' } })
   start.textContent = '+'
   into(head, title, start)

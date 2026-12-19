@@ -166,7 +166,9 @@ describe('the top heading, on a phone and beside the list', () => {
     const links = (side.node as StillElement).querySelectorAll('a.ag')
     expect(links.length).toBeGreaterThan(0)
     for (const link of links) expect(link.getAttribute('aria-label')).toBeNull()
-    expect(tops(side.node)).toEqual([])
+    // The project's name is the page's one top heading where the sidebar is
+    // shown: the Inbox's list, which has the other, is never beside it.
+    expect(tops(side.node)).toEqual(['parcel-api'])
   })
 })
 

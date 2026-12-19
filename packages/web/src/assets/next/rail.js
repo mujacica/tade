@@ -429,7 +429,8 @@ export function pillSaid(tilesNow, inbox) {
   const all = inbox && on.id === HERE
   const name = all ? ALL_MACHINES : on.name
   const n = all ? 0 : elsewhereNeed(tilesNow)
-  const said = `${name}: choose a machine${n > 0 ? `, ${n} ${n === 1 ? 'needs' : 'need'} you elsewhere` : ''}`
+  // Spoken beginning with what is shown, the name and its count, so a reader and a voice agree.
+  const said = `${name}${n > 0 ? ` ${n} ${n === 1 ? 'needs' : 'need'} you elsewhere` : ''}: choose a machine`
   return { mono: on.mono, name, n, said }
 }
 

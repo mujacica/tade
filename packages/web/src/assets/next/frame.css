@@ -14,12 +14,14 @@ body {
   display: grid;
   grid-template-columns: var(--w-rail) var(--w-side) minmax(0, 1fr);
   grid-template-rows: var(--h-top) auto minmax(0, 1fr) var(--h-orch) var(--h-foot);
+  /* The rail stops over the strip: the orchestrator and the foot run the whole
+     width under it, as the window's bottom panel does (`layout.ts`'s `stripWidth`). */
   grid-template-areas:
     "rail top top"
     "rail bars bars"
     "rail side main"
-    "rail orch orch"
-    "rail foot foot";
+    "orch orch orch"
+    "foot foot foot";
   height: 100dvh;
   overflow: hidden;
   padding-left: var(--sal);
@@ -111,7 +113,6 @@ body.dragging-y {
 }
 .grip-rail {
   top: 0;
-  bottom: 0;
   left: calc(var(--sal) + var(--w-rail) - 4px);
 }
 .grip-side {
@@ -127,7 +128,7 @@ body.on-inbox .grip-side {
   display: none;
 }
 .grip-orch {
-  left: calc(var(--sal) + var(--w-rail));
+  left: var(--sal);
   right: var(--sar);
   bottom: calc(var(--h-foot) + var(--h-orch) - 4px);
   height: 7px;
@@ -161,11 +162,15 @@ body.on-inbox .grip-side {
 .rail-brand {
   margin-bottom: var(--s2);
 }
+/* A machine's tile is the box and its name under it, and a little room before
+   the next: stacked edge to edge, the names read as one column of words and a
+   press near one landed on its neighbour (the window's rail keeps a row
+   between machines, `view/rail.ts`). */
 .rail-tiles {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--s2);
+  gap: var(--s4);
   width: 100%;
 }
 .rail-rule {
@@ -186,7 +191,8 @@ body.on-inbox .grip-side {
   color: var(--main-ink);
   font: 600 15px / 1 var(--mono);
   text-decoration: none;
-  margin-bottom: var(--s3);
+  /* Room for the name under it, which is part of the press. */
+  margin-bottom: var(--s4);
 }
 .rail-tile:hover {
   filter: brightness(1.08);
@@ -319,6 +325,30 @@ body.on-inbox .grip-side {
 .top-tabs {
   flex: 1;
   min-width: 0;
+}
+/* The Inbox is every project's on every machine, so no project's tab is lit by
+   it and none is drawn (the window's `renderTop` for DECISIONS): its name, and
+   that it is everybody's, in their place. A phone keeps its tabs, which lead
+   to each project's agents. */
+.top-inbox {
+  display: none;
+  flex: 1;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--s3);
+  font-weight: 650;
+}
+.top-inbox .quiet {
+  font-weight: 400;
+  color: var(--dim);
+}
+@media (min-width: 721px) {
+  body.on-inbox:not(.elsewhere) .top-tabs {
+    display: none;
+  }
+  body.on-inbox:not(.elsewhere) .top-inbox {
+    display: flex;
+  }
 }
 .ptabs-row {
   display: flex;
@@ -500,6 +530,29 @@ body.on-inbox .grip-side {
 .fb-grow {
   flex: 1;
 }
+/* What the extensions keep in the window's foot (Jev, the machine's share),
+   then the whole machine: quiet figures, the tone only where one needs you. */
+.fb-ext {
+  display: flex;
+  gap: var(--s3);
+  flex: none;
+}
+.fb-x,
+.fb-machine {
+  flex: none;
+  color: var(--dim);
+}
+.fb-x:hover,
+.fb-machine:hover {
+  color: var(--ink);
+}
+.fb-x.is-need,
+.fb-machine.is-need {
+  color: var(--st-need);
+}
+.fb-x.is-fail {
+  color: var(--st-fail);
+}
 .fb-money {
   display: inline-flex;
   gap: var(--s2);
@@ -528,14 +581,27 @@ body.on-inbox .grip-side {
 .fb-live.is-live::before {
   background: var(--st-here);
 }
-@container (max-width: 1100px) {
+/* Given up in the window's order (`view/foot.ts`'s `shed`): when each window
+   comes back first, then what the extensions keep here, then the second
+   meter, the billed figure and the machine's own. */
+@container (max-width: 1700px) {
   .m-reset {
     display: none;
   }
 }
+@container (max-width: 1240px) {
+  .fb-ext {
+    display: none;
+  }
+}
+@container (max-width: 1100px) {
+  .meter + .meter {
+    display: none;
+  }
+}
 @container (max-width: 900px) {
-  .meter + .meter,
-  .fb-billed {
+  .fb-billed,
+  .fb-machine {
     display: none;
   }
 }

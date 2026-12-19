@@ -107,6 +107,15 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   padding: 0 var(--s5);
   overflow-anchor: none;
 }
+/* An agent's work runs the pane's width, as the window's lane does: never the
+   reading column Tade's own screen keeps (`talk.css`'s `.tlist`). */
+.work-scroll .tlist {
+  max-width: var(--col, 100%);
+}
+.work-scroll .ti-line {
+  text-align: left;
+  justify-items: start;
+}
 .work .latest {
   bottom: 14px;
 }
@@ -234,7 +243,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 }
 .todo > summary {
   gap: var(--s2);
-  max-width: 720px;
+  max-width: var(--col, 100%);
   margin: 0 auto;
   min-height: 36px;
   padding: var(--s2) 0;
@@ -247,7 +256,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   color: var(--ink);
 }
 .todo-list {
-  max-width: 720px;
+  max-width: var(--col, 100%);
   margin: 0 auto;
   padding: 0 0 var(--s3);
   list-style: none;

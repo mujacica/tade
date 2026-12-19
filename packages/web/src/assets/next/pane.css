@@ -1,7 +1,8 @@
 /* The reading pane: an agent, whole. */
 .pane {
-  /* The content column, which the title starts over. */
-  --col: 720px;
+  /* The content column, which the title starts over: the pane's whole width,
+     as the window's main pane is — never a narrow column in the middle. */
+  --col: 100%;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -18,7 +19,7 @@
 }
 .mh {
   min-height: calc(56px + var(--sat));
-  padding: calc(var(--s2) + var(--sat)) max(var(--s5), (100% - var(--col, 720px)) / 2) var(--s2);
+  padding: calc(var(--s2) + var(--sat)) max(var(--s5), (100% - var(--col, 100%)) / 2) var(--s2);
   flex: none;
   display: flex;
   align-items: center;
@@ -77,7 +78,7 @@
   overscroll-behavior: contain;
 }
 .col {
-  max-width: 720px;
+  max-width: var(--col);
   margin: 0 auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -194,7 +195,7 @@
   background: var(--bg);
 }
 .decide .in {
-  max-width: 720px;
+  max-width: var(--col);
   width: 100%;
   min-height: 0;
   margin: 0 auto;
@@ -236,7 +237,7 @@
   gap: var(--s1);
 }
 .dock > * {
-  max-width: 720px;
+  max-width: var(--col);
   width: 100%;
   margin: 0 auto;
 }
@@ -478,8 +479,8 @@
 
 @media (max-width: 1100px) {
   .mh {
-    padding-left: max(var(--s4), (100% - var(--col, 720px)) / 2);
-    padding-right: max(var(--s4), (100% - var(--col, 720px)) / 2);
+    padding-left: max(var(--s4), (100% - var(--col, 100%)) / 2);
+    padding-right: max(var(--s4), (100% - var(--col, 100%)) / 2);
   }
   .scroll,
   .decide,

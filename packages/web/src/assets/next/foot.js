@@ -73,3 +73,39 @@ export function todaySaid(today) {
   const billed = today.spend.usd > 0 && paid.said !== '—' ? `${at}${paid.said} billed` : ''
   return { list, billed }
 }
+
+/**
+ * What the extensions keep in the window's foot, as it says them: Jev's reviews
+ * and what they cost today (`jev 3/1 $0.12`), Tade's own share of the machine,
+ * and whatever else is turned on — each line its extension's own, and the
+ * press opens its page. A line with nothing in it is left out.
+ */
+export function extensionsSaid(foot) {
+  return (Array.isArray(foot) ? foot : [])
+    .filter((one) => typeof one?.text === 'string' && one.text.trim() !== '')
+    .map((one) => ({
+      key: one.extension,
+      said: one.text,
+      tone: one.tone === 'bad' ? 'fail' : one.tone === 'warning' ? 'need' : 'quiet',
+    }))
+}
+
+/**
+ * The whole machine, as its watch last looked (`host`): how busy its
+ * processors are and how much of its memory is used, `cpu 23% · mem 71%`.
+ * Nothing where it has not looked — never a nought for a figure nobody read.
+ */
+export function machineSaid(host) {
+  if (host === null || host === undefined) return null
+  const parts = []
+  if (typeof host.cpu === 'number') parts.push(`cpu ${Math.round(host.cpu)}%`)
+  const memory = host.memory
+  const share =
+    memory !== null && memory !== undefined && memory.total > 0
+      ? Math.round((memory.used / memory.total) * 100)
+      : null
+  if (share !== null) parts.push(`mem ${share}%`)
+  if (parts.length === 0) return null
+  const tight = (host.cpu ?? 0) >= 90 || (share ?? 0) >= 90
+  return { said: parts.join(' · '), tone: tight ? 'need' : 'quiet' }
+}

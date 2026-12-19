@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { limitsOf } from '../src/assets/next/folds.js'
-import { meteredOf, todayOf, todaySaid } from '../src/assets/next/foot.js'
+import {
+  extensionsSaid,
+  machineSaid,
+  meteredOf,
+  todayOf,
+  todaySaid,
+} from '../src/assets/next/foot.js'
 import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import { projector } from '../src/reading.ts'
 import { deskInput } from './desk-world.ts'
@@ -94,5 +100,29 @@ describe('today', () => {
     expect(today.spend.usd).toBeCloseTo(usd)
     expect(today.spend.usdOnPlan).toBeCloseTo(plan)
     expect(limitsOf(store)).toBeDefined()
+  })
+})
+
+describe('what the extensions and the machine say there', () => {
+  it('draws each extension’s own line, its tone only where one wants somebody', () => {
+    expect(
+      extensionsSaid([
+        { extension: 'jev', text: 'jev 3/1 $0.12', tone: 'quiet' },
+        { extension: 'resources', text: '41% · 2.1 GB', tone: 'warning' },
+        { extension: 'empty', text: '  ', tone: 'bad' },
+      ]),
+    ).toEqual([
+      { key: 'jev', said: 'jev 3/1 $0.12', tone: 'quiet' },
+      { key: 'resources', said: '41% · 2.1 GB', tone: 'need' },
+    ])
+    expect(extensionsSaid(undefined)).toEqual([])
+  })
+
+  it('says the whole machine’s processors and memory, and nothing it did not read', () => {
+    const host = { cpu: 23.4, memory: { used: 22.6, total: 32 } }
+    expect(machineSaid(host)).toEqual({ said: 'cpu 23% · mem 71%', tone: 'quiet' })
+    expect(machineSaid({ cpu: 95, memory: null })).toEqual({ said: 'cpu 95%', tone: 'need' })
+    expect(machineSaid({ cpu: null, memory: null })).toBeNull()
+    expect(machineSaid(null)).toBeNull()
   })
 })

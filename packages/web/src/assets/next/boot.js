@@ -23,6 +23,7 @@ import { typing } from '../switch.js'
 import { forgetUnsent } from '../unsent.js'
 import { agentsSideOf, agentsView, projectNow, projectTabsOf, tabsView } from './agents.js'
 import { asker, sentence, stream } from './ask.js'
+import { copyBarOf } from './copy-hidden.js'
 import { docsPaneOf } from './docs-pane.js'
 import {
   crossed,
@@ -125,8 +126,10 @@ let restart = null
 /** The version the restart bar was put away for: away until Tade says a newer one (`restart-hidden.js`). */
 let restartHidden = restartHiddenKept()
 let newer = false
-/** Why this browser kept no copy, where the machine offered one: the address, or the browser. */
+/** Why this browser kept no copy, where the machine offered one: the address, its certificate, or the browser. */
 let refused = null
+/** The copy's bar: why it was put away on this device, and its presses (`copy-hidden.js`). */
+const copyBar = copyBarOf(() => paint())
 /** When the last view was written, so a paint is not a write. */
 let keptAt = 0
 
@@ -329,8 +332,12 @@ const placeScreen = placeScreenOf(ctx)
 /** The place on the rail that is chosen: this machine unless the address says another. */
 let chosen = HERE
 
-/** Choose a place: the address says it, so a reload and the back button land there. */
+/**
+ * Choose a place, in the address so a reload and Back land there. This machine is its agents,
+ * never the Inbox (every machine's, its own tile): from it the same address, a press that did nothing.
+ */
 function choose(id) {
+  if (id === HERE && place.view === 'you') place = { ...HOME, view: 'agents' }
   const path = id === HERE ? pathOf(place) : placePath(id)
   if (`${location.pathname}${location.search}` !== path) history.pushState({}, '', path)
   paint()
@@ -551,6 +558,8 @@ function draw() {
     isLive: how === 'live',
     machine: placesIn(held.store.places).find((one) => one.id === HERE)?.name ?? 'This machine',
     today: todayOf(held.store),
+    foot: held.store.foot ?? [],
+    host: held.store.host,
     all,
     outside: all.need - counts.need,
   })
@@ -573,7 +582,8 @@ function draw() {
   const summary =
     !alone && !screen && !onTalk() && read === null && open === null && card.node.hidden
   standingPane.node.hidden = !summary
-  if (summary) standingPane.update(standingView(rows, machines, limits, now))
+  const standingNow = summary ? standingView(rows, machines, limits, now) : null
+  if (summary) standingPane.update({ ...standingNow, inbox: place.view === 'you' })
   pane.node.hidden = screen || onTalk() || read !== null || summary || !card.node.hidden
   if (screen) screens.update({ store: held.store, rows, place, now, alone })
   else screens.rest()
@@ -718,6 +728,7 @@ function barsNow(how, now) {
     ...shellBars(
       {
         refused,
+        copyHidden: copyBar.hidden(),
         restart: restart !== null,
         hidden: restartPutAway(restart, restartHidden),
         theirs: actsOf(held.session).steer,
@@ -728,6 +739,8 @@ function barsNow(how, now) {
       {
         reload: () => location.reload(),
         update: () => void takeUpdate(),
+        trust: copyBar.trust,
+        hideCopy: copyBar.hideCopy,
         restart: () => go({ ...HOME, view: 'updates' }, 'push'),
         hide: () => {
           restartHidden = restart
@@ -834,10 +847,7 @@ function answered(mine) {
   return true
 }
 
-/**
- * Register or refresh the page's copy, and clear a kept view nobody may keep. A
- * copy that cannot be kept is said only where the machine offers one.
- */
+/** Register or refresh the page's copy, and clear a kept view nobody may keep; a refusal said only where one is offered. */
 async function installed() {
   if (held.shell !== null && held.shell.keepsView !== true) await forgetView()
   const how = await startInstall(held.shell, (what) => {
@@ -845,7 +855,7 @@ async function installed() {
     if (held.session !== null) paint()
   })
   const offered = held.shell?.install === true
-  refused = offered && (how === 'insecure' || how === 'cannot') ? how : null
+  refused = offered && ['insecure', 'untrusted', 'cannot'].includes(how) ? how : null
   if (refused !== null && held.session !== null) paint()
 }
 
@@ -866,13 +876,10 @@ async function start() {
   void installed()
 }
 
-/**
- * How much room the window has for a region now: the pane keeps 360px beside
- * the rail and a column, and whatever the strip is over keeps 240px.
- */
 /** The dragged sizes (`sizes.js`), once the page is open. */
 let sizes = null
 
+/** How much room the window has for a region now: the pane keeps 360px beside the rail and a column, the strip's cover 240px. */
 function roomFor(name) {
   const width = globalThis.innerWidth ?? Number.POSITIVE_INFINITY
   const height = globalThis.innerHeight ?? Number.POSITIVE_INFINITY

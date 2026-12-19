@@ -329,7 +329,12 @@ describe('the real folder', () => {
     // the project tabs, the agents sidebar, the foot bar, and every pane resized
     // by dragging and kept per device (`agents.js`, `foot.js`, `sizes.js`,
     // `side.css`), with the light theme taken out: about 2.1 KB, 136.1 KB then.
-    expect(wire).toBeLessThan(137 * 1024)
+    // 137 KB until the Inbox and a machine were told apart (2026-12-19, asked for
+    // by the person): the foot's Jev and machine figures (`foot.js`, `foot.ts`),
+    // Tade's mark in the Inbox's empty pane (`standing.js`, `inbox.css`), the
+    // Inbox's own top row and the certificate's bar in place of one nobody could
+    // act on (`copy-hidden.js`, `shell-bars.js`): about 1.4 KB, 138.4 KB then.
+    expect(wire).toBeLessThan(140 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -413,7 +418,8 @@ describe('the real folder', () => {
     // one sentence, asked for the same day): about 5 KB, 336.4 KB then. 338 KB
     // until the Inbox caught the eye (`attention.js`: a pulse as something new
     // arrives, the count on the title and icon, a notification where allowed),
-    // asked for by the person the same day: about 1.6 KB, 338.1 KB then.
-    expect(wire).toBeLessThan(340 * 1024)
+    // asked for by the person the same day: about 1.6 KB, 338.1 KB then. 340 KB
+    // until the Inbox and a machine were told apart (above): about 2.8 KB, 340.8 KB then.
+    expect(wire).toBeLessThan(342 * 1024)
   })
 })
