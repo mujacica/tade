@@ -133,16 +133,26 @@ const marksAt = (place) => place.projects.flatMap((one) => one.agents.map((agent
  * waits on you (`✓`, or `◆` while Tade is deciding something), violet with the
  * count the moment something does — the bright one while any of it is new, a
  * step deeper once all of it was seen.
+ *
+ * `said` is the tile's name, and it holds the words the tile shows in the
+ * order it shows them — `Inbox`, then the count — because a name that
+ * reorders what is on screen fails WCAG 2.5.3 (axe's
+ * `label-content-name-mismatch`, serious): somebody speaking "click 9 Inbox"
+ * reaches nothing.
  */
 export function inboxFace({ total, unseen, tade }) {
   if (total > 0) {
     const mood = unseen > 0 ? 'new' : 'seen'
     const label = total > 99 ? '99' : String(total)
     const line = mood === 'new' ? `${unseen} new` : `${total} seen`
-    return { mood, label, edge: 'need', line }
+    const said = `Inbox, ${total > 99 ? '99+' : label} waiting · ${line}`
+    return { mood, label, edge: 'need', line, said }
   }
-  if (tade > 0) return { mood: 'tade', label: '◆', edge: 'work', line: `${tade} with Tade` }
-  return { mood: 'clear', label: '✓', edge: null, line: 'all clear' }
+  if (tade > 0) {
+    const line = `${tade} with Tade`
+    return { mood: 'tade', label: '◆', edge: 'work', line, said: `Inbox · ${line}` }
+  }
+  return { mood: 'clear', label: '✓', edge: null, line: 'all clear', said: 'Inbox · all clear' }
 }
 
 /** What one place's tile says to whoever cannot see it: its name, then its line. */
@@ -359,10 +369,15 @@ export function railOf(ctx) {
   const node = el('nav', { class: 'rail', attrs: { 'aria-label': 'Inbox and machines' } })
   const brand = el('span', { class: 'rail-brand', attrs: { 'aria-hidden': 'true' } })
   const inbox = el('a', { class: 'rail-tile rail-inbox', attrs: { href: '/' } })
+  // The word before the count, with a space between, so the text a name is
+  // checked against reads `Inbox 9` as `said` does (`inboxFace`). The tip is
+  // placed absolutely, so the order moves nothing on screen.
+  const count = el('span', { class: 'rail-letter', attrs: { 'aria-hidden': 'true' } })
   into(
     inbox,
-    el('span', { class: 'rail-letter', attrs: { 'aria-hidden': 'true' } }),
     el('span', { class: 'rail-tip', text: 'Inbox', attrs: { 'aria-hidden': 'true' } }),
+    ' ',
+    count,
   )
   inbox.addEventListener('click', (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -385,13 +400,13 @@ export function railOf(ctx) {
       )
       inbox.hidden = face === null
       if (face === null) return
-      textIn(inbox.firstChild, face.label)
+      textIn(count, face.label)
       for (const one of [...inbox.classList])
         if (one.startsWith('mood-') || one.startsWith('edge-')) inbox.classList.remove(one)
       inbox.classList.add(`mood-${face.mood}`)
       if (face.edge) inbox.classList.add(`edge-${face.edge}`)
       classOn(inbox, 'on', on)
-      const said = `Inbox · ${face.line}`
+      const { said } = face
       if (inbox.getAttribute('aria-label') !== said) inbox.setAttribute('aria-label', said)
       if (inbox.title !== said) inbox.title = said
       if (on) inbox.setAttribute('aria-current', 'page')

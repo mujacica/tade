@@ -2168,6 +2168,7 @@ declare module '*/assets/next/rail.js' {
     label: string
     edge: 'need' | 'work' | null
     line: string
+    said: string
   }
   export function elsewhereNeed(tiles: readonly Tile[]): number
   export const ALL_MACHINES: string

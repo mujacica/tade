@@ -268,4 +268,19 @@ describe('the rail as the window draws it', () => {
     })
     expect(inboxFace({ total: 140, unseen: 1, tade: 0 }).label).toBe('99')
   })
+
+  it('names the Inbox’s tile by the words it shows, in the order it shows them', () => {
+    // WCAG 2.5.3, label in name: axe-core 4.14 calls `Inbox · 9 new` over a
+    // tile showing `Inbox 9` serious, because the count is not in the name where
+    // it is on screen. The tile reads its word, then its count.
+    expect(inboxFace({ total: 9, unseen: 3, tade: 0 }).said).toBe('Inbox, 9 waiting · 3 new')
+    expect(inboxFace({ total: 4, unseen: 0, tade: 0 }).said).toBe('Inbox, 4 waiting · 4 seen')
+    expect(inboxFace({ total: 140, unseen: 0, tade: 0 }).said).toBe('Inbox, 99+ waiting · 140 seen')
+    expect(inboxFace({ total: 0, unseen: 0, tade: 2 }).said).toBe('Inbox · 2 with Tade')
+    expect(inboxFace({ total: 0, unseen: 0, tade: 0 }).said).toBe('Inbox · all clear')
+    for (const total of [1, 9, 99, 140]) {
+      const face = inboxFace({ total, unseen: 1, tade: 0 })
+      expect(face.said.startsWith(`Inbox, ${face.label}`), face.said).toBe(true)
+    }
+  })
 })
