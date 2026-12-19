@@ -61,31 +61,66 @@ const DOCUMENTATION =
 //
 // Hazards first: one question per hazard, never one "is this safe?", because a
 // question that hides several judgments cannot be thresholded or deleted.
+//
+// Reworded on 19 Dec 2026, from what the verdicts said and a replay of the
+// recorded changes that have them (jev-1.14.0, old and new words side by side
+// over the same diffs). The verdicts all named one shape of mistake: a
+// question answered about the *topic* rather than the hazard — any path, any
+// SQL, any key-shaped string, any fake, any `===`. Every rewording below puts
+// what does not count in `means`, in the words the verdicts used, and the
+// numbers beside each are confirmed findings still raised and wrong ones
+// raised, old words → new, at 0.6. `shell_injection` and `authz_removed`
+// were kept as they were: no rewording tried did better, and the second caught
+// most of what was real here.
 
 export const HAZARDS: readonly Question[] = [
   yesNo(
     'shell_injection',
     'Does this change pass a value that came from outside the program into a shell command, without escaping it or checking it against a list of allowed values?',
   ),
+  // Kept in its words and raised to `SQL_AT`: every confirmed one cleared 0.8
+  // and a rewording lost one of the two (2/2 real, 23/29 wrong at 0.6 → 2/2,
+  // 3/29 at 0.8).
   yesNo(
     'sql_injection',
     'Does this change put a value that came from outside the program into an SQL query as text, rather than as a query parameter?',
   ),
+  // Never confirmed in 55 verdicts: placeholders, made-up test values and
+  // local stand-ins. Kept because the one it would catch is the worst of the
+  // lot, and the rewording leaves it 3 wrong of 26 rather than 19.
   yesNo(
     'secret_committed',
-    'Does this change add a password, API key, token or private key written out in the code, rather than read from the environment?',
+    'Does this change write out a real credential — a password, API key, token or private key — in the code, rather than read it from the environment?',
+    {
+      yes: 'a value that would grant access to a real account or service is written into a file',
+      no: 'the only key-shaped values are placeholders, made-up test values, documented examples or local-development stand-ins that grant nothing',
+    },
   ),
   yesNo(
     'authz_removed',
     'Does this change remove or weaken a permission check on an operation that already had one?',
   ),
+  // Fired on every path a program builds from its own folders, literals and
+  // hashes (8 of 128 confirmed here). 15/17 real, 29/35 wrong → 6/17, 7/35:
+  // what it still raises is worth reading, and what it lost were mostly
+  // values read back out of a stored record, which the words still name.
   yesNo(
     'path_traversal',
     'Does this change build a filesystem path out of a value that came from outside the program?',
+    {
+      yes: 'a value from a request, an argument, a file or a stored record reaches the path without being held to a pattern or kept inside its folder',
+      no: 'the path is built only from the program’s own folders, literal file names, hashes or ids it made itself, or the outside value is checked first',
+    },
   ),
+  // Never confirmed in 21 verdicts: a fixed literal, or `new Function` in a
+  // test over the program's own output. 8/13 wrong → 1/13.
   yesNo(
     'unsafe_exec',
-    'Does this change run code that was built from data while the program is running, such as eval or new Function?',
+    'Does this change run code built at run time out of a value that came from outside the program, such as eval or new Function over input?',
+    {
+      yes: 'outside input becomes part of code that is then run',
+      no: 'what is run is a fixed literal, the program’s own output, or only in a test',
+    },
   ),
   yesNo(
     'error_swallowed',
@@ -103,27 +138,68 @@ export const HOUSE: readonly Question[] = [
     'port_vocabulary',
     'Does this change give a shared interface a method or field named after one implementation, such as sendKeys, pty or durable, rather than after what it does?',
   ),
+  // Read every `===` as a sniff: a record's kind, an error's class, an input's
+  // format, and Unsampled's deliberate fallback when the error names a method
+  // missing during a rolling deploy. 4/7 real, 25/36 wrong → 5/7, 2/36.
   yesNo(
     'sniffed_capability',
-    'Does this change decide what to do by checking which implementation something is, instead of by a capability that implementation declares?',
+    'Does this change choose what to do by testing which concrete implementation an object or service is — instanceof one particular class, comparing an implementation’s or engine’s name, reading a user agent or an environment name — where that implementation could declare the ability itself?',
+    {
+      yes: 'behaviour is picked by which implementation is answering, so another implementation would need another clause',
+      no: 'it reads a data record’s kind, state or id, tells error types apart, validates an input’s format, picks by a value somebody configured, or falls back when a call fails because the method it names is missing',
+    },
   ),
+  // Read keys a deploy tool reads, design tokens and record fields as dead
+  // settings. 1/4 real, 12/25 wrong → 1/4, 5/25.
   yesNo(
     'dead_setting',
     'Does this change add a configuration key that nothing in the change reads?',
+    {
+      yes: 'a key is added to a config file, a settings schema or an environment list and no code shown reads it',
+      no: 'every key it adds is read by code in the change or by a tool such as a deploy or build tool, or what it adds is not a configuration key: a design token, a field of a record, a type',
+    },
   ),
+  // Fired on fakes of GitHub's web API, which is the right seam. 5/8 wrong → 0/8.
   yesNo(
     'mocked_git',
-    'Does this change test git by replacing it with a fake, instead of against a real repository?',
+    'Does this change test code that runs the git program by replacing git with a fake, instead of running it against a real repository?',
+    {
+      yes: 'git’s own answers are made up in the test',
+      no: 'the fake stands for a forge’s web API such as GitHub’s, or for something else that is not git, or no git is replaced',
+    },
   ),
   yesNo(
     'silent_failure',
     'Does this change make something able to fail without anyone being told in words what went wrong?',
   ),
+  // Fired on tests that add refusals, harsher conditions or the real thing,
+  // and on teardown. 23/32 real, 32/45 wrong → 19/32, 20/45: still the
+  // noisiest kept, and kept because it is also the one that catches most
+  // (135 confirmed); two narrower wordings cleared nearly every wrong one and
+  // nearly every real one with them.
   yesNo(
     'kind_fixture',
-    'Does this change make a test fixture tidier or more forgiving than a real project would be?',
+    'Does this change make a test fixture, fake or stub tidier or more forgiving than the real thing it stands for?',
+    {
+      yes: 'it answers in a neater shape than the real one, never fails where the real one can, or turns off a check or a default the real one has',
+      no: 'it adds failure cases or refusals, makes conditions harsher, uses the real thing, or only cleans up after the test',
+    },
   ),
 ]
+
+/**
+ * Questions with a bar of their own, above `report`, where the words are right
+ * and only the probability is too low. Never below `report`: a bar of its own
+ * only ever asks for more before saying something.
+ */
+export const RAISED: Readonly<Record<string, number>> = {
+  sql_injection: 0.8,
+}
+
+/** The bar a question has to reach to be said: its own, or `report` if that is higher. */
+export function barOf(question: string, report: number): number {
+  return Math.max(report, RAISED[question] ?? report)
+}
 
 export const SEVERITY_QUESTION: Question = {
   id: 'severity',

@@ -21,7 +21,7 @@ import {
 } from './changes.ts'
 
 import { findingKey, findingsOf, shorten } from './loop.ts'
-import { RUBRIC, reviewQuestions, SETTLE, titleOf } from './questions.ts'
+import { barOf, RUBRIC, reviewQuestions, SETTLE, titleOf } from './questions.ts'
 import { forgetRead } from './record.ts'
 import { findingDetail, severitySaid } from './report.ts'
 import { changeOf, type Review, readReviews, recordReview } from './reviews.ts'
@@ -299,10 +299,10 @@ export function cannotLook(err: JudgeError, waiting: number): Error {
   return new Error(`Jev cannot answer at all, so ${what}: ${err.message}`)
 }
 
-/** The questions that cleared the reporting threshold, highest first. */
+/** The questions that cleared the reporting threshold, or their own higher bar, highest first. */
 export function raisedIn(reading: Reading, report: number): string[] {
   return Object.entries(reading.answers)
-    .filter(([, probability]) => probability >= report)
+    .filter(([id, probability]) => probability >= barOf(id, report))
     .sort(([, a], [, b]) => b - a)
     .map(([id]) => id)
 }

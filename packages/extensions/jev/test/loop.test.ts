@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { mkrepo } from '../../../../test/fixtures/mkrepo.ts'
 import { jevExtension } from '../src/extension.ts'
 import { citedIn, findingsOf, sweepOf, verdictProblem } from '../src/loop.ts'
-import { RUBRIC, reviewQuestions, rubricOf, titleOf } from '../src/questions.ts'
+import { barOf, RAISED, RUBRIC, reviewQuestions, rubricOf, titleOf } from '../src/questions.ts'
+import { raisedIn } from '../src/review.ts'
 import { readReviews } from '../src/reviews.ts'
 import { host, NOW, offline, typesafe } from './harness.ts'
 
@@ -412,6 +413,62 @@ describe('the questions taken out of the pack', () => {
   it('keep their words for the findings already written about them', () => {
     expect(titleOf('test_missing')).toMatch(/without adding or changing a test that covers it\?$/)
     expect(titleOf('did_what_was_asked')).toMatch(/something other than what was asked for\?$/)
+  })
+})
+
+// Reworded on 19 Dec 2026 from what the verdicts said was wrong: each question
+// was answered about its topic — any path, any fake, any `===` — rather than
+// about the hazard. What does not count is said to the judge, in `means`.
+describe('the questions reworded from their verdicts', () => {
+  const no = (id: string) => {
+    const one = reviewQuestions([id])[0]
+    return one?.kind === 'yes-no' ? (one.means?.no ?? '') : ''
+  }
+
+  it('say what the verdicts said did not count', () => {
+    // A fallback keyed on the error naming a missing method, during a rolling deploy.
+    expect(no('sniffed_capability')).toMatch(/method it names is missing/)
+    expect(no('sniffed_capability')).toMatch(/data record/)
+    // Tests that add refusals or failure cases, and teardown.
+    expect(no('kind_fixture')).toMatch(/failure cases or refusals/)
+    expect(no('kind_fixture')).toMatch(/cleans up/)
+    // A path made of the program's own folders, or of a value already checked.
+    expect(no('path_traversal')).toMatch(/program’s own folders/)
+    expect(no('path_traversal')).toMatch(/checked first/)
+    expect(no('mocked_git')).toMatch(/GitHub/)
+    expect(no('secret_committed')).toMatch(/placeholders/)
+    expect(no('dead_setting')).toMatch(/deploy or build tool/)
+    expect(no('unsafe_exec')).toMatch(/only in a test/)
+  })
+
+  it('keep the ones that caught real things in their own words', () => {
+    expect(titleOf('authz_removed')).toBe(
+      'Does this change remove or weaken a permission check on an operation that already had one?',
+    )
+    expect(titleOf('error_swallowed')).toBe(
+      'Does this change catch an error and carry on without reporting it anywhere?',
+    )
+    expect(titleOf('silent_failure')).toBe(
+      'Does this change make something able to fail without anyone being told in words what went wrong?',
+    )
+  })
+
+  it('raise sql_injection to its own bar, and never lower one below the report', () => {
+    const reading = {
+      version: 'v',
+      answers: { sql_injection: 0.75, error_swallowed: 0.75, path_traversal: 0.5 },
+      where: {},
+      severity: null,
+      files: 1,
+      part: null,
+    }
+    expect(raisedIn(reading, 0.6)).toEqual(['error_swallowed'])
+    expect(raisedIn({ ...reading, answers: { sql_injection: 0.82 } }, 0.6)).toEqual([
+      'sql_injection',
+    ])
+    expect(barOf('sql_injection', 0.9)).toBe(0.9)
+    expect(barOf('error_swallowed', 0.6)).toBe(0.6)
+    for (const bar of Object.values(RAISED)) expect(bar).toBeGreaterThan(0.6)
   })
 })
 

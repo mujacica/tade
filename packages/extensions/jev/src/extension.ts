@@ -50,6 +50,7 @@ import { pairsOf, planLines, planRubric, readPlan, recordPlan } from './plans.ts
 import {
   BAD_TURNS,
   BEYOND_THE_REQUEST,
+  barOf,
   CIRCLING,
   COMMAND_ASKS,
   cautionFrom,
@@ -616,7 +617,7 @@ export const jevExtension: TadeExtension = {
           .sort(([, a], [, b]) => b - a)
           .map(
             ([id, probability]) =>
-              `| ${id} | ${probability.toFixed(2)} | ${reading.where[id] ?? ''} | ${probability >= limits.act ? 'worth acting on' : probability >= report ? 'reported' : ''} |`,
+              `| ${id} | ${probability.toFixed(2)} | ${reading.where[id] ?? ''} | ${probability >= limits.act ? 'worth acting on' : probability >= barOf(id, report) ? 'reported' : ''} |`,
           )
         return {
           text: [
