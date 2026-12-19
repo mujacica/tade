@@ -58,7 +58,7 @@ describe("the away page's named stills", async () => {
   it('draws Find open over the agent, with its acts in it', () => {
     const [over] = modals(find)
     expect(over).toMatch(/^<dialog class="over find"/)
-    expect(words(find)).toContain('Stop: stripe-v15')
+    expect(words(find)).toContain('Stop: Upgrade Stripe to v15')
   })
 
   it('draws the confirm an act you cannot undo opens, naming the machine it is on', () => {
