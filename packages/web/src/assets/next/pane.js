@@ -23,9 +23,12 @@ import { HOME, pathOf, shellPlace, timelinePlace, treePlace } from './place.js'
 import { boxesOf, boxName } from './unsent.js'
 import { agoSaid, STEER_MOST } from './words.js'
 
-/** Too low for more than one line over the work (`agent.css`), and where it asks, not much taller. */
-const LOW = '(max-width: 1100px) and (max-height: 520px)'
-const ASKS_LOW = '(max-width: 1100px) and (max-height: 700px)'
+/**
+ * Too low for more than one line over the work (`agent.css`): a phone on its side
+ * and the Duo's screens too, whose pane under the top bar and the strip is 360 to
+ * 450px — two lines of head, the tabs and the box left the work under 72px.
+ */
+const LOW = '(max-width: 1100px) and (max-height: 700px)'
 /** Longer than fits beside the presses on that line in two rows. */
 const LONG_NAME = 30
 
@@ -153,13 +156,12 @@ export function paneOf(ctx) {
   const over = into(el('div', { class: 'wtop' }), head, about)
   into(node, over, scroll, work.node, decide.node, work.todo, dock.node, none, menu.node)
   const todoList = work.todo.lastElementChild
-  const [low, asksLow] = [LOW, ASKS_LOW].map((query) => globalThis.matchMedia?.(query))
-  for (const one of [low, asksLow])
-    one?.addEventListener?.('change', () => {
-      if (row === null) return
-      seat()
-      actsIn()
-    })
+  const low = globalThis.matchMedia?.(LOW)
+  low?.addEventListener?.('change', () => {
+    if (row === null) return
+    seat()
+    actsIn()
+  })
   // There they take room from the work, so one at a time.
   for (const [one, other] of [
     [about, work.todo],
@@ -522,8 +524,7 @@ export function paneOf(ctx) {
 
   /** On a low screen: the name, the state and the to-do list on the line of the presses. */
   function seat() {
-    const asks = !decide.node.hidden && asksLow?.matches === true
-    const one = row?.kind === 'task' && (low?.matches === true || asks)
+    const one = row?.kind === 'task' && low?.matches === true
     classOn(over, 'is-long', one && row.name.length > LONG_NAME)
     if (over.classList.contains('is-line') === one) return
     classOn(over, 'is-line', one)

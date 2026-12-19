@@ -429,8 +429,9 @@
     padding-top: var(--s1);
     padding-bottom: var(--s2);
   }
+  /* Two lines, so files and words leave the conversation its three (72px). */
   .talk-field textarea {
-    max-height: 92px;
+    max-height: 64px;
   }
 }
 /* In the strip the newest lines are what matter: no room held above the first. */

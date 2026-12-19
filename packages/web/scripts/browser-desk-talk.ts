@@ -19,7 +19,6 @@ import { deskLines, deskTalk, manyLines, said, used } from '../test/desk-talk-wo
 import { deskInput } from '../test/desk-world.ts'
 import { NOW } from '../test/fixtures.ts'
 import {
-  type Context,
   contextOf,
   type Engine,
   engine,
@@ -415,7 +414,8 @@ async function closed(made: Engine, origin: string, state: object, at: number): 
   await page.click('.is-waiting .waits .btn:last-child')
   await says('asked once more', WAITS, (said) => said.includes('Settings is a panel'))
   await shaped('closed-deleting')
-  await page.click('.is-waiting .waits .btn:last-child')
+  // The second press is the confirm's own: what is under a modal takes no press.
+  await page.click('dialog.confirm[open] .btn.main')
   await page.waitForTimeout(200)
   await says('deleted', `${WAITS} + ${KEPT}`, (said) => said === 'nothing')
   const real = noise.filter((one) => !one.includes('Failed to load'))
@@ -1023,34 +1023,30 @@ async function pictured(made: Engine, origin: string, state: object): Promise<vo
   await context.close()
 }
 
-/** Beside the list on a wide screen, the same conversation and the same draft. */
+/** Along the foot of a wide screen, the same conversation and the same draft on its own screen. */
 async function wide(made: Engine, origin: string, state: object): Promise<void> {
   world(deskLines())
   const context = await contextOf(made, SIZES[7] as (typeof SIZES)[number], true, state)
   const page = await context.newPage()
   await page.goto(`${origin}/`)
   await page.waitForSelector('.row')
-  // Folded by default, beside everything once the sidebar's Beside is pressed (88ea32e1).
-  const folded = await page.evaluate(`getComputedStyle(document.querySelector('.tade')).display`)
-  note('folded at first', 'wide', folded === 'none', String(folded))
-  await page.click('.side-talk .beside')
   await ready(page)
-  await page.waitForTimeout(400)
+  // The orchestrator's strip, always there under the pane as the window's is (466d1a035).
   const at = await page.evaluate(
-    `(() => { const box = document.querySelector('.tade').getBoundingClientRect(); return [Math.round(box.left), Math.round(box.right), document.querySelector('.pane:not([hidden])').getBoundingClientRect().width > 500].join() })()`,
+    `(() => { const box = document.querySelector('.tade').getBoundingClientRect(); return [getComputedStyle(document.querySelector('.tade')).display !== 'none', box.bottom <= innerHeight, document.querySelector('.pane:not([hidden])').getBoundingClientRect().bottom <= box.top + 1].join() })()`,
   )
-  note('beside when asked', 'wide', at === '1500,1920,true', String(at))
-  if (shots !== null) await page.screenshot({ path: join(shots, 'talk-column-wide-dark.png') })
-  await uncut(page, 'the column @ wide dark')
-  await page.fill('.talk-dock textarea', 'typed in the column')
+  note('the strip under the pane', 'wide', at === 'true,true,true', String(at))
+  if (shots !== null) await page.screenshot({ path: join(shots, 'talk-strip-wide-dark.png') })
+  await uncut(page, 'the strip @ wide dark')
+  await page.fill('.talk-dock textarea', 'typed in the strip')
   await page.keyboard.press('Escape')
   await page.keyboard.press('g')
   await page.keyboard.press('t')
   await page.waitForTimeout(300)
   const draft = await page.evaluate(
-    `document.querySelector('.talk-dock textarea').value + '|' + document.querySelectorAll('.tade').length`,
+    `document.querySelector('.talk-dock textarea').value + '|' + document.querySelectorAll('.tade').length + '|' + document.body.classList.contains('on-talk')`,
   )
-  note('the same one', 'wide', draft === 'typed in the column|1', String(draft))
+  note('the same one', 'wide', draft === 'typed in the strip|1|true', String(draft))
   const off = Number(
     await page.evaluate(
       `(() => { const one = document.querySelector('.talk-scroll'); return one.scrollHeight - one.scrollTop - one.clientHeight })()`,
@@ -1058,13 +1054,6 @@ async function wide(made: Engine, origin: string, state: object): Promise<void> 
   )
   note('still at the newest', 'wide', off < 3, `${off} px from the foot`)
   await context.close()
-  const narrow: Context = await contextOf(made, SIZES[6] as (typeof SIZES)[number], true, state)
-  const other = await narrow.newPage()
-  await other.goto(`${origin}/`)
-  await other.waitForSelector('.row')
-  const hidden = await other.evaluate(`getComputedStyle(document.querySelector('.tade')).display`)
-  note('and not on a narrower one', 'desk', hidden === 'none', String(hidden))
-  await narrow.close()
 }
 
 /** What a scroll through a long conversation costs, in a browser four times slower. */

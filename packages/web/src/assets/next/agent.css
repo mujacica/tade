@@ -255,7 +255,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   margin: 0 auto;
   padding: 0 0 var(--s3);
   list-style: none;
-  max-height: 32dvh;
+  max-height: 26dvh;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -436,6 +436,10 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
     padding-left: var(--s4);
     padding-right: var(--s4);
   }
+  /* Opened on a phone, the list leaves its conversation three lines (72px). */
+  .todo-list {
+    max-height: 22dvh;
+  }
   .wfind-line {
     padding: 2px var(--s2) 2px var(--s4);
   }
@@ -578,11 +582,12 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 .is-line .todo-word {
   display: block;
 }
-/* What opens is under the line, and the work keeps the rest. */
+/* What opens is under the line, and the work keeps the rest: at 360px of pane
+   (the Duo's large screen under the top bar and the strip) its three lines. */
 .is-line > .about-body,
 .is-line > .todo-list {
   flex: 1 0 100%;
-  max-height: 33dvh;
+  max-height: 20dvh;
   margin: 0;
   padding: var(--s1) var(--s4) var(--s2);
   border-top: 1px solid var(--line);
@@ -614,8 +619,9 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
    asks scrolls in itself, which leaves two answers whole beside Stop and the box
    once its heading and how to answer go to a screen reader (`only-how`, pane.js):
    the line over it says it needs you, and the box says to answer it. A phone on
-   its side has no 4px to spare for more than --s1 over it. */
-@media (max-height: 520px) {
+   its side has no 4px to spare for more than --s1 over it. As low as the line
+   itself goes (`LOW`, pane.js). */
+@media (max-height: 700px) {
   .pane > .is-line ~ .decide {
     max-height: 66%;
     padding-top: var(--s1);
@@ -719,7 +725,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 }
 /* A phone on its side while it asks: the answers come before the line saying
    words go through Tade, which the box's placeholder says too (`is-via`). */
-@media (max-height: 520px) {
+@media (max-height: 700px) {
   .pane:has(> .is-line):has(> .decide:not([hidden])) .dock-why.is-via {
     position: absolute;
     width: 1px;

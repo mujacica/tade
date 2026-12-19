@@ -31,6 +31,18 @@ const HAS = new Set([
   '.on-talk',
   '.grip',
   '.grip-orch',
+  '.term-name',
+  '.talk-field',
+  '.todo-list',
+  '.wtop',
+  '.is-line',
+  '.about-body',
+  '.decide',
+  '.pane',
+  '.only-how',
+  '.screen-pane',
+  '.terminals-screen',
+  '.term',
 ])
 
 /** The last value a property is given for one selector, in the order the sheet has it. */
@@ -71,6 +83,40 @@ describe('a touch screen', () => {
     expect(lastOf(sheet, '.still-body.pushed', '--h-top')).toBe('0px')
     expect(lastOf(sheet, '.still-body.pushed .top', 'display')).toBe('none')
     expect(lastOf(sheet, '.still-body.pushed:not(.on-talk) .tade', 'display')).toBe('none')
+  })
+
+  it('scrolls a shell to its second row of keys, never under the strip, on the Duo', () => {
+    const sheet = sheetFor({ width: 466, height: 678, pointer: 'coarse', scope: 'f' }, HAS)
+    expect(lastOf(sheet, '.screen-pane > .terminals-screen', 'overflow-y')).toBe('auto')
+    expect(lastOf(sheet, '.terminals-screen > .term', 'flex')).toBe('1 0 auto')
+  })
+
+  it('gives the box a shell is renamed in a thumb', () => {
+    const sheet = sheetFor({ width: 390, height: 844, pointer: 'coarse', scope: 'f' }, HAS)
+    expect(px(lastOf(sheet, '.term-name input', 'min-height'))).toBeGreaterThanOrEqual(44)
+  })
+
+  // Under 72px of an agent's or Tade's conversation is the harness's `room`: these
+  // are what keep it, read the way browser-desk-agent.ts and -talk.ts measured them.
+  it('keeps three lines of the conversation over two lines typed and two files, low', () => {
+    const sheet = sheetFor({ width: 594, height: 368, pointer: 'coarse', scope: 'f' }, HAS)
+    expect(px(lastOf(sheet, '.talk-field textarea', 'max-height'))).toBeLessThanOrEqual(64)
+  })
+
+  it('gives an open list on the line over an agent a fifth of the screen', () => {
+    const sheet = sheetFor({ width: 951, height: 669, pointer: 'coarse', scope: 'f' }, HAS)
+    // 20dvh of 669px, as the pictures read a height.
+    expect(px(lastOf(sheet, '.is-line > .todo-list', 'max-height'))).toBeLessThanOrEqual(134)
+    expect(px(lastOf(sheet, '.is-line > .about-body', 'max-height'))).toBeLessThanOrEqual(134)
+    // What it asks is drawn small as low as the line goes (`LOW`, pane.js).
+    expect(lastOf(sheet, '.pane > .is-line ~ .decide', 'max-height')).toBe('66%')
+  })
+
+  it('opens an agent’s to-do list to a fifth of a phone, and a quarter of a desk', () => {
+    const phone = sheetFor({ width: 390, height: 844, pointer: 'coarse', scope: 'f' }, HAS)
+    expect(px(lastOf(phone, '.todo-list', 'max-height'))).toBeLessThanOrEqual(0.22 * 844)
+    const desk = sheetFor({ width: 1440, height: 900, pointer: 'fine', scope: 'f' }, HAS)
+    expect(px(lastOf(desk, '.todo-list', 'max-height'))).toBeLessThanOrEqual(0.26 * 900)
   })
 
   it('takes the band under it into the foot bar, never under it', () => {

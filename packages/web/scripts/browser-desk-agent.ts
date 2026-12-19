@@ -492,26 +492,48 @@ async function swiped(made: Engine, origin: string, state: object): Promise<void
       type,
       touchPoints: type === 'touchEnd' ? [] : [{ x: 190, y }],
     })
-  await touch('touchStart', 300)
+  // On the work itself, wherever the head above it ends: a thumb on the head scrolls nothing.
+  const start =
+    Math.round(
+      Number(
+        await page.evaluate(`document.querySelector('.work-scroll').getBoundingClientRect().top`),
+      ),
+    ) + 20
+  await touch('touchStart', start)
+  // What the reader sees move, not scrollTop: a long list measures what it only
+  // guessed as it is drawn and puts scrollTop wherever keeps the line in view still.
+  // Each step, how far the line at the top of the work went down the screen.
+  const went = async () =>
+    Number(
+      await page.evaluate(`(() => {
+        const box = document.querySelector('.work-scroll').getBoundingClientRect()
+        const was = globalThis.seenLine
+        const by = was?.isConnected ? was.getBoundingClientRect().top - globalThis.seenAt : 0
+        const one = [...document.querySelectorAll('.work .ti')].find((x) => x.getBoundingClientRect().bottom > box.top + 5)
+        globalThis.seenLine = one
+        globalThis.seenAt = one?.getBoundingClientRect().top ?? 0
+        return by
+      })()`),
+    )
+  await went()
   let back = 0
-  let last = await top(page)
-  const from = last
+  let moved = 0
   for (let n = 1; n <= 60; n += 1) {
-    await touch('touchMove', 300 + n * 4)
+    await touch('touchMove', start + n * 4)
     if (n % 3 === 0) record.add(reply('words that keep arriving while somebody reads. ', n * 16))
     await page.waitForTimeout(16)
-    const now = await top(page)
-    if (n > 8) back = Math.max(back, now - last)
-    last = now
+    const by = await went()
+    if (n > 8) back = Math.max(back, -by)
+    moved += by
   }
   await touch('touchEnd', 0)
   await page.waitForTimeout(400)
-  const end = await top(page)
+  const after = await went()
   note(
     'a slow swipe up',
     'phone',
-    back <= 1 && end <= last + 1 && from - end > 100,
-    `moved up ${from - end} px, back ${back} at worst, ${end - last} after`,
+    back <= 1 && after >= -1 && moved > 100,
+    `moved up ${Math.round(moved)} px, back ${Math.round(back)} at worst, ${Math.round(-after)} after`,
   )
   const words = await page.evaluate(`document.querySelector('.work .latest').textContent`)
   note('new below', 'phone', words === 'New below', String(words))
@@ -545,7 +567,14 @@ async function readBack(made: Engine, origin: string, state: object): Promise<vo
   await page.mouse.wheel(0, 3_000)
   await page.waitForTimeout(300)
   const place = `(() => { const box = document.querySelector('.work-scroll').getBoundingClientRect(); const one = [...document.querySelectorAll('.work .ti')].find((x) => x.getBoundingClientRect().bottom > box.top + 5); return one.textContent.slice(0, 40) + '@' + Math.round(one.getBoundingClientRect().top) })()`
-  const before = await page.evaluate(place)
+  // Once the wheel has stopped moving it: read before then, its own last frames were counted.
+  let before = await page.evaluate(place)
+  for (let n = 0, still = 0; n < 30 && still < 2; n += 1) {
+    await page.waitForTimeout(100)
+    const now = await page.evaluate(place)
+    still = now === before ? still + 1 : 0
+    before = now
+  }
   for (let n = 0; n < 6; n += 1) {
     record.add(reply('more of it, said while somebody reads. ', n * 40))
     await page.waitForTimeout(80)

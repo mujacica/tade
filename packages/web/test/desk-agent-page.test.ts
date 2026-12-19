@@ -84,7 +84,6 @@ beforeEach(() => {
   turned = []
   Reflect.set(globalThis, 'matchMedia', (query: string) => ({
     get matches() {
-      if (query.includes('520px')) return low
       return query.includes('700px') ? low || lowAsked : true
     },
     addEventListener: (_kind: string, hear: () => void) => turned.push(hear),
@@ -1251,15 +1250,24 @@ describe('its menu', () => {
     expect([dialog.open, page.node.querySelector('.wfind')?.hidden]).toEqual([false, false])
   })
 
-  it('is a line on a screen a little taller only while it asks', async () => {
+  // The Duo's screens: under the top bar and the strip its pane was 360px, and two
+  // lines of head, the tabs and the box left an agent that asked nothing 44px of work.
+  it('is a line on a screen up to 700px high, whether or not it asks', async () => {
     lowAsked = true
     const { page } = await menu()
     const isLine = () => page.node.querySelector('.wtop.is-line') !== null
-    expect(isLine()).toBe(false)
+    expect(isLine()).toBe(true)
     await page.open('webhook-retries')
     expect([isLine(), page.saidIn('.about summary h2')]).toEqual([true, 'webhook-retries'])
     await page.open('refill-limiter')
-    expect([isLine(), page.saidIn('.mh h2')]).toEqual([false, 'refill-limiter'])
+    expect([isLine(), page.saidIn('.about summary h2')]).toEqual([true, 'refill-limiter'])
+    expect(page.node.querySelector('.wtop > .todo-list')).not.toBe(null)
+  })
+
+  it('has its head over the work on a screen taller than that', async () => {
+    const { page } = await menu()
+    expect(page.node.querySelector('.wtop.is-line')).toBe(null)
+    expect(page.saidIn('.mh h2')).toBe('refill-limiter')
     expect(page.node.querySelector('.todo > .todo-list')).not.toBe(null)
     expect(page.node.querySelector('.about > .about-body')).not.toBe(null)
   })

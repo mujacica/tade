@@ -672,7 +672,8 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   const { context, page, noise } = await opened(made, SIZES[6], false, state)
   const ready = async () => page.waitForTimeout(600)
   await go(page, origin, `?t=${TASK}`)
-  await press(page, '.to-changes', 'Changes')
+  // The window's word for it (`actions`), so by its class rather than its words.
+  await page.evaluate(`document.querySelector('.pane .to-changes')?.click()`)
   await ready()
   note('opened', 'used', page.url().includes('v=changes'), page.url())
   note('diff', 'used', await has(page, '.dl.is-add', 'AbortSignal'), 'its first diff is drawn')
@@ -739,13 +740,14 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   await page.goBack()
   await page.waitForTimeout(400)
   note('back', 'used', page.url().endsWith('at=src/'), page.url())
-  // The review that waits for the person is a row, and opens on its screen.
+  // The review that waits for the person is an Inbox row, and its card opens on its screen.
   await go(page, origin, '')
   await ready()
-  await press(page, 'a.row', '#415')
   await page.evaluate(
     `[...document.querySelectorAll('a.row')].find((one) => one.textContent.includes('#415'))?.click()`,
   )
+  await ready()
+  await page.evaluate(`document.querySelector('a.icard-open[href*="v=reviews"]')?.click()`)
   await ready()
   note(
     'review',

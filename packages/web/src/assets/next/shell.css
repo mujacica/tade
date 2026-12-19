@@ -195,7 +195,8 @@
   }
   .term-group .plain-name,
   .term-group .btn,
-  .term-tabs .tree-tab {
+  .term-tabs .tree-tab,
+  .term-name input {
     min-height: 44px;
     display: inline-flex;
     align-items: center;
@@ -224,6 +225,20 @@
     display: none;
   }
   /* With more keys out it is taller than the screen, which scrolls to the rest of it. */
+  .terminals-screen > .term {
+    flex: 1 0 auto;
+  }
+  .terminals-screen .term-screen {
+    contain: size;
+  }
+}
+/* Not that low, but its head, its tabs and both rows of keys still more than the
+   screen (the Duo's small one under the strip): it scrolls to the rest of them
+   rather than holding them under the strip. */
+@media (max-width: 1100px) and (max-height: 700px) {
+  .screen-pane > .terminals-screen {
+    overflow-y: auto;
+  }
   .terminals-screen > .term {
     flex: 1 0 auto;
   }

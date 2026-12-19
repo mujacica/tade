@@ -332,9 +332,7 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   const context = await contextOf(made, SIZES[6], false, state)
   const page = await context.newPage()
   await go(page, origin, `?t=${TASK}`)
-  await page.evaluate(
-    `[...document.querySelectorAll('.pane .mtabs a')].find((one) => one.textContent === 'Screen').click()`,
-  )
+  await page.evaluate(`document.querySelector('.pane .mtabs a.to-shells').click()`)
   await page.waitForTimeout(900)
   note('from the agent', 'used', page.url().includes('v=terminals'), page.url())
   const sized = acted.find((one) => one.do === 'resize')
