@@ -1,4 +1,4 @@
-// What SCHEDULES shows of a watch's trouble, and nothing about what a watch is.
+// What AUTOMATIONS shows of a watch's trouble, and nothing about what a watch is.
 //
 // Its own file, beside `queue-view.ts` and for the same reasons: three others
 // need the words — the section that draws the warning, the wire that hushes one,
@@ -24,7 +24,7 @@ function hushKey(id: string, problem: string): string {
 /**
  * Whether this failure is one somebody has read and hushed.
  *
- * The failure itself stays derived: SCHEDULES reads the last look, so a watch
+ * The failure itself stays derived: AUTOMATIONS reads the last look, so a watch
  * that starts looking again goes quiet with nothing pressed, and one bad hour on
  * Tuesday never puts a warning beside a watch that has been fine since. What
  * this hushes is the *sentence* on its row — never the `!` on its mark, and

@@ -9,7 +9,7 @@
      worki│ FILES  4                                                                                        ▕│          
           │▌ □ src/webhooks.ts  checkout                                                                    ▕│          
  ▸ SMART Q│  □ src/webhooks.ts  checkout › stripe-v15                                                       ▕│          
- ▸ SCHEDUL│  □ src/webhooks.test.ts  checkout                                                               ▕│          
+ ▸ AUTOMAT│  □ src/webhooks.test.ts  checkout                                                               ▕│          
  ▾ CHANGES│  □ src/webhooks.test.ts  checkout › stripe-v15                                                  ▕│          
   M packag│ IN FILES  2                                                                                     ▕│          
   A src/we│  ≡ src/webhooks.ts:9  checkout › stripe-v15  …vent = await stripe.webhooks.constructEventAsync( ▕│          

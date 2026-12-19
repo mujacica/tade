@@ -511,7 +511,7 @@ describe('the window, and the work waiting in it', () => {
     })
     // The scope, as the plain skin draws it: the one showing is a chip that is
     // on, the other a chip at rest. One question and one pair, and nothing else
-    // over the queue — what is on a clock is SCHEDULES', and the `timed` switch
+    // over the queue — what is on a clock is AUTOMATIONS', and the `timed` switch
     // that used to hide it went with the split.
     await until('the queue on screen', () =>
       screenOf(terminal.written).some((row) => row.includes('<all> [next]')),

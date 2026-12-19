@@ -251,7 +251,7 @@ export const NOTES_IN_CONVERSATION =
   'What you have been told to keep in mind is not in these instructions: each note is said once in the conversation, above the message it came with, in the words it was said, and stands until Tade says in the conversation that it is retired or taken back.'
 
 export interface NotesToSayInput {
-  /** Every note, the retired ones included: a retired one it heard is said to be retired. */
+  /** Every note there is now: one it heard that is not here any more was retired or taken back. */
   notes: readonly Note[]
   /** The notes its conversation has heard, by `noteKey` (`heardIn`). */
   heard: readonly string[]
@@ -284,23 +284,21 @@ export function notesToSay(input: NotesToSayInput): NotesToSay {
   const most = input.maxNotes ?? 20
   const heard = new Set(input.heard)
   const byKey = new Map(input.notes.map((note) => [noteKey(note), note]))
-  const { here, apart } = notesByWhere(input.notes.filter((note) => !note.retired))
+  const { here, apart } = notesByWhere(input.notes)
   const listed = [...newest(here, most), ...newest(apart, most)]
   const unheard = listed.filter((note) => !heard.has(noteKey(note)))
   const fresh = unheard.filter((note) => !input.own?.(note))
-  const retired: Note[] = []
   const taken: Note[] = []
   let takenUnknown = 0
   for (const key of input.heard) {
     const note = byKey.get(key)
-    if (note?.retired) retired.push(note)
-    else if (!note) {
+    if (!note) {
       const known = input.known?.get(key)
       if (known) taken.push(known)
       else takenUnknown += 1
     }
   }
-  const gone = new Set([...retired.map(noteKey), ...taken.map(noteKey)])
+  const gone = new Set(taken.map(noteKey))
   const next = [
     ...input.heard.filter((key) => byKey.has(key) && !gone.has(key)),
     ...unheard.map(noteKey),
@@ -310,21 +308,15 @@ export function notesToSay(input: NotesToSayInput): NotesToSay {
   const sections = [
     freshHere.length > 0 ? [NOTES_HERE, ...freshHere.map(noteLine)] : [],
     freshApart.length > 0 ? [NOTES_FROM_ELSEWHERE, ...freshApart.map(noteLine)] : [],
-    retired.length > 0
-      ? [
-          'Notes you were told before that are retired, and no longer stand:',
-          ...retired.map((note) => `${noteLine(note)} — retired: ${note.retired?.because ?? ''}`),
-        ]
-      : [],
     taken.length > 0
       ? [
-          'Notes you were told before that were taken back, and no longer stand:',
+          'Notes you were told before that were retired or taken back, and no longer stand:',
           ...taken.map(noteLine),
         ]
       : [],
     takenUnknown > 0
       ? [
-          `${takenUnknown === 1 ? 'A note' : `${takenUnknown} notes`} you were told before ${takenUnknown === 1 ? 'was' : 'were'} taken back while Tade was closed, and no longer ${takenUnknown === 1 ? 'stands' : 'stand'}: only the notes still said in this conversation and not retired or taken back stand.`,
+          `${takenUnknown === 1 ? 'A note' : `${takenUnknown} notes`} you were told before ${takenUnknown === 1 ? 'was' : 'were'} retired or taken back while Tade was closed, and no longer ${takenUnknown === 1 ? 'stands' : 'stand'}: only the notes still said in this conversation and not retired or taken back stand.`,
         ]
       : [],
   ].filter((section) => section.length > 0)

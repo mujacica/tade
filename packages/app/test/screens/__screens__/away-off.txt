@@ -9,7 +9,7 @@
      working           ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮                       
                        │                                                                        │                       
  ▸ SMART QUEUE         │ ○ Off — nothing is listening                    Settings › Away view   │                       
- ▸ SCHEDULES           │                                                                        │                       
+ ▸ AUTOMATIONS         │                                                                        │                       
  ▾ CHANGES  3          │ DEVICES                                                                │I changed,             
   M package.json       │ No device has been paired.                                             │ignature.              
   A src/webhooks.test.t│                                                                        │                       

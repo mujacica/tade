@@ -9,7 +9,7 @@
      working           │                                                                        │                       
                        │ PAIR A DEVICE                                                New code  │                       
  ▸ SMART QUEUE         │                                                                        │                       
- ▸ SCHEDULES           │ DEVICES  2 paired · 1 connected                                        │                       
+ ▸ AUTOMATIONS         │ DEVICES  2 paired · 1 connected                                        │                       
  ▾ CHANGES  3          │                                                                        │I changed,             
   M package.json       │  ● iPhone  connected now                                     Sign out  │ignature.              
   A src/webhooks.test.t│    phone · from your network · paired Fri 11 Sep 09:12 · passkey made  │                       

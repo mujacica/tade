@@ -143,7 +143,6 @@ export function hereOf(machine: string, peek: PeekThere): HereThere {
       links: where.links,
     },
     notes: peek.notes.map(noteOf),
-    retired: peek.retired.map(noteOf),
   }
 }
 

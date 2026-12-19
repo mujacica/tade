@@ -9,7 +9,7 @@
      working                 ╭─ Close Tade? ──────────────────────────────────────── esc ─╮                             
                              │                                                            │                             
  ▸ SMART QUEUE          nothi│ 2 terminals are open in this window.                       │                             
- ▸ SCHEDULES           nothin│                                                            │                             
+ ▸ AUTOMATIONS         nothin│                                                            │                             
  ▾ CHANGES  3                │ Closing Tade closes them. Agents keep working.             │ure API changed,             
   M package.json             │                                                            │vent signature.              
   A src/webhooks.test.ts     │                                  Cancel     Close anyway   │                             

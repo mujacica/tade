@@ -9,7 +9,7 @@
      working            │                                                                      │                        
                         │ Refunds via the ledger                                               │                        
  ▸ SMART QUEUE          │ About checkout/refunds                                               │                        
- ▸ SCHEDULES           n│ Said by the orchestrator · Thu 3 Sep 09:00                           │                        
+ ▸ AUTOMATIONS         n│ Said by the orchestrator · Thu 3 Sep 09:00                           │                        
  ▸ CHANGES  3           │                                                                      │PI changed,             
  ▸ FILES                │ NOTE                                                                 │signature.              
  ▾ NOTES  4             │  refunds go through the ledger service, never the gateway▏           │                        

@@ -903,15 +903,6 @@ export class Live {
     return notesShown(this.opts.client.recallAll(), project)
   }
 
-  /** What was retired from that, read on asking: the side's RETIRED NOTES. */
-  retiredNotes(project: string | null): NoteShown[] {
-    const all = this.opts.client.recallAll({ retired: true })
-    return notesShown(
-      all.filter((note) => note.retired),
-      project,
-    )
-  }
-
   /** Every `usage` line the journal holds, merged, for the Spend page's own ranges. */
   get spending(): UsageFold {
     return this.usage

@@ -9,7 +9,7 @@
      working            ╭─ New note ───────────────────────────────────────────────────── esc ─╮                        
                         │                                                                      │                        
  ▸ SMART QUEUE          │ NOTE ABOUT CHECKOUT                                                  │                        
- ▸ SCHEDULES           n│  The staging key rotates on the 1st▏                                 │                        
+ ▸ AUTOMATIONS         n│  The staging key rotates on the 1st▏                                 │                        
  ▾ CHANGES  3           │                                                                      │PI changed,             
   M package.json        │   ◉ About checkout     ○ About everything                            │signature.              
   A src/webhooks.test.ts│ Kept word for word.                                                  │                        

@@ -209,30 +209,6 @@ describe('the same words again', () => {
     expect(unnoted({ ...kept, scope: null }, kept.text, 'zz/c3')).toEqual([])
     expect(unnoted({ ...kept, scope: 'zz' }, kept.text, 'zz/c3')).toEqual([])
   })
-
-  it('is a new note where the one with those words was retired', () => {
-    const retired = { ...kept, retired: { by: 'cleanup', at: 'x', because: 'gone' } }
-    expect(unnoted(retired, kept.text, 'zz/c3')).toEqual(['zz/c3'])
-  })
-})
-
-describe('a retired note', () => {
-  const live = at('2026-09-10T10:00:00.000Z', 'tade/a', 'still true')
-  const retired: Note = {
-    ...at('2026-09-11T10:00:00.000Z', 'tade/a', 'not any more'),
-    retired: { by: 'cleanup', at: '2026-09-12T00:00:00.000Z', because: 'tade/a was removed' },
-  }
-
-  it('is told to nobody', () => {
-    expect(recall([live, retired], 'tade/a').map((n) => n.text)).toEqual(['still true'])
-    expect(allNotes([live, retired]).map((n) => n.text)).toEqual(['still true'])
-  })
-
-  it('is still read on asking, with why', () => {
-    const all = allNotes([live, retired], { retired: true })
-    expect(all.map((n) => n.text)).toEqual(['not any more', 'still true'])
-    expect(all[0]?.retired?.because).toBe('tade/a was removed')
-  })
 })
 
 describe('what the cleanup retires', () => {
@@ -360,15 +336,5 @@ describe('what the cleanup retires', () => {
     expect(notesToRetire([far], done, TODAY, keep).map((t) => t.because)).toEqual([
       'vps/nightly finished 10 days ago',
     ])
-  })
-
-  it('leaves alone what is already retired', () => {
-    const done: Note = {
-      ...said(daysAgo(30), 'tade/purple', 'hover too'),
-      retired: { by: 'cleanup', at: daysAgo(1), because: 'gone' },
-    }
-    expect(notesToRetire([done], { last: new Map(), present: () => false }, TODAY, keep)).toEqual(
-      [],
-    )
   })
 })

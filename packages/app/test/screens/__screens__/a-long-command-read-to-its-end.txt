@@ -9,7 +9,7 @@
      working                              █│  │         packages/billing/src/webhooks/handler-30.ts \       ▕│          
                                           █│  │         packages/billing/src/webhooks/handler-31.ts \       ▕│          
  ▸ SMART QUEUE          nothing is queued █│  │         packages/billing/src/webhooks/handler-32.ts \       ▕│          
- ▸ SCHEDULES           nothing on a clock █│  │         packages/billing/src/webhooks/handler-33.ts \       ▕│          
+ ▸ AUTOMATIONS         nothing on a clock █│  │         packages/billing/src/webhooks/handler-33.ts \       ▕│          
  ▾ CHANGES  3                     vs main █│  │         packages/billing/src/webhooks/handler-34.ts \       ▕│          
   M package.json                    +2 −1 █│  │         packages/billing/src/webhooks/handler-35.ts \       ▕│          
   A src/webhooks.test.ts              +48 █│  │         packages/billing/src/webhooks/handler-36.ts \       ▕│          

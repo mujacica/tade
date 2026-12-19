@@ -9,7 +9,7 @@
 ▌  V  │ ▌   working                              █│                                                                                                             
       │                                          █│                                                                                                             
       │ ▸ SMART QUEUE          nothing is queued █│                                                                                                             
-   L  │ ▸ SCHEDULES           nothing on a clock █│                                                                                                             
+   L  │ ▸ AUTOMATIONS         nothing on a clock █│                                                                                                             
       ┃ ▾ CHANGES  3                     vs main █│                                                                                                             
       │  M package.json                    +2 −1 █│                                                                                                             
       │  A src/webhooks.test.ts              +48 █│                                                                                                             

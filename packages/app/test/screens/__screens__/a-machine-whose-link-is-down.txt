@@ -16,7 +16,7 @@
       │   ◌ linear-door                          █│                                        + New agent      Open project                                        
       │     ❯ waits its turn                     █│                                                                                                             
       │                                          █│                                                   in tade                                                   
-      │ ▸ SCHEDULES           nothing on a clock ▕│                                                                                                             
+      │ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                                                             
       │ ▾ CHANGES                                ▕│                                                                                                             
       │   no checkout here                       ▕│                                                                                                             
       │                                          ▕│                                                                                                             

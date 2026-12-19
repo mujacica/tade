@@ -569,7 +569,7 @@ export class Queue implements Subject {
           ...(schedules.length > 0
             ? [
                 '',
-                'Schedules:',
+                'Automations:',
                 ...schedules.map((one) => describeSchedule(one, (at) => whenShort(at, now))),
               ]
             : []),

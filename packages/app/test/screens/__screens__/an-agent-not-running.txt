@@ -6,7 +6,7 @@
  ▌   stopped · not finished               █│  Stopped before it finished, and no agent is running.                      
                                           █│                                                                            
  ▸ SMART QUEUE          nothing is queued █│    Open its agent   where it stopped                                       
- ▸ SCHEDULES           nothing on a clock █│                                                                            
+ ▸ AUTOMATIONS         nothing on a clock █│                                                                            
  ▾ CHANGES                        vs main █│                                                                            
    nothing changed                        █│                                                                            
                                           █│                                                                            

@@ -104,7 +104,7 @@ describe('the same words twice', () => {
 })
 
 describe('retiring a note', () => {
-  it('takes it out of what anybody is told and keeps it to read, with why', () => {
+  it('removes it, and the file keeps who retired it, when and why', () => {
     const home = tmp('tade-notes-')
     const memory = Memory.open(home)
     const kept = memory.remember('use the ledger', 'app/refunds', 'orchestrator', NOW)
@@ -114,12 +114,11 @@ describe('retiring a note', () => {
     const reopened = Memory.open(home)
     expect(reopened.recall('app/refunds').map((n) => n.text)).toEqual([kept.text])
     expect(reopened.all().map((n) => n.text)).toEqual([kept.text])
-    const all = reopened.all({ retired: true })
-    expect(all.map((n) => n.text)).toEqual([gone.text, kept.text])
-    expect(all[0]?.retired).toEqual({
+    expect(lines(home)[2]).toEqual({
+      retire: { at: gone.at, text: gone.text },
+      because: 'they said to let the queue run',
       by: 'orchestrator',
       at: new Date(NOW + 2).toISOString(),
-      because: 'they said to let the queue run',
     })
     // Nothing rewritten: the words are still where they were written.
     expect(lines(home)[1]).toMatchObject({ text: 'pause the queue', scope: 'app' })
@@ -134,8 +133,9 @@ describe('retiring a note', () => {
     // Two notes said in the same millisecond are told apart by their words.
     expect(() => memory.retire({ at: one.at }, 'why', 'cli')).toThrow(/pass its words/)
     memory.retire({ at: one.at, text: 'one' }, 'why', 'cli')
+    // Retired is removed: there is no such note to retire again.
     expect(() => memory.retire({ at: one.at, text: 'one' }, 'again', 'cli')).toThrow(
-      /already retired by cli: why/,
+      /no note was taken/,
     )
   })
 })
@@ -160,14 +160,11 @@ describe('the cleanup, on open', () => {
 
     client = await Workbench.open({ home })
     expect(client.recallAll().map((n) => n.text)).toEqual(['fresh one', 'a rule for the project'])
-    const retired = client.recallAll({ retired: true }).find((n) => n.retired)
-    expect(retired?.retired).toMatchObject({ by: 'cleanup' })
-    expect(retired?.retired?.because).toMatch(/^tade\/purple is gone/)
-
     const said = await client.log.read({ types: ['note_retired'] })
     expect(said).toHaveLength(1)
+    expect(String(said[0]?.detail.explained)).toMatch(/^tade\/purple is gone/)
     expect(said[0]?.detail).toMatchObject({
-      noted: retired?.at,
+      noted: expect.any(String),
       scope: ['tade/purple'],
       by: 'cleanup',
       rule: 'gone',
@@ -229,10 +226,8 @@ describe('the cleanup, on open', () => {
     const kept = client.recallAll()
     expect(kept.map((n) => [n.text, n.from])).toEqual([['run it at two', undefined]])
     // A task this home did have, and that is gone, still goes.
-    const retired = client.recallAll({ retired: true }).filter((n) => n.retired)
-    expect(retired.map((n) => [n.text, n.retired?.because])).toEqual([
-      ['hover too', 'tade/purple was removed 8 days ago'],
-    ])
+    const said = await client.log.read({ types: ['note_retired'] })
+    expect(said.map((one) => one.detail.explained)).toEqual(['tade/purple was removed 8 days ago'])
   })
 })
 
@@ -291,7 +286,7 @@ describe('retiring on somebody’s say-so', () => {
       by: 'orchestrator',
       said: 'drop the pause note',
     })
-    expect(retired.retired?.because).toBe('they want the queue to run')
+    expect(retired.text).toBe(note.text)
     expect(client.recallAll()).toEqual([])
     const [line] = await client.log.read({ types: ['note_retired'] })
     expect(line?.detail).toMatchObject({

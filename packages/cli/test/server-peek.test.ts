@@ -79,7 +79,6 @@ function doors(over: Partial<PeekDoors> = {}): PeekDoors & { asked: PeekAsk[] } 
       return drawn
     },
     notes: () => [NOTE],
-    retired: () => [],
     boxes: true,
     inBox: async () => null,
     baseOf: () => 'main',

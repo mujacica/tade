@@ -45,7 +45,7 @@ const MACHINE_ACTS = [
     'Turn on an extension or a tool server',
     'Or off, or write one down, or run its action',
   ],
-  ['schedules', 'Make a schedule or a watch', 'Run one now, rename, pause or remove it'],
+  ['schedules', 'Make an automation', 'Run one now, rename, pause or remove it'],
   ['proposals', 'Decide proposed work', 'Start it, make it wait, hand it on or leave it'],
   ['finished', 'Close every finished agent', 'Their worktrees and branches go with them'],
   ['skills', 'Let a lesson count, or turn it down', 'What Tade proposed to learn'],
@@ -191,7 +191,7 @@ export function findableOf(ctx, { opened, chosen, pane, screens, talk }) {
       ...projectsIn(ctx.store(), ctx.rows()).map((one) => ({
         key: `open:${one.name}`,
         name: one.name,
-        said: 'Its queue, its agents, its schedules, its checks',
+        said: 'Its queue, its agents, its automations, its checks',
         where: '',
         group: 'Project',
         does: () =>

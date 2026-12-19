@@ -3,7 +3,7 @@ import { Memory, type Noted } from '@tade/workbench/memory'
 import { type People, type Person, userDir } from './home.ts'
 
 // Notes on a server (design §5.3): what a person told Tade, verbatim,
-// append-only, retired with who and why and never deleted — today's
+// append-only, and a retired one removed with who and why kept — today's
 // `memory.jsonl`, read by today's `Memory` — with an owner, rules for who may
 // write and retire, and what each agent is told.
 //

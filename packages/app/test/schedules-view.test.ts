@@ -13,7 +13,7 @@ import { describeSchedule, scheduleMakes } from '../src/queue.ts'
 import { hush, unhush, wasHushed } from '../src/schedules-view.ts'
 import { renderApp } from '../src/view.ts'
 
-// SCHEDULES: the standing rules, apart from the queued work.
+// AUTOMATIONS: the standing rules, apart from the queued work.
 //
 // One file rather than a corner of `queue-view.test.ts`, for the reason the
 // section exists at all: what a rule is and what a piece of queued work is are
@@ -141,11 +141,11 @@ describe('what a standing rule makes when it fires', () => {
 describe('the schedules down the side', () => {
   it('is there with nothing on a clock, folded, and its heading says why', () => {
     const rows = sideOf(window(), { width: 160 })
-    const heading = rows.find((row) => row.includes('SCHEDULES')) ?? ''
-    expect(heading).toContain('▸ SCHEDULES')
+    const heading = rows.find((row) => row.includes('AUTOMATIONS')) ?? ''
+    expect(heading).toContain('▸ AUTOMATIONS')
     expect(heading).toContain('nothing on a clock')
     // Folded is one row and no more: nothing of the list under it.
-    expect(rows.filter((row) => row.includes('SCHEDULES')).length).toBe(1)
+    expect(rows.filter((row) => row.includes('AUTOMATIONS')).length).toBe(1)
     // Opened on purpose, it says what there is to do about it — wrapped into the
     // room there is, which is what the open section has over its own heading.
     const open = sideOf(toggleSection(window(), 'schedules', true), { width: 160 })
@@ -158,8 +158,8 @@ describe('the schedules down the side', () => {
   it('says how often each fires and whether firing makes work', () => {
     const rows = sideOf(window(), { schedules: [rule(), watch({})] })
     const at = (text: string) => rows.findIndex((row) => row.includes(text))
-    expect(at('SCHEDULES')).toBeGreaterThan(-1)
-    expect(rows[at('SCHEDULES')]).toMatch(/SCHEDULES +\(?2\)?/)
+    expect(at('AUTOMATIONS')).toBeGreaterThan(-1)
+    expect(rows[at('AUTOMATIONS')]).toMatch(/AUTOMATIONS +\(?2\)?/)
     // The rule under its name, and what firing comes to pinned at the right.
     expect(rows[at('↻ deps weekly') + 1]).toContain('every Monday at')
     expect(rows[at('↻ deps weekly') + 1]).toContain('agents')
@@ -214,7 +214,7 @@ describe('a watch that could not look', () => {
     // The mark needs you, the heading counts it, and the reason is on its own
     // row rather than cut to whatever was left of the one above it.
     expect(rows[at]).toContain('!')
-    expect(rows.find((row) => row.includes('SCHEDULES'))).toContain('1 not looking')
+    expect(rows.find((row) => row.includes('AUTOMATIONS'))).toContain('1 not looking')
     expect(rows[at + 2]).toContain('could not look 14:00')
     expect(rows[at + 3]).toContain('Sentry answered 429')
     expect(rows[at + 3]).toContain('×')
@@ -229,7 +229,7 @@ describe('a watch that could not look', () => {
     expect(rows.some((row) => row.includes('could not look'))).toBe(false)
     // Hushing a reason is being told you have read it, never that it is fine.
     expect(rows.find((row) => row.includes('New Sentry'))).toContain('!')
-    expect(rows.find((row) => row.includes('SCHEDULES'))).toContain('1 not looking')
+    expect(rows.find((row) => row.includes('AUTOMATIONS'))).toContain('1 not looking')
   })
 
   it('says a different reason, and the same one again after a look that worked', () => {

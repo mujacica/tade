@@ -9,7 +9,7 @@
      working  │ Previous agent               shift   +   tab    back through the same                   █│              
               │ Talk to Tade                 ctrl   +   /    type to the orchestrator                   █│              
  ▸ SMART QUEUE│ Next waiting agent           ctrl   +   q    the agent waiting on you                   █│              
- ▸ SCHEDULES  │ New agent                    ctrl   +   n    start one in the project you are in        █│              
+ ▸ AUTOMATIONS│ New agent                    ctrl   +   n    start one in the project you are in        █│              
  ▾ CHANGES  3 │ New terminal                 ctrl   +   t    a terminal in the bottom panel             █│,             
   M package.js│ Open project                 ctrl   +   o    add or go to a repository                  █│              
   A src/webhoo│ Mute                         ctrl   +   m    quiet now, and back                        █│              

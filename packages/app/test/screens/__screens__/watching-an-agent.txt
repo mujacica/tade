@@ -9,7 +9,7 @@
      working                              █│● v15 changed how webhooks are signed: src/webhooks.ts needs the new constr▕
                                           █│                                                                           ▕
  ▸ SMART QUEUE          nothing is queued █│  Read webhooks.ts, edited webhooks.ts · +12 −4 · 8s                       ▕
- ▸ SCHEDULES           nothing on a clock █│                                                                           ▕
+ ▸ AUTOMATIONS         nothing on a clock █│                                                                           ▕
  ▾ CHANGES  3                     vs main █│  ◇ waiting for Tade to allow: npm i stripe@15                             ▕
   M package.json                    +2 −1 █│                                                                           ▕
   A src/webhooks.test.ts              +48 █│───────────────────────────────────────────────────────────────────────────▕

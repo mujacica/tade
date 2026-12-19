@@ -9,7 +9,7 @@
      working         │ FOLDERS                                                                   ▕│                     
                      │ ◆ this folder                              no git                         ▕│                     
  ▸ SMART QUEUE       │▌▸ payments/                                git · main                   › ▕│                     
- ▸ SCHEDULES         │ ▸ payroll/                                 no git                       › ▕│                     
+ ▸ AUTOMATIONS       │ ▸ payroll/                                 no git                       › ▕│                     
  ▾ CHANGES  3        │ ▸ search/                                  git · main                   › ▕│changed,             
   M package.json     │                                                                           ▕│nature.              
   A src/webhooks.test│                                                                           ▕│                     

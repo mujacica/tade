@@ -134,17 +134,14 @@ describe('tade remember and notes', () => {
     expect(JSON.parse((await tade('notes', '--json')).stdout)).toHaveLength(1)
   })
 
-  it('reads a retired note only when asked for all of them, with who retired it and why', async () => {
+  it('lists a retired note nowhere: retiring removes it', async () => {
     await tade('remember', '--about', 'checkout', 'pause', 'the', 'queue')
     const [taken] = JSON.parse((await tade('notes', '--json')).stdout)
     Memory.open(home).retire({ at: taken.at }, 'they let the queue run', 'you')
 
     expect((await tade('notes')).stdout).toBe('nothing yet')
-    const all = await tade('notes', '--all', 'checkout/refunds')
-    expect(all.stdout).toContain('pause the queue')
-    expect(all.stdout).toContain('by you: they let the queue run]')
-    const json = JSON.parse((await tade('notes', '--json', '--all')).stdout)
-    expect(json[0].retired).toMatchObject({ by: 'you', because: 'they let the queue run' })
+    expect((await tade('notes', 'checkout/refunds')).stdout).toBe('nothing about checkout/refunds')
+    expect(JSON.parse((await tade('notes', '--json')).stdout)).toEqual([])
   })
 
   it('says which machine a note was taken on, in a file from when notes were shared', async () => {

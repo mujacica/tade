@@ -602,7 +602,7 @@ describe('a linked server in the project list', () => {
     const project = wired.find('shop')
     wired.click(project.col + 1, project.row)
     await until(said('its queued work and schedule'), () =>
-      ['later', 'SCHEDULES (1)'].every((one) => wired.sidebar().includes(one)),
+      ['later', 'AUTOMATIONS (1)'].every((one) => wired.sidebar().includes(one)),
     )
     // Its agents folded away, so its schedule's row has room down the side.
     const agents = wired.find('AGENTS (1)')

@@ -367,7 +367,7 @@ describe('the window, and what it watches', () => {
     await until('hushed', () => said() < 0)
     expect(side().some((one) => /! Rain/.test(one))).toBe(true)
     // And the heading still counts it, in the room a narrow side leaves for it.
-    expect(side().some((one) => /SCHEDULES.*!1/.test(one))).toBe(true)
+    expect(side().some((one) => /AUTOMATIONS.*!1/.test(one))).toBe(true)
   })
 
   it('writes a standing watch once, and never again over somebody removing it', async () => {

@@ -27,7 +27,7 @@ export const QUEUE_SCOPES: readonly QueueScope[] = ['all', 'next']
  * the schedules a section of their own is what took it away. It was invented
  * because work on a clock crowded out the work waiting on us — and what was
  * doing the crowding was the schedules, eight of them across two projects,
- * listed as tabs among the queued work. With those in SCHEDULES, what is left
+ * listed as tabs among the queued work. With those in AUTOMATIONS, what is left
  * on a clock in the queue is an ordinary piece of one-off work that waits on a
  * time instead of on another task: as much the queue's as anything else in it,
  * and never more than a row or two of it. A switch over that would be a second

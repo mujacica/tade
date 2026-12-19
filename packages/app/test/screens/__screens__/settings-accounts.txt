@@ -9,7 +9,7 @@
     │                            █│   work                  ○ not signed in yet                                   ▕│    
     │  Checks                    █│                         new agents in infra                                   ▕│    
  ▸ S│                            █│     Sign in…     Use for new agents     Remove                                ▕│    
- ▸ S│  Voice                     █│                                                                               ▕│    
+ ▸ A│  Voice                     █│                                                                               ▕│    
  ▾ C│                            █│     Add an account…     Add an API-key account…                               ▕│    
   M │  Window                    █│                                                                               ▕│    
   A │                            █│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕│    

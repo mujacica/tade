@@ -9,7 +9,7 @@
     │                            █│▌                                                                              █│    
     │  Orchestrator              █│ Who can reach it            ◉ loopback     ○ lan                              █│    
  ▸ S│                            █│                                                                               █│    
- ▸ S│  Queue                     █│ On your home network      ────████ on                                         █│    
+ ▸ A│  Queue                     █│ On your home network      ────████ on                                         █│    
  ▾ C│                            █│                                                                               █│    
   M │  Checks                    █│ Port                        ‹   7654   ›                                      █│    
   A │                            █│                                                                               █│    

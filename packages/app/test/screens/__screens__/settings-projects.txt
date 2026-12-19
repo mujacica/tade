@@ -9,7 +9,7 @@
     │                            █│ Shown as                  search                                              █│    
     │  Orchestrator              █│                                                                               █│    
  ▸ S│                            █│ Brief                     none                                   ↻ on restart █│    
- ▸ S│  Queue                     █│                                                                               █│    
+ ▸ A│  Queue                     █│                                                                               █│    
  ▾ C│                            █│ Where agents work                                                             █│    
   M │  Checks                    █│     ◉ as all projects do (checkout)                                           █│    
   A │                            █│     ○ checkout                                                                █│    

@@ -90,7 +90,7 @@ export function registerChat(program: Command, io: Io, setExit: (code: number) =
         // Fetched and handed over, so composing the prompt stays pure: said in
         // its conversation, each once, as the window's orchestrator says them.
         notes: tade.recallAll(),
-        recall: () => tade.recallAll({ retired: true }),
+        recall: () => tade.recallAll(),
         heardBefore: await tade.events({ types: ['orchestrator_heard'], limit: 1 }),
         onHeard: (notes) => {
           void tade.log.append({

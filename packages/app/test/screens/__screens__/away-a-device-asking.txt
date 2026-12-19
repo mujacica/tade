@@ -9,7 +9,7 @@
      working           │ │ will get  full access  · until you sign it out                     │ │                       
                        │ │ █████████████████████████████████████████████░░░░░░░░░░░░ 47s left │ │                       
  ▸ SMART QUEUE         │ │                                                                    │ │                       
- ▸ SCHEDULES           │ │    a     Approve        d     Refuse                               │ │                       
+ ▸ AUTOMATIONS         │ │    a     Approve        d     Refuse                               │ │                       
  ▾ CHANGES  3          │ ╰────────────────────────────────────────────────────────────────────╯ │I changed,             
   M package.json       │                                                                        │ignature.              
   A src/webhooks.test.t│ PAIR A DEVICE                                                New code  │                       

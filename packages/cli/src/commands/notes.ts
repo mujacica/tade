@@ -1,5 +1,5 @@
 import { tadeHome } from '@tade/core/home'
-import { appliesTo, type Note, scopesOf } from '@tade/core/memory'
+import { type Note, scopesOf } from '@tade/core/memory'
 import { printable } from '@tade/core/printable'
 import { Memory } from '@tade/workbench/memory'
 import type { Command } from 'commander'
@@ -39,19 +39,11 @@ export function registerNotes(program: Command, io: Io, _setExit: (code: number)
     .command('notes [scope]')
     .description('What you have told Tade, newest first')
     .option('--json', 'machine-readable output')
-    .option('--all', 'retired notes as well, each with who retired it and why')
-    .action((scope: string | undefined, opts: { json?: boolean; all?: boolean }) => {
+    .action((scope: string | undefined, opts: { json?: boolean }) => {
       const memory = Memory.open(tadeHome())
       // No scope asks for everything; a scope asks for what applies to it,
       // which includes what was said about its project and about everything.
-      // A retired note is told to nobody, and read here only when asked for,
-      // after every one that still is.
-      const retired = opts.all
-        ? memory
-            .all({ retired: true })
-            .filter((note) => note.retired && (scope === undefined || appliesTo(note, scope)))
-        : []
-      const notes = [...(scope === undefined ? memory.all() : memory.recall(scope)), ...retired]
+      const notes = scope === undefined ? memory.all() : memory.recall(scope)
       if (opts.json) {
         io.out(JSON.stringify(notes, null, 2))
         return
@@ -72,12 +64,7 @@ export function registerNotes(program: Command, io: Io, _setExit: (code: number)
         // Where it was taken, only where that was another of their machines:
         // what is shared is the words, and this is the one place it is asked.
         const from = note.from ? `  [taken on ${note.from}]` : ''
-        const retired = note.retired
-          ? `  [retired ${note.retired.at.slice(0, 10)} by ${note.retired.by}: ${note.retired.because}]`
-          : ''
-        io.out(
-          `${about(note).padEnd(width)}  ${printable(`${note.text}${headline}${from}${retired}`)}`,
-        )
+        io.out(`${about(note).padEnd(width)}  ${printable(`${note.text}${headline}${from}`)}`)
       }
     })
 }

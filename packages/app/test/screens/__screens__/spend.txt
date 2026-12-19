@@ -9,7 +9,7 @@
      working  │ ◆ orchestrator             claude-opus-5         412k  █░░░░░░░       —      —    $0.58▕│               
               │ ⠋ refunds                  claude-opus-5         460k  █░░░░░░░     33m    40m    $0.62▕│               
  ▸ SMART QUEUE│ · search/reindex           gpt-5.3-codex         620k  ██░░░░░░       —      —   ≈$0.48▕│               
- ▸ SCHEDULES  │ ✓ search/pagination        claude-sonnet-5       148k  ░░░░░░░░     18m    30m    $0.20▕│               
+ ▸ AUTOMATIONS│ ✓ search/pagination        claude-sonnet-5       148k  ░░░░░░░░     18m    30m    $0.20▕│               
  ▾ CHANGES  3 │ ! stripe-v15               claude-opus-5         880k  ███░░░░░     41m    55m   ≈$3.74▕│d,             
   M package.js│                                                                                        ▕│.              
   A src/webhoo│ PLAN                                                                                   ▕│               

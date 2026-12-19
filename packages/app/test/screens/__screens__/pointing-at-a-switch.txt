@@ -9,7 +9,7 @@
     │                            █│▌                                                                              █│    
     │  Orchestrator              █│ Reporter                     ◉ sentry     ○ none                 ↻ on restart █│    
  ▸ S│                            █│                                                                               █│    
- ▸ S│  Queue                     █│ Crashes and warnings       ────████ on                           ↻ on restart █│    
+ ▸ A│  Queue                     █│ Crashes and warnings       ────████ on                           ↻ on restart █│    
  ▾ C│                            █│                                                                               █│    
   M │  Checks                    █│ What happened around them  ────████ on                           ↻ on restart █│    
   A │                            █│                                                                               █│    

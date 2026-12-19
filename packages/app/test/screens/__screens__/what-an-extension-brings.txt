@@ -9,7 +9,7 @@
     │                            ▕│ TOOLS                                                                         ▕│    
     │ ● Jev                      ▕│ jev_ask          Judge anything against questions you write                   ▕│    
  ▸ S│                            ▕│ jev_grep         Grep that reads                                              ▕│    
- ▸ S│ ◐ Sentry                 ! ▕│ jev_review       Read a change against the review pack and say what it flags  ▕│    
+ ▸ A│ ◐ Sentry                 ! ▕│ jev_review       Read a change against the review pack and say what it flags  ▕│    
  ▾ C│                            ▕│ jev_findings     What the review watch has looked at, what it flagged, what c…▕│    
   M │ ✗ standup                ! ▕│ jev_account      Say what you found when you read something Jev flagged about…▕│    
   A │                            ▕│ jev_verdict      Write down what a finding turned out to b… orchestrator only █│    

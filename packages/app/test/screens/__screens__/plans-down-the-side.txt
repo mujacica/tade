@@ -15,7 +15,7 @@
      working                              █│  ╭─ wants approval ─────────────────────────────────────────────╮          
                                           █│  │ bash  npm i stripe@15                                        │          
  ▸ SMART QUEUE          nothing is queued ▕│  │   Allow once     Deny                                        │          
- ▸ SCHEDULES           nothing on a clock ▕│  ╰──────────────────────────────────────────────────────────────╯          
+ ▸ AUTOMATIONS         nothing on a clock ▕│  ╰──────────────────────────────────────────────────────────────╯          
  ▸ CHANGES  3                     vs main ▕│                                                                            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         

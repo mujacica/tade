@@ -1159,7 +1159,7 @@ export function openSchedule(state: AppState, id: string): AppState {
 }
 
 /**
- * The standing rules in the project in front of you — what SCHEDULES lists:
+ * The standing rules in the project in front of you — what AUTOMATIONS lists:
  * soonest first, then paused ones, then ones with nothing left to run.
  *
  * No filter of its own, and none to add. The queue's scope is a position in a

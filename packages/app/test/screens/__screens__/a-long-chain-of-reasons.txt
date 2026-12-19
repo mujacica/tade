@@ -28,7 +28,7 @@
            ◆ after refund-emails — the…   ▕│                                                                           █
            “Write refunds up for the g…   ▕│  WILL BE TOLD                                                             ▕
                                           ▕│  │ Email the customer when a refund goes through: say how much came       ▕
- ▸ SCHEDULES           nothing on a clock ▕│  │ back, and when.                                                        ▕
+ ▸ AUTOMATIONS         nothing on a clock ▕│  │ back, and when.                                                        ▕
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

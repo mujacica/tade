@@ -9,7 +9,7 @@
      working               │                                                                │                           
                            │ Nothing has said it is finished:                               │                           
  ▸ SMART QUEUE          not│   stopped · not finished                                       │                           
- ▸ SCHEDULES           noth│                                                                │                           
+ ▸ AUTOMATIONS         noth│                                                                │                           
  ▾ CHANGES  3              │ Its work is in the project's checkout, which stays.            │e API changed,             
   M package.json           │                                                                │nt signature.              
   A src/webhooks.test.ts   │ Takes it off the list; the checkout and the conversation stay. │                           

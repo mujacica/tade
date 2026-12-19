@@ -9,7 +9,7 @@
      working      │  ✗ tests                                ✓ licences                              ▕│                  
                   │  ⋯ integration                                                                  ▕│                  
  ▸ SMART QUEUE    │                                                                                 ▕│                  
- ▸ SCHEDULES      │ VERDICTS ────────────────────────────────────────  1 approval · 1 wants changes ▕│                  
+ ▸ AUTOMATIONS    │ VERDICTS ────────────────────────────────────────  1 approval · 1 wants changes ▕│                  
  ▾ CHANGES  3     │  ✓ jo                                   ✗ sam                                   ▕│nged,             
   M package.json  │  · coderabbitai (a bot)                                                         ▕│ure.              
   A src/webhooks.t│                                                                                 ▕│                  

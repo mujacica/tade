@@ -22,7 +22,7 @@
      ❯ waits for its time                 █│  Mon 14 Sep 08:00  found 1, nothing new                                    
      “Draft the release notes from wha…   █│  Mon 14 Sep 07:00  could not look: Sentry is rate limiting these request…  
                                           ▕│                                                                            
- ▾ SCHEDULES  4                           ▕│                                                                            
+ ▾ AUTOMATIONS  4                         ▕│                                                                            
                                           ▕│                                                                            
    ↻ morning brief                08:45   ▕│                                                                            
      every weekday at 08:45       tells   ▕│                                                                            

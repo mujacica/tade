@@ -13,7 +13,7 @@ import {
 } from '@tade/web'
 
 // The notes, for a page: what the person told Tade to remember, in their own
-// words, newest first, and the retired ones beside them. Changing one says it
+// words, newest first. Changing one says it
 // again in its new words and takes the old line back, as the window does.
 
 export function notesPage(
@@ -21,11 +21,9 @@ export function notesPage(
   projects: readonly string[],
   wanted: PlainWanted,
 ): PlainPage {
-  const retired = wanted.at === 'retired'
   const find = wanted.find.trim().toLowerCase()
   const about = projects.includes(wanted.at) ? wanted.at : ''
   const shown = notes
-    .filter((one) => (one.retired !== undefined) === retired)
     .filter((one) => about === '' || scopesOf(one).some((each) => under(each, about)))
     .filter(
       (one) => find === '' || `${one.summary ?? ''}\n${one.text}`.toLowerCase().includes(find),
@@ -33,17 +31,16 @@ export function notesPage(
     .sort((a, b) => b.at.localeCompare(a.at))
   return {
     ...plainNone('notes', null),
-    at: retired ? 'retired' : about,
+    at: about,
     tabs: [
-      { at: '', words: 'All', on: !retired && about === '' },
+      { at: '', words: 'All', on: about === '' },
       ...projects.map((one) => ({ at: one, words: one, on: one === about })),
-      { at: 'retired', words: 'Retired', on: retired },
     ],
     ...plainPaged(
       [
         partOf('notes', '', {
           said: shown.length === 0 ? 'There are none.' : '',
-          presses: retired ? [] : [addPress(projects, about)],
+          presses: [addPress(projects, about)],
           rows: shown.map((one) => noteRow(one)),
         }),
       ],
@@ -81,34 +78,22 @@ function noteRow(one: Note): PlainRow {
       { name: 'About', words: scopes.join(', '), tone: '' },
       { name: 'Said', words: `${instantOf(one.at)}, ${one.by}`, tone: '' },
       ...(one.from === undefined ? [] : [{ name: 'Taken on', words: one.from, tone: '' as const }]),
-      ...(one.retired === undefined
-        ? []
-        : [
-            {
-              name: 'Retired',
-              words: `${one.retired.because} (${one.retired.by})`,
-              tone: '' as const,
-            },
-          ]),
     ],
     long: one.summary === undefined ? '' : one.text,
-    presses:
-      one.retired !== undefined
-        ? []
-        : [
-            pressOf('note', 'Change', key, {
-              typed: { change: 'words', note: key, scope: '' },
-              asks: [askOf('words', 'What to remember', { kind: 'text', value: one.text })],
-            }),
-            pressOf('note', 'Headline', key, {
-              typed: { change: 'headline', note: key, scope: '' },
-              asks: [askOf('words', 'Its headline', { value: one.summary ?? '' })],
-            }),
-            pressOf('note', 'Forget', key, {
-              typed: { change: 'forget', note: key, scope: '', words: '' },
-              sure: 'Forget it? Press again',
-            }),
-          ],
+    presses: [
+      pressOf('note', 'Change', key, {
+        typed: { change: 'words', note: key, scope: '' },
+        asks: [askOf('words', 'What to remember', { kind: 'text', value: one.text })],
+      }),
+      pressOf('note', 'Headline', key, {
+        typed: { change: 'headline', note: key, scope: '' },
+        asks: [askOf('words', 'Its headline', { value: one.summary ?? '' })],
+      }),
+      pressOf('note', 'Forget', key, {
+        typed: { change: 'forget', note: key, scope: '', words: '' },
+        sure: 'Forget it? Press again',
+      }),
+    ],
   })
 }
 

@@ -9,7 +9,7 @@
      worki│                                                                                                 ▕│          
           │                                                                                                 ▕│          
  ▸ SMART Q│                                                                                                 ▕│          
- ▸ SCHEDUL│                                                                                                 ▕│          
+ ▸ AUTOMAT│                                                                                                 ▕│          
  ▾ CHANGES│                                                                                                 ▕│          
   M packag│                                                                                                 ▕│          
   A src/we│                                                                                                 ▕│          

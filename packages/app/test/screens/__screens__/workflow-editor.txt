@@ -9,7 +9,7 @@
     │   fix                        │ Finished when     committed ▾                                                █│    
     │▌                             │ Produces                                                                     █│    
  ▸ S│   read                       │                 a document it writes in the task’s own folder, never in      █│    
- ▸ S│                              │                 the repository                                               █│    
+ ▸ A│                              │                 the repository                                               █│    
  ▾ C│ release-notes                │ Touches          src/export.ts                                               █│    
   M │                              │ Reads                                                                        █│    
   A │                              │ Leaves checks     green ▾                                                    █│    

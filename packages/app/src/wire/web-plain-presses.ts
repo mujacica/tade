@@ -188,7 +188,7 @@ export function newSchedulePart(
   const one = project !== '' ? project : projects.length === 1 ? (projects[0] ?? '') : ''
   return partOf('new', '', {
     presses: [
-      pressOf('schedule', 'New schedule', schedulesRev(schedules, one), {
+      pressOf('schedule', 'New automation', schedulesRev(schedules, one), {
         about: one,
         off: one === '' ? 'Choose a project above first.' : '',
         asks: [

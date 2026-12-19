@@ -150,7 +150,7 @@ function queueSaid(pane: AgentPane & { queued: QueuedView }): string {
  * piece whatever waits on it — each piece shifted right of what it waits on
  * and joined to it by a line, so the side says the same shape the plan does.
  *
- * Only work, now: the standing rules are SCHEDULES' (`schedulesSection`). Each
+ * Only work, now: the standing rules are AUTOMATIONS' (`schedulesSection`). Each
  * piece of this is one thing that will start once, and everything the section
  * draws is about that — where it stands in the tree, the columns that say what
  * waits on what, the reason it waits. None of which a rule that fires every

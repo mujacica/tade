@@ -10,7 +10,7 @@ export const PLAIN_WORDS = {
   },
   start: { name: 'New agent', said: 'Start one in a project, in your own words' },
   queued: { name: 'Queued work', said: 'What each piece is told and waits for, to change' },
-  schedules: { name: 'Schedules and watches', said: 'Run one now, rename or remove it' },
+  schedules: { name: 'Automations', said: 'Run one now, rename or remove it' },
   branches: { name: 'Branches', said: 'What a project’s folder is on: switch, make, pull' },
   search: { name: 'Search in files', said: 'Words in a project’s files' },
   accounts: { name: 'Accounts', said: 'Who agents run as, and what each plan has left' },
@@ -23,7 +23,7 @@ export const PLAIN_WORDS = {
   folders: { name: 'Open or close a project', said: 'A folder on this machine, as a project' },
   evaluations: { name: 'Evaluations', said: 'Which model lands work' },
   intake: { name: 'Requests from outside', said: 'To read: they are approved at the server' },
-  proposals: { name: 'Proposed work', said: 'What schedules, watches and agents put to you' },
+  proposals: { name: 'Proposed work', said: 'What automations and agents put to you' },
   finished: { name: 'Finished agents', said: 'Close every one that has finished' },
   skills: { name: 'Lessons', said: 'What Tade proposed to learn, to let count or turn down' },
 }

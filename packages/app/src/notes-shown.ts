@@ -22,6 +22,5 @@ export function notesShown(all: readonly Note[], project: string | null): NoteSh
       by: note.by,
       ...(note.also ? { also: note.also } : {}),
       ...(note.summary ? { summary: note.summary } : {}),
-      ...(note.retired ? { retired: note.retired } : {}),
     }))
 }

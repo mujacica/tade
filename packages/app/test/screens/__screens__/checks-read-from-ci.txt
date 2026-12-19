@@ -9,7 +9,7 @@
      working                              █│  ◌ Nothing uncommitted.                                                    
                                           █│                                                                            
  ▸ SMART QUEUE          nothing is queued █│  CHECKS ─────────────────────────  ◦◦  no commit to check yet    Run all   
- ▸ SCHEDULES           nothing on a clock █│  ◦ format                 never run                                      ▾ 
+ ▸ AUTOMATIONS         nothing on a clock █│  ◦ format                 never run                                      ▾ 
  ▾ CHANGES  3                     vs main █│  ◦ tests                  never run                                      ▾ 
   M package.json                    +2 −1 █│  ▸ NOT RUN HERE  1  ─────────────────────────────────────────────────────  
   A src/webhooks.test.ts              +48 █│                                                                            

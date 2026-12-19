@@ -95,9 +95,9 @@ export interface OrchestratorOptions {
    */
   notes?: readonly Note[]
   /**
-   * Every note as it is now, the retired ones included, asked before each
-   * thing said to it: a note taken while it runs reaches it with the next
-   * message, and a retired one it heard is said to be retired. Without it,
+   * Every note as it is now, asked before each thing said to it: a note
+   * taken while it runs reaches it with the next message, and one it heard
+   * that was retired or taken back is said to stand no longer. Without it,
    * `notes` as it started.
    */
   recall?: () => readonly Note[]

@@ -9,7 +9,7 @@
     │                            █│ Connect GitHub                                                Open     Copy   █│    
     │  Orchestrator              █│   http://localhost:7654/connect                                               █│    
  ▸ S│                            █│   here, or from another machine through `ssh -L 7654:localhost:7654`          █│    
- ▸ S│  Queue                     █│                                                                               █│    
+ ▸ A│  Queue                     █│                                                                               █│    
  ▾ C│                            █│▌Accept requests                ────████ on                                    █│    
   M │  Checks                    █│▌                               on: requests github hands over may become work █│    
   A │                            █│▌                               in the projects below; off: they are read and… █│    

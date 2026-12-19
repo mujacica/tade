@@ -16,7 +16,7 @@
       │   ◌ linear-door                          █│● I will register the hook on acme/checkout and send a test delivery.                                        
       │     ❯ waits its turn                     █│                                                                                                             
       │                                          █│● Bash(gh api repos/acme/checkout/hooks --method POST -f name=web …)                                         
-      │ ▸ SCHEDULES           nothing on a clock ▕│                                                                                                             
+      │ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                                                             
       │ ▾ CHANGES                                ▕│  Do you want to proceed?                                                                                    
       │   no checkout here                       ▕│  ❯ 1. Yes                                                                                                   
       │                                          ▕│    2. Yes, and don’t ask again for gh api commands                                                          

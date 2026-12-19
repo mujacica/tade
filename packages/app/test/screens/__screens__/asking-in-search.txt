@@ -9,7 +9,7 @@
      worki│  ● stripe-v15  in checkout                                                       waiting on you ▕│          
           │                                                                                                 ▕│          
  ▸ SMART Q│                                                                                                 ▕│          
- ▸ SCHEDUL│                                                                                                 ▕│          
+ ▸ AUTOMAT│                                                                                                 ▕│          
  ▾ CHANGES│                                                                                                 ▕│          
   M packag│                                                                                                 ▕│          
   A src/we│                                                                                                 ▕│          

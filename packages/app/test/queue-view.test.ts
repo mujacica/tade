@@ -279,7 +279,7 @@ describe('the smart queue down the side', () => {
     expect(controls({}, { schedules: [nightly] })).not.toContain('timed')
   })
 
-  it('keeps a schedule out of its list: the clockwork is SCHEDULES’', () => {
+  it('keeps a schedule out of its list: the clockwork is AUTOMATIONS’', () => {
     const rows = renderApp(queued(), frame({ width: 100, height: 60, schedules: [nightly] })).map(
       plain,
     )
@@ -287,7 +287,7 @@ describe('the smart queue down the side', () => {
     // Its own count is work, and only work: three pieces, not four — and what
     // the section under it does with the fourth is `schedules-view.test.ts`'.
     expect(rows[at('SMART QUEUE')]).toMatch(/SMART QUEUE +\(?3\)?/)
-    expect(at('↻ perf night')).toBeGreaterThan(at('SCHEDULES'))
+    expect(at('↻ perf night')).toBeGreaterThan(at('AUTOMATIONS'))
   })
 
   it('says what each piece waits on and why, and the first line it will be told', () => {

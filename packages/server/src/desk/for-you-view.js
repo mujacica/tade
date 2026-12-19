@@ -1129,7 +1129,9 @@ export function forYouScreens({
       fill(
         projects.pane,
         emptyPane(
-          glance === null ? '' : 'Choose a project to see its queue, its schedules and its checks.',
+          glance === null
+            ? ''
+            : 'Choose a project to see its queue, its automations and its checks.',
         ),
       )
   }
@@ -1318,14 +1320,14 @@ export function forYouScreens({
       return h(
         'section',
         {},
-        heading('Schedules and checks'),
+        heading('Automations and checks'),
         h('p', { class: 'muted' }, standingSaid ?? 'Asking…'),
       )
     const checks = standing.checks
     return h(
       'section',
       { 'data-group': 'standing' },
-      heading('Schedules and watches', standing.schedules.length + standing.schedulesMore),
+      heading('Automations', standing.schedules.length + standing.schedulesMore),
       standing.schedules.length === 0 ? h('p', { class: 'muted' }, 'None.') : null,
       ...standing.schedules.map((one) => {
         const says = scheduleSays(one, clock)

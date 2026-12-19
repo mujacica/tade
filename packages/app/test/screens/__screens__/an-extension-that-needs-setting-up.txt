@@ -9,7 +9,7 @@
     │                            ▕│                                                                               █│    
     │ ● Jev                      ▕│ ▲ no Sentry token: set $SENTRY_AUTH_TOKEN to a user auth token (org:read,     █│    
  ▸ S│                            ▕│   project:read, event:read, event:write), or log in with sentry-cli           █│    
- ▸ S│ ◐ Sentry                 ! ▕│                                                                               █│    
+ ▸ A│ ◐ Sentry                 ! ▕│                                                                               █│    
  ▾ C│                            ▕│ Not read: extensions.sentry.orgg                                              █│    
   M │ ✗ standup                ! ▕│                                                                               █│    
   A │                            ▕│   Set up…     Turn off                                                        █│    

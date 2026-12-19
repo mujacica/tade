@@ -37,9 +37,8 @@ export interface PeekDoors {
   projects(): readonly string[]
   /** What its own side would draw for the project and agent asked; null before it has looked at anything. */
   here(ask: PeekAsk): HereDrawn | null
-  /** Its notes about the project and everything, and the ones retired (`Live.notes`). */
+  /** Its notes about the project and everything (`Live.notes`). */
   notes(project: string): readonly NoteShown[]
-  retired(project: string): readonly NoteShown[]
   /** Whether its agents work in boxes on its nodes: then an agent's checkout is its box's alone. */
   boxes: boolean
   /** A shell in a task's box, in its checkout; null where no node holds that box now. */
@@ -109,7 +108,9 @@ export async function peekOf(
   const notes = {
     notes: doors.notes(ask.project).map(noteOf),
     notesMore: 0,
-    retired: doors.retired(ask.project).map(noteOf),
+    // A retired note is removed, so there are none to send: the fields stay
+    // because `PeekNow` is what every Tade on the other end parses.
+    retired: [],
     retiredMore: 0,
   }
   const where = here?.where ? whereOf(here.where) : null
@@ -343,14 +344,5 @@ function noteOf(note: NoteShown): NoteNow {
       : {}),
     ...(note.also ? { also: note.also.slice(0, 16).map((one) => cut(one, 300)) } : {}),
     ...(note.by ? { by: cut(note.by, 80) } : {}),
-    ...(note.retired
-      ? {
-          retired: {
-            by: cut(note.retired.by, 80),
-            at: cut(note.retired.at, 40),
-            because: cut(note.retired.because, 300),
-          },
-        }
-      : {}),
   }
 }

@@ -9,7 +9,7 @@
      working                              █│  ● a1b2c3d move to the stripe v15 payment int…  6 files +148 −62  12m ago █
                                           █│  ● 9f0e1d2 keep the old webhook shape working…  2 files +24 −4  1h 0m ago █
  ▸ SMART QUEUE          nothing is queued █│  ● 3ab77c1 name the webhook ids the way the docs…  3 files +31 −9  3m ago █
- ▸ SCHEDULES           nothing on a clock █│  ◌ Nothing uncommitted.                                                   █
+ ▸ AUTOMATIONS         nothing on a clock █│  ◌ Nothing uncommitted.                                                   █
  ▾ CHANGES  3                     vs main █│                                                                           █
   M package.json                    +2 −1 █│  CHECKS ──────────────────────────────  ✓✓  green at a1b2c3d    Run all   █
   A src/webhooks.test.ts              +48 █│  ✓ format       ▂   2.4s  6m ago                     493 files checked  ▾ █

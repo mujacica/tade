@@ -9,7 +9,7 @@ import {
 } from '../../../src/model.ts'
 import { base, frame, type Scenario, showing, utcClock } from './fixtures.ts'
 
-// Work that has not started: the SMART QUEUE, the SCHEDULES under it, and the
+// Work that has not started: the SMART QUEUE, the AUTOMATIONS under it, and the
 // plans behind both.
 //
 // Every way queued work can be waiting — held, ready, after another, at a
@@ -432,7 +432,7 @@ export const QUEUE_SCREENS: Scenario[] = [
   {
     name: 'a-smart-queue',
     about:
-      'Work planned together: two agents working, and under them the SMART QUEUE in the order the resolved tree gives — held because what it waited on failed, with what waits on it shifted right and joined to it by a line, then next, at a time, and paused — told apart by shape, with its one control over it: how much of the tree, `all` or `next`. Under that, SCHEDULES: the standing rules, apart from the work, each saying how often it fires and whether firing makes work or tells somebody. The held piece of work is open: it will not start by itself, it says what can be done, and the chain it is in is drawn with its own box the heavy one.',
+      'Work planned together: two agents working, and under them the SMART QUEUE in the order the resolved tree gives — held because what it waited on failed, with what waits on it shifted right and joined to it by a line, then next, at a time, and paused — told apart by shape, with its one control over it: how much of the tree, `all` or `next`. Under that, AUTOMATIONS: the standing rules, apart from the work, each saying how often it fires and whether firing makes work or tells somebody. The held piece of work is open: it will not start by itself, it says what can be done, and the chain it is in is drawn with its own box the heavy one.',
     state: {
       ...focusTask(
         withTasks(withProjects(initialState(), ['checkout']), queueTasks),
@@ -446,7 +446,7 @@ export const QUEUE_SCREENS: Scenario[] = [
   {
     name: 'what-is-next-in-the-queue',
     about:
-      'Work and no clockwork: the queue under NEXT — the front of the resolved tree, the one only waiting for room and the one whose single wait is an agent working now, which says how much is ahead of it. The rest of the chain is behind those two and left out. The chip showing is filled in the brand’s amber and the pointer is on the other, which lights. SCHEDULES under it is folded, and its heading says why: nothing here runs on a clock.',
+      'Work and no clockwork: the queue under NEXT — the front of the resolved tree, the one only waiting for room and the one whose single wait is an agent working now, which says how much is ahead of it. The rest of the chain is behind those two and left out. The chip showing is filled in the brand’s amber and the pointer is on the other, which lights. AUTOMATIONS under it is folded, and its heading says why: nothing here runs on a clock.',
     state: {
       ...withTasks(withProjects(initialState(), ['checkout']), chainTasks),
       project: 'checkout',
@@ -479,7 +479,7 @@ export const QUEUE_SCREENS: Scenario[] = [
   {
     name: 'a-watch-that-cannot-look',
     about:
-      'The two sections apart, with the clockwork in trouble: SMART QUEUE is the work, and SCHEDULES under it is the five standing rules — how often each fires, and pinned at the right whether firing makes work or tells somebody, which is the difference between an agent at three in the morning and a sentence to read. A watch has a third row for its last look: `14:00 · 1 new` for the one looking happily, and for the one that could not look the reason in Tade’s own words with a `×` to say you have read it. The heading counts it while it is failing, so folding the section away cannot hide it. The pointer is on the `×`.',
+      'The two sections apart, with the clockwork in trouble: SMART QUEUE is the work, and AUTOMATIONS under it is the five standing rules — how often each fires, and pinned at the right whether firing makes work or tells somebody, which is the difference between an agent at three in the morning and a sentence to read. A watch has a third row for its last look: `14:00 · 1 new` for the one looking happily, and for the one that could not look the reason in Tade’s own words with a `×` to say you have read it. The heading counts it while it is failing, so folding the section away cannot hide it. The pointer is on the `×`.',
     state: {
       ...withTasks(withProjects(initialState(), ['checkout']), queueTasks),
       project: 'checkout',
@@ -513,7 +513,7 @@ export const QUEUE_SCREENS: Scenario[] = [
   {
     name: 'clockwork-and-no-queue',
     about:
-      'Clockwork and no work: nothing is queued, so SMART QUEUE is folded and its heading says so, and SCHEDULES under it has all five rules in it — two schedules on repeat, one paused, and two watches with their last look under them. A project can be entirely standing rules, and then this is the whole of what is waiting. The window has two projects and the side has been dragged wide, so each row says which project’s rule it is: the same watch runs in both under the same name, and a row that cannot be placed is the confusion this section was split out to end. Where the side is narrower the project is what goes, never how often it fires.',
+      'Clockwork and no work: nothing is queued, so SMART QUEUE is folded and its heading says so, and AUTOMATIONS under it has all five rules in it — two schedules on repeat, one paused, and two watches with their last look under them. A project can be entirely standing rules, and then this is the whole of what is waiting. The window has two projects and the side has been dragged wide, so each row says which project’s rule it is: the same watch runs in both under the same name, and a row that cannot be placed is the confusion this section was split out to end. Where the side is narrower the project is what goes, never how often it fires.',
     state: {
       ...withTasks(withProjects(initialState(), ['checkout', 'search']), [
         { task: 'checkout/bump-mailer', state: 'working', lane: 'checkout/bump-mailer/agent' },
@@ -548,14 +548,14 @@ export const QUEUE_SCREENS: Scenario[] = [
   {
     name: 'an-empty-smart-queue',
     about:
-      'Neither: the SMART QUEUE and SCHEDULES both with nothing in them — there, as they always are, and each folded by itself with its heading saying why in the words of the reason it actually is, rather than either section being gone from the side altogether.',
+      'Neither: the SMART QUEUE and AUTOMATIONS both with nothing in them — there, as they always are, and each folded by itself with its heading saying why in the words of the reason it actually is, rather than either section being gone from the side altogether.',
     state: base(),
     frame: frame({ width: 160 }),
   },
   {
     name: 'the-smart-queue-collapsed',
     about:
-      'A queue with five pieces of work in it, folded shut by the person looking at it: the count stays on the heading, so what was put away is still said to be there. The choice is theirs and outlives the window, and it is the queue’s alone — SCHEDULES under it folds and remembers on its own.',
+      'A queue with five pieces of work in it, folded shut by the person looking at it: the count stays on the heading, so what was put away is still said to be there. The choice is theirs and outlives the window, and it is the queue’s alone — AUTOMATIONS under it folds and remembers on its own.',
     state: {
       ...withTasks(withProjects(initialState(), ['checkout']), queueTasks),
       project: 'checkout',

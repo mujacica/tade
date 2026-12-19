@@ -54,7 +54,6 @@ export interface SideThere {
   marks: Readonly<Record<string, string>>
   where: NonNullable<Frame['where']> | null
   notes: readonly NoteShown[]
-  retired: readonly NoteShown[]
   schedules: readonly ScheduleView[]
   /** The header of the agent in front of you there: what it runs on, as its own header says. */
   agent: {
@@ -180,7 +179,6 @@ export function seenThere(
     fileMarks: here?.marks ?? side?.marks ?? {},
     where: here?.where ?? side?.where ?? null,
     notes: here?.notes ?? side?.notes ?? [],
-    retiredNotes: here?.retired ?? side?.retired ?? [],
     schedules: side?.schedules ?? [],
     lists: [],
     actions:
@@ -232,7 +230,6 @@ function seenOnMachine(
     fileMarks: {},
     where: null,
     notes: [],
-    retiredNotes: [],
     schedules: [],
     lists: [],
     actions: null,
@@ -650,7 +647,6 @@ function fromProjection(
     marks: {},
     where: null,
     notes: [],
-    retired: [],
     schedules: schedulesOf(machine.detail)
       .filter((one) => one.project === project.name)
       .map((one) => scheduleOf(one, machine.name)),

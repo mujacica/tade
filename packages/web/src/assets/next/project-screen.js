@@ -174,7 +174,7 @@ function hostPart(ctx) {
   const facts = el('dl', { class: 'wfacts' })
   const slot = el('div', { class: 'slot' })
   const queue = queuePart(ctx)
-  const clocks = secOf('Schedules and watches')
+  const clocks = secOf('Automations')
   const checks = projectChecks(ctx)
   const links = treeLinks()
   const terminals = el('a', { class: 'btn', text: 'Shells' })

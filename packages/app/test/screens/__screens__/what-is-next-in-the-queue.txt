@@ -16,7 +16,7 @@
        ◆ after schema — the endpoints …   ▕│                                                                            
        “Add the refunds endpoints once…   ▕│                                                                            
                                           ▕│                                                                            
- ▸ SCHEDULES           nothing on a clock ▕│                                                                            
+ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

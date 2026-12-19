@@ -630,7 +630,6 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
           )
         },
         notes: (project) => heart.live?.notes(project) ?? [],
-        retired: (project) => heart.live?.retiredNotes(project) ?? [],
         // Every agent this Tade starts is in a box on the server's nodes (`held.agents`).
         boxes: true,
         inBox: (task) => client.inBox(task),

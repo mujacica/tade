@@ -6,7 +6,7 @@
  ▌   working                                       █│                                                                   
                                                    █│                                                                   
  ▸ SMART QUEUE                   nothing is queued █│                                                                   
- ▾ SCHEDULES  5                      1 not looking █│                                                                   
+ ▾ AUTOMATIONS  5                    1 not looking █│                                                                   
                                                    █│                                                                   
    ◎ CI on this branch                     14:10   █│                                                                   
      checkout · every 10 minutes           tells   █│                                                                   

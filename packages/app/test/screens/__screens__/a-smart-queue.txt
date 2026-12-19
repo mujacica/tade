@@ -31,7 +31,7 @@
      ❯ paused                             █│  FROM       the orchestrator                                               
      “Run the benchmarks.”                █│                                                                            
                                           █│                                                                            
- ▾ SCHEDULES  3                           █│                                                                            
+ ▾ AUTOMATIONS  3                         █│                                                                            
                                           █│                                                                            
    ↻ morning brief                08:45   █│                                                                            
      every weekday at 08:45       tells   █│                                                                            

@@ -9,7 +9,7 @@
      │                                                                                                           █│     
      │                                 CPU              memory                                                   █│     
  ▸ SM│   checkout                      ████████░░   77%  █████░░░░░  369 MB                                      █│     
- ▸ SC│   Tade itself                   ██░░░░░░░░   15%  █████░░░░░  414 MB                                      █│     
+ ▸ AU│   Tade itself                   ██░░░░░░░░   15%  █████░░░░░  414 MB                                      █│     
  ▾ CH│                                                                                                           █│     
   M p│ By kind                                                                                                   █│     
   A s│                                                                                                           █│     

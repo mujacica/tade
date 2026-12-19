@@ -42,10 +42,7 @@ export class Notes implements Subject {
   /** The notes about this project and about everything, as the side draws them. */
   facts(): Partial<Frame> {
     const project = this.wire.state.project
-    return {
-      notes: this.wire.live?.notes(project) ?? [],
-      retiredNotes: this.wire.live?.retiredNotes(project) ?? [],
-    }
+    return { notes: this.wire.live?.notes(project) ?? [] }
   }
 
   actions(): Actions {
@@ -139,9 +136,7 @@ export class Notes implements Subject {
   private noteBehind(target: string | undefined) {
     const [at = '', ...said] = (target ?? '').split('\u0000')
     const text = said.join('\u0000')
-    return this.wire.opts.client
-      .recallAll({ retired: true })
-      .find((one) => one.at === at && one.text === text)
+    return this.wire.opts.client.recallAll().find((one) => one.at === at && one.text === text)
   }
 
   /**
@@ -153,7 +148,7 @@ export class Notes implements Subject {
    */
   open(note: Note): void {
     const kept = this.wire.opts.client
-      .recallAll({ retired: true })
+      .recallAll()
       .find((one) => one.at === note.at && one.text === note.text)
     this.wire.put({
       ...this.wire.state,
@@ -165,7 +160,6 @@ export class Notes implements Subject {
           ...(kept?.also ? { also: kept.also } : {}),
           by: kept?.by ?? 'unknown',
           ...(kept?.from ? { from: kept.from } : {}),
-          ...(kept?.retired ? { retired: kept.retired } : {}),
         },
         note.text,
       ),

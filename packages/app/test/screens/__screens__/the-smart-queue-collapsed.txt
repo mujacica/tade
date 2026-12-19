@@ -9,7 +9,7 @@
      working                              ▕│                                                                            
                                           ▕│                                                                            
  ▸ SMART QUEUE  5                   plan  ▕│                                                                            
- ▸ SCHEDULES           nothing on a clock ▕│                                                                            
+ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                            
  ▸ CHANGES  3                     vs main ▕│                                                                            
  ▸ FILES                                  ▕│                                                                            
  ▸ NOTES  4                          +    ▕│                                                                            

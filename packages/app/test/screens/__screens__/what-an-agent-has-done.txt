@@ -9,7 +9,7 @@
      working                              █│                                                                           █
                                           █│  THIS AGENT’S COMMITS ───────────────────────────────────────  2 +172 −66 █
  ▸ SMART QUEUE          nothing is queued █│  ● a1b2c3d move to the stripe v15 payment int…  6 files +148 −62  12m ago █
- ▸ SCHEDULES           nothing on a clock █│  ● 9f0e1d2 keep the old webhook shape working…  2 files +24 −4  1h 0m ago █
+ ▸ AUTOMATIONS         nothing on a clock █│  ● 9f0e1d2 keep the old webhook shape working…  2 files +24 −4  1h 0m ago █
  ▾ REVIEWS  3                             ▕│  ◌ 3 files not committed         shared checkout — nobody’s to attribute  █
                                           ▕│                                                                           █
    #418 stripe v15                 draft  ▕│  CHECKS ───────────────────────────────  ✓✓✗  red at a1b2c3d    Run all   █

@@ -9,7 +9,7 @@
      working               │                                                                │                           
                            │ Its worktree has work that isn't merged:                       │                           
  ▸ SMART QUEUE          not│   M package.json                                               │                           
- ▸ SCHEDULES           noth│   A src/webhooks.test.ts                                       │                           
+ ▸ AUTOMATIONS         noth│   A src/webhooks.test.ts                                       │                           
  ▾ CHANGES  3              │   M src/webhooks.ts                                            │e API changed,             
   M package.json           │   3 commits on tade/stripe-v15 that main doesn't have          │nt signature.              
   A src/webhooks.test.ts   │                                                                │                           

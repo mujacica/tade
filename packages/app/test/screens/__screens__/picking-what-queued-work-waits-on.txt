@@ -9,7 +9,7 @@
      worki│▌ ■ setup-says-bwrap-needs                                                         tade  working ▕│          
           │▌   why  setup has to pass first                                                                 ▕│          
  ▸ SMART Q│                                                                                                 ▕│          
- ▸ SCHEDUL│ AGENTS AT WORK                                                                                  ▕│          
+ ▸ AUTOMAT│ AGENTS AT WORK                                                                                  ▕│          
  ▾ CHANGES│  □ remote-backups-and-upgrades                                                  tade  needs you ▕│          
   M packag│    Remote backups, and upgrading a remote from the Mac                                          ▕│          
   A src/we│  □ pagination                                                                 checkout  working ▕│          

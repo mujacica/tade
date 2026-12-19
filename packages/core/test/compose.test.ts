@@ -584,7 +584,7 @@ describe('the notes the orchestrator has not heard', () => {
 
   it('says one it heard that was taken back while nothing knew its words, and counts it', () => {
     const told = notesToSay({ notes: [], heard: ['nffffffffffffffff'] })
-    expect(told.text).toContain('A note you were told before was taken back')
+    expect(told.text).toContain('A note you were told before was retired or taken back')
     expect(told.heard).toEqual([])
   })
 })

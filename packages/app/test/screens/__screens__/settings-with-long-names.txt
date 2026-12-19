@@ -9,7 +9,7 @@
     │                            █│                                                                               █│    
     │  Orchestrator              █│▌Crashes and warnings       ────████ on                           ↻ on restart █│    
  ▸ S│                            █│▌                           Tade’s crashes and warnings as issues, with source █│    
- ▸ S│  Queue                     █│▌                           lines from its files, never yours                  █│    
+ ▸ A│  Queue                     █│▌                           lines from its files, never yours                  █│    
  ▾ C│                            █│▌                                                                              █│    
   M │  Checks                    █│ What happened around them  ────████ on                           ↻ on restart █│    
   A │                            █│                                                                               █│    

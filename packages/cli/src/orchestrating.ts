@@ -380,7 +380,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       // So it knows what you have told it, not just what it can do: said in
       // its conversation, each once, and asked again before each message.
       notes: client.recallAll(),
-      recall: () => client.recallAll({ retired: true }),
+      recall: () => client.recallAll(),
       // Not read is said: it hears every note once more rather than none.
       heardBefore: await client
         .events({ types: ['orchestrator_heard'], limit: 1 })

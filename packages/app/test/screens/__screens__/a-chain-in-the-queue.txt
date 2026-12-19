@@ -24,7 +24,7 @@
            ◆ after client — it screens…   █│                                                                                                         █
            “Write up refunds for the g…   █│  WILL BE TOLD                                                                                           █
                                           █│  │ Call the new refunds endpoints from the dashboard.                                                   █
- ▸ SCHEDULES           nothing on a clock ▕│                                                                                                         █
+ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                                                         █
  ▸ CHANGES  3                     vs main ▕│  TOUCHES    src/client/refunds.ts                                                                       █
  ▸ FILES                                  ▕│  FINISHES   its agent says so                                                                           ▕
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

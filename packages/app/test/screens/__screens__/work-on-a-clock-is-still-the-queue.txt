@@ -11,7 +11,7 @@
      ❯ waits for its time                 █│                                                                            
      “Draft the release notes from wha…   █│                                                                            
                                           ▕│                                                                            
- ▾ SCHEDULES  3                           ▕│                                                                            
+ ▾ AUTOMATIONS  3                         ▕│                                                                            
                                           ▕│                                                                            
    ↻ morning brief                08:45   ▕│                                                                            
      every weekday at 08:45       tells   ▕│                                                                            

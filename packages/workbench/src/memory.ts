@@ -7,7 +7,6 @@ import {
   type Note,
   NoteSchema,
   note,
-  type Retired,
   recall,
   type Scopes,
   scopeList,
@@ -30,7 +29,7 @@ import { z } from 'zod'
 //
 //   {"forget":{at,text},by,at}           taken back — gone from everywhere
 //   {"also":{at,text},scopes,by,at}      the same words, about more (null: everything)
-//   {"retire":{at,text},because,by,at}   no longer told to anybody, still read on asking
+//   {"retire":{at,text},because,by,at}   removed, with why — gone from everywhere, like forget
 //   {"came":{at,text},from,at}           taken on another machine, and came from there
 //   {"heard":digest,from,at}             a retire, forget or also line another machine gave
 //   {"took":digest,by,at}                the person took one of those here, on a press
@@ -160,7 +159,7 @@ export class Memory {
   ): Noted {
     this.notes = load(this.path)
     const words = text.trim()
-    const same = this.notes.filter((one) => !one.retired && one.text === words)
+    const same = this.notes.filter((one) => one.text === words)
     const first = same[0]
     if (first) {
       // What no live note with these words reaches yet.
@@ -202,13 +201,13 @@ export class Memory {
   }
 
   /**
-   * Stop telling anybody a note, with the sentence why. Unlike `forget` it is
-   * still read on asking — `all({ retired: true })`, the window's retired
-   * notes, `tade notes --all` — marked with who retired it, when and why.
+   * Remove a note, with the sentence why: it is gone from everything, here
+   * and after a restart, and the line that says so keeps who, when and why
+   * (the journal's `note_retired` says it too). Handed back as it was.
    *
    * Named by when it was said, and by its words where two were said in the
-   * same millisecond. Refused, never guessed: no such note, one already
-   * retired, or a moment two notes share with no words to tell them apart.
+   * same millisecond. Refused, never guessed: no such note, or a moment two
+   * notes share with no words to tell them apart.
    */
   retire(
     target: { at: string; text?: string },
@@ -229,26 +228,20 @@ export class Memory {
     if (named.length > 1) {
       throw new Error(`${named.length} notes were taken at ${target.at}: pass its words as well`)
     }
-    if (found.retired) {
-      throw new Error(
-        `that note was already retired by ${found.retired.by}: ${found.retired.because}`,
-      )
-    }
     const at = new Date(now).toISOString()
     this.append({ retire: { at: found.at, text: found.text }, because: why, by, at })
-    const retired = { ...found, retired: { by, at, because: why } }
-    this.notes[this.notes.indexOf(found)] = retired
-    return retired
+    this.notes.splice(this.notes.indexOf(found), 1)
+    return found
   }
 
-  /** What is known while talking about `scope`, newest first. Never a retired note. */
+  /** What is known while talking about `scope`, newest first. */
   recall(scope: string | null): Note[] {
     return recall(this.notes, scope)
   }
 
-  /** Everything known, newest first; with `retired`, what was retired as well. */
-  all(opts: { retired?: boolean } = {}): Note[] {
-    return allNotes(this.notes, opts)
+  /** Everything known, newest first. */
+  all(): Note[] {
+    return allNotes(this.notes)
   }
 
   private append(line: object): void {
@@ -363,9 +356,8 @@ function digestOf(key: string): string {
  * The notes the lines come to. **Every note first, then every later word in
  * the order written**, so a word that arrived from another home before the
  * note it is about still applies: the same lines in any order are the same
- * notes. A note held twice is one. Of two retirements the earlier stands —
- * a home only ever retires a note once, so it is two homes' answer, and
- * both must come to the same one. A retire, forget or also line another
+ * notes. A note held twice is one. A retired note is removed, as a forgotten
+ * one is — one retired before retiring removed it goes on load. A retire, forget or also line another
  * machine gave (`heard`) is no word about a note taken here until the person
  * took it here on a press (`took`).
  */
@@ -393,16 +385,9 @@ function fold(lines: readonly Read[]): Note[] {
       const digest = key === null ? null : digestOf(key)
       if (digest !== null && heard.has(digest) && !took.has(digest)) continue
     }
-    if (one.kind === 'forget') forgotten.add(at)
+    if (one.kind === 'forget' || one.kind === 'retire') forgotten.add(at)
     else if (one.kind === 'also') notes[at] = widen(was, one.line.scopes)
-    else if (one.kind === 'came') {
-      if (was.from === undefined) notes[at] = { ...was, from: one.line.from }
-    } else {
-      const { by, at: when, because } = one.line
-      const retired = { by, at: when, because }
-      if (was.retired === undefined || earlier(retired, was.retired))
-        notes[at] = { ...was, retired }
-    }
+    else if (was.from === undefined) notes[at] = { ...was, from: one.line.from }
   }
   return notes.filter((_, at) => !forgotten.has(at))
 }
@@ -429,13 +414,6 @@ function ownOf(lines: readonly Read[]): {
     } else if (one.kind === 'left') settled.add(one.line.left)
   }
   return { ...own, settled }
-}
-
-/** Whether one retirement comes before another: by when, then by who and why, so any two are ordered. */
-function earlier(a: Retired, b: Retired): boolean {
-  return (
-    (a.at.localeCompare(b.at) || a.by.localeCompare(b.by) || a.because.localeCompare(b.because)) < 0
-  )
 }
 
 /** Narrow the notes file to its owner (`OWNERS_ALONE`); one not written yet is nothing to narrow. */

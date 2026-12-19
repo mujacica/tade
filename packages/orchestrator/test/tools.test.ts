@@ -291,10 +291,9 @@ describe('orchestrator tools', () => {
     })
     await until(() => (model?.requests.length ?? 0) >= 2)
     expect(tade.recallAll()).toEqual([])
-    expect(tade.recallAll({ retired: true })[0]?.retired?.because).toBe(
-      'they want the queue to run',
-    )
-    expect(JSON.stringify(model?.requests[1] ?? {})).toContain('Retired the note of')
+    const removed = await tade.events({ types: ['note_retired'] })
+    expect(removed[0]?.detail).toMatchObject({ explained: 'they want the queue to run' })
+    expect(JSON.stringify(model?.requests[1] ?? {})).toContain('Removed the note of')
   }, 90_000)
 
   it('refuses to retire a note on anything but the person’s own words', async () => {

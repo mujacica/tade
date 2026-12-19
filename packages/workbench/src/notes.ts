@@ -15,13 +15,11 @@ import {
 import { theirLine } from './documents.ts'
 import type { Memory } from './memory.ts'
 
-// Notes look after themselves the way the journal and the documents folder do:
-// nothing is deleted and nothing reworded, but what has stopped mattering stops
-// being said. A note is **retired** — a line appended to `memory.jsonl` saying
-// so, who and why, and a `note_retired` line in the journal — and from then on
-// it is in nothing an agent or the orchestrator is told, and in no briefing,
-// while `tade notes --all`, `tade_notes` with all and the window's RETIRED
-// NOTES still read it.
+// Notes look after themselves: nothing is reworded, and what has stopped
+// mattering is removed. A note is **retired** — a line appended to
+// `memory.jsonl` saying so, who and why, and a `note_retired` line in the
+// journal keeping when, by whom and why — and from then on it is gone: in
+// nothing an agent or the orchestrator is told, in no briefing and in no list.
 //
 // Two ways in, and they are deliberately not the same:
 //
@@ -58,7 +56,7 @@ export interface RetireRequest {
   rule?: Retiring['rule']
 }
 
-/** Retire one note, and say so in the journal after it is done. */
+/** Retire one note — remove it — and say so in the journal after it is done. */
 export async function retireNote(deps: NotesDeps, req: RetireRequest): Promise<Note> {
   const said =
     req.said === undefined
@@ -82,7 +80,7 @@ export async function retireNote(deps: NotesDeps, req: RetireRequest): Promise<N
       scope: scopesOf(retired),
       ...(retired.summary ? { summary: retired.summary } : {}),
       by: req.by,
-      explained: retired.retired?.because ?? req.because,
+      explained: req.because.trim(),
       ...(req.rule ? { rule: req.rule } : {}),
       ...(said ? { said } : {}),
     },

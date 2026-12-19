@@ -19,7 +19,9 @@ import { Exit, type Io } from '../io.ts'
 export function registerSchedules(program: Command, io: Io, setExit: (code: number) => void): void {
   program
     .command('schedules')
-    .description('What runs on a clock: when each runs next, what it does, and who made it')
+    .description(
+      'Automations: what runs on a clock or watches, when each runs next, what it does, and who made it',
+    )
     .option('--json', 'machine-readable output')
     .action(async (opts: { json?: boolean }) => {
       const home = tadeHome()

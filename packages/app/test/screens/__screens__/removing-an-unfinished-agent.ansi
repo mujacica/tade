@@ -9,7 +9,7 @@
 [38;5;239m     working               [0m]8;;[48;5;235m[38;5;245m│[0m[48;5;235m                                                                [38;5;245m│[0m]8;;[38;5;239m                           
 [38;5;239m                           [0m]8;;[48;5;235m[38;5;245m│[0m[48;5;235m [38;5;176mNothing has said it is finished:[0m[48;5;235m                               [38;5;245m│[0m]8;;[38;5;239m                           
 [38;5;239m ▸ SMART QUEUE          not[0m]8;;[48;5;235m[38;5;245m│[0m[48;5;235m   [38;5;246mstopped · not finished[0m[48;5;235m                                       [38;5;245m│[0m]8;;[38;5;239m                           
-[38;5;239m ▸ SCHEDULES           noth[0m]8;;[48;5;235m[38;5;245m│[0m[48;5;235m                                                                [38;5;245m│[0m]8;;[38;5;239m                           
+[38;5;239m ▸ AUTOMATIONS         noth[0m]8;;[48;5;235m[38;5;245m│[0m[48;5;235m                                                                [38;5;245m│[0m]8;;[38;5;239m                           
 [38;5;239m ▾ CHANGES  3              [0m]8;;[48;5;235m[38;5;245m│[0m[48;5;235m Its work is in the project's checkout, which stays.            [38;5;245m│[0m]8;;[38;5;239me API changed,             
 [38;5;239m  M package.json           [0m]8;;[48;5;235m[38;5;245m│[0m[48;5;235m                                                                [38;5;245m│[0m]8;;[38;5;239mnt signature.              
 [38;5;239m  A src/webhooks.test.ts   [0m]8;;[48;5;235m[38;5;245m│[0m[48;5;235m Takes it off the list; the checkout and the conversation stay. [38;5;245m│[0m]8;;[38;5;239m                           

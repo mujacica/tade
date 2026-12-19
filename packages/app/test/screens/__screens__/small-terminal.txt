@@ -9,7 +9,7 @@
      working                              ▕│  ▸ bash npm i stripe@15            
                                           ▕│  ╭─ wants approval ─────────────╮  
  ▸ SMART QUEUE          nothing is queued ▕│  │ bash  npm i stripe@15        │  
- ▸ SCHEDULES           nothing on a clock ▕│  │   Allow once     Deny        │  
+ ▸ AUTOMATIONS         nothing on a clock ▕│  │   Allow once     Deny        │  
  ▾ CHANGES  3                     vs main ▕│  ╰──────────────────────────────╯  
   M package.json                    +2 −1 ▕│                                    
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

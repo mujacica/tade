@@ -9,7 +9,7 @@
     │                            ▕│                                                                               ▕│    
     │ ● Jev                      ▕│   Settings…     Turn off                                                      ▕│    
  ▸ S│                            ▕│                                                                               ▕│    
- ▸ S│ ◐ Sentry                 ! ▕│ HOW IT IS USED                                                                ▕│    
+ ▸ A│ ◐ Sentry                 ! ▕│ HOW IT IS USED                                                                ▕│    
  ▾ C│                            ▕│ · Ask about an issue or a pull request by number and get what it actually     ▕│    
   M │ ✗ standup                ! ▕│   says.                                                                       ▕│    
   A │                            ▕│                                                                               ▕│    

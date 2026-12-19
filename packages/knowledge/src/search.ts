@@ -137,8 +137,8 @@ export function noteKey(note: Pick<Note, 'scope' | 'at' | 'by'>, owner?: string)
 }
 
 /**
- * Brings the index's notes in line with `notes`: each live note put, each
- * retired or gone one taken out. `owner` is a personal file's user.
+ * Brings the index's notes in line with `notes`: each note put, each one
+ * retired or gone taken out. `owner` is a personal file's user.
  */
 export function indexNotes(
   db: Database,
@@ -149,7 +149,6 @@ export function indexNotes(
   const keep = new Set<string>()
   let put = 0
   for (const note of notes) {
-    if (note.retired) continue
     const key = noteKey(note, owner)
     keep.add(key)
     putDoc(

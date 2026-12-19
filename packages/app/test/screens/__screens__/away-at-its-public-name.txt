@@ -9,7 +9,7 @@
      working           │                                                                        │                       
                        │ PAIR A DEVICE                                                New code  │                       
  ▸ SMART QUEUE         │                                                                        │                       
- ▸ SCHEDULES           │                                                                        │                       
+ ▸ AUTOMATIONS         │                                                                        │                       
  ▾ CHANGES  3          │      █▀▀▀▀▀█  ▀▄▄█ ▀████▀ █▀█  █▀▀▀▀▀█                                 │I changed,             
   M package.json       │      █ ███ █  ▀▄▀█▄▀█▀█▄▀▀ █   █ ███ █                                 │ignature.              
   A src/webhooks.test.t│      █ ▀▀▀ █ ▄▀ ▀▀▀▄ ▀▄ ▄ █▄   █ ▀▀▀ █                                 │                       

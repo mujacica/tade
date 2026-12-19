@@ -23,7 +23,7 @@
      ❯ waits for its time                 ▕│  ╰─! add-refunds  after fix-charge                                        █
      “Draft the release notes from wha…   ▕│    │ both change src/charge.ts                                            █
                                           ▕│    ╰─◌ refund-emails  after add-refunds                                   █
- ▸ SCHEDULES           nothing on a clock ▕│        it emails what refund() returns                                    █
+ ▸ AUTOMATIONS         nothing on a clock ▕│        it emails what refund() returns                                    █
  ▸ CHANGES  3                     vs main ▕│        also after bump-mailer                                             █
  ▸ FILES                                  ▕│        the mailer’s send() changes in v4                                  █
  ▸ NOTES  4                          +    ▕│                                                                           █

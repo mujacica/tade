@@ -667,13 +667,13 @@ describe('notes per user', () => {
       s.notes.retire({ by: 'u_2', kind: 'project', at: his.at, because: 'not mine to keep' }),
     ).toThrow(/whoever wrote it/)
     expect(
-      s.notes.retire({ by: 'u_2', kind: 'project', at: hers.at, because: 'it changed' }).retired
-        ?.by,
-    ).toBe('u_2')
+      s.notes.retire({ by: 'u_2', kind: 'project', at: hers.at, because: 'it changed' }).text,
+    ).toBe(hers.text)
     // The owner may retire anybody's.
-    expect(
-      s.notes.retire({ by: 'u_1', kind: 'project', at: his.at, because: 'done' }).retired?.because,
-    ).toBe('done')
+    expect(s.notes.retire({ by: 'u_1', kind: 'project', at: his.at, because: 'done' }).text).toBe(
+      'his',
+    )
+    expect(s.notes.shared().all()).toEqual([])
   })
 
   it('promotes a personal note verbatim, by whoever promoted it, and retires the personal one saying it moved', async () => {
@@ -692,8 +692,10 @@ describe('notes per user', () => {
       now: Date.UTC(2027, 0, 5),
     })
     expect(moved).toMatchObject({ text: mine.text, scope: 'ledger', by: 'u_1' })
-    const personal = s.notes.personal('u_1').all({ retired: true })
-    expect(personal[0]?.retired?.because).toBe('moved to the notes of ledger')
+    expect(s.notes.personal('u_1').all()).toEqual([])
+    expect(readFileSync(s.notes.personal('u_1').path, 'utf8')).toContain(
+      'moved to the notes of ledger',
+    )
     expect(s.notes.forOrchestrator('u_1', 'ledger').project.map((one) => one.text)).toEqual([
       mine.text,
     ])

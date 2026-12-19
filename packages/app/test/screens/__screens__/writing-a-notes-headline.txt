@@ -9,7 +9,7 @@
      working            ╭─ Headline ───────────────────────────────────────────────────── esc ─╮                        
                         │                                                                      │                        
  ▸ SMART QUEUE          │ the staging key rotates on the 1st                                   │                        
- ▸ SCHEDULES           n│                                                                      │                        
+ ▸ AUTOMATIONS         n│                                                                      │                        
  ▸ CHANGES  3           │ WHAT IT IS ABOUT AND WHAT IT DOES                                    │PI changed,             
  ▸ FILES                │  ▏                                                                   │signature.              
  ▾ NOTES  4             │                                                                      │                        

@@ -211,10 +211,9 @@ describe('the notes the orchestrator is told', () => {
       take: (one: Note) => {
         notes = [...notes, one]
       },
-      retire: (text: string, because: string) => {
-        notes = notes.map((one) =>
-          one.text === text ? { ...one, retired: { by: 'you', at: one.at, because } } : one,
-        )
+      // Retiring a note removes it, as taking one back does.
+      retire: (text: string) => {
+        notes = notes.filter((one) => one.text !== text)
       },
       forget: (text: string) => {
         notes = notes.filter((one) => one.text !== text)
@@ -229,7 +228,7 @@ describe('the notes the orchestrator is told', () => {
           config: ConfigSchema.parse({}),
           adapter,
           now,
-          notes: notes.filter((one) => !one.retired),
+          notes,
           recall: () => notes,
           heardBefore: written.length > 0 ? [heardLine(written.at(-1) ?? [])] : [],
           onHeard: (keys) => written.push([...keys]),
@@ -292,14 +291,13 @@ describe('the notes the orchestrator is told', () => {
     const adapter = harness()
     const one = await here.start(adapter)
     await one.ask('hello')
-    here.retire('ship on fridays', 'they ship every day now')
+    here.retire('ship on fridays')
     here.forget('use the staging db')
     await one.ask('what changed')
     await one.ask('anything else')
     const [, changed, after] = said(adapter)
-    expect(changed).toContain('retired, and no longer stand')
-    expect(changed).toContain('ship on fridays — retired: they ship every day now')
-    expect(changed).toContain('taken back, and no longer stand')
+    expect(changed).toContain('retired or taken back, and no longer stand')
+    expect(changed).toContain('ship on fridays')
     expect(changed).toContain('use the staging db')
     expect(after).toBe('anything else')
     expect(here.written.at(-1)).toEqual([])
@@ -310,10 +308,12 @@ describe('the notes the orchestrator is told', () => {
     here.take(note('ship on fridays', '2026-12-01T10:00:00.000Z'))
     await (await here.start(harness())).ask('hello')
     await started.pop()?.stop()
-    here.retire('ship on fridays', 'they ship every day now')
+    here.retire('ship on fridays')
     const adapter = harness()
     await (await here.start(adapter)).ask('hello again')
-    expect(said(adapter)[0]).toContain('ship on fridays — retired: they ship every day now')
+    expect(said(adapter)[0]).toContain(
+      'A note you were told before was retired or taken back while Tade was closed',
+    )
   })
 
   it('says them all again after a compaction, whose summary holds none in its own words', async () => {

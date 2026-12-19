@@ -9,7 +9,7 @@
     │                        │                                                            │press to stop          ▕│    
     │  Orchestrator          │                        ctrl   +   r                        │                       ▕│    
  ▸ S│                        │                                                            │          ↻ on restart ▕│    
- ▸ S│  Queue                 │ ▲ Pi and most shells search history with ctrl+r.           │                       ▕│    
+ ▸ A│  Queue                 │ ▲ Pi and most shells search history with ctrl+r.           │                       ▕│    
  ▾ C│                        │   While Tade holds it, your agents never see it.           │          ↻ on restart ▕│    
   M │  Checks                │                                                            │                       ▕│    
   A │                        │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │          ↻ on restart ▕│    

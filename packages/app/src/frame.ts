@@ -307,8 +307,6 @@ export interface NoteShown {
   also?: readonly string[]
   /** Where it came from: `voice`, `window`, `cli`, `orchestrator`. */
   by?: string
-  /** Told to nobody any more: who said so, when, and why. Drawn only under RETIRED NOTES. */
-  retired?: { by: string; at: string; because: string }
 }
 
 /**
@@ -326,7 +324,6 @@ export interface HereThere {
   marks: Readonly<Record<string, string>>
   where: NonNullable<Frame['where']> | null
   notes: readonly NoteShown[]
-  retired: readonly NoteShown[]
 }
 
 /** A file the task has changed, as git sees it. */
@@ -416,8 +413,6 @@ export interface Frame {
   base?: string | null
   /** Notes about this project and everything, oldest first: named by when they were said. */
   notes?: readonly NoteShown[]
-  /** The ones of those retired: told to nobody, drawn folded under RETIRED NOTES until opened. */
-  retiredNotes?: readonly NoteShown[]
   /**
    * Today's spend, in total and by task. Absent until the journal has been
    * read, which is unknown and drawn as nothing rather than as a nought.

@@ -9,7 +9,7 @@
     │                            █│▌                                 when a push or commit needs a green run      █│    
     │  Orchestrator              █│▌                                 behind it — held only under approvals.mode … █│    
  ▸ S│                            █│▌                                                                              █│    
- ▸ S│  Queue                     █│ Full run                                                                      █│    
+ ▸ A│  Queue                     █│ Full run                                                                      █│    
  ▾ C│                            █│     ◉ as it comes (batched where the project has test:related)                █│    
   M │  Checks                    █│     ○ per-task                                                                █│    
   A │                            █│     ○ batched                                                                 █│    

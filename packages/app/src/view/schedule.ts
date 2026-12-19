@@ -29,7 +29,7 @@ import {
   wrapWords,
 } from './text.ts'
 
-// SCHEDULES: the standing rules — every ten minutes, hourly, every Monday —
+// AUTOMATIONS: the standing rules — every ten minutes, hourly, every Monday —
 // and what each does when it comes due.
 //
 // A section of its own, and this is the whole argument for the split. A piece
@@ -71,7 +71,7 @@ function failing(schedules: readonly ScheduleView[]): number {
 }
 
 /**
- * SCHEDULES: the standing rules in the project in front of you, under the
+ * AUTOMATIONS: the standing rules in the project in front of you, under the
  * queue. Always drawn — folded, with its heading saying so, where the project
  * has none — so the clockwork is somewhere you can look rather than something
  * that appears once somebody sets one.
@@ -102,7 +102,7 @@ export function schedulesSection(
     here.every((one) => widthOf(`${one.project} · ${one.when}`) <= cadenceRoom(one, width))
   return {
     id: 'schedules',
-    label: 'SCHEDULES',
+    label: 'AUTOMATIONS',
     count: here.length,
     banded: true,
     quiet,

@@ -9,7 +9,7 @@
     │                            ▕│ ○ standup-notes  off                                       Read     Turn on   ▕│    
     │ ● Jev                      ▕│   Reads out what each agent did yesterday, because you ask every morning.     ▕│    
  ▸ S│                            ▕│                                                                               ▕│    
- ▸ S│ ◐ Sentry                 ! ▕│                                                                               ▕│    
+ ▸ A│ ◐ Sentry                 ! ▕│                                                                               ▕│    
  ▾ C│                            ▕│                                                                               ▕│    
   M │ ✗ standup                ! ▕│                                                                               ▕│    
   A │                            ▕│                                                                               ▕│    

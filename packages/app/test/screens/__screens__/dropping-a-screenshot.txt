@@ -9,7 +9,7 @@
      working                        ╭─ Screenshot 2026-09-14 at 09.12.33.png ─────╮                                     
                                     │▌ The orchestrator                          ▕│                                     
  ▸ SMART QUEUE          nothing is q│────────────────────────────────────────────▕│                                     
- ▸ SCHEDULES           nothing on a │  refunds                   in front of you ▕│                                     
+ ▸ AUTOMATIONS         nothing on a │  refunds                   in front of you ▕│                                     
  ▾ CHANGES  3                     vs│  stripe-v15       its agent is not running ▕│k signature API changed,             
   M package.json                    │────────────────────────────────────────────▕│nstructEvent signature.              
   A src/webhooks.test.ts            │  tests                      types the path ▕│                                     

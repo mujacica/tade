@@ -201,7 +201,7 @@ export function plainWired(
         at === '' || find === '' ? null : await searched(work.config, at, find, of.known())
       return searchPage(names(), at, found, wanted)
     },
-    notes: (wanted) => notesPage(client.recallAll({ retired: true }), names(), wanted),
+    notes: (wanted) => notesPage(client.recallAll(), names(), wanted),
     extensions: async (wanted) => {
       const tools = of.face().tools
       if (tools === undefined) return plainNone('extensions', 'off')

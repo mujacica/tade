@@ -9,7 +9,7 @@
     │                            ▕│▌                                                                              █│    
     │  Orchestrator              ▕│ ● On — only this Mac can reach it                                   port 7654 █│    
  ▸ S│                            ▕│                                                                               █│    
- ▸ S│  Queue                     ▕│ PAIR A DEVICE                                                       New code  █│    
+ ▸ A│  Queue                     ▕│ PAIR A DEVICE                                                       New code  █│    
  ▾ C│                            ▕│                                                                               █│    
   M │  Checks                    ▕│                                                                               █│    
   A │                            ▕│      █▀▀▀▀▀█ ███▄▄█▀▀█▀█▀▄▀ █  █▀▀▀▀▀█                                        █│    

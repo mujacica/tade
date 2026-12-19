@@ -504,7 +504,8 @@ export const CallSchema = z.strictObject({
    *
    * **Never what it answered** where there is an `id`: that is read whole,
    * never cut, when somebody opens the call (`answered.ts`), so no row carries
-   * a preview standing in for it and none is held for a row nobody opens.
+   * it cut to stand in for it and none is held for a row nobody opens: the one
+   * line the window draws under a call is `preview`, said as a summary.
    */
   answered: z.enum(['words', 'nothing', 'none']),
   /**
@@ -518,6 +519,15 @@ export const CallSchema = z.strictObject({
    * from. Null wherever there is an `id`, and where it answered no words.
    */
   answer: SaidSchema.nullable(),
+  /**
+   * What it answered in the one line the window's strip draws under the call
+   * (`@tade/core`'s `resultPreview`, or a failure's `failurePreview`): a
+   * table's count and columns, a record by what identifies it, prose by its
+   * first line — cleaned, and **a summary, never the answer**, which is still
+   * read whole when the call is opened. Only on the conversation with Tade's
+   * lines (`withCalls`); null while it runs and where it answered nothing.
+   */
+  preview: z.string().max(4_000).nullable().optional(),
 })
 export type Call = z.infer<typeof CallSchema>
 

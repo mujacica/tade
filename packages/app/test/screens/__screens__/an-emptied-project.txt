@@ -5,7 +5,7 @@
    none yet — + starts one                ▕│                                                                            
                                           ▕│                                                                            
  ▸ SMART QUEUE          nothing is queued ▕│                                      ██████                                
- ▸ SCHEDULES           nothing on a clock ▕│                                      ██████                                
+ ▸ AUTOMATIONS         nothing on a clock ▕│                                      ██████                                
  ▾ CHANGES                                ▕│                                      ██████                                
    nothing changed                        ▕│                                ██████                                      
                                           ▕│                                ██████                                      

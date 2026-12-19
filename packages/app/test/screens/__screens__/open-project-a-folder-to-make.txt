@@ -9,7 +9,7 @@
      working         │                                                                           ▕│                     
                      │                                                                           ▕│                     
  ▸ SMART QUEUE       │                                                                           ▕│                     
- ▸ SCHEDULES         │                                                                           ▕│                     
+ ▸ AUTOMATIONS       │                                                                           ▕│                     
  ▾ CHANGES  3        │                                                                           ▕│changed,             
   M package.json     │                                                                           ▕│nature.              
   A src/webhooks.test│                                                                           ▕│                     

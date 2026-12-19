@@ -39,7 +39,7 @@ export function noteMethods(tade: Workbench): Record<string, Handler> {
         by: writtenBy(arm, 'orchestrator'),
         said: String(p.said ?? ''),
       })
-      return `Retired the note of ${retired.at} (${headlineOf(retired)}): ${retired.retired?.because}. No agent, briefing or turn of yours is told it now; tade_notes with all still reads it, and the journal says who retired it and why.`
+      return `Removed the note of ${retired.at} (${headlineOf(retired)}): ${String(p.because ?? '').trim()}. No agent, briefing or turn of yours is told it now, and the journal says who retired it and why.`
     },
   }
 }

@@ -9,7 +9,7 @@
     │                            ▕│                                                                               █│    
     │▌● Jev                      ▕│   Settings…     What Jev flagged     Review the latest commits     Turn off   █│    
  ▸ S│▌                           ▕│                                                                               █│    
- ▸ S│ ◐ Sentry                 ! ▕│ HOW IT IS USED                                                                █│    
+ ▸ A│ ◐ Sentry                 ! ▕│ HOW IT IS USED                                                                █│    
  ▾ C│                            ▕│ · Reads branches that go quiet against the review pack, once its watch is     █│    
   M │ ✗ standup                ! ▕│   on.                                                                         ▕│    
   A │                            ▕│ · Hands what it flagged to the agent that wrote it, which answers with        ▕│    

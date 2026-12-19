@@ -175,7 +175,7 @@ export class Schedules implements Subject {
   menus(): Menus {
     return {
       schedule: {
-        title: (subject) => this.viewOf(subject.id)?.name ?? 'Schedule',
+        title: (subject) => this.viewOf(subject.id)?.name ?? 'Automation',
         items: (subject) => {
           const door = isThere(subject.id) ? this.deps.there?.() : null
           if (door) return door.scheduleItems(subject.id)
@@ -247,7 +247,7 @@ export class Schedules implements Subject {
         this.wire.put({
           ...this.wire.state,
           panel: {
-            ...promptPanel('rename-schedule', 'Rename schedule', 'NAME', name),
+            ...promptPanel('rename-schedule', 'Rename automation', 'NAME', name),
             target: id,
           },
         })

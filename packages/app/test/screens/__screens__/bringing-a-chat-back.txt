@@ -9,7 +9,7 @@
      working│  pi 3  ~/notes                                                      closed Sat 12 Sep 18:40 ▕│            
             │    why is my fan running at night                                                           ▕│            
  ▸ SMART QUE│                                                                                             ▕│            
- ▸ SCHEDULES│ Other conversations                                                                         ▕│            
+ ▸ AUTOMATIO│ Other conversations                                                                         ▕│            
  ▾ CHANGES  │  Claude Code  ~                                                            Fri 11 Sep 09:15 ▕│            
   M package.│    My disk usage is huge from unknown sources - can you analyze what is using it            ▕│            
   A src/webh│ ▲ could not read codex's conversations in ~: EACCES: permission denied                      ▕│            

@@ -9,7 +9,7 @@
      working                              █│                                                                            
                                           █│                                                                            
  ▸ SMART QUEUE          nothing is queued █│  ● Upgrading stripe to v15. The webhook signature API changed,             
- ▸ SCHEDULES           nothing on a clock █│    so src/webhooks.ts needs the new constructEvent signature.              
+ ▸ AUTOMATIONS         nothing on a clock █│    so src/webhooks.ts needs the new constructEvent signature.              
  ▾ CHANGES  3                     vs main █│                                                                            
   M package.json                    +2 −1 █│  ▸ Read src/webhooks.ts                                                    
   A src/webhooks.test.ts              +48 █│  ▸ Edit src/webhooks.ts  +12 −4                                            

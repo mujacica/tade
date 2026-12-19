@@ -9,7 +9,7 @@
     │                            ▕│                                                                               █│    
     │ ● Jev                      ▕│ ○ Postgres  postgres                                   Install…     Turn on   █│    
  ▸ S│                            ▕│   Read a database's schema and query it.                                      █│    
- ▸ S│ ◐ Sentry                 ! ▕│   mcp-server-postgres ${project}                                              █│    
+ ▸ A│ ◐ Sentry                 ! ▕│   mcp-server-postgres ${project}                                              █│    
  ▾ C│                            ▕│   postgres needs a credential: paste one                                      █│    
   M │ ✗ standup                ! ▕│   install: npm install --global @modelcontextprotocol/server-postgres         █│    
   A │                            ▕│   Its credential is a connection string, kept where credentials are kept.     █│    

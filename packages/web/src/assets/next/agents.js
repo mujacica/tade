@@ -1,5 +1,5 @@
 // The agents sidebar: one project's, as the window's side draws it — AGENTS,
-// SMART QUEUE, SCHEDULES, then links to its work — and the project tabs over
+// SMART QUEUE, AUTOMATIONS, then links to its work — and the project tabs over
 // it. `agentsView` and `tabsView` are pure (`test/desk-agents.test.ts`); the
 // two nodes are below them.
 
@@ -216,7 +216,7 @@ export function agentsSideOf() {
   const queue = sectionOf('Smart queue')
   const queued = el('ol', { class: 'q-list' })
   queue.body.append(queued)
-  const clocks = sectionOf('Schedules', false)
+  const clocks = sectionOf('Automations', false)
   const clockList = el('ol', { class: 'c-list' })
   clocks.body.append(clockList)
   const work = sectionOf('Work')

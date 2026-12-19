@@ -31,7 +31,7 @@
      ❯ paused                             █│                                                                            
      “Run the benchmarks.”                █│                                                                            
                                           █│                                                                            
- ▾ SCHEDULES  5             1 not looking █│                                                                            
+ ▾ AUTOMATIONS  5           1 not looking █│                                                                            
                                           █│                                                                            
    ◎ CI on this branch            14:10   █│                                                                            
      every 10 minutes             tells   █│                                                                            

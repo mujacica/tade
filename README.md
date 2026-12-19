@@ -133,9 +133,9 @@ starts by itself. The plan shows every step, every wait and why, before any of i
 
 ![The plan: a column per step, a box per task, an arrow for every wait, and the reason for each one](https://raw.githubusercontent.com/mujacica/tade/main/images/plan.svg)
 
-## Schedules and watches
+## Automations
 
-"Every Monday, update our dependencies" becomes a schedule. A watch is a schedule that looks first —
+"Every Monday, update our dependencies" becomes an automation. A watch is an automation that looks first —
 a red `main`, a new Sentry issue, a vulnerable dependency — and puts an agent on each new finding.
 
 ![A watch: every hour it looks, starts an agent on each new issue, and keeps what it found and every look](https://raw.githubusercontent.com/mujacica/tade/main/images/watches.svg)
@@ -162,7 +162,7 @@ do not say, hand to Tade in your own words.
 Projects are tabs along the top, each saying what is happening in it. Link a Tade Server with
 `tade server link` and it gets a box on the rail, a letter in its own colour with an edge in the
 colour of what is happening there. Click one to stand on it: its projects along the top, its agents,
-queued work and schedules, an agent's conversation or its terminal, and your orchestrator there to
+queued work and automations, an agent's conversation or its terminal, and your orchestrator there to
 talk to. Drag the rail's edge, or press `ctrl+]` then `0`, for each machine's name and counts.
 
 ![This Mac and two linked Tade Servers down the left, standing in a project on one of them](https://raw.githubusercontent.com/mujacica/tade/main/images/machines.svg)

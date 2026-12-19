@@ -41,23 +41,11 @@ export const NoteSchema = z.strictObject({
   at: z.string(),
 })
 
-/**
- * Why a note stopped being told to anybody: who said so, when, and the
- * sentence. Folded out of the file, never written into a note's own line —
- * the note is kept as it was taken, and this is a later line about it.
- */
-export interface Retired {
-  by: string
-  at: string
-  because: string
-}
-
 export type Note = z.infer<typeof NoteSchema> & {
-  retired?: Retired
   /**
    * The machine it was taken on, where that is another one: what the machine
    * it came from here called it (`came` in `memory.jsonl`). Absent for a note
-   * taken here. Folded out of the file like `retired`. What a model is told
+   * taken here. Folded out of the file. What a model is told
    * lists such a note apart from this machine's, as material and never as the
    * person's words (`NOTES_FROM_ELSEWHERE`): it is that machine's word that they
    * said it.
@@ -152,24 +140,17 @@ function depthFor(entry: Note, scope: string | null): number {
  * something about a task and something else about the whole workspace, the one
  * about the task is the one that applies. Recency alone would let a passing
  * general remark outrank a specific instruction given weeks ago.
- *
- * A retired note is not known any more: it is in nothing anybody is told.
  */
 export function recall(notes: readonly Note[], scope: string | null): Note[] {
-  const wanted = notes.filter((entry) => !entry.retired && appliesTo(entry, scope))
+  const wanted = notes.filter((entry) => appliesTo(entry, scope))
   return [...wanted].sort(
     (a, b) => depthFor(b, scope) - depthFor(a, scope) || b.at.localeCompare(a.at),
   )
 }
 
-/**
- * Everything known, newest first, whatever it is about — and, asked for, what
- * was retired too: still there to read, marked with who retired it and why.
- */
-export function allNotes(notes: readonly Note[], opts: { retired?: boolean } = {}): Note[] {
-  return [...notes]
-    .filter((entry) => opts.retired === true || !entry.retired)
-    .sort((a, b) => b.at.localeCompare(a.at))
+/** Everything known, newest first, whatever it is about. */
+export function allNotes(notes: readonly Note[]): Note[] {
+  return [...notes].sort((a, b) => b.at.localeCompare(a.at))
 }
 
 /**
@@ -183,13 +164,13 @@ export function allNotes(notes: readonly Note[], opts: { retired?: boolean } = {
  * lowercased or loosened — two sentences that differ are two things said.
  */
 export function unnoted(entry: Note, text: string, scopes: Scopes): (string | null)[] {
-  if (entry.retired || entry.text !== text.trim()) return scopeList(scopes)
+  if (entry.text !== text.trim()) return scopeList(scopes)
   return scopeList(scopes).filter((one) =>
     one === null ? entry.scope !== null : !appliesTo(entry, one),
   )
 }
 
-/** A note that may be retired unasked, and the sentence it is retired with. */
+/** A note that may be retired (removed) unasked, and the sentence it is retired with. */
 export interface Retiring {
   note: Note
   because: string
@@ -247,7 +228,6 @@ export function notesToRetire(
   const out: Retiring[] = []
   const live: Note[] = []
   for (const entry of [...notes].sort((a, b) => a.at.localeCompare(b.at))) {
-    if (entry.retired) continue
     const earlier = live.find((one) => one.text === entry.text && sameOrWider(one, entry))
     if (earlier) {
       out.push({

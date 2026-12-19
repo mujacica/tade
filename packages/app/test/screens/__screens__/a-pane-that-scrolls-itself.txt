@@ -9,7 +9,7 @@
  ▌   working                              █│> the ledger is the only place a refund is final                           ┆
                                           █│                                                                           ┆
  ▸ SMART QUEUE          nothing is queued █│● I read src/refunds.ts and src/ledger.ts. The gateway call is             ┆
- ▸ SCHEDULES           nothing on a clock █│  fire-and-forget, so a refund that fails there is still marked            ┆
+ ▸ AUTOMATIONS         nothing on a clock █│  fire-and-forget, so a refund that fails there is still marked            ┆
  ▾ CHANGES  3                     vs main █│  refunded in our own table.                                               ┆
   M package.json                    +2 −1 █│  ⎿ Read src/refunds.ts (212 lines)                                        ┆
   A src/webhooks.test.ts              +48 █│  ⎿ Read src/ledger.ts (96 lines)                                          ┆

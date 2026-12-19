@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { KnowledgeRepo, notesPath, parseNotesFile, type SyncPorts, syncOnce } from '@tade/knowledge'
 import { describe, expect, it } from 'vitest'
@@ -198,14 +198,13 @@ describe('a sync through the server’s notes', () => {
       ['LEDGER_URL is needed by the integration tests.', 'payments', 'u_1'],
       ['Staging is reset every night.', null, 'u_1'],
     ])
-    const retired = w.notes
-      .shared()
-      .all({ retired: true })
-      .find((one) => one.text === 'Deploys are on Tuesdays.')
-    expect(retired?.retired).toMatchObject({
-      by: 'u_1',
-      because: `removed on GitHub in ${sha.slice(0, 7)}`,
-    })
+    // Removed, and the file keeps the line saying who and why.
+    const said = readFileSync(w.notes.shared().path, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+      .find((one) => one.retire?.text === 'Deploys are on Tuesdays.')
+    expect(said).toMatchObject({ by: 'u_1', because: `removed on GitHub in ${sha.slice(0, 7)}` })
     // Applied once: a second pass changes nothing.
     await syncOnce(w.ports)
     expect(w.notes.shared().all()).toHaveLength(2)

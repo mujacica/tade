@@ -16,7 +16,7 @@
       │   ◌ linear-door                          ▕│                                                                                                             
       │     ❯ waits its turn                     ▕│                                                                                                             
       │                                          ▕│                                                      ██████                                                 
-      │ ▾ SCHEDULES  2                           ▕│                                                      ██████                                                 
+      │ ▾ AUTOMATIONS  2                         ▕│                                                      ██████                                                 
       │                                          ▕│                                                      ██████                                                 
       │   ◎ New Sentry errors            14:20   ▕│                                                ██████                                                       
       │     tade · every hour            tells   ▕│                                                ██████                                                       

@@ -9,7 +9,7 @@
 ▌  V  vps           !1 ⠋2 │ ▌   working                              █│                                                                                         
 ▌     2 projects          │                                          █│                                                                                         
                           │ ▸ SMART QUEUE          nothing is queued █│                                                                                         
-   L  lab                 │ ▸ SCHEDULES           nothing on a clock █│                                                                                         
+   L  lab                 │ ▸ AUTOMATIONS         nothing on a clock █│                                                                                         
       1 project           ┃ ▾ CHANGES  3                     vs main █│                                                                                         
                           │  M package.json                    +2 −1 █│                                                                                         
                           │  A src/webhooks.test.ts              +48 █│                                                                                         

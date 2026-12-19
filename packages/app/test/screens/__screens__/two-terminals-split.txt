@@ -9,7 +9,7 @@
      working                              █│    so src/webhooks.ts needs the new constructEvent signature.              
                                           █│                                                                            
  ▸ SMART QUEUE          nothing is queued ▕│  ▸ Read src/webhooks.ts                                                    
- ▸ SCHEDULES           nothing on a clock ▕│  ▸ Edit src/webhooks.ts  +12 −4                                            
+ ▸ AUTOMATIONS         nothing on a clock ▕│  ▸ Edit src/webhooks.ts  +12 −4                                            
  ▾ CHANGES  3                     vs main ▕│  ▸ bash npm i stripe@15                                                    
   M package.json                    +2 −1 ▕│  ╭─ wants approval ─────────────────────────────────────────────╮          
   A src/webhooks.test.ts              +48 ▕│  │ bash  npm i stripe@15                                        │          

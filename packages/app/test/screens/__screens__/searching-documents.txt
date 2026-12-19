@@ -9,7 +9,7 @@
      worki│  ¶ REFUND-AUDIT.md  stripe-refund-audit · checkout                                      decided ▕│          
           │  ¶ notes.md  old-stripe-spike · checkout                                                        ▕│          
  ▸ SMART Q│                                                                                                 ▕│          
- ▸ SCHEDUL│                                                                                                 ▕│          
+ ▸ AUTOMAT│                                                                                                 ▕│          
  ▾ CHANGES│                                                                                                 ▕│          
   M packag│                                                                                                 ▕│          
   A src/we│                                                                                                 ▕│          

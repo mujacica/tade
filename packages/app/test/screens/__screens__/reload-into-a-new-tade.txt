@@ -9,7 +9,7 @@
      working                 ╭─ Reload into the new Tade? ────────────────────────── esc ─╮                             
                              │                                                            │                             
  ▸ SMART QUEUE          nothi│ Tade was updated to 1a2b3c4. This window runs the one it   │                             
- ▸ SCHEDULES           nothin│ opened on until it reloads.                                │                             
+ ▸ AUTOMATIONS         nothin│ opened on until it reloads.                                │                             
  ▾ CHANGES  3                │                                                            │ure API changed,             
   M package.json             │ 2 terminals are open in this window.                       │vent signature.              
   A src/webhooks.test.ts     │ Reloading closes them. Agents keep working.                │                             

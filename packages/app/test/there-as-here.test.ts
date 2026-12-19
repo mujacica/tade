@@ -288,7 +288,6 @@ describe('an agent on a linked server, drawn frame against frame with the same a
         marks: checkout.fileMarks ?? {},
         where: checkout.where ?? null,
         notes: checkout.notes ?? [],
-        retired: [],
       },
     })
     expect(remote.rows.join('\n')).toContain('door.ts')
@@ -314,7 +313,6 @@ describe('an agent on a linked server, drawn frame against frame with the same a
         marks: {},
         where: null,
         notes: [],
-        retired: [],
       },
     })
     expect(remote.rows.join('\n')).not.toContain('asking.ts')

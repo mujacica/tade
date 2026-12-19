@@ -113,7 +113,7 @@ export function queueEmptySays(state: AppState): string {
 }
 
 /**
- * Why SCHEDULES is showing nothing, in the room a heading has. There is one
+ * Why AUTOMATIONS is showing nothing, in the room a heading has. There is one
  * reason, and it has no control to blame: nothing in this project runs on a
  * clock. The section is still there, and folded, so a person looking for the
  * clockwork finds where it would be rather than finding nothing at all.
@@ -151,7 +151,7 @@ export interface ScheduleJournal {
   watchedOf(schedule: string): Watched
 }
 
-/** Every schedule as SCHEDULES shows it, at one moment. */
+/** Every schedule as AUTOMATIONS shows it, at one moment. */
 export function scheduleViews(
   schedules: readonly (Schedule & { paused: boolean })[],
   journal: ScheduleJournal | null,
@@ -167,7 +167,7 @@ export function scheduleViews(
   )
 }
 
-/** A schedule as SCHEDULES shows it, from what was set and what the journal says it did. */
+/** A schedule as AUTOMATIONS shows it, from what was set and what the journal says it did. */
 export function scheduleView(
   schedule: Schedule & { paused: boolean },
   { ran, runs }: ScheduleRuns,

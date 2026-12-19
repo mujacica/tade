@@ -9,7 +9,7 @@
     │                            █│ Mode              ◉ Hold to talk     ○ Press to start, press to stop          ▕│    
     │  Orchestrator              █│                                                                               ▕│    
  ▸ S│                            █│ Speech to text   whisper · base.en · on this machine  ▾          ↻ on restart ▕│    
- ▸ S│  Queue                     █│                                                                               ▕│    
+ ▸ A│  Queue                     █│                                                                               ▕│    
  ▾ C│                            █│ Language         the engine guesses                              ↻ on restart ▕│    
   M │  Checks                    █│                                                                               ▕│    
   A │                            █│ Whisper model    base.en                                         ↻ on restart ▕│    

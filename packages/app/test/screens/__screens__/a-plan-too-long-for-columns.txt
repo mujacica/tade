@@ -28,7 +28,7 @@
            ◆ after refund-emails — the…   ▕│      ╰─◌ refund-emails  after refund-flow                                  
            “Write refunds up for the g…   ▕│        │ it emails what refund() returns                                   
                                           ▕│        ╰─◌ release-guide  after refund-emails                              
- ▸ SCHEDULES           nothing on a clock ▕│            the guide screenshots the email it sends                        
+ ▸ AUTOMATIONS         nothing on a clock ▕│            the guide screenshots the email it sends                        
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

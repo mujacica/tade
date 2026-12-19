@@ -2280,9 +2280,9 @@ export class Workbench {
     return this.memory.recall(scope)
   }
 
-  /** Everything remembered and not retired — or, with `retired`, what was retired too. */
-  recallAll(opts: { retired?: boolean } = {}): Note[] {
-    return this.memory.all(opts)
+  /** Everything remembered, newest first. */
+  recallAll(): Note[] {
+    return this.memory.all()
   }
 
   /** Take a note back, named by when it was said and what it said. False when there was no such note. */
@@ -2290,7 +2290,7 @@ export class Workbench {
     return this.memory.forget(note, by)
   }
 
-  /** Stop telling anybody a note, with why, and the journal says so (`notes.ts`). */
+  /** Remove a note, with why, and the journal says so (`notes.ts`). */
   retireNote(req: RetireRequest): Promise<Note> {
     return retireNote({ home: this.home, memory: this.memory, log: this.log }, req)
   }

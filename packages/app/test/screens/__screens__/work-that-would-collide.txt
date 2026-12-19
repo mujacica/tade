@@ -14,7 +14,7 @@
      ◆ after fix-charge +1 — it sends …   █│  │   ⇄ fix-charge · sr… │                                                 █
      “Send an email for every refund.”    █│  ╰──────────────────────╯                                                 █
                                           █│                                                                           █
- ▸ SCHEDULES           nothing on a clock ▕│                                                                           ▕
+ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                           ▕
  ▸ CHANGES  3                     vs main ▕│  WHY THIS ORDER                                                           ▕
  ▸ FILES                                  ▕│  ⠋ fix-charge                                                             ▕
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

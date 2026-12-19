@@ -9,7 +9,7 @@
      working         │ ▸ gateway/                                   git · main                 › ▕│                     
                      │ ▸ identity/                                  no git                     › ▕│                     
  ▸ SMART QUEUE       │ ▸ invoices/                                  no git                     › ▕│                     
- ▸ SCHEDULES         │ ▸ ledger/                                    git · main                 › █│                     
+ ▸ AUTOMATIONS       │ ▸ ledger/                                    git · main                 › █│                     
  ▾ CHANGES  3        │ ▸ mailer/                                    no git                     › █│changed,             
   M package.json     │▌▸ notifications/                             no git                     › █│nature.              
   A src/webhooks.test│ ▸ onboarding/                                git · main                 › █│                     
