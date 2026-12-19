@@ -78,12 +78,12 @@ in step.
   every agent in every project. A note about several things is one note: `scope`, then `also`.
   So anything that writes a note's words *again* — the window's headline edit — forgets the old
   line **first**, or it finds the old note and writes nothing.
-- **A note is retired, never deleted, and never reworded.** `Memory.retire` appends a `retire`
-  line with the sentence, and `retireNote` (`notes.ts`) writes `note_retired` after it — the note's
-  moment, scopes and headline, never its words, for `context_added`'s reason. A retired note is in
-  nothing anybody is told — `recall`, `all()`, the briefing, an agent's prompt — and read on
-  asking: `all({ retired: true })`, `tade notes --all`, `tade_notes` with all, the window's RETIRED
-  NOTES. `forget` is still the person taking a note back altogether.
+- **A retired note is removed, and never reworded.** `Memory.retire` appends a `retire` line with
+  who, when and the sentence, and `retireNote` (`notes.ts`) writes `note_retired` after it — the
+  note's moment, scopes and headline, never its words, for `context_added`'s reason. The fold reads a
+  `retire` line as a removal, as it reads `forget`, so a retired note is in no list and nothing
+  anybody is told — including the ones an older Tade kept retired, gone on load. There is no
+  RETIRED NOTES section and no `--all`: the record is the `retire` line and the journal.
 - **The cleanup retires only what needs no judgement** (`notesToRetire`, core, pure; run on every
   open by `settleNotes`, like `settleDocuments`): the same words again about the same, and a note
   every scope of which is a task finished or gone for longer than `notes.keep_days`. Never a note

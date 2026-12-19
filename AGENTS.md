@@ -113,7 +113,7 @@ attached to the decision it governs. Load the matching one rather than working f
   blanks a person's words.
 - **Notes are the one thing Tade is told rather than derives**: verbatim in `<home>/memory.jsonl`,
   append-only, a bad line skipped. Never lowercase or reword one; a `summary` goes *beside* a note,
-  never out of it. One is retired, never deleted (`notesToRetire`) but by erasure; a server's, per
+  never out of it. Retiring one removes it, the journal saying why (`notesToRetire`); a server's, per
   user. `intent_spoken` too.
 - **The registry keeps a dead lane's spec so the work can be put back**, so it forgets only one whose
   task is gone (`forgettable`) — never a live one, never one marked `lost`.
