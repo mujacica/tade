@@ -265,6 +265,21 @@ export class WorkerSupervisor {
   private readonly checks: WorkerSupervisorOptions['checks']
   private readonly askCaution: WorkerSupervisorOptions['caution']
   private readonly runs = new Map<string, RunState>()
+  /**
+   * The ends of agents that went on their own and are still being written:
+   * `detach` waits for them, so the journal a closing window shuts after it
+   * has every `run_exited` — the lane that ended is told with `void`, and an
+   * end let go of mid-way was one written to a journal already closed.
+   */
+  private readonly ending = new Set<Promise<void>>()
+  /**
+   * Starts under way: `detach` waits for them before it lets go, or one that
+   * finished after would put its run back into a supervisor already let go
+   * of, and that run's end would be written to a journal already closed.
+   */
+  private readonly starting = new Set<Promise<unknown>>()
+  /** Let go of by `detach`: Tade is closing, and nothing starts under it any more. */
+  private letGo = false
   private readonly pendingApprovals = new Map<string, PendingApproval>()
   /** By task: what each agent last said about its model and context. */
   private readonly vitalsByTask = new Map<string, RunVitals>()
@@ -413,6 +428,20 @@ export class WorkerSupervisor {
   }
 
   async start(request: StartRunRequest): Promise<WorkerHandle> {
+    if (this.letGo)
+      throw new Error(
+        `Tade is closing and has let go of its agents: ${request.task}'s was not started`,
+      )
+    const starting = this.begin(request)
+    this.starting.add(starting)
+    try {
+      return await starting
+    } finally {
+      this.starting.delete(starting)
+    }
+  }
+
+  private async begin(request: StartRunRequest): Promise<WorkerHandle> {
     const run = request.run ?? `r_${randomUUID().slice(0, 8)}`
     if (this.runs.has(run)) throw new Error(`run already exists: ${run}`)
     const worktree = request.worktree ?? request.cwd
@@ -641,7 +670,13 @@ export class WorkerSupervisor {
     if (!state) return
     // The lane that ended was another start's: this one's lane is still there.
     if (start !== undefined && state.start !== start) return
-    await this.ended(run, state.task, code)
+    const ending = this.ended(run, state.task, code)
+    this.ending.add(ending)
+    try {
+      await ending
+    } finally {
+      this.ending.delete(ending)
+    }
   }
 
   /** Which start of a run is supervised now, for whoever follows its lane; null when none is. */
@@ -674,6 +709,9 @@ export class WorkerSupervisor {
 
   /** Close the window: let go of every agent, ending none of them. */
   async detach(): Promise<void> {
+    this.letGo = true
+    // Whether each started is its own caller's to hear; once it has, it is let go of below.
+    await Promise.allSettled([...this.starting])
     for (const run of this.runs.values()) run.stop()
     const unsent = [...this.runs].map(
       ([run, { adapter, task }]) =>
@@ -688,6 +726,8 @@ export class WorkerSupervisor {
     for (const [run, task, words] of unsent) {
       await this.noteUnsent(run, task, words, 'Tade was closed first, and the agent works on')
     }
+    // Whether each was written or failed is its own caller's to hear.
+    await Promise.allSettled([...this.ending])
   }
 
   /** Words a run was let go of before it was given them, written down with what they were. */

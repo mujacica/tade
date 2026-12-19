@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
 // Whether the version of Tade on disk is still the one this Tade started as:
@@ -13,7 +13,10 @@ import { fileURLToPath } from 'node:url'
 // writes. The same three levels up in both layouts (`cli/src/version.ts`),
 // so an installed Tade is watched as well as one run from its checkout.
 //
-// On the beat, **at most once a minute**, one read of one small file. Each new
+// On the beat, **at most once a minute**, one stat of one small file, and a
+// read only where the stat says it moved since the last read that could say
+// a version — a quiet machine reads nothing of a file that did not change
+// (`quiet-machine.test.ts`). Each new
 // version is told once, with the version, so a page that put the bar away for
 // one is shown it again for the next and never for the same one twice. A
 // manifest that cannot be read — gone or half written while an install
@@ -34,6 +37,8 @@ export class OwnVersion {
   private told: string | null = null
   private lookedAt = Number.NEGATIVE_INFINITY
   private looking: Promise<void> | null = null
+  /** The stat of the manifest when a version was last read out of it. */
+  private seen: string | null = null
 
   constructor(path: string = ownManifest()) {
     this.path = path
@@ -42,8 +47,12 @@ export class OwnVersion {
   /** Note the version Tade starts as. One that cannot be read is never looked at again. */
   async begin(): Promise<void> {
     if (this.started !== null) return
-    this.started = await versionIn(this.path)
+    const read = await versionIn(this.path, null)
+    // Nothing seen yet, so it is always read.
+    if (read === 'unchanged') return
+    this.started = read.version
     this.told = this.started
+    this.seen = read.version === null ? null : read.stat
   }
 
   /**
@@ -60,8 +69,13 @@ export class OwnVersion {
     if (this.started === null || this.looking !== null) return
     if (now - this.lookedAt < LOOK_EVERY_MS) return
     this.lookedAt = now
-    this.looking = versionIn(this.path)
-      .then((version) => {
+    this.looking = versionIn(this.path, this.seen)
+      .then((read) => {
+        if (read === 'unchanged') return
+        // Only a stat a version was read under is kept: a half-written file
+        // is read again on the next look, whatever its stat says.
+        this.seen = read.version === null ? null : read.stat
+        const version = read.version
         if (version === null || version === this.told || version === this.started) return
         this.told = version
         bumped(version)
@@ -87,21 +101,35 @@ export class OwnVersion {
   }
 }
 
-/** The manifest's `version`; null where it is not there or not whole. Any other failure throws. */
-async function versionIn(path: string): Promise<string | null> {
+/** What a stat says of a file, as one string: any of it moving is the file moving. */
+const statOf = (s: { ino: number; size: number; mtimeMs: number; ctimeMs: number }) =>
+  `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`
+
+/**
+ * The manifest's `version`, with the stat it was read under; `unchanged`
+ * without a read where the stat is still `seen`. The version is null where the
+ * file is not there or not whole. Any other failure throws.
+ */
+async function versionIn(
+  path: string,
+  seen: string | null,
+): Promise<'unchanged' | { version: string | null; stat: string | null }> {
   let text: string
+  let at: string
   try {
+    at = statOf(await stat(path))
+    if (at === seen) return 'unchanged'
     text = await readFile(path, 'utf8')
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { version: null, stat: null }
     throw err
   }
   try {
     const version = (JSON.parse(text) as { version?: unknown }).version
-    return typeof version === 'string' && version !== '' ? version : null
+    return { version: typeof version === 'string' && version !== '' ? version : null, stat: at }
   } catch (err) {
     // Half written while an install replaces it: read again next time.
-    if (err instanceof SyntaxError) return null
+    if (err instanceof SyntaxError) return { version: null, stat: at }
     throw err
   }
 }

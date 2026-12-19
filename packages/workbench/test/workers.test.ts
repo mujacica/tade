@@ -69,6 +69,57 @@ describe('WorkerSupervisor', () => {
     })
   })
 
+  it('writes an agent that ended before it lets go of it, so a closing journal gets its end', async () => {
+    const { log, adapter, supervisor } = await setup('bypass')
+    close = () => log.close()
+    // The harness is slow to let go of the run that ended: the end is still under way as Tade closes.
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    adapter.stop = async (run) => {
+      adapter.stopped.push(run)
+      await held
+    }
+    const ending = supervisor.gone('r1', 0)
+    const detached = supervisor.detach()
+    release()
+    await detached
+    expect((await logged(log, 'run_exited')).map(({ detail }) => detail)).toEqual([{ code: 0 }])
+    await log.close()
+    close = null
+    await ending
+  })
+
+  it('lets go of an agent still starting as Tade closes, rather than taking it back after', async () => {
+    const { log, adapter, supervisor } = await setup('bypass')
+    close = () => log.close()
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const supervise = adapter.supervise.bind(adapter)
+    adapter.supervise = async (spec) => {
+      await held
+      return supervise(spec)
+    }
+    const starting = supervisor.start({ run: 'r2', task: 'app/late', cwd: WORKTREE, prompt: 'go' })
+    const detached = supervisor.detach()
+    release()
+    await detached
+    await starting
+    // Started before the journal closed, and held by nothing once Tade let go.
+    expect((await logged(log, 'run_started')).map(({ run }) => run)).toEqual(['r1', 'r2'])
+    expect(supervisor.list()).toEqual([])
+    expect(supervisor.has('r2')).toBe(false)
+    // One asked for once it has let go is refused, rather than held by nothing.
+    await expect(
+      supervisor.start({ run: 'r3', task: 'app/later', cwd: WORKTREE, prompt: 'go' }),
+    ).rejects.toThrow(/let go/)
+    expect(supervisor.has('r3')).toBe(false)
+    expect((await logged(log, 'run_started')).map(({ run }) => run)).toEqual(['r1', 'r2'])
+  })
+
   describe('words Tade says to an agent', () => {
     it('are written down as sent once its harness took them, and as delivered when it says so', async () => {
       const { log, adapter, supervisor } = await setup('bypass')

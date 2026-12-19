@@ -2,6 +2,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { countEveryRead } from '../../../../test/fixtures/reads.ts'
 import { LOOK_EVERY_MS, OwnVersion, ownManifest } from '../../src/wire/own-version.ts'
 
 // What the away view's restart bar follows: the version of Tade on disk, never
@@ -54,6 +55,25 @@ describe('a restart owed by a new version of Tade', () => {
     // The same version is never told twice, however often it is read.
     expect(await look(own, 2 * LOOK_EVERY_MS)).toEqual([])
     expect(await look(own, 3 * LOOK_EVERY_MS)).toEqual([])
+  })
+
+  it('reads nothing of a manifest that has not changed since the last look', async () => {
+    const dir = tmp('tade-own-version-')
+    const manifest = join(dir, 'package.json')
+    writeFileSync(manifest, '{ "version": "0.5.0" }\n')
+    const own = new OwnVersion(manifest)
+    await own.begin()
+    const reads = countEveryRead()
+    try {
+      for (let i = 0; i < 5; i++) expect(await look(own, i * LOOK_EVERY_MS)).toEqual([])
+      expect(reads.byPath().get(manifest) ?? 0).toBe(0)
+      // Changed, it is read again — and told.
+      writeFileSync(manifest, '{ "version": "0.6.0", "moved": true }\n')
+      expect(await look(own, 5 * LOOK_EVERY_MS)).toEqual(['0.6.0'])
+      expect(reads.byPath().get(manifest) ?? 0).toBeGreaterThan(0)
+    } finally {
+      reads.stop()
+    }
   })
 
   it('says nothing while the manifest is half written or gone, and reads it again', async () => {
