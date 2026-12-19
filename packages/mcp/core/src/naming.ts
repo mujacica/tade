@@ -73,6 +73,8 @@ export const RESERVED: readonly string[] = [
   'resume',
   'run',
   'schedule',
+  'server',
+  'servers',
   'setting',
   'settings',
   'status',
