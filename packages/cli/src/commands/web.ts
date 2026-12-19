@@ -44,6 +44,7 @@ import type { Command } from 'commander'
 import { writeFromShell } from '../config-write.ts'
 import { Exit, type Io } from '../io.ts'
 import { olderWindow } from '../older-window.ts'
+import { listening } from '../web-doors.ts'
 
 // `tade web` — what the away view is, who is paired, and turning it off.
 //
@@ -452,26 +453,6 @@ async function look(): Promise<Looked> {
         })) ?? null,
     skipped: read?.skipped ?? 0,
   }
-}
-
-/**
- * Where it listens, as the first line says it — every door, as the window's
- * panel draws them: this machine (or every interface, for `lan`), the home
- * network's https name, and the public name.
- *
- * "Alone" only where it is: the home network's door is a second listener on
- * every interface (on by default), and a public name is another, Caddy's — a
- * machine with either is reachable from more than itself.
- */
-export function listening(said: Pick<Looked, 'bind' | 'publicName' | 'network'>): string {
-  const here = said.bind === 'lan' ? 'on, listening on the network' : 'on, on this machine'
-  const also = [
-    ...(said.network === null ? [] : [`on your home network over https as ${said.network.name}`]),
-    ...(said.publicName === null ? [] : [`on the internet as ${said.publicName}`]),
-  ]
-  const last = also.pop()
-  if (last === undefined) return said.bind === 'lan' ? here : `${here} alone`
-  return `${[here, ...also].join(', ')} and ${last}`
 }
 
 /** What installing needs, said where a public name already gives it. */

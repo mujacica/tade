@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -59,6 +60,19 @@ describe('boxes that contain nothing', () => {
     await box.destroy()
   })
 
+  it('refuse a box.json that will not read, rather than reading it as no box', async () => {
+    const root = join(base, 'unread')
+    const provider = new NoneProvider({ root })
+    const box = await provider.create({ id: 'unread', task: 'suite/none', env: {}, egress: null })
+    const file = join(root, 'unread', 'box.json')
+    rmSync(file)
+    mkdirSync(file)
+    await expect(provider.reopen('unread')).rejects.toThrow(/EISDIR/)
+    await expect(provider.list()).rejects.toThrow(/EISDIR/)
+    rmSync(file, { recursive: true })
+    await box.destroy()
+  })
+
   // Its environment may hold a subscription's token, so its file is kept as a key is.
   it('keep a box’s environment for the node’s user alone, and narrow one written wider when it is taken back', async () => {
     const root = join(base, 'kept')
@@ -71,6 +85,26 @@ describe('boxes that contain nothing', () => {
     expect(statSync(file).mode & 0o777).toBe(0o600)
     await box.destroy()
     await expect(narrowKept(file)).resolves.toBeUndefined()
+  })
+
+  // A node before secrets were held apart wrote a box's token into box.json with the rest.
+  it('take a token an older node kept in box.json out of it when the box is taken back with it', async () => {
+    const root = join(base, 'older')
+    const provider = new NoneProvider({ root })
+    await provider.create({ id: 'older', task: 'suite/none', env: { KEPT: 'yes' }, egress: null })
+    const file = join(root, 'older', 'box.json')
+    const token = 'sk-ant-oat01-older-node-kept-this'
+    const saved = JSON.parse(readFileSync(file, 'utf8'))
+    saved.env.CLAUDE_CODE_OAUTH_TOKEN = token
+    writeFileSync(file, JSON.stringify(saved))
+
+    const again = await provider.reopen('older', { CLAUDE_CODE_OAUTH_TOKEN: token })
+    expect(readFileSync(file, 'utf8')).not.toContain(token)
+    expect(JSON.parse(readFileSync(file, 'utf8')).env).toEqual({ KEPT: 'yes' })
+    // Still handed to its programs, from memory rather than the file.
+    const said = await again?.exec(['/bin/sh', '-c', 'echo "$CLAUDE_CODE_OAUTH_TOKEN:$KEPT"'])
+    expect(said?.stdout).toBe(`${token}:yes\n`)
+    await again?.destroy()
   })
 
   it('write only inside the box’s own folder', async () => {

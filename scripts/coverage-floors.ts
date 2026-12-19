@@ -76,7 +76,8 @@ export const FLOOR: Record<string, number> = {
   // the fixing, which starts an agent.
   // 85 -> 89 with ec87e9f4, which wrote a comment from the Desk and tested it (90.7% on Linux).
   'packages/extensions/review': 89,
-  'packages/orchestrator': 77,
+  // 77 -> 86 when CI's merged reports read 87.7 on both OSes (50473777246).
+  'packages/orchestrator': 86,
   // `src/wire/` is the hole and everything else here is over 89%: the pure
   // layers (`view/` at 97%) are what the goldens hold, and the wiring is what
   // reaches lanes, files and the machine.
@@ -227,9 +228,17 @@ export const FLOOR: Record<string, number> = {
   'packages/judges/core': 95,
   'packages/voice/stt': 95,
   'packages/checks/core': 96,
-  'packages/harnesses/core': 96,
+  // 96 -> 91 at 92.0 on both OSes once Pi Durable was the only harness
+  // (886666fac): what is not run is the suite's half for what durable does not
+  // declare (`scratched`, `asked`, a provider named) and that only the removed
+  // harnesses did. Its session helpers went with their last callers.
+  'packages/harnesses/core': 91,
   'packages/checks/scripted': 97,
-  'packages/drivers/core': 97,
+  // 97 -> 68 at 69.7 on both OSes once pty was the only driver (886666fac):
+  // the suite's cases for `remoteAttach`, `adopt`, `detach` and `focus` —
+  // most of `conformance-attaching.ts` — run only under a driver that declares
+  // them, and tmux was the one that did. Not coverage lost: no driver left to run them on.
+  'packages/drivers/core': 68,
   'packages/mcp/core': 97,
   // Pure functions of what they are handed and a schema: the away view's
   // projection, with no server in it yet. What the instrument cannot see is
@@ -407,7 +416,8 @@ export const LOADED: Record<string, number> = {
   'packages/cli/src/commands/server.ts': 2,
   'packages/cli/src/commands/setup.ts': 1,
   'packages/cli/src/commands/spend.ts': 1,
-  'packages/cli/src/commands/stats.ts': 2,
+  // Three: loading it filters the facets it offers (`OFFERED`), whose arrow runs then.
+  'packages/cli/src/commands/stats.ts': 3,
   'packages/cli/src/commands/status.ts': 1,
   'packages/cli/src/commands/summary.ts': 1,
   'packages/cli/src/commands/tasks.ts': 1,

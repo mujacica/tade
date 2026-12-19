@@ -60,6 +60,19 @@ const reviews: ScriptedReview[] = [
     checks: 'passed',
     decision: 'approved',
     task: 'shop/refunds-retry',
+    // One conversation, so the suite's settling of one has something to settle.
+    threads: [
+      {
+        id: 't1',
+        path: 'src/refunds.ts',
+        line: 12,
+        resolved: false,
+        outdated: false,
+        comments: [
+          { id: 'c1', by: 'kim', bot: false, at: '2026-09-18T09:05:00.000Z', body: 'Once?' },
+        ],
+      },
+    ],
     remarks: {
       newest: [
         {
@@ -159,6 +172,18 @@ describe('a forge that answers from a table', () => {
     const found = await forge.reviewOf('acme/api', 'shop/new')
     expect(found?.state).toBe('draft')
     expect(found?.task).toBe('shop/new')
+  })
+
+  it('settles the one conversation it was asked to, keeps that it did, and refuses one it has not', async () => {
+    const ref = { repo: 'acme/api', number: 412, host: 'scripted.test' }
+    const forge = makeScriptedForge({ reviews })
+    await expect(forge.resolve(ref, 'nope')).rejects.toThrow('there is no conversation nope on it')
+    await forge.resolve(ref, 't1')
+    expect((await forge.review(ref)).threads.map((one) => one.resolved)).toEqual([true])
+    expect(forge.wrote).toEqual([{ kind: 'resolved', ref, thread: 't1' }])
+    // A forge that may only read settles nothing.
+    const reading = makeScriptedForge({ reviews, can: 'read' })
+    await expect(reading.resolve(ref, 't1')).rejects.toThrow()
   })
 
   it('answers a note per note, so one line that moved never hides the rest', async () => {

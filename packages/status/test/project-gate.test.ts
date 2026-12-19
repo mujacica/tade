@@ -75,6 +75,34 @@ describe('a project’s own git answers', () => {
     expect((await cost(() => gate.look(r.root, NOW + PROJECT_MS))).spawns).toBeGreaterThan(0)
   })
 
+  it('are held for a project that is itself a linked worktree, and asked again when its own HEAD moves', async () => {
+    const r = mkrepo()
+    // A project pointed at a worktree: its `.git` is a file naming the folder git keeps it in.
+    const tree = r.addTask('linked', { project: 'app' })
+    const gate = await settled(tree)
+    const again = await cost(() => gate.look(tree, NOW + 1))
+    expect(again.spawns).toBe(0)
+    expect(again.answer).toEqual(await askProject(tree))
+    r.git('-C', tree, 'switch', '-q', '-c', 'tade/linked-moved')
+    const moved = await gate.look(tree, NOW + 2)
+    const branches = 'error' in moved.list ? [] : moved.list.map((one) => one.branch)
+    expect(branches).toContain('tade/linked-moved')
+  })
+
+  it('are asked again when a base called neither main nor master moves', async () => {
+    const r = mkrepo({ remote: true })
+    r.git('branch', '-m', 'main', 'trunk')
+    r.git('push', '-q', 'origin', 'trunk')
+    r.git('remote', 'set-head', 'origin', 'trunk')
+    const gate = await settled(r.root)
+    expect((await gate.look(r.root, NOW + 1)).base?.ref).toBe('trunk')
+    expect((await cost(() => gate.look(r.root, NOW + 2))).spawns).toBe(0)
+    const oid = r.commit('more on trunk', { 'c.txt': 'c\n' })
+    const moved = await cost(() => gate.look(r.root, NOW + 3))
+    expect(moved.spawns).toBeGreaterThan(0)
+    expect(moved.answer.base).toEqual({ ref: 'trunk', oid })
+  })
+
   it('never holds a question git could not answer', async () => {
     const r = mkrepo()
     const gate = await settled(r.root)

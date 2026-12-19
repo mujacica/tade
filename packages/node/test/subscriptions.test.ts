@@ -6,6 +6,7 @@ import {
   CODEX_CLIENT_ID,
   CODEX_REFRESH_EVERY_MS,
   claimsOf,
+  claudeCredential,
   codexCredential,
   REFRESH_AHEAD_MS,
   Subscriptions,
@@ -226,6 +227,10 @@ describe('a Claude subscription on the node', () => {
     })
     expect(await subscriptions.attach('anthropic', 'u_ada')).toEqual({ token })
     expect(await subscriptions.attach('anthropic', null)).toBeUndefined()
+    // Asked to all the same, it says to sign in again rather than handing back the same token.
+    await expect(claudeCredential().refresh(token, fetch, NOW)).rejects.toThrow(
+      'a Claude setup-token token is never refreshed: sign in to Claude again',
+    )
   })
 
   it('refuses what is kept where it is not a setup-token token, rather than sending it', async () => {

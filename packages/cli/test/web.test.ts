@@ -15,7 +15,8 @@ import {
 import { lockHome } from '@tade/workbench/lock'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { LINK_IS_THE_ACCESS, listening } from '../src/commands/web.ts'
+import { LINK_IS_THE_ACCESS } from '../src/commands/web.ts'
+import { listening } from '../src/web-doors.ts'
 
 const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
 
