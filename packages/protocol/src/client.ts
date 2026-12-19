@@ -158,6 +158,13 @@ export interface ClientOptions {
 export const DIAL_MS = 20_000
 
 /**
+ * Where the backoff starts after the server refused a hello as `malformed` or
+ * `version`: far enough along that the default waits its longest (30 s), so a
+ * server that cannot read this Tade yet is asked twice a minute, not hammered.
+ */
+const REFUSED_ATTEMPT = 7
+
+/**
  * How long a device waits for a terminal to open: longer than the server's
  * whole path to a node (where the lane is, then `ATTACH_MS`), so it is the
  * server's words that arrive, and never silence.
@@ -1436,9 +1443,16 @@ export class LinkClient {
       return
     }
     if (why === 'malformed' || why === 'version') {
-      this.stopped = true
-      this.setState('closed', `the server ended the link: ${why}`)
-      this.fail(new LinkEnded(`the server ended the link: ${why}`))
+      // Not the end: what one side cannot read is almost always the two sides
+      // on different builds, and the server is upgraded after. On 17 Dec a
+      // laptop whose hello said `tells` was refused by an older ipax, stopped
+      // for good, and stayed "signed out" after ipax was upgraded and would
+      // have welcomed it. So it is said, and dialled again at the slowest pace;
+      // what was in flight is refused, never sent again into the same refusal.
+      const said = `the server ended the link: ${why} — this Tade and the server may be on different versions; trying again`
+      this.droppedFor = said
+      this.attempt = Math.max(this.attempt, REFUSED_ATTEMPT)
+      this.fail(new Error(said))
       return
     }
     // expired, no_session, closing: the close that follows redials, with a new session.
