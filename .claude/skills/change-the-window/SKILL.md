@@ -1201,10 +1201,15 @@ rows — its glyph, agent and age, then its project in `skin.where` — and the 
   apart, where all are short — `answerLook`: recommended amber, a yes green, a no `harm`), the doors a
   smaller group of their own (Open agent, Later), and handing to Tade a line under both, never one of
   the answers.
-- **An answer puts the next one in front** (`nextAfter`; Later the same without answering). A
-  document is answered in the person's own words on a prompt line (`ANSWER_IN_WORDS`,
-  `document-answer`) through the away view's `decide` as an `answer`, which the orchestrator acts on
-  (`document_answered`), or closed as Nothing follows.
+- **An answer puts the next one in front** (`nextAfter`; Later the same without answering), and
+  none where nothing is left — a card gone from the list is replaced too (`settle`).
+- **Their own words go in the card's box, never a panel or a prompt line**: under the answers,
+  pi's editor again (`Keyboard.box`, its words `state.inboxWords` by item), one row grown to a third
+  of the pane then scrolled; enter sends, shift+enter or alt+enter a new line, a digit at an empty
+  box is that answer (`decision-digit:`). While the card is in front no lane has the keys
+  (`inboxInFront`) and the box has them (`inboxBoxIn`). A question or a document is answered with
+  the words through the doors a pressed option uses (`decision-say:`); anything else is handed to
+  Tade and the words said as the person's line (`wordsFor`).
 - **What waits is `@tade/core`'s `waitingItems`, never decided here.** `wire/decisions.ts` folds it
   once a beat from the away projection's task rows and `QUEUE_READS` (whole-journal lines, never
   the 500-line tail). The same fold is this machine's tile on the away view's rail and

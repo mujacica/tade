@@ -37,24 +37,10 @@ import { decidePersona } from '@tade/workbench/persona-proposals'
 import { handedSays, proposalsStanding, waitingTasksOf } from '../decisions.ts'
 import type { Frame } from '../frame.ts'
 import { goElsewhere, type Machines } from '../machines.ts'
-import { focusTask } from '../model.ts'
-import { promptPanel } from '../panels/small/state.ts'
+import { type AppState, focusTask, leaveLine } from '../model.ts'
 import { isThere, refOf, waitingItemsThere } from '../there.ts'
-import {
-  ANSWER_IN_WORDS,
-  DECISIONS_ACTIONS,
-  waitingAnswers,
-  waitingName,
-} from '../view/decisions.ts'
-import {
-  type Actions,
-  notify,
-  type Prompts,
-  promptFailed,
-  type Subject,
-  type Wiring,
-  why,
-} from './context.ts'
+import { DECISIONS_ACTIONS, waitingAnswers, wordsFor } from '../view/decisions.ts'
+import { type Actions, notify, type Subject, type Wiring, why } from './context.ts'
 import type { ProposalRequest } from './proposals.ts'
 import type { ThereDoor } from './server-agent.ts'
 import { documentName, documentsHeld } from './web-documents.ts'
@@ -287,7 +273,22 @@ export class Decisions implements Subject {
       level,
     })
     this.attention = step.next
+    this.settle()
     return step.ring
+  }
+
+  /**
+   * The card in front gone from the list — answered on a phone, by Tade, or
+   * by its agent — is replaced by the first that waits on the person, or by
+   * none: its answer box would otherwise keep the keys for a card nobody sees.
+   */
+  private settle(): void {
+    const { side, decision } = this.wire.state
+    if (side !== 'decisions' || decision === null) return
+    const listed = this.listed()
+    if (listed.some((one) => one.key === decision)) return
+    const first = listed.find((one) => one.owner === 'person')?.key ?? null
+    this.wire.put({ ...this.wire.state, decision: first })
   }
 
   /** Whether the tile's pulse at `now` is not the one last drawn: a frame is owed. */
@@ -381,6 +382,11 @@ export class Decisions implements Subject {
         if (next !== null) put({ decision: next })
       },
       [DECISIONS_ACTIONS.pick]: (rest) => this.pick(rest),
+      [DECISIONS_ACTIONS.say]: (rest) => this.said(rest),
+      // The answer box pressed: the keyboard leaves the line and a terminal for it.
+      [DECISIONS_ACTIONS.box]: () =>
+        put({ ...leaveLine(this.wire.state), keyboard: 'pane', panel: null }),
+      [DECISIONS_ACTIONS.digit]: (rest) => this.digit(rest),
     }
   }
 
@@ -428,27 +434,9 @@ export class Decisions implements Subject {
       return found ? [found] : []
     })
     const said: string[] = []
-    // A document or a question answered in their own words: a line to type it
-    // on, never an act yet.
-    const only = items.length === 1 ? items[0] : undefined
-    if (only && waitingAnswers(only)[n] === ANSWER_IN_WORDS) {
-      const asked = only.asked !== null && only.kind !== 'document'
-      this.wire.put({
-        ...this.wire.state,
-        panel: {
-          ...(asked
-            ? promptPanel('question-answer', `Answer ${waitingName(only)}`, 'Your answer')
-            : promptPanel(
-                'document-answer',
-                `What should Tade do about ${waitingName(only)}?`,
-                'Your answer',
-              )),
-          target: only.key,
-        },
-      })
-      this.wire.draw()
-      return
-    }
+    // What comes after it, read before it is answered: once answered it may
+    // already be out of the list, with nothing to come after.
+    const following = key === '*' ? null : this.nextAfter(key)
     for (const item of items) {
       const answer = waitingAnswers(item)[n]
       if (answer === undefined) continue
@@ -460,11 +448,11 @@ export class Decisions implements Subject {
     }
     // What comes after the one answered is in front at once: answering is a
     // step through the list, never back to an empty pane.
-    const following = key === '*' ? null : this.nextAfter(key)
     this.wire.put({
       ...this.wire.state,
       ticked: this.wire.state.ticked.filter((one) => !keys.includes(one)),
-      ...(following === null || this.wire.state.decision !== key ? {} : { decision: following }),
+      // Nothing after it: no card, so nothing is left holding the keys for one.
+      ...(this.wire.state.decision !== key ? {} : { decision: following }),
     })
     if (said.length > 0) notify(this.wire, said.join(' · '))
     await this.wire.live?.refresh()
@@ -490,7 +478,6 @@ export class Decisions implements Subject {
     }
     // A question that is on the item: answered, and whoever asked is told.
     if (item.asked !== null) {
-      if (answer === ANSWER_IN_WORDS) throw new Error('that one is answered on the line it opens')
       const question = { id: item.asked, task: item.task, says: item.says }
       return this.answerQuestion(question, n, answer, 'you')
     }
@@ -503,8 +490,7 @@ export class Decisions implements Subject {
     }
     if (item.kind === 'document') {
       // An option the agent offered is its words as the answer; Nothing follows
-      // closes it; the line for their own words never reaches here (`pick`).
-      if (answer === ANSWER_IN_WORDS) throw new Error('that one is answered on the line it opens')
+      // closes it. Their own words come from the card's box (`said`).
       return answer === 'Nothing follows'
         ? this.decideDocument(item, 'nothing', '')
         : this.decideDocument(item, 'answer', answer)
@@ -566,56 +552,75 @@ export class Decisions implements Subject {
     return `${task}: ${done.said}`
   }
 
-  /** The line a document's or a question's answer is typed on: what was typed goes as the answer, and the next comes in front. */
-  prompts(): Prompts {
-    return {
-      'question-answer': async (panel, text) => {
-        const item = panel.target === undefined ? undefined : this.item(panel.target)
-        const words = text.trim()
-        if (!item || item.asked === null)
-          return promptFailed(this.wire, panel, 'That question is not waiting any more.')
-        if (words === '') return promptFailed(this.wire, panel, 'Say your answer.')
-        const following = this.nextAfter(item.key)
-        try {
-          const question = { id: item.asked, task: item.task, says: item.says }
-          const said = await this.answerQuestion(question, null, words, 'you')
-          this.wire.put({
-            ...this.wire.state,
-            panel: null,
-            ...(this.wire.state.decision === item.key && following !== null
-              ? { decision: following }
-              : {}),
-          })
-          notify(this.wire, said)
-        } catch (err) {
-          return promptFailed(this.wire, panel, why(err))
-        }
-        await this.wire.live?.refresh()
-        this.wire.draw()
-      },
-      'document-answer': async (panel, text) => {
-        const item = panel.target === undefined ? undefined : this.item(panel.target)
-        const words = text.trim()
-        if (!item) return promptFailed(this.wire, panel, 'That document is not waiting any more.')
-        if (words === '') return promptFailed(this.wire, panel, 'Say what Tade should do about it.')
-        const following = this.nextAfter(item.key)
-        try {
-          const said = await this.decideDocument(item, 'answer', words)
-          this.wire.put({
-            ...this.wire.state,
-            panel: null,
-            ...(this.wire.state.decision === item.key && following !== null
-              ? { decision: following }
-              : {}),
-          })
-          notify(this.wire, said)
-        } catch (err) {
-          return promptFailed(this.wire, panel, why(err))
-        }
-        await this.wire.live?.refresh()
-        this.wire.draw()
-      },
+  /**
+   * The card's answer box sent (`DECISIONS_ACTIONS.say`): `<key>`, a line
+   * break, and the words. A question or a document is answered with them
+   * through the same doors a pressed option goes through, and the next one
+   * comes in front; anything else is handed to Tade, whose keyboard then says
+   * the words as the person's own line (`wordsFor`). Words that could not go
+   * stay in the box, and why is said.
+   */
+  private async said(rest: string): Promise<void> {
+    const cut = rest.indexOf('\n')
+    const key = cut < 0 ? rest : rest.slice(0, cut)
+    const words = cut < 0 ? '' : rest.slice(cut + 1).trim()
+    const item = this.item(key)
+    if (words === '') return
+    if (!item) {
+      notify(this.wire, 'That one is not waiting any more.')
+      this.wire.draw()
+      return
     }
+    if (wordsFor(key) === 'hand') {
+      if (isThere(item.task ?? '')) return
+      this.deps.note(handedSays([item]))
+      this.wire.put({ ...this.wire.state, inboxWords: withoutWords(this.wire.state, key) })
+      notify(this.wire, 'Handed it to Tade, with what you said.')
+      this.wire.draw()
+      return
+    }
+    const following = this.nextAfter(key)
+    try {
+      const said =
+        item.asked !== null && item.kind !== 'document'
+          ? await this.answerQuestion(
+              { id: item.asked, task: item.task, says: item.says },
+              null,
+              words,
+              'you',
+            )
+          : await this.decideDocument(item, 'answer', words)
+      this.wire.put({
+        ...this.wire.state,
+        inboxWords: withoutWords(this.wire.state, key),
+        ...(this.wire.state.decision === key ? { decision: following } : {}),
+      })
+      notify(this.wire, said)
+    } catch (err) {
+      notify(this.wire, `${item.task ?? key}: ${why(err)}`)
+    }
+    await this.wire.live?.refresh()
+    this.wire.draw()
+  }
+
+  /**
+   * A digit pressed at the card's empty answer box (`DECISIONS_ACTIONS.digit`):
+   * the answer it numbers, where there is one, and otherwise the first thing
+   * typed in the box, as any other character would be.
+   */
+  private digit(rest: string): Promise<void> | void {
+    const space = rest.indexOf(' ')
+    const d = rest.slice(0, space)
+    const key = rest.slice(space + 1)
+    const item = this.item(key)
+    const n = Number(d) - 1
+    if (item && waitingAnswers(item)[n] !== undefined) return this.pick(`${n} ${key}`)
+    const words = this.wire.state.inboxWords
+    this.wire.put({
+      ...this.wire.state,
+      inboxWords: { ...words, [key]: `${words[key] ?? ''}${d}` },
+    })
+    this.wire.draw()
   }
 
   /**
@@ -695,4 +700,11 @@ export class Decisions implements Subject {
     }
     return `${item.task ?? 'Tade'}: ${answer}`
   }
+}
+
+/** What is typed in the Inbox's answer boxes, without what was in the one for `key`. */
+function withoutWords(state: AppState, key: string): AppState['inboxWords'] {
+  if (!(key in state.inboxWords)) return state.inboxWords
+  const { [key]: _, ...rest } = state.inboxWords
+  return rest
 }

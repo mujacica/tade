@@ -1,4 +1,4 @@
-import { type AppState, activeTerminal } from './model.ts'
+import { type AppState, activeTerminal, inboxBoxIn } from './model.ts'
 import { typingLane } from './split.ts'
 
 // What ctrl+v means, by where the keyboard is.
@@ -40,6 +40,8 @@ export function pasteGoes(state: AppState, asked: PasteAsk | null): PasteGoes | 
     return { to: 'tade', picture: false }
   }
   if (state.dictation !== null) return { to: 'tade', picture: true }
+  // The Inbox card's answer box takes words, never a picture.
+  if (inboxBoxIn(state) !== null) return { to: 'tade', picture: false }
   if (state.keyboard === 'terminal' && activeTerminal(state))
     return asked === 'cmd+v' ? { to: 'nowhere' } : undefined
   const pane = state.panes.find((one) => one.task === state.focused)
@@ -54,5 +56,6 @@ export function pasteGoes(state: AppState, asked: PasteAsk | null): PasteGoes | 
  */
 export function typingAt(state: AppState): string {
   const { panel, dictation, focused, keyboard, bottom } = state
-  return [panel?.kind ?? '', dictation !== null, focused ?? '', keyboard, bottom].join('\0')
+  const box = inboxBoxIn(state) ?? ''
+  return [panel?.kind ?? '', dictation !== null, focused ?? '', keyboard, bottom, box].join('\0')
 }

@@ -1,9 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  CURSOR_MARKER,
   Editor,
   isKeyRelease,
   parseKey,
+  renderFakeCursor,
+  type TUI,
   type TuiAltScreen,
   type TuiInputListenerResult,
 } from '@earendil-works/pi-tui'
@@ -34,6 +37,7 @@ import { resolveLayout } from '../layout.ts'
 import {
   type AppState,
   activeTerminal,
+  inboxBoxIn,
   keyAction,
   laneThere,
   laneWithKeyboard,
@@ -54,6 +58,7 @@ import { pasteGoes } from '../pasting.ts'
 import type { Offered } from '../pending.ts'
 import { hovered, type Reach, scrollable } from '../scroll.ts'
 import type { Skin } from '../skin.ts'
+import { boxWidth, cardWidth, DECISIONS_ACTIONS, wordsFor } from '../view/decisions.ts'
 import { type Subject, saidDetail, type Wiring } from './context.ts'
 import { doIntent, type IntentTargets, type SearchOr } from './intents.ts'
 
@@ -165,6 +170,15 @@ export class Keyboard implements Subject {
   private inputRows: RowStart[] = []
   /** What you said to Tade, oldest first. */
   private history: string[] = []
+  /**
+   * The Inbox card's answer box: pi's editor again, so it edits, pastes and
+   * wraps as the orchestrator's line does. What is in it is the state's
+   * (`inboxWords`, by item), and `boxFor` is the item it holds now.
+   */
+  private readonly box: Editor
+  private boxFor: string | null = null
+  /** The most rows the box shows before it scrolls: a third of the pane, as last laid out. */
+  private boxMost = 5
 
   constructor(wire: Wiring, deps: KeyboardDeps) {
     this.wire = wire
@@ -172,6 +186,32 @@ export class Keyboard implements Subject {
     const plain = (text: string) => text
     this.editor = new Editor(
       deps.tui,
+      {
+        borderColor: plain,
+        selectList: {
+          selectedPrefix: plain,
+          selectedText: plain,
+          description: plain,
+          scrollInfo: plain,
+          noMatch: plain,
+        },
+      },
+      { paddingX: INPUT_PAD },
+    )
+    // The box grows to a third of the pane and then scrolls. The editor caps
+    // itself at three tenths of the terminal's rows, so it is handed rows
+    // that come to the cap wanted (`boxMost`).
+    const sized = {
+      terminal: {
+        get rows() {
+          return Math.ceil(rowsFor())
+        },
+      },
+      requestRender: () => deps.tui.requestRender(),
+    }
+    const rowsFor = () => this.boxMost / 0.3
+    this.box = new Editor(
+      sized as unknown as TUI,
       {
         borderColor: plain,
         selectList: {
@@ -245,6 +285,12 @@ export class Keyboard implements Subject {
       if (this.wire.state.leading) this.wire.put({ ...this.wire.state, leading: false })
       return this.intoLane(lane, paste, true)
     }
+    // Words pasted at the Inbox card's answer box go in it, path or not.
+    const box = inboxBoxIn(this.wire.state)
+    if (paste !== null && box !== null) {
+      this.typeBox(box, asPaste(paste))
+      return { consume: true }
+    }
     // A picture dropped on the window arrives as its path, pasted. Where it
     // landed is not something a terminal says, so ask who it is for.
     if (paste !== null) {
@@ -280,6 +326,12 @@ export class Keyboard implements Subject {
         toggle: talk.mode === 'toggle',
         bindings: this.wire.opts.config.surfaces.window.keys,
       }) ?? (this.wire.state.leading && !isKeyRelease(data) ? afterLeader(data) : null)
+    // ctrl+c at the answer box with words in it throws them away, as it does
+    // on the orchestrator's line; with none it does what it does anywhere.
+    if (box !== null && key === 'ctrl+c' && this.boxText(box) !== '') {
+      this.typeBox(box, null)
+      return { consume: true }
+    }
     const action = key ? keyAction(key, this.wire.state) : { kind: 'none' as const }
     // After the leader, the next press is the window's whatever it is, and
     // one that means nothing to the window is not typed into the lane either.
@@ -334,6 +386,17 @@ export class Keyboard implements Subject {
       this.wire.draw()
       return { consume: true }
     }
+    // The Inbox card in front: what the window did not keep is typed in its
+    // answer box, and a digit at an empty one is the answer it numbers.
+    if (box !== null) {
+      if (isKeyRelease(data)) return { consume: true }
+      const pressed = parseKey(data)
+      if (pressed === 'enter') this.sendBox(box)
+      else if (pressed !== undefined && /^[1-9]$/.test(pressed) && this.boxText(box) === '')
+        this.deps.run(`${DECISIONS_ACTIONS.digit}${pressed} ${box}`)
+      else this.typeBox(box, data)
+      return { consume: true }
+    }
     // A lane with the keyboard gets every key the window did not keep, as
     // legacy bytes (`forLane`): `keyAction` kept only the leader, talking and Search.
     const lanes = forLane(data)
@@ -377,6 +440,83 @@ export class Keyboard implements Subject {
    */
   typeInto(data: string, pasted: boolean): void {
     this.intoLane(laneWithKeyboard(this.wire.state), data, pasted)
+  }
+
+  /** What is in the answer box for `key`, as the state keeps it. */
+  private boxText(key: string): string {
+    return this.wire.state.inboxWords[key] ?? ''
+  }
+
+  /** The box holds what the state says it holds for `key`, caret at its end where that moved. */
+  private syncBox(key: string): void {
+    const wanted = this.boxText(key)
+    if (this.boxFor === key && this.box.getExpandedText() === wanted) return
+    this.boxFor = key
+    this.box.setText(wanted)
+  }
+
+  /**
+   * Keys into the answer box for `key` — pi's editor takes them as the line's
+   * does: the caret, words, a paste, shift+enter and alt+enter a new line —
+   * or null to empty it. What it holds goes back into the state.
+   */
+  private typeBox(key: string, data: string | null): void {
+    this.syncBox(key)
+    if (data === null) this.box.setText('')
+    else this.box.handleInput(data)
+    const text = this.box.getExpandedText()
+    const { [key]: _, ...rest } = this.wire.state.inboxWords
+    this.wire.put({ ...this.wire.state, inboxWords: text === '' ? rest : { ...rest, [key]: text } })
+    this.wire.draw()
+  }
+
+  /**
+   * Enter at the answer box: its words go through the Inbox's own door, which
+   * answers a question or a document with them and empties the box. Anything
+   * else is handed to Tade there, and the words are said here, as the
+   * person's own line, which is what settles it.
+   */
+  private sendBox(key: string): void {
+    this.syncBox(key)
+    const words = this.box.getExpandedText().trim()
+    if (words === '') return
+    this.deps.run(`${DECISIONS_ACTIONS.say}${key}\n${words}`)
+    if (wordsFor(key) === 'hand') this.deps.say(words)
+  }
+
+  /**
+   * The Inbox card's answer box, drawn by its editor at the width the card
+   * gives it, for the item in front: what `view/decisions.ts` lays into the
+   * card. The caret only where it has the keyboard.
+   */
+  private inboxBox(terminal: number): Pick<Frame, 'inboxBox'> {
+    const state = this.wire.state
+    const key = state.side === 'decisions' && state.ticked.length <= 1 ? state.decision : null
+    if (key === null || key.startsWith('there:')) return {}
+    const layout = resolveLayout(this.wire.layout(), {
+      width: terminal,
+      height: this.deps.size().rows,
+    })
+    this.boxMost = Math.max(1, Math.floor(layout.bodyHeight / 3))
+    this.syncBox(key)
+    const focused = inboxBoxIn(state) === key && this.wire.face.fronts
+    this.box.focused = focused
+    const drawn = this.box.render(boxWidth(cardWidth(layout.mainWidth)))
+    const top = drawn[0] ?? ''
+    const body = drawn.slice(1, -1)
+    const bottom = drawn.at(-1) ?? ''
+    const empty = this.box.getText() === ''
+    // A caret is drawn only where the keys go: the editor draws one either way.
+    const lines = focused ? body : body.map(withoutCaret)
+    return {
+      inboxBox: {
+        key,
+        lines: empty ? [] : lines,
+        rules: [top, bottom],
+        caret: focused ? `${CURSOR_MARKER}${renderFakeCursor(' ')}` : '',
+        focused,
+      },
+    }
   }
 
   /** The doors a key's intent reaches (`doIntent`): this keyboard's own. */
@@ -791,7 +931,7 @@ export class Keyboard implements Subject {
    * into the editor first, so there is only ever one line.
    */
   facts(width: number): Partial<Frame> {
-    return this.input(this.lineWidth(width))
+    return { ...this.input(this.lineWidth(width)), ...this.inboxBox(width) }
   }
 
   /**
@@ -922,6 +1062,12 @@ export function sessionPrompts(dir: string, most = 1_000): string[] {
     }
   }
   return out.slice(-most)
+}
+
+/** A row the box's editor drew, without the caret it draws whether or not it has the keys. */
+function withoutCaret(line: string): string {
+  const [start = '', end = ''] = renderFakeCursor('\0').split('\0')
+  return line.replaceAll(CURSOR_MARKER, '').replaceAll(start, '').replaceAll(end, '')
 }
 
 /** Whether enter opens a terminal to the agent on another machine in front, rather than sending the line. */

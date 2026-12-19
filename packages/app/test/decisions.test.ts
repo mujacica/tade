@@ -10,7 +10,7 @@ import { COLOUR } from '../src/skin.ts'
 import { waitingItemsThere } from '../src/there.ts'
 import { NO_POINTER } from '../src/ui.ts'
 import {
-  ANSWER_IN_WORDS,
+  BOX_SAYS,
   CARD_MOST,
   DECISIONS_ACTIONS,
   decisionSections,
@@ -206,9 +206,54 @@ describe('the main pane', () => {
     const picks = drawn.hits.filter(
       (hit) => hit.target.kind === 'action' && hit.target.name.startsWith(DECISIONS_ACTIONS.pick),
     )
-    // Its two options, and a line for the person's own words after them.
-    expect(new Set(picks.map((hit) => (hit.target as { name: string }).name)).size).toBe(3)
-    expect(text[text.findIndex((row) => row.includes(ANSWER_IN_WORDS))]).toMatch(/3 /)
+    // Its two options, and nothing modal after them: their own words are the box's.
+    expect(new Set(picks.map((hit) => (hit.target as { name: string }).name)).size).toBe(2)
+  })
+
+  it('draws a box for their own words under the answers, one row while nothing is typed', () => {
+    const drawn = renderDecision(frameOf([asked]), asked, 90, 24, COLOUR, NO_POINTER)
+    const text = drawn.rows.map(plain)
+    const says = text.findIndex((row) => row.includes(BOX_SAYS.answer))
+    expect(says).toBeGreaterThan(text.findIndex((row) => row.includes('B · a page of its own')))
+    expect(says).toBeLessThan(text.findIndex((row) => row.includes('Open agent')))
+    // A rule above and below it, and pressing it is the box's own target.
+    expect(text[says - 1]).toMatch(/^ {3}─{10,}/)
+    expect(text[says + 1]).toMatch(/^ {3}─{10,}/)
+    const box = drawn.hits.filter(
+      (hit) => hit.target.kind === 'action' && hit.target.name === DECISIONS_ACTIONS.box,
+    )
+    expect(new Set(box.map((hit) => hit.row))).toEqual(new Set([says - 1, says, says + 1]))
+    expect(box.every((hit) => hit.typed === true)).toBe(true)
+  })
+
+  it('grows the box to the rows its editor drew, and says how to send while it has the keys', () => {
+    const inboxBox = {
+      key: asked.key,
+      lines: [' first line of an answer', ' a second, after shift+enter'],
+      rules: ['─'.repeat(10), '─'.repeat(10)] as const,
+      caret: '',
+      focused: true,
+    }
+    const drawn = renderDecision(
+      { ...frameOf([asked]), inboxBox },
+      asked,
+      90,
+      30,
+      COLOUR,
+      NO_POINTER,
+    )
+    for (const row of drawn.rows) expect(visibleWidth(row)).toBe(90)
+    const text = drawn.rows.map(plain)
+    const first = text.findIndex((row) => row.includes('first line of an answer'))
+    expect(text[first + 1]).toContain('a second, after shift+enter')
+    expect(text[first + 2]).toContain('enter sends · shift+enter new line')
+    expect(text.join('\n')).not.toContain(BOX_SAYS.answer)
+  })
+
+  it('offers a box that hands anything but a question or a document to Tade', () => {
+    const approval = folded().find((one) => waitingAnswers(one)[0] === 'Allow')!
+    const text = lines(renderDecision(frameOf([approval]), approval, 90, 24, COLOUR, NO_POINTER))
+    expect(text).toContain(BOX_SAYS.hand)
   })
 
   it('lays short answers side by side, three columns apart', () => {
@@ -268,6 +313,7 @@ describe('the main pane', () => {
     expect(card).toContain('vps · tade › asking')
     expect(card).toContain('on vps: open its agent to answer it there')
     expect(card).not.toContain('hand it to Tade')
+    expect(card).not.toContain(BOX_SAYS.hand)
   })
 
   it('draws the chosen item in place of the agent while DECISIONS is open', () => {

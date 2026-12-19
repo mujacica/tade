@@ -8,9 +8,8 @@ import { describe, expect, it } from 'vitest'
 import { blocked, task } from '../../../web/test/fixtures.ts'
 import { type Machines, NO_DETAIL } from '../../src/machines.ts'
 import { type AppState, initialState } from '../../src/model.ts'
-import { promptPanel } from '../../src/panels/small/state.ts'
 import { there } from '../../src/there.ts'
-import { ANSWER_IN_WORDS, DECISIONS_ACTIONS, waitingAnswers } from '../../src/view/decisions.ts'
+import { DECISIONS_ACTIONS, waitingAnswers, wordsFor } from '../../src/view/decisions.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { Decisions } from '../../src/wire/decisions.ts'
 import type { ThereDoor } from '../../src/wire/server-agent.ts'
@@ -283,7 +282,7 @@ describe('answering', () => {
     expect(w.told).toEqual(['The person answered "A or B?" from the Inbox: B.'])
   })
 
-  it('answers an agent’s question in the person’s own words on the line it opens, and tells its agent', async () => {
+  it('answers an agent’s question in the person’s own words from the card’s box, and tells its agent', async () => {
     const asked = line(1, 'question_asked', {
       id: 'q2',
       question: 'Which spacing?',
@@ -297,33 +296,71 @@ describe('answering', () => {
     const w = windowWith([], [asked, passed])
     const [item] = w.decisions.waiting()
     expect(item).toMatchObject({ key: 'asked:q2', asked: 'q2', owner: 'person' })
-    expect(waitingAnswers(item!)).toEqual(['one row', 'two rows', ANSWER_IN_WORDS])
-    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.('2 asked:q2')
-    expect(w.appended).toEqual([])
-    expect(w.state.panel).toMatchObject({ purpose: 'question-answer', target: 'asked:q2' })
-    const panel = { ...promptPanel('question-answer', 't', 'l'), target: 'asked:q2' }
-    await w.decisions.prompts()['question-answer']?.(panel, '  neither  ', undefined)
+    // Its options are the answers; the box under them is not one of them.
+    expect(waitingAnswers(item!)).toEqual(['one row', 'two rows'])
+    expect(wordsFor('asked:q2')).toBe('answer')
+    w.set({ side: 'decisions', decision: 'asked:q2', inboxWords: { 'asked:q2': 'neither\nquite' } })
+    await w.decisions.actions()[DECISIONS_ACTIONS.say]?.('asked:q2\n  neither\nquite  ')
     expect(w.appended).toEqual([
       expect.objectContaining({
         type: 'question_answered',
         task: 'sentry/spacing',
-        detail: { id: 'q2', answer: 'neither', picked: null, by: 'you' },
+        detail: { id: 'q2', answer: 'neither\nquite', picked: null, by: 'you' },
       }),
     ])
     expect(w.steered).toEqual([
-      ['sentry/spacing', 'The person answered "Which spacing?" from the Inbox: neither.'],
+      ['sentry/spacing', 'The person answered "Which spacing?" from the Inbox: neither\nquite.'],
     ])
+    // Answered: the box is emptied, nothing modal was ever opened, and with
+    // nothing after it no card holds the keys.
+    expect(w.state.inboxWords).toEqual({})
     expect(w.state.panel).toBeNull()
+    expect(w.state.decision).toBeNull()
   })
 
-  it('refuses an empty answer to a question on its line, and writes nothing', async () => {
+  it('sends nothing for an empty box', async () => {
     const asked = line(1, 'question_asked', { id: 'q3', question: 'Go?', to: 'person' })
     const w = windowWith([], [asked])
-    const panel = { ...promptPanel('question-answer', 't', 'l'), target: 'asked:q3' }
-    w.set({ panel })
-    await w.decisions.prompts()['question-answer']?.(panel, '  ', undefined)
+    await w.decisions.actions()[DECISIONS_ACTIONS.say]?.('asked:q3\n   ')
     expect(w.appended).toEqual([])
-    expect(w.state.panel).toMatchObject({ error: 'Say your answer.' })
+  })
+
+  it('takes a digit at an empty box as the answer it numbers, and types any other', async () => {
+    const asked = line(1, 'question_asked', {
+      id: 'q4',
+      question: 'Which?',
+      options: ['A', 'B'],
+      to: 'person',
+    })
+    const w = windowWith([], [asked])
+    await w.decisions.actions()[DECISIONS_ACTIONS.digit]?.('3 asked:q4')
+    expect(w.appended).toEqual([])
+    expect(w.state.inboxWords).toEqual({ 'asked:q4': '3' })
+    w.set({ inboxWords: {} })
+    await w.decisions.actions()[DECISIONS_ACTIONS.digit]?.('2 asked:q4')
+    expect(w.appended).toEqual([
+      expect.objectContaining({ detail: { id: 'q4', answer: 'B', picked: 1, by: 'you' } }),
+    ])
+  })
+
+  it('hands anything else to Tade with the box’s words, and empties the box', async () => {
+    const w = windowWith()
+    const [item] = w.decisions.waiting()
+    expect(wordsFor(item!.key)).toBe('hand')
+    w.set({ inboxWords: { [item!.key]: 'deny it, then ask why' } })
+    await w.decisions.actions()[DECISIONS_ACTIONS.say]?.(`${item!.key}\ndeny it, then ask why`)
+    expect(w.noted).toHaveLength(1)
+    expect(w.noted[0]).toContain('[approval:sentry/blocked:req_914]')
+    expect(w.answered).toEqual([])
+    expect(w.state.inboxWords).toEqual({})
+  })
+
+  it('puts the first that waits in front when the one in front is answered elsewhere', () => {
+    const w = windowWith()
+    const [item] = w.decisions.waiting()
+    w.set({ side: 'decisions', decision: 'asked:gone' })
+    w.decisions.attend(true, 'full')
+    expect(w.state.decision).toBe(item!.key)
   })
 
   it('hands what is ticked to Tade as news in its own words, and unticks it', () => {
@@ -372,24 +409,12 @@ describe('answering a document', () => {
   const docOf = (w: ReturnType<typeof windowWith>) =>
     w.decisions.waiting().find((one) => one.kind === 'document')!
 
-  it('offers their own words and nothing follows, the words a line to type on', async () => {
+  it('offers nothing follows, and takes their own words from the card’s box', async () => {
     const w = windowWith([], [ready])
     const doc = docOf(w)
-    expect(waitingAnswers(doc)).toEqual([ANSWER_IN_WORDS, 'Nothing follows'])
-    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`0 ${doc.key}`)
-    expect(w.answered).toEqual([])
-    expect(w.state.panel).toMatchObject({
-      kind: 'prompt',
-      purpose: 'document-answer',
-      target: doc.key,
-    })
-  })
-
-  it('sends what was typed as the answer, through the away view’s own decide', async () => {
-    const w = windowWith([], [ready])
-    const doc = docOf(w)
-    const panel = { ...promptPanel('document-answer', 't', 'l'), target: doc.key }
-    await w.decisions.prompts()['document-answer']?.(panel, '  go with B  ', undefined)
+    expect(waitingAnswers(doc)).toEqual(['Nothing follows'])
+    expect(wordsFor(doc.key)).toBe('answer')
+    await w.decisions.actions()[DECISIONS_ACTIONS.say]?.(`${doc.key}\n  go with B  `)
     expect(w.answered).toEqual([
       {
         call: expect.objectContaining({
@@ -403,19 +428,16 @@ describe('answering a document', () => {
     expect(w.state.panel).toBeNull()
   })
 
-  it('refuses an empty answer on its line, and sends nothing', async () => {
+  it('sends nothing for an empty box', async () => {
     const w = windowWith([], [ready])
-    const panel = { ...promptPanel('document-answer', 't', 'l'), target: docOf(w).key }
-    w.set({ panel })
-    await w.decisions.prompts()['document-answer']?.(panel, '   ', undefined)
+    await w.decisions.actions()[DECISIONS_ACTIONS.say]?.(`${docOf(w).key}\n   `)
     expect(w.answered).toEqual([])
-    expect(w.state.panel).toMatchObject({ error: 'Say what Tade should do about it.' })
   })
 
   it('closes it with nothing to do', async () => {
     const w = windowWith([], [ready])
     const doc = docOf(w)
-    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`1 ${doc.key}`)
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`0 ${doc.key}`)
     expect(w.answered).toEqual([
       { call: expect.objectContaining({ decision: 'nothing', said: '' }), from: { how: 'local' } },
     ])

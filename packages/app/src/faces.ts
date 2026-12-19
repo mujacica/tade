@@ -48,6 +48,7 @@ export const FACE_OWN = [
   'side',
   'decision',
   'ticked',
+  'inboxWords',
   'there',
   'queueViews',
   'showingPlan',

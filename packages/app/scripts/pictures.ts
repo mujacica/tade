@@ -503,8 +503,8 @@ export const PICTURES: readonly Picture[] = [
       'most severe thing on it. Down the side what waits, grouped — needs you, documents to ' +
       'decide, proposals, red checks — each item its agent, how long, and its project. In the ' +
       'middle the question in front: its project and agent, what it asks, two numbered answers ' +
-      'with the recommended one in amber, Open agent and Later apart, and handing it to Tade ' +
-      'under them; beside it, what comes next.',
+      'with the recommended one in amber, a box under them to answer in your own words, Open ' +
+      'agent and Later apart, and handing it to Tade under them; beside it, what comes next.',
   },
   {
     file: 'machines.svg',

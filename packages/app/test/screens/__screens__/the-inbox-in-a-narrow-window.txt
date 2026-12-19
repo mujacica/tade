@@ -14,19 +14,19 @@
       │                                          ▕│                                                 
       │   ¶ rankings-audit                  1h   ▕│   2   Wait for the doorbell                     
       ┃     search                               ▕│                                                 
-      │                                          ▕│   3   Answer in your own words…                 
-      │ ▾ PROPOSALS AND REQUESTS  1              ▕│                                                 
-      │                                          ▕│    Open agent    Later                          
+      │                                          ▕│   ───────────────────────────────────────────   
+      │ ▾ PROPOSALS AND REQUESTS  1              ▕│     Answer in your own words…                   
+      │                                          ▕│   ───────────────────────────────────────────   
       │   ◇ ledger-retry                    3h   ▕│                                                 
-      │     checkout                             ▕│   or hand it to Tade — say what you want in your
+      │     checkout                             ▕│    Open agent    Later                          
       │                                          ▕│                                                 
-      │ ▾ RED CHECKS  1                          ▕│─────────────────────────────────────────────────
-      │                                          ▕│  UP NEXT  3                                     
-      │   ✗ refunds                        25m   ▕│                                                 
-      │     checkout                             ▕│  ¶ rankings-audit                            1h 
+      │ ▾ RED CHECKS  1                          ▕│   or hand it to Tade — say what you want in your
+      │                                          ▕│                                                 
+      │   ✗ refunds                        25m   ▕│─────────────────────────────────────────────────
+      │     checkout                             ▕│  UP NEXT  3                                     
+      │                                          ▕│                                                 
+      │                                          ▕│  ¶ rankings-audit                            1h 
       │                                          ▕│    search                                       
-      │                                          ▕│    The ranking cache never expires: fix it in…  
-      │                                          ▕│                                                 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                     
                                                                                                    ▕

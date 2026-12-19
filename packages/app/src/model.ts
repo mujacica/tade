@@ -293,6 +293,11 @@ export interface AppState {
   /** The DECISIONS items ticked to answer together, by key, in the order ticked. */
   ticked: string[]
   /**
+   * What is typed in the Inbox card's answer box, by the item's key: kept
+   * through Later and back, gone once it is answered (`inboxBoxIn`).
+   */
+  inboxWords: Readonly<Record<string, string>>
+  /**
    * How each linked server is seen here, by its name: its tabs closed, and
    * agents hidden from the list by a row's `×` (`ThereView`, `shownThere`). A
    * view, remembered in `window.json`, never an act on the server.
@@ -517,6 +522,7 @@ export function initialState(): AppState {
     side: 'agents',
     decision: null,
     ticked: [],
+    inboxWords: {},
     there: {},
     queueViews: {},
     hushed: [],
@@ -2216,7 +2222,8 @@ export function escapeMeans(state: AppState): EscapeMeans {
   // A terminal or an agent with the keyboard answers escape itself.
   if (state.dictation === null) {
     if (state.keyboard === 'terminal' && activeTerminal(state)) return 'lane'
-    if (state.focused !== null) return 'lane'
+    // The Inbox's card covers the agent, so escape is the window's there.
+    if (state.focused !== null && !inboxInFront(state)) return 'lane'
   }
   if (state.historySearch) return 'search'
   // On another machine's orchestrator's tab, what is thinking is that one;
@@ -2322,6 +2329,9 @@ export function laneWithKeyboard(state: AppState): string | null {
     const split = terminalSplitShown(state)
     return split && state.splitFocus ? split.lane : terminal.id
   }
+  // The Inbox's card is where the agent's screen would be: its box has the
+  // keys, and an agent nobody can see is typed into by nobody.
+  if (inboxInFront(state)) return null
   if (approvalInFront(state)) return null
   const pane = state.panes.find((one) => one.task === state.focused)
   if (pane) return typingLane(state, pane)
@@ -2352,8 +2362,31 @@ export function agentHasKeyboard(state: AppState): boolean {
  * `keyAction` and by the away panel's keys with nobody at the door
  * (`Away.decide`), so the two cannot come to disagree.
  */
+/**
+ * Whether the Inbox's card (or what is ticked) is where an agent's screen
+ * would be: the main pane is the Inbox's, so no lane behind it has the keys.
+ */
+export function inboxInFront(state: AppState): boolean {
+  return state.side === 'decisions' && (state.ticked.length > 1 || state.decision !== null)
+}
+
+/**
+ * The Inbox item whose answer box has the keyboard, by its key, or null: the
+ * one card in front, on this machine — another machine's is answered there —
+ * while nothing else has the keys (a panel, the orchestrator's line, a
+ * terminal below). What it does with them is `wire/keyboard.ts`'s.
+ */
+export function inboxBoxIn(state: AppState): string | null {
+  if (state.side !== 'decisions' || state.panel !== null || state.dictation !== null) return null
+  if (state.keyboard === 'terminal' && activeTerminal(state)) return null
+  if (state.ticked.length > 1 || state.decision === null) return null
+  return state.decision.startsWith('there:') ? null : state.decision
+}
+
 export function approvalInFront(state: AppState): boolean {
   if (state.panel !== null || state.dictation !== null) return false
+  // The Inbox's card covers the agent's, so its approval card is not on screen.
+  if (inboxInFront(state)) return false
   const focused = state.panes.find((pane) => pane.task === state.focused)
   // An answer still on its way keeps both, so a second press is told so rather than typed.
   return focused !== undefined && (focused.waiting || focused.task in state.answered)

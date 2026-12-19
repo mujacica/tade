@@ -518,4 +518,71 @@ process.stdin.on('data', (bytes) => {
       screenOf(terminal.written).some((row) => row.includes('abXcdef')),
     )
   })
+
+  it('answers the Inbox card in a box under its options: digits pick, words wrap and grow, enter sends', async () => {
+    terminal.rows = 40
+    const ask = (id: string, question: string) =>
+      client.log.append({
+        type: 'question_asked',
+        detail: { id, question, options: ['one row', 'two rows'], to: 'person' },
+      })
+    await ask('q1', 'Which spacing?')
+    await ask('q2', 'Which colour?')
+    await start()
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    const shown = (text: string) =>
+      Array.from(screenOf(terminal.written), (row) => row ?? '').some((row) => row.includes(text))
+    /** The card's side of each row on screen. */
+    const card = () =>
+      Array.from(screenOf(terminal.written), (row) => (row ?? '').split('│').at(-1) ?? '')
+    /** The box's last row of words: the one above the rule that ends it. */
+    const boxEnd = () => {
+      const rows = card()
+      const from = rows.findIndex((row) => row.includes('none of those'))
+      const foot = rows.findIndex((row, at) => at > from && /─{5}/.test(row))
+      return from < 0 || foot < 0 ? '' : (rows[foot - 1] ?? '')
+    }
+    terminal.written = ''
+    terminal.press('\x00')
+    await until('the line', () => terminal.written.includes('◉'))
+    terminal.press('\x00')
+    for (const char of '/decisions') terminal.press(char)
+    terminal.press('\r')
+    await until(
+      'the card and its box',
+      () => shown('Which spacing?') && shown('Answer in your own'),
+    )
+    // Escape leaves the line for the card, whose box has the keys now.
+    terminal.press('\x1b')
+    await until('the box with the keys', () => shown('enter sends · shift+enter new line'))
+    // A digit at an empty box is the answer it numbers, and the next comes in front.
+    terminal.press('2')
+    await until('the next one in front', () => shown('Which colour?'))
+    const answered = async () =>
+      (await client.events({ types: ['question_answered'], limit: 10 })).map(
+        (one) => one.detail.answer,
+      )
+    expect(await answered()).toEqual(['two rows'])
+    // Words typed there, a line break with shift+enter, and a line long
+    // enough to wrap: the box grows to every row of them.
+    const long =
+      'a warmer grey than the rule, and darker where it is pressed so it reads as a press'
+    for (const char of 'none of those') terminal.press(char)
+    terminal.press('\x1b[13;2u')
+    for (const char of long) terminal.press(char)
+    await until('both lines in the box', () => shown('none of those') && /press *$/.test(boxEnd()))
+    const rows = card()
+    const first = rows.findIndex((row) => row.includes('none of those'))
+    const last = rows.findIndex((row) => row.includes('a warmer grey'))
+    expect(last).toBe(first + 1)
+    // Wrapped: more rows of it under the second line before the box's rule.
+    expect(rows[last + 1]).not.toMatch(/─{5}/)
+    // A digit with words in the box is a digit typed.
+    terminal.press('3')
+    await until('the digit typed', () => /press3 *$/.test(boxEnd()))
+    terminal.press('\r')
+    await until('the answer written down', async () => (await answered()).length === 2)
+    expect((await answered())[1]).toBe(`none of those\n${long}3`)
+    expect(screenOf(terminal.written).join('\n')).not.toContain('Your answer')
+  })
 })

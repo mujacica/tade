@@ -12,7 +12,7 @@ import { type Hit, pointingIn, sameTarget, shift, type Target } from '../hits.ts
 import type { AppState } from '../model.ts'
 import type { Band, Look, Skin } from '../skin.ts'
 import { refOf } from '../there.ts'
-import { blank, type Drawn, type Pointer, Row, stack } from '../ui.ts'
+import { blank, type Drawn, fit, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
 import { countedThere } from './machine-view.ts'
 import { type ListItem, type Section, TAB_EDGES, tabbed, tabList } from './rows.ts'
@@ -27,8 +27,31 @@ import { shortened, wrapWords } from './text.ts'
 //
 // Pure, like every region: no `node:` import, no clock read (the frame's `now`).
 
-/** The answer that opens a line for a document's or a question's answer in the person's own words. */
-export const ANSWER_IN_WORDS = 'Answer in your own words…'
+/**
+ * What the card's answer box does with the person's own words for an item,
+ * by its key: a question put with `tade_ask` and a document are `answer`ed by
+ * them, as a pressed option is; anything else is `hand`ed to Tade with them,
+ * said as the person's own line.
+ */
+export function wordsFor(key: string): 'answer' | 'hand' {
+  return key.startsWith('asked:') || key.startsWith('doc:') ? 'answer' : 'hand'
+}
+
+/** What the answer box says while nothing is typed in it, by what its words do. */
+export const BOX_SAYS = {
+  answer: 'Answer in your own words…',
+  hand: 'Tell Tade what to do about it…',
+} as const
+
+/** The columns the card's answer box is drawn in, for a card this wide: its editor is drawn at it. */
+export function boxWidth(card: number): number {
+  return Math.max(4, card - 6)
+}
+
+/** The card's width in a main pane this wide (`CARD_MOST`). */
+export function cardWidth(pane: number): number {
+  return Math.min(pane, CARD_MOST)
+}
 
 /** The actions this drawing's controls name: `wire/decisions.ts` answers them. */
 export const DECISIONS_ACTIONS = {
@@ -40,6 +63,19 @@ export const DECISIONS_ACTIONS = {
   tick: 'decision-tick:',
   /** Followed by `<n> <key>`: the nth answer it offers. */
   pick: 'decision-pick:',
+  /**
+   * Followed by `<d> <key>`: the digit `d` pressed at an empty answer box —
+   * the answer numbered `d` where there is one, else typed into the box.
+   */
+  digit: 'decision-digit:',
+  /**
+   * Followed by `<key>`, a line break and the words: the answer box sent. A
+   * question or a document is answered with them; anything else is handed to
+   * Tade, and the keyboard says the words as the person's own (`wordsFor`).
+   */
+  say: 'decision-say:',
+  /** The answer box pressed: the keyboard comes to it. */
+  box: 'decision-box',
   /** Followed by the item's key: its agent, in front. */
   open: 'decision-open:',
   /** Every ticked item, or the chosen one, onto the orchestrator's line. */
@@ -96,14 +132,13 @@ export function waitingName(item: Pick<Waiting, 'task' | 'kind' | 'project'>): s
  * keys `1`–`9` agree.
  */
 export function waitingAnswers(item: Waiting): string[] {
-  // A question put with `tade_ask` is answered here: by an option it offers,
-  // or in the person's own words on the line the last one opens.
-  if (item.kind === 'asked' && item.asked !== null) return [...item.options, ANSWER_IN_WORDS]
-  if (item.options.length > 0) return [...item.options]
+  // A question put with `tade_ask` is answered by an option it offers, or in
+  // the person's own words in the box under them (`wordsFor`).
+  if (item.kind !== 'document' && item.options.length > 0) return [...item.options]
   if (item.kind === 'approval') return ['Allow', 'Deny']
-  // A document is answered in your own words — what Tade should do about it —
-  // or closed with nothing to do. The first opens a line to type it on.
-  if (item.kind === 'document') return [...item.options, ANSWER_IN_WORDS, 'Nothing follows']
+  // A document is answered in your own words — what Tade should do about it,
+  // in the box — by an option its agent offered, or closed with nothing to do.
+  if (item.kind === 'document') return [...item.options, 'Nothing follows']
   if (item.kind === 'proposal' && item.key.startsWith(PERSONA_KEY)) return ['Use it', 'Leave']
   if (item.kind === 'proposal') return ['Start', 'Leave']
   return []
@@ -362,7 +397,7 @@ export function renderDecision(
 ): Drawn {
   const items = frame.waiting ?? []
   const next = after(items, item)
-  const card = Math.min(width, CARD_MOST)
+  const card = cardWidth(width)
   const beside = width - card - 1 >= NEXT_LEAST ? width - card - 1 : 0
   const rows = cardRows(frame, item, card, skin, pointer)
   if (beside === 0) {
@@ -477,6 +512,10 @@ function cardRows(
       rows.push(row.build(), blank(width))
     })
   }
+  // Their own words, under the answers: typed here, never on a line elsewhere.
+  // An agent on another machine is answered there.
+  const machine = machineOf(item)
+  if (machine === null) rows.push(...boxRows(frame, item, width, skin), blank(width))
   // The doors, a second group: smaller, quieter, apart from the answers.
   const doors = new Row(width, skin, pointer).space(3)
   if (item.task) doors.chip('Open agent', open).space(2)
@@ -484,7 +523,6 @@ function cardRows(
   rows.push(doors.build(), blank(width))
   // Tade's, out of both: for whatever the buttons do not say — this machine's
   // Tade, so not for an agent on another, which is answered on it.
-  const machine = machineOf(item)
   if (machine !== null) {
     rows.push(
       new Row(width, skin, pointer)
@@ -503,6 +541,46 @@ function cardRows(
       .build(),
   )
   return rows
+}
+
+/**
+ * The answer box, `width` wide: a rule, the rows its editor drew (one, with
+ * what it is for, while nothing is typed), and a rule — each rule saying
+ * what is scrolled out of view past it, and the one below how to send while
+ * it has the keyboard. Pressing it puts the keyboard there.
+ */
+function boxRows(
+  frame: Frame,
+  item: Waiting,
+  width: number,
+  skin: Skin,
+): { text: string; hits: Hit[] }[] {
+  const drawn = frame.inboxBox?.key === item.key ? frame.inboxBox : null
+  const focused = drawn?.focused === true
+  const inner = boxWidth(width)
+  const tone = focused ? skin.signal : skin.chrome
+  const target: Target = { kind: 'action', name: DECISIONS_ACTIONS.box }
+  const at = (text: string): { text: string; hits: Hit[] } => ({
+    text: fit(`   ${text}`, width),
+    hits: [{ row: 0, from: 3, to: 3 + inner - 1, target, typed: true }],
+  })
+  const rule = (said: string | undefined, tail: string): string => {
+    const label = said && said.trim() !== '' && !/^─+$/.test(said) ? said : ''
+    if (label) return tone(fit(label, inner))
+    const keys = tail === '' || widthOf(tail) + 4 > inner ? '' : ` ${tail} `
+    return tone('─'.repeat(inner - widthOf(keys) - 1) + keys + '─')
+  }
+  const words = drawn?.lines ?? []
+  const body =
+    words.length > 0
+      ? words.map((line) => at(line))
+      : [
+          at(
+            ` ${drawn?.caret || ' '}${skin.hint(shortened(BOX_SAYS[wordsFor(item.key)], Math.max(1, inner - 3)))}`,
+          ),
+        ]
+  const sends = focused ? 'enter sends · shift+enter new line' : ''
+  return [at(rule(drawn?.rules[0], '')), ...body, at(rule(drawn?.rules[1], sends))]
 }
 
 /** What comes after it, a few lines each: its glyph, the agent and how long, the project, what it asks. */

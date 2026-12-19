@@ -436,10 +436,34 @@ export const MACHINE_SCREENS: Scenario[] = [
       'The Inbox, the rail’s first tile: what waits on you on every machine, grouped, each item ' +
       'its agent and how long, and the project it is of. The question in front is read at a ' +
       'width a line can be read at: where it came from, what it asks, its answers numbered and ' +
-      'apart with the one recommended in amber, the doors in a group of their own, and handing ' +
-      'it to Tade out of both — and what comes after it beside it.',
+      'apart with the one recommended in amber, a box under them for an answer in your own ' +
+      'words, the doors in a group of their own, and handing it to Tade out of both — and what ' +
+      'comes after it beside it.',
     state: inInbox(onThisMac()),
     frame: wide({ machines: machines(vps(), lab), waiting: INBOX }),
+  },
+  {
+    name: 'the-inbox-answered-in-your-own-words',
+    about:
+      'Answering the question in front in your own words, in the box under its answers and never ' +
+      'a line elsewhere: it has the keyboard, grew a row for each line typed (shift+enter) and ' +
+      'each it wrapped to, and says on its foot how to send.',
+    state: inInbox(onThisMac()),
+    frame: wide({
+      machines: machines(vps(), lab),
+      waiting: INBOX,
+      inboxBox: {
+        key: 'asked:q1',
+        lines: [
+          ' Neither yet: register it on a scratch repository first, so the test ',
+          ' delivery proves the doorbell without touching acme/checkout.',
+          ' Then wait for the doorbell there.\x1b_pi:c\x07\x1b_pi:fc\x07 \x1b_pi:/fc\x07',
+        ],
+        rules: ['─'.repeat(10), '─'.repeat(10)],
+        caret: '',
+        focused: true,
+      },
+    }),
   },
   {
     name: 'the-inbox-in-a-narrow-window',

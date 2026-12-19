@@ -12,13 +12,13 @@
    L  │                                          █│                                                                          │    checkout                      
       ┃ ▾ DOCUMENTS TO DECIDE  1                 █│   2   Wait for the doorbell                                              │    Leftover: a refund retried …  
       │                                          █│                                                                          │                                  
-      │   ¶ rankings-audit                  1h   █│   3   Answer in your own words…                                          │  ✗ refunds                   25m 
-      │     search                               █│                                                                          │    checkout                      
-      │                                          █│    Open agent    Later                                                   │    tests failed at 4f2a91c: re…  
+      │   ¶ rankings-audit                  1h   █│   ────────────────────────────────────────────────────────────────────   │  ✗ refunds                   25m 
+      │     search                               █│     Answer in your own words…                                            │    checkout                      
+      │                                          █│   ────────────────────────────────────────────────────────────────────   │    tests failed at 4f2a91c: re…  
       │ ▾ PROPOSALS AND REQUESTS  1              █│                                                                          │                                  
-      │                                          █│   or hand it to Tade — say what you want in your own words               │                                  
+      │                                          █│    Open agent    Later                                                   │                                  
       │   ◇ ledger-retry                    3h   ▕│                                                                          │                                  
-      │     checkout                             ▕│                                                                          │                                  
+      │     checkout                             ▕│   or hand it to Tade — say what you want in your own words               │                                  
       │                                          ▕│                                                                          │                                  
       │ ▾ RED CHECKS  1                          ▕│                                                                          │                                  
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

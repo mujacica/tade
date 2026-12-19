@@ -621,6 +621,20 @@ export interface Frame {
   bindings?: Readonly<Record<string, string>>
   /** The orchestrator's input, as its editor draws it, rules included, while it is being typed in. */
   input?: { lines: string[] }
+  /**
+   * The Inbox card's answer box, as its editor draws it, for the item `key`:
+   * its rows of text, none while it is empty; the rules above and below, with
+   * what they say of rows scrolled out of view; and the caret an empty box
+   * draws, empty where it does not have the keyboard (`inboxBoxIn`). Absent,
+   * the card draws it empty.
+   */
+  inboxBox?: {
+    key: string
+    lines: readonly string[]
+    rules: readonly [string, string]
+    caret: string
+    focused: boolean
+  }
   /** What extensions keep in the status bar. */
   statuses?: readonly {
     extension: string
