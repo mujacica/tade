@@ -284,9 +284,6 @@
   background: var(--amber);
   color: #171716;
 }
-.send.is-quiet {
-  opacity: 0.45;
-}
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -424,8 +421,8 @@
 /* Too short for a head and a box and anything between: the head steps aside. */
 @media (max-height: 520px) {
   .tade .mh {
-    min-height: calc(44px + var(--sat));
-    padding-top: var(--sat);
+    min-height: 44px;
+    padding-top: 0;
     padding-bottom: 0;
   }
   .tade .dock {

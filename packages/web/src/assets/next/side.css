@@ -125,6 +125,10 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+/* On the selected ground the faint tone is under 4.5:1: the dim one is not. */
+.ag.on .ag-t {
+  color: var(--dim);
+}
 .ag-s {
   grid-column: 2;
   color: var(--dim);
@@ -312,16 +316,25 @@
 .rows:focus-visible {
   outline: 0;
 }
+/* A group's heading is the window's, as the sidebar's `AGENTS` is (`.sb-h`):
+   upper case and spaced, its count in the faint tone beside it. In the page's
+   own face rather than Plex: the Inbox is a phone's first screen, and Plex for a
+   heading was 14 KB more to open it (Chrome has no `ui-monospace` to fall to). */
 .grp-fold {
   display: flex;
   align-items: center;
-  gap: var(--s1);
+  gap: var(--s2);
   width: 100%;
-  padding: var(--s3) var(--s4) var(--s1) var(--s3);
-  font-size: 12.5px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  padding: var(--s4) var(--s4) var(--s1) var(--s3);
+  font: 650 11px / 1.2 var(--ui);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--dim);
+}
+.grp-fold .grp-n {
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--faint);
 }
 .grp-fold:hover {
   color: var(--ink);
@@ -335,8 +348,9 @@
 }
 .is-project > .grp .grp-word {
   color: var(--ink);
-  font-size: 14px;
-  font-weight: 650;
+  font: 650 14px / 1.3 var(--ui);
+  letter-spacing: 0;
+  text-transform: none;
 }
 /* A heading's count is beside its word, as every section's is (`.sec .cn`). */
 .grp-n {
@@ -456,6 +470,7 @@
 .grp-rows:has(> li.has-press) > li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 102px;
+  column-gap: var(--s2);
   align-items: center;
 }
 .row-press {
@@ -464,8 +479,8 @@
   width: 88px;
   text-align: center;
   padding: 0 var(--s2);
-  border: 1px solid var(--line);
-  border-radius: 999px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
   background: var(--bg);
   color: var(--ink);
   font-size: 13px;

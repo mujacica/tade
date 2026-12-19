@@ -100,6 +100,7 @@ html {
 }
 body {
   margin: 0;
+  -webkit-tap-highlight-color: transparent;
   background: var(--bg);
   color: var(--ink);
   font: 400 15px / 1.5 var(--ui);
@@ -318,6 +319,16 @@ body:has(> .outside) {
 .btn:disabled {
   color: var(--faint);
   cursor: default;
+}
+/* A press answers the finger that holds it, as the window answers a key: the
+   selected ground while it is down, and nothing that moves. */
+@media (pointer: coarse) {
+  :is(.btn, .row, .ag, .qi, .wl, .tab, .ptab, .hit, .up-row, .gl):active:not(:disabled) {
+    background-color: var(--sel);
+  }
+  :is(.btn.main, .send:not(.is-quiet)):active:not(:disabled) {
+    background-color: color-mix(in srgb, var(--main) 82%, var(--main-ink));
+  }
 }
 .btn.main {
   background: var(--main);

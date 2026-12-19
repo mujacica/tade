@@ -335,18 +335,21 @@
 .in-work .grp-rows > li {
   border-bottom: 1px solid var(--line);
 }
+/* On a screen a group is a section, headed as every section is (`.sec`). */
 .in-work .grp-fold {
   padding: var(--s4) 0 var(--s2);
   border-bottom: 1px solid var(--line2);
+  font: 650 16px / 1.3 var(--ui);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
 }
 .in-work .sec:first-child .grp-fold {
   padding-top: 0;
 }
-.in-work .grp .grp-word {
-  font-size: 16px;
-}
 .in-work .grp-n {
   font-size: 13px;
+  color: var(--dim);
 }
 
 .addw .composer {
@@ -394,7 +397,7 @@
   }
   .screen:not(.project-screen) .mh {
     row-gap: var(--s2);
-    padding: calc(var(--s3) + var(--sat)) var(--s4) var(--s3);
+    padding: var(--s3) var(--s4);
   }
   .screen:not(.project-screen) .mh .acts {
     padding-left: 0;
@@ -478,13 +481,20 @@
   }
 }
 
-/* A project at a glance, and where things stand: one tile, a figure each and a
-   line under it. Only a state worth a look has an edge, in the state's colour. */
+/* A project at a glance, and where things stand: one band of figures split by
+   hairlines, as the window's foot sets its figures side by side. A figure is in
+   its state's tone, and that is all the colour there is: no box, no stripe. */
 .glance {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
-  gap: var(--s2);
+  grid-template-columns: repeat(auto-fit, minmax(156px, 1fr));
+  gap: 1px;
   margin: 0;
+  background: var(--line);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.glance > li {
+  background: var(--bg);
 }
 .glance-all {
   display: grid;
@@ -498,9 +508,7 @@
   width: 100%;
   height: 100%;
   min-height: 76px;
-  padding: var(--s3);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
+  padding: var(--s3) var(--s4);
 }
 button.gl:hover {
   background: var(--hover);
@@ -526,30 +534,17 @@ button.gl:hover {
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
-.gl.t-need {
-  box-shadow: inset 4px 0 0 var(--st-need);
-  border-color: var(--st-need);
-}
 .gl.t-need .gl-n {
   color: var(--st-need);
-}
-.gl.t-fail {
-  box-shadow: inset 4px 0 0 var(--st-fail);
 }
 .gl.t-fail .gl-n {
   color: var(--st-fail);
 }
-.gl:is(.t-work, .t-queue) {
-  box-shadow: inset 4px 0 0 var(--st-work);
-}
-.gl:is(.t-pass, .t-done) {
-  box-shadow: inset 4px 0 0 var(--st-done);
+.gl:is(.t-work, .t-queue) .gl-n {
+  color: var(--st-work);
 }
 .gl:is(.t-pass, .t-done) .gl-n {
   color: var(--st-done);
-}
-.gl.t-review {
-  box-shadow: inset 4px 0 0 var(--st-idle);
 }
 .gl.t-quiet .gl-n {
   color: var(--faint);
@@ -717,7 +712,6 @@ button.gl:hover {
 @media (max-width: 720px) {
   .glance {
     grid-template-columns: 1fr 1fr;
-    gap: var(--s1);
   }
   .gl {
     min-height: 68px;

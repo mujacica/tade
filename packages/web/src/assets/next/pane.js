@@ -131,8 +131,16 @@ export function paneOf(ctx) {
   const decide = decideOf()
   const dock = dockOf()
   const empty = el('p', { class: 'empty pane-empty' })
+  // Where what was asked for is gone, the way back is a press under it: on a
+  // phone nothing else on the screen leads anywhere.
+  const emptyBack = button('Back to the list', {
+    kind: 'pane-back',
+    icon: 'back',
+    does: () => ctx.back(),
+  })
+  const none = into(el('div', { class: 'pane-none' }), empty, emptyBack)
   const over = into(el('div', { class: 'wtop' }), head, about)
-  into(node, over, scroll, work.node, decide.node, work.todo, dock.node, empty, menu.node)
+  into(node, over, scroll, work.node, decide.node, work.todo, dock.node, none, menu.node)
   const todoList = work.todo.lastElementChild
   const [low, asksLow] = [LOW, ASKS_LOW].map((query) => globalThis.matchMedia?.(query))
   for (const one of [low, asksLow])
@@ -651,7 +659,8 @@ export function paneOf(ctx) {
       about.hidden = !agent
       work.node.hidden = !agent
       scroll.hidden = row === null || agent
-      empty.hidden = row !== null
+      none.hidden = row !== null
+      emptyBack.hidden = next.none === ''
       textIn(empty, next.none)
       topHeading(title, next.alone)
       // Nothing to title the page by but that it is not here.

@@ -233,7 +233,8 @@ describe('a project at a glance', () => {
     const split = glanceSplit(glanceOf(projectView(store, rows, 'app', HOME, NOW), NOW))
     // The fixture's desk finished something today, so that is a tile too.
     expect(split.tiles.map((one) => one.key)).toEqual(['work', 'queue', 'done'])
-    expect(split.rest).toBe('Needs you: 0 · Checks: — · Open for review: 0 · To decide: 0')
+    // A known nought is left out; a figure nobody could say is still said.
+    expect(split.rest).toBe('Checks: —')
   })
 
   it('says the checks as the list under it says them', () => {

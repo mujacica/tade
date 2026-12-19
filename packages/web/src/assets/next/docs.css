@@ -63,7 +63,7 @@
   border-left-color: var(--line2);
 }
 .doc-pane .doc-decide {
-  padding-bottom: calc(var(--s4) + var(--sab));
+  padding-bottom: var(--s4);
 }
 .doc-decide .asked-of {
   min-height: 44px;

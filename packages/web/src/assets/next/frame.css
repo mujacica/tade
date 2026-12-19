@@ -207,8 +207,12 @@ body.on-inbox .grip-side {
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: center;
-  font: 500 10.5px / 1.2 var(--ui);
+  font: 500 11px / 1.2 var(--ui);
   color: var(--dim);
+}
+/* A tile's letter and badge, drawn (`rail.js` `drawnIn`). */
+[data-drawn]::before {
+  content: attr(data-drawn);
 }
 .rail-tile.on .rail-tip {
   color: var(--ink);

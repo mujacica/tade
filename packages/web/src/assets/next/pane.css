@@ -13,13 +13,26 @@
 .pane:focus-visible {
   outline: 0;
 }
-.pane-empty {
+.pane-none {
   margin: auto;
+  display: grid;
+  justify-items: center;
+  gap: var(--s3);
+  padding: 0 var(--s4);
+}
+.pane-empty {
   text-align: center;
 }
+/* Back to the list, where nothing beside it is: a phone. */
+.pane-back {
+  display: none;
+}
+/* The phone's top band is the top bar's to keep clear, and it is over every head:
+   a head that kept it too drew it twice, an empty band over every agent. Where
+   the top bar steps aside (a pushed screen on a short one), the head keeps it. */
 .mh {
-  min-height: calc(56px + var(--sat));
-  padding: calc(var(--s2) + var(--sat)) max(var(--s5), (100% - var(--col, 100%)) / 2) var(--s2);
+  min-height: 56px;
+  padding: var(--s2) max(var(--s5), (100% - var(--col, 100%)) / 2) var(--s2);
   flex: none;
   display: flex;
   align-items: center;
@@ -229,9 +242,10 @@
   align-items: center;
   flex-wrap: wrap;
 }
+/* Never the phone's bottom band: the tabs or the foot bar under it keep that. */
 .dock {
   flex: none;
-  padding: var(--s3) var(--s5) calc(var(--s4) + var(--sab));
+  padding: var(--s3) var(--s5) var(--s4);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s1);
@@ -279,6 +293,13 @@
 }
 .send:hover {
   background: var(--main);
+}
+/* Nothing to send yet: the arrow alone, quiet, never a dimmed amber block. */
+.send.is-quiet,
+.send.is-quiet:hover {
+  background: none;
+  border-color: transparent;
+  color: var(--faint);
 }
 
 /* Words a model wrote, as markdown (`markdown.js`). */
@@ -495,8 +516,11 @@
 }
 @media (max-width: 720px) {
   .mh {
-    padding: calc(var(--s1) + var(--sat)) var(--s4) var(--s2) var(--s2);
+    padding: var(--s1) var(--s4) var(--s2) var(--s2);
     gap: 0 var(--s2);
+  }
+  .pane-back {
+    display: inline-flex;
   }
   .mh .back {
     display: inline-flex;
@@ -534,14 +558,18 @@
     padding-right: var(--s4);
   }
   .dock {
-    padding-bottom: calc(var(--s3) + var(--sab));
+    padding-bottom: var(--s3);
   }
 }
 @media (max-height: 520px) {
   .mh {
+    min-height: 46px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+  body.pushed .mh {
     min-height: calc(46px + var(--sat));
     padding-top: calc(2px + var(--sat));
-    padding-bottom: 2px;
   }
   .mh .acts {
     flex-basis: auto;
@@ -557,7 +585,7 @@
   }
   .dock {
     padding-top: var(--s2);
-    padding-bottom: calc(var(--s2) + var(--sab));
+    padding-bottom: var(--s2);
   }
 }
 @media (pointer: coarse) {

@@ -400,7 +400,10 @@ export function findOf(ctx) {
         textIn(item.children[0], one.name)
         // Where it is, never what it says: a passage only for something said.
         textIn(item.children[1], one.words === undefined ? (one.where ?? '') : one.said)
-        textIn(item.children[2], one.group)
+        // What kind of thing it is, once at the head of each run of them: the
+        // same word down every row of a list is a column of noise.
+        const before = rows[rows.indexOf(one) - 1]
+        textIn(item.children[2], before?.group === one.group ? '' : one.group)
       },
     )
     input.setAttribute('aria-activedescendant', rows.length === 0 ? '' : `hit-${at}`)

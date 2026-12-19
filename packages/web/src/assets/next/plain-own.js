@@ -300,8 +300,15 @@ export function devicesPage(away, mine, told, now) {
 export const toldOf = (state, { ON, OFF, PUSH_SAID }) => ({
   on: state === ON,
   can: state === ON || state === OFF,
-  said: state === ON || state === OFF ? '' : (PUSH_SAID[state] ?? 'This machine sends none.'),
+  said:
+    state === ON || state === OFF ? '' : sentenceOf(PUSH_SAID[state] ?? 'This machine sends none.'),
 })
+
+/** Words said on a line of their own, as a sentence: its capital and its stop. */
+const sentenceOf = (words) => {
+  const whole = `${words[0]?.toUpperCase() ?? ''}${words.slice(1)}`
+  return /[.?!]$/.test(whole) ? whole : `${whole}.`
+}
 
 const DAY = 86_400_000
 const whenSaid = (at, now) => {

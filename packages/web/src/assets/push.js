@@ -215,7 +215,7 @@ export function keyBytes(key) {
  */
 export const PUSH_SAID = {
   [NOT_OFFERED]:
-    'this machine sends none: at the machine, Settings → Away view, “Install the page” and “Get notifications” turn them on',
+    'This machine sends none. At the machine, turn on “Install the page” and “Get notifications” under Settings → Away view.',
   [INSECURE]: 'needs https or this machine itself; a LAN address is not',
   [CANNOT]: `this browser will not offer notifications here — ${NEEDS_HOME_SCREEN}`,
   [DENIED]: 'notifications are blocked for this page in your browser’s own settings',

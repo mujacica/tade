@@ -170,6 +170,14 @@
     max-height: none;
     padding-top: var(--sat);
   }
+  /* The box keeps the room for what is typed: Close is its cross, and says its name. */
+  .find-line > .btn:last-child {
+    min-width: 44px;
+    justify-content: center;
+  }
+  .find-line > .btn:last-child .btn-words {
+    display: none;
+  }
 }
 /* A finger's row at every width: a foldable or a phone on its side is wider than 720. */
 @media (pointer: coarse) {

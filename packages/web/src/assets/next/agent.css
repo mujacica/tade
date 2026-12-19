@@ -689,6 +689,38 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   .mtabs {
     padding: 0 var(--s2);
   }
+  /* One line of tabs that slides, never a second line holding the last alone. */
+  .tree-nav.mtabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tree-nav.mtabs::-webkit-scrollbar {
+    display: none;
+  }
+  .mtabs > .tree-tab {
+    flex: none;
+  }
+  /* Two lines, never three: the way back, its name, search and its menu; then
+     its state, its project and the one press for that state. */
+  .wtop:not(.is-line) > .mh::after {
+    content: "";
+    flex-basis: 100%;
+    height: 0;
+    order: 2;
+  }
+  .wtop:not(.is-line) > .mh h2 {
+    flex: 1 1 0;
+  }
+  .wtop:not(.is-line) > .mh .mtools {
+    order: 1;
+  }
+  .wtop:not(.is-line) > .mh :is(.head-state, .persona-mark, .sub) {
+    order: 3;
+  }
+  .wtop:not(.is-line) > .mh .acts {
+    order: 4;
+  }
 }
 /* A phone on its side while it asks: the answers come before the line saying
    words go through Tade, which the box's placeholder says too (`is-via`). */

@@ -334,12 +334,22 @@ function tileNode(ctx) {
   return node
 }
 
+/**
+ * A tile's letter or badge, drawn rather than written (`[data-drawn]::before`):
+ * it is a picture of the name, not words of it, and as text it began the words a
+ * tile shows with `L` or `9`, which its name must start with (WCAG 2.5.3, axe's
+ * `label-content-name-mismatch`): somebody saying "click laptop" reached nothing.
+ */
+function drawnIn(node, words) {
+  if (node.dataset.drawn !== words) node.dataset.drawn = words
+}
+
 /** The class a tile's tone and edge are drawn with. */
 const toneClass = (tile) => `tone-${tile.tone === null ? 'off' : tile.tone}`
 
 function tileIn(node, tile) {
   node.dataset.place = tile.id
-  textIn(node.firstChild, tile.mono)
+  drawnIn(node.firstChild, tile.mono)
   for (const one of [...node.classList])
     if (one.startsWith('tone-') || one.startsWith('edge-')) node.classList.remove(one)
   node.classList.add(toneClass(tile))
@@ -347,7 +357,7 @@ function tileIn(node, tile) {
   if (node.children[2] !== undefined) textIn(node.children[2], tile.name)
   const words = badgeSaid(tile.need)
   const badge = node.children[1]
-  textIn(badge, words)
+  drawnIn(badge, words)
   badge.hidden = tile.need === null || tile.need <= 0
   classOn(badge, 'is-dot', words === '' && (tile.need ?? 0) > 0)
   classOn(node, 'on', tile.on)
@@ -443,7 +453,9 @@ export function pillOf(ctx) {
   const mono = el('span', { class: 'mono-tile', attrs: { 'aria-hidden': 'true' } })
   const name = el('span', { class: 'pill-name' })
   const elsewhere = el('span', { class: 'else' })
-  into(node, mono, name, elsewhere)
+  // A space between the name and its count, so its words read `laptop 9` as its
+  // name says them, and never `laptop9` (WCAG 2.5.3). The gap is the pill's own.
+  into(node, mono, name, ' ', elsewhere)
   node.addEventListener('click', () => ctx.openSheet())
   return {
     node,
@@ -452,7 +464,7 @@ export function pillOf(ctx) {
       const is = pillSaid(tilesNow, inbox)
       node.hidden = tilesNow.length < 2 || is === null
       if (is === null) return
-      textIn(mono, is.mono)
+      drawnIn(mono, is.mono)
       textIn(name, is.name)
       textIn(elsewhere, is.n > 0 ? String(is.n) : '')
       elsewhere.hidden = is.n === 0

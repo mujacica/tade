@@ -175,7 +175,7 @@
   background: var(--bg);
   color: var(--ink);
   font: inherit;
-  resize: vertical;
+  resize: none;
 }
 .icard-own-acts {
   display: flex;
@@ -232,9 +232,9 @@
   gap: var(--s2);
 }
 .up-next-h {
-  font-size: 13px;
-  font-weight: 650;
-  letter-spacing: 0.06em;
+  /* As the list's headings are (`.grp-fold`). */
+  font: 650 11px / 1.2 var(--ui);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--dim);
 }

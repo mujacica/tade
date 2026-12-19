@@ -535,8 +535,10 @@ export function glanceOf(view, now, stands = []) {
  */
 export function glanceSplit(tiles) {
   const loud = tiles.filter((one) => one.tone !== 'quiet')
+  // A figure known to be nought says nothing a person needs: left out, never
+  // drawn as a row of zeros. One nobody could say (`—`) is still said.
   const rest = tiles
-    .filter((one) => one.tone === 'quiet')
+    .filter((one) => one.tone === 'quiet' && !(one.n === 0 && one.shown === undefined))
     .map(
       (one) =>
         `${one.word}: ${(one.shown ?? (one.n === null ? '—' : String(one.n))).toLowerCase()}`,
