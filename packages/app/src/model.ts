@@ -387,7 +387,7 @@ export interface AppState {
    */
   leading: boolean
   /** Sizes you dragged the dividers to, over the ones the config gives. */
-  sizes: { sidebarWidth?: number; stripHeight?: number; railWidth?: number }
+  sizes: { sidebarWidth?: number; stripHeight?: number; railWidth?: number; nextWidth?: number }
   /**
    * What is on the orchestrator's line, open or not: it belongs to the
    * orchestrator rather than to the focus, so moving away keeps it and coming
@@ -403,7 +403,7 @@ export interface AppState {
    */
   turnThere: string | null
   /** A divider being dragged. */
-  resizing: 'rail' | 'sidebar' | 'bottom' | 'split' | 'terminal-split' | null
+  resizing: 'rail' | 'sidebar' | 'bottom' | 'split' | 'terminal-split' | 'next' | null
   /**
    * A scrollbar being dragged: which region's, where its track is on the
    * screen, what it was drawn from, and where in the thumb it was taken hold
@@ -1434,14 +1434,19 @@ export function showOrchestrator(state: AppState): AppState {
  * Drag a divider to a cell. The rail is as wide as the column you let go at,
  * and the sidebar as wide as the columns from the rail's edge to there
  * (`window.left`, the rail and its edge, none without one); the bottom panel
- * as tall as the rows from there to the buttons. `draw` clamps all three to
- * what the window can hold, and snaps the rail (`railWidthOf`).
+ * as tall as the rows from there to the buttons; the Inbox's UP NEXT as wide
+ * as the columns from there to the window's right edge (`window.width`). `draw`
+ * clamps them all to what the window can hold, and snaps the rail (`railWidthOf`).
  */
 export function resizeTo(
   state: AppState,
   at: { x: number; y: number },
-  window: { height: number; left?: number },
+  window: { height: number; left?: number; width?: number },
 ): AppState {
+  if (state.resizing === 'next' && window.width !== undefined) {
+    const nextWidth = Math.max(1, window.width - 1 - at.x)
+    return { ...state, sizes: { ...state.sizes, nextWidth } }
+  }
   if (state.resizing === 'rail') {
     return { ...state, sizes: { ...state.sizes, railWidth: Math.max(1, at.x) } }
   }

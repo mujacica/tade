@@ -23,6 +23,12 @@ describe('resolveLayout', () => {
     expect(layout.stripHeight).toBe(DEFAULTS.stripHeight)
   })
 
+  it('makes the Inbox’s UP NEXT as wide as the list unless it was dragged', () => {
+    expect(resolveLayout({}, big).nextWidth).toBe(DEFAULTS.sidebarWidth)
+    expect(resolveLayout({ sidebarWidth: 30 }, big).nextWidth).toBe(30)
+    expect(resolveLayout({ sidebarWidth: 30, nextWidth: 52 }, big).nextWidth).toBe(52)
+  })
+
   it('keeps the default sidebar at every width that has room for it', () => {
     // The width it was dragged to and lived at: task names read whole.
     expect(resolveLayout({}, big).sidebarWidth).toBe(DEFAULTS.sidebarWidth)
@@ -81,6 +87,11 @@ describe('resolveLayout', () => {
 })
 
 describe('asRemembered', () => {
+  it('reads back how wide the Inbox’s UP NEXT was dragged', () => {
+    expect(asRemembered({ focused: null, nextWidth: 37 })).toEqual({ focused: null, nextWidth: 37 })
+    expect(asRemembered({ focused: null, nextWidth: -3 })).toEqual({ focused: null })
+  })
+
   it('reads back how each linked server is seen, and leaves out what has the wrong shape', () => {
     expect(
       asRemembered({

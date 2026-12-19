@@ -34,6 +34,8 @@ export interface LayoutPrefs {
   rail?: boolean
   /** Columns for the rail, as dragged to; snapped and clamped by `railWidthOf`. */
   railWidth?: number
+  /** Columns for the Inbox's UP NEXT beside the card, as dragged to. */
+  nextWidth?: number
 }
 
 export interface Layout {
@@ -56,6 +58,12 @@ export interface Layout {
   stripHeight: number
   /** What is left for the agent's own screen. */
   mainWidth: number
+  /**
+   * Columns the Inbox's UP NEXT wants beside the card: as dragged, else as wide
+   * as the Inbox list is (`sidebarWidth`), so the card has the rest. Shared out
+   * against the card where it is drawn (`decisionColumns`).
+   */
+  nextWidth: number
   bodyHeight: number
 }
 
@@ -198,6 +206,9 @@ export function resolveLayout(
     sidebarWidth,
     stripHeight: Math.max(stripHeight, room),
     mainWidth: width - sidebarWidth - 1,
+    // Unasked, UP NEXT is as wide as the list beside it, the same width the
+    // sidebar's default was chosen for: the card gets the rest.
+    nextWidth: prefs.nextWidth ?? sidebarWidth,
     bodyHeight,
   }
 }
@@ -328,6 +339,8 @@ export interface RememberedWindow {
   /** The machine rail as wide as it was dragged, or folded and opened to. */
   railWidth?: number
   stripHeight?: number
+  /** The Inbox's UP NEXT as wide as it was dragged. */
+  nextWidth?: number
   /** `H` beside AGENTS was on: the finished agents are kept out of the list. */
   hidingDone?: boolean
   /** The sidebar sections you folded shut, by id. */
@@ -424,6 +437,7 @@ export function asRemembered(value: unknown): RememberedWindow | null {
     ...size('sidebarWidth'),
     ...size('railWidth'),
     ...size('stripHeight'),
+    ...size('nextWidth'),
     ...(typeof raw.hidingDone === 'boolean' ? { hidingDone: raw.hidingDone } : {}),
     ...(folded ? { folded } : {}),
     ...(opened ? { opened } : {}),

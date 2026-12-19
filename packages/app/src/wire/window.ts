@@ -290,7 +290,7 @@ export class Window implements Subject {
    * the order of agents and projects, where you were in each, what was folded.
    */
   restoreView(): void {
-    const { sidebarWidth, stripHeight, railWidth, order, projectOrder, spots, ...view } =
+    const { sidebarWidth, stripHeight, railWidth, nextWidth, order, projectOrder, spots, ...view } =
       this.recall()
     const state = this.wire.state
     this.wire.put({
@@ -299,6 +299,7 @@ export class Window implements Subject {
         ...(sidebarWidth ? { sidebarWidth } : {}),
         ...(stripHeight ? { stripHeight } : {}),
         ...(railWidth ? { railWidth } : {}),
+        ...(nextWidth ? { nextWidth } : {}),
       },
       order: order ?? {},
       projectOrder: projectOrder ?? [],
@@ -414,6 +415,7 @@ export class Window implements Subject {
       ...(sidebarWidth ? { sidebarWidth } : {}),
       ...(stripHeight ? { stripHeight } : {}),
       ...(sizes.railWidth ? { railWidth: sizes.railWidth } : {}),
+      ...(sizes.nextWidth ? { nextWidth: sizes.nextWidth } : {}),
       bottom: this.wire.state.bottomMode,
       grow: this.growing(),
       rail,

@@ -65,10 +65,8 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     waitingCounts(frame.waiting ?? []).total,
     state.side === 'decisions',
   )
-  const { railWidth, stripWidth, sidebarWidth, stripHeight, mainWidth, bodyHeight } = resolveLayout(
-    { ...frame.layout, ...state.sizes, bottom: state.bottomMode, grow, rail },
-    frame,
-  )
+  const { railWidth, stripWidth, sidebarWidth, stripHeight, mainWidth, nextWidth, bodyHeight } =
+    resolveLayout({ ...frame.layout, ...state.sizes, bottom: state.bottomMode, grow, rail }, frame)
   // The sidebar and the pane start past the rail and its edge.
   const railCols = railWidth > 0 ? railWidth + 1 : 0
   // The clamped width, not the asked-for one: a terminal too narrow to hold a
@@ -123,8 +121,8 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
   const right = carry(
     region(
       'main',
-      [mainWidth, bodyHeight],
-      (s, f) => renderMain(s, f, mainWidth, bodyHeight, skin, seenPointer),
+      [mainWidth, bodyHeight, nextWidth],
+      (s, f) => renderMain(s, f, mainWidth, bodyHeight, skin, seenPointer, nextWidth),
       seen,
     ),
   )

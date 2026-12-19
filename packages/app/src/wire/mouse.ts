@@ -404,6 +404,7 @@ export class Mouse {
           resizeTo(this.wire.state, event, {
             height: Math.max(6, this.deps.size().rows),
             left: railWidth > 0 ? railWidth + 1 : 0,
+            width: this.deps.size().columns,
           }),
         )
         return true

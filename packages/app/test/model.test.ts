@@ -668,6 +668,13 @@ describe('the bottom panel', () => {
     )
     expect(bottom).toMatchObject({ sizes: { stripHeight: 18 }, bottomMode: 'open' })
     expect(resizeTo(state(), { x: 1, y: 1 }, { height: 50 }).sizes).toEqual({})
+    // The Inbox's UP NEXT is measured from the window's right edge.
+    const next = resizeTo(
+      { ...state(), resizing: 'next' },
+      { x: 150, y: 5 },
+      { height: 50, width: 200 },
+    )
+    expect(next.sizes).toEqual({ nextWidth: 49 })
   })
 })
 

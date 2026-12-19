@@ -501,7 +501,7 @@ export class Keyboard implements Subject {
     this.syncBox(key)
     const focused = inboxBoxIn(state) === key && this.wire.face.fronts
     this.box.focused = focused
-    const drawn = this.box.render(boxWidth(cardWidth(layout.mainWidth)))
+    const drawn = this.box.render(boxWidth(cardWidth(layout.mainWidth, layout.nextWidth)))
     const top = drawn[0] ?? ''
     const body = drawn.slice(1, -1)
     const bottom = drawn.at(-1) ?? ''

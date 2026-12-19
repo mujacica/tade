@@ -13,6 +13,7 @@ import {
   BOX_SAYS,
   CARD_MOST,
   DECISIONS_ACTIONS,
+  decisionColumns,
   decisionSections,
   inboxHead,
   inboxWhose,
@@ -170,14 +171,27 @@ describe('the main pane', () => {
 
   it('reads at a width a line can be read at, with what comes after it beside it', () => {
     const next = folded()[0]!
-    const rows = renderDecision(frameOf([asked, next]), asked, 120, 24, COLOUR, NO_POINTER).rows
+    const drawn = renderDecision(frameOf([asked, next]), asked, 120, 24, COLOUR, NO_POINTER, 40)
+    const rows = drawn.rows
     for (const row of rows) expect(visibleWidth(row)).toBe(120)
     const text = rows.map(plain)
-    // The card stops at CARD_MOST, and UP NEXT starts after its edge.
-    expect(text.every((row) => row.slice(CARD_MOST, CARD_MOST + 1) === '│')).toBe(true)
-    const beside = text.map((row) => row.slice(CARD_MOST))
+    // UP NEXT takes the 40 it wants at the right, and the card the rest.
+    const edge = 120 - 40 - 1
+    expect(text.every((row) => row.slice(edge, edge + 1) === '│')).toBe(true)
+    // The line between them is a divider to drag.
+    expect(drawn.hits.some((hit) => hit.from === edge && hit.target.kind === 'divider')).toBe(true)
+    const beside = text.map((row) => row.slice(edge))
     expect(beside.some((row) => row.includes('UP NEXT  1'))).toBe(true)
     expect(beside.some((row) => row.includes(next.task?.split('/')[1] ?? '—'))).toBe(true)
+  })
+
+  it('shares the pane: UP NEXT as wide as it wants, the card never under its least, nor drawn past CARD_MOST', () => {
+    expect(decisionColumns(200, 43)).toEqual({ card: 156, drawn: CARD_MOST, next: 43 })
+    // Dragged narrower than it can be read at, or wider than leaves the card its room.
+    expect(decisionColumns(200, 5).next).toBe(30)
+    expect(decisionColumns(120, 100)).toEqual({ card: 50, drawn: 50, next: 69 })
+    // No room for both: it goes under the card.
+    expect(decisionColumns(80, 43)).toEqual({ card: 80, drawn: 74, next: 0 })
   })
 
   it('puts what comes after it under the card where there is no room beside it', () => {

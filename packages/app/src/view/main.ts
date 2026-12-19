@@ -1,6 +1,7 @@
 import { duration, printable } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
 import { type Hit, pointingIn, rowHit, type ScrollArea, sameTarget, type Target } from '../hits.ts'
+import { DEFAULTS } from '../layout.ts'
 import { linkedRow } from '../links.ts'
 import {
   type AgentPane,
@@ -52,12 +53,18 @@ export function renderMain(
   height: number,
   skin: Skin,
   pointer: Pointer,
+  /** The columns the Inbox's UP NEXT wants beside the card (`Layout.nextWidth`). */
+  nextWidth: number = DEFAULTS.sidebarWidth,
 ): Drawn {
   // DECISIONS down the side: the main pane is the chosen item's, or what is ticked.
   if (state.side === 'decisions') {
     if (state.ticked.length > 1) return renderTicked(state, frame, width, height, skin, pointer)
     const chosen = frame.waiting?.find((one) => one.key === state.decision)
-    if (chosen) return renderDecision(frame, chosen, width, height, skin, pointer)
+    if (chosen) {
+      const edge = { kind: 'divider', edge: 'next' } as const
+      const lit = state.resizing === 'next' || sameTarget(state.hover, edge)
+      return renderDecision(frame, chosen, width, height, skin, pointer, nextWidth, lit)
+    }
   }
   const pane = state.panes.find((p) => p.task === state.focused)
   if (!pane && state.showingPlan) return renderPlan(state, frame, width, height, skin, pointer)

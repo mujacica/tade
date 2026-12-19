@@ -9,6 +9,7 @@ import {
 } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
 import { type Hit, pointingIn, sameTarget, shift, type Target } from '../hits.ts'
+import { DEFAULTS } from '../layout.ts'
 import type { AppState } from '../model.ts'
 import type { Band, Look, Skin } from '../skin.ts'
 import { refOf } from '../there.ts'
@@ -48,9 +49,29 @@ export function boxWidth(card: number): number {
   return Math.max(4, card - 6)
 }
 
-/** The card's width in a main pane this wide (`CARD_MOST`). */
-export function cardWidth(pane: number): number {
-  return Math.min(pane, CARD_MOST)
+/**
+ * How a main pane this wide is shared between the card and UP NEXT, which
+ * wants `next` columns (dragged, else as wide as the Inbox list: `Layout.nextWidth`).
+ * UP NEXT is given what it wants between `NEXT_LEAST` and what leaves the card
+ * `CARD_LEAST`, and the card the rest; with no room for both, UP NEXT goes
+ * under the card (`next: 0`). `card` is the columns the card has, `drawn` the
+ * ones it is drawn in (`CARD_MOST`), the rest of `card` blank.
+ */
+export function decisionColumns(
+  pane: number,
+  next: number,
+): { card: number; drawn: number; next: number } {
+  if (pane - 1 - NEXT_LEAST < CARD_LEAST) {
+    return { card: pane, drawn: Math.min(pane, CARD_MOST), next: 0 }
+  }
+  const beside = Math.min(Math.max(next, NEXT_LEAST), pane - 1 - CARD_LEAST)
+  const card = pane - 1 - beside
+  return { card, drawn: Math.min(card, CARD_MOST), next: beside }
+}
+
+/** The columns the card is drawn in, in a main pane this wide beside an UP NEXT that wants `next`. */
+export function cardWidth(pane: number, next: number): number {
+  return decisionColumns(pane, next).drawn
 }
 
 /** The actions this drawing's controls name: `wire/decisions.ts` answers them. */
@@ -361,6 +382,8 @@ function kindWords(item: Waiting): string {
 export const CARD_MOST = 74
 /** The least room UP NEXT is given beside the card; with less it goes under it. */
 const NEXT_LEAST = 30
+/** The least room the card keeps beside UP NEXT, however wide UP NEXT was dragged. */
+const CARD_LEAST = 50
 /** How many of what comes after it UP NEXT shows. */
 const NEXT_MOST = 4
 
@@ -394,12 +417,17 @@ export function renderDecision(
   height: number,
   skin: Skin,
   pointer: Pointer,
+  /** The columns UP NEXT wants beside the card: `Layout.nextWidth`. */
+  nextWidth: number = DEFAULTS.sidebarWidth,
+  /** Its divider is being dragged or pointed at. */
+  lit = false,
 ): Drawn {
   const items = frame.waiting ?? []
   const next = after(items, item)
-  const card = cardWidth(width)
-  const beside = width - card - 1 >= NEXT_LEAST ? width - card - 1 : 0
-  const rows = cardRows(frame, item, card, skin, pointer)
+  const columns = decisionColumns(width, nextWidth)
+  const card = columns.drawn
+  const beside = columns.next
+  const rows = cardRows(frame, item, card, skin, pointer).map((row) => padTo(row, columns.card))
   if (beside === 0) {
     if (next.length > 0) {
       rows.push(blank(card), { text: skin.chrome('─'.repeat(card)), hits: [] })
@@ -413,13 +441,21 @@ export function renderDecision(
     blank(beside),
     ...nextRows(next, beside, skin, pointer, frame.now ?? 0, NEXT_MOST),
   ]
+  // The line between them is a handle, as the sidebar's is: it lights up
+  // under the pointer, and dragging it moves it (`sizes.nextWidth`).
+  const edge: Target = { kind: 'divider', edge: 'next' }
+  const between = lit ? skin.signal('┃') : skin.chrome('│')
   const out: { text: string; hits: Hit[] }[] = []
   for (let i = 0; i < height; i++) {
-    const left = rows[i] ?? blank(card)
+    const left = rows[i] ?? blank(columns.card)
     const right = side[i] ?? blank(beside)
     out.push({
-      text: `${left.text}${skin.chrome('│')}${right.text}`,
-      hits: [...left.hits, ...shift(right.hits, 0, card + 1)],
+      text: `${left.text}${between}${right.text}`,
+      hits: [
+        ...left.hits,
+        { row: 0, from: columns.card, to: columns.card, target: edge },
+        ...shift(right.hits, 0, columns.card + 1),
+      ],
     })
   }
   return stack(out)
