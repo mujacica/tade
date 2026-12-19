@@ -613,9 +613,10 @@ body.held .pane .scroll {
   }
 }
 
-/* A phone: the same parts, stacked. The machine along the top, the projects
-   a row of tabs under it, one screen at a time — the agents (home), an agent,
-   the Inbox, Tade, Settings — the strip's line pinned over four tabs. */
+/* A phone: the same parts, stacked. The machine and the project tabs one row
+   along the top, the tabs scrolling sideways past it; one screen at a time —
+   the agents (home), an agent, the Inbox, Tade, Settings — the strip's line
+   pinned over four tabs. */
 @media (max-width: 720px) {
   body,
   body.on-inbox,
@@ -636,20 +637,24 @@ body.held .pane .scroll {
     display: none;
   }
   .top {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: var(--s2);
     padding: calc(var(--s2) + var(--sat)) var(--s3) var(--s2);
   }
+  /* The machine first, whole: the tabs keep the rest of the row and scroll. */
   .top-here {
     display: flex;
     align-items: center;
     gap: var(--s2);
-    min-height: 40px;
-    flex: 1 1 100%;
+    min-height: 44px;
+    flex: none;
     font-weight: 650;
   }
+  .top-here .machine-pill {
+    max-width: 45vw;
+  }
   .top-tabs {
-    flex-basis: 100%;
+    flex: 1 1 auto;
   }
   /* The pill names the machine where there is one; inside an agent, its own head says where. */
   body.has-rail .top-name,
@@ -753,18 +758,10 @@ body.held .pane .scroll {
   body.pushed .top {
     display: none;
   }
-  /* The machine and the project tabs on one line, so the list keeps the room. */
+  /* The machine and the project tabs' one line, tighter, so the list keeps the room. */
   .top {
-    flex-wrap: nowrap;
     padding-top: calc(var(--s1) + var(--sat));
     padding-bottom: var(--s1);
-  }
-  .top-here,
-  .top-tabs {
-    flex-basis: auto;
-  }
-  .top-here {
-    flex: none;
   }
   .tab {
     min-height: 44px;
