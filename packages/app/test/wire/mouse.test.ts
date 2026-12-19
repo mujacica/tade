@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
@@ -127,6 +127,9 @@ describe('the window, under the pointer', () => {
       })
       before = made.id
     }
+    // A side narrower than the chain, as dragged: the default is wide enough
+    // (`DEFAULTS.sidebarWidth`) that the chain fits and there is nothing to slide.
+    writeFileSync(join(home, 'window.json'), JSON.stringify({ focused: null, sidebarWidth: 26 }))
     terminal.columns = 100
     terminal.rows = 30
     await start()
