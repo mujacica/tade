@@ -40,7 +40,7 @@ describe('the window, starting and ending agents', () => {
       screenOf(terminal.written).some((row) => row.includes('AGENTS')),
     )
     // The + beside AGENTS: where agents are, not a button at the foot.
-    const lines = screenOf(terminal.written)
+    const lines = Array.from(screenOf(terminal.written), (row) => row ?? '')
     const row = lines.findIndex((line) => line.includes('AGENTS'))
     click(lines[row]?.indexOf('+') ?? 0, row)
     const deadline = Date.now() + 20_000
@@ -61,7 +61,7 @@ describe('the window, starting and ending agents', () => {
     // One of the two is finished, so there is something to clean up.
     await client.markDone('app/refunds', { by: 'you' })
     const heading = () => {
-      const lines = screenOf(terminal.written)
+      const lines = Array.from(screenOf(terminal.written), (row) => row ?? '')
       const row = lines.findIndex((line) => line.includes('AGENTS'))
       return { row, text: lines[row] ?? '' }
     }
@@ -93,6 +93,10 @@ describe('the window, starting and ending agents', () => {
       worktree,
     )
     repo.commit('tidy the readme', { 'README.md': '# fixture\n\ntidy\n' }, worktree)
+    // Wide enough for the subject beside what it touched: at 80 columns the
+    // sidebar's 43 leave the page a pane where a subject is cut to `charg…`,
+    // and this is about whose commits are counted, not about a narrow pane.
+    terminal.resize(120, 30)
     await start()
     await until('the first frame', () => terminal.written.includes('refunds'))
     const tab = find('actions')
@@ -101,15 +105,21 @@ describe('the window, starting and ending agents', () => {
     await until('the page', () =>
       screenOf(terminal.written).some((row) => row.includes('THIS AGENT')),
     )
-    const page = screenOf(terminal.written).join('\n')
+    const lines = Array.from(screenOf(terminal.written), (row) => row ?? '')
+    const page = lines.join('\n')
     // Its own commit is under its own heading, with what it touched. The
-    // other one is on the branch and not its work, so it is not counted here.
-    expect(page).toContain('charge once on ret')
+    // other one is on the branch and not its work, so it is not counted there:
+    // it is under ALSO ON THIS BRANCH, the page's next section but one.
+    const from = lines.findIndex((row) => row.includes('THIS AGENT'))
+    const to = lines.findIndex((row) => row.includes('CHECKS'))
+    const own = lines.slice(from, to).join('\n')
+    expect(own).toContain('charge once on retry')
+    expect(own).not.toContain('tidy the readme')
+    expect(page).toContain('tidy the readme')
     // One file and one line: exactly what the agent wrote. It used to read
     // `1 +7`, because `git add -A` in the worktree swept Tade's own task file
     // into the commit — which is the whole of what moving it out fixes.
-    expect(page).toContain('1 file +1')
-    expect(page).not.toContain('tidy the readme')
+    expect(own).toContain('1 file +1')
     // And a project that says nothing about what checking it means says so,
     // rather than looking fine.
     expect(page).toContain('CHECKS')
@@ -288,7 +298,7 @@ describe('the window, starting and ending agents', () => {
     // Its own button, on its pane's header near the top — not the
     // orchestrator's, which is the same control at the foot of the window.
     const button = (() => {
-      const lines = screenOf(terminal.written)
+      const lines = Array.from(screenOf(terminal.written), (row) => row ?? '')
       for (let row = 0; row < lines.length; row++) {
         const col = (lines[row] ?? '').search(/think(ing)? ▾/)
         if (col >= 0) return { col, row }
@@ -502,7 +512,7 @@ describe('a project with nothing in it', () => {
       await new Promise((resolve) => setTimeout(resolve, 300))
       expect(await client.events({ types: ['task_created'] })).toEqual([])
       const button = () => {
-        const lines = screenOf(terminal.written)
+        const lines = Array.from(screenOf(terminal.written), (row) => row ?? '')
         for (let row = lines.length - 1; row >= 0; row--) {
           const col = lines[row]?.indexOf('+ New agent') ?? -1
           if (col >= 0) return { col, row }
