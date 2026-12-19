@@ -29,7 +29,8 @@ Tade's own changes:
   one agent's own environment — its `CLAUDE_CONFIG_DIR`, and `PI_CLAUDE_CODE_CWD`, the folder `stream.ts`
   starts `claude` in — laid over the process's for every check and request, and
   `MAX_CACHED_CLAUDE_PROCESSES` is read from `PI_CLAUDE_CODE_WARM` (at least upstream's 2).
-- a tool called under a misspelt prefix (`mcp_pi__checks_run` for `mcp__pi__checks_run`) resolves to
+- a tool called under a misspelt or doubled prefix (`mcp_pi__checks_run` for `mcp__pi__checks_run`,
+  `mcp__pi__mcp__pi__read` for `mcp__pi__read`) resolves to
   the offered tool it names, never to a name itself offered (`piToolName` in `stream.ts`, held by
   `test/tool-name.test.ts`), rather than Pi Durable answering `tool_unavailable` for a tool it has.
 

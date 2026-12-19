@@ -134,14 +134,20 @@ function comparableContent(content: AssistantMessage["content"]): unknown[] {
  * answered `tool_unavailable`, a harness fault, for a tool it had all along. Where `offered` holds the
  * request's tools, such a name resolves to the tool after the misspelt prefix — only when that tool is
  * offered and the name as written is not, so a brokered server's own `mcp_pi_<tool>` is never taken.
+ * It also writes the prefix twice (`mcp__pi__mcp__pi__read`), so one taken off left `mcp__pi__read`,
+ * which Pi does not have either: each further prefix comes off until an offered tool is left.
  */
 const MISSPELT_PREFIX = /^mcp_{1,2}pi_{1,2}/;
 
 export function piToolName(nativeName: string, offered?: ReadonlySet<string>): string {
-  if (nativeName.startsWith(TOOL_PREFIX)) return nativeName.slice(TOOL_PREFIX.length);
-  if (!offered || offered.has(nativeName)) return nativeName;
-  const rest = nativeName.replace(MISSPELT_PREFIX, "");
-  return rest !== nativeName && offered.has(rest) ? rest : nativeName;
+  const name = nativeName.startsWith(TOOL_PREFIX) ? nativeName.slice(TOOL_PREFIX.length) : nativeName;
+  if (!offered || offered.has(name)) return name;
+  let rest = name;
+  while (MISSPELT_PREFIX.test(rest)) {
+    rest = rest.replace(MISSPELT_PREFIX, "");
+    if (offered.has(rest)) return rest;
+  }
+  return name;
 }
 
 function nativeContent(content: NativeContentBlock[], offered?: ReadonlySet<string>): AssistantMessage["content"] {

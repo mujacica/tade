@@ -18,6 +18,15 @@ describe('piToolName', () => {
     expect(piToolName('mcp_pi_bash', offered)).toBe('bash')
   })
 
+  it('resolves a prefix written twice to the tool it names when that tool is offered', () => {
+    // A model once called `mcp__pi__mcp__pi__read`, and Pi was asked for `mcp__pi__read`.
+    const tools = new Set(['read', 'checks_run'])
+    expect(piToolName('mcp__pi__mcp__pi__read', tools)).toBe('read')
+    expect(piToolName('mcp__pi__mcp_pi__checks_run', tools)).toBe('checks_run')
+    expect(piToolName('mcp_pi__mcp__pi__read', tools)).toBe('read')
+    expect(piToolName('mcp__pi__mcp__pi__nothing', tools)).toBe('mcp__pi__nothing')
+  })
+
   it('never takes a name that is itself offered for a misspelling', () => {
     // A brokered server called `pi` names its tools `mcp_pi_<tool>`.
     expect(piToolName('mcp_pi_search', offered)).toBe('mcp_pi_search')
