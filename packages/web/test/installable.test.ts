@@ -420,6 +420,9 @@ describe('the real folder', () => {
     // arrives, the count on the title and icon, a notification where allowed),
     // asked for by the person the same day: about 1.6 KB, 338.1 KB then. 340 KB
     // until the Inbox and a machine were told apart (above): about 2.8 KB, 340.8 KB then.
-    expect(wire).toBeLessThan(342 * 1024)
+    // 342 KB until an agent's work said its calls in its lane's own words, out of
+    // a generated copy of `@tade/core`'s `call-words.ts` (`call-words.js`), asked
+    // for by the person to align the page with the window: about 9.2 KB.
+    expect(wire).toBeLessThan(352 * 1024)
   })
 })

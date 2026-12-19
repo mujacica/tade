@@ -5,6 +5,18 @@ import {
   wrapTextWithAnsi,
 } from '@earendil-works/pi-tui/dist/utils.js'
 import {
+  type CallKind,
+  callWords,
+  chatter,
+  didOf,
+  kindOf,
+  runSummary,
+  standsAlone,
+  tokensSaid,
+  took,
+  type Words,
+} from '@tade/core/call-words'
+import {
   errorSaid,
   printable,
   printableLines,
@@ -14,7 +26,8 @@ import {
 } from '@tade/core/pure'
 import { markdownLines } from './markdown.ts'
 import type { Drawn, RecordLine, Said } from './said.ts'
-import { base, callWords, chatter, type Words } from './words.ts'
+
+export { type CallKind, kindOf, runSummary, standsAlone, took }
 
 // What a durable agent's lane shows — drawn in the window's own marks and tones so it reads
 // like the rest of Tade, and built after the best harnesses' conversations (Claude Code, Codex CLI, OpenCode, Amp, Gemini CLI):
@@ -42,10 +55,6 @@ import { base, callWords, chatter, type Words } from './words.ts'
 // (`Painter`), so a spinner turning rewrites one row rather than the screen.
 
 // ── What is on screen ─────────────────────────────────────────────────────────
-
-/** How a call reads: a command run, a file read, written or edited, a search, Tade, or a tool. */
-export type CallKind =
-  'run' | 'read' | 'edit' | 'write' | 'search' | 'list' | 'fetch' | 'tade' | 'other'
 
 export interface Call {
   id: string
@@ -296,28 +305,8 @@ export function spinner(now: number): string {
 
 // ── Words for figures ─────────────────────────────────────────────────────────
 
-/**
- * A span of time as people say it: `45s`, `3m 12s`, `1h 4m`. Seconds under an hour, because a
- * turn's minutes without them sit still while it works; not `@tade/core`'s `duration`, which
- * rounds `3m 12s` to `3m` for the same reason the window wants it there.
- */
-export function took(ms: number): string {
-  const seconds = Math.max(0, Math.floor(ms / 1000))
-  if (seconds < 60) return `${seconds}s`
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes}m ${seconds % 60}s`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h ${minutes % 60}m`
-  return `${Math.floor(hours / 24)}d ${hours % 24}h`
-}
-
-/** Tokens as people read them: `950`, `41k`, `1.2M`. */
-export function count(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 10_000) return `${Math.round(n / 1_000)}k`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`
-  return `${n}`
-}
+/** Tokens as people read them: `950`, `41k`, `1.2M` (`tokensSaid`, the away view's too). */
+export const count = tokensSaid
 
 // ── Events in ─────────────────────────────────────────────────────────────────
 
@@ -459,20 +448,6 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 const str = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value : null
-
-/** How a call reads, by its tool's name — pi's own, and the names other agents give the same kinds. */
-export function kindOf(tool: string): CallKind {
-  const name = tool.toLowerCase()
-  if (name.startsWith('tade_') || name.startsWith('mcp__tade')) return 'tade'
-  if (['bash', 'execute', 'shell', 'powershell', 'exec'].includes(name)) return 'run'
-  if (name === 'read' || name === 'view') return 'read'
-  if (['edit', 'delete', 'move', 'multiedit', 'patch'].includes(name)) return 'edit'
-  if (name === 'write' || name === 'create') return 'write'
-  if (['search', 'grep', 'find', 'glob'].includes(name)) return 'search'
-  if (name === 'ls' || name === 'list') return 'list'
-  if (name === 'fetch' || name === 'webfetch') return 'fetch'
-  return 'other'
-}
 
 /** A path as it is said from the folder the agent works in. */
 function relative(path: string, cwd: string): string {
@@ -853,60 +828,9 @@ function cut(text: string, width: number): string {
   return truncateToWidth(text, width, '…')
 }
 
-const VERBS: Record<CallKind, { did: string; doing: string; one: string; many: string }> = {
-  run: { did: 'Ran', doing: 'Running', one: 'command', many: 'commands' },
-  read: { did: 'Read', doing: 'Reading', one: 'file', many: 'files' },
-  edit: { did: 'Edited', doing: 'Editing', one: 'file', many: 'files' },
-  write: { did: 'Wrote', doing: 'Writing', one: 'file', many: 'files' },
-  search: { did: 'Searched', doing: 'Searching', one: 'time', many: 'times' },
-  list: { did: 'Listed', doing: 'Listing', one: 'folder', many: 'folders' },
-  fetch: { did: 'Fetched', doing: 'Fetching', one: 'page', many: 'pages' },
-  tade: { did: 'Called', doing: 'Calling', one: 'Tade tool', many: 'Tade tools' },
-  other: { did: 'Used', doing: 'Using', one: 'tool', many: 'tools' },
-}
-
-/** How a call counts in a fold: a command that only read a file is a read. */
-const countedAs = (call: Call): CallKind => call.words.kind ?? call.kind
-
-/**
- * Whether a call is drawn as a block of its own (`● Write(PLAN.md)` with what it came to under
- * `⎿`) rather than counted in the grey line of routine work: what it wrote, and what Tade's own
- * tools and the extensions' did — asked, handed over, checked, reviewed. Reading, searching,
- * running and editing are how the work gets done, and fold.
- */
-export function standsAlone(call: Call): boolean {
-  return call.kind === 'write' || call.kind === 'tade' || call.kind === 'other'
-}
-
 /** What a command has past its first line, which its title does not show. */
 function moreOf(call: Call): string {
   return call.more > 0 ? ` (+${call.more} ${call.more === 1 ? 'line' : 'lines'})` : ''
-}
-
-/**
- * What a run of calls did, in one phrase of words: one call by what it was for (`Searched for
- * "login" in src`), several by count, the one file named where there is one (`Read draw.ts, ran
- * 3 commands`). Never a raw command line: that is ctrl+e's.
- */
-export function runSummary(calls: readonly Call[]): string {
-  const first = calls[0]
-  if (calls.length === 1 && first) {
-    return first.state === 'running' ? first.words.doing : first.words.did
-  }
-  const groups = new Map<CallKind, Call[]>()
-  for (const call of calls)
-    groups.set(countedAs(call), [...(groups.get(countedAs(call)) ?? []), call])
-  return [...groups]
-    .map(([kind, group], i) => {
-      const verb = VERBS[kind]
-      const did = i === 0 ? verb.did : verb.did.charAt(0).toLowerCase() + verb.did.slice(1)
-      const files = new Set(group.map((call) => base(call.words.arg)).filter(Boolean))
-      const named = ['read', 'edit', 'write'].includes(kind) && files.size > 0 && files.size <= 2
-      if (named) return `${did} ${[...files].join(' and ')}`
-      const n = group.length
-      return `${did} ${n} ${n === 1 ? verb.one : verb.many}`
-    })
-    .join(', ')
 }
 
 function changes(added: number, removed: number, paint: Paint): string {
@@ -1064,7 +988,7 @@ function runLines(
 function callLines(call: Call, width: number, paint: Paint, now: number): string[] {
   const mark = markOf(call.state, paint, now)
   const time = call.ended !== null && call.ended - call.at >= 1000 ? took(call.ended - call.at) : ''
-  const lead = call.kind === 'run' ? '$ ' : call.args.length > 0 ? '' : `${VERBS[call.kind].did} `
+  const lead = call.kind === 'run' ? '$ ' : call.args.length > 0 ? '' : `${didOf(call.kind)} `
   const extra = [
     changes(call.added, call.removed, paint),
     call.more > 0 ? paint.hint(moreOf(call).trim()) : '',

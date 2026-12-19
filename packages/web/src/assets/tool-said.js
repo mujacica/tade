@@ -6,6 +6,37 @@
 //
 // Pure: text in, text out.
 
+// ── Whose a tool is ──────────────────────────────────────────────────────────
+
+/** Whose a tool is and what it is called, in words: `@tade/core`'s `toolCalled`. */
+export function toolCalled(tool, known = {}) {
+  const raw = typeof tool === 'string' ? tool : ''
+  const title = typeof known.title === 'string' ? known.title.replace(/\s+/g, ' ').trim() : ''
+  const client = /^mcp__([^_].*?)__(.+)$/.exec(raw)
+  if (client?.[1] && client[2]) {
+    // A brokered tool a client serves on again is still its own server's.
+    if (client[2].startsWith('mcp_')) return toolCalled(client[2], known)
+    return { server: client[1], name: title || spaced(client[2]) }
+  }
+  if (raw.startsWith('mcp_') && raw.length > 4) {
+    const rest = raw.slice(4)
+    const server = known.server ?? null
+    const prefix = server ? `${server.replace(/-/g, '_')}_` : null
+    if (prefix && rest.startsWith(prefix) && rest.length > prefix.length) {
+      return { server, name: title || spaced(rest.slice(prefix.length)) }
+    }
+    const cut = rest.indexOf('_')
+    if (cut > 0 && cut < rest.length - 1) {
+      return { server: rest.slice(0, cut), name: title || spaced(rest.slice(cut + 1)) }
+    }
+  }
+  return { server: null, name: title || spaced(raw.replace(/^tade_/, '')) }
+}
+
+function spaced(name) {
+  return name.replace(/_+/g, ' ').trim() || name
+}
+
 // ── JSON, even cut short ─────────────────────────────────────────────────────
 
 /**

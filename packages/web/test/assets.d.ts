@@ -104,7 +104,22 @@ declare module '*/assets/attention.js' {
   export function notify(came: readonly Item[], doc?: unknown): Promise<boolean>
 }
 
+declare module '*/assets/call-words.js' {
+  type Words = typeof import('@tade/core/call-words')
+  export const kindOf: Words['kindOf']
+  export const callWords: Words['callWords']
+  export const runSummary: Words['runSummary']
+  export const standsAlone: Words['standsAlone']
+  export const chatter: Words['chatter']
+  export const took: Words['took']
+  export const tokensSaid: Words['tokensSaid']
+}
+
 declare module '*/assets/tool-said.js' {
+  export function toolCalled(
+    tool: string,
+    known?: { server?: string | null; title?: string | null },
+  ): { server: string | null; name: string }
   export interface Tabular {
     columns: string[]
     rows: unknown[][]
