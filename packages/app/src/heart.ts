@@ -62,6 +62,7 @@ import { type ProjectSync, projectSyncFor } from './wire/project-sync.ts'
 import { Projects, type ProjectsDeps, type ProjectTools } from './wire/projects.ts'
 import { Queue, type QueueTools } from './wire/queue.ts'
 import { Schedules, type WatchTools } from './wire/schedules.ts'
+import { type ServerTools, serverTools } from './wire/server-tools.ts'
 import { type Servers, serversFor } from './wire/servers.ts'
 import { Settings, type SettingsDeps, type SettingTools } from './wire/settings.ts'
 import { Stalls } from './wire/stalls.ts'
@@ -1070,6 +1071,15 @@ export class Heart {
   /** What the orchestrator's `tade_machines` and `tade_env_move` do, answered here. */
   inventoryTools(): InventoryTools {
     return this.inventory.tools()
+  }
+
+  /** What the orchestrator's linked-server tools do, over the window's own link (`server-tools.ts`). */
+  serverTools(): ServerTools {
+    return serverTools({
+      source: this.wire.opts.linkedServers,
+      log: this.wire.opts.client.log,
+      now: () => this.wire.now(),
+    })
   }
 
   /**

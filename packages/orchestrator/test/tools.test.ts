@@ -181,6 +181,48 @@ describe('orchestrator tools', () => {
     expect(JSON.stringify(model?.requests[1] ?? {})).toContain('asks for their keys to move')
   }, 90_000)
 
+  it('carries an act on a linked server to the window with the person’s words, and its answer reaches the model', async () => {
+    // The link and the boundary are the window's (`wire/server-tools.ts`):
+    // what is held here is that the call arrives there as it was made.
+    const asked: unknown[] = []
+    await tools.close()
+    tools = await ToolHost.listen({
+      tade,
+      path: join(home, 'tools.sock'),
+      servers: {
+        read: async () => '',
+        conversation: async () => '',
+        act: async (req) => {
+          asked.push(req)
+          return 'ipax: told its agent something'
+        },
+        say: async () => '',
+      },
+    })
+    await runWithTool({
+      name: 'tade_server_act',
+      arguments: {
+        server: 'ipax',
+        verb: 'steer',
+        task: 'shop/refund',
+        words: 'add a test',
+        said: 'tell the refund agent on ipax to add a test',
+      },
+    })
+    await until(() => (model?.requests.length ?? 0) >= 2)
+    expect(asked).toEqual([
+      {
+        server: 'ipax',
+        verb: 'steer',
+        task: 'shop/refund',
+        project: null,
+        words: 'add a test',
+        said: 'tell the refund agent on ipax to add a test',
+      },
+    ])
+    expect(JSON.stringify(model?.requests[1] ?? {})).toContain('told its agent something')
+  }, 90_000)
+
   it('creates a real task through the tool, with the intent kept verbatim', async () => {
     const intent = 'the refund flow double-charges when the webhook retries'
     await runWithTool({

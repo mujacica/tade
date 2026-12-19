@@ -12,6 +12,7 @@ import { machineTools } from './tools-machine.ts'
 import { noteTools } from './tools-notes.ts'
 import { personaTools } from './tools-personas.ts'
 import { done, PLAN_AFTER, PLAN_CONTEXT, queueTools, stringList, TOUCHES } from './tools-queue.ts'
+import { serverTools } from './tools-servers.ts'
 import { intakeTools, templateTools } from './tools-templates.ts'
 
 /** Where extensions live. Set by the orchestrator that launched us. */
@@ -688,7 +689,7 @@ export function orchestratorTools(
   const groups = [configTools, documentTools, inboxTools, lessonTools, personaTools, templateTools]
   const intake = opts.intake ?? process.env.TADE_INTAKE === '1'
   for (const group of intake ? [...groups, intakeTools] : groups) tools.push(...group(rpc))
-  tools.push(...machineTools(rpc, runTade), ...noteTools(rpc, runTade))
+  tools.push(...machineTools(rpc, runTade), ...noteTools(rpc, runTade), ...serverTools(rpc))
 
   tool(
     'tade_deny',

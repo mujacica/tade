@@ -71,7 +71,7 @@ export type Holding = Pick<
   | 'thinkerMovedTo'
   | 'thinkerFailed'
 > &
-  Partial<Pick<App, 'updateTools' | 'inventoryTools' | 'handOff' | 'showTerminal'>>
+  Partial<Pick<App, 'updateTools' | 'inventoryTools' | 'serverTools' | 'handOff' | 'showTerminal'>>
 
 export interface OrchestratingOptions {
   client: Workbench
@@ -157,6 +157,7 @@ interface Held {
   watches: ReturnType<Holding['watchTools']>
   updates: ReturnType<NonNullable<Holding['updateTools']>> | undefined
   inventory: ReturnType<NonNullable<Holding['inventoryTools']>> | undefined
+  servers: ReturnType<NonNullable<Holding['serverTools']>> | undefined
   away: ReturnType<Holding['awayTools']>
 }
 
@@ -183,6 +184,8 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
   const updates = () => part((one) => one.updates, 'updating and reloading Tade')
   // What each machine has is the heart's, so a box with no screen answers it too.
   const inventory = () => part((one) => one.inventory, 'what each machine has')
+  // The linked Tade Servers are read over the heart's own link to each.
+  const servers = () => part((one) => one.servers, 'the linked Tade Servers')
   const status = async () => {
     const answer = await o.looking.collect({
       config: client.config,
@@ -254,6 +257,12 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     inventory: {
       read: async () => inventory().read(),
       move: async (req) => inventory().move(req),
+    },
+    servers: {
+      read: async (req) => servers().read(req),
+      conversation: async (req) => servers().conversation(req),
+      act: async (req) => servers().act(req),
+      say: async (req) => servers().say(req),
     },
     status,
     // How far the turn in flight reaches, and what a narrowed one is answered
@@ -627,6 +636,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
         watches: holding.watchTools(),
         updates: holding.updateTools?.(),
         inventory: holding.inventoryTools?.(),
+        servers: holding.serverTools?.(),
         away: holding.awayTools(),
       }
     },

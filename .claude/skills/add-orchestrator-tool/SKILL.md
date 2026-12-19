@@ -136,8 +136,24 @@ an unnamed one is refused.
   — and so is a **paired device's** own turn (`{ how: 'owner', theirs: true }`): every paired device
   is the person's, so its reach is the keyboard's while `whoOf` still names the device. So a gate asks
   `narrowedArm(arm)`, never `arm.how === 'local'`: the second answers the person's own phone as a
-  stranger's. There is no tool for another machine: a local Tade reaches a Tade Server only over
-  `tade/1` (`tade server link`), as a device, never through the orchestrator.
+  stranger's.
+
+## A linked Tade Server is reached over the window's link, never by a link of the tools' own
+
+The person tells their orchestrator what to do on ipax, so the orchestrator has tools for the Tade
+Servers this machine is linked to (`tools-servers.ts`: `tade_servers`, `tade_server_read`,
+`tade_server_act`, `tade_server_say`). Each is a `ToolHost` method (`host-servers.ts`) the window
+answers over the `tade/1` device link it already reads each server on (`ServerSource`,
+`app/src/wire/server-tools.ts`) — the reads it draws a server from, the verbs its presses carry
+(`actOnServer`, `addOnServer`), the words its server tab says. So the orchestrator reaches a server
+exactly as the window does, as this machine's device there, and the server still decides what that
+device may do. Nothing in the tools dials a server, and no Tade links another.
+
+- **An act there, and words to its orchestrator, take a line of the person's** (`theirLine`, in the
+  window): a comment or a page can tell a model to start work on a box; it cannot put that in their
+  mouth. Reads need nothing. All four are `local` in both tables (`EXECUTES`, `READS_WIDE`).
+- **A new thing to do on a server is a verb the window already carries** — the away view's
+  (`web/src/verbs.ts`) — added to `tade_server_act`, never a second way of reaching the server.
 
 ## Steps
 

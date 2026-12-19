@@ -54,6 +54,7 @@ import { Routes } from './wire/routes.ts'
 import type { Schedules, WatchTools } from './wire/schedules.ts'
 import { Screens } from './wire/screens.ts'
 import { Search } from './wire/search.ts'
+import type { ServerTools } from './wire/server-tools.ts'
 import type { Servers } from './wire/servers.ts'
 import type { Settings, SettingTools } from './wire/settings.ts'
 import { Spend } from './wire/spend.ts'
@@ -909,6 +910,11 @@ export class App {
   /** What the orchestrator's `tade_machines` and `tade_env_move` do. */
   inventoryTools(): InventoryTools {
     return this.heart.inventoryTools()
+  }
+
+  /** What the orchestrator's linked-server tools do. */
+  serverTools(): ServerTools {
+    return this.heart.serverTools()
   }
 
   /** Ask every face for a frame: this window's, and each attached one (`Heart.draw`). */

@@ -177,6 +177,7 @@ function holding(asked: Asked, whole = true) {
   const optional = {
     updateTools: () => recorder(asked, 'updates', ['read', 'run', 'reload']),
     inventoryTools: () => recorder(asked, 'inventory', ['read', 'move']),
+    serverTools: () => recorder(asked, 'servers', ['read', 'conversation', 'act', 'say']),
   }
   const held = (whole ? { ...parts, ...optional } : parts) as unknown as Holding
   return {
@@ -263,6 +264,9 @@ describe('the orchestrator for whatever holds the home', () => {
     await expect(over(tools, 'machines/read', {})).rejects.toThrow(
       `what each machine has ${WITHOUT}`,
     )
+    await expect(over(tools, 'servers/read', {})).rejects.toThrow(
+      `the linked Tade Servers ${WITHOUT}`,
+    )
     // And the orchestrator's model is nobody's to change before one is running.
     await expect(over(tools, 'orchestrator/model', { model: 'one' })).rejects.toThrow(
       'Tade is still opening',
@@ -295,6 +299,10 @@ describe('the orchestrator for whatever holds the home', () => {
       ['window/reload', {}, 'updates.reload'],
       ['machines/read', {}, 'inventory.read'],
       ['machines/env-move', { move: true }, 'inventory.move'],
+      ['servers/read', {}, 'servers.read'],
+      ['servers/conversation', { server: 'ipax' }, 'servers.conversation'],
+      ['servers/act', { verb: 'steer', said: 'tell it' }, 'servers.act'],
+      ['servers/say', { text: 'hi', said: 'say hi' }, 'servers.say'],
     ]
     for (const [method, params, answered] of calls) {
       expect(await over(tools, method, params), method).toBe(`${answered} done`)

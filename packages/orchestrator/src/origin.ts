@@ -214,6 +214,11 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   tade_reload: { kind: 'local', because: EXECUTES },
   // Edits the person's own shell files, on their word (`ENV_MOVE_REACH`).
   tade_env_move: { kind: 'local', because: EXECUTES },
+  // Work on a linked Tade Server, over this window's own link, on the person's
+  // words (`wire/server-tools.ts`): a steer, a start, a stop, work queued there,
+  // words to the orchestrator there.
+  tade_server_act: { kind: 'local', because: EXECUTES },
+  tade_server_say: { kind: 'local', because: EXECUTES },
 
   // Grants, credentials, and who is asked.
   tade_setting_change: { kind: 'local', because: GRANTS },
@@ -254,6 +259,10 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   tade_logs: { kind: 'local', because: READS_WIDE },
   // This machine's sign-ins and keys by name, and where each is set: paths on it.
   tade_machines: { kind: 'local', because: READS_WIDE },
+  // A linked server's projects, agents and conversations: another machine's
+  // work, wider than any device's own view of this one.
+  tade_servers: { kind: 'local', because: READS_WIDE },
+  tade_server_read: { kind: 'local', because: READS_WIDE },
   // A path in Tade's home, and a task id for tasks the away view no longer
   // draws: a read wider than a device's own view, like the rest of this group.
   tade_documents: { kind: 'local', because: READS_WIDE },
@@ -442,6 +451,10 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   'window/reload': never(EXECUTES),
   'machines/read': never(READS_WIDE),
   'machines/env-move': never(EXECUTES),
+  'servers/read': never(READS_WIDE),
+  'servers/conversation': never(READS_WIDE),
+  'servers/act': never(EXECUTES),
+  'servers/say': never(EXECUTES),
   'worker/list': never(READS_WIDE),
   'events/read': never(READS_WIDE),
   'chat/list': never(READS_WIDE),
