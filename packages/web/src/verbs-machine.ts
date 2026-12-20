@@ -4,6 +4,7 @@ import {
   type AgentCall,
   type BranchCall,
   type ChatCall,
+  type ConnectCall,
   type NoteCall,
   type OpenCall,
   type PublishCall,
@@ -77,6 +78,7 @@ const EnableBody = z.strictObject({
   kind: z.enum(['extension', 'server']),
   name: Name.regex(/^[A-Za-z0-9_-]+$/),
 })
+const ConnectBody = z.strictObject({ ...Rest, name: Name.regex(/^[A-Za-z0-9_-]+$/) })
 const UpdateBody = z.strictObject({ ...Rest, what: z.string().regex(/^[A-Za-z0-9_.@/ -]{1,80}$/) })
 const ChatBody = z.strictObject({
   ...Rest,
@@ -267,6 +269,25 @@ export const ENABLE: Verb = verb(
   },
 )
 
+/**
+ * Begin a tool server's browser sign-in, where it has none kept: the browser
+ * opens at the machine, whose door alone the callback may come back to
+ * (`@tade/mcp-broker`'s `door.ts`). It carries the server's name and nothing
+ * of the sign-in, which never leaves the machine.
+ */
+export const CONNECT: Verb = verb(
+  'connect',
+  'projects',
+  'begin the browser sign-in of a tool server this machine has',
+  ConnectBody,
+  ({ name }) => ({ name }),
+  () => 'began a sign-in',
+  ({ was, name }): Asked['run'] => {
+    const call: ConnectCall = { was, name }
+    return (acting, from) => acting.connect(call, from)
+  },
+)
+
 /** Ask what is current, or type an update into a terminal at the machine. */
 export const UPDATE: Verb = verb(
   'update',
@@ -450,6 +471,7 @@ export const MACHINE_VERBS: readonly Verb[] = [
   OPEN,
   TEMPLATE,
   ENABLE,
+  CONNECT,
   PUBLISH,
   NEW_AGENT,
   TIMER,

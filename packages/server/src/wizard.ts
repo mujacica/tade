@@ -1,6 +1,7 @@
 import { REACTION_DEFAULTS, REACTION_STATES } from '@tade/core/slack-reactions'
 import { linearAgentInstallUrl, linearAgentMakeUrl } from '@tade/integrations-linear'
 import { manifestLink, slackManifest } from '@tade/integrations-slack'
+import type { McpSignIn } from './mcp-oauth.ts'
 import type { ProjectEnvironment, SetupFacts } from './setup.ts'
 import { isQuickTunnel } from './tunnel.ts'
 
@@ -45,7 +46,15 @@ export const BOARD = [
   'errors',
   'jev',
 ] as const
-export type BoardId = (typeof BOARD)[number]
+/**
+ * A row's id: one of the fixed rows, or `mcp:<server>` for each tool server
+ * that is on and signs in through a browser (`auth: 'oauth'`), which are as
+ * many as the config says and so are not in `BOARD`.
+ */
+export type BoardId = (typeof BOARD)[number] | `mcp:${string}`
+
+/** The row of a tool server that signs in through a browser, by its name. */
+export const mcpRowId = (server: string): BoardId => `mcp:${server}`
 
 /** A key a row holds: whether it is set, never its value. `name` is the desk's write (`WRITES` in `setup.ts`). */
 export interface BoardKey {
@@ -73,6 +82,12 @@ export interface BoardRow {
   failed: string | null
   /** The keys it holds, by the desk's own write: each said set or not set. */
   keys: BoardKey[]
+  /**
+   * The tool server whose browser sign-in this row is (`mcp-oauth.ts`): its
+   * one press is Connect, which begins the signed-in user's own sign-in, and
+   * it has no screen. Absent on every other row.
+   */
+  signIn?: string
 }
 
 /** The owner's passkey in words: one held to a name the server no longer serves is no way in. */
@@ -294,8 +309,37 @@ const KEY_TITLES: Record<string, string> = {
 const keysOf = (held: Record<string, boolean>): BoardKey[] =>
   Object.entries(held).map(([name, set]) => ({ name, title: KEY_TITLES[name] ?? name, set }))
 
-/** The board's rows and what each screen needs, from what is there. Pure. */
-export function wizardOf(facts: SetupFacts): Wizard {
+/**
+ * A tool server's browser sign-in as a Connections row: Connect while the user
+ * has none, connected once they have, and stopped where theirs could not be
+ * read — never drawn as no sign-in over a look that could not look.
+ */
+function signInRow(one: McpSignIn): BoardRow {
+  const blurb = one.about || 'Your agents use it as you'
+  return {
+    id: mcpRowId(one.name),
+    group: 'connections',
+    title: one.title,
+    blurb,
+    need: 'optional',
+    done: one.signedIn === true,
+    summary: one.signedIn === true ? 'Connected, as you' : blurb,
+    locked: null,
+    failed:
+      one.signedIn === null
+        ? `Your sign-in with ${one.title} could not be read: ${one.problem ?? 'no reason given'}`
+        : null,
+    keys: [],
+    signIn: one.name,
+  }
+}
+
+/**
+ * The board's rows and what each screen needs, from what is there. Pure.
+ * `signIns` are the tool servers that sign in through a browser, as the
+ * signed-in user has them (`mcpSignIns`): one Connections row each.
+ */
+export function wizardOf(facts: SetupFacts, signIns: readonly McpSignIn[] = []): Wizard {
   const named = !isLoopback(facts.origin) && !isQuickTunnel(facts.origin)
   const reachable = !isLoopback(facts.origin)
   const host = hostOf(facts.origin)
@@ -425,6 +469,7 @@ export function wizardOf(facts: SetupFacts): Wizard {
     connection('sentry', 'Issues become tasks'),
     connection('notion', 'Agents read what is shared'),
     connection('jira', 'Issues assigned to Tade come in'),
+    ...signIns.map(signInRow),
     {
       id: 'errors',
       group: 'extras',

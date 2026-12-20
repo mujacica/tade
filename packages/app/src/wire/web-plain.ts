@@ -88,6 +88,12 @@ export interface PlainFace {
     whole(kind: 'extension' | 'server', name: string): Promise<Whole | null>
     /** Writes before it waits for anything. */
     turnOn(kind: 'extension' | 'server', name: string, by: string): Promise<string>
+    /**
+     * Begin a server's browser sign-in at the machine, and say so: the
+     * sign-in finishes when the browser comes back, not while this waits.
+     * Absent where the window has no door for one.
+     */
+    connect?(name: string): Promise<string>
   }
   showChat?(id: string): Promise<void>
   /** Run a schedule or a watch now. */

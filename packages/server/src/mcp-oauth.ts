@@ -65,7 +65,7 @@ function page(title: string, said: string, wrong = false): string {
 <body style="font: 16px/1.5 system-ui, sans-serif; margin: 3rem auto; max-width: 34rem; padding: 0 1rem; color: ${wrong ? '#b3261e' : '#1a1a1a'}">
 <h1 style="font-size: 1.25rem">${escaped(title)}</h1>
 <p>${escaped(said)}</p>
-<p style="color: #666">Close this tab and go back to the desk.</p>
+<p><a href="/?v=setup">Back to Setup</a></p>
 </body>
 </html>`
 }
@@ -92,6 +92,46 @@ async function declarationOf(
     (one) => one.declaration.name === name && one.declaration.auth === 'oauth',
   )
   return found?.declaration ?? null
+}
+
+/** One server that signs in through a browser, as Setup's row draws it for one user. */
+export interface McpSignIn {
+  name: string
+  title: string
+  about: string
+  /** Whether this user has a sign-in kept; null where their grant could not be read. */
+  signedIn: boolean | null
+  /** Why it could not be read, in the store's words; null where it could. */
+  problem: string | null
+}
+
+/**
+ * Each server that is on and signs in through a browser, and whether this
+ * user has a sign-in kept for it: what Setup's Connect rows are drawn from.
+ * A grant that could not be read is said so (`signedIn: null`), never drawn
+ * as no sign-in.
+ */
+export async function mcpSignIns(
+  options: McpOAuthOptions & { user: string },
+): Promise<McpSignIn[]> {
+  const read = await loadConfig(options.configPath ?? join(options.home, 'config.yaml'))
+  if (!read.ok) return []
+  const store = makeOAuthStore('file', { home: options.home })
+  const out: McpSignIn[] = []
+  for (const one of declared({ servers: read.config.mcp.servers })) {
+    const declaration = one.declaration
+    if (declaration.auth !== 'oauth' || !declaration.enabled) continue
+    const row = { name: declaration.name, title: one.title, about: declaration.about }
+    try {
+      const kept = await store.read(declaration, options.user)
+      const signedIn = Boolean(kept?.tokens?.access_token || kept?.tokens?.refresh_token)
+      out.push({ ...row, signedIn, problem: null })
+    } catch (cause) {
+      const problem = cause instanceof Error ? cause.message : String(cause)
+      out.push({ ...row, signedIn: null, problem })
+    }
+  }
+  return out
 }
 
 /** The same state, compared without leaking how much of it matched. */

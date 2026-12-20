@@ -32,7 +32,7 @@ import { canonicalText, type Environments } from './environments.ts'
 import { type AppMade, GithubMakings } from './github-making.ts'
 import { connectJira, JiraRefused } from './jira-connecting.ts'
 import { type Checked, type CheckOptions, checkLinear, checkNotion } from './live-check.ts'
-import { connectMcpSignIn } from './mcp-oauth.ts'
+import { connectMcpSignIn, mcpSignIns } from './mcp-oauth.ts'
 import { giveModelDefaults } from './model-defaults.ts'
 import { keysPath, keyVariable, readNodeKeys, writeNodeKey } from './node-keys.ts'
 import { OpenRouterMakings, OpenRouterRefused } from './openrouter-making.ts'
@@ -760,7 +760,14 @@ export class Setup {
       send(res, 200, {
         // The guided Setup the desk walks (`wizard.ts`), and what waits on a restart: only to a
         // role that sets the server up, so a member's Inbox never offers a Setup that is not theirs.
-        wizard: this.mayApply(user) ? wizardOf(facts) : null,
+        // Its Connections hold a row for each tool server that signs in through a
+        // browser, as this user has it: a sign-in is theirs alone (`mcp-oauth.ts`).
+        wizard: this.mayApply(user)
+          ? wizardOf(
+              facts,
+              await mcpSignIns({ home: this.opts.home, configPath: this.configPath, user }),
+            )
+          : null,
         mode: facts.mode,
         boot: this.boot,
         // What only a restart applies (the error-report address), and whether the

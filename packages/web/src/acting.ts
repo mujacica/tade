@@ -497,6 +497,8 @@ export interface WebActing extends PressActing {
   template(call: TemplateCall, from: From): Promise<Outcome>
   /** Turn an extension or a tool server on, where all of it was shown. */
   enable(call: ToolCall, from: From): Promise<Outcome>
+  /** Begin the browser sign-in of a tool server that has none kept. */
+  connect(call: ConnectCall, from: From): Promise<Outcome>
   /** Publish a draft template, where all of it was shown. */
   publish(call: PublishCall, from: From): Promise<Outcome>
   agent(call: AgentCall, from: From): Promise<Outcome>
@@ -525,6 +527,12 @@ export interface NoteCall {
 export interface ToolCall {
   was: string
   kind: 'extension' | 'server'
+  name: string
+}
+
+/** A tool server that signs in through a browser, by name; `was` is whether it had a sign-in. */
+export interface ConnectCall {
+  was: string
   name: string
 }
 

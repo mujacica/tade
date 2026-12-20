@@ -74,7 +74,7 @@ declare module '*/desk/setup-flow.js' {
     said: string
     next: string | null
     why: Explained | null
-    act: { label: string; does: 'open' } | null
+    act: { label: string; does: 'open' | 'connect'; server?: string } | null
   }
   export function boardRows(wizard: Wizard): BoardRowSaid[]
   export function boardSaid(wizard: Wizard): { title: string; line: string }

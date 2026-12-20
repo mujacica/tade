@@ -290,6 +290,7 @@ export class App {
               turnOff: (kind, name, by) => this.extensions.turnOffAway(kind, name, by),
               whole: (kind, name) => this.extensions.wholeAway(kind, name),
               turnOn: (kind, name, by) => this.extensions.turnOnAway(kind, name, by),
+              connect: async (name) => this.extensions.connectAway(name),
             },
             showChat: (id) => this.lanes.showTerminal(id),
           },

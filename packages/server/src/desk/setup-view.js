@@ -1634,6 +1634,8 @@ export function setupScreens({
    * amber one only on the next thing to do. Choosing the row opens its screen.
    */
   function boardRow(row, open) {
+    // Opens its screen, or — on a tool server's sign-in row — begins the sign-in.
+    const press = () => (row.act?.does === 'connect' ? connectServer(row) : to(row.id))
     return h(
       'div',
       {
@@ -1644,7 +1646,7 @@ export function setupScreens({
         onclick: (event) => {
           // A press inside the row is its own, never a choice of the row.
           if (event.target.closest('.acts, .copy, details') !== null) return
-          if (row.act) to(row.id)
+          if (row.act) press()
         },
       },
       h(
@@ -1659,7 +1661,7 @@ export function setupScreens({
             { class: 'acts go' },
             button(
               row.act.label,
-              () => to(row.id),
+              press,
               row.main ? 'primary small' : row.state === 'done' ? 'quiet small' : 'small',
               { 'aria-label': `${row.title}: ${row.act.label}` },
             ),
@@ -1669,7 +1671,26 @@ export function setupScreens({
       row.state === 'failed' && row.next
         ? h('span', { class: 'next' }, ...withCode(row.next))
         : null,
+      row.act?.does === 'connect' ? answerOf(row.id) : null,
     )
+  }
+
+  /**
+   * Connect on a tool server's row, as Connect OpenRouter is: the server
+   * begins this user's own sign-in (`mcp-oauth.ts`) and answers where the
+   * browser goes; the authorization server sends it back to the server's
+   * callback, which keeps the grant and leaves a link back to Setup.
+   */
+  function connectServer(row) {
+    return run(row.id, `Opening ${row.title}…`, async () => {
+      const started = await write(
+        'connections',
+        `/v1/setup/mcp/${encodeURIComponent(row.act.server)}/connect`,
+        {},
+      )
+      location.assign(started.url)
+      return { busy: `Opening ${row.title}…` }
+    })
   }
 
   /**

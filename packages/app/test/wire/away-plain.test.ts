@@ -348,7 +348,7 @@ describe('projects from a page', () => {
 })
 
 describe('what only a window has', () => {
-  const face = (): { plain: PlainFace; done: string[] } => {
+  const face = (signedIn: Record<string, boolean> = {}): { plain: PlainFace; done: string[] } => {
     const done: string[] = []
     const at = Date.parse('2026-12-03T09:00:00.000Z')
     return {
@@ -389,9 +389,27 @@ describe('what only a window has', () => {
                 description: 'Issues',
                 note: null,
               } as never,
+              {
+                name: 'figma',
+                title: 'Figma',
+                on: true,
+                decided: true,
+                problem: null,
+                install: null,
+                how: 'https://mcp.figma.com/mcp',
+                tools: [],
+                description: 'Designs',
+                note: null,
+                auth: 'oauth',
+                signedIn: signedIn.figma === true,
+              } as never,
             ],
             written: [],
           }),
+          connect: async (name) => {
+            done.push(`connect ${name}`)
+            return `${name}’s sign-in opened in a browser on this machine: finish it there`
+          },
           turnOff: async (kind, name, by) => {
             done.push(`${kind} ${name} off by ${by.split(' ')[0]}`)
             return `${name} is off.`
@@ -455,6 +473,31 @@ describe('what only a window has', () => {
     expect(done).toEqual([])
     expect((await send(one, on)).body).toMatchObject({ did: true })
     expect(done).toEqual(['server linear on by device'])
+  })
+
+  it('offers Connect on a server that signs in through a browser, and begins it at the machine', async () => {
+    const signedIn: Record<string, boolean> = {}
+    const { plain, done } = face(signedIn)
+    const one = await ready({ plain })
+    const page = await read(one, 'extensions', '?at=servers')
+    const connect = pressIn(page, 'Connect')
+    expect(connect).toMatchObject({ verb: 'connect', typed: { name: 'figma' }, was: 'unsigned' })
+    // Only the browser-signed one: Linear's row has no Connect.
+    const linear = page.parts.flatMap((part) => part.rows).find((row) => row.key === 'linear')
+    expect(linear?.presses.map((press) => press.words)).not.toContain('Connect')
+    expect((await send(one, { ...connect, was: 'signed' })).status).toBe(409)
+    expect((await send(one, { ...connect, typed: { name: 'linear' } })).status).not.toBe(200)
+    expect(done).toEqual([])
+    expect((await send(one, connect)).body).toMatchObject({
+      did: true,
+      said: expect.stringContaining('opened in a browser'),
+    })
+    expect(done).toEqual(['connect figma'])
+    // Once a sign-in is kept the row offers nothing to connect.
+    signedIn.figma = true
+    const after = await read(one, 'extensions', '?at=servers')
+    const figma = after.parts.flatMap((part) => part.rows).find((row) => row.key === 'figma')
+    expect(figma?.presses.map((press) => press.words)).not.toContain('Connect')
   })
 
   it('asks what is current, and runs nothing where there is no terminal', async () => {

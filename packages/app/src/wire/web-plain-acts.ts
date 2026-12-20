@@ -12,6 +12,7 @@ import {
   type AgentCall,
   byOf,
   type ChatCall,
+  type ConnectCall,
   cleanText,
   type From,
   isCredential,
@@ -41,7 +42,7 @@ import type { PlainFace } from './web-plain.ts'
 import { chatsRev, closedChatKey, foldersRev, openChatKey, otherChatKey } from './web-plain-rest.ts'
 import { settingRev } from './web-plain-settings.ts'
 import { templateRev } from './web-plain-templates.ts'
-import { onRev } from './web-plain-tools.ts'
+import { onRev, signedRev } from './web-plain-tools.ts'
 import { updatesRev } from './web-plain-updates.ts'
 import { enable, publish } from './web-plain-whole.ts'
 import { branch, retell, timer, type WorkDoors } from './web-plain-work-acts.ts'
@@ -87,6 +88,7 @@ export type PlainActing = Pick<
   | 'open'
   | 'template'
   | 'enable'
+  | 'connect'
   | 'publish'
   | 'agent'
   | 'timer'
@@ -116,6 +118,7 @@ export function plainActing(doors: PlainDoors): PlainActing {
     open: (call, from) => alone(() => open(doors, call, from, said)),
     template: (call) => alone(() => template(doors, call, said)),
     enable: (call, from) => alone(() => enable(doors, call, from, said)),
+    connect: (call) => alone(() => connect(doors, call, said)),
     publish: (call) => alone(() => publish(doors, call, said)),
     agent: (call, from) => alone(() => agent(doors, call, from, said)),
     timer: (call, from) => alone(() => timer(doors.work, call, from, said)),
@@ -218,6 +221,32 @@ async function tool(
   if (!was) return { did: false, rev: now, said: 'It is off already.' }
   const words = await tools.turnOff(call.kind, call.name, byOf(from))
   return { did: true, rev: onRev(call.kind, false), said: said(words) }
+}
+
+/**
+ * Begin a server's browser sign-in, where it is on and has none kept: the
+ * browser opens at the machine, whose loopback door its callback comes back
+ * to. Nothing of the sign-in comes here; only that it began, or why not.
+ */
+async function connect(
+  doors: PlainDoors,
+  call: ConnectCall,
+  said: (words: string) => string,
+): Promise<Outcome> {
+  const tools = doors.face().tools
+  if (tools?.connect === undefined) {
+    throw new NotOffered('this window has no door for a browser sign-in')
+  }
+  const { servers } = await tools.shown()
+  const one = servers.find((each) => each.name === call.name)
+  if (one === undefined || one.auth !== 'oauth') {
+    throw new NotThere(`there is no server called ${call.name} that signs in through a browser`)
+  }
+  const now = signedRev(one.signedIn)
+  if (now !== call.was) throw new Moved(`${call.name} has changed since`, now)
+  if (one.signedIn) return { did: false, rev: now, said: 'It is connected already.' }
+  if (!one.on) throw new NotOffered(`${call.name} is off: turn it on first`)
+  return { did: true, rev: now, said: said(await tools.connect(call.name)) }
 }
 
 async function update(

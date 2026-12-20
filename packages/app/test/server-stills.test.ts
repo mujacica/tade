@@ -110,6 +110,9 @@ describe('the server desk’s stills', async () => {
     const said = words(setup)
     for (const group of ['Needed', 'Connections', 'Extras', 'All settings'])
       expect(said).toContain(group)
+    // A row per tool server that signs in through a browser: Connect until it is, connected after.
+    expect(said).toContain('Figma Connect')
+    expect(said).toContain('Linear Connected, as you')
     // build-box's Setup is finished: nothing to do, and how many rows work.
     expect(said).toMatch(/Setup \d+ working/)
     expect(said).not.toMatch(/to do|undefined|NaN/)

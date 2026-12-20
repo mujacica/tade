@@ -113,6 +113,7 @@ const acting: WebActing = {
   open: (call) => did('open', call),
   template: (call) => did('template', call),
   enable: (call) => did('enable', call),
+  connect: (call) => did('connect', call),
   publish: (call) => did('publish', call),
   agent: (call) => did('agent', call),
   timer: (call) => did('timer', call),

@@ -435,6 +435,26 @@ export class Extensions implements Subject {
     return `${name} is on.`
   }
 
+  /**
+   * A server's browser sign-in begun from a page, as Connect on its row here
+   * begins it. The sign-in waits for its callback for minutes, so a page is
+   * answered as soon as it is begun, never held for it: what came of it is
+   * said in the window, and the row reads connected once it is kept.
+   */
+  connectAway(name: string): string {
+    const connect = this.wire.opts.connectServer
+    if (!connect)
+      throw new Error(`${name} signs in through a browser, and this window has no door for it`)
+    void connect(name)
+      .then(() => this.reloadExtensions())
+      .catch((err: unknown) =>
+        this.wire.note(
+          new Error(`${name} did not sign in: ${err instanceof Error ? err.message : String(err)}`),
+        ),
+      )
+    return `${name}’s sign-in opened in a browser on this machine: finish it there`
+  }
+
   /** The extensions, as the panel shows them. */
   extensionViews(): ExtensionView[] {
     const offers = this.wire.opts.extensions?.watches() ?? []

@@ -43,6 +43,26 @@ describe('the screens', () => {
     for (const gone of ['welcome', 'apps', 'extras', 'done', '../etc'])
       expect(screenOf(gone, wizardOf(FACTS))).toBeNull()
     expect(screenOf('slack', null)).toBeNull()
+    // A tool server's sign-in row has no screen of its own: its press is Connect.
+    const signIns = [{ name: 'figma', title: 'Figma', about: '', signedIn: false, problem: null }]
+    expect(screenOf('mcp:figma', wizardOf(FACTS, signIns))).toBeNull()
+  })
+
+  it('press Connect on a tool server’s row to begin its sign-in, and offer nothing once it is kept', () => {
+    const one = (signedIn: boolean | null) =>
+      boardRows(
+        wizardOf(FACTS, [
+          { name: 'figma', title: 'Figma', about: 'Designs', signedIn, problem: 'EACCES' },
+        ]),
+      ).find((row) => row.id === 'mcp:figma')
+    expect(one(false)).toMatchObject({
+      group: 'connections',
+      state: 'todo',
+      said: 'Designs',
+      act: { label: 'Connect', does: 'connect', server: 'figma' },
+    })
+    expect(one(true)).toMatchObject({ state: 'done', said: 'Connected, as you', act: null })
+    expect(one(null)).toMatchObject({ state: 'failed', act: { does: 'connect' } })
   })
 
   it('say how long a sign-in still waits, and when it ran out', () => {

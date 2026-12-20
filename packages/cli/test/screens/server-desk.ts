@@ -6,6 +6,7 @@ import { PlaceReport } from '@tade/protocol/place'
 import { type IntakeGrants, intakeRead } from '@tade/server/desk-intake'
 import { deskPlaces } from '@tade/server/desk-places'
 import { placeOfHere, placeOfReport } from '@tade/server/hub'
+import type { McpSignIn } from '@tade/server/mcp-oauth'
 import { deskGroups } from '@tade/server/settings'
 import type { SetupFacts } from '@tade/server/setup'
 import { wizardOf } from '@tade/server/wizard'
@@ -239,6 +240,15 @@ const FACTS: SetupFacts = {
   node: { linked: 1, why: null, run: null },
 }
 
+/**
+ * The tool servers build-box signs in to through a browser, as the owner has
+ * them (`mcpSignIns`): Linear's kept, Figma's not yet — its row offers Connect.
+ */
+const SIGN_INS: McpSignIn[] = [
+  { name: 'figma', title: 'Figma', about: 'Designs and comments', signedIn: false, problem: null },
+  { name: 'linear', title: 'Linear', about: 'Issues and projects', signedIn: true, problem: null },
+]
+
 const answer = (body: unknown, status = 200): DeskAnswer => ({ status, body })
 
 async function read(path: string): Promise<DeskAnswer> {
@@ -255,7 +265,7 @@ async function read(path: string): Promise<DeskAnswer> {
         may: { invite: true, manage: true, settings: true },
       })
     case '/v1/setup':
-      return answer({ wizard: wizardOf(FACTS), mode: 'personal', blueprints: [] })
+      return answer({ wizard: wizardOf(FACTS, SIGN_INS), mode: 'personal', blueprints: [] })
     case '/v1/places':
       return answer(PLACES)
     case '/v1/proposals':

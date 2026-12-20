@@ -56,6 +56,18 @@ export function extensionsPage(
   }
 }
 
+/** Whether a server has a sign-in kept, in the word a Connect press is checked against. */
+export const signedRev = (signedIn: boolean): string => (signedIn ? 'signed' : 'unsigned')
+
+/**
+ * Connect, on a server that is on, signs in only through a browser and has no
+ * sign-in kept: the same press its row has in the window (`extensionControls`).
+ */
+function connectOf(one: McpServerShown): PlainPress[] {
+  if (one.auth !== 'oauth' || !one.on || one.signedIn) return []
+  return [pressOf('connect', 'Connect', signedRev(false), { typed: { name: one.name } })]
+}
+
 /** Whether one is on, in the word the page shows and a press is checked against. */
 export const onRev = (kind: 'extension' | 'server', on: boolean): string =>
   `${kind[0]}${on ? 'on' : 'off'}`
@@ -145,7 +157,7 @@ function serverRow(one: McpServerShown): PlainRow {
       },
     ],
     long: [one.description, one.note ?? ''].filter((each) => each !== '').join('\n\n'),
-    presses: [switchOf('server', one.name, one.on)],
+    presses: [...connectOf(one), switchOf('server', one.name, one.on)],
   })
 }
 

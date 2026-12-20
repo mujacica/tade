@@ -17,7 +17,8 @@ export const GROUP_SAID = { needed: 'Needed', connections: 'Connections', extras
 
 /** The row whose screen Setup's pane opens beside the board, or null for none. */
 export function screenOf(asked, wizard) {
-  return (wizard?.rows ?? []).some((one) => one.id === asked) ? asked : null
+  // A tool server's sign-in row has no screen: its one press is Connect.
+  return (wizard?.rows ?? []).some((one) => one.id === asked && !one.signIn) ? asked : null
 }
 
 /** What a row is for, as the next thing to do: the Inbox's "Finish setup" row says it. */
@@ -459,7 +460,8 @@ export function lineDiff(was, now) {
  * The board's rows, in its groups, each in plain words: whether it works
  * (`state`: `done`, `todo`, `failed`, `locked`), its one line (`said`), what
  * to do next (`next`), and its one button (`act`: Connect, Set up, Change or
- * Fix, each opening its screen). A row that stopped says why (`why`,
+ * Fix, each opening its screen; Connect on a tool server's sign-in row
+ * begins it, `does: 'connect'`). A row that stopped says why (`why`,
  * `explain`'d, the server's words under Details); one that is locked says
  * what it waits on and offers nothing it cannot do. `main` marks the one row
  * whose button is the amber one: the next thing to do.
@@ -472,6 +474,17 @@ export function boardRows(wizard) {
       title: row.title,
       keys: row.keys,
       main: row.id === wizard.next,
+    }
+    // A tool server that signs in through a browser (`mcp-oauth.ts`): its press
+    // begins the signed-in user's own sign-in rather than opening a screen, and
+    // once they have one there is nothing to press.
+    if (row.signIn) {
+      const connect = { label: 'Connect', does: 'connect', server: row.signIn }
+      if (row.failed)
+        return { ...base, state: 'failed', said: row.failed, next: null, why: null, act: connect }
+      if (row.done)
+        return { ...base, state: 'done', said: row.summary, next: null, why: null, act: null }
+      return { ...base, state: 'todo', said: row.summary, next: null, why: null, act: connect }
     }
     // Stopped is said before done: an app that is connected and lacks what it needs is one to fix.
     if (row.failed) {

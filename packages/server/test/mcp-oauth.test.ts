@@ -244,6 +244,29 @@ describe('the server’s sign-in door', () => {
     expect((await post('/v1/setup/mcp/hosted/connect', 'u_viewer')).status).toBe(403)
   })
 
+  it('draws a Connections row with Connect until this user signs in, and connected after', async () => {
+    const { origin, post } = await desk({ roleOf: () => 'owner' })
+    const rowOf = async (user: string) => {
+      const answer = await fetch(`${origin}/v1/setup`, { headers: { 'x-test-user': user } })
+      const { wizard } = (await answer.json()) as {
+        wizard: { rows: Array<{ id: string; group: string; done: boolean; signIn?: string }> }
+      }
+      return wizard.rows.find((one) => one.id === 'mcp:hosted')
+    }
+    expect(await rowOf('u_1')).toMatchObject({
+      group: 'connections',
+      done: false,
+      signIn: 'hosted',
+    })
+    const connect = await post('/v1/setup/mcp/hosted/connect', 'u_1')
+    const answered = await fetch(String(connect.json.url))
+    // The page the browser is left on leads back to Setup.
+    expect(await answered.text()).toContain('href="/?v=setup"')
+    expect(await rowOf('u_1')).toMatchObject({ done: true })
+    // A sign-in is theirs alone: another owner's row still offers Connect.
+    expect(await rowOf('u_2')).toMatchObject({ done: false })
+  })
+
   it('answers nothing where the path is not a callback’s', async () => {
     const { origin } = await desk()
     const answered = await fetch(`${origin}/mcp/oauth/elsewhere`)

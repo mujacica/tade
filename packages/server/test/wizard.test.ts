@@ -55,6 +55,33 @@ describe('the guided Setup', () => {
     ])
   })
 
+  it('has a Connections row for each tool server that signs in through a browser', () => {
+    const wizard = wizardOf(FRESH, [
+      { name: 'figma', title: 'Figma', about: 'Designs', signedIn: false, problem: null },
+      { name: 'linear-mcp', title: 'Linear MCP', about: '', signedIn: true, problem: null },
+      { name: 'cloudflare', title: 'Cloudflare', about: '', signedIn: null, problem: 'EACCES' },
+    ])
+    const signIns = wizard.rows.filter((one) => one.signIn !== undefined)
+    // After the fixed Connections, before the Extras.
+    expect(wizard.rows.map((one) => one.id).slice(9, 12)).toEqual([
+      'mcp:figma',
+      'mcp:linear-mcp',
+      'mcp:cloudflare',
+    ])
+    expect(signIns.map((one) => [one.group, one.done, one.summary, one.failed])).toEqual([
+      ['connections', false, 'Designs', null],
+      ['connections', true, 'Connected, as you', null],
+      [
+        'connections',
+        false,
+        'Your agents use it as you',
+        'Your sign-in with Cloudflare could not be read: EACCES',
+      ],
+    ])
+    // Optional, so never the amber press; one that could not be read is one to look at.
+    expect(wizard).toMatchObject({ next: 'models', toDo: 3 })
+  })
+
   it('says the keys a row holds, set or not set, and never their values', () => {
     const wizard = wizardOf({
       ...FRESH,
