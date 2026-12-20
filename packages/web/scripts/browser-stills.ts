@@ -104,10 +104,31 @@ export function classesSorted(document: string): string {
   )
 }
 
+// Chromium lets the page measure itself and write these custom properties
+// inline; the stand-in has no layout, so it cannot have those values. Only
+// these declarations are ignored — every other inline style still counts.
+const MEASURED_PROPERTIES = ['--dock-h', '--room', '--room-top']
+
+/** Inline styles without the runtime measurements a document with no layout cannot have. */
+function measuredStylesRemoved(document: string): string {
+  return document.replace(/ style="([^"]*)"/g, (_, style: string) => {
+    const kept = style
+      .split(';')
+      .map((declaration) => declaration.trim())
+      .filter((declaration) => {
+        if (declaration === '') return false
+        const colon = declaration.indexOf(':')
+        const name = (colon === -1 ? declaration : declaration.slice(0, colon)).trim()
+        return !MEASURED_PROPERTIES.includes(name)
+      })
+    return kept.length === 0 ? '' : ` style="${kept.join(';')}"`
+  })
+}
+
 /** One screen, judged: the picture's document against the one Chromium built. */
 export function judged(at: string, drawn: string, built: string): StillCheck {
-  const picture = classesSorted(drawn)
-  const page = classesSorted(built)
+  const picture = classesSorted(measuredStylesRemoved(drawn))
+  const page = classesSorted(measuredStylesRemoved(built))
   const parted = partedAt(picture, page)
   if (parted === null) return { at, verdict: 'same', said: 'the document Chromium built' }
   const shapes = partedAt(picture.replace(GEOMETRY, ''), page.replace(GEOMETRY, ''))

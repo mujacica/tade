@@ -16,6 +16,20 @@ describe('asking a browser on any machine whether the picture is the page', () =
     expect(judged('x /', picture, page.replace(' on', '')).verdict).toBe('differs')
   })
 
+  it('ignores measured custom properties, but no other inline style', () => {
+    const picture = '<main style="color: red"></main>'
+    const measured =
+      '<main style="--dock-h: 72px; --room: 640px; --room-top: 40px; color: red"></main>'
+    expect(judged('x /', picture, measured).verdict).toBe('same')
+    expect(judged('x /', '<main></main>', '<main style="--dock-h: 72px"></main>').verdict).toBe(
+      'same',
+    )
+    expect(judged('x /', picture, measured.replace('color: red', 'color: blue')).verdict).toBe(
+      'differs',
+    )
+    expect(judged('x /', picture, measured.replace('--dock-h', '--keys')).verdict).toBe('differs')
+  })
+
   it('gives the browser the still’s platform, so Find is the same key in both', () => {
     const navigator = { platform: 'MacIntel' }
     const Navigator = { prototype: navigator }
