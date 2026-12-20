@@ -1,7 +1,13 @@
 import type { Waiting } from '@tade/core/pure'
 import { describe, expect, it } from 'vitest'
 import { MACHINE_TONES } from '../src/skin.ts'
-import { INBOX_TONES, inboxFace, inboxMood, PULSE_TONES } from '../src/view/inbox-tile.ts'
+import {
+  INBOX_TONES,
+  inboxFace,
+  inboxLine,
+  inboxMood,
+  PULSE_TONES,
+} from '../src/view/inbox-tile.ts'
 import { inboxRing } from '../src/wire/notify.ts'
 
 // The Inbox's tile says by its colour whether anything waits on you: amber
@@ -54,7 +60,6 @@ describe('the Inbox’s face', () => {
       label: '✓',
       tone: 214,
       edge: null,
-      line: 'all clear',
       dim: false,
     })
   })
@@ -65,30 +70,27 @@ describe('the Inbox’s face', () => {
       label: '◆',
       tone: 214,
       edge: 'busy',
-      line: '2 with Tade',
       dim: false,
     })
   })
 
-  it('counts only what waits on you, on violet, and says how much of it is new', () => {
+  it('counts only what waits on you, on violet', () => {
     const face = inboxFace({ waiting: [item('a'), item('b', { seen: true }), tades('c')] })
     expect(face).toEqual({
       mood: 'new',
       label: '2',
       tone: 176,
       edge: 'waiting',
-      line: '1 new',
       dim: false,
     })
   })
 
-  it('settles to the deeper violet once all of it is seen, saying whose it is', () => {
+  it('settles to the deeper violet once all of it is seen', () => {
     const face = inboxFace({ waiting: [item('a', { seen: true })] })
     expect(face.mood).toBe('seen')
     expect(face.tone).toBe(133)
     expect(face.edge).toBe('waiting')
     expect(face.label).toBe('1')
-    expect(face.line).toBe('this machine')
   })
 
   it('caps the count at two figures so it fits its box', () => {
@@ -97,20 +99,41 @@ describe('the Inbox’s face', () => {
   })
 })
 
+describe('the line under the Inbox', () => {
+  const said = (waiting: Waiting[], room = 30) =>
+    inboxLine({ waiting }, room)
+      .parts.map((one) => one.text)
+      .join(inboxLine({ waiting }, room).sep)
+
+  it('says what is in it by kind, or clear', () => {
+    expect(said([])).toBe('clear')
+    expect(said([item('a'), item('b'), item('c', { kind: 'document', group: 'decide' })])).toBe(
+      '2 questions · 1 document',
+    )
+    expect(said([tades('a')])).toBe('1 with Tade')
+  })
+
+  it('shortens its words before it says less, and then says how many need you', () => {
+    const doc = item('c', { kind: 'document', group: 'decide' })
+    // The rail at its widest has 19 columns for it.
+    expect(said([item('a'), item('b'), doc], 19)).toBe('2 questions · 1 doc')
+    expect(said([item('a'), item('b'), doc], 16)).toBe('2 ask · 1 doc')
+    expect(said([item('a'), item('b'), doc], 11)).toBe('3 need you')
+  })
+})
+
 describe('the Inbox’s pulse', () => {
   it('lifts to the pale violet as something arrives, and steps down on its dim half', () => {
     const waiting = [item('a')]
     const bright = inboxFace({ waiting, inboxPulse: { kind: 'arrival', bright: true } })
     expect(bright).toMatchObject({ tone: PULSE_TONES.arrival.bright, dim: false })
-    expect(bright.line).toBe('1 new · just now')
     const dim = inboxFace({ waiting, inboxPulse: { kind: 'arrival', bright: false } })
     expect(dim).toMatchObject({ tone: PULSE_TONES.arrival.dim, dim: true })
   })
 
-  it('reminds more softly than it arrives, and keeps its line', () => {
+  it('reminds more softly than it arrives', () => {
     const face = inboxFace({ waiting: [item('a')], inboxPulse: { kind: 'reminder', bright: true } })
     expect(face.tone).toBe(INBOX_TONES.new)
-    expect(face.line).toBe('1 new')
     expect(PULSE_TONES.reminder.bright).toBeLessThan(PULSE_TONES.arrival.bright)
   })
 

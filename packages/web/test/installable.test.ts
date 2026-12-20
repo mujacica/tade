@@ -348,7 +348,11 @@ describe('the real folder', () => {
     // Tade's mark in the Inbox's empty pane (`empty.js`, `inbox.css`), the
     // Inbox's own top row and the certificate's bar in place of one nobody could
     // act on (`copy-hidden.js`, `shell-bars.js`): about 1.4 KB, 138.4 KB then.
-    expect(wire).toBeLessThan(140 * 1024)
+    // 140 KB until the rail's tiles said what is going on there (2026-12-20, asked
+    // for by the person): `3 running · 1 waiting` and the Inbox's `2 questions`
+    // under each tile, as the window's rail says them (`rail.js`, `frame.css`):
+    // about 1.4 KB, 140.8 KB then with the Inbox's own work beside it.
+    expect(wire).toBeLessThan(142 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -443,7 +447,10 @@ describe('the real folder', () => {
     // a generated copy of `@tade/core`'s `call-words.ts` (`call-words.js`), asked
     // for by the person to align the page with the window: about 9.2 KB. 352 KB
     // until the agent's head (above, `agent-head.js`), read when an agent is
-    // first opened, for the same alignment: about 5 KB, 355 KB then.
-    expect(wire).toBeLessThan(356 * 1024)
+    // first opened, for the same alignment: about 5 KB, 355 KB then. 356 KB until
+    // the rail's tiles said what is going on there, out of a generated copy of
+    // `@tade/core`'s `rail-said.ts` (`rail-said.js`, its comments left in the
+    // core file), asked for by the person: about 2.8 KB, 357.9 KB then.
+    expect(wire).toBeLessThan(359 * 1024)
   })
 })

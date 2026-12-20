@@ -16,6 +16,7 @@
 
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { inboxCounts, inboxParts, machineCounts, machineParts, railText } from '../rail-said.js'
 import { deliver } from './acts.js'
 import { groupOf, MARK_WORDS } from './folds.js'
 import { button, markIn, markOf, sureButton } from './make.js'
@@ -56,16 +57,70 @@ export function monogramOf(name) {
 
 const KIND_WORDS = { this: 'this machine', server: 'Tade Server' }
 
-/** How a place stands, after its name: kind, state, and what needs you there. */
-export function placeLine(place, need, now) {
+/**
+ * The columns under a tile on the rail, which is 64px of 11px type: one count,
+ * said short where it must be (`rail-said.js`, `@tade/core`'s `rail-said.ts`).
+ */
+export const TIP_ROOM = 9
+
+/**
+ * What a place's agents add up to (`machineCounts`): this machine's out of
+ * its own rows (`hereAgents`), another's out of what it listed — queued work
+ * counted as queued, set-aside work as parked, as the window counts them.
+ */
+export function countsOf(place, hereAgents = []) {
+  if (place.id === HERE) return machineCounts(hereAgents)
+  return machineCounts(
+    place.projects.flatMap((one) =>
+      one.agents.map((agent) => ({
+        mark:
+          agent.mark === 'needs-you' || agent.mark === 'failed'
+            ? agent.mark
+            : agent.queued
+              ? 'queued'
+              : agent.parked
+                ? 'parked'
+                : agent.mark,
+      })),
+    ),
+  )
+}
+
+/**
+ * This machine's agents out of the page's rows, as the window counts them:
+ * queued work as queued, a stalled agent as stuck (`machineCounts`).
+ */
+export const hereAgentsOf = (rows) =>
+  rows
+    .filter((row) => row.kind === 'task' || row.kind === 'queue')
+    .map((row) => ({
+      mark: row.group === 'queue' ? 'queued' : (row.task?.mark ?? null),
+      stalled: row.task?.stalled === true,
+    }))
+
+/**
+ * The line under a tile's name — what is going on there, as the window's rail
+ * says it — fitted to `room`: `3 running · 1 waiting`, `idle`, `all done`.
+ * Each part keyed by what it counts, so it is painted in that state's tone.
+ */
+export const statusOf = (counts, room) => machineParts(counts, room)
+
+/**
+ * How a place stands, after its name: kind, what is going on there (`status`,
+ * as its tile says it), how its link stands where it is not live — what is
+ * said is then what it last said — and what needs you there.
+ */
+export function placeLine(place, need, now, status = null) {
   const parts = [KIND_WORDS[place.kind] ?? place.kind]
-  if (place.state === 'live') parts.push('up')
+  if (place.state === 'live') parts.push(status === null ? 'up' : railText(status))
   else {
     const at = place.asOf === null ? null : Date.parse(place.asOf)
     const ago = at === null || Number.isNaN(at) ? '' : agoSaid(at, now)
     const heard =
       ago === '' ? '' : ago === 'now' ? ', last heard just now' : `, last heard ${ago} ago`
     parts.push(`${place.state === 'stale' ? 'reconnecting' : (place.said ?? 'down')}${heard}`)
+    // What it last said, after when it said it: never as if it were now.
+    if (status !== null && place.projects.length > 0) parts.push(railText(status))
   }
   if (need === null) parts.push('cannot count what needs you')
   else if (need > 0) parts.push(`${need} ${need === 1 ? 'needs' : 'need'} you`)
@@ -140,23 +195,51 @@ const marksAt = (place) => place.projects.flatMap((one) => one.agents.map((agent
  * `label-content-name-mismatch`, serious): somebody speaking "click 9 Inbox"
  * reaches nothing.
  */
-export function inboxFace({ total, unseen, tade }) {
+export function inboxFace({ total, unseen, tade }, groups = null) {
+  // What is in it, by kind (`inboxParts`): the line under it, and what its name goes on to say.
+  const status = groups === null ? null : inboxParts(inboxCounts(groups))
+  const short = groups === null ? null : inboxParts(inboxCounts(groups), TIP_ROOM)
+  // Under its tile: one count, in the tone of what it counts.
+  const tip = short === null ? null : railText(short)
+  const tipTone = short?.parts[0]?.key ?? null
   if (total > 0) {
     const mood = unseen > 0 ? 'new' : 'seen'
     const label = total > 99 ? '99' : String(total)
-    const line = mood === 'new' ? `${unseen} new` : `${total} seen`
-    const said = `Inbox, ${total > 99 ? '99+' : label} waiting · ${line}`
-    return { mood, label, edge: 'need', line, said }
+    const line =
+      status === null ? (mood === 'new' ? `${unseen} new` : `${total} seen`) : railText(status)
+    const fresh = status !== null && unseen > 0 ? ` · ${unseen} new` : ''
+    const said = `Inbox, ${total > 99 ? '99+' : label} waiting · ${line}${fresh}`
+    return { mood, label, edge: 'need', line, tip, tipTone, status, said }
   }
   if (tade > 0) {
-    const line = `${tade} with Tade`
-    return { mood: 'tade', label: '◆', edge: 'work', line, said: `Inbox · ${line}` }
+    const line = status === null ? `${tade} with Tade` : railText(status)
+    return {
+      mood: 'tade',
+      label: '◆',
+      edge: 'work',
+      line,
+      tip,
+      tipTone,
+      status,
+      said: `Inbox · ${line}`,
+    }
   }
-  return { mood: 'clear', label: '✓', edge: null, line: 'all clear', said: 'Inbox · all clear' }
+  const line = status === null ? 'all clear' : railText(status)
+  return {
+    mood: 'clear',
+    label: '✓',
+    edge: null,
+    line,
+    tip,
+    tipTone,
+    status,
+    said: `Inbox · ${line}`,
+  }
 }
 
 /** What one place's tile says to whoever cannot see it: its name, then its line. */
-export const tileSaid = (place, need, now) => `${place.name} · ${placeLine(place, need, now)}`
+export const tileSaid = (place, need, now, status = null) =>
+  `${place.name} · ${placeLine(place, need, now, status)}`
 
 /** A badge's words: the count, or nothing past 99, where the badge is a dot. */
 export const badgeSaid = (need) => (need === null || need <= 0 ? '' : need > 99 ? '' : String(need))
@@ -164,15 +247,23 @@ export const badgeSaid = (need) => (need === null || need <= 0 ? '' : need > 99 
 /**
  * The tiles, in the rail's order. This machine's badge is the page's own Inbox
  * count (`hereNeed`), so its tile and its Inbox never disagree; another's is
- * what that place said waits there.
+ * what that place said waits there. `hereAgents` is this machine's agents as
+ * `{ mark, stalled }` — `mark` `queued` for work the queue holds — or their
+ * marks alone.
  */
-export function tilesOf(places, chosen, hereNeed, now, hereMarks = []) {
+export function tilesOf(places, chosen, hereNeed, now, hereAgents = []) {
   const all = placesIn(places)
   const badges = badgesOf(all)
+  const agents = hereAgents.map((one) => (typeof one === 'string' ? { mark: one } : one))
+  const hereMarks = agents.map((one) => one.mark)
   return all.map((place, at) => {
     const here = place.id === HERE
     const need = here ? hereNeed : place.inbox
     const badge = badges[at] ?? { letter: '?', tone: 0 }
+    const counts = countsOf(place, agents)
+    const status = statusOf(counts)
+    const heard = here || place.projects.length > 0
+    const tip = statusOf(counts, TIP_ROOM)
     return {
       id: place.id,
       name: place.name,
@@ -183,8 +274,12 @@ export function tilesOf(places, chosen, hereNeed, now, hereMarks = []) {
       kind: place.kind,
       need,
       on: place.id === chosen,
-      line: placeLine(place, need, now),
-      said: tileSaid(place, need, now),
+      line: placeLine(place, need, now, heard ? status : null),
+      status: heard ? status : null,
+      tip: heard ? railText(tip) : '',
+      // Its tone: what its one count counts, quiet where it is not live (what it last said).
+      tipTone: heard && place.state === 'live' ? (tip.parts[0]?.key ?? null) : null,
+      said: tileSaid(place, need, now, heard ? status : null),
       href: placePath(place.id),
     }
   })
@@ -325,7 +420,8 @@ function tileNode(ctx) {
   const mono = el('span', { class: 'rail-letter', attrs: { 'aria-hidden': 'true' } })
   const badge = el('span', { class: 'rail-badge', attrs: { 'aria-hidden': 'true' } })
   const tip = el('span', { class: 'rail-tip', attrs: { 'aria-hidden': 'true' } })
-  into(node, mono, badge, tip)
+  const status = el('span', { class: 'rail-status', attrs: { 'aria-hidden': 'true' } })
+  into(node, mono, badge, tip, status)
   node.addEventListener('click', (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
@@ -344,6 +440,19 @@ function drawnIn(node, words) {
   if (node.dataset.drawn !== words) node.dataset.drawn = words
 }
 
+/**
+ * The line under a tile's name: its one count, in the tone of what it counts
+ * (`data-tone`: `running`, `waiting`, …), or a quiet `idle`; nothing where
+ * nothing was heard. Quiet too where the place is not live: it is what it last
+ * said. Drawn, as the letter is (`drawnIn`): its name already says it whole.
+ */
+function statusIn(node, text, tone) {
+  drawnIn(node, text)
+  node.hidden = text === ''
+  const said = tone ?? 'quiet'
+  if (node.dataset.tone !== said) node.dataset.tone = said
+}
+
 /** The class a tile's tone and edge are drawn with. */
 const toneClass = (tile) => `tone-${tile.tone === null ? 'off' : tile.tone}`
 
@@ -355,6 +464,7 @@ function tileIn(node, tile) {
   node.classList.add(toneClass(tile))
   if (tile.edge) node.classList.add(`edge-${tile.edge}`)
   if (node.children[2] !== undefined) textIn(node.children[2], tile.name)
+  if (node.children[3] !== undefined) statusIn(node.children[3], tile.tip, tile.tipTone)
   const words = badgeSaid(tile.need)
   const badge = node.children[1]
   drawnIn(badge, words)
@@ -383,11 +493,13 @@ export function railOf(ctx) {
   // checked against reads `Inbox 9` as `said` does (`inboxFace`). The tip is
   // placed absolutely, so the order moves nothing on screen.
   const count = el('span', { class: 'rail-letter', attrs: { 'aria-hidden': 'true' } })
+  const status = el('span', { class: 'rail-status', attrs: { 'aria-hidden': 'true' } })
   into(
     inbox,
     el('span', { class: 'rail-tip', text: 'Inbox', attrs: { 'aria-hidden': 'true' } }),
     ' ',
     count,
+    status,
   )
   inbox.addEventListener('click', (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -411,6 +523,7 @@ export function railOf(ctx) {
       inbox.hidden = face === null
       if (face === null) return
       textIn(count, face.label)
+      statusIn(status, face.tip ?? '', face.tipTone ?? null)
       for (const one of [...inbox.classList])
         if (one.startsWith('mood-') || one.startsWith('edge-')) inbox.classList.remove(one)
       inbox.classList.add(`mood-${face.mood}`)

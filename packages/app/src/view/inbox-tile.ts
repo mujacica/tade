@@ -1,6 +1,14 @@
-import { type InboxPulse, type Waiting, waitingCounts } from '@tade/core/pure'
+import {
+  type InboxPulse,
+  inboxCounts,
+  inboxParts,
+  type RailLine,
+  type Waiting,
+  type WaitingGroup,
+  waitingCounts,
+} from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
-import { inboxWhose } from './decisions.ts'
+import type { Skin } from '../skin.ts'
 
 // The Inbox's tile at the top of the rail (`view/rail.ts`): whether anything
 // waits on you, said by its colour before a word of it is read.
@@ -59,40 +67,51 @@ export function inboxMood(items: readonly Waiting[]): InboxMood {
   return items.some((one) => one.owner === 'orchestrator') ? 'tade' : 'clear'
 }
 
-/** What the tile shows: its label, its ground, its edge and the line under its name. */
+/** What the tile shows: its label, its ground and its edge. The line under its name is `inboxLine`. */
 export interface InboxFace {
   mood: InboxMood
   label: string
   tone: number
   edge: 'waiting' | 'busy' | null
-  line: string
   /** At the dim half of a pulse: the edge drawn a step down, as working breathes. */
   dim: boolean
 }
 
 /** The Inbox's tile, from the frame's items (`frame.waiting`). */
-export function inboxFace(frame: Pick<Frame, 'waiting' | 'machines' | 'inboxPulse'>): InboxFace {
+export function inboxFace(frame: Pick<Frame, 'waiting' | 'inboxPulse'>): InboxFace {
   const items = frame.waiting ?? []
   const mood = inboxMood(items)
   const counts = waitingCounts(items)
   const tone = INBOX_TONES[mood]
-  if (mood === 'clear') return { mood, label: '✓', tone, edge: null, line: 'all clear', dim: false }
-  if (mood === 'tade') {
-    const deciding = items.filter((one) => one.owner === 'orchestrator').length
-    return { mood, label: '◆', tone, edge: 'busy', line: `${deciding} with Tade`, dim: false }
-  }
+  if (mood === 'clear') return { mood, label: '✓', tone, edge: null, dim: false }
+  if (mood === 'tade') return { mood, label: '◆', tone, edge: 'busy', dim: false }
   const label = counts.total > 99 ? '99' : String(counts.total)
-  const line = mood === 'new' ? `${counts.unseen} new` : inboxWhose(frame, true)
   // Only what is new pulses: what you have seen all of has nothing to call you for.
   const pulse = mood === 'new' ? (frame.inboxPulse ?? null) : null
-  if (pulse === null) return { mood, label, tone, edge: 'waiting', line, dim: false }
+  if (pulse === null) return { mood, label, tone, edge: 'waiting', dim: false }
   const tones = PULSE_TONES[pulse.kind]
   return {
     mood,
     label,
     tone: pulse.bright ? tones.bright : tones.dim,
     edge: 'waiting',
-    line: pulse.kind === 'arrival' ? `${counts.unseen} new · just now` : line,
     dim: !pulse.bright,
   }
+}
+
+/**
+ * The line under the Inbox's name, in `room` columns: what is in it, by group,
+ * on every machine — `2 questions · 1 document`, `2 need you` where the kinds
+ * do not fit, `clear` where nothing is (`@tade/core`'s `inboxParts`, which the
+ * away view's tile says too).
+ */
+export function inboxLine(frame: Pick<Frame, 'waiting'>, room: number): RailLine<WaitingGroup> {
+  return inboxParts(inboxCounts(frame.waiting ?? []), room)
+}
+
+/** The tone each group is said in: violet what asks you, red what went wrong, amber Tade's. */
+export function inboxPaint(group: WaitingGroup | null, skin: Skin): (text: string) => string {
+  if (group === 'red' || group === 'stuck') return skin.bad
+  if (group === 'tade') return skin.busy
+  return group === null ? skin.hint : skin.waiting
 }

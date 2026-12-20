@@ -77,6 +77,7 @@ import {
 import {
   chosenOf,
   HERE,
+  hereAgentsOf,
   inboxFace,
   monogramOf,
   pillOf,
@@ -599,8 +600,7 @@ function railIn(need, now, total) {
   chosen = chosenOf(location.search, places)
   const shown = railShown(places)
   const onInbox = place.view === 'you' && chosen === HERE
-  const marks = rows.filter((row) => row.kind === 'task').map((row) => row.task.mark)
-  const tiles = tilesOf(places, onInbox ? '' : chosen, need, now, marks)
+  const tiles = tilesOf(places, onInbox ? '' : chosen, need, now, hereAgentsOf(rows))
   document.body.classList.toggle('has-rail', shown)
   // What waits on you on every machine, the window's tile's own face (`inboxFace`).
   const waiting = held.store.inbox?.waiting ?? null
@@ -610,7 +610,9 @@ function railIn(need, now, total) {
       : waiting.filter((one) => one.owner === 'person' && !one.seen).length +
         Math.max(0, total - waiting.filter((one) => one.owner === 'person').length)
   const tade = (waiting ?? []).filter((one) => one.owner === 'orchestrator').length
-  rail.update(tiles, inboxFace({ total, unseen: Math.min(total, unseen), tade }), onInbox)
+  // What is in it, by kind, as the window's tile says it: every machine's rows (`inboxGroupOf`).
+  const groups = inboxRows.map((row) => ({ group: inboxGroupOf(row) })).filter((one) => one.group)
+  rail.update(tiles, inboxFace({ total, unseen: Math.min(total, unseen), tade }, groups), onInbox)
   // On this machine's Inbox the pill says every machine, as the Inbox is.
   pill.update(tiles, place.view === 'you' && place.task === null)
   sheet.update(tiles)

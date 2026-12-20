@@ -1,11 +1,18 @@
+import {
+  type MachineCount,
+  machineCountsOf,
+  machineParts,
+  type RailLine,
+  railText,
+} from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
 import { type Hit, sameTarget, type Target } from '../hits.ts'
 import { RAIL } from '../layout.ts'
 import { linkLine } from '../machines.ts'
-import { type AppState, markGlyph, SPIN_MS } from '../model.ts'
+import { type AppState, SPIN_MS } from '../model.ts'
 import { MACHINE_TONES, type Skin } from '../skin.ts'
 import { type Drawn, type Pointer, Row, stack } from '../ui.ts'
-import { inboxFace } from './inbox-tile.ts'
+import { inboxFace, inboxLine, inboxPaint } from './inbox-tile.ts'
 import { chosenView, type MachineView, machineViews } from './machine-view.ts'
 import { paged } from './rows.ts'
 import { noneYet, type ProjectMark } from './standing.ts'
@@ -30,8 +37,8 @@ import { clockOf, shortened } from './text.ts'
 // across. Half blocks cannot lift a letter between rows, and a letter on the
 // second row would sit beside the quieter line. Widening the
 // rail only draws what is to the right: from `RAIL.named` the name beside the
-// box and a line in the row under it, from `RAIL.counted` the counted marks
-// beside the name. Small on purpose: the rail is a column of letters to choose
+// box and a line in the row under it, from `RAIL.counted` the orchestrator's
+// mark beside the name. Small on purpose: the rail is a column of letters to choose
 // between, and every column it takes is the sidebar's.
 //
 // **The edge says what is happening there, in one cell**: the most severe of
@@ -40,6 +47,13 @@ import { clockOf, shortened } from './text.ts'
 // settled (`edgeOf`). The agents' marks themselves are the side's and the
 // tabs', and are not drawn here: a column of glyphs under the boxes read as
 // noise beside the ones in the list.
+//
+// **The line under a name says what is going on there**, counted in words and
+// in the same tones (`@tade/core`'s `rail-said.ts`, which the away view's rail
+// reads too): `2 running · 1 waiting`, or `idle`, and the Inbox's what is in it,
+// `2 questions · 1 document`, or `clear` — never `3 projects`, which said
+// nothing about now. A server that is not answering says what it last said,
+// quietly, with when (`lineOf`).
 //
 // **The one shown is laid on the selected row's ground, and only inside the
 // rail**: the divider beside it stays a line, so nothing it draws reaches into
@@ -93,42 +107,78 @@ function hashOf(name: string): number {
   return hash
 }
 
-/**
- * The marks the rail counts and says, most urgent first: what is waiting on
- * you, what went wrong, what is going. What is only sitting there — idle at
- * its prompt, queued, stopped, parked — says nothing from here; the side says
- * it once you stand there, and a `○` for a stopped agent would read as the
- * machine being down.
- */
-const SAID: readonly ProjectMark[] = ['needs-you', 'failed', 'working']
-
 /** What a machine's agents add up to, across its projects. */
-function tallyOf(view: MachineView): { counts: Record<ProjectMark, number>; settled: boolean } {
+function tallyOf(view: MachineView): {
+  counts: Record<ProjectMark, number>
+  stalled: number
+  settled: boolean
+} {
   const counts = noneYet()
   let settled = false
   let outstanding = 0
+  let stalled = 0
   for (const { standing } of view.projects) {
     if (standing === undefined) continue
     for (const mark of Object.keys(counts) as ProjectMark[]) counts[mark] += standing.counts[mark]
     outstanding += standing.outstanding
+    stalled += standing.stalled
     if (standing.settled) settled = true
   }
-  return { counts, settled: settled && outstanding === 0 }
+  return { counts, stalled, settled: settled && outstanding === 0 }
 }
 
-/** The tone each said mark is drawn in, as it is down the side. */
-function toneOf(mark: ProjectMark, skin: Skin): (text: string) => string {
-  if (mark === 'needs-you') return skin.waiting
-  if (mark === 'failed') return skin.bad
-  return skin.busy
+/** The tone each count is drawn in, as its mark is down the side. */
+function toneOf(key: MachineCount | null, skin: Skin): (text: string) => string {
+  if (key === 'waiting') return skin.waiting
+  if (key === 'failing') return skin.bad
+  if (key === 'running') return skin.busy
+  if (key === 'done') return skin.done
+  return skin.hint
 }
 
-/** The line under a machine's name: how its link stands, or what is on it. */
-function lineOf(view: MachineView, clock: (at: number) => string): string {
+/** A line as a tile draws it: each part in its tone, what goes between them quiet. */
+interface Said {
+  parts: { text: string; paint: (text: string) => string }[]
+  sep: string
+}
+
+const quietly = (text: string, skin: Skin): Said => ({
+  parts: [{ text, paint: skin.hint }],
+  sep: '',
+})
+
+/**
+ * The line under a machine's name, in `room` columns: what is going on there
+ * (`machineParts`). A server that is not answering says what it last said,
+ * all of it quiet and with when it said it, beside the mark its name wears —
+ * or how its link stands where it never said anything, or nothing that fits.
+ */
+function lineOf(
+  view: MachineView,
+  tally: ReturnType<typeof tallyOf>,
+  room: number,
+  clock: (at: number) => string,
+  skin: Skin,
+): Said {
+  const counts = machineCountsOf(tally.counts, tally.stalled)
   const link = view.remote === null ? null : linkLine(view.remote, clock)
-  if (link !== null) return link
-  const count = view.projects.length
-  return count === 0 ? 'no projects' : count === 1 ? '1 project' : `${count} projects`
+  if (link === null) {
+    const line = machineParts(counts, room)
+    return {
+      parts: line.parts.map((one) => ({ text: one.text, paint: toneOf(one.key, skin) })),
+      sep: line.sep,
+    }
+  }
+  const remote = view.remote
+  if (remote?.heard && remote.asOf !== null && remote.link !== 'ended') {
+    const at = clock(remote.asOf)
+    for (const after of [` · as of ${at}`, ` · ${at}`]) {
+      const line: RailLine = machineParts(counts, room - after.length)
+      const text = `${railText(line)}${after}`
+      if (text.length <= room) return quietly(text, skin)
+    }
+  }
+  return quietly(link, skin)
 }
 
 /** The Inbox's tile: what it is pressed as. Its colour is its mood's (`inboxFace`). */
@@ -173,7 +223,8 @@ interface TileOf {
   target: Target
   on: boolean
   name: string
-  line: string
+  /** The line under its name, fitted to the columns it has. */
+  line: (room: number) => Said
   marks: { text: string; paint: (text: string) => string }[]
 }
 
@@ -219,14 +270,19 @@ export function renderRail(
     target: INBOX_TILE,
     on: inbox,
     name: 'Inbox',
-    line: inboxed.line,
+    line: (room) => {
+      const line = inboxLine(frame, room)
+      return {
+        parts: line.parts.map((one) => ({ text: one.text, paint: inboxPaint(one.key, skin) })),
+        sep: line.sep,
+      }
+    },
     marks: [],
   })
   views.forEach((view, i) => {
     const badge = badges[i] ?? { letter: '?', tone: MACHINE_TONES[0] ?? 0 }
     const tally = tallyOf(view)
     const up = view.here || view.link === 'live' || view.link === 'linking'
-    const said = counted ? SAID.filter((mark) => tally.counts[mark] > 0) : []
     const talk = counted && up ? (view.talk?.mark ?? '') : ''
     tiles.push({
       label: badge.letter,
@@ -235,22 +291,15 @@ export function renderRail(
       target: { kind: 'machine', machine: view.here ? null : view.name },
       on: view === chosen,
       name: view.here || up ? view.name : `${view.name} ${view.mark}`,
-      line: lineOf(view, clock),
-      marks: [
-        ...said.map((mark) => ({
-          text: `${markGlyph(mark, now)}${tally.counts[mark]}`,
-          paint: toneOf(mark, skin),
-        })),
-        ...(talk === '' ? [] : [{ text: talk, paint: skin.busy }]),
-      ],
+      line: (room) => lineOf(view, tally, room, clock, skin),
+      marks: talk === '' ? [] : [{ text: talk, paint: skin.busy }],
     })
   })
   const dim = breathesOut(now)
   const lay = (wide: number): { text: string; hits: Hit[] }[] => {
     const rows: { text: string; hits: Hit[] }[] = []
     // The words start after the box and its room, and stop a column short of the edge.
-    const before = 2 + TILE.box + TILE.after
-    const room = Math.max(0, wide - before - 1)
+    const room = Math.max(0, wide - (2 + TILE.box + TILE.after) - 1)
     tiles.forEach((tile, i) => {
       if (i === 1) rows.push({ text: skin.chrome('─'.repeat(wide)), hits: [] })
       // A row of room between one machine and the next: two rows of words
@@ -316,7 +365,16 @@ export function renderRail(
         const blankFace = ' '.repeat(TILE.box)
         under.text(blankFace, () => skin.tile(blankFace, tile.tone), tile.target)
         under.space(TILE.after)
-        under.text(shortened(tile.line, Math.max(1, room)), skin.hint, tile.target)
+        const { parts, sep } = tile.line(room)
+        const whole = parts.map((one) => one.text).join(sep)
+        // Fitted where it was made (`rail-said.ts`); cut only where even one count could not be.
+        if (whole.length > room || parts.length === 0)
+          under.text(shortened(whole, Math.max(1, room)), skin.hint, tile.target)
+        else
+          parts.forEach((one, n) => {
+            if (n > 0) under.text(sep, skin.hint, tile.target)
+            under.text(one.text, one.paint, tile.target)
+          })
         rows.push(ground(under.build()))
       } else rows.push({ text: ' '.repeat(wide), hits: [] })
     })

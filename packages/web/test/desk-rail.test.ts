@@ -131,7 +131,32 @@ describe('the machine rail', () => {
     expect(tiles[2]?.said).toBe(
       'lab · Tade Server · reconnecting, last heard 12 min ago · cannot count what needs you',
     )
-    expect(tiles[1]?.said).toBe('ipax · Tade Server · up · 4 need you')
+    expect(tiles[1]?.said).toBe('ipax · Tade Server · 1 running · 1 waiting · 4 need you')
+  })
+
+  it('says under each tile what is going on there, as the window’s rail does', () => {
+    const tiles = tilesOf(places(), 'ipax', 0, NOW, [
+      { mark: 'working' },
+      { mark: 'working', stalled: true },
+      { mark: 'queued' },
+    ])
+    expect(tiles[0]?.line).toBe('this machine · 1 running · 1 failing · 1 queued')
+    // Under the tile, one count, what matters most, in its own tone.
+    expect([tiles[0]?.tip, tiles[0]?.tipTone]).toEqual(['1 failing', 'failing'])
+    expect([tiles[1]?.tip, tiles[1]?.tipTone]).toEqual(['1 waiting', 'waiting'])
+    // Never heard from: nothing, rather than idle about a machine nobody asked.
+    expect([tiles[2]?.tip, tiles[2]?.status]).toEqual(['', null])
+    expect(tilesOf(places(), HERE, 0, NOW)[0]?.tip).toBe('idle')
+  })
+
+  it('says what a place that stopped answering last said, after when, and quietly', () => {
+    const [here, ipax] = places()
+    const stale = { ...ipax!, state: 'stale' as const }
+    const tiles = tilesOf([here, stale], HERE, 0, NOW)
+    expect(tiles[1]?.line).toBe(
+      'Tade Server · reconnecting, last heard 1 min ago · 1 running · 1 waiting · 4 need you',
+    )
+    expect([tiles[1]?.tip, tiles[1]?.tipTone]).toEqual(['1 waiting', null])
   })
 
   it('counts on the pill only what needs you elsewhere, and never a null as nought', () => {
@@ -267,6 +292,16 @@ describe('the rail as the window draws it', () => {
       edge: 'need',
     })
     expect(inboxFace({ total: 140, unseen: 1, tade: 0 }).label).toBe('99')
+  })
+
+  it('says what is in the Inbox by kind, as the window’s tile does, and clear when nothing is', () => {
+    const groups = [{ group: 'asks' }, { group: 'asks' }, { group: 'decide' }]
+    const face = inboxFace({ total: 3, unseen: 1, tade: 0 }, groups)
+    expect(face.line).toBe('2 questions · 1 document')
+    expect([face.tip, face.tipTone]).toEqual(['2 ask', 'asks'])
+    expect(face.said).toBe('Inbox, 3 waiting · 2 questions · 1 document · 1 new')
+    const clear = inboxFace({ total: 0, unseen: 0, tade: 0 }, [])
+    expect([clear.line, clear.tip, clear.said]).toEqual(['clear', 'clear', 'Inbox · clear'])
   })
 
   it('names the Inbox’s tile by the words it shows, in the order it shows them', () => {

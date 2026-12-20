@@ -11,7 +11,8 @@
 .places-sheet .rail-tile {
   margin-bottom: 0;
 }
-.places-sheet .rail-tip {
+.places-sheet .rail-tip,
+.places-sheet .rail-status {
   display: none;
 }
 .machine-pill {

@@ -165,6 +165,7 @@ export const AWAY_MODULES = new Set([
   'glyphs.js',
   'icons.js',
   'markdown.js',
+  'rail-said.js',
   'store.js',
   'talk-words.js',
   'tool-said.js',

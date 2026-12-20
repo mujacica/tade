@@ -115,6 +115,20 @@ declare module '*/assets/talk-words.js' {
   export const SUGGESTION_ASKS: Words['SUGGESTION_ASKS']
 }
 
+declare module '*/assets/rail-said.js' {
+  type Said = typeof import('@tade/core/rail-said')
+  export const railText: Said['railText']
+  export const RAIL_MOST: Said['RAIL_MOST']
+  export const MACHINE_IDLE: Said['MACHINE_IDLE']
+  export const MACHINE_DONE: Said['MACHINE_DONE']
+  export const INBOX_CLEAR: Said['INBOX_CLEAR']
+  export const machineCounts: Said['machineCounts']
+  export const machineCountsOf: Said['machineCountsOf']
+  export const machineParts: Said['machineParts']
+  export const inboxCounts: Said['inboxCounts']
+  export const inboxParts: Said['inboxParts']
+}
+
 declare module '*/assets/call-words.js' {
   type Words = typeof import('@tade/core/call-words')
   export const kindOf: Words['kindOf']
@@ -2227,6 +2241,11 @@ declare module '*/assets/next/rail.js' {
     need: number | null
     on: boolean
     line: string
+    /** What is going on there (`machineParts`), or null where nothing was heard. */
+    status: { parts: { key: string | null; text: string }[]; sep: string } | null
+    /** The one count under its tile, and the tone it is drawn in. */
+    tip: string
+    tipTone: string | null
     said: string
     href: string
   }
@@ -2248,15 +2267,35 @@ declare module '*/assets/next/rail.js' {
   export function chosenOf(search: string, places: unknown): string
   export function placePath(id: string): string
   export function monogramOf(name: string): string
-  export function placeLine(place: PlaceRow, need: number | null, now: number): string
-  export function tileSaid(place: PlaceRow, need: number | null, now: number): string
+  export const TIP_ROOM: number
+  type Line = { parts: { key: string | null; text: string }[]; sep: string }
+  export function countsOf(
+    place: PlaceRow,
+    hereAgents?: readonly { mark: string | null; stalled?: boolean }[],
+  ): ReturnType<typeof import('@tade/core/rail-said').machineCounts>
+  export function statusOf(
+    counts: ReturnType<typeof import('@tade/core/rail-said').machineCounts>,
+    room?: number,
+  ): Line
+  export function placeLine(
+    place: PlaceRow,
+    need: number | null,
+    now: number,
+    status?: Line | null,
+  ): string
+  export function tileSaid(
+    place: PlaceRow,
+    need: number | null,
+    now: number,
+    status?: Line | null,
+  ): string
   export function badgeSaid(need: number | null): string
   export function tilesOf(
     places: unknown,
     chosen: string,
     hereNeed: number | null,
     now: number,
-    hereMarks?: readonly string[],
+    hereAgents?: readonly (string | { mark: string | null; stalled?: boolean })[],
   ): Tile[]
   export const MACHINE_TONE_COUNT: number
   export function hashOf(name: string): number
@@ -2267,11 +2306,17 @@ declare module '*/assets/next/rail.js' {
     marks: readonly string[],
     reached?: boolean,
   ): 'need' | 'fail' | 'work' | null
-  export function inboxFace(counts: { total: number; unseen: number; tade: number }): {
+  export function inboxFace(
+    counts: { total: number; unseen: number; tade: number },
+    groups?: readonly { group: string }[] | null,
+  ): {
     mood: 'clear' | 'tade' | 'new' | 'seen'
     label: string
     edge: 'need' | 'work' | null
     line: string
+    tip: string | null
+    tipTone: string | null
+    status: Line | null
     said: string
   }
   export function elsewhereNeed(tiles: readonly Tile[]): number
