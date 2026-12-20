@@ -73,6 +73,7 @@ import {
   OPENAI_CODEX,
   refOf,
   resolveSaid,
+  SUBSCRIPTIONS,
   wanted,
 } from './models.ts'
 import { availableModels } from './pi-models.ts'
@@ -431,7 +432,10 @@ export class DurableAdapter implements WorkerAdapter {
     const configured = (
       await availableModels(this.opts.home ?? homedir(), this.opts.env ?? process.env)
     ).filter((one) => !ids.has(one.id))
-    return [...offered, ...configured]
+    return [...offered, ...configured].map((one) => ({
+      ...one,
+      subscription: SUBSCRIPTIONS.has(one.provider),
+    }))
   }
 
   async resolveModel(said: string): Promise<ModelFound> {

@@ -208,7 +208,7 @@ async function menuFor(wire: Wiring, task: string): Promise<AgentMenuIn | null> 
           return {
             list: offered.models.map((one) => {
               const payer = payerOf(
-                one.provider,
+                one,
                 payFactsOf(read, one.provider, signIn, known?.account ?? null),
               )
               const note = modelNote(one)

@@ -34,18 +34,20 @@ describe('what pays for a model', () => {
       { harness: 'durable', name: 'work', status: { signedIn: true } },
     ]
     const own = payFactsOf(read({ signIns }), 'claude-code', 'durable', null)
-    expect(payerOf('claude-code', own)).toEqual({
+    expect(payerOf({ provider: 'claude-code', subscription: true }, own)).toEqual({
       said: 'Claude subscription · personal',
       usable: true,
     })
     const work = payFactsOf(read({ signIns }), 'claude-code', 'durable', 'work')
-    expect(payerOf('claude-code', work)?.said).toBe('Claude subscription · work')
+    expect(payerOf({ provider: 'claude-code', subscription: true }, work)?.said).toBe(
+      'Claude subscription · work',
+    )
   })
 
   it('says a subscription that is signed out is not usable', () => {
     const signIns = [{ harness: 'durable', name: null, status: { signedIn: false } }]
     const facts = payFactsOf(read({ signIns }), 'claude-code', 'durable', null)
-    expect(payerOf('claude-code', facts)).toEqual({
+    expect(payerOf({ provider: 'claude-code', subscription: true }, facts)).toEqual({
       said: 'Claude — not signed in',
       usable: false,
     })
@@ -58,7 +60,10 @@ describe('what pays for a model', () => {
       'durable',
       null,
     )
-    expect(payerOf('openrouter', facts)).toEqual({ said: 'OpenRouter key (saved)', usable: true })
+    expect(payerOf({ provider: 'openrouter' }, facts)).toEqual({
+      said: 'OpenRouter key (saved)',
+      usable: true,
+    })
   })
 
   it('says which variable a key in the environment is read from, and never its value', () => {
@@ -68,7 +73,7 @@ describe('what pays for a model', () => {
       'durable',
       null,
     )
-    const payer = payerOf('mistral', facts)
+    const payer = payerOf({ provider: 'mistral' }, facts)
     expect(payer).toEqual({ said: 'Mistral key from MISTRAL_API_KEY', usable: true })
   })
 
@@ -79,24 +84,52 @@ describe('what pays for a model', () => {
       'durable',
       null,
     )
-    expect(payerOf('openai-codex', facts)).toEqual({ said: 'ChatGPT subscription', usable: true })
+    expect(payerOf({ provider: 'openai-codex', subscription: true }, facts)).toEqual({
+      said: 'ChatGPT subscription',
+      usable: true,
+    })
   })
 
   it('marks a provider nothing pays for as unusable', () => {
     const facts = payFactsOf(read(), 'deepseek', 'durable', null)
-    expect(payerOf('deepseek', facts)).toEqual({ said: 'DeepSeek — no key', usable: false })
+    expect(payerOf({ provider: 'deepseek' }, facts)).toEqual({
+      said: 'DeepSeek — no key',
+      usable: false,
+    })
   })
 
   it('says nothing either way before anybody looked', () => {
     const facts = payFactsOf(read({ paid: null }), 'openrouter', 'durable', null)
-    expect(payerOf('openrouter', facts)).toEqual({ said: 'OpenRouter', usable: null })
+    expect(payerOf({ provider: 'openrouter' }, facts)).toEqual({
+      said: 'OpenRouter',
+      usable: null,
+    })
   })
 
   it('never names a harness', () => {
     const facts = payFactsOf(read(), 'claude-code', 'durable', null)
-    expect(payerOf('claude-code', facts)?.said).not.toMatch(/durable|pi\b/i)
+    expect(payerOf({ provider: 'claude-code', subscription: true }, facts)?.said).not.toMatch(
+      /durable|pi\b/i,
+    )
     // A family is paid for by whichever model it runs.
-    expect(payerOf('family', facts)).toBeNull()
+    expect(payerOf({ provider: 'family' }, facts)).toBeNull()
+  })
+
+  it('reads a plan from the harness’s declaration, not a provider list here', () => {
+    const facts = payFactsOf(
+      read({ paid: { 'another-plan': 'signed-in' } }),
+      'another-plan',
+      'durable',
+      null,
+    )
+    expect(payerOf({ provider: 'another-plan', subscription: true }, facts)).toEqual({
+      said: 'another-plan subscription',
+      usable: true,
+    })
+    expect(payerOf({ provider: 'another-plan', subscription: false }, facts)).toEqual({
+      said: 'another-plan sign-in',
+      usable: true,
+    })
   })
 })
 

@@ -732,6 +732,8 @@ export interface HarnessModel {
   provider: string
   /** The human name, where the harness gives one. */
   name: string
+  /** Whether a subscription pays for this provider, declared by the harness rather than inferred by a surface. */
+  subscription?: boolean
   price?: ModelPrice
   /** How many tokens it can hold, where the harness says. */
   contextWindow?: number

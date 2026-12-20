@@ -276,7 +276,7 @@ export class Routes implements Subject {
     const payers: Record<string, Payer> = {}
     for (const model of this.offeredModels()) {
       if (model.provider in payers) continue
-      const payer = payerOf(model.provider, payFactsOf(read, model.provider, harness, account))
+      const payer = payerOf(model, payFactsOf(read, model.provider, harness, account))
       if (payer) payers[model.provider] = payer
     }
     return { payers }

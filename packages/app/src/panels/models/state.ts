@@ -1,4 +1,7 @@
+import { providerName } from '@tade/core/providers'
 import { close, type PanelOutcome, stay, typed } from '../outcome.ts'
+
+export { providerName } from '@tade/core/providers'
 
 // Choosing a model: what there is to choose from, what each costs, and what
 // typing narrows it to. The drawing is beside this in `view.ts`.
@@ -26,6 +29,8 @@ export interface ModelChoice {
   id: string
   provider: string
   name: string
+  /** Whether a subscription pays for this provider, as its harness declared. */
+  subscription?: boolean
   /** US dollars per million tokens, where the catalog prices it. */
   price?: { input: number; output: number; cacheRead: number; cacheWrite: number }
   /** How many tokens it can hold, where the catalog says. */
@@ -60,47 +65,16 @@ export interface PayFacts {
   signIn?: { called: string | null; signedIn: boolean | null } | null
 }
 
-/** Providers by the name a person knows them by. Anything else is shown as it is named. */
-const PROVIDER_NAMES: Readonly<Record<string, string>> = {
-  anthropic: 'Anthropic',
-  openai: 'OpenAI',
-  google: 'Gemini',
-  'google-vertex': 'Vertex AI',
-  azure: 'Azure OpenAI',
-  'github-copilot': 'Copilot',
-  openrouter: 'OpenRouter',
-  'vercel-ai-gateway': 'AI Gateway',
-  groq: 'Groq',
-  cerebras: 'Cerebras',
-  xai: 'xAI',
-  mistral: 'Mistral',
-  deepseek: 'DeepSeek',
-  fireworks: 'Fireworks',
-  together: 'Together',
-  huggingface: 'Hugging Face',
-  zai: 'Z.ai',
-  moonshotai: 'Moonshot',
-  minimax: 'MiniMax',
-  nvidia: 'NVIDIA',
-  ollama: 'Ollama',
-  'claude-code': 'Claude',
-  'openai-codex': 'ChatGPT',
-  family: 'Families',
-}
-
-/** Providers a plan pays for, through a sign-in: a subscription rather than a key. */
-const SUBSCRIBED: ReadonlySet<string> = new Set(['claude-code', 'openai-codex'])
-
-/** A provider as a person calls it. */
-export function providerName(provider: string): string {
-  return PROVIDER_NAMES[provider] ?? provider
-}
-
 /**
  * What pays for a provider's models, or null where nothing does on its own —
  * a family, which is paid for by whichever model it runs.
  */
-export function payerOf(provider: string, facts: PayFacts): Payer | null {
+export function payerOf(
+  model: Pick<ModelChoice, 'provider' | 'subscription'> | string,
+  facts: PayFacts,
+): Payer | null {
+  const provider = typeof model === 'string' ? model : model.provider
+  const subscribed = typeof model === 'string' ? false : model.subscription === true
   if (provider === 'family') return null
   const name = providerName(provider)
   if (provider === 'claude-code') {
@@ -113,12 +87,12 @@ export function payerOf(provider: string, facts: PayFacts): Payer | null {
   if (how === null) return { said: name, usable: null }
   if (how === undefined)
     return {
-      said: `${name} — ${SUBSCRIBED.has(provider) ? 'not signed in' : 'no key'}`,
+      said: `${name} — ${subscribed ? 'not signed in' : 'no key'}`,
       usable: false,
     }
   if (how === 'signed-in')
     return {
-      said: SUBSCRIBED.has(provider) ? `${name} subscription` : `${name} sign-in`,
+      said: subscribed ? `${name} subscription` : `${name} sign-in`,
       usable: true,
     }
   if (how === 'api-key') return { said: `${name} key (saved)`, usable: true }

@@ -8,6 +8,7 @@ import {
   OPENAI_CODEX,
   refOf,
   resolveSaid,
+  SUBSCRIPTIONS,
   wanted,
 } from '../src/models.ts'
 
@@ -183,6 +184,8 @@ describe('the models the adapter offers', () => {
     )
     const adapter = new DurableAdapter({ runDir: tmp('tade-durable-models-run-'), home, env: {} })
     const models = await adapter.models()
+    // What pays is the harness's declaration on each model, not a second list in the window.
+    for (const one of models) expect(one.subscription).toBe(SUBSCRIPTIONS.has(one.provider))
     // Beside the families and the plans, never in place of them, and listed once.
     expect(models.map((one) => one.id)).toContain('family/default')
     expect(models.filter((one) => one.id === 'openrouter/moonshotai/kimi-k3')).toEqual([

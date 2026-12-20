@@ -319,6 +319,7 @@ export function testHarness(name: string, options: HarnessConformanceOptions): v
         const one = await adapter()
         for (const model of await one.models()) {
           expect(model.id.startsWith(`${model.provider}/`)).toBe(true)
+          expect(typeof model.subscription).toBe('boolean')
         }
         const found = await one.resolveModel('surely-not-a-model-anyone-offers')
         if (!found.ok) expect(found.reason.length).toBeGreaterThan(0)
