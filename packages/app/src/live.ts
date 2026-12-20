@@ -197,6 +197,23 @@ function spendInSession(session: SessionUsage): Spend {
   }
 }
 
+/**
+ * Whether a live session moves a task's journal total forward. The session is
+ * cumulative too, so it covers a turn still in flight without adding a finished
+ * turn twice; an empty or reopened session must never erase the journal.
+ */
+function sessionMovesForward(journal: Spend | undefined, session: Spend): boolean {
+  if (!journal) return true
+  const counts = ['input', 'output', 'cacheRead', 'cacheWrite', 'tokens', 'usd'] as const
+  return (
+    counts.every((key) => session[key] >= journal[key]) &&
+    (session.tokens > journal.tokens || session.usd > journal.usd)
+  )
+}
+
+const NO_SESSIONS: Readonly<Record<string, SessionUsage>> = {}
+const NO_HELD: Readonly<Record<string, readonly TadeEvent[]>> = {}
+
 export class Live {
   private readonly opts: LiveOptions
   private readonly journal: TadeEvent[] = []
@@ -282,6 +299,7 @@ export class Live {
   private spentEver: {
     of: number
     sessions: Readonly<Record<string, SessionUsage>>
+    held: Readonly<Record<string, readonly TadeEvent[]>>
     byTask: SpendReport['byTask']
   } | null = null
   /** Providers' own figures, cached apart from the status beat that asks for them. */
@@ -1051,10 +1069,13 @@ export class Live {
   }
 
   /**
-   * What each task has spent over its whole life. The journal is the fallback; where its harness
-   * has said the whole session's usage, that replaces the task's total rather than being added to
-   * it, so a turn is never counted twice when it ends. It is the same `pi.usage` total the pane
-   * footer reads, including a turn still in flight and an agent's first turn.
+   * What each task has spent over its whole life, folded from every `usage`
+   * line the journal holds for it across every model, and the usage of the turn
+   * in flight the supervisor holds and has not written yet (`heldSpend`) —
+   * which is the whole of a first turn, so without it a working agent's row
+   * said no tokens until its turn ended. A live session may move that total
+   * forward, but never backwards: the journal remains the answer when the
+   * session is empty or has gone.
    *
    * An agent's row is about that agent, and an agent is not a day. The day's figure stays the
    * strip's and the Spend page's, which say their range. Kept by the journal's size and the live
@@ -1063,17 +1084,28 @@ export class Live {
    */
   spendByTask(): SpendReport['byTask'] | null {
     if (!this.read) return null
-    const sessions = this.opts.client.workers?.sessionSpend?.() ?? {}
+    const workers = this.opts.client.workers
+    const sessions = workers?.sessionSpend?.() ?? NO_SESSIONS
+    const held = workers?.heldSpend?.() ?? NO_HELD
     const kept = this.spentEver
-    if (kept && kept.of === this.usage.size && kept.sessions === sessions) return kept.byTask
-    const { byTask } = spendFrom(this.usage.events, {
-      since: 0,
-      prices: pricesFrom(this.opts.config.prices),
-      accounts: this.opts.config.accounts,
-    })
+    if (kept && kept.of === this.usage.size && kept.sessions === sessions && kept.held === held) {
+      return kept.byTask
+    }
+    const inFlight = Object.values(held).flat()
+    const { byTask } = spendFrom(
+      inFlight.length === 0 ? this.usage.events : [...this.usage.events, ...inFlight],
+      {
+        since: 0,
+        prices: pricesFrom(this.opts.config.prices),
+        accounts: this.opts.config.accounts,
+      },
+    )
     const merged = { ...byTask }
-    for (const [task, session] of Object.entries(sessions)) merged[task] = spendInSession(session)
-    this.spentEver = { of: this.usage.size, sessions, byTask: merged }
+    for (const [task, usage] of Object.entries(sessions)) {
+      const session = spendInSession(usage)
+      if (sessionMovesForward(merged[task], session)) merged[task] = session
+    }
+    this.spentEver = { of: this.usage.size, sessions, held, byTask: merged }
     return merged
   }
 

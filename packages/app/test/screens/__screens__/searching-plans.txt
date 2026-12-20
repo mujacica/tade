@@ -3,7 +3,7 @@
  ▾ AGENTS ╭─ Search ──────────────────────────────────────────────────────────────────────────────── ctrl+k ─╮▾     ×   
           │ ⌕ v2▏                                                                                            │──────────
  ▌ ! strip│     @ agents     # in files     > actions                                file:42 goes to a line  │          
- ▌wants yo│                                                                                                  │          
+ ▌   wants│                                                                                                  │          
           │ PLANS  1                                                                                        ▕│          
    ⠋ refun│▌ ! checkout-v2  checkout · web                                                        wants you ▕│          
      worki│                                                                                                 ▕│          

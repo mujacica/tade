@@ -2,22 +2,22 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  9                H  X     +    █│ refunds    agent    actions     +          gpt-6-luna ▾     high ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
-   ⠋ Agent spend invisible beca…          █│                                                                            
+   ⠋ Agent spend invisible because the…   █│                                                                            
      working            600k tok · $5.73  █│                                                                            
                                           █│                                                                            
-   ● Update notes panel to matc…          █│                                                                            
+   ● Update notes panel to match the n…   █│                                                                            
      idle · waiting for you               █│ ❯ a refund must reach the card exactly once, retries or not                
                                           █│                                                                            
    ! stripe-v15                           █│● A retry sent the refund again because the write came before the ledger sai
-  wants you to approv…  300k tok · $1.26  ▕│                                                                            
+     wants you to approve n…  300k/$1.26  ▕│                                                                            
                                           ▕│  Read refunds.ts, edited refunds.ts, ran 1 command · +6 −2 · 28s           
  ▌ ✓ refunds                      ×  ≡    ▕│                                                                            
  ▌   finished · Refunds charge once, w…   ▕│● The write waits for the ledger’s acknowledgement now, and a test sends the
                                           ▕│  twice.                                                                    
-   ⠋ Receipts print the tax rat…          ▕│                                                                            
+   ⠋ Receipts print the tax rate of to…   ▕│                                                                            
      working                              ▕│✻ Worked for 41s · 3 tool calls · ↑ 31k ↓ 2.1k tokens · done 0:00           
                                           ▕│                                                                            
-   ⠋ Retry failed webhooks with…          ▕│────────────────────────────────────────────────────────────────────────────
+   ⠋ Retry failed webhooks with backoff   ▕│────────────────────────────────────────────────────────────────────────────
      working                              ▕│❯                                                                           
                                           ▕│────────────────────────────────────────────────────────────────────────────
    ✕ reload                               ▕│  worked 41s · ↑ 31k ↓ 2.1k tokens                                         c

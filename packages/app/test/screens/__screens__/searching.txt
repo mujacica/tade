@@ -3,7 +3,7 @@
  ▾ AGENTS ╭─ Search ──────────────────────────────────────────────────────────────────────────────── ctrl+k ─╮▾     ×   
           │ ⌕ webhook▏                                                                                       │──────────
  ▌ ! strip│     @ agents     # in files     > actions                                file:42 goes to a line  │          
- ▌wants yo│                                                                                                  │          
+ ▌   wants│                                                                                                  │          
           │ AGENTS  1                                                                                       ▕│          
    ⠋ refun│  ● ledger  in checkout  asked for: retry the webhook that double-charges                        ▕│          
      worki│ FILES  4                                                                                        ▕│          

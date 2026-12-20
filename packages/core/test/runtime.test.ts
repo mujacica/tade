@@ -9,6 +9,7 @@ import {
   runElapsed,
   runtimeFrom,
   runtimeSays,
+  workedElapsed,
   workedOf,
   workedSays,
 } from '../src/runtime.ts'
@@ -113,6 +114,23 @@ describe('RuntimeFold.workedByTask', () => {
       fold.add(line)
     const worked = fold.workedByTask().get('checkout/refunds')
     expect(worked).toEqual({ ms: 7 * MINUTE, unknown: false, since: Date.parse(at(4)) })
+    expect(workedElapsed(worked, NOW)).toBe(11 * MINUTE)
+  })
+
+  it('keeps the work of an earlier run when a later run has no turns', () => {
+    const fold = new RuntimeFold()
+    for (const line of [
+      started(90),
+      event('turn_started', { ts: at(85) }),
+      event('turn_done', { ts: at(80) }),
+      exited(75),
+      started(20),
+      exited(10),
+    ])
+      fold.add(line)
+    const worked = fold.workedByTask().get('checkout/refunds')
+    expect(worked).toEqual({ ms: 5 * MINUTE, unknown: false, since: null })
+    expect(workedElapsed(worked, NOW)).toBe(5 * MINUTE)
   })
 
   it('says a run that could not say what it worked, and no turn between turns', () => {
@@ -124,6 +142,7 @@ describe('RuntimeFold.workedByTask', () => {
       since: null,
     })
     expect(fold.workedByTask().has('checkout/search')).toBe(false)
+    expect(workedElapsed(fold.workedByTask().get('checkout/refunds'), NOW)).toBeNull()
   })
 })
 

@@ -3,7 +3,7 @@
  ▾ AG╭─ Resources ────────────────────────────────────────────────────────────────────────────────────────── esc ─╮ ×   
      │ Tade is using 91% CPU and 783 MB of memory, across 7 processes.                                           █│─────
  ▌ ! │                                                                                                           █│     
- ▌wan│ This machine: CPU 23% of 10 cores, load 3.18 · memory 22.6 GB of 32.0 GB · disk 412 GB free of 994 GB.    █│     
+ ▌   │ This machine: CPU 23% of 10 cores, load 3.18 · memory 22.6 GB of 32.0 GB · disk 412 GB free of 994 GB.    █│     
      │                                                                                                           █│     
    ⠋ │ By project                                                                                                █│     
      │                                                                                                           █│     

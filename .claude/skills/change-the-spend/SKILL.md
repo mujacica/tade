@@ -25,7 +25,7 @@ arithmetic over the same tokens, in no total of money and no budget, and nobody'
 | `packages/core/src/cache.ts`, `estimate.ts`, `give-up.ts` | a Tade Server's cost rails (design §12): `cacheFrom` (cache-read share, prefix changes, misses, over the proxy's `prefix` on each `usage` row), `estimateFrom` (what a task will likely cost, said in its plan message), `GIVE_UP` / `giveUpOf` / `giveUpReplay` (the call and minutes caps the proxy refuses past, and the replay that tunes them) — all three read by `tade server cost` (`server/src/cost.ts`) |
 | `packages/core/src/model.ts` `TASK_BUDGET_USD`, `taskBudgetUsd` | what a task may spend in its whole life: its kind's (change $10, research $1.50) or its file's `budget`, carried to the node's proxy as `BoxStart.budgetUsd` |
 | `packages/core/src/prices.ts` | what a model costs where nobody will say: `PRICES`, `PRICES_TAKEN`, `priceFor`, `priceKey`, `estimateUsd`, `pricesFrom` — and `config.prices`, the override |
-| `packages/core/src/runtime.ts` | how long: `runtimeFrom`, `RUNTIME_EVENTS`, `Runtime`, `workedOf`, `runtimeSays`, `workedSays`, `duration` |
+| `packages/core/src/runtime.ts` | how long: `runtimeFrom`, `RUNTIME_EVENTS`, `Runtime`, `workedOf`, `workedElapsed`, `runtimeSays`, `workedSays`, `duration` |
 | `packages/core/src/limits.ts` | a plan: `LimitsSupport`, `PlanPays`, `PlanWindow`, `PlanStanding`, `planStandings`, `tightestPlan`, `planShown`, `nextPlan`, `PLAN_WARM`/`PLAN_TIGHT`/`planPressure`, `planReport`, `planTooTight`, `resetsIn`, `planLabel`, `windowLabel`, `windowUsed`, `cannotTell`, and `planPeaksFrom` / `PlanPeak` — the fullest each window was seen, read back out of `plan_said` for `tade spend` |
 | `packages/core/src/stats.ts` | what it bought: `statsFrom`, `Produced`, `STATS_EVENTS` |
 | `packages/core/src/evaluations.ts` | what landed, per harness, model, persona and template: `evaluationsFrom`, `outcomesFrom`, `Scorecard`, `perLandedCost` (billed money and a plan's list price, each over its own agents), `countSaid`, `MONEY_MARK`, `EVALUATION_EVENTS` — read by `/evals` (`app/src/evaluations.ts`, `panels/evaluations/`, `wire/evaluations.ts`), `tade stats` and the away view's `/api/evaluations` (`web/src/evaluations.ts`) |
@@ -69,8 +69,11 @@ word rides on every `usage` event as `priced`, so a total can say which it is. P
 provider's reported response cost as `exact` (OpenRouter's `usage.cost.totalFromProvider`), and a
 total estimated from pi-ai's catalog as `estimate`; a journal line from a harness that priced none
 of its turns (`HARNESS_FACTS`, which keeps the removed ones for their old lines) is **priced by
-Tade itself** (`chargeOf`, `prices.ts`). An agent row reads the same cumulative `pi.usage` session
-total as its pane footer, replacing rather than adding to the journal's finished-turn fold.
+Tade itself** (`chargeOf`, `prices.ts`). An agent row folds the journal's usage for the whole task
+across every model. A cumulative live session may move that total forward while a turn is in flight,
+but an empty or reopened session never replaces the journal's tokens or money with nought. Its time
+is the same fold of ended turns plus the turn under way (`workedByTask`), never the latest run's wall
+clock; a later empty run does not erase the work before it.
 
 - A bucket keeps the three apart (`usdExact`, `usdEstimated`, `usdListed`).
 - `pricedOf` is **the one word every surface says it with**, and each kind has its own mark where it

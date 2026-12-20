@@ -120,18 +120,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ag-t {
-  flex: none;
-  margin-left: auto;
-  color: var(--faint);
-  font-size: var(--fs2);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-/* On the selected ground the faint tone is under 4.5:1: the dim one is not. */
-.ag.on .ag-t {
-  color: var(--dim);
-}
 .ag-s {
   grid-column: 2;
   display: flex;
@@ -142,7 +130,9 @@
   font-size: var(--fs2);
 }
 .ag-w {
-  min-width: 0;
+  flex: 1 1 auto;
+  min-width: min(16ch, 100%);
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
 }

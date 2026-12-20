@@ -3,7 +3,7 @@
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  search settings            │ Telemetry                                                                      │────
  ▌ !│                             │                                                                                │    
- ▌wa│  Agents             bypass █│ Send to                     $TADE_TELEMETRY_DSN, or nothing i…   ↻ on restart █│    
+ ▌  │  Agents             bypass █│ Send to                     $TADE_TELEMETRY_DSN, or nothing i…   ↻ on restart █│    
     │                            █│                                                                               █│    
    ⠋│  Models                    █│ Reporter                     ◉ sentry     ○ none                 ↻ on restart █│    
     │                            █│                                                                               █│    

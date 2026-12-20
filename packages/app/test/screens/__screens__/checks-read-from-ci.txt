@@ -2,8 +2,8 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
- ▌ ! stripe-v15                880k tok   █│                                                                            
- ▌wants you to approve npm i s…  30m 00s  █│  no branch yet                                      nothing committed yet  
+ ▌ ! stripe-v15                           █│                                                                            
+ ▌   wants you to approve …  30m00s·880k  █│  no branch yet                                      nothing committed yet  
                                           █│                                                                            
    ⠋ refunds                              █│  THIS AGENT’S COMMITS ──────────────────────────────────────────  none yet 
      working   4m 12s · 460k tok · $0.62  █│  ◌ Nothing uncommitted.                                                    

@@ -3,7 +3,7 @@
  ▾ ╭─ Evaluations ──────────────────────────────────────────────────────────────────────────────────────────── esc ─╮   
    │ 11 agents · 8 landed · merges from the journal and forge                                                       │───
  ▌ │ for   Today    This window    7 days    30 days    All time                                                    │   
- ▌w│ by    Model    Persona    Template    Judge                                                                    │   
+ ▌ │ by    Model    Persona    Template    Judge                                                                    │   
    │                                                                                                                │   
    │ MODEL            AGENTS         DONE       LANDED    1ST PUSH   REDS        FINDINGS       PER LANDED  TO DONE │   
    │ claude-opus-5         5     5/5 100%     5/5 100%     4/5 80%      3        6·3✓3✗0?           ≈$2.18    3h 0m▕│   

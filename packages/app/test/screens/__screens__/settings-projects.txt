@@ -3,7 +3,7 @@
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  search settings            │ Projects                                                                       │────
  ▌ !│                             │ for   checkout    search    infra                                              │    
- ▌wa│  Agents             bypass █│                                                                                │    
+ ▌  │  Agents             bypass █│                                                                                │    
     │                            █│ Where the repository is   ~/src/search                           ↻ on restart █│    
    ⠋│  Models                    █│                                                                               █│    
     │                            █│ Shown as                  search                                              █│    

@@ -3,7 +3,7 @@
  ▾ AGENTS  2╭─ Bring a chat back ──────────────────────────────────────────────────────────────────── esc ─╮5 ▾     ×   
             │ Each comes back on its own conversation, in its folder.                                      │────────────
  ▌ ! stripe-│                                                                                              │            
- ▌wants you │ Closed chats                                                                                ▕│            
+ ▌   wants y│ Closed chats                                                                                ▕│            
             │▌ claude-code 5  ~                                                   closed Sun 13 Sep 12:08 ▕│            
    ⠋ refunds│▌   I spent my childhood playing SA:MP - can you research if there is a way for us to build… ▕│            
      working│  pi 3  ~/notes                                                      closed Sat 12 Sep 18:40 ▕│            

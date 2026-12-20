@@ -3,10 +3,10 @@
  ▾ ╭─ AWAY VIEW ────────────────────────────────── esc ─╮t  
    │                                                    │───
  ▌ │ ● On — this Mac and your tailnet reach it          │ks.
- ▌w│ port 7654                                          │   
+ ▌ │ port 7654                                          │   
    │                                                    │ook
    │ THIS LAPTOP                                        │ook
-  w│ http://localhost:7654                 Open   Copy  │rip
+   │ http://localhost:7654                 Open   Copy  │rip
    │ No pairing or passkey needed on this Mac.          │   
  ▸ │ Also http://127.0.0.1:7654                         │   
  ▸ │                                                    │   

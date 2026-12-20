@@ -2,8 +2,8 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2                         +    █│ plans                                                                      
                                           █│────────────────────────────────────────────────────────────────────────────
-   ! stripe-v15                880k tok   █│                                                                            
-  wants you to approve npm i s…  30m 00s  █│  No plans yet.                                                             
+   ! stripe-v15                           █│                                                                            
+     wants you to approve …  30m00s·880k  █│  No plans yet.                                                             
                                           █│  A workflow, or the orchestrator planning one, starts one.                 
    ⠋ refunds                              █│                                                                            
      working   4m 12s · 460k tok · $0.62  █│                                                                            

@@ -216,7 +216,7 @@ const TASKS: TaskIn[] = [
       thinking: null,
       context: { tokens: null, percent: null },
       account: null,
-      worked: null,
+      worked: { ms: 874_000, unknown: false, since: ago(1) },
       tokens: null,
       row: {
         spend: { ...priced(412_000, 0.58), tokensOnPlan: 100_000 },

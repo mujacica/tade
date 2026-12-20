@@ -795,6 +795,33 @@ describe('WorkerSupervisor', () => {
     expect(usage?.detail.tokens).not.toBe(session.tokens)
   })
 
+  it('hands a turn in flight its held usage, live, and lets go of it once written', async () => {
+    // What an agent row reads while a turn runs: held here until the turn ends,
+    // and nothing else said it before the turn was over.
+    const { log, adapter, supervisor } = await setup('bypass')
+    close = () => log.close()
+    adapter.emit('r1', { type: 'turn_started' })
+    adapter.emit('r1', {
+      type: 'usage',
+      model: 'claude-code/claude-opus-5-5',
+      input: 5,
+      output: 2_900,
+      cacheRead: 878_000,
+      cacheWrite: 0,
+      tokens: 880_905,
+      usd: 0,
+      plan: true,
+    })
+    await until(() => (supervisor.heldSpend()['app/refunds']?.length ?? 0) === 1)
+    const first = supervisor.heldSpend()
+    expect(first['app/refunds']?.[0]?.detail).toMatchObject({ tokens: 880_905, output: 2_900 })
+    expect(supervisor.heldSpend()).toBe(first)
+    expect(await logged(log, 'usage')).toHaveLength(0)
+    adapter.emit('r1', { type: 'turn_done', status: 'ok' })
+    await until(async () => (await logged(log, 'usage')).length === 1)
+    expect(supervisor.heldSpend()['app/refunds']).toBeUndefined()
+  })
+
   it("writes a turn's usage once, when it ends, with the counts of every message added", async () => {
     // A harness says what each message cost, and a turn is a dozen or twenty
     // of them: a line apiece is what kept a journal growing between the

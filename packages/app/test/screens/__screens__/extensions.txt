@@ -3,7 +3,7 @@
  ▾ A╭─ Extensions ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮×   
     │  search extensions          │ Jev  built-in                                                           ready  │────
  ▌ !│                             │ 10 tools · 4 watches · 5 settings                                              │    
- ▌wa│ ● Checks                   ▕│                                                                                │    
+ ▌  │ ● Checks                   ▕│                                                                                │    
     │                            ▕│ Asks a judge bounded questions about diffs, logs, requests, plans and queues: █│    
    ⠋│ ● Dependencies             ▕│ probabilities to act on, never verdicts and never prose.                      █│    
     │                            ▕│                                                                               █│    

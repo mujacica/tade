@@ -2,8 +2,8 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
- ▌ ! stripe-v15                880k tok   █│  ▸ bash npm i stripe@15                                                    
- ▌wants you to approve for pat…  30m 00s  █│  ╭─ wants approval ─────────────────────────────────────────────╮          
+ ▌ ! stripe-v15                           █│  ▸ bash npm i stripe@15                                                    
+ ▌   wants you to approve …  30m00s·880k  █│  ╭─ wants approval ─────────────────────────────────────────────╮          
                                           █│  │         packages/billing/src/webhooks/handler-28.ts \       ▕│          
    ⠋ refunds                              █│  │         packages/billing/src/webhooks/handler-29.ts \       ▕│          
      working   4m 12s · 460k tok · $0.62  █│  │         packages/billing/src/webhooks/handler-30.ts \       ▕│          

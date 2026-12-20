@@ -34,15 +34,58 @@ describe('which project the side is of', () => {
 })
 
 describe('the tabs', () => {
-  it('count what needs you, what failed and what works, in that order, and nothing that is none', () => {
+  it('counts every mark in the terminal’s order, and nothing that is none', () => {
     for (const name of names) {
       const counts = countsOf(rows, name)
       expect(counts.every((one) => one.n > 0)).toBe(true)
-      const order = ['need', 'fail', 'work']
+      const order = ['need', 'fail', 'work', 'queue', 'idle', 'stopped', 'parked']
       expect(counts.map((one) => order.indexOf(one.key))).toEqual(
         [...counts.map((one) => order.indexOf(one.key))].sort(),
       )
     }
+  })
+
+  it('counts queued work, queue-only rows and what waits on the person', () => {
+    const counted = countsOf(
+      [
+        { project: 'p', kind: 'task', group: 'work', task: { mark: 'working' }, queued: null },
+        {
+          project: 'p',
+          kind: 'task',
+          group: 'queue',
+          task: { mark: 'stopped' },
+          queued: { state: { kind: 'waiting' } },
+        },
+        {
+          project: 'p',
+          kind: 'queue',
+          group: 'queue',
+          task: null,
+          queued: { state: { kind: 'ready' } },
+        },
+        {
+          project: 'p',
+          kind: 'task',
+          group: 'need',
+          task: { mark: 'needs-you' },
+          queued: { state: { kind: 'held' } },
+        },
+        {
+          project: 'p',
+          kind: 'task',
+          group: 'off',
+          task: { mark: 'parked', parked: true },
+          queued: null,
+        },
+      ],
+      'p',
+    )
+    expect(counted).toEqual([
+      { key: 'need', glyph: '!', n: 1 },
+      { key: 'work', glyph: '⠿', n: 1 },
+      { key: 'queue', glyph: '◌', n: 2 },
+      { key: 'parked', glyph: '‖', n: 1 },
+    ])
   })
 
   it('give each project its own accent, and mark the one chosen', () => {
@@ -71,14 +114,62 @@ describe('the side', () => {
     expect(agentsView(store, rows, null, HOME, NOW)).toBeNull()
   })
 
-  it('aligns whole-life cost and a ticking run with the terminal’s agent row', () => {
+  it('aligns whole-life tokens, money and real worked time with the terminal’s agent row', () => {
     const view = agentsView(store, rows, 'parcel-api', HOME, NOW)
     const agent = view?.agents.find((one) => one.name === 'refill-limiter')
-    expect(agent?.cost).toBe('1.0M plan')
-    expect(agent?.runtime).toBe('4m 12s · 3.1M tok · $0.62')
+    expect(agent).not.toHaveProperty('cost')
+    expect(agent?.what).toBe('Running the tests')
+    expect(agent?.runtime).toBe('15m 34s · 4.1M tok · $0.62')
     const later = agentsView(store, rows, 'parcel-api', HOME, NOW + 1_000)
     expect(later?.agents.find((one) => one.name === 'refill-limiter')?.runtime).toBe(
-      '4m 13s · 3.1M tok · $0.62',
+      '15m 35s · 4.1M tok · $0.62',
     )
+  })
+
+  it('keeps a finished agent’s worked time and journal totals after its live session is gone', () => {
+    const source = rows.find((row) => row.id === 'parcel-api/refill-limiter')
+    if (!source) throw new Error('no source row')
+    const finished = {
+      ...source,
+      id: 'parcel-api/finished',
+      key: 'parcel-api/finished',
+      name: 'finished',
+      group: 'review',
+      what: 'finished',
+      task: {
+        ...source.task,
+        vitals: {
+          ...source.task.vitals,
+          worked: { ms: 2_004_000, unknown: false, since: null },
+          row: {
+            ...source.task.vitals.row,
+            spend: {
+              ...source.task.vitals.row.spend,
+              tokens: 28_683_834,
+              tokensOnPlan: 282_850,
+              usd: 0.396,
+              usdExact: 0,
+              usdEstimated: 0.396,
+            },
+            run: {
+              since: new Date(NOW - 1_000).toISOString(),
+              until: new Date(NOW).toISOString(),
+              stateSince: new Date(NOW).toISOString(),
+            },
+          },
+        },
+      },
+    }
+    const view = agentsView(
+      store,
+      [...rows.filter((row) => row.id !== source.id), finished],
+      'parcel-api',
+      HOME,
+      NOW,
+    )
+    const agent = view?.agents.find((one) => one.name === 'finished')
+    expect(agent).not.toHaveProperty('cost')
+    expect(agent?.what).toBe('finished')
+    expect(agent?.runtime).toBe('33m 24s · 28.7M tok · ~$0.40')
   })
 })

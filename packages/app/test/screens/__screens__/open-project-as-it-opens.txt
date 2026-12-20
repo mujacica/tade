@@ -3,7 +3,7 @@
  ▾ AGENTS  2         ╭─ Open a project ───────────────────────────────────────────────────── esc ─╮ude-opus-5 ▾     ×   
                      │   ‹    ›    ↑    ~                               ▏filter, or a path        │─────────────────────
  ▌ ! stripe-v15      │                                                                            │                     
- ▌wants you to approv│ RECENT                                                                    ▕│                     
+ ▌   wants you to app│ RECENT                                                                    ▕│                     
                      │ ● checkout     ~/src/checkout              2h ago                         ▕│                     
    ⠋ refunds         │ ● tade         ~/tade                      4 days ago                     ▕│                     
      working   4m 12s│ FOLDERS                                                                   ▕│                     

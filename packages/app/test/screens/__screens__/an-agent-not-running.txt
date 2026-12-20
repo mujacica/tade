@@ -2,8 +2,8 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  1                         +    █│ paginati…    agent    actions     +     claude-opus-5 ▾     high ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
- ▌ ○ pagination               100k plan   █│                                                                            
- ▌stopped · n…  1h 00m · 48k tok · $0.20  █│  Stopped before it finished, and no agent is running.                      
+ ▌ ○ pagination                           █│                                                                            
+ ▌   stopped · not finished  1h00m·$0.20  █│  Stopped before it finished, and no agent is running.                      
                                           █│                                                                            
  ▸ SMART QUEUE          nothing is queued █│    Open its agent   where it stopped                                       
  ▸ AUTOMATIONS         nothing on a clock █│                                                                            

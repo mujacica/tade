@@ -320,6 +320,13 @@ export class WorkerSupervisor {
    * (`reconcileSpend`).
    */
   private readonly heldUsage = new Map<string, { since: number; lines: Map<string, TadeEvent> }>()
+  /**
+   * By task: the usage held for the turn in flight, not yet in the journal, so an
+   * agent row counts it live. Replaced as one object whenever what is held moves,
+   * so a frame keeps its identity until then. Unlike `sessionSpent` this needs
+   * nothing new of the harness: every `usage` signal is held here already.
+   */
+  private heldByTask: Readonly<Record<string, readonly TadeEvent[]>> = {}
   /** Orders held lines, so a merge keeps the newer's facts (`usageMerged`). */
   private usageSeq = 0
   /**
@@ -841,6 +848,7 @@ export class WorkerSupervisor {
     const was = into.lines.get(key)
     into.lines.set(key, was ? usageMerged(was, line) : line)
     this.heldUsage.set(run, into)
+    this.noteHeld()
     return due
   }
 
@@ -848,7 +856,31 @@ export class WorkerSupervisor {
   private takeUsage(run: string): TadeEvent[] {
     const held = this.heldUsage.get(run)
     this.heldUsage.delete(run)
+    if (held) this.noteHeld()
     return held ? [...held.lines.values()] : []
+  }
+
+  /** `heldByTask` made again from what is held now. */
+  private noteHeld(): void {
+    const by: Record<string, TadeEvent[]> = {}
+    for (const { lines } of this.heldUsage.values()) {
+      for (const line of lines.values()) {
+        if (!line.task) continue
+        const into = by[line.task] ?? []
+        into.push(line)
+        by[line.task] = into
+      }
+    }
+    this.heldByTask = by
+  }
+
+  /**
+   * Each task's usage held for the turn in flight and not written yet: what an
+   * agent row adds to the journal's fold so its figures move as the turn does.
+   * Stable until what is held changes.
+   */
+  heldSpend(): Readonly<Record<string, readonly TadeEvent[]>> {
+    return this.heldByTask
   }
 
   /**

@@ -3,7 +3,7 @@
  ▾ ╭─ Settings ───────────────────────────────── ~/.tade/config.yaml · esc ─╮tio
    │  search settin…   │ Telemetry                                          │───
  ▌ │                   │                                                    │new
- ▌w│  Voice           ▕│ Send to                  $TADE_TELEMETRY_DSN…   ↻ █│   
+ ▌ │  Voice           ▕│ Send to                  $TADE_TELEMETRY_DSN…   ↻ █│   
    │                  ▕│                                                   █│   
    │  Window          ▕│▌Reporter                                        ↻ █│   
    │                  ▕│▌    ◉ sentry                                      █│   

@@ -3,7 +3,7 @@
  ▾ A╭─ Extensions ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮×   
     │  search extensions          │ Jev  built-in                                                           ready  │────
  ▌ !│                             │ 10 tools · 4 watches · 5 settings                                              │    
- ▌wa│ ● Checks                   ▕│                                                                                │    
+ ▌  │ ● Checks                   ▕│                                                                                │    
     │                            ▕│   review.                                                                     ▕│    
    ⠋│ ● Dependencies             ▕│                                                                               ▕│    
     │                            ▕│ TOOLS                                                                         ▕│    

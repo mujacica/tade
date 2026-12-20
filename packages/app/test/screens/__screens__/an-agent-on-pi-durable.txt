@@ -2,19 +2,19 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  9                H  X     +    █│ Retry f…    agent    actions     +               claude-opus-5-5 ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
-   ⠋ Agent spend invisible beca…          █│                                                                            
+   ⠋ Agent spend invisible because the…   █│                                                                            
      working            600k tok · $5.73  █│                                                                            
                                           █│                                                                            
-   ● Update notes panel to matc…          █│ ❯ retry a webhook that failed, with backoff, at most five times            
+   ● Update notes panel to match the n…   █│ ❯ retry a webhook that failed, with backoff, at most five times            
      idle · waiting for you               █│                                                                            
                                           █│● Failed deliveries are dropped after the first try. I will queue them with 
    ! stripe-v15                           █│  doubles, and stop at five.                                                
-  wants you to approv…  300k tok · $1.26  ▕│                                                                            
+     wants you to approve n…  300k/$1.26  ▕│                                                                            
                                           ▕│  Read deliver.ts, edited deliver.ts and queue.ts, ran 1 command · +18 −4 · 
    ✓ refunds                              ▕│                                                                            
      finished · Refunds charge once, w…   ▕│● Retries are queued, back off from 30 seconds and stop at five, and the fif
                                           ▕│  written down rather than dropped.                                         
-   ⠋ Receipts print the tax rat…          ▕│                                                                            
+   ⠋ Receipts print the tax rate of to…   ▕│                                                                            
      working                              ▕│  ⠋ Writing test/webhooks/deliver.test.ts · 6s                    turn 1m 10
                                           ▕│                                                                            
  ▌ ⠋ Retry failed webhooks with…  ×  ≡    ▕│────────────────────────────────────────────────────────────────────────────

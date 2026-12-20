@@ -48,8 +48,11 @@ declare module '*/assets/figures.js' {
     stateSince: number | null,
   ): number | null
   export function runDuration(ms: number): string
-  export function agentPlan(spend: unknown): string
-  export function agentCost(spend: unknown, elapsed?: number | null): string
+  export function workedElapsed(
+    worked: { ms: number; unknown: boolean; since: number | null } | null | undefined,
+    now: number,
+  ): number | null
+  export function agentCost(spend: unknown, elapsed?: number | null, floor?: boolean): string
   export function onPlanOf(spend: unknown): string
   export function money(spend: unknown): { said: string; mark: string; why: string }
   export function onPlan(spend: unknown): { said: string; floor: boolean; why: string } | null

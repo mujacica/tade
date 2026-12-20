@@ -3,7 +3,7 @@
  ▾ ╭─ Model for the orchestrator ───────────────────────────────────── esc ─╮tio
    │  ▏type to narrow: opus, kimi, openrouter…                              │───
  ▌ │ the orchestrator is on claude-code/claude-opus-5-5 · Claude subscrip…  │   
- ▌w│                                                                        │   
+ ▌ │                                                                        │   
    │    $ per 1M tokens                    context      in     out  cached  │   
    │ Claude subscription · personal                                        ▕│   
    │  ● claude-opus-5-5  Claude Opus 5.5…       1M                         ▕│   

@@ -3,7 +3,7 @@
  ▾ ╭─ File ─────────────────────────────────────────────────────────────────────────────────────────────────── esc ─╮   
    │ ~/src/checkout/src/webhooks.ts  typescript · 15 lines · 1 KB  +4 −1                                   Changes  │───
  ▌ │────────────────────────────────────────────────────────────────────────────────────────────────────────────────│   
- ▌w│ On line 9  is the await safe inside the retry loop?▏                         to  Tade         Keep     Close   │   
+ ▌ │ On line 9  is the await safe inside the retry loop?▏                         to  Tade         Keep     Close   │   
    │    1 │ import Stripe from 'stripe'                                                                            ▕│   
    │    2 │ import { refund } from './ledger.ts'                                                                   ▕│   
    │    3 │                                                                                                        ▕│   

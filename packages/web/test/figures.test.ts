@@ -5,11 +5,11 @@ import {
   runDuration as runDurationHere,
   runElapsed as runElapsedHere,
   type Spend,
+  workedElapsed as workedElapsedHere,
 } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import {
   agentCost,
-  agentPlan,
   ageSaid,
   clockOf,
   duration,
@@ -21,11 +21,12 @@ import {
   runElapsed,
   shortClockOf,
   whenSaid,
+  workedElapsed,
 } from '../src/assets/figures.js'
 
 // Every way a figure on this page could be wrong rather than merely ugly.
 //
-// Half of this file is the **agreement** half: four of the rules in
+// Half of this file is the **agreement** half: five of the rules in
 // `figures.js` are `@tade/core`'s, copied because a browser cannot import a
 // `.ts` file and this repository has no build step. The same table runs through
 // both copies here, so neither can be changed without the other — the pattern
@@ -67,6 +68,18 @@ describe('the rules that are the domain’s', () => {
     expect(runDuration(3_660_000)).toBe('1h 01m')
   })
 
+  it('says what a task has worked the same way in both copies', () => {
+    const ended = { ms: 2_004_000, unknown: false, since: null }
+    expect(workedElapsed(ended, NOW)).toBe(workedElapsedHere(ended, NOW))
+    expect(workedElapsed(ended, NOW)).toBe(2_004_000)
+    const turning = { ms: 60_000, unknown: false, since: NOW - 252_000 }
+    expect(workedElapsed(turning, NOW)).toBe(workedElapsedHere(turning, NOW))
+    expect(workedElapsed(turning, NOW)).toBe(312_000)
+    const unknown = { ms: 0, unknown: true, since: null }
+    expect(workedElapsed(unknown, NOW)).toBeNull()
+    expect(workedElapsed(null, NOW)).toBeNull()
+  })
+
   it('names what a plan’s own estimate is worth, in both copies', () => {
     for (const one of [
       spend(),
@@ -79,7 +92,7 @@ describe('the rules that are the domain’s', () => {
 })
 
 describe('an agent row’s cost', () => {
-  it('shows key-paid tokens beside money and names a mixed session’s plan share', () => {
+  it('shows every token beside worked time and key-paid money, with no first-line figure', () => {
     expect(agentCost(spend({ tokens: 3_500_000, usd: 0.05, usdExact: 0.05 }))).toBe(
       '3.5M tok · $0.05',
     )
@@ -89,11 +102,10 @@ describe('an agent row’s cost', () => {
       usd: 0.05,
       usdExact: 0.05,
     })
-    expect(agentPlan(mixed)).toBe('777k plan')
-    expect(agentCost(mixed)).toBe('3.5M tok · $0.05')
-    expect(agentCost(mixed, 252_000)).toBe('4m 12s · 3.5M tok · $0.05')
-    expect(agentPlan(spend({ tokens: 95_600_000, usd: 0 }))).toBe('95.6M tok')
-    expect(agentCost(spend({ tokens: 95_600_000, usd: 0 }), 252_000)).toBe('4m 12s')
+    expect(agentCost(mixed)).toBe('4.3M tok · $0.05')
+    expect(agentCost(mixed, 252_000)).toBe('4m 12s · 4.3M tok · $0.05')
+    expect(agentCost(mixed, 252_000, true)).toBe('≥4m 12s · 4.3M tok · $0.05')
+    expect(agentCost(spend({ tokens: 95_600_000, usd: 0 }), 252_000)).toBe('4m 12s · 95.6M tok')
   })
 })
 

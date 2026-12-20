@@ -3,7 +3,7 @@
  ▾ A╭─ Extensions ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮×   
     │  search extensions          │ GitHub  mcp                                                             ready  │────
  ▌ !│                             │ 2 tools · 1 setting                                                            │    
- ▌wa│ ● Checks                   ▕│                                                                                │    
+ ▌  │ ● Checks                   ▕│                                                                                │    
     │                            ▕│ Issues, pull requests and code search on GitHub. From the MCP server          ▕│    
    ⠋│ ● Dependencies             ▕│ `github`, which nobody here wrote.                                            ▕│    
     │                            ▕│                                                                               ▕│    

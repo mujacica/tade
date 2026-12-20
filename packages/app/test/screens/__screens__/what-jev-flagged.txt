@@ -3,7 +3,7 @@
  ▾ AG╭─ Jev ──────────────────────────────────────────────────────────────────────────────────────────────── esc ─╮ ×   
      │   Overview    Findings    Questions    Calibration    Looks                                                │─────
  ▌ ! │ for   Today    This window    7 days    30 days    All time                                                │     
- ▌wan│                                                                                                            │     
+ ▌   │                                                                                                            │     
      │ Read today                                                                                                █│     
    ⠋ │                                                                                                           █│     
      │ 2 changes · 4 flagged · 0.8¢ · 2 looks                                                                    █│     

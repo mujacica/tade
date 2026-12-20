@@ -3,7 +3,7 @@
  ▾ AGENTS  2           ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮laude-opus-5 ▾     ×   
                        │                                                                        │───────────────────────
  ▌ ! stripe-v15        │ ● On — anyone on your network can reach it                   port 7654 │                       
- ▌wants you to approve │ ▲ plain HTTP: anybody on the same wifi can read it                     │                       
+ ▌   wants you to appro│ ▲ plain HTTP: anybody on the same wifi can read it                     │                       
                        │                                                                        │                       
    ⠋ refunds           │ THIS LAPTOP                                                            │                       
      working   4m 12s ·│ http://localhost:7654                                     Open   Copy  │                       

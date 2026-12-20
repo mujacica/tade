@@ -4,7 +4,7 @@
 // two nodes are below them.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
-import { agentCost, agentPlan, runElapsed } from '../figures.js'
+import { agentCost, workedElapsed } from '../figures.js'
 import { icon } from '../icons.js'
 import { sorted } from './folds.js'
 import { markIn, markOf } from './make.js'
@@ -33,15 +33,46 @@ export function projectNow(place, rows, names) {
   return needs?.project ?? names[0] ?? null
 }
 
-/** The marks a tab counts: what waits on you, what failed, what is going — in the window's tones. */
+/** The marks a project tab counts, in the terminal's order (`view/standing.ts`). */
+const TAB_MARKS = [
+  ['need', '!'],
+  ['fail', '✕'],
+  ['work', '⠿'],
+  ['queue', '◌'],
+  ['idle', '●'],
+  ['stopped', '○'],
+  ['parked', '‖'],
+]
+
+/** One row as the terminal's project standing counts it, queue and all. */
+function tabMark(row) {
+  const said = row.task?.mark
+  if (said === 'needs-you') return 'need'
+  if (row.queued !== null && row.queued !== undefined) {
+    return row.queued.state.kind === 'paused' ? 'parked' : 'queue'
+  }
+  if (row.group === 'queue') return 'queue'
+  const marks = {
+    failed: 'fail',
+    working: 'work',
+    idle: 'idle',
+    stopped: 'stopped',
+    parked: 'parked',
+  }
+  return marks[said] ?? marks[row.group] ?? (row.group === 'stall' ? 'work' : null)
+}
+
+/** What waits on you, what failed, what works, and every kind of work not started. */
 export function countsOf(rows, project) {
-  const mine = rows.filter((row) => row.project === project && row.kind === 'task')
-  const n = (group) => mine.filter((row) => row.group === group).length
-  return [
-    { key: 'need', glyph: '!', n: n('need') },
-    { key: 'fail', glyph: '✕', n: n('fail') },
-    { key: 'work', glyph: '⠿', n: n('work') },
-  ].filter((one) => one.n > 0)
+  const counted = new Map()
+  for (const row of rows) {
+    if (row.project !== project || (row.kind !== 'task' && row.kind !== 'queue')) continue
+    const mark = tabMark(row)
+    if (mark !== null && mark !== undefined) counted.set(mark, (counted.get(mark) ?? 0) + 1)
+  }
+  return TAB_MARKS.map(([key, glyph]) => ({ key, glyph, n: counted.get(key) ?? 0 })).filter(
+    (one) => one.n > 0,
+  )
 }
 
 /**
@@ -69,23 +100,17 @@ export function agentsView(store, rows, project, place, now) {
     .map((row) => {
       const group = row.group === 'work' && row.task?.stalled === true ? 'stall' : row.group
       const facts = row.task?.vitals?.row ?? null
-      const run = facts?.run ?? null
-      const since = moment(run?.since)
-      const elapsed =
-        since === null
-          ? null
-          : runElapsed(
-              { since, until: moment(run?.until) },
-              group === 'work' || group === 'stall' ? now : null,
-              moment(run?.stateSince),
-            )
+      const worked = row.task?.vitals?.worked ?? null
+      const elapsed = workedElapsed(
+        worked === null ? null : { ...worked, since: moment(worked.since) },
+        now,
+      )
       return {
         key: row.key,
         row,
         group,
         name: row.name,
-        cost: agentPlan(facts?.spend),
-        runtime: agentCost(facts?.spend, elapsed),
+        runtime: agentCost(facts?.spend, elapsed, worked?.unknown === true),
         what: row.what,
         on: row.id === place.task,
         href: pathOf({ ...HOME, view: 'agents', project, task: row.id }),
@@ -265,7 +290,7 @@ export function agentsSideOf() {
           const item = el('li')
           const link = el('a', { class: 'ag' })
           const top = el('span', { class: 'ag-1' })
-          into(top, el('b'), el('span', { class: 'ag-t' }))
+          into(top, el('b'))
           const what = el('span', { class: 'ag-s' })
           into(what, el('span', { class: 'ag-w' }), el('span', { class: 'ag-r' }))
           into(link, markOf('off'), top, what)
@@ -277,7 +302,6 @@ export function agentsSideOf() {
           const [mark, top, what] = link.children
           markIn(mark, one.group)
           textIn(top.firstChild, one.name)
-          textIn(top.lastChild, one.cost)
           textIn(what.firstChild, one.what)
           textIn(what.lastChild, one.runtime)
           link.className = `ag is-${one.group}${one.on ? ' on' : ''}`

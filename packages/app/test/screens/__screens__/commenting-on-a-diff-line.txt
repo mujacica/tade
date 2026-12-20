@@ -3,7 +3,7 @@
  ▾ AGENTS  2╭─ src/webhooks.ts · stripe-v15 ─────────────────────────────────────────────────── +3 −1 esc ─╮5 ▾     ×   
             │ @@ -38,5 +38,7 @@ export async function handle(req, res) {                                  ▕│────────────
  ▌ ! stripe-│  38     const sig = req.headers['stripe-signature']                                         ▕│            
- ▌wants you │ •39 -   const event = stripe.webhooks.constructEvent(body, sig, key)                        ▐│            
+ ▌   wants y│ •39 -   const event = stripe.webhooks.constructEvent(body, sig, key)                        ▐│            
             │ ▶39 +   const event = await stripe.webhooks.constructEventAsync(                            ▐│            
    ⠋ refunds│  40 +     body, sig, key, undefined, cryptoProvider,                                        ▐│            
      working│  41 +   )                                                                                   ▐│            

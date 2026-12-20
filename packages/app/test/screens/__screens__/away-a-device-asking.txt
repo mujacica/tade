@@ -3,7 +3,7 @@
  ▾ AGENTS  2           ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮laude-opus-5 ▾     ×   
                        │                                                                        │───────────────────────
  ▌ ! stripe-v15        │ ● On — this Mac and your tailnet reach it                    port 7654 │                       
- ▌wants you to approve │                                                                        │                       
+ ▌   wants you to appro│                                                                        │                       
                        │ ╭─ A DEVICE WANTS TO PAIR ───────────────────────────────────────────╮ │                       
    ⠋ refunds           │ │ iPhone  from your network · 192.168.1.42                           │ │                       
      working   4m 12s ·│ │ will get  full access  · until you sign it out                     │ │                       

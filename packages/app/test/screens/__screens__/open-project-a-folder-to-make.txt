@@ -3,7 +3,7 @@
  ▾ AGENTS  2         ╭─ Open a project ───────────────────────────────────────────────────── esc ─╮ude-opus-5 ▾     ×   
                      │   ‹    ›    ↑    ~ / src                         ~/src/refunds-api▏        │─────────────────────
  ▌ ! stripe-v15      │                                                                            │                     
- ▌wants you to approv│ FOLDERS                                                                   ▕│                     
+ ▌   wants you to app│ FOLDERS                                                                   ▕│                     
                      │▌+ refunds-api/ ~/src/refunds-api           create · git init              ▕│                     
    ⠋ refunds         │ ◆ this folder                              no git                         ▕│                     
      working   4m 12s│                                                                           ▕│                     

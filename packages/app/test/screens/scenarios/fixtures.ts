@@ -206,12 +206,14 @@ export const frame = (over: Partial<Frame> = {}): Frame => ({
         tokens: 880_000,
         usd: 0,
         run: { since: NOW - 3_600_000, until: NOW - 1_800_000, stateSince: NOW - 1_800_000 },
+        worked: { ms: 1_800_000, unknown: false, since: null },
       },
       'checkout/refunds': {
         tokens: 460_000,
         usd: 0.62,
         usdExact: 0.62,
         run: { since: NOW - 252_000, until: null, stateSince: NOW - 252_000 },
+        worked: { ms: 192_000, unknown: false, since: NOW - 60_000 },
       },
       'search/pagination': {
         tokens: 148_000,
@@ -219,6 +221,7 @@ export const frame = (over: Partial<Frame> = {}): Frame => ({
         usd: 0.2,
         usdExact: 0.2,
         run: { since: NOW - 7_200_000, until: NOW - 3_600_000, stateSince: NOW - 3_600_000 },
+        worked: { ms: 3_600_000, unknown: false, since: null },
       },
     },
     // Two agents still at it, so the morning's agent time is longer than the

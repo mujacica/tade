@@ -3,6 +3,7 @@ import type {
   PlanStanding,
   Runtime,
   TaskRunTime,
+  TaskWorked,
   WorkflowField,
   WorkflowPlace,
 } from '@tade/core'
@@ -723,8 +724,10 @@ export interface TaskSpent {
   usdListed?: number
   /** Of `tokens`, those a plan paid for; the rest are key-paid when money is shown. */
   tokensOnPlan?: number
-  /** The current or latest run, for the second line's right-aligned elapsed time. */
+  /** The current or latest run, carried to Away for its one row clock. */
   run?: TaskRun
+  /** Every turn the journal says the task worked, plus the turn under way. */
+  worked?: TaskWorked
 }
 
 export interface Spend {

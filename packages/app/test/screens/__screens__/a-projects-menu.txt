@@ -3,7 +3,7 @@
  ▾ AGENTS  2  │▌ Rename…       what it is called here ▕│refunds    agent    actions     +                     claude-opus-5 ▾     high ▾   ctx ██░░░░ 41%   ×   
               │───────────────────────────────────────▕│────────────────────────────────────────────────────────────────────────────────────────────────────────
    ! stripe-v1│  Move left                it is first ▕│                                                                                                        
-  wants you to│  Move right                           ▕│                                                                                                        
+     wants you│  Move right                           ▕│                                                                                                        
               │───────────────────────────────────────▕│                                                                                                        
  ▌ ⠋ refunds  │  Configure… settings for this project ▕│                                                                                                        
  ▌   working  │───────────────────────────────────────▕│                                                                                                        

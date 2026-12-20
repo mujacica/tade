@@ -3,7 +3,7 @@
  ▾ AGENTS  2           ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮laude-opus-5 ▾     ×   
                        │                                                                        │───────────────────────
  ▌ ! stripe-v15        │ ● On — this Mac and your tailnet reach it                    port 7654 │                       
- ▌wants you to approve │                                                                        │                       
+ ▌   wants you to appro│                                                                        │                       
                        │ THIS LAPTOP                                                            │                       
    ⠋ refunds           │ http://localhost:7654                                     Open   Copy  │                       
      working   4m 12s ·│ No pairing or passkey needed on this Mac.                              │                       

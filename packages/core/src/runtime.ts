@@ -643,6 +643,18 @@ export function runElapsed(
   return end === null ? null : Math.max(0, end - run.since)
 }
 
+/**
+ * What a task has worked, from its ended turns plus the turn under way. A later
+ * run with no turns does not erase the earlier work, and an unknown nought is
+ * said as nothing rather than drawn as `0s`.
+ */
+export function workedElapsed(worked: TaskWorked | null | undefined, now: number): number | null {
+  if (!worked) return null
+  const current = worked.since === null ? 0 : Math.max(0, now - worked.since)
+  const ms = Math.max(0, worked.ms) + current
+  return ms > 0 ? ms : null
+}
+
 /** A run's elapsed time as an agent row draws it, with seconds while they are worth watching. */
 export function runDuration(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000))

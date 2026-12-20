@@ -3,7 +3,7 @@
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  push                       │ Matching “push”                                                                │────
  ▌ !│                             │                                                                                │    
- ▌wa│  Agents             bypass █│ What agents push                  never                                ▾      █│    
+ ▌  │  Agents             bypass █│ What agents push                  never                                ▾      █│    
     │                            █│                                                                               █│    
    ⠋│  Models                    █│▌Needed before                     push                                 ▾      █│    
     │                            █│▌                                 when a push or commit needs a green run      █│    

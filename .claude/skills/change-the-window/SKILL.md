@@ -1063,12 +1063,14 @@ a shell with `vim` open in it is the same situation as an agent that draws its o
   columns to spare, and a clause one line lower is still read every time — a footnote at the foot of a
   page is what this may never become. The two words are the two the columns under them are headed with,
   so the page says which is which once and in a word.
-- **A name is cut to a slot, and a figure is drawn at its own width.** An agent's name down the side
-  is cut to its cost slot, never to its cost (`taskRow`, `view/rows.ts`), which is also the room its
-  close and menu take under the pointer, so `$10.00` arriving does not cut it again; and `duration`
-  keeps two units past an hour (`2h 0m`), so a figure does not change shape on the hour. But **no room
-  is kept for what is not there**: a project tab's marks, the strip's figures, its chips and the day's
-  money are drawn at their own width, and a part with nothing to say is not drawn. Columns held for a
+- **A name is cut to a slot, and a figure is drawn at its own width.** An agent's first line belongs
+  to its name (`taskRow`, `view/rows.ts`), with room reserved only for the close and menu under the
+  pointer. The second line keeps what the agent is doing, then its real worked time, all its tokens
+  and any key-paid money; narrow rows compact or shed figures rather than squeeze out the doing or
+  cut a number. `duration` keeps two units past an hour (`2h 0m`), so a figure does not change shape
+  on the hour. But **no room is kept for what is not there**: a project tab's marks, the strip's
+  figures, its chips and the day's money are drawn at their own width, and a part with nothing to say
+  is not drawn. Columns held for a
   mark, a word or a wider figure were blanks against a rule (`│   2h 5m │`), which read as something
   missing — worse than a figure growing a digit moving what is beside it. The strip's rules are owed by
   the part before them and drawn only when another part follows (`seams`, `view/foot.ts`), so a part

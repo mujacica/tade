@@ -3,7 +3,7 @@
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  search settings            │ Away view                                                                      │────
  ▌ !│                             │                                                                                │    
- ▌wa│  Agents             bypass ▕│▌Serve the away view       ────████ on                                         █│    
+ ▌  │  Agents             bypass ▕│▌Serve the away view       ────████ on                                         █│    
     │                            ▕│▌                          on: listening while this window is open, with the   █│    
    ⠋│  Models                    ▕│▌                          code to pair shown here                             █│    
     │                            ▕│▌                                                                              █│    

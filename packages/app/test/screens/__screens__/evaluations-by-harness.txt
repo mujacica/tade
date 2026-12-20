@@ -3,7 +3,7 @@
  ▾ ╭─ Evaluations ──────────────────────────────────────────────────────────────────────────────────────────── esc ─╮   
    │ 11 agents · 8 landed · merges from the journal and forge                                                       │───
  ▌ │ for   Today    This window    7 days    30 days    All time                                                    │   
- ▌w│ by    Model    Persona    Template    Judge                                                                    │   
+ ▌ │ by    Model    Persona    Template    Judge                                                                    │   
    │                                                                                                                │   
    │ HARNESS          AGENTS         DONE       LANDED    1ST PUSH   REDS        FINDINGS       PER LANDED  TO DONE │   
    │ durable              10     8/10 80%     8/10 80%     5/8 63%     10       12·5✓6✗1?     $0.48 ≈$2.00   2h 30m▕│   

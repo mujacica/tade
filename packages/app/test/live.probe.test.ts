@@ -11,8 +11,10 @@ import {
   type StatusCollector,
 } from '@tade/status'
 import { Workbench } from '@tade/workbench'
+import type { WorkerSupervisor } from '@tade/workbench/workers'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
+import { logged, setup, until } from '../../workbench/test/workers-harness.ts'
 import { STANDS_MS } from '../src/checkout-look.ts'
 import { Live } from '../src/live.ts'
 import { spendPanel } from '../src/panels/spend/state.ts'
@@ -100,6 +102,9 @@ async function liveOver(
   now: () => number,
   options: {
     sessions?: () => Readonly<Record<string, SessionUsage>>
+    held?: () => Readonly<Record<string, readonly TadeEvent[]>>
+    /** A real supervisor, whose live readers the window asks as it asks its own. */
+    workers?: WorkerSupervisor
     onChange?: () => void
   } = {},
 ): Promise<{ live: Live; spend: (event: Partial<TadeEvent>) => void }> {
@@ -109,8 +114,12 @@ async function liveOver(
   let heard: ((event: TadeEvent) => void) | null = null
   const watched = new Proxy(client, {
     get(target, key: string | symbol, receiver) {
-      if (key === 'workers' && options.sessions) {
-        return { sessionSpend: options.sessions }
+      if (key === 'workers' && options.workers) return options.workers
+      if (key === 'workers' && (options.sessions || options.held)) {
+        return {
+          ...(options.sessions ? { sessionSpend: options.sessions } : {}),
+          ...(options.held ? { heldSpend: options.held } : {}),
+        }
       }
       if (key !== 'subscribe') return Reflect.get(target, key, receiver)
       return async (fn: (event: TadeEvent) => void) => {
@@ -220,7 +229,7 @@ describe('what a frame costs to say what was spent', () => {
     expect(live.spendByTask()!['app/across-midnight']?.tokens).toBe(19_000_000)
   })
 
-  it('replaces a task’s journal total with its live session, never adding the two', async () => {
+  it('moves a task’s journal total forward with its live session, never adding the two', async () => {
     const now = Date.parse('2026-09-20T12:00:00Z')
     let current: Readonly<Record<string, SessionUsage>> = {}
     const { live, spend } = await liveOver(0, () => now, { sessions: () => current })
@@ -254,6 +263,148 @@ describe('what a frame costs to say what was spent', () => {
       'app/live': { ...current['app/live']!, output: 6_200, tokens: 3_506_200 },
     }
     expect(live.spendByTask()!['app/live']?.tokens).toBe(3_506_200)
+  })
+
+  it('counts a working agent’s turn in flight before its usage is written, with no session', async () => {
+    // Every unsampled row said `working 1m 01s` and no tokens while the pane
+    // said `↑ 881k`: the supervisor holds a turn's usage until the turn ends,
+    // and a host started before `session_usage` existed never sends one.
+    const now = Date.parse('2026-09-20T12:00:00Z')
+    const task = 'app/first-turn'
+    let held: Readonly<Record<string, readonly TadeEvent[]>> = {}
+    const { live } = await liveOver(0, () => now, { held: () => held })
+    expect(live.spendByTask()![task]).toBeUndefined()
+    held = {
+      [task]: [
+        {
+          seq: 1,
+          ts: new Date(0).toISOString(),
+          type: 'usage',
+          urgency: 'routine',
+          task,
+          lane: null,
+          run: `${task}/agent`,
+          detail: {
+            input: 5_000,
+            output: 2_900,
+            cacheRead: 876_000,
+            cacheWrite: 0,
+            tokens: 883_900,
+            usd: 0.12,
+            priced: 'estimate',
+            model: 'openrouter/mistralai/mistral-5-flash',
+            harness: 'durable',
+          },
+        },
+      ],
+    }
+    expect(live.spendByTask()![task]).toMatchObject({
+      tokens: 883_900,
+      output: 2_900,
+      usd: 0.12,
+      usdEstimated: 0.12,
+    })
+  })
+
+  it('shows an agent started after the window opened its tokens from its first usage, with no reload', async () => {
+    // tade/rail-tiles-shorter, a minute into its first turn on Mistral: `working 57s`
+    // and no tokens, because its only usage was held until the turn ended.
+    const now = Date.parse('2026-09-20T12:00:00Z')
+    const { log, adapter, supervisor } = await setup('bypass')
+    try {
+      const { live } = await liveOver(0, () => now, { workers: supervisor })
+      const rows = pageOver(live, () => now, 'all')
+      expect(rows.facts().spend?.byTask['app/refunds']?.tokens ?? 0).toBe(0)
+      adapter.emit('r1', { type: 'turn_started' })
+      adapter.emit('r1', {
+        type: 'usage',
+        model: 'openrouter/mistralai/mistral-5-flash',
+        input: 69_847,
+        output: 36,
+        cacheRead: 0,
+        cacheWrite: 0,
+        tokens: 69_883,
+        usd: 0.0073,
+        priced: 'estimate',
+      })
+      await until(() => (supervisor.heldSpend()['app/refunds']?.length ?? 0) === 1)
+      expect(await logged(log, 'usage')).toHaveLength(0)
+      expect(rows.facts().spend?.byTask['app/refunds']).toMatchObject({
+        tokens: 69_883,
+        usd: 0.0073,
+        usdEstimated: 0.0073,
+      })
+    } finally {
+      await log.close()
+    }
+  })
+
+  it('keeps every model’s journal usage when the live session is empty', async () => {
+    const now = Date.parse('2026-09-20T12:00:00Z')
+    const task = 'app/mixed'
+    const current: Readonly<Record<string, SessionUsage>> = {
+      [task]: {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        tokens: 0,
+        usd: 0,
+        usdExact: 0,
+        usdEstimated: 0,
+      },
+    }
+    const { live, spend } = await liveOver(0, () => now, { sessions: () => current })
+    const turns = [
+      { tokens: 1_000, usd: 0, plan: true, model: 'claude-code/claude-opus-5-5' },
+      { tokens: 2_000, usd: 0.01, plan: false, model: 'openrouter/mistralai/mistral-5-flash' },
+      { tokens: 2_000, usd: 0.02, plan: false, model: 'openrouter/mistralai/mistral-5-flash' },
+      { tokens: 2_000, usd: 0.03, plan: false, model: 'openrouter/anthropic/claude-opus-5' },
+      { tokens: 2_000, usd: 0.04, plan: false, model: 'openrouter/mistralai/mistral-5-flash' },
+      { tokens: 2_000, usd: 0.05, plan: false, model: 'openrouter/anthropic/claude-opus-5' },
+    ]
+    for (const turn of turns) {
+      spend({
+        type: 'usage',
+        task,
+        run: `${task}/agent`,
+        detail: {
+          input: 0,
+          output: 0,
+          cacheRead: turn.tokens,
+          tokens: turn.tokens,
+          usd: turn.usd,
+          plan: turn.plan,
+          priced: 'estimate',
+          model: turn.model,
+          harness: 'durable',
+        },
+      })
+    }
+    expect(live.spendByTask()![task]).toMatchObject({
+      tokens: 11_000,
+      tokensOnPlan: 1_000,
+      hasCost: true,
+    })
+    expect(live.spendByTask()![task]?.usd).toBeCloseTo(0.15, 10)
+    expect(live.spendByTask()![task]?.usdEstimated).toBeCloseTo(0.15, 10)
+  })
+
+  it('projects real worked turns after a later empty run, not the latest run’s wall clock', async () => {
+    const now = Date.parse('2026-09-20T12:00:00Z')
+    const task = 'app/finished'
+    const run = `${task}/agent`
+    const { live, spend } = await liveOver(0, () => now)
+    const at = (ms: number) => new Date(ms).toISOString()
+    spend({ type: 'run_started', task, run, lane: run, ts: at(now - 40 * 60_000), detail: {} })
+    spend({ type: 'turn_started', task, run, ts: at(now - 35 * 60_000), detail: {} })
+    spend({ type: 'turn_done', task, run, ts: at(now - 2 * 60_000), detail: { status: 'ok' } })
+    spend({ type: 'run_exited', task, run, lane: run, ts: at(now - 60_000), detail: {} })
+    spend({ type: 'run_started', task, run, lane: run, ts: at(now - 30_000), detail: {} })
+    spend({ type: 'run_exited', task, run, lane: run, ts: at(now), detail: {} })
+    const worked = { ms: 33 * 60_000, unknown: false, since: null }
+    expect(live.workedByTask()!.get(task)).toEqual(worked)
+    expect(pageOver(live, () => now, 'all').facts().spend?.byTask[task]?.worked).toEqual(worked)
   })
 
   it('projects the latest run and redraws the whole list once a second, not once per row', async () => {

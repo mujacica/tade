@@ -3,7 +3,7 @@
  ▾ AGENTS ╭─ Search ──────────────────────────────────────────────────────────────────────────────── ctrl+k ─╮▾     ×   
           │ ⌕ hooks.ts:42▏                                                                                   │──────────
  ▌ ! strip│     @ agents     # in files     > actions                                file:42 goes to a line  │          
- ▌wants yo│                                                                                                  │          
+ ▌   wants│                                                                                                  │          
           │ FILES  4                                                                                        ▕│          
    ⠋ refun│▌ □ src/webhooks.ts  checkout                                                            line 42 ▕│          
      worki│  □ src/webhooks.ts  checkout › stripe-v15                                               line 42 ▕│          
