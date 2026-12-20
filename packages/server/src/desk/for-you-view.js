@@ -567,14 +567,22 @@ export function forYouScreens({
     ]
   }
 
+  /** Whether a proposal asks whose account this is, rather than whether to take on a request. */
+  const askingWho = (one) => one.kind === 'identity'
+
   function proposalPresses(one) {
+    const [yes, no] = askingWho(one) ? ['Yes, it’s me', 'Not me'] : ['Take it on', 'Decline']
     return [
-      h('button', { class: 'primary', onclick: () => answerProposal(one.id, true) }, 'Take it on'),
-      h('button', { class: 'quiet', onclick: () => answerProposal(one.id, false) }, 'Decline'),
+      h('button', { class: 'primary', onclick: () => answerProposal(one.id, true) }, yes),
+      h('button', { class: 'quiet', onclick: () => answerProposal(one.id, false) }, no),
     ]
   }
 
-  const proposalTitle = (one) => `${one.name ?? 'Somebody'} on ${platformOf(one.integration)}`
+  /** "Amir in Acme on Slack" for whose-account, "Amir on Slack" for a request. */
+  const proposalTitle = (one) =>
+    askingWho(one)
+      ? `Is ${one.name ?? 'this account'}${one.workspace ? ` in ${one.workspace}` : ''} you?`
+      : `${one.name ?? 'Somebody'} on ${platformOf(one.integration)}`
 
   /** Somebody linked to nobody here asked: who and where, their first line as theirs, and the two presses. */
   function proposalRow(one, choose) {
@@ -590,7 +598,13 @@ export function forYouScreens({
           ? `What they said is on ${platformOf(one.integration)}`
           : `“${one.words.split('\n')[0]}”`,
       meta: [
-        h('span', { class: 'pill need' }, 'Not linked · take it on?'),
+        h(
+          'span',
+          { class: 'pill need' },
+          askingWho(one)
+            ? `${platformOf(one.integration)} · is this you?`
+            : 'Not linked · take it on?',
+        ),
         one.author ? h('span', { class: 'pill quiet mono' }, one.author) : null,
       ],
       acts: proposalPresses(one),
@@ -632,11 +646,17 @@ export function forYouScreens({
         h(
           'div',
           { class: 'ask-card' },
-          h('div', { class: 'k' }, `${WORDS.asks} · take it on?`),
+          h(
+            'div',
+            { class: 'k' },
+            `${WORDS.asks} · ${askingWho(one) ? 'is this you?' : 'take it on?'}`,
+          ),
           h(
             'div',
             { class: 'why' },
-            `Nothing starts until you say yes. Taken on, your Tade works on it and it is answered on ${platform}, where they asked; declined, nothing starts.`,
+            askingWho(one)
+              ? `Nobody on ${platform} is linked to you yet, and this is the first person to speak to it there. Yes links this account to you and answers what it said as your own; not me treats it as somebody else asking.`
+              : `Nothing starts until you say yes. Taken on, your Tade works on it and it is answered on ${platform}, where they asked; declined, nothing starts.`,
           ),
           h('div', { class: 'acts' }, ...proposalPresses(one)),
           h('p', { class: 'said', role: 'status' }, rowSaid.get(one.id) ?? ''),
