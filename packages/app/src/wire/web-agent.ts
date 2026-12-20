@@ -77,7 +77,7 @@ export function agentActing(deps: AgentActingDeps): AgentActing {
         if (lane === 'running') {
           throw new Moved(`${call.task}'s agent is running`, after(facts, { lane }))
         }
-        const came = await deps.lifecycle.agents().reopenExactly(call.task, byOf(from))
+        const came = await deps.lifecycle.agents().reopenExactly(call.task, byOf(from), call.size)
         if (came === 'nowhere')
           throw new NotThere(`the window does not know where ${call.task} works`)
         if (came === 'busy')

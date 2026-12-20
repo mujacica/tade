@@ -237,7 +237,7 @@ export function scheduleRow(
   // it is the one of the two that spends money while you are asleep.
   const makes = scheduleMakes(one)
   const rule = new Row(edge, skin, pointer).space(3)
-  const cadence = how.project === undefined ? one.when : `${how.project} · ${one.when}`
+  const cadence = [how.project, one.size, one.when].filter(Boolean).join(' · ')
   rule.text(
     shortened(cadence, cadenceRoom(one, width)),
     one.paused ? skin.faded : skin.hint,
@@ -401,6 +401,17 @@ export function renderSchedule(
     rows.push(blank(width))
     const fact = (label: string, value: string) =>
       line((r) => r.text(label.padEnd(10), skin.label).space().text(said(value), skin.hint))
+    if (one.size !== undefined) {
+      line((r) =>
+        r
+          .text('SIZE'.padEnd(10), skin.label)
+          .space()
+          .button(one.size ?? 'route default', {
+            kind: 'action',
+            name: `schedule-size:${one.id}`,
+          }),
+      )
+    }
     fact(
       'NEXT',
       one.paused

@@ -158,6 +158,12 @@ export function queueTools(
         task: string(
           'the queued task, like checkout/add-refunds; start, wait, after, retell and remove need it',
         ),
+        size: {
+          type: 'string',
+          enum: ['small', 'medium', 'large'],
+          description:
+            'For starting a queued task: pass the size the person named (hard means large). Otherwise keep the task’s size.',
+        },
         schedule: string('the schedule, by the id tade_queue lists it with'),
         name: string('the new name, when renaming a schedule'),
         project: string('the project, when pausing or resuming all of its queue'),
@@ -268,6 +274,12 @@ export function queueTools(
           description: 'what becomes of it',
         },
         because: string('why, in a sentence: the record of what was decided'),
+        size: {
+          type: 'string',
+          enum: ['small', 'medium', 'large'],
+          description:
+            'For start or after: pass the size the person named (hard means large). Otherwise keep the proposal’s size.',
+        },
         on: string(
           'for after, the task it waits on; for steer, the task whose agent is told — like tade/check-ubuntu-latest-failing-on-main',
         ),

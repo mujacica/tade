@@ -195,6 +195,7 @@ export function scheduleView(
     project: schedule.project,
     said: schedule.said,
     kind: does.kind,
+    ...(does.kind !== 'ask' && decidesOf(does) !== null ? { size: does.size ?? null } : {}),
     // Whose call starting its work is, in the sentence, because that is the
     // difference between an agent at 3am and a question at 3am (`decidesOf`).
     does:

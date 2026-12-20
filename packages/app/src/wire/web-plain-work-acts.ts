@@ -11,10 +11,12 @@ import {
   type RetellCall,
   type TimerCall,
 } from '@tade/web'
+import type { Workbench } from '@tade/workbench'
 import { branchesIn } from '../checkout-look.ts'
 import { pullIn, renameIn, switchIn, type Wrote } from '../checkout-write.ts'
 import type { ScheduleView } from '../model.ts'
 import { why } from './context.ts'
+import { setScheduleSize } from './schedule-size.ts'
 import { type AgentBranchDoors, renameAgentBranch } from './web-agent-branch.ts'
 import {
   type BranchesShown,
@@ -40,22 +42,23 @@ export interface WorkDoors extends Omit<AgentBranchDoors, 'client'> {
   schedules(): readonly ScheduleView[]
   /** How many agents work in a project's own folder. */
   agentsIn(project: string): number
-  client: AgentBranchDoors['client'] & {
-    changeQueued(req: {
-      task: string
-      change: 'after' | 'retell'
-      after?: { task: string; why: string }[]
-      replace?: boolean
-      prompt?: string
-      by: Asker
-    }): Promise<unknown>
-    changeSchedule(req: {
-      id: string
-      change: 'rename' | 'remove'
-      by: string
-      name?: string
-    }): Promise<unknown>
-  }
+  client: AgentBranchDoors['client'] &
+    Pick<Workbench, 'schedules' | 'setSchedule'> & {
+      changeQueued(req: {
+        task: string
+        change: 'after' | 'retell'
+        after?: { task: string; why: string }[]
+        replace?: boolean
+        prompt?: string
+        by: Asker
+      }): Promise<unknown>
+      changeSchedule(req: {
+        id: string
+        change: 'rename' | 'remove'
+        by: string
+        name?: string
+      }): Promise<unknown>
+    }
   runNow(id: string): Promise<string>
   /** A branch moved: the window looks again. */
   moved(): void
@@ -79,6 +82,19 @@ export async function timer(
   try {
     if (call.change === 'run') {
       return { did: true, rev: now, said: said(await doors.runNow(one.id)) }
+    }
+    if (call.change === 'size') {
+      if (!call.size || one.size === undefined)
+        throw new NotThere(`${one.name} does not make agents`)
+      if (one.size === call.size)
+        return { did: false, rev: now, said: `It already makes ${call.size} tasks.` }
+      await setScheduleSize(doors.client, one.id, call.size, byOf(from))
+      const kept = find()
+      return {
+        did: true,
+        rev: kept ? timerRev(kept) : now,
+        said: `${one.name} will make ${call.size} tasks.`,
+      }
     }
     if (call.change === 'rename' && one.name === call.name.trim()) {
       return { did: false, rev: now, said: 'It is called that already.' }

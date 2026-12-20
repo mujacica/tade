@@ -1,4 +1,4 @@
-import { TaskId } from '@tade/core'
+import { TaskId, TaskSize } from '@tade/core'
 import { z } from 'zod'
 import { BOUNDS, projectOf } from './acting.ts'
 import {
@@ -55,6 +55,7 @@ const ProposalBody = z
     ...OnProject,
     task: TaskId,
     decision: z.enum(PROPOSAL_CHOICES),
+    size: TaskSize.optional(),
     because: authored(BOUNDS.reason),
     on: z.union([z.literal(''), TaskId]).default(''),
     message: z.string().max(BOUNDS.said).default(''),
@@ -63,6 +64,7 @@ const ProposalBody = z
   .refine((body) => (body.decision === 'steer') === (body.message.trim() !== ''))
   .refine((body) => body.on !== body.task)
   .refine((body) => projectOf(body.task) === body.project)
+  .refine((body) => body.size === undefined || body.decision === 'start')
 
 const FinishedBody = z.strictObject({ ...OnMachine, confirm: z.literal(true) })
 
@@ -265,12 +267,22 @@ export const PROPOSAL: Verb = verbOf({
   on: 'project',
   body: ProposalBody,
   target: onProject,
-  fields: ({ task, decision, because, on, message }) => ({ task, decision, because, on, message }),
+  fields: ({ task, decision, because, on, message, size }) => ({
+    task,
+    decision,
+    because,
+    on,
+    message,
+    ...(size ? { size } : {}),
+  }),
   said: ({ decision }) => PROPOSAL_SAID[decision],
   run:
-    ({ project, task, was, decision, because, on, message }): Asked['run'] =>
+    ({ project, task, was, decision, because, on, message, size }): Asked['run'] =>
     (acting, from) =>
-      acting.proposal({ project, task, was, decision, because, on, message }, from),
+      acting.proposal(
+        { project, task, was, decision, because, on, message, ...(size ? { size } : {}) },
+        from,
+      ),
 })
 
 /**

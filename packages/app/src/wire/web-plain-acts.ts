@@ -72,7 +72,13 @@ export interface PlainDoors {
   face(): PlainFace
   sessions(): Promise<ChatSessions | null>
   /** `+ New agent`, in a person's own words: what it is called, and why it went past a limit. */
-  agent(req: { project: string; words: string; by: string; asked: string }): Promise<{
+  agent(req: {
+    project: string
+    words: string
+    by: string
+    asked: string
+    size?: AgentCall['size']
+  }): Promise<{
     id: string
     past: string | null
     again: boolean
@@ -356,6 +362,7 @@ async function agent(
     words: call.words,
     by: byOf(from),
     asked: call.key,
+    ...(call.size ? { size: call.size } : {}),
   })
   if (made.again) return { did: false, rev, said: said(`${made.id} was started already.`) }
   return {

@@ -246,7 +246,10 @@ export function threadTakes(thread: readonly Waiting[]): { item: Waiting; answer
   const takes = thread.flatMap((item) => {
     if (item.kind === 'approval' || item.recommended === null) return []
     const answer = waitingAnswers(item)[item.recommended]
-    return answer === undefined ? [] : [{ item, answer }]
+    // Starting a proposal needs its own size choice, even in a thread.
+    return answer === undefined || (item.kind === 'proposal' && answer === 'Start')
+      ? []
+      : [{ item, answer }]
   })
   return takes.length > 1 ? takes : []
 }

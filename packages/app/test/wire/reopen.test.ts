@@ -64,6 +64,7 @@ function windowWith(
       return {}
     },
     runs: () => (opts.running ?? []).map((task) => ({ task })),
+    events: async () => [{ type: 'run_started', task: TASK }],
     lane: () => (opts.lost ? { lost: true } : null),
     resumeOf: () => ({ shown: true }),
     lanes: () =>

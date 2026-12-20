@@ -123,5 +123,14 @@ export async function act(ctx, row, verb, typed, key) {
 export async function press(ctx, row, verb, typed = {}, key = undefined) {
   if (verb === 'answer' && typed.allow === true && !shownWhole(row.task))
     return { ok: false, said: NOT_WHOLE }
+  const queued = verb === 'queue' && typed.change === 'start'
+  const first = verb === 'start' && row.task?.lane !== 'stopped'
+  if ((queued || first) && typed.size === undefined) {
+    const { sizeForStart } = await import('./start-size.js')
+    const picked = await sizeForStart(ctx, row, queued)
+    if (picked.cancelled) return { ok: false, said: '', cancelled: true }
+    if (picked.why) return { ok: false, said: picked.why }
+    if (picked.size) typed = { ...typed, size: picked.size }
+  }
   return act(ctx, row.task, verb, typed, key)
 }

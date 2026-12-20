@@ -225,8 +225,14 @@ export function bodyFor(verb, row, key, rev, typed) {
       return { ...every, approval: row.approval?.id ?? '', allow: typed.allow === true }
     case 'steer':
       return { ...every, said: typed.said ?? '' }
+    case 'start':
+      return typed.size === undefined ? every : { ...every, size: typed.size }
     case 'queue':
-      return { ...every, change: typed.change ?? 'pause' }
+      return {
+        ...every,
+        change: typed.change ?? 'pause',
+        ...(typed.size === undefined ? {} : { size: typed.size }),
+      }
     case 'place':
       return { ...every, from: typed.from, before: typed.before }
     case 'done':

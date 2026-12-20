@@ -1,7 +1,7 @@
-import { rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import type { Plan } from '@tade/core'
-import { Workbench } from '@tade/workbench'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { type Plan, taskDir } from '@tade/core'
+import { readTaskFile, Workbench } from '@tade/workbench'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { ToolHost, type ToolHostOptions } from '../src/tool-host.ts'
@@ -42,14 +42,21 @@ describe('starting an agent for the orchestrator', () => {
       const over = request.pastLimit ? { over: { limit: 2, running: 3 } } : {}
       return { id: `${String(request.task)}/agent`, alive: true, ...over }
     },
-  } as unknown as Workbench
+  }
 
   async function listen(over: Partial<ToolHostOptions> = {}): Promise<string> {
     started.length = 0
     handedOff = 0
-    const path = join(tmp('tade-tools-'), 'tools.sock')
+    const home = tmp('tade-tools-')
+    const path = join(home, 'tools.sock')
+    const dir = taskDir(home, 'app/new')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(
+      join(dir, 'task.yaml'),
+      'project: app\nintent_spoken: fix it\ncreated: 2026-10-31\nsize: small\n',
+    )
     host = await ToolHost.listen({
-      tade,
+      tade: { ...tade, home } as unknown as Workbench,
       path,
       handOff: async (task) => {
         handedOff++
@@ -85,6 +92,19 @@ describe('starting an agent for the orchestrator', () => {
         model: { provider: 'openrouter', id: 'anthropic/claude-opus-5' },
       },
     ])
+  })
+
+  it('saves the requested first-start size instead of passing a model override', async () => {
+    const path = await listen({ handOff: undefined })
+    const answer = await call(path, 'worker/start', {
+      task: 'app/new',
+      cwd: '/src/app',
+      prompt: 'fix the double charge',
+      size: 'large',
+    })
+    expect(answer.error).toBeUndefined()
+    expect(started).toEqual([{ task: 'app/new', cwd: '/src/app', prompt: 'fix the double charge' }])
+    expect((await readTaskFile(dirname(path), 'app/new'))?.size).toBe('large')
   })
 
   it('starts nothing when it cannot tell which model was meant, and says what to ask', async () => {
@@ -410,10 +430,11 @@ describe('a start of queued work, as it reaches the window', () => {
       task: 'app/receipts',
       change: 'start',
       said: 'start receipts now',
+      size: 'large',
     })
     await call(path, 'queue/change', { task: 'app/receipts', change: 'start', said: '  ' })
     expect(changes).toEqual([
-      { task: 'app/receipts', change: 'start', said: 'start receipts now' },
+      { task: 'app/receipts', change: 'start', said: 'start receipts now', size: 'large' },
       { task: 'app/receipts', change: 'start' },
     ])
   })
@@ -692,6 +713,7 @@ describe('putting work on a clock', () => {
           decision: 'after',
           because: 'the other agent is on the same commit',
           on: 'app/fix-ci-first',
+          size: 'small',
         })
       ).result,
     ).toBe('decided')
@@ -701,6 +723,7 @@ describe('putting work on a clock', () => {
         decision: 'after',
         because: 'the other agent is on the same commit',
         on: 'app/fix-ci-first',
+        size: 'small',
       },
     })
   })

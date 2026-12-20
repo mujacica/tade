@@ -6,6 +6,7 @@ import type {
   PlanChoice,
   QueueState,
   TadeEvent,
+  TaskSize,
   TaskState,
   WatchFinding,
   WatchLook,
@@ -63,6 +64,7 @@ export interface AgentPane {
   state: TaskState
   /** Why it is in that state, as status says it. */
   reason?: string
+  sizeChange?: string
   /** Something is waiting on a human here. */
   waiting: boolean
   /** What it is waiting for, when that is an approval; `id` is the request, where the look knew it. */
@@ -123,6 +125,8 @@ export interface ScheduleView {
   /** What was said to make it, verbatim. */
   said: string
   kind: 'agent' | 'ask' | 'watch'
+  /** Size for future agents; null uses the route default, absent never makes agents. */
+  size?: TaskSize | null
   /** What it does each time, in words. */
   does: string
   /** What its agent is told, or the orchestrator asked. */
@@ -578,6 +582,7 @@ export interface TaskSnapshot {
   task: string
   state: TaskState
   reason?: string
+  sizeChange?: string
   title?: string | null
   /** What was asked for, verbatim, as its task file has it. */
   intent?: string
@@ -618,6 +623,7 @@ export function withTasks(state: AppState, tasks: TaskSnapshot[]): AppState {
     lane: task.lane ?? null,
     state: task.state,
     ...(task.reason ? { reason: task.reason } : {}),
+    ...(task.sizeChange ? { sizeChange: task.sizeChange } : {}),
     waiting: (task.waiting ?? false) && !(task.task in answered),
     approval: task.task in answered ? null : (task.approval ?? null),
     ...(task.waitsOn ? { waitsOn: task.waitsOn } : {}),

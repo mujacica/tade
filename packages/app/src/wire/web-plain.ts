@@ -30,8 +30,10 @@ import { projects } from '../model.ts'
 import { expand, listFolders, readRecents, recentProjects } from '../projects.ts'
 import { scheduleViews } from '../queue.ts'
 import { wasHushed } from '../schedules-view.ts'
+import { startSizes } from '../start-size.ts'
 import { tilde, type Wiring } from './context.ts'
 import { evaluationsNow } from './evaluations.ts'
+import { sizesForSchedule } from './schedule-size.ts'
 import type { Settings } from './settings.ts'
 import { type AgentFolder, agentBranches } from './web-agent-branch.ts'
 import { type PlainDoors, plainActing } from './web-plain-acts.ts'
@@ -66,6 +68,7 @@ import {
   proposedSkills,
   troubleOf,
 } from './web-presses.ts'
+import { withProposalSizes } from './web-size-field.ts'
 
 // The plain screens of a page, read out of what the window already holds, and
 // the presses on them. Each page is one function of plain values (`web-plain-*`);
@@ -206,13 +209,21 @@ export function plainWired(
         recentProjects(readRecents(wire.opts.home), wire.opts.config.projects)
           .map((one) => one.name)
           .filter((name) => !names().includes(name)),
+        (project) => startSizes(wire.opts.config, { project, role: 'act' }),
       ),
     queued: (wanted) => queuedPage(work.queued(), names(), wanted),
     schedules: (wanted) =>
-      schedulesPage(schedules(), names(), wanted, when, (one) => {
-        const trouble = troubleOf(one)
-        return trouble !== null && wasHushed(wire.state, one.id, trouble)
-      }),
+      schedulesPage(
+        schedules(),
+        names(),
+        wanted,
+        when,
+        (one) => {
+          const trouble = troubleOf(one)
+          return trouble !== null && wasHushed(wire.state, one.id, trouble)
+        },
+        (one) => sizesForSchedule(wire.opts.config, one),
+      ),
     branches: async (wanted) => {
       const at = about(wanted.at)
       if (at === '') return branchesPage(names(), null, wanted)
@@ -306,7 +317,7 @@ export function plainWired(
       ),
     intake: (wanted) => intakePage(intakeOf(of.factory()), wanted),
     // The presses a device was missing, on screens of their own (`web-plain-presses.ts`).
-    proposals: (wanted) => proposalsPage(proposalsHere(wire), wanted),
+    proposals: (wanted) => withProposalSizes(wire, proposalsPage(proposalsHere(wire), wanted)),
     finished: async (wanted) => {
       const tasks = finishedHere(wire)
       // Documents that could not be read are said at the machine, and every

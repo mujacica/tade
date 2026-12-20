@@ -198,7 +198,7 @@ export const SCHEDULE_SCREENS: Scenario[] = [
       height: 44,
       clock: utcClock,
       date: utcDate,
-      schedules: [...queueSchedules, sentryWatch],
+      schedules: [...queueSchedules, { ...sentryWatch, size: 'small' }],
     }),
   },
   {

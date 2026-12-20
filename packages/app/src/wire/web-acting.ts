@@ -414,7 +414,13 @@ export function queued(deps: ActingDeps, call: QueueCall, from: From): Promise<O
       return { did: true, rev: after(facts), said: 'goes first among the ready' }
     }
     const change = call.change
-    const write = () => deps.tade.changeQueued({ task: call.task, change, by })
+    const write = () =>
+      deps.tade.changeQueued({
+        task: call.task,
+        change,
+        by,
+        ...(call.size ? { size: call.size } : {}),
+      })
     if (change === 'start' && deps.startAlone) await deps.startAlone(call.task, write)
     else await write()
     const pickedUp = facts.parked && call.change === 'start'

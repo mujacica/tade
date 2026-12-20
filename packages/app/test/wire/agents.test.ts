@@ -34,7 +34,7 @@ describe('the window, starting and ending agents', () => {
     repo = bound.repo
   })
 
-  it('starts a new agent from its button, asking nothing first', async () => {
+  it('starts a new agent from its button only after a size is picked', async () => {
     await start()
     await until('the first frame', () =>
       screenOf(terminal.written).some((row) => row.includes('AGENTS')),
@@ -43,6 +43,10 @@ describe('the window, starting and ending agents', () => {
     const lines = Array.from(screenOf(terminal.written), (row) => row ?? '')
     const row = lines.findIndex((line) => line.includes('AGENTS'))
     click(lines[row]?.indexOf('+') ?? 0, row)
+    await until('the size picker', () => terminal.written.includes('Start on which size?'))
+    expect(await client.events({ types: ['task_created'] })).toEqual([])
+    terminal.press('\x1b[A')
+    terminal.press('\r')
     const deadline = Date.now() + 20_000
     while ((await client.events({ types: ['task_created'] })).length === 0) {
       if (Date.now() > deadline) throw new Error('no agent was made')
@@ -50,7 +54,7 @@ describe('the window, starting and ending agents', () => {
     }
     const [created] = await client.events({ types: ['task_created'] })
     // Named for nothing in particular, because nothing was said.
-    expect(created?.task).toBe('app/agent-1')
+    expect(created).toMatchObject({ task: 'app/agent-1', detail: { size: 'small' } })
   })
 
   it('closes the agents that have finished, from the X beside the +', async () => {
@@ -527,6 +531,8 @@ describe('a project with nothing in it', () => {
       const at = button() as { col: number; row: number }
       terminal.press(`\x1b[<0;${at.col + 3};${at.row + 1}M`)
       terminal.press(`\x1b[<0;${at.col + 3};${at.row + 1}m`)
+      await until('the size picker', () => terminal.written.includes('Start on which size?'))
+      terminal.press('\r')
       const made = async () => (await client.events({ types: ['task_created'] }))[0]
       while (!(await made())) {
         if (Date.now() > deadline) throw new Error('no agent was opened')

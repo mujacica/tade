@@ -1,4 +1,4 @@
-import { TaskId } from '@tade/core'
+import { TaskId, TaskSize } from '@tade/core'
 import { z } from 'zod'
 import {
   type AgentCall,
@@ -127,17 +127,23 @@ const OnProject = {
   rev: Rest.rev,
 }
 /** Empty is an agent to look around with, as it is at the machine. */
-const AgentBody = z.strictObject({ ...OnProject, words: z.string().max(WORDS) })
+const AgentBody = z.strictObject({
+  ...OnProject,
+  words: z.string().max(WORDS),
+  size: TaskSize.optional(),
+})
 
 const TimerBody = z
   .strictObject({
     ...OnProject,
     /** Compared with the ids this machine's own schedules have. */
     clock: z.string().min(1).max(200),
-    change: z.enum(['run', 'rename', 'remove']),
+    change: z.enum(['run', 'rename', 'remove', 'size']),
     name: z.string().max(120),
+    size: TaskSize.optional(),
   })
   .refine((body) => (body.change === 'rename') === (body.name.trim() !== ''))
+  .refine((body) => (body.change === 'size') === (body.size !== undefined))
 const RetellBody = z
   .strictObject({
     ...OnProject,
@@ -423,10 +429,10 @@ export const NEW_AGENT: Verb = onProject(
   'agent',
   'start a new agent in a project, asked in a person’s own words',
   AgentBody,
-  ({ words }) => ({ words }),
+  ({ words, size }) => ({ words, ...(size ? { size } : {}) }),
   () => 'started a new agent',
-  ({ project, was, words, key }): Asked['run'] => {
-    const call: AgentCall = { project, was, words, key }
+  ({ project, was, words, key, size }): Asked['run'] => {
+    const call: AgentCall = { project, was, words, key, ...(size ? { size } : {}) }
     return (acting, from) => acting.agent(call, from)
   },
 )
@@ -435,6 +441,7 @@ const TIMER_SAID = {
   run: 'ran a schedule',
   rename: 'renamed a schedule',
   remove: 'removed a schedule',
+  size: 'changed the size of work a schedule makes',
 }
 
 /** Run a schedule or a watch now, call it something else, or remove it. */
@@ -442,10 +449,10 @@ export const TIMER: Verb = onProject(
   'timer',
   'run a schedule or a watch now, rename one, or remove one',
   TimerBody,
-  ({ clock, change, name }) => ({ clock, change, name }),
+  ({ clock, change, name, size }) => ({ clock, change, name, ...(size ? { size } : {}) }),
   ({ change }) => TIMER_SAID[change],
-  ({ project, was, clock, change, name }): Asked['run'] => {
-    const call: TimerCall = { project, was, clock, change, name }
+  ({ project, was, clock, change, name, size }): Asked['run'] => {
+    const call: TimerCall = { project, was, clock, change, name, ...(size ? { size } : {}) }
     return (acting, from) => acting.timer(call, from)
   },
 )

@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { taskDir } from '@tade/core'
+import { readTaskFile } from '@tade/workbench'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { leftAlone } from '../../src/wire/queue.ts'
 import {
@@ -259,13 +260,13 @@ describe('a choice about queued work', () => {
     await one.client.parkTask(one.task, true, { by: 'schedule:jev-mistakes-app' })
     await one.refresh()
 
-    const answer = await act(one.port, 'queue', { ...every(one), change: 'start' })
+    const answer = await act(one.port, 'queue', { ...every(one), change: 'start', size: 'large' })
     expect(answer.status).toBe(200)
     expect(answer.body).toMatchObject({
       did: true,
       said: 'picked up, and starts now, past its project’s limit if it must',
     })
-    expect(parkedIn(one.home, one.task)).toBe(false)
+    expect(await readTaskFile(one.home, one.task)).toMatchObject({ parked: false, size: 'large' })
     const lines = await one.client.events({ types: ['state_change', 'queue_changed'] })
     expect(lines.map((line) => [line.detail.state ?? line.detail.change, line.detail.by])).toEqual([
       ['parked', 'schedule:jev-mistakes-app'],

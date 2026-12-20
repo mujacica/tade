@@ -1,3 +1,4 @@
+import type { TaskSize } from '@tade/core'
 import type { From, Outcome } from './acting.ts'
 
 // The presses a paired device was missing (the Away spike's piece 4): each a
@@ -69,6 +70,7 @@ export interface ProposalCall {
   task: string
   was: string
   decision: ProposalChoice
+  size?: TaskSize
   /** Why, in a sentence: the only record of what was decided. */
   because: string
   /** For `after`, the task it waits on; for `steer`, whose agent is told. */

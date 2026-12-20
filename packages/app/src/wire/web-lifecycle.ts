@@ -1,3 +1,4 @@
+import type { TaskSize } from '@tade/core'
 import {
   type AgentLane,
   byOf,
@@ -58,13 +59,14 @@ export interface AgentDoors {
    * `nowhere` where the window does not know where it works, `busy` where it is
    * being opened already. Throws anything else.
    */
-  reopenExactly(task: string, by: string): Promise<'opened' | 'busy' | 'nowhere'>
+  reopenExactly(task: string, by: string, size?: TaskSize): Promise<'opened' | 'busy' | 'nowhere'>
   /** `+ New agent` in a person's own words, once however often one press arrives (`asked`). */
   startAsked(req: {
     project: string
     words: string
     by: string
     asked: string
+    size?: TaskSize
   }): Promise<{ id: string; past: string | null; again: boolean }>
 }
 

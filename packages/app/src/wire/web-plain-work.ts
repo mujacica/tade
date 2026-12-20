@@ -11,9 +11,11 @@ import {
   rowOf,
 } from '@tade/web'
 import type { ScheduleView } from '../model.ts'
+import type { StartSizeChoice } from '../start-size.ts'
 import type { AgentBranch } from './web-agent-branch.ts'
 import { hushPress, newSchedulePart } from './web-plain-presses.ts'
 import { pushRev, troubleOf } from './web-presses.ts'
+import { sizeField } from './web-size-field.ts'
 
 // The work of a project that is not an agent's: what is queued, its schedules
 // and watches, the branch its folder is on, and words found in its files. Each
@@ -122,8 +124,8 @@ export function waitsTyped(words: string, had: readonly Wait[], project: string)
 
 // --- schedules ------------------------------------------------------------------
 
-export const timerRev = (one: Pick<ScheduleView, 'id' | 'name' | 'paused'>): string =>
-  revOf('t', [one.id, one.name, one.paused])
+export const timerRev = (one: Pick<ScheduleView, 'id' | 'name' | 'paused' | 'size'>): string =>
+  revOf('t', [one.id, one.name, one.paused, one.size])
 
 export function schedulesPage(
   schedules: readonly ScheduleView[],
@@ -131,6 +133,7 @@ export function schedulesPage(
   wanted: PlainWanted,
   when: (at: number) => string,
   hushed: (one: ScheduleView) => boolean = () => false,
+  sizes?: (one: ScheduleView) => readonly StartSizeChoice[],
 ): PlainPage {
   const at = openIn(projects, wanted.at)
   const shown = schedules.filter((one) => at === '' || one.project === at)
@@ -143,7 +146,9 @@ export function schedulesPage(
         newSchedulePart(schedules, at, projects),
         partOf('schedules', '', {
           said: shown.length === 0 ? 'There are none.' : '',
-          rows: shown.map((one) => scheduleRow(one, when, hushed(one))),
+          rows: shown.map((one) =>
+            scheduleRow(one, when, hushed(one), one.size === undefined ? undefined : sizes?.(one)),
+          ),
         }),
       ],
       wanted.from,
@@ -151,7 +156,12 @@ export function schedulesPage(
   }
 }
 
-function scheduleRow(one: ScheduleView, when: (at: number) => string, hushed: boolean) {
+function scheduleRow(
+  one: ScheduleView,
+  when: (at: number) => string,
+  hushed: boolean,
+  sizes?: readonly StartSizeChoice[],
+) {
   const trouble = troubleOf(one)
   const was = timerRev(one)
   const last = one.runs[0]
@@ -184,6 +194,9 @@ function scheduleRow(one: ScheduleView, when: (at: number) => string, hushed: bo
         tone: '',
       },
       { name: 'Does', words: one.does, tone: '' },
+      ...(one.size === undefined
+        ? []
+        : [{ name: 'Size', words: one.size ?? 'Route default', tone: '' as const }]),
       ...(trouble === null || hushed
         ? []
         : [{ name: 'Cannot look', words: trouble, tone: 'warn' as const }]),
@@ -192,6 +205,9 @@ function scheduleRow(one: ScheduleView, when: (at: number) => string, hushed: bo
     presses: [
       ...hushPress(one, hushed),
       press('run', 'Run it now', { sure: 'Run it now? Press again' }),
+      ...(sizes === undefined
+        ? []
+        : [press('size', 'Change size', { asks: [sizeField(sizes, one.size ?? 'medium')] })]),
       press('rename', 'Rename', {
         typed: { clock: one.id, change: 'rename' },
         asks: [askOf('name', 'Its name', { value: one.name })],

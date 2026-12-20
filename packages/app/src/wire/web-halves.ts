@@ -23,6 +23,7 @@ import type { PlainActing } from './web-plain-acts.ts'
 import { type PressDoors, pressActing } from './web-presses.ts'
 import { queueActing } from './web-queue.ts'
 import { saveActing } from './web-save.ts'
+import { withStartSizes } from './web-start-size.ts'
 
 // The halves of the away view the window hands over, and the one rule they
 // share.
@@ -96,7 +97,7 @@ export function halvesFor(surface: Surface, deps: Halving): Partial<ServerOption
     // **Whatever acting says**: the menu's items that are the page's own —
     // open its screen, copy its branch — ask nothing of the machine, and the
     // rest are left out for a device that may not ask them (`menuFor`).
-    ...(menusFor(deps.lifecycle) === undefined ? {} : { menus: menusFor(deps.lifecycle) }),
+    ...startMenus(deps),
     // **Handed over only where the setting says so**, like acting and for
     // the same reason: with talking off there is no `WebAsking` and no
     // asking route, so a crafted call is the `404` of a path nobody built.
@@ -201,6 +202,11 @@ function menusOf(lifecycle: Lifecycle): AgentMenuDoors {
  * One agent's menu for a device (`agent-menu.ts`), where the window has the
  * doors for it — the window's own list, built when it is asked.
  */
+function startMenus(deps: Halving): { menus?: WebMenus } {
+  const menus = menusFor(deps.lifecycle)
+  return menus === undefined ? {} : { menus: withStartSizes(menus, deps) }
+}
+
 export function menusFor(lifecycle: Lifecycle): WebMenus | undefined {
   if (lifecycle.menus === undefined) return undefined
   return { menu: (task) => menusOf(lifecycle).menu(task) }

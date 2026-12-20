@@ -16,7 +16,7 @@ import {
   scheduleIdOf,
   sinceSaid,
   standingSchedules,
-  type TaskSize,
+  TaskSize,
   type When,
   watchedFrom,
 } from '@tade/core'
@@ -46,7 +46,9 @@ import { type Tellable, tellOrKeep } from './handed.ts'
 import { Kept } from './kept.ts'
 import { mayRun, type Network, networkOf, wasOffline } from './network.ts'
 import { actOnFound, offerRun } from './proposals.ts'
+import { setScheduleSize, sizesForSchedule } from './schedule-size.ts'
 import type { ThereDoor } from './server-agent.ts'
+import { askStartSize, sizeItems } from './start-size.ts'
 import { Wakes } from './wakes.ts'
 import { mayWatch, type WatchTools, watchTools } from './watch-tools.ts'
 import { notLooking } from './watch-where.ts'
@@ -54,7 +56,7 @@ import { notLooking } from './watch-where.ts'
 export type { WatchTools } from './watch-tools.ts'
 
 /** What a schedule's row and its menu offer to do to it. */
-const CHANGES = ['open', 'run', 'pause', 'resume', 'remove', 'rename'] as const
+const CHANGES = ['open', 'run', 'pause', 'resume', 'remove', 'rename', 'size'] as const
 
 // Schedules are told, like notes, and run only while a window is open.
 //
@@ -177,13 +179,30 @@ export class Schedules implements Subject {
 
   menus(): Menus {
     return {
+      'schedule-size': {
+        title: () => 'Size for future runs',
+        items: sizeItems,
+        choose: async ({ id }, item) => {
+          await setScheduleSize(this.wire.opts.client, id, TaskSize.parse(item), 'you')
+          notify(this.wire, `${id} will make ${item} tasks`)
+          this.wire.draw()
+        },
+      },
       schedule: {
         title: (subject) => this.viewOf(subject.id)?.name ?? 'Automation',
         items: (subject) => {
           const door = isThere(subject.id) ? this.deps.there?.() : null
           if (door) return door.scheduleItems(subject.id)
           const one = this.viewOf(subject.id)
-          return one ? scheduleMenuItems(one) : []
+          if (!one) return []
+          const items = scheduleMenuItems(one)
+          if (one.size !== undefined)
+            items.splice(2, 0, {
+              id: 'schedule-size',
+              label: 'Size…',
+              note: one.size ?? 'route default',
+            })
+          return items
         },
         choose: (subject, item) => this.onSchedule(subject.id, item.slice('schedule-'.length)),
       },
@@ -245,6 +264,15 @@ export class Schedules implements Subject {
     try {
       if (change === 'open') {
         this.wire.put(openSchedule(this.wire.state, id))
+      } else if (change === 'size') {
+        const one = this.viewOf(id)
+        if (one?.size === undefined) throw new Error(`${id} does not make agents`)
+        askStartSize(
+          this.wire,
+          { for: 'schedule', id },
+          sizesForSchedule(this.wire.opts.config, one),
+          one.size ?? 'medium',
+        )
       } else if (change === 'rename') {
         const name = this.views().find((one) => one.id === id)?.name ?? ''
         this.wire.put({

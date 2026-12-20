@@ -22,6 +22,7 @@ import {
   proposalsIn,
   seenMark,
   type TadeEvent,
+  TaskSize,
   WAITING_GROUPS,
   type Waiting,
   waitingCounts,
@@ -62,11 +63,17 @@ import {
   waitingTitle,
   wordsFor,
 } from '../view/decisions.ts'
-import { type Actions, notify, type Subject, type Wiring, why } from './context.ts'
+import { type Actions, type Menus, notify, type Subject, type Wiring, why } from './context.ts'
 import { showAgent } from './opening.ts'
 import type { ProposalRequest } from './proposals.ts'
 import type { ThereDoor } from './server-agent.ts'
+import { askStartSize, sizeItems, taskStartSizes } from './start-size.ts'
 import { documentName, documentsHeld, readDocumentBrief } from './web-documents.ts'
+
+const startsProposal = (item: Waiting): boolean =>
+  item.kind === 'proposal' &&
+  !item.key.startsWith(PERSONA_KEY) &&
+  waitingAnswers(item)[0] === 'Start'
 
 // DECISIONS: what waits on somebody, held once a beat for every surface that
 // counts it — the side's list, this machine's tile on the away view's rail
@@ -841,8 +848,18 @@ export class Decisions implements Subject {
     this.wire.draw()
   }
 
+  menus(): Menus {
+    return {
+      'proposal-size': {
+        title: () => 'Start on which size?',
+        items: sizeItems,
+        choose: ({ key }, item) => this.pick(`0 ${key}`, TaskSize.parse(item)),
+      },
+    }
+  }
+
   /** The nth answer an item offers, or `*` for every ticked one that offers it. */
-  private async pick(rest: string): Promise<void> {
+  private async pick(rest: string, size?: TaskSize): Promise<void> {
     const space = rest.indexOf(' ')
     const n = Number(rest.slice(0, space))
     const key = rest.slice(space + 1)
@@ -854,10 +871,20 @@ export class Decisions implements Subject {
     // One item in front: held for `UNDO_HOLD_MS` before it is written, the next in front.
     const one = key === '*' ? undefined : items[0]
     const picked = one === undefined ? undefined : waitingAnswers(one)[n]
+    if (n === 0 && size === undefined && items.some(startsProposal)) {
+      if (one?.task) {
+        const { choices, current } = await taskStartSizes(this.wire, one.task)
+        askStartSize(this.wire, { for: 'proposal', key }, choices, current)
+      } else {
+        notify(this.wire, 'Start proposals individually to choose a size for each.')
+        this.wire.draw()
+      }
+      return
+    }
     if (one !== undefined && picked !== undefined) {
       const following = this.nextAfter(key)
       this.hold(picked, [{ item: one, answer: picked }], async () => {
-        const done = await this.answer(one, n, picked)
+        const done = await this.answer(one, n, picked, size)
         // Answering a document goes to its agent, under the card that is in front now.
         if (one.kind === 'document' && one.task) {
           showAgent(this.wire, one.task, this.deps.there?.() ?? null)
@@ -1028,7 +1055,7 @@ export class Decisions implements Subject {
   }
 
   /** Carry one answer out through the door its kind has, and say what came of it. */
-  private async answer(item: Waiting, n: number, answer: string): Promise<string> {
+  private async answer(item: Waiting, n: number, answer: string, size?: TaskSize): Promise<string> {
     const acting = this.deps.acting()
     const task = item.task ?? ''
     const was = () => {
@@ -1092,6 +1119,7 @@ export class Decisions implements Subject {
         decision: n === 0 ? 'start' : 'leave',
         because: n === 0 ? 'started from the Inbox' : 'left from the Inbox',
         by: 'you',
+        ...(n === 0 && size ? { size } : {}),
       })
     }
     throw new Error('this one is answered by opening it, or by handing it to Tade')

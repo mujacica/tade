@@ -6,22 +6,22 @@
      tests failed twice                   █│  Every hour, it looks with sentry.new-errors, and starts work on what      
                                           █│  it finds.                                                                 
    ⠋ bump-mailer                          █│                                                                            
-     working                              █│  NEXT       Mon 14 Sep 10:00 · Mon 14 Sep 11:00 · Mon 14 Sep 12:00         
-                                          █│  IF MISSED  runs once when Tade opens                                      
-   ⠋ fix-checkout-3e                      █│  AT MOST    2 agents a look                                                
-     working                              █│  FROM       sentry · turned on by you                                      
+     working                              █│  SIZE         small                                                        
+                                          █│  NEXT       Mon 14 Sep 10:00 · Mon 14 Sep 11:00 · Mon 14 Sep 12:00         
+   ⠋ fix-checkout-3e                      █│  IF MISSED  runs once when Tade opens                                      
+     working                              █│  AT MOST    2 agents a look                                                
+                                          █│  FROM       sentry · turned on by you                                      
+ ▾ SMART QUEUE  5                   plan  █│                                                                            
+   all   next                             █│  FOUND                                                                     
+                                          █│  Mon 14 Sep 09:00  could not start · CHECKOUT-3F: Error: card_declined i…  
+   ◌ docs-typos                    next   █│                    Sentry answered 502: Bad Gateway                        
+     ◆ waiting for room                   █│  Mon 14 Sep 09:00  ⠋ fix-checkout-3e · CHECKOUT-3E: TypeError: Cannot re…  
+     “Fix the typos in docs/.”            █│  Sun 13 Sep 16:00  fix-checkout-3a · CHECKOUT-3A: RangeError: Invalid cu…  
                                           █│                                                                            
- ▾ SMART QUEUE  5                   plan  █│  FOUND                                                                     
-   all   next                             █│  Mon 14 Sep 09:00  could not start · CHECKOUT-3F: Error: card_declined i…  
-                                          █│                    Sentry answered 502: Bad Gateway                        
-   ◌ docs-typos                    next   █│  Mon 14 Sep 09:00  ⠋ fix-checkout-3e · CHECKOUT-3E: TypeError: Cannot re…  
-     ◆ waiting for room                   █│  Sun 13 Sep 16:00  fix-checkout-3a · CHECKOUT-3A: RangeError: Invalid cu…  
-     “Fix the typos in docs/.”            █│                                                                            
-                                          █│  LOOKS                                                                     
-   ◷ release-notes                18:00   █│  Mon 14 Sep 09:00  found 3, 3 new, 1 waits for the next look               
-     ❯ waits for its time                 █│  Mon 14 Sep 08:00  found 1, nothing new                                    
-     “Draft the release notes from wha…   █│  Mon 14 Sep 07:00  could not look: Sentry is rate limiting these request…  
-                                          ▕│                                                                            
+   ◷ release-notes                18:00   █│  LOOKS                                                                     
+     ❯ waits for its time                 █│  Mon 14 Sep 09:00  found 3, 3 new, 1 waits for the next look               
+     “Draft the release notes from wha…   █│  Mon 14 Sep 08:00  found 1, nothing new                                    
+                                          ▕│  Mon 14 Sep 07:00  could not look: Sentry is rate limiting these request…  
  ▾ AUTOMATIONS  4                         ▕│                                                                            
                                           ▕│                                                                            
    ↻ morning brief                08:45   ▕│                                                                            

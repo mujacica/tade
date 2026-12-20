@@ -53,10 +53,13 @@ export function queueActs(view, item, session) {
     if (state.kind === 'held') {
       add('queue', 'Let it wait again', { change: 'wait' }, { key: 'back' })
       add('queue', 'Start now', { change: 'start' }, { key: 'start' })
-    } else if (state.parked) {
-      // Parked work from outside is approved, which is its own act: the row says so.
-      add('park', 'Put back', {}, { key: 'back' })
-    } else add('queue', 'Put back', { change: 'resume' }, { key: 'back' })
+    } else {
+      if (state.parked) {
+        // Parked work from outside is approved, which is its own act: the row says so.
+        add('park', 'Put back', {}, { key: 'back' })
+      } else add('queue', 'Put back', { change: 'resume' }, { key: 'back' })
+      add('queue', 'Start now', { change: 'start' }, { key: 'start' })
+    }
   }
   const after = waitersOn(view, row)
   add(

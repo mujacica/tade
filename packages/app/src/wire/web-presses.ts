@@ -395,6 +395,7 @@ export function pressActing(deps: ActingDeps & { presses: PressDoors }): PressAc
         because: call.because,
         ...(call.on === '' ? {} : { on: call.on }),
         ...(call.message === '' ? {} : { message: call.message }),
+        ...(call.size === undefined ? {} : { size: call.size }),
         by: byOf(from),
       })
       const after = proposalsHere(wire).find((each) => each.proposal.task === call.task)

@@ -273,7 +273,46 @@ describe('notes from a page', () => {
   })
 })
 
+it('changes only a schedule’s future task size from Away', async () => {
+  const one = await ready()
+  const schedule = await one.client.setSchedule(
+    {
+      id: 'check-outbox',
+      name: 'Check outbox',
+      project: 'app',
+      said: 'look each day',
+      when: { every: '1d' },
+      does: { kind: 'agent', prompt: 'check the outbox', size: 'small' },
+      by: 'you',
+      missed: 'skip',
+      created: '2026-12-19T00:00:00Z',
+    },
+    'you',
+  )
+  const change = pressIn(await read(one, 'schedules'), 'Change size')
+  expect(change.asks.find((ask) => ask.name === 'size')?.value).toBe('small')
+  const answer = await send(one, change, { size: 'large' })
+  expect(answer.body).toMatchObject({ did: true })
+  expect(one.client.schedules()).toEqual([
+    { ...schedule, does: { ...schedule.does, size: 'large' } },
+  ])
+  expect(await one.client.events({ types: ['schedule_fired'] })).toEqual([])
+})
+
 describe('a new agent from a page', () => {
+  it('preselects Medium and shows every model size in the start form', async () => {
+    const one = await ready()
+    const start = pressIn(await read(one, 'start'), 'New agent')
+    expect(start.asks.find((ask) => ask.name === 'size')).toMatchObject({
+      kind: 'pick',
+      value: 'medium',
+      options: [
+        { value: 'small', words: expect.stringMatching(/^Small · .+/) },
+        { value: 'medium', words: expect.stringMatching(/^Medium · .+/) },
+        { value: 'large', words: expect.stringMatching(/^Large · .+/) },
+      ],
+    })
+  })
   it('is refused where the project moved on, or is not there', async () => {
     const one = await ready()
     const start = pressIn(await read(one, 'start'), 'New agent')

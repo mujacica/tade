@@ -89,6 +89,8 @@ export interface MenuItemIn {
   divider: boolean
   /** The terminal's removal question, before any destructive press. */
   remove?: { lines: string[]; anyway: boolean; resume: boolean; finish: boolean }
+  /** Models offered on a first start. A resume leaves the conversation on its model. */
+  startSizes?: MenuChoiceIn[]
   act: MenuAct
 }
 

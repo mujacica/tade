@@ -192,6 +192,7 @@ export const AWAY_MODULES = new Set([
   'next/place.js',
   'next/plain.js',
   'next/rail.js',
+  'next/start-size.js',
   'next/talk-items.js',
   'next/talk-row.js',
   'next/vlist.js',

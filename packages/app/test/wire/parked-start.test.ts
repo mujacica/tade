@@ -40,6 +40,10 @@ describe('parked work in the window', () => {
     terminal.press(`\x1b[<35;${row.col + 1};${row.row + 1}M`)
     await until('its controls', () => (screenOf(terminal.written)[row.row] ?? '').includes('▶'))
     click((screenOf(terminal.written)[row.row] ?? '').indexOf('▶'), row.row)
+    await until('the size picker', () =>
+      screenOf(terminal.written).some((row) => row.includes('Start on which size?')),
+    )
+    terminal.press('\r')
   }
 
   /** Two checks the way a watch makes them: queued work, parked by the schedule. */
@@ -85,7 +89,36 @@ describe('parked work in the window', () => {
     expect((await readTaskFile(home, check ?? ''))?.parked).toBe(true)
   })
 
-  it('starts it from its card in one press, as the person', async () => {
+  it('edits what size the watch makes without starting or unpausing it', async () => {
+    await parkedChecks()
+    const id = 'jev-mistakes-app'
+    await client.changeSchedule({ id, change: 'pause', by: 'you' })
+    const before = client.schedules().find((one) => one.id === id)
+    terminal.columns = 120
+    terminal.rows = 60
+    await start()
+    await until('the watch row', () => terminal.written.includes('jev.mistakes'))
+    const watch = find('jev.mistakes')
+    click(watch.col + 1, watch.row)
+    await until('the watch’s size', () => terminal.written.includes('route default'))
+    const size = find('route default')
+    click(size.col + 1, size.row)
+    await until('the size picker', () => terminal.written.includes('Size for future runs'))
+    terminal.press('\r')
+    await until('the edit is kept', () =>
+      client
+        .schedules()
+        .some((one) => one.id === id && one.does.kind === 'watch' && one.does.size === 'medium'),
+    )
+    expect(client.schedules().find((one) => one.id === id)).toEqual({
+      ...before,
+      paused: true,
+      does: { ...before?.does, size: 'medium' },
+    })
+    expect(client.runs()).toEqual([])
+  })
+
+  it('starts it from its card after a size is chosen', async () => {
     terminal.columns = 120
     terminal.rows = 60
     const [check] = await parkedChecks()
@@ -100,8 +133,12 @@ describe('parked work in the window', () => {
     await until('its card', () => terminal.written.includes('Add a check for error-swallowed.'))
     const button = find('Start now')
     click(button.col + 2, button.row)
+    await until('the size picker', () => terminal.written.includes('Start on which size?'))
+    expect((await readTaskFile(home, task))?.parked).toBe(true)
+    terminal.press('\x1b[B') // medium is preselected; choose large
+    terminal.press('\r')
     await until('it started', () => client.runs().some((run) => run.task === task), SPAWNING_MS)
-    expect((await readTaskFile(home, task))?.parked).toBe(false)
+    expect(await readTaskFile(home, task)).toMatchObject({ parked: false, size: 'large' })
     const lines = await client.events({ types: ['state_change', 'queue_changed'], task })
     expect(lines.map((one) => [one.detail.state ?? one.detail.change, one.detail.by])).toEqual([
       ['parked', 'schedule:jev-mistakes-app'],
@@ -136,7 +173,7 @@ describe('parked work in the window', () => {
   // The ▶ a parked row shows under the pointer was a resume, which lifts no
   // park: six presses on 2026-10-16 wrote six `resume` lines and started
   // nothing. It is a start now, the same press as Start now.
-  it('starts a parked row with one press of its ▶', async () => {
+  it('starts a parked row after choosing a size from its ▶', async () => {
     terminal.columns = 120
     terminal.rows = 60
     const [check] = await parkedChecks()

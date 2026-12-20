@@ -8,13 +8,14 @@ import {
   type QueueChange,
   type StartCondition,
   TaskFile,
+  type TaskSize,
   type Wait,
 } from '@tade/core'
 import { parse as parseYaml } from 'yaml'
 import { theirLine } from './documents.ts'
 import type { EventStore } from './events.ts'
 import { pickUpToStart } from './parked.ts'
-import { aloneOn, readTaskFile, rewriteTaskFile, taskFilePath } from './tasks.ts'
+import { aloneOn, readTaskFile, rewriteTaskFile, setTaskStartSize, taskFilePath } from './tasks.ts'
 
 // A choice about queued work — a person's, or the orchestrator's on their
 // behalf — written down, so that what the queue does next is read from it.
@@ -50,6 +51,8 @@ export interface QueueChangeRequest {
   prompt?: string
   /** For `retell`: what it now says it will change. */
   touches?: readonly string[]
+  /** The size chosen at Start; omitted keeps the planned routing. */
+  size?: TaskSize
   /**
    * For `start` by the orchestrator: the person's own words asking for it, as
    * they said them, which lets it go past its project's `max_parallel` as
@@ -99,8 +102,13 @@ export async function changeQueued(
   // before anything is picked up.
   const past = req.change === 'start' && req.task ? await pastLimit(tade, req) : false
   if (req.change === 'start' && req.task) {
-    const { task, by, said } = req
+    const { task, by, said, size } = req
+    if (size !== undefined) {
+      const started = (await tade.log.read({ task, types: [...AGENT_STARTS] })).some(agentStarted)
+      await queuedFile(tade.home, task, new Set(started ? [task] : []))
+    }
     await pickUpToStart(tade, task, by, said)
+    if (size !== undefined) await setTaskStartSize(tade.home, task, size)
   }
   const order = (req.order ?? []).map((task) => task.trim()).filter((task) => task !== '')
   if (req.change === 'order' && order.length === 0) {
@@ -117,6 +125,7 @@ export async function changeQueued(
       by: req.by,
       ...(req.door && req.by === 'you' ? { door: req.door } : {}),
       ...(past ? { past: true } : {}),
+      ...(req.change === 'start' && req.size ? { size: req.size } : {}),
       ...(req.change === 'order' ? { order } : {}),
       ...(whole ? { all: true } : {}),
       ...(!req.task && req.project ? { project: req.project } : {}),

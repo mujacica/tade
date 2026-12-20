@@ -21,6 +21,7 @@ import {
   type StartCondition,
   type StartSays,
   startFrom,
+  TaskSize,
   type Wait,
   waitsElsewhere,
 } from '@tade/core'
@@ -52,6 +53,7 @@ import { tadeDid } from '../transcript.ts'
 import {
   type Actions,
   clockOf,
+  type Menus,
   notify,
   type Prompts,
   type Subject,
@@ -70,6 +72,7 @@ import { intakeSays, planHold, plansFor, probingNow } from './queue-holds.ts'
 // shape of what `queue_schedule` takes. What it *does* is the schedules'.
 import type { ScheduleRequest } from './schedules.ts'
 import type { ThereDoor } from './server-agent.ts'
+import { askStartSize, sizeItems, taskStartSizes } from './start-size.ts'
 
 // Queued work is a task that has not started, and this is what starts it.
 //
@@ -128,6 +131,7 @@ export interface QueueTools {
     after?: readonly { task: string; why: string; approved?: boolean }[]
     /** For `after`: the list replaces what it waits on, rather than adding to it. */
     replace?: boolean
+    size?: TaskSize
     /** For `retell`: what its agent is told when it starts. */
     prompt?: string
     /** For `retell`: what it says it will change. */
@@ -274,6 +278,16 @@ export class Queue implements Subject {
         const scope = QUEUE_SCOPES.find((one) => one === name)
         if (scope) this.wire.put(showQueue(this.wire.state, { scope }))
         this.wire.draw()
+      },
+    }
+  }
+
+  menus(): Menus {
+    return {
+      'queue-size': {
+        title: () => 'Start on which size?',
+        items: sizeItems,
+        choose: ({ id }, item) => this.change(id, 'start', TaskSize.parse(item)),
       },
     }
   }
@@ -519,7 +533,7 @@ export class Queue implements Subject {
    * acted on at once rather than at the next look — pressing Start and waiting
    * two seconds for anything to happen reads as broken.
    */
-  async change(task: string, change: string): Promise<void> {
+  async change(task: string, change: string, size?: TaskSize): Promise<void> {
     // Queued work on another machine: the same press, carried there.
     if (isThere(task)) {
       const door = this.deps.there?.()
@@ -533,6 +547,11 @@ export class Queue implements Subject {
       return
     }
     try {
+      if (change === 'start' && size === undefined) {
+        const { current, choices } = await taskStartSizes(this.wire, task)
+        askStartSize(this.wire, { for: 'queue', id: task }, choices, current)
+        return
+      }
       // "Do this one first" is an order written like any other: this task in
       // front of whatever order the queue is already in.
       const live = this.wire.live
@@ -544,7 +563,7 @@ export class Queue implements Subject {
           : await this.tools().change(
               change === 'first'
                 ? { change: 'order', order, by: 'you' }
-                : { task, change, by: 'you' },
+                : { task, change, by: 'you', ...(size ? { size } : {}) },
             )
       notify(this.wire, answer)
     } catch (err) {
@@ -587,6 +606,11 @@ export class Queue implements Subject {
       // Through the queue's own doors: a wait, a removal, a pass that starts it.
       decide: (req) => decideProposal(this.wire, this.tools(), req),
       change: async (req) => {
+        if (req.size && (req.schedule || req.change !== 'start')) {
+          throw new Error(
+            'size is for starting a queued task; set a schedule’s size on the schedule itself',
+          )
+        }
         if (req.schedule) return this.changeSchedule(req)
         const change = QUEUE_CHANGES.find((one) => one === req.change)
         // The workbench refuses these too; the window is what can say what
@@ -641,6 +665,7 @@ export class Queue implements Subject {
             ...(change === 'retell' && req.prompt !== undefined ? { prompt: req.prompt } : {}),
             ...(change === 'retell' && req.touches ? { touches: req.touches } : {}),
             ...(change === 'start' && req.said ? { said: req.said } : {}),
+            ...(change === 'start' && req.size ? { size: req.size } : {}),
             change,
             by: req.by ?? 'orchestrator',
             // `you` here is a press in this window: the CLI says itself.
@@ -649,6 +674,9 @@ export class Queue implements Subject {
         // A start is written as two lines where the work is parked, so it is
         // left alone across both (`startAlone`), as a removal's waits are
         // while they are handed on (`handOn`).
+        if (change === 'start' && req.task && this.starting.has(req.task)) {
+          throw new Error(`${req.task} is already starting`)
+        }
         const written =
           change === 'start' && req.task
             ? await startAlone(this.wire, req.task, write)

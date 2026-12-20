@@ -13,6 +13,8 @@ import {
   rowOf,
 } from '@tade/web'
 import type { ChatInfo, ChatSessions } from '@tade/workbench'
+import type { StartSizeChoice } from '../start-size.ts'
+import { sizeField } from './web-size-field.ts'
 
 // Four screens that are lists of what the window already holds: the chats, the
 // folders a project can be opened from, the scorecards, and the
@@ -141,6 +143,7 @@ export function startPage(
   projects: readonly ProjectShown[],
   wanted: PlainWanted,
   closed: readonly string[] = [],
+  sizes?: (project: string) => readonly StartSizeChoice[],
 ): PlainPage {
   const named = projects.filter((one) => one.name === wanted.at)
   const shown = named.length > 0 ? named : projects
@@ -167,7 +170,10 @@ export function startPage(
               presses: [
                 pressOf('agent', 'New agent', one.rev, {
                   about: one.name,
-                  asks: [askOf('words', 'What it is to do', { kind: 'text', empty: true })],
+                  asks: [
+                    askOf('words', 'What it is to do', { kind: 'text', empty: true }),
+                    ...(sizes === undefined ? [] : [sizeField(sizes(one.name))]),
+                  ],
                 }),
               ],
             }),

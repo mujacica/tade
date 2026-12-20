@@ -1,6 +1,7 @@
 import { signsInAs, THINKING_LEVELS, windowUsed } from '@tade/core/pure'
 import type { WorkerCapabilities } from '@tade/harnesses-core'
 import { type Offer, offer } from '@tade/harnesses-core/offer'
+import type { StartSizeChoice } from '../../start-size.ts'
 import { close, type PanelOutcome, stay } from '../outcome.ts'
 import type { AccountShown } from '../settings/accounts.ts'
 
@@ -34,6 +35,11 @@ export type MenuSubject =
   | { kind: 'thinking'; task: string; current: string | null }
   /** A schedule in the SMART QUEUE. */
   | { kind: 'schedule'; id: string }
+  | { kind: 'schedule-size'; id: string; choices: readonly StartSizeChoice[] }
+  | { kind: 'queue-size'; id: string; choices: readonly StartSizeChoice[] }
+  | { kind: 'proposal-size'; key: string; choices: readonly StartSizeChoice[] }
+  | { kind: 'agent-size'; task: string; choices: readonly StartSizeChoice[] }
+  | { kind: 'new-agent-size'; project: string; intent: string; choices: readonly StartSizeChoice[] }
   /** A project's tab along the top. `project` is its name, which is its id. */
   | { kind: 'project'; project: string }
   /**

@@ -979,6 +979,18 @@ async function updateTaskFile(
   })
 }
 
+/** Keep the size on the task before its first launch. A chosen size replaces a queued model/thinking snapshot. */
+export async function setTaskStartSize(home: string, task: string, size: TaskSize): Promise<void> {
+  await updateTaskFile(taskFilePath(home, task), (file) => {
+    file.size = size
+    if (file.start && typeof file.start === 'object') {
+      const start = file.start as Record<string, unknown>
+      delete start.model
+      delete start.thinking
+    }
+  })
+}
+
 /** Say which harness a task's agent runs in; empty goes back to the route's. */
 export async function setTaskHarness(home: string, id: string, harness: string): Promise<void> {
   await updateTaskFile(taskFilePath(home, id), (file) => {

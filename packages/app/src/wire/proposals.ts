@@ -12,11 +12,13 @@ import {
   queueStateOf,
   relatedWork,
   type Schedule,
+  type TaskSize,
   type WorkNow,
 } from '@tade/core'
 import type { ExtensionHost, Finding } from '@tade/extensions-core'
 import { addToContext, readTaskFile, taskContextPath, theirLine } from '@tade/workbench'
 import { oneAtATime } from '@tade/workbench/one-at-a-time'
+import { setTaskStartSize } from '@tade/workbench/tasks'
 import { withTranscript } from '../model.ts'
 import { nowSays } from '../queue.ts'
 import { problem, tadeDid } from '../transcript.ts'
@@ -366,6 +368,7 @@ export interface ProposalRequest {
   task: string
   decision: string
   because: string
+  size?: TaskSize
   /** The task it waits on (`after`), or whose agent is told (`steer`). */
   on?: string
   /** For `steer`: what its agent is told. */
@@ -424,6 +427,9 @@ async function decideAlone(
       `${req.decision || 'nothing'} is not a decision: ${PROPOSAL_DECISIONS.join(', ')}`,
     )
   }
+  if (req.size && decision !== 'start' && decision !== 'after') {
+    throw new Error('size is for a proposal that will start an agent: start or after')
+  }
   const because = req.because.trim()
   if (!because) {
     throw new Error('say why in a sentence: it is the only record of what was decided and why')
@@ -468,6 +474,7 @@ async function decideAlone(
         by: queueBy,
       })
     }
+    if (req.size) await setTaskStartSize(wire.opts.home, req.task, req.size)
     await client.parkTask(req.task, false, { by })
     // A pass already under way read the world while it was parked: it
     // finishes first, and a fresh one reads it picked up.
@@ -522,6 +529,7 @@ async function decideAlone(
       ...(standing.proposal.key ? { key: standing.proposal.key } : {}),
       decision,
       because,
+      ...(req.size && (decision === 'start' || decision === 'after') ? { size: req.size } : {}),
       ...(on ? { on } : {}),
       by,
       ...(theirs ? { said: theirs } : {}),

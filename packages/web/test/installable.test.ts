@@ -264,6 +264,8 @@ describe('the real folder', () => {
       'next/shell-grid.js',
       'next/shell-screen.js',
       'next/shells.js',
+      // Only loaded when Start needs the person's size choice.
+      'next/start-size.js',
       'next/talk-find.js',
       'next/timeline-screen.js',
       'next/tree-checks.js',
@@ -486,7 +488,8 @@ describe('the real folder', () => {
     // budget is unchanged.
     // 372 KB until the same Away reload module and its client wiring.
     // 375 KiB until the Agents filter and row/cleanup controls (374.1 KiB measured).
-    // 381 KB until the phone drawer, agent header and short-screen styles.
-    expect(wire).toBeLessThan(381 * 1024)
+    // 381 KiB until the phone drawer, agent header and short-screen styles.
+    // 382 KiB with the on-demand Start size picker (about 381.2 KiB measured).
+    expect(wire).toBeLessThan(382 * 1024)
   })
 })

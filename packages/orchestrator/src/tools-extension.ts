@@ -336,6 +336,12 @@ export function orchestratorTools(
       {
         task: string('task id, like checkout/refunds'),
         prompt: string('what to tell the agent first'),
+        size: {
+          type: 'string',
+          enum: ['small', 'medium', 'large'],
+          description:
+            'The size the person named for a first start (hard means large). Pass it instead of a model; omit for a resume.',
+        },
         model: string(
           'the model to start it on, as the human said it: "opus", "kimi k2.6". Only when they named one.',
         ),
@@ -354,6 +360,7 @@ export function orchestratorTools(
         cwd: worktree,
         prompt: String(p.prompt ?? ''),
         ...(p.model ? { model: String(p.model) } : {}),
+        ...(p.size ? { size: String(p.size) } : {}),
         ...(p.said ? { said: String(p.said) } : {}),
       })
     },

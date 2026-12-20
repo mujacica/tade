@@ -1,4 +1,4 @@
-import { byOf, type Who } from '@tade/core'
+import { byOf, type TaskSize, type Who } from '@tade/core'
 import type { PressActing } from './presses.ts'
 import type { Scope } from './surface.ts'
 
@@ -141,6 +141,7 @@ export interface PlaceCall extends Target {
 /** One choice about queued work: the queue's own words, for one task. */
 export interface QueueCall extends Target {
   change: QueueAsk
+  size?: TaskSize
 }
 
 /**
@@ -203,7 +204,9 @@ export interface StopAgentCall extends Target {
  * task already says. **Nothing is said to it either way** — there is no field
  * for an opening instruction, so what it works on was decided at the machine.
  */
-export type StartAgentCall = Target
+export interface StartAgentCall extends Target {
+  size?: TaskSize
+}
 
 /**
  * Close a task's agent for good: the window's Remove agent — its agent
@@ -595,6 +598,7 @@ export interface AgentCall {
   was: string
   words: string
   key: string
+  size?: TaskSize
 }
 
 /** One schedule or watch: run now, called something else, or removed. */
@@ -602,8 +606,9 @@ export interface TimerCall {
   project: string
   was: string
   clock: string
-  change: 'run' | 'rename' | 'remove'
+  change: 'run' | 'rename' | 'remove' | 'size'
   name: string
+  size?: TaskSize
 }
 
 /** One queued piece: what its agent is told, or what it waits for. */

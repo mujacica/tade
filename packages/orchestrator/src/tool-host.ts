@@ -37,6 +37,7 @@ import {
   type Workbench,
   wouldRunSays,
 } from '@tade/workbench'
+import { setTaskStartSize } from '@tade/workbench/tasks'
 import { approvalMethods } from './host-approvals.ts'
 import { documentMethods } from './host-documents.ts'
 import { inboxMethods } from './host-inbox.ts'
@@ -103,6 +104,7 @@ export interface ToolHostOptions {
       project?: string
       change: string
       name?: string
+      size?: TaskSize
       /** For `order`: the queued tasks, first to last. */
       order?: readonly string[]
       /** For `after`: what it waits on, each with why; with `replace`, instead of what it did. */
@@ -141,6 +143,7 @@ export interface ToolHostOptions {
       because: string
       on?: string
       message?: string
+      size?: TaskSize
       /** The person's own line this carries out, checked against what they said. */
       said?: string
     }): Promise<string>
@@ -345,6 +348,7 @@ export class ToolHost {
           ...(typeof p.said === 'string' && p.said.trim() ? { said: p.said } : {}),
           ...(Array.isArray(p.touches) ? { touches: p.touches.map(String) } : {}),
           ...(p.dependents === undefined ? {} : { dependents: dependentsOf(p.dependents) }),
+          ...(p.size === undefined ? {} : { size: taskSizeOf(p.size) }),
           change: String(p.change ?? ''),
         })
       },
@@ -513,6 +517,8 @@ export class ToolHost {
           }
         }
         // Among what the task's own harness offers.
+        const size = p.size === undefined ? undefined : taskSizeOf(p.size)
+        if (size && p.model) throw new Error('Choose a size or name a model, not both.')
         const model = p.model
           ? await tade.resolveModelFor(String(p.task), String(p.model))
           : undefined
@@ -539,6 +545,15 @@ export class ToolHost {
               })
             : { wait: null, problems: [] }
         if (held.wait) throw new Error(`not started: ${held.wait}`)
+        if (size) {
+          const task = String(p.task)
+          if ((await tade.events({ types: [...AGENT_STARTS], task })).length > 0) {
+            throw new Error(
+              `${task} has already started: omit size to keep its conversation and model`,
+            )
+          }
+          await setTaskStartSize(tade.home, task, size)
+        }
         const lane = await tade.startAgent({
           ...(pastLimit ? { pastLimit } : {}),
           task: String(p.task) as never,

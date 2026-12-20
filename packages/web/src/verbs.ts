@@ -1,4 +1,4 @@
-import { TaskId, THINKING_LEVELS } from '@tade/core'
+import { TaskId, TaskSize, THINKING_LEVELS } from '@tade/core'
 import { z } from 'zod'
 import {
   BOUNDS,
@@ -109,7 +109,9 @@ const AnswerBody = z.strictObject({
 
 const SteerBody = z.strictObject({ ...Every, said: authored(BOUNDS.said) })
 
-const QueueBody = z.strictObject({ ...Every, change: z.enum(QUEUE_ASKS) })
+const QueueBody = z
+  .strictObject({ ...Every, change: z.enum(QUEUE_ASKS), size: TaskSize.optional() })
+  .refine((body) => body.size === undefined || body.change === 'start')
 
 const PlaceBody = z
   .strictObject({
@@ -131,7 +133,7 @@ const DoneBody = z.strictObject({
 
 const StopBody = z.strictObject({ ...Every, confirm: z.literal(true) })
 
-const StartBody = z.strictObject({ ...Every })
+const StartBody = z.strictObject({ ...Every, size: TaskSize.optional() })
 
 const BudgetBody = z.strictObject({ ...Every })
 
@@ -518,10 +520,18 @@ export const QUEUE: Verb = {
         was: call.was,
         key: call.key,
         rev: call.rev,
-        payload: `change=${call.change}`,
+        payload: `change=${call.change}${call.size ? `\nsize=${call.size}` : ''}`,
         said: saidQueue(call.change),
         run: (acting, from) =>
-          acting.queue({ task: call.task, was: call.was, change: call.change }, from),
+          acting.queue(
+            {
+              task: call.task,
+              was: call.was,
+              change: call.change,
+              ...(call.size ? { size: call.size } : {}),
+            },
+            from,
+          ),
       },
     }
   },
@@ -709,8 +719,16 @@ export const START: Verb = {
     const got = StartBody.safeParse(body)
     if (!got.success) return { ok: false }
     const call = got.data
-    return onTaskOf('start', call, 'start', 'started its agent', (acting, from) =>
-      acting.start({ task: call.task, was: call.was }, from),
+    return onTaskOf(
+      'start',
+      call,
+      call.size ? `size=${call.size}` : 'start',
+      'started its agent',
+      (acting, from) =>
+        acting.start(
+          { task: call.task, was: call.was, ...(call.size ? { size: call.size } : {}) },
+          from,
+        ),
     )
   },
 }

@@ -1,7 +1,7 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ConfigSchema, NO_NODE, taskDir } from '@tade/core'
-import type { Workbench } from '@tade/workbench'
+import { readTaskFile, type Workbench } from '@tade/workbench'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Live } from '../../src/live.ts'
 import type { AppState } from '../../src/model.ts'
@@ -267,6 +267,9 @@ describe('the window, and the work waiting in it', () => {
     terminal.type('/new tidy receipts')
     await until('the typed line', () => terminal.written.includes('tidy receipts'))
     terminal.press('\r')
+    await until('the size picker', () => terminal.written.includes('Start on which size?'))
+    expect(await readTaskFile(home, 'app/tidy-receipts')).toBeNull()
+    terminal.press('\r')
     // Waited on as written down: the run is listed a moment before its line lands.
     await until(
       'the new agent started',
@@ -276,6 +279,7 @@ describe('the window, and the work waiting in it', () => {
     )
     const [started] = await client.events({ types: ['run_started'], task: 'app/tidy-receipts' })
     expect(started?.detail.over).toEqual({ limit: 1, running: 2 })
+    expect((await readTaskFile(home, 'app/tidy-receipts'))?.size).toBe('medium')
     await until('it said so', () =>
       screenOf(terminal.written).some((row) => row.includes("past app's limit of 1")),
     )
@@ -360,6 +364,8 @@ describe('the window, and the work waiting in it', () => {
     expect(client.runs().some((run) => run.task === 'app/fix-after')).toBe(false)
     const button = find('Start now')
     click(button.col + 2, button.row)
+    await until('the size picker', () => terminal.written.includes('Start on which size?'))
+    terminal.press('\r')
     await until(
       'it started',
       () => client.runs().some((run) => run.task === 'app/fix-after'),

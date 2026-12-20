@@ -1,4 +1,5 @@
 import {
+  AGENT_STARTS,
   atOnceIn,
   type Config,
   chatTaskOf,
@@ -7,12 +8,14 @@ import {
   expandHome,
   type PastLimit,
   pastLimitSays,
+  TaskSize,
   WORKTREE_MISSING,
   waitingDocuments,
 } from '@tade/core'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import { slugify } from '@tade/voice-core'
 import { type LaneRecord, lostChats, reopenChat, type Workbench } from '@tade/workbench'
+import { setTaskStartSize } from '@tade/workbench/tasks'
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
 import {
@@ -34,6 +37,7 @@ import {
 } from '../panels/small/state.ts'
 import { answering, unanswered } from '../pending.ts'
 import { approvalId } from '../reality.ts'
+import { startSizes } from '../start-size.ts'
 import { isThere, nextWaiting, refOf, there } from '../there.ts'
 import { doing } from '../view/rows.ts'
 import {
@@ -50,6 +54,7 @@ import {
 import { showAgent } from './opening.ts'
 import type { ThereDoor } from './server-agent.ts'
 import { type Waker, wakerOf } from './sleep.ts'
+import { askStartSize, sizeItems, taskStartSizes } from './start-size.ts'
 
 // The agents: making one, opening one again, stopping it, answering it, and
 // taking it away. What one *runs on* is `wire/routes.ts`, which its own menu
@@ -193,7 +198,7 @@ export class Agents implements Subject {
         // what started it and why is written down.
         const pane = this.wire.state.panes.find((one) => one.task === this.wire.state.focused)
         if (pane?.queued) await this.deps.changeQueue(pane.task, 'start')
-        else await this.openAgent()
+        else if (pane) await this.openAgent(pane.task)
       },
       // There, `×` asks first and removes it, as Remove agent does: that machine
       // offers no close that keeps the worktree, so the question says what goes.
@@ -285,6 +290,18 @@ export class Agents implements Subject {
 
   menus(): Menus {
     return {
+      'new-agent-size': {
+        title: () => 'Start on which size?',
+        items: sizeItems,
+        choose: ({ project, intent }, item) => this.startNew(project, intent, TaskSize.parse(item)),
+      },
+      'agent-size': {
+        title: () => 'Start on which size?',
+        items: sizeItems,
+        choose: async ({ task }, item) => {
+          await this.openAgent(task, true, TaskSize.parse(item))
+        },
+      },
       task: {
         title: (subject) => {
           const door = this.doorFor(subject.task)
@@ -370,7 +387,7 @@ export class Agents implements Subject {
       }
       case 'start':
         this.show(task)
-        await this.openAgent()
+        await this.openAgent(task)
         break
       case 'stop':
         await this.stopAgent(task)
@@ -664,13 +681,21 @@ export class Agents implements Subject {
       this.deps.prefill('/new ')
       return
     }
+    askStartSize(
+      this.wire,
+      { for: 'new', project, intent },
+      startSizes(this.wire.opts.config, { project, role: 'act' }),
+    )
+  }
+
+  private async startNew(project: string, intent: string, size: TaskSize): Promise<void> {
     // A second click before the first agent exists must not make a second one.
     if (this.starting) return
     this.starting = true
     flash(this.wire, `starting a new agent in ${project}…`)
     this.wire.draw()
     try {
-      const { id, past } = await this.startTask(project, intent)
+      const { id, past } = await this.startTask(project, intent, size)
       // Yours, so past the project's max_parallel, and said when it went past.
       const ready = past ? `${id} is ready, ${past}` : `${id} is ready`
       this.wire.put(acknowledge(this.wire.state, ready, this.wire.now()))
@@ -692,6 +717,7 @@ export class Agents implements Subject {
   private async startTask(
     project: string,
     intent: string,
+    size?: TaskSize,
     by = 'you',
     asked?: string,
   ): Promise<{ id: string; past: string | null }> {
@@ -720,6 +746,7 @@ export class Agents implements Subject {
           intent,
           detached,
           by,
+          ...(size ? { size } : {}),
           ...(asked === undefined ? {} : { asked }),
         })
       } catch (err) {
@@ -747,13 +774,14 @@ export class Agents implements Subject {
     words: string
     by: string
     asked: string
+    size?: TaskSize
   }): Promise<{ id: string; past: string | null; again: boolean }> {
     const made = await this.wire.opts.client.events({ types: ['task_created'] })
     const before = made.find(
       (line) => line.detail.asked === req.asked && line.detail.by === req.by,
     )?.task
     if (before) return { id: before, past: null, again: true }
-    const done = await this.startTask(req.project, req.words.trim(), req.by, req.asked)
+    const done = await this.startTask(req.project, req.words.trim(), req.size, req.by, req.asked)
     return { ...done, again: false }
   }
 
@@ -940,6 +968,7 @@ export class Agents implements Subject {
   async openAgent(
     task: string | null = this.wire.state.focused,
     focus = true,
+    size?: TaskSize,
   ): Promise<LaneWentPast | null> {
     if (!task) return null
     const worktree = this.wire.live?.worktreeOf(task)
@@ -952,11 +981,16 @@ export class Agents implements Subject {
     if (this.opening.has(task)) return null
     this.opening.add(task)
     let wentPast: LaneWentPast | null = null
-    // Said before anything is waited on, and again once it is open, before the
-    // look that lists its lane: starting a harness is the slow part.
-    flash(this.wire, `opening ${task} where it left off…`)
-    this.wire.draw()
     try {
+      if (size) await this.saveStartSize(task, size)
+      else if (focus && !(await this.started(task))) {
+        const { current, choices } = await taskStartSizes(this.wire, task)
+        askStartSize(this.wire, { for: 'agent', id: task }, choices, current)
+        return null
+      }
+      // Opening an existing conversation does not change its size or model.
+      flash(this.wire, size ? `starting ${task}…` : `opening ${task} where it left off…`)
+      this.wire.draw()
       // Reattached, never restarted: its lane and its conversation come back
       // exactly where they were, and nothing is said to it. An agent told its
       // first instruction a second time would do the work again.
@@ -1083,12 +1117,17 @@ export class Agents implements Subject {
    * `openAgent`'s reattach, saying nothing to it, and throwing rather than
    * putting a failure on the notice line nobody away can read.
    */
-  async reopenExactly(task: string, by: string): Promise<'opened' | 'busy' | 'nowhere'> {
+  async reopenExactly(
+    task: string,
+    by: string,
+    size?: TaskSize,
+  ): Promise<'opened' | 'busy' | 'nowhere'> {
     const worktree = this.wire.live?.worktreeOf(task)
     if (!worktree) return 'nowhere'
     if (this.opening.has(task)) return 'busy'
     this.opening.add(task)
     try {
+      if (size) await this.saveStartSize(task, size)
       // A person asked, from wherever they are, so the limit does not refuse it.
       const lane = await this.wire.opts.client.reopenAgent({
         task: task as never,
@@ -1103,6 +1142,22 @@ export class Agents implements Subject {
     }
     this.wire.draw()
     return 'opened'
+  }
+
+  private async started(task: string): Promise<boolean> {
+    return (
+      this.wire.opts.client.lane(`${task}/agent` as never)?.alive === true ||
+      (await this.wire.opts.client.events({ types: [...AGENT_STARTS], task })).length > 0
+    )
+  }
+
+  private async saveStartSize(task: string, size: TaskSize): Promise<void> {
+    if (await this.started(task)) {
+      throw new Error(
+        `${task} has already started; open it again to keep its conversation and model`,
+      )
+    }
+    await setTaskStartSize(this.wire.opts.home, task, size)
   }
 
   /** Stop the agent you are watching, or the one you name. Its work stays. */
