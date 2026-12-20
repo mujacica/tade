@@ -168,6 +168,7 @@ export const ACTING_IS_NOT_YOU =
   'agent, start one — saying nothing to it, where it left off if it ran before — rename it, ' +
   'switch its model, change how hard it thinks, run it as another account or in another harness, let it spend $10 more, remove an agent with its worktree and branch, ' +
   'close every finished agent, push a task’s branch — never forced — decide about proposed work, answer a question put to you by one of its options or in your own words, ' +
+  'leave an Inbox item for later or bring it back, say which Inbox items you looked at, ' +
   'use a persona Tade proposed or leave it, delete a document for a reason that is written down, ' +
   'and close a project: closing deletes nothing and stops nothing, but the project’s own ' +
   'settings go with it. It can also start a new agent in your own words, open a folder as a project, ' +

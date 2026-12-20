@@ -340,6 +340,8 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     runsOf: () => NEVER_RAN,
     watchedOf: () => ({ since: null, seen: new Set<string>(), looks: [], findings: [] }),
     spendToday: () => ({ byTask: {} }),
+    // No API key is set here, which is what `Live` answers for none.
+    apiKeySpend: () => [],
     // The usage lines, folded, as the scorecards read each task's cost from them.
     spending: { size: 0, events: [] },
     get queued() {

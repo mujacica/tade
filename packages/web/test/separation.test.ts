@@ -652,6 +652,9 @@ describe('the sentences', () => {
       // The Ledger's Inbox rows (piece 8).
       question: 'answer a question put to you by one of its options',
       persona: 'use a persona tade proposed or leave it',
+      // The Inbox's Later and what a phone looked at (`verbs-presses.ts`).
+      later: 'leave an inbox item for later or bring it back',
+      seen: 'say which inbox items you looked at',
     }
     expect(Object.keys(names).sort()).toEqual(VERBS.map((verb) => verb.name).sort())
     for (const [verb, clause] of Object.entries(names)) {

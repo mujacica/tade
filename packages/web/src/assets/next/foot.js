@@ -89,7 +89,8 @@ export function todaySaid(today) {
     ).length
     const mark = kinds > 1 ? '~' : spend.usdEstimated > 0 ? '~' : spend.usdListed > 0 ? '≈' : ''
     const unpriced = spend.tokensUnpriced > (spend.tokensOnPlan ?? 0)
-    const paid = spend.hasCost ? `${mark}$${spend.usd.toFixed(2)}` : unpriced ? '—' : '$0.00'
+    // A plan-only day prints the nought it recorded, never one written here.
+    const paid = !spend.hasCost && unpriced ? '—' : `${mark}$${spend.usd.toFixed(2)}`
     billed = `${at}${paid} billed`
   }
   const keys = apiKeysSaid(today.apiKeys)
