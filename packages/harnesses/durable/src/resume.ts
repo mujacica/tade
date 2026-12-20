@@ -1,7 +1,14 @@
 import type { Context } from '@earendil-works/chord/context'
 import type { Conversation, Harness } from '@earendil-works/pi-durable'
 import type { DurableLaunch } from './launch.ts'
-import { wanted } from './models.ts'
+import { DEFAULT_FAMILY, wanted } from './models.ts'
+
+/** What an old launch file says about its model, before `modelGiven` was written. */
+function modelGivenOf(launch: DurableLaunch): boolean {
+  // The old adapter wrote `family: null` for a model named outright, and the
+  // default family for a resume it meant to leave on the session's model.
+  return launch.modelGiven ?? (launch.model !== null && launch.family !== DEFAULT_FAMILY)
+}
 
 /**
  * Open the task's root and apply this launch's instructions and model.
@@ -34,7 +41,7 @@ export async function openLaunchRoot(
     {
       instructions: launch.instructions || null,
       cwd,
-      ...(launch.modelGiven && chosen.model ? { model: chosen.model } : {}),
+      ...(modelGivenOf(launch) && chosen.model ? { model: chosen.model } : {}),
     },
     context,
   )

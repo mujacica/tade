@@ -86,7 +86,9 @@ describe('the model a restarted durable agent was given', () => {
     const secondLaunch = launch('b')
     expect(secondLaunch.modelGiven).toBe(true)
     const second = await open(secondLaunch, cwd, models)
-    const secondRoot = await openLaunchRoot(second, secondLaunch, cwd, context)
+    // A launch written before `modelGiven` existed names B outright, with no family.
+    const legacyLaunch = { ...secondLaunch, modelGiven: undefined }
+    const secondRoot = await openLaunchRoot(second, legacyLaunch, cwd, context)
     expect((await secondRoot.agent(context)).model).toMatchObject({
       provider: 'faux',
       modelId: 'b',

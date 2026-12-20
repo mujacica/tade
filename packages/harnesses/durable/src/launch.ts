@@ -22,9 +22,9 @@ export const DurableLaunch = z.object({
   model: Ref.nullable(),
   /**
    * Whether this launch handed a model to replace the one a resumed conversation has.
-   * False for a launch that leaves the session's model alone; old launch files read as false.
+   * New launches always say; an old file is read by `modelGivenOf` in `resume.ts`.
    */
-  modelGiven: z.boolean().default(false),
+  modelGiven: z.boolean().optional(),
   /** The family that model came from, where it came from one. */
   family: z.string().nullable().default(null),
   thinking: z.enum(THINKING_LEVELS).nullable().default(null),
