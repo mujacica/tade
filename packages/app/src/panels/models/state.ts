@@ -70,6 +70,15 @@ export interface PayFacts {
  * a family, which is paid for by whichever model it runs.
  */
 export function payerOf(
+  model: Pick<ModelChoice, 'provider' | 'subscription'>,
+  facts: PayFacts,
+): Payer | null
+/** An API-key row, where the credential itself already says a key pays. */
+export function payerOf(
+  provider: string,
+  facts: PayFacts & { paid: 'api-key' | 'env-key' },
+): Payer | null
+export function payerOf(
   model: Pick<ModelChoice, 'provider' | 'subscription'> | string,
   facts: PayFacts,
 ): Payer | null {

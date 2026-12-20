@@ -205,6 +205,9 @@ is for (`resolveModel`) — never handed across.
   with nothing and the sentence it declared for exactly that (`capabilities.why.models`), and the
   window says that sentence *in place of* a list, because a model of another harness is a name that
   fails at the next launch — silently, in a lane, after the agent has already been started.
+- **Whether a subscription pays for a provider is declared on each `HarnessModel`** (`subscription`),
+  and its display name is read from `core/src/providers.ts`: a surface never keeps a second provider
+  or subscription table, and the conformance suite holds every adapter to the declaration.
 - **Which harness a setting's model is for is part of the question**: the type is
   `{ kind: 'model', harness }`, never a bare string. How hard a thing can be told to think is the
   harness's too — `capabilities.thinking` for whether it can be told at all and
