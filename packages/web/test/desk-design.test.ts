@@ -108,6 +108,24 @@ describe('how a pane and a list are laid out', () => {
     expect(ruled('next/work.css', '.in-work .grp-rows > li')).toContain('border-bottom')
   })
 
+  it('rings a selected rail tile without moving the tile or its labels', () => {
+    const selected = ruled('next/frame.css', '.rail-tile.on')
+    expect(selected).toContain('0 0 0 var(--s1) var(--rail)')
+    expect(selected).toContain('0 0 0 calc(var(--s1) + 2px) var(--line2)')
+    expect(selected).not.toMatch(
+      /(^|\s)(margin|padding|top|right|bottom|left|width|height|transform)\s*:/,
+    )
+    expect(ruled('next/frame.css', '.rail-tile')).toContain(
+      'margin-bottom: calc(var(--s4) + var(--s5) - 2px)',
+    )
+    expect(ruled('next/frame.css', '.rail-tip')).toContain('top: calc(100% + var(--s2) + 2px)')
+    expect(ruled('next/frame.css', '.rail-status')).toContain('top: calc(100% + var(--s5))')
+    const edge = ruled('next/frame.css', '.rail-tile::before')
+    expect(edge).toContain('top: 50%')
+    expect(edge).toContain('height: calc(100% - var(--s4))')
+    expect(edge).toContain('transform: translateY(-50%)')
+  })
+
   it('spaces by the scale it defines, --s1 to --s6', () => {
     // Below the scale's first step a length is a hairline (1–3px: a divider's gap, a
     // border taken out of a padding); a negative one undoes something else's size; one
@@ -122,8 +140,6 @@ describe('how a pane and a list are laid out', () => {
       '.ck > .mk margin-top': [7],
       // Starts where a row's words do: past its mark's column (`.row`, 22px).
       '.grp-rest margin': [22],
-      // A tile keeps room under it for the status line below its name: one line of it.
-      '.rail-tile margin-bottom': [13],
     }
     const off: string[] = []
     for (const name of SHEETS.filter((one) => one.startsWith('next')))
