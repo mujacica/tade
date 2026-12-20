@@ -179,6 +179,12 @@ describe('what is kept', () => {
       expect((await opened()).waiting(), text).toEqual([])
       expect(store.held.size, text).toBe(0)
     }
+    // The Inbox keys handed with one are kept, and only what is a key.
+    const handed = { tade: { waiting: [message('h', { inbox: ['asked:q1', 7, '', 'doc:a:b'] })] } }
+    expect(
+      page.keptIn(JSON.stringify({ v: 1, device: 'dev_1', talks: handed }), 'dev_1')?.get('tade')
+        ?.waiting,
+    ).toEqual([message('h', { inbox: ['asked:q1', 'doc:a:b'] })])
     const talks = { tade: { draft: { words: 5 }, waiting: [message('a'), { key: 'b' }, null] } }
     store.held.set(KEY, JSON.stringify({ v: 1, device: 'dev_1', talks }))
     const kept = await opened()

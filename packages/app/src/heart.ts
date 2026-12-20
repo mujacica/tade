@@ -685,6 +685,7 @@ export class Heart {
         question: (call, by) => this.decisions.answerAsked(call, by),
         persona: (call, by) => this.decisions.personaAs(call, by),
         later: (call, by) => this.decisions.laterAs(call, by),
+        seen: (call, by) => this.decisions.seenAs(call, by),
       },
       // A sign-in made from the person's own phone's `/login`, once any turn is over.
       restartOrchestrator: () => this.orchestrator.moveAccount(true),

@@ -124,6 +124,10 @@ export const DECISIONS_ACTIONS = {
   step: 'decisions-step:',
   /** Untick everything. */
   untick: 'decisions-untick',
+  /** Followed by the item's key: every recommendation its thread lists, taken (`threadOf`). */
+  thread: 'decisions-thread:',
+  /** The last answer taken back while held, or handed to Tade to undo once sent. */
+  undo: 'decisions-undo',
 } as const
 
 /** The glyph a kind is known by, the same on every surface. */
@@ -216,6 +220,35 @@ export function waitingAnswers(item: Waiting): string[] {
   if (item.kind === 'proposal' && item.key.startsWith(PERSONA_KEY)) return ['Use it', 'Leave']
   if (item.kind === 'proposal') return ['Start', 'Leave']
   return []
+}
+
+/**
+ * The thread an item is in: what else waits on the person from the same task
+ * — its agent's other questions, its document — in the list's order, this
+ * item first. Joined by the task the fold already carries, never by text, and
+ * nothing on another machine. An item alone is a thread of one.
+ */
+export function threadOf(items: readonly Waiting[], item: Waiting): Waiting[] {
+  if (!item.task || machineOf(item) !== null) return [item]
+  const rest = items.filter(
+    (one) => one.key !== item.key && one.owner === 'person' && one.task === item.task,
+  )
+  return [item, ...rest]
+}
+
+/**
+ * The recommendations a thread lists for `Y`: each item with a recommended
+ * answer it offers, and the answer, in the thread's order. Never an approval
+ * — it has no recommendation, so it is always answered on its own — and
+ * nothing at all where only one item has one: that is `y`.
+ */
+export function threadTakes(thread: readonly Waiting[]): { item: Waiting; answer: string }[] {
+  const takes = thread.flatMap((item) => {
+    if (item.kind === 'approval' || item.recommended === null) return []
+    const answer = waitingAnswers(item)[item.recommended]
+    return answer === undefined ? [] : [{ item, answer }]
+  })
+  return takes.length > 1 ? takes : []
 }
 
 /** The linked machine an item is on (`waitingItemsThere`), or null for this machine's. */
@@ -663,6 +696,20 @@ function cardRows(
   const items = frame.waiting ?? []
   const theirs = items.filter((one) => one.owner === 'person')
   const rows: { text: string; hits: Hit[] }[] = [blank(width)]
+  // What the last answer did, over the card after it: held with `u` to take it
+  // back, or sent, saying what was done and that `u` hands it to Tade to undo.
+  const held = frame.inboxHeld ?? null
+  if (held) {
+    const undo: Target = { kind: 'action', name: DECISIONS_ACTIONS.undo }
+    const line = new Row(width, skin, pointer).space(2)
+    line.text(held.sending ? '◌ ' : '✓ ', held.sending ? skin.busy : skin.done)
+    const tail = held.sending
+      ? `sending · ${INBOX_KEYS.undo} undo`
+      : `${INBOX_KEYS.undo} hand it to Tade to undo`
+    line.text(shortened(printable(held.said), Math.max(4, width - widthOf(tail) - 8)))
+    line.right((r) => r.text(tail, skin.hint, undo).space())
+    rows.push(line.build())
+  }
   const open: Target = { kind: 'action', name: `${DECISIONS_ACTIONS.open}${item.key}` }
   const hand: Target = { kind: 'action', name: DECISIONS_ACTIONS.hand }
   const later: Target = { kind: 'action', name: DECISIONS_ACTIONS.later }
@@ -779,6 +826,9 @@ function cardRows(
       rows.push(blank(width))
     })
   }
+  // The rest of its thread: the same agent's other questions and its document,
+  // a line each, and `Y` where there is more than one recommendation to take.
+  rows.push(...threadRows(frame, item, width, skin, pointer))
   // Their own words, under the answers: typed here, never on a line elsewhere.
   // An agent on another machine is answered there.
   const machine = machineOf(item)
@@ -827,7 +877,12 @@ function cardRows(
   // Wrapped whole on the narrowest card, never cut: a key nobody can read is not offered.
   rows.push(blank(width))
   for (const line of keyLines(
-    footKeys(item, frame.inboxMode ?? 'keys', machine !== null),
+    footKeys(
+      item,
+      frame.inboxMode ?? 'keys',
+      machine !== null,
+      threadTakes(threadOf(frame.waiting ?? [], item)).length,
+    ),
     width - 4,
   ))
     rows.push(new Row(width, skin, pointer).space(3).text(line, skin.hint).build())
@@ -847,7 +902,62 @@ function cardRows(
  * The card's foot: its keys, by `INBOX_KEYS`, for what it offers and the mode
  * it is in. Said once here rather than beside every door.
  */
-export function footKeys(item: Waiting, mode: 'keys' | 'box' | 'later', there = false): string {
+/** The thread's other items under the answers, with what `Y` would take. Nothing for a thread of one. */
+function threadRows(
+  frame: Frame,
+  item: Waiting,
+  width: number,
+  skin: Skin,
+  pointer: Pointer,
+): { text: string; hits: Hit[] }[] {
+  const thread = threadOf(frame.waiting ?? [], item)
+  if (thread.length < 2) return []
+  const rows: { text: string; hits: Hit[] }[] = [
+    new Row(width, skin, pointer)
+      .space(3)
+      .text(`Also from this agent · ${thread.length - 1}`, skin.label)
+      .build(),
+  ]
+  for (const one of thread.slice(1)) {
+    const go: Target = { kind: 'action', name: `${DECISIONS_ACTIONS.choose}${one.key}` }
+    const row = new Row(width, skin, pointer).space(3)
+    row.text(waitingGlyph(one), toneOf(one, skin), go).space()
+    const star =
+      one.recommended !== null && one.kind !== 'approval'
+        ? waitingAnswers(one)[one.recommended]
+        : undefined
+    const tail = star === undefined ? '' : `★ ${star}`
+    const room = Math.max(4, width - row.used - Math.min(widthOf(tail), 24) - 5)
+    row.text(
+      shortened(waitingTitle(one), room),
+      sameTarget(pointer.hover, go) ? skin.link : skin.tab,
+      go,
+    )
+    if (tail) row.right((r) => r.text(shortened(tail, 24), skin.busy, go).space())
+    rows.push(row.build())
+  }
+  const takes = threadTakes(thread)
+  if (takes.length > 0) {
+    const all: Target = { kind: 'action', name: `${DECISIONS_ACTIONS.thread}${item.key}` }
+    rows.push(
+      blank(width),
+      new Row(width, skin, pointer)
+        .space(3)
+        .button(`${INBOX_KEYS.thread} Take Tade's ${takes.length} recommendations`, all)
+        .build(),
+    )
+  }
+  rows.push(blank(width))
+  return rows
+}
+
+export function footKeys(
+  item: Waiting,
+  mode: 'keys' | 'box' | 'later',
+  there = false,
+  /** The recommendations `Y` takes on this card (`threadTakes`). */
+  takes = 0,
+): string {
   if (mode === 'box') return 'esc back to the keys'
   if (mode === 'later')
     return `1–${LATER_CHOICES.length} leave it until then · ${INBOX_KEYS.later} or esc keep it`
@@ -857,6 +967,7 @@ export function footKeys(item: Waiting, mode: 'keys' | 'box' | 'later', there = 
   if (answers > 0) parts.push(answers === 1 ? '1 pick' : `1–${Math.min(9, answers)} pick`)
   if (item.recommended !== null && answers > item.recommended)
     parts.push(`${k.recommended} recommended`)
+  if (takes > 1) parts.push(`${k.thread} all ${takes}`)
   parts.push(`${k.next}/${k.previous} next`)
   if (!there) parts.push(`${k.later} later`, `${k.hand} hand to Tade`)
   if (item.task) parts.push(`${k.open} open`)

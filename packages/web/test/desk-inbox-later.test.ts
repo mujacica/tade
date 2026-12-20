@@ -16,7 +16,9 @@ import {
   needCount,
   itemRev as pageRev,
   seenIn,
+  threadIn,
 } from '../src/assets/next/inbox.js'
+import { UNDO_MS } from '../src/assets/next/inbox-card.js'
 import { HOME } from '../src/assets/next/place.js'
 import { itemRev } from '../src/presses.ts'
 import { NOW } from './fixtures.ts'
@@ -92,6 +94,47 @@ describe('left for later, as the Inbox draws it', () => {
   })
 })
 
+describe('looked at on the page', () => {
+  it('names what waits on you and is new, by the rev it was drawn at, once', async () => {
+    const { sayLooked, unseenOf } = await import('../src/assets/next/inbox-press.js')
+    const fresh = asked({ waiting: { ...asked().waiting, seen: false, owner: 'person' } })
+    const read = asked({
+      key: keyOf('asked:q2'),
+      waiting: { ...asked().waiting, key: 'asked:q2', seen: true, owner: 'person' },
+    })
+    const tades = asked({
+      key: keyOf('asked:q3'),
+      waiting: { ...asked().waiting, key: 'asked:q3', seen: false, owner: 'orchestrator' },
+    })
+    const sent = new Set<string>()
+    expect(unseenOf([fresh, read, tades], sent)).toEqual([
+      { item: 'asked:q1', was: itemRev('person:q1') },
+    ])
+    const posted: [string, Record<string, unknown>][] = []
+    const ctx = {
+      ask: async (_m: string, path: string, body: Record<string, unknown>) => {
+        posted.push([path, body])
+        return { status: 200, body: { said: '' } }
+      },
+      sentence: () => '',
+      session: () => ({ device: 'one' }),
+      revOf: () => 3,
+    }
+    await sayLooked(ctx, [fresh, read, tades], sent)
+    await sayLooked(ctx, [fresh, read, tades], sent)
+    expect(posted).toEqual([
+      [
+        '/api/act/seen',
+        expect.objectContaining({
+          machine: 'here',
+          items: [{ item: 'asked:q1', was: itemRev('person:q1') }],
+          rev: 3,
+        }),
+      ],
+    ])
+  })
+})
+
 describe('what followed an answer', () => {
   it('is said after who answered, or as nothing done yet, or not at all', () => {
     expect(
@@ -150,7 +193,7 @@ describe('the card’s keys and Later, on the page', () => {
     Reflect.set(globalThis, 'matchMedia', was.match)
   })
 
-  async function cardWith(row: Row = asked()) {
+  async function cardWith(row: Row = asked(), queue: Row[] = [row]) {
     const { inboxCardOf } = await import('../src/assets/next/inbox-card.js')
     const posted: [string, Record<string, unknown>][] = []
     const ctx = {
@@ -164,21 +207,100 @@ describe('the card’s keys and Later, on the page', () => {
       revOf: () => 0,
       back: () => {},
     }
-    const card = inboxCardOf(ctx, { step: () => {}, answered: () => {} })
-    card.update({ row, queue: [row], now: NOW, machine: '' })
+    const stepped: string[] = []
+    const skipped: string[] = []
+    const card = inboxCardOf(ctx, {
+      step: (id: string) => stepped.push(id),
+      answered: () => {},
+      skip: (id: string) => skipped.push(id),
+    })
+    card.update({ row, queue, now: NOW, machine: '' })
     const node = card.node as StillElement
     const settled = () => new Promise((done) => setTimeout(done, 0))
     const foot = () => (node.querySelector('.icard-keys') as StillElement).textContent
-    return { card, node, posted, settled, foot }
+    return { card, node, posted, settled, foot, stepped, skipped }
   }
 
   it('takes Tade’s recommendation with y, and says the keys at its foot', async () => {
     const at = await cardWith()
-    expect(at.foot()).toBe('1–2 pick · y recommended · j/k next · l later · r answer in words')
+    expect(at.foot()).toBe(
+      '1–2 pick · y recommended · j/k next · l later · r answer in words · u undo',
+    )
     at.card.recommended()
-    await at.settled()
+    // Held before it is sent, as the window's card holds it.
+    await new Promise((done) => setTimeout(done, UNDO_MS + 50))
     expect(at.posted).toEqual([
       ['/api/act/question', expect.objectContaining({ id: 'q1', picked: 1 })],
+    ])
+  })
+
+  it('holds an answer before it is sent: Undo takes it back unsent, and it is in front again', async () => {
+    const at = await cardWith()
+    at.card.pick(0)
+    await at.settled()
+    expect(at.posted).toEqual([])
+    const did = at.node.querySelector('.card-did') as StillElement
+    expect(did.textContent).toContain('A tile')
+    expect(did.textContent).toContain('sending')
+    expect(at.card.holding()).toBe(true)
+    at.card.undo()
+    await new Promise((done) => setTimeout(done, UNDO_MS + 50))
+    expect(at.posted).toEqual([])
+    expect(at.stepped).toEqual(['asked:q1'])
+    expect(at.card.holding()).toBe(false)
+  })
+
+  it('sends it once the hold is over, says what was done, and Undo then is Tade’s to do', async () => {
+    const at = await cardWith()
+    at.card.pick(1)
+    await new Promise((done) => setTimeout(done, UNDO_MS + 50))
+    expect(at.posted).toEqual([
+      ['/api/act/question', expect.objectContaining({ id: 'q1', picked: 1 })],
+    ])
+    const did = at.node.querySelector('.card-did') as StillElement
+    expect(did.textContent).toContain('Done.')
+    expect(did.textContent).not.toContain('sending')
+  })
+
+  it('lists its agent’s other questions, and Take all holds their recommendations as one answer', async () => {
+    const second = asked({
+      key: keyOf('asked:q2'),
+      waiting: {
+        ...asked().waiting,
+        key: 'asked:q2',
+        asked: 'q2',
+        owner: 'person',
+        task: 'sentry/spacing',
+        says: { words: 'Which colour?' },
+        options: ['amber', 'blue'],
+        recommended: 0,
+      },
+    })
+    const first = asked({
+      waiting: { ...asked().waiting, owner: 'person', task: 'sentry/spacing' },
+    })
+    const other = asked({
+      key: keyOf('asked:q3'),
+      waiting: { ...asked().waiting, key: 'asked:q3', asked: 'q3', task: 'sentry/other' },
+    })
+    expect(threadIn([first, second, other], first).map((one) => one.key)).toEqual([
+      first.key,
+      second.key,
+    ])
+    const at = await cardWith(first, [first, second, other])
+    const thread = at.node.querySelector('.icard-thread') as StillElement
+    expect(thread.hidden).toBe(false)
+    expect(thread.textContent).toContain('Also from this agent · 1')
+    expect(thread.textContent).toContain('Which colour? · ★ amber')
+    expect(at.foot()).toContain('Y all 2')
+    at.card.takeAll()
+    await at.settled()
+    expect(at.posted).toEqual([])
+    expect(at.skipped).toEqual(['asked:q2'])
+    await new Promise((done) => setTimeout(done, UNDO_MS + 50))
+    expect(at.posted.map(([path, body]) => [path, body.id, body.picked])).toEqual([
+      ['/api/act/question', 'q1', 1],
+      ['/api/act/question', 'q2', 0],
     ])
   })
 

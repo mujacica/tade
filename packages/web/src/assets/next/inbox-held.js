@@ -18,7 +18,7 @@ import {
   thereRows,
 } from './inbox.js'
 import { inboxCardOf } from './inbox-card.js'
-import { answerOn } from './inbox-press.js'
+import { answerOn, sayLooked } from './inbox-press.js'
 import { onCard } from './place.js'
 import { placesIn } from './rail.js'
 
@@ -37,6 +37,8 @@ export function inboxHeldOf(ctx, { place, go, replace, keyOf, monogramOf }) {
   let rows = []
   /** Where each row was first drawn, so none moves under a finger (`seenIn`). */
   const seen = new Map()
+  /** What this page said was looked at (`item@was`), so a look is one request and never one a paint. */
+  const looked = new Set()
   /** What was answered from the card, by its id, and when. */
   const answeredHere = new Map()
   /** The card's items, in order, as last drawn: where an item that went was (`cardIn`). */
@@ -44,9 +46,15 @@ export function inboxHeldOf(ctx, { place, go, replace, keyOf, monogramOf }) {
   const skipped = () => new Set(answeredHere.keys())
 
   const card = inboxCardOf(ctx, {
-    step: (id) => {
-      card.forget()
-      go({ ...place(), task: null, item: id }, onCard(place()) ? 'replace' : 'push')
+    // Stepped to another card, an answer still held stays held and its Undo with it.
+    step: (id) => go({ ...place(), task: null, item: id }, onCard(place()) ? 'replace' : 'push'),
+    /** Answered with the one in front (a thread's Take all): out of the card's turn, nowhere moved. */
+    skip: (id) => {
+      answeredHere.set(id, Date.now())
+    },
+    /** Taken back, or refused: in the card's turn again. */
+    unanswered: (id) => {
+      answeredHere.delete(id)
     },
     answered: (id) => {
       const queue = cardQueue(inboxOf(rows, place(), seen, Date.now()), skipped())
@@ -90,6 +98,13 @@ export function inboxHeldOf(ctx, { place, go, replace, keyOf, monogramOf }) {
       rows = [...own, ...thereRows(placesIn(places), keyOf, monogramOf)]
       seenIn(seen, rows, now)
       return rows
+    },
+    /**
+     * The Inbox is in front of somebody: what waits on them here is written as
+     * seen, as the window writes what is on its screen (`inbox_seen`).
+     */
+    look() {
+      void sayLooked(ctx, rows, looked)
     },
     /** How many wait on the person, inside the filter `at` or everywhere. */
     need: (at = null) => needCount(rows, at),

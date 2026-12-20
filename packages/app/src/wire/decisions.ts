@@ -42,6 +42,7 @@ import {
   personaRev,
   type QuestionCall,
   questionRev,
+  type SeenCall,
   type TaskIn,
   type WebActing,
 } from '@tade/web'
@@ -53,7 +54,14 @@ import type { Machines } from '../machines.ts'
 import { type AppState, leaveLine } from '../model.ts'
 import { orchestratorTabOf, showTalk } from '../talk-tab.ts'
 import { isThere, waitingItemsThere } from '../there.ts'
-import { DECISIONS_ACTIONS, waitingAnswers, wordsFor } from '../view/decisions.ts'
+import {
+  DECISIONS_ACTIONS,
+  threadOf,
+  threadTakes,
+  waitingAnswers,
+  waitingTitle,
+  wordsFor,
+} from '../view/decisions.ts'
 import { type Actions, notify, type Subject, type Wiring, why } from './context.ts'
 import { showAgent } from './opening.ts'
 import type { ProposalRequest } from './proposals.ts'
@@ -81,6 +89,15 @@ import { documentName, documentsHeld, readDocumentBrief } from './web-documents.
  * hand (nothing is written until the words go).
  */
 const HAND_WAITS_MS = 10 * 60_000
+
+/**
+ * How long an answer on the card is held before it is written: `u` takes it
+ * back in that time, and nothing has reached anybody (the design's undo-send).
+ */
+export const UNDO_HOLD_MS = 5_000
+
+/** How long what was done stays over the card once sent, `u` handing it to Tade to undo. */
+const UNDO_SAID_MS = 30_000
 /** At most four document files read for briefs at once, however long the Inbox is. */
 const BRIEF_READS = 4
 
@@ -114,6 +131,8 @@ export interface DecisionsDeps {
   machines?(): Machines
   /** Where an agent there is opened (`there.ts`); null where the window links nothing. */
   there?(): ThereDoor | null
+  /** How long an answer on the card is held before it is sent (`UNDO_HOLD_MS`); 0 sends at once. */
+  holdMs?: number
   /** A bounded local read for a document's brief; injectable for tests. */
   readBrief?(one: Document): Promise<string | null>
   /** Every credential value the window knows, for cleaning that read. */
@@ -156,6 +175,19 @@ export class Decisions implements Subject {
   private attention: InboxAttention | null = null
   /** The pulse the last frame drew, as `pulseKey` says it. */
   private drawnPulse = ''
+  /**
+   * The card's last answer: held (`timer` set) until `UNDO_HOLD_MS` is over,
+   * then sent; once sent, what it did, kept for `UNDO_SAID_MS` so `u` can hand
+   * it to Tade to undo. `items` are what it answered and how, for that.
+   */
+  private holding: {
+    said: string
+    items: readonly { item: Waiting; answer: string }[]
+    send: () => Promise<string>
+    timer: ReturnType<typeof setTimeout> | null
+    until: number
+    done: string | null
+  } | null = null
 
   constructor(wire: Wiring, deps: DecisionsDeps) {
     this.wire = wire
@@ -190,8 +222,20 @@ export class Decisions implements Subject {
     })
   }
 
-  /** Everything that waits, folded once per beat and per minute (an age moves with the clock). */
+  /**
+   * Everything that waits, less an answer held on the card (`hold`): it is
+   * answered as far as the person is concerned, and back if it is taken back.
+   */
   waiting(): Waiting[] {
+    const all = this.folded()
+    const held = this.holding
+    if (held === null || held.timer === null) return all
+    const keys = new Set(held.items.map((one) => one.item.key))
+    return all.filter((one) => !keys.has(one.key))
+  }
+
+  /** Everything that waits, folded once per beat and per minute (an age moves with the clock). */
+  private folded(): Waiting[] {
     const rows = this.deps.rows()
     const events = this.events()
     const minute = Math.floor(this.wire.now() / 60_000)
@@ -414,7 +458,101 @@ export class Decisions implements Subject {
     this.drawnPulse = pulseKey(inboxPulse)
     if (this.wire.state.side !== 'decisions') return { waiting, inboxPulse }
     this.look(this.waiting())
-    return { waiting, answered: this.answered(), inboxPulse }
+    return { waiting, answered: this.answered(), inboxPulse, inboxHeld: this.heldNow() }
+  }
+
+  /** The held answer as the card draws it, or null once it has said its piece. */
+  private heldNow(): Frame['inboxHeld'] {
+    const held = this.holding
+    if (held === null) return null
+    const sending = held.timer !== null
+    if (!sending && this.wire.now() > held.until) return null
+    return { said: held.done ?? held.said, sending, until: held.until }
+  }
+
+  /**
+   * Hold an answer for `UNDO_HOLD_MS` before it is written: what it is, said
+   * over the next card with `u` to take it back. A second answer sends the
+   * one held first, so two are never held at once. Hidden from the list and
+   * the counts meanwhile by stepping the card on; the item itself still
+   * waits, so taken back it is simply there again.
+   */
+  private hold(
+    said: string,
+    items: { item: Waiting; answer: string }[],
+    send: () => Promise<string>,
+  ): void {
+    void this.release()
+    const ms = this.deps.holdMs ?? UNDO_HOLD_MS
+    const timer = setTimeout(() => void this.release(), ms)
+    this.holding = { said, items, send, timer, until: this.wire.now() + ms, done: null }
+    // Nothing held: it goes now, and `u` still hands it to Tade to undo.
+    if (ms === 0) this.sending = this.release()
+  }
+
+  /** The answer going now, where nothing is held: what an act that awaits its own answer waits on. */
+  private sending: Promise<void> = Promise.resolve()
+
+  /** The held answer, sent now: what it did is said, and stays a while for `u`. */
+  private async release(): Promise<void> {
+    const held = this.holding
+    if (held === null || held.timer === null) return
+    clearTimeout(held.timer)
+    held.timer = null
+    let done: string
+    try {
+      done = await held.send()
+    } catch (err) {
+      done = `${held.said}: ${why(err)}`
+      notify(this.wire, done)
+    }
+    if (this.holding === held) {
+      held.done = done
+      held.until = this.wire.now() + UNDO_SAID_MS
+    }
+    await this.wire.live?.refresh()
+    this.wire.draw()
+  }
+
+  /**
+   * `u`: an answer still held is never sent, and its item is in front again;
+   * one already sent is handed to Tade with what was answered, to undo what
+   * it can — nothing that reached an agent is unsaid by Tade alone.
+   */
+  private undo(): void {
+    const held = this.holding
+    if (held === null) {
+      notify(this.wire, 'Nothing to undo.')
+      this.wire.draw()
+      return
+    }
+    this.holding = null
+    if (held.timer !== null) {
+      clearTimeout(held.timer)
+      const first = held.items[0]?.item.key ?? null
+      this.wire.put({
+        ...this.wire.state,
+        side: 'decisions',
+        ...(first !== null ? { decision: first, inboxMode: 'keys' as const } : {}),
+      })
+      notify(this.wire, `Taken back: ${held.said}. Nothing was sent.`)
+      this.wire.draw()
+      return
+    }
+    const lines = held.items.map(
+      (one) =>
+        `- "${waitingTitle(one.item)}" (${one.item.task ?? 'Tade'}): answered "${one.answer}"`,
+    )
+    this.deps.note(
+      [
+        'The person changed their mind about what they just answered in the Inbox, and asked you to undo it:',
+        ...lines,
+        'Undo what you can — tell the agent it was told by mistake, put back what was queued or recorded — and say in a line what you undid and what could not be.',
+      ].join('\n'),
+    )
+    this.wire.put({ ...showTalk(this.wire.state, orchestratorTabOf(null)), panel: null })
+    notify(this.wire, 'Handed to Tade to undo: say on the line what you want instead.')
+    this.wire.draw()
   }
 
   /**
@@ -611,7 +749,50 @@ export class Decisions implements Subject {
         })
       },
       [DECISIONS_ACTIONS.digit]: (rest) => this.digit(rest),
+      [DECISIONS_ACTIONS.undo]: () => this.undo(),
+      [DECISIONS_ACTIONS.thread]: (key) => this.takeThread(key),
     }
+  }
+
+  /**
+   * `Y`: every recommendation the card's thread lists (`threadTakes`), as one
+   * held answer — never an approval. The card goes on to what is after them.
+   */
+  private takeThread(key: string): void {
+    const item = this.item(key)
+    if (!item) return
+    const takes = threadTakes(threadOf(this.listed(), item))
+    if (takes.length === 0) {
+      notify(this.wire, 'There is not more than one recommendation here to take: y takes this one.')
+      this.wire.draw()
+      return
+    }
+    const keys = new Set(takes.map((one) => one.item.key))
+    const theirs = this.listed().filter((one) => one.owner === 'person' && !keys.has(one.key))
+    const at = this.listed().findIndex((one) => one.key === key)
+    const following =
+      theirs.find((one) => this.listed().findIndex((each) => each.key === one.key) > at) ??
+      theirs.at(-1) ??
+      null
+    const said = takes.map((one) => one.answer).join(' · ')
+    this.hold(`${takes.length} answered: ${said}`, takes, async () => {
+      const out: string[] = []
+      for (const one of takes) {
+        const n = waitingAnswers(one.item).indexOf(one.answer)
+        try {
+          out.push(await this.answer(one.item, n, one.answer))
+        } catch (err) {
+          out.push(`${one.item.task ?? one.item.key}: ${why(err)}`)
+        }
+      }
+      return out.join(' · ')
+    })
+    this.wire.put({
+      ...this.wire.state,
+      decision: following?.key ?? null,
+      inboxMode: 'keys',
+    })
+    this.wire.draw()
   }
 
   /**
@@ -670,6 +851,28 @@ export class Decisions implements Subject {
       const found = this.item(one)
       return found ? [found] : []
     })
+    // One item in front: held for `UNDO_HOLD_MS` before it is written, the next in front.
+    const one = key === '*' ? undefined : items[0]
+    const picked = one === undefined ? undefined : waitingAnswers(one)[n]
+    if (one !== undefined && picked !== undefined) {
+      const following = this.nextAfter(key)
+      this.hold(picked, [{ item: one, answer: picked }], async () => {
+        const done = await this.answer(one, n, picked)
+        // Answering a document goes to its agent, under the card that is in front now.
+        if (one.kind === 'document' && one.task) {
+          showAgent(this.wire, one.task, this.deps.there?.() ?? null)
+        }
+        return done
+      })
+      this.wire.put({
+        ...this.wire.state,
+        ticked: this.wire.state.ticked.filter((each) => each !== key),
+        ...(this.wire.state.decision !== key ? {} : { decision: following, inboxMode: 'keys' }),
+      })
+      this.wire.draw()
+      await this.sending
+      return
+    }
     const said: string[] = []
     // What comes after it, read before it is answered: once answered it may
     // already be out of the list, with nothing to come after.
@@ -760,6 +963,37 @@ export class Decisions implements Subject {
       task: item.task,
       detail: { key: item.key, rev: item.rev, until, surface, by },
     })
+  }
+
+  /**
+   * Inbox items looked at on a paired device (the `seen` verb), written as a
+   * look here writes them (`inbox_seen`), `surface: 'away'`. Each is read
+   * again: one gone, changed since it was drawn, or not the person's is
+   * passed over rather than refused — a look at the old one is no look at it.
+   */
+  async seenAs(call: SeenCall, by: string): Promise<Outcome> {
+    const waiting = new Map(this.waiting().map((one) => [one.key, one]))
+    const fresh = call.items.flatMap((one) => {
+      const item = waiting.get(one.item)
+      if (item === undefined || item.owner !== 'person' || item.seen) return []
+      if (itemRev(item.rev) !== one.was) return []
+      const mark = seenMark(item)
+      return this.written.has(mark) ? [] : [mark]
+    })
+    if (fresh.length > 0) {
+      for (const mark of fresh) this.written.add(mark)
+      try {
+        await this.wire.opts.client.log.append({
+          type: 'inbox_seen',
+          detail: { items: fresh, surface: 'away', by },
+        })
+      } catch (err) {
+        for (const mark of fresh) this.written.delete(mark)
+        throw err
+      }
+      await this.refreshed()
+    }
+    return { did: fresh.length > 0, rev: call.was, said: '' }
   }
 
   /**
@@ -961,31 +1195,33 @@ export class Decisions implements Subject {
       return
     }
     const following = this.nextAfter(key)
-    try {
-      const said =
-        item.asked !== null
-          ? await this.answerQuestion(
-              { id: item.asked, task: item.task, says: item.says },
-              null,
-              words,
-              'you',
-              await this.settleDocument(item, words),
-            )
-          : await this.decideDocument(item, 'answer', words)
-      if (item.kind === 'document' && item.task) {
-        showAgent(this.wire, item.task, this.deps.there?.() ?? null)
-      }
-      this.wire.put({
-        ...this.wire.state,
-        inboxWords: withoutWords(this.wire.state, key),
-        ...(this.wire.state.decision === key ? { decision: following, inboxMode: 'keys' } : {}),
-      })
-      notify(this.wire, said)
-    } catch (err) {
-      notify(this.wire, `${item.task ?? key}: ${why(err)}`)
-    }
-    await this.wire.live?.refresh()
+    // Held, as a pressed answer is: the box empties and the next is in front.
+    this.hold(`“${words}”`, [{ item, answer: words }], () => this.sayWords(item, words))
+    this.wire.put({
+      ...this.wire.state,
+      inboxWords: withoutWords(this.wire.state, key),
+      ...(this.wire.state.decision === key ? { decision: following, inboxMode: 'keys' } : {}),
+    })
     this.wire.draw()
+    await this.sending
+  }
+
+  /** The person's own words, carried out as the answer to an item: a question's, or a document's. */
+  private async sayWords(item: Waiting, words: string): Promise<string> {
+    const said =
+      item.asked !== null
+        ? await this.answerQuestion(
+            { id: item.asked, task: item.task, says: item.says },
+            null,
+            words,
+            'you',
+            await this.settleDocument(item, words),
+          )
+        : await this.decideDocument(item, 'answer', words)
+    if (item.kind === 'document' && item.task) {
+      showAgent(this.wire, item.task, this.deps.there?.() ?? null)
+    }
+    return said
   }
 
   /**

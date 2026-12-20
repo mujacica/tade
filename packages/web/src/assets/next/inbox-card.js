@@ -15,7 +15,16 @@
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { draftToTade, handing } from './hand.js'
-import { agentOf, askedOf, briefOf, itemIdOf, kindOf, LATER_CHOICES, upNextOf } from './inbox.js'
+import {
+  agentOf,
+  askedOf,
+  briefOf,
+  itemIdOf,
+  kindOf,
+  LATER_CHOICES,
+  threadIn,
+  upNextOf,
+} from './inbox.js'
 import { cardActsOf, handDraft, laterOf } from './inbox-press.js'
 import { button } from './make.js'
 import { HOME, pathOf, placeOf } from './place.js'
@@ -23,6 +32,15 @@ import { agoSaid, STEER_MOST } from './words.js'
 
 /** How many come after the one in front, shown under it. */
 const UP_NEXT = 3
+
+/**
+ * How long an answer is held before it is sent, its line over the next card
+ * saying so with Undo: the window's `UNDO_HOLD_MS`. Nothing reaches the
+ * machine until it is over, so Undo is simply never sending.
+ */
+export const UNDO_MS = 5_000
+/** How long what was done stays over the card, Undo then handing it to Tade. */
+const DONE_MS = 30_000
 
 /**
  * The card's pane. `ctx` is the page's; `opts.step(id, how)` puts another item
@@ -51,6 +69,9 @@ export function inboxCardOf(ctx, opts) {
   const col = el('div', { class: 'col card-col' })
   // What the last answer did, with the way to it: over the card, in the window's green.
   const did = el('p', { class: 'card-did', attrs: { role: 'status' } })
+  const didWords = el('span')
+  const undo = button('Undo', { kind: 'quiet card-undo', does: () => undoHeld() })
+  into(did, didWords, undo)
   const card = el('article', { class: 'icard' })
   const top = el('div', { class: 'icard-top' })
   const from = el('p', { class: 'icard-from' })
@@ -105,7 +126,17 @@ export function inboxCardOf(ctx, opts) {
   const foot = el('p', { class: 'icard-keys' })
   // The document it is about, a link that reads it, under what it asks.
   const doc = el('a', { class: 'icard-doc' })
-  into(card, top, kind, asked, brief, doc, answers, own, came, doors, whens, foot)
+  // The rest of its thread: the same agent's other items, and Take all where
+  // more than one has a recommendation (the window's `Y`).
+  const thread = el('section', {
+    class: 'icard-thread',
+    attrs: { 'aria-label': 'Also from this agent' },
+  })
+  const threadHead = el('h3', { class: 'up-next-h' })
+  const threadList = el('ul', { class: 'icard-thread-rows' })
+  const takeAll = button('', { kind: 'icard-take-all', does: () => takeThread() })
+  into(thread, threadHead, threadList, takeAll)
+  into(card, top, kind, asked, brief, doc, answers, thread, own, came, doors, whens, foot)
 
   const nextPart = el('section', { class: 'up-next', attrs: { 'aria-label': 'Up next' } })
   const nextHead = el('h3', { class: 'up-next-h' })
@@ -170,28 +201,159 @@ export function inboxCardOf(ctx, opts) {
     if (go === null) return
     choosing = false
     const word = when === 'back' ? 'Back in your Inbox' : 'Left for later'
-    void answer(() => go(when), word)
+    void answer(() => go(when), word, false)
   }
 
   /** One answer pressed: said over the next card, which is in front once it is taken. */
-  async function answer(go, word) {
+  /**
+   * The last answer: held until `UNDO_MS` is over (`timer`), then sent; once
+   * sent, what the machine said was done, kept a while for Undo to hand to Tade.
+   */
+  let held = null
+
+  /** Say the held answer over the card: what it is, and Undo while it can be. */
+  function sayHeld() {
+    if (held === null) {
+      textIn(didWords, '')
+      undo.hidden = true
+      return
+    }
+    const where = `${held.row.project || 'Tade'} › ${agentOf(held.row)}`
+    const words =
+      held.timer !== null
+        ? `${held.word} · ${where} · sending`
+        : held.ok
+          ? `${held.said || held.word} · ${where}`
+          : `${held.word} · ${where}: ${held.said}`
+    textIn(didWords, words)
+    classOn(did, 'is-bad', held.timer === null && !held.ok)
+    undo.hidden = held.timer === null && (!held.ok || !handing())
+    textIn(
+      undo.querySelector('.btn-words') ?? undo,
+      held.timer !== null ? 'Undo' : 'Undo with Tade',
+    )
+  }
+
+  /** Send what is held now, and say what the machine did with it. */
+  async function sendHeld() {
+    const one = held
+    if (one === null || one.timer === null) return
+    clearTimeout(one.timer)
+    one.timer = null
+    sayHeld()
+    const got = await one.go()
+    one.ok = got.ok
+    one.said = got.said ?? ''
+    if (held === one) {
+      sayHeld()
+      one.timer = null
+      setTimeout(() => {
+        if (held === one) {
+          held = null
+          sayHeld()
+          ctx.paint?.()
+        }
+      }, DONE_MS)
+    }
+    // Refused: the item is still there, and comes back into the card's turn.
+    if (!got.ok) for (const each of one.rows) opts.unanswered?.(itemIdOf(each))
+  }
+
+  /**
+   * Undo: one still held is never sent, and in front again; one sent is
+   * handed to Tade with what was answered, to undo what it can.
+   */
+  function undoHeld() {
+    const one = held
+    if (one === null) return
+    held = null
+    if (one.timer !== null) {
+      clearTimeout(one.timer)
+      sayHeld()
+      for (const each of one.rows) opts.unanswered?.(itemIdOf(each))
+      opts.step(itemIdOf(one.row), 'replace')
+      draw()
+      return
+    }
+    sayHeld()
+    const asked = askedOf(one.row).replace(/\s+/g, ' ').trim()
+    draftToTade(
+      `I changed my mind about ${one.row.project || 'Tade'} › ${agentOf(one.row)}${asked ? ` (“${asked}”)` : ''}: I answered “${one.word}”. Undo what you can, and `,
+    )
+  }
+
+  /**
+   * One answer pressed: held for `UNDO_MS` over the next card, which is in
+   * front at once. Later (`hold` false) goes at once: it has its own way back.
+   */
+  async function answer(go, word, hold = true, rows = null) {
     if (sending || view === null || view.row === null) return
     const row = view.row
+    if (!hold) return answerNow(row, go)
+    // A second answer sends the first: two are never held at once.
+    await sendHeld()
+    const all = rows ?? [row]
+    held = { row, rows: all, word, go, ok: true, said: '', timer: null }
+    // The thread's others are out of the card's turn with it (`skip`), back with Undo.
+    for (const one of all) if (one !== row) opts.skip?.(itemIdOf(one))
+    held.timer = setTimeout(() => void sendHeld(), UNDO_MS)
+    typed.delete(itemIdOf(row))
+    box.value = ''
+    fit()
+    say('', true)
+    sayHeld()
+    opts.answered(itemIdOf(row))
+    draw()
+  }
+
+  /**
+   * The thread's recommendations, each its item's own recommended press
+   * (`cardActsOf`'s main answer): never an approval, and none where only one
+   * item has one — that is `y`.
+   */
+  function threadTakes() {
+    if (view === null || view.row === null) return []
+    const takes = threadIn(view.queue, view.row).flatMap((row) => {
+      if (row.task?.approval || row.waiting?.recommended === null) return []
+      const main = cardActsOf(ctx, row).answers.find((one) => one.main)
+      return main === undefined ? [] : [{ row, ...main }]
+    })
+    return takes.length > 1 ? takes : []
+  }
+
+  /** Take all: one answer held for them all, Undo taking every one back. */
+  async function takeThread() {
+    const takes = threadTakes()
+    if (takes.length === 0 || sending || view === null || view.row === null) return
+    const go = async () => {
+      const got = await Promise.all(takes.map((one) => one.go()))
+      const bad = got.find((one) => !one.ok)
+      return bad ?? { ok: true, said: `${takes.length} answered` }
+    }
+    await answer(
+      go,
+      takes.map((one) => one.word).join(' · '),
+      true,
+      takes.map((one) => one.row),
+    )
+  }
+
+  /** What Later does: sent now, and said over the next card once it is taken. */
+  async function answerNow(row, go) {
     sending = true
     say('Sending…', true)
     draw()
     const got = await go()
     sending = false
     if (got.ok) {
-      typed.delete(itemIdOf(row))
-      box.value = ''
-      fit()
       say('', true)
-      textIn(did, `${word} · ${row.project || 'Tade'} › ${agentOf(row)}`)
       opts.answered(itemIdOf(row))
     } else say(got.said, false)
     draw()
   }
+
+  // A page closed inside the hold sends what was pressed, as far as the browser lets it.
+  globalThis.addEventListener?.('pagehide', () => void sendHeld())
 
   function sendWords() {
     const words = view?.acts?.words ?? null
@@ -303,7 +465,7 @@ export function inboxCardOf(ctx, opts) {
     whens.hidden = !choosing || away
     hand.hidden = !handing() || away
     foot.hidden = globalThis.matchMedia?.('(pointer: fine)').matches !== true
-    textIn(foot, keysSaid(acts, row, leaves, choosing))
+    textIn(foot, keysSaid(acts, row, leaves, choosing, threadTakes().length))
     // A document with a question on it reads by this link, the open door above saying Read it.
     const reads = row.kind === 'doc' && acts.open !== null
     doc.hidden = !reads
@@ -311,6 +473,35 @@ export function inboxCardOf(ctx, opts) {
       textIn(doc, `¶ ${row.doc?.name ?? 'the document'} · read it`)
       if (doc.getAttribute('href') !== acts.open) doc.setAttribute('href', acts.open)
     }
+
+    // The thread: the same agent's other items, each a link to its card.
+    const others = threadIn(queue, row).slice(1)
+    thread.hidden = others.length === 0
+    textIn(threadHead, `Also from this agent · ${others.length}`)
+    keyed(
+      threadList,
+      others,
+      (one) => one.key,
+      () => into(el('li'), el('a', { class: 'up-row' })),
+      (item, one) => {
+        const link = item.firstChild
+        const star = one.waiting?.recommended
+        const main = star === null || star === undefined ? null : one.waiting.options?.[star]
+        textIn(
+          link,
+          `${kindOf(one).glyph} ${askedOf(one).replace(/\s+/g, ' ')}${main ? ` · ★ ${main}` : ''}`,
+        )
+        const href = pathOf({ ...HOME, item: itemIdOf(one) })
+        if (link.getAttribute('href') !== href) link.setAttribute('href', href)
+      },
+    )
+    const takes = threadTakes()
+    takeAll.hidden = takes.length === 0
+    textIn(
+      takeAll.querySelector('.btn-words') ?? takeAll,
+      `Take Tade’s ${takes.length} recommendations`,
+    )
+    takeAll.disabled = sending
 
     const ahead = upNextOf(queue, itemIdOf(row), UP_NEXT)
     textIn(nextHead, ahead.all === 0 ? 'Nothing after this one' : `Up next · ${ahead.all}`)
@@ -361,10 +552,18 @@ export function inboxCardOf(ctx, opts) {
       }
       draw()
     },
-    /** What the last answer did is said only over the card that came after it. */
+    /** What the last answer did is said only over the card that came after it; one still held is sent. */
     forget() {
-      textIn(did, '')
+      if (held?.timer !== null && held !== null) void sendHeld()
+      held = null
+      sayHeld()
     },
+    /** Whether an answer is held or was just sent, its line over the card still saying so. */
+    holding: () => held !== null,
+    /** `Y`: every recommendation the thread lists, as one held answer. */
+    takeAll: () => void takeThread(),
+    /** `u`: the answer still held taken back, or the one sent handed to Tade to undo. */
+    undo: () => undoHeld(),
     /** The keys: 1…9 answer, or with Later up a choice; r types. */
     pick(n) {
       if (choosing) {
@@ -413,17 +612,19 @@ function placeOfHref(href) {
  * The card's keys, once, at its foot: what each does for this item, as the
  * window's card says them (`footKeys`).
  */
-export function keysSaid(acts, row, leaves, choosing) {
+export function keysSaid(acts, row, leaves, choosing, takes = 0) {
   if (choosing) return `1–${LATER_CHOICES.length} leave it until then · l or esc keep it`
   if (row.waiting?.later) return 'l bring it back · j/k next'
   const n = acts.answers.length
   const parts = []
   if (n > 0) parts.push(n === 1 ? '1 pick' : `1–${Math.min(9, n)} pick`)
   if (n > 1 && acts.answers.some((one) => one.main)) parts.push('y recommended')
+  if (takes > 1) parts.push(`Y all ${takes}`)
   parts.push('j/k next')
   if (leaves) parts.push('l later')
   if (handing()) parts.push('t hand to Tade')
   if (acts.open !== null) parts.push('o open')
   if (acts.words !== null) parts.push('r answer in words')
+  parts.push('u undo')
   return parts.join(' · ')
 }

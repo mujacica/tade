@@ -49,6 +49,17 @@ export interface LaterCall {
   when: LaterAsk
 }
 
+/**
+ * Inbox items looked at on a paired device, as the window's DECISIONS writes
+ * them when they are on its screen (`inbox_seen`), so a look on the phone is
+ * not unread in the window. Each by its key and the `itemRev` it was drawn at.
+ */
+export interface SeenCall {
+  /** The items' revisions as the page drew them, in one `was`: what makes a replay the same look. */
+  was: string
+  items: readonly { item: string; was: string }[]
+}
+
 /** The ways a tool server is reached, as `tade mcp add` writes one. */
 export const SERVER_TRANSPORTS = ['stdio', 'http', 'sse'] as const
 
@@ -210,4 +221,5 @@ export interface PressActing {
   question(call: QuestionCall, from: From): Promise<Outcome>
   persona(call: PersonaCall, from: From): Promise<Outcome>
   later(call: LaterCall, from: From): Promise<Outcome>
+  seen(call: SeenCall, from: From): Promise<Outcome>
 }

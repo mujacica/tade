@@ -133,6 +133,7 @@ const acting: WebActing = {
   question: (call) => did('question', call),
   persona: (call) => did('persona', call),
   later: (call) => did('later', call),
+  seen: (call) => did('seen', call),
 }
 
 /** A question put with `tade_ask`, for the person, unanswered. */

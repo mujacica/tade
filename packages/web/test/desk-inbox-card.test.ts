@@ -18,6 +18,7 @@ import {
   seenIn,
   upNextOf,
 } from '../src/assets/next/inbox.js'
+import { UNDO_MS } from '../src/assets/next/inbox-card.js'
 import { HOME } from '../src/assets/next/place.js'
 import { emptyStore } from '../src/assets/store.js'
 import { NOW, project as projectFixture } from './fixtures.ts'
@@ -583,7 +584,9 @@ describe('the card’s own words', () => {
     const enter = (over: object = {}) =>
       box.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: 'Enter', ...over }))
     const settled = () => new Promise((done) => setTimeout(done, 0))
-    return { node, box, type, enter, posted, settled }
+    // What is answered goes once the card's hold is over (`UNDO_MS`).
+    const sent = () => new Promise((done) => setTimeout(done, UNDO_MS + 50))
+    return { node, box, type, enter, posted, settled, sent }
   }
 
   it('is the same box as every composer: one line, the arrow inside it, quiet while empty', async () => {
@@ -606,7 +609,7 @@ describe('the card’s own words', () => {
     await at.settled()
     expect(at.posted).toEqual([])
     at.enter()
-    await at.settled()
+    await at.sent()
     expect(at.posted).toHaveLength(1)
     expect(at.posted[0]).toMatchObject({ id: 'q1', words: 'neither' })
     expect(at.box.value).toBe('')
@@ -622,7 +625,7 @@ describe('the card’s own words', () => {
     ;(at.node.querySelector('.icard-own .send') as StillElement).dispatchEvent(
       new StillEvent('click'),
     )
-    await at.settled()
+    await at.sent()
     expect(at.posted).toHaveLength(1)
   })
 

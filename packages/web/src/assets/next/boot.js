@@ -342,7 +342,7 @@ function wireLinks() {
     const next = placeOf(url.search)
     // One item to another on the card is a step, never a page Back has to walk through.
     const stepped = onCard(next) && onCard(place)
-    if (stepped) card.forget()
+    // An answer still held keeps its Undo over whichever card is in front.
     go(
       next,
       stepped || (next.task !== null && place.task !== null && !narrow()) ? 'replace' : 'push',
@@ -494,7 +494,9 @@ function draw() {
   filter.update({ place, projects })
   screens.node.hidden = !screen
   // What waits on you, one at a time, where nothing else was opened.
-  card.node.hidden = !carded || read !== null || open !== null
+  // An answer still held keeps its line and Undo in view, with nothing after it.
+  const holding = place.view === 'you' && !onScreen() && !onTalk() && card.holding()
+  card.node.hidden = !(carded || holding) || read !== null || open !== null
   if (!card.node.hidden) {
     const here = placesIn(held.store.places).find((one) => one.id === HERE)?.name ?? ''
     card.update({ row: front.row, queue: front.queue, now, machine: here })
@@ -521,6 +523,8 @@ function draw() {
   docs.update({ row: held.store.had ? read : null, rows, place, now, alone })
   talk.update({ store: held.store, rows, now, on: onTalk(), alone })
   titleIn()
+  // The Inbox in front of somebody is looked at, as the window's is (`inbox_seen`).
+  if (place.view === 'you' && held.store.had && document.visibilityState === 'visible') inbox.look()
   keep(now)
 }
 

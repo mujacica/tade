@@ -33,6 +33,7 @@ interface Kept {
   maybe: boolean
   state: string
   said: string
+  inbox?: string[]
 }
 
 /** What a browser keeps, shared by every page opened on it. `broken` keeps nothing. */
@@ -347,6 +348,25 @@ describe('what is kept past the page', () => {
     next.box.restore()
     next.box.restore()
     expect(next.box.all().map((one) => one.key)).toEqual(['key9', 'key1'])
+  })
+
+  it('keeps the Inbox items handed with it, so a reload before it goes still hands them', async () => {
+    const first = world([no('stale')])
+    first.box.send('settle these', [], ['asked:q1', 'doc:tade/plan:plan.md'])
+    await first.settled()
+    expect(first.kept.waiting()[0]?.inbox).toEqual(['asked:q1', 'doc:tade/plan:plan.md'])
+    const next = world([yes], first.kept)
+    next.box.restore()
+    next.box.back()
+    await next.settled()
+    expect(next.asked.map((one) => [one.body.said, one.body.inbox])).toEqual([
+      ['settle these', ['asked:q1', 'doc:tade/plan:plan.md']],
+    ])
+    // One handed nothing keeps nothing of the sort.
+    const plain = world([no('stale')])
+    plain.box.send('just words')
+    await plain.settled()
+    expect(plain.kept.waiting()[0]).not.toHaveProperty('inbox')
   })
 
   it('that may have been sent is shown as that, and goes only on a press, as the same message', async () => {

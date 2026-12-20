@@ -25,8 +25,15 @@ function messageIn(one) {
     isText(one.said)
   if (!ok) return null
   const { key, words, at, files, maybe, state, said } = one
-  return { key, words, at, files, maybe, state, said }
+  // The Inbox items handed with it, by their keys: kept only where each is a key.
+  const inbox = Array.isArray(one.inbox)
+    ? one.inbox.filter((item) => isText(item) && item !== '').slice(0, INBOX_MOST)
+    : []
+  return { key, words, at, files, maybe, state, said, ...(inbox.length > 0 ? { inbox } : {}) }
 }
+
+/** The most Inbox items one message keeps handed with it. */
+const INBOX_MOST = 50
 
 /** What this pairing keeps, by conversation. Null where it is another's, or no such thing. */
 export function keptIn(text, device) {

@@ -223,6 +223,13 @@ export const INBOX_KEYS = {
   tick: 'x',
   /** Answer in your own words: the box takes the keyboard. */
   words: 'a',
+  /**
+   * Take every recommendation the card's thread lists — this item's and its
+   * agent's other questions' — never an approval, which has none.
+   */
+  thread: 'Y',
+  /** Take back the answer still being sent; once it has gone, hand it to Tade to undo. */
+  undo: 'u',
 } as const
 export type InboxKey = keyof typeof INBOX_KEYS
 

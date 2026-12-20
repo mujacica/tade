@@ -27,19 +27,36 @@
 
 /* What the last answer did: the window's green, over the next card. */
 .card-did {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
   padding: var(--s2) var(--s3);
   border-radius: var(--r);
   background: color-mix(in srgb, var(--st-done) 12%, var(--bg));
   color: var(--ink);
   font-size: var(--fs2);
 }
-.card-did::before {
+.card-did > span {
+  flex: 1;
+}
+.card-did > span::before {
   content: "✓ ";
   color: var(--st-done);
   font-weight: 700;
 }
-.card-did:empty {
+.card-did.is-bad {
+  background: color-mix(in srgb, var(--st-fail) 12%, var(--bg));
+}
+.card-did.is-bad > span::before {
+  content: "✗ ";
+  color: var(--st-fail);
+}
+/* Nothing answered here lately: no line. */
+.card-did:has(> span:empty) {
   display: none;
+}
+.card-undo {
+  min-height: 30px;
 }
 
 .icard {
@@ -403,4 +420,20 @@
 .row.is-back .s::before {
   content: "↺ ";
   color: var(--st-need);
+}
+
+/* The rest of its agent's thread: a link each, and Take all where there are recommendations. */
+.icard-thread {
+  display: grid;
+  gap: var(--s2);
+}
+.icard-thread[hidden] {
+  display: none;
+}
+.icard-thread-rows {
+  display: grid;
+  gap: var(--s1);
+}
+.icard-take-all {
+  justify-self: start;
 }

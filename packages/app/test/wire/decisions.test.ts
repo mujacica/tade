@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { answeredFrom, type Document, type EventInput, type TadeEvent } from '@tade/core'
-import { Moved, type WebActing } from '@tade/web'
+import { itemRev, Moved, type WebActing } from '@tade/web'
 import { describe, expect, it, vi } from 'vitest'
 import { blocked, task } from '../../../web/test/fixtures.ts'
 import { type Machines, NO_DETAIL } from '../../src/machines.ts'
@@ -15,7 +15,13 @@ import {
   withTasks,
 } from '../../src/model.ts'
 import { there } from '../../src/there.ts'
-import { DECISIONS_ACTIONS, waitingAnswers, wordsFor } from '../../src/view/decisions.ts'
+import {
+  DECISIONS_ACTIONS,
+  threadOf,
+  threadTakes,
+  waitingAnswers,
+  wordsFor,
+} from '../../src/view/decisions.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { Decisions } from '../../src/wire/decisions.ts'
 import type { ThereDoor } from '../../src/wire/server-agent.ts'
@@ -39,6 +45,8 @@ function windowWith(
     finished?: readonly string[]
     looked?: boolean
     readBrief?: (one: Document) => Promise<string | null>
+    /** How long an answer is held; 0, sent at once, unless a test is about the hold. */
+    holdMs?: number
   } = {},
 ) {
   let state: AppState = initialState()
@@ -126,6 +134,7 @@ function windowWith(
     ...(linked.machines ? { machines: () => linked.machines as Machines } : {}),
     ...(linked.there ? { there: () => linked.there ?? null } : {}),
     ...(linked.readBrief ? { readBrief: linked.readBrief } : {}),
+    holdMs: linked.holdMs ?? 0,
   })
   return {
     decisions,
@@ -696,6 +705,104 @@ describe('a document and the question about it', () => {
   })
 })
 
+describe('undo, and the thread of one agent', () => {
+  const ask = (seq: number, id: string, recommended: number | null, task = 'sentry/spacing') => {
+    const one = line(seq, 'question_asked', {
+      id,
+      question: `Question ${id}?`,
+      options: ['first', 'second'],
+      to: 'person',
+      by: 'orchestrator',
+      ...(recommended === null ? {} : { recommended }),
+    })
+    one.task = task
+    return one
+  }
+
+  /** What was written that is not a look: a look is `facts()`'s doing, not the answer's. */
+  const wrote = (w: ReturnType<typeof windowWith>) =>
+    w.appended.filter((one) => one.type !== 'inbox_seen')
+
+  it('holds an answer before it is written: u takes it back unsent, and the item is in front again', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const w = windowWith([], [ask(1, 'q1', null), ask(2, 'q2', null)], '/nowhere', {
+        holdMs: 5_000,
+      })
+      w.set({ side: 'decisions', decision: 'asked:q1' })
+      await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.('0 asked:q1')
+      // Held: nothing written, the next in front, and the card says so with u.
+      expect(wrote(w)).toEqual([])
+      expect(w.state.decision).toBe('asked:q2')
+      expect(w.decisions.waiting().map((one) => one.key)).toEqual(['asked:q2'])
+      expect(w.decisions.facts().inboxHeld).toMatchObject({ said: 'first', sending: true })
+      w.decisions.actions()[DECISIONS_ACTIONS.undo]?.('')
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(wrote(w)).toEqual([])
+      expect(w.state.decision).toBe('asked:q1')
+      expect(w.decisions.facts().inboxHeld).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('sends it once the hold is over, and then u hands it to Tade to undo what it can', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const w = windowWith([], [ask(1, 'q1', null)], '/nowhere', { holdMs: 5_000 })
+      w.set({ side: 'decisions', decision: 'asked:q1' })
+      await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.('1 asked:q1')
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(wrote(w)).toEqual([
+        expect.objectContaining({
+          type: 'question_answered',
+          detail: expect.objectContaining({ id: 'q1', answer: 'second' }),
+        }),
+      ])
+      // What was done stays over the card, with u for the way back.
+      expect(w.decisions.facts().inboxHeld).toMatchObject({ sending: false })
+      w.decisions.actions()[DECISIONS_ACTIONS.undo]?.('')
+      expect(w.noted.at(-1)).toContain('changed their mind')
+      expect(w.noted.at(-1)).toContain('answered "second"')
+      expect(wrote(w)).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('lists one agent’s questions together, and Y takes the recommendations it lists, never an approval', async () => {
+    const approval = task({
+      id: 'sentry/spacing',
+      state: 'blocked',
+      reason: { kind: 'approval', tool: 'Bash', also: 0 },
+      approval: { id: 'r1', tool: 'Bash', sinceAt: NOW, command: 'npm i' },
+    })
+    const w = windowWith(
+      [approval],
+      [ask(1, 'q1', 1), ask(2, 'q2', 0), ask(3, 'q3', null), ask(4, 'q4', 0, 'sentry/other')],
+    )
+    const first = w.decisions.waiting().find((one) => one.key === 'asked:q1')!
+    const thread = threadOf(w.decisions.waiting(), first)
+    expect(thread.map((one) => one.key).sort()).toEqual(
+      ['approval:sentry/spacing:r1', 'asked:q1', 'asked:q2', 'asked:q3'].sort(),
+    )
+    expect(threadTakes(thread).map((one) => [one.item.key, one.answer])).toEqual([
+      ['asked:q1', 'second'],
+      ['asked:q2', 'first'],
+    ])
+    w.set({ side: 'decisions', decision: 'asked:q1' })
+    w.decisions.actions()[DECISIONS_ACTIONS.thread]?.('asked:q1')
+    await new Promise((done) => setTimeout(done, 0))
+    expect(wrote(w).map((one) => [one.detail?.id, one.detail?.answer])).toEqual([
+      ['q1', 'second'],
+      ['q2', 'first'],
+    ])
+    // The approval, the unrecommended question and another agent's are left for the person.
+    expect(w.answered).toEqual([])
+    expect(w.state.decision).not.toBe('asked:q2')
+  })
+})
+
 describe('answering from a paired device, as DECISIONS answers', () => {
   const asked = line(1, 'question_asked', {
     id: 'q1',
@@ -754,6 +861,38 @@ describe('answering from a paired device, as DECISIONS answers', () => {
       w.decisions.answerAsked({ was: 'open', id: 'nope', picked: 0, words: '' }, DEVICE),
     ).rejects.toThrow('no question nope')
     expect(w.appended).toEqual([])
+  })
+
+  it('writes what a device looked at as seen, as a look here does, and only what still waits as drawn', async () => {
+    const w = windowWith([], [asked])
+    const one = w.decisions.waiting().find((each) => each.key === 'asked:q1')!
+    expect(one.seen).toBe(false)
+    const done = await w.decisions.seenAs(
+      {
+        was: 'x',
+        items: [
+          { item: 'asked:q1', was: itemRev(one.rev) },
+          // Changed since it was drawn, and gone: passed over, never refused.
+          { item: 'asked:q1', was: 'i-old' },
+          { item: 'asked:nope', was: 'i1' },
+        ],
+      },
+      DEVICE,
+    )
+    expect(done.did).toBe(true)
+    expect(w.appended).toEqual([
+      {
+        type: 'inbox_seen',
+        detail: { items: [`asked:q1@${one.rev}`], surface: 'away', by: DEVICE },
+      },
+    ])
+    // The same look again writes nothing more.
+    const again = await w.decisions.seenAs(
+      { was: 'x', items: [{ item: 'asked:q1', was: itemRev(one.rev) }] },
+      DEVICE,
+    )
+    expect(again.did).toBe(false)
+    expect(w.appended).toHaveLength(1)
   })
 
   it('uses a proposed persona as DECISIONS’ Use it does, written down as the device', async () => {

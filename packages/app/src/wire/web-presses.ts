@@ -34,6 +34,7 @@ import {
   type ResolveCall,
   type RunCall,
   type ScheduleCall,
+  type SeenCall,
   type ServerCall,
   type SkillCall,
   type WhereCall,
@@ -75,6 +76,7 @@ import { checksOf, treeAt } from './web-trees.ts'
 // | `question` | `Decisions.answerAsked`, DECISIONS' own answer | the question read again: still open, the option by its number |
 // | `persona` | `decidePersona`, as DECISIONS' Use it / Leave | its proposal read again, by when it was proposed |
 // | `later` | `Decisions.laterAs`, DECISIONS' own Later | the item read again: still waiting, at the rev shown |
+// | `seen` | `Decisions.seenAs`, DECISIONS' own look | each item read again: only one still waiting, at the rev shown, is written |
 //
 // Harness is the agent menu's own, beside model and account (`web-agent.ts`).
 
@@ -95,6 +97,8 @@ export interface PressDoors {
   persona?(call: PersonaCall, by: string): Promise<Outcome>
   /** An Inbox item left for later, or brought back, as DECISIONS does (`Decisions.laterAs`). */
   later?(call: LaterCall, by: string): Promise<Outcome>
+  /** Inbox items looked at on a device, written as DECISIONS writes a look (`Decisions.seenAs`). */
+  seen?(call: SeenCall, by: string): Promise<Outcome>
   /** The schedules as the window shows them. */
   schedules(): readonly ScheduleView[]
   /** What finishing work reads: a tree's checks, the reviews, and the extensions' tools as yours. */
@@ -311,6 +315,11 @@ export function pressActing(deps: ActingDeps & { presses: PressDoors }): PressAc
       const door = doors.later
       if (door === undefined) throw new NotOffered('nothing here holds the Inbox')
       return alone(`later ${call.item}`, call.was, () => door(call, byOf(from)))
+    },
+    seen: (call, from) => {
+      const door = doors.seen
+      if (door === undefined) throw new NotOffered('nothing here holds the Inbox')
+      return door(call, byOf(from))
     },
   }
 

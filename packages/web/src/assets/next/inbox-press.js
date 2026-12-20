@@ -291,6 +291,44 @@ export function answerOn(ctx, verb, row, typed) {
 }
 
 /**
+ * The rows of this machine's that wait on the person and read as new, as the
+ * `seen` verb names them: `{ item, was }` each, and none already sent from
+ * this page (`sent`, `item@was`). Pure.
+ */
+export function unseenOf(rows, sent) {
+  const out = []
+  for (const row of rows) {
+    const one = row.waiting ?? null
+    if (row.kind === 'there' || one === null || one.seen !== false || one.owner !== 'person')
+      continue
+    if (typeof one.rev !== 'string') continue
+    const was = itemRev(one.rev)
+    if (!sent.has(`${one.key}@${was}`)) out.push({ item: one.key, was })
+  }
+  return out.slice(0, 50)
+}
+
+/**
+ * Say what is on the Inbox in front of somebody was looked at (`seen`), so it
+ * is not new in the window either. Only where this device may answer it; what
+ * could not be said is said again at the next look.
+ */
+export async function sayLooked(ctx, rows, sent) {
+  if (actsOf(ctx.session()).steer !== true) return
+  const items = unseenOf(rows, sent)
+  if (items.length === 0) return
+  for (const one of items) sent.add(`${one.item}@${one.was}`)
+  const got = await deliver(ctx, 'seen', {
+    machine: 'here',
+    items,
+    was: itemRev(items.map((one) => `${one.item}@${one.was}`).join(' ')),
+    key: keyOf(),
+    rev: ctx.revOf(),
+  })
+  if (!got.ok) for (const one of items) sent.delete(`${one.item}@${one.was}`)
+}
+
+/**
  * Leave an item for later by one of `LATER_CHOICES`' `when`s, or bring it back
  * now (`back`): the `later` verb, the item named by its key and the rev it was
  * drawn at. Null for what cannot be: another machine's, or one not this

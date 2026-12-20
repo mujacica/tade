@@ -550,6 +550,25 @@ export function nextOf(queue, id) {
   return queue[at + 1] ?? queue[at - 1] ?? null
 }
 
+/**
+ * The thread an item is in, as the window's card draws it (`threadOf`): what
+ * else in the card's turn waits on the person from the same task, this one
+ * first. Joined by the task the fold carries, never by text; one on another
+ * machine is a thread of one.
+ */
+export function threadIn(queue, row) {
+  const task = row.waiting?.task ?? null
+  if (task === null || row.kind === 'there') return [row]
+  const rest = queue.filter(
+    (one) =>
+      one.key !== row.key &&
+      one.kind !== 'there' &&
+      one.waiting?.owner === 'person' &&
+      one.waiting?.task === task,
+  )
+  return [row, ...rest]
+}
+
 /** What comes after the item in front, in order: Up next, `most` of them, and how many follow in all. */
 export function upNextOf(queue, id, most = 3) {
   const at = queue.findIndex((row) => itemIdOf(row) === id)

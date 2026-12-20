@@ -1364,6 +1364,7 @@ declare module '*/assets/next/inbox.js' {
     before?: readonly string[],
   ): Row | null
   export function nextOf(queue: readonly Row[], id: string): Row | null
+  export function threadIn(queue: readonly Row[], row: Row): Row[]
   export function upNextOf(
     queue: readonly Row[],
     id: string | null,
@@ -1402,6 +1403,15 @@ declare module '*/assets/next/inbox-press.js' {
     typed: Record<string, unknown>,
   ): Promise<{ ok: boolean; said: string }>
   export const NOTHING_FOLLOWS: string
+  export function unseenOf(
+    rows: readonly unknown[],
+    sent: Set<string>,
+  ): { item: string; was: string }[]
+  export function sayLooked(
+    ctx: unknown,
+    rows: readonly unknown[],
+    sent: Set<string>,
+  ): Promise<void>
   export function laterOf(
     ctx: unknown,
     row: Record<string, any>,
@@ -1810,6 +1820,8 @@ declare module '*/assets/next/outbox.js' {
     said: string
     maybe: boolean
     lost: number
+    /** The Inbox items handed to Tade with it. */
+    inbox: readonly string[]
   }
   export function lostSaid(n: number): string
   export function outboxOf(deps: {
@@ -1836,7 +1848,7 @@ declare module '*/assets/next/outbox.js' {
   }): {
     all(): Waiting[]
     losing(): boolean
-    send(words: string, files?: readonly any[]): void
+    send(words: string, files?: readonly any[], inbox?: readonly string[]): string
     restore(): void
     sync(): void
     back(): void
@@ -1881,6 +1893,8 @@ declare module '*/assets/next/unsent.js' {
     maybe: boolean
     state: string
     said: string
+    /** The Inbox items handed with it, by key; absent for none. */
+    inbox?: string[]
   }
   interface Draft {
     words: string
@@ -2091,13 +2105,22 @@ declare module '*/assets/next/composer.js' {
 }
 
 declare module '*/assets/next/inbox-card.js' {
+  export const UNDO_MS: number
   export function inboxCardOf(
     ctx: unknown,
-    opts: { step(id: string, how: string): void; answered(id: string): void },
+    opts: {
+      step(id: string, how: string): void
+      answered(id: string): void
+      unanswered?(id: string): void
+      skip?(id: string): void
+    },
   ): {
     node: any
     update(view: { row: unknown; queue: readonly unknown[]; now: number; machine: string }): void
     forget(): void
+    holding(): boolean
+    undo(): void
+    takeAll(): void
     pick(n: number): void
     recommended(): void
     later(): void
@@ -2112,6 +2135,7 @@ declare module '*/assets/next/inbox-card.js' {
     row: Record<string, any>,
     leaves: boolean,
     choosing: boolean,
+    takes?: number,
   ): string
 }
 

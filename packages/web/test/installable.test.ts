@@ -359,8 +359,12 @@ describe('the real folder', () => {
     // `inbox.js`, `inbox.css`): about 2.5 KB, 144 KB then.
     // 147 KB until the complete phone sheets and keyboard (2026-12-20, asked for
     // by the person): about 1.7 KB on the first visit after the compact header
-    // moved into the lazy agent head.
-    expect(wire).toBeLessThan(147 * 1024)
+    // moved into the lazy agent head. 149 KB until the Inbox's undo, its
+    // agent's thread and the phone writing what it looked at (2026-12-20,
+    // asked for by the person): the card's 5 s hold with Undo and what was
+    // done, `seen`, the Inbox keys kept with a waiting message (`inbox-card.js`,
+    // `inbox-press.js`, `inbox-held.js`, `outbox.js`, `unsent.js`): about 2.2 KB.
+    expect(wire).toBeLessThan(149 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -464,7 +468,8 @@ describe('the real folder', () => {
     // until the Inbox decided by keys and left for later (above): about 2.7 KB.
     // 367 KB until the complete phone sheets and keyboard (above): about 4.5 KB
     // across the shared gesture, compact header, keyboard settling and the
-    // Server module allow-list, asked for by the person.
-    expect(wire).toBeLessThan(367 * 1024)
+    // Server module allow-list, asked for by the person. 369 KB until the
+    // Inbox's undo, thread and look (above): about 2.2 KB.
+    expect(wire).toBeLessThan(369 * 1024)
   })
 })

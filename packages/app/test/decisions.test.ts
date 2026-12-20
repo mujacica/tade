@@ -438,6 +438,55 @@ describe('the main pane', () => {
   })
 })
 
+describe('the card’s thread and its undo', () => {
+  const second: Waiting = {
+    ...asked,
+    key: 'asked:q2',
+    rev: 'person:q2',
+    says: 'Which colour for the rail?',
+    options: ['amber', 'blue'],
+    recommended: 1,
+    asked: 'q2',
+  }
+
+  it('lists the same agent’s other questions under the answers, and the Y that takes their recommendations', () => {
+    const text = lines(
+      renderDecision(frameOf([asked, second]), asked, 90, 40, COLOUR, NO_POINTER),
+    ).split('\n')
+    const also = text.findIndex((row) => row.includes('Also from this agent · 1'))
+    expect(also).toBeGreaterThan(text.findIndex((row) => row.includes('B · a page of its own')))
+    expect(text[also + 1]).toMatch(/\? Which colour for the rail\?.*★ blue/)
+    expect(text.some((row) => row.includes("Y Take Tade's 2 recommendations"))).toBe(true)
+    expect(text.some((row) => row.includes('Y all 2'))).toBe(true)
+    // One alone has no thread to draw.
+    const alone = lines(renderDecision(frameOf([asked]), asked, 90, 40, COLOUR, NO_POINTER)).split(
+      '\n',
+    )
+    expect(alone.some((row) => row.includes('Also from this agent'))).toBe(false)
+  })
+
+  it('says over the card an answer that is still being sent, and u to take it back', () => {
+    const held = { said: 'A · a tile on the rail', sending: true, until: NOW + 5_000 }
+    const text = lines(
+      renderDecision(frameOf([second], { inboxHeld: held }), second, 90, 30, COLOUR, NO_POINTER),
+    ).split('\n')
+    expect(text.some((row) => /◌ A · a tile.*sending · u undo/.test(row))).toBe(true)
+    const sent = lines(
+      renderDecision(
+        frameOf([second], {
+          inboxHeld: { ...held, said: 'told sentry/server-ui', sending: false },
+        }),
+        second,
+        90,
+        30,
+        COLOUR,
+        NO_POINTER,
+      ),
+    ).split('\n')
+    expect(sent.some((row) => /✓ told .*u hand it to Tade to undo/.test(row))).toBe(true)
+  })
+})
+
 describe('how long', () => {
   it('says the fewest characters', () => {
     expect(waited(NOW - 30_000, NOW)).toBe('now')

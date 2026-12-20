@@ -178,6 +178,7 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   question: { ...MACHINE, id: 'ask-1', picked: null, words: 'the answer typed' },
   persona: { ...MACHINE, name: 'reviewer', decision: 'use' },
   later: { ...MACHINE, item: 'asked:q1', when: 'morning' },
+  seen: { ...MACHINE, items: [{ item: 'asked:q1', was: 'i1a2b3' }] },
 }
 
 /** That verb's own valid body, with whatever a test wants changed. */
@@ -327,6 +328,8 @@ describe('the verb table', () => {
         ['persona', 'steer'],
         // An Inbox item left for later or brought back: when it is yours again, as `question` answers it.
         ['later', 'steer'],
+        // Inbox items looked at on a phone: whether they read as new, as `later` is about when.
+        ['seen', 'steer'],
         ['finished', 'agents'],
         ['schedule', 'agents'],
         ['hush', 'steer'],
@@ -629,6 +632,7 @@ describe('the lifecycle verbs', () => {
       'publish',
       'persona',
       'later',
+      'seen',
       'finished',
       'skill',
       'server',
@@ -980,6 +984,7 @@ describe('the route table', () => {
       '/api/act/proposal',
       '/api/act/persona',
       '/api/act/later',
+      '/api/act/seen',
       '/api/act/finished',
       '/api/act/schedule',
       '/api/act/hush',

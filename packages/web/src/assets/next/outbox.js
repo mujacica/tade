@@ -246,7 +246,11 @@ const NEW = {
   lost: 0,
 }
 
-/** One as it is kept: its words, and of its files only how many there were. */
+/**
+ * One as it is kept: its words, of its files only how many there were, and
+ * the Inbox items handed to Tade with it, so a reload before it goes keeps
+ * them handed (`inbox_handed` is written when it is sent).
+ */
 const recordOf = (one) => ({
   key: one.key,
   words: one.words,
@@ -255,11 +259,24 @@ const recordOf = (one) => ({
   maybe: one.maybe || one.air,
   state: one.state === 'sending' ? 'waiting' : one.state,
   said: one.said,
+  ...(one.inbox?.length > 0 ? { inbox: [...one.inbox] } : {}),
 })
 
 /** One that was kept, here again. What may have been sent, or lost its files, waits for a press. */
-function backFrom({ key, words, at, files, maybe, state, said }) {
-  const one = { ...NEW, key, words, at, files: [], lost: files, maybe, state, said, kept: true }
+function backFrom({ key, words, at, files, maybe, state, said, inbox = [] }) {
+  const one = {
+    ...NEW,
+    key,
+    words,
+    at,
+    files: [],
+    inbox,
+    lost: files,
+    maybe,
+    state,
+    said,
+    kept: true,
+  }
   // What was said then, that it is tried again, is not so now.
   if (maybe) return { ...one, state: 'maybe', said: '' }
   return files > 0 && state === 'waiting' ? { ...one, state: 'refused', said: '' } : one

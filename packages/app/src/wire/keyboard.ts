@@ -32,7 +32,15 @@ import {
   withSelection,
 } from '../input.ts'
 import { keyOutcome } from '../keymap.ts'
-import { afterLeader, appKey, forLane, inboxKeyOf, normalKey, pasteKey } from '../keys.ts'
+import {
+  afterLeader,
+  appKey,
+  forLane,
+  INBOX_KEYS,
+  inboxKeyOf,
+  normalKey,
+  pasteKey,
+} from '../keys.ts'
 import { resolveLayout } from '../layout.ts'
 import {
   type AppState,
@@ -432,6 +440,15 @@ export class Keyboard implements Subject {
       return { consume: true }
     // Nothing focused means the orchestrator is, and it is a thing you type
     // at: a window with no agents used to swallow every keystroke.
+    // `u` with the Inbox in front and no card: the last answer, taken back or handed to Tade.
+    if (
+      inboxInFront(this.wire.state) &&
+      this.wire.state.decision === null &&
+      parseKey(data) === INBOX_KEYS.undo
+    ) {
+      this.deps.run(DECISIONS_ACTIONS.undo)
+      return { consume: true }
+    }
     // The Inbox in front is the same: the agent behind it is nobody's to type at.
     if (
       (this.wire.state.focused === null || inboxInFront(this.wire.state)) &&
@@ -477,6 +494,8 @@ export class Keyboard implements Subject {
       hand: DECISIONS_ACTIONS.hand,
       open: `${DECISIONS_ACTIONS.open}${card}`,
       tick: `${DECISIONS_ACTIONS.tick}${card}`,
+      thread: `${DECISIONS_ACTIONS.thread}${card}`,
+      undo: DECISIONS_ACTIONS.undo,
     }
     const does = what === null ? undefined : action[what]
     if (does !== undefined) {

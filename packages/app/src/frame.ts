@@ -647,6 +647,12 @@ export interface Frame {
    */
   /** How the card takes the keys (`AppState.inboxMode`): its foot and Later's choices read it. */
   inboxMode?: 'keys' | 'box' | 'later'
+  /**
+   * The Inbox's last answer (`Decisions.holding`): while `sending`, held and
+   * not yet written, `u` takes it back; once sent, what was done, and `u`
+   * hands it to Tade to undo. Said over the card that came after it.
+   */
+  inboxHeld?: { said: string; sending: boolean; until: number } | null
   inboxBox?: {
     key: string
     lines: readonly string[]

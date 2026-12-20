@@ -23,6 +23,11 @@ import { SaidSchema } from './said.ts'
 export const WaitingRowSchema = z.strictObject({
   /** Stable while it waits (`Waiting.key`): what a page keys a row by. */
   key: z.string(),
+  /**
+   * What it asks, as it stands (`Waiting.rev`): what a page's Later and look
+   * name it at (`itemRev`), so one that changed since it was drawn is refused.
+   */
+  rev: z.string().max(400),
   kind: z.enum(WAITING_KINDS),
   group: z.enum(WAITING_GROUPS),
   owner: z.enum(['person', 'orchestrator', 'later']),
@@ -117,6 +122,7 @@ export function inboxOut(inbox: InboxIn, budget: Pick<Budget, 'text'>): InboxOut
   return {
     waiting: inbox.waiting.slice(0, INBOX_MOST.waiting).map((one) => ({
       key: one.key,
+      rev: one.rev.slice(0, 400),
       kind: one.kind,
       group: one.group,
       owner: one.owner,

@@ -84,6 +84,24 @@ const LaterBody = z.strictObject({
   when: z.enum(LATER_ASKS),
 })
 
+/** The items looked at, by key and the rev each was drawn at: compared with what waits, never parsed. */
+const SeenBody = z.strictObject({
+  ...OnMachine,
+  items: z
+    .array(
+      z.strictObject({
+        item: z
+          .string()
+          .min(1)
+          .max(400)
+          .refine((key) => !/\p{Cc}/u.test(key)),
+        was: z.string().min(1).max(64),
+      }),
+    )
+    .min(1)
+    .max(50),
+})
+
 const ScheduleBody = z.strictObject({
   ...OnProject,
   name: authored(120).refine((name) => !/\p{Cc}/u.test(name)),
@@ -297,6 +315,26 @@ export const LATER: Verb = verbOf({
       acting.later({ was, item, when }, from),
 })
 
+/**
+ * Inbox items looked at on a paired device, written as DECISIONS writes what
+ * is on its screen (`inbox_seen`): `steer`, as `later` is — it is about what
+ * already waits on the person, and changes nothing but whether it reads as new.
+ */
+export const SEEN: Verb = verbOf({
+  name: 'seen',
+  needs: 'steer',
+  about: 'say which Inbox items were looked at here, so they are not new in the window',
+  on: 'machine',
+  body: SeenBody,
+  target: onMachine,
+  fields: ({ items }) => ({ items }),
+  said: () => 'looked at the Inbox',
+  run:
+    ({ was, items }): Asked['run'] =>
+    (acting, from) =>
+      acting.seen({ was, items }, from),
+})
+
 /** Close every finished agent, as the window's Close finished does. Two presses and a literal. */
 export const FINISHED: Verb = verbOf({
   name: 'finished',
@@ -488,6 +526,7 @@ export const PRESS_VERBS: readonly Verb[] = [
   PROPOSAL,
   PERSONA,
   LATER,
+  SEEN,
   FINISHED,
   SCHEDULE,
   HUSH,

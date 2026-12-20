@@ -85,6 +85,12 @@ export function wireKeys(ctx, { moving, pane, docs, screens, talk, card, onTalk,
 
 /** A key at the Inbox's card in front: true where it was the card's, and so taken. */
 function cardKey(card, key, event) {
+  // `Y` (shift) takes the thread's recommendations; `y` the one in front's.
+  if (event.key === 'Y') {
+    card.takeAll()
+    event.preventDefault()
+    return true
+  }
   const does = {
     y: () => card.recommended(),
     j: () => card.step(1),
@@ -94,6 +100,7 @@ function cardKey(card, key, event) {
     l: () => card.later(),
     t: () => card.hand(),
     o: () => card.open(),
+    u: () => card.undo(),
   }[key]
   if (/^[1-9]$/.test(key)) card.pick(Number(key) - 1)
   else if (does !== undefined) does()
