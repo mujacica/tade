@@ -43,6 +43,7 @@ const KEEPERS = new Map([
   ['next/restart-hidden.js', 'RESTART_HIDDEN_KEY'],
   ['next/copy-hidden.js', 'COPY_HIDDEN_KEY'],
   ['next/theme.js', 'THEME_KEY'],
+  ['next/agent-lifecycle.js', 'DONE_FILTER'],
   ['unsent.js', 'UNSENT_KEY'],
   ['next/unsent.js', 'UNSENT_KEY'],
 ])
@@ -231,11 +232,12 @@ describe('what the client may never do', () => {
       const text = readFileSync(join(DIR, name), 'utf8')
       expect(text, name).not.toContain('document.cookie')
       expect(text, name).not.toContain('sessionStorage')
-      // **Five things are kept in `localStorage`.** How wide or tall each pane
+      // **Six things are kept in `localStorage`.** How wide or tall each pane
       // was dragged (`next/sizes.js`), which version of Tade the restart bar was put
       // away for (`next/restart-hidden.js`), why no copy of the page was kept when
       // its bar was put away (`next/copy-hidden.js`), light, dark or the system's as
-      // this device chose it (`next/theme.js`), and **the person's own words**, on
+      // this device chose it (`next/theme.js`), the Agents list's Hide finished
+      // switch (`next/agent-lifecycle.js`), and **the person's own words**, on
       // their yes: what they typed to Tade or an agent on the Desk and have not sent
       // (`next/unsent.js`, deleted by `unsent.js`; `desk-unsent.test.ts`,
       // `UNSENT_IS_KEPT`). Another file
@@ -247,7 +249,8 @@ describe('what the client may never do', () => {
   it('keeps nothing in localStorage but the Desk’s pane sizes and its unsent words, each under one key', () => {
     for (const [name, named] of KEEPERS) {
       const text = readFileSync(join(DIR, name), 'utf8')
-      const uses = [...text.matchAll(/localStorage\?\.(\w+)\(([^)]*)\)/g)].map((one) => [
+      // The `)?` allows the parenthesised form `(storage ?? globalThis.localStorage)?.getItem(…)`.
+      const uses = [...text.matchAll(/localStorage\)?\?\.(\w+)\(([^)]*)\)/g)].map((one) => [
         one[1],
         (one[2] ?? '').split(',')[0]?.trim(),
       ])
