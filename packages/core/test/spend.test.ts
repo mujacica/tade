@@ -3,6 +3,7 @@ import { checkBudget } from '../src/budget.ts'
 import type { TadeEvent } from '../src/events.ts'
 import { estimateUsd, type ModelPrice, PRICES_TAKEN, priceFor, pricesFrom } from '../src/prices.ts'
 import {
+  keySpendFrom,
   modelDetail,
   modelIdentity,
   modelIn,
@@ -835,6 +836,78 @@ describe('pricing what a harness will not', () => {
     expect(report.total.usdEstimated).toBe(0.5)
     expect(report.total.usdListed).toBeCloseTo(1.75, 6)
     expect(pricedOf(report.total)).toBe('mixed')
+  })
+})
+
+describe('API-key spend', () => {
+  const daysAgo = (days: number): string => {
+    const at = new Date(NOW)
+    at.setDate(at.getDate() - days)
+    return at.toISOString()
+  }
+  const keyed = (provider: string, days: number, usd: number, over: Record<string, unknown> = {}) =>
+    usage({
+      ts: daysAgo(days),
+      detail: {
+        harness: 'durable',
+        provider,
+        plan: false,
+        priced: 'exact',
+        tokens: 100,
+        usd,
+        ...over,
+      },
+    })
+
+  it('folds only a key actually set and paid for something, with plan usage left out', () => {
+    const rows = keySpendFrom(
+      [
+        keyed('openrouter', 0, 1.25),
+        keyed('openrouter', 0, 50, { plan: true, tokens: 500 }),
+        keyed('openrouter', 6, 2.75),
+        keyed('openrouter', 7, 99),
+        keyed('anthropic', 0, 0.5),
+        keyed('free-router', 0, 0),
+        keyed('claude-code', 0, 50, { plan: true, tokens: 500 }),
+      ],
+      [
+        {
+          provider: 'openrouter',
+          credential: { kind: 'env-key', variable: 'OPENROUTER_API_KEY' },
+          reportedUsd: 12.5,
+          creditRemaining: 46,
+          limit: 50,
+          limitRemaining: 20,
+          reportedAt: NOW,
+          problem: null,
+        },
+        {
+          provider: 'mistral',
+          credential: { kind: 'api-key' },
+          reportedUsd: null,
+          creditRemaining: null,
+          limit: null,
+          limitRemaining: null,
+          reportedAt: null,
+          problem: null,
+        },
+      ],
+      { now: NOW },
+    )
+    const openrouter = rows.find((one) => one.provider === 'openrouter')
+    expect(openrouter?.today.usd).toBe(1.25)
+    expect(openrouter?.today.tokens).toBe(600)
+    expect(openrouter?.today.tokensOnPlan).toBe(500)
+    expect(openrouter?.week.usd).toBe(4)
+    expect(openrouter?.reportedUsd).toBe(12.5)
+    expect(openrouter?.creditRemaining).toBe(46)
+    expect(openrouter?.credential).toEqual({
+      kind: 'env-key',
+      variable: 'OPENROUTER_API_KEY',
+    })
+    // No current key, no row — even with journal spend. A set key with no
+    // key-paid use is not a row either, and plan-priced dollars are not key money.
+    expect(rows.map((one) => one.provider)).toEqual(['openrouter'])
   })
 })
 

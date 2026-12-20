@@ -14,6 +14,7 @@ import {
   type Unclosed,
 } from '@tade/core'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
+import { readApiKeySpend } from '@tade/harnesses-durable/api-key-spend'
 import { credentials, keyVariables } from '@tade/harnesses-durable/pi-models'
 import { shownServers, wholeServers } from '@tade/mcp-broker'
 import {
@@ -265,6 +266,8 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           // is, which is the whole point of asking one.
           // Signed in, or a key: which one is paying, said beside the model.
           credentials: () => credentials(),
+          // What the providers themselves say a key has spent, on Live's slow clock.
+          keyReadings: () => readApiKeySpend(),
           // Which variable each key is read from, by name: never a value.
           keyVariables: keyVariables(),
           restartThinker: () => thinking.restart(),

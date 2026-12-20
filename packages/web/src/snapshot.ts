@@ -779,6 +779,8 @@ export function snapshotOf(
     host: input.host ?? null,
     // The foot's lines, where the window hands them (`foot.ts`).
     ...(input.foot === undefined ? {} : { foot: [...input.foot] }),
+    // API-key spend, already cleaned and bounded by the window (`api-keys.ts`).
+    ...(input.apiKeys === undefined ? {} : { apiKeys: [...input.apiKeys] }),
     // The machine rail, where the window hands one (`place-rows.ts`).
     ...(input.places === undefined ? {} : { places: placeRows(input.places) }),
     // What waits on the person, where the window hands it (`inbox-out.ts`).

@@ -1,5 +1,6 @@
 import type { AgentMark, DoneRule, PlanStanding, ReviewState, Spend, TaskState } from '@tade/core'
 import type { AgentLane, Can, Cannot, ProjectFacts, TaskFacts } from './acting.ts'
+import type { ApiKeyRow } from './api-keys.ts'
 import type { Places } from './command.ts'
 import type { CallWaiting } from './conversation.ts'
 import type { DeskIn } from './desk.ts'
@@ -764,6 +765,8 @@ export interface SnapshotInput {
    * (`footOut`). Absent where the window hands none.
    */
   foot?: readonly FootItem[]
+  /** API-key spend beside the foot's plans, already cleaned (`apiKeysOut`). */
+  apiKeys?: readonly ApiKeyRow[]
   /**
    * The machine rail's places, this machine first (`PlaceSource.places`).
    * Absent where the window hands none, which is this machine alone.

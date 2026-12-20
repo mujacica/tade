@@ -1,11 +1,11 @@
 import { stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui'
-import type { PlanSource, TadeEvent } from '@tade/core'
+import { noSpend, type PlanSource, type TadeEvent } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { drawPanel, type PanelContext } from '../src/panels/context.ts'
 import { type SpendPanel, spendPanel } from '../src/panels/spend/state.ts'
 import { nameLines, SPEND_WIDTH, spendColumns } from '../src/panels/spend/view.ts'
 import { COLOUR } from '../src/skin.ts'
-import { type SpendBy, spendView } from '../src/spend.ts'
+import { apiKeyRows, type SpendBy, spendView } from '../src/spend.ts'
 
 // What the Spend table has to be true at every width.
 //
@@ -981,6 +981,49 @@ describe('a long name at any width', () => {
     ]).join('\n')
     expect(rows).toContain('—')
     expect(rows).not.toContain('954')
+  })
+})
+
+describe('API keys beside plans', () => {
+  it('draws one line with key-paid tokens and cost, and the provider’s own exact figure', () => {
+    const today = {
+      ...noSpend(),
+      tokens: 1_000,
+      tokensOnPlan: 200,
+      usd: 1.24,
+      usdEstimated: 1.24,
+      hasCost: true,
+    }
+    const week = { ...noSpend(), usd: 3.8, usdExact: 3.8, hasCost: true }
+    const view = {
+      ...viewBy('agent'),
+      apiKeys: apiKeyRows([
+        {
+          provider: 'openrouter',
+          credential: { kind: 'env-key', variable: 'OPENROUTER_API_KEY' },
+          today,
+          week,
+          reportedUsd: 12.5,
+          creditRemaining: 46,
+          limit: 50,
+          limitRemaining: 20,
+          reportedAt: NOW,
+          problem: null,
+        },
+      ]),
+    }
+    const lines = drawPanel(spendPanel(), context({ spend: view })).panel.rows.map((row) =>
+      stripTerminalSequences(row),
+    )
+    const rows = lines.join('\n')
+    expect(rows).toContain('API KEYS')
+    expect(rows).toContain('OpenRouter · 800 tok · ~$1.24 today · $3.80 7d')
+    expect(rows).toContain('OpenRouter reported $12.50')
+    expect(rows).toContain('$46.00…')
+    expect(lines.filter((line) => line.includes('OpenRouter'))).toHaveLength(1)
+    expect(rows).not.toContain('Tade:')
+    expect(rows).not.toContain('not set')
+    expect(rows).not.toContain('sk-secret')
   })
 })
 

@@ -10,6 +10,7 @@ import {
 } from '@tade/web'
 import { projects } from '../model.ts'
 import {
+  type ApiKeyRow,
   SPEND_BY,
   SPEND_WINDOWS,
   type SpendBy,
@@ -40,6 +41,7 @@ export function usageNow(wire: Wiring, window: SpendWindow, by: SpendBy): SpendV
     plan: client.planUsage(),
     prices: pricesFrom(config.prices),
     accounts: config.accounts,
+    apiKeys: live.apiKeySpend() ?? [],
     budgets: Object.fromEntries(
       Object.entries(config.projects).map(([name, one]) => [name, one.budget]),
     ),
@@ -104,6 +106,13 @@ export function usagePage(
               }),
             ),
         }),
+        ...(view.apiKeys?.length
+          ? [
+              partOf('api-keys', 'API keys', {
+                rows: view.apiKeys.map((one) => apiKeyRow(one)),
+              }),
+            ]
+          : []),
         partOf('total', 'Total', { rows: [totalRow(view)] }),
         partOf('rows', 'By what', {
           said: view.rows.length === 0 ? `Nothing ${over}.` : '',
@@ -125,6 +134,32 @@ export function usagePage(
       wanted.from,
     ),
   }
+}
+
+/** One key's Tade spend beside its provider's own figures, in separate facts and no total. */
+function apiKeyRow(one: ApiKeyRow): PlainRow {
+  return rowOf(one.id, one.label, {
+    said: `${one.provider} · ${one.tokens} · ${one.today} today · ${one.week} in 7 days${one.problem ? ` · ${one.problem}` : ''}`,
+    tone: one.problem === null ? '' : 'quiet',
+    facts: [
+      ...(one.reported === null
+        ? []
+        : [
+            {
+              name: `${one.provider} reported`,
+              words: `${one.reported} used through this key`,
+              tone: '' as const,
+            },
+          ]),
+      ...(one.creditRemaining === null
+        ? []
+        : [{ name: 'Credit left', words: one.creditRemaining, tone: '' as const }]),
+      ...(one.limit === null ? [] : [{ name: 'Key limit', words: one.limit, tone: '' as const }]),
+      ...(one.limitRemaining === null
+        ? []
+        : [{ name: 'Key left', words: one.limitRemaining, tone: '' as const }]),
+    ],
+  })
 }
 
 /**

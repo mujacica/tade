@@ -28,9 +28,9 @@ const tasks: TaskSnapshot[] = [
  * Eighty columns unless said, which is narrow enough that everything shedable
  * has been shed — so what is left is what this slot keeps whatever happens.
  */
-const strip = (spend: Frame['spend'], width = 80): string => {
+const strip = (spend: Frame['spend'], width = 80, apiKeys?: Frame['apiKeys']): string => {
   const state = withTasks(withProjects(initialState(), ['checkout']), tasks)
-  const rows = renderApp(state, { width, height: 24, screen: '', spend })
+  const rows = renderApp(state, { width, height: 24, screen: '', spend, apiKeys })
   return plain(rows[rows.length - 1] ?? '')
 }
 
@@ -170,5 +170,31 @@ describe('what today cost, in the strip', () => {
     })
     expect(narrow).toContain('$9.64 today ▾')
     expect(narrow).not.toContain('at list')
+  })
+
+  it('draws one line for a key in use: provider, tokens, and cost today and over seven days', () => {
+    const footer = strip({ tokens: 100, usd: 2, hasCost: true, byTask: {} }, 240, [
+      {
+        id: 'openrouter',
+        provider: 'OpenRouter',
+        label: 'OpenRouter key from OPENROUTER_API_KEY',
+        tokens: '100 tok',
+        today: '~$1.24',
+        week: '$3.80',
+        reported: '$12.50',
+        creditRemaining: '$46.00',
+        limit: '$50.00',
+        limitRemaining: '$20.00',
+        problem: null,
+      },
+    ])
+    expect(footer).toContain('OpenRouter · 100 tok · ~$1.24 today · $3.80 7d')
+    expect(footer).not.toContain('OPENROUTER_API_KEY')
+    expect(footer).not.toContain('Tade ~')
+    expect(footer).not.toContain('OpenRouter reported')
+    expect(footer).not.toContain('$46.00 credit left')
+    expect(footer).toContain('$2.00 today ▾')
+    expect(footer).not.toContain('$15.74')
+    expect(footer).not.toContain('sk-secret')
   })
 })

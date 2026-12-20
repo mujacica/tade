@@ -8,6 +8,7 @@ import type {
   DomainSeen,
   FreshLook,
   Holding,
+  KeyReading,
   ToldPrint,
 } from '@tade/core'
 import type { ExtensionHost, ExtensionWorkbench } from '@tade/extensions-core'
@@ -294,6 +295,8 @@ export interface AppOptions {
   models?: (harness: string) => Promise<HarnessModels>
   /** How each provider with credentials is paid for: signed in, or a key. */
   credentials?: () => Promise<Record<string, 'signed-in' | 'api-key' | 'env-key'>>
+  /** Providers' own API-key figures, read by `Live` on a slow clock and cached. */
+  keyReadings?: () => Promise<readonly KeyReading[]>
   /**
    * The environment variable each provider's key is read from, by provider,
    * where one is set: names only, never a value, read once by whoever started

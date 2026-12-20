@@ -469,6 +469,39 @@ describe('usage', () => {
     expect(rows.find((one) => one.key === 'web')?.said).toBe('No budget')
     expect(rows.find((one) => one.key === 'idle')).toBeUndefined()
   })
+  it('puts a key in use beside the plans: provider, tokens and cost, with the provider’s own facts', () => {
+    const page = usagePage(WANTED, () =>
+      view({
+        apiKeys: [
+          {
+            id: 'openrouter',
+            provider: 'OpenRouter',
+            label: 'OpenRouter key from OPENROUTER_API_KEY',
+            tokens: '100 tok',
+            today: '~$1.24',
+            week: '$3.80',
+            reported: '$12.50',
+            creditRemaining: '$46.00',
+            limit: '$50.00',
+            limitRemaining: '$20.00',
+            problem: null,
+          },
+        ],
+      }),
+    )
+    expect(page.parts.map((one) => one.key).slice(0, 3)).toEqual(['plans', 'api-keys', 'total'])
+    const row = page.parts.find((one) => one.key === 'api-keys')?.rows[0]
+    expect(row?.name).toBe('OpenRouter key from OPENROUTER_API_KEY')
+    expect(row?.said).toBe('OpenRouter · 100 tok · ~$1.24 today · $3.80 in 7 days')
+    expect(row?.facts).toContainEqual({
+      name: 'OpenRouter reported',
+      words: '$12.50 used through this key',
+      tone: '',
+    })
+    expect(row?.facts).toContainEqual({ name: 'Credit left', words: '$46.00', tone: '' })
+    expect(row?.facts).toContainEqual({ name: 'Key left', words: '$20.00', tone: '' })
+    expect(rowsOf(page).find((one) => one.key === 'total')?.name).toBe('—')
+  })
 })
 
 describe('extensions and tool servers', () => {

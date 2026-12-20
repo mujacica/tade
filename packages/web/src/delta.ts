@@ -127,9 +127,11 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
   const settled = !same(was.settled ?? [], is.settled ?? [])
   const host = !same(was.host ?? null, is.host ?? null)
   const foot = !same(was.foot ?? [], is.foot ?? [])
+  const apiKeys = !same(was.apiKeys ?? [], is.apiKeys ?? [])
   const places = !same(was.places ?? [], is.places ?? [])
   const inbox = !same(was.inbox ?? null, is.inbox ?? null)
-  if (!moved && !fresh && !you && !settled && !host && !foot && !places && !inbox) return null
+  if (!moved && !fresh && !you && !settled && !host && !foot && !apiKeys && !places && !inbox)
+    return null
 
   // Six row types, one shape: the maps are built loosely and named once here.
   // The schema is what holds them (`DeltaSchema`), and the test that parses
@@ -153,6 +155,7 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
   if (settled) delta.settled = is.settled ?? []
   if (host) delta.host = is.host ?? null
   if (foot) delta.foot = is.foot ?? []
+  if (apiKeys) delta.apiKeys = is.apiKeys ?? null
   if (places) delta.places = is.places ?? []
   if (inbox && is.inbox !== undefined) delta.inbox = is.inbox
   return delta
@@ -243,6 +246,14 @@ export function applyDelta(snapshot: Snapshot, delta: Delta): Snapshot {
       : snapshot.foot !== undefined
         ? { foot: snapshot.foot }
         : {}),
+    // API-key spend, whole: null is the field going away, not an empty row.
+    ...(delta.apiKeys === null
+      ? {}
+      : delta.apiKeys !== undefined
+        ? { apiKeys: delta.apiKeys }
+        : snapshot.apiKeys !== undefined
+          ? { apiKeys: snapshot.apiKeys }
+          : {}),
     // The rail, whole: a handful of tiles, so nothing finer than replacing them.
     ...(delta.places !== undefined
       ? { places: delta.places }

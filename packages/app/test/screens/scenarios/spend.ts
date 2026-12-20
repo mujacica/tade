@@ -1,6 +1,6 @@
-import { noRuntime, type PlanSource, planStandings } from '@tade/core/pure'
+import { noRuntime, noSpend, type PlanSource, planStandings, spendFrom } from '@tade/core/pure'
 import { spendPanel } from '../../../src/panels/spend/state.ts'
-import { spendView } from '../../../src/spend.ts'
+import { apiKeyRows, spendView } from '../../../src/spend.ts'
 import { base, frame, NOW, ran, type Scenario, usage } from './fixtures.ts'
 
 // What the agents cost: by task and by model, priced and estimated kept apart.
@@ -136,6 +136,24 @@ const strip = {
   runtime: { ...noRuntime(), ms: 7_500_000, runs: 3, running: true, workingMs: 3_100_000 },
 }
 
+/** One OpenRouter key beside the plans: this journal's fold and OpenRouter's own reading. */
+const openrouter = spendFrom(spent, { since: 0 }).byProvider.openrouter ?? noSpend()
+const keyFold = [
+  {
+    provider: 'openrouter',
+    credential: { kind: 'env-key' as const, variable: 'OPENROUTER_API_KEY' },
+    today: openrouter,
+    week: openrouter,
+    reportedUsd: 12.5,
+    creditRemaining: 46,
+    limit: 50,
+    limitRemaining: 20,
+    reportedAt: NOW,
+    problem: null,
+  },
+]
+const apiKeys = apiKeyRows(keyFold)
+
 /**
  * The same morning on a subscription: every token counted, every hour counted,
  * and no money anywhere — which is what a harness whose own sign-in is a plan
@@ -164,11 +182,12 @@ export const SPEND_SCREENS: Scenario[] = [
   {
     name: 'spend',
     about:
-      'The Spend panel: the orchestrator and every agent today, each project against its budget, and how much of each subscription is left.',
+      'The Spend panel: the orchestrator and every agent today, each project against its budget, how much of each subscription is left, and an OpenRouter key’s Tade spend beside OpenRouter’s own figure.',
     state: { ...base(), panel: spendPanel() },
     frame: frame({
       spend: strip,
       plan: planStandings(plans, NOW),
+      apiKeys,
       spendView: spendView(spent, {
         window: 'today',
         by: 'agent',
@@ -178,6 +197,7 @@ export const SPEND_SCREENS: Scenario[] = [
         budgets: { checkout: { usd_per_day: 5 } },
         runs: ran,
         plan: plans,
+        apiKeys: keyFold,
       }),
     }),
   },
@@ -192,6 +212,7 @@ export const SPEND_SCREENS: Scenario[] = [
     frame: frame({
       spend: strip,
       plan: planStandings(plans, NOW),
+      apiKeys,
       spendView: spendView(spent, {
         window: 'today',
         by: 'model',
@@ -201,6 +222,7 @@ export const SPEND_SCREENS: Scenario[] = [
         budgets: { checkout: { usd_per_day: 5 } },
         runs: ran,
         plan: plans,
+        apiKeys: keyFold,
       }),
     }),
   },

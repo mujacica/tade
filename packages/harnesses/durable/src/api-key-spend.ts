@@ -1,0 +1,219 @@
+import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import type { KeyReading } from '@tade/core'
+import { agentDir } from './agent-dir.ts'
+import { credentials, keyVariables } from './pi-models.ts'
+
+// What each API key has spent, beside what Tade folds from its own journal.
+// Only OpenRouter offers the two figures read here: its key endpoint's usage
+// and limit, and its credits endpoint's account balance. The key goes in the
+// Authorization header of that request and nowhere else — never in a row, an
+// error, a URL or the reading handed back.
+
+const OPENROUTER = 'https://openrouter.ai/api/v1'
+const READ_MS = 10_000
+
+export interface ApiKeySpendOptions {
+  home?: string
+  env?: NodeJS.ProcessEnv
+  /** OpenRouter's API root, replaced by a fake server in a test. */
+  baseUrl?: string
+  fetch?: typeof globalThis.fetch
+  timeoutMs?: number
+  now?: () => number
+}
+
+/** Every key pi can pay with, and OpenRouter's own figures where it has one. */
+export async function readApiKeySpend(
+  opts: ApiKeySpendOptions = {},
+): Promise<readonly KeyReading[]> {
+  const home = opts.home ?? homedir()
+  const env = opts.env ?? process.env
+  const paid = await credentials(home, env)
+  const variables = keyVariables(env)
+  const rows = Object.entries(paid)
+    .filter(([, kind]) => kind === 'api-key' || kind === 'env-key')
+    .map(([provider, kind]): KeyReading => {
+      const credential: KeyReading['credential'] =
+        kind === 'env-key'
+          ? {
+              kind: 'env-key',
+              ...(variables[provider] ? { variable: variables[provider] } : {}),
+            }
+          : { kind: 'api-key' }
+      return {
+        provider,
+        credential,
+        reportedUsd: null,
+        creditRemaining: null,
+        limit: null,
+        limitRemaining: null,
+        reportedAt: null,
+        problem: null,
+      }
+    })
+    .sort((a, b) => a.provider.localeCompare(b.provider))
+  const openrouter = rows.find((one) => one.provider === 'openrouter')
+  if (!openrouter) return rows
+  const found = await openRouterKey(home, env)
+  if (!found) {
+    openrouter.problem = 'the saved OpenRouter key could not be read'
+    return rows
+  }
+  Object.assign(openrouter, await openRouterFigures(found.key, opts.baseUrl ?? found.baseUrl, opts))
+  return rows
+}
+
+/** The key pi would use, in pi's own order: auth.json, a configured endpoint, then the environment. */
+async function openRouterKey(
+  home: string,
+  env: NodeJS.ProcessEnv,
+): Promise<{ key: string; baseUrl: string } | null> {
+  const dir = agentDir(env, home)
+  const auth = await readJson(join(dir, 'auth.json'))
+  const saved = record(auth)?.openrouter
+  if (record(saved)?.type === 'api_key') {
+    const key = record(saved)?.key
+    return typeof key === 'string' && key !== '' ? { key, baseUrl: OPENROUTER } : null
+  }
+  const models = record(await readJson(join(dir, 'models.json')))
+  const providers = record(models)?.providers
+  const configured = record(record(providers)?.openrouter)
+  if (configured) {
+    const key = configured.apiKey
+    if (typeof key === 'string' && key !== '') {
+      return {
+        key,
+        baseUrl: typeof configured.baseUrl === 'string' ? configured.baseUrl : OPENROUTER,
+      }
+    }
+  }
+  const key = env.OPENROUTER_API_KEY
+  return key ? { key, baseUrl: OPENROUTER } : null
+}
+
+/** OpenRouter's key and credits endpoints, each allowed to answer without the other. */
+async function openRouterFigures(
+  key: string,
+  baseUrl: string,
+  opts: ApiKeySpendOptions,
+): Promise<Omit<KeyReading, 'provider' | 'credential'>> {
+  const doFetch = opts.fetch ?? globalThis.fetch.bind(globalThis)
+  const [keyAnswer, creditsAnswer] = await Promise.all([
+    endpoint(doFetch, baseUrl, '/key', key, 'OpenRouter key endpoint', opts.timeoutMs ?? READ_MS),
+    endpoint(
+      doFetch,
+      baseUrl,
+      '/credits',
+      key,
+      'OpenRouter credits endpoint',
+      opts.timeoutMs ?? READ_MS,
+    ),
+  ])
+  const keyData = dataOf(keyAnswer.body)
+  const credits = dataOf(creditsAnswer.body)
+  const reportedUsd = numberOf(keyData, 'usage')
+  const limit = numberOf(keyData, 'limit')
+  const limitRemaining = numberOf(keyData, 'limit_remaining')
+  const totalCredits = numberOf(credits, 'total_credits')
+  const totalUsage = numberOf(credits, 'total_usage')
+  const creditRemaining =
+    totalCredits !== null && totalUsage !== null ? totalCredits - totalUsage : null
+  const problems = [keyAnswer.problem, creditsAnswer.problem].filter(
+    (one): one is string => one !== null,
+  )
+  if (
+    keyAnswer.problem === null &&
+    [reportedUsd, limit, limitRemaining].every((one) => one === null)
+  )
+    problems.push('OpenRouter key endpoint returned an unknown shape')
+  if (creditsAnswer.problem === null && creditRemaining === null)
+    problems.push('OpenRouter credits endpoint returned an unknown shape')
+  const figures = [reportedUsd, limit, limitRemaining, creditRemaining]
+  return {
+    reportedUsd,
+    creditRemaining,
+    limit,
+    limitRemaining,
+    reportedAt: figures.some((one) => one !== null) ? (opts.now ?? Date.now)() : null,
+    problem: problems.length === 0 ? null : problems.join('; '),
+  }
+}
+
+interface EndpointAnswer {
+  body: unknown | null
+  problem: string | null
+}
+
+async function endpoint(
+  doFetch: typeof globalThis.fetch,
+  baseUrl: string,
+  path: string,
+  key: string,
+  name: string,
+  timeoutMs: number,
+): Promise<EndpointAnswer> {
+  try {
+    const answer = await doFetch(`${baseUrl.replace(/\/+$/, '')}${path}`, {
+      headers: { accept: 'application/json', authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+    if (!answer.ok) return { body: null, problem: `${name} answered ${answer.status}` }
+    try {
+      return { body: await answer.json(), problem: null }
+    } catch (err) {
+      return {
+        body: null,
+        problem: `${name} returned unreadable JSON: ${errorText(err, key)}`,
+      }
+    }
+  } catch (err) {
+    return { body: null, problem: `${name} could not be reached: ${errorText(err, key)}` }
+  }
+}
+
+/** The caught error's words, with the credential redacted before they reach a row. */
+function errorText(err: unknown, key: string): string {
+  const said = err instanceof Error ? err.message : String(err)
+  return said.replaceAll(key, '[key]').slice(0, 200)
+}
+
+/** OpenRouter wraps its answers in `data`; accepting the bare object too costs nothing. */
+function dataOf(body: unknown): Record<string, unknown> | null {
+  const outer = record(body)
+  if (!outer) return null
+  return 'data' in outer ? record(outer.data) : outer
+}
+
+function numberOf(of: Record<string, unknown> | null, key: string): number | null {
+  const value = of?.[key]
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
+}
+
+function record(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null
+}
+
+async function readJson(path: string): Promise<unknown> {
+  try {
+    return JSON.parse(await readFile(path, 'utf8'))
+  } catch (err) {
+    // No sign-in file is ordinary. A malformed one is not: let the slow
+    // reader's caller say it and keep the last good reading rather than
+    // turning a broken file into no key.
+    if (isMissing(err)) return null
+    throw err
+  }
+}
+
+function isMissing(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    (err as { code?: unknown }).code === 'ENOENT'
+  )
+}

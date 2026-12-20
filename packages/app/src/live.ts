@@ -14,6 +14,9 @@ import {
   type Finished,
   finishedFrom,
   historyFrom,
+  type KeyReading,
+  type KeySpend,
+  keySpendFrom,
   pricesFrom,
   type Queued,
   type QueueFacts,
@@ -72,6 +75,7 @@ import {
   RUNTIME_READS,
   readHistories,
 } from './histories.ts'
+import { KeyReadings } from './key-readings.ts'
 import { LOOKS_AT, lookIn } from './look-soon.ts'
 import type { QueuedView, TaskSnapshot } from './model.ts'
 import { notesShown } from './notes-shown.ts'
@@ -100,6 +104,9 @@ export { knownTasks, snapshotsFrom } from './reality.ts'
  * invocations a minute to notice one commit is the opposite of light.
  */
 const LANDED_MS = 60_000
+
+/** One stable empty reading, so the fold's identity check does not miss every frame. */
+const NO_KEY_READINGS: readonly KeyReading[] = []
 
 /** How long a folder listing is good for. */
 const LISTING_MS = 2_000
@@ -130,6 +137,8 @@ export interface LiveOptions {
   pollMs?: number
   /** When the window opened, which "this window" on the Spend page is measured from. */
   openedAt?: number
+  /** Providers' own API-key figures, asked on a slow clock rather than on this one. */
+  keyReadings?: () => Promise<readonly KeyReading[]>
   /** Where status is looked at: a window's own child, closed by whoever made it; else here. */
   status?: StatusCollector
   now?: () => number
@@ -248,6 +257,15 @@ export class Live {
   private spent: { since: number; of: number; report: SpendReport } | null = null
   /** The last whole-journal fold by task, and the event count it was of. */
   private spentEver: { of: number; byTask: SpendReport['byTask'] } | null = null
+  /** Providers' own figures, cached apart from the status beat that asks for them. */
+  private readonly keyReadings: KeyReadings | null
+  /** The last API-key fold, and the day, event count and provider readings it was of. */
+  private keyFold: {
+    since: number
+    of: number
+    readings: readonly KeyReading[]
+    rows: readonly KeySpend[]
+  } | null = null
   /** The last runtime fold: the day, the run events and the moment it was of. */
   private ran: { since: number; of: number; at: number; report: RuntimeReport } | null = null
   /** The last whole-life working time by task, and the run events it was of. */
@@ -330,6 +348,12 @@ export class Live {
     this.opts = opts
     this.opened = opts.openedAt ?? this.now()
     this.usage = new UsageFold(this.opened)
+    this.keyReadings = opts.keyReadings
+      ? new KeyReadings(opts.keyReadings, {
+          changed: () => opts.onChange?.(),
+          warned: (message) => opts.onWarning?.(message),
+        })
+      : null
     this.looker = opts.status ?? makeCollector('here')
     this.looked = new Promise((resolve) => {
       this.landed = resolve
@@ -967,6 +991,30 @@ export class Live {
   }
 
   /**
+   * Each API key's Tade spend beside its provider's own cached figure. The
+   * journal fold is kept like `spendToday`; the network reading is `KeyReadings`',
+   * on a five-minute clock and never waited for here. Null until the journal
+   * has been read, which is unknown rather than no keys.
+   */
+  apiKeySpend(): readonly KeySpend[] | null {
+    if (!this.read) return null
+    const now = this.now()
+    const since = startOfToday(now)
+    const readings = this.keyReadings?.readings ?? NO_KEY_READINGS
+    const kept = this.keyFold
+    if (kept && kept.since === since && kept.of === this.usage.size && kept.readings === readings) {
+      return kept.rows
+    }
+    const rows = keySpendFrom(this.usage.events, readings, {
+      now,
+      prices: pricesFrom(this.opts.config.prices),
+      accounts: this.opts.config.accounts,
+    })
+    this.keyFold = { since, of: this.usage.size, readings, rows }
+    return rows
+  }
+
+  /**
    * What each task has spent over its whole life: every `usage` line the
    * journal holds for it, whenever it was written.
    *
@@ -1140,6 +1188,8 @@ export class Live {
   }
 
   private async doRefresh(): Promise<void> {
+    // Asked, never awaited: a provider's answer lands between status looks.
+    this.keyReadings?.beat(this.now())
     this.lookAtWhatLanded()
     try {
       const [answer, pending, lanes] = await Promise.all([

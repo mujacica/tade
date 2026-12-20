@@ -2,6 +2,7 @@ import type {
   AccountKinds,
   Budget,
   BudgetVerdict,
+  KeySpend,
   OnPlan,
   PlanSource,
   Priced,
@@ -18,6 +19,8 @@ import {
   CHATS,
   checkBudget,
   isChatTask,
+  keySpendFrom,
+  MONEY_MARK,
   modelIn,
   modelsSaid,
   noSpend,
@@ -25,6 +28,7 @@ import {
   planLabel,
   planStandings,
   pricedOf,
+  printable,
   RuntimeFold,
   resetsIn,
   runsFoldedFrom,
@@ -32,6 +36,8 @@ import {
   startOfToday,
   UNRECORDED,
 } from '@tade/core/pure'
+import { payerOf, providerName } from './panels/models/state.ts'
+import { tokens as tokenCount } from './view/text.ts'
 
 // What the window says about money and time, as data.
 //
@@ -193,6 +199,73 @@ export interface PlanRow {
   identity: string | null
 }
 
+/** One API key as every surface draws it: Tade's figures and the provider's, never added. */
+export interface ApiKeyRow {
+  id: string
+  /** The provider's own name, for the figure it reported. */
+  provider: string
+  /** `OpenRouter key (saved)` or `OpenRouter key from OPENROUTER_API_KEY`; never the key. */
+  label: string
+  /** Today's key-paid tokens, with the plan's tokens taken out. */
+  tokens: string
+  /** Marked with who worked the figure out, as every other Tade money figure is. */
+  today: string
+  week: string
+  /** The provider's own spend through the key, where it offers that figure. */
+  reported: string | null
+  creditRemaining: string | null
+  limit: string | null
+  limitRemaining: string | null
+  problem: string | null
+}
+
+/** Provider readings and journal folds as rows, with a provider that answered first in a strip. */
+export function apiKeyRows(rows: readonly KeySpend[]): ApiKeyRow[] {
+  return rows
+    .filter((one) => one.credential !== null)
+    .map((one): ApiKeyRow => {
+      const name = providerName(one.provider)
+      const payer = one.credential
+        ? payerOf(one.provider, {
+            paid: one.credential.kind,
+            variable: one.credential.variable ?? null,
+          })
+        : null
+      return {
+        id: printable(one.provider),
+        provider: printable(name),
+        label: printable(payer?.said ?? `${name} key`),
+        tokens: tokenCount(Math.max(0, one.today.tokens - one.today.tokensOnPlan)),
+        today: keyMoney(one.today),
+        week: keyMoney(one.week),
+        reported: usdSaid(one.reportedUsd),
+        creditRemaining: usdSaid(one.creditRemaining),
+        limit: usdSaid(one.limit),
+        limitRemaining: usdSaid(one.limitRemaining),
+        problem: one.problem === null ? null : printable(one.problem),
+      }
+    })
+    .sort(
+      (a, b) =>
+        Number(b.reported !== null) - Number(a.reported !== null) || a.label.localeCompare(b.label),
+    )
+}
+
+/** Tade's money with its claim marked; no reported price is a dash, never $0.00. */
+function keyMoney(spend: Spend): string {
+  const priced = pricedOf(spend)
+  return priced === 'none' ? '—' : `${MONEY_MARK[priced]}${usd(spend.usd)}`
+}
+
+/** A provider's own exact figure, or null where it did not offer one. */
+function usdSaid(value: number | null): string | null {
+  return value === null ? null : usd(value)
+}
+
+function usd(value: number): string {
+  return value >= 100 ? `$${Math.round(value)}` : `$${value.toFixed(2)}`
+}
+
 export interface BudgetRow {
   project: string
   /** Spent today, which is what a daily budget is measured against. */
@@ -253,6 +326,8 @@ export interface SpendView {
    * what is left today, and there is no such thing as last Tuesday's.
    */
   plan: readonly PlanRow[]
+  /** API keys beside plans, in their own list and in no plan or money total. */
+  apiKeys: readonly ApiKeyRow[]
   budgets: BudgetRow[]
 }
 
@@ -294,6 +369,8 @@ export function spendView(
     prices?: PriceTable
     /** How each added account is paid for, as `config.accounts` says (`isMoney`). */
     accounts?: AccountKinds
+    /** Each key's journal fold and cached provider reading, from `Live.apiKeySpend`. */
+    apiKeys?: readonly KeySpend[]
   },
 ): SpendView {
   const since = sinceOf(opts.window, opts.now, opts.openedAt)
@@ -422,6 +499,15 @@ export function spendView(
     runtime: ran.total,
     rows,
     plan: planRows(opts.plan ?? [], opts.now, report),
+    apiKeys: apiKeyRows(
+      opts.apiKeys ??
+        keySpendFrom(events, [], {
+          now: opts.now,
+          runs: facts,
+          prices: opts.prices,
+          accounts: opts.accounts,
+        }),
+    ),
     budgets,
   }
 }

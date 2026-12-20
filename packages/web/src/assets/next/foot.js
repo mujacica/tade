@@ -51,18 +51,20 @@ const ZERO = {
 export function todayOf(store) {
   const days = projectsOf(store).map((row) => row.desk?.today ?? null)
   const said = days.filter((one) => one !== null)
-  if (said.length === 0) return null
+  const apiKeys = Array.isArray(store.apiKeys) ? store.apiKeys : []
+  if (said.length === 0 && apiKeys.length === 0) return null
   const sum = { ...ZERO }
   for (const one of said)
     for (const key of Object.keys(ZERO))
       sum[key] = key === 'hasCost' ? sum.hasCost || one.hasCost : sum[key] + (one[key] ?? 0)
-  return { spend: sum, floor: said.length < days.length }
+  return { spend: sum, floor: said.length < days.length, apiKeys }
 }
 
 /**
  * Today in words: `≈$41.20 at list` for what plans paid for, `$2.84 billed`
- * for what somebody was charged, both where there are both. Nothing where the
- * day has no figure — never `$0.00`.
+ * for what somebody was charged, both where there are both, and the first API
+ * key beside them in its own words. Nothing where the day has no figure —
+ * never `$0.00`. Every key is on Usage; the foot keeps only the first for room.
  */
 export function todaySaid(today) {
   if (today === null) return { list: '', billed: '' }
@@ -71,7 +73,19 @@ export function todaySaid(today) {
   const list = plan === null ? '' : `${at}≈${plan.said.replace('≥', '')} at list`
   const paid = money(today.spend)
   const billed = today.spend.usd > 0 && paid.said !== '—' ? `${at}${paid.said} billed` : ''
-  return { list, billed }
+  const keys = apiKeysSaid(today.apiKeys)
+    .map((one) => one.said)
+    .join(' · ')
+  return { list, billed: [billed, keys].filter((one) => one !== '').join(' · ') }
+}
+
+/** One line for a key actually set and used; the provider's own reading stays on Usage. */
+export function apiKeysSaid(rows, most = 1) {
+  return (Array.isArray(rows) ? rows : []).slice(0, most).map((one) => ({
+    key: one.id,
+    said: `${one.provider} · ${one.tokens} · ${one.today} today · ${one.week} 7d`,
+    tone: one.problem === null ? 'quiet' : 'need',
+  }))
 }
 
 /**

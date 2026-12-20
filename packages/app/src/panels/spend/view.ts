@@ -307,6 +307,36 @@ export function spend(panel: SpendPanel, ctx: PanelContext): Drawn {
     rows.push(...drawn)
   }
 
+  // One line per key actually set and used: provider, key-paid tokens and
+  // cost, then the provider's own exact reading. A plan's tokens and API-rate
+  // estimate are not key spend, and a key's value is never one of the words.
+  const apiKeys = view?.apiKeys ?? []
+  if (apiKeys.length > 0) {
+    rows.push(blank(inner))
+    rows.push(row().space().text('API KEYS', skin.label).build())
+    for (const key of apiKeys) {
+      const said = [
+        key.provider,
+        key.tokens,
+        `${key.today} today`,
+        `${key.week} 7d`,
+        key.reported === null ? '' : `${key.provider} reported ${key.reported}`,
+        key.creditRemaining === null ? '' : `${key.creditRemaining} credit left`,
+        key.limit === null ? '' : `${key.limit} key limit`,
+        key.limitRemaining === null ? '' : `${key.limitRemaining} key left`,
+        key.problem ?? '',
+      ]
+        .filter((one) => one !== '')
+        .join(' · ')
+      rows.push(
+        row()
+          .space(LEAD)
+          .text(cap(said, inner - LEAD), key.problem === null ? skin.hint : skin.waiting)
+          .build(),
+      )
+    }
+  }
+
   // What the money bought and how the checks have been going are an agent's
   // own record, and they are already on its ACTIONS page — the commits it
   // wrote with what each changed, and every check with what it printed. Two

@@ -491,6 +491,12 @@ devices are phones and browsers, and the one way to another Tade is a Tade Serve
   cost at all and the dash's own word is *not recorded* — the three-dashes lie one period out. The
   instant is on the wire rather than a word on the page, because the phone is somewhere else and
   *today* is not the same day there.
+- **API-key money sits beside plan usage, never in its total** (`api-keys.ts`, `apiKeysOut`,
+  `assets/next/foot.js`). The optional whole `apiKeys` projection field carries short cleaned words;
+  a null delta clears it. Only a key actually set and used is drawn. The foot keeps one line for
+  the first key — provider, key-paid tokens, cost today and over seven days — and Usage lists every
+  key with the provider's own reading and a label naming a saved key or environment variable,
+  never its value. Plan tokens and API-rate estimates are not key spend.
 - **A `.ts` file in `src/assets/` is renamed to `.js` at publish**, so it is served under one name here
   and another on somebody else's machine. `git add` every asset, too: staging copies only
   `git ls-files` output, so an un-added `.css` is a page with no styles everywhere but here

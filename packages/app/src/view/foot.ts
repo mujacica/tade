@@ -471,6 +471,9 @@ export function renderFoot(
   // said: the reason is on the Spend page, and a strip is no place for a
   // sentence.
   const plan = planShown(frame.plan ?? [], state.planShown)
+  // The first API key here, every one on the Spend page it opens. Its Tade
+  // fold and the provider's own figure are words beside one another, never a sum.
+  const apiKey = frame.apiKeys?.[0] ?? null
   // What today's plan turns would have cost at list price. Its own slot only
   // where there is a bill in the slot that never sheds: with no money at all
   // this *is* that slot's figure (`costToday`), and saying it twice on one row
@@ -510,6 +513,7 @@ export function renderFoot(
     tokens: true,
     runtime: true,
     plan: true,
+    keys: true,
     both: true,
     bars: true,
     reset: true,
@@ -549,6 +553,7 @@ export function renderFoot(
     'statuses',
     'model',
     'runtime',
+    'keys',
     'bars',
     'plan',
   ]
@@ -664,6 +669,18 @@ export function renderFoot(
       if (plan.remembered && show.reset && frame.now !== undefined) {
         r.text(` · ${duration(Math.max(0, frame.now - plan.at))} ago`, money, target)
       }
+      owe(target)
+    }
+    // One line for a key actually set and used: provider, today's key-paid
+    // tokens, and cost today and over seven days. The provider's own reading
+    // stays on the page this opens, not in a second estimate segment here.
+    if (apiKey && show.keys) {
+      pay(r)
+      r.text(
+        `${apiKey.provider} · ${apiKey.tokens} · ${apiKey.today} today · ${apiKey.week} 7d`,
+        lit(target, skin.hint),
+        target,
+      )
       owe(target)
     }
     // What those turns would have cost at the published rate, beside the plan

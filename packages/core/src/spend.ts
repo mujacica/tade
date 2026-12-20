@@ -479,6 +479,43 @@ export interface SpendReport {
   byProvider: Record<string, Spend>
 }
 
+/** Where a provider's API key is kept: its name, never its value. */
+export interface KeyCredential {
+  kind: 'api-key' | 'env-key'
+  /** The environment variable a key is read from, where it is one. */
+  variable?: string
+}
+
+/** What a provider said about one of its keys, read on a slow clock and cached. */
+export interface KeyReading {
+  provider: string
+  credential: KeyCredential
+  /** The provider's own spend through this key, where it offers that figure. */
+  reportedUsd: number | null
+  /** Account credit left, where the provider reports credits rather than only a key limit. */
+  creditRemaining: number | null
+  limit: number | null
+  limitRemaining: number | null
+  /** When the provider answered, or null where it offers no figure. */
+  reportedAt: number | null
+  /** Why its own figure could not be read. Null where none was attempted or it answered. */
+  problem: string | null
+}
+
+/** Tade's spend through one provider key beside the provider's own figure. Never one total. */
+export interface KeySpend {
+  provider: string
+  credential: KeyCredential | null
+  today: Spend
+  week: Spend
+  reportedUsd: number | null
+  creditRemaining: number | null
+  limit: number | null
+  limitRemaining: number | null
+  reportedAt: number | null
+  problem: string | null
+}
+
 /** No window at all means everything ever recorded. */
 export function spendFrom(
   events: readonly TadeEvent[],
@@ -534,6 +571,63 @@ export function spendFrom(
     for (const bucket of buckets) add(bucket, event, charge)
   }
   return report
+}
+
+const KEY_WEEK_MS = 6 * 86_400_000
+
+/**
+ * Each API key actually set and paid for something, with Tade's own spend
+ * folded out of the journal beside the provider's cached reading. A provider
+ * with no key is never a row, and neither is a set key with no key-paid use.
+ * `tokensOnPlan` separates a plan's turns, including ones priced at API rates,
+ * from the key's own tokens and money.
+ *
+ * Pure: the moment comes in, and the provider's figures are readings handed
+ * in rather than asked for here. The two kinds of money stay in separate
+ * fields and are never added together.
+ */
+export function keySpendFrom(
+  events: readonly TadeEvent[],
+  readings: readonly KeyReading[] = [],
+  opts: {
+    now: number
+    runs?: ReadonlyMap<string, RunFacts>
+    prices?: PriceTable
+    accounts?: AccountKinds
+  },
+): KeySpend[] {
+  const common = { runs: opts.runs, prices: opts.prices, accounts: opts.accounts }
+  const ever = spendFrom(events, { ...common, since: 0 })
+  const today = spendFrom(events, { ...common, since: startOfToday(opts.now) })
+  const week = spendFrom(events, {
+    ...common,
+    since: startOfToday(opts.now) - KEY_WEEK_MS,
+  })
+  const used = Object.entries(ever.byProvider)
+    .filter(
+      ([provider, spend]) =>
+        provider !== UNRECORDED && (spend.hasCost || spend.tokens > spend.tokensOnPlan),
+    )
+    .map(([provider]) => provider)
+  const paid = new Set(used)
+  const providers = [
+    ...new Set(readings.filter((one) => paid.has(one.provider)).map((one) => one.provider)),
+  ]
+  return providers.map((provider) => {
+    const reading = readings.find((one) => one.provider === provider)
+    return {
+      provider,
+      credential: reading?.credential ?? null,
+      today: today.byProvider[provider] ?? noSpend(),
+      week: week.byProvider[provider] ?? noSpend(),
+      reportedUsd: reading?.reportedUsd ?? null,
+      creditRemaining: reading?.creditRemaining ?? null,
+      limit: reading?.limit ?? null,
+      limitRemaining: reading?.limitRemaining ?? null,
+      reportedAt: reading?.reportedAt ?? null,
+      problem: reading?.problem ?? null,
+    }
+  })
 }
 
 /** What one turn's money is, and whether any price could be put on it at all. */

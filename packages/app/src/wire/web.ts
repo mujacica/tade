@@ -18,6 +18,7 @@ import {
   type AnswerIn,
   activityOf,
   agentOf,
+  apiKeysOut,
   type Confirmed,
   type ConnectWhere,
   chatBefore,
@@ -81,6 +82,7 @@ import type { AwayView } from '../panels/away/view.ts'
 import type { PanelInputs } from '../panels.ts'
 import { scheduleViews } from '../queue.ts'
 import type { PlaceOffer, ServerSource } from '../servers.ts'
+import { apiKeyRows } from '../spend.ts'
 import { shortModel } from '../view/text.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
 import { hooksFor } from './doorbell.ts'
@@ -1530,6 +1532,7 @@ export class Away implements Subject {
   /** The collections, with this device's reach and the server's own lifetime. */
   private inputFor(reach: Reach): SnapshotInput {
     const parts = this.collections()
+    const apiKeys = this.wire.live?.apiKeySpend() ?? []
     return {
       ...parts,
       // **Raised here and nowhere else**, because whether this device may send a message is a fact
@@ -1542,6 +1545,8 @@ export class Away implements Subject {
       host: this.deps.host?.() ?? null,
       // What the extensions keep in the window's foot, cleaned of every key known here.
       ...(this.deps.foot ? { foot: footOut(this.deps.foot(), this.known()) } : {}),
+      // API-key spend beside the foot's plans, cleaned of every key known here.
+      ...(apiKeys.length > 0 ? { apiKeys: apiKeysOut(apiKeyRows(apiKeys), this.known()) } : {}),
       // The machine rail: this machine, then each Tade Server it is linked to.
       ...(this.deps.places ? { places: this.deps.places.places() } : {}),
       // What waits on the person: the one fold DECISIONS and the tiles read.

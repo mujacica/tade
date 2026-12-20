@@ -2,7 +2,7 @@ import { nextPlan, onPlanOf, planStandings, pricesFrom } from '@tade/core'
 import type { Frame } from '../frame.ts'
 import { projects } from '../model.ts'
 import { spendPanel } from '../panels/spend/state.ts'
-import { spendView } from '../spend.ts'
+import { apiKeyRows, spendView } from '../spend.ts'
 import type { Actions, Subject, Wiring } from './context.ts'
 
 // What the agents cost, and what a subscription has used up.
@@ -13,9 +13,10 @@ import type { Actions, Subject, Wiring } from './context.ts'
 // Every figure here is what the *service* told the harness; nothing is counted
 // by Tade.
 //
-// All of it is a fold over the journal, read on the window's beat — so nothing
-// here asks anybody anything, and `planUsage` reads what each harness already
-// holds rather than reaching for the network four times a second.
+// Tade's own figures are folds over the journal, read on the window's beat.
+// `planUsage` reads what each harness already holds, and a provider's own key
+// figure is `Live`'s cached slow reading: nothing here reaches the network on
+// a draw.
 
 /**
  * How long a folded page may be re-read before it is folded again.
@@ -48,8 +49,10 @@ export class Spend implements Subject {
     // that ran across midnight said half on its row and all of it in its lane.
     const ever = live?.spendByTask() ?? null
     const ran = live?.runtimeToday() ?? null
+    const keys = live?.apiKeySpend() ?? null
     return {
       spendView: this.page(),
+      ...(keys ? { apiKeys: apiKeyRows(keys) } : {}),
       ...(spent
         ? {
             spend: {
@@ -103,6 +106,7 @@ export class Spend implements Subject {
       // a price held in a field is one that goes stale the moment it changes.
       prices: pricesFrom(this.wire.opts.config.prices),
       accounts: this.wire.opts.config.accounts,
+      apiKeys: live.apiKeySpend() ?? [],
       budgets: Object.fromEntries(
         Object.entries(this.wire.opts.config.projects).map(([name, project]) => [
           name,

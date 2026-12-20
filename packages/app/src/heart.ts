@@ -876,6 +876,7 @@ export class Heart {
       ...(this.opts.beatMs ? { pollMs: this.opts.beatMs } : {}),
       openedAt: this.wire.openedAt,
       status: this.opts.status,
+      ...(this.opts.keyReadings ? { keyReadings: this.opts.keyReadings } : {}),
       // The look's one sample is what Tade is using, too: no `ps` of the watch's own.
       onProcesses: ({ at, rows }) => machineWatch.offer(at, rows),
       onTasks: (tasks, moved) => {

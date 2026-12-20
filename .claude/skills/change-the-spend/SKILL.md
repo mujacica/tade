@@ -19,6 +19,8 @@ arithmetic over the same tokens, in no total of money and no budget, and nobody'
 | Path | What |
 |---|---|
 | `packages/core/src/spend.ts` | the fold: `spendFrom`, `Spend`, `noSpend`, `usdExact` / `usdEstimated` / `usdListed`, `usdOnPlan` / `tokensOnPlanUnrated` / `onPlanOf`, `hasCost`, `pricedOf`, `modelIdentity`, `modelIn`, `modelDetail`, `modelsSaid`, `modelLastRunOn`, `UNRECORDED`, `HARNESS_FACTS`, `isMoney`, `runFactsOf`, `runFactsFrom`, `accountBucket` |
+| `packages/harnesses/durable/src/api-key-spend.ts` | providers' own API-key figures: `readApiKeySpend`, OpenRouter's `/key` and `/credits` endpoints, the key in the Authorization header and never in a row |
+| `packages/app/src/key-readings.ts`, `packages/web/src/api-keys.ts` | the provider reading's five-minute cache (`KeyReadings`) and the Away projection's bounded, credential-cleaned rows (`apiKeysOut`) |
 | `packages/core/src/budget.ts` | what may be spent in a day: `BudgetSchema` (a project's and the machine's), `checkBudget`, `startBudget` — the two a start is held to — and `packages/workbench/src/budget.ts`'s `guardBudget`, which asks it before every agent starts |
 | `packages/core/src/cache.ts`, `estimate.ts`, `give-up.ts` | a Tade Server's cost rails (design §12): `cacheFrom` (cache-read share, prefix changes, misses, over the proxy's `prefix` on each `usage` row), `estimateFrom` (what a task will likely cost, said in its plan message), `GIVE_UP` / `giveUpOf` / `giveUpReplay` (the call and minutes caps the proxy refuses past, and the replay that tunes them) — all three read by `tade server cost` (`server/src/cost.ts`) |
 | `packages/core/src/model.ts` `TASK_BUDGET_USD`, `taskBudgetUsd` | what a task may spend in its whole life: its kind's (change $10, research $1.50) or its file's `budget`, carried to the node's proxy as `BoxStart.budgetUsd` |
@@ -32,7 +34,7 @@ arithmetic over the same tokens, in no total of money and no budget, and nobody'
 | `packages/orchestrator/src/tools-extension.ts`, `tool-host.ts` | `tade_limits`, over `plan/limits` |
 | `packages/workbench/src/workers.ts` | what is written down: `usage` — one line a turn per kind, held and merged until the turn ends, the run stops or a quarter hour turns (`heldUsage`), never a line per message —, `run_started`, `run_model`, and `agentTurns` for the reporter |
 | `packages/workbench/src/workbench.ts` | the two that cannot be re-derived: `lookAtCommits` → `commit_seen`, `lookAtChecks` → `check_ran` |
-| `packages/app/src/spend.ts` | `spendView`, `SpendRow`, `PlanRow`, `BudgetRow`, `SPEND_BY`, `SPEND_WINDOWS`, `sinceOf` |
+| `packages/app/src/spend.ts` | `spendView`, `SpendRow`, `PlanRow`, `ApiKeyRow` / `apiKeyRows`, `BudgetRow`, `SPEND_BY`, `SPEND_WINDOWS`, `sinceOf` |
 | `packages/app/src/wire/spend.ts` | the `Spend` subject: the fold on the window's beat kept for `REFOLD_MS`, `planUsage` read from what each harness already holds |
 | `packages/app/src/panels/spend/state.ts`, `view.ts` | the page: its tabs, `spendColumns`, `nameLines` |
 | `packages/app/src/view/foot.ts` | the strip: `planShown`, `nextPlan`, the bars, and what it gives up first |
@@ -168,6 +170,22 @@ So it is worked out and kept apart, in `usdOnPlan`:
   what the plain skin loses the PLAN list below keeps — it names every sign-in a plan pays for, with
   `≈$3.74 at list` beside each. **The totals at the head of the page are money and only money**, and
   a figure nobody is charged standing in one of them is still the one thing this page may never draw.
+
+### An API key is money, and the provider's figure is not Tade's
+
+`keySpendFrom` (`core/src/spend.ts`) folds each key provider's today and seven-day money from the
+same `usage` rows as `spendFrom`. Only a key actually set and paid for something gets a row: no
+current key, no row, and a set key with no key-paid use is not drawn either. `tokensOnPlan` takes
+the plan's tokens and API-rate estimate out of the key's figures, so plan usage is never key spend.
+
+The provider's own figure is a reading, not a fold: `readApiKeySpend` asks OpenRouter's key and
+credits endpoints with a deadline, and `KeyReadings` asks on a five-minute clock, never on a draw.
+A failed ask is said and the last good reading stands. The two figures stay in separate fields and
+are never added: Tade's marked today/week beside the provider's reported usage, credit and key
+limit. The strip and Away foot keep one line per key — provider, key-paid tokens, cost today and
+over seven days — with the provider's own reading on the Spend page and Away Usage beside them.
+The detail label is `payerOf`'s — `OpenRouter key (saved)` or the environment variable's name,
+never the key — and `apiKeysOut` bounds and cleans every word again before it leaves the machine.
 
 ### A subscription is its own currency
 

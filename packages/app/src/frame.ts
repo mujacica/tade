@@ -13,7 +13,7 @@ import type { AgentOffers, ThinkerOffers } from './panels/menu/state.ts'
 import type { PlanRow } from './plans.ts'
 import type { HeldLines } from './scroll.ts'
 import type { Skin } from './skin.ts'
-import type { SpendView } from './spend.ts'
+import type { ApiKeyRow, SpendView } from './spend.ts'
 import type { TalkShown, TalkTab } from './talk-tab.ts'
 import type { CardRead } from './view/approval.ts'
 
@@ -442,6 +442,12 @@ export interface Frame {
    * folded into a total that would then mean nothing.
    */
   plan?: readonly PlanStanding[]
+  /**
+   * API keys beside the plans: Tade's spend folded from the journal and the
+   * provider's own cached figure, in separate fields and never one total.
+   * The strip draws the first; the Spend page and Away's Usage list every one.
+   */
+  apiKeys?: readonly ApiKeyRow[]
   /**
    * What the agent you are looking at runs on, as configured, and how that
    * provider is paid for: `signed in`, `API key`, `env API key`.

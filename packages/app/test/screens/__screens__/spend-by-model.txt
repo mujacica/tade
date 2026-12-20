@@ -18,12 +18,12 @@
  ▾ FILES      │   @work             cannot tell                                                        ▕│               
    ▾ src/     │   ▸ in search                                                                          ▕│────╮          
        webhook│                                                                                        ▕│    │          
-       webhook│ BUDGETS                                                                                ▕│    │          
-   ▸ test/    │ checkout        $0.62 of $5.00 a day        █░░░░░░░░░░░ 12%                           ▕│────╯          
-     package.j│ search          $0.68                       no budget — set one                        ▕│               
-━   orchestrat│                                                                                        ▕│━   ↑     ↓   ━
-              │                                                                                        ▕│               
-              │                                                                                        ▕│              ▕
+       webhook│ API KEYS                                                                               ▕│    │          
+   ▸ test/    │   OpenRouter · 412k tok · $0.58 today · $0.58 7d · OpenRouter reported $12.50 · $46.00…▕│────╯          
+     package.j│                                                                                        ▕│               
+━   orchestrat│ BUDGETS                                                                                ▕│━   ↑     ↓   ━
+              │ checkout        $0.62 of $5.00 a day        █░░░░░░░░░░░ 12%                           ▕│               
+              │ search          $0.68                       no budget — set one                        ▕│              ▕
               │                                                                                        ▕│              ▕
               │                                                                                         │              ▕
               │ ↑↓ reads · ←→ ranges · tab groups                                               Done    │              ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                  type, or hold    ctrl   +   space   
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake                    @personal ⇄ 7d ██████ 93% │ 2h 5m │ $1.88 today ▾ 
+   Extensions     Settings     Mute     Keep awake                            @personal ⇄ 7d ██████ 93% │ $1.88 today ▾ 

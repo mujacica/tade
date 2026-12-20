@@ -103,6 +103,35 @@ describe('today', () => {
   })
 })
 
+describe('API keys in the foot', () => {
+  const key = {
+    id: 'openrouter',
+    provider: 'OpenRouter',
+    label: 'OpenRouter key from OPENROUTER_API_KEY',
+    tokens: '100 tok',
+    today: '~$1.24',
+    week: '$3.80',
+    reported: '$12.50',
+    creditRemaining: '$46.00',
+    limit: '$50.00',
+    limitRemaining: '$20.00',
+    problem: null,
+  }
+
+  it('keeps the foot to one line for a key in use: provider, tokens and cost', () => {
+    expect(
+      todaySaid({
+        spend: spend({ usd: 2, usdExact: 2, hasCost: true }),
+        floor: false,
+        apiKeys: [key, { ...key, id: 'mistral', label: 'Mistral key (saved)' }],
+      }),
+    ).toEqual({
+      list: '',
+      billed: '$2.00 billed · OpenRouter · 100 tok · ~$1.24 today · $3.80 7d',
+    })
+  })
+})
+
 describe('what the extensions and the machine say there', () => {
   it('draws each extension’s own line, its tone only where one wants somebody', () => {
     expect(
