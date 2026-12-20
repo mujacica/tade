@@ -32,11 +32,25 @@ export interface ToolsShown {
  * could carry out is never drawn (`acted.ts` answers a crafted one
  * `not_offered`), so a press whose door the face has not handed over — turning
  * a tool off, showing all of one in order to turn it on, beginning a sign-in —
- * comes off the page. A window hands over every door, and nothing comes off.
+ * comes off the page. A switch this person may not press stays drawn, disabled
+ * with why; its door refuses a crafted call all the same. A window hands over
+ * every door, and nothing comes off.
  */
 export function offeredBy(page: PlainPage, tools: PlainFace['tools']): PlainPage {
-  const can = (verb: string): boolean => {
-    switch (verb) {
+  const off = tools?.switchOff ?? ''
+  const can = (one: PlainPress): boolean => {
+    // An off row's Turn it on is a link to the whole page, with the kind in
+    // that address rather than in the press's typed fields.
+    const kind = one.typed.kind ?? (one.to === null ? undefined : switchAt(one.to.at)?.kind)
+    if (
+      (one.verb === 'tool' || one.verb === 'enable') &&
+      tools?.switches !== undefined &&
+      (kind === 'extension' || kind === 'server') &&
+      !tools.switches.includes(kind)
+    ) {
+      return false
+    }
+    switch (one.verb) {
       case 'tool':
         return tools?.turnOff !== undefined
       case 'enable':
@@ -47,7 +61,12 @@ export function offeredBy(page: PlainPage, tools: PlainFace['tools']): PlainPage
         return true
     }
   }
-  const kept = (all: readonly PlainPress[]): PlainPress[] => all.filter((one) => can(one.verb))
+  const kept = (all: readonly PlainPress[]): PlainPress[] =>
+    all
+      .filter((one) => can(one))
+      .map((one) =>
+        off !== '' && (one.verb === 'tool' || one.verb === 'enable') ? { ...one, off } : one,
+      )
   return {
     ...page,
     parts: page.parts.map((part) => ({

@@ -1,12 +1,14 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { connect, createServer } from 'node:net'
+import { createServer as createHttpServer } from 'node:http'
+import { type AddressInfo, connect, createServer } from 'node:net'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WHILE_STARTING } from '@tade/app/heart'
 import { ConfigSchema } from '@tade/core'
 import { storePath } from '@tade/harnesses-durable'
 import { ORCHESTRATOR_TASK } from '@tade/orchestrator'
+import type { PlainPage, PlainPress } from '@tade/web'
 import { Workbench } from '@tade/workbench'
 import { afterEach, expect, it } from 'vitest'
 import { type FakeModel, startFakeModel } from '../../../test/fixtures/fake-model.ts'
@@ -31,10 +33,12 @@ interface Running {
 }
 
 const started: Running[] = []
+const closing: Array<() => Promise<unknown>> = []
 let model: FakeModel | null = null
 
 afterEach(async () => {
   for (const { child } of started.splice(0)) if (child.exitCode === null) child.kill('SIGKILL')
+  for (const close of closing.splice(0).reverse()) await close().catch(() => {})
   await model?.close()
   model = null
 })
@@ -137,11 +141,128 @@ async function freePort(): Promise<number> {
   return typeof address === 'object' && address !== null ? address.port : 0
 }
 
+/** A fake authorization server on loopback: discovery and registration. */
+async function fakeAuthorization(): Promise<{ origin: string; close: () => Promise<void> }> {
+  const server = createHttpServer((req, res) => {
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1')
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    const json = (body: unknown, status = 200) => {
+      res.writeHead(status, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(body))
+    }
+    const body = (): Promise<string> =>
+      new Promise((resolve) => {
+        let read = ''
+        req.on('data', (chunk) => (read += chunk))
+        req.on('end', () => resolve(read))
+      })
+    void (async () => {
+      if (url.pathname === '/.well-known/oauth-protected-resource/mcp') {
+        return json({ resource: `${origin}/mcp`, authorization_servers: [origin] })
+      }
+      if (url.pathname === '/.well-known/oauth-authorization-server') {
+        return json({
+          issuer: origin,
+          authorization_endpoint: `${origin}/authorize`,
+          token_endpoint: `${origin}/token`,
+          registration_endpoint: `${origin}/register`,
+        })
+      }
+      if (url.pathname === '/register' && req.method === 'POST') {
+        const sent = JSON.parse(await body()) as { redirect_uris?: string[] }
+        return json({ client_id: 'client-1', redirect_uris: sent.redirect_uris })
+      }
+      return json({ error: 'not here' }, 404)
+    })().catch(() => json({ error: 'broke' }, 500))
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const at = server.address() as AddressInfo
+  return {
+    origin: `http://127.0.0.1:${at.port}`,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  }
+}
+
 it('says it runs neither intake nor links to other machines, which are a Tade Server’s', () => {
   expect(SERVES).toBe(
     'the beat, the queue, schedules and watches, the batched full checks, the orchestrator, and the away view with its notifications',
   )
 })
+
+it('answers Tool servers and a Connect URL for an oauth server turned on after it opened', async () => {
+  const repo = mkrepo()
+  repo.commit('first')
+  const home = repo.home
+  const fake = await fakeAuthorization()
+  closing.push(() => fake.close())
+  const port = await freePort()
+  writeFileSync(
+    join(home, 'config.yaml'),
+    [
+      'mcp:',
+      '  servers:',
+      '    hosted:',
+      '      enabled: false',
+      '      transport: http',
+      `      url: ${fake.origin}/mcp`,
+      '      auth: oauth',
+      'surfaces:',
+      '  web:',
+      '    enabled: true',
+      '    network: false',
+      `    port: ${port}`,
+      '',
+    ].join('\n'),
+  )
+  const serving = tade(['serve'], home)
+  await until('it says what it runs', () => serving.err().includes(`${SERVES}, with no screen.`))
+
+  // The server was off when the window opened: the door must still be there
+  // when a person turns it on later, not only at startup.
+  const enabling = tade(['mcp', 'enable', 'hosted'], home)
+  expect(await enabling.exited).toBe(0)
+  const phone = await paired(home)
+  const readPage = async (): Promise<PlainPage> => {
+    const read = await fetch(`http://${phone.host}/api/plain/extensions?at=servers`, {
+      headers: { cookie: phone.cookie },
+    })
+    expect(read.status).toBe(200)
+    return (await read.json()) as PlainPage
+  }
+  let connect: PlainPress | undefined
+  await until('the turned-on server offers Connect', async () => {
+    const page = await readPage()
+    const row = page.parts.flatMap((part) => part.rows).find((one) => one.key === 'hosted')
+    connect = row?.presses.find((one) => one.words === 'Connect')
+    return connect !== undefined
+  })
+  if (!connect) throw new Error('Connect was not offered')
+  const answered = await fetch(`http://${phone.host}/api/act/connect`, {
+    method: 'POST',
+    headers: {
+      cookie: phone.cookie,
+      origin: `http://${phone.host}`,
+      'content-type': 'application/json',
+      'x-tade-csrf': phone.csrf,
+      'sec-fetch-site': 'same-origin',
+    },
+    body: JSON.stringify({
+      machine: 'here',
+      name: 'hosted',
+      was: connect.was,
+      key: 'serveconnect0001',
+      rev: 0,
+    }),
+  })
+  expect(answered.status).toBe(200)
+  const outcome = (await answered.json()) as { did?: boolean; said?: string }
+  expect(outcome.did).toBe(true)
+  expect(outcome.said).toContain(`${fake.origin}/authorize`)
+  expect(outcome.said).toContain('hosted')
+
+  serving.child.kill('SIGTERM')
+  expect(await serving.exited).toBe(0)
+}, 120_000)
 
 it('runs what came due with no screen, tells the orchestrator, which decides, and lets go of the home when stopped', async () => {
   const repo = mkrepo()
@@ -440,7 +561,7 @@ it('serves the conversation from before it started, a page at a time, to a paire
  * A phone paired the way a person pairs one: `tade web pair` writes a code,
  * and the page claims it at the address it printed.
  */
-async function paired(home: string): Promise<{ cookie: string; host: string }> {
+async function paired(home: string): Promise<{ cookie: string; host: string; csrf: string }> {
   const pairing = tade(['web', 'pair', '--json', '--label', 'phone'], home)
   expect(await pairing.exited).toBe(0)
   const code = JSON.parse(pairing.out()) as { url: string; host: string }
@@ -452,5 +573,6 @@ async function paired(home: string): Promise<{ cookie: string; host: string }> {
   })
   expect(claimed.status).toBe(201)
   const cookie = (claimed.headers.get('set-cookie') ?? '').split(';')[0] ?? ''
-  return { cookie, host: code.host }
+  const claimedBody = (await claimed.json()) as { csrf: string }
+  return { cookie, host: code.host, csrf: claimedBody.csrf }
 }

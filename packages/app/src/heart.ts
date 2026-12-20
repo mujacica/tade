@@ -657,9 +657,10 @@ export class Heart {
           run: async (what) => this.facelessUpdates().runNamed(what),
         },
         // What a Tade with no screen answers on these pages itself, handed by
-        // whoever started it (`AppOptions.plain`) — a Tade Server's held Tade,
-        // whose Tool servers page begins a sign-in through the server's own
-        // door. A window's face overrides it, as it does the updates above.
+        // whoever started it (`AppOptions.plain`) — `tade serve`, and a Tade
+        // Server's held Tade, whose Tool servers page begins a sign-in through
+        // the server's own door. A window with a screen's face overrides it, as
+        // it does the updates above.
         ...this.opts.plain,
         ...face.away.plain,
         runNow: (id) => this.schedules.runNow(id, true),

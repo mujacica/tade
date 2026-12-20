@@ -396,10 +396,11 @@ export interface AppOptions {
   connectServer?: (name: string) => Promise<void>
   /**
    * What a Tade with no screen answers on the Desk's plain screens itself,
-   * handed by whoever starts it — a Tade Server's held Tade, whose Tool
-   * servers page begins a sign-in through the server's own door
-   * (`server-tade.ts`). A window answers them through its face instead
-   * (`app.ts`), which overrides these.
+   * handed by whoever starts it — `tade serve`, whose Connect answers the
+   * authorization address, and a Tade Server's held Tade, whose Tool servers
+   * page begins a sign-in through the server's own door (`server-tade.ts`).
+   * A window with a screen answers them through its face instead (`app.ts`),
+   * which overrides these.
    */
   plain?: PlainFace
   /**

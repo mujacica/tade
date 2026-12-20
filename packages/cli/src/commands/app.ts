@@ -176,9 +176,10 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
       // The sign-in door for the servers whose only sign-in is a browser flow
       // (`auth: 'oauth'`): a loopback listener their callback comes back to,
       // and the press that opens the person's browser. Built before the broker
-      // because the broker is handed the callback address it registers, and
-      // started only where such a server is on — a window with none binds
-      // nothing.
+      // because the broker is handed the callback address it registers. The
+      // door is always here, so a server turned on after the window opened can
+      // still be connected; its listener starts with one that is on now, or
+      // lazily when Connect begins one.
       //
       // Whatever the door writes goes through the one write path and is written
       // down as `config_changed`, the way a terminal's change is: the window
@@ -200,26 +201,23 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           })
         }
       }
-      const door =
-        signingIn.length > 0
-          ? makeSignInDoor({
-              home,
-              configPath: cfg.path,
-              write,
-              open: (url) => {
-                const opener = openerForLink(url)
-                if (opener.kind !== 'detached') {
-                  throw new Error('a link is opened by the machine, and this one is not')
-                }
-                return launch(opener)
-              },
-              onKept: async () => {
-                const read = await loadConfig(cfg.path)
-                await refreshSignIns(read.ok ? read.config : cfg.config)
-              },
-            })
-          : null
-      if (door) await door.listen()
+      const door = makeSignInDoor({
+        home,
+        configPath: cfg.path,
+        write,
+        open: (url) => {
+          const opener = openerForLink(url)
+          if (opener.kind !== 'detached') {
+            throw new Error('a link is opened by the machine, and this one is not')
+          }
+          return launch(opener)
+        },
+        onKept: async () => {
+          const read = await loadConfig(cfg.path)
+          await refreshSignIns(read.ok ? read.config : cfg.config)
+        },
+      })
+      if (signingIn.length > 0) await door.listen()
       // Which servers have a sign-in kept, as the door last read the store: what
       // the Extensions page draws its Connect press from. Read again whenever
       // the door keeps one; a read that failed leaves what was known rather
@@ -227,7 +225,6 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
       // itself says the failure, in the transport's own words.
       const signIns: Record<string, boolean> = {}
       async function refreshSignIns(config: Config): Promise<void> {
-        if (!door) return
         const servers = declared({ servers: config.mcp.servers })
           .map((one) => one.declaration)
           .filter((one) => one.auth === 'oauth')
@@ -252,16 +249,12 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
         home,
         safe,
         onWarning: (message) => void warn(message),
-        ...(door
-          ? {
-              oauth: {
-                store: 'config',
-                configPath: cfg.path,
-                write,
-                callbackUrl: (server: ServerDeclaration) => door.callbackUrl(server),
-              },
-            }
-          : {}),
+        oauth: {
+          store: 'config',
+          configPath: cfg.path,
+          write,
+          callbackUrl: (server: ServerDeclaration) => door.callbackUrl(server),
+        },
       })
       const extensions = await loadExtensions({
         config: cfg.config,
@@ -290,7 +283,7 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
         await looking.close()
         // The listener the door bound dies with the window that never opened,
         // or it would keep the process (and the terminal) after the error.
-        await door?.close()
+        await door.close()
         await mcp.close()
         io.err(
           err instanceof HomeBusyError
@@ -417,26 +410,20 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           // the config as it is now, not as the window opened; once the
           // sign-in is kept the servers are asked what they offer again, so
           // the page shows what the token reached at once.
-          ...(door
-            ? {
-                connectServer: async (name: string) => {
-                  const read = await loadConfig(cfg.path)
-                  if (!read.ok) {
-                    throw new Error(read.issues[0]?.message ?? 'the config would not load')
-                  }
-                  const found = declared({ servers: read.config.mcp.servers }).find(
-                    (one) => one.declaration.name === name && one.declaration.auth === 'oauth',
-                  )
-                  if (!found) {
-                    throw new Error(
-                      `there is no server called ${name} that signs in through a browser`,
-                    )
-                  }
-                  await door.connect(found.declaration)
-                  await mcp.warm()
-                },
-              }
-            : {}),
+          connectServer: async (name: string) => {
+            const read = await loadConfig(cfg.path)
+            if (!read.ok) {
+              throw new Error(read.issues[0]?.message ?? 'the config would not load')
+            }
+            const found = declared({ servers: read.config.mcp.servers }).find(
+              (one) => one.declaration.name === name && one.declaration.auth === 'oauth',
+            )
+            if (!found) {
+              throw new Error(`there is no server called ${name} that signs in through a browser`)
+            }
+            await door.connect(found.declaration)
+            await mcp.warm()
+          },
         })
         timingOpen.end()
         // It has drawn, so the reporter's SDK may load now: never before.
@@ -499,7 +486,7 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
               { name: 'the MCP servers', close: () => mcp.close() },
               // The loopback listener a sign-in's callback came back to dies
               // with the window that opened it.
-              ...(door ? [{ name: 'the sign-in door', close: () => door.close() }] : []),
+              { name: 'the sign-in door', close: () => door.close() },
               { name: 'the status child', close: () => looking.close() },
               { name: 'the record search', close: async () => record.close() },
               { name: 'the reading of agents’ records', close: async () => work.close() },

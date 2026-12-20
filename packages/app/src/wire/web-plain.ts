@@ -98,6 +98,10 @@ export interface PlainFace {
     whole?(kind: 'extension' | 'server', name: string): Promise<Whole | null>
     /** Writes before it waits for anything. Absent where turning one on is not offered. */
     turnOn?(kind: 'extension' | 'server', name: string, by: string): Promise<string>
+    /** Which kinds the switch doors carry. Absent, both are offered. */
+    switches?: readonly ('extension' | 'server')[]
+    /** Why the switches are disabled, or the empty string where they can be pressed. */
+    switchOff?: string
     /**
      * Begin a server's browser sign-in, and say what the press answers: a
      * door at the machine opens the person's browser and answers as soon as

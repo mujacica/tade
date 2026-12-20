@@ -14,7 +14,7 @@ import {
   startPage,
 } from '../../src/wire/web-plain-rest.ts'
 import { templateRev, templatesPage } from '../../src/wire/web-plain-templates.ts'
-import { extensionsPage } from '../../src/wire/web-plain-tools.ts'
+import { extensionsPage, offeredBy } from '../../src/wire/web-plain-tools.ts'
 import { updatesPage, updatesRev } from '../../src/wire/web-plain-updates.ts'
 import { usagePage } from '../../src/wire/web-plain-usage.ts'
 import { queuedPage, waitsTyped } from '../../src/wire/web-plain-work.ts'
@@ -537,6 +537,26 @@ describe('extensions and tool servers', () => {
     ],
     written: [{ name: 'mine', why: 'Because', path: '~/x.ts', on: true }],
   } as never
+
+  it('offers only the server switch, disabled with why where its owner alone may flip it', () => {
+    const reason = 'Only the server’s owner can turn tool servers on or off.'
+    const tools: Parameters<typeof offeredBy>[1] = {
+      shown: async () => shown,
+      turnOff: async () => 'off',
+      whole: async () => null,
+      turnOn: async () => 'on',
+      switches: ['server'],
+      switchOff: reason,
+    }
+    // Both an on row's press and an off row's link to its whole page carry a
+    // kind, in the typed fields or in the address; neither kind but server is
+    // offered here.
+    expect(pressesOf(offeredBy(extensionsPage(shown, WANTED), tools))).toEqual([])
+    const server = offeredBy(extensionsPage(shown, { ...WANTED, at: 'servers' }), tools)
+    expect(pressesOf(server)).toMatchObject([
+      { words: 'Turn it on', off: reason, to: { at: 'on/server/linear' } },
+    ])
+  })
 
   it('are turned off at once, and on from a page that shows all of one', () => {
     const page = extensionsPage(shown, WANTED)

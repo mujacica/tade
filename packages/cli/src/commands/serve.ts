@@ -1,25 +1,33 @@
 import type { App } from '@tade/app/app'
 import {
+  type Config,
   configRefused,
   defaultConfigPath,
+  extensionEnabled,
+  extensionsRoot,
   intakeGrantedHere,
   keptByService,
   loadConfig,
   tadeHome,
   type Unclosed,
+  writeSetting,
 } from '@tade/core'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
+import { makeSignInDoor, shownServers } from '@tade/mcp-broker'
+import { declared, type ServerDeclaration } from '@tade/mcp-core'
 import {
   brokerFor,
   extensionWorkbench,
   loadExtensions,
   workbenchExtensions,
+  writtenTools,
 } from '@tade/orchestrator'
 import { makeCollector } from '@tade/status'
 import { watchProcess } from '@tade/telemetry'
 import { makeTranscriber } from '@tade/voice-stt'
 import { HomeBusyError, Workbench } from '@tade/workbench'
 import { lookAtCertificate } from '@tade/workbench/certificate'
+import { changeOf, heldIn, recordConfigChanges } from '@tade/workbench/config-changes'
 import type { Command } from 'commander'
 import { agentsWork } from '../agents-work.ts'
 import { configExit, Exit, type Io } from '../io.ts'
@@ -118,6 +126,58 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
       let warn: (message: string) => Promise<void> = async (message) => {
         io.err(message)
       }
+      // The sign-in door for a server whose only sign-in is a browser flow.
+      // Always built, so one turned on after this window opened still has a
+      // door; the loopback listener starts with one that is on now, or lazily
+      // when Connect begins one. There is no browser here: `open` hands the
+      // address to the Connect press, which answers it to the person's device.
+      const signingIn = declared({ servers: cfg.config.mcp.servers }).filter(
+        (one) => one.declaration.enabled && one.declaration.auth === 'oauth',
+      )
+      const write = (path: string, key: string, value: string | undefined): void => {
+        const before = heldIn(path)
+        writeSetting(path, key, value)
+        const change = changeOf(before, key, value, 'window', true)
+        if (change) {
+          void recordConfigChanges(home, [change]).catch((err: unknown) => {
+            io.err(`${key} is written, but the change is not in the journal: ${why(err)}`)
+          })
+        }
+      }
+      let opening: {
+        resolve: (url: string) => void
+        reject: (err: unknown) => void
+      } | null = null
+      const door = makeSignInDoor({
+        home,
+        configPath: cfg.path,
+        write,
+        open: (url) => {
+          if (opening === null) throw new Error('no sign-in is waiting for its address')
+          opening.resolve(url)
+        },
+        onKept: async () => {
+          const read = await loadConfig(cfg.path)
+          await refreshSignIns(read.ok ? read.config : cfg.config)
+        },
+      })
+      if (signingIn.length > 0) await door.listen()
+      // What the Tool servers page draws its Connect press from. A failed read
+      // leaves what was known, never draws "no sign-in" over a look that failed.
+      const signIns: Record<string, boolean> = {}
+      async function refreshSignIns(config: Config): Promise<void> {
+        const servers = declared({ servers: config.mcp.servers })
+          .map((one) => one.declaration)
+          .filter((one) => one.auth === 'oauth')
+        try {
+          const found = await door.signIns(servers)
+          for (const name of Object.keys(signIns)) delete signIns[name]
+          Object.assign(signIns, found)
+        } catch (cause) {
+          void warn(`a server's sign-in could not be read: ${why(cause)}`)
+        }
+      }
+      await refreshSignIns(cfg.config)
       // The servers a person turned on, and the extensions — the watches among
       // them — loaded as the window loads them: intake's sources are not, being
       // a Tade Server's, which only its held Tade loads.
@@ -126,6 +186,12 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
         home,
         safe,
         onWarning: (message) => void warn(message),
+        oauth: {
+          store: 'config',
+          configPath: cfg.path,
+          write,
+          callbackUrl: (server: ServerDeclaration) => door.callbackUrl(server),
+        },
       })
       const extensions = await loadExtensions({
         config: cfg.config,
@@ -152,6 +218,11 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
         )
         setExit(Exit.error)
         stopWatching()
+        await door
+          .close()
+          .catch((closing: unknown) =>
+            io.err(`the sign-in door could not be closed: ${why(closing)}`),
+          )
         await mcp
           .close()
           .catch((closing: unknown) =>
@@ -244,6 +315,66 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
             certificate: (name) => lookAtCertificate(name),
             // A server turned off through the one door ends its session at once.
             endServers: (servers) => mcp.useServers(servers),
+            // The Desk's Tool servers page, answered here rather than by a
+            // face: this window has no screen. Connect begins the sign-in and
+            // answers its address at once; the callback finishes it later.
+            plain: {
+              tools: {
+                shown: async () => {
+                  const now = client.config
+                  await refreshSignIns(now)
+                  return {
+                    extensions: extensions.list(),
+                    servers: shownServers(brokerFor({ config: now, home, safe }).servers, {
+                      home,
+                      servers: now.mcp.servers,
+                      signIns,
+                    }),
+                    written: writtenTools(extensionsRoot(home, now.orchestrator.extensions)).map(
+                      (tool) => ({
+                        ...tool,
+                        on: extensionEnabled(now.extensions[tool.name], 'yours'),
+                      }),
+                    ),
+                  }
+                },
+                connect: async (name) => {
+                  const read = await loadConfig(cfg.path)
+                  if (!read.ok) {
+                    throw new Error(read.issues[0]?.message ?? 'the config would not load')
+                  }
+                  const found = declared({ servers: read.config.mcp.servers }).find(
+                    (one) => one.declaration.name === name && one.declaration.auth === 'oauth',
+                  )
+                  if (!found) {
+                    throw new Error(
+                      `there is no server called ${name} that signs in through a browser`,
+                    )
+                  }
+                  let current!: {
+                    resolve: (url: string) => void
+                    reject: (err: unknown) => void
+                  }
+                  const address = new Promise<string>((resolve, reject) => {
+                    current = { resolve, reject }
+                    opening = current
+                    // The wait for the callback stays here, held by its catch;
+                    // the press is answered as soon as the address exists.
+                    void door.connect(found.declaration).catch((err: unknown) => {
+                      current.reject(err)
+                      if (opening === current) opening = null
+                      void warn(`${name} did not sign in: ${why(err)}`)
+                    })
+                  })
+                  try {
+                    const url = await address
+                    return `Open ${url} in a browser to finish signing in to ${found.title}`
+                  } finally {
+                    if (opening === current) opening = null
+                  }
+                },
+              },
+            },
           },
           { said: (line) => io.err(saidLine(line)) },
         )
@@ -281,6 +412,7 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
           ...(await closeAll({
             together: [
               ...(thinking?.closes() ?? []),
+              { name: 'the sign-in door', close: () => door.close() },
               { name: 'the MCP servers', close: () => mcp.close() },
               { name: 'the status child', close: () => looking.close() },
               { name: 'the record search', close: async () => record.close() },

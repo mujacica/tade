@@ -285,13 +285,21 @@ export class App {
               check: () => this.updates.askNow(),
               run: async (what) => this.updates.runNamed(what),
             },
-            tools: {
-              shown: () => this.extensions.shownAway(),
-              turnOff: (kind, name, by) => this.extensions.turnOffAway(kind, name, by),
-              whole: (kind, name) => this.extensions.wholeAway(kind, name),
-              turnOn: (kind, name, by) => this.extensions.turnOnAway(kind, name, by),
-              connect: async (name) => this.extensions.connectAway(name),
-            },
+            // A window with a screen answers through its Extensions subject.
+            // An unseen one (`tade serve`) keeps the door it was handed as
+            // AppOptions.plain, whose Connect answers a URL rather than opening
+            // a browser nobody is sitting at.
+            ...(unseen === null
+              ? {
+                  tools: {
+                    shown: () => this.extensions.shownAway(),
+                    turnOff: (kind, name, by) => this.extensions.turnOffAway(kind, name, by),
+                    whole: (kind, name) => this.extensions.wholeAway(kind, name),
+                    turnOn: (kind, name, by) => this.extensions.turnOnAway(kind, name, by),
+                    connect: async (name) => this.extensions.connectAway(name),
+                  },
+                }
+              : {}),
             showChat: (id) => this.lanes.showTerminal(id),
           },
         },

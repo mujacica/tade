@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Heart, Said } from '@tade/app/heart'
 import { hereOf } from '@tade/app/wire/here'
+import { serverWhole } from '@tade/app/wire/web-plain-whole'
 import {
   type Arm,
   BackgroundWork,
@@ -18,7 +19,7 @@ import { confluenceExtension } from '@tade/extension-confluence'
 import { intakeExtension } from '@tade/extension-intake'
 import { notionExtension } from '@tade/extension-notion'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
-import { shownServers } from '@tade/mcp-broker'
+import { shownServers, wholeServers } from '@tade/mcp-broker'
 import {
   brokerFor,
   extensionWorkbench,
@@ -36,6 +37,7 @@ import { routeFor } from '@tade/server/nodes'
 import { journalFor } from '@tade/server/user-journal'
 import { makeCollector } from '@tade/status'
 import type { Reporter } from '@tade/telemetry'
+import { NotOffered } from '@tade/web'
 import { Workbench } from '@tade/workbench'
 import type { BoxedAgents, BoxedDoing } from '@tade/workbench/boxed'
 import { parse } from 'yaml'
@@ -538,9 +540,20 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // the sign-in state kept for this user, and a Connect press begun through
     // the server's own door (`mcp-oauth.ts`) — the one the desk's Setup row
     // presses — which answers the address the person's browser is sent to,
-    // the callback coming back to the server. Turning a server on or off is
-    // not offered here: those presses are not drawn (`offeredBy`).
+    // the callback coming back to the server. The owner also has its switch,
+    // written through the heart's one path; anybody else sees it disabled with
+    // why, and a crafted press is refused here rather than trusted to the page.
     const signIn = signInDoor(home, () => server.linked?.originNow ?? null)
+    const OWNER_SWITCH = 'Only the server’s owner can turn tool servers on or off.'
+    async function flip(name: string, on: boolean, by: string): Promise<string> {
+      if (user !== server.owner) throw new NotOffered(OWNER_SWITCH)
+      const path = `mcp.servers.${name}.enabled`
+      const was = client.config.mcp.servers[name]?.enabled === true
+      await heart.settings.writeKey(path, on, String(was), { by })
+      return on
+        ? `${name} is on — it connects the next time Tade starts, and its tools are offered to every agent and the orchestrator`
+        : `${name} is off — its session ends and its tools stop being offered`
+    }
     const heart = await Heart.alone(
       {
         client,
@@ -550,12 +563,18 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         status: looking,
         extensions,
         extensionWorkbench: forExtensions,
+        // A server turned off through the heart's write ends its session at once.
+        endServers: (servers) => mcp.useServers(servers),
         restartThinker: () => tools.restart(),
         freshThinker: () => tools.fresh(),
         freshLook: () => tools.freshLook(),
         toldNow: () => tools.toldNow(),
         plain: {
           tools: {
+            switches: ['server'],
+            get switchOff() {
+              return user === server.owner ? '' : OWNER_SWITCH
+            },
             shown: async () => {
               // The config as the heart holds it now (`Settings.use` keeps
               // `client.config` current), as the window's own page reads it.
@@ -578,6 +597,25 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
                   }),
                 ),
               }
+            },
+            whole: async (kind, name) => {
+              if (kind !== 'server') return null
+              const read = await loadConfig(configPath)
+              if (!read.ok) return null
+              const found = wholeServers(brokerFor({ config: read.config, home, safe }).servers, {
+                home,
+              }).find((one) => one.name === name)
+              return found === undefined ? null : serverWhole(found)
+            },
+            turnOff: async (kind, name, by) => {
+              if (kind !== 'server')
+                throw new NotOffered('only a tool server can be turned off from this page')
+              return flip(name, false, by)
+            },
+            turnOn: async (kind, name, by) => {
+              if (kind !== 'server')
+                throw new NotOffered('only a tool server can be turned on from this page')
+              return flip(name, true, by)
             },
             connect: async (name) => {
               const one = (await signIn.rows(user)).find((each) => each.name === name)
