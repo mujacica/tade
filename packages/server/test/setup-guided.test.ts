@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type Server as HttpServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -194,5 +194,61 @@ describe('a key kept, used without a restart', () => {
       applies: 'the next time the server starts',
       restart: { run: 'systemctl restart x' },
     })
+  })
+})
+
+describe('Add to Slack, from the desk', () => {
+  it('makes the app with the one token, keeps its secrets, and on the way back keeps the bot token and links who allowed it', async () => {
+    const { FakeSlack, PERSON, TEAM } = await import('@tade/integrations-slack/fake')
+    const slack = await new FakeSlack().start()
+    try {
+      const linked: Array<[string, string, string]> = []
+      const { home, lines, call } = await desk({
+        origin: () => 'https://tade.example',
+        slackApi: slack.api,
+        link: async (user, identity, actor) => linked.push([user, identity, actor]),
+      })
+      // A token of another kind is refused under the press, and nothing is made.
+      const wrong = await call('/v1/setup/slack/make', { token: 'xoxb-1-wrong-kind-000000' })
+      expect(wrong).toMatchObject({
+        status: 422,
+        json: { why: expect.stringContaining('App Configuration Token') },
+      })
+      expect(slack.made).toEqual([])
+
+      const made = await call('/v1/setup/slack/make', { token: slack.configuration })
+      expect(made.status).toBe(201)
+      const allow = new URL(made.json.allow)
+      expect(allow.searchParams.get('redirect_uri')).toBe('https://tade.example/hooks/slack/oauth')
+      // What Slack handed back is kept through the one write path, written down without its value.
+      const config = readFileSync(join(home, 'config.yaml'), 'utf8')
+      expect(config).toContain(`slack_signing_secret: ${slack.made[0]?.signing}`)
+      expect(config).toContain(`slack_client_id: ${slack.made[0]?.client}`)
+      const said = JSON.stringify(lines)
+      expect(said).toContain('extensions.intake.slack_signing_secret')
+      expect(said).not.toContain(slack.made[0]?.signing ?? 'missing')
+      expect(said).not.toContain(slack.made[0]?.secret ?? 'missing')
+
+      const code = slack.allow(slack.made[0]?.client ?? '', PERSON)
+      const back = await call('/v1/setup/slack/allowed', {
+        state: allow.searchParams.get('state'),
+        code,
+      })
+      expect(back).toEqual({
+        status: 201,
+        json: {
+          team: TEAM,
+          workspace: 'Fake workspace',
+          linked: `slack:${TEAM}:${PERSON}`,
+          proved: { token: true, dm: true, unproved: null },
+        },
+      })
+      expect(readFileSync(join(home, 'config.yaml'), 'utf8')).toContain(`slack_token: ${slack.bot}`)
+      // Linked as themselves: the desk session is one end, Slack's Allow the other.
+      expect(linked).toEqual([['u_owner', `slack:${TEAM}:${PERSON}`, 'u_owner']])
+      expect(JSON.stringify(lines)).not.toContain(slack.bot)
+    } finally {
+      await slack.stop()
+    }
   })
 })

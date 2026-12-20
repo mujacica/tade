@@ -514,9 +514,20 @@ describe('the manifest', () => {
       origin: 'https://tade.example',
     })
     expect(http).toMatchObject({
+      // Back after Allow to the server, which keeps the bot token and links who allowed it.
+      oauth_config: {
+        redirect_urls: ['https://tade.example/hooks/slack/oauth'],
+        scopes: {
+          bot: expect.arrayContaining(['users:read.email', 'reactions:write', 'im:write']),
+        },
+      },
       settings: {
         socket_mode_enabled: false,
         event_subscriptions: { request_url: 'https://tade.example/hooks/slack' },
+        interactivity: {
+          is_enabled: true,
+          request_url: 'https://tade.example/hooks/slack/interactive',
+        },
       },
     })
     expect(() =>

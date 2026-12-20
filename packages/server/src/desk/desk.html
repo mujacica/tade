@@ -407,6 +407,8 @@ main:has(> .setup-page) { overflow: hidden; }
 .setup .list > .lead { display: none; }
 .setup .list > .lead.shown { display: grid; padding: 0 16px 10px; }
 .setup .row .line { white-space: normal; }
+/* What a connection's live check proved, a line each: ✓ in its tone, ○ for what is not proved yet. */
+.proof { display: grid; gap: var(--s1); font-size: 14px; }
 /* A step's cards and tiles in a column of their own once the pane is narrow, whatever the window is. */
 .pane-body.wiz { container-type: inline-size; }
 @container (max-width: 560px) { .choices, .choices.two, .tiles { grid-template-columns: minmax(0, 1fr); } .tag.none { display: none; } }

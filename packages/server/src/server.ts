@@ -149,6 +149,8 @@ export interface LinkOptions {
     forge?: () => Forge | null
     fetch?: typeof fetch
     signIns?: SignIns
+    /** Slack's Web API, where a test hands the fake's (`slack-making.ts`). */
+    slackApi?: string
   }
 }
 
@@ -1328,8 +1330,11 @@ export class Server {
         serves: `http://${host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host}:${this.port}`,
         ...(opts.setup?.forge ? { forge: opts.setup.forge } : {}),
         ...(opts.setup?.fetch ? { fetch: opts.setup.fetch } : {}),
+        ...(opts.setup?.slackApi ? { slackApi: opts.setup.slackApi } : {}),
         mode: () => this.identity.mode,
         append: (input) => this.append(input),
+        // Who pressed Add to Slack, linked to whoever Slack says allowed it.
+        link: (user, identity, actor) => this.team.link(user, identity, actor),
         offered: (source) => {
           const kept = this.offeredSecrets.get(source)
           return kept && clock() - kept.at < OFFERED_FOR_MS ? kept.token : null

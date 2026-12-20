@@ -93,7 +93,12 @@ export function slackManifest(opts: ManifestOptions): Record<string, unknown> {
         },
       ],
     },
-    oauth_config: { scopes: { bot: [...BOT_SCOPES] } },
+    // Where Slack sends the browser back after Allow (`/hooks/slack/oauth`), so
+    // the server keeps the bot token itself and links whoever allowed it.
+    oauth_config: {
+      ...(http ? { redirect_urls: [`${opts.origin}/hooks/slack/oauth`] } : {}),
+      scopes: { bot: [...BOT_SCOPES] },
+    },
     settings: {
       event_subscriptions: { ...at('/hooks/slack'), bot_events: [...BOT_EVENTS] },
       interactivity: { is_enabled: true, ...at('/hooks/slack/interactive') },

@@ -44,6 +44,15 @@ import { SlackIntegration, type SlackOptions } from './index.ts'
 //     `thread_ts`), `reactions.add` (`already_reacted`), `reactions.remove`
 //     (`no_reaction`), `users.info` (`user_not_found`), `users.lookupByEmail`
 //     (`users_not_found`).
+//   - **Making an app** (`apps.manifest.create`, with an App Configuration
+//     Token `xoxe.xoxp-…`; `invalid_auth` for any other): the app's id, its
+//     `credentials` and an `oauth_authorize_url`. **Allow** is
+//     `oauth.v2.access` with the client id and secret in the form and the
+//     one-time `code` Allow handed back (`invalid_code` for any other, or
+//     twice): the bot token this fake answers to, the team, and `authed_user`,
+//     the person who pressed Allow (`allow`). `tooling.tokens.rotate` takes a
+//     refresh token once and answers a configuration token and the next one;
+//     `apps.manifest.update` sets a made app's manifest again (`app_not_found`).
 //
 // **What it cannot prove** is anything only Slack decides: that a real
 // manifest is accepted, how the agent view, the status and the Stop button are
@@ -128,6 +137,20 @@ export interface FakeSlackOptions {
 export class FakeSlack {
   readonly bot = `xoxb-fake-${randomBytes(6).toString('hex')}`
   readonly app = `xapp-fake-${randomBytes(6).toString('hex')}`
+  /** An App Configuration Token Slack would make for a member of the workspace. */
+  readonly configuration = `xoxe.xoxp-1-fake${randomBytes(8).toString('hex')}`
+  /** The apps made with `apps.manifest.create`, each with its manifest and credentials. */
+  readonly made: Array<{
+    app: string
+    manifest: Record<string, unknown>
+    client: string
+    secret: string
+    signing: string
+  }> = []
+  /** Refresh tokens `tooling.tokens.rotate` takes, each once: the one handed out, then each it answered with. */
+  readonly refreshes = new Set<string>([`xoxe-1-refresh-${randomBytes(6).toString('hex')}`])
+  /** Codes Allow handed back, each spent once by `oauth.v2.access`. */
+  private readonly codes = new Map<string, { client: string; user: string }>()
   readonly signing = randomBytes(16).toString('hex')
   /** Messages by channel. */
   readonly messages = new Map<string, FakeMessage[]>([
@@ -219,6 +242,16 @@ export class FakeSlack {
     this.wss.close()
     this.http.closeAllConnections()
     await new Promise((resolve) => this.http.close(resolve))
+  }
+
+  /**
+   * A person pressing Allow on Slack's page for an app made here: the code
+   * Slack would send the browser back with, spent once by `oauth.v2.access`.
+   */
+  allow(client: string, user = PERSON): string {
+    const code = `${randomBytes(4).toString('hex')}.${randomBytes(8).toString('hex')}`
+    this.codes.set(code, { client, user })
+    return code
   }
 
   /** An integration talking to this fake: over a socket, or over signed requests where `webhook` is set. */
@@ -688,7 +721,68 @@ export class FakeSlack {
         { 'retry-after': String(limited.retryAfter) },
       )
     }
+    // Allow's code, exchanged with the app's client id and secret in the form.
+    if (method === 'oauth.v2.access') {
+      const made = this.made.find((one) => one.client === str('client_id'))
+      if (!made || made.secret !== str('client_secret')) return fail('invalid_client_id')
+      const allowed = this.codes.get(str('code'))
+      if (!allowed || allowed.client !== made.client) return fail('invalid_code')
+      this.codes.delete(str('code'))
+      return answer(200, {
+        ok: true,
+        app_id: made.app,
+        access_token: this.bot,
+        token_type: 'bot',
+        bot_user_id: BOT_USER,
+        team: { id: TEAM, name: 'Fake workspace' },
+        authed_user: { id: allowed.user },
+      })
+    }
+    // A configuration token renewed by its refresh token, which is spent: the next one comes with it.
+    if (method === 'tooling.tokens.rotate') {
+      if (!this.refreshes.delete(str('refresh_token'))) return fail('invalid_refresh_token')
+      const next = `xoxe-1-refresh-${randomBytes(6).toString('hex')}`
+      this.refreshes.add(next)
+      return answer(200, { ok: true, token: this.configuration, refresh_token: next })
+    }
     if (token === '') return fail('not_authed')
+    if (method === 'apps.manifest.update') {
+      if (token !== this.configuration) return fail('invalid_auth')
+      const one = this.made.find((made) => made.app === str('app_id'))
+      if (!one) return fail('app_not_found')
+      one.manifest =
+        typeof args.manifest === 'string'
+          ? (JSON.parse(args.manifest) as Record<string, unknown>)
+          : ((args.manifest as Record<string, unknown>) ?? {})
+      return answer(200, { ok: true, app_id: one.app, permissions_updated: false })
+    }
+    if (method === 'apps.manifest.create') {
+      if (token !== this.configuration) return fail('invalid_auth')
+      const manifest =
+        typeof args.manifest === 'string'
+          ? (JSON.parse(args.manifest) as Record<string, unknown>)
+          : ((args.manifest as Record<string, unknown>) ?? {})
+      if (!manifest.display_information) return fail('invalid_manifest')
+      const one = {
+        app: `A0MADE${String(this.made.length).padStart(4, '0')}`,
+        manifest,
+        client: `${TEAM}.${randomBytes(4).toString('hex')}`,
+        secret: randomBytes(16).toString('hex'),
+        signing: randomBytes(16).toString('hex'),
+      }
+      this.made.push(one)
+      return answer(200, {
+        ok: true,
+        app_id: one.app,
+        credentials: {
+          client_id: one.client,
+          client_secret: one.secret,
+          verification_token: randomBytes(12).toString('hex'),
+          signing_secret: one.signing,
+        },
+        oauth_authorize_url: `https://slack.com/oauth/v2/authorize?client_id=${one.client}`,
+      })
+    }
     const isApp = token === this.app
     if (!isApp && token !== this.bot) return fail('invalid_auth')
 

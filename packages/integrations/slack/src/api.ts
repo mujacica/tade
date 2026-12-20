@@ -69,8 +69,9 @@ export class SlackApi {
       try {
         res = await this.fetch(`${this.url}${method}`, {
           method: 'POST',
+          // No token is a method that authenticates with its form (`oauth.v2.access`'s client id and secret).
           headers: {
-            authorization: `Bearer ${token}`,
+            ...(token === '' ? {} : { authorization: `Bearer ${token}` }),
             'content-type': 'application/x-www-form-urlencoded; charset=utf-8',
           },
           body: form.toString(),

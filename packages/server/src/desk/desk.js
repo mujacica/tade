@@ -1325,8 +1325,52 @@ async function githubBack() {
   return onGithub({ made: made.json })
 }
 
+/**
+ * Where Slack sends the browser back after Allow (`/hooks/slack/oauth`): its
+ * code and the word this server sent, finished by the signed-in desk —
+ * signing in first where it must — then Setup's Slack screen says what came
+ * of it. A reload asks again with the same code, answered the same.
+ */
+async function slackBack() {
+  const query = new URLSearchParams(location.search)
+  const onSlack = (slack) => {
+    history.replaceState(null, '', '/?v=setup&s=slack')
+    return deskPage('setup', null, { slack })
+  }
+  // Allow pressed Cancel: Slack says so instead of a code.
+  if (query.get('error'))
+    return onSlack({ failed: `Slack said ${query.get('error')}: nothing was installed` })
+  const me = await held('get')
+  if (!me) return signInPage('Sign in to finish adding Tade to Slack.', slackBack)
+  let done
+  try {
+    const token = await sessionOf(me)
+    if (token === null)
+      return signInPage('Sign in again to finish adding Tade to Slack.', slackBack)
+    done = await post(
+      '/v1/setup/slack/allowed',
+      { code: query.get('code'), state: query.get('state') },
+      token,
+    )
+  } catch (error) {
+    return show(
+      h(
+        'div',
+        { class: 'card center' },
+        h('h2', {}, 'Tade is not in Slack yet'),
+        h('p', { class: 'said' }, `The server could not be reached: ${error.message}`),
+        h('a', { href: location.href }, 'Try again'),
+      ),
+    )
+  }
+  if (done.status !== 201)
+    return onSlack({ failed: done.json?.why ?? `the server answered ${done.status}` })
+  return onSlack({ allowed: done.json })
+}
+
 const page = location.pathname
 if (page === '/setup/github/made' || page === '/setup/github/installed') void githubBack()
+else if (page === '/hooks/slack/oauth') void slackBack()
 else if (page === '/setup') void setupPage()
 else if (page === '/link') void linkPage()
 else if (page === '/join') {

@@ -895,12 +895,140 @@ export function setupScreens({
   }
 
   /** A connection's own screen: its steps and fields, and the keys it holds, each set or not set. */
+  /**
+   * Add to Slack (`slack-making.ts`), above the steps by hand: the server makes
+   * its own app from its manifest with the one thing Slack gives no way round —
+   * an App Configuration Token, pasted once per workspace — then the browser
+   * goes to Slack's Allow, and comes back linked as yourself. Where the server
+   * has no public name, only the steps by hand (Socket Mode) are offered.
+   */
+  function addToSlack(app) {
+    if (!app.url) return null
+    const back = returned?.slack
+    if (back?.allowed) {
+      const one = back.allowed
+      const proof = (ok, said) =>
+        h('div', {}, h('span', { class: ok ? 't-done' : 't-idle' }, ok ? '✓ ' : '○ '), said)
+      return h(
+        'div',
+        { class: 'app-open', 'data-slack': 'allowed' },
+        h(
+          'div',
+          { class: 'told is-good' },
+          h(
+            'span',
+            { class: 'ok' },
+            `✓ Slack works in ${one.workspace || 'your workspace'}. Nothing restarted.`,
+          ),
+        ),
+        h(
+          'div',
+          { class: 'proof' },
+          proof(true, 'Tade’s app made and allowed · its bot token kept'),
+          proof(
+            one.linked !== null,
+            one.linked
+              ? 'You are linked as yourself: what you ask in Slack comes in as you'
+              : 'Slack named nobody who allowed it, so the first to speak is asked about',
+          ),
+          proof(
+            one.proved?.dm === true,
+            one.proved?.dm ? 'Tade said hello in your DM' : (one.proved?.unproved ?? 'Not checked'),
+          ),
+          proof(
+            app.slack?.pressed === true,
+            app.slack?.pressed
+              ? 'A button press reached this server'
+              : 'Buttons: not yet proved — press one in Slack',
+          ),
+        ),
+      )
+    }
+    // Made here already: one press sets it to this server's manifest again, with nothing pasted.
+    if (app.slack?.made)
+      return h(
+        'div',
+        { class: 'app-open', 'data-slack': 'made' },
+        h(
+          'p',
+          { class: 'muted' },
+          'Tade made this app itself, and keeps a token that can change it and nothing else: Fix my app sets it to this server’s address, events and buttons again.',
+        ),
+        acts(
+          button(
+            'Fix my app',
+            () =>
+              run('slack-fix', 'Setting Tade’s app in Slack again…', async () => {
+                await write('hooks', '/v1/setup/slack/fix', {})
+                return { ok: 'Fixed: Slack has this server’s address, events and buttons again.' }
+              }),
+            'quiet',
+          ),
+        ),
+        answerOf('slack-fix'),
+        h('div', { class: 'sec-h' }, 'By hand'),
+      )
+    const token = input('slack.configuration', 'Slack’s App Configuration Token', {
+      placeholder: 'xoxe.xoxp-…',
+    })
+    const refresh = input('slack.refresh', 'Its refresh token (optional)', {
+      placeholder: 'xoxe-…',
+    })
+    return h(
+      'div',
+      { class: 'app-open', 'data-slack': 'add' },
+      h(
+        'ol',
+        { class: 'steps' },
+        h(
+          'li',
+          {},
+          h(
+            'div',
+            {},
+            'Make Tade’s own Slack app in your workspace. The server writes it — URLs, events, buttons — from one token: on Slack’s page, under Your App Configuration Tokens, press Generate Token, pick the workspace, and copy it here.',
+            acts(away('Get a token ↗', 'https://api.slack.com/apps', 'bare')),
+            token.row,
+            refresh.row,
+          ),
+        ),
+        h(
+          'li',
+          {},
+          h(
+            'div',
+            {},
+            'Allow it in your workspace, on Slack’s own page. You come back here, linked as yourself.',
+          ),
+        ),
+        h('li', {}, h('div', {}, 'Nothing restarts: Slack is heard as soon as you are back.')),
+      ),
+      acts(
+        button('Add to Slack', () =>
+          run('slack-add', 'Making Tade’s app in Slack…', async () => {
+            const made = await write('hooks', '/v1/setup/slack/make', {
+              token: token.field.value.trim(),
+              refresh: refresh.field.value.trim(),
+            })
+            // Slack's own page; it sends the browser back to /hooks/slack/oauth.
+            location.assign(made.allow)
+            return { busy: 'Opening Slack…' }
+          }),
+        ),
+      ),
+      answerOf('slack-add'),
+      back?.failed ? answerOf('slack-back') : null,
+      h('div', { class: 'sec-h' }, 'Or by hand'),
+    )
+  }
+
   function connection(id) {
     const app = data.wizard.apps.find((one) => one.id === id)
     const row = data.wizard.rows.find((one) => one.id === id)
     return frame(
       id,
       headOf(id, CONNECTION_SAID[id] ?? app.title, null),
+      id === 'slack' ? addToSlack(app) : null,
       appOpen(app),
       keysHeld(row),
     )
@@ -1329,6 +1457,7 @@ export function setupScreens({
     returned(said) {
       returned = said
       if (said.failed) answers.set('github-back', explain(said.failed))
+      if (said.slack?.failed) answers.set('slack-back', explain(said.slack.failed))
     },
     /** The page left Setup: a sign-in's countdown stops. */
     close() {

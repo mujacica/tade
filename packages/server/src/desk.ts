@@ -295,6 +295,8 @@ export interface DeskOptions {
     | 'orchestrator'
     | 'offered'
     | 'slackPressed'
+    | 'link'
+    | 'slackApi'
     | 'environments'
     | 'projects'
     | 'setupAgent'
@@ -861,6 +863,8 @@ export class Desk {
       // Where GitHub sends the browser back once the App is made, and once it is installed.
       path === '/setup/github/made' ||
       path === '/setup/github/installed' ||
+      // Where Slack sends the browser back after Allow (`slack-making.ts`): the desk finishes it.
+      path === '/hooks/slack/oauth' ||
       path === '/devices' ||
       // Taking an invitation up, a person's own page, and who uses the server.
       path === '/join' ||

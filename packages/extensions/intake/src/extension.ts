@@ -68,6 +68,13 @@ export const intakeExtension: TadeExtension = {
       env: [...SLACK_TOKENS.app.env],
       means: SLACK_TOKENS.app.means,
     },
+    // What Add to Slack keeps when the server makes its own app (`slack-making.ts`).
+    ...(['clientId', 'appId', 'clientSecret', 'refresh'] as const).map((one) => ({
+      key: SLACK_TOKENS[one].key,
+      kind: one === 'clientId' || one === 'appId' ? ('string' as const) : ('secret' as const),
+      ...(one === 'clientId' || one === 'appId' ? {} : { env: [...SLACK_TOKENS[one].env] }),
+      means: SLACK_TOKENS[one].means,
+    })),
     // The reactions its Slack marks a person's message with as their request
     // goes (`SLACK_REACTION_SETTINGS`): read by the server, by no watch here.
     ...SLACK_REACTION_SETTINGS.map((one) => ({

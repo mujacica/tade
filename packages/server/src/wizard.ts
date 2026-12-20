@@ -1,9 +1,4 @@
-import { HOOK_SECRETS } from '@tade/core'
-import { JIRA_ACCOUNT } from '@tade/core/jira-account'
-import { LINEAR_AGENT } from '@tade/core/linear-agent'
-import { NOTION_CONNECTION } from '@tade/core/notion-connection'
 import { REACTION_DEFAULTS, REACTION_STATES } from '@tade/core/slack-reactions'
-import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import { linearAgentInstallUrl, linearAgentMakeUrl } from '@tade/integrations-linear'
 import { manifestLink, slackManifest } from '@tade/integrations-slack'
 import type { ProjectEnvironment, SetupFacts } from './setup.ts'
@@ -117,6 +112,8 @@ export interface WizardApp {
     urls: { events: string | null; interactive: string | null; commands: string | null }
     pressed: boolean
     reactions: { state: string; name: string | null; default: string }[]
+    /** This server made its own app and keeps what fixes it (`slack-making.ts`). */
+    made: boolean
   }
 }
 
@@ -484,6 +481,8 @@ function appsOf(facts: SetupFacts, reachable: boolean): WizardApp[] {
           commands: reachable ? `${facts.origin}/hooks/slack/commands` : null,
         },
         pressed: slack.pressed ?? false,
+        // Made by Add to Slack, with the refresh token that lets Fix my app set it again.
+        made: slack.made ?? false,
         reactions: REACTION_STATES.map((state) => ({
           state,
           name:

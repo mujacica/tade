@@ -29,6 +29,7 @@ import { type AppMade, GithubMakings } from './github-making.ts'
 import { keysPath, keyVariable, readNodeKeys, writeNodeKey } from './node-keys.ts'
 import { restartSelf } from './restart.ts'
 import type { SignIns } from './sign-in.ts'
+import { SlackMakingRefused, SlackMakings } from './slack-making.ts'
 import { keepTunnel, makeTunnel, readTunnel, TunnelRefused } from './tunnel.ts'
 import { type Restart, restartHow, SERVER_UNIT_NAME, unitHere } from './unit.ts'
 import { isLoopback, moveToTunnel, restartPending, wizardOf } from './wizard.ts'
@@ -156,6 +157,8 @@ export interface SetupFacts {
     app: boolean
     pressed?: boolean
     reactions?: Readonly<Record<string, string | null>>
+    /** Whether this server made its own app (Add to Slack) and keeps the refresh token that fixes it. */
+    made?: boolean
   }>
   /**
    * Which of the Linear agent app's credentials the server holds, written or
@@ -393,6 +396,14 @@ export interface SetupOptions {
    * a viewer nothing.
    */
   roleOf?: (user: string) => 'owner' | 'admin' | 'member' | 'viewer' | null
+  /**
+   * Link a person on the server to their account on a platform (`Team.link`):
+   * whoever pressed Add to Slack, to whoever Slack says allowed it. None and
+   * nobody is linked by it, and the first message there asks the owner instead.
+   */
+  link?: (user: string, identity: string, actor: string) => Promise<unknown>
+  /** Slack's Web API, where a test hands the fake's (`slack-making.ts`). */
+  slackApi?: string
   /** What signs the owner in to a subscription inside a box on this machine's node; none and the step says so. */
   signIns?: SignIns | null
   /** What the server's orchestrator runs on, or why nothing (`Lending.said`); unsaid unless given. */
@@ -449,10 +460,14 @@ export class Setup {
   private readonly doFetch: typeof fetch
   /** The GitHub Apps being made, kept in the home so a reload, a repeat or a restart loses none. */
   private readonly makings: GithubMakings
+  /** Tade's own Slack apps being made, kept in the home as GitHub's are. */
+  private readonly slack: SlackMakings
   private readonly restart: Restart
   /** The config as the server started with it: what differs now waits on a restart (`restartPending`). */
   private readonly atStart: unknown
   private selfRestart: Promise<(() => Promise<void>) | null> | null = null
+  /** Whose press a Slack write is, while it runs: what `config_changed` names. */
+  private slackUser: string | null = null
   /** The quiet restart a kept error-report address waits on, until the last change settles. */
   private restartSoon: ReturnType<typeof setTimeout> | null = null
   /**
@@ -469,6 +484,18 @@ export class Setup {
     this.clock = opts.clock ?? Date.now
     this.doFetch = opts.fetch ?? globalThis.fetch.bind(globalThis)
     this.makings = new GithubMakings(opts.home, this.clock)
+    this.slack = new SlackMakings({
+      home: opts.home,
+      origin: () => this.opts.origin(),
+      clock: this.clock,
+      ...(opts.fetch ? { fetch: opts.fetch } : {}),
+      ...(opts.slackApi ? { api: opts.slackApi } : {}),
+      // Kept through the one write path, by whoever's session pressed it (`slackUser`).
+      keeping: {
+        keep: (path, value) => this.keep(path, value, true, this.slackUser ?? 'desk'),
+        link: async (user, identity) => this.opts.link?.(user, identity, user),
+      },
+    })
   }
 
   private get configPath(): string {
@@ -556,6 +583,7 @@ export class Setup {
         app: token(SLACK_TOKENS.app),
         pressed: (await this.opts.slackPressed?.()) ?? false,
         reactions: slackReactions(extensions.intake ?? {}).reactions,
+        made: token(SLACK_TOKENS.refresh) && intake(SLACK_TOKENS.appId) !== null,
       },
       linear: {
         clientId: intake(LINEAR_AGENT.clientId),
@@ -775,6 +803,46 @@ export class Setup {
       send(res, 200, { url: form.url, fields: form.fields, asks: form.asks })
       return true
     }
+    if (path === '/v1/setup/slack/fix') {
+      // Fix my app: Tade's own Slack app set to this server's manifest now — its
+      // address, its events, Socket Mode off — with the refresh token it kept.
+      this.slackUser = user
+      try {
+        send(res, 200, await this.slack.update())
+        return true
+      } catch (cause) {
+        if (cause instanceof SlackMakingRefused) return deny(res, 422, cause.message)
+        throw cause
+      } finally {
+        this.slackUser = null
+      }
+    }
+
+    if (path === '/v1/setup/slack/make' || path === '/v1/setup/slack/allowed') {
+      // Add to Slack (`slack-making.ts`): the one paste, then Slack's Allow, and
+      // its return — each the owner's or an admin's press from the signed-in desk.
+      this.slackUser = user
+      try {
+        if (path === '/v1/setup/slack/make') {
+          const token = typeof body?.token === 'string' ? body.token.trim() : ''
+          const refresh = typeof body?.refresh === 'string' ? body.refresh.trim() : ''
+          send(res, 201, await this.slack.make(user, token, refresh === '' ? null : refresh))
+          return true
+        }
+        const state = typeof body?.state === 'string' ? body.state : ''
+        const code = typeof body?.code === 'string' ? body.code : ''
+        if (state === '' || code === '')
+          return deny(res, 400, 'Slack sent nothing back to finish with: press Add to Slack again')
+        send(res, 201, await this.slack.allowed(state, code))
+        return true
+      } catch (cause) {
+        if (cause instanceof SlackMakingRefused) return deny(res, 422, cause.message)
+        throw cause
+      } finally {
+        this.slackUser = null
+      }
+    }
+
     if (path === '/v1/setup/github/made') {
       // GitHub's return: its code, exchanged once under the word this server
       // sent, and that exchange's answer again for every repeat of the same
