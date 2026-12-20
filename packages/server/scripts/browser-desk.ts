@@ -1748,7 +1748,8 @@ async function main(): Promise<void> {
       // The box stand-in is let go: nothing after this needs its node or its dev server.
       stopBox()
       stopBox = () => {}
-      return `a recording kept of the task listed its files; the video Played and the screenshot Shown in the page, and the trace saved as ${kept.files.length} files’ download`
+      if (kept.files.length !== 3) throw new Error(`the recording kept ${kept.files.length} files`)
+      return 'a recording kept of the task listed its three files; the video Played and the screenshot Shown in the page, and the trace saved as a download, for its own viewer'
     })
 
     // --- A laptop on the rail: a place of the owner's, its screen, its presses and its Tade ---
