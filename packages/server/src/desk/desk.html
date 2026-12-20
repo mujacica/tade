@@ -9,6 +9,7 @@
      its own stylesheets, served wrapped in `@scope (.place-work)` (`deskStyle`):
      its names (`.tade`, `.more`, `.pill`) never reach the desk's own, and they
      style only what the view drew. Before the desk's own rules, which win. -->
+<link rel="stylesheet" href="/desk/tokens.css">
 <link rel="stylesheet" href="/desk/away/next/desk.css">
 <link rel="stylesheet" href="/desk/away/next/pane.css">
 <link rel="stylesheet" href="/desk/away/next/talk.css">
@@ -22,57 +23,15 @@
    byte for byte — served from `/desk/fonts/` (`desk.ts`). Where your own laptops
    are linked to it, the server's page has the machine rail (the `hub` source);
    where none is, it knows only itself and the sidebar carries the mark. */
-@font-face {
-  font-family: Schibsted;
-  src: url(/desk/fonts/schibsted-grotesk-latin-wght-normal.woff2) format("woff2");
-  font-weight: 400 900;
-  font-display: swap;
-  unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: Schibsted;
-  src: url(/desk/fonts/schibsted-grotesk-latin-ext-wght-normal.woff2) format("woff2");
-  font-weight: 400 900;
-  font-display: swap;
-  unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: Plex;
-  src: url(/desk/fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2");
-  font-display: swap;
-}
-
-/* ── Ledger's tokens ── */
+/* The palette and the type are Away's own (`/desk/tokens.css`, read out of the
+   away view's `desk.css` as it is served), so the two pages are one design by
+   linking one file. What is here is only what the desk's own rules name that
+   the away view has no use for. */
 :root {
-  --ui: Schibsted, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: Plex, ui-monospace, SFMono-Regular, Menlo, monospace;
-  --r: 6px; --r2: 10px; --r3: 14px;
-  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
-  --tap: 44px;
-  --amber: #f5a524; --main: var(--amber); --main-ink: light-dark(#17181c, #16171a);
-  --ease: cubic-bezier(.2, 0, 0, 1);
-  /* Type: one scale, a step apart — caption, small, body, lead, title, display. */
-  --t-cap: 12px; --t-sm: 13px; --t-body: 15px; --t-lead: 17px; --t-title: 22px; --t-display: 26px;
-  --lh-tight: 1.25; --lh-body: 1.5; --lh-loose: 1.6;
-  --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
-  --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px);
-  /* The away view's palette (its `desk.css`): Graphite, light and dark as the
-     system says. Every name the two share has its value, held by `desk-away.test.ts`. */
-  color-scheme: light dark;
-  --rail: light-dark(#e8e9ec, #0e0f11);
-  --side: light-dark(#f2f3f5, #121315); --bg: light-dark(#fafafb, #16171a); --card: light-dark(#ffffff, #1c1d21); --raised: light-dark(#eff0f3, #232429);
-  --ink: light-dark(#17181c, #ececef); --dim: light-dark(#4f525b, #a9abb3); --faint: light-dark(#62656e, #8d9099);
-  --line: light-dark(#e0e2e6, #2a2c31); --line2: light-dark(#797d87, #727680); --hover: light-dark(#eef0f2, #1f2024); --sel: light-dark(#e6e8ec, #26282e);
-  --st-work: light-dark(#975700, #f5a524); --st-need: light-dark(#7b3fc4, #c4a0f7); --st-fail: light-dark(#bf2828, #ff6b6b); --st-done: light-dark(#18703f, #6fcf8b); --st-idle: light-dark(#62656e, #8d9099); --st-here: light-dark(#086a7e, #5ccfe6);
-  --need-fill: light-dark(#9b6ae0, #b98cf5);
-  --code: light-dark(#f2f3f5, #101113); --veil: light-dark(#17181c66, #000000a0); --shade: light-dark(#17181c29, #000000a0);
-  --mark: light-dark(#def2f7, #1d292e); --focus: light-dark(#975700, #f5a524); --on-need: light-dark(#17181c, #16171a);
+  --t-cap: 12px; --t-title: 22px;
+  --lh-tight: 1.25; --lh-loose: 1.6;
+  --on-need: var(--main-ink);
 }
-/* A page that says which it is drawn in (a picture of it does) is that one, whatever the system says. */
-:root[data-theme="light"] { color-scheme: light; }
-:root[data-theme="dark"] { color-scheme: dark; }
 
 /* ── base ── */
 *, *::before, *::after { box-sizing: border-box; }
@@ -225,8 +184,8 @@ button.primary:hover, .btn.primary:hover { filter: brightness(1.05); }
 button.quiet:hover { background: var(--hover); }
 button.bare, .btn.bare { border-color: transparent; background: none; color: var(--dim); font-weight: 500; }
 button.bare:hover, .btn.bare:hover { color: var(--ink); background: var(--hover); }
-button.danger { color: var(--st-fail); border-color: color-mix(in srgb, var(--st-fail) 45%, transparent); }
-button.danger:hover { background: color-mix(in srgb, var(--st-fail) 8%, var(--card)); }
+button.danger { color: var(--st-fail); border-color: var(--st-fail); }
+button.danger:hover { background: var(--hover); }
 button.small, .row .acts button { min-height: 28px; padding: 0 10px; font-size: 13px; }
 button:disabled { opacity: 0.5; cursor: default; }
 button.icon { width: 34px; min-height: 34px; padding: 0; border: 0; background: none; color: var(--dim); display: inline-grid; place-items: center; border-radius: var(--r); }
@@ -259,8 +218,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 
 /* ── an ask: what somebody is waiting on you for, and its presses ── */
 .ask-card {
-  border: 1px solid color-mix(in srgb, var(--st-need) 45%, var(--line));
-  background: color-mix(in srgb, var(--st-need) 6%, var(--card));
+  border: 1px solid var(--line); box-shadow: inset 3px 0 0 var(--st-need);
+  background: var(--card);
   border-radius: var(--r3); padding: 16px 18px; display: grid; gap: 10px;
 }
 .ask-card .k { font-size: 12.5px; font-weight: 700; color: var(--st-need); letter-spacing: .02em; display: flex; gap: 8px; align-items: center; text-transform: uppercase; }
@@ -268,9 +227,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 .ask-card pre { margin: 0; background: var(--code); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; font: 13px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ask-card .why { font-size: 13.5px; color: var(--dim); }
 .ask-card .acts { display: flex; gap: 8px; flex-wrap: wrap; }
-.ask-card.fail { border-color: color-mix(in srgb, var(--st-fail) 45%, var(--line)); background: color-mix(in srgb, var(--st-fail) 5%, var(--card)); }
+.ask-card.fail { box-shadow: inset 3px 0 0 var(--st-fail); }
 .ask-card.fail .k { color: var(--st-fail); }
-.ask-card.quiet { border-color: var(--line); background: var(--card); }
+.ask-card.quiet { box-shadow: none; }
 .ask-card.quiet .k { color: var(--dim); }
 .asked { white-space: pre-wrap; border-left: 2px solid var(--line2); padding-left: var(--s3); }
 
@@ -300,7 +259,7 @@ form.say button.send { width: 34px; min-height: 34px; padding: 0; border-radius:
 .slots { display: flex; gap: 3px; margin-top: 4px; }
 .slots i { flex: 1; height: 6px; border-radius: 2px; background: var(--line); }
 .slots i.w { background: var(--st-work); }
-.slots i.i { background: color-mix(in srgb, var(--st-work) 40%, var(--line)); }
+.slots i.i { background: var(--line2); }
 .nodes .boxes { flex: none; border: 1px solid var(--line); border-radius: var(--r2); overflow: hidden; }
 .nodes .gauges, .nodes .facts { flex: none; }
 .nodes .boxes .row { padding-left: 12px; padding-right: 12px; }
@@ -344,15 +303,12 @@ td a { font-weight: 600; text-decoration: none; }
 td a:hover { text-decoration: underline; }
 
 /* ── the three states every view shares ── */
-/* Error: said in red on a bar, never as the amber of work in progress. Loading: a
+/* Error: Away's red words under the press that caused them, never a band or a tint. Loading: a
    quiet line with a pulse, so a blank page is not read as "nothing". Empty: a
    heading, a sentence and the one thing to do, set apart by space. */
 .said { color: var(--st-work); min-height: 1.5em; margin-top: var(--s2); font-size: 14px; }
 .said:empty { min-height: 0; margin: 0; }
-.said.is-error, .said[role="alert"]:not(:empty) {
-  color: var(--st-fail); padding: var(--s2) var(--s3); border-left: 3px solid var(--st-fail);
-  border-radius: 0 var(--r) var(--r) 0; background: color-mix(in srgb, var(--st-fail) 7%, var(--bg));
-}
+.said.is-error, .said[role="alert"]:not(:empty) { color: var(--st-fail); }
 .loading { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s2); color: var(--dim); font-size: 14px; }
 .loading::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--st-work); animation: loading-pulse 1.2s ease-in-out infinite; }
 @keyframes loading-pulse { 50% { opacity: 0.25; } }
@@ -470,10 +426,10 @@ main:has(> .setup-page) { overflow: hidden; }
 .bad { color: var(--st-fail); font-weight: 600; }
 .work { color: var(--st-work); font-weight: 500; }
 .warn { padding: var(--s2) var(--s3); border-radius: var(--r); background: var(--mark); }
-.told { display: flex; flex-direction: column; gap: 6px; padding: var(--s3) var(--s4); border-left: 3px solid var(--line2); border-radius: 0 var(--r) var(--r) 0; background: var(--side); }
-.told.is-good { border-color: var(--st-done); background: color-mix(in srgb, var(--st-done) 8%, var(--bg)); }
-.told.is-bad { border-color: var(--st-fail); background: color-mix(in srgb, var(--st-fail) 7%, var(--bg)); }
-.told.is-busy { border-color: var(--st-work); color: var(--st-work); font-weight: 500; }
+.told { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--dim); }
+.told.is-good { color: var(--st-done); }
+.told.is-bad { color: var(--st-fail); }
+.told.is-busy { color: var(--st-work); font-weight: 500; }
 .told details { margin: 0; }
 .told code.raw { display: block; margin-top: var(--s1); padding: var(--s2); white-space: pre-wrap; font-size: 12px; color: var(--dim); }
 .timer { font-family: var(--mono); font-size: 13px; color: var(--st-work); margin-top: 6px; }

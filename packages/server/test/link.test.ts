@@ -924,12 +924,16 @@ describe('the desk', () => {
     expect(important).toEqual(['[hidden] { display: none !important; }'])
   })
 
-  it('serves every font its page names, and nothing else under its fonts', async () => {
+  it('serves every font its tokens name, and nothing else under its fonts', async () => {
     const home = tmp('tade-server-link-')
     const server = await openServer(home)
     const url = `http://127.0.0.1:${server.port}`
-    const html = await (await fetch(`${url}/`)).text()
-    const named = [...html.matchAll(/url\((\/desk\/fonts\/[^)]+)\)/g)].map((one) => one[1])
+    // The page links the away view's tokens, and they name the fonts.
+    expect(await (await fetch(`${url}/`)).text()).toContain('href="/desk/tokens.css"')
+    const tokens = await fetch(`${url}/desk/tokens.css`)
+    expect(tokens.headers.get('content-type')).toBe('text/css; charset=utf-8')
+    const css = await tokens.text()
+    const named = [...css.matchAll(/url\((\/desk\/fonts\/[^)]+)\)/g)].map((one) => one[1])
     expect(named).toHaveLength(3)
     for (const path of named) {
       const font = await fetch(`${url}${path}`)

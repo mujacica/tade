@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { deskTokens } from '../src/desk-tokens.ts'
 
 // The page's own stylesheets, made to mean in a picture what they mean on a
 // screen of one size.
@@ -46,8 +47,8 @@ export function sheetsLinked(): string[] {
 }
 
 /**
- * Tade Server's desk (`packages/server/src/desk/desk.html`): one page, its
- * stylesheet inline and its sprite the body's first element.
+ * Tade Server's desk (`packages/server/src/desk/desk.html`): one page, the
+ * away view's tokens then its own stylesheet inline, and its sprite the body's first element.
  */
 const SERVER_DESK = fileURLToPath(new URL('../../server/src/desk/desk.html', import.meta.url))
 
@@ -59,7 +60,8 @@ function sheetsOf(page: PageOf): string[] {
   if (page === 'server-desk') {
     const found = /<style>([\s\S]*?)<\/style>/.exec(readFileSync(SERVER_DESK, 'utf8'))
     if (found === null) throw new Error('desk.html has no stylesheet for the pictures to draw with')
-    return [found[1] ?? '']
+    // Its palette is the away view's, linked as `/desk/tokens.css` before its own rules.
+    return [deskTokens(readFileSync(`${ASSETS}next/desk.css`, 'utf8')), found[1] ?? '']
   }
   return sheetsLinked().map((file) => readFileSync(`${ASSETS}${file}`, 'utf8'))
 }

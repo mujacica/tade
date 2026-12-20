@@ -8,6 +8,7 @@ import type { TadeEvent } from '@tade/core/events'
 import { WAITING_GROUP_WORDS } from '@tade/core/waiting'
 import { LinkAsk } from '@tade/protocol/frames'
 import { bodyOf, type Device, type LinkServer, send } from '@tade/protocol/serve'
+import { deskTokens } from '@tade/web/desk-tokens'
 import { Challenges } from '@tade/web/passkeys'
 import type { PlaceSource } from '@tade/web/places'
 import { ALGORITHMS, type Credential, userIdOf, verifyMade, verifyProved } from '@tade/web/webauthn'
@@ -880,7 +881,7 @@ export class Desk {
       script(res, served)
       return true
     }
-    const style = await deskStyle(path)
+    const style = path === DESK_TOKENS ? await deskTokensStyle() : await deskStyle(path)
     if (style !== null) {
       res.writeHead(200, {
         'content-type': 'text/css; charset=utf-8',
@@ -1453,6 +1454,20 @@ export async function deskScript(path: string): Promise<string | null> {
   const away = path.startsWith('/desk/away/') ? path.slice('/desk/away/'.length) : null
   if (away !== null && AWAY_MODULES.has(away)) return readFile(join(awayAssets(), away), 'utf8')
   return null
+}
+
+/**
+ * Where the desk's palette is: the away view's own tokens and fonts, read out
+ * of its `desk.css` at every request (`deskTokens`), so the desk is drawn in
+ * Away's colours by linking them rather than by a copy kept equal.
+ */
+export const DESK_TOKENS = '/desk/tokens.css'
+
+/** The away view's tokens, with its fonts at the desk's `/desk/fonts/`. */
+export async function deskTokensStyle(): Promise<string> {
+  return deskTokens(await readFile(join(awayAssets(), 'next', 'desk.css'), 'utf8'), {
+    fonts: '/desk/fonts/',
+  })
 }
 
 /** The away view's stylesheet the desk serves at a path, or null where it serves none. */

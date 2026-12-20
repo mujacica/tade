@@ -2,7 +2,15 @@ import { readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { AWAY_MODULES, AWAY_STYLES, DESK_SCRIPTS, deskScript, deskStyle } from '../src/desk.ts'
+import {
+  AWAY_MODULES,
+  AWAY_STYLES,
+  DESK_SCRIPTS,
+  DESK_TOKENS,
+  deskScript,
+  deskStyle,
+  deskTokensStyle,
+} from '../src/desk.ts'
 
 // The away view's own work view on the server's desk (`rail-view.js`): an
 // agent on a laptop on the rail is drawn by the very modules this machine's
@@ -71,25 +79,28 @@ describe('the away view’s work view on the desk', () => {
     for (const icon of ['chevron', 'file']) expect(page).toContain(`id="i-${icon}"`)
   })
 
-  it('draws the desk in the away view’s own colours, light and dark as it is', () => {
+  it('draws the desk in the away view’s own colours by linking them, and defines none itself', async () => {
     const page = readFileSync(
       join(dirname(fileURLToPath(import.meta.url)), '../src/desk/desk.html'),
       'utf8',
     )
-    const tokens = (css: string) =>
-      new Map(
-        [
-          ...css.matchAll(
-            /(--[\w-]+):\s*(#[0-9a-f]{3,8}|light-dark\(#[0-9a-f]{3,8}, #[0-9a-f]{3,8}\))\s*;/gi,
-          ),
-        ].map((one) => [one[1], (one[2] ?? '').toLowerCase()]),
-      )
-    const desk = tokens(page)
-    const away = tokens(readFileSync(join(ASSETS, 'next/desk.css'), 'utf8'))
-    // The system picks, as it does on the away view: both shades of every token are in it.
-    expect(page).toContain('color-scheme: light dark')
-    const shared = [...desk.keys()].filter((name) => away.has(name))
-    expect(shared).toEqual(expect.arrayContaining(['--bg', '--ink', '--side', '--card', '--line']))
-    for (const name of shared) expect(desk.get(name), name).toBe(away.get(name))
+    const away = readFileSync(join(ASSETS, 'next/desk.css'), 'utf8')
+    const colours = (css: string) =>
+      [
+        ...css.matchAll(
+          /(--[\w-]+):\s*(#[0-9a-f]{3,8}|light-dark\(#[0-9a-f]{3,8}, #[0-9a-f]{3,8}\))\s*;/gi,
+        ),
+      ].map((one) => one[1])
+    // No colour of its own: every one is Away's, linked first.
+    expect(colours(page)).toEqual([])
+    expect(page).not.toMatch(/color-mix|@font-face/)
+    expect(page.indexOf(`href="${DESK_TOKENS}"`)).toBeGreaterThan(0)
+    expect(page.indexOf(`href="${DESK_TOKENS}"`)).toBeLessThan(page.indexOf('<style>'))
+    // What is served is Away's tokens and fonts, with the fonts where the desk serves them.
+    const served = await deskTokensStyle()
+    expect(served).toContain('color-scheme: light dark')
+    expect(colours(served)).toEqual(colours(away.slice(0, away.indexOf('*,'))))
+    expect(served).toContain('url(/desk/fonts/schibsted-grotesk-latin-wght-normal.woff2)')
+    expect(served).not.toMatch(/\.btn|\bbody\b/)
   })
 })
