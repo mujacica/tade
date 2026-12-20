@@ -127,13 +127,14 @@ export function placeOfferFor(deps: PlaceDeps): PlaceOffer {
       const snapshot = deps.own()
       return snapshot === null ? null : hereReport(snapshot, deps.name())
     },
-    act: async (server, verb, body, by) => {
+    act: async (server, verb, body, by, owner) => {
       acting ??= deps.acting()
       const answer = await carryRelayed(verb, body, {
         acting,
         receipts: await opened(),
         server,
         by,
+        owner,
         rev: deps.own()?.fresh.rev ?? 0,
         now: deps.now(),
       })

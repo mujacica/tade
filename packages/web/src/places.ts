@@ -204,6 +204,9 @@ export interface PlaceReadAsk {
 /** What a read of another place came to: the JSON its own route answered, or why none. */
 export type PlaceReaded = { kind: 'read'; body: string } | { kind: 'not'; said: string }
 
+/** Provenance for a relayed act; only an authenticated owner's device can have `owner`. */
+export type PlaceActFrom = From & { owner?: true }
+
 /**
  * Where the rail's places come from. Implementations are registered by name
  * (`PLACE_SOURCES` in the window's `wire/places.ts`); a call site never makes
@@ -225,7 +228,12 @@ export interface PlaceSource {
    * Rejects for `HERE` and for a place it does not list — neither is carried
    * anywhere — and otherwise answers rather than throwing.
    */
-  act(place: string, verb: string, body: Record<string, unknown>, from: From): Promise<PlaceActed>
+  act(
+    place: string,
+    verb: string,
+    body: Record<string, unknown>,
+    from: PlaceActFrom,
+  ): Promise<PlaceActed>
   /**
    * The person's own words for another place's orchestrator, carried there as
    * theirs and handed over once per `key`: what it answered. Rejects as `act`

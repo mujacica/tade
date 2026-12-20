@@ -331,6 +331,88 @@ describe('Tade Server’s link', () => {
     return { url: `http://127.0.0.1:${server.port}`, clock }
   }
 
+  it('attests to the owner’s authenticated device when relaying reload, never to a guest’s', async () => {
+    const home = tmp('tade-server-link-')
+    const server = await openServer(home)
+    const url = `http://127.0.0.1:${server.port}`
+    const person = new Person(url)
+    await person.makePasskey(home)
+    await server.team.setMode(server.owner, 'team')
+    const guest = await server.team.accept(
+      (await server.team.invite(server.owner, { role: 'member' })).secret,
+    )
+
+    const localKey = makeDeviceKey()
+    const laptop = await server.linked!.enrol(server.owner, {
+      key: localKey.publicKey,
+      label: 'laptop',
+      kind: 'local',
+    })
+    const ownerKey = makeDeviceKey()
+    const owner = await person.logIn(ownerKey)
+    const guestKey = makeDeviceKey()
+    const other = await server.linked!.enrol(guest.id, {
+      key: guestKey.publicKey,
+      label: 'guest',
+      kind: 'local',
+    })
+    const ran: unknown[] = []
+    const place = new LinkClient({
+      url,
+      device: laptop.id,
+      sign: (text) => signWith(localKey.privateKey, text),
+      place: {
+        act: async (verb, body, by, owner) => {
+          ran.push({ verb, body, by, owner })
+          return {
+            again: false,
+            refused: null,
+            outcome: { did: true, rev: '0', said: 'reloading' },
+          }
+        },
+      },
+    })
+    const browser = new LinkClient({
+      url,
+      device: owner.device,
+      sign: (text) => signWith(ownerKey.privateKey, text),
+    })
+    const guestClient = new LinkClient({
+      url,
+      device: other.id,
+      sign: (text) => signWith(guestKey.privateKey, text),
+    })
+    const clients = [place, browser, guestClient]
+    for (const client of clients) client.connect()
+    try {
+      await Promise.all(clients.map((client) => client.ready()))
+      const body = {
+        machine: 'here',
+        was: '0',
+        rev: 0,
+        stops: 0,
+        confirm: true,
+        key: 'reload-relay-0001',
+      }
+      const remote = { ...body, place: laptop.id }
+      expect(await guestClient.act('reload', remote)).toMatchObject({
+        outcome: null,
+        refused: 'only the owner may reload Tade from Away',
+      })
+      expect(await guestClient.act('reload', { ...remote, owner: true })).toMatchObject({
+        outcome: null,
+        refused: 'malformed',
+      })
+      expect(await browser.act('reload', remote)).toMatchObject({
+        refused: null,
+        outcome: { did: true, said: 'reloading' },
+      })
+      expect(ran).toEqual([{ verb: 'reload', body, by: owner.device, owner: true }])
+    } finally {
+      await Promise.all(clients.map((client) => client.close()))
+    }
+  })
+
   it('refuses a proof signed for the loopback address where its origin is public, and remembers it until one is good', async () => {
     // ipax: a node dialling http://127.0.0.1:7480 signed for that, and a server behind
     // https://next… checks against its own origin. What it remembers is what lets the desk say

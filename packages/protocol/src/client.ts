@@ -1112,7 +1112,8 @@ export class LinkClient {
       })
     if (!place) return refused('this device runs no verb its server relays')
     try {
-      const done = await place.act(frame.verb, frame.body, frame.by)
+      const owner = this.welcomed?.caps.hub === true && frame.owner === true ? true : undefined
+      const done = await place.act(frame.verb, frame.body, frame.by, owner)
       this.raw({
         t: 'acted',
         id: frame.id,

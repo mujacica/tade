@@ -196,8 +196,8 @@ export class NotRelayed extends Error {
  */
 export interface PlaceSession {
   readonly device: string
-  /** `by` is the server's device that asked: who pressed it, for the laptop's own record. */
-  act(verb: string, body: unknown, by: string, ms?: number): Promise<Relayed>
+  /** `by` names the device; `owner` attests that the server authenticated it as the owner's. */
+  act(verb: string, body: unknown, by: string, ms?: number, owner?: true): Promise<Relayed>
   /**
    * The person's own words, relayed down to that Tade's orchestrator as theirs,
    * once per `key`: rejects as `act` does. Absent for a place whose hello did
@@ -440,9 +440,9 @@ export interface PlaceHandler {
   /**
    * A verb its server relayed, by its own table, `was` check and receipts:
    * the answer, or a refusal in its words. `by` names the server's device
-   * that pressed it.
+   * that pressed it; only the server's attestation `owner` grants owner authority.
    */
-  act(verb: string, body: unknown, by: string): Promise<Relayed>
+  act(verb: string, body: unknown, by: string, owner?: true): Promise<Relayed>
   /**
    * The person's words for its orchestrator, which its server relayed: handed
    * over as its own away view hands a paired phone's, once per `key`, and

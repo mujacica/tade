@@ -304,9 +304,9 @@ export interface PlaceOffer {
   /**
    * A verb the server named relayed down, run by this machine's own table,
    * `was` check and receipts (`@tade/web`'s `carryRelayed`): its answer, or a
-   * refusal in its words. `by` is the server's id for the device that pressed it.
+   * refusal in its words. `by` names the device, `owner` is the server's attestation.
    */
-  act(server: string, verb: string, body: unknown, by: string): Promise<PlaceAnswer>
+  act(server: string, verb: string, body: unknown, by: string, owner?: true): Promise<PlaceAnswer>
   /**
    * The person's own words the server named relayed down from a device of
    * theirs (`tell`), handed to this machine's orchestrator as theirs once per

@@ -284,10 +284,10 @@ export function linkedServers(
         reporting = setInterval(report, REPORT_EVERY_MS)
         reporting.unref?.()
       },
-      act: async (verb, body, by) =>
+      act: async (verb, body, by, owner) =>
         offered === null
           ? { outcome: null, again: false, refused: NOT_OFFERED }
-          : await offered.act(server.name, verb, body, by),
+          : await offered.act(server.name, verb, body, by, owner),
       tell: async (text, key, by) =>
         offered === null
           ? { outcome: null, again: false, refused: NOT_OFFERED }

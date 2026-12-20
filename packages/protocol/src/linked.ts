@@ -118,7 +118,7 @@ function fittedPlace(place: PlaceHandler): PlaceHandler {
   if (!place.linked && !place.view) return place
   const { tell, view, read } = place
   return {
-    act: (verb, body, by) => place.act(verb, body, by),
+    act: (verb, body, by, owner) => place.act(verb, body, by, owner),
     ...(tell ? { tell: (text: string, key: string, by: string) => tell(text, key, by) } : {}),
     // A read is cut to a frame where it is made (`@tade/web`'s `reads.ts`) and refused past one by the client.
     ...(read ? { read: (ask: ReadAsk, by: string) => read(ask, by) } : {}),

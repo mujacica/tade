@@ -29,10 +29,10 @@ import { type Asked, boundTo, targetOf, verbFor } from './verbs.ts'
 // which its report told the server, and is held to the same ancient-screen
 // rule as a page's (`REVISIONS_BEHIND`).
 //
-// **What the door asked is the server's**: the person logged in there with
-// their passkey, and the server checked who may act (`actRefusal`) before
-// relaying. What this machine trusts is the link it made itself, signed with
-// its own device key — never a body, a header or a label. Two things the away
+// **What the door asked is the server's**: it authenticated the device and
+// checked who may act (`actRefusal`) before relaying. For an owner-only act it
+// also checked the owner's role and attests to that on the linked socket,
+// never in the verb's body. Two things the away
 // listener's gate asks are not asked here, each for that reason: the origin
 // (there is no page here; the server is the origin it dialled) and
 // `surfaces.web.acting` (this machine's own away listener, which a relayed act
@@ -49,6 +49,8 @@ export interface RelayedOn {
   server: string
   /** The server's id for the device that pressed it: who did it, in this machine's journal. */
   by: string
+  /** The linked server attested to an authenticated device of the owner, outside the verb body. */
+  owner?: true
   /** This machine's own projection revision now. */
   rev: number
   now: number
@@ -85,15 +87,10 @@ export async function carryRelayed(
   const reading = verb.read(rest)
   if (!reading.ok) return refused(on, null, name, 'malformed')
   const asked = reading.asked
-  // A relay carries a device id, not proof that this is the owner's own
-  // device. Never let a paired guest turn that id into a reload authority.
-  if (asked.ownerOnly === true) {
-    return refused(
-      on,
-      asked,
-      name,
-      'owner-only acts are not relayed; use the owner’s own Away device',
-    )
+  // The device id is only for attribution. Without the server's attestation,
+  // including on an older link, even a repeat of an owner-only act is refused.
+  if (asked.ownerOnly === true && on.owner !== true) {
+    return refused(on, asked, name, 'only a proven owner device may reload Tade')
   }
   if (asked.project === '' && asked.machine !== true)
     return refused(on, asked, name, `${asked.verb} names no project`)

@@ -372,7 +372,8 @@ export class ServerBackend implements LinkBackend {
   }
 
   act(asker: Asker, verb: string, body: unknown) {
-    return this.opts.acts.act(asker, verb, body)
+    // The protocol supplies the asker from the authenticated socket, never from the frame.
+    return this.opts.acts.act({ ...asker, paired: true }, verb, body)
   }
 
   /** The person's words for a laptop on their rail, relayed down as theirs (`ServerActs.tellThere`). */

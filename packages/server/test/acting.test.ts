@@ -157,6 +157,10 @@ describe('what a device may ask the server to do', () => {
         key: key(),
       }),
     ).toMatchObject({ refused: 'only the owner may reload Tade from Away' })
+    expect(await server.act(me, 'reload', { ...body, key: key(), place: 'laptop' })).toMatchObject({
+      outcome: null,
+      refused: 'only a proven owner device may reload Tade',
+    })
     expect(ran).toEqual(['reload'])
   })
 

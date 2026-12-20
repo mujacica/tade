@@ -18,6 +18,7 @@ import {
   NoSuchPlace,
   type Place,
   type PlaceActed,
+  type PlaceActFrom,
   type PlaceAgent,
   type PlaceProject,
   type PlaceReadAsk,
@@ -407,7 +408,7 @@ export class HubPlaces implements PlaceSource {
     place: string,
     verb: string,
     body: Record<string, unknown>,
-    from: From,
+    from: PlaceActFrom,
   ): Promise<PlaceActed> {
     const there = place === HERE ? undefined : this.places().find((one) => one.id === place)
     if (there === undefined) throw new NoSuchPlace(place)
@@ -418,7 +419,13 @@ export class HubPlaces implements PlaceSource {
         said: `${there.name} is not linked right now, so nothing was done there`,
       }
     return answered(there.name, () =>
-      session.act(verb, body, from.how === 'remote' ? from.device : 'local', RELAY_MS),
+      session.act(
+        verb,
+        body,
+        from.how === 'remote' ? from.device : 'local',
+        RELAY_MS,
+        from.how === 'remote' ? from.owner : undefined,
+      ),
     )
   }
 

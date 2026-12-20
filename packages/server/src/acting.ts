@@ -213,6 +213,13 @@ export interface Acted {
   refused: string | null
 }
 
+type ActAsker = {
+  user: string
+  device: string
+  /** Set only at the link backend, which receives a device with an authenticated session. */
+  paired?: true
+}
+
 /** The acts of one server: read, bound, kept once per key, and run. */
 export class ServerActs {
   private readonly home: string
@@ -291,7 +298,7 @@ export class ServerActs {
    * key standing as not known, and is never relayed again by itself.
    */
   private async carryThere(
-    asker: { user: string; device: string },
+    asker: ActAsker,
     verb: Verb,
     place: string,
     body: unknown,
@@ -299,13 +306,11 @@ export class ServerActs {
     const read = verb.read(body)
     if (!read.ok) return { outcome: null, again: false, refused: 'malformed' }
     const asked = read.asked
-    // The relayed half has no owner proof of its own; it refuses these too.
-    if (asked.ownerOnly === true) {
-      return {
-        outcome: null,
-        again: false,
-        refused: 'owner-only acts are not relayed; use the owner’s own Away device',
-      }
+    const ownerOnly = verb.ownerOnly === true
+    const ownerRefused = this.ownerRefusal(verb, asker.user)
+    if (ownerRefused !== null) return { outcome: null, again: false, refused: ownerRefused }
+    if (ownerOnly && asker.paired !== true) {
+      return { outcome: null, again: false, refused: 'only a proven owner device may reload Tade' }
     }
     // The person may act at all; that Tade's projects are its own, never this server's grants.
     const refused = this.refuses(asker.user, null)
@@ -344,6 +349,7 @@ export class ServerActs {
         const acted = await places.act(place, asked.verb, body as Record<string, unknown>, {
           how: 'remote',
           device: asker.device,
+          ...(ownerOnly ? { owner: true } : {}),
         })
         if (acted.kind === 'did') return acted.outcome
         if (acted.kind === 'not') return { did: false, rev: '', said: acted.said }
@@ -556,7 +562,7 @@ export class ServerActs {
     return this.held.get(user)?.standing?.project(project) ?? null
   }
 
-  async act(asker: { user: string; device: string }, name: string, body: unknown): Promise<Acted> {
+  async act(asker: ActAsker, name: string, body: unknown): Promise<Acted> {
     const verb = verbFor(name)
     if (verb === null) return { outcome: null, again: false, refused: `there is no verb ${name}` }
     // Which place on the person's rail it is for (`hub.ts`): never part of what is asked.

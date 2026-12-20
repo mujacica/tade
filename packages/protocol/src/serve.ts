@@ -1334,8 +1334,8 @@ class Peer {
       })
     return {
       device: (this.device as Device).id,
-      act: (verb, body, by, ms = RELAY_MS) =>
-        relay(verb, (id) => ({ t: 'act', id, verb, body, by }), ms),
+      act: (verb, body, by, ms = RELAY_MS, owner) =>
+        relay(verb, (id) => ({ t: 'act', id, verb, body, by, owner }), ms),
       // Only to a place that said it takes words: an older one would end its socket on the frame.
       ...(this.relaysTells
         ? {

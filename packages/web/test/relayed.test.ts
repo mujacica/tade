@@ -80,15 +80,46 @@ describe('a verb a server relayed down', () => {
     expect(ctx.parked).toEqual([])
   })
 
-  it('never turns a relayed device id into owner-only reload authority', async () => {
-    const ctx = await on()
-    const answer = await carryRelayed(
-      'reload',
-      { machine: 'here', was: '0', key: 'abcdefgh12345678', rev: 40, stops: 0, confirm: true },
-      ctx,
-    )
-    expect(answer.refused).toMatch(/not relayed/)
-    expect(answer.outcome).toBeNull()
+  it('requires the linked server’s owner attestation before running or replaying reload', async () => {
+    const reloaded: string[] = []
+    const ctx = await on({
+      acting: actingStub({
+        reload: async (_call, from) => {
+          reloaded.push(from.how === 'remote' ? from.device : 'local')
+          return { did: true, rev: '0', said: 'reloading' }
+        },
+      }),
+    })
+    const body = {
+      machine: 'here',
+      was: '0',
+      key: 'abcdefgh12345678',
+      rev: 40,
+      stops: 0,
+      confirm: true,
+    }
+    expect(await carryRelayed('reload', body, ctx)).toMatchObject({
+      outcome: null,
+      refused: expect.stringMatching(/owner/),
+    })
+    expect(await carryRelayed('reload', { ...body, owner: true }, ctx)).toMatchObject({
+      outcome: null,
+      refused: 'malformed',
+    })
+    expect(await carryRelayed('reload', body, { ...ctx, owner: true })).toMatchObject({
+      outcome: { did: true },
+      again: false,
+      refused: null,
+    })
+    expect(await carryRelayed('reload', body, { ...ctx, owner: true })).toMatchObject({
+      outcome: { did: true },
+      again: true,
+    })
+    expect(await carryRelayed('reload', body, ctx)).toMatchObject({
+      outcome: null,
+      refused: expect.stringMatching(/owner/),
+    })
+    expect(reloaded).toEqual([ctx.by])
   })
 
   it('is one hop: a body that names another place is never carried on', async () => {

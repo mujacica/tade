@@ -667,7 +667,8 @@ export const ServerFrame = z.discriminatedUnion('t', [
    * One of the away view's verbs, relayed down from a device of this user's
    * that pressed it at the server: `body` is that verb's own body as the
    * device sent it, less `place`, and `by` the server's id for that device.
-   * The local Tade runs it by its own table, `was` check and receipts, and
+   * `owner` attests to the server's own session and role checks, never to a
+   * claim in the body. The local Tade runs it by its own table, `was` check and receipts, and
    * answers `acted` of the same id.
    */
   z.strictObject({
@@ -676,6 +677,7 @@ export const ServerFrame = z.discriminatedUnion('t', [
     verb: z.string().min(1).max(32),
     body: z.unknown(),
     by: z.string().min(1).max(64),
+    owner: z.literal(true).optional(),
   }),
   /**
    * The person's own words for this local Tade's orchestrator, relayed down
