@@ -15,6 +15,7 @@ import { ModelPriceSchema } from './prices.ts'
 import { PUSH_MODES } from './project.ts'
 import { PROJECT_SYNC } from './sync.ts'
 import { TaskSize } from './task-size.ts'
+import { TaskSource } from './task-source.ts'
 import { THINKING_LEVELS, type ThinkingLevel } from './thinking.ts'
 
 export { THINKING_LEVELS, type ThinkingLevel }
@@ -38,13 +39,25 @@ const RouteName = z.string().regex(/^[a-z0-9][a-z0-9-]*$/)
 
 /**
  * The steps that may each run on a route of their own (design §12.2): `act`,
- * the agent that changes code, and `plan`, an agent whose work is a document
- * rather than a change (`produces`). The orchestrator's own route is
- * `orchestrator.*`, as it always was. The design's other roles — answer,
- * knowledge, research, review — arrive with what they run (phase 3 and later),
- * because a role nothing reads would be a setting Tade accepts and ignores.
+ * the agent that changes code; `plan`, an agent whose work is a document
+ * rather than a change (`produces`); `research`, one that reads and
+ * investigates (`research`, `investigate`); and `answer`, an `answer` task.
+ * Each new one falls back to the role it was before it existed — research to
+ * plan, answer to act (`ROLE_FALLS_BACK`) — so a config that sets neither runs
+ * exactly as it did. The orchestrator's own route is `orchestrator.*`.
+ * Knowledge and review have no role until something runs them, because a
+ * role nothing reads would be a setting Tade accepts and ignores.
  */
-export const ROUTE_ROLES = ['act', 'plan'] as const
+export const ROUTE_ROLES = ['act', 'plan', 'research', 'answer'] as const
+
+/** What a role reads where it names no route of its own: the role it was before it existed. */
+export const ROLE_FALLS_BACK: Readonly<
+  Partial<Record<(typeof ROUTE_ROLES)[number], (typeof ROUTE_ROLES)[number]>>
+> = {
+  research: 'plan',
+  answer: 'act',
+}
+
 export type RouteRole = (typeof ROUTE_ROLES)[number]
 
 /**
@@ -491,6 +504,12 @@ export const ConfigSchema = z
          * chosen for one task; a role is inferred from its kind, so size wins.
          */
         sizes: z.partialRecord(TaskSize, z.string().trim().min(1)).default({}),
+        /**
+         * Which route work runs on by where it came from: `slack: sonnet` puts
+         * whatever Slack started on `sonnet`, whatever its kind. Between the
+         * project's own route and the size; empty is by kind of work.
+         */
+        sources: z.partialRecord(TaskSource, RouteName).default({}),
         /**
          * Which account new agents of each harness run as. Absent, the
          * harness's own sign-in — what you would get running it yourself.

@@ -240,6 +240,37 @@ describe('the guided Setup', () => {
     expect(slack(NAMED)?.canAdd).toBe(true)
   })
 
+  it('says a connected Slack app lacks a scope a press needs, on the card and as its row stopped, with the fix', () => {
+    const connected = { hooks: { ...FRESH.hooks, slack: true }, origin: NAMED }
+    const slack = (missing: readonly string[] | null) =>
+      wizardOf({ ...FRESH, ...connected, slack: { bot: true, app: false, missing } })
+    const lacking = slack(['channels:read', 'groups:read'])
+    expect(lacking.apps.find((one) => one.id === 'slack')?.slack?.missing).toEqual({
+      scopes: ['channels:read', 'groups:read'],
+      said: 'This app is missing channels:read and groups:read: remake it from the manifest',
+    })
+    expect(lacking.rows.find((one) => one.id === 'slack')?.failed).toBe(
+      'This app is missing channels:read and groups:read: remake it from the manifest',
+    )
+    // And the manifest it is remade from asks for both.
+    const link = lacking.apps.find((one) => one.id === 'slack')?.links.manifest ?? ''
+    const manifest = JSON.parse(decodeURIComponent(link.split('manifest_json=')[1] ?? '{}'))
+    expect(manifest.oauth_config.scopes.bot).toEqual(
+      expect.arrayContaining([
+        'channels:read',
+        'groups:read',
+        'users:read.email',
+        'reactions:write',
+      ]),
+    )
+    // Nothing missing, or nobody could ask: nothing said, and never read as all is well by itself.
+    for (const none of [[], null]) {
+      const ok = slack(none)
+      expect(ok.apps.find((one) => one.id === 'slack')?.slack?.missing).toBeNull()
+      expect(ok.rows.find((one) => one.id === 'slack')?.failed).toBeNull()
+    }
+  })
+
   it('hands Notion’s verification token back until its secret is kept', () => {
     const offered = { notion: 'secret_FAKEFAKEFAKEFAKEFAKEFAKE' }
     const notion = (hooks: SetupFacts['hooks']) =>

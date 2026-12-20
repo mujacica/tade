@@ -242,3 +242,53 @@ it('never starts an agent for an answer, and starts research on the plan role, t
   await client.startAgent({ task: research.id, cwd: research.worktree, prompt: 'read it' })
   expect(adapters.durable?.on).toEqual([`${research.id} large`])
 })
+
+it('starts research on its own role’s route, and what Slack started on Slack’s, whatever its kind', async () => {
+  const { client, home, adapters } = await open(
+    [
+      'workers:',
+      '  default: cheap',
+      '  roles:',
+      '    act: deep',
+      '    plan: deep',
+      '    research: reader',
+      '  sources:',
+      '    slack: cheap',
+      '  routes:',
+      '    cheap:',
+      '      harness: durable',
+      '      model: small',
+      '    deep:',
+      '      harness: durable',
+      '      model: large',
+      '    reader:',
+      '      harness: durable',
+      '      model: reading',
+      'projects:',
+      '  app:',
+      '    root: ROOT',
+      '',
+    ].join('\n'),
+  )
+  const research = await client.createTask({
+    project: 'app',
+    slug: 'read-it',
+    intent: 'read how app and ledger integrate',
+    kind: 'research',
+  })
+  await client.startAgent({ task: research.id, cwd: research.worktree, prompt: 'read it' })
+  // A change asked for in Slack: filed as heard there, and on Slack's route, not the act role's.
+  const fromSlack = await client.createTask({
+    project: 'app',
+    slug: 'from-slack',
+    intent: 'fix the login bug',
+    by: 'orchestrator',
+    via: 'slack',
+  })
+  await client.startAgent({ task: fromSlack.id, cwd: fromSlack.worktree, prompt: 'fix it' })
+  expect(adapters.durable?.on).toEqual([`${research.id} reading`, `${fromSlack.id} small`])
+  const file = parseYaml(
+    readFileSync(join(home, 'projects/app/tasks/from-slack/task.yaml'), 'utf8'),
+  )
+  expect(file).toMatchObject({ by: 'orchestrator', via: 'slack' })
+})

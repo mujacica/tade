@@ -21,12 +21,15 @@ import { NOTION_CONNECTION } from '@tade/core/notion-connection'
 import { REACTION_STATES, reactionKey, slackReactions } from '@tade/core/slack-reactions'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import type { Forge } from '@tade/forges-core'
+import { SlackApi } from '@tade/integrations-slack'
+import { BOT_SCOPES } from '@tade/integrations-slack/manifest'
 import { SIGN_IN_ACCOUNTS } from '@tade/protocol/node'
 import { bodyOf, send } from '@tade/protocol/serve'
 import { changeOf, heldIn } from '@tade/workbench/config-changes'
 import { canonicalText, type Environments } from './environments.ts'
 import { type AppMade, GithubMakings } from './github-making.ts'
 import { connectMcpSignIn } from './mcp-oauth.ts'
+import { giveModelDefaults } from './model-defaults.ts'
 import { keysPath, keyVariable, readNodeKeys, writeNodeKey } from './node-keys.ts'
 import { OpenRouterMakings, OpenRouterRefused } from './openrouter-making.ts'
 import { restartSelf } from './restart.ts'
@@ -161,6 +164,12 @@ export interface SetupFacts {
     reactions?: Readonly<Record<string, string | null>>
     /** Whether this server made its own app (Add to Slack) and keeps the refresh token that fixes it. */
     made?: boolean
+    /**
+     * The scopes the manifest asks for that the bot token was not granted
+     * (an app made before they were added); null where Slack could not be
+     * asked, which is not the same as none missing.
+     */
+    missing?: readonly string[] | null
   }>
   /**
    * Which of the Linear agent app's credentials the server holds, written or
@@ -472,6 +481,8 @@ export class Setup {
   /** The config as the server started with it: what differs now waits on a restart (`restartPending`). */
   private readonly atStart: unknown
   private selfRestart: Promise<(() => Promise<void>) | null> | null = null
+  /** What Slack last said the bot token was granted, kept a minute (`slackMissing`). */
+  private scopesAsked: { bot: string; at: number; missing: readonly string[] | null } | null = null
   /** Whose press a Slack write is, while it runs: what `config_changed` names. */
   private slackUser: string | null = null
   /** Whose press an OpenRouter connection is, while it finishes. */
@@ -600,6 +611,14 @@ export class Setup {
         pressed: (await this.opts.slackPressed?.()) ?? false,
         reactions: slackReactions(extensions.intake ?? {}).reactions,
         made: token(SLACK_TOKENS.refresh) && intake(SLACK_TOKENS.appId) !== null,
+        missing: await this.slackMissing(
+          findSecret({
+            settings: extensions.intake,
+            key: SLACK_TOKENS.bot.key,
+            env: process.env,
+            variables: SLACK_TOKENS.bot.env,
+          })?.value ?? null,
+        ),
       },
       linear: {
         clientId: intake(LINEAR_AGENT.clientId),
@@ -1004,6 +1023,7 @@ export class Setup {
         // The name the node kept it under says whose and which vendor's it is.
         const { kept } = await signIns.code(user, handle, code === '' ? undefined : code)
         await this.noted(`node.${kept}`, before.has(keyVariable(kept)) ? 'set' : '', 'set', user)
+        await this.defaults(user)
         send(res, 200, { kept: true })
         return true
       } catch (err) {
@@ -1051,6 +1071,7 @@ export class Setup {
       }
       const before = this.keepNodeKey(nodeHome, name, value)
       await this.noted(`node.${name}`, before, 'set', user)
+      if (!mine && (route === 'anthropic' || route === 'subscription')) await this.defaults(user)
       send(res, 200, { kept: true, tried: one.tried !== null })
       return true
     }
@@ -1103,6 +1124,57 @@ export class Setup {
     const before = readNodeKeys(keysPath(nodeHome)).has(keyVariable(name)) ? 'set' : ''
     writeNodeKey(keysPath(nodeHome), name, value)
     return before
+  }
+
+  /**
+   * The scopes the manifest asks for that the bot token lacks, asked of Slack
+   * (`x-oauth-scopes`) when Setup is read, so the card says an app must be
+   * made again before a press is refused for it. Asked once a minute at most;
+   * null where there is no token or Slack could not be asked.
+   */
+  private async slackMissing(bot: string | null): Promise<readonly string[] | null> {
+    if (!bot) return null
+    const now = this.clock()
+    if (this.scopesAsked && this.scopesAsked.bot === bot && now - this.scopesAsked.at < 60_000)
+      return this.scopesAsked.missing
+    let missing: readonly string[] | null
+    try {
+      const granted = new Set(
+        await new SlackApi({
+          ...(this.opts.slackApi ? { url: this.opts.slackApi } : {}),
+          ...(this.opts.fetch ? { fetch: this.opts.fetch } : {}),
+        }).scopes(bot),
+      )
+      missing = BOT_SCOPES.filter((one) => !granted.has(one))
+    } catch (cause) {
+      // Slack not reachable, or the token refused: "could not tell", never nothing missing — and written down once a minute at most.
+      missing = null
+      await this.opts.append({
+        type: 'warning',
+        detail: {
+          message: `Slack could not be asked which scopes its app has, so the card cannot say whether it lacks any: ${cause instanceof Error ? cause.message : String(cause)}`,
+        },
+      })
+    }
+    this.scopesAsked = { bot, at: now, missing }
+    return missing
+  }
+
+  /**
+   * The first way to Anthropic's models kept on a fresh server gives it the
+   * model defaults (`model-defaults.ts`): Opus for code, plans and research,
+   * Sonnet for talking to Tade and answers. Never over a route somebody wrote.
+   */
+  private async defaults(user: string): Promise<void> {
+    await giveModelDefaults(this.configPath, (path, now) =>
+      this.opts
+        .append({
+          type: 'config_changed',
+          actor: user,
+          detail: { path, was: '', now, by: 'desk' },
+        })
+        .then(() => {}),
+    )
   }
 
   /** A model key that came back from a sign-in (OpenRouter's), tried and kept as a pasted one is. */

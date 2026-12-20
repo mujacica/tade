@@ -53,6 +53,40 @@ export class SlackApi {
     this.sleep = opts.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
   }
 
+  /**
+   * The scopes a token was granted, as Slack says them on every answer
+   * (`x-oauth-scopes`), asked with `auth.test`: what an app made before a
+   * scope was added lacks is read here, before a press is refused for it.
+   * Throws as `call` does where the token is not taken.
+   */
+  async scopes(token: string): Promise<string[]> {
+    let res: Response
+    try {
+      res = await this.fetch(`${this.url}auth.test`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(CALL_MS),
+      })
+    } catch (cause) {
+      throw new IntegrationUnreachable(
+        'slack',
+        `auth.test: ${cause instanceof Error ? cause.message : String(cause)}`,
+      )
+    }
+    const body = (await res.json().catch((cause: unknown) => {
+      throw new IntegrationUnreachable(
+        'slack',
+        `auth.test answered HTTP ${res.status} with no JSON: ${String(cause)}`,
+      )
+    })) as Record<string, unknown>
+    if (body.ok !== true)
+      throw new IntegrationRefused('slack', 'auth.test', String(body.error ?? `http_${res.status}`))
+    return (res.headers.get('x-oauth-scopes') ?? '')
+      .split(',')
+      .map((one) => one.trim())
+      .filter(Boolean)
+  }
+
   /** Call one method with one token: Slack's answer where it is `ok`, a refusal where it is not. */
   async call(
     method: string,

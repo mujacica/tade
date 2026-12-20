@@ -1,5 +1,13 @@
-import type { Config, RouteRole, ThinkingLevel, WorkerRoute } from './config.ts'
+import {
+  type Config,
+  ROLE_FALLS_BACK,
+  type RouteRole,
+  type ThinkingLevel,
+  type WorkerRoute,
+} from './config.ts'
+import type { TaskKind } from './model.ts'
 import type { TaskSize } from './task-size.ts'
+import type { TaskSource } from './task-source.ts'
 
 // Which agent, on which model, for this piece of work. Pure and table-tested:
 // the answer must be predictable before anything is spawned.
@@ -16,8 +24,10 @@ export interface RouteQuery {
   project?: string | undefined
   /** The step it is (`workers.roles`): what an agent that changes code or writes a plan runs on. */
   role?: RouteRole | undefined
-  /** The size chosen for this task (`workers.sizes`), between the project and its role. */
+  /** The size chosen for this task (`workers.sizes`), between the source and its role. */
   size?: TaskSize | undefined
+  /** Where the work came from (`workers.sources`), between the project and the size. */
+  source?: TaskSource | undefined
 }
 
 export class UnknownRouteError extends Error {
@@ -29,13 +39,16 @@ export class UnknownRouteError extends Error {
 }
 
 /**
- * Narrowest wins: an explicit override, then the project's route, then the
- * size chosen for the task (`workers.sizes`), then the route for the step's
- * role (`workers.roles`), then the configured default. A project named its
- * route for all its work, so that stays ahead of a size; size is ahead of
- * role because somebody chose it for this task, where the role is only
- * inferred from its kind. With exactly one route defined, that one is the
- * default whatever it is called.
+ * Narrowest wins: an explicit override, then the project's route, then where
+ * the work came from (`workers.sources`: what Slack started runs on Sonnet,
+ * whatever it is), then the size chosen for the task (`workers.sizes`), then
+ * the route for the step's role (`workers.roles`, a newer role falling back
+ * to the one it was before, `ROLE_FALLS_BACK`), then the configured default.
+ * A project named its route for all its work, so that stays ahead of
+ * everything; a source is a choice about everything from it, so it is ahead
+ * of a size; size is ahead of role because somebody chose it for this task,
+ * where the role is only inferred from its kind. With exactly one route
+ * defined, that one is the default whatever it is called.
  *
  * A size names a route, or a model (`sizeModel`): a model is put on the route
  * the task would have run on without a size, in place of that route's own.
@@ -43,13 +56,16 @@ export class UnknownRouteError extends Error {
 export function resolveRoute(config: Config, query: RouteQuery = {}): ResolvedRoute {
   const routes = config.workers.routes
   const names = Object.keys(routes)
-  const above = query.route ?? (query.project ? config.projects[query.project]?.worker : undefined)
+  const above =
+    query.route ??
+    (query.project ? config.projects[query.project]?.worker : undefined) ??
+    (query.source ? config.workers.sources[query.source] : undefined)
   const sized = above === undefined && query.size ? config.workers.sizes[query.size] : undefined
   const model = sized === undefined ? undefined : sizeModel(config, sized)
   const wanted =
     above ??
     (model === undefined ? sized : undefined) ??
-    (query.role ? config.workers.roles[query.role] : undefined) ??
+    roleRoute(config, query.role) ??
     (names.includes(config.workers.default) ? config.workers.default : (names[0] ?? ''))
 
   const route = routes[wanted]
@@ -68,6 +84,29 @@ export function resolveRoute(config: Config, query: RouteQuery = {}): ResolvedRo
  */
 export function sizeModel(config: Config, said: string): string | undefined {
   return Object.hasOwn(config.workers.routes, said) ? undefined : said
+}
+
+/**
+ * The role a task's agent runs as, by what it is: `research` for one that
+ * reads (`research`, `investigate`); `plan` for one whose work is a document
+ * (`produces`); `answer` for an `answer` task; else `act`, which changes code.
+ * Reading comes before a document, because research that writes one up is
+ * still research; each new role falls back to what it was (`roleRoute`).
+ */
+export function roleOfTask(produces: string | undefined, kind: TaskKind | undefined): RouteRole {
+  if (kind === 'research' || kind === 'investigate') return 'research'
+  if (produces?.trim()) return 'plan'
+  if (kind === 'answer') return 'answer'
+  return 'act'
+}
+
+/** The route a role names, or the one the role it falls back to names; undefined for neither. */
+export function roleRoute(config: Config, role: RouteRole | undefined): string | undefined {
+  if (!role) return undefined
+  const own = config.workers.roles[role]
+  if (own) return own
+  const before = ROLE_FALLS_BACK[role]
+  return before ? config.workers.roles[before] : undefined
 }
 
 /**

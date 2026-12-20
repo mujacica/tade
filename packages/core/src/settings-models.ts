@@ -1,9 +1,17 @@
-import { type Config, ROUTE_ROLES, THINKING_LEVELS, type ThinkingLevel } from './config.ts'
+import {
+  type Config,
+  ROLE_FALLS_BACK,
+  ROUTE_ROLES,
+  type RouteRole,
+  THINKING_LEVELS,
+  type ThinkingLevel,
+} from './config.ts'
 import { HARNESS_CHOICES } from './model.ts'
 import { ownSignInName } from './project.ts'
-import { resolveRoute, sizeModel } from './routes.ts'
+import { resolveRoute, roleRoute, sizeModel } from './routes.ts'
 import type { Setting, SettingGroup } from './settings.ts'
 import { TASK_SIZES } from './task-size.ts'
+import { TASK_SOURCES, type TaskSource } from './task-source.ts'
 
 // What new agents start on: each route's model, thinking and harness, and what
 // they start on in each other harness under it (`routeIn`). Every one of them
@@ -171,23 +179,70 @@ function routeChoiceRows(config: Config): Setting[] {
     ...ROUTE_ROLES.map(
       (role): Setting => ({
         path: `workers.roles.${role}`,
-        title: role === 'act' ? 'Route for changing code' : 'Route for writing plans',
-        means: `which route an agent that ${role === 'act' ? 'changes code' : 'writes a plan or a document'} runs on where its project names none; empty is the default route`,
+        title: ROLE_ROWS[role].title,
+        means: `which route ${ROLE_ROWS[role].who} runs on where its project names none; empty is ${ROLE_FALLS_BACK[role] ? `the route for ${ROLE_ROWS[ROLE_FALLS_BACK[role]].short}` : 'the default route'}`,
         value: config.workers.roles[role] ?? '',
-        fallback: config.workers.default,
+        fallback: roleRoute(config, ROLE_FALLS_BACK[role]) ?? config.workers.default,
         type: { kind: 'choice', options: ['', ...routes] },
         live: true,
-        saidAs:
-          role === 'act'
-            ? ['route for changing code', 'act route', 'coding route', 'route for code']
-            : ['route for writing plans', 'plan route', 'planning route', 'route for plans'],
-        keywords:
-          role === 'act'
-            ? ['act route', 'coding route', 'route for code']
-            : ['plan route', 'planning route', 'route for plans'],
+        saidAs: [...ROLE_ROWS[role].saidAs],
+        keywords: ROLE_ROWS[role].saidAs.slice(1),
+      }),
+    ),
+    // Where the work came from (`workers.sources`): what Slack started runs on its own route, whatever it is.
+    ...TASK_SOURCES.map(
+      (source): Setting => ({
+        path: `workers.sources.${source}`,
+        title: `Route for what ${SOURCE_SAID[source]} starts`,
+        means: `which route work that came from ${SOURCE_SAID[source]} runs on, whatever kind it is, where its project names none; empty is by kind of work`,
+        value: config.workers.sources[source] ?? '',
+        fallback: 'by kind of work',
+        type: { kind: 'choice', options: ['', ...routes] },
+        live: true,
+        saidAs: [`route for ${source}`, `${source} route`],
+        keywords: [`${source} route`, 'source route', 'inbound'],
       }),
     ),
   ]
+}
+
+/** Each role's row, in a person's words. */
+const ROLE_ROWS: Readonly<
+  Record<RouteRole, { title: string; who: string; short: string; saidAs: readonly string[] }>
+> = {
+  act: {
+    title: 'Route for changing code',
+    who: 'an agent that changes code',
+    short: 'changing code',
+    saidAs: ['route for changing code', 'act route', 'coding route', 'route for code'],
+  },
+  plan: {
+    title: 'Route for writing plans',
+    who: 'an agent that writes a plan or a document',
+    short: 'writing plans',
+    saidAs: ['route for writing plans', 'plan route', 'planning route', 'route for plans'],
+  },
+  research: {
+    title: 'Route for research',
+    who: 'an agent that reads and investigates',
+    short: 'research',
+    saidAs: ['route for research', 'research route', 'investigation route'],
+  },
+  answer: {
+    title: 'Route for answers',
+    who: 'an answer task',
+    short: 'answers',
+    saidAs: ['route for answers', 'answer route'],
+  },
+}
+
+/** Each source as a row says it. */
+const SOURCE_SAID: Readonly<Record<TaskSource, string>> = {
+  slack: 'Slack',
+  linear: 'Linear',
+  github: 'GitHub',
+  sentry: 'Sentry',
+  jira: 'Jira',
 }
 
 /** A route as a size row shows it: its name and the model new agents start on. */

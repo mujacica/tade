@@ -120,6 +120,12 @@ export interface WizardApp {
      * LAN address — says so and offers the steps by hand alone.
      */
     canAdd: boolean
+    /**
+     * The scopes the manifest asks for that the connected app was not granted,
+     * and what to do about it, said on the card before a press is refused for
+     * them; null where none is missing or Slack could not be asked.
+     */
+    missing: { scopes: string[]; said: string } | null
   }
 }
 
@@ -150,7 +156,8 @@ export interface Wizard {
   models: {
     /** Whether the server knows of a node on this machine to keep keys and sign-ins on. */
     node: boolean
-    kept: Array<{ id: string; title: string }>
+    /** Each way to a model this server can use, and what pays for it. */
+    kept: Array<{ id: string; title: string; pays: string | null }>
     /** What the server's orchestrator runs on, or why nothing, where that is known (`Lending.said`). */
     orchestrator: string | null
   }
@@ -220,6 +227,28 @@ const KEPT_TITLES: Record<string, string> = {
   openai: 'OpenAI key',
 }
 
+/** A connected app's missing scopes in words, with what to do; null where none are, or nobody could ask. */
+function missingSaid(
+  missing: readonly string[] | null | undefined,
+): { scopes: string[]; said: string } | null {
+  if (!missing || missing.length === 0) return null
+  const names =
+    missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)}`
+  return {
+    scopes: [...missing],
+    said: `This app is missing ${names}: remake it from the manifest`,
+  }
+}
+
+/** What pays for each way to a model, as Models says it beside the way. */
+const KEPT_PAYS: Record<string, string> = {
+  subscription: 'your Claude plan',
+  chatgpt: 'your ChatGPT plan',
+  anthropic: 'pay per use, on the key',
+  openrouter: 'pay per use, your OpenRouter credit',
+  openai: 'pay per use, on the key',
+}
+
 const NEEDS_NAME = 'Needs a name first: Address'
 
 /**
@@ -266,7 +295,7 @@ export function wizardOf(facts: SetupFacts): Wizard {
       : []),
     ...(facts.subscriptions?.includes('chatgpt') ? ['chatgpt'] : []),
     ...models.filter((one) => one !== 'subscription'),
-  ].map((id) => ({ id, title: KEPT_TITLES[id] ?? id }))
+  ].map((id) => ({ id, title: KEPT_TITLES[id] ?? id, pays: KEPT_PAYS[id] ?? null }))
 
   const tunnel =
     facts.tunnel && facts.origin !== `https://${facts.tunnel}` ? (facts.tunnel ?? null) : null
@@ -290,7 +319,8 @@ export function wizardOf(facts: SetupFacts): Wizard {
       done: one.done,
       summary: one.done ? done : one.locked ? one.locked : one.blurb,
       locked: one.done ? null : one.locked,
-      failed: null,
+      // A connected Slack app made without a scope a press needs: stopped, in words, with the fix.
+      failed: (id === 'slack' && one.done && one.slack?.missing?.said) || null,
       keys: keysOf(one.held),
     }
   }
@@ -490,6 +520,7 @@ function appsOf(facts: SetupFacts, reachable: boolean): WizardApp[] {
         // Made by Add to Slack, with the refresh token that lets Fix my app set it again.
         made: slack.made ?? false,
         canAdd: facts.origin.startsWith('https://'),
+        missing: missingSaid(slack.missing),
         reactions: REACTION_STATES.map((state) => ({
           state,
           name:

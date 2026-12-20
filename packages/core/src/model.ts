@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { IN_LANE_KINDS } from './in-lane.ts'
 import { Setup, SetupEnded } from './prepare.ts'
 import { TaskSize } from './task-size.ts'
+import { TASK_SOURCES, TaskSource } from './task-source.ts'
 
 // The object model. These schemas are the single source of truth for the shape
 // of a Task: the CLI, the RPC layer and the orchestrator's tool definitions
@@ -209,6 +210,12 @@ export const TaskFile = z.object({
   account: z.string().optional(),
   /** Who asked for it (see `TaskOrigin`). Absent on tasks made before this was kept. */
   by: z.string().optional(),
+  /**
+   * Where the ask was heard, where who made it does not say: a task the
+   * owner's orchestrator made from a Slack message or a Jira comment is
+   * `by: orchestrator`, `via: slack` (`sourceOf`, `workers.sources`).
+   */
+  via: TaskSource.optional(),
   /** What kind of work it is (`TASK_KINDS`); `change` unless said. */
   kind: z.enum(TASK_KINDS).optional(),
   /**
@@ -312,6 +319,23 @@ export function taskOrigin(by: string | null | undefined): TaskOrigin {
     return { kind, name }
   }
   return { kind: 'you', name: 'you' }
+}
+
+/**
+ * Where a task's work came from, as `workers.sources` routes it: the place it
+ * was heard (`via`), else the source that made it — `intake:github`,
+ * `extension:sentry`, `schedule:sentry.issues`. None for anything else.
+ */
+export function sourceOf(
+  file: { via?: unknown; by?: unknown } | null | undefined,
+): TaskSource | undefined {
+  const via = TASK_SOURCES.find((one) => one === file?.via)
+  if (via) return via
+  const origin = taskOrigin(typeof file?.by === 'string' ? file.by : null)
+  if (origin.kind !== 'intake' && origin.kind !== 'extension' && origin.kind !== 'schedule')
+    return undefined
+  const named = origin.name.split(/[.:]/)[0]
+  return TASK_SOURCES.find((one) => one === named)
 }
 
 /** Write an origin the way `taskOrigin` reads it. */

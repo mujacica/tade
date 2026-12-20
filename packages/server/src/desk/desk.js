@@ -982,6 +982,26 @@ async function deskPage(start = 'tade', task = null, returned = null) {
     return done.json
   }
 
+  /** The server's settings, as `/v1/settings` answers them: All settings and Setup › Models read the same rows. */
+  async function settingsRead() {
+    const token = await sessionOf(me)
+    if (!token) throw new Error('not signed in')
+    const got = await fetch('/v1/settings', { headers: { authorization: `Bearer ${token}` } })
+    // An answer that is not JSON throws, and the screen says it.
+    const json = await got.json()
+    if (!got.ok) throw new Error(json?.why ?? `the server answered ${got.status}`)
+    return json
+  }
+
+  /** One setting changed through the held Tade's one write: what it means, or a throw saying why not. */
+  async function settingsWrite(path, value) {
+    const token = await sessionOf(me)
+    if (!token) throw new Error('not signed in')
+    const done = await post('/v1/settings', { path, value }, token)
+    if (done.status !== 200) throw new Error(done.json?.why ?? `the server answered ${done.status}`)
+    return done.json.told
+  }
+
   const setup = setupScreens({
     h,
     icon,
@@ -1016,6 +1036,8 @@ async function deskPage(start = 'tade', task = null, returned = null) {
     },
     // Every other setting of the server, searchable: the foot of the board, never a sidebar row of its own.
     settings: () => chosen('settings'),
+    // Setup › Models' "who uses which": the same rows and the same write as All settings.
+    rows: { read: settingsRead, write: settingsWrite },
   })
   if (returned !== null) setup.returned(returned)
 
@@ -1098,23 +1120,8 @@ async function deskPage(start = 'tade', task = null, returned = null) {
 
   const settings = settingsScreen({
     h,
-    read: async () => {
-      const token = await sessionOf(me)
-      if (!token) throw new Error('not signed in')
-      const got = await fetch('/v1/settings', { headers: { authorization: `Bearer ${token}` } })
-      // An answer that is not JSON throws, and the screen says it.
-      const json = await got.json()
-      if (!got.ok) throw new Error(json?.why ?? `the server answered ${got.status}`)
-      return json
-    },
-    write: async (path, value) => {
-      const token = await sessionOf(me)
-      if (!token) throw new Error('not signed in')
-      const done = await post('/v1/settings', { path, value }, token)
-      if (done.status !== 200)
-        throw new Error(done.json?.why ?? `the server answered ${done.status}`)
-      return done.json.told
-    },
+    read: settingsRead,
+    write: settingsWrite,
     back: () => chosen('setup'),
   })
 

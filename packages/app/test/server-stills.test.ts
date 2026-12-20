@@ -203,6 +203,50 @@ describe('Slack’s screen at a plain-http LAN address', async () => {
   })
 })
 
+describe('Setup › Models', async () => {
+  const [models] = await stillsOf({ ...SERVER_REEL.world, name: 'SERVER_DESK_MODELS' }, [
+    { ...SERVER_REEL.desk, paths: ['/?v=setup&s=models'] },
+  ])
+
+  it('says each way to a model and what pays for it, then who uses which, by kind, size and source', () => {
+    const said = words(models)
+    expect(said).toContain('Claude subscription · your Claude plan')
+    expect(said).toContain('Anthropic key · pay per use, on the key')
+    expect(said).toContain('Who uses which')
+    expect(said).toContain('A project’s own route wins over these')
+    for (const part of ['Kind of work', 'Size', 'Where it came from']) expect(said).toContain(part)
+    for (const row of [
+      'talking to Tade',
+      'changing code',
+      'research',
+      'answers',
+      'small tasks',
+      'what Slack starts',
+    ])
+      expect(said).toContain(row)
+    // Each is a choice among the routes, the one chosen selected.
+    expect(models?.body).toMatch(/data-route-row="workers\.roles\.answer"/)
+    expect(models?.body).toMatch(/<option value="sonnet" selected/)
+  })
+})
+
+describe('a Slack app made before the scopes a press needs', async () => {
+  const [lacking] = await stillsOf({ ...SERVER_REEL.world, name: 'SERVER_DESK_SLACK_LACKING' }, [
+    { ...SERVER_REEL.desk, paths: ['/?v=setup&s=slack'] },
+  ])
+
+  it('says so on the card, with the manifest to remake it from, and marks its row stopped', () => {
+    const said = words(lacking)
+    expect(said).toContain(
+      'This app is missing channels:read and groups:read: remake it from the manifest.',
+    )
+    expect(lacking?.body).toMatch(
+      /<a class="btn primary" href="https:\/\/api\.slack\.com\/apps\?new_app=1&amp;manifest_json=[^"]*channels%3Aread[^"]*groups%3Aread/,
+    )
+    expect(lacking?.body).toMatch(/data-step="slack" data-state="failed"/)
+  })
+})
+
 describe('the stand-in document', () => {
   it('puts in what is not a node as its text, as a browser does', () => {
     const doc = new StillDocument()

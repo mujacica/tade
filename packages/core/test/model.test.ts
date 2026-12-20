@@ -29,3 +29,18 @@ describe('what a task may spend', () => {
     expect(TaskFile.parse({ ...file, budget: 2.5 }).budget).toBe(2.5)
   })
 })
+
+describe('where a task’s work came from', () => {
+  it('is where it was heard, else the source that made it, else nowhere', async () => {
+    const { sourceOf } = await import('../src/model.ts')
+    expect(sourceOf({ via: 'slack', by: 'orchestrator' })).toBe('slack')
+    expect(sourceOf({ by: 'intake:github' })).toBe('github')
+    expect(sourceOf({ by: 'intake:linear' })).toBe('linear')
+    expect(sourceOf({ by: 'extension:sentry' })).toBe('sentry')
+    expect(sourceOf({ by: 'schedule:sentry.issues' })).toBe('sentry')
+    expect(sourceOf({ by: 'orchestrator' })).toBeUndefined()
+    expect(sourceOf({ by: 'schedule:nightly' })).toBeUndefined()
+    expect(sourceOf({ via: 'myspace' })).toBeUndefined()
+    expect(sourceOf(null)).toBeUndefined()
+  })
+})

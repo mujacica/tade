@@ -317,3 +317,36 @@ describe('Connect OpenRouter, with nothing pasted', () => {
     expect(JSON.stringify(lines)).toContain('node.openrouter')
   })
 })
+
+describe('a connected Slack app made before a scope was added', () => {
+  it('is said on Setup from what Slack granted the token, before any press is refused for it', async () => {
+    const { FakeSlack } = await import('@tade/integrations-slack/fake')
+    const slack = await new FakeSlack().start()
+    try {
+      const { call } = await desk(
+        { origin: () => 'https://tade.example', slackApi: slack.api },
+        `extensions:\n  intake:\n    slack_token: ${slack.bot}\n    slack_signing_secret: 8f742231b10e8888abcd99eeeeee85a5\n`,
+      )
+      const card = async () =>
+        (await call('/v1/setup')).json.wizard.apps.find((one: { id: string }) => one.id === 'slack')
+          .slack
+      expect((await card()).missing).toBeNull()
+      // An app made before shared-channel checks: no channels:read or groups:read.
+      slack.scopes = slack.scopes.filter((one) => one !== 'channels:read' && one !== 'groups:read')
+      // Asked again a minute later at most; a new desk asks at once.
+      const again = await desk(
+        { origin: () => 'https://tade.example', slackApi: slack.api },
+        `extensions:\n  intake:\n    slack_token: ${slack.bot}\n    slack_signing_secret: 8f742231b10e8888abcd99eeeeee85a5\n`,
+      )
+      const missing = (await again.call('/v1/setup')).json.wizard.apps.find(
+        (one: { id: string }) => one.id === 'slack',
+      ).slack.missing
+      expect(missing).toEqual({
+        scopes: ['channels:read', 'groups:read'],
+        said: 'This app is missing channels:read and groups:read: remake it from the manifest',
+      })
+    } finally {
+      await slack.stop()
+    }
+  })
+})

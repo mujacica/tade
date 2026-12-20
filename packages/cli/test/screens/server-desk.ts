@@ -6,6 +6,7 @@ import { PlaceReport } from '@tade/protocol/place'
 import { type IntakeGrants, intakeRead } from '@tade/server/desk-intake'
 import { deskPlaces } from '@tade/server/desk-places'
 import { placeOfHere, placeOfReport } from '@tade/server/hub'
+import { deskGroups } from '@tade/server/settings'
 import type { SetupFacts } from '@tade/server/setup'
 import { wizardOf } from '@tade/server/wizard'
 import type { ProjectIn, SnapshotInput, TaskIn } from '@tade/web'
@@ -382,6 +383,70 @@ export const SERVER_DESK_ON_LAN: DeskWorld = {
     path.split('?')[0] === '/v1/setup'
       ? answer({
           wizard: wizardOf({ ...FACTS, origin: 'http://192.168.1.20:7480' }),
+          mode: 'personal',
+          blueprints: [],
+        })
+      : read(path),
+}
+
+/**
+ * build-box with the model defaults a fresh server is given
+ * (`MODEL_DEFAULTS`): Setup › Models draws each way to a model and what pays
+ * for it, and who uses which, out of the same rows All settings draws
+ * (`/v1/settings`, `deskGroups(settingsOf(…))`), as the server answers them.
+ */
+const MODELLED = parseConfig(
+  [
+    'workers:',
+    '  default: opus',
+    '  routes:',
+    '    opus: { model: claude-opus-5-5, thinking: high }',
+    '    sonnet: { model: claude-sonnet-5-5 }',
+    '    haiku: { model: claude-haiku-5-5 }',
+    '  roles: { act: opus, plan: opus, research: opus, answer: sonnet }',
+    'orchestrator: { model: claude-sonnet-5-5 }',
+  ].join('\n'),
+  '<build-box>',
+  { boxed: true },
+)
+if (!MODELLED.ok) throw new Error(`build-box’s models do not read: ${MODELLED.issues[0]?.message}`)
+const MODELLED_CONFIG = MODELLED.config
+
+export const SERVER_DESK_MODELS: DeskWorld = {
+  ...SERVER_DESK_WORLD,
+  read: async (path) => {
+    const route = path.split('?')[0]
+    if (route === '/v1/setup')
+      return answer({
+        wizard: wizardOf({ ...FACTS, models: ['subscription', 'anthropic'] }),
+        mode: 'personal',
+        blueprints: [],
+      })
+    if (route === '/v1/settings')
+      return answer({
+        held: true,
+        groups: deskGroups(settingsOf(MODELLED_CONFIG, [], {}, null, true)),
+        problem: null,
+      })
+    return read(path)
+  },
+}
+
+/**
+ * build-box with a Slack app connected that was made before shared-channel
+ * checks: the Slack card says which scopes it lacks and links the manifest to
+ * remake it from, before any press is refused (`server-stills.test.ts`).
+ */
+export const SERVER_DESK_SLACK_LACKING: DeskWorld = {
+  ...SERVER_DESK_WORLD,
+  read: async (path) =>
+    path.split('?')[0] === '/v1/setup'
+      ? answer({
+          wizard: wizardOf({
+            ...FACTS,
+            hooks: { ...FACTS.hooks, slack: true },
+            slack: { bot: true, app: false, missing: ['channels:read', 'groups:read'] },
+          }),
           mode: 'personal',
           blueprints: [],
         })

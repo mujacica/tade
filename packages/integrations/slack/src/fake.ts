@@ -4,6 +4,7 @@ import type { ConversationRef, Progress, Receipt } from '@tade/integrations-core
 import type { FarEnd, Shown } from '@tade/integrations-core/conformance'
 import { type WebSocket, WebSocketServer } from 'ws'
 import { SlackIntegration, type SlackOptions } from './index.ts'
+import { BOT_SCOPES } from './manifest.ts'
 
 // A fake Slack, for testing Tade's Slack end without a real workspace, app or
 // token (Amir's rule, 2026-12-09: no real subscriptions or keys in testing).
@@ -151,6 +152,12 @@ export class FakeSlack {
   }> = []
   /** Refresh tokens `tooling.tokens.rotate` takes, each once: the one handed out, then each it answered with. */
   readonly refreshes = new Set<string>([`xoxe-1-refresh-${randomBytes(6).toString('hex')}`])
+  /**
+   * The scopes the bot token was granted, said on every answer as Slack does
+   * (`x-oauth-scopes`): every scope the manifest asks for, unless a test takes
+   * some away, as an app made before they were added lacks them.
+   */
+  scopes: string[] = [...BOT_SCOPES]
   /** Codes Allow handed back, each spent once by `oauth.v2.access`. */
   private readonly codes = new Map<string, { client: string; user: string }>()
   readonly signing = randomBytes(16).toString('hex')
@@ -850,16 +857,20 @@ export class FakeSlack {
 
     switch (method) {
       case 'auth.test':
-        return answer(200, {
-          ok: true,
-          url: 'https://fake.slack.com/',
-          team: 'Fake workspace',
-          user: 'tade-next',
-          team_id: TEAM,
-          user_id: BOT_USER,
-          bot_id: 'B0FAKEBOT1',
-          is_enterprise_install: false,
-        })
+        return answer(
+          200,
+          {
+            ok: true,
+            url: 'https://fake.slack.com/',
+            team: 'Fake workspace',
+            user: 'tade-next',
+            team_id: TEAM,
+            user_id: BOT_USER,
+            bot_id: 'B0FAKEBOT1',
+            is_enterprise_install: false,
+          },
+          { 'x-oauth-scopes': this.scopes.join(',') },
+        )
       case 'agents.sessions.setStatus': {
         const channel = str('channel_id')
         if (!this.messages.has(channel)) return fail('channel_not_found')

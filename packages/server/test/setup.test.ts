@@ -627,10 +627,15 @@ describe('the wizard on the desk', () => {
     expect(providers.asked).toHaveLength(2)
     expect((await person.row('models')).summary).toBe('Claude subscription · OpenRouter key')
     const said = await changes(server)
-    expect(said.map((one) => [one.path, one.now])).toEqual([
+    // The two keys, each written down; the Claude plan, the first way to Anthropic's models on
+    // a fresh server, gives it the model defaults, each written down as well (`model-defaults.ts`).
+    expect(
+      said.filter((one) => String(one.path).startsWith('node.')).map((one) => [one.path, one.now]),
+    ).toEqual([
       ['node.openrouter', 'set'],
       ['node.subscription', 'set'],
     ])
+    expect(said.map((one) => one.path)).toContain('workers.roles.answer')
     expect(JSON.stringify(said)).not.toContain('FAKE')
   })
 

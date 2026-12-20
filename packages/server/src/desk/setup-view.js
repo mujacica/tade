@@ -101,6 +101,7 @@ export function setupScreens({
   origin,
   count,
   settings,
+  rows = null,
 }) {
   const list = h('section', { class: 'list', 'aria-label': 'Setup' })
   const pane = h('div', { class: 'pane' })
@@ -468,6 +469,124 @@ export function setupScreens({
     )
   }
 
+  /**
+   * Who uses which (`server-setup-simple.md` §6): each kind of work, each
+   * size and each place work comes from, choosing among the routes this
+   * server has — the same rows All settings draws (`workers.roles.*`,
+   * `workers.sizes.*`, `workers.sources.*`, `orchestrator.model`), written
+   * through the same one write. Read when Models is opened; a row's answer is
+   * said under it.
+   */
+  const ROUTE_ROW = /^(?:orchestrator\.model$|workers\.(?:roles|sizes|sources)\.)/
+  let routeRows = null
+  let routeRowsSaid = null
+  async function readRouteRows() {
+    if (!rows) return
+    try {
+      const got = await rows.read()
+      routeRows = (got.groups ?? [])
+        .flatMap((group) => group.settings)
+        .filter((one) => ROUTE_ROW.test(one.path))
+      routeRowsSaid = got.held
+        ? null
+        : (got.problem ??
+          'your Tade on the server is not running, so nothing here can be changed until it is')
+    } catch (error) {
+      routeRows = []
+      routeRowsSaid = `Who uses which could not be read: ${error?.message ?? error}`
+    }
+    draw()
+  }
+
+  function whoUsesWhich() {
+    if (!rows) return null
+    if (routeRows === null) {
+      void readRouteRows()
+      return h('p', { class: 'loading', role: 'status' }, 'Reading who uses which…')
+    }
+    const part = (title, test) => {
+      const these = routeRows.filter((one) => test(one.path))
+      return these.length === 0 ? [] : [h('div', { class: 'sec-h' }, title), ...these.map(routeRow)]
+    }
+    return h(
+      'div',
+      { class: 'who-uses', 'data-who-uses': '' },
+      h('h3', {}, 'Who uses which'),
+      h(
+        'p',
+        { class: 'muted' },
+        'A project’s own route wins over these. Then where the work came from, then its size, then what kind of work it is.',
+      ),
+      routeRowsSaid ? h('p', { class: 'said is-error', role: 'alert' }, routeRowsSaid) : null,
+      routeRows.length === 0
+        ? h(
+            'p',
+            { class: 'muted' },
+            'With one route there is nothing to choose: add a model to have a second.',
+          )
+        : null,
+      ...part(
+        'Kind of work',
+        (path) => path === 'orchestrator.model' || path.startsWith('workers.roles.'),
+      ),
+      ...part('Size', (path) => path.startsWith('workers.sizes.')),
+      ...part('Where it came from', (path) => path.startsWith('workers.sources.')),
+    )
+  }
+
+  function routeRow(row) {
+    const key = `route-${row.path}`
+    const options = row.type.kind === 'choice' ? row.type.options : null
+    const field = options
+      ? h(
+          'select',
+          {
+            'aria-label': row.title,
+            'data-route-row': row.path,
+            disabled: routeRowsSaid !== null,
+            onchange: (event) => {
+              const value = event.target.value
+              void run(key, 'Saving…', async () => {
+                const told = await rows.write(row.path, value)
+                routeRows = null
+                return { ok: told }
+              })
+            },
+          },
+          ...options.map((one) =>
+            h(
+              'option',
+              { value: one, selected: one === row.value },
+              one === ''
+                ? row.fallback
+                  ? `unset (${row.fallback})`
+                  : 'unset'
+                : (row.type.about?.[one]?.label ?? one),
+            ),
+          ),
+        )
+      : // A model typed rather than chosen (a size, Tade's own): said here, changed in All settings.
+        h(
+          'span',
+          { class: 'muted' },
+          row.value || (row.fallback ? `unset (${row.fallback})` : 'unset'),
+        )
+    return h(
+      'div',
+      { class: 'row flat route-row' },
+      h('span', { class: 'g' }, ''),
+      h(
+        'span',
+        { class: 'title' },
+        row.path === 'orchestrator.model'
+          ? 'talking to Tade'
+          : row.title.replace(/^Route for /, '').replace(/^Model for /, ''),
+      ),
+      h('span', { class: 'acts go' }, field),
+      answerOf(key),
+    )
+  }
+
   function models() {
     const wizard = data.wizard
     const step = wizard.rows.find((one) => one.id === 'models')
@@ -489,7 +608,14 @@ export function setupScreens({
         h(
           'div',
           { class: 'told is-good' },
-          ...kept.map((one) => h('span', { class: 'ok' }, `✓ ${one.title}`)),
+          ...kept.map((one) =>
+            h(
+              'span',
+              { class: 'ok' },
+              `✓ ${one.title}`,
+              one.pays ? h('span', { class: 'muted' }, ` · ${one.pays}`) : null,
+            ),
+          ),
         ),
         // What talking to Tade runs on, which the old list of steps said and the board must not lose.
         wizard.models.orchestrator
@@ -502,6 +628,7 @@ export function setupScreens({
             draw()
           }),
         ),
+        whoUsesWhich(),
       )
     const offered = new Set((data.signIns ?? []).map((one) => one.account))
     const choice = picked.model ?? 'claude'
@@ -920,6 +1047,24 @@ export function setupScreens({
    * goes to Slack's Allow, and comes back linked as yourself. Where the server
    * has no public name, only the steps by hand (Socket Mode) are offered.
    */
+  /**
+   * A connected Slack app made without a scope a press needs, said on the card
+   * itself — the scopes and the one fix, its manifest — before any press is
+   * refused for it.
+   */
+  function slackMissing(app) {
+    const missing = app.slack?.missing
+    if (!missing) return null
+    return h(
+      'div',
+      { class: 'app-open', 'data-slack': 'missing-scopes' },
+      h('p', { class: 'said is-error', role: 'alert' }, `${missing.said}.`),
+      app.links.manifest
+        ? acts(away('Remake it from the manifest ↗', app.links.manifest, 'primary'))
+        : null,
+    )
+  }
+
   function addToSlack(app) {
     // Slack sends its events to an https address only: said up front, never a press that cannot work.
     if (app.slack && !app.slack.canAdd)
@@ -1059,6 +1204,7 @@ export function setupScreens({
     return frame(
       id,
       headOf(id, CONNECTION_SAID[id] ?? app.title, null),
+      id === 'slack' ? slackMissing(app) : null,
       id === 'slack' ? addToSlack(app) : null,
       appOpen(app),
       keysHeld(row),
@@ -1471,6 +1617,7 @@ export function setupScreens({
   return {
     /** Setup's element, read again as it is opened. */
     open() {
+      routeRows = null
       draw()
       void refresh()
       return root

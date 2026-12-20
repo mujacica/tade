@@ -7,6 +7,7 @@ import {
   BackgroundWork,
   type Config,
   loadConfig,
+  TASK_SOURCES,
   type TaskId,
   type Unclosed,
 } from '@tade/core'
@@ -272,6 +273,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       // parked for this user's orchestrator (design §3): the owner's Tade also
       // runs those that name nobody, as every one carried over from a laptop does.
       user: { user, owner: user === server.owner },
+      // Where the turn in progress was heard (`surface`, below): `slack:T…/C…/…` is Slack.
+      via: () => TASK_SOURCES.find((one) => surface.startsWith(`${one}:`)) ?? null,
       agents: opts.agents ?? {
         start: async (agent) => {
           // May this user start it, from where it was begun, and — a change in

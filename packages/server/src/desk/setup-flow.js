@@ -473,15 +473,7 @@ export function boardRows(wizard) {
       keys: row.keys,
       main: row.id === wizard.next,
     }
-    if (row.done)
-      return {
-        ...base,
-        state: 'done',
-        said: row.summary,
-        next: null,
-        why: null,
-        act: { label: 'Change', does: 'open' },
-      }
+    // Stopped is said before done: an app that is connected and lacks what it needs is one to fix.
     if (row.failed) {
       const why = explain(row.failed)
       return {
@@ -493,6 +485,15 @@ export function boardRows(wizard) {
         act: { label: 'Fix', does: 'open' },
       }
     }
+    if (row.done)
+      return {
+        ...base,
+        state: 'done',
+        said: row.summary,
+        next: null,
+        why: null,
+        act: { label: 'Change', does: 'open' },
+      }
     if (row.locked)
       return { ...base, state: 'locked', said: row.locked, next: null, why: null, act: null }
     return {

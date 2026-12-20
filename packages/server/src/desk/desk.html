@@ -413,6 +413,11 @@ main:has(> .setup-page) { overflow: hidden; }
 .setup .row .line { white-space: normal; }
 /* What a connection's live check proved, a line each: ✓ in its tone, ○ for what is not proved yet. */
 .proof { display: grid; gap: var(--s1); font-size: 14px; }
+/* Setup › Models' who uses which: a row a kind of work, a size or a source, its route chosen beside it. */
+.who-uses { display: grid; gap: var(--s1); margin-top: var(--s4); }
+.who-uses h3 { font-size: 17px; margin: 0; }
+.who-uses .route-row { padding-left: 0; padding-right: 0; align-items: center; }
+.who-uses .route-row select { min-height: 32px; max-width: 220px; }
 /* A step's cards and tiles in a column of their own once the pane is narrow, whatever the window is. */
 .pane-body.wiz { container-type: inline-size; }
 @container (max-width: 560px) { .choices, .choices.two, .tiles { grid-template-columns: minmax(0, 1fr); } .tag.none { display: none; } }

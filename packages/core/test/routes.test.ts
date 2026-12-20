@@ -9,6 +9,7 @@ import {
   providerBeside,
   providerInDoubt,
   resolveRoute,
+  roleOfTask,
   routeIn,
   startingModel,
   UnknownRouteError,
@@ -96,6 +97,21 @@ describe('resolveRoute', () => {
       want: 'subscription',
     },
     {
+      name: 'the project route beats where the work came from',
+      query: { project: 'checkout', source: 'slack', size: 'small', role: 'act' },
+      want: 'subscription',
+    },
+    {
+      name: 'where the work came from beats its size and its role',
+      query: { project: 'search', source: 'slack', size: 'small', role: 'act' },
+      want: 'cheap',
+    },
+    {
+      name: 'a source with no route of its own is by kind of work',
+      query: { project: 'search', source: 'linear', role: 'act' },
+      want: 'subscription',
+    },
+    {
       name: 'the size route beats the role',
       query: { project: 'search', size: 'small', role: 'act' },
       want: 'local',
@@ -117,9 +133,40 @@ describe('resolveRoute', () => {
         ...routed.workers,
         roles: { act: 'subscription', plan: 'local' },
         sizes: { small: 'local' },
+        sources: { slack: 'cheap' },
       },
     })
     expect(resolveRoute(sized, query).name).toBe(want)
+  })
+
+  it('runs research and answers on routes of their own, each on the role it was before where it names none', () => {
+    const before = config({
+      ...routed,
+      workers: { ...routed.workers, roles: { act: 'subscription', plan: 'local' } },
+    })
+    // An unchanged config runs exactly as it did: research as a plan, an answer as a change.
+    expect(resolveRoute(before, { project: 'search', role: 'research' }).name).toBe('local')
+    expect(resolveRoute(before, { project: 'search', role: 'answer' }).name).toBe('subscription')
+    const own = config({
+      ...routed,
+      workers: {
+        ...routed.workers,
+        roles: { act: 'subscription', plan: 'local', research: 'subscription', answer: 'cheap' },
+      },
+    })
+    expect(resolveRoute(own, { project: 'search', role: 'research' }).name).toBe('subscription')
+    expect(resolveRoute(own, { project: 'search', role: 'answer' }).name).toBe('cheap')
+  })
+
+  it('reads a task’s role off what it is: research, a document, an answer, or a change', () => {
+    expect(roleOfTask(undefined, 'research')).toBe('research')
+    expect(roleOfTask(undefined, 'investigate')).toBe('research')
+    // Research written up is still research.
+    expect(roleOfTask('notes.md', 'research')).toBe('research')
+    expect(roleOfTask('plan.md', 'change')).toBe('plan')
+    expect(roleOfTask(undefined, 'answer')).toBe('answer')
+    expect(roleOfTask(undefined, 'change')).toBe('act')
+    expect(roleOfTask(undefined, undefined)).toBe('act')
   })
 
   it('refuses a role that names a route there is not', () => {
