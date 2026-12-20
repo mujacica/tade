@@ -912,10 +912,9 @@ export const jevExtension: TadeExtension = {
       // There is nothing to start work on: the work is already going, and
       // badly. This is for telling somebody.
       offers: 'ask',
-      // On without anybody turning it on (design §12.3: Jev on loops). Being
-      // on costs nothing until an agent repeats a failing call — the counting
-      // is code — and then one ask, of the judge whose key somebody already
-      // set up; no key, and no schedule is written at all.
+      // On by default in each project with Jev set up (design §12.3: Jev on loops).
+      // Counting costs nothing; only an agent that meets a loop rule is sent to
+      // the judge. Without a key, no schedule is written.
       standing: true,
       input: object({
         threshold: number('say it at or above this probability; the setting unless said'),
@@ -1287,7 +1286,7 @@ export const jevExtension: TadeExtension = {
       'What the jev.review watch finds is reported to you as a question and a number, never a verdict. The agent whose change it is answers first, with jev_account — what it did about it, or why it is not real — and that is testimony rather than a verdict, because it is the one being measured. Yours is the verdict: read the flagged diff, then jev_verdict, whose sentence has to name what in the change decided it (a file, a line, the code in backticks) so that a reading can be told from a rubber stamp later. Nothing becomes a false positive by getting old, and an agent may never write one about its own work.',
       'jev.verdicts puts findings to you for a verdict the moment they are ready to judge, all of them in one message however many: each one an agent has accounted for and nobody has judged, each one whose agent is gone, and each one raised about a change that is nobody’s in particular — a whole branch several agents committed to, which no one agent can account for. Judge them as they come rather than leaving them for later. It looks hourly too, for anything it missed, and says the same one again as its wait passes a day, three days and a week, four times ever, because a finding mentioned once and then forgotten is how nine of them came to sit open for three days. It starts nothing — what to do about a finding is a decision, so tell the person what is waiting and answer the ones you have read.',
       'Only then make work of it, and when the fix should wait for the agent whose code it is, queue it with tade_plan after that task, with the reason in your own words.',
-      'Both of those are on already, in every project, from the first time Tade opened with a key set up: they are ordinary schedules and somebody can pause, change or remove one, and removed it stays removed. jev.circles is the third and is off until somebody turns it on — it watches for an agent going round on the same failing command, or six turns that got nowhere, and tells you which, it starts nothing, and what to do about a stuck agent is theirs to decide.',
+      'Those watches and jev.circles are on by default in every project once Tade opens with a Jev key set up. They are ordinary schedules: somebody can pause, change or remove one, and a removed watch stays removed. Every ten minutes, jev.circles looks for repeated calls with at least one failure, three turn errors in a row, or six turns in a row without progress. It asks the judge only about candidates and reports findings without starting any work. What to do about a stuck agent is the person’s decision.',
       'jev.mistakes is on beside them: when the verdicts say the same question was confirmed real about two changes in one project, it proposes a check a machine runs — a line in the commit hook, a lint rule or a test, never a lesson in prose — as work parked and put to you, with what may already be on the same thing. Decide it with tade_proposal_decide like anything a watch makes — start it, have it wait on an agent changing the same hook, lint config or tests (after), or leave it — with a sentence why. Nothing starts it until you do.',
       'It also answers a sentence somebody types into search that matched nothing, with which of the things already in front of them it might mean.',
     ].join(' ')

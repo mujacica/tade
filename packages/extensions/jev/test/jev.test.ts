@@ -1219,6 +1219,18 @@ describe('what an agent has been doing, counted', () => {
     ])
   })
 
+  it('finds a failing call going round when a passing one was made more often', () => {
+    const busy = [
+      ...Array.from({ length: 3 }, () => did('bash', 'pnpm build', false)),
+      ...Array.from({ length: 4 }, () => did('read', 'src/charge.ts')),
+    ]
+    expect(circlingIn(busy, [], 3, 3, 6)).toMatchObject({
+      signature: 'bash pnpm build',
+      times: 3,
+      failed: 3,
+    })
+  })
+
   it('finds an agent that cannot get through a turn at all', () => {
     const round = circlingIn(
       [did('bash', 'pnpm build')],

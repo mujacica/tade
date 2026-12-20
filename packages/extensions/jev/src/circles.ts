@@ -96,10 +96,12 @@ export function circlingIn(
     if (ends[at]?.moved !== false) break
     stillTurns += 1
   }
-  const worst = [...by.entries()].sort(
-    ([, a], [, b]) => b.times - a.times || b.failed - a.failed,
-  )[0]
-  const repeating = worst && worst[1].times >= least && worst[1].failed > 0 ? worst : null
+  // Only a repeat that qualifies is a candidate: picking the busiest call first
+  // let a passing one made more often hide a failing one going round.
+  const repeating =
+    [...by.entries()]
+      .filter(([, step]) => step.times >= least && step.failed > 0)
+      .sort(([, a], [, b]) => b.times - a.times || b.failed - a.failed)[0] ?? null
   if (!repeating && badTurns < badLeast && stillTurns < stillLeast) return null
   const last = did.at(-1)
   const [key, step] = repeating ?? [last ? signatureOf(last) : 'nothing', null]
