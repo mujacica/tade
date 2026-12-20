@@ -44,7 +44,7 @@ import { z } from 'zod'
  * on a different day from the rest: whoever adds one reads every other row
  * off the same pages that day and moves this.
  */
-export const PRICES_TAKEN = '2026-11-25'
+export const PRICES_TAKEN = '2026-12-20'
 
 /**
  * What one model costs, in US dollars per million tokens, exactly as the
@@ -95,6 +95,37 @@ const claude = (input: number, output: number, cacheRead = input / 10): ModelPri
  * the ordinary input rate, which is what `cacheWrite` says here.
  */
 const openai = (input: number, output: number, cacheRead: number): ModelPrice => ({
+  input,
+  output,
+  cacheRead,
+  cacheWrite: input,
+})
+
+/**
+ * OpenAI's published rates for GPT-6 and later. Unlike GPT-5, writing the
+ * cache is charged — the 30-minute write is what `cacheWrite` says, the 12-hour
+ * one costs twice that — and a request of more than 272,000 input tokens,
+ * cached ones included, is billed at the long-context rates for all of its
+ * tokens, so these hold for prompts up to that.
+ */
+const gpt6 = (
+  input: number,
+  output: number,
+  cacheRead: number,
+  cacheWrite: number,
+): ModelPrice => ({
+  input,
+  output,
+  cacheRead,
+  cacheWrite,
+  promptsUpTo: 272_000,
+})
+
+/**
+ * A provider that charges nothing extra for writing its cache: a write is billed
+ * at the input rate, as `cacheWrite` says where a page names no write price.
+ */
+const flat = (input: number, output: number, cacheRead: number): ModelPrice => ({
   input,
   output,
   cacheRead,
@@ -162,6 +193,43 @@ export const PRICES: PriceTable = {
   'grok-4.7': xai(2, 6, 0.5),
   'grok-4.6': xai(2, 6, 0.5),
   'grok-4.5': xai(2, 6, 0.3),
+  // OpenAI, https://developers.openai.com/api/docs/pricing, Standard tier.
+  'gpt-6.3-astra': gpt6(8, 40, 0.4, 10),
+  'gpt-6.2-sol': gpt6(2, 10, 0.1, 2.5),
+  'gpt-6.1-terra': gpt6(1, 5, 0.05, 1.25),
+  'gpt-6-luna': gpt6(0.1, 0.5, 0.01, 0.125),
+  // Mistral, https://docs.mistral.ai/llms/inference/pricing/llms.txt. No charge
+  // for writing the cache. OpenRouter sells the same weights for less, and a
+  // call through it is priced at what OpenRouter says it charged, not here.
+  'mistral-5-flash': flat(0.21, 0.6, 0.025),
+  'mistral-5-0-flash': flat(0.21, 0.6, 0.025),
+  'mistral-5-nano': flat(0.105, 0.3, 0.0125),
+  // Meta, https://dev.meta.ai/models/muse-ember. No write price is published.
+  'muse-ember-1.1': flat(0.07, 0.35, 0.002),
+  // DeepSeek, https://api-docs.deepseek.com/quick_start/pricing.md, at the peak
+  // rates: off-peak hours cost half, and a turn says nothing of when it ran, so
+  // this is the most it can have cost. `deepseek-flash` is DeepSeek's own name
+  // for the model now serving it.
+  'deepseek-v4.1-flash-1214': flat(0.3, 1.2, 0.006),
+  'deepseek-flash': flat(0.3, 1.2, 0.006),
+  // Qwen, https://docs.qwencloud.com/developer-guides/getting-started/pricing.md
+  // (Singapore, International) and https://www.qwencloud.com/models/qwen4-35b-a3b.
+  // The write is the five-minute one.
+  'qwen4-max': { ...flat(1.5, 4.5, 0.075), cacheWrite: 1.875 },
+  'qwen4-35b-a3b': { ...flat(0.06, 0.36, 0.003), cacheWrite: 0.075 },
+  // Moonshot, https://platform.kimi.ai/docs/pricing/chat. The write is the
+  // five-minute one, the default.
+  'kimi-k3.1-pro': flat(2, 10, 0.2),
+  // Z.ai, https://docs.z.ai/guides/overview/pricing.md. Storing the cache is
+  // free for now, and writing it is not charged.
+  'glm-5.4': flat(1.4, 4.4, 0.26),
+  'glm-5.3-flash': flat(0.15, 0.5, 0.03),
+  // Prime Intellect sells no API of its own: this is its own endpoint's price on
+  // OpenRouter, https://openrouter.ai/api/v1/models.
+  'intellect-4': flat(0.1, 0.4, 0.01),
+  // MiniMax, https://platform.minimax.io/docs/pricing/overview.md. No write
+  // price is published.
+  'minimax-m4': flat(0.8, 3.1, 0.05),
 }
 
 /**

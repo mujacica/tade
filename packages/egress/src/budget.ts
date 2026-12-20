@@ -13,14 +13,15 @@ import { modelIn, spendFrom } from '@tade/core/spend'
 // has no later `turn_done` for its run; with no open turn recorded there is
 // no turn to count, never a tally kept beside the journal.
 //
-// **What a row costs** is what `spendFrom` makes of it — the proxy writes its
-// tokens with `priced: 'none'`, so the money is Tade's own figure at list
-// (`listed`). Where nothing here has a rate for the model (a DeepSeek or GLM
-// through OpenRouter), the provider's own word (`providerUsd`) is what the
-// budget counts instead: never added to a priced figure, and never in a
-// total anybody reads as Tade's — only here, because a budget that cannot see
-// a call is no budget. A call neither could price is counted as unknown, and
-// the answer says `≥`.
+// **What a row costs** is what `spendFrom` makes of it — the provider's own
+// bill where it sent one (OpenRouter's, which the proxy writes as the row's
+// exact `usd`), and otherwise its tokens with `priced: 'none'`, so the money is
+// Tade's own figure at list (`listed`). A row written before the proxy did
+// that carries the bill only as `providerUsd`, and where nothing here has a
+// rate for its model that is what the budget counts instead: never added to a
+// priced figure — only here, because a budget that cannot see a call is no
+// budget. A call neither could price is counted as unknown, and the answer
+// says `≥`.
 
 export interface BudgetLimits {
   /** A task's whole life, in dollars. Hard: past it the task's calls are refused. */

@@ -608,10 +608,15 @@ export class EgressProxy {
                   cacheRead: used.cacheRead,
                   cacheWrite: used.cacheWrite,
                   tokens: used.input + used.output + used.cacheRead + used.cacheWrite,
-                  // Priced here from tokens, by `spendFrom`, at list: the proxy
-                  // writes no money of its own, and a key's call is not a plan
-                  // while a subscription's is.
-                  priced: 'none',
+                  // What the provider says it charged (OpenRouter's `usage.cost`) is
+                  // the call's price wherever it says one: it is the bill, and a
+                  // list price beside it is a guess at the same thing — OpenRouter
+                  // sells Mistral 5 Flash for less than Mistral does. Otherwise it is
+                  // priced from tokens, by `spendFrom`, at list: the proxy writes no
+                  // money of its own. A plan's call is never money, whatever it said.
+                  ...(used.providerUsd === null || plan
+                    ? { priced: 'none' }
+                    : { usd: used.providerUsd, priced: 'exact' }),
                   plan,
                   ...(used.providerUsd === null ? {} : { providerUsd: used.providerUsd }),
                   ...(cached && usedNothing(used) ? { responseCached: true } : {}),

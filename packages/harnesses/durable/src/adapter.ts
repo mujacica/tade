@@ -450,11 +450,13 @@ export class DurableAdapter implements WorkerAdapter {
     // A model the catalog does not have may be one its provider added since it was last read: the
     // catalog is refreshed once, where it is more than an hour old, before the name is refused.
     const ref = refOf(said)
-    const fresh = await this.catalog().freshen({
+    await this.catalog().freshen({
       maxAgeMs: UNKNOWN_AGE_MS,
       ...(ref ? { providers: [ref.provider] } : {}),
     })
-    return fresh.length > 0 ? resolveSaid(said, await offer()) : found
+    // Read again whether this refresh did it or the keeper's own look, which `freshen` waited on,
+    // got there first: OpenRouter's catalog is refreshed hourly, so that look often has.
+    return resolveSaid(said, await offer())
   }
 
   /** The keeper of pi's catalog this adapter reads (`catalog.ts`): one per pi folder, shared. */

@@ -14,8 +14,9 @@
 //
 // OpenRouter adds what it charged, `usage.cost`, and does not document which
 // stream event carries it on `/api/v1/messages`, so it is read from whichever
-// usage object has it (egress spike). It is the provider's word and is kept
-// beside the figure priced here, never added to it (`providerUsd`).
+// usage object has it (egress spike). It is the provider's bill, so the proxy
+// records it as the call's exact price in place of a list price, never beside
+// one added to it (`providerUsd`).
 
 export type UsageShape = 'anthropic' | 'openai-chat' | 'openai-responses'
 

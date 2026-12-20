@@ -5,7 +5,15 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { DurableAdapter } from '../src/adapter.ts'
-import { Catalog, catalogFor, DAY_MS, type RefreshAsk, refreshInChild } from '../src/catalog.ts'
+import {
+  CATALOG_LOOK_MS,
+  Catalog,
+  catalogFor,
+  DAY_MS,
+  HOUR_MS,
+  type RefreshAsk,
+  refreshInChild,
+} from '../src/catalog.ts'
 import { resolveSaid } from '../src/models.ts'
 import { availableModels } from '../src/pi-models.ts'
 
@@ -88,6 +96,33 @@ describe('keeping pi’s catalog fresh', () => {
     })
     expect(await kept.freshen()).toEqual([])
     expect(none).toEqual([])
+  })
+
+  it('refreshes OpenRouter’s catalog, which carries its prices, once it is an hour old', async () => {
+    // Two providers checked 61 minutes ago: OpenRouter's is due, Anthropic's not for a day.
+    const { home, dir } = piHome(NOW - HOUR_MS - 60_000)
+    writeFileSync(
+      join(dir, 'auth.json'),
+      JSON.stringify({
+        openrouter: { type: 'api_key', key: 'or-key' },
+        anthropic: { type: 'api_key', key: 'an-key' },
+      }),
+    )
+    const store = JSON.parse(readFileSync(join(dir, 'models-store.json'), 'utf8'))
+    store.anthropic = { models: [], checkedAt: NOW - HOUR_MS - 60_000 }
+    writeFileSync(join(dir, 'models-store.json'), JSON.stringify(store))
+    const asked: RefreshAsk[] = []
+    const catalog = new Catalog({
+      home,
+      env: {},
+      now: () => NOW,
+      offline: false,
+      refresh: fakeRefresh(dir, asked),
+    })
+    expect(await catalog.freshen()).toEqual(['openrouter'])
+    expect(asked.map((one) => one.providers)).toEqual([['openrouter']])
+    // A look every quarter hour, so an hour-old price is not left for another hour.
+    expect(CATALOG_LOOK_MS).toBeLessThanOrEqual(HOUR_MS / 4)
   })
 
   it('keeps the catalog it had when a refresh fails, and says so once', async () => {

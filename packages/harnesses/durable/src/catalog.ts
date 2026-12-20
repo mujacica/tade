@@ -16,9 +16,9 @@ import { credentials } from './pi-models.ts'
 // out a day after the last refresh, and nobody could pick it.
 //
 // So Tade asks pi to refresh, through pi's own refresh (`ModelRuntime.refresh`), never by writing
-// the file itself: each signed-in provider whose catalog is older than a day, when the harness
-// starts, when its models are listed, and on an hourly look while Tade runs (the window, `tade
-// serve`, the agent host). The age is read from the file (`checkedAt`), so the window and the host
+// the file itself: each signed-in provider whose catalog is older than a day — OpenRouter's an
+// hour (`HOURLY`) — when the harness starts, when its models are listed, and on a look every
+// quarter of an hour while Tade runs (the window, `tade serve`, the agent host). The age is read from the file (`checkedAt`), so the window and the host
 // looking at the same file refresh it once between them. A model asked for by a name the catalog
 // does not have makes one refresh of its own before it is refused (`UNKNOWN_AGE_MS`).
 //
@@ -28,8 +28,22 @@ import { credentials } from './pi-models.ts'
 
 /** How old a provider's catalog may be before it is refreshed. */
 export const DAY_MS = 24 * 60 * 60_000
-/** How often Tade looks at the catalog's age while it runs. */
-export const CATALOG_LOOK_MS = 60 * 60_000
+/**
+ * The providers whose catalog is refreshed once it is an hour old rather than a day. OpenRouter's
+ * carries the prices pi estimates a turn at where OpenRouter's response says no cost of its own,
+ * and they move within a day: on 2026-12-20 a catalog refreshed that morning still priced Mistral
+ * 5 Flash at $0.105 a million input tokens when OpenRouter charged $0.084. pi refreshes
+ * OpenRouter's list from OpenRouter itself whenever asked, with no interval of its own.
+ */
+export const HOURLY: ReadonlySet<string> = new Set(['openrouter'])
+/** How old an `HOURLY` provider's catalog may be. */
+export const HOUR_MS = 60 * 60_000
+/**
+ * How often Tade looks at the catalog's age while it runs: well inside an hour, so an hourly
+ * catalog is refreshed within a quarter of its turning an hour old rather than an hour after.
+ * A look that finds nothing due reads one file.
+ */
+export const CATALOG_LOOK_MS = 15 * 60_000
 /** How old a catalog may be and still refuse a model it does not have, without refreshing. */
 export const UNKNOWN_AGE_MS = 60 * 60_000
 /** How long a provider tried is not tried again, whatever came of it: a typo is not a refresh a call. */
@@ -110,7 +124,10 @@ export class Catalog {
     return out
   }
 
-  /** The signed-in providers whose catalog is older than `maxAgeMs` and were not tried lately. */
+  /**
+   * The signed-in providers whose catalog is older than `maxAgeMs` — or an hour, for an `HOURLY`
+   * one — and were not tried lately.
+   */
   async due(maxAgeMs: number, only?: readonly string[]): Promise<string[]> {
     const [signedIn, checked] = await Promise.all([
       credentials(this.opts.home ?? homedir(), this.opts.env ?? process.env),
@@ -120,7 +137,8 @@ export class Catalog {
     return Object.keys(signedIn).filter((provider) => {
       if (only && !only.includes(provider)) return false
       const at = checked[provider] ?? null
-      if (at !== null && now - at < maxAgeMs) return false
+      const age = HOURLY.has(provider) ? Math.min(maxAgeMs, HOUR_MS) : maxAgeMs
+      if (at !== null && now - at < age) return false
       const tried = this.tried.get(provider)
       return tried === undefined || now - tried >= RETRY_MS
     })

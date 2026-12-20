@@ -467,7 +467,7 @@ describe('a model route to Anthropic', () => {
 
 describe('a model route to OpenRouter', () => {
   it.each(['start', 'delta'] as const)(
-    'sends the session as a header, keeps the cost from message_%s beside the figure priced here',
+    'sends the session as a header, and prices the call at the cost from message_%s',
     async (costOn) => {
       const fake = await fakeOpenRouter({ key: KEYS.openrouter, costOn })
       const r = rig({ openrouter: fake.url })
@@ -497,7 +497,12 @@ describe('a model route to OpenRouter', () => {
         expect(hit?.detail?.cacheRead).toBeGreaterThan(1024)
         expect(typeof hit?.detail?.providerUsd).toBe('number')
         expect(hit?.detail?.providerUsd).toBeGreaterThan(0)
-        expect(hit?.detail?.usd).toBeUndefined()
+        // OpenRouter's bill is the call's price, and wins over the list price
+        // the same tokens of Sonnet 5.5 would come to here.
+        expect(hit?.detail).toMatchObject({ usd: hit?.detail?.providerUsd, priced: 'exact' })
+        const spend = spendFrom([asEvent(hit as EventInput)])
+        expect(spend.total.usdExact).toBe(hit?.detail?.providerUsd)
+        expect(spend.total.usdListed).toBe(0)
       } finally {
         await r.proxy.close(box.socket)
         await fake.close()
