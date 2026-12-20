@@ -83,7 +83,8 @@ export const CUT_ALLOWED: readonly Cut[] = [
   { selector: '.side-title', how: 'ellipsis', mark: null },
   // An agent down the side, one line each, as the window's side: the row opens it.
   { selector: '.ag-1 b', how: 'ellipsis', mark: null },
-  { selector: '.ag-s', how: 'ellipsis', mark: null },
+  // What it is doing, beside its tokens, cost and runtime (`.ag-r`), which wrap whole.
+  { selector: '.ag-w', how: 'ellipsis', mark: null },
   // Queued work down the side: the row opens it, where why it waits is whole.
   { selector: '.qi b', how: 'ellipsis', mark: null },
   { selector: '.qi-why', how: 'ellipsis', mark: null },
