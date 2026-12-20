@@ -269,6 +269,9 @@ agents:
     expect(await busyFrom(deps, ['app'])).toEqual([
       { task: 'app/tidy', said: 'queued', touches: ['src/export.ts'], after: [] },
     ])
+    // On a server with users, another user's Tade reads only its own task files,
+    // as it reads only its own journal: the owner's queued work is not listed.
+    expect(await busyFrom({ ...deps, scope: { user: 'u_bob', owner: false } }, ['app'])).toEqual([])
     const dry = await dryRunTemplate(deps, { template: 'mine', inputs })
     expect('problem' in dry).toBe(false)
     if ('problem' in dry) return

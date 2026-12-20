@@ -779,7 +779,12 @@ export class Workbench {
       await recordAuthored(join(opts.home, 'skills'), 'lessons proposed since Tade was last open')
       // Before anything looks at the tasks: a restored home has their files and
       // none of their worktrees, and what was pushed can be put back.
-      await worktreesAgain({ home: opts.home, config, log }).catch((err: unknown) =>
+      await worktreesAgain({
+        home: opts.home,
+        config,
+        log,
+        scope: opts.held?.user ?? null,
+      }).catch((err: unknown) =>
         log.append({
           type: 'warning',
           detail: {

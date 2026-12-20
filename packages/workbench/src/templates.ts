@@ -26,6 +26,7 @@ import {
 } from '@tade/core'
 import { packagesOf } from './packages.ts'
 import type { PlanMade } from './plans.ts'
+import { inScope, type ScheduleScope } from './schedules.ts'
 import { readTaskFile } from './tasks.ts'
 import type { Workbench } from './workbench.ts'
 
@@ -59,6 +60,11 @@ import type { Workbench } from './workbench.ts'
 export interface TemplateDeps {
   home: string
   config: Config
+  /**
+   * Whose Tade reads, on a server with users: only its own task files
+   * (`Workbench.scope`), as its journal is only its own lines. Absent is every one.
+   */
+  scope?: ScheduleScope | null
   events(filter: EventFilter): Promise<readonly TadeEvent[]>
 }
 
@@ -132,7 +138,7 @@ export async function busyFrom(
     for (const folder of folders.sort()) {
       const id = `${project}/${folder}`
       const file = await readTaskFile(deps.home, id)
-      if (!file || file.parked) continue
+      if (!file || file.parked || !inScope(file, deps.scope ?? null)) continue
       const touches = file.start?.touches ?? []
       const after = (file.start?.after ?? []).map((dep) => dep.task)
       // One with nothing to touch is still a link in a chain somebody waits on.
@@ -380,6 +386,7 @@ export async function stampTemplate(
   const deps: TemplateDeps = {
     home: tade.home,
     config: tade.config,
+    scope: tade.scope,
     events: (filter) => tade.log.read(filter),
   }
   const published = {
