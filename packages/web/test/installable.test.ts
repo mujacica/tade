@@ -357,10 +357,10 @@ describe('the real folder', () => {
     // choices, a swipe left on a row, what followed an answer, and boot.js's
     // Inbox moved into `inbox-held.js` (`inbox-card.js`, `list.js`, `keys.js`,
     // `inbox.js`, `inbox.css`): about 2.5 KB, 144 KB then.
-    // 146 KB until the phone sheets and keyboard (2026-12-20, asked for by the
-    // person): the shared gesture and keyboard fixes cost about 0.6 KB on the
-    // first visit after the compact header moved into the lazy agent head.
-    expect(wire).toBeLessThan(146 * 1024)
+    // 147 KB until the complete phone sheets and keyboard (2026-12-20, asked for
+    // by the person): about 1.7 KB on the first visit after the compact header
+    // moved into the lazy agent head.
+    expect(wire).toBeLessThan(147 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -462,9 +462,9 @@ describe('the real folder', () => {
     // `@tade/core`'s `rail-said.ts` (`rail-said.js`, its comments left in the
     // core file), asked for by the person: about 2.8 KB, 357.9 KB then. 359 KB
     // until the Inbox decided by keys and left for later (above): about 2.7 KB.
-    // 365 KB until the phone sheets and keyboard (above): the gesture recognizer,
-    // compact header and trailing scroll/viewport settling cost about 2.3 KB,
-    // asked for by the person; the header itself is read only with an agent.
-    expect(wire).toBeLessThan(365 * 1024)
+    // 367 KB until the complete phone sheets and keyboard (above): about 4.5 KB
+    // across the shared gesture, compact header, keyboard settling and the
+    // Server module allow-list, asked for by the person.
+    expect(wire).toBeLessThan(367 * 1024)
   })
 })
