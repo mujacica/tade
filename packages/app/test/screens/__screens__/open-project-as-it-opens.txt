@@ -3,10 +3,10 @@
  ▾ AGENTS  2         ╭─ Open a project ───────────────────────────────────────────────────── esc ─╮ude-opus-5 ▾     ×   
                      │   ‹    ›    ↑    ~                               ▏filter, or a path        │─────────────────────
  ▌ ! stripe-v15      │                                                                            │                     
- ▌   wants you to app│ RECENT                                                                    ▕│                     
+ ▌wants you to approv│ RECENT                                                                    ▕│                     
                      │ ● checkout     ~/src/checkout              2h ago                         ▕│                     
    ⠋ refunds         │ ● tade         ~/tade                      4 days ago                     ▕│                     
-     working         │ FOLDERS                                                                   ▕│                     
+     working   4m 12s│ FOLDERS                                                                   ▕│                     
                      │ ◆ this folder                              no git                         ▕│                     
  ▸ SMART QUEUE       │ ▸ Documents/                               no git                       › ▕│                     
  ▸ AUTOMATIONS       │ ▸ src/                                     no git                       › ▕│                     

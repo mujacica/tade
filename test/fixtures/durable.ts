@@ -59,6 +59,8 @@ export interface DurableSpent {
   model: string
   tokens: number
   usd: number
+  /** Whether OpenRouter reported this total rather than pi estimating it from the catalog. */
+  fromProvider?: boolean
 }
 
 /**
@@ -90,7 +92,14 @@ export function durableSpent(home: string, task: string, spent: DurableSpent): v
           cacheRead: 0,
           cacheWrite: 0,
           totalTokens: spent.tokens,
-          cost: { input: spent.usd, output: 0, cacheRead: 0, cacheWrite: 0, total: spent.usd },
+          cost: {
+            input: spent.usd,
+            output: 0,
+            cacheRead: 0,
+            cacheWrite: 0,
+            total: spent.usd,
+            ...(spent.fromProvider === undefined ? {} : { totalFromProvider: spent.fromProvider }),
+          },
         },
       },
       tools: {},

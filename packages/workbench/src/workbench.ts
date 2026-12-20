@@ -1011,25 +1011,35 @@ export class Workbench {
       // session was trimmed or replaced, and inventing a negative charge to
       // make the two agree would corrupt every total that reads it.
       if (missing.tokens <= 0 && missing.usd <= 0) continue
+      const exact = prices ? Math.max(0, session.usdExact - known.usdExact) : 0
+      const estimated = prices ? Math.max(0, session.usdEstimated - known.usdEstimated) : 0
       for (const part of planParts(missing, session, known.tokensOnPlan)) {
-        await this.log.append({
-          type: 'usage',
-          task: lane.task,
-          detail: {
-            ...part,
-            // What it last ran on, so the spend lands on a model rather than on
-            // the bucket for nothing recorded — written the one way every other
-            // writer writes it, or money found later would be a row of its own.
-            ...modelDetail(session.model),
-            priced: adapter?.capabilities.spend.usd ?? 'estimate',
-            // And whose it was: the lane says which harness and which sign-in,
-            // so money found later is filed exactly where the live turns were.
-            harness,
-            ...(lane.account ? { account: lane.account } : {}),
-            source: 'session',
-            reason: 'spent while Tade was closed',
-          },
-        })
+        for (const line of pricedParts(
+          part,
+          exact,
+          estimated,
+          adapter?.capabilities.spend.usd ?? 'estimate',
+        )) {
+          const { priced, ...counts } = line
+          await this.log.append({
+            type: 'usage',
+            task: lane.task,
+            detail: {
+              ...counts,
+              // What it last ran on, so the spend lands on a model rather than on
+              // the bucket for nothing recorded — written the one way every other
+              // writer writes it, or money found later would be a row of its own.
+              ...modelDetail(session.model),
+              priced,
+              // And whose it was: the lane says which harness and which sign-in,
+              // so money found later is filed exactly where the live turns were.
+              harness,
+              ...(lane.account ? { account: lane.account } : {}),
+              source: 'session',
+              reason: 'spent while Tade was closed',
+            },
+          })
+        }
       }
     }
   }
@@ -4321,6 +4331,39 @@ export function planParts(
     { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, tokens: onPlan, usd: 0, plan: true },
     { ...missing, tokens: missing.tokens - onPlan, plan: false },
   ]
+}
+
+/**
+ * One reconciled part's money by who priced it. Exact and estimated dollars may need separate
+ * lines, but the token counts stay on the first only: the session is one total, never two turns.
+ * The split is capped at the part's forward-only missing total, and any remainder is conservatively
+ * left as an estimate rather than promoted to money the provider said was exact.
+ */
+export function pricedParts(
+  part: ReturnType<typeof planParts>[number],
+  exact: number,
+  estimated: number,
+  fallback: 'exact' | 'estimate' | 'none',
+): Array<ReturnType<typeof planParts>[number] & { priced: 'exact' | 'estimate' | 'none' }> {
+  if (part.usd <= 0 || (exact <= 0 && estimated <= 0)) return [{ ...part, priced: fallback }]
+  const exactUsd = Math.min(part.usd, Math.max(0, exact))
+  const estimatedUsd = part.usd - exactUsd
+  if (exactUsd > 0 && estimatedUsd > 0) {
+    return [
+      { ...part, usd: exactUsd, priced: 'exact' },
+      {
+        ...part,
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        tokens: 0,
+        usd: estimatedUsd,
+        priced: 'estimate',
+      },
+    ]
+  }
+  return [{ ...part, priced: exactUsd > 0 ? 'exact' : 'estimate' }]
 }
 
 /** A task file's kind, where it names one Tade knows. */

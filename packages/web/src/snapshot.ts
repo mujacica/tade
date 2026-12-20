@@ -109,6 +109,7 @@ function spendOf(spend: Spend): SpendOut {
     usdListed: spend.usdListed,
     usdOnPlan: spend.usdOnPlan,
     tokens: spend.tokens,
+    tokensOnPlan: spend.tokensOnPlan,
     tokensUnpriced: spend.tokensUnpriced,
     tokensOnPlanUnrated: spend.tokensOnPlanUnrated,
     hasCost: spend.hasCost,
@@ -260,6 +261,24 @@ function vitalsRow(vitals: AgentVitalsIn): NonNullable<TaskRow['vitals']> {
             input: Math.max(0, Math.round(vitals.tokens.input)),
             output: Math.max(0, Math.round(vitals.tokens.output)),
           },
+    ...(vitals.row === undefined
+      ? {}
+      : {
+          row:
+            vitals.row === null
+              ? null
+              : {
+                  spend: vitals.row.spend === null ? null : spendOf(vitals.row.spend),
+                  run:
+                    vitals.row.run === null
+                      ? null
+                      : {
+                          since: ISO(vitals.row.run.since),
+                          until: ISO_OR(vitals.row.run.until),
+                          stateSince: ISO_OR(vitals.row.run.stateSince),
+                        },
+                },
+        }),
   }
 }
 

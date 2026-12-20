@@ -3,10 +3,10 @@
  ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
  ▌ ! stripe-v15                880k tok   █│                                                                            
- ▌   wants you to approve npm i stripe…   █│                                                                            
+ ▌wants you to approve npm i s…  30m 00s  █│                                                                            
                                           █│                                                                            
-   ⠋ refunds                      $0.62   █│                                                                            
-     working           ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮                       
+   ⠋ refunds                              █│                                                                            
+     working   4m 12s ·╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮                       
                        │                                                                        │                       
  ▸ SMART QUEUE         │ ○ Off — nothing is listening                    Settings › Away view   │                       
  ▸ AUTOMATIONS         │                                                                        │                       

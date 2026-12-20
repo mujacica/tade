@@ -5,6 +5,8 @@ import {
   noRuntime,
   type Runtime,
   RuntimeFold,
+  runDuration,
+  runElapsed,
   runtimeFrom,
   runtimeSays,
   workedOf,
@@ -580,6 +582,31 @@ describe('duration', () => {
 
   it('never says a negative span', () => {
     expect(duration(-5)).toBe('0s')
+  })
+})
+
+describe('an agent row’s current or latest run', () => {
+  it('reads the newest run, and freezes an idle row at its state rather than counting on', () => {
+    const fold = new RuntimeFold()
+    fold.add(started(90))
+    fold.add(exited(80))
+    fold.add(started(20))
+    const open = fold.latestRunsByTask().get('checkout/refunds')
+    expect(open).toEqual({ since: Date.parse(at(20)), until: null })
+    expect(runElapsed(open!, NOW, null)).toBe(20 * MINUTE)
+    expect(runElapsed(open!, null, Date.parse(at(15)))).toBe(5 * MINUTE)
+    expect(runElapsed(open!, null, null)).toBeNull()
+    fold.add(exited(10))
+    const ended = fold.latestRunsByTask().get('checkout/refunds')
+    expect(ended).toEqual({ since: Date.parse(at(20)), until: Date.parse(at(10)) })
+    expect(runElapsed(ended!, NOW, null)).toBe(10 * MINUTE)
+  })
+
+  it('keeps seconds under an hour and pads the units beside them', () => {
+    expect(runDuration(4_000)).toBe('4s')
+    expect(runDuration(252_000)).toBe('4m 12s')
+    expect(runDuration(3_660_000)).toBe('1h 01m')
+    expect(runDuration(2 * 86_400_000 + 3 * 3_600_000)).toBe('2d 03h')
   })
 })
 

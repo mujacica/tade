@@ -3,10 +3,10 @@
  ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
  ▌ ! stripe-v15                880k tok   █│                                                                            
- ▌   wants you to approve npm i stripe…   █│                                                                            
+ ▌wants you to approve npm i s…  30m 00s  █│                                                                            
                                           █│                                                                            
    ⠋ refunds            ╭─ Note ───────────────────────────────────────────────────────── esc ─╮                        
-     working            │                                                                      │                        
+     working   4m 12s · │                                                                      │                        
                         │ Refunds via the ledger                                               │                        
  ▸ SMART QUEUE          │ About checkout/refunds                                               │                        
  ▸ AUTOMATIONS         n│ Said by the orchestrator · Thu 3 Sep 09:00                           │                        

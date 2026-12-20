@@ -1,5 +1,12 @@
-import { nextPlan, onPlanOf, planStandings, pricesFrom } from '@tade/core'
-import type { Frame } from '../frame.ts'
+import {
+  nextPlan,
+  noSpend,
+  onPlanOf,
+  planStandings,
+  pricesFrom,
+  type SpendReport,
+} from '@tade/core'
+import type { Frame, TaskRun, TaskSpent } from '../frame.ts'
 import { projects } from '../model.ts'
 import { spendPanel } from '../panels/spend/state.ts'
 import { apiKeyRows, spendView } from '../spend.ts'
@@ -34,6 +41,12 @@ export class Spend implements Subject {
   private readonly wire: Wiring
   /** The last page folded: what it was of, when, and the answer. */
   private folded: { key: string; at: number; view: NonNullable<Frame['spendView']> } | null = null
+  /** The agent rows' spend and latest runs, kept until either input moves. */
+  private rows: {
+    ever: SpendReport['byTask'] | null
+    runs: ReadonlyMap<string, TaskRun> | null
+    byTask: Readonly<Record<string, TaskSpent>>
+  } | null = null
 
   constructor(wire: Wiring) {
     this.wire = wire
@@ -65,13 +78,26 @@ export class Spend implements Subject {
               usdOnPlan: spent.total.usdOnPlan,
               onPlan: onPlanOf(spent.total),
               unpricedBill: spent.total.tokensUnpriced > spent.total.tokensOnPlan,
-              byTask: ever ?? {},
+              byTask: this.byTask(ever),
               ...(ran ? { runtime: ran.total } : {}),
             },
           }
         : {}),
       plan: planStandings(this.wire.opts.client.planUsage(), this.wire.now()),
     }
+  }
+
+  /** Each agent's whole-life spend with its current or latest run beside it. */
+  private byTask(ever: SpendReport['byTask'] | null): Readonly<Record<string, TaskSpent>> {
+    const runs = this.wire.live?.runByTask() ?? null
+    const kept = this.rows
+    if (kept && kept.ever === ever && kept.runs === runs) return kept.byTask
+    const byTask: Record<string, TaskSpent> = { ...(ever ?? {}) }
+    for (const [task, run] of runs ?? []) {
+      byTask[task] = { ...noSpend(), ...byTask[task], run }
+    }
+    this.rows = { ever, runs, byTask }
+    return byTask
   }
 
   /**

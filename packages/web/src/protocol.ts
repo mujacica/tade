@@ -345,6 +345,20 @@ export const TaskRowSchema = z.strictObject({
       tokens: z
         .strictObject({ input: z.int().nonnegative(), output: z.int().nonnegative() })
         .nullable(),
+      /** The agent list row's whole-life spend and latest run; absent from an older Tade. */
+      row: z
+        .strictObject({
+          spend: SpendOutSchema.nullable(),
+          run: z
+            .strictObject({
+              since: z.string(),
+              until: z.string().nullable(),
+              stateSince: z.string().nullable(),
+            })
+            .nullable(),
+        })
+        .nullable()
+        .optional(),
     })
     .optional(),
 })

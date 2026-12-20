@@ -70,4 +70,15 @@ describe('the side', () => {
     ])
     expect(agentsView(store, rows, null, HOME, NOW)).toBeNull()
   })
+
+  it('aligns whole-life cost and a ticking run with the terminal’s agent row', () => {
+    const view = agentsView(store, rows, 'parcel-api', HOME, NOW)
+    const agent = view?.agents.find((one) => one.name === 'refill-limiter')
+    expect(agent?.cost).toBe('1.0M plan')
+    expect(agent?.runtime).toBe('4m 12s · 3.1M tok · $0.62')
+    const later = agentsView(store, rows, 'parcel-api', HOME, NOW + 1_000)
+    expect(later?.agents.find((one) => one.name === 'refill-limiter')?.runtime).toBe(
+      '4m 13s · 3.1M tok · $0.62',
+    )
+  })
 })

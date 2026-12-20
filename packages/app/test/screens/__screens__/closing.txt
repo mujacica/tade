@@ -3,10 +3,10 @@
  ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
  ▌ ! stripe-v15                880k tok   █│                                                                            
- ▌   wants you to approve npm i stripe…   █│                                                                            
+ ▌wants you to approve npm i s…  30m 00s  █│                                                                            
                                           █│                                                                            
-   ⠋ refunds                      $0.62   █│                                                                            
-     working                 ╭─ Close Tade? ──────────────────────────────────────── esc ─╮                             
+   ⠋ refunds                              █│                                                                            
+     working   4m 12s · 460k ╭─ Close Tade? ──────────────────────────────────────── esc ─╮                             
                              │                                                            │                             
  ▸ SMART QUEUE          nothi│ 2 terminals are open in this window.                       │                             
  ▸ AUTOMATIONS         nothin│                                                            │                             

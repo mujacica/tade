@@ -3,10 +3,10 @@
  ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
  ▌ ! stripe-v15                880k tok   █│                                      │ shell  typing here                  
- ▌   wants you to approve npm i stripe…   █│                                      │checkout $ git diff --stat           
+ ▌wants you to approve npm i s…  30m 00s  █│                                      │checkout $ git diff --stat           
                                           █│                                      │ src/webhooks.ts | 16 ++++++-----    
-   ⠋ refunds                      $0.62   █│                                      │ 1 file changed, 12 insertions(+),   
-     working                              █│                                      │ 4 deletions(-)                      
+   ⠋ refunds                              █│                                      │ 1 file changed, 12 insertions(+),   
+     working   4m 12s · 460k tok · $0.62  █│                                      │ 4 deletions(-)                      
                                           █│                                      │checkout $                           
  ▸ SMART QUEUE          nothing is queued █│                                      │                                     
  ▸ AUTOMATIONS         nothing on a clock █│                                      │                                     

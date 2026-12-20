@@ -1,4 +1,11 @@
-import type { OnPlan, PlanStanding, Runtime, WorkflowField, WorkflowPlace } from '@tade/core'
+import type {
+  OnPlan,
+  PlanStanding,
+  Runtime,
+  TaskRunTime,
+  WorkflowField,
+  WorkflowPlace,
+} from '@tade/core'
 import type { Answered, InboxPulse, Waiting } from '@tade/core/pure'
 import type { LanePointing, LaneScrolling } from '@tade/drivers-core'
 import type { JudgeReplayFact } from '@tade/extensions-core'
@@ -702,12 +709,21 @@ export interface Frame {
  * What an agent's row is told it cost: its billed money and tokens, and the
  * three kinds that money is made of where the fold said (`Spend`).
  */
+export interface TaskRun extends TaskRunTime {
+  /** When the agent began the state it is in, which stops an idle row's clock. */
+  stateSince: number | null
+}
+
 export interface TaskSpent {
   tokens: number
   usd: number
   usdExact?: number
   usdEstimated?: number
   usdListed?: number
+  /** Of `tokens`, those a plan paid for; the rest are key-paid when money is shown. */
+  tokensOnPlan?: number
+  /** The current or latest run, for the second line's right-aligned elapsed time. */
+  run?: TaskRun
 }
 
 export interface Spend {

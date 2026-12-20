@@ -17,6 +17,7 @@ import {
   type KeyReading,
   type KeySpend,
   keySpendFrom,
+  noSpend,
   pricesFrom,
   type Queued,
   type QueueFacts,
@@ -26,6 +27,7 @@ import {
   RuntimeFold,
   type RuntimeReport,
   ruleMet,
+  type Spend,
   type SpendReport,
   settledFrom,
   spendFrom,
@@ -44,6 +46,7 @@ import {
   workspaceFor,
 } from '@tade/core'
 import type { LaneScreen } from '@tade/drivers-core'
+import type { SessionUsage } from '@tade/harnesses-core'
 import { makeCollector, type Processes, type StatusCollector } from '@tade/status'
 import type { Workbench } from '@tade/workbench'
 import { livenessTableFrom } from '@tade/workbench/lane-liveness'
@@ -65,7 +68,7 @@ import {
 } from './checkout-look.ts'
 import { CLOSED_QUEUE_MS, closedQueued } from './closed-queue.ts'
 import { type FileEntry, type Listed, treeOf } from './files.ts'
-import type { ActionsView, Change, NoteShown } from './frame.ts'
+import type { ActionsView, Change, NoteShown, TaskRun } from './frame.ts'
 import {
   type Histories,
   inboxReads,
@@ -174,6 +177,26 @@ export interface LiveOptions {
   onProcesses?: (processes: Processes) => void
 }
 
+/** A harness's whole-session total as the same `Spend` shape the journal fold answers. */
+function spendInSession(session: SessionUsage): Spend {
+  const plan = session.plan
+  return {
+    ...noSpend(),
+    input: session.input,
+    output: session.output,
+    cacheRead: session.cacheRead,
+    cacheWrite: session.cacheWrite,
+    tokens: session.tokens,
+    usd: session.usd,
+    usdExact: session.usdExact,
+    usdEstimated: session.usdEstimated,
+    tokensOnPlan: plan?.tokens ?? 0,
+    tokensOnPlanUnrated: plan?.tokens ?? 0,
+    tokensUnpriced: plan?.tokens ?? 0,
+    hasCost: session.usd > 0,
+  }
+}
+
 export class Live {
   private readonly opts: LiveOptions
   private readonly journal: TadeEvent[] = []
@@ -255,8 +278,12 @@ export class Live {
   private readonly opened: number
   /** The last spend fold, and the day and the event count it was of. */
   private spent: { since: number; of: number; report: SpendReport } | null = null
-  /** The last whole-journal fold by task, and the event count it was of. */
-  private spentEver: { of: number; byTask: SpendReport['byTask'] } | null = null
+  /** The last whole-journal fold by task, and the live session totals it was overlaid with. */
+  private spentEver: {
+    of: number
+    sessions: Readonly<Record<string, SessionUsage>>
+    byTask: SpendReport['byTask']
+  } | null = null
   /** Providers' own figures, cached apart from the status beat that asks for them. */
   private readonly keyReadings: KeyReadings | null
   /** The last API-key fold, and the day, event count and provider readings it was of. */
@@ -270,6 +297,12 @@ export class Live {
   private ran: { since: number; of: number; at: number; report: RuntimeReport } | null = null
   /** The last whole-life working time by task, and the run events it was of. */
   private workedEver: { of: number; byTask: ReadonlyMap<string, TaskWorked> } | null = null
+  /** The latest run of each task, and the journal version its state moment was read at. */
+  private runEver: { version: number; byTask: ReadonlyMap<string, TaskRun> } | null = null
+  private runVersion = 0
+  /** One clock for every agent row, not one timer per row. */
+  private runtimeTimer: NodeJS.Timeout | null = null
+  private runtimeSecond = 0
   /**
    * When commits and check runs were last picked up. Opening the workbench
    * has just done it, so the window's own first look is a minute away.
@@ -379,6 +412,8 @@ export class Live {
     void live.refresh()
     live.timer = setInterval(() => void live.refresh(false), opts.pollMs ?? 2_000)
     live.timer.unref?.()
+    live.runtimeTimer = setInterval(() => live.tickRuntime(), 1_000)
+    live.runtimeTimer.unref?.()
     return live
   }
 
@@ -418,6 +453,7 @@ export class Live {
     for (const why of read.failed) this.opts.onWarning?.(why)
     this.upTo = read.upTo
     this.read = true
+    this.runVersion++
     this.revisions++
     const heard = this.heard ?? []
     this.heard = null
@@ -1015,28 +1051,30 @@ export class Live {
   }
 
   /**
-   * What each task has spent over its whole life: every `usage` line the
-   * journal holds for it, whenever it was written.
+   * What each task has spent over its whole life. The journal is the fallback; where its harness
+   * has said the whole session's usage, that replaces the task's total rather than being added to
+   * it, so a turn is never counted twice when it ends. It is the same `pi.usage` total the pane
+   * footer reads, including a turn still in flight and an agent's first turn.
    *
-   * An agent's row is about that agent, and an agent is not a day. Read off
-   * `spendToday`, one that ran across midnight lost the hours before it, and
-   * its row said 9.9M while its own lane — which reads the whole conversation
-   * out of the harness's store — said 19M, two answers to one question. The
-   * day's figure stays the strip's and the Spend page's, which say their range.
-   * Kept as `spendToday` is, by the count of lines folded; null until the
-   * lists are read, which is unknown and never nought.
+   * An agent's row is about that agent, and an agent is not a day. The day's figure stays the
+   * strip's and the Spend page's, which say their range. Kept by the journal's size and the live
+   * sessions' identity, so an unchanged frame hands back the same object; null until the lists are
+   * read, which is unknown and never nought.
    */
   spendByTask(): SpendReport['byTask'] | null {
     if (!this.read) return null
+    const sessions = this.opts.client.workers?.sessionSpend?.() ?? {}
     const kept = this.spentEver
-    if (kept && kept.of === this.usage.size) return kept.byTask
+    if (kept && kept.of === this.usage.size && kept.sessions === sessions) return kept.byTask
     const { byTask } = spendFrom(this.usage.events, {
       since: 0,
       prices: pricesFrom(this.opts.config.prices),
       accounts: this.opts.config.accounts,
     })
-    this.spentEver = { of: this.usage.size, byTask }
-    return byTask
+    const merged = { ...byTask }
+    for (const [task, session] of Object.entries(sessions)) merged[task] = spendInSession(session)
+    this.spentEver = { of: this.usage.size, sessions, byTask: merged }
+    return merged
   }
 
   /**
@@ -1077,6 +1115,19 @@ export class Live {
     if (kept && kept.of === this.runtime.size) return kept.byTask
     const byTask = this.runtime.workedByTask()
     this.workedEver = { of: this.runtime.size, byTask }
+    return byTask
+  }
+
+  /** The current or latest run of each task, with the moment its present state began. */
+  runByTask(): ReadonlyMap<string, TaskRun> | null {
+    if (!this.read) return null
+    const kept = this.runEver
+    if (kept && kept.version === this.runVersion) return kept.byTask
+    const byTask = new Map<string, TaskRun>()
+    for (const [task, run] of this.runtime.latestRunsByTask()) {
+      byTask.set(task, { ...run, stateSince: this.began.of(task) })
+    }
+    this.runEver = { version: this.runVersion, byTask }
     return byTask
   }
 
@@ -1179,9 +1230,19 @@ export class Live {
     this.soonTimer.unref?.()
   }
 
+  /** Once a second at most, one redraw for every row whose current run is still open. */
+  private tickRuntime(): void {
+    const second = Math.floor(this.now() / 1000)
+    if (second === this.runtimeSecond) return
+    this.runtimeSecond = second
+    if (this.runtime.openRuns.some(({ task }) => task !== null)) this.opts.onChange?.()
+  }
+
   async stop(): Promise<void> {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
+    if (this.runtimeTimer) clearInterval(this.runtimeTimer)
+    this.runtimeTimer = null
     if (this.soonTimer) clearTimeout(this.soonTimer)
     this.soonTimer = null
     if (!this.opts.status) await this.looker.close()
@@ -1398,9 +1459,11 @@ export class Live {
     if ((RUNTIME_READS as readonly string[]).includes(event.type)) {
       this.runtime.add(event)
       this.began.add(event)
+      this.runVersion++
     }
     if (event.task && event.type === 'task_done') {
       for (const [task, done] of finishedFrom([event])) this.finished.set(task, done)
+      this.runVersion++
     }
     closeStep(this.closes, event)
     for (const task of settledFrom([event])) this.settled.add(task)

@@ -1,17 +1,21 @@
+import { tokensSaid } from './call-words.js'
+
 // Drawing a figure honestly: the rules that keep this page from lying with a
 // number, and the arithmetic behind each one.
 //
 // **Nothing here touches the DOM**, so the offline suite imports it and runs
 // the whole table (`test/figures.test.ts`). The browser cannot import a `.ts`
-// file and this repository has no build step, so four of these rules exist in
+// file and this repository has no build step, so six of these rules exist in
 // `@tade/core` for everything that reasons about them and here for the page;
 // the test runs the same table through both and asserts they agree, which is
 // the pattern `client.test.ts` already uses for the connection states. Two
-// copies held to agreeing, rather than a bundler for five functions.
+// copies held to agreeing, rather than a bundler for six functions.
 //
-// The four rules that are the domain's, not this file's:
+// The six rules that are the domain's, not this file's:
 //
 //   `duration`      `@tade/core`'s, from `runtime.ts`
+//   `runElapsed`    the same
+//   `runDuration`   the same
 //   `pricedOf`      `@tade/core`'s, from `spend.ts`
 //   `onPlanOf`      the same
 //   `planPressure`  `@tade/core`'s, from `limits.ts`, with its two thresholds
@@ -50,6 +54,45 @@ export function duration(ms) {
   const hours = Math.floor(minutes / 60)
   if (hours < 24) return `${hours}h ${minutes % 60}m`
   return `${Math.floor(hours / 24)}d ${hours % 24}h`
+}
+
+/** How long a current or latest run took. `@tade/core`'s `runElapsed`. */
+export function runElapsed(run, now, stateSince) {
+  const end = run.until ?? now ?? stateSince
+  return end === null || end === undefined ? null : Math.max(0, end - run.since)
+}
+
+/** A run's elapsed time as an agent row draws it. `@tade/core`'s `runDuration`. */
+export function runDuration(ms) {
+  const seconds = Math.max(0, Math.floor(ms / 1000))
+  if (seconds < 60) return `${seconds}s`
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}m ${String(seconds % 60).padStart(2, '0')}s`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h ${String(minutes % 60).padStart(2, '0')}m`
+  return `${Math.floor(hours / 24)}d ${String(hours % 24).padStart(2, '0')}h`
+}
+
+/** Plan tokens on an agent row's first line, with a mixed row's share named. */
+export function agentPlan(spend) {
+  if (spend === null || spend === undefined || spend.tokens <= 0) return ''
+  if (spend.usd <= 0) return `${tokensSaid(spend.tokens)} tok`
+  const plan = Math.max(0, spend.tokensOnPlan ?? 0)
+  return plan > 0 ? `${tokensSaid(plan)} plan` : ''
+}
+
+/** Running time, then key-paid tokens and money, in that order on the second line. */
+export function agentCost(spend, elapsed = null) {
+  const time = elapsed === null ? '' : runDuration(elapsed)
+  if (spend === null || spend === undefined || spend.usd <= 0) return time
+  const kinds = [spend.usdExact > 0, spend.usdEstimated > 0, spend.usdListed > 0].filter(
+    Boolean,
+  ).length
+  const mark = kinds > 1 ? '~' : spend.usdEstimated > 0 ? '~' : spend.usdListed > 0 ? '≈' : ''
+  const money = `${mark}${spend.usd >= 100 ? `$${Math.round(spend.usd)}` : `$${spend.usd.toFixed(2)}`}`
+  const plan = Math.max(0, spend.tokensOnPlan ?? 0)
+  const paid = Math.max(0, spend.tokens - plan)
+  return [time, `${tokensSaid(paid)} tok`, money].filter(Boolean).join(' · ')
 }
 
 /** What a plan's own estimate is worth. `@tade/core`'s `onPlanOf`. */

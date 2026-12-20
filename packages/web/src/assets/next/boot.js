@@ -844,6 +844,18 @@ function opens(devices) {
   roomOn()
   globalThis.matchMedia('(max-width: 720px)').addEventListener('change', paint)
   setInterval(paint, 5_000)
+  // One clock for every agent row, never one per row. Moments cross on the row;
+  // a tick only repaints while a working run is open and the stream is live.
+  setInterval(() => {
+    if (!live()) return
+    if (
+      rows.some(
+        (row) =>
+          row.kind === 'task' && row.group === 'work' && row.task?.vitals?.row?.run?.until === null,
+      )
+    )
+      paint()
+  }, 1_000)
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return
     talk.back()

@@ -144,6 +144,14 @@ export interface TaskWorked {
   since: number | null
 }
 
+/** The current or latest run of one task, as moments rather than an age that would never be current. */
+export interface TaskRunTime {
+  /** When `run_started` said it began. */
+  since: number
+  /** When it ended, or null while nothing has said it did. */
+  until: number | null
+}
+
 export function noRuntime(): Runtime {
   return { ms: 0, runs: 0, running: false, workingMs: 0, workingUnknown: 0 }
 }
@@ -283,6 +291,20 @@ export class RuntimeFold {
    */
   get openRuns(): readonly { task: string | null; at: number }[] {
     return [...this.open.values()].map((run) => ({ task: run.task, at: run.at }))
+  }
+
+  /** The current or latest run of each task, newest start first where two overlap. */
+  latestRunsByTask(): ReadonlyMap<string, TaskRunTime> {
+    const out = new Map<string, TaskRunTime>()
+    const add = (run: Run, open: boolean) => {
+      if (run.task === null) return
+      const was = out.get(run.task)
+      if (was !== undefined && was.since > run.at) return
+      out.set(run.task, { since: run.at, until: open ? null : run.end })
+    }
+    for (const run of this.ended) add(run, false)
+    for (const run of this.open.values()) add(run, true)
+    return out
   }
 
   /**
@@ -605,4 +627,29 @@ export function duration(ms: number): string {
   const hours = Math.floor(minutes / 60)
   if (hours < 24) return `${hours}h ${minutes % 60}m`
   return `${Math.floor(hours / 24)}d ${hours % 24}h`
+}
+
+/**
+ * How long a run has taken, to the second while it is under an hour: `4m 12s`, `1h 03m`.
+ * `now` is null for a row that is not ticking; an open run then ends at the moment its
+ * state began, or says nothing where that moment is unknown rather than drawing nought.
+ */
+export function runElapsed(
+  run: TaskRunTime,
+  now: number | null,
+  stateSince: number | null,
+): number | null {
+  const end = run.until ?? now ?? stateSince
+  return end === null ? null : Math.max(0, end - run.since)
+}
+
+/** A run's elapsed time as an agent row draws it, with seconds while they are worth watching. */
+export function runDuration(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000))
+  if (seconds < 60) return `${seconds}s`
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}m ${String(seconds % 60).padStart(2, '0')}s`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h ${String(minutes % 60).padStart(2, '0')}m`
+  return `${Math.floor(hours / 24)}d ${String(hours % 24).padStart(2, '0')}h`
 }

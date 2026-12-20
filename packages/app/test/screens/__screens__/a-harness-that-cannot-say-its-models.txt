@@ -3,7 +3,7 @@
  ▾ ╭─ Model for stripe-v15 ─────────────────────────────────────────────────────────────────────────────────── esc ─╮   
    │  ▏type to narrow: opus, kimi, openrouter…                                                                      │───
  ▌ │ stripe-v15 is on its default model                                                                             │   
- ▌ │                                                                                                                │   
+ ▌w│                                                                                                                │   
    │ Names its own models (codex debug models), and the codex on this machine did not answer                       ▕│   
    │                                                                                                               ▕│   
    │                                                                                                               ▕│   

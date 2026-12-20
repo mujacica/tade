@@ -3,7 +3,7 @@
  ▾ ╭─ File ─────────────────────────────────────────────────────────────────────────────────────────────────── esc ─╮   
    │ ~/src/checkout/src/webhooks.ts  typescript · 15 lines · 1 KB  +4 −1                                   Changes  │───
  ▌ │────────────────────────────────────────────────────────────────────────────────────────────────────────────────│   
- ▌ │    1 │ import Stripe from 'stripe'                                                                            ▕│   
+ ▌w│    1 │ import Stripe from 'stripe'                                                                            ▕│   
    │    2 │ import { refund } from './ledger.ts'                                                                   ▕│   
    │    3 │                                                                                                        ▕│   
    │    4 │ /** Every event Stripe sends us, checked before anything acts on it. */                                ▕│   

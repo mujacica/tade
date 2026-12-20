@@ -23,6 +23,7 @@ import {
   type PermissionDecision,
   PermissionNotPendingError,
   type RunId,
+  type SessionUsage,
   type WorkerAdapter,
   type WorkerExtras,
   type WorkerHandle,
@@ -283,6 +284,12 @@ export class WorkerSupervisor {
   private readonly pendingApprovals = new Map<string, PendingApproval>()
   /** By task: what each agent last said about its model and context. */
   private readonly vitalsByTask = new Map<string, RunVitals>()
+  /**
+   * By task: the whole session usage its harness last said, replaced as one object so a frame
+   * keeps its identity until the total moves. This is the pane footer's count, not another delta
+   * to add to the journal (which would count a finished turn twice).
+   */
+  private sessionSpent: Readonly<Record<string, SessionUsage>> = {}
   /**
    * By run: whether the agent is in the middle of a turn, as it said. A lane
    * cannot tell — its screen changes either way — and an agent whose turn is
@@ -1007,6 +1014,9 @@ export class WorkerSupervisor {
       case 'context':
         if (task) this.noteVitals(task, signal)
         return
+      case 'session_usage':
+        if (task) this.sessionSpent = { ...this.sessionSpent, [task]: signal.usage }
+        return
       case 'titled':
         if (state) this.onTitle?.(state.task, signal.title, signal.named)
         return
@@ -1049,7 +1059,7 @@ export class WorkerSupervisor {
           // down beside the figure rather than worked out when it is read:
           // adding an exact dollar to an estimated one without saying so is
           // how a total nobody can defend gets onto a dashboard.
-          priced: this.adapterOf(run).capabilities.spend.usd,
+          priced: signal.priced ?? this.adapterOf(run).capabilities.spend.usd,
           // And which harness, sign-in and provider spent it: facts about
           // the run, written beside the figure rather than read off a name.
           ...factsDetail(this.runs.get(run)?.facts),
@@ -1138,6 +1148,11 @@ export class WorkerSupervisor {
    */
   vitals(task: string): RunVitals | null {
     return this.vitalsByTask.get(task) ?? null
+  }
+
+  /** Each task's whole-session usage as its harness last said it; stable until one changes. */
+  sessionSpend(): Readonly<Record<string, SessionUsage>> {
+    return this.sessionSpent
   }
 
   /**

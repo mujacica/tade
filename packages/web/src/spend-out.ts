@@ -17,6 +17,8 @@ export const SpendOutSchema = z.strictObject({
   /** What a plan's turns would have cost at list. In no total here. */
   usdOnPlan: z.number(),
   tokens: z.int().nonnegative(),
+  /** Of `tokens`, those a plan paid for; optional so an older Tade's rows still parse. */
+  tokensOnPlan: z.int().nonnegative().optional(),
   /** Of `tokens`, what no dollar figure here covers. */
   tokensUnpriced: z.int().nonnegative(),
   tokensOnPlanUnrated: z.int().nonnegative(),

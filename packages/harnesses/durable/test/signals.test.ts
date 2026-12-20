@@ -6,6 +6,7 @@ import {
   healedCode,
   resultText,
   sessionOf,
+  sessionUsageOf,
   summaryOf,
   textOf,
   type View,
@@ -163,6 +164,49 @@ describe('the watcher', () => {
       step.said.flatMap((said) => (said.type === 'usage' ? [said.usd] : []))
     expect(usd(one)).toEqual([0.25])
     expect(usd(two)).toEqual([0.25])
+    expect(one.said.find((one) => one.type === 'usage')).toMatchObject({ priced: 'estimate' })
+  })
+
+  it('marks OpenRouter’s own response cost as exact, not a catalog estimate', () => {
+    const watcher = new Watcher({ now: () => 1 })
+    watcher.step(idle([]))
+    const step = watcher.step(
+      idle([
+        {
+          id: '1',
+          kind: 'pi.assistant',
+          model: [
+            {
+              role: 'assistant',
+              provider: 'openrouter',
+              model: 'mistralai/mistral-5-flash',
+              content: [{ type: 'text', text: 'ok' }],
+              usage: {
+                input: 100,
+                output: 20,
+                cacheRead: 1_000,
+                cacheWrite: 0,
+                totalTokens: 1_120,
+                // The catalog components add up to 0.06; OpenRouter's own total wins.
+                cost: {
+                  input: 0.01,
+                  output: 0.02,
+                  cacheRead: 0.03,
+                  cacheWrite: 0,
+                  total: 0.001658445,
+                  totalFromProvider: true,
+                },
+              },
+            },
+          ],
+        },
+      ]),
+    )
+    expect(step.said.find((one) => one.type === 'usage')).toMatchObject({
+      tokens: 1_120,
+      usd: 0.001658445,
+      priced: 'exact',
+    })
   })
 
   it('says a tade_ask as a call that asks a person, so its task waits on them rather than works', () => {
@@ -348,6 +392,51 @@ describe('what it is doing now', () => {
         },
       }),
     ).toEqual({ input: 118, output: 9 })
+  })
+
+  it('keeps provider-priced, estimated and plan-paid session usage apart', () => {
+    expect(
+      sessionUsageOf({
+        'pi.usage': {
+          models: {
+            'claude-code/claude-opus-5-5': {
+              input: 10,
+              output: 5,
+              cacheRead: 100,
+              cacheWrite: 0,
+              totalTokens: 115,
+              cost: { total: 9, totalFromProvider: false },
+            },
+            'openrouter/mistralai/mistral-5-flash': {
+              input: 1,
+              output: 2,
+              cacheRead: 3,
+              cacheWrite: 0,
+              totalTokens: 6,
+              cost: { total: 0.25, totalFromProvider: true },
+            },
+            'anthropic/claude-opus-5-5': {
+              input: 4,
+              output: 1,
+              cacheRead: 0,
+              cacheWrite: 0,
+              totalTokens: 5,
+              cost: { total: 0.5, totalFromProvider: false },
+            },
+          },
+        },
+      }),
+    ).toEqual({
+      input: 15,
+      output: 8,
+      cacheRead: 103,
+      cacheWrite: 0,
+      tokens: 126,
+      usd: 0.75,
+      usdExact: 0.25,
+      usdEstimated: 0.5,
+      plan: { input: 10, output: 5, cacheRead: 100, cacheWrite: 0, tokens: 115 },
+    })
   })
 })
 

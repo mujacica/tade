@@ -42,6 +42,14 @@ declare module '*/assets/live.js' {
 
 declare module '*/assets/figures.js' {
   export function duration(ms: number): string
+  export function runElapsed(
+    run: { since: number; until: number | null },
+    now: number | null,
+    stateSince: number | null,
+  ): number | null
+  export function runDuration(ms: number): string
+  export function agentPlan(spend: unknown): string
+  export function agentCost(spend: unknown, elapsed?: number | null): string
   export function onPlanOf(spend: unknown): string
   export function money(spend: unknown): { said: string; mark: string; why: string }
   export function onPlan(spend: unknown): { said: string; floor: boolean; why: string } | null
@@ -1218,7 +1226,16 @@ declare module '*/assets/next/agents.js' {
     now: number,
   ): {
     project: string
-    agents: { key: string; group: string; name: string; what: string; on: boolean; href: string }[]
+    agents: {
+      key: string
+      group: string
+      name: string
+      cost: string
+      runtime: string
+      what: string
+      on: boolean
+      href: string
+    }[]
     queue: { key: string; name: string; why: string; href: string }[]
     paused: boolean
     clocks: unknown[]

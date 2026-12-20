@@ -3,7 +3,7 @@
  ▾ AGENTS  2╭─ Set up Sentry ──────────────────────────────────────────────────────────────────────── esc ─╮5 ▾     ×   
             │ ◐ Needs setting up: no Sentry token                                                         ▕│────────────
  ▌ ! stripe-│                                                                                             ▕│            
- ▌   wants y│  Create a user auth token with org:read, project:read, event:read and event:write.          ▕│            
+ ▌wants you │  Create a user auth token with org:read, project:read, event:read and event:write.          ▕│            
             │  Paste it below, or log in with sentry-cli login and leave it empty.                        ▕│            
    ⠋ refunds│  Say which Sentry project each of your projects sends to.                                   ▕│            
      working│ Create a token ↗                                                                            ▕│            

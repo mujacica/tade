@@ -1,4 +1,4 @@
-import { MONEY_MARK, noSpend, pricedOf, printable } from '@tade/core/pure'
+import { MONEY_MARK, noSpend, pricedOf, printable, runDuration, runElapsed } from '@tade/core/pure'
 import type { LaneScrolling } from '@tade/drivers-core'
 import type { TaskSpent } from '../frame.ts'
 import type { Hit, ScrollArea, Target } from '../hits.ts'
@@ -16,7 +16,7 @@ import { BAR, barRows, gutterRows, type Scrolled } from '../scrollbar.ts'
 import type { Band, Look, Skin } from '../skin.ts'
 import { blank, fit, type Pointer, Row } from '../ui.ts'
 import { widthOf } from '../width.ts'
-import { dollars, shortened, tokens } from './text.ts'
+import { dollars, shortened, tokenNumber, tokens } from './text.ts'
 
 // The shapes every region of the window is built out of: a tab, the quiet row
 // under it, a list of them, and a scrollbar against the right edge.
@@ -163,9 +163,18 @@ export function secondRow(
   said: string,
   target: Target,
   indent: number,
+  right = '',
 ): { text: string; hits: Hit[] } {
   const inner = new Row(Math.max(0, width - TAB_EDGES), skin, pointer)
-  inner.space(indent).text(shortened(said, Math.max(1, inner.width - indent - 1)), skin.hint)
+  const reserved = right === '' ? 0 : widthOf(right) + 1
+  const inset =
+    right === ''
+      ? indent
+      : Math.max(0, Math.min(indent, inner.width - reserved - 1 - widthOf(said)))
+  const room = Math.max(0, inner.width - inset - 1 - reserved)
+  inner.space(inset)
+  if (room > 0) inner.text(shortened(said, room), skin.hint)
+  if (right !== '') inner.right((row) => row.text(right, skin.hint, target))
   return tabbed(width, skin, band, inner.build(), target)
 }
 
@@ -328,17 +337,37 @@ export function isScrolling(state: AppState, area: ScrollArea, across = false): 
 }
 
 /**
- * The columns an agent's tab keeps at its right end for what it has cost, and
- * the one after it: `$99.99`, which is also the room its close and menu take
- * under the pointer. So nothing that happens there cuts the name again — the
- * first cost arriving, `$9.99` becoming `$10.00`, the pointer crossing the row.
- * A figure in tokens is wider, and an agent a plan pays for says nothing else
- * all its life, so that one keeps a token figure's room instead.
+ * The columns an agent's tab keeps at its right end for what it has cost.
+ * A plan-only row keeps a token figure's room; a key-paid row keeps room for
+ * tokens beside money, and a mixed row for both parts. The slots are a reserve,
+ * never a reason to drop a figure: the name gives way first, then the plan's
+ * share moves beside the runtime on the second line.
  */
 const COST_SLOT = widthOf('$99.99') + 1
 /** Worn after the name of each agent whose work the forecast says would collide with another's. */
 export const CLASH = ' ⇄'
 const TOKENS_SLOT = widthOf('999k tok') + 1
+const PLAN_SLOT = widthOf('999k plan') + 1
+
+/** Plan tokens on the first line; a mixed row names the share rather than billing it. */
+function firstFigure(spent: TaskSpent | undefined): string {
+  if (!spent || spent.tokens <= 0) return ''
+  if (spent.usd <= 0) return tokens(spent.tokens)
+  const plan = Math.max(0, spent.tokensOnPlan ?? 0)
+  return plan > 0 ? `${tokenNumber(plan)} plan` : ''
+}
+
+/** Running time, then key-paid tokens and money, in that order on the second line. */
+function secondFigure(spent: TaskSpent | undefined, elapsed: number | null, room: number): string {
+  const plan = Math.max(0, spent?.tokensOnPlan ?? 0)
+  const paid = Math.max(0, (spent?.tokens ?? 0) - plan)
+  const time = elapsed === null ? '' : runDuration(elapsed)
+  if (!spent || spent.usd <= 0) return time
+  const money = `${MONEY_MARK[pricedOf({ ...noSpend(), ...spent })]}${dollars(spent.usd)}`
+  const full = [time, tokens(paid), money].filter(Boolean).join(' · ')
+  if (widthOf(full) <= room) return full
+  return [time.replace(' ', ''), `${tokenNumber(paid)}/${money}`].filter(Boolean).join('·')
+}
 
 /**
  * An agent down the side, as a tab: what it is doing, its name — cut short
@@ -346,11 +375,12 @@ const TOKENS_SLOT = widthOf('999k tok') + 1
  * in a slot of its own (`COST_SLOT`). Under the pointer, a close and a menu
  * take the cost's place, each lit in turn: close in red, since it is a close.
  *
- * What it cost is money somebody is billed, marked as the kind of claim it is
- * (`MONEY_MARK`: nothing for a bill, `~` for a harness's guess, `≈` for a
- * published rate) — and where a plan paid, which is no money, its tokens. The
- * same claim on every row: a second plan's turns once came through as list
- * prices with no mark, and read as bills under the first plan's `95.6M tok`.
+ * The first line keeps a plan's tokens, with a mixed row's share named rather
+ * than billed. The second line carries the current or latest run's elapsed time,
+ * then key-paid tokens and money in that order, right-aligned opposite what the
+ * agent is doing. Money is marked as the kind of claim it is (`MONEY_MARK`:
+ * nothing for a bill, `~` for a harness's guess, `≈` for a published rate), and
+ * appears only where a key paid. Narrow rows compact the figures, never cut them.
  */
 export function taskRow(
   width: number,
@@ -367,43 +397,49 @@ export function taskRow(
   // Only where they are drawn: an invisible button is a trap. Not on the one in your hand.
   const buttons = pointed && !task.dragging
   const inTokens = spent !== undefined && spent.usd <= 0 && spent.tokens > 0
-  const cost =
-    !buttons && spent && (spent.usd > 0 || spent.tokens > 0)
-      ? spent.usd > 0
-        ? `${MONEY_MARK[pricedOf({ ...noSpend(), ...spent })]}${dollars(spent.usd)}`
-        : tokens(spent.tokens)
-      : ''
+  const first = buttons ? '' : firstFigure(spent)
   // The one being dragged is lit wherever it would land.
   const band: Band | null = task.focused || task.dragging ? 'selected' : pointed ? 'hovered' : null
   const inner = new Row(Math.max(0, width - TAB_EDGES), skin, pointer).space()
   inner.text(glyph(task, now), toneOf(task, skin), target).space()
-  // The name is cut to what is left of the cost's slot, never of the cost.
-  const right = Math.max(
-    inTokens ? TOKENS_SLOT : COST_SLOT,
-    cost ? widthOf(cost) + 1 : 0,
-    buttons ? TAB_ICONS : 0,
-  )
   // Its work would collide with another's (`conflictsOn`): a mark both of them wear.
   const clash = (task.conflicts?.length ?? 0) > 0 ? CLASH : ''
-  const room = Math.max(1, inner.width - inner.used - right - 1 - widthOf(clash))
+  // The name is cut to what is left of the cost's slot, never of the cost. The
+  // slot itself gives way before the figure: a reserved column must never push
+  // the pinned cost off a narrow row.
+  const slot = Math.max(
+    inTokens ? TOKENS_SLOT : (spent?.tokensOnPlan ?? 0) > 0 ? PLAN_SLOT : COST_SLOT,
+    first ? widthOf(first) + 1 : 0,
+    buttons ? TAB_ICONS : 0,
+  )
+  const right = Math.min(slot, Math.max(1, inner.width - inner.used - 1 - widthOf(clash)))
+  const room = Math.max(0, inner.width - inner.used - right - 1 - widthOf(clash))
   const name = shownName(task)
   // The persona it was told as, a quiet word after its name: only where the
   // name fits whole beside it, because which agent this is comes first. Plain
   // letters, so the row keeps the width fast path (`widthOf`).
   const as = task.persona ? ` ${printable(task.persona)}` : ''
-  const shownAs = as && widthOf(name) + widthOf(as) <= room ? as : ''
-  inner.text(shortened(name, room - widthOf(shownAs)), task.focused ? skin.you : (t) => t, target)
+  const shownAs = as && room > 0 && widthOf(name) + widthOf(as) <= room ? as : ''
+  inner.text(
+    room > 0 ? shortened(name, room - widthOf(shownAs)) : '',
+    task.focused ? skin.you : (t) => t,
+    target,
+  )
   if (shownAs) inner.text(shownAs, skin.hint, target)
   if (clash) inner.text(clash, skin.waiting, target)
   inner.right((r) => {
-    if (cost) r.text(cost, skin.hint, target).space()
+    if (first) r.text(first, skin.hint, target).space()
     if (buttons) r.icon('×', close, 'danger').icon('≡', menu).space()
   })
+  const elapsed = spent?.run
+    ? runElapsed(spent.run, markOf(task) === 'working' ? now : null, spent.run.stateSince)
+    : null
+  const runtime = secondFigure(spent, elapsed, Math.max(1, width - TAB_EDGES - 3))
   return {
     rows: [
       tabbed(width, skin, band, inner.build(), target),
-      // What it is doing, in words, under its name.
-      secondRow(width, skin, pointer, band, doing(task), target, 3),
+      // What it is doing, and how long its current or latest run took, under its name.
+      secondRow(width, skin, pointer, band, doing(task), target, 3, runtime),
     ],
     band,
   }

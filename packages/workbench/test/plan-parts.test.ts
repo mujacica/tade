@@ -1,6 +1,6 @@
 import { noHarnessSpend } from '@tade/harnesses-core'
 import { describe, expect, it } from 'vitest'
-import { planParts } from '../src/workbench.ts'
+import { planParts, pricedParts } from '../src/workbench.ts'
 
 // What was spent while Tade was closed, as the usage lines it is written down
 // in — and, for a harness that tells a plan's turns from the rest (OpenCode),
@@ -29,5 +29,31 @@ describe('what was spent while Tade was closed', () => {
     // Nothing billed is missing: the plan's line carries every kind.
     const free = { ...missing, usd: 0 }
     expect(planParts(free, session, 0)).toEqual([{ ...free, plan: true }])
+  })
+
+  it('keeps exact and estimated money apart without counting the session’s tokens twice', () => {
+    const parts = pricedParts({ ...missing, plan: false }, 0.2, 0.3, 'estimate')
+    expect(parts).toEqual([
+      { ...missing, usd: 0.2, plan: false, priced: 'exact' },
+      {
+        ...missing,
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        tokens: 0,
+        usd: 0.3,
+        plan: false,
+        priced: 'estimate',
+      },
+    ])
+    expect(parts.reduce((sum, one) => sum + one.tokens, 0)).toBe(missing.tokens)
+    expect(parts.reduce((sum, one) => sum + one.usd, 0)).toBeCloseTo(missing.usd)
+  })
+
+  it('caps a split at the forward-only missing total', () => {
+    const parts = pricedParts({ ...missing, usd: 0.1, plan: false }, 0.2, 0.3, 'estimate')
+    expect(parts.reduce((sum, one) => sum + one.usd, 0)).toBeCloseTo(0.1)
+    expect(parts.reduce((sum, one) => sum + one.tokens, 0)).toBe(missing.tokens)
   })
 })

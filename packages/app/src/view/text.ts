@@ -174,10 +174,14 @@ export function spell(seconds: number): string {
 
 // ── Numbers, the way people read them ────────────────────────────────────────
 
+export function tokenNumber(count: number): string {
+  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`
+  if (count >= 1_000) return `${Math.round(count / 1_000)}k`
+  return `${count}`
+}
+
 export function tokens(count: number): string {
-  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M tok`
-  if (count >= 1_000) return `${Math.round(count / 1_000)}k tok`
-  return `${count} tok`
+  return `${tokenNumber(count)} tok`
 }
 
 export function dollars(usd: number): string {

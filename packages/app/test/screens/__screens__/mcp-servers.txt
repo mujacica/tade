@@ -3,7 +3,7 @@
  ▾ A╭─ Extensions ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮×   
     │  search extensions          │ MCP servers                                                                    │────
  ▌ !│                             │ 4 servers nobody has turned on                                                 │    
- ▌  │ ● Checks                   ▕│                                                                                │    
+ ▌wa│ ● Checks                   ▕│                                                                                │    
     │                            ▕│ Tool servers Tade knows about, none of them on. Turning one on is yours, and  █│    
    ⠋│ ● Dependencies             ▕│ nothing here holds it.                                                        █│    
     │                            ▕│                                                                               █│    

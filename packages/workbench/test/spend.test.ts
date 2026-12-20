@@ -19,12 +19,22 @@ describe('accounting for a closed window', () => {
    * What this task's agent's Pi Durable store says it spent, on one model: the conversation is
    * written once, and every call after it is the agent having worked on while Tade was closed.
    */
-  async function session(task: string, usd: number, tokens: number): Promise<void> {
+  async function session(
+    task: string,
+    usd: number,
+    tokens: number,
+    fromProvider?: boolean,
+  ): Promise<void> {
     if (!written.has(task)) {
       await durableConversation(home, task, home)
       written.add(task)
     }
-    durableSpent(home, task, { model: 'openrouter/moonshotai/kimi-k2.6', tokens, usd })
+    durableSpent(home, task, {
+      model: 'openrouter/moonshotai/kimi-k2.6',
+      tokens,
+      usd,
+      ...(fromProvider === undefined ? {} : { fromProvider }),
+    })
   }
   const written = new Set<string>()
 
@@ -63,6 +73,16 @@ describe('accounting for a closed window', () => {
     // On the model it ran on, not on "unknown" — by its own name, which is
     // the row the money of every other route to it is already in.
     expect(spend.byModel['kimi-k2.6']?.tokens).toBe(1_200)
+  })
+
+  it('keeps OpenRouter’s own cost marked exact when the session is reconciled', async () => {
+    await session('app/refunds', 0.42, 1_200, true)
+    tade = await open()
+    const found = (await tade.events({ types: ['usage'], task: 'app/refunds' })).filter(
+      (event) => event.detail.source === 'session',
+    )
+    expect(found).toHaveLength(1)
+    expect(found[0]?.detail).toMatchObject({ usd: 0.42, priced: 'exact', tokens: 1_200 })
   })
 
   it('does not charge the same tokens twice on the next open', async () => {

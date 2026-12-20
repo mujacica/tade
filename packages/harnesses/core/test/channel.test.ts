@@ -49,4 +49,34 @@ describe('SignalChannel', () => {
     expect(heard[0]).toMatchObject({ type: 'message', text: 'café' })
     expect(warned).toEqual([])
   })
+
+  it('carries a whole-session total and its provider price mark', async () => {
+    const { channel, heard, warned } = await opened()
+    const socket = connect(channel.path)
+    sockets.push(socket)
+    await new Promise<void>((done) => socket.once('connect', done))
+    socket.write(
+      `${JSON.stringify({
+        type: 'session_usage',
+        run: 'r',
+        at: 1,
+        usage: {
+          input: 3_500_000,
+          output: 6_100,
+          cacheRead: 0,
+          cacheWrite: 0,
+          tokens: 3_506_100,
+          usd: 0.05,
+          usdExact: 0.05,
+          usdEstimated: 0,
+        },
+      })}\n`,
+    )
+    await vi.waitFor(() => expect(heard).toHaveLength(1))
+    expect(heard[0]).toMatchObject({
+      type: 'session_usage',
+      usage: { tokens: 3_506_100, usd: 0.05, usdExact: 0.05, usdEstimated: 0 },
+    })
+    expect(warned).toEqual([])
+  })
 })

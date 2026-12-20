@@ -2,6 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ConfigSchema, type TadeEvent, type Workspace } from '@tade/core'
+import type { SessionUsage } from '@tade/harnesses-core'
 import {
   gitLoad,
   makeCollector,
@@ -97,6 +98,10 @@ afterEach(async () => {
 async function liveOver(
   events: number,
   now: () => number,
+  options: {
+    sessions?: () => Readonly<Record<string, SessionUsage>>
+    onChange?: () => void
+  } = {},
 ): Promise<{ live: Live; spend: (event: Partial<TadeEvent>) => void }> {
   const home = mkdtempSync(join(tmpdir(), 'tade-spend-probe-'))
   usage(home, events, now())
@@ -104,6 +109,9 @@ async function liveOver(
   let heard: ((event: TadeEvent) => void) | null = null
   const watched = new Proxy(client, {
     get(target, key: string | symbol, receiver) {
+      if (key === 'workers' && options.sessions) {
+        return { sessionSpend: options.sessions }
+      }
       if (key !== 'subscribe') return Reflect.get(target, key, receiver)
       return async (fn: (event: TadeEvent) => void) => {
         heard = fn
@@ -120,11 +128,13 @@ async function liveOver(
     // here, and a probe racing a background refresh measures the refresh.
     pollMs: 600_000,
     now,
+    ...(options.onChange ? { onChange: options.onChange } : {}),
   })
   opened.push({ live, client })
   // The journal is read after the window is up, and the first look waits on
   // it: what was spent is unknown until then, and this is a probe of the fold.
   await live.refresh()
+  await (live as unknown as { reading: Promise<void> }).reading
   // Numbered after the journal's last line, as the journal numbers them: an
   // event at or under a line the lists already held is one they counted.
   let seq = ((await client.events({ limit: 1 })).at(-1)?.seq ?? events) + 1
@@ -208,6 +218,78 @@ describe('what a frame costs to say what was spent', () => {
 
     expect(live.spendToday()!.byTask['app/across-midnight']?.tokens).toBe(10_000_000)
     expect(live.spendByTask()!['app/across-midnight']?.tokens).toBe(19_000_000)
+  })
+
+  it('replaces a task’s journal total with its live session, never adding the two', async () => {
+    const now = Date.parse('2026-09-20T12:00:00Z')
+    let current: Readonly<Record<string, SessionUsage>> = {}
+    const { live, spend } = await liveOver(0, () => now, { sessions: () => current })
+    spend({
+      type: 'usage',
+      task: 'app/live',
+      detail: { input: 100, output: 0, tokens: 100, usd: 0.01, priced: 'exact' },
+    })
+    expect(live.spendByTask()!['app/live']?.tokens).toBe(100)
+    current = {
+      'app/live': {
+        input: 3_500_000,
+        output: 6_100,
+        cacheRead: 0,
+        cacheWrite: 0,
+        tokens: 3_506_100,
+        usd: 0.05,
+        usdExact: 0.05,
+        usdEstimated: 0,
+      },
+    }
+    const shown = live.spendByTask()!
+    expect(shown['app/live']).toMatchObject({
+      tokens: 3_506_100,
+      usd: 0.05,
+      usdExact: 0.05,
+      usdEstimated: 0,
+    })
+    expect(live.spendByTask()!).toBe(shown)
+    current = {
+      'app/live': { ...current['app/live']!, output: 6_200, tokens: 3_506_200 },
+    }
+    expect(live.spendByTask()!['app/live']?.tokens).toBe(3_506_200)
+  })
+
+  it('projects the latest run and redraws the whole list once a second, not once per row', async () => {
+    let now = Date.parse('2026-09-20T12:00:00Z')
+    const started = now - 5_000
+    let changes = 0
+    const { live, spend } = await liveOver(0, () => now, { onChange: () => changes++ })
+    for (const task of ['app/one', 'app/two']) {
+      spend({
+        type: 'run_started',
+        task,
+        run: `${task}/agent`,
+        ts: new Date(started).toISOString(),
+        detail: {},
+      })
+    }
+    expect(live.runByTask()!.get('app/one')).toEqual({
+      since: started,
+      until: null,
+      stateSince: started,
+    })
+    expect(pageOver(live, () => now, 'all').facts().spend?.byTask['app/one']?.run).toEqual({
+      since: started,
+      until: null,
+      stateSince: started,
+    })
+    const tick = (live as unknown as { tickRuntime(): void }).tickRuntime.bind(live)
+    now += 1_000
+    tick()
+    expect(changes).toBe(1)
+    now += 1_000
+    tick()
+    expect(changes).toBe(2)
+    now += 500
+    tick()
+    expect(changes).toBe(2)
   })
 })
 

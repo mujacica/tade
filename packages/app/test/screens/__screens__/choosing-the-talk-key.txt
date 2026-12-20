@@ -3,7 +3,7 @@
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  search settings            │ Voice                                                                          │────
  ▌ !│                             │                                                                                │    
- ▌  │  Agents             byp╭─ Push to talk ─────────────────────────────────────── esc ─╮                       ▕│    
+ ▌wa│  Agents             byp╭─ Push to talk ─────────────────────────────────────── esc ─╮                       ▕│    
     │                        │                                                            │                       ▕│    
    ⠋│  Models                │            Press the keys you want to hold to talk.        │                       ▕│    
     │                        │                                                            │press to stop          ▕│    

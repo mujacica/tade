@@ -3,7 +3,7 @@
  ▾ A╭─ Extensions ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮×   
     │  search extensions          │ Written by Tade                                                                │────
  ▌ !│                             │ 1 tool Tade wrote for itself                                                   │    
- ▌  │ ● Checks                   ▕│                                                                                │    
+ ▌wa│ ● Checks                   ▕│                                                                                │    
     │                            ▕│ Tools Tade wrote for itself. One you turn on loads at the next start.         ▕│    
    ⠋│ ● Dependencies             ▕│                                                                               ▕│    
     │                            ▕│ ○ standup-notes  off                                       Read     Turn on   ▕│    

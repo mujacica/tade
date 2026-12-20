@@ -17,7 +17,7 @@ import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { createEditTool, createReadTool, createWriteTool } from '@earendil-works/pi-durable/tools'
 import { runProgram } from '@tade/core'
-import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
+import { type SessionUsage, WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { claudeAccount, codexAccount, signInOf } from './account.ts'
@@ -53,7 +53,7 @@ import {
 import { promptExtension, promptParts } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
 import type { Drawn, Said } from './said.ts'
-import { sessionOf, Watcher } from './signals.ts'
+import { sessionOf, sessionUsageOf, Watcher } from './signals.ts'
 import { replayInStore } from './store-history.ts'
 import { type Answer, CALL_MS, listed, type TadeDoor, tadeExtension, tadeSpecs } from './tools.ts'
 
@@ -133,6 +133,7 @@ export class Agent {
   private account: string | null = null
   private plan: readonly { minutes: number; used: number }[] | null = null
   private session: { input: number; output: number } | null = null
+  private sessionUsage: SessionUsage | null = null
   private settled = false
   private readonly watcher: Watcher
   private readonly link: Link | null
@@ -197,6 +198,7 @@ export class Agent {
             this.reconnecting.clear()
             if (!this.root) return
             this.sayStarted()
+            this.saySession()
             this.up({ type: this.watcher.working ? 'turn_started' : 'idle' })
           },
           onDisconnect: () => {
@@ -313,6 +315,11 @@ export class Agent {
 
   private sayStatus(): void {
     this.view?.send({ type: 'status', status: this.status() })
+  }
+
+  /** The same whole-session total the footer draws, for the window's agent rows. */
+  private saySession(): void {
+    if (this.sessionUsage) this.up({ type: 'session_usage', usage: this.sessionUsage })
   }
 
   private sayStarted(): void {
@@ -528,6 +535,11 @@ export class Agent {
     // The whole session's tokens, as the store keeps them.
     const session = sessionOf(view.docs)
     if (session) this.session = session
+    const usage = sessionUsageOf(view.docs)
+    if (usage) {
+      this.sessionUsage = usage
+      this.saySession()
+    }
     if (step.limits || session) this.sayStatus()
     this.view?.send({ type: 'doing', doing: (step.doing as Record<string, unknown>) ?? null })
   }

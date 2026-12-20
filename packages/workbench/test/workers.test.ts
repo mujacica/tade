@@ -758,6 +758,43 @@ describe('WorkerSupervisor', () => {
     expect(spent.total.usd).toBeCloseTo((20 * 2 + 10 * 10 + 1000 * 0.1) / 1e6, 10)
   })
 
+  it('keeps OpenRouter’s price mark and the live session total without journaling the total again', async () => {
+    const { log, adapter, supervisor } = await setup('bypass')
+    close = () => log.close()
+    adapter.capabilities.spend.usd = 'estimate'
+    adapter.emit('r1', { type: 'turn_started' })
+    adapter.emit('r1', {
+      type: 'usage',
+      model: 'openrouter/mistralai/mistral-5-flash',
+      input: 100,
+      output: 10,
+      cacheRead: 0,
+      cacheWrite: 0,
+      tokens: 110,
+      usd: 0.001,
+      priced: 'exact',
+    })
+    const session = {
+      input: 3_500_000,
+      output: 6_100,
+      cacheRead: 0,
+      cacheWrite: 0,
+      tokens: 3_506_100,
+      usd: 0.05,
+      usdExact: 0.05,
+      usdEstimated: 0,
+    }
+    adapter.emit('r1', { type: 'session_usage', usage: session })
+    await until(() => supervisor.sessionSpend()['app/refunds'] !== undefined)
+    expect(supervisor.sessionSpend()['app/refunds']).toEqual(session)
+    expect(supervisor.sessionSpend()).toBe(supervisor.sessionSpend())
+    adapter.emit('r1', { type: 'turn_done', status: 'ok' })
+    await until(async () => (await logged(log, 'usage')).length === 1)
+    const [usage] = await logged(log, 'usage')
+    expect(usage?.detail).toMatchObject({ tokens: 110, usd: 0.001, priced: 'exact' })
+    expect(usage?.detail.tokens).not.toBe(session.tokens)
+  })
+
   it("writes a turn's usage once, when it ends, with the counts of every message added", async () => {
     // A harness says what each message cost, and a turn is a dozen or twenty
     // of them: a line apiece is what kept a journal growing between the

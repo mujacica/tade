@@ -3,7 +3,7 @@
  ▾ AGENTS ╭─ Search ──────────────────────────────────────────────────────────────────────────────── ctrl+k ─╮▾     ×   
           │ ⌕ stripe▏-V15-RESEARCH.md                                                                        │──────────
  ▌ ! strip│     @ agents     # in files     > actions                                file:42 goes to a line  │          
- ▌   wants│                                                                                                  │          
+ ▌wants yo│                                                                                                  │          
           │ DOCUMENTS  3                                                                                    ▕│          
    ⠋ refun│▌ ¶ STRIPE-V15-RESEARCH.md  stripe-v15-research · checkout                        waiting on you ▕│          
      worki│  ¶ REFUND-AUDIT.md  stripe-refund-audit · checkout                                      decided ▕│          

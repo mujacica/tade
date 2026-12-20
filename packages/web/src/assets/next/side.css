@@ -107,6 +107,7 @@
 }
 .ag-1 {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--s2);
   min-width: 0;
 }
@@ -121,9 +122,11 @@
 }
 .ag-t {
   flex: none;
+  margin-left: auto;
   color: var(--faint);
   font-size: var(--fs2);
   font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 /* On the selected ground the faint tone is under 4.5:1: the dim one is not. */
 .ag.on .ag-t {
@@ -131,13 +134,30 @@
 }
 .ag-s {
   grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  align-items: baseline;
   color: var(--dim);
   font-size: var(--fs2);
+}
+.ag-w {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.ag.is-need .ag-s {
+.ag-r {
+  flex: none;
+  margin-left: auto;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: normal;
+}
+.ag.on .ag-r {
+  color: var(--dim);
+}
+.ag.is-need .ag-w {
   color: var(--st-need);
 }
 .qi {

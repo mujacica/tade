@@ -202,9 +202,24 @@ export const frame = (over: Partial<Frame> = {}): Frame => ({
     usd: 1.4,
     hasCost: true,
     byTask: {
-      'checkout/stripe-v15': { tokens: 880_000, usd: 0 },
-      'checkout/refunds': { tokens: 460_000, usd: 0.62 },
-      'search/pagination': { tokens: 148_000, usd: 0.2 },
+      'checkout/stripe-v15': {
+        tokens: 880_000,
+        usd: 0,
+        run: { since: NOW - 3_600_000, until: NOW - 1_800_000, stateSince: NOW - 1_800_000 },
+      },
+      'checkout/refunds': {
+        tokens: 460_000,
+        usd: 0.62,
+        usdExact: 0.62,
+        run: { since: NOW - 252_000, until: null, stateSince: NOW - 252_000 },
+      },
+      'search/pagination': {
+        tokens: 148_000,
+        tokensOnPlan: 100_000,
+        usd: 0.2,
+        usdExact: 0.2,
+        run: { since: NOW - 7_200_000, until: NOW - 3_600_000, stateSince: NOW - 3_600_000 },
+      },
     },
     // Two agents still at it, so the morning's agent time is longer than the
     // morning: what `ran` below adds up to.

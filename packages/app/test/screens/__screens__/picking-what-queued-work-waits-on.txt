@@ -3,7 +3,7 @@
  ▾ AGENTS ╭─ What remote-end-to-end-rehearsal waits on ──────────────────────────────────────────────── esc ─╮▾     ×   
           │  ▏type to narrow by name, project or state                                                       │──────────
  ▌ ! strip│                                                                                                  │          
- ▌   wants│ WAITS ON NOW                                                                                    ▕│          
+ ▌wants yo│ WAITS ON NOW                                                                                    ▕│          
           │  ■ an-agent-of-its-own-user-cannot-work-in                              tade  removed — drop it ▕│          
    ⠋ refun│    why  tab to say why                                                                          ▕│          
      worki│▌ ■ setup-says-bwrap-needs                                                         tade  working ▕│          

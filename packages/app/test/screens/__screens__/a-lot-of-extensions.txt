@@ -3,7 +3,7 @@
  ▾ ╭─ Extensions ───────────────────────────────────────────────────────────────────────── esc ─╮   
    │  search extensions          │ screenshots  yours                                    ready  │───
  ▌ │                             │ 1 tool                                                       │   
- ▌ │ ● changelog                ▕│                                                              │   
+ ▌w│ ● changelog                ▕│                                                              │   
    │                            ▕│ Takes a picture of the app at a route.                      █│   
    │ ● linear                   ▕│                                                             █│╮  
    │                            ▕│   Open folder     Turn off                                  █││  

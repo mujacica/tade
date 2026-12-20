@@ -10,9 +10,8 @@ import {
   type ToolAnswer,
 } from '@tade/harnesses-core'
 import { limitsOf } from './limits.ts'
-import { SUBSCRIPTIONS } from './models.ts'
 import type { RecordLine } from './said.ts'
-import { resultText, summaryOf, textOf } from './signals.ts'
+import { resultText, sessionUsageOf, summaryOf, textOf } from './signals.ts'
 import { type Row, type Store, withStore } from './store-read.ts'
 
 // What else Tade reads of a durable agent's conversation, out of its Pi Durable store: a page of
@@ -227,20 +226,8 @@ export function spentOf(
   model: string | null,
 ): HarnessSpend {
   const out = noHarnessSpend()
-  const models = usage && isObject(usage.models) ? usage.models : {}
-  const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0)
-  for (const [name, one] of Object.entries(models)) {
-    if (!isObject(one)) continue
-    out.input += num(one.input)
-    out.output += num(one.output)
-    out.cacheRead += num(one.cacheRead)
-    out.cacheWrite += num(one.cacheWrite)
-    out.tokens +=
-      num(one.totalTokens) ||
-      num(one.input) + num(one.output) + num(one.cacheRead) + num(one.cacheWrite)
-    const provider = name.slice(0, Math.max(0, name.indexOf('/')))
-    if (!SUBSCRIPTIONS.has(provider)) out.usd += num(isObject(one.cost) ? one.cost.total : 0)
-  }
+  const session = sessionUsageOf({ 'pi.usage': usage })
+  if (session !== null) Object.assign(out, session)
   return { ...out, messages: out.tokens > 0 ? answers : 0, model }
 }
 

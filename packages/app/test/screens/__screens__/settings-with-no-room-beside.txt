@@ -3,10 +3,10 @@
  ▾ ╭─ Settings ───────── ~/.tade/config.yaml · esc ─╮t  
    │  search sett…   │ Telemetry                    │───
  ▌ │                 │                              │   
- ▌ │  Window        ▕│ Send to                   ↻ █│ook
+ ▌w│  Window        ▕│ Send to                   ↻ █│ook
    │                ▕│    $TADE_TELEMETRY_DSN, o…  █│ook
    │  Away view     ▕│                             ▕│rip
-   │                ▕│▌Reporter                  ↻ ▕│   
+  w│                ▕│▌Reporter                  ↻ ▕│   
    │  Intake        ▕│▌    ◉ sentry                ▕│   
  ▸ │                █│▌    ○ none                  ▕│   
  ▸ │  Projects  ● 1 █│▌  sentry sends through      ▕│   

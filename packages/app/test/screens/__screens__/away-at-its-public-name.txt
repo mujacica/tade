@@ -3,10 +3,10 @@
  ▾ AGENTS  2           ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮laude-opus-5 ▾     ×   
                        │                                                                        │───────────────────────
  ▌ ! stripe-v15        │ ● On — ipax and its public name reach it                     port 7654 │                       
- ▌   wants you to appro│ ● tade.mujacic.com: anybody on the internet can load it and ask to     │                       
+ ▌wants you to approve │ ● tade.mujacic.com: anybody on the internet can load it and ask to     │                       
                        │ pair                                                                   │                       
    ⠋ refunds           │ certificate good until 14 Feb 2027                                     │                       
-     working           │                                                                        │                       
+     working   4m 12s ·│                                                                        │                       
                        │ THIS LAPTOP                                                            │                       
  ▸ SMART QUEUE         │ http://localhost:7654                                     Open   Copy  │                       
  ▸ AUTOMATIONS         │ No pairing or passkey needed on ipax.                                  │                       

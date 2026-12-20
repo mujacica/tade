@@ -1,6 +1,15 @@
-import { duration as durationHere, noSpend, onPlanOf as onPlanHere, type Spend } from '@tade/core'
+import {
+  duration as durationHere,
+  noSpend,
+  onPlanOf as onPlanHere,
+  runDuration as runDurationHere,
+  runElapsed as runElapsedHere,
+  type Spend,
+} from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import {
+  agentCost,
+  agentPlan,
   ageSaid,
   clockOf,
   duration,
@@ -8,6 +17,8 @@ import {
   money,
   onPlan,
   onPlanOf,
+  runDuration,
+  runElapsed,
   shortClockOf,
   whenSaid,
 } from '../src/assets/figures.js'
@@ -42,6 +53,20 @@ describe('the rules that are the domain’s', () => {
     expect(duration(72 * 60_000)).toBe('1h 12m')
   })
 
+  it('says a run’s elapsed time the same way in both copies', () => {
+    for (const ms of [0, 4_000, 252_000, 3_660_000, 90_000_000]) {
+      expect(runDuration(ms), String(ms)).toBe(runDurationHere(ms))
+    }
+    const run = { since: 1_000, until: null }
+    expect(runElapsed(run, 253_000, null)).toBe(runElapsedHere(run, 253_000, null))
+    expect(runElapsed(run, 253_000, null)).toBe(252_000)
+    expect(runElapsed(run, null, 161_000)).toBe(runElapsedHere(run, null, 161_000))
+    expect(runElapsed(run, null, 161_000)).toBe(160_000)
+    expect(runElapsed(run, null, null)).toBeNull()
+    expect(runDuration(252_000)).toBe('4m 12s')
+    expect(runDuration(3_660_000)).toBe('1h 01m')
+  })
+
   it('names what a plan’s own estimate is worth, in both copies', () => {
     for (const one of [
       spend(),
@@ -50,6 +75,25 @@ describe('the rules that are the domain’s', () => {
     ]) {
       expect(onPlanOf(one)).toBe(onPlanHere(one))
     }
+  })
+})
+
+describe('an agent row’s cost', () => {
+  it('shows key-paid tokens beside money and names a mixed session’s plan share', () => {
+    expect(agentCost(spend({ tokens: 3_500_000, usd: 0.05, usdExact: 0.05 }))).toBe(
+      '3.5M tok · $0.05',
+    )
+    const mixed = spend({
+      tokens: 4_277_419,
+      tokensOnPlan: 777_419,
+      usd: 0.05,
+      usdExact: 0.05,
+    })
+    expect(agentPlan(mixed)).toBe('777k plan')
+    expect(agentCost(mixed)).toBe('3.5M tok · $0.05')
+    expect(agentCost(mixed, 252_000)).toBe('4m 12s · 3.5M tok · $0.05')
+    expect(agentPlan(spend({ tokens: 95_600_000, usd: 0 }))).toBe('95.6M tok')
+    expect(agentCost(spend({ tokens: 95_600_000, usd: 0 }), 252_000)).toBe('4m 12s')
   })
 })
 

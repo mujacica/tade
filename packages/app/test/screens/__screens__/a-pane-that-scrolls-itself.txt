@@ -3,10 +3,10 @@
  ▾ AGENTS  2                         +    █│ refunds    agent    actions     +       claude-opus-5 ▾     high ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
    ! stripe-v15                880k tok   █│╭──────────────────────────────────────────────────────────────╮           ┆
-     wants you to approve npm i stripe…   █││ ✻ Refund emails                                              │           ┆
+  wants you to approve npm i s…  30m 00s  █││ ✻ Refund emails                                              │           ┆
                                           █│╰──────────────────────────────────────────────────────────────╯           ┆
- ▌ ⠋ refunds                      $0.62   █│                                                                           ┆
- ▌   working                              █│> the ledger is the only place a refund is final                           ┆
+ ▌ ⠋ refunds                              █│                                                                           ┆
+ ▌   working   4m 12s · 460k tok · $0.62  █│> the ledger is the only place a refund is final                           ┆
                                           █│                                                                           ┆
  ▸ SMART QUEUE          nothing is queued █│● I read src/refunds.ts and src/ledger.ts. The gateway call is             ┆
  ▸ AUTOMATIONS         nothing on a clock █│  fire-and-forget, so a refund that fails there is still marked            ┆

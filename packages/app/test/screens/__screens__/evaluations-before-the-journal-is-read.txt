@@ -3,7 +3,7 @@
  ▾ ╭─ Evaluations ──────────────────────────────────────────────────────────────────────────────────────────── esc ─╮   
    │ …                                                                                                              │───
  ▌ │ for   Today    This window    7 days    30 days    All time                                                    │   
- ▌ │ by    Model    Persona    Template    Judge                                                                    │   
+ ▌w│ by    Model    Persona    Template    Judge                                                                    │   
    │                                                                                                                │   
    │   …                                                                                                           ▕│   
    │                                                                                                               ▕│   

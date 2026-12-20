@@ -3,7 +3,7 @@
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  search settings            │ Accounts                                                                       │────
  ▌ !│                             │                                                                                │    
- ▌  │  Orchestrator              ▕│ Your sign-ins                                                                 ▕│    
+ ▌wa│  Orchestrator              ▕│ Your sign-ins                                                                 ▕│    
     │                            ▕│ ▸ its own sign-in       ● you@example.com · max · 34% of 5h · 3 agents        ▕│    
    ⠋│  Queue                     ▕│     Sign in again…     Sign out     Name it…                                  ▕│    
     │                            █│   work                  ○ not signed in yet                                   ▕│    

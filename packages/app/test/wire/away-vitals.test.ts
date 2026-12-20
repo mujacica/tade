@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import type { Spend, TadeEvent, Task, Workspace } from '@tade/core'
+import { noSpend, type TadeEvent, type Task, type Workspace } from '@tade/core'
 import { projector, reachOf } from '@tade/web'
 import { describe, expect, it } from 'vitest'
 import { awayCollections } from '../../src/away.ts'
@@ -77,7 +77,17 @@ function rowFor(live: Beatable) {
   return row
 }
 
-const spend = { input: 3_000_000, output: 78_000, cacheRead: 900_000, cacheWrite: 100_000 }
+const spend = {
+  ...noSpend(),
+  input: 3_000_000,
+  output: 78_000,
+  cacheRead: 900_000,
+  cacheWrite: 100_000,
+  tokens: 4_078_000,
+  usd: 0.62,
+  usdExact: 0.62,
+  hasCost: true,
+}
 
 const wire = (planUsage: unknown[] = []) =>
   ({ now: () => NOW, opts: { client: { planUsage: () => planUsage } } }) as unknown as Wiring
@@ -91,7 +101,9 @@ function live(): Held {
       contextTokens: 124_000,
     }),
     workedByTask: () => new Map([[TASK, { ms: 910_000, unknown: false, since: NOW - 36_000 }]]),
-    spendByTask: () => ({ [TASK]: spend as unknown as Spend }),
+    spendByTask: () => ({ [TASK]: spend }),
+    runByTask: () =>
+      new Map([[TASK, { since: NOW - 252_000, until: null, stateSince: NOW - 252_000 }]]),
   } as unknown as Held
 }
 
@@ -106,6 +118,25 @@ describe('what the window says of an agent, on its row', () => {
       worked: { ms: 910_000, unknown: false, since: new Date(NOW - 36_000).toISOString() },
       // Cache reads and writes are input, as the lane's `↑ 4.0M` counts them.
       tokens: { input: 4_000_000, output: 78_000 },
+      row: {
+        spend: {
+          usd: 0.62,
+          usdExact: 0.62,
+          usdEstimated: 0,
+          usdListed: 0,
+          usdOnPlan: 0,
+          tokens: 4_078_000,
+          tokensOnPlan: 0,
+          tokensUnpriced: 0,
+          tokensOnPlanUnrated: 0,
+          hasCost: true,
+        },
+        run: {
+          since: new Date(NOW - 252_000).toISOString(),
+          until: null,
+          stateSince: new Date(NOW - 252_000).toISOString(),
+        },
+      },
     })
   })
 

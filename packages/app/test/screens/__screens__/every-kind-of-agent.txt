@@ -2,14 +2,14 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  7                H  X     +    █│ Update n…    agent    actions     +     claude-opus-5 ▾     high ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
-   ⠋ Agent spend invisible beca…  $5.73   █│                                                                            
-     working                              █│                                                                            
+   ⠋ Agent spend invisible beca…          █│                                                                            
+     working            600k tok · $5.73  █│                                                                            
                                           █│                                                                            
  ▌ ● Update notes panel to matc…          █│                                                                            
  ▌   idle · waiting for you               █│                                                                            
                                           █│                                                                            
    ! stripe-v15                   ×  ≡    █│                                                                            
-     wants you to approve npm i stripe…   █│                                                                            
+  wants you to approv…  300k tok · $1.26  █│                                                                            
                                           ▕│                                                                            
    ✕ reload                               ▕│                                                                            
      agent exited with code 1             ▕│                                                                            

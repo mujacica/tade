@@ -211,6 +211,18 @@ const TASKS: TaskIn[] = [
     dirty: 6,
     model: 'openrouter/anthropic/claude-opus-5',
     spend: priced(412_000, 0.58),
+    vitals: {
+      model: 'openrouter/anthropic/claude-opus-5',
+      thinking: null,
+      context: { tokens: null, percent: null },
+      account: null,
+      worked: null,
+      tokens: null,
+      row: {
+        spend: { ...priced(412_000, 0.58), tokensOnPlan: 100_000 },
+        run: { since: NOW - 252_000, until: null, stateSince: NOW - 252_000 },
+      },
+    },
   }),
   task({
     id: 'checkout/refund-flow',

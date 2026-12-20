@@ -65,10 +65,12 @@ can, fold; if it cannot, write it once, keyed by the thing that makes it unique,
 ### Three kinds of dollar, never added up in silence
 
 A harness declares which it can do (`capabilities.spend.usd`: `exact`, `estimate`, `none`), and that
-word rides on every `usage` event as `priced`, so a total can say which it is. Pi Durable prices a
-turn on a key at its model's list price from pi-ai's catalog (`estimate`); a journal line from a
-harness that priced none of its turns (`HARNESS_FACTS`, which keeps the removed ones for their old
-lines) is **priced by Tade itself** (`chargeOf`, `prices.ts`).
+word rides on every `usage` event as `priced`, so a total can say which it is. Pi Durable keeps a
+provider's reported response cost as `exact` (OpenRouter's `usage.cost.totalFromProvider`), and a
+total estimated from pi-ai's catalog as `estimate`; a journal line from a harness that priced none
+of its turns (`HARNESS_FACTS`, which keeps the removed ones for their old lines) is **priced by
+Tade itself** (`chargeOf`, `prices.ts`). An agent row reads the same cumulative `pi.usage` session
+total as its pane footer, replacing rather than adding to the journal's finished-turn fold.
 
 - A bucket keeps the three apart (`usdExact`, `usdEstimated`, `usdListed`).
 - `pricedOf` is **the one word every surface says it with**, and each kind has its own mark where it

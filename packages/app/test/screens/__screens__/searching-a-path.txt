@@ -3,7 +3,7 @@
  ▾ AGENTS ╭─ Search ──────────────────────────────────────────────────────────────────────────────── ctrl+k ─╮▾     ×   
           │ ⌕ ~/.tade/projects/checkout/tasks/stripe-v15/research.md▏                                        │──────────
  ▌ ! strip│     @ agents     # in files     > actions                                file:42 goes to a line  │          
- ▌   wants│                                                                                                  │          
+ ▌wants yo│                                                                                                  │          
           │ THIS PATH  1                                                                                    ▕│          
    ⠋ refun│▌ □ research.md  …/projects/checkout/tasks/stripe-v15                                            ▕│          
      worki│                                                                                                 ▕│          

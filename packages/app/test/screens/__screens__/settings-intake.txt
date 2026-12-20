@@ -3,7 +3,7 @@
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  search settings            │ Intake                                                                         │────
  ▌ !│                             │ from  GitHub    Linear                                                         │    
- ▌  │  Agents             bypass █│                                                                                │    
+ ▌wa│  Agents             bypass █│                                                                                │    
     │                            █│ Accept work from outside       ────████ on                                    █│    
    ⠋│  Models                    █│                                                                               █│    
     │                            █│ Connect GitHub                                                Open     Copy   █│    

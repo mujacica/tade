@@ -6,6 +6,7 @@ import type {
   QueueFacts,
   Spend,
   TadeEvent,
+  TaskRunTime,
   TaskWorked,
   Watched,
   Workspace,
@@ -264,12 +265,14 @@ export function vitalsOf(
 ): (task: string, ran: { harness: string; account: string }) => AgentVitalsIn {
   const worked = live.workedByTask?.() ?? null
   const spent = live.spendByTask?.() ?? null
+  const runs = live.runByTask?.() ?? null
   const sources = wire.opts.client.planUsage()
   const now = wire.now()
   return (task, ran) => {
     const said = live.vitals?.(task) ?? null
     const time = worked?.get(task) ?? null
     const spend = spent?.[task] ?? null
+    const run = runs?.get(task) ?? null
     const input = spend === null ? 0 : spend.input + spend.cacheRead + spend.cacheWrite
     const output = spend?.output ?? 0
     const chip =
@@ -297,6 +300,7 @@ export function vitalsOf(
             },
       worked: time === null ? null : { ms: time.ms, unknown: time.unknown, since: time.since },
       tokens: input + output > 0 ? { input, output } : null,
+      ...(spend !== null || run !== null ? { row: { spend, run } } : {}),
     }
   }
 }
@@ -535,6 +539,8 @@ export interface Held extends DeskRead {
   workedByTask?(): ReadonlyMap<string, TaskWorked> | null
   /** Each task's spend over its whole life (`Live.spendByTask`). */
   spendByTask?(): Record<string, Spend> | null
+  /** Each task's current or latest run and state moment (`Live.runByTask`). */
+  runByTask?(): ReadonlyMap<string, TaskRunTime & { stateSince: number | null }> | null
 }
 
 /**

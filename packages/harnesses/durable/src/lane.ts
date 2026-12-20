@@ -16,7 +16,7 @@ import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { createCodingTools } from '@earendil-works/pi-durable/tools'
 import { runProgram } from '@tade/core'
-import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
+import { type SessionUsage, WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
 import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
@@ -50,7 +50,7 @@ import {
 import { promptExtension, promptParts } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
 import type { Drawn, Said } from './said.ts'
-import { sessionOf, Watcher } from './signals.ts'
+import { sessionOf, sessionUsageOf, Watcher } from './signals.ts'
 import { replayInStore } from './store-history.ts'
 import { LaneTerminal } from './terminal.ts'
 import {
@@ -147,6 +147,7 @@ let modelName: string | null = null
 let thinkingName: string | null = null
 /** What the status line says of a model it moved off: the one asked for had no sign-in. */
 let fellBack: string | null = null
+let sessionUsage: SessionUsage | null = null
 const watcher = new Watcher({
   now: Date.now,
   windowOf: (provider, model) => models.getModel(provider, model)?.contextWindow ?? null,
@@ -171,6 +172,7 @@ const link = SOCKET
         reconnecting.clear()
         if (!root) return
         sayStarted()
+        saySession()
         link?.send({ type: watcher.working ? 'turn_started' : 'idle', run: RUN, at: Date.now() })
       },
       onDisconnect: () => {
@@ -185,6 +187,12 @@ const link = SOCKET
 function say(said: Said): void {
   link?.send({ ...said, run: RUN, at: Date.now() })
   term.set(signalled(term.screen, said, Date.now()))
+}
+
+/** The same whole-session total the footer draws, for the window's agent rows. */
+function saySession(): void {
+  if (sessionUsage)
+    link?.send({ type: 'session_usage', run: RUN, at: Date.now(), usage: sessionUsage })
 }
 
 function sayStarted(): void {
@@ -381,6 +389,11 @@ function heard(call: WatchCall<unknown>): void {
   // The whole session's tokens, as the store keeps them: past this lane's own start too.
   const session = sessionOf(view.docs)
   if (session) term.screen = withStatus(term.screen, { session })
+  const usage = sessionUsageOf(view.docs)
+  if (usage) {
+    sessionUsage = usage
+    saySession()
+  }
   term.set(doing(term.screen, step.doing))
 }
 

@@ -3,7 +3,7 @@
  ▾ A╭─ github-bug ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮×   
     │ github-bug                   │                                                                              █│────
  ▌ !│                              │ github-bug › fix ─────────────────────────────────────────────────  v4 draft █│    
- ▌  │   A reported bug, reproduce… │ Name             fix                                                         █│    
+ ▌wa│   A reported bug, reproduce… │ Name             fix                                                         █│    
     │   reproduce                  │ Persona          implementer                                                 █│    
    ⠋│                              │ Told             Make the failing test pass.                                 █│    
     │   fix                        │ Finished when     committed ▾                                                █│    

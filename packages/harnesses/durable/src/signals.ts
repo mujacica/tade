@@ -1,5 +1,5 @@
 import type { HarnessFault } from '@tade/core'
-import type { PlanLimits } from '@tade/harnesses-core'
+import type { PlanLimits, SessionUsage } from '@tade/harnesses-core'
 import { limitsOf } from './limits.ts'
 import { SUBSCRIPTIONS } from './models.ts'
 import type { Said } from './said.ts'
@@ -62,23 +62,68 @@ export interface Doing {
 }
 
 /**
- * The conversation's tokens so far, in and out, as Pi Durable keeps them (`pi.usage`, one total per
- * model) — so a lane opened again says the whole session, not what it heard since it started.
- * Null where the document is not there.
+ * The conversation's tokens so far, in and out, as the pane footer draws them: cache reads and
+ * writes are input. Null where the document is not there.
  */
 export function sessionOf(
   docs: Readonly<Record<string, unknown>>,
 ): { input: number; output: number } | null {
+  const usage = sessionUsageOf(docs)
+  return usage === null
+    ? null
+    : { input: usage.input + usage.cacheRead + usage.cacheWrite, output: usage.output }
+}
+
+/**
+ * The conversation's usage so far, as Pi Durable keeps it (`pi.usage`, one total per model) — so
+ * a lane opened again says the whole session, not what it heard since it started. Provider-reported
+ * and catalog-estimated dollars stay apart, and a plan's tokens never become money.
+ * Null where the document is not there.
+ */
+export function sessionUsageOf(docs: Readonly<Record<string, unknown>>): SessionUsage | null {
   const usage = docs['pi.usage']
   if (!isObject(usage) || !isObject(usage.models)) return null
-  let input = 0
-  let output = 0
-  for (const one of Object.values(usage.models)) {
-    if (!isObject(one)) continue
-    input += num(one.input) + num(one.cacheRead) + num(one.cacheWrite)
-    output += num(one.output)
+  const out: SessionUsage = {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    tokens: 0,
+    usd: 0,
+    usdExact: 0,
+    usdEstimated: 0,
   }
-  return { input, output }
+  let plan: NonNullable<SessionUsage['plan']> | null = null
+  for (const [name, one] of Object.entries(usage.models)) {
+    if (!isObject(one)) continue
+    const input = num(one.input)
+    const output = num(one.output)
+    const cacheRead = num(one.cacheRead)
+    const cacheWrite = num(one.cacheWrite)
+    const tokens = num(one.totalTokens) || input + output + cacheRead + cacheWrite
+    out.input += input
+    out.output += output
+    out.cacheRead += cacheRead
+    out.cacheWrite += cacheWrite
+    out.tokens += tokens
+    const provider = name.split('/')[0] ?? ''
+    if (SUBSCRIPTIONS.has(provider)) {
+      plan ??= { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, tokens: 0 }
+      plan.input += input
+      plan.output += output
+      plan.cacheRead += cacheRead
+      plan.cacheWrite += cacheWrite
+      plan.tokens += tokens
+      continue
+    }
+    const cost = isObject(one.cost) ? one.cost : null
+    const usd = num(cost?.total)
+    out.usd += usd
+    if (cost?.totalFromProvider === true) out.usdExact += usd
+    else out.usdEstimated += usd
+  }
+  if (plan !== null) out.plan = plan
+  return out
 }
 
 /** What `pi.live` says is going on now, or null when nothing is. */
@@ -448,7 +493,8 @@ export class Watcher {
       const tokens = num(usage.totalTokens) || input + output + cacheRead + cacheWrite
       const plan = SUBSCRIPTIONS.has(provider)
       // A plan has no price per turn: what pi-ai prices it at list is not money anybody paid.
-      const usd = plan ? 0 : num(isObject(usage.cost) ? usage.cost.total : 0)
+      const cost = isObject(usage.cost) ? usage.cost : null
+      const usd = plan ? 0 : num(cost?.total)
       out.said.push({
         type: 'usage',
         model: provider ? `${provider}/${model}` : model || null,
@@ -458,7 +504,11 @@ export class Watcher {
         cacheWrite,
         tokens,
         usd,
-        ...(plan ? { plan: true } : {}),
+        ...(plan
+          ? { plan: true }
+          : {
+              priced: cost?.totalFromProvider === true ? ('exact' as const) : ('estimate' as const),
+            }),
       })
       const held = input + cacheRead + cacheWrite + output
       const size = this.opts.windowOf?.(provider, model) ?? null

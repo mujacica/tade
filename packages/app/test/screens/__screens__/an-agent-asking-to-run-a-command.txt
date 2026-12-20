@@ -2,14 +2,14 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  9                H  X     +    █│ stripe-v15    agent    actions     +      gpt-6-astra ▾     high ▾     ×   
                                           █│────────────────────────────────────────────── default · 88% of 7d left ▾ ──
-   ⠋ Agent spend invisible beca…  $5.73   █│                                                                            
-     working                              █│ ❯ upgrade stripe to v15                                                    
+   ⠋ Agent spend invisible beca…          █│                                                                            
+     working            600k tok · $5.73  █│ ❯ upgrade stripe to v15                                                    
                                           █│                                                                            
    ● Update notes panel to matc…          █│● The webhook signature API changed in v15: constructEvent takes the raw bod
      idle · waiting for you               █│  header, not the parsed event.                                             
                                           █│                                                                            
  ▌ ! stripe-v15                   ×  ≡    █│  Read webhooks.ts, edited webhooks.ts · +6 −2 · 8s                         
- ▌   wants you to approve npm i stripe…   ▕│                                                                            
+ ▌wants you to approv…  300k tok · $1.26  ▕│                                                                            
                                           ▕│  ◇ waiting for Tade to allow: npm i stripe@15                              
    ✓ refunds                              ▕│                                                                            
      finished · Refunds charge once, w…   ▕│────────────────────────────────────────────────────────────────────────────

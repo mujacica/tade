@@ -3,7 +3,7 @@
  ▾ A╭─ Extensions ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮×   
     │  search extensions          │ Sentry  built-in                                                  needs setup  │────
  ▌ !│                             │ 7 tools · 1 watch · 2 settings                                                 │    
- ▌  │ ● Checks                   ▕│                                                                                │    
+ ▌wa│ ● Checks                   ▕│                                                                                │    
     │                            ▕│ Reads the errors, traces, logs and metrics your projects send to Sentry, and  █│    
    ⠋│ ● Dependencies             ▕│ hands fixes to agents.                                                        █│    
     │                            ▕│                                                                               █│    

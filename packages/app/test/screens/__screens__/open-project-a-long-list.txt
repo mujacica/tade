@@ -3,10 +3,10 @@
  ▾ AGENTS  2         ╭─ Open a project ───────────────────────────────────────────────────── esc ─╮ude-opus-5 ▾     ×   
                      │   ‹    ›    ↑    ~ / src                         ▏filter, or a path        │─────────────────────
  ▌ ! stripe-v15      │                                                                            │                     
- ▌   wants you to app│ ▸ dashboard/                                 git · main                 › ▕│                     
+ ▌wants you to approv│ ▸ dashboard/                                 git · main                 › ▕│                     
                      │ ▸ edge-cache/                                no git                     › ▕│                     
    ⠋ refunds         │ ▸ fulfilment/                                no git                     › ▕│                     
-     working         │ ▸ gateway/                                   git · main                 › ▕│                     
+     working   4m 12s│ ▸ gateway/                                   git · main                 › ▕│                     
                      │ ▸ identity/                                  no git                     › ▕│                     
  ▸ SMART QUEUE       │ ▸ invoices/                                  no git                     › ▕│                     
  ▸ AUTOMATIONS       │ ▸ ledger/                                    git · main                 › █│                     

@@ -157,6 +157,9 @@ describe('what it spent', () => {
       cacheWrite: 0,
       tokens: 117,
       usd: 0.5,
+      usdExact: 0,
+      usdEstimated: 0.5,
+      plan: { input: 10, output: 5, cacheRead: 100, cacheWrite: 0, tokens: 115 },
       messages: 3,
       model: 'anthropic/claude-opus-5-5',
     })

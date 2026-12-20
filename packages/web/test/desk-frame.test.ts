@@ -167,6 +167,10 @@ describe('the top heading, on a phone and beside the list', () => {
     side.update(agentsView(store, rows, 'parcel-api', HOME, NOW))
     const links = (side.node as StillElement).querySelectorAll('a.ag')
     expect(links.length).toBeGreaterThan(0)
+    const refill = links.find((one) => one.textContent?.includes('refill-limiter'))
+    expect(refill?.querySelector('.ag-t')?.textContent).toBe('1.0M plan')
+    expect(refill?.querySelector('.ag-r')?.textContent).toBe('4m 12s · 3.1M tok · $0.62')
+    expect(refill?.querySelector('.ag-w')?.textContent).not.toBe('')
     for (const link of links) expect(link.getAttribute('aria-label')).toBeNull()
     // The project's name is the page's one top heading where the sidebar is
     // shown: the Inbox's list, which has the other, is never beside it.

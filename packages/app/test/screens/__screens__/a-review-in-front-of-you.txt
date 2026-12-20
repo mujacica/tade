@@ -3,10 +3,10 @@
  ▾ AGENTS  2      ╭─ review #418 — stripe v15 ───────────────────────────────────────────────── esc ─╮-opus-5 ▾     ×   
                   │                                                                                 ▕│──────────────────
  ▌ ! stripe-v15   │ draft · ✗ checks · review required                                              ▕│                  
- ▌   wants you to │                                                                                 ▕│                  
+ ▌wants you to app│                                                                                 ▕│                  
                   │ CHECKS ───────────────────────────────────────────  3 passed · 1 failed · 5 ran ▕│                  
    ⠋ refunds      │  ✓ format                               ✓ types                                 ▕│                  
-     working      │  ✗ tests                                ✓ licences                              ▕│                  
+     working   4m │  ✗ tests                                ✓ licences                              ▕│                  
                   │  ⋯ integration                                                                  ▕│                  
  ▸ SMART QUEUE    │                                                                                 ▕│                  
  ▸ AUTOMATIONS    │ VERDICTS ────────────────────────────────────────  1 approval · 1 wants changes ▕│                  

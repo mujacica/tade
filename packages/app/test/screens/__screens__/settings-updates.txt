@@ -3,7 +3,7 @@
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  search settings            │ Updates                                                                        │────
  ▌ !│                             │                                                                                │    
- ▌  │  Queue                     ▕│     Check for updates                                                         █│    
+ ▌wa│  Queue                     ▕│     Check for updates                                                         █│    
     │                            ▕│   checked Thu 1 Jan 00:00                                                     █│    
    ⠋│  Checks                    ▕│                                                                               █│    
     │                            ▕│ Tade                                                                          █│    

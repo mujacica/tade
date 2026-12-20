@@ -3,10 +3,10 @@
       │ ▾ AGENTS  2                         +    █│ checkout › refunds    agent    actions     +              claude-opus-5 ▾     high ▾   ctx ██░░░░ 41%   ×   
    ✓  │                                          █│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
       │   ! stripe-v15                880k tok   █│                                                                                                             
-──────│     wants you to approve npm i stripe…   █│                                                                                                             
+──────│  wants you to approve npm i s…  30m 00s  █│                                                                                                             
 ▌     │                                          █│                                                                                                             
-▌  M  │ ▌ ⠋ refunds                      $0.62   █│                                                                                                             
-▌     │ ▌   working                            ╭─ Forget vps? ──────────────────────────────────────────── esc ─╮                                               
+▌  M  │ ▌ ⠋ refunds                              █│                                                                                                             
+▌     │ ▌   working   4m 12s · 460k tok · $0.62╭─ Forget vps? ──────────────────────────────────────────── esc ─╮                                               
       │                                        │                                                                │                                               
 ▌     │ ▸ SMART QUEUE          nothing is queue│ This machine stops reading vps and asks it to let this machine │                                               
 ▌  V  │ ▸ AUTOMATIONS         nothing on a cloc│ go.                                                            │                                               

@@ -1,4 +1,12 @@
-import type { AgentMark, DoneRule, PlanStanding, ReviewState, Spend, TaskState } from '@tade/core'
+import type {
+  AgentMark,
+  DoneRule,
+  PlanStanding,
+  ReviewState,
+  Spend,
+  TaskRunTime,
+  TaskState,
+} from '@tade/core'
 import type { AgentLane, Can, Cannot, ProjectFacts, TaskFacts } from './acting.ts'
 import type { ApiKeyRow } from './api-keys.ts'
 import type { Places } from './command.ts'
@@ -364,6 +372,13 @@ export interface TaskIn {
  * level's own names, a sign-in's name, percents, moments and counts — no path,
  * no id, nothing an agent said. Absent is *not said*, never nought.
  */
+export interface AgentRowIn {
+  /** The same whole-life session total the terminal's agent row draws, or null where none is known. */
+  spend: Spend | null
+  /** The current or latest run and the moment its state began, as moments rather than an age. */
+  run: (TaskRunTime & { stateSince: number | null }) | null
+}
+
 export interface AgentVitalsIn {
   /** The model it says it runs on now (`RunVitals.model`), or null where it has not said. */
   model: string | null
@@ -387,6 +402,8 @@ export interface AgentVitalsIn {
   worked: { ms: number; unknown: boolean; since: number | null } | null
   /** Its tokens over its whole life, in and out, as its lane counts them; null where none were recorded. */
   tokens: { input: number; output: number } | null
+  /** The agent list row's whole-life spend and latest run; absent from an older Tade. */
+  row?: AgentRowIn | null
 }
 
 /**

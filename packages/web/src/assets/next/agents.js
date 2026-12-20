@@ -4,15 +4,22 @@
 // two nodes are below them.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { agentCost, agentPlan, runElapsed } from '../figures.js'
 import { icon } from '../icons.js'
 import { sorted } from './folds.js'
 import { markIn, markOf } from './make.js'
 import { HOME, pathOf, treePlace } from './place.js'
-import { agoSaid } from './words.js'
 import { clocksOf, hostsOf, queueView } from './work.js'
 
 /** An agent is in the sidebar while it is going or waits: what is over is the project's own screen's. */
 const LISTED = new Set(['need', 'fail', 'review', 'work', 'idle'])
+
+/** A wire moment as a number; null where none was said or it cannot be read. */
+function moment(at) {
+  if (at === null || at === undefined) return null
+  const parsed = typeof at === 'number' ? at : Date.parse(at)
+  return Number.isFinite(parsed) ? parsed : null
+}
 
 /**
  * The project a sidebar is of: the one the address names, else the one the
@@ -59,16 +66,31 @@ export function agentsView(store, rows, project, place, now) {
   const agents = rows
     .filter((row) => row.project === project && row.kind === 'task' && LISTED.has(row.group))
     .sort(sorted)
-    .map((row) => ({
-      key: row.key,
-      row,
-      group: row.group === 'work' && row.task?.stalled === true ? 'stall' : row.group,
-      name: row.name,
-      ago: agoSaid(row.at, now),
-      what: row.what,
-      on: row.id === place.task,
-      href: pathOf({ ...HOME, view: 'agents', project, task: row.id }),
-    }))
+    .map((row) => {
+      const group = row.group === 'work' && row.task?.stalled === true ? 'stall' : row.group
+      const facts = row.task?.vitals?.row ?? null
+      const run = facts?.run ?? null
+      const since = moment(run?.since)
+      const elapsed =
+        since === null
+          ? null
+          : runElapsed(
+              { since, until: moment(run?.until) },
+              group === 'work' || group === 'stall' ? now : null,
+              moment(run?.stateSince),
+            )
+      return {
+        key: row.key,
+        row,
+        group,
+        name: row.name,
+        cost: agentPlan(facts?.spend),
+        runtime: agentCost(facts?.spend, elapsed),
+        what: row.what,
+        on: row.id === place.task,
+        href: pathOf({ ...HOME, view: 'agents', project, task: row.id }),
+      }
+    })
   const host = hostsOf(store, { ...HOME, projects: [project] })[0] ?? null
   const queue = host === null ? null : queueView(host, rows, now)
   const branch = host?.desk?.branch ?? null
@@ -244,7 +266,9 @@ export function agentsSideOf() {
           const link = el('a', { class: 'ag' })
           const top = el('span', { class: 'ag-1' })
           into(top, el('b'), el('span', { class: 'ag-t' }))
-          into(link, markOf('off'), top, el('span', { class: 'ag-s' }))
+          const what = el('span', { class: 'ag-s' })
+          into(what, el('span', { class: 'ag-w' }), el('span', { class: 'ag-r' }))
+          into(link, markOf('off'), top, what)
           item.append(link)
           return item
         },
@@ -253,8 +277,9 @@ export function agentsSideOf() {
           const [mark, top, what] = link.children
           markIn(mark, one.group)
           textIn(top.firstChild, one.name)
-          textIn(top.lastChild, one.ago)
-          textIn(what, one.what)
+          textIn(top.lastChild, one.cost)
+          textIn(what.firstChild, one.what)
+          textIn(what.lastChild, one.runtime)
           link.className = `ag is-${one.group}${one.on ? ' on' : ''}`
           if (one.on) link.setAttribute('aria-current', 'true')
           else link.removeAttribute('aria-current')

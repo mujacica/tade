@@ -113,6 +113,32 @@ export interface WorkerExtras {
   skills?: readonly string[]
 }
 
+/** The plan-paid part of a session's usage, kept apart from money a key paid. */
+const UsagePlanShape = z.object({
+  input: z.number().default(0),
+  output: z.number().default(0),
+  cacheRead: z.number().default(0),
+  cacheWrite: z.number().default(0),
+  tokens: z.number().default(0),
+  messages: z.number().optional(),
+})
+
+/** A whole conversation's usage as its harness's own record keeps it, not a turn's delta. */
+export const SessionUsageShape = z.object({
+  input: z.number().default(0),
+  output: z.number().default(0),
+  cacheRead: z.number().default(0),
+  cacheWrite: z.number().default(0),
+  tokens: z.number().default(0),
+  usd: z.number().default(0),
+  /** Of `usd`, what the provider reported and what its catalog only estimated. */
+  usdExact: z.number().default(0),
+  usdEstimated: z.number().default(0),
+  /** Of the above, what a plan paid for, where the harness can tell; absent where it cannot. */
+  plan: UsagePlanShape.optional(),
+})
+export type SessionUsage = z.infer<typeof SessionUsageShape>
+
 /**
  * Everything a worker tells us. This is the wire format between an in-session
  * agent and Tade, so it is a schema rather than a bare type.
@@ -369,10 +395,9 @@ export const WorkerSignal = z.discriminatedUnion('type', [
    */
   z.object({ type: z.literal('compacted'), run: RunId, at: z.number() }),
   /**
-   * What a turn consumed, in tokens and money. The harness prices it against
-   * its own model catalog, which is the only place that knows what was
-   * actually charged — a table we kept ourselves would be out of date the
-   * first time a provider changed anything.
+   * What a turn consumed, in tokens and money. The provider's response usage is
+   * authoritative where it reports a cost; otherwise the harness estimates from
+   * its model catalog, and `priced` says which of the two the total is.
    */
   z.object({
     type: z.literal('usage'),
@@ -386,6 +411,8 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     tokens: z.number().default(0),
     /** US dollars, as the harness computed them. */
     usd: z.number().default(0),
+    /** Whether the provider reported this total or the harness estimated it from its catalog. */
+    priced: z.enum(['exact', 'estimate']).optional(),
     /**
      * A plan paid for this turn, whatever the account it ran as is paid by:
      * for a harness that routes, where one sign-in reaches a ChatGPT plan and
@@ -393,6 +420,13 @@ export const WorkerSignal = z.discriminatedUnion('type', [
      * records as costing nothing — is never read as money of nought.
      */
     plan: z.boolean().optional(),
+  }),
+  /** The whole session's usage so far, as the harness's record and its pane footer read it. */
+  z.object({
+    type: z.literal('session_usage'),
+    run: RunId,
+    at: z.number(),
+    usage: SessionUsageShape,
   }),
   z.object({
     type: z.literal('exited'),
@@ -660,30 +694,11 @@ export interface WorkerCapabilities {
 export type { ToolEffect }
 
 /** What a task's agent has spent, from the harness's own record rather than what it reported. */
-export interface HarnessSpend {
-  input: number
-  output: number
-  cacheRead: number
-  cacheWrite: number
-  tokens: number
-  usd: number
+export interface HarnessSpend extends SessionUsage {
   /** How many priced entries were counted, so "none yet" is distinguishable. */
   messages: number
   /** The model its last reply ran on. */
   model: string | null
-  /**
-   * Of the above, what a plan paid for, where the harness can tell turn by
-   * turn: in `tokens`, and never in `usd`. Absent where it cannot,
-   * which is every harness whose account alone says whether a plan pays.
-   */
-  plan?: {
-    input: number
-    output: number
-    cacheRead: number
-    cacheWrite: number
-    tokens: number
-    messages: number
-  }
 }
 
 export function noHarnessSpend(): HarnessSpend {
@@ -694,6 +709,8 @@ export function noHarnessSpend(): HarnessSpend {
     cacheWrite: 0,
     tokens: 0,
     usd: 0,
+    usdExact: 0,
+    usdEstimated: 0,
     messages: 0,
     model: null,
   }

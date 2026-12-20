@@ -3,10 +3,10 @@
  ▾ AGENTS  2                         +    █│ refunds    agent    actions     +       claude-opus-5 ▾     high ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
    ! stripe-v15                880k tok   █│                                                                            
-     wants you to approve npm i stripe…   █│                                                                            
+  wants you to approve npm i s…  30m 00s  █│                                                                            
                                           █│                                                                            
- ▌ ⣠ refunds                      $0.62   █│                                                                            
- ▌   working                              ▕│                                                                            
+ ▌ ⣠ refunds                              █│                                                                            
+ ▌   working       0s · 460k tok · $0.62  ▕│                                                                            
                                           ▕│                                                                            
  ▸ SMART QUEUE          nothing is queued ▕│                                                                            
  ▸ AUTOMATIONS         nothing on a clock ▕│                                                                            
