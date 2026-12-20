@@ -62,7 +62,7 @@ Everything below is one rule read at different distances: **a judge answers, it 
    from the first look a window takes where there is a key) — or an advisory path, and an advisory
    path has a deadline and a way to be turned off. The advisory paths today are `caution` (a
    command an agent is held at, 4s) and `meant` (a sentence typed into search, 2.5s); the watches
-   are `jev.review` and `jev.verdicts`, both standing, and `jev.circles`, which is not.
+   are `jev.review`, `jev.verdicts`, `jev.circles` and `jev.mistakes`, all standing.
 3. **Keep the judgement out of the rule.** `deriveState`, `queueStateOf`, `readyToStart`,
    `checkPlan`, `decideApproval`, `dueNow` and `speakable` are pure and stay pure. A judge runs
    *before* them and changes only which facts they are handed.
