@@ -164,6 +164,9 @@ export function mountRail({
       {
         type: 'button',
         class: `rail-tile ${one.state}${one.on ? ' on' : ''}`,
+        // The place's id, stable however the label's prose changes: a rig or a
+        // test waits on this, never on words somebody rewrites.
+        'data-place': one.id,
         'aria-label': one.label,
         title: one.label,
         ...(one.on ? { 'aria-current': 'page' } : {}),

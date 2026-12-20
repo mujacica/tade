@@ -1,18 +1,22 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer as createHttp } from 'node:http'
-import { createServer } from 'node:net'
+import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadConfig, parseSetting, settingsOf, writeSetting } from '@tade/core'
+import { taskDir } from '@tade/core/home'
 import type { Forge } from '@tade/forges-core'
 import { LinkClient } from '@tade/protocol/client'
 import type { Glance } from '@tade/protocol/glance'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
 import type { PlaceHandler, PlaceReport, PlaceView, Relayed } from '@tade/protocol/place'
+import type { NodeSession } from '@tade/protocol/serve'
 import { exitFor, type Finding, said, worstOf } from '../../web/test/browser-plan.ts'
 import { setupPath } from '../src/desk.ts'
 import { keysPath, writeNodeKey } from '../src/node-keys.ts'
+import { boxFor } from '../src/nodes.ts'
 import { Server } from '../src/server.ts'
 import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 
@@ -40,9 +44,19 @@ import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 // holds it, `boxes.allow` changed and read back. Every write is checked to
 // have pressed no passkey: the login was the passkey (the two doors).
 //
+// Then what only the server has: a blueprint proposed for a project draws an
+// Inbox row and a card with its diff against the one applied, and Dismiss and
+// Apply are pressed from it, each journalled as the owner's act; and what a
+// task's box showed, under its agent's conversation (`shown-view.js`) — a
+// preview Opened into a new tab at its own origin, entered once, and Closed,
+// and a recording's video Played, screenshot Shown and trace saved, all fetched
+// with the session. The box behind them is a stand-in too: a dev server on this
+// machine and a node joined as `test/previews-server.test.ts` joins one.
+//
 // Then a laptop of the owner's links and reports itself over `tade/1` — a
 // scripted place (`PlaceHandler`) answering as a laptop's Tade does — so the
-// rail draws: its tile, its screen with what each agent waits on, Allow, a
+// rail draws: its tile (waited on by the place's id, never by its label's
+// prose), its screen with what each agent waits on, Allow, a
 // choice, the sheet of several questions, steer and Stop relayed down to it,
 // words said to its Tade, an agent opened on its screen and conversation, and
 // the phone's machine pill and sheet. Then every screen is walked, by its own
@@ -104,10 +118,16 @@ interface Page {
   keyboard: { press(key: string): Promise<void> }
   on(event: 'pageerror', hear: (error: Error) => void): void
   on(event: 'request', hear: (request: { method(): string; url(): string }) => void): void
+  waitForEvent(
+    event: 'download',
+    opts?: { timeout?: number },
+  ): Promise<{ suggestedFilename(): string }>
+  close(): Promise<void>
 }
 interface Context {
   newPage(): Promise<Page>
   newCDPSession(page: Page): Promise<{ send(method: string, params?: object): Promise<unknown> }>
+  waitForEvent(event: 'page', opts?: { timeout?: number }): Promise<Page>
   close(): Promise<void>
 }
 interface Engine {
@@ -159,6 +179,9 @@ async function engine(): Promise<Engine | null> {
     return await loaded.chromium.launch({
       headless: true,
       chromiumSandbox: false,
+      // A preview's own host (`<id>.preview.test`) is this machine's listener,
+      // as a wildcard DNS name would point it at: the rig names no real domain.
+      args: ['--host-resolver-rules=MAP *.preview.test 127.0.0.1'],
       ...(path === undefined ? {} : { executablePath: path }),
     })
   } catch (problem) {
@@ -400,6 +423,53 @@ function nodeStandIn(nodeHome: string) {
     return { id, link: 'https://claude.ai/oauth/authorize?FAKE=1' }
   }) as SignInAsk
   return { signIns: new SignIns({ node: async () => ask }), asked }
+}
+
+/**
+ * The node holding one task's box, as `tade/1` would answer it: its dev server
+ * is a plain server on this machine (`reach` dials it, as the node's dialer
+ * does inside a box), and what its test recorded is bytes the stand-in holds
+ * (`take`, in pieces held to their hash). Joined directly, as
+ * `test/previews-server.test.ts` does, so no real node or box is needed.
+ */
+function boxStandIn(server: Server, task: string, files: Record<string, Buffer>) {
+  const session: NodeSession = {
+    device: 'd_box',
+    ask: (async (verb: string, body: unknown) => {
+      if (verb === 'boxes')
+        return { boxes: [{ box: boxFor(task), task, state: 'running', lanes: [] }] }
+      if (verb === 'take') {
+        const { path, offset } = body as { path: string; offset: number }
+        const bytes = files[path]
+        if (bytes === undefined) throw new Error(`${path} could not be read`)
+        return {
+          size: bytes.length,
+          sha: createHash('sha256').update(bytes).digest('hex'),
+          offset,
+          base64: bytes.subarray(offset, offset + 30_000).toString('base64'),
+        }
+      }
+      throw new Error(`not asked here: ${verb}`)
+    }) as NodeSession['ask'],
+    attach: async () => 'not here',
+    reach: async (box, port, bytes, ended) => {
+      if (box !== boxFor(task)) return `there is no box ${box} on this node`
+      return new Promise((resolve) => {
+        const socket = connect(port, '127.0.0.1')
+        socket.once('connect', () =>
+          resolve({
+            write: (data: Uint8Array) => socket.write(data),
+            resize: () => {},
+            close: () => socket.end(),
+          }),
+        )
+        socket.once('error', () => resolve(`nothing listens on port ${port} in the box`))
+        socket.on('data', (data: Buffer) => bytes(new Uint8Array(data)))
+        socket.on('close', () => ended('the connection closed'))
+      })
+    },
+  }
+  return server.nodes.join({} as never, session)
 }
 
 /** A browser of its own — its own IndexedDB, so its own device key — with a passkey nobody presses. */
@@ -822,8 +892,10 @@ async function main(): Promise<void> {
   let laptop: Awaited<ReturnType<typeof laptopStandIn>> | null = null
   /** Stops the laptop's link: nothing until it has linked. */
   let unlinkLaptop = () => {}
+  /** Lets go of the box stand-in the Shown steps make: nothing until they do. */
+  let stopBox = () => {}
   try {
-    const { page, presses } = await browserOf(made, errors)
+    const { context, page, presses } = await browserOf(made, errors)
     failedOn = page
     const shows = (text: string) => page.waitForSelector(`text=${text}`, { timeout: WAIT })
     const linked = () =>
@@ -1499,6 +1571,186 @@ async function main(): Promise<void> {
       }
     })
 
+    // --- What only the server has: a blueprint waiting for its Apply, decided on the Inbox ---
+
+    const projectsHeld = server.holdProjects(() => ({ pay: {} }))
+    try {
+      await step('a blueprint dismissed', async () => {
+        const one = await server.environments.propose(
+          'pay',
+          'install:\n  - pnpm install\ntest: pnpm test\n',
+          { by: 'agent:pay/refunds', why: 'pnpm, and its tests' },
+        )
+        await page.goto(`${origin}/`)
+        await linked()
+        const row = `[data-group="blueprints"] [data-blueprint="${one.id}"]`
+        await page.waitForSelector(`${row} >> button.title:text-is("pay environment")`, {
+          timeout: WAIT,
+        })
+        await page.waitForSelector(
+          `${row}:has-text("A first blueprint"):has-text("proposed by agent:pay/refunds")`,
+          { timeout: WAIT },
+        )
+        // The card: what changes against the one applied, drawn as a diff, and both presses.
+        await page.click(`${row} >> button.title`)
+        const pane = `.pane-body[data-blueprint="${one.id}"]`
+        await page.waitForSelector(`${pane} pre.diff:has-text("pnpm test")`, { timeout: WAIT })
+        await page.waitForSelector(`${pane} >> button:text-is("Apply")`, { timeout: 1_000 })
+        await once(
+          () => page.click(`${pane} >> button:text-is("Dismiss")`),
+          () => page.waitForSelector(row, { state: 'detached', timeout: WAIT }),
+        )
+        const lines = await server.journal.range({
+          where: { types: ['blueprint_dismissed'] },
+          order: 'asc',
+          limit: 100,
+        })
+        const line = lines.find((each) => each.detail.id === one.id)
+        if (line === undefined || line.detail.by !== server.owner)
+          throw new Error('the dismissal is not in the journal as the owner’s')
+        return 'a blueprint proposed for pay drew an Inbox row and a card with its diff, Apply and Dismiss; Dismissed, the row went and the journal says who'
+      })
+
+      await step('a blueprint applied', async () => {
+        const one = await server.environments.propose(
+          'pay',
+          'install:\n  - pnpm install --frozen-lockfile\ntest: pnpm test -- --run\n',
+          { by: 'agent:pay/refunds', why: 'the lockfile kept' },
+        )
+        await page.goto(`${origin}/`)
+        await linked()
+        const row = `[data-group="blueprints"] [data-blueprint="${one.id}"]`
+        await page.waitForSelector(`${row} >> button.title:text-is("pay environment")`, {
+          timeout: WAIT,
+        })
+        await page.click(`${row} >> button.title`)
+        const pane = `.pane-body[data-blueprint="${one.id}"]`
+        await page.waitForSelector(`${pane} >> button:text-is("Dismiss")`, { timeout: 1_000 })
+        await once(
+          () => page.click(`${pane} >> button:text-is("Apply")`),
+          () => page.waitForSelector(row, { state: 'detached', timeout: WAIT }),
+        )
+        // Applied byte for byte what the card showed, and journalled as the owner's press on the desk.
+        const kept = await readFile(join(home, 'projects', 'pay', 'blueprint.yaml'), 'utf8')
+        if (kept !== one.text) throw new Error('the applied blueprint is not what the card showed')
+        const lines = await server.journal.range({
+          where: { types: ['blueprint_applied'] },
+          order: 'asc',
+          limit: 100,
+        })
+        const line = lines.find((each) => each.detail.id === one.id)
+        if (line === undefined || line.detail.by !== server.owner || line.detail.surface !== 'desk')
+          throw new Error('the apply is not in the journal as the owner’s press on the desk')
+        return 'a second blueprint Applied from its card: kept byte for byte as pay’s blueprint, and the journal says the owner applied it on the desk'
+      })
+    } finally {
+      projectsHeld()
+    }
+
+    // --- What a task's box showed, under its agent's conversation: a preview opened and closed, a recording played and saved ---
+
+    const SHOWN_TASK = 'pay/ui'
+    /** What the box's test recorded, by its path inside the checkout. */
+    const recorded: Record<string, Buffer> = {
+      'test-results/ui/video.webm': Buffer.alloc(70_000, 9),
+      'test-results/ui/shot.png': Buffer.alloc(4_000, 5),
+      'test-results/ui/trace.zip': Buffer.alloc(1_000, 7),
+    }
+
+    await step('a preview opened and closed', async () => {
+      // The task's own file, so its person may read it, as a started task has.
+      const dir = taskDir(home, SHOWN_TASK)
+      await mkdir(dir, { recursive: true })
+      await writeFile(
+        join(dir, 'task.yaml'),
+        `id: ${SHOWN_TASK}\nproject: pay\nintent_spoken: make the checkout\ntitle: UI\ncreated: 2026-12-13T08:00:00.000Z\nparked: false\n`,
+      )
+      // Previews are served at the name Settings keeps, on this machine's listener.
+      writeSetting(join(home, 'config.yaml'), 'boxes.previews', 'preview.test')
+      const dev = createHttp((req, res) => {
+        res.writeHead(200, { 'content-type': 'text/plain' })
+        res.end(`dev server: ${req.url} as ${req.headers.host}`)
+      })
+      await new Promise<void>((resolve) => dev.listen(0, '127.0.0.1', resolve))
+      const address = dev.address()
+      const devPort = typeof address === 'object' && address ? address.port : 0
+      const unjoin = boxStandIn(server, SHOWN_TASK, recorded)
+      stopBox = () => {
+        unjoin()
+        dev.close()
+      }
+      const preview = await server.previews.offer({
+        task: SHOWN_TASK,
+        port: devPort,
+        label: 'checkout',
+      })
+      await page.goto(`${origin}/desk/tasks/${SHOWN_TASK}`)
+      await linked()
+      // The card under the agent's conversation: the preview, with its Open and Close.
+      await page.waitForSelector('.card.shown:has-text("Shown")', { timeout: WAIT })
+      await page.waitForSelector(`.card.shown >> text=checkout · port ${devPort}`, {
+        timeout: WAIT,
+      })
+      if (SHOTS) await pictures(page, 'shown-preview')
+      // Open: a tab at once, sent to the one-time entry at the preview's own origin.
+      const opened = context.waitForEvent('page', { timeout: WAIT })
+      await page.click('.card.shown >> button:text-is("Open")')
+      const tab = await opened
+      tab.on('pageerror', (error) => errors.push(error.message))
+      await tab.waitForSelector(`text=dev server: / as localhost:${devPort}`, { timeout: WAIT })
+      const at = new URL(tab.url())
+      if (!at.hostname.endsWith('.preview.test') || at.port !== String(port))
+        throw new Error(
+          `the preview opened at ${tab.url()}, not at its own origin on this listener`,
+        )
+      await tab.close()
+      // Close: taken down, and with nothing left shown the card folds away.
+      await page.click('.card.shown >> button:text-is("Close")')
+      await page.waitForSelector(`.card.shown >> text=checkout`, {
+        state: 'detached',
+        timeout: WAIT,
+      })
+      await page.waitForSelector('.card.shown', { state: 'hidden', timeout: WAIT })
+      const lines = await server.journal.range({
+        where: { types: ['preview_closed'] },
+        order: 'asc',
+        limit: 100,
+      })
+      if (!lines.some((each) => each.detail.preview === preview.id))
+        throw new Error('the close is not in the journal')
+      return 'the Shown card under the agent’s conversation listed the preview; Open sent a new tab to its own origin, entered once, and the box’s page answered through it; Close took it down and the card folded away'
+    })
+
+    await step('a recording played and saved', async () => {
+      const kept = await server.recordings.keep({
+        task: SHOWN_TASK,
+        paths: Object.keys(recorded),
+        label: 'the checkout',
+      })
+      await page.reload()
+      await linked()
+      await page.waitForSelector(`.card.shown >> h3:text-is("the checkout")`, { timeout: WAIT })
+      // Played here, from a blob: address fetched with the session.
+      await page.click(`.card.shown >> .row:has-text("video.webm") >> button:text-is("Play")`)
+      await page.waitForSelector('.card.shown video', { state: 'attached', timeout: WAIT })
+      await page.click(`.card.shown >> .row:has-text("shot.png") >> button:text-is("Show")`)
+      await page.waitForSelector('.card.shown img[alt="shot.png"]', {
+        state: 'attached',
+        timeout: WAIT,
+      })
+      // A trace is handed over as a download, for its own viewer.
+      const downloaded = page.waitForEvent('download', { timeout: WAIT })
+      await page.click(`.card.shown >> .row:has-text("trace.zip") >> button:text-is("Download")`)
+      const save = await downloaded
+      if (save.suggestedFilename() !== 'trace.zip')
+        throw new Error(`the download was called ${save.suggestedFilename()}`)
+      if (SHOTS) await pictures(page, 'shown-recording')
+      // The box stand-in is let go: nothing after this needs its node or its dev server.
+      stopBox()
+      stopBox = () => {}
+      return `a recording kept of the task listed its files; the video Played and the screenshot Shown in the page, and the trace saved as ${kept.files.length} files’ download`
+    })
+
     // --- A laptop on the rail: a place of the owner's, its screen, its presses and its Tade ---
 
     await step('a laptop reports', async () => {
@@ -1519,21 +1771,28 @@ async function main(): Promise<void> {
       await page.goto(`${origin}/`)
       await linked()
       await page.waitForSelector('body.has-rail', { state: 'attached', timeout: WAIT })
-      // This server first, then the laptop, its name, that it is up and what waits there in its label.
-      await page.waitForSelector('.rail-tile[aria-label="studio-laptop, up, 3 waiting"]', {
-        timeout: WAIT,
-      })
+      // The tile by the place's id, never by its label: the label's prose is rewritten
+      // as the rail changes, and a wait on words breaks the day somebody rewrites them.
+      await page.waitForSelector(`nav.rail .rail-tile[data-place="${id}"]`, { timeout: WAIT })
       const tiles = await page.evaluate<string[]>(
-        "[...document.querySelectorAll('nav.rail .rail-tile')].map((one) => one.getAttribute('aria-label'))",
+        "[...document.querySelectorAll('nav.rail .rail-tile')].map((one) => one.getAttribute('data-place'))",
       )
-      if (tiles.length !== 2) throw new Error(`the rail has ${tiles.join(' | ')}`)
-      return 'a laptop of the owner’s linked over tade/1 and reported itself, and the rail drew this server and its tile, up, with what waits there'
+      if (tiles.length !== 2 || tiles[0] !== 'here' || tiles[1] !== id)
+        throw new Error(`the rail has ${tiles.join(' | ')}`)
+      // What waits there, as the badge counts it, and the label as the rail draws it now — read, not waited on.
+      const badge = await page.textContent(`nav.rail .rail-tile[data-place="${id}"] .rail-badge`)
+      if (badge !== String(laptopReport.inbox))
+        throw new Error(`the tile's badge says ${badge}, not ${laptopReport.inbox} waiting`)
+      const label = await page.evaluate<string | null>(
+        `document.querySelector('nav.rail .rail-tile[data-place="${id}"]')?.getAttribute('aria-label') ?? null`,
+      )
+      return `a laptop of the owner’s linked over tade/1 and reported itself, and the rail drew this server and its tile by its id, with ${laptopReport.inbox} waiting on its badge — its label reads “${label}”`
     })
 
     const laptopRow = (title: string) => `.place-screen li.row:has(.title:text-is("${title}"))`
 
     await step('the laptop’s screen', async () => {
-      await page.click('nav.rail .rail-tile[aria-label^="studio-laptop"]')
+      await page.click(`nav.rail .rail-tile[data-place="${laptop?.id}"]`)
       await page.waitForSelector('.place-screen .place-head h1:has-text("studio-laptop")', {
         timeout: WAIT,
       })
@@ -1776,6 +2035,7 @@ async function main(): Promise<void> {
     )
   } finally {
     unlinkLaptop()
+    stopBox()
     await made.close().catch(() => {})
     await server.close().catch(() => {})
     await github.close().catch(() => {})
