@@ -2,7 +2,15 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { drawPictures, PAGE_REEL, PICTURES, REEL, SERVER_REEL } from '../scripts/pictures.ts'
+import {
+  drawPictures,
+  HERO,
+  LOGOS,
+  PAGE_REEL,
+  PICTURES,
+  REELS,
+  SERVER_REEL,
+} from '../scripts/pictures.ts'
 import { SCENARIOS } from './screens/scenarios.ts'
 
 // The README's pictures.
@@ -42,18 +50,24 @@ const wanted = [
   ),
 ].map((match) => match[1])
 const drawn = [
-  REEL.file,
+  ...LOGOS.map((logo) => logo.file),
+  ...REELS.map((one) => one.file),
   ...PICTURES.map((picture) => picture.file),
+  HERO.file,
   PAGE_REEL.file,
   SERVER_REEL.file,
 ]
+
+/** Every picture that moves, which is every one but the stills. */
+const moving = drawn.filter((file) => !PICTURES.some((one) => one.file === file))
 
 describe('the pictures the README is made of', () => {
   it('draws each one from a scenario that still exists', () => {
     const names = new Set(SCENARIOS.map((scenario) => scenario.name))
     const missing = [
       ...PICTURES.map((one) => one.scenario),
-      ...REEL.frames.map((one) => one.scenario),
+      ...REELS.flatMap((one) => one.frames.map((frame) => frame.scenario)),
+      ...HERO.frames.flatMap((frame) => ('scenario' in frame ? [frame.scenario] : [])),
     ].filter((name) => !names.has(name))
     expect(missing).toEqual([])
   })
@@ -72,7 +86,7 @@ describe('the pictures the README is made of', () => {
   })
 
   it('says what each one shows, for anybody who cannot see it', () => {
-    for (const picture of [...PICTURES, REEL, PAGE_REEL, SERVER_REEL])
+    for (const picture of [...PICTURES, ...REELS, HERO, PAGE_REEL, SERVER_REEL])
       expect(picture.about.length).toBeGreaterThan(40)
   })
 
@@ -96,6 +110,35 @@ describe('the pictures the README is made of', () => {
     const files = readdirSync(images).filter((file) => file.endsWith('.svg'))
     expect(files.filter((file) => !wanted.includes(file))).toEqual([])
     expect(drawn.filter((file) => !files.includes(file))).toEqual([])
+  })
+
+  it('puts the logo at the top, one for a dark page and one for a light one', () => {
+    // GitHub picks between the two by the reader's scheme, so the README has to
+    // name both in one `<picture>`, before anything else is said.
+    const top = readme.slice(0, readme.indexOf('\n## '))
+    const [dark, light] = LOGOS.map((logo) => `${AT}${logo.file}`)
+    expect(top).toContain(`<source media="(prefers-color-scheme: dark)" srcset="${dark}">`)
+    expect(top).toContain(`<source media="(prefers-color-scheme: light)" srcset="${light}">`)
+    expect(top.indexOf(dark!)).toBeLessThan(top.indexOf(`${AT}${HERO.file}`))
+  })
+
+  it('shows the window, a phone and the server’s desk in the hero', () => {
+    const pages = HERO.frames.flatMap((frame) => ('page' in frame ? [frame.page] : []))
+    expect(pages).toEqual(expect.arrayContaining(['away', 'away-phone', 'server']))
+    expect(HERO.frames.length - pages.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('keeps every moving picture still for somebody who asked for less movement', async () => {
+    // A README is read by people who turned animation off; each picture that
+    // moves carries its own `prefers-reduced-motion`, since an `<img>` takes
+    // no stylesheet from the page around it, and no script either.
+    const all = await drawPictures()
+    for (const file of moving) {
+      const svg = all.find((one) => one.file === file)?.svg ?? ''
+      expect(svg, file).toMatch(/@keyframes/)
+      expect(svg, file).toMatch(/prefers-reduced-motion:reduce/)
+      expect(svg, file).not.toMatch(/<script/i)
+    }
   })
 
   it('holds the file on disk to what the renderer draws today', async () => {

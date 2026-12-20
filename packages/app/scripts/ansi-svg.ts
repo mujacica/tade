@@ -438,6 +438,26 @@ export function shot(grid: Grid, opts: ShotOptions = {}): string {
   return `${open(width, height, opts.title ?? 'Tade')}${head}${body(grid, originX, originY, theme)}</svg>\n`
 }
 
+/**
+ * One screen with no window around it: its ground and what is drawn on it, a
+ * margin of half a pad all round, for a picture that frames it itself — the
+ * README's hero, where a terminal screen is one frame among pages
+ * (`page-svg.ts`). The font is said on the group, since the picture it goes
+ * in may say none.
+ */
+export function screen(
+  grid: Grid,
+  theme: Theme = THEME,
+): { svg: string; width: number; height: number } {
+  const width = (grid[0]?.length ?? 0) * CW + PAD
+  const height = grid.length * CH + PAD
+  const svg =
+    `<g font-family="${FONT_STACK}" font-size="${FONT}">` +
+    `<rect width="${round(width)}" height="${round(height)}" rx="5" fill="${theme.background}"/>` +
+    `${body(grid, PAD / 2, PAD / 2, theme)}</g>`
+  return { svg, width, height }
+}
+
 export interface Shot {
   grid: Grid
   /** How long it stays, in seconds. */

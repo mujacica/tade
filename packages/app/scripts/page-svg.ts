@@ -17,9 +17,16 @@ import { THEME } from './terminal.ts'
 // the README (`ansi-svg.ts`): a dark border, three dots, a caption. The caption
 // is the address the frame is a picture of.
 
-/** One frame: a desk is one still; a phone frame is several phones side by side. */
+/**
+ * One frame: a desk is one still; a phone frame is several phones side by side;
+ * and a terminal frame is a screen of the window (`ansi-svg.ts`'s `screen`),
+ * scaled to the room and centred in it — the README's hero, which is the window
+ * and the pages one after another.
+ */
 export interface PageFrame {
   stills: readonly Still[]
+  /** A screen of the window instead of stills: its drawing and its size. */
+  screen?: { svg: string; width: number; height: number }
   /** Seconds it stays. */
   hold: number
   /** The caption in the frame's bar while it shows. */
@@ -95,6 +102,15 @@ function phones(stills: readonly Still[], opts: PageReelOptions, top: number): s
   return out.join('')
 }
 
+/** A screen of the window, as large as the room lets it be, in the middle of it. */
+function scaled(screen: NonNullable<PageFrame['screen']>, opts: PageReelOptions, top: number) {
+  const by = Math.min(opts.width / screen.width, opts.height / screen.height)
+  const x = PAD / 2 + (opts.width - screen.width * by) / 2
+  const y = top + (opts.height - screen.height * by) / 2
+  const at = (n: number) => `${Math.round(n * 100) / 100}`
+  return `<g transform="translate(${at(x)} ${at(y)}) scale(${at(by * 1000) === '1000' ? 1 : Math.round(by * 10_000) / 10_000})">${screen.svg}</g>`
+}
+
 /** A reel of the page: each frame shown in turn, forever, cut the way the window's reel is. */
 export function pageReel(frames: readonly PageFrame[], opts: PageReelOptions): string {
   const width = opts.width + PAD
@@ -144,8 +160,9 @@ export function pageReel(frames: readonly PageFrame[], opts: PageReelOptions): s
   const drawn = frames.map((frame, i) => {
     const caption = `<text x="${width / 2}" y="${BAR / 2 + 4}" fill="${THEME.caption}" font-family="${FONT_STACK}" font-size="12" text-anchor="middle">${escaped(frame.caption)}</text>`
     const only = frame.stills.length === 1 ? frame.stills[0] : undefined
-    const inside =
-      only !== undefined && only.width === opts.width && only.height === opts.height
+    const inside = frame.screen
+      ? scaled(frame.screen, opts, BAR)
+      : only !== undefined && only.width === opts.width && only.height === opts.height
         ? `<foreignObject x="${PAD / 2}" y="${BAR}" width="${opts.width}" height="${opts.height}">${page(only)}</foreignObject>`
         : phones(frame.stills, opts, BAR)
     return framed(i, `${caption}${inside}`, frame.about)

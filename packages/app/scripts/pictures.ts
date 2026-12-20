@@ -4,8 +4,9 @@ import { stillsOf, type Visit, type WorldAt } from '../../web/scripts/still.ts'
 import { draw } from '../src/view.ts'
 import { AWAY_PHONE, DESK, PHONE } from '../test/screens/scenarios/away-page.ts'
 import { SCENARIOS, type Scenario } from '../test/screens/scenarios.ts'
-import { type Box, cropGrid, reel, type Shot, shot } from './ansi-svg.ts'
-import { pageReel } from './page-svg.ts'
+import { type Box, cropGrid, reel, type Shot, screen, shot } from './ansi-svg.ts'
+import { DARK_LOGO, LIGHT_LOGO, logo } from './logo-svg.ts'
+import { type PageFrame, pageReel } from './page-svg.ts'
 import { type Grid, toGrid } from './terminal.ts'
 
 // The pictures the README is made of.
@@ -54,34 +55,159 @@ export interface Reel {
   file: string
   about: string
   title?: string
-  /** The frames, in order, with how long each is held in seconds. */
+  /**
+   * The frames, in order, with how long each is held in seconds. Every frame
+   * is drawn at the size of the first one's scenario: a taller window draws
+   * more of the same list, never something else, and `pictures.test.ts` holds
+   * every frame of a reel to the first one's width.
+   */
   frames: readonly { scenario: string; hold: number }[]
 }
 
 /**
- * The demo at the top of the README: one request, from asking to what its work
- * came to.
+ * The features, a reel each: several screens of one part of Tade one after
+ * another, so the README shows a group of features in one picture rather
+ * than a still per feature.
  *
- * It ends on the agent's ACTIONS tab — its own commits, the review it is out
- * for and the project's checks run here — because that is what the README says
- * Tade is for, agent work becoming merged work, and a demo that stops at an
- * agent working shows the half every tool already has.
+ * `window.svg` opens on an agent asking for approval in the whole window,
+ * because whatever draws no animation — a thumbnailer, and the card tade.sh
+ * unfurls a link with, which is this file at its own 1032 × 630 — shows the
+ * first frame.
  */
-export const REEL: Reel = {
+export const REELS: readonly Reel[] = [
+  {
+    file: 'window.svg',
+    title: 'tade — agents',
+    about:
+      'Agents in the Tade window: one held at a command it wants to run, with Allow once and ' +
+      'Deny; one at work, its reads and edits folded to a line and what it is writing now; a ' +
+      'changed file open in the editor with a comment being written on a line; and two agents ' +
+      'the forecast says would collide in one file, each marked ⇄.',
+    frames: [
+      { scenario: 'watching-an-agent', hold: 4 },
+      { scenario: 'an-agent-on-pi-durable', hold: 4 },
+      { scenario: 'commenting-on-a-change-in-the-editor', hold: 4 },
+      { scenario: 'work-that-would-collide', hold: 4 },
+    ],
+  },
+  {
+    file: 'orchestrator.svg',
+    title: 'tade — the orchestrator',
+    about:
+      'The orchestrator: answering a request with each tool shown as it runs and one failing ' +
+      'with the reason; changing approvals.mode on your own words; the plan, a column per step ' +
+      'and the reason for every wait; a watch that starts an agent on each new Sentry issue; ' +
+      'and push to talk.',
+    frames: [
+      { scenario: 'orchestrator-at-work', hold: 4 },
+      { scenario: 'a-setting-changed-on-your-words', hold: 4 },
+      { scenario: 'the-plan', hold: 4 },
+      { scenario: 'a-watch', hold: 4 },
+      { scenario: 'talking', hold: 3 },
+    ],
+  },
+  {
+    file: 'inbox.svg',
+    title: 'tade — every machine',
+    about:
+      'The Inbox and the machine rail: what waits on you on every machine in one list, the ' +
+      'question in front with its numbered answers and what comes next; then a linked Tade ' +
+      'Server chosen on the rail with its projects as tabs, one of its agents asking to run ' +
+      'gh api, and its own orchestrator.',
+    frames: [
+      { scenario: 'the-inbox', hold: 5 },
+      { scenario: 'a-project-on-another-machine', hold: 3 },
+      { scenario: 'an-agent-on-another-machine', hold: 4 },
+      { scenario: 'another-machines-orchestrator', hold: 4 },
+    ],
+  },
+  {
+    file: 'work.svg',
+    title: 'tade — what the work came to',
+    about:
+      'What an agent’s work came to: its own commits, the review it is out for and the ' +
+      'project’s checks run here, the tests red; a review with its checks and verdicts; and ' +
+      'the failing check opened, with the file and line it failed at.',
+    frames: [
+      { scenario: 'what-an-agent-has-done', hold: 5 },
+      { scenario: 'a-review-in-front-of-you', hold: 4 },
+      { scenario: 'a-check-that-failed-opened', hold: 4 },
+    ],
+  },
+  {
+    file: 'jev.svg',
+    title: 'tade — Jev',
+    about:
+      'Jev, the judge: what it read today and where every finding stands; Evaluations by model ' +
+      '— agents that landed work, first push green, what the judge raised and what a landed ' +
+      'agent cost; and how often each of the judge’s questions was right.',
+    frames: [
+      { scenario: 'what-jev-flagged', hold: 4 },
+      { scenario: 'evaluations-by-model', hold: 4 },
+      { scenario: 'evaluations-the-judge', hold: 4 },
+    ],
+  },
+  {
+    file: 'extensions.svg',
+    title: 'tade — extensions, models and search',
+    about:
+      'Extensions and MCP servers, each with its tools and what it needs; the model picker, ' +
+      'saying what pays for each model; Accounts, with how much of a plan is used; and ctrl+k ' +
+      'search over agents, files and lines in every worktree.',
+    frames: [
+      { scenario: 'extensions', hold: 4 },
+      { scenario: 'mcp-servers', hold: 4 },
+      { scenario: 'choosing-a-model', hold: 4 },
+      { scenario: 'settings-accounts', hold: 4 },
+      { scenario: 'searching', hold: 4 },
+    ],
+  },
+]
+
+/** A frame of the hero: a screen of the window, or one of the pages' own screens. */
+export type HeroFrame =
+  | { scenario: string; hold: number; caption: string }
+  | { page: 'away' | 'away-phone' | 'server'; hold: number }
+
+/**
+ * The picture at the top of the README: the window, the Inbox, the away view
+ * on a laptop and on a phone, and Tade Server's desk, one after another.
+ *
+ * One reel of two kinds of frame — the window's screens drawn by `draw` and
+ * scaled into the room (`ansi-svg.ts`'s `screen`), and the pages' own screens
+ * from `PAGE_REEL` and `SERVER_REEL`, the first of each, in dark — cut by the
+ * same stylesheet (`page-svg.ts`). Every one is drawn by the program, so
+ * the hero changes when anything it shows does.
+ */
+export const HERO = {
   file: 'tade.svg',
-  title: 'tade',
   about:
-    'Tade in a terminal: a project with nothing running, a request typed to the orchestrator, ' +
-    'the orchestrator calling its tools, an agent at work and asking for approval, and then what ' +
-    'its work came to — its own commits, the review it is out for and the project’s checks run here.',
+    'Tade: an agent in the window asking to run a command, with Allow once and Deny; the ' +
+    'orchestrator answering a request, each tool shown as it runs; the Inbox, what waits on ' +
+    'you on every machine; the same work on a laptop’s browser and on a phone; and Tade ' +
+    'Server’s desk.',
+  width: 1280,
+  height: 800,
+  /** The window's size for its screens: a wide terminal, scaled into the room. */
+  screen: { width: 160, height: 46 },
   frames: [
-    { scenario: 'first-open', hold: 3 },
-    { scenario: 'typing-to-tade', hold: 3 },
-    { scenario: 'orchestrator-at-work', hold: 4 },
-    { scenario: 'watching-an-agent', hold: 4 },
-    { scenario: 'what-an-agent-has-done', hold: 5 },
-  ],
-}
+    { scenario: 'watching-an-agent', hold: 4, caption: 'tade — an agent asking to run a command' },
+    { scenario: 'orchestrator-at-work', hold: 4, caption: 'tade — the orchestrator at work' },
+    { scenario: 'the-inbox', hold: 4, caption: 'tade — the Inbox, from every machine' },
+    { page: 'away', hold: 4 },
+    { page: 'away-phone', hold: 5 },
+    { page: 'server', hold: 4 },
+  ] as readonly HeroFrame[],
+} as const
+
+/**
+ * The logo at the top of the README, one for a dark page and one for a light
+ * one (`logo-svg.ts`): the Tade mark turning beside the wordmark.
+ */
+export const LOGOS = [
+  { file: 'logo-dark.svg', ink: DARK_LOGO },
+  { file: 'logo-light.svg', ink: LIGHT_LOGO },
+] as const
 
 /**
  * The Desk, as the README shows it: on a laptop, and then on a phone — the
@@ -312,92 +438,12 @@ export const SERVER_INTAKE_PHONE = {
   },
 } as const satisfies PageStill
 
+/**
+ * The stills: a part of one screen, where the point is that part. Most of the
+ * window is in `REELS` now; a still is for what reads best small, beside a
+ * line of text.
+ */
 export const PICTURES: readonly Picture[] = [
-  {
-    file: 'window.svg',
-    scenario: 'watching-an-agent',
-    title: 'tade — checkout',
-    about:
-      'The Tade window: agents down the left with what each has spent, the changes they have made, ' +
-      'the files, an agent in the middle — what it was asked, what it found, its reads ' +
-      'and edits on one line — held at a command it wants to run, and the orchestrator below.',
-  },
-  {
-    file: 'work.svg',
-    scenario: 'what-an-agent-has-done',
-    title: 'tade — what an agent has done',
-    about:
-      'The ACTIONS tab beside an agent: the commits that carry its own task’s trailer with what ' +
-      'each touched, what is changed and not committed and whose that is, the pull request it is ' +
-      'out for, and the project’s own checks run here — a tick each, a mark for how long it took ' +
-      'beside the figure, and what it counted, with the tests red and the file they failed in.',
-  },
-  {
-    file: 'collide.svg',
-    scenario: 'work-that-would-collide',
-    crop: { top: 2, left: 0, width: 90, height: 13 },
-    title: 'tade — work that would collide',
-    about:
-      'Two agents the conflict forecast says would collide, both with uncommitted changes in one ' +
-      'file: each wears ⇄ after its name down the side, and in the plan the line under its box ' +
-      'names the other — while the work queued after both waits for them, and nothing is stopped.',
-  },
-  {
-    file: 'evaluations.svg',
-    scenario: 'evaluations-by-model',
-    crop: 'panel',
-    about:
-      'Evaluations by model: for each one, how many agents ran on it, how many finished and landed, ' +
-      'how often the first push was green, the reds caught on this machine before CI, what the ' +
-      'judge raised and how its verdicts came out, what a landed agent cost — billed money and a ' +
-      'plan’s list price each over its own agents — and how long work took to finish. Counts ' +
-      'first, and a rate only from five.',
-  },
-  {
-    file: 'reviews.svg',
-    scenario: 'what-an-agent-has-done',
-    crop: { top: 2, width: 29, height: 21 },
-    about:
-      'The REVIEWS section down the side: every review open on the project you are in, each as two ' +
-      'rows — its number and title over where it stands, and under that what its checks and ' +
-      'verdicts came to and how long it has been open. A draft with red checks, one that is ready, ' +
-      'one that wants you.',
-  },
-  {
-    file: 'orchestrator.svg',
-    scenario: 'orchestrator-at-work',
-    crop: { top: 22, height: 12 },
-    about:
-      'The orchestrator answering "run the webhook tests and tell me what broke": each tool it ' +
-      'called shown as it runs, one failing with the reason, and what it is doing about it.',
-  },
-  {
-    file: 'settings-on-your-words.svg',
-    scenario: 'a-setting-changed-on-your-words',
-    crop: { top: 24, height: 6 },
-    about:
-      'Asked to "turn approvals to policy", the orchestrator reads the settings, changes ' +
-      'approvals.mode to policy with your sentence passed along as what you said, and says it ' +
-      'applies when Tade next starts.',
-  },
-  {
-    file: 'durable-lane.svg',
-    scenario: 'an-agent-on-pi-durable',
-    crop: { top: 2, left: 31, width: 89, height: 21 },
-    about:
-      'An agent, its lane as Tade draws it: what you asked on a band of its own, its ' +
-      'answers after a dot, a stretch of reads, edits and a test run folded to one grey line in ' +
-      'words, what it is writing now and for how long, and the line you type on with its time and ' +
-      'tokens under it.',
-  },
-  {
-    file: 'voice.svg',
-    scenario: 'talking',
-    title: 'tade — push to talk',
-    about:
-      'Push to talk: the strip says it is listening, a level meter moves with your voice, and ' +
-      'letting go sends what you said.',
-  },
   {
     file: 'agents.svg',
     scenario: 'every-kind-of-agent',
@@ -405,66 +451,6 @@ export const PICTURES: readonly Picture[] = [
     about:
       'Agents down the side, one of each kind: working, idle, waiting for approval, failed, ' +
       'finished, queued and paused.',
-  },
-  {
-    file: 'approval.svg',
-    scenario: 'watching-an-agent',
-    crop: { top: 10, left: 30, width: 70, height: 12 },
-    about:
-      'An agent at work — what it understood, the files it read and edited — stopped at a command ' +
-      'it wants to run, with Allow once and Deny beside it.',
-  },
-  {
-    file: 'plan.svg',
-    scenario: 'the-plan',
-    crop: { top: 2, left: 31, width: 89, height: 24 },
-    title: 'tade — the plan',
-    about:
-      'The whole plan at once, from `plan` on the SMART QUEUE: a column per step, a box per task ' +
-      'with what it is doing, an arrow for every wait, and under it the reason for each one.',
-  },
-  {
-    file: 'watches.svg',
-    scenario: 'a-watch',
-    crop: { top: 2, left: 29, width: 91, height: 21 },
-    about:
-      'A watch the Sentry extension offers: every hour it looks, starts an agent on each new ' +
-      'issue, and keeps what it found and every look — including the ones that went wrong.',
-  },
-  {
-    file: 'diff.svg',
-    scenario: 'commenting-on-a-change-in-the-editor',
-    crop: 'panel',
-    about:
-      'A changed file clicked in CHANGES: the editor it opens in, with git’s answer drawn into it — ' +
-      'added lines green, the line that was there red — and a comment being written on a line, ' +
-      'to Tade, with another kept and both waiting to be sent.',
-  },
-  {
-    file: 'search.svg',
-    scenario: 'searching',
-    crop: 'panel',
-    about:
-      'ctrl+k: one box over agents, files in every worktree and the lines inside them, each result ' +
-      'saying which project and which agent it belongs to — and an agent found by what it was ' +
-      'asked for rather than by what it is called, with the line that said so under its name.',
-  },
-  {
-    file: 'jev.svg',
-    scenario: 'what-jev-flagged',
-    crop: 'panel',
-    about:
-      'What Jev has read this week and what it cost, each question by how often it fired and how ' +
-      'often a person said it was right, whether its probabilities mean what they say, and every ' +
-      'finding with what became of it.',
-  },
-  {
-    file: 'notes.svg',
-    scenario: 'adding-a-note',
-    crop: 'panel',
-    about:
-      'A note being written: about this project or about everything, kept word for word, the same ' +
-      'thing that saying "remember …" to Tade does.',
   },
   {
     file: 'spend.svg',
@@ -475,48 +461,6 @@ export const PICTURES: readonly Picture[] = [
       'money nobody priced marked where it is read and a plan’s own turns counted as the plan ' +
       'they are, what that bought in commits and lines, how the project’s own checks have been ' +
       'going, and each project against the budget you set it.',
-  },
-  {
-    file: 'extensions.svg',
-    scenario: 'extensions',
-    crop: 'panel',
-    about:
-      'The Extensions panel: every one of them down the side with what it is doing at a glance, ' +
-      'and the one you are on beside it — what it is for in the work you do, what you can press, ' +
-      'what it can be given, every tool it brings, and what it offers to watch.',
-  },
-  {
-    file: 'accounts.svg',
-    scenario: 'settings-accounts',
-    crop: 'panel',
-    about:
-      'Accounts: your own sign-in with how much of its plan is used and how many agents ' +
-      'run as it, a second account beside it that new agents in one project run as, what can be ' +
-      'done to each, and that any agent can read the keys kept in config.yaml.',
-  },
-  {
-    file: 'inbox.svg',
-    scenario: 'the-inbox',
-    crop: { top: 0, height: 25 },
-    about:
-      'The Inbox: the rail’s first tile, violet with the count of what waits on you on every ' +
-      'machine, above this Mac, the VPS and the lab box, each with an edge in the colour of the ' +
-      'most severe thing on it. Down the side what waits, grouped — needs you, documents to ' +
-      'decide, proposals, red checks — each item its agent, how long, and its project. In the ' +
-      'middle the question in front: its project and agent, what it asks, two numbered answers ' +
-      'with the recommended one in amber, a box under them to answer in your own words, Open ' +
-      'agent and Later apart, and handing it to Tade under them; beside it, what comes next.',
-  },
-  {
-    file: 'machines.svg',
-    scenario: 'a-project-on-another-machine',
-    crop: { top: 0, height: 21 },
-    about:
-      'Every machine down the left under the Inbox: this Mac, the VPS and the lab box, each a ' +
-      'letter in a box of its own colour with an edge in the colour of the most severe thing ' +
-      'there, and the VPS open, where you stand. Its projects are the tabs along the top, tade and web, each carrying the marks ' +
-      'the VPS gave its agents; standing in tade, the side lists its agents, its queued work and ' +
-      'its schedules, and the pane says where it is and how it stands.',
   },
   {
     file: 'away-machines.svg',
@@ -560,9 +504,15 @@ export function panelBox(grid: Grid): Box {
   throw new Error('no panel on this screen')
 }
 
-function gridOf(name: string, crop?: Box | 'panel') {
+/**
+ * A scenario drawn, at its own size or at `size` — the window laid out again
+ * for the room, as a terminal of that size would — and cut to `crop`.
+ */
+function gridOf(name: string, crop?: Box | 'panel', size?: { width: number; height: number }) {
   const scenario = scenarioNamed(name)
-  const grid = toGrid(draw(scenario.state, scenario.frame).rows)
+  const grid = toGrid(
+    draw(scenario.state, size ? { ...scenario.frame, ...size } : scenario.frame).rows,
+  )
   if (!crop) return grid
   return cropGrid(grid, crop === 'panel' ? panelBox(grid) : crop)
 }
@@ -578,6 +528,33 @@ export interface Written {
   bytes: number
 }
 
+/** A page's screens, on a laptop then on phones, in `theme`, as frames of a reel. */
+async function pageFrames(
+  reel: typeof PAGE_REEL | typeof SERVER_REEL,
+  theme: 'dark' | 'light',
+): Promise<{ desk: PageFrame[]; phone: PageFrame }> {
+  const stills = await stillsOf(reel.world, [
+    { ...reel.desk, theme },
+    { ...reel.phone, theme },
+  ])
+  const desk = stills.slice(0, reel.desk.paths.length)
+  const phone = stills.slice(reel.desk.paths.length)
+  return {
+    desk: desk.map((still) => ({
+      stills: [still],
+      hold: reel.deskHold,
+      caption: `${reel.at}${still.path} · ${theme}`,
+      about: `${still.path} on a laptop, ${theme}`,
+    })),
+    phone: {
+      stills: phone,
+      hold: reel.phoneHold,
+      caption: `${reel.at} on a phone · ${theme}`,
+      about: `${reel.phone.paths.join(', ')} on a phone, ${theme}`,
+    },
+  }
+}
+
 /**
  * A page's reel: the page run over its world, a frame a screen on a laptop,
  * then the phones — in dark, then again in light. The page follows the
@@ -588,33 +565,62 @@ async function drawPage(
   reel: typeof PAGE_REEL | typeof SERVER_REEL,
   label: string,
 ): Promise<Drawn> {
-  const frames = []
+  const frames: PageFrame[] = []
   for (const theme of ['dark', 'light'] as const) {
-    const stills = await stillsOf(reel.world, [
-      { ...reel.desk, theme },
-      { ...reel.phone, theme },
-    ])
-    const desk = stills.slice(0, reel.desk.paths.length)
-    const phone = stills.slice(reel.desk.paths.length)
-    frames.push(
-      ...desk.map((still) => ({
-        stills: [still],
-        hold: reel.deskHold,
-        caption: `${reel.at}${still.path} · ${theme}`,
-        about: `${still.path} on a laptop, ${theme}`,
-      })),
-      {
-        stills: phone,
-        hold: reel.phoneHold,
-        caption: `${reel.at} on a phone · ${theme}`,
-        about: `${reel.phone.paths.join(', ')} on a phone, ${theme}`,
-      },
-    )
+    const { desk, phone } = await pageFrames(reel, theme)
+    frames.push(...desk, phone)
   }
   return {
     file: reel.file,
     svg: pageReel(frames, { width: reel.width, height: reel.height, label }),
   }
+}
+
+/**
+ * The hero: the window's screens and the pages' first screens, in dark, one
+ * reel. Each page frame is the first of what its own reel shows.
+ */
+async function drawHero(): Promise<Drawn> {
+  const [away, server] = await Promise.all([
+    pageFrames(PAGE_REEL, 'dark'),
+    pageFrames(SERVER_REEL, 'dark'),
+  ])
+  const pages = {
+    away: away.desk[0],
+    'away-phone': away.phone,
+    server: server.desk[0],
+  }
+  const frames: PageFrame[] = HERO.frames.map((frame) => {
+    if ('page' in frame) {
+      const found = pages[frame.page]
+      if (!found) throw new Error(`the hero has no ${frame.page} page to show`)
+      return { ...found, hold: frame.hold }
+    }
+    return {
+      stills: [],
+      screen: screen(gridOf(frame.scenario, undefined, HERO.screen)),
+      hold: frame.hold,
+      caption: frame.caption,
+      about: frame.scenario,
+    }
+  })
+  return {
+    file: HERO.file,
+    svg: pageReel(frames, { width: HERO.width, height: HERO.height, label: HERO.about }),
+  }
+}
+
+/** A reel of the window's screens, every frame at the first one's size. */
+function drawReel(one: Reel): Drawn {
+  const first = one.frames[0]
+  if (!first) throw new Error(`${one.file} has no frames`)
+  const size = scenarioNamed(first.scenario).frame
+  const shots: Shot[] = one.frames.map((frame) => ({
+    grid: gridOf(frame.scenario, undefined, { width: size.width, height: size.height }),
+    hold: frame.hold,
+    about: frame.scenario,
+  }))
+  return { file: one.file, svg: reel(shots, one.title === undefined ? {} : { title: one.title }) }
 }
 
 /**
@@ -629,13 +635,9 @@ async function drawPage(
  * does: it asks, and draws when it is answered.
  */
 export async function drawPictures(): Promise<Drawn[]> {
-  const shots: Shot[] = REEL.frames.map((frame) => ({
-    grid: gridOf(frame.scenario),
-    hold: frame.hold,
-    about: frame.scenario,
-  }))
   const drawn: Drawn[] = [
-    { file: REEL.file, svg: reel(shots, REEL.title === undefined ? {} : { title: REEL.title }) },
+    ...LOGOS.map((one) => ({ file: one.file, svg: logo(one.ink) })),
+    ...REELS.map(drawReel),
   ]
   for (const picture of PICTURES) {
     drawn.push({
@@ -648,6 +650,7 @@ export async function drawPictures(): Promise<Drawn[]> {
   }
   drawn.push(
     ...(await Promise.all([
+      drawHero(),
       drawPage(PAGE_REEL, 'Tade’s away view'),
       drawPage(SERVER_REEL, 'Tade Server’s desk'),
     ])),

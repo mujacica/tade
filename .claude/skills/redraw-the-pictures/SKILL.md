@@ -146,6 +146,32 @@ for answers `notInPicture`, and a screen showing that is refused rather than dra
 is a path on `SERVER_REEL` and its routes added to the world's `read`; the named ones tade.sh asks
 for are `SERVER_*_PAGE`, held by `packages/app/test/server-stills.test.ts`.
 
+## What the README is made of
+
+- **The logo** (`LOGOS`, `scripts/logo-svg.ts`): the Tade mark from `@tade/core/tade-mark`, turning
+  half a turn and resting, beside the setup screen's `WORDMARK` in its `WORDMARK_SHADES`. Two of it,
+  `logo-dark.svg` and `logo-light.svg`, picked by the README's `<picture>` and
+  `prefers-color-scheme`, because the crown's pale amber is gone on a white page.
+- **The hero** (`HERO`, `tade.svg`): the window's screens drawn at 160 × 46 and scaled into the room
+  (`ansi-svg.ts`'s `screen`), then the first screens of `PAGE_REEL` and `SERVER_REEL` in dark — one
+  `pageReel`, so a terminal frame and a page frame are cut by the same stylesheet.
+- **A reel per group of features** (`REELS`): several scenarios at the first one's size, one after
+  another. A taller scenario is laid out again at that size (`gridOf`'s `size`), never cropped.
+  `window.svg` stays 1032 × 630 with an agent asking for approval first: tade.sh's link card is its
+  first frame.
+- **A few stills** (`PICTURES`), for what reads best small beside the text.
+
+Every moving one is pure CSS — GitHub draws a README's SVG as an `<img>`, which runs no script — and
+`pictures.test.ts` holds each to its own `prefers-reduced-motion`. To look at one moving, open it as
+an `<img>` in a browser and wait: an image's animation runs on its own clock, and a page cannot seek it.
+
+**Draw from a clean tree.** Several agents share this checkout, and `pnpm screens --assets` draws
+whatever is in it, half-done work included — a still of the server's desk will happily read
+somebody's uncommitted desk and draw `undefined of undefined`. When the tree holds work that is not
+yours, `git archive HEAD` into a scratch folder, put your own changed files in, link the
+`node_modules` folders across — the `@tade/*` links are relative, so copy those, never link them —
+and draw there.
+
 ## Adding a picture
 
 1. Add a scenario to the file for what it is about under `packages/app/test/screens/scenarios/` —
@@ -154,14 +180,15 @@ for are `SERVER_*_PAGE`, held by `packages/app/test/server-stills.test.ts`.
 2. Add an entry to `PICTURES` in `packages/app/scripts/pictures.ts`: the file, the scenario, the
    crop (a rectangle, or `'panel'` for whatever panel floats over the window), and `about` — what
    somebody who cannot see it is told, which is the alt text and is not optional.
+   A frame of a reel is an entry in `REELS` instead, and of the hero an entry in `HERO.frames`.
 3. Reference it from `README.md`. `packages/app/test/pictures.test.ts` fails on a picture the README
    asks for that nothing draws, on a file in `images/` that nothing shows, and on a file whose bytes
    are not what the renderer draws today.
 4. `pnpm screens --assets`.
 
-**The README is short on purpose**: a picture and two or three sentences per feature, for the
-features that matter most — the detail lives in the skills and beside the code. A new picture
-usually replaces one rather than adding a section. Dropping one is its `PICTURES` entry, its file
+**The README is short on purpose**: a group of features, a reel showing them, and a sentence or
+two each — the detail lives in the skills and beside the code. A new screen is usually a frame in a
+group's reel rather than a picture or a section of its own. Dropping one is its `PICTURES` entry, its file
 in `images/` and its line in the README, in one commit; the scenario stays, as a golden.
 
 ## Gotchas
@@ -175,9 +202,8 @@ in `images/` and its line in the README, in one commit; the scenario stays, as a
 - **The theme is written down once**, in `packages/app/scripts/terminal.ts`: a terminal's default ink
   and ground are the person's, not the program's, and text Tade leaves unpainted has to come out as
   *something*. Change it there, never per picture.
-- **The reel at the top of the README** (`REEL`) is several scenarios one after another as a
-  stylesheet, not a video. Adding a frame is adding a scenario to its list. The away view's reel is
-  cut by the same stylesheet (`cuts`).
+- **A reel** (`REELS`, `HERO`) is several screens one after another as a stylesheet, not a video,
+  and every reel — the window's, the pages', the hero — is cut by the same one (`cuts`).
 - **Playwright hides the caret by writing an inline style** onto the box it is in, which the next
   screen's document then carries as `style=""`. `--page` screenshots with `caret: 'initial'`.
 - **`images/` is out of Biome's reach** (`biome.json`). Biome reads an SVG as HTML, so it held the
