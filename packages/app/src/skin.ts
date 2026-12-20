@@ -151,19 +151,25 @@ export interface Skin {
    */
   machine(letter: string, tone: number | null): string
   /**
-   * One row of a tile down the rail (`view/rail.ts`): `text`, exactly its own
-   * columns, on the tile's tone — the machine's, or the Inbox's violet — or on
-   * a grey with the text quiet where it is down (`tone` null). A tile is three
-   * of these, the letter in the middle one. Plain, the text as it is: the rail
-   * brackets the letter itself.
+   * The name row of a tile down the rail (`view/rail.ts`): `text`, exactly its
+   * own columns, on the tile's tone — the machine's, or the Inbox's violet — or
+   * on a grey with the text quiet where it is down (`tone` null). Plain, the
+   * text as it is: the rail brackets the letter itself.
    */
   tile(text: string, tone: number | null): string
   /**
+   * The status row's upper half of that box, drawn with half blocks in the
+   * tile's tone so the box ends half a row in and stays square around the
+   * letter. Plain, blank columns: the brackets already say which machine it is.
+   */
+  tileHalf(text: string, tone: number | null): string
+  /**
    * The edge down a tile's left: one cell, a bar in the mark's own tone — the
    * most severe of what is on that machine (`MARK_TONES`) — and `dim` the same
-   * hue a step down, which is how working breathes. Plain, `▌`.
+   * hue a step down, which is how working breathes. `glyph` is `▌` on a whole
+   * row and `▘` on the box's upper half row.
    */
-  railEdge(tone: 'waiting' | 'bad' | 'busy' | 'done', dim?: boolean): string
+  railEdge(tone: 'waiting' | 'bad' | 'busy' | 'done', dim?: boolean, glyph?: string): string
   /** A field's body, already padded to its width by the caller. */
   field(text: string, hint: boolean, hover?: boolean): string
   /**
@@ -775,9 +781,12 @@ function painted(p: Palette): Skin {
       tone === null
         ? block(text, { ground: GREY.control, ink: GREY.quiet }, '')
         : block(text, { ground: tone, bold: true }, ''),
+    // No ground under a half block: its foreground is the box, and the other
+    // half stays the row's own ground, selected or not.
+    tileHalf: (text, tone) => `${fg(tone ?? GREY.control)}${text}${RESET}`,
     // Each tone's bright step, and the one below it that working breathes to:
     // the same hue, so the edge is never read as a second state.
-    railEdge: (tone, dim) => paint(fg(EDGE_TONES[tone][dim === true ? 1 : 0]))('▌'),
+    railEdge: (tone, dim, glyph = '▌') => paint(fg(EDGE_TONES[tone][dim === true ? 1 : 0]))(glyph),
     tabbed: tabBlock,
     keycap: (label, hover) => {
       const ground = hover === true ? GREY.bright : GREY.pressed
@@ -917,7 +926,8 @@ export const PLAIN: Skin = {
   badge: (text) => `(${text.trim()})`.padEnd(text.length),
   machine: (letter) => `[${letter}]`,
   tile: (text) => text,
-  railEdge: () => '▌',
+  tileHalf: (text) => ' '.repeat(text.length),
+  railEdge: (_tone, _dim, glyph = '▌') => glyph,
   field: (text) => text,
   // The same 12 columns and the same shape the painted switch has: a knob in a
   // track, at the right for on and at the left for off, with the word saying

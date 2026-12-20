@@ -1,19 +1,19 @@
  ▄▀   T A D E       ○ vps    tade ! ⠋2 ◌   ≡   web ✓   ≡       ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-      │ ▾ AGENTS  3                         +    █│                                                                                                             
-   ✓  │                                          █│                                                                                                             
-      │   ! Webhooks ring the doorbell           █│                                                                                                             
-──────│     wants approval: gh api               █│                                                                                                             
-▌     │                                          █│                                                      ██████                                                 
-▌  M  │   ⠋ remote-link                          █│                                                      ██████                                                 
-▌     │     working · running the suite          █│                                                      ██████                                                 
-      │                                          █│                                                ██████                                                       
-      │   ⠋ mirror-branches                      █│                                                ██████                                                       
-   V  │     working                              █│                                                ██████                                                       
+   ✓  │ ▾ AGENTS  3                         +    █│                                                                                                             
+  ▀▀▀ │                                          █│                                                                                                             
+──────│   ! Webhooks ring the doorbell           █│                                                                                                             
+▌  M  │     wants approval: gh api               █│                                                                                                             
+▘ ▀▀▀ │                                          █│                                                      ██████                                                 
+   V  │   ⠋ remote-link                          █│                                                      ██████                                                 
+  ▀▀▀ │     working · running the suite          █│                                                      ██████                                                 
+   L  │                                          █│                                                ██████                                                       
+  ▀▀▀ │   ⠋ mirror-branches                      █│                                                ██████                                                       
+      │     working                              █│                                                ██████                                                       
       ┃                                          █│                                                                                                             
       │ ▾ SMART QUEUE  1                         █│                                                                                                             
       │                                          █│                                                                                                             
-   L  │   ◌ linear-door                          █│                                        + New agent      Open project                                        
+      │   ◌ linear-door                          █│                                        + New agent      Open project                                        
       │     ❯ waits its turn                     █│                                                                                                             
       │                                          █│                                                   in tade                                                   
       │ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                                                             

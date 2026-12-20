@@ -108,6 +108,14 @@ describe('how a pane and a list are laid out', () => {
     expect(ruled('next/work.css', '.in-work .grp-rows > li')).toContain('border-bottom')
   })
 
+  it('keeps the rail tiles short, close together and their letters centred', () => {
+    const tile = ruled('next/frame.css', '.rail-tile')
+    expect(tile).toContain('width: 32px')
+    expect(tile).toContain('height: 32px')
+    expect(tile).toContain('place-items: center')
+    expect(ruled('next/frame.css', '.rail-tiles')).toContain('gap: var(--s2)')
+  })
+
   it('rings a selected rail tile without moving the tile or its labels', () => {
     const selected = ruled('next/frame.css', '.rail-tile.on')
     expect(selected).toContain('0 0 0 var(--s1) var(--rail)')
@@ -116,13 +124,15 @@ describe('how a pane and a list are laid out', () => {
       /(^|\s)(margin|padding|top|right|bottom|left|width|height|transform)\s*:/,
     )
     expect(ruled('next/frame.css', '.rail-tile')).toContain(
-      'margin-bottom: calc(var(--s4) + var(--s5) - 2px)',
+      'margin-bottom: calc(var(--s4) + var(--s4) + var(--s1) - 2px)',
     )
-    expect(ruled('next/frame.css', '.rail-tip')).toContain('top: calc(100% + var(--s2) + 2px)')
-    expect(ruled('next/frame.css', '.rail-status')).toContain('top: calc(100% + var(--s5))')
+    expect(ruled('next/frame.css', '.rail-tip')).toContain('top: calc(100% + var(--s1) + 2px)')
+    expect(ruled('next/frame.css', '.rail-status')).toContain(
+      'top: calc(100% + var(--s4) + var(--s1))',
+    )
     const edge = ruled('next/frame.css', '.rail-tile::before')
     expect(edge).toContain('top: 50%')
-    expect(edge).toContain('height: calc(100% - var(--s4))')
+    expect(edge).toContain('height: calc(100% - var(--s3))')
     expect(edge).toContain('transform: translateY(-50%)')
   })
 

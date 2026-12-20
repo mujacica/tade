@@ -1,20 +1,20 @@
  ▄▀   T A D E       ○ vps    tade ! ⠋2 ◌   ≡   web ✓   ≡       ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-                    │ ▾ AGENTS  3                         +    █│                                                                                               
-   ✓  Inbox         │                                          █│                                                                                               
-      clear         │   ! Webhooks ring the doorbell           █│                                                                                               
-────────────────────│     wants approval: gh api               █│                                                                                               
-▌                   │                                          █│                                               ██████                                          
-▌  M  this Mac      │   ⠋ remote-link                          █│                                               ██████                                          
-▌     1 waiting     │     working · running the suite          █│                                               ██████                                          
-                    │                                          █│                                         ██████                                                
-                    │   ⠋ mirror-branches                      █│                                         ██████                                                
-   V  vps ○         │     working                              █│                                         ██████                                                
-      down · as of… ┃                                          █│                                                                                               
+   ✓  Inbox         │ ▾ AGENTS  3                         +    █│                                                                                               
+  ▀▀▀ clear         │                                          █│                                                                                               
+────────────────────│   ! Webhooks ring the doorbell           █│                                                                                               
+▌  M  this Mac      │     wants approval: gh api               █│                                                                                               
+▘ ▀▀▀ 1 waiting     │                                          █│                                               ██████                                          
+   V  vps ○         │   ⠋ remote-link                          █│                                               ██████                                          
+  ▀▀▀ down · as of… │     working · running the suite          █│                                               ██████                                          
+   L  lab           │                                          █│                                         ██████                                                
+  ▀▀▀ idle          │   ⠋ mirror-branches                      █│                                         ██████                                                
+                    │     working                              █│                                         ██████                                                
+                    ┃                                          █│                                                                                               
                     │ ▾ SMART QUEUE  1                         █│                                                                                               
                     │                                          █│                                                                                               
-   L  lab           │   ◌ linear-door                          █│                                 + New agent      Open project                                 
-      idle          │     ❯ waits its turn                     █│                                                                                               
+                    │   ◌ linear-door                          █│                                 + New agent      Open project                                 
+                    │     ❯ waits its turn                     █│                                                                                               
                     │                                          █│                                            in tade                                            
                     │ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                                               
                     │ ▾ CHANGES                                ▕│                                                                                               

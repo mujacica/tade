@@ -162,15 +162,15 @@ body.on-inbox .grip-side {
 .rail-brand {
   margin-bottom: var(--s2);
 }
-/* A machine's tile is the box and its name under it, and a little room before
+/* A machine's tile is the box and its name under it, with a little room before
    the next: stacked edge to edge, the names read as one column of words and a
-   press near one landed on its neighbour (the window's rail keeps a row
-   between machines, `view/rail.ts`). */
+   press near one landed on its neighbour (the window's rail likewise keeps no
+   empty row between machines, `view/rail.ts`). */
 .rail-tiles {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--s4);
+  gap: var(--s2);
   width: 100%;
 }
 .rail-rule {
@@ -182,8 +182,8 @@ body.on-inbox .grip-side {
 .rail-tile {
   position: relative;
   flex: none;
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
   border-radius: var(--r2);
   display: grid;
   place-items: center;
@@ -193,15 +193,15 @@ body.on-inbox .grip-side {
   text-decoration: none;
   /* Room for the ring, the name and the line under it in either state: selecting
      paints a shadow outside the tile, so it moves neither the tile nor its words. */
-  margin-bottom: calc(var(--s4) + var(--s5) - 2px);
+  margin-bottom: calc(var(--s4) + var(--s4) + var(--s1) - 2px);
 }
 .rail-tile:hover {
   filter: brightness(1.08);
 }
 .rail-tip {
   position: absolute;
-  /* The ring takes --s1 of air and 2px; another --s1 keeps it off the name. */
-  top: calc(100% + var(--s2) + 2px);
+  /* The ring takes --s1 of air and 2px; the name follows close under it. */
+  top: calc(100% + var(--s1) + 2px);
   left: 50%;
   transform: translateX(-50%);
   width: calc(var(--w-rail) - var(--s2));
@@ -216,7 +216,7 @@ body.on-inbox .grip-side {
    counts, as the window's rail says it (`rail.js` `statusIn`). */
 .rail-status {
   position: absolute;
-  top: calc(100% + var(--s5));
+  top: calc(100% + var(--s4) + var(--s1));
   left: 50%;
   transform: translateX(-50%);
   width: calc(var(--w-rail) - var(--s2));
@@ -262,10 +262,10 @@ body.on-inbox .grip-side {
 .rail-tile::before {
   content: "";
   position: absolute;
-  left: calc((40px - var(--w-rail)) / 2);
+  left: calc((32px - var(--w-rail)) / 2);
   top: 50%;
   bottom: auto;
-  height: calc(100% - var(--s4));
+  height: calc(100% - var(--s3));
   transform: translateY(-50%);
   width: 3px;
   border-radius: 0 2px 2px 0;

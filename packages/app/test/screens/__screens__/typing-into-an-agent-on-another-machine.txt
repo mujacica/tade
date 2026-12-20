@@ -1,9 +1,9 @@
  ▄▀   T A D E       vps    tade ! ⠋2 ◌   ≡   web ✓   ≡         ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-     █│ ▾ AGENTS  3                         +    █│ tade › Webhooks ring the doorbell    agent    actions     +      its default model ▾     thinking ▾     ×   
-   ✓ ▕│                                          ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-     ▕┃ ▌ ! Webhooks ring the doorbell           ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                                             
-─────▕│ ▌   wants approval: gh api               ▕│  ▸ bash npm i stripe@15                                                                                     
+   ✓ █│ ▾ AGENTS  3                         +    █│ tade › Webhooks ring the doorbell    agent    actions     +      its default model ▾     thinking ▾     ×   
+  ▀▀▀█│                                          ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+─────▕┃ ▌ ! Webhooks ring the doorbell           ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                                             
+▌  M ▕│ ▌   wants approval: gh api               ▕│  ▸ bash npm i stripe@15                                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↓     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

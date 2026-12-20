@@ -1,12 +1,12 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ●   ×  ≡     +                   ! 1  ⠋ 1   in checkout      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▌     │ ▾ AGENTS  2                         +    █│ checkout › refunds    agent    actions     +              claude-opus-5 ▾     high ▾   ctx ██░░░░ 41%   ×   
-▌  3  │                                          █│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-▌     │   ! stripe-v15                           █│                                                                                                             
-──────│     wants you to approve …  30m00s·880k  █│                                                                                                             
-▌     │                                          █│                                                                                                             
-▌  M  │ ▌ ⠋ refunds                              █│                                                                                                             
-▌     │ ▌   working   4m 12s · 460k tok · $0.62  █│                                                                                                             
+▌  3  │ ▾ AGENTS  2                         +    █│ checkout › refunds    agent    actions     +              claude-opus-5 ▾     high ▾   ctx ██░░░░ 41%   ×   
+▘ ▀▀▀ │                                          █│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+──────│   ! stripe-v15                           █│                                                                                                             
+▌  M  │     wants you to approve …  30m00s·880k  █│                                                                                                             
+▘ ▀▀▀ │                                          █│                                                                                                             
+      │ ▌ ⠋ refunds                              █│                                                                                                             
+      │ ▌   working   4m 12s · 460k tok · $0.62  █│                                                                                                             
       │                                          █│                                                                                                             
       │ ▸ SMART QUEUE          nothing is queued █│                                                                                                             
       │ ▸ AUTOMATIONS         nothing on a clock █│                                                                                                             

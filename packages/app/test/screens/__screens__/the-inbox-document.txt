@@ -1,19 +1,19 @@
  ▄▀   T A D E    Inbox  every project                          ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▌     │ INBOX  5 ●2       this Mac · 1 elsewhere █│                                                                 │                                           
-▌  5  │──────────────────────────────────────────█│  search › rankings-audit                         3 of 5   ‹  ›  │                                           
-▌     │ ▾ NEEDS YOU  2                           █│  ¶ a document to read and decide · waiting 1h                   │  UP NEXT  2                               
-──────│                                          █│                                                                 │                                           
-▌     │  ●! stripe-v15                      2m   █│   The ranking cache never expires: fix it in place, or          │  ◇ ledger-retry                        3h 
-▌  M  │     checkout                             █│   rebuild the index nightly?                                    │    checkout                               
-▌     │                                          █│                                                                 │    Leftover: a refund retried after a t…  
-      │  ●? Register the webhook on acme/… 14m   █│   Recommendation: Rebuild the index nightly.                    │                                           
-▌     │     tade › intake-webhooks               █│   Accept approves and starts work waiting for approval;         │  ✗ refunds                            25m 
-▌  V  │                                          █│   Reject records nothing follows.                               │    checkout                               
-▌     ┃ ▾ DOCUMENTS TO DECIDE  1                 █│                                                                 │    tests failed at 4f2a91c: refunds.tes…  
+▌  5  │ INBOX  5 ●2       this Mac · 1 elsewhere █│                                                                 │                                           
+▘ ▀▀▀ │──────────────────────────────────────────█│  search › rankings-audit                         3 of 5   ‹  ›  │                                           
+──────│ ▾ NEEDS YOU  2                           █│  ¶ a document to read and decide · waiting 1h                   │  UP NEXT  2                               
+▌  M  │                                          █│                                                                 │                                           
+▘ ▀▀▀ │  ●! stripe-v15                      2m   █│   The ranking cache never expires: fix it in place, or          │  ◇ ledger-retry                        3h 
+▌  V  │     checkout                             █│   rebuild the index nightly?                                    │    checkout                               
+▘ ▀▀▀ │                                          █│                                                                 │    Leftover: a refund retried after a t…  
+   L  │  ●? Register the webhook on acme/… 14m   █│   Recommendation: Rebuild the index nightly.                    │                                           
+  ▀▀▀ │     tade › intake-webhooks               █│   Accept approves and starts work waiting for approval;         │  ✗ refunds                            25m 
+      │                                          █│   Reject records nothing follows.                               │    checkout                               
+      ┃ ▾ DOCUMENTS TO DECIDE  1                 █│                                                                 │    tests failed at 4f2a91c: refunds.tes…  
       │                                          █│   ¶ audit.md  read it                                           │                                           
       │ ▌ ¶ rankings-audit                  1h   █│                                                                 │                                           
-   L  │ ▌   search                               █│   1   Accept     2   Reject                                     │                                           
+      │ ▌   search                               █│   1   Accept     2   Reject                                     │                                           
       │                                          █│                                                                 │                                           
       │ ▾ PROPOSALS AND REQUESTS  1              █│   ───────────────────────────────────────────────────────────   │                                           
       │                                          █│     Answer in your own words…                                   │                                           

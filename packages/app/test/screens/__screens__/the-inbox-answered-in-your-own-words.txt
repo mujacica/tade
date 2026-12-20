@@ -1,19 +1,19 @@
  ▄▀   T A D E    Inbox  every project                          ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▌     │ INBOX  5 ●2       this Mac · 1 elsewhere █│                                                                 │                                           
-▌  5  │──────────────────────────────────────────█│  tade › intake-webhooks                          2 of 5   ‹  ›  │                                           
-▌     │ ▾ NEEDS YOU  2                           █│  ? asks you · waiting 14m                                       │  UP NEXT  3                               
-──────│                                          █│                                                                 │                                           
-▌     │  ●! stripe-v15                      2m   █│   Register the webhook on acme/checkout now, or wait for the    │  ¶ rankings-audit                      1h 
-▌  M  │     checkout                             █│   doorbell? Registering now means a test delivery reaches the   │    search                                 
-▌     │                                          █│   watch today; waiting keeps the repository untouched until     │    The ranking cache never expires: fix…  
-      │ ▌●? Register the webhook on acme/… 14m   █│   the doorbell lands.                                           │                                           
-▌     │ ▌   tade › intake-webhooks               █│                                                                 │  ◇ ledger-retry                        3h 
-▌  V  │                                          █│   1   Register it now    ★ recommended                          │    checkout                               
-▌     ┃ ▾ DOCUMENTS TO DECIDE  1                 █│                                                                 │    Leftover: a refund retried after a t…  
+▌  5  │ INBOX  5 ●2       this Mac · 1 elsewhere █│                                                                 │                                           
+▘ ▀▀▀ │──────────────────────────────────────────█│  tade › intake-webhooks                          2 of 5   ‹  ›  │                                           
+──────│ ▾ NEEDS YOU  2                           █│  ? asks you · waiting 14m                                       │  UP NEXT  3                               
+▌  M  │                                          █│                                                                 │                                           
+▘ ▀▀▀ │  ●! stripe-v15                      2m   █│   Register the webhook on acme/checkout now, or wait for the    │  ¶ rankings-audit                      1h 
+▌  V  │     checkout                             █│   doorbell? Registering now means a test delivery reaches the   │    search                                 
+▘ ▀▀▀ │                                          █│   watch today; waiting keeps the repository untouched until     │    The ranking cache never expires: fix…  
+   L  │ ▌●? Register the webhook on acme/… 14m   █│   the doorbell lands.                                           │                                           
+  ▀▀▀ │ ▌   tade › intake-webhooks               █│                                                                 │  ◇ ledger-retry                        3h 
+      │                                          █│   1   Register it now    ★ recommended                          │    checkout                               
+      ┃ ▾ DOCUMENTS TO DECIDE  1                 █│                                                                 │    Leftover: a refund retried after a t…  
       │                                          █│   2   Wait for the doorbell                                     │                                           
       │   ¶ rankings-audit                  1h   █│                                                                 │  ✗ refunds                            25m 
-   L  │     search                               █│   ───────────────────────────────────────────────────────────   │    checkout                               
+      │     search                               █│   ───────────────────────────────────────────────────────────   │    checkout                               
       │                                          █│    Neither yet: register it on a scratch repository first, so th│    tests failed at 4f2a91c: refunds.tes…  
       │ ▾ PROPOSALS AND REQUESTS  1              █│    delivery proves the doorbell without touching acme/checkout. │                                           
       │                                          █│    Then wait for the doorbell there.                            │                                           
