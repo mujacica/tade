@@ -29,6 +29,7 @@
     <button type="button" class="nav-row" data-view="agents" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-agents"/></svg>Agents<span class="n" data-count="agents">3</span></button>
     <button type="button" class="nav-row" data-view="projects" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-proj"/></svg>Projects</button>
     <button type="button" class="nav-row" data-view="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+    <button type="button" class="nav-row" data-view="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     <div class="nav-h">Server</div>
     <button type="button" class="nav-row" data-view="setup" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup<span class="n" data-count="setup"></span></button>
     <button type="button" class="nav-row" data-view="people" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-people"/></svg>People</button>
@@ -54,6 +55,7 @@
     <h3 id="more-place">build-box.example.com</h3>
     <div class="more-grid">
       <button type="submit" value="history" data-more="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+      <button type="submit" value="settings" data-more="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     </div>
     <div class="sheet-h">Server</div>
     <div class="more-grid">
@@ -95,6 +97,7 @@
     <button type="button" class="nav-row" data-view="agents" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-agents"/></svg>Agents<span class="n" data-count="agents">3</span></button>
     <button type="button" class="nav-row" data-view="projects" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-proj"/></svg>Projects</button>
     <button type="button" class="nav-row" data-view="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+    <button type="button" class="nav-row" data-view="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     <div class="nav-h">Server</div>
     <button type="button" class="nav-row" data-view="setup" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup<span class="n" data-count="setup"></span></button>
     <button type="button" class="nav-row" data-view="people" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-people"/></svg>People</button>
@@ -123,6 +126,7 @@
     <h3 id="more-place">build-box.example.com</h3>
     <div class="more-grid">
       <button type="submit" value="history" data-more="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+      <button type="submit" value="settings" data-more="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     </div>
     <div class="sheet-h">Server</div>
     <div class="more-grid">
@@ -164,6 +168,7 @@
     <button type="button" class="nav-row" data-view="agents" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-agents"/></svg>Agents<span class="n" data-count="agents">3</span></button>
     <button type="button" class="nav-row" data-view="projects" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-proj"/></svg>Projects</button>
     <button type="button" class="nav-row" data-view="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+    <button type="button" class="nav-row" data-view="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     <div class="nav-h">Server</div>
     <button type="button" class="nav-row" data-view="setup" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup<span class="n" data-count="setup"></span></button>
     <button type="button" class="nav-row" data-view="people" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-people"/></svg>People</button>
@@ -189,6 +194,7 @@
     <h3 id="more-place">build-box.example.com</h3>
     <div class="more-grid">
       <button type="submit" value="history" data-more="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+      <button type="submit" value="settings" data-more="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     </div>
     <div class="sheet-h">Server</div>
     <div class="more-grid">
@@ -230,6 +236,7 @@
     <button type="button" class="nav-row" data-view="agents" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-agents"/></svg>Agents<span class="n" data-count="agents">3</span></button>
     <button type="button" class="nav-row" data-view="projects" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-proj"/></svg>Projects</button>
     <button type="button" class="nav-row" data-view="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+    <button type="button" class="nav-row" data-view="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     <div class="nav-h">Server</div>
     <button type="button" class="nav-row" data-view="setup" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup<span class="n" data-count="setup"></span></button>
     <button type="button" class="nav-row" data-view="people" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-people"/></svg>People</button>
@@ -255,6 +262,7 @@
     <h3 id="more-place">build-box.example.com</h3>
     <div class="more-grid">
       <button type="submit" value="history" data-more="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+      <button type="submit" value="settings" data-more="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     </div>
     <div class="sheet-h">Server</div>
     <div class="more-grid">
@@ -296,6 +304,7 @@
     <button type="button" class="nav-row" data-view="agents" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-agents"/></svg>Agents<span class="n" data-count="agents">3</span></button>
     <button type="button" class="nav-row" data-view="projects" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-proj"/></svg>Projects</button>
     <button type="button" class="nav-row" data-view="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+    <button type="button" class="nav-row" data-view="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     <div class="nav-h">Server</div>
     <button type="button" class="nav-row" data-view="setup" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup<span class="n" data-count="setup"></span></button>
     <button type="button" class="nav-row" data-view="people" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-people"/></svg>People</button>
@@ -324,6 +333,7 @@
     <h3 id="more-place">build-box.example.com</h3>
     <div class="more-grid">
       <button type="submit" value="history" data-more="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+      <button type="submit" value="settings" data-more="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     </div>
     <div class="sheet-h">Server</div>
     <div class="more-grid">
@@ -365,6 +375,7 @@
     <button type="button" class="nav-row" data-view="agents" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-agents"/></svg>Agents<span class="n" data-count="agents">3</span></button>
     <button type="button" class="nav-row" data-view="projects" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-proj"/></svg>Projects</button>
     <button type="button" class="nav-row" data-view="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+    <button type="button" class="nav-row" data-view="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     <div class="nav-h">Server</div>
     <button type="button" class="nav-row" data-view="setup" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup<span class="n" data-count="setup"></span></button>
     <button type="button" class="nav-row" data-view="people" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-people"/></svg>People</button>
@@ -390,6 +401,7 @@
     <h3 id="more-place">build-box.example.com</h3>
     <div class="more-grid">
       <button type="submit" value="history" data-more="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+      <button type="submit" value="settings" data-more="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     </div>
     <div class="sheet-h">Server</div>
     <div class="more-grid">
@@ -431,6 +443,7 @@
     <button type="button" class="nav-row" data-view="agents" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-agents"/></svg>Agents<span class="n" data-count="agents">3</span></button>
     <button type="button" class="nav-row" data-view="projects" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-proj"/></svg>Projects</button>
     <button type="button" class="nav-row" data-view="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+    <button type="button" class="nav-row" data-view="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     <div class="nav-h">Server</div>
     <button type="button" class="nav-row" data-view="setup" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup<span class="n" data-count="setup"></span></button>
     <button type="button" class="nav-row" data-view="people" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-people"/></svg>People</button>
@@ -456,6 +469,7 @@
     <h3 id="more-place">build-box.example.com</h3>
     <div class="more-grid">
       <button type="submit" value="history" data-more="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+      <button type="submit" value="settings" data-more="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     </div>
     <div class="sheet-h">Server</div>
     <div class="more-grid">
@@ -497,6 +511,7 @@
     <button type="button" class="nav-row" data-view="agents" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-agents"/></svg>Agents<span class="n" data-count="agents">3</span></button>
     <button type="button" class="nav-row" data-view="projects" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-proj"/></svg>Projects</button>
     <button type="button" class="nav-row" data-view="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+    <button type="button" class="nav-row" data-view="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     <div class="nav-h">Server</div>
     <button type="button" class="nav-row" data-view="setup" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup<span class="n" data-count="setup"></span></button>
     <button type="button" class="nav-row" data-view="people" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-people"/></svg>People</button>
@@ -525,6 +540,7 @@
     <h3 id="more-place">build-box.example.com</h3>
     <div class="more-grid">
       <button type="submit" value="history" data-more="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+      <button type="submit" value="settings" data-more="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     </div>
     <div class="sheet-h">Server</div>
     <div class="more-grid">
@@ -566,6 +582,7 @@
     <button type="button" class="nav-row" data-view="agents" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-agents"/></svg>Agents<span class="n" data-count="agents">3</span></button>
     <button type="button" class="nav-row" data-view="projects" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-proj"/></svg>Projects</button>
     <button type="button" class="nav-row" data-view="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+    <button type="button" class="nav-row" data-view="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     <div class="nav-h">Server</div>
     <button type="button" class="nav-row" data-view="setup" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup<span class="n" data-count="setup"></span></button>
     <button type="button" class="nav-row" data-view="people" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-people"/></svg>People</button>
@@ -591,6 +608,7 @@
     <h3 id="more-place">build-box.example.com</h3>
     <div class="more-grid">
       <button type="submit" value="history" data-more="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+      <button type="submit" value="settings" data-more="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     </div>
     <div class="sheet-h">Server</div>
     <div class="more-grid">
@@ -632,6 +650,7 @@
     <button type="button" class="nav-row" data-view="agents" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-agents"/></svg>Agents<span class="n" data-count="agents">3</span></button>
     <button type="button" class="nav-row" data-view="projects" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-proj"/></svg>Projects</button>
     <button type="button" class="nav-row" data-view="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+    <button type="button" class="nav-row" data-view="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     <div class="nav-h">Server</div>
     <button type="button" class="nav-row" data-view="setup" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup<span class="n" data-count="setup"></span></button>
     <button type="button" class="nav-row" data-view="people" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-people"/></svg>People</button>
@@ -657,6 +676,7 @@
     <h3 id="more-place">build-box.example.com</h3>
     <div class="more-grid">
       <button type="submit" value="history" data-more="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+      <button type="submit" value="settings" data-more="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     </div>
     <div class="sheet-h">Server</div>
     <div class="more-grid">
@@ -698,6 +718,7 @@
     <button type="button" class="nav-row" data-view="agents" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-agents"/></svg>Agents<span class="n" data-count="agents">3</span></button>
     <button type="button" class="nav-row" data-view="projects" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-proj"/></svg>Projects</button>
     <button type="button" class="nav-row" data-view="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+    <button type="button" class="nav-row" data-view="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     <div class="nav-h">Server</div>
     <button type="button" class="nav-row" data-view="setup" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup<span class="n" data-count="setup"></span></button>
     <button type="button" class="nav-row" data-view="people" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-people"/></svg>People</button>
@@ -726,6 +747,7 @@
     <h3 id="more-place">build-box.example.com</h3>
     <div class="more-grid">
       <button type="submit" value="history" data-more="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+      <button type="submit" value="settings" data-more="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     </div>
     <div class="sheet-h">Server</div>
     <div class="more-grid">
@@ -767,6 +789,7 @@
     <button type="button" class="nav-row" data-view="agents" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-agents"/></svg>Agents<span class="n" data-count="agents">3</span></button>
     <button type="button" class="nav-row" data-view="projects" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-proj"/></svg>Projects</button>
     <button type="button" class="nav-row" data-view="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+    <button type="button" class="nav-row" data-view="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     <div class="nav-h">Server</div>
     <button type="button" class="nav-row" data-view="setup" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup<span class="n" data-count="setup"></span></button>
     <button type="button" class="nav-row" data-view="people" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-people"/></svg>People</button>
@@ -792,6 +815,7 @@
     <h3 id="more-place">build-box.example.com</h3>
     <div class="more-grid">
       <button type="submit" value="history" data-more="history" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
+      <button type="submit" value="settings" data-more="settings" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     </div>
     <div class="sheet-h">Server</div>
     <div class="more-grid">

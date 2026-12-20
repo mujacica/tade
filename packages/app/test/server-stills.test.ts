@@ -95,6 +95,14 @@ describe('the server desk’s stills', async () => {
     for (const one of all) expect(words(one)).not.toMatch(/\bnull\b|\bundefined\b/)
   })
 
+  it('draws Setup’s count on the sidebar as numbers the server counted, or nothing', () => {
+    for (const one of all) {
+      const counts = [...(one?.body ?? '').matchAll(/data-count="setup"[^>]*>([^<]*)</g)]
+      expect(counts.length).toBeGreaterThan(0)
+      for (const [, text] of counts) expect(text ?? '').toMatch(/^(\d+ of \d+)?$/)
+    }
+  })
+
   it('draws each phone still at a phone’s size, not the desk shrunk to one', () => {
     for (const one of [inboxPhone, laptopPhone, intakePhone]) {
       expect(one?.width).toBe(SERVER_REEL.phone.width)

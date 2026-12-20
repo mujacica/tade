@@ -409,6 +409,9 @@ describe('Server › Setup in the sidebar and Boxes & nodes', () => {
     expect(setupCount({ ...wizardOf(FACTS), done: 6 })).toBe('')
     // A count that could not be read is no count, never "0 of 6".
     expect(setupCount(null)).toBe('')
+    // Nor is an answer of another shape: never "undefined of undefined".
+    const other = { toDo: 2, working: 9 } as unknown as Parameters<typeof setupCount>[0]
+    expect(setupCount(other)).toBe('')
   })
 
   it('links another machine to the address the page was opened at, the one way a node is linked', () => {

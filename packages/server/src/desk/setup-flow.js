@@ -496,8 +496,13 @@ export function checklist(wizard) {
  * nothing a person needs.
  */
 export function setupCount(wizard) {
-  if (!wizard || wizard.done >= wizard.of) return ''
-  return `${wizard.done} of ${wizard.of}`
+  // Only numbers the server counted: an answer of another shape (a newer or
+  // older server, a picture's world drawn mid-change) is no count, never
+  // "undefined of undefined".
+  const done = wizard?.done
+  const of = wizard?.of
+  if (!Number.isInteger(done) || !Number.isInteger(of) || done >= of) return ''
+  return `${done} of ${of}`
 }
 
 /** A plain http address on this machine itself, which a node may link to without https. */
