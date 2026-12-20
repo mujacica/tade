@@ -1095,6 +1095,9 @@ export class WorkerSupervisor {
           // And which harness, sign-in and provider spent it: facts about
           // the run, written beside the figure rather than read off a name.
           ...factsDetail(this.runs.get(run)?.facts),
+          // A router's turn says the provider it actually reached, which may
+          // differ from the route the run started on. The harness's answer wins.
+          ...(signal.provider ? { provider: signal.provider } : {}),
         }
         const due = this.holdUsage(run, task, detail, Date.now())
         // A harness that says what a turn cost without ever having said what

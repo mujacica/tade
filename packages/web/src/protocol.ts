@@ -921,6 +921,8 @@ export const SnapshotSchema = z.strictObject({
   machines: z.array(z.never()),
   /** This machine's own figures, or null before its first look or where it cannot look. */
   host: HostSchema.nullable(),
+  /** The same machine-wide today fold as the terminal foot; absent from an older Tade. */
+  spendToday: SpendOutSchema.nullable().optional(),
   /**
    * What the extensions keep in the window's foot (`foot.ts`): Jev's reviews and
    * their cost, the machine's resources. Absent from an older Tade, which is none.
@@ -1006,6 +1008,8 @@ export const DeltaSchema = z.strictObject({
   settled: z.array(SettledSchema).optional(),
   /** This machine's figures, whole, whenever they moved. */
   host: HostSchema.nullable().optional(),
+  /** The machine-wide today fold, whole; null says the journal is not read yet. */
+  spendToday: SpendOutSchema.nullable().optional(),
   /** The foot's lines, whole, whenever any of them moved. */
   foot: z.array(FootItemSchema).max(FOOT_MOST).optional(),
   /** API-key spend, whole; null clears a field an older snapshot carried. */

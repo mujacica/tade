@@ -1,9 +1,8 @@
 // What the foot bar says, as the window's foot says it (`view/foot.ts`): the
 // plan window with the least room and when it starts again, and what today
-// came to — a plan's turns `≈ at list`, never added to what somebody was
-// billed. Pure, so `test/desk-foot.test.ts` holds it.
+// came to — every turn `≈ at list`, subscriptions included, beside what keys
+// were actually billed. Pure, so `test/desk-foot.test.ts` holds it.
 
-import { money, onPlan } from '../figures.js'
 import { projectsOf } from '../store.js'
 import { pressureOf, shareSaid } from './folds.js'
 import { untilSaid } from './words.js'
@@ -36,22 +35,30 @@ const ZERO = {
   usdExact: 0,
   usdEstimated: 0,
   usdListed: 0,
+  usdAtList: 0,
   usdOnPlan: 0,
   tokens: 0,
+  tokensOnPlan: 0,
   tokensUnpriced: 0,
   tokensOnPlanUnrated: 0,
+  tokensAtListUnrated: 0,
   hasCost: false,
 }
 
 /**
- * Today across every open project: each kind of figure added to its own kind,
- * never one into another, and `floor` where a project has not said its day yet,
- * so the sum is at least that. Null where no project has said anything.
+ * The machine-wide fold the terminal reads. Only an older Tade, which sends no
+ * such fold, sums its open project rows; that fallback is a floor where a
+ * project has not said its day. Null where nothing has said anything.
  */
 export function todayOf(store) {
+  const apiKeys = Array.isArray(store.apiKeys) ? store.apiKeys : []
+  if (store.spendToday !== undefined) {
+    if (store.spendToday === null)
+      return apiKeys.length === 0 ? null : { spend: { ...ZERO }, floor: false, apiKeys }
+    return { spend: store.spendToday, floor: false, apiKeys }
+  }
   const days = projectsOf(store).map((row) => row.desk?.today ?? null)
   const said = days.filter((one) => one !== null)
-  const apiKeys = Array.isArray(store.apiKeys) ? store.apiKeys : []
   if (said.length === 0 && apiKeys.length === 0) return null
   const sum = { ...ZERO }
   for (const one of said)
@@ -61,18 +68,30 @@ export function todayOf(store) {
 }
 
 /**
- * Today in words: `≈$41.20 at list` for what plans paid for, `$2.84 billed`
- * for what somebody was charged, both where there are both, and the first API
- * key beside them in its own words. Nothing where the day has no figure —
- * never `$0.00`. Every key is on Usage; the foot keeps only the first for room.
+ * Today in words: `≈$41.20 at list` for every turn, subscriptions included,
+ * then `$2.84 billed` for what keys cost. A plan-only day is `$0.00 billed`;
+ * a day with no work has no figure. The first API key follows in its own words.
  */
 export function todaySaid(today) {
   if (today === null) return { list: '', billed: '' }
   const at = today.floor ? '≥' : ''
-  const plan = onPlan(today.spend)
-  const list = plan === null ? '' : `${at}≈${plan.said.replace('≥', '')} at list`
-  const paid = money(today.spend)
-  const billed = today.spend.usd > 0 && paid.said !== '—' ? `${at}${paid.said} billed` : ''
+  const spend = today.spend
+  const total = spend.usdAtList
+  const list =
+    typeof total === 'number' && total > 0
+      ? `${at}${spend.tokensAtListUnrated > 0 ? '≥' : ''}≈$${total.toFixed(2)} at list`
+      : ''
+  const worked = spend.hasCost || spend.tokens > 0 || list !== ''
+  let billed = ''
+  if (worked) {
+    const kinds = [spend.usdExact > 0, spend.usdEstimated > 0, spend.usdListed > 0].filter(
+      Boolean,
+    ).length
+    const mark = kinds > 1 ? '~' : spend.usdEstimated > 0 ? '~' : spend.usdListed > 0 ? '≈' : ''
+    const unpriced = spend.tokensUnpriced > (spend.tokensOnPlan ?? 0)
+    const paid = spend.hasCost ? `${mark}$${spend.usd.toFixed(2)}` : unpriced ? '—' : '$0.00'
+    billed = `${at}${paid} billed`
+  }
   const keys = apiKeysSaid(today.apiKeys)
     .map((one) => one.said)
     .join(' · ')

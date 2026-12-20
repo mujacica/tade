@@ -1,4 +1,12 @@
-import { noRuntime, noSpend, type PlanSource, planStandings, spendFrom } from '@tade/core/pure'
+import {
+  listPriceOf,
+  noRuntime,
+  noSpend,
+  type PlanSource,
+  planStandings,
+  pricedOf,
+  spendFrom,
+} from '@tade/core/pure'
 import { spendPanel } from '../../../src/panels/spend/state.ts'
 import { apiKeyRows, spendView } from '../../../src/spend.ts'
 import { base, frame, NOW, ran, type Scenario, usage } from './fixtures.ts'
@@ -118,15 +126,17 @@ const plans: PlanSource[] = [
  * of them exist to prevent. Only here, because only here is the page open —
  * every other screen keeps the base fixture's simpler morning.
  */
+const folded = spendFrom(spent, { since: 0 })
+const morning = folded.total
 const strip = {
-  tokens: 2_520_000,
-  usd: 1.88,
-  hasCost: true,
-  // And what the subscription's share of it would have cost at list price: the
-  // same figure the page works out from the same events, because a strip and a
-  // page disagreeing about one number is the bug both of them prevent.
-  usdOnPlan: 3.74,
-  onPlan: 'listed' as const,
+  tokens: morning.tokens,
+  usd: morning.usd,
+  hasCost: morning.hasCost,
+  priced: pricedOf(morning),
+  // Every turn at list, the subscription's share included, from the same fold
+  // as the page and the key-paid bill.
+  usdAtList: morning.usdAtList,
+  listPrice: listPriceOf(morning),
   byTask: {
     'checkout/stripe-v15': { tokens: 880_000, usd: 0 },
     'checkout/refunds': { tokens: 460_000, usd: 0.62 },
@@ -137,7 +147,7 @@ const strip = {
 }
 
 /** One OpenRouter key beside the plans: this journal's fold and OpenRouter's own reading. */
-const openrouter = spendFrom(spent, { since: 0 }).byProvider.openrouter ?? noSpend()
+const openrouter = folded.byProvider.openrouter ?? noSpend()
 const keyFold = [
   {
     provider: 'openrouter',
@@ -164,11 +174,11 @@ const unpriced = {
   tokens: 2_520_000,
   usd: 0,
   hasCost: false,
-  // Nobody is billed a plan per turn, and the morning still had a list price:
-  // the one dollar figure a subscription's day has, marked as somebody else's
-  // arithmetic and standing in no total.
-  usdOnPlan: 11.4,
-  onPlan: 'listed' as const,
+  // Nobody is billed a plan per turn, so the key-paid half is nought; every
+  // turn still has its list price beside it.
+  priced: 'none' as const,
+  usdAtList: 11.4,
+  listPrice: 'listed' as const,
   byTask: {
     'checkout/stripe-v15': { tokens: 880_000, usd: 0 },
     'checkout/refunds': { tokens: 460_000, usd: 0 },

@@ -948,10 +948,12 @@ function noSpendAt(): Spend {
     usdExact: 0,
     usdEstimated: 0,
     usdListed: 0,
+    usdAtList: 0,
     usdOnPlan: 0,
     tokensOnPlan: 0,
     tokensUnpriced: 0,
     tokensOnPlanUnrated: 0,
+    tokensAtListUnrated: 0,
     hasCost: false,
   }
 }

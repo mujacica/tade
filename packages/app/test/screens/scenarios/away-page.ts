@@ -1,4 +1,4 @@
-import { markOf, noSpend, type PlanSource, planStandings, type Spend } from '@tade/core'
+import { addSpend, markOf, noSpend, type PlanSource, planStandings, type Spend } from '@tade/core'
 import type {
   AgentIn,
   CheckRunIn,
@@ -53,6 +53,7 @@ function priced(tokens: number, usd: number): Spend {
     tokens,
     usd,
     usdExact: usd,
+    usdAtList: usd,
     hasCost: true,
   }
 }
@@ -65,6 +66,7 @@ function onPlan(tokens: number, atList: number): Spend {
     output: Math.round(tokens * 0.15),
     cacheRead: Math.round(tokens * 0.75),
     tokens,
+    usdAtList: atList,
     usdOnPlan: atList,
     tokensOnPlan: tokens,
     tokensUnpriced: tokens,
@@ -898,9 +900,15 @@ const HERE_FIGURES = {
   trail: { cpu: trail(24, 9), memory: trail(68, 2) },
 }
 
+const TODAY = TASKS.reduce((sum, one) => {
+  addSpend(sum, one.spend)
+  return sum
+}, noSpend())
+
 function input(reach: Reach): SnapshotInput {
   return {
     host: HERE_FIGURES,
+    spendToday: TODAY,
     lifetime: { epoch: '0f9e1c2a-0000-4000-8000-000000000000', rev: 1, openedAt: ago(180) },
     reach,
     projects: PROJECTS,

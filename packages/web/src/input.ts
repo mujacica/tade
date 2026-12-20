@@ -765,6 +765,11 @@ export interface SnapshotInput {
    */
   spendSince: number | null
   /**
+   * The machine-wide today fold the terminal foot also reads. Null before the
+   * journal is read; absent from an older Tade, whose page sums its project rows.
+   */
+  spendToday?: Spend | null
+  /**
    * Every tree's run record the window has read, or null before its first
    * read: *not looked yet* is not *nothing ran*. A project's checkout is here
    * whenever it was read, runs or none, so a project missing from it is one

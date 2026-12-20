@@ -978,7 +978,7 @@ describe('agent spend', () => {
     const footer = plain(rows[rows.length - 1] ?? '')
     expect(footer).toContain('Mute')
     expect(footer).toContain('Keep awake')
-    expect(footer).not.toContain('today')
+    expect(footer).not.toContain('billed')
   })
 
   it('shows in the task list when an agent has spent money', () => {
@@ -1033,7 +1033,7 @@ describe('the status strip', () => {
     expect(linked(foot(pointed), '$0.35')).toBe(true)
     // The whole group is one control, so the time and the tokens light with it.
     expect(linked(foot(pointed), '1h 20m')).toBe(true)
-    expect(linked(foot(pointed), 'today')).toBe(true)
+    expect(linked(foot(pointed), 'billed')).toBe(true)
   })
 
   it('offers the orchestrator a thinking level, lit under the pointer like its model', () => {

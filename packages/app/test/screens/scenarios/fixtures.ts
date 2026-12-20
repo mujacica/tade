@@ -196,11 +196,13 @@ export const frame = (over: Partial<Frame> = {}): Frame => ({
   base: 'main',
   spend: {
     tokens: 1_900_000,
-    // The same morning the Spend panel draws, so the strip and the panel can
-    // never say two different things about it: the Claude Code agent's turns
-    // are its plan's and are no money, which is why 1.9M tokens cost $1.40.
+    // The same morning the Spend panel draws: $1.40 actually billed to keys,
+    // beside what every turn, the plan's included, would cost at list.
     usd: 1.4,
     hasCost: true,
+    priced: 'exact',
+    usdAtList: 11.4,
+    listPrice: 'listed',
     byTask: {
       'checkout/stripe-v15': {
         tokens: 880_000,

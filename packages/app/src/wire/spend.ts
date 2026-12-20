@@ -1,7 +1,8 @@
 import {
+  listPriceOf,
   noSpend,
-  onPlanOf,
   planStandings,
+  pricedOf,
   pricesFrom,
   type SpendReport,
   type TaskWorked,
@@ -73,11 +74,11 @@ export class Spend implements Subject {
               tokens: spent.total.tokens,
               usd: spent.total.usd,
               hasCost: spent.total.hasCost,
-              // What today's plan turns would have cost at list price, which is the
-              // only dollar figure a subscription's day has — and never money, so it
-              // is its own field and goes nowhere near `usd`.
-              usdOnPlan: spent.total.usdOnPlan,
-              onPlan: onPlanOf(spent.total),
+              priced: pricedOf(spent.total),
+              // Every turn at list, including subscription work; billed money
+              // above is only what keys actually cost.
+              usdAtList: spent.total.usdAtList,
+              listPrice: listPriceOf(spent.total),
               unpricedBill: spent.total.tokensUnpriced > spent.total.tokensOnPlan,
               byTask: this.byTask(ever),
               ...(ran ? { runtime: ran.total } : {}),

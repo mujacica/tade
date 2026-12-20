@@ -404,6 +404,8 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     run: RunId,
     at: z.number(),
     model: z.string().nullable().default(null),
+    /** The provider this turn actually reached; a router can change it mid-run. */
+    provider: z.string().optional(),
     input: z.number().default(0),
     output: z.number().default(0),
     cacheRead: z.number().default(0),

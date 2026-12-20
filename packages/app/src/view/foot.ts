@@ -1,6 +1,6 @@
 import { stripTerminalSequences } from '@earendil-works/pi-tui/dist/utils.js'
 import type { PlanWindow } from '@tade/core'
-import { duration, planLabel, planPressure, printable, resetsIn } from '@tade/core/pure'
+import { duration, MONEY_MARK, planLabel, planPressure, printable, resetsIn } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
 import { type Hit, pointingIn, rowHit, sameTarget, shift, type Target } from '../hits.ts'
 import { linkedRow } from '../links.ts'
@@ -465,11 +465,9 @@ export function renderFoot(
   const slot = planSlotShown(frame.plan ?? [], frame.apiKeys ?? [], state.planShown)
   const plan = slot?.kind === 'plan' ? slot.plan : null
   const apiKey = slot?.kind === 'key' ? slot.key : null
-  // What today's plan turns would have cost at list price. Its own slot only
-  // where there is a bill in the slot that never sheds: with no money at all
-  // this *is* that slot's figure (`costToday`), and saying it twice on one row
-  // is a row that looks like it is adding up to something.
-  const listed = spend?.hasCost ? atList(spend) : null
+  // Every turn at list, subscriptions included, beside what keys were billed.
+  // The list figure comes first and gives way first on a narrow terminal.
+  const listed = atList(spend)
   // Where pressing the name goes next, and null where there is nowhere: with
   // only one entry reporting anything there is nothing to move between, so the
   // name and the control are both left off rather than drawn doing nothing.
@@ -671,18 +669,6 @@ export function renderFoot(
       r.text(`${apiKey.today} today${show.both ? ` · ${apiKey.week} 7d` : ''}`, money, target)
       owe(target)
     }
-    // What those turns would have cost at the published rate, beside the plan
-    // that paid for them: the figure `ccusage` gives, and not a bill — nobody is
-    // charged a plan per turn. Marked and worded as somebody else's arithmetic
-    // (`≈`, `at list`) and in the hint's tone, because the headline figure to
-    // the right of it is money and this is not. Drawn whether or not a plan bar
-    // could be: a harness that has not said how full its plan is has still run
-    // the turns.
-    if (listed && show.listed) {
-      pay(r)
-      r.text(`${listed} at list`, money, target)
-      owe(target)
-    }
     if (spent && show.tokens) {
       pay(r)
       r.text(tokens(spend.tokens), money, target)
@@ -693,6 +679,13 @@ export function renderFoot(
     if (ran && show.runtime) {
       pay(r)
       r.text(duration(ran.ms), lit(target, ran.running ? skin.busy : skin.hint), target)
+      owe(target)
+    }
+    // The pair stays together at the end: all turns at list first, then the
+    // key-paid bill. Only the list half is shed; the billed figure never is.
+    if (listed && show.listed) {
+      pay(r)
+      r.text(`${listed} at list`, money, target)
       owe(target)
     }
     const today = costToday(spend)
@@ -739,46 +732,27 @@ function ruled(flash: string | null, width: number, skin: Skin): string {
 }
 
 /**
- * What a plan's turns would have cost at the published rate, in the shape the
- * Spend page draws it in — `≈` for Tade's own arithmetic, `≥` where some of them
- * ran on a model no rate knows — and null where there is nothing to say.
+ * Every turn at the published rate, subscriptions included — `≈` for Tade's
+ * arithmetic and `≥` where some turns ran on a model no rate knows.
  */
 function atList(spend: Frame['spend']): string | null {
-  if (!spend || spend.onPlan === undefined || spend.onPlan === 'none') return null
-  return `${spend.onPlan === 'partly' ? '≥' : ''}≈${dollars(spend.usdOnPlan ?? 0)}`
+  if (!spend || spend.listPrice === undefined || spend.listPrice === 'none') return null
+  return `${spend.listPrice === 'partly' ? '≥' : ''}≈${dollars(spend.usdAtList ?? 0)}`
 }
 
 /**
- * What today cost, as the one part of the strip that is drawn whatever else is
- * given up: the figure, and the words beside it — or null where the day has no
- * figure to give.
- *
- * Three answers, and they are three different claims about the same day. A
- * figure is what somebody was charged. `≈$11.40 at list` is what a day a plan
- * paid for would have cost at the published rate, which is nobody's bill and
- * says so in a word. `—` is a bill nobody here can put a figure on — work
- * billed per token on a model nothing has a rate for — which is the mark the
- * Spend page puts on that same figure and `tade spend` puts in that same
- * column, because this is that figure drawn smaller.
- *
- * Everything else is no part at all: a day a plan paid for whose turns could
- * not be priced either, a day nothing ran, and a window that has not read the
- * journal yet. None of those is a nought, so none may be drawn as `$0.00`; and
- * none is a bill, so a `—` held in front of `today` for them was a slot kept
- * for money that was never coming. The Spend page is still a click on any
- * figure beside it, and a search, away.
+ * What keys were actually billed today, the part of the pair that never sheds.
+ * A plan-only day is genuinely `$0.00 billed`; a day with no work, or one whose
+ * journal has not been read, has no figure. `—` is key-paid work whose amount
+ * nobody could price, never a plan's unknown list price.
  */
 function costToday(spend: Frame['spend']): { figure: string; said: string } | null {
-  if (spend?.hasCost) return { figure: dollars(spend.usd), said: 'today ▾' }
-  // A day a plan paid for has no bill and is not nothing: what those same turns
-  // would have cost at the published rate is a figure, and this is the one
-  // part of the row that is never given up — a subscription's whole day said
-  // without it, while that figure exists, is the hole people leave to run
-  // `ccusage`. `at list` is the word that keeps it from reading as money:
-  // nobody is billed a plan per turn, so this is arithmetic and not a bill.
-  const onPlan = atList(spend)
-  if (onPlan) return { figure: onPlan, said: 'at list today ▾' }
-  return spend?.unpricedBill ? { figure: '—', said: 'today ▾' } : null
+  if (!spend) return null
+  const listed = atList(spend)
+  if (spend.tokens <= 0 && !spend.hasCost && listed === null) return null
+  if (spend.unpricedBill) return { figure: '—', said: 'billed ▾' }
+  const mark = spend.priced === undefined ? '' : MONEY_MARK[spend.priced]
+  return { figure: `${mark}${dollars(spend.usd)}`, said: 'billed ▾' }
 }
 
 /**

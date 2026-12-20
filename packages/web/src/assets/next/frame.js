@@ -262,7 +262,7 @@ function footOf() {
       billed.hidden = today.billed === ''
       money.hidden = today.list === '' && today.billed === ''
       if (!money.hidden)
-        money.title = 'Today, every project: a plan’s turns at list price are in no total'
+        money.title = 'Today: every turn at list price, subscriptions included; billed is keys only'
       textIn(live, view.live)
       classOn(live, 'is-live', view.isLive === true)
     },

@@ -107,11 +107,13 @@ function spendOf(spend: Spend): SpendOut {
     usdExact: spend.usdExact,
     usdEstimated: spend.usdEstimated,
     usdListed: spend.usdListed,
+    usdAtList: spend.usdAtList,
     usdOnPlan: spend.usdOnPlan,
     tokens: spend.tokens,
     tokensOnPlan: spend.tokensOnPlan,
     tokensUnpriced: spend.tokensUnpriced,
     tokensOnPlanUnrated: spend.tokensOnPlanUnrated,
+    tokensAtListUnrated: spend.tokensAtListUnrated,
     hasCost: spend.hasCost,
   }
 }
@@ -796,6 +798,11 @@ export function snapshotOf(
     // Always empty (`SnapshotSchema.machines` says why it is still here).
     machines: [],
     host: input.host ?? null,
+    // The same machine-wide fold the terminal foot reads, not a sum of the
+    // budgeted project rows below.
+    ...(input.spendToday === undefined
+      ? {}
+      : { spendToday: input.spendToday === null ? null : spendOf(input.spendToday) }),
     // The foot's lines, where the window hands them (`foot.ts`).
     ...(input.foot === undefined ? {} : { foot: [...input.foot] }),
     // API-key spend, already cleaned and bounded by the window (`api-keys.ts`).

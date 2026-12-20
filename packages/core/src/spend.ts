@@ -29,6 +29,10 @@ import { estimateUsd, type PriceTable, priceFor, type Tokens } from './prices.ts
 // the plan — and kept apart, because a counterfactual added to a bill puts $954
 // nobody was charged beside $78 somebody was.
 //
+// **Every turn at list** (`usdAtList`) is the separate counterfactual total the
+// terminal and Away feet draw beside key-paid money: subscriptions included,
+// but still never money or a budget. `tokensAtListUnrated` marks it as a floor.
+//
 // How much of a bucket's effort no dollar covers is kept beside the money
 // (`tokensUnpriced`), because a bucket holding both reads as a complete figure
 // with one agent's cost missing from it, and every surface that totals money
@@ -141,6 +145,11 @@ export interface Spend {
    */
   usdListed: number
   /**
+   * What every turn would have cost at a published rate, whether a key or a
+   * plan paid for it. This is a counterfactual total, never money billed.
+   */
+  usdAtList: number
+  /**
    * What the turns a plan paid for would have cost at a published rate, and
    * **in no money figure here**: not in `usd`, not in any of the three kinds
    * above, not in `hasCost`, and in no budget.
@@ -175,6 +184,8 @@ export interface Spend {
    * as a complete one.
    */
   tokensOnPlanUnrated: number
+  /** Of `tokens`, those no published rate could cover, so `usdAtList` is a floor. */
+  tokensAtListUnrated: number
   /**
    * Of `tokens`, what no dollar figure here covers.
    *
@@ -204,9 +215,11 @@ export function noSpend(): Spend {
     usdExact: 0,
     usdEstimated: 0,
     usdListed: 0,
+    usdAtList: 0,
     usdOnPlan: 0,
     tokensOnPlan: 0,
     tokensOnPlanUnrated: 0,
+    tokensAtListUnrated: 0,
     tokensUnpriced: 0,
     hasCost: false,
   }
@@ -240,6 +253,15 @@ export type OnPlan = 'none' | 'listed' | 'partly'
 export function onPlanOf(spend: Spend): OnPlan {
   if (spend.usdOnPlan <= 0) return 'none'
   return spend.tokensOnPlanUnrated > 0 ? 'partly' : 'listed'
+}
+
+/** The same coverage answer for the all-turn list-price figure. */
+export type ListPrice = 'none' | 'listed' | 'partly'
+
+/** Whether every turn has a list price, only some do, or there is no figure. */
+export function listPriceOf(spend: Spend): ListPrice {
+  if (spend.usdAtList <= 0) return 'none'
+  return spend.tokensAtListUnrated > 0 ? 'partly' : 'listed'
 }
 
 /**
@@ -295,6 +317,12 @@ export interface HarnessFacts {
    * beside it may be billed per token, and is left alone.
    */
   usd: 'exact' | 'estimate' | 'none'
+  /**
+   * Where the harness decides plan or key turn by turn. Durable has marked
+   * every subscription turn since it was introduced; its older key turns omitted
+   * the flag, so a missing flag on one is key-paid, not the account's plan.
+   */
+  plans?: 'turn'
 }
 
 export const HARNESS_FACTS: Readonly<Record<string, HarnessFacts>> = {
@@ -313,7 +341,7 @@ export const HARNESS_FACTS: Readonly<Record<string, HarnessFacts>> = {
   opencode: { provider: null, usd: 'estimate' },
   // A router too: Claude on a Claude Code plan, OpenAI on a ChatGPT one, anything by key. A
   // plan's turn says so (`plan`) and carries no dollars; a key's is priced at list by pi-ai.
-  durable: { provider: null, usd: 'estimate' },
+  durable: { provider: null, usd: 'estimate', plans: 'turn' },
 }
 
 /**
@@ -650,6 +678,10 @@ interface Charged {
    * tokens broken down by kind to charge at one.
    */
   onPlanUnrated: boolean
+  /** What this turn would cost at list, whether a key or a plan paid for it. */
+  atList: number
+  /** Whether no published rate could cover this turn. */
+  atListUnrated: boolean
   /** Whether a plan paid for this turn, which then has no price per turn at all. */
   plan: boolean
 }
@@ -688,21 +720,43 @@ function chargeOf(
     const value = event.detail[key]
     return typeof value === 'number' && Number.isFinite(value) ? value : 0
   }
-  const nothing = { usd: 0, kind: null, onPlan: 0, onPlanUnrated: false, plan: false } as const
-  // Whether a plan paid: the turn's own word where its harness said it — a
-  // router reaches a ChatGPT plan and an API key through one sign-in, and
-  // records a plan's turn as costing nothing — and the account's otherwise.
+  const price = priceFor(model, over)
+  const listed = price ? estimateUsd(tokensIn(event), price) : null
+  const atList = listed ?? 0
+  const atListUnrated = atList <= 0
+  const nothing = {
+    usd: 0,
+    kind: null,
+    onPlan: 0,
+    onPlanUnrated: false,
+    atList,
+    atListUnrated,
+    plan: false,
+  } as const
+  // Whether a plan paid: the turn's own word first, then the account's. A
+  // harness that decides turn by turn has already said every plan turn was a
+  // plan; its old key lines omitted the flag, and must not lose their bill to
+  // the subscription the same account also reaches.
   const told = event.detail.plan
-  const plan = typeof told === 'boolean' ? told : !isMoney(facts, accounts)
+  const plan =
+    typeof told === 'boolean'
+      ? told
+      : HARNESS_FACTS[facts.harness]?.plans === 'turn'
+        ? false
+        : !isMoney(facts, accounts)
   // A subscription pays a flat fee, so its turns are effort and never money —
   // and the money side of this stops here, exactly where it always did. What
   // those same tokens would have cost at a published rate is still a fact worth
   // having, and is the one people leave for `ccusage`, so it is worked out and
   // handed back as its own figure, in no total (`Spend.usdOnPlan`).
   if (plan) {
-    const price = priceFor(model, over)
-    const onPlan = (price && estimateUsd(tokensIn(event), price)) ?? 0
-    return { ...nothing, priced: false, onPlan, onPlanUnrated: onPlan <= 0, plan: true }
+    return {
+      ...nothing,
+      priced: false,
+      onPlan: atList,
+      onPlanUnrated: atListUnrated,
+      plan: true,
+    }
   }
   const reported = count('usd')
   // Money nobody vouched for counts as guessed, never as priced — so the split
@@ -727,11 +781,8 @@ function chargeOf(
   if (declared !== 'none') return { ...nothing, priced: true }
   // And a model nothing has a rate for stays unknown: an invented price would
   // look exactly like a real one.
-  const price = priceFor(model, over)
-  if (!price) return { ...nothing, priced: false }
-  const usd = estimateUsd(tokensIn(event), price)
-  if (usd === null) return { ...nothing, priced: false }
-  return { ...nothing, usd, kind: usd > 0 ? 'listed' : null, priced: true }
+  if (!price || listed === null) return { ...nothing, priced: false }
+  return { ...nothing, usd: listed, kind: listed > 0 ? 'listed' : null, priced: true }
 }
 
 /** The bucket for this key, made on first sight. */
@@ -765,6 +816,8 @@ function add(spend: Spend, event: TadeEvent, charge: Charged): void {
   spend.usdOnPlan += charge.onPlan
   if (charge.plan) spend.tokensOnPlan += number('tokens')
   if (charge.onPlanUnrated) spend.tokensOnPlanUnrated += number('tokens')
+  spend.usdAtList += charge.atList
+  if (charge.atListUnrated) spend.tokensAtListUnrated += number('tokens')
   spend.usd += charge.usd
   if (charge.usd > 0) spend.hasCost = true
   // And which of the three kinds of dollar it was, decided once where the

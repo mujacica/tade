@@ -4,6 +4,7 @@ import type { TadeEvent } from '../src/events.ts'
 import { estimateUsd, type ModelPrice, PRICES_TAKEN, priceFor, pricesFrom } from '../src/prices.ts'
 import {
   keySpendFrom,
+  listPriceOf,
   modelDetail,
   modelIdentity,
   modelIn,
@@ -610,7 +611,9 @@ describe('pricing what a harness will not', () => {
     // billed it; it is what `ccusage` would say the morning came to.
     const report = spendFrom([onPlan()], { since: 0 })
     expect(report.total.usdOnPlan).toBeCloseTo(50, 6)
+    expect(report.total.usdAtList).toBeCloseTo(50, 6)
     expect(onPlanOf(report.total)).toBe('listed')
+    expect(listPriceOf(report.total)).toBe('listed')
     // In every bucket the tokens went to, so the page can ask by sign-in.
     expect(report.byHarness['claude-code']?.usdOnPlan).toBeCloseTo(50, 6)
     expect(report.byAccount['claude-code']?.usdOnPlan).toBeCloseTo(50, 6)
@@ -731,6 +734,68 @@ describe('pricing what a harness will not', () => {
     expect(said.total.tokensOnPlan).toBe(0)
   })
 
+  it('counts a Durable key line that predates plan:false as money on a subscription account', () => {
+    // Durable has always written plan:true for a subscription turn, but used
+    // to omit the flag for a key turn. The account also reaches Claude plans,
+    // so reading the omission as the account's plan erased the OpenRouter bill.
+    const report = spendFrom(
+      [
+        usage({
+          detail: {
+            harness: 'durable',
+            account: 'personal',
+            provider: 'openrouter',
+            priced: 'estimate',
+            model: 'claude-sonnet-5',
+            input: 1_000_000,
+            output: 0,
+            cacheRead: 0,
+            cacheWrite: 0,
+            tokens: 1_000_000,
+            usd: 0.3,
+          },
+        }),
+      ],
+      { since: 0, accounts: { personal: { kind: 'subscription' } } },
+    )
+    expect(report.total.usd).toBeCloseTo(0.3, 9)
+    expect(report.total.usdEstimated).toBeCloseTo(0.3, 9)
+    expect(report.total.tokensOnPlan).toBe(0)
+    expect(report.total.usdOnPlan).toBe(0)
+    expect(report.total.usdAtList).toBeCloseTo(2, 9)
+  })
+
+  it('folds every turn at list beside the key-paid bill, including plan turns in list only', () => {
+    const keyed = usage({
+      detail: {
+        harness: 'durable',
+        account: 'personal',
+        provider: 'openrouter',
+        plan: false,
+        priced: 'estimate',
+        model: 'claude-sonnet-5',
+        input: 1_000_000,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        tokens: 1_000_000,
+        usd: 0.3,
+      },
+    })
+    const report = spendFrom([onPlan(), keyed], {
+      since: 0,
+      accounts: { personal: { kind: 'subscription' } },
+    })
+    // Ten million Opus input tokens at $5 and one million Sonnet at $2.
+    expect(report.total.usdAtList).toBeCloseTo(52, 9)
+    expect(report.total.usdOnPlan).toBeCloseTo(50, 9)
+    expect(report.total.usd).toBeCloseTo(0.3, 9)
+    expect(listPriceOf(report.total)).toBe('listed')
+    const planOnly = spendFrom([onPlan()], { since: 0 }).total
+    expect(planOnly.usd).toBe(0)
+    expect(planOnly.usdAtList).toBeCloseTo(50, 9)
+  })
+
   it('keeps what Grok priced itself on an API key as money, exactly', () => {
     const report = spendFrom(
       [usage({ detail: { harness: 'grok', account: 'xai', priced: 'exact', usd: 0.42 } })],
@@ -762,7 +827,9 @@ describe('pricing what a harness will not', () => {
     )
     expect(report.total.usdOnPlan).toBeCloseTo(50, 6)
     expect(report.total.tokensOnPlanUnrated).toBe(40_000)
+    expect(report.total.tokensAtListUnrated).toBe(40_000)
     expect(onPlanOf(report.total)).toBe('partly')
+    expect(listPriceOf(report.total)).toBe('partly')
   })
 
   it('cannot price a plan’s turn that recorded no tokens by kind, and says so', () => {

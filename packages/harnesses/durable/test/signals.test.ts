@@ -127,6 +127,7 @@ describe('the watcher', () => {
       tokens: 115,
       usd: 0,
       plan: true,
+      provider: 'claude-code',
     })
     expect(step.said.find((one) => one.type === 'context')).toEqual({
       type: 'context',
@@ -164,7 +165,11 @@ describe('the watcher', () => {
       step.said.flatMap((said) => (said.type === 'usage' ? [said.usd] : []))
     expect(usd(one)).toEqual([0.25])
     expect(usd(two)).toEqual([0.25])
-    expect(one.said.find((one) => one.type === 'usage')).toMatchObject({ priced: 'estimate' })
+    expect(one.said.find((one) => one.type === 'usage')).toMatchObject({
+      priced: 'estimate',
+      plan: false,
+      provider: 'anthropic',
+    })
   })
 
   it('marks OpenRouter’s own response cost as exact, not a catalog estimate', () => {
@@ -206,6 +211,8 @@ describe('the watcher', () => {
       tokens: 1_120,
       usd: 0.001658445,
       priced: 'exact',
+      plan: false,
+      provider: 'openrouter',
     })
   })
 

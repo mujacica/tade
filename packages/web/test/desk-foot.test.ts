@@ -7,24 +7,31 @@ import {
   todayOf,
   todaySaid,
 } from '../src/assets/next/foot.js'
-import { applySnapshot, emptyStore } from '../src/assets/store.js'
+import { applyDelta, applySnapshot, emptyStore } from '../src/assets/store.js'
 import { projector } from '../src/reading.ts'
 import { deskInput } from './desk-world.ts'
 import { NOW, reach } from './fixtures.ts'
 
 // The foot bar's words, as the window's foot says them: the tightest plan
-// windows with when each starts again, and today `≈ at list` beside what was
-// billed — never added together, and never a nought for a day nobody priced.
+// windows with when each starts again, and today every turn `≈ at list` beside
+// what keys billed — a plan-only day is nought billed, an idle day says nothing.
 
 const spend = (over: object = {}) => ({
+  input: 0,
+  output: 0,
+  cacheRead: 0,
+  cacheWrite: 0,
   usd: 0,
   usdExact: 0,
   usdEstimated: 0,
   usdListed: 0,
+  usdAtList: 0,
   usdOnPlan: 0,
   tokens: 0,
+  tokensOnPlan: 0,
   tokensUnpriced: 0,
   tokensOnPlanUnrated: 0,
+  tokensAtListUnrated: 0,
   hasCost: false,
   ...over,
 })
@@ -61,45 +68,97 @@ describe('the plan windows', () => {
 })
 
 describe('today', () => {
-  it('says a plan’s day at list and a billed one apart, never one total', () => {
-    expect(todaySaid({ spend: spend({ usdOnPlan: 41.2, hasCost: true }), floor: false })).toEqual({
-      list: '≈$41.20 at list',
-      billed: '',
-    })
+  it('says every turn at list and the key-paid bill apart, with plan-only nought billed', () => {
     expect(
       todaySaid({
-        spend: spend({ usd: 2.84, usdExact: 2.84, usdOnPlan: 38.36, hasCost: true }),
+        spend: spend({
+          usdAtList: 11.4,
+          tokens: 1_900,
+          tokensOnPlan: 1_900,
+          tokensUnpriced: 1_900,
+        }),
         floor: false,
       }),
-    ).toEqual({ list: '≈$38.36 at list', billed: '$2.84 billed' })
+    ).toEqual({ list: '≈$11.40 at list', billed: '$0.00 billed' })
+    expect(
+      todaySaid({
+        spend: spend({
+          usd: 9.64,
+          usdEstimated: 9.64,
+          usdAtList: 21.04,
+          tokens: 1_900,
+          tokensOnPlan: 1_000,
+          tokensUnpriced: 1_000,
+          hasCost: true,
+        }),
+        floor: false,
+      }),
+    ).toEqual({ list: '≈$21.04 at list', billed: '~$9.64 billed' })
   })
 
   it('is a floor where a project has not said its day', () => {
-    expect(todaySaid({ spend: spend({ usdOnPlan: 4, hasCost: true }), floor: true }).list).toBe(
+    expect(todaySaid({ spend: spend({ usdAtList: 4, tokens: 10 }), floor: true }).list).toBe(
       '≥≈$4.00 at list',
     )
   })
 
-  it('is nothing for a day nobody priced, never $0.00', () => {
+  it('is nothing for a day with no work, and a dash for an unpriced key bill', () => {
     expect(todaySaid(null)).toEqual({ list: '', billed: '' })
     expect(todaySaid({ spend: spend(), floor: false })).toEqual({ list: '', billed: '' })
+    expect(
+      todaySaid({
+        spend: spend({ tokens: 100, tokensUnpriced: 100 }),
+        floor: false,
+      }).billed,
+    ).toBe('— billed')
   })
 
-  it('adds each project’s day of the same kind, and only of the same kind', () => {
+  it('adds each project’s day of the same kind only for an older Tade', () => {
     const store = emptyStore()
     applySnapshot(store, projector(deskInput({ reach: reach() }), NOW).snapshot())
     const today = todayOf(store)
     if (today === null) return
     const days = store.rows.projects as Map<
       string,
-      { open: boolean; desk?: { today?: { usd: number; usdOnPlan: number } | null } }
+      {
+        open: boolean
+        desk?: { today?: { usd: number; usdOnPlan: number; usdAtList: number } | null }
+      }
     >
     const open = [...days.values()].filter((one) => one.open)
     const usd = open.reduce((sum, one) => sum + (one.desk?.today?.usd ?? 0), 0)
     const plan = open.reduce((sum, one) => sum + (one.desk?.today?.usdOnPlan ?? 0), 0)
+    const list = open.reduce((sum, one) => sum + (one.desk?.today?.usdAtList ?? 0), 0)
     expect(today.spend.usd).toBeCloseTo(usd)
     expect(today.spend.usdOnPlan).toBeCloseTo(plan)
+    expect(today.spend.usdAtList).toBeCloseTo(list)
     expect(limitsOf(store)).toBeDefined()
+  })
+
+  it('reads the machine-wide fold the terminal reads, and moves it by delta', () => {
+    const first = spend({
+      usd: 9.64,
+      usdEstimated: 9.64,
+      usdAtList: 21.04,
+      tokens: 1_900,
+      hasCost: true,
+    })
+    const store = emptyStore()
+    const made = projector(deskInput({ reach: reach(), spendToday: first }), NOW)
+    applySnapshot(store, made.snapshot())
+    expect(todaySaid(todayOf(store))).toEqual({
+      list: '≈$21.04 at list',
+      billed: '~$9.64 billed',
+    })
+
+    const next = { ...first, usd: 10, usdEstimated: 10, usdAtList: 22 }
+    const moved = made.beat(deskInput({ reach: reach(), spendToday: next }), NOW + 1_000)
+    expect(moved).not.toBeNull()
+    applyDelta(store, moved!)
+    expect(todaySaid(todayOf(store))).toEqual({
+      list: '≈$22.00 at list',
+      billed: '~$10.00 billed',
+    })
   })
 })
 

@@ -557,9 +557,11 @@ export function addSpend(into: Spend, from: Spend): void {
   into.usdExact += from.usdExact
   into.usdEstimated += from.usdEstimated
   into.usdListed += from.usdListed
+  into.usdAtList += from.usdAtList
   into.usdOnPlan += from.usdOnPlan
   into.tokensOnPlan += from.tokensOnPlan
   into.tokensOnPlanUnrated += from.tokensOnPlanUnrated
+  into.tokensAtListUnrated += from.tokensAtListUnrated
   into.tokensUnpriced += from.tokensUnpriced
   into.hasCost = into.hasCost || from.hasCost
 }

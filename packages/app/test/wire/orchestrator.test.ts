@@ -707,7 +707,7 @@ describe('the window, talking to the orchestrator', () => {
       detail: { model: 'anthropic/claude-sonnet-5', tokens: 1500, usd: 0.351 },
     })
     await until('the day in the strip', () =>
-      screenOf(terminal.written).some((row) => row.includes('today ▾')),
+      screenOf(terminal.written).some((row) => row.includes('billed ▾')),
     )
     // The control beside it, at the foot of the window: the level it thinks at.
     const button = (() => {

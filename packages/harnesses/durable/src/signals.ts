@@ -498,14 +498,18 @@ export class Watcher {
       out.said.push({
         type: 'usage',
         model: provider ? `${provider}/${model}` : model || null,
+        ...(provider ? { provider } : {}),
         input,
         output,
         cacheRead,
         cacheWrite,
         tokens,
         usd,
+        // Say both sides, not only the plan's: the fold must not mistake an
+        // old key turn on a subscription account for part of that plan.
+        plan,
         ...(plan
-          ? { plan: true }
+          ? {}
           : {
               priced: cost?.totalFromProvider === true ? ('exact' as const) : ('estimate' as const),
             }),

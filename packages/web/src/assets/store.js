@@ -60,6 +60,8 @@ export function emptyStore() {
     fresh: null,
     you: null,
     host: null,
+    // The machine-wide today fold; undefined is an older Tade, null not read yet.
+    spendToday: undefined,
     // What the extensions keep in the window's foot (`foot.ts`).
     foot: [],
     // API-key spend beside the foot's plans; an older Tade sends none.
@@ -94,6 +96,7 @@ export function applySnapshot(store, snapshot) {
   // `places`, the rail's, and the work drawn is the machine this page talks to.
   // This machine's own figures; an older Tade sends none, which is none and not nought.
   store.host = snapshot.host ?? null
+  store.spendToday = snapshot.spendToday
   store.foot = snapshot.foot ?? []
   store.apiKeys = snapshot.apiKeys ?? []
   store.places = snapshot.places ?? null
@@ -127,6 +130,7 @@ export function applyDelta(store, delta) {
   if (delta.fresh !== null && delta.fresh !== undefined) store.fresh = delta.fresh
   if (delta.you !== undefined) store.you = delta.you
   if (delta.host !== undefined) store.host = delta.host
+  if (delta.spendToday !== undefined) store.spendToday = delta.spendToday
   if (delta.foot !== undefined) store.foot = delta.foot
   if (delta.apiKeys !== undefined) store.apiKeys = delta.apiKeys ?? []
   if (delta.places !== undefined) store.places = delta.places

@@ -41,6 +41,7 @@ describe('what a subscription has left, in the strip', () => {
     tokens: 1_500,
     usd: 0.351,
     hasCost: true,
+    priced: 'exact' as const,
     byTask: {},
     runtime: { ...noRuntime(), ms: 80 * 60_000, runs: 2, running: true },
   }
@@ -115,7 +116,7 @@ describe('what a subscription has left, in the strip', () => {
         ),
       ),
     )
-    expect(row).toMatch(/ 9% ↻ 5m │ 12k tok │ 5m │ \$4\.20 today ▾ $/)
+    expect(row).toMatch(/ 9% ↻ 5m │ 12k tok │ 5m │ \$4\.20 billed ▾ $/)
   })
 
   it('says the session first and the longer window after it', () => {

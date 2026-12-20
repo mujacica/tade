@@ -126,11 +126,23 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
   const you = !same(was.you, is.you)
   const settled = !same(was.settled ?? [], is.settled ?? [])
   const host = !same(was.host ?? null, is.host ?? null)
+  const spendToday = !same(was.spendToday ?? null, is.spendToday ?? null)
   const foot = !same(was.foot ?? [], is.foot ?? [])
   const apiKeys = !same(was.apiKeys ?? [], is.apiKeys ?? [])
   const places = !same(was.places ?? [], is.places ?? [])
   const inbox = !same(was.inbox ?? null, is.inbox ?? null)
-  if (!moved && !fresh && !you && !settled && !host && !foot && !apiKeys && !places && !inbox)
+  if (
+    !moved &&
+    !fresh &&
+    !you &&
+    !settled &&
+    !host &&
+    !spendToday &&
+    !foot &&
+    !apiKeys &&
+    !places &&
+    !inbox
+  )
     return null
 
   // Six row types, one shape: the maps are built loosely and named once here.
@@ -154,6 +166,7 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
   if (you) delta.you = is.you
   if (settled) delta.settled = is.settled ?? []
   if (host) delta.host = is.host ?? null
+  if (spendToday) delta.spendToday = is.spendToday ?? null
   if (foot) delta.foot = is.foot ?? []
   if (apiKeys) delta.apiKeys = is.apiKeys ?? null
   if (places) delta.places = is.places ?? []
@@ -240,6 +253,12 @@ export function applyDelta(snapshot: Snapshot, delta: Delta): Snapshot {
     machines: [],
     // An older Tade's snapshot has no figures, which is none rather than missing.
     host: delta.host === undefined ? (snapshot.host ?? null) : delta.host,
+    // The machine-wide today fold, whole, just as the terminal reads it.
+    ...(delta.spendToday !== undefined
+      ? { spendToday: delta.spendToday }
+      : snapshot.spendToday !== undefined
+        ? { spendToday: snapshot.spendToday }
+        : {}),
     // The foot's lines, whole, as the rail is.
     ...(delta.foot !== undefined
       ? { foot: delta.foot }

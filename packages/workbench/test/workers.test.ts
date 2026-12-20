@@ -773,6 +773,8 @@ describe('WorkerSupervisor', () => {
       tokens: 110,
       usd: 0.001,
       priced: 'exact',
+      plan: false,
+      provider: 'openrouter',
     })
     const session = {
       input: 3_500_000,
@@ -791,7 +793,13 @@ describe('WorkerSupervisor', () => {
     adapter.emit('r1', { type: 'turn_done', status: 'ok' })
     await until(async () => (await logged(log, 'usage')).length === 1)
     const [usage] = await logged(log, 'usage')
-    expect(usage?.detail).toMatchObject({ tokens: 110, usd: 0.001, priced: 'exact' })
+    expect(usage?.detail).toMatchObject({
+      tokens: 110,
+      usd: 0.001,
+      priced: 'exact',
+      plan: false,
+      provider: 'openrouter',
+    })
     expect(usage?.detail.tokens).not.toBe(session.tokens)
   })
 

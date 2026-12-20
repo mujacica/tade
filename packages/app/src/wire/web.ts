@@ -1559,6 +1559,9 @@ export class Away implements Subject {
       talk: parts.talk === null ? null : { ...parts.talk, mine: this.mayAsk(reach.device) },
       // This machine's own figures: its processors, memory and disk, and Tade's share of them.
       host: this.deps.host?.() ?? null,
+      // The very same today fold the terminal foot draws, rather than a second
+      // sum over the project rows this projection budgets.
+      spendToday: this.wire.live?.spendToday()?.total ?? null,
       // What the extensions keep in the window's foot, cleaned of every key known here.
       ...(this.deps.foot ? { foot: footOut(this.deps.foot(), this.known()) } : {}),
       // API-key spend beside the foot's plans, cleaned of every key known here.

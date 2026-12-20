@@ -32,4 +32,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                  type, or hold    ctrl   +   space   
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake     jev 2/4 $0.03 │ claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 today ▾ 
+   Extensions     Settings     Mute     Keep awake    jev 2/4 $0.03 │ claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 

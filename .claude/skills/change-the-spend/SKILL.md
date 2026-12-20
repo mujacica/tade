@@ -13,12 +13,13 @@ every figure on the Spend page and in the strip is the same fold read again on t
 Two currencies with no rate between them run through all of it: **money** (`Spend`, what somebody was
 charged) and **a plan's windows** (`PlanWindow`, what a subscription used up). They are never added,
 never totalled together, and each has its own type, its own list and its own bar. Beside them sits a
-third thing that is neither: **what a plan's turns would have cost at list price** (`usdOnPlan`) —
-arithmetic over the same tokens, in no total of money and no budget, and nobody's bill.
+third thing that is neither: **what turns would have cost at list price** — `usdOnPlan` for a
+plan's turns alone, and `usdAtList` for every turn, subscriptions included. Both are arithmetic over
+the same tokens, in no total of money and no budget, and nobody's bill.
 
 | Path | What |
 |---|---|
-| `packages/core/src/spend.ts` | the fold: `spendFrom`, `Spend`, `noSpend`, `usdExact` / `usdEstimated` / `usdListed`, `usdOnPlan` / `tokensOnPlanUnrated` / `onPlanOf`, `hasCost`, `pricedOf`, `modelIdentity`, `modelIn`, `modelDetail`, `modelsSaid`, `modelLastRunOn`, `UNRECORDED`, `HARNESS_FACTS`, `isMoney`, `runFactsOf`, `runFactsFrom`, `accountBucket` |
+| `packages/core/src/spend.ts` | the fold: `spendFrom`, `Spend`, `noSpend`, `usdExact` / `usdEstimated` / `usdListed`, `usdOnPlan` / `tokensOnPlanUnrated` / `onPlanOf`, `usdAtList` / `tokensAtListUnrated` / `listPriceOf`, `hasCost`, `pricedOf`, `modelIdentity`, `modelIn`, `modelDetail`, `modelsSaid`, `modelLastRunOn`, `UNRECORDED`, `HARNESS_FACTS`, `isMoney`, `runFactsOf`, `runFactsFrom`, `accountBucket` |
 | `packages/harnesses/durable/src/api-key-spend.ts` | providers' own API-key figures: `readApiKeySpend`, OpenRouter's `/key` and `/credits` endpoints, the key in the Authorization header and never in a row |
 | `packages/app/src/key-readings.ts`, `packages/web/src/api-keys.ts` | the provider reading's five-minute cache (`KeyReadings`) and the Away projection's bounded, credential-cleaned rows (`apiKeysOut`) |
 | `packages/core/src/budget.ts` | what may be spent in a day: `BudgetSchema` (a project's and the machine's), `checkBudget`, `startBudget` — the two a start is held to — and `packages/workbench/src/budget.ts`'s `guardBudget`, which asks it before every agent starts |
@@ -161,12 +162,9 @@ So it is worked out and kept apart, in `usdOnPlan`:
   It was a caveat on a line above the table and a `—` in the column, which is the one arrangement
   where the figure is no use: **`≈$779 at list` that somebody has to attribute to an agent by hand is
   a figure they go to `ccusage` for**, which is the whole reason it exists. Beside each sign-in's own
-  plan bars as well, and in the strip — where it takes the cost slot when there is no bill at all,
-  and its own shedable slot when there is, so no row ever shows it twice. A day with neither a bill
-  nor this figure draws no cost at all — unless work billed per token ran where no rate covers it
-  (`tokensUnpriced` past `tokensOnPlan`, `Frame.spend.unpricedBill`), which is a bill nobody can
-  say and is drawn `—`. Never `$0.00`, and never a `—` for a plan's day. `tade spend` says the whole
-  sentence (`onPlanSays`), because there somebody asked.
+  plan bars as well. The strip draws the all-turn `usdAtList` beside it instead, below, rather than
+  showing this plan-only figure twice. `tade spend` says the whole sentence (`onPlanSays`), because
+  there somebody asked.
 - **`≈` is the mark and the tone is what separates it from money.** `≈` already means "a rate off a
   published page" and it means that here too: `usdListed` and `usdOnPlan` are the same arithmetic off
   the same table, and the difference is only whether anybody is billed. So the mark cannot carry it
@@ -175,6 +173,22 @@ So it is worked out and kept apart, in `usdOnPlan`:
   what the plain skin loses the PLAN list below keeps — it names every sign-in a plan pays for, with
   `≈$3.74 at list` beside each. **The totals at the head of the page are money and only money**, and
   a figure nobody is charged standing in one of them is still the one thing this page may never draw.
+
+### The foot's pair is every turn at list beside what keys billed
+
+`usdAtList` prices **every** turn at the published rate, whether a key or a plan paid, and
+`tokensAtListUnrated` makes it a floor (`listPriceOf`) where a model has no rate. It is still a
+counterfactual, never money or a budget. The terminal foot and Away read the same machine-wide
+`spendToday` fold (`SnapshotInput.spendToday`), not a second sum over budgeted project rows. They
+draw `≈… at list` first and `$… billed` second; narrow terminals shed the list figure first. Billed
+is only key-paid `usd`: a plan-only day is genuinely `$0.00 billed`, an idle day has no figure, and
+key-paid work nobody could price is `—`.
+
+Durable writes `plan` as a boolean and the turn's actual `provider` on every usage signal. Its
+subscription turns have always carried `plan: true`; older key turns omitted it, so
+`HARNESS_FACTS.plans: 'turn'` reads that omission as key-paid rather than letting the account's
+subscription erase the bill. The turn's provider wins over the run's route, which may have changed
+mid-run; no provider is inferred from a model's name.
 
 ### An API key is money, and the provider's figure is not Tade's
 

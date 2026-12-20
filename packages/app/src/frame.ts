@@ -1,6 +1,7 @@
 import type {
-  OnPlan,
+  ListPrice,
   PlanStanding,
+  Priced,
   Runtime,
   TaskRunTime,
   TaskWorked,
@@ -740,21 +741,12 @@ export interface Spend {
   tokens: number
   usd: number
   hasCost: boolean
-  /**
-   * What the turns a plan paid for would have cost at list price, and not a
-   * bill: a flat fee has no price per turn, so nobody is charged this and it is
-   * in no figure above. The strip draws it marked as the estimate it is — in the
-   * cost slot where there is no bill at all, beside the plan bar where there is
-   * — because it is the figure `ccusage` gives, and without it a subscription's
-   * whole day reads as `—`.
-   */
-  usdOnPlan?: number
-  /**
-   * Whether a rate covered all a plan's turns, some of them, or there were none
-   * — absent, like `runtime`, in a frame assembled by something that is not
-   * asking about money. Nothing to say and nothing on a plan draw the same.
-   */
-  onPlan?: OnPlan
+  /** What every turn would cost at list, whether a key or a plan paid for it. */
+  usdAtList?: number
+  /** Whether a published rate covered every turn, only some, or none. */
+  listPrice?: ListPrice
+  /** Who worked out the billed figure, marked the same way on every surface. */
+  priced?: Priced
   /**
    * Whether work billed per token ran on something nothing here could price:
    * money spent whose amount nobody can say. Of a day with no figure, the one

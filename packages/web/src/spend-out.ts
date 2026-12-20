@@ -14,6 +14,8 @@ export const SpendOutSchema = z.strictObject({
   usdExact: z.number(),
   usdEstimated: z.number(),
   usdListed: z.number(),
+  /** Every turn at list, subscriptions included; optional from an older Tade. */
+  usdAtList: z.number().optional(),
   /** What a plan's turns would have cost at list. In no total here. */
   usdOnPlan: z.number(),
   tokens: z.int().nonnegative(),
@@ -22,6 +24,8 @@ export const SpendOutSchema = z.strictObject({
   /** Of `tokens`, what no dollar figure here covers. */
   tokensUnpriced: z.int().nonnegative(),
   tokensOnPlanUnrated: z.int().nonnegative(),
+  /** Tokens no rate covered, making the all-turn list figure a floor. */
+  tokensAtListUnrated: z.int().nonnegative().optional(),
   /** Whether anything reported money at all: free told apart from unpriced. */
   hasCost: z.boolean(),
 })
