@@ -1596,10 +1596,26 @@ async function main(): Promise<void> {
         const pane = `.pane-body[data-blueprint="${one.id}"]`
         await page.waitForSelector(`${pane} pre.diff:has-text("pnpm test")`, { timeout: WAIT })
         await page.waitForSelector(`${pane} >> button:text-is("Apply")`, { timeout: 1_000 })
+        // Pressed, it is held: its row says what was pressed, and Undo takes it back unsent.
+        await page.click(`${pane} >> button:text-is("Dismiss")`)
+        await page.waitForSelector(`${row}.held:has-text("Dismissed") >> button:text-is("Undo")`, {
+          timeout: 1_000,
+        })
+        await page.click(`${row}.held >> button:text-is("Undo")`)
+        await page.waitForSelector(`${pane} >> button:text-is("Dismiss")`, { timeout: 1_000 })
+        const undone = await server.journal.range({
+          where: { types: ['blueprint_dismissed'] },
+          order: 'asc',
+          limit: 100,
+        })
+        if (undone.some((each) => each.detail.id === one.id))
+          throw new Error('a dismissal taken back with Undo was written all the same')
+        // Pressed again and left: it goes once the hold is over (`UNDO_MS`), and the row with it.
         await once(
           () => page.click(`${pane} >> button:text-is("Dismiss")`),
           () => page.waitForSelector(row, { state: 'detached', timeout: WAIT }),
         )
+        await page.waitForSelector('.list > .said:has-text("Dismissed.")', { timeout: WAIT })
         const lines = await server.journal.range({
           where: { types: ['blueprint_dismissed'] },
           order: 'asc',
@@ -1608,7 +1624,7 @@ async function main(): Promise<void> {
         const line = lines.find((each) => each.detail.id === one.id)
         if (line === undefined || line.detail.by !== server.owner)
           throw new Error('the dismissal is not in the journal as the owner’s')
-        return 'a blueprint proposed for pay drew an Inbox row and a card with its diff, Apply and Dismiss; Dismissed, the row went and the journal says who'
+        return 'a blueprint proposed for pay drew an Inbox row and a card with its diff, Apply and Dismiss; Dismissed, its row said so with an Undo that sent nothing, and pressed again the row went after the hold, said so, and the journal says who'
       })
 
       await step('a blueprint applied', async () => {

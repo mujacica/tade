@@ -35,6 +35,13 @@ import { WAITING_GROUP_WORDS } from '/desk/waiting.js'
 /** How long the page waits for task lines to stop arriving before it asks again. */
 const SETTLE_MS = 400
 
+/**
+ * How long a blueprint's Apply or Dismiss is held before it is sent, its row
+ * saying what was pressed with an Undo: nothing is written until it goes, so
+ * taking it back is simply never sending it (the Inbox's undo, `inbox-workflow`).
+ */
+export const UNDO_MS = 5_000
+
 /** Every surface's words for what waits (`@tade/core`'s): the Inbox's groups and a pane's kind. */
 const WORDS = WAITING_GROUP_WORDS
 
@@ -689,6 +696,58 @@ export function forYouScreens({
    * Apply carries what the card was drawn against (`was`), so one drawn
    * before the blueprint changed is refused in the server's words.
    */
+  /** The press held for `UNDO_MS`, its row saying so: `{ key, how, blueprint, timer }`, or null. */
+  let holding = null
+
+  /** Pressed: held, its row and card saying what it will do with an Undo; a second press sends the first now. */
+  function holdBlueprint(blueprint, how) {
+    if (holding !== null) void sendHeld()
+    const key = blueprintKey(blueprint)
+    rowSaid.delete(key)
+    holding = { key, how, blueprint, timer: setTimeout(() => void sendHeld(), UNDO_MS) }
+    draw()
+  }
+
+  /** Undo: never sent, and the row is as it was. */
+  function undoHeld() {
+    if (holding === null) return
+    clearTimeout(holding.timer)
+    holding = null
+    draw()
+  }
+
+  /** The held press, sent now. */
+  function sendHeld() {
+    const held = holding
+    if (held === null) return Promise.resolve()
+    clearTimeout(held.timer)
+    holding = null
+    return decideBlueprint(held.blueprint, held.how)
+  }
+
+  // A page closed inside the hold sends what was pressed, as far as the browser lets it;
+  // one that does not go leaves the blueprint waiting, which is never worse than a press undone.
+  globalThis.addEventListener?.('pagehide', () => void sendHeld())
+
+  /** What a held press says on its row and card, with the time it goes in. */
+  const heldWords = (how) => (how === 'apply' ? 'Applied' : 'Dismissed')
+
+  /** The line a held press leaves where its row was: what was pressed, and Undo. */
+  function heldLine(blueprint) {
+    const how = holding?.how
+    return h(
+      'div',
+      {
+        class: 'row flat held',
+        'data-blueprint': blueprint.one.id,
+        'aria-live': 'polite',
+      },
+      h('span', { class: 'g t-done', 'aria-hidden': 'true' }, '✓'),
+      h('span', { class: 'title' }, `${heldWords(how)} · ${blueprint.project} environment`),
+      h('span', { class: 'acts' }, h('button', { class: 'quiet', onclick: undoHeld }, 'Undo')),
+    )
+  }
+
   async function decideBlueprint(blueprint, how) {
     const key = blueprintKey(blueprint)
     rowSaid.delete(key)
@@ -707,10 +766,14 @@ export function forYouScreens({
           : 'Dismissed.'
         : (done.json?.why ?? `The server answered ${done.status}.`),
     )
+    // Its row goes once it is sent: what it came to stays said at the list's foot.
+    if (done.status === 200)
+      said.textContent = `${blueprint.project} environment: ${rowSaid.get(key)}`
     await read()
   }
 
   function blueprintRow(blueprint, choose) {
+    if (holding?.key === blueprintKey(blueprint)) return heldLine(blueprint)
     const { added, removed } = changed(blueprint)
     const one = blueprint.one
     return row({
@@ -783,20 +846,27 @@ export function forYouScreens({
             { class: 'why' },
             'Applied, it is built once and its tests run; every agent on the project then starts from it.',
           ),
-          h(
-            'div',
-            { class: 'acts' },
-            h(
-              'button',
-              { class: 'primary', onclick: () => decideBlueprint(blueprint, 'apply') },
-              'Apply',
-            ),
-            h(
-              'button',
-              { class: 'quiet', onclick: () => decideBlueprint(blueprint, 'dismiss') },
-              'Dismiss',
-            ),
-          ),
+          holding?.key === blueprintKey(blueprint)
+            ? h(
+                'div',
+                { class: 'acts' },
+                h('span', { class: 'held-said' }, `${heldWords(holding.how)} · sent in 5 s`),
+                h('button', { class: 'quiet', onclick: undoHeld }, 'Undo'),
+              )
+            : h(
+                'div',
+                { class: 'acts' },
+                h(
+                  'button',
+                  { class: 'primary', onclick: () => holdBlueprint(blueprint, 'apply') },
+                  'Apply',
+                ),
+                h(
+                  'button',
+                  { class: 'quiet', onclick: () => holdBlueprint(blueprint, 'dismiss') },
+                  'Dismiss',
+                ),
+              ),
           h('p', { class: 'said', role: 'status' }, rowSaid.get(blueprintKey(blueprint)) ?? ''),
         ),
       ),
