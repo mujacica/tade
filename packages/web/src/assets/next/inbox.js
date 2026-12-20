@@ -611,12 +611,22 @@ export function askedOf(row) {
   // A question about it says what is asked; else what its agent asked, or its summary.
   const question = row.waiting?.asked ? (row.waiting.says?.words ?? '') : ''
   if (row.kind === 'doc' && question !== '') return question
-  if (row.kind === 'doc' && row.doc) return row.doc.asked?.words ?? row.doc.summary?.words ?? ''
+  if (row.kind === 'doc' && row.doc) {
+    // The brief carries the completion summary when there is one; do not
+    // draw the same words twice as the question and as Tade's read.
+    if (row.waiting?.brief?.words) return row.doc.asked?.words ?? 'Read and decide'
+    return row.doc.asked?.words ?? row.doc.summary?.words ?? ''
+  }
   // Another machine's: the command it wants to run, as that place let it out.
   const there = row.there?.agent
   if (there?.approval?.command) return there.approval.command
   const said = row.waiting?.says?.words ?? ''
   return said !== '' ? said : (row.what ?? '')
+}
+
+/** Tade's short read of a document, or '' for every other kind of row. */
+export function briefOf(row) {
+  return row.kind === 'doc' ? (row.waiting?.brief?.words ?? '') : ''
 }
 
 /** What the empty Inbox says: nothing waits, as of when the machine last said so. */

@@ -1,5 +1,6 @@
 import { constants } from 'node:fs'
 import { type FileHandle, open, realpath } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
   type Document,
@@ -59,6 +60,26 @@ export function documentsHeld(events: readonly TadeEvent[]): Document[] {
   const all = documentsIn(events)
   FOLDED.set(events, { size: events.length, all })
   return all
+}
+
+/**
+ * A bounded piece of a document for the Inbox's local brief. The same folder
+ * and no-follow checks as the document reader apply; the bytes stay here and
+ * only the short brief made from them is drawn or projected. A read error goes
+ * to the caller, which says it; an expected unreadable shape uses the metadata
+ * fallback instead.
+ */
+export async function readDocumentBrief(
+  home: string,
+  one: Document,
+  known: readonly string[] = [],
+): Promise<string | null> {
+  if (one.state !== 'written') return null
+  if (!(await isOwn(home, one))) return null
+  const got = await pieceOf(one.path, 0, '')
+  if (typeof got === 'string') return null
+  const { text } = cleanPiece(got, known)
+  return shortenPaths(text, { work: null, tade: home, home: homedir() })
 }
 
 /** What one is called inside its task's folder; its file's own name where it is in another. */

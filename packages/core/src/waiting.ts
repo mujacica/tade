@@ -1,3 +1,4 @@
+import { decisionBrief } from './decision-brief.ts'
 import type { TadeEvent } from './events.ts'
 import type { AgentMark } from './mark.ts'
 import type { PersonaProposalStanding } from './persona-proposals.ts'
@@ -96,6 +97,8 @@ export interface Waiting {
   recommended: number | null
   /** The open question about it (`question_asked`'s id), or null. */
   asked: string | null
+  /** Tade's short read of a document and what its answers do; null for other kinds. */
+  brief?: string | null
   seen: boolean
   /**
    * Handed to Tade by the person and not settled yet (`inbox_handed`): when,
@@ -480,6 +483,8 @@ export function waitingItems(input: {
   handed?: ReadonlyMap<string, HandedStanding>
   /** What was left for later (`inboxLaterIn`). */
   later?: ReadonlyMap<string, LaterStanding>
+  /** A bounded piece of each document, keyed as its Waiting key, when read locally. */
+  documentText?: ReadonlyMap<string, string>
   now: number
 }): Waiting[] {
   const items: Omit<
@@ -489,13 +494,16 @@ export function waitingItems(input: {
   const owners = new Map<string, WaitingOwner>()
   /** Documents whose agent asked something when it handed them over. */
   const questionedDocs = new Set<string>()
+  const documents = new Map<string, Document>()
   for (const task of input.tasks) {
     const one = taskItem(task)
     if (one) items.push(one)
   }
   for (const doc of waitingDocuments(input.documents ?? [], input.now)) {
+    const key = `doc:${doc.task}:${doc.path}`
+    documents.set(key, doc)
     items.push({
-      key: `doc:${doc.task}:${doc.path}`,
+      key,
       rev: doc.at,
       kind: 'document',
       project: projectOf(doc.task),
@@ -664,8 +672,17 @@ export function waitingItems(input: {
       // and decided under its own heading.
       const questioned =
         item.kind === 'document' && (asked !== null || questionedDocs.has(item.key))
+      const document = item.kind === 'document' ? documents.get(item.key) : undefined
+      const brief =
+        document === undefined
+          ? null
+          : decisionBrief(
+              { text: input.documentText?.get(item.key), summary: document.summary },
+              whole.options,
+            )
       return {
         ...whole,
+        brief,
         owner: held,
         group: questioned && held === 'person' ? 'asks' : groupOf(item.kind, held),
         asked: askedId,

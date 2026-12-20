@@ -247,6 +247,8 @@ export const INBOX: Waiting[] = [
     project: 'search',
     task: 'search/rankings-audit',
     says: 'The ranking cache never expires: fix it in place, or rebuild the index nightly?',
+    brief:
+      'Recommendation: Rebuild the index nightly.\nAccept approves and starts work waiting for approval; Reject records nothing follows.',
     since: NOW - 62 * MINUTE,
   }),
   waits({
@@ -440,6 +442,14 @@ export const MACHINE_SCREENS: Scenario[] = [
       'words, the doors in a group of their own, and handing it to Tade out of both — and what ' +
       'comes after it beside it.',
     state: inInbox(onThisMac()),
+    frame: wide({ machines: machines(vps(), lab), waiting: INBOX }),
+  },
+  {
+    name: 'the-inbox-document',
+    about:
+      'A document waiting in the Inbox: Tade’s short read of its recommendation and what the ' +
+      'responses do, with Accept and Reject keyed beside the message box and Read it one press away.',
+    state: { ...inInbox(onThisMac()), decision: 'doc:search/rankings-audit:/r/audit.md' },
     frame: wide({ machines: machines(vps(), lab), waiting: INBOX }),
   },
   {

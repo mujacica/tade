@@ -60,6 +60,37 @@ describe('what waits, on the snapshot', () => {
     expect(snapshot.inbox?.answered[0]).toMatchObject({ by: 'orchestrator', mine: false })
   })
 
+  it('carries a document brief as cleaned, budgeted text', () => {
+    const out = inboxOut(
+      inbox({
+        waiting: [
+          waiting({
+            kind: 'document',
+            key: 'doc:sentry/plan:/h/plan.md',
+            brief: 'Recommendation: Choose B.\nAccept approves it.',
+          }),
+        ],
+      }),
+      { text: 100 },
+    )
+    expect(out.waiting[0]?.brief).toEqual({
+      words: 'Recommendation: Choose B.\nAccept approves it.',
+      more: false,
+    })
+    const snapshot = snapshotOf(
+      input({
+        reach: reach(),
+        inbox: inbox({
+          waiting: [waiting({ kind: 'document', brief: 'Recommendation: Choose B.' })],
+        }),
+      }),
+      NOW,
+    )
+    expect(SnapshotSchema.parse(snapshot).inbox?.waiting[0]?.brief).toMatchObject({
+      words: 'Recommendation: Choose B.',
+    })
+  })
+
   it('carries the person’s answers before Tade’s own, and counts what did not fit', () => {
     const one = inbox().answered[0]!
     const tade = Array.from({ length: INBOX_MOST.answered + 3 }, (_, at) => ({

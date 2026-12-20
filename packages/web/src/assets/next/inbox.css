@@ -115,6 +115,20 @@
   border-radius: 8px;
 }
 
+/* Tade's short read of a document, distinct from the agent's question. */
+.icard-brief {
+  padding-left: var(--s3);
+  border-left: 2px solid var(--line2);
+  color: var(--dim);
+  font-size: var(--fs2);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.icard-brief:empty {
+  display: none;
+}
+
 /* The answers: numbered, a row apart, the recommended one filled in amber. */
 .icard-answers {
   display: grid;

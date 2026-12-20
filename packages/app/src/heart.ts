@@ -630,6 +630,7 @@ export class Heart {
       // Read on the beat, by when the servers are here; less what is hidden here.
       machines: () => withoutHidden(this.servers.machines(), this.wire.state.there),
       there: () => face.agents.there(),
+      known: () => knownHere(this.wire, this.wire.opts.config),
     })
     this.away = new Away(this.wire, {
       host: () => this.hereFigures.now(),

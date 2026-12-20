@@ -15,7 +15,7 @@
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { draftToTade, handing } from './hand.js'
-import { agentOf, askedOf, itemIdOf, kindOf, LATER_CHOICES, upNextOf } from './inbox.js'
+import { agentOf, askedOf, briefOf, itemIdOf, kindOf, LATER_CHOICES, upNextOf } from './inbox.js'
 import { cardActsOf, handDraft, laterOf } from './inbox-press.js'
 import { button } from './make.js'
 import { HOME, pathOf, placeOf } from './place.js'
@@ -70,6 +70,7 @@ export function inboxCardOf(ctx, opts) {
   const waited = el('span', { class: 'icard-waited' })
   into(kind, glyph, kindWords, waited)
   const asked = el('p', { class: 'icard-asked' })
+  const brief = el('p', { class: 'icard-brief' })
   const answers = el('ol', { class: 'icard-answers', attrs: { 'aria-label': 'Answers' } })
   // The same box as every other composer: the arrow inside it, and Enter sends at a keyboard.
   const own = el('div', { class: 'composer icard-own' })
@@ -104,7 +105,7 @@ export function inboxCardOf(ctx, opts) {
   const foot = el('p', { class: 'icard-keys' })
   // The document it is about, a link that reads it, under what it asks.
   const doc = el('a', { class: 'icard-doc' })
-  into(card, top, kind, asked, doc, answers, own, came, doors, whens, foot)
+  into(card, top, kind, asked, brief, doc, answers, own, came, doors, whens, foot)
 
   const nextPart = el('section', { class: 'up-next', attrs: { 'aria-label': 'Up next' } })
   const nextHead = el('h3', { class: 'up-next-h' })
@@ -238,6 +239,9 @@ export function inboxCardOf(ctx, opts) {
     textIn(asked, words)
     asked.hidden = words === ''
     classOn(asked, 'is-command', Boolean(row.task?.approval))
+    const read = briefOf(row)
+    textIn(brief, read)
+    brief.hidden = read === ''
     const acts = view.acts
     keyed(
       answers,

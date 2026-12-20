@@ -3,6 +3,7 @@ import {
   answeredFrom,
   answeredSince,
   askedIn,
+  type Document,
   documentOf,
   followedOf,
   type InboxAttention,
@@ -24,6 +25,7 @@ import {
   WAITING_GROUPS,
   type Waiting,
   waitingCounts,
+  waitingDocuments,
   waitingItems,
 } from '@tade/core'
 import {
@@ -56,7 +58,7 @@ import { type Actions, notify, type Subject, type Wiring, why } from './context.
 import { showAgent } from './opening.ts'
 import type { ProposalRequest } from './proposals.ts'
 import type { ThereDoor } from './server-agent.ts'
-import { documentName, documentsHeld } from './web-documents.ts'
+import { documentName, documentsHeld, readDocumentBrief } from './web-documents.ts'
 
 // DECISIONS: what waits on somebody, held once a beat for every surface that
 // counts it — the side's list, this machine's tile on the away view's rail
@@ -79,6 +81,8 @@ import { documentName, documentsHeld } from './web-documents.ts'
  * hand (nothing is written until the words go).
  */
 const HAND_WAITS_MS = 10 * 60_000
+/** At most four document files read for briefs at once, however long the Inbox is. */
+const BRIEF_READS = 4
 
 /** A pulse as one comparable word: its kind and its half, or empty for none. */
 const pulseKey = (pulse: InboxPulse | null): string =>
@@ -110,11 +114,21 @@ export interface DecisionsDeps {
   machines?(): Machines
   /** Where an agent there is opened (`there.ts`); null where the window links nothing. */
   there?(): ThereDoor | null
+  /** A bounded local read for a document's brief; injectable for tests. */
+  readBrief?(one: Document): Promise<string | null>
+  /** Every credential value the window knows, for cleaning that read. */
+  known?(): readonly string[]
 }
 
 export class Decisions implements Subject {
   private readonly wire: Wiring
   private readonly deps: DecisionsDeps
+  private readonly briefReader: (one: Document) => Promise<string | null>
+  /** The last local read of each document, keyed by its Waiting key and handoff. */
+  private readonly briefs = new Map<string, { at: string; text: string | null }>()
+  private readonly readingBriefs = new Set<string>()
+  private readonly briefQueue: { one: Document; key: string }[] = []
+  private readonly queuedBriefs = new Set<string>()
   private kept: {
     rows: readonly TaskIn[]
     events: readonly TadeEvent[]
@@ -146,6 +160,8 @@ export class Decisions implements Subject {
   constructor(wire: Wiring, deps: DecisionsDeps) {
     this.wire = wire
     this.deps = deps
+    this.briefReader =
+      deps.readBrief ?? ((one) => readDocumentBrief(wire.opts.home, one, deps.known?.() ?? []))
   }
 
   private events(): readonly TadeEvent[] {
@@ -189,9 +205,12 @@ export class Decisions implements Subject {
     ) {
       return kept.waiting
     }
+    const documents = documentsHeld(events)
+    const documentText = this.readBriefs(documents)
     const waiting = waitingItems({
       tasks: waitingTasksOf(rows),
-      documents: documentsHeld(events),
+      documents,
+      documentText,
       proposals: this.proposals(rows, events),
       personas: personaProposalsIn(events),
       asked: askedIn(events),
@@ -202,6 +221,57 @@ export class Decisions implements Subject {
     })
     this.kept = { rows, events, size: events.length, minute, waiting }
     return waiting
+  }
+
+  /** Start the bounded local reads, and answer the pieces already read. */
+  private readBriefs(documents: readonly Document[]): ReadonlyMap<string, string> {
+    const text = new Map<string, string>()
+    for (const one of waitingDocuments(documents, this.wire.now())) {
+      if (one.state !== 'written') continue
+      const key = `doc:${one.task}:${one.path}`
+      const held = this.briefs.get(key)
+      if (held?.at === one.at) {
+        if (held.text !== null) text.set(key, held.text)
+        continue
+      }
+      if (this.readingBriefs.has(key) || this.queuedBriefs.has(key)) continue
+      if (this.readingBriefs.size >= BRIEF_READS) {
+        this.queuedBriefs.add(key)
+        this.briefQueue.push({ one, key })
+        continue
+      }
+      this.startBrief(one, key)
+    }
+    return text
+  }
+
+  /** One read at a time per slot, with the rest waiting their turn. */
+  private startBrief(one: Document, key: string): void {
+    this.readingBriefs.add(key)
+    void this.briefReader(one)
+      .then((read) => {
+        this.briefs.set(key, {
+          at: one.at,
+          text: read === null ? null : cleanText(read, this.deps.known?.() ?? []).text,
+        })
+      })
+      .catch((err: unknown) => {
+        // The metadata fallback stays on the card, and the failed look is said
+        // rather than read as a document with nothing to say.
+        this.briefs.set(key, { at: one.at, text: null })
+        notify(this.wire, `Could not read the brief for ${one.task}: ${why(err)}`)
+      })
+      .finally(() => {
+        this.readingBriefs.delete(key)
+        const next = this.briefQueue.shift()
+        if (next) {
+          this.queuedBriefs.delete(next.key)
+          this.startBrief(next.one, next.key)
+        }
+        this.kept = null
+        this.both = null
+        this.wire.draw()
+      })
   }
 
   /**
@@ -288,6 +358,7 @@ export class Decisions implements Subject {
           ...one,
           says: clean(one.says),
           options: one.options.map(clean),
+          ...(one.brief ? { brief: clean(one.brief) } : {}),
           doc: doc ? documentName(this.wire.opts.home, doc) : null,
           handed: one.handed ? { ...one.handed, said: clean(one.handed.said) } : null,
         }
@@ -722,9 +793,11 @@ export class Decisions implements Subject {
       if (rev === null) throw new Error(`${task} is not in view any more`)
       return rev
     }
-    // A question that is on the item: answered, and whoever asked is told;
-    // a document it is about is decided by the same answer, in their words.
-    if (item.asked !== null) {
+    // A question with its own options is answered by those options, and
+    // whoever asked is told; a document it is about is decided by the same
+    // answer. A document question without options falls through to Accept or
+    // Reject below, which also answers that question.
+    if (item.asked !== null && (item.kind !== 'document' || item.options.length > 0)) {
       const question = { id: item.asked, task: item.task, says: item.says }
       const picked = n < item.options.length ? n : null
       const settled = await this.settleDocument(item, answer)
@@ -738,11 +811,20 @@ export class Decisions implements Subject {
       return `${task}: ${done.said}`
     }
     if (item.kind === 'document') {
-      // An option the agent offered is its words as the answer; Nothing follows
-      // closes it. Their own words come from the card's box (`said`).
-      return answer === 'Nothing follows'
-        ? this.decideDocument(item, 'nothing', '')
-        : this.decideDocument(item, 'answer', answer)
+      // Accept and Reject are document triage, not invented agent options.
+      // Where a question had no options, the same press answers it as well.
+      const decision = n === 0 ? 'approve' : 'nothing'
+      if (item.asked !== null) {
+        const settled = await this.decideDocument(item, decision, '')
+        return this.answerQuestion(
+          { id: item.asked, task: item.task, says: item.says },
+          null,
+          answer,
+          'you',
+          settled,
+        )
+      }
+      return this.decideDocument(item, decision, '')
     }
     // A persona the orchestrator proposed: used or left, from here, as a person's word.
     if (item.key.startsWith(PERSONA_KEY)) {
@@ -779,7 +861,7 @@ export class Decisions implements Subject {
    */
   private async decideDocument(
     item: Waiting,
-    decision: 'answer' | 'nothing',
+    decision: 'answer' | 'approve' | 'nothing',
     said: string,
   ): Promise<string> {
     const one = documentsHeld(this.events()).findLast(

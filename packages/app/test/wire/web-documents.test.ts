@@ -4,7 +4,12 @@ import { type Document, type TadeEvent, taskDir, taskDocumentsDir } from '@tade/
 import { DOCUMENT_PICTURE, DOCUMENT_PIECE } from '@tade/web'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
-import { documentName, documentsFor, documentsHeld } from '../../src/wire/web-documents.ts'
+import {
+  documentName,
+  documentsFor,
+  documentsHeld,
+  readDocumentBrief,
+} from '../../src/wire/web-documents.ts'
 
 // The documents a page reads, on a real disk: which there are, one read a piece
 // at a time and never past it, and a picture only ever out of its own folder.
@@ -104,6 +109,19 @@ describe('which there are', () => {
 })
 
 describe('one read', () => {
+  it('reads a bounded, cleaned piece for the Inbox brief', async () => {
+    await wrote(
+      'brief.md',
+      `## Recommendation\nChoose B.\n\npassword: s3cret-key-value-1234\nin ${home}/plan.md\n`,
+    )
+    const one = documentsHeld(lines).at(-1)!
+    const text = await readDocumentBrief(home, one, ['s3cret-key-value-1234'])
+    expect(text).toContain('## Recommendation')
+    expect(text).not.toContain('s3cret-key-value-1234')
+    expect(text).toContain('~/.tade/plan.md')
+    expect(text!.length).toBeLessThanOrEqual(DOCUMENT_PIECE)
+  })
+
   it('is all of it, however long, in pieces that each start a part of their own', async () => {
     const part = (n: number) => `## Part ${n}\n\n${'words and more words '.repeat(40)}\n\n`
     const text = Array.from({ length: 300 }, (_, n) => part(n)).join('')

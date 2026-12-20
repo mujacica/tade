@@ -105,12 +105,15 @@ export function cardActsOf(ctx, row) {
   const add = (word, go, main = false) => answers.push({ word, go, main })
   const question = questionOf(row)
   const steers = actsOf(session).steer === true
+  // A document question without options still gets Tade's Accept/Reject
+  // buttons; docActs answers that question with the same press.
+  const documentButtons = row.kind === 'doc' && question !== null && question.options.length === 0
   if (row.kind === 'persona') {
     if (steers) {
       add('Use it', () => answerOn(ctx, 'persona', row, { decision: 'use' }), true)
       add('Leave', () => answerOn(ctx, 'persona', row, { decision: 'leave' }))
     }
-  } else if (question !== null) {
+  } else if (question !== null && !documentButtons) {
     if (steers) {
       const main = question.recommended ?? 0
       for (const [at, word] of question.options.entries())
@@ -125,7 +128,7 @@ export function cardActsOf(ctx, row) {
       }
     }
   } else if (row.kind === 'doc') {
-    words = docActs(ctx, row, add, () => answers.length)
+    words = docActs(ctx, row, add, () => answers.length, documentButtons ? question : null)
   } else if (row.task?.approval) {
     if (standing(row, 'answer', session).kind === 'yes') {
       if (shownWhole(row.task))
@@ -217,31 +220,50 @@ export function thereActs(ctx, row) {
 }
 
 /**
- * A document's answers, as the window's card offers them: go ahead where work
- * waits for it, each option its agent offered, and nothing follows; the box
- * is an answer in the person's own words (`document_answered`).
+ * A document's answers, as the window's card offers them: Accept and Reject
+ * where there are no agent options, or the agent's options instead. The box
+ * is an answer in the person's own words through the same document/question
+ * doors as every other answer.
  */
-function docActs(ctx, row, add, count) {
+function docActs(ctx, row, add, count, question = null) {
   const doc = row.doc
   const host = hostsOf(ctx.store(), HOME).find((one) => one.project === row.project) ?? null
   if (host === null || doc.decided !== null) return null
   if (standingOn(host, 'decide', ctx.session()).kind !== 'yes') return null
   const decide =
     (decision, said = '') =>
-    () =>
-      pressOn(ctx, host, 'decide', {
+    async () => {
+      const got = await pressOn(ctx, host, 'decide', {
         doc,
         decision,
         said,
         starts: startsOf(ctx.rows(), doc).join(', '),
       })
+      // A question without options has no option button of its own. Accept
+      // or Reject answers it too, after the document's own decision went
+      // through the ordinary decide door.
+      if (question !== null && got.ok) {
+        const answered = await answerOn(ctx, 'question', row, {
+          id: question.id,
+          words: decision === 'approve' ? 'Accept' : 'Reject',
+        })
+        if (!answered.ok) return answered
+      }
+      return got
+    }
   const written = doc.state === 'written'
-  if (written && startsOf(ctx.rows(), doc).length > 0) add('Go ahead', decide('approve'), true)
-  if (written)
-    for (const word of row.waiting?.options ?? []) add(word, decide('answer', word), count() === 0)
-  add(NOTHING_FOLLOWS, decide('nothing'))
+  const options = row.waiting?.options ?? []
+  if (written && options.length === 0) add('Accept', decide('approve'), true)
+  if (written) for (const word of options) add(word, decide('answer', word), count() === 0)
+  if (options.length === 0 || !written) add('Reject', decide('nothing'))
   if (!written) return null
-  return { word: 'Answer in your own words', go: (said) => decide('answer', said)() }
+  return {
+    word: 'Answer in your own words',
+    go: (said) =>
+      question === null
+        ? decide('answer', said)()
+        : answerOn(ctx, 'question', row, { id: question.id, words: said }),
+  }
 }
 
 /**

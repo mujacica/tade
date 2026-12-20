@@ -264,6 +264,33 @@ describe('the main pane', () => {
     expect(text[first + 1]).toMatch(/^ {7}\$0.30/)
   })
 
+  it('shows Tade’s document brief and the keyed Accept and Reject responses', () => {
+    const doc: Waiting = {
+      ...asked,
+      key: 'doc:unsampled/cheaper:/h/plan.md',
+      kind: 'document',
+      group: 'decide',
+      task: 'unsampled/cheaper',
+      project: 'unsampled',
+      says: 'Read and decide',
+      options: [],
+      recommended: null,
+      asked: null,
+      brief: 'Recommendation: Choose B.\nAccept approves it; Reject records that nothing follows.',
+    }
+    expect(waitingAnswers(doc)).toEqual(['Accept', 'Reject'])
+    const drawn = renderDecision(frameOf([doc]), doc, 90, 34, COLOUR, NO_POINTER)
+    const text = drawn.rows.map(plain).join('\n')
+    expect(text).toContain('Recommendation: Choose B.')
+    expect(text).toContain('Accept')
+    expect(text).toContain('Reject')
+    expect(text).toContain('Read it')
+    const picks = drawn.hits.filter(
+      (hit) => hit.target.kind === 'action' && hit.target.name.startsWith(DECISIONS_ACTIONS.pick),
+    )
+    expect(new Set(picks.map((hit) => (hit.target as { name: string }).name)).size).toBe(2)
+  })
+
   it('links a document a question is about, to read it in the window', () => {
     const doc: Waiting = {
       ...asked,

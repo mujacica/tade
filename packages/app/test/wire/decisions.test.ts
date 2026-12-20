@@ -2,9 +2,9 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { answeredFrom, type EventInput, type TadeEvent } from '@tade/core'
+import { answeredFrom, type Document, type EventInput, type TadeEvent } from '@tade/core'
 import { Moved, type WebActing } from '@tade/web'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { blocked, task } from '../../../web/test/fixtures.ts'
 import { type Machines, NO_DETAIL } from '../../src/machines.ts'
 import { type AppState, initialState, withProjects, withTasks } from '../../src/model.ts'
@@ -32,6 +32,7 @@ function windowWith(
     projects?: readonly string[]
     finished?: readonly string[]
     looked?: boolean
+    readBrief?: (one: Document) => Promise<string | null>
   } = {},
 ) {
   let state: AppState = initialState()
@@ -118,6 +119,7 @@ function windowWith(
     },
     ...(linked.machines ? { machines: () => linked.machines as Machines } : {}),
     ...(linked.there ? { there: () => linked.there ?? null } : {}),
+    ...(linked.readBrief ? { readBrief: linked.readBrief } : {}),
   })
   return {
     decisions,
@@ -455,10 +457,10 @@ describe('answering a document', () => {
   const docOf = (w: ReturnType<typeof windowWith>) =>
     w.decisions.waiting().find((one) => one.kind === 'document')!
 
-  it('offers nothing follows, and takes their own words from the card’s box', async () => {
+  it('offers Accept and Reject, and takes their own words from the card’s box', async () => {
     const w = windowWith([], [ready])
     const doc = docOf(w)
-    expect(waitingAnswers(doc)).toEqual(['Nothing follows'])
+    expect(waitingAnswers(doc)).toEqual(['Accept', 'Reject'])
     expect(wordsFor(doc.key)).toBe('answer')
     await w.decisions.actions()[DECISIONS_ACTIONS.say]?.(`${doc.key}\n  go with B  `)
     expect(w.answered).toEqual([
@@ -480,13 +482,69 @@ describe('answering a document', () => {
     expect(w.answered).toEqual([])
   })
 
-  it('closes it with nothing to do', async () => {
+  it('approves it with Accept', async () => {
     const w = windowWith([], [ready])
     const doc = docOf(w)
     await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`0 ${doc.key}`)
     expect(w.answered).toEqual([
+      { call: expect.objectContaining({ decision: 'approve', said: '' }), from: { how: 'local' } },
+    ])
+  })
+
+  it('closes it with nothing to do with Reject', async () => {
+    const w = windowWith([], [ready])
+    const doc = docOf(w)
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`1 ${doc.key}`)
+    expect(w.answered).toEqual([
       { call: expect.objectContaining({ decision: 'nothing', said: '' }), from: { how: 'local' } },
     ])
+  })
+
+  it('reads the document locally for its brief and carries that brief to Away', async () => {
+    const w = windowWith([], [ready], '/nowhere', {
+      readBrief: async () => '## Recommendation\nChoose B.',
+    })
+    await vi.waitFor(() => expect(docOf(w).brief).toContain('Recommendation: Choose B.'))
+    expect(w.decisions.forAway([]).waiting[0]?.brief).toContain('Recommendation: Choose B.')
+  })
+
+  it('says when the brief read fails and keeps the metadata fallback', async () => {
+    const w = windowWith([], [ready], '/nowhere', {
+      readBrief: async () => {
+        throw new Error('disk gone')
+      },
+    })
+    docOf(w)
+    await vi.waitFor(() =>
+      expect(w.state.notice).toContain('Could not read the brief for sentry/plan: disk gone'),
+    )
+    expect(docOf(w).brief).toContain('Document: read it for what it recommends.')
+  })
+
+  it('reads a long document backlog four at a time', async () => {
+    const events = Array.from({ length: 6 }, (_, n) =>
+      line(n + 1, 'document_ready', { produces: `/nowhere/plan-${n}.md` }, `sentry/plan-${n}`),
+    )
+    let active = 0
+    let most = 0
+    let calls = 0
+    const w = windowWith([], events, '/nowhere', {
+      readBrief: async () => {
+        calls += 1
+        active += 1
+        most = Math.max(most, active)
+        await Promise.resolve()
+        active -= 1
+        return 'text'
+      },
+    })
+    const documents = () => w.decisions.waiting().filter((one) => one.kind === 'document')
+    expect(documents()).toHaveLength(6)
+    await vi.waitFor(() =>
+      expect(documents().every((one) => one.brief?.includes('Document: text'))).toBe(true),
+    )
+    expect(calls).toBe(6)
+    expect(most).toBeLessThanOrEqual(4)
   })
 })
 

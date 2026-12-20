@@ -38,6 +38,8 @@ export const WaitingRowSchema = z.strictObject({
   recommended: z.int().nonnegative().nullable(),
   /** The open question about it (`tade_ask`'s id), or null. */
   asked: z.string().nullable(),
+  /** Tade's short read of a document and what its answers do. */
+  brief: SaidSchema.nullable().optional(),
   seen: z.boolean(),
   /** Handed to Tade and not settled: when, and the person's words (`Waiting.handed`). */
   handed: z.object({ at: z.number(), said: SaidSchema.nullable() }).nullable().optional(),
@@ -126,6 +128,7 @@ export function inboxOut(inbox: InboxIn, budget: Pick<Budget, 'text'>): InboxOut
       options: one.options.slice(0, 20).map((option) => textOf(option, 120)?.words ?? ''),
       recommended: one.recommended,
       asked: one.asked,
+      ...(one.brief ? { brief: textOf(one.brief, budget.text) } : {}),
       seen: one.seen,
       handed: one.handed
         ? { at: one.handed.at, said: one.handed.said ? textOf(one.handed.said, budget.text) : null }

@@ -19,7 +19,8 @@ import {
   upNextOf,
 } from '../src/assets/next/inbox.js'
 import { HOME } from '../src/assets/next/place.js'
-import { NOW } from './fixtures.ts'
+import { emptyStore } from '../src/assets/store.js'
+import { NOW, project as projectFixture } from './fixtures.ts'
 
 const keyOf = (id: string) => `\u001f${id}`
 
@@ -282,6 +283,75 @@ describe('what the card offers to press', () => {
     const { handDraft } = await import('../src/assets/next/inbox-press.js')
     const said = handDraft(row({ id: 'app/q', waiting: { says: { words: 'A or B?' } } }))
     expect(said).toBe('About app › q (asks you): “A or B?”. ')
+  })
+})
+
+describe('document answers on the card', () => {
+  const store = emptyStore()
+  store.rows.projects.set('app', projectFixture({ name: 'app' }))
+  const posted: { path: string; body: Record<string, unknown> }[] = []
+  const ctx = {
+    session: () => ({ device: 'one' }),
+    store: () => store,
+    rows: () => [],
+    revOf: () => 0,
+    ask: async (_method: string, path: string, body: Record<string, unknown>) => {
+      posted.push({ path, body })
+      return { status: 200, body: { said: 'done' } }
+    },
+    sentence: () => 'done',
+  }
+  const documentRow = (options: string[] = [], asked: string | null = null) =>
+    row({
+      id: 'doc:app/plan:plan.md',
+      kind: 'doc',
+      project: 'app',
+      doc: {
+        task: 'app/plan',
+        name: 'plan.md',
+        state: 'written',
+        decided: null,
+        rev: 'd1.u',
+        at: new Date(NOW).toISOString(),
+      },
+      waiting: {
+        key: 'doc:app/plan:/h/plan.md',
+        kind: 'document',
+        group: asked === null ? 'decide' : 'asks',
+        options,
+        asked,
+        recommended: null,
+        says: { words: 'A or B?' },
+      },
+    })
+
+  it('offers Accept and Reject, and sends Accept through document approval', async () => {
+    const { cardActsOf } = await import('../src/assets/next/inbox-press.js')
+    const acts = cardActsOf(ctx, documentRow())
+    expect(acts.answers.map((one) => one.word)).toEqual(['Accept', 'Reject'])
+    expect(acts.words?.word).toBe('Answer in your own words')
+    await acts.answers[0]?.go()
+    expect(posted[0]).toMatchObject({
+      path: '/api/act/decide',
+      body: { decision: 'approve', said: '' },
+    })
+  })
+
+  it('uses the agent’s options instead of inventing Accept or Reject', async () => {
+    const { cardActsOf } = await import('../src/assets/next/inbox-press.js')
+    const acts = cardActsOf(ctx, documentRow(['A', 'B'], 'q1'))
+    expect(acts.answers.map((one) => one.word)).toEqual(['A', 'B'])
+    expect(acts.answers.some((one) => one.word === 'Accept' || one.word === 'Reject')).toBe(false)
+  })
+
+  it('answers a question with no options as well as deciding the document', async () => {
+    posted.length = 0
+    const { cardActsOf } = await import('../src/assets/next/inbox-press.js')
+    const acts = cardActsOf(ctx, documentRow([], 'q1'))
+    expect(acts.answers.map((one) => one.word)).toEqual(['Accept', 'Reject'])
+    await acts.answers[0]?.go()
+    expect(posted.map((one) => one.path)).toEqual(['/api/act/decide', '/api/act/question'])
+    expect(posted[1]?.body).toMatchObject({ id: 'q1', words: 'Accept' })
   })
 })
 
@@ -554,5 +624,52 @@ describe('the card’s own words', () => {
     )
     await at.settled()
     expect(at.posted).toHaveLength(1)
+  })
+
+  it('draws a document brief above its Accept, Reject and message box', async () => {
+    const { inboxCardOf } = await import('../src/assets/next/inbox-card.js')
+    const store = emptyStore()
+    store.rows.projects.set('app', projectFixture({ name: 'app' }))
+    const doc = row({
+      id: 'doc:app/plan:plan.md',
+      kind: 'doc',
+      project: 'app',
+      doc: {
+        task: 'app/plan',
+        name: 'plan.md',
+        state: 'written',
+        decided: null,
+        asked: null,
+        summary: null,
+      },
+      waiting: {
+        key: 'doc:app/plan:/h/plan.md',
+        kind: 'document',
+        group: 'decide',
+        options: [],
+        asked: null,
+        recommended: null,
+        says: { words: 'Read and decide' },
+        brief: { words: 'Recommendation: Choose B.\\nAccept approves it; Reject closes it.' },
+      },
+    })
+    const card = inboxCardOf(
+      {
+        session: () => ({ device: 'one' }),
+        store: () => store,
+        rows: () => [],
+        revOf: () => 0,
+        back: () => {},
+        go: () => {},
+        announce: () => {},
+      },
+      { step: () => {}, answered: () => {} },
+    )
+    card.update({ row: doc, queue: [doc], now: NOW, machine: '' })
+    const node = card.node as StillElement
+    expect(node.querySelector('.icard-brief')?.textContent).toContain('Recommendation: Choose B.')
+    expect(node.textContent).toContain('Accept')
+    expect(node.textContent).toContain('Reject')
+    expect(node.querySelector('.icard-own textarea')).not.toBeNull()
   })
 })

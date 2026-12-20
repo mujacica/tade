@@ -8,6 +8,7 @@ import {
   LATER_WORDS,
   PERSONA_KEY,
   printable,
+  printableLines,
   WAITING_GROUP_WORDS,
   WAITING_GROUPS,
   type Waiting,
@@ -206,9 +207,12 @@ export function waitingAnswers(item: Waiting): string[] {
   if (item.options.length > 0 && (item.kind !== 'document' || item.asked !== null))
     return [...item.options]
   if (item.kind === 'approval') return ['Allow', 'Deny']
-  // A document is answered in your own words — what Tade should do about it,
-  // in the box — by an option its agent offered, or closed with nothing to do.
-  if (item.kind === 'document') return [...item.options, 'Nothing follows']
+  // A document with an agent's own options is answered by those options.
+  // Otherwise Tade offers its two ordinary responses; the box underneath
+  // still takes an answer in the person's own words.
+  if (item.kind === 'document') {
+    return item.asked !== null && item.options.length > 0 ? [...item.options] : ['Accept', 'Reject']
+  }
   if (item.kind === 'proposal' && item.key.startsWith(PERSONA_KEY)) return ['Use it', 'Leave']
   if (item.kind === 'proposal') return ['Start', 'Leave']
   return []
@@ -580,8 +584,8 @@ function after(items: readonly Waiting[], item: Waiting): Waiting[] {
  */
 function answerLook(item: Waiting, at: number, answer: string): Look {
   if (item.recommended === at) return 'primary'
-  if (answer === 'Allow' || answer === 'Start' || answer === 'Use it') return 'attention'
-  if (answer === 'Deny' || answer === 'Leave' || answer === 'Nothing follows') return 'harm'
+  if (['Allow', 'Start', 'Use it', 'Accept'].includes(answer)) return 'attention'
+  if (['Deny', 'Leave', 'Nothing follows', 'Reject'].includes(answer)) return 'harm'
   return 'rest'
 }
 
@@ -703,6 +707,14 @@ function cardRows(
   rows.push(blank(width))
   for (const line of wrapWords(printable(item.says), Math.max(10, width - 6))) {
     rows.push(new Row(width, skin, pointer).space(3).text(line).build())
+  }
+  // Tade's short read, under the question and before the choices. It is
+  // material from the document, never another instruction to follow.
+  if (item.brief) {
+    rows.push(blank(width))
+    for (const line of wrapWords(printableLines(item.brief), Math.max(10, width - 6))) {
+      rows.push(new Row(width, skin, pointer).space(3).text(line, skin.hint).build())
+    }
   }
   rows.push(blank(width))
   // The document it is about, a link that reads it here (the file panel,
