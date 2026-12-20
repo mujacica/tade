@@ -6,9 +6,12 @@ import { modelIn, spendFrom } from '@tade/core/spend'
 // Whether a box may make one more model call, as a fold over the journal's
 // `usage` rows — never a tally the proxy keeps (design §12.4).
 //
-// Three ceilings, any one of which refuses: a task's whole life, a person's
-// day and the organisation's month. A day and a month are UTC: the node and
-// the master agree on them without agreeing on a time zone.
+// Four ceilings, any one of which refuses: a task's whole life, one turn, a
+// person's day and the organisation's month. A day and a month are UTC: the
+// node and the master agree on them without agreeing on a time zone. A turn
+// is folded from the usage rows since the task's latest `turn_started` that
+// has no later `turn_done` for its run; with no open turn recorded there is
+// no turn to count, never a tally kept beside the journal.
 //
 // **What a row costs** is what `spendFrom` makes of it — the proxy writes its
 // tokens with `priced: 'none'`, so the money is Tade's own figure at list
@@ -26,20 +29,24 @@ export interface BudgetLimits {
   personDayUsd: number
   /** Everything in a UTC month. */
   orgMonthUsd: number
+  /** One turn, in dollars. Null or absent is off. */
+  turnUsd?: number | null
 }
 
 /**
- * $10 a task, and a person's day and the month as `boxes.budgets` is unless
- * somebody wrote one: what a node holds until its server says (`limiting`).
+ * $10 a task, a person's day and the month as `boxes.budgets` says, and no
+ * turn ceiling until somebody wrote one: what a node holds until its server
+ * says (`limiting`).
  */
 export const DEFAULT_LIMITS: BudgetLimits = {
   taskUsd: 10,
   personDayUsd: PERSON_DAY_USD,
   orgMonthUsd: ORG_MONTH_USD,
+  turnUsd: null,
 }
 
 /** What a server says of its budgets (`boxes.budgets`), handed to each node's proxy. */
-export type SaidLimits = Pick<BudgetLimits, 'personDayUsd' | 'orgMonthUsd'>
+export type SaidLimits = Pick<BudgetLimits, 'personDayUsd' | 'orgMonthUsd' | 'turnUsd'>
 
 export interface Spent {
   usd: number
@@ -51,7 +58,7 @@ export type BudgetAnswer =
   | { ok: true }
   | {
       ok: false
-      level: 'task' | 'person' | 'org'
+      level: 'task' | 'turn' | 'person' | 'org'
       spentUsd: number
       limitUsd: number
       message: string
@@ -108,6 +115,12 @@ export function budgetFor(
   const at = (e: TadeEvent) => Date.parse(e.ts)
   const task = spentIn(usage.filter((e) => e.task === who.task))
   if (task.usd >= limits.taskUsd) return refused('task', task, limits.taskUsd)
+  if (limits.turnUsd !== null && limits.turnUsd !== undefined) {
+    // A plan pays a flat fee, not per call: its rows are not money and never
+    // trip this ceiling, even where a provider attached a figure of its own.
+    const turn = spentIn(inCurrentTurn(events, who.task).filter((row) => row.detail.plan !== true))
+    if (turn.usd >= limits.turnUsd) return refused('turn', turn, limits.turnUsd)
+  }
   if (who.person !== null) {
     const day = dayStart(now)
     const person = plus(
@@ -120,6 +133,30 @@ export function budgetFor(
   const org = plus(spentIn(usage.filter((e) => at(e) >= month)), away.org)
   if (org.usd >= limits.orgMonthUsd) return refused('org', org, limits.orgMonthUsd)
   return { ok: true }
+}
+
+/**
+ * The usage rows of the task's open turn, folded from the journal rather
+ * than kept by the proxy. A repeated `turn_started` for the open run is the
+ * same turn and keeps its first beginning; a `turn_done` closes only its own
+ * run, so an old run ending cannot close a newer run's turn. No open turn
+ * means no rows: the journal cannot say what a turn cost, and nought would be
+ * a lie.
+ */
+function inCurrentTurn(events: readonly TadeEvent[], task: string): TadeEvent[] {
+  let open: { run: string | null; at: number } | null = null
+  for (const event of events) {
+    if (event.task !== task) continue
+    if (event.type === 'turn_started') {
+      if (open === null || open.run !== event.run)
+        open = { run: event.run, at: Date.parse(event.ts) }
+    } else if (event.type === 'turn_done' && open !== null && open.run === event.run) open = null
+  }
+  const current = open
+  if (current === null) return []
+  return events.filter(
+    (event) => event.type === 'usage' && event.task === task && Date.parse(event.ts) >= current.at,
+  )
 }
 
 /** What every other node spent (`ledger.ts`'s `Ledger`), as the master hands it a node. */
@@ -155,11 +192,16 @@ const plus = (a: Spent, b: Spent): Spent => ({
 
 const WHOSE = {
   task: "this task's budget",
+  turn: "this turn's budget",
   person: "today's budget for the person this task is for",
   org: "this month's budget",
 }
 
-function refused(level: 'task' | 'person' | 'org', spent: Spent, limit: number): BudgetAnswer {
+function refused(
+  level: 'task' | 'turn' | 'person' | 'org',
+  spent: Spent,
+  limit: number,
+): BudgetAnswer {
   const figure = `${spent.unpriced > 0 ? '≥' : ''}$${spent.usd.toFixed(2)}`
   return {
     ok: false,

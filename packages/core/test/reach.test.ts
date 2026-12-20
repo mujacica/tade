@@ -440,6 +440,7 @@ describe('the shape of the rule', () => {
       'boxes.allow',
       'boxes.budgets.month_usd',
       'boxes.budgets.person_day_usd',
+      'boxes.budgets.turn_usd',
       'boxes.burst.allowed',
       'boxes.burst.month_usd',
       'boxes.previews',

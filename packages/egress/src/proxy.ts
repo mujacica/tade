@@ -103,7 +103,10 @@ export interface ProxyOptions {
   subscription?: (vendor: string, person: string | null) => Promise<Attached | undefined>
   /** Write a line to the journal. Never awaited by a box's request. */
   record: (line: EventInput) => void
-  /** Every `usage` row there is, which the budget folds: the node's journal, read when a call is asked for. */
+  /**
+   * Every `usage` row and turn boundary there is, which the budget folds:
+   * the node's journal, read when a call is asked for.
+   */
   events: () => readonly TadeEvent[] | Promise<readonly TadeEvent[]>
   limits?: BudgetLimits
   /**
@@ -250,12 +253,17 @@ export class EgressProxy {
   }
 
   /**
-   * A person's day and the month as the node's server says them now
-   * (`boxes.budgets`): every box's next call is held to them, and one already
-   * forwarded is left be.
+   * A person's day, the month and optionally one turn as the node's server
+   * says them now (`boxes.budgets`): every box's next call is held to them,
+   * and one already forwarded is left be. A server older than the turn key
+   * says nothing for it, so the node's own answer stays.
    */
   limiting(limits: SaidLimits): void {
-    this.limitsSaid = { personDayUsd: limits.personDayUsd, orgMonthUsd: limits.orgMonthUsd }
+    this.limitsSaid = {
+      personDayUsd: limits.personDayUsd,
+      orgMonthUsd: limits.orgMonthUsd,
+      ...(limits.turnUsd === undefined ? {} : { turnUsd: limits.turnUsd }),
+    }
   }
 
   /** What every call is held to now, but for a box's own task budget. */

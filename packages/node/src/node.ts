@@ -576,7 +576,9 @@ export class NodeAgent {
       secret: opts.secret,
       subscription: (vendor, person) => subscriptions.attach(vendor, person),
       record: (line) => this.write(line),
-      events: () => this.journal.read({ types: ['usage'] }),
+      // The turn ceiling folds the same journal's turn boundaries beside its
+      // usage rows; the proxy keeps no tally of its own.
+      events: () => this.journal.read({ types: ['usage', 'turn_started', 'turn_done'] }),
       limits: opts.limits,
       elsewhere: () => this.spentElsewhere,
       ...(opts.report ? { report: opts.report } : {}),
@@ -2758,9 +2760,10 @@ export class NodeAgent {
   }
 
   /**
-   * A person's day and the month as its master's config says them now
-   * (`boxes.budgets`): what its proxy holds every box's next call to. Until a
-   * master says, the node's own (`NodeOptions.limits`, else `DEFAULT_LIMITS`).
+   * A person's day, the month and optionally one turn as its master's config
+   * says them now (`boxes.budgets`): what its proxy holds every box's next
+   * call to. Until a master says, the node's own (`NodeOptions.limits`, else
+   * `DEFAULT_LIMITS`).
    */
   limits(limits: SaidLimits): SaidLimits {
     this.proxy.limiting(limits)

@@ -204,6 +204,20 @@ describe('what there is to change', () => {
     expect(parseSetting(budget, '0')).toBe(0)
   })
 
+  it('leaves a turn ceiling off until somebody writes one, and clears it by emptying the row', () => {
+    const ceiling = find('boxes.budgets.turn_usd')
+    expect(ceiling.value).toBe('')
+    expect(ceiling.fallback).toBe('off')
+    expect(ceiling.type).toMatchObject({ kind: 'number', decimals: true })
+    const file: Record<string, unknown> = {}
+    applySetting(file, ceiling.path, parseSetting(ceiling, '2.50'))
+    expect(config(file).boxes.budgets.turn_usd).toBe(2.5)
+    expect(find('boxes.budgets.turn_usd', file).value).toBe('2.5')
+    applySetting(file, ceiling.path, parseSetting(ceiling, ''))
+    expect(config(file).boxes.budgets.turn_usd).toBeNull()
+    expect(parseSetting(ceiling, '0')).toBeUndefined()
+  })
+
   it('offers only values the schema would accept', () => {
     const mode = find('approvals.mode')
     expect(mode.type).toMatchObject({ kind: 'choice' })

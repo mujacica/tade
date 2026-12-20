@@ -41,6 +41,24 @@ function usage(over: {
   }
 }
 
+function turn(
+  type: 'turn_started' | 'turn_done',
+  ts: string,
+  run: string | null = 'r_1',
+): TadeEvent {
+  return {
+    seq: ++seq,
+    ts,
+    type,
+    urgency: 'routine',
+    task: 'tade/a',
+    lane: null,
+    run,
+    for: null,
+    detail: {},
+  }
+}
+
 const NOW = Date.parse('2026-12-09T12:00:00Z')
 const LIMITS = { taskUsd: 10, personDayUsd: 40, orgMonthUsd: 600 }
 
@@ -75,6 +93,61 @@ describe('the budget', () => {
     const answer = budgetFor(rows, { task: 'tade/a', person: 'u_1' }, NOW, LIMITS)
     expect(answer).toMatchObject({ ok: false, level: 'task', spentUsd: 10, limitUsd: 10 })
     expect(budgetFor(rows, { task: 'tade/b', person: 'u_1' }, NOW, LIMITS)).toEqual({ ok: true })
+  })
+
+  it('holds one open turn to its own ceiling, and counts no earlier turn', () => {
+    const limits = { ...LIMITS, turnUsd: 3 }
+    const rows = [
+      turn('turn_started', '2026-12-09T08:00:00.000Z'),
+      usage({ ts: '2026-12-09T08:30:00.000Z' }),
+      turn('turn_done', '2026-12-09T09:00:00.000Z'),
+      turn('turn_started', '2026-12-09T10:00:00.000Z'),
+      usage({ ts: '2026-12-09T10:30:00.000Z' }),
+    ]
+    // The earlier $2 is the task's, not this turn's: one $2 row is under $3.
+    expect(budgetFor(rows, { task: 'tade/a', person: null }, NOW, limits)).toEqual({ ok: true })
+    const spent = [
+      ...rows,
+      // pi says turn_started again when its socket reconnects: one turn,
+      // whose first beginning still bounds the fold.
+      turn('turn_started', '2026-12-09T10:45:00.000Z'),
+      usage({ ts: '2026-12-09T11:00:00.000Z' }),
+    ]
+    expect(budgetFor(spent, { task: 'tade/a', person: null }, NOW, limits)).toMatchObject({
+      ok: false,
+      level: 'turn',
+      spentUsd: 4,
+      limitUsd: 3,
+    })
+    // Once the turn ends there is no open turn to hold, rather than last
+    // turn's spend carrying into the next call.
+    const ended = [...spent, turn('turn_done', '2026-12-09T11:30:00.000Z')]
+    expect(budgetFor(ended, { task: 'tade/a', person: null }, NOW, limits)).toEqual({ ok: true })
+  })
+
+  it('does not invent a turn where the journal records none, and never charges a plan', () => {
+    const limits = { taskUsd: 1_000, personDayUsd: 1_000, orgMonthUsd: 1_000, turnUsd: 1 }
+    expect(budgetFor([usage({})], { task: 'tade/a', person: null }, NOW, limits)).toEqual({
+      ok: true,
+    })
+    const plan = usage({
+      ts: '2026-12-09T10:30:00.000Z',
+      detail: { model: 'mystery-1', plan: true, providerUsd: 99 },
+    })
+    const rows = [turn('turn_started', '2026-12-09T10:00:00.000Z'), plan]
+    expect(budgetFor(rows, { task: 'tade/a', person: null }, NOW, limits)).toEqual({ ok: true })
+  })
+
+  it('says ≥ when the turn’s figure has an unpriced call in it', () => {
+    const rows = [
+      turn('turn_started', '2026-12-09T10:00:00.000Z'),
+      usage({ ts: '2026-12-09T10:30:00.000Z' }),
+      usage({ ts: '2026-12-09T10:31:00.000Z', detail: { model: 'mystery-1' } }),
+    ]
+    const answer = budgetFor(rows, { task: 'tade/a', person: null }, NOW, { ...LIMITS, turnUsd: 2 })
+    expect(answer.ok === false && answer.level === 'turn' && answer.message).toMatch(
+      /this turn's budget of \$2\.00 is spent \(≥\$2\.00\)/,
+    )
   })
 
   it('refuses a person past their day, counting only today in UTC', () => {

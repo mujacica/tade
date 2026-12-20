@@ -311,7 +311,7 @@ export class Nodes implements Lanes {
   private readonly startsKept = new Map<string, AgentStart>()
   /** Whether a hosted node may take a box, and its month's budget (`boxes.burst`), as the owner's config says now. */
   private burstLimit: (() => { allowed: boolean; monthUsd: number }) | null = null
-  /** A person's day and the month as the owner's config says them now (`boxes.budgets`, `limitsFrom`). */
+  /** A person's day, the month and optionally one turn as the owner's config says them now (`boxes.budgets`, `limitsFrom`). */
   private limitsSource: (() => Promise<SaidLimits>) | null = null
   /** The weakest walls a box may have now: a team's server's never `none` (`boundaryFrom`). */
   private boundaryNow: () => Boundary = () => 'none'

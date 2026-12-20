@@ -397,16 +397,30 @@ projects:
 
   it('holds a server’s boxes to $40 a person a day and $600 a month until a person writes others', () => {
     const none = parseConfig('')
-    expect(none.ok && none.config.boxes.budgets).toEqual({ person_day_usd: 40, month_usd: 600 })
+    expect(none.ok && none.config.boxes.budgets).toEqual({
+      person_day_usd: 40,
+      month_usd: 600,
+      turn_usd: null,
+    })
     const written = parseConfig('boxes:\n  budgets:\n    person_day_usd: 12.5\n')
     expect(written.ok && written.config.boxes.budgets).toEqual({
       person_day_usd: 12.5,
       month_usd: 600,
+      turn_usd: null,
     })
     const nought = parseConfig('boxes:\n  budgets:\n    month_usd: 0\n')
     expect(nought.ok).toBe(false)
     if (nought.ok) return
     expect(nought.issues[0]?.path).toBe('boxes.budgets.month_usd')
+  })
+
+  it('takes a turn ceiling only when somebody writes one', () => {
+    const written = parseConfig('boxes:\n  budgets:\n    turn_usd: 2.50\n')
+    expect(written.ok && written.config.boxes.budgets.turn_usd).toBe(2.5)
+    const nought = parseConfig('boxes:\n  budgets:\n    turn_usd: 0\n')
+    expect(nought.ok).toBe(false)
+    if (nought.ok) return
+    expect(nought.issues[0]?.path).toBe('boxes.budgets.turn_usd')
   })
 
   it('serves no previews until a person names where, and takes a name and only a name', () => {

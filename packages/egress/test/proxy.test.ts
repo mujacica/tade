@@ -326,6 +326,28 @@ describe('a model route to Anthropic', () => {
     }
   })
 
+  it('holds a box to a turn ceiling its server says, and lets null turn it off', async () => {
+    const r = rig({ anthropic: fake.url })
+    const box = r.box({ task: 'tade/turn-test' })
+    await r.proxy.open(box)
+    try {
+      const body = cachedRequest('claude-sonnet-5-5', false, 'A turn budget reads. ')
+      r.lines.push({ type: 'turn_started', task: box.task, run: 'r_turn', detail: {} })
+      expect((await ask(box.socket, 'POST', '/anthropic/v1/messages', body)).status).toBe(200)
+      r.proxy.limiting({ personDayUsd: 40, orgMonthUsd: 600, turnUsd: 0.000001 })
+      const refused = await ask(box.socket, 'POST', '/anthropic/v1/messages', body)
+      expect(refused.status).toBe(400)
+      expect(refused.body).toMatch(/this turn's budget of \$0\.00 is spent/)
+      expect(r.lines.find((l) => l.type === 'egress_refused')).toMatchObject({
+        detail: { why: 'budget', level: 'turn', limitUsd: 0.000001 },
+      })
+      r.proxy.limiting({ personDayUsd: 40, orgMonthUsd: 600, turnUsd: null })
+      expect((await ask(box.socket, 'POST', '/anthropic/v1/messages', body)).status).toBe(200)
+    } finally {
+      await r.proxy.close(box.socket)
+    }
+  })
+
   it('stops a task that has made its cap of calls, and one that has worked past its minutes, as it stops a spent budget', async () => {
     const minutes = { change: 240, research: 90, investigate: 90, answer: 90, operate: 90 }
     const r = rig({ anthropic: fake.url }, { giveUp: { calls: 2, minutes } })

@@ -409,6 +409,22 @@ export function settingsOf(
           ],
         },
         {
+          // A Tade Server's (`boxes.ts`), beside the day and the month: one
+          // turn's usage rows folded by the node's proxy. Empty is null, off;
+          // a number is a ceiling somebody chose, never a default cap.
+          path: 'boxes.budgets.turn_usd',
+          title: 'What one turn may spend',
+          means:
+            'the most one agent turn on a Tade Server may spend on models, in dollars, folded from the journal’s usage rows; past it the turn’s next call is refused. Empty is off',
+          short: 'dollars one turn may spend, empty for no ceiling',
+          value:
+            config.boxes.budgets.turn_usd === null ? '' : String(config.boxes.budgets.turn_usd),
+          fallback: 'off',
+          type: { kind: 'number', unit: 'dollars a turn' },
+          live: true,
+          keywords: ['budget', 'turn', 'ceiling', 'limit', 'money', 'dollars', 'team', 'box'],
+        },
+        {
           path: 'agents.instructions',
           saidAs: ['rules for every agent', 'agent instructions', 'instructions for every agent'],
           title: 'Rules for every agent',

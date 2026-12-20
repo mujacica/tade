@@ -398,21 +398,25 @@ describe('a server with several nodes', () => {
 })
 
 describe('the server’s budgets', () => {
-  it('hands every node a person’s day and the month as the owner’s config says them, on each report', async () => {
+  it('hands every node a person’s day, the month and a turn as the owner’s config says them, on each report', async () => {
     const w = world()
     const a = w.fake('a')
     a.link()
     await a.report()
     // Nothing says yet: the node holds its own.
     expect(a.asked.some((one) => one.verb === 'limits')).toBe(false)
-    let said = { personDayUsd: 25, orgMonthUsd: 300 }
+    let said: { personDayUsd: number; orgMonthUsd: number; turnUsd: number | null } = {
+      personDayUsd: 25,
+      orgMonthUsd: 300,
+      turnUsd: null,
+    }
     const stop = w.nodes.limitsFrom(async () => said)
     await a.report()
     expect(a.asked.filter((one) => one.verb === 'limits').map((one) => one.body)).toEqual([
-      { personDayUsd: 25, orgMonthUsd: 300 },
+      { personDayUsd: 25, orgMonthUsd: 300, turnUsd: null },
     ])
     // Changed in the config: the next report carries it.
-    said = { personDayUsd: 60, orgMonthUsd: 900 }
+    said = { personDayUsd: 60, orgMonthUsd: 900, turnUsd: 2.5 }
     await a.report()
     expect(a.asked.filter((one) => one.verb === 'limits').at(-1)?.body).toEqual(said)
     stop()

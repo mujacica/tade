@@ -227,16 +227,20 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     user === server.owner
       ? server.nodes.burstFrom(() => ({ allowed: burstNow.allowed, monthUsd: burstNow.month_usd }))
       : () => {}
-  // A person's day and the month (`boxes.budgets`): the owner's config read
-  // again at every node's report, so a change reaches every node's proxy
-  // within one; the last that read, where the file does not now.
+  // A person's day, the month and optionally one turn (`boxes.budgets`):
+  // the owner's config read again at every node's report, so a change reaches
+  // every node's proxy within one; the last that read, where the file does not now.
   let budgetsNow = config.boxes.budgets
   const stopBudgets =
     user === server.owner
       ? server.nodes.limitsFrom(async () => {
           const now = await loadConfig(configPath)
           if (now.ok) budgetsNow = now.config.boxes.budgets
-          return { personDayUsd: budgetsNow.person_day_usd, orgMonthUsd: budgetsNow.month_usd }
+          return {
+            personDayUsd: budgetsNow.person_day_usd,
+            orgMonthUsd: budgetsNow.month_usd,
+            turnUsd: budgetsNow.turn_usd,
+          }
         })
       : () => {}
   const client = await Workbench.open({
