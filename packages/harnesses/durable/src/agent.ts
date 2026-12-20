@@ -32,6 +32,7 @@ import {
   lentModels,
 } from './boxed.ts'
 import { keptBash } from './calls.ts'
+import { reread } from './catalog.ts'
 import { Decision, gateExtension } from './gate.ts'
 import { healingExtension, statusFaults } from './heal.ts'
 import type { HostToLane } from './host-wire.ts'
@@ -441,7 +442,7 @@ export class Agent {
 
   private async configure(model: ModelRef, thinking: string | null): Promise<void> {
     try {
-      await this.reach(model.provider)
+      await this.reach(model)
       await this.root?.configure(
         { model, ...(thinking ? { thinkingLevel: thinking as never } : {}) },
         context,
@@ -571,8 +572,11 @@ export class Agent {
   }
 
   /** Have the providers a model needs before the Harness asks for it. A boxed agent has its one. */
-  private async reach(provider: string): Promise<void> {
-    if (!this.boxed && provider !== CLAUDE_CODE) this.models = await this.allModels()
+  private async reach(model: ModelRef): Promise<void> {
+    if (this.boxed || model.provider === CLAUDE_CODE) return
+    this.models = await this.allModels()
+    // A model pi's catalog gained since this host read it (`catalog.ts`), read off disk again.
+    await reread(this.models, model)
   }
 
   /**
@@ -721,7 +725,7 @@ export class Agent {
         model = there
       }
     }
-    if (model) await this.reach(model.provider)
+    if (model) await this.reach(model)
     // Only a sign-in that is known to be missing moves an agent.
     const provider = model?.provider ?? ''
     const missing = model

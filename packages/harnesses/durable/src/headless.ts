@@ -23,6 +23,7 @@ import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
 import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { BoxEnvServer } from './box-env.ts'
 import { boxedModel, boxedOf, boxedTools, lentModels } from './boxed.ts'
+import { reread } from './catalog.ts'
 import { healingExtension, statusFaults } from './heal.ts'
 import { readLaunch } from './launch.ts'
 import { CLAUDE_CODE, type ModelRef, refName, wanted } from './models.ts'
@@ -144,8 +145,11 @@ function allModels(): Promise<Models> {
   return everything
 }
 
-async function reach(provider: string): Promise<void> {
-  if (!boxed && provider !== CLAUDE_CODE) models = await allModels()
+async function reach(model: ModelRef): Promise<void> {
+  if (boxed || model.provider === CLAUDE_CODE) return
+  models = await allModels()
+  // A model pi's catalog gained since this process read it (`catalog.ts`), read off disk again.
+  await reread(models, model)
 }
 
 function sayStarted(): void {
@@ -201,7 +205,7 @@ async function compact(): Promise<void> {
 
 async function configure(model: ModelRef, thinking: string | null): Promise<void> {
   try {
-    await reach(model.provider)
+    await reach(model)
     await root?.configure(
       { model, ...(thinking ? { thinkingLevel: thinking as never } : {}) },
       context,
@@ -368,7 +372,7 @@ async function open(): Promise<void> {
       )
     first.model = there
   }
-  if (first.model) await reach(first.model.provider)
+  if (first.model) await reach(first.model)
   root = await harness.root(context, {
     agent: {
       ...(first.model ? { model: first.model } : {}),
@@ -378,7 +382,7 @@ async function open(): Promise<void> {
   // What Tade tells it is said again at every start, so nothing it was first told is pinned.
   await root.configure({ instructions: launch.instructions || null, cwd }, context)
   const agent = await root.agent(context)
-  if (agent.model) await reach(agent.model.provider)
+  if (agent.model) await reach(agent.model)
   modelName = agent.model ? refName(agent.model) : null
   thinkingName = agent.thinkingLevel ?? null
   const watch = await root.watch(context)

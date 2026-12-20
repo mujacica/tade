@@ -7,6 +7,7 @@ import { WORKER_ENV } from '@tade/harnesses-core'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
 import { Agent, type AgentView } from './agent.ts'
 import { sweepCalls } from './calls.ts'
+import { catalogFor } from './catalog.ts'
 import { type HostToLane, hostPaths, LaneToHost, wireLine } from './host-wire.ts'
 import { HOST_PATH, reachHost, tellHost } from './lane-view.ts'
 import { CodeWatch, codeLoads, codeStamp, HOST_CODE, LOOK_EVERY_MS } from './own-code.ts'
@@ -384,6 +385,8 @@ async function start(): Promise<void> {
     )
   void sweep()
   setInterval(() => void sweep(), SWEEP_EVERY_MS).unref()
+  // pi's model catalog kept fresh while it holds agents, with nobody's window open (`catalog.ts`).
+  catalogFor({ onWarning: log }).start()
   await watchOwnCode()
 }
 

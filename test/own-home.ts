@@ -191,8 +191,13 @@ delete process.env.PI_CODING_AGENT_DIR
 delete process.env.PI_CODING_AGENT_SESSION_DIR
 delete process.env.CLAUDE_CONFIG_DIR
 for (const name of HANDED_DOWN) delete process.env[name]
-if (process.env.TADE_LIVE !== '1') for (const name of PROVIDER_KEYS) delete process.env[name]
-else {
+if (process.env.TADE_LIVE !== '1') {
+  for (const name of PROVIDER_KEYS) delete process.env[name]
+  // pi's own switch for "no network at start", which Tade's catalog keeper honours too
+  // (`harnesses/durable/src/catalog.ts`): a test with a provider set up never refreshes it from
+  // pi.dev. A test of the keeper says `offline: false` and serves the catalog itself.
+  process.env.PI_OFFLINE = '1'
+} else {
   if (PERSONS_PI) {
     process.env.PI_CODING_AGENT_DIR = PERSONS_PI
     process.env.PI_CODING_AGENT_SESSION_DIR = join(process.env.HOME, '.pi', 'agent', 'sessions')

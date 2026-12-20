@@ -21,6 +21,7 @@ import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
 import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { claudeAccount, codexAccount, signInOf } from './account.ts'
+import { reread } from './catalog.ts'
 import {
   BANNER_SAYS,
   bannerSettled,
@@ -334,7 +335,7 @@ function obey(command: WorkerCommand): void {
 
 async function configure(model: ModelRef, thinking: string | null): Promise<void> {
   try {
-    await reach(model.provider)
+    await reach(model)
     await root?.configure(
       { model, ...(thinking ? { thinkingLevel: thinking as never } : {}) },
       context,
@@ -459,8 +460,11 @@ function allModels(): Promise<Models> {
 }
 
 /** Have the providers a model needs before the Harness asks for it. */
-async function reach(provider: string): Promise<void> {
-  if (provider !== CLAUDE_CODE) models = await allModels()
+async function reach(model: ModelRef): Promise<void> {
+  if (model.provider === CLAUDE_CODE) return
+  models = await allModels()
+  // A model pi's catalog gained since this lane read it (`catalog.ts`), read off disk again.
+  await reread(models, model)
 }
 let ended = false
 
@@ -546,7 +550,7 @@ async function open(): Promise<void> {
   await root.configure({ instructions: launch.instructions || null, cwd }, context)
   const agent = await root.agent(context)
   let model = agent.model ?? null
-  if (model) await reach(model.provider)
+  if (model) await reach(model)
   // Only a sign-in that is known to be missing moves an agent: a check that could not answer
   // (Claude Code slow to say, a refresh that timed out) keeps the model, as Ultimate does.
   const missing = model

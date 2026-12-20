@@ -58,12 +58,21 @@ import {
   type WorkPage,
   type WorkThread,
 } from '@tade/harnesses-core'
+import { type Catalog, catalogFor, UNKNOWN_AGE_MS } from './catalog.ts'
 import { ClaudeSignIn } from './claude-sign-in.ts'
 import { hostPaths, type LaneToHost } from './host-wire.ts'
 import { endOnHost, gaveUpSaid, heldOnHost, reachHost } from './lane-view.ts'
 import type { DurableLaunch } from './launch.ts'
 import { keptLimits, limitsIn, newer } from './limits.ts'
-import { CLAUDE_CODE, FAMILIES, type Offered, OPENAI_CODEX, resolveSaid, wanted } from './models.ts'
+import {
+  CLAUDE_CODE,
+  FAMILIES,
+  type Offered,
+  OPENAI_CODEX,
+  refOf,
+  resolveSaid,
+  wanted,
+} from './models.ts'
 import { availableModels } from './pi-models.ts'
 import { conversationKey, DURABLE, forgetConversation, storePath } from './record.ts'
 import {
@@ -395,6 +404,9 @@ export class DurableAdapter implements WorkerAdapter {
       contextWindow: model.contextWindow,
     }))
     const offered = [...families, ...claude, ...codex]
+    // Read as it is, and freshened behind it where it is a day old (`catalog.ts`): the next look
+    // has what a provider added since.
+    this.keepCatalog()
     const ids = new Set(offered.map((one) => one.id))
     const configured = (
       await availableModels(this.opts.home ?? homedir(), this.opts.env ?? process.env)
@@ -403,12 +415,37 @@ export class DurableAdapter implements WorkerAdapter {
   }
 
   async resolveModel(said: string): Promise<ModelFound> {
-    const offered: Offered[] = (await this.models()).map((one) => ({
-      provider: one.provider,
-      id: one.id.slice(one.provider.length + 1),
-      name: one.name,
-    }))
-    return resolveSaid(said, offered)
+    const offer = async (): Promise<Offered[]> =>
+      (await this.models()).map((one) => ({
+        provider: one.provider,
+        id: one.id.slice(one.provider.length + 1),
+        name: one.name,
+      }))
+    const found = resolveSaid(said, await offer())
+    if (found.ok) return found
+    // A model the catalog does not have may be one its provider added since it was last read: the
+    // catalog is refreshed once, where it is more than an hour old, before the name is refused.
+    const ref = refOf(said)
+    const fresh = await this.catalog().freshen({
+      maxAgeMs: UNKNOWN_AGE_MS,
+      ...(ref ? { providers: [ref.provider] } : {}),
+    })
+    return fresh.length > 0 ? resolveSaid(said, await offer()) : found
+  }
+
+  /** The keeper of pi's catalog this adapter reads (`catalog.ts`): one per pi folder, shared. */
+  private catalog(): Catalog {
+    return catalogFor({
+      home: this.opts.home ?? homedir(),
+      env: this.opts.env ?? process.env,
+      ...(this.opts.auth ? { auth: this.opts.auth } : {}),
+      onWarning: this.opts.onWarning,
+    })
+  }
+
+  /** Keep pi's catalog fresh while this process runs: now where it is a day old, and daily. */
+  private keepCatalog(): void {
+    this.catalog().start()
   }
 
   /** Who the Claude Code account it runs as is signed in as: Claude Code's own answer. */
@@ -545,6 +582,7 @@ export class DurableAdapter implements WorkerAdapter {
 
   async supervise(spec: WorkerSpec): Promise<WorkerHandle> {
     if (this.runs.has(spec.run)) throw new Error(`run already started: ${spec.run}`)
+    this.keepCatalog()
     // A host that gave up handing its agents on left word, and only Tade can open them again.
     const gaveUp = await gaveUpSaid(hostPaths(join(this.opts.runDir, DURABLE)))
     if (gaveUp) this.opts.onWarning(gaveUp)
@@ -590,6 +628,7 @@ export class DurableAdapter implements WorkerAdapter {
    */
   async start(spec: WorkerSpec): Promise<WorkerHandle> {
     if (this.runs.has(spec.run)) throw new Error(`run already started: ${spec.run}`)
+    this.keepCatalog()
     const chosen = wanted(spec.model, spec.thinking)
     const said: DurableLaunch = {
       store: storePath(this.opts.runDir, spec.task),
