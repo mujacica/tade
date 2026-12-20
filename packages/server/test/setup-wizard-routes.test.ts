@@ -5,22 +5,17 @@ import { join } from 'node:path'
 import type { EventInput } from '@tade/core/events'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import {
-  moveToTunnel,
-  Setup,
-  type SetupFacts,
-  type SetupOptions,
-  setupSteps,
-} from '../src/setup.ts'
+import { moveToTunnel, Setup, type SetupFacts, type SetupOptions } from '../src/setup.ts'
 import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 import { readTunnel, TUNNEL_ENV } from '../src/tunnel.ts'
+import { wizardOf } from '../src/wizard.ts'
 
-// The wizard's steps 3 and 5 (design §10.2) as `Setup` answers them, on its
+// Setup's Address and Models (design §10.2) as `Setup` answers them, on its
 // own over HTTP: a Cloudflare tunnel made from the desk, and a subscription
 // signed in to in a box on this machine's node — what each refuses, and what
 // each keeps and writes down. Cloudflare is a fake of its v4 API's envelope
 // and the node a fake that answers the two sign-in verbs as `@tade/node` does;
-// never a real account, token or subscription. The same two steps on a whole
+// never a real account, token or subscription. The same two on a whole
 // server are `setup-address-sign-in.test.ts`.
 
 const CF_TOKEN = 'cf-FAKE-token-0123456789abcdefghijklmn'
@@ -121,10 +116,10 @@ describe('the webhooks step, a token Notion delivered', () => {
     const { get } = await desk({ offered: (source) => (source === 'notion' ? token : null) })
     const answered = await get('/v1/setup')
     expect(answered.status).toBe(200)
-    const notion = (answered.json.hooks as { source: string; how: string[] }[]).find(
-      (one) => one.source === 'notion',
-    )
-    expect(notion?.how.join(' ')).toContain(token)
+    const notion = (
+      answered.json as { wizard: { apps: { id: string; offered: string | null }[] } }
+    ).wizard.apps.find((one) => one.id === 'notion')
+    expect(notion?.offered).toBe(token)
   })
 
   it('is asked of nobody signed out', async () => {
@@ -133,7 +128,7 @@ describe('the webhooks step, a token Notion delivered', () => {
   })
 })
 
-describe('step 3, a tunnel made on the desk', () => {
+describe('Address, a tunnel made on the desk', () => {
   it('needs a listener to deliver to', async () => {
     const none = await desk()
     const refused = await none.post('/v1/setup/address/tunnel', {
@@ -215,22 +210,23 @@ describe('step 3, a tunnel made on the desk', () => {
       },
       tunnel: 'tade.example.com',
     }
-    const address = (origin: string) =>
-      setupSteps({ ...facts, origin }).find((one) => one.id === 'address')
-    expect(address('http://localhost:7480')).toMatchObject({
+    const address = (origin: string) => wizardOf({ ...facts, origin })
+    const before = address('http://localhost:7480')
+    expect(before.address.run).toBe(moveToTunnel('tade.example.com'))
+    expect(before.rows.find((one) => one.id === 'address')).toMatchObject({
       done: false,
-      says: expect.stringContaining(moveToTunnel('tade.example.com')),
+      summary: 'Tunnel for tade.example.com made · one command left',
     })
-    expect(address('https://tade.example.com')).toEqual(
-      expect.objectContaining({
-        done: true,
-        says: 'https://tade.example.com, through a Cloudflare tunnel',
-      }),
-    )
+    const moved = address('https://tade.example.com')
+    expect(moved.address.run).toBeNull()
+    expect(moved.rows.find((one) => one.id === 'address')).toMatchObject({
+      done: true,
+      summary: 'tade.example.com',
+    })
   })
 })
 
-describe('step 5, a subscription signed in to in a box', () => {
+describe('Models, a subscription signed in to in a box', () => {
   it('says so where there is no node to sign in from', async () => {
     const nobody = await desk()
     for (const path of [

@@ -71,7 +71,7 @@ export function choiceSaid(row, option) {
  * The Settings screen. `read` answers `/v1/settings`; `write(path, value)`
  * makes the change and answers what it means, or throws why not.
  */
-export function settingsScreen({ h, read, write }) {
+export function settingsScreen({ h, read, write, back = null }) {
   const find = h('input', {
     type: 'search',
     class: 'find',
@@ -83,14 +83,19 @@ export function settingsScreen({ h, read, write }) {
   const view = h(
     'div',
     { class: 'pane solo settings' },
-    h('div', { class: 'pane-head' }, h('h2', {}, 'Settings')),
+    h(
+      'div',
+      { class: 'pane-head' },
+      back ? h('button', { type: 'button', class: 'bare small', onclick: back }, '← Setup') : null,
+      h('h2', {}, 'All settings'),
+    ),
     h(
       'div',
       { class: 'pane-body' },
       h(
         'p',
         { class: 'muted' },
-        'This server’s own config.yaml, changed the way Settings in a Tade window changes it: one write, recorded in its journal.',
+        'This server’s own config.yaml, changed the way Settings in a Tade window changes it: one write, recorded in its journal. A key is kept on its connection, in Setup.',
       ),
       find,
       said,

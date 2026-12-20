@@ -9,10 +9,11 @@ import { SoftAuthenticator } from '../../web/test/authenticator.ts'
 import { GithubMakings, MAKING_MS } from '../src/github-making.ts'
 import { keysPath, readNodeKeys, secretsFrom, writeNodeKey } from '../src/node-keys.ts'
 import { Server } from '../src/server.ts'
-import { hookGuides, type SetupFacts, setupSteps } from '../src/setup.ts'
+import type { SetupFacts } from '../src/setup.ts'
+import { wizardOf } from '../src/wizard.ts'
 
-// The wizard's steps 1–7 (design §10.2) and the webhooks (§8.6) as step 8, on a real server over HTTP: each a
-// fold over the home, each write the owner's passkey for exactly that step,
+// Setup (design §10.2) and the webhooks (§8.6), on a real server over HTTP: each row a
+// fold over the home, each write the owner's passkey for exactly that row,
 // written through the one write path and down in the journal without its
 // value. GitHub, and the providers a model key is tried against, are fakes
 // that answer as their documented shapes do — no real app, account or key.
@@ -31,28 +32,12 @@ const FACTS: SetupFacts = {
   hooks: { github: false, slack: false, linear: false, sentry: false, notion: false, jira: false },
 }
 
-describe('the steps', () => {
-  it('are eight, read off what is there, and only the passkey is needed before the rest', () => {
-    const fresh = setupSteps(FACTS)
-    expect(fresh.map((one) => one.id)).toEqual([
-      'owner',
-      'mode',
-      'address',
-      'github',
-      'models',
-      'sentry',
-      'jev',
-      'hooks',
-    ])
-    expect(fresh.filter((one) => one.done).map((one) => one.id)).toEqual(['mode'])
-    // Team mode is built: a personal server says how to switch, not that it cannot.
-    expect(fresh.find((one) => one.id === 'mode')?.says).toBe(
-      'personal: one owner, your subscriptions allowed. tade server mode team lets others in',
-    )
-    expect(fresh.find((one) => one.id === 'address')?.says).toContain(
-      '--origin https://<name> --caddy',
-    )
-    const all = setupSteps({
+describe('the board', () => {
+  it('is read off what is there: a fresh server has nothing working and says so in a person’s words', () => {
+    const fresh = wizardOf(FACTS)
+    expect(fresh.rows.filter((one) => one.done)).toEqual([])
+    expect(fresh.address.named).toBe(false)
+    const all = wizardOf({
       passkey: true,
       mode: 'personal',
       origin: 'https://next.tade.example',
@@ -68,126 +53,50 @@ describe('the steps', () => {
         notion: false,
         jira: false,
       },
+      node: { linked: 1, why: null, run: null },
     })
-    expect(all.every((one) => one.done)).toBe(true)
-    expect(all.find((one) => one.id === 'models')?.says).toBe('keys for openrouter')
-    // Without a node the server knows of, the step says where keys go instead.
-    expect(
-      setupSteps({ ...FACTS, models: null }).find((one) => one.id === 'models')?.says,
-    ).toContain('keys.env')
+    expect(all.rows.filter((one) => one.need !== 'optional').every((one) => one.done)).toBe(true)
+    expect(all.toDo).toBe(0)
+    expect(all.rows.find((one) => one.id === 'models')?.summary).toBe('OpenRouter key')
+    expect(all.rows.find((one) => one.id === 'github')?.summary).toBe(
+      'GitHub App tade-next · webhook ✓',
+    )
   })
 
   it('counts a subscription as a model, whichever vendor’s, and says which', () => {
     const models = (facts: Partial<SetupFacts>) =>
-      setupSteps({ ...FACTS, ...facts }).find((one) => one.id === 'models')
+      wizardOf({ ...FACTS, ...facts }).rows.find((one) => one.id === 'models')
     expect(models({})).toMatchObject({ done: false })
-    expect(models({})?.says).toContain('sign in to your Claude or ChatGPT subscription')
     expect(models({ subscriptions: ['chatgpt'] })).toMatchObject({
       done: true,
-      says: 'subscriptions: ChatGPT',
+      summary: 'ChatGPT subscription',
     })
     // Claude's is the `subscription` key, signed in to or pasted, and said once.
     expect(
-      models({ models: ['anthropic', 'subscription'], subscriptions: ['claude', 'chatgpt'] })?.says,
-    ).toBe('keys for anthropic; subscriptions: Claude, ChatGPT')
-    expect(models({ models: ['subscription'] })?.says).toBe('subscriptions: Claude')
+      models({ models: ['anthropic', 'subscription'], subscriptions: ['claude', 'chatgpt'] })
+        ?.summary,
+    ).toBe('Claude subscription · ChatGPT subscription · Anthropic key')
   })
 
-  it('says what the server’s orchestrator runs on, and plainly when it has nothing', () => {
-    const models = (facts: Partial<SetupFacts>) =>
-      setupSteps({ ...FACTS, ...facts }).find((one) => one.id === 'models')
-    // A Claude subscription is agents' alone: the orchestrator is lent keys only.
+  it('says what the server’s orchestrator runs on, and nothing when it never started', () => {
+    const said = 'your orchestrator runs on your OpenRouter key'
     expect(
-      models({
-        models: ['subscription'],
-        orchestrator:
-          'your orchestrator (claude-code) has no way to a model: this node holds no Anthropic API key or OpenRouter key for its owner',
-      })?.says,
-    ).toBe(
-      'subscriptions: Claude; your orchestrator (claude-code) has no way to a model: this node holds no Anthropic API key or OpenRouter key for its owner',
-    )
-    expect(
-      models({
-        models: ['openrouter'],
-        orchestrator: 'your orchestrator runs on your OpenRouter key',
-      })?.says,
-    ).toBe('keys for openrouter; your orchestrator runs on your OpenRouter key')
-    // Never started, nothing is said of it.
-    expect(models({ models: ['openrouter'], orchestrator: null })?.says).toBe('keys for openrouter')
+      wizardOf({ ...FACTS, models: ['openrouter'], orchestrator: said }).models.orchestrator,
+    ).toBe(said)
+    expect(wizardOf({ ...FACTS, models: ['openrouter'] }).models.orchestrator).toBeNull()
   })
-})
 
-describe('the webhooks step', () => {
-  it('says each source’s URL and what to make there, and that the watches look on their own clocks without one', () => {
-    // No public name: nothing can ring it, and polling is all there is.
-    const here = setupSteps(FACTS).find((one) => one.id === 'hooks')
-    expect(here).toMatchObject({ done: false })
-    expect(here?.says).toContain('every watch looks on its own clock')
-    const unnamed = hookGuides(FACTS.origin, FACTS.hooks)
-    expect(unnamed.map((one) => one.url)).toEqual([null, null, null, null, null, null])
-    expect(unnamed.find((one) => one.source === 'sentry')?.how.join(' ')).toContain(
-      'https://<name>/hooks/sentry',
-    )
-
+  it('gives each connection the address its deliveries go to, and none without a public name', () => {
+    expect(wizardOf(FACTS).apps.map((one) => one.url)).toEqual([null, null, null, null, null, null])
     const origin = 'https://next.tade.example'
-    const named = hookGuides(origin, { ...FACTS.hooks, github: true, sentry: true })
-    expect(named.map((one) => [one.source, one.url, one.set, one.write])).toEqual([
-      ['sentry', `${origin}/hooks/sentry`, true, 'hooks.sentry'],
-      ['github', `${origin}/hooks/github`, true, null],
-      ['slack', `${origin}/hooks/slack`, false, 'hooks.slack'],
-      ['linear', `${origin}/hooks/linear`, false, 'hooks.linear'],
-      ['notion', `${origin}/hooks/notion`, false, 'hooks.notion'],
-      ['jira', `${origin}/hooks/jira`, false, 'hooks.jira'],
+    expect(wizardOf({ ...FACTS, origin }).apps.map((one) => [one.id, one.url])).toEqual([
+      ['slack', `${origin}/hooks/slack`],
+      ['linear', `${origin}/hooks/linear`],
+      ['github', `${origin}/hooks/github`],
+      ['sentry', `${origin}/hooks/sentry`],
+      ['notion', `${origin}/hooks/notion`],
+      ['jira', `${origin}/hooks/jira`],
     ])
-    const sentry = named[0]!.how.join(' ')
-    expect(sentry).toContain('Internal Integration')
-    expect(sentry).toContain('under Webhooks tick issue. Save.')
-    expect(sentry).toContain('$SENTRY_CLIENT_SECRET')
-    // GitHub's is made with the App, so there is nothing of the person's to do once it is.
-    expect(named[1]!.how).toEqual([])
-    expect(hookGuides(origin, FACTS.hooks)[1]!.how.join(' ')).toContain('step 4')
-    expect(named[2]!.how.join(' ')).toContain('app_mention')
-    expect(named[3]!.how.join(' ')).toContain('Issues and Comments')
-
-    expect(named[4]!.how.join(' ')).toContain(`subscription to ${origin}/hooks/notion`)
-    expect(named[4]!.tokens).toEqual([
-      { write: 'notion.token', title: 'Notion connection’s token', set: false },
-    ])
-
-    const step = setupSteps({ ...FACTS, origin, hooks: { ...FACTS.hooks, sentry: true } }).find(
-      (one) => one.id === 'hooks',
-    )
-    expect(step).toMatchObject({ done: true })
-    expect(step?.says).toBe(
-      'sentry heard at once, and every watch still looks on its own clock for what a delivery missed',
-    )
-  })
-})
-
-describe('Notion’s guide', () => {
-  const origin = 'https://next.tade.example'
-  const token = `secret_${'Zq7'.repeat(15)}`
-
-  it('shows the verification token Notion delivered, until a secret is held', () => {
-    const guide = (set: boolean, offered: string | null) =>
-      hookGuides(origin, { ...FACTS.hooks, notion: set }, undefined, undefined, {
-        token: true,
-        offered,
-      }).find((one) => one.source === 'notion')!
-    const waiting = guide(false, null).how.join(' ')
-    expect(waiting).toContain('which appears here')
-    expect(waiting).not.toContain('secret_')
-    const offered = guide(false, token).how.join(' ')
-    expect(offered).toContain(`verification token ${token}`)
-    expect(offered).toContain('$NOTION_WEBHOOK_TOKEN')
-    expect(guide(true, token).how.join(' ')).not.toContain(token)
-    expect(guide(false, null).tokens[0]?.set).toBe(true)
-  })
-
-  it('without a public name, says the reconcile finds every edit', () => {
-    const [notion] = hookGuides(FACTS.origin, FACTS.hooks).filter((one) => one.source === 'notion')
-    expect(notion?.url).toBeNull()
-    expect(notion?.how.join(' ')).toContain('half-hourly reconcile')
   })
 })
 
@@ -238,6 +147,18 @@ class Person {
       body: JSON.stringify(body),
     })
     return { status: response.status, json: await response.json().catch(() => null) }
+  }
+  /** The board's row by its id, as `GET /v1/setup` answers it. */
+  async row(id: string): Promise<Loose> {
+    return ((await this.steps()).json.wizard.rows as Loose[]).find((one) => one.id === id)
+  }
+  /** A row's keys, `name set` each, as its screen says them. */
+  async keys(id: string): Promise<string[]> {
+    return ((await this.row(id)).keys as Loose[]).map((one) => `${one.name} ${one.set}`)
+  }
+  /** A connection's screen, as `GET /v1/setup` answers it. */
+  async app(id: string): Promise<Loose> {
+    return ((await this.steps()).json.wizard.apps as Loose[]).find((one) => one.id === id)
   }
   async steps(): Promise<{ status: number; json: Loose }> {
     const response = await fetch(new URL('/v1/setup', this.url), {
@@ -407,8 +328,8 @@ describe('the wizard on the desk', () => {
     expect((await person.steps()).status).toBe(401)
     await person.makePasskey(home)
     await person.signIn()
-    const steps = (await person.steps()).json.steps as Array<{ id: string; done: boolean }>
-    expect(steps.filter((one) => one.done).map((one) => one.id)).toEqual(['owner', 'mode'])
+    const rows = (await person.steps()).json.wizard.rows as Array<{ id: string; done: boolean }>
+    expect(rows.filter((one) => one.done).map((one) => one.id)).toEqual([])
     // Nobody signed in writes nothing: a step is an act of a passkey login's session.
     const bare = await person.post(
       '/v1/setup/jev',
@@ -457,9 +378,9 @@ describe('the wizard on the desk', () => {
       'extensions.jev.key',
     ])
     expect(JSON.stringify(said)).not.toContain('FAKE')
-    const steps = (await person.steps()).json.steps as Array<{ id: string; done: boolean }>
-    expect(steps.find((one) => one.id === 'sentry')?.done).toBe(true)
-    expect(steps.find((one) => one.id === 'jev')?.done).toBe(true)
+    expect((await person.row('errors')).done).toBe(true)
+    expect((await person.row('jev')).done).toBe(true)
+    expect(await person.keys('errors')).toEqual(['sentry.dsn true', 'sentry.token true'])
     // Something that is not that step's, or not the shape of its key, is refused whole.
     const wrong = await person.act('/v1/setup/jev', {
       values: { 'sentry.org': 'acme' },
@@ -507,20 +428,13 @@ describe('the wizard on the desk', () => {
     ])
     expect(JSON.stringify(said)).not.toContain('FAKE')
     expect(JSON.stringify(said)).not.toContain(SENTRY)
-    const answered = (await person.steps()).json
-    expect(
-      (answered.hooks as Array<{ source: string; set: boolean }>).map((one) => [
-        one.source,
-        one.set,
-      ]),
-    ).toEqual([
-      ['sentry', true],
-      ['github', false],
-      ['slack', true],
-      ['linear', true],
-      ['notion', true],
-      ['jira', false],
-    ])
+    // Each secret is said on its own connection's row, set or not set.
+    expect(await person.keys('sentry')).toEqual(['hooks.sentry true'])
+    expect(await person.keys('github')).toEqual(['hooks.github false'])
+    expect((await person.keys('slack'))[0]).toBe('hooks.slack true')
+    expect((await person.keys('linear'))[0]).toBe('hooks.linear true')
+    expect(await person.keys('notion')).toEqual(['notion.token true', 'hooks.notion true'])
+    expect((await person.keys('jira'))[0]).toBe('hooks.jira false')
     // Not this step's, or not the shape of a secret, is refused whole.
     const other = await person.act('/v1/setup/hooks', {
       values: { 'jev.key': 'FAKE-typesafe-key-123' },
@@ -536,12 +450,11 @@ describe('the wizard on the desk', () => {
     const { home, server, person } = await open()
     await person.makePasskey(home)
     await person.signIn()
-    const guide = (await person.steps()).json.hooks.find(
-      (one: Loose) => one.source === 'slack',
-    ) as Loose
-    expect(guide.tokens.map((one: Loose) => one.write)).toEqual(['slack.bot', 'slack.app'])
-    expect(guide.how.join(' ')).toContain('$TADE_SLACK_BOT_TOKEN')
-    expect(guide.how.join(' ')).toContain('$TADE_SLACK_APP_TOKEN')
+    expect(await person.keys('slack')).toEqual([
+      'hooks.slack false',
+      'slack.bot false',
+      'slack.app false',
+    ])
 
     const BOT = 'xoxb-1111-2222-FAKEFAKEFAKE'
     const APP = 'xapp-1-A111-2222-FAKEFAKEFAKE'
@@ -561,10 +474,11 @@ describe('the wizard on the desk', () => {
       'extensions.intake.slack_app_token',
     ])
     expect(JSON.stringify(said)).not.toContain('FAKE')
-    const after = (await person.steps()).json.hooks.find(
-      (one: Loose) => one.source === 'slack',
-    ) as Loose
-    expect(after.tokens.map((one: Loose) => one.set)).toEqual([true, true])
+    expect(await person.keys('slack')).toEqual([
+      'hooks.slack false',
+      'slack.bot true',
+      'slack.app true',
+    ])
 
     // A token of the other kind, in either box, is refused whole.
     const swapped = await person.act('/v1/setup/hooks', {
@@ -581,16 +495,12 @@ describe('the wizard on the desk', () => {
     const { home, server, person } = await open()
     await person.makePasskey(home)
     await person.signIn()
-    const linear = async () =>
-      (await person.steps()).json.hooks.find((one: Loose) => one.source === 'linear') as Loose
-    const before = await linear()
-    expect(before.tokens.map((one: Loose) => [one.write, one.set])).toEqual([
-      ['linear.client_id', false],
-      ['linear.client_secret', false],
-      ['linear.token', false],
+    expect(await person.keys('linear')).toEqual([
+      'hooks.linear false',
+      'linear.client_id false',
+      'linear.client_secret false',
+      'linear.token false',
     ])
-    expect(before.how.join(' ')).toContain('$TADE_LINEAR_CLIENT_SECRET')
-    expect(before.how.join(' ')).not.toContain('actor=app')
 
     const ID = 'a1b2c3d4e5f60718293a4b5c6d7e8f90'
     const SECRET = 'FAKE0f1e2d3c4b5a69788796a5b4c3d2e1'
@@ -609,10 +519,11 @@ describe('the wizard on the desk', () => {
       'extensions.intake.linear_agent_client_secret',
     ])
     expect(JSON.stringify(said)).not.toContain('FAKE')
-    const after = await linear()
-    expect(after.tokens.map((one: Loose) => one.set)).toEqual([true, true, false])
-    expect(after.how.join(' ')).toContain(`client_id=${ID}`)
-    expect(after.how.join(' ')).toContain('actor=app')
+    expect((await person.keys('linear')).slice(1)).toEqual([
+      'linear.client_id true',
+      'linear.client_secret true',
+      'linear.token false',
+    ])
 
     // A personal API key is not the app's token, and is refused whole.
     const personal = await person.act('/v1/setup/hooks', {
@@ -625,16 +536,13 @@ describe('the wizard on the desk', () => {
     const { home, server, person } = await open()
     await person.makePasskey(home)
     await person.signIn()
-    const jira = async () =>
-      (await person.steps()).json.hooks.find((one: Loose) => one.source === 'jira') as Loose
-    const before = await jira()
-    expect(before.tokens.map((one: Loose) => [one.write, one.set])).toEqual([
-      ['jira.site', false],
-      ['jira.email', false],
-      ['jira.account', false],
-      ['jira.token', false],
+    expect(await person.keys('jira')).toEqual([
+      'hooks.jira false',
+      'jira.site false',
+      'jira.email false',
+      'jira.account false',
+      'jira.token false',
     ])
-    expect(before.how.join(' ')).toContain('$TADE_JIRA_API_TOKEN')
 
     const TOKEN = 'ATATT3xFAKEFAKEFAKEFAKEFAKE'
     const kept = await person.act('/v1/setup/hooks', {
@@ -658,9 +566,13 @@ describe('the wizard on the desk', () => {
     const said = JSON.stringify(await changes(server))
     expect(said).not.toContain('FAKE')
     expect(said).toContain('extensions.intake.jira_api_token')
-    const after = await jira()
-    expect(after.set).toBe(true)
-    expect(after.tokens.map((one: Loose) => one.set)).toEqual([true, true, true, true])
+    expect(await person.keys('jira')).toEqual([
+      'hooks.jira true',
+      'jira.site true',
+      'jira.email true',
+      'jira.account true',
+      'jira.token true',
+    ])
 
     // A site over plain http, which a token would cross in the clear, is refused whole.
     const plain = await person.act('/v1/setup/hooks', {
@@ -699,10 +611,7 @@ describe('the wizard on the desk', () => {
     })
     expect(subscription.json).toEqual({ kept: true, tried: false })
     expect(providers.asked).toHaveLength(2)
-    const steps = (await person.steps()).json.steps as Array<{ id: string; says: string }>
-    expect(steps.find((one) => one.id === 'models')?.says).toBe(
-      'keys for openrouter; subscriptions: Claude',
-    )
+    expect((await person.row('models')).summary).toBe('Claude subscription · OpenRouter key')
     const said = await changes(server)
     expect(said.map((one) => [one.path, one.now])).toEqual([
       ['node.openrouter', 'set'],
@@ -734,8 +643,7 @@ describe('the wizard on the desk', () => {
       { url: 'https://api.openai.com/v1/models', key: 'sk-proj-FAKE_FAKE-FAKEFAKEFAKEGOOD' },
     ])
     expect(secretsFrom({}, keysPath(nodeHome))('openai')).toBe('sk-proj-FAKE_FAKE-FAKEFAKEFAKEGOOD')
-    const steps = (await person.steps()).json.steps as Array<{ id: string; says: string }>
-    expect(steps.find((one) => one.id === 'models')?.says).toBe('keys for openai')
+    expect((await person.row('models')).summary).toBe('OpenAI key')
   })
 
   it('makes a GitHub App with the manifest flow, the code exchanged once', async () => {
@@ -791,14 +699,9 @@ describe('the wizard on the desk', () => {
     expect(statSync(join(home, 'github-making.json')).mode & 0o777).toBe(0o600)
     expect(readFileSync(join(home, 'github-making.json'), 'utf8')).not.toContain('FAKE')
     expect(JSON.stringify(await changes(server))).not.toContain('FAKE')
-    const steps = (await person.steps()).json.steps as Array<{
-      id: string
-      says: string
-      done: boolean
-    }>
-    expect(steps.find((one) => one.id === 'github')).toMatchObject({
+    expect(await person.row('github')).toMatchObject({
       done: true,
-      says: 'GitHub App tade-next',
+      summary: expect.stringMatching(/^GitHub App tade-next/),
     })
   })
 

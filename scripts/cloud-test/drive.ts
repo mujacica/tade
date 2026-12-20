@@ -16,7 +16,7 @@ import { SoftAuthenticator } from '../../packages/web/test/authenticator.ts'
 export interface Driven {
   /** The mode Setup reads. */
   mode: string
-  /** Each wizard step, and whether it is done. */
+  /** Each row of Setup's board, and whether it works. */
   steps: { id: string; done: boolean }[]
 }
 
@@ -84,7 +84,7 @@ export async function becomeOwner(url: string, origin: string, secret: string): 
   })
   const setup: Answer = { status: response.status, json: await jsonOf(response) }
   expect('reading Setup', setup, 200)
-  const steps = (setup.json?.wizard?.steps ?? []) as { id: string; done: boolean }[]
+  const steps = (setup.json?.wizard?.rows ?? []) as { id: string; done: boolean }[]
   return {
     mode: String(setup.json?.mode ?? ''),
     steps: steps.map((one) => ({ id: one.id, done: one.done })),

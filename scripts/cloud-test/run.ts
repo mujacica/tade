@@ -213,9 +213,9 @@ export async function cloudTest(opts: CloudTestOptions): Promise<Outcome> {
         const read = await becomeOwner(forwarded.url, SERVER_ORIGIN, link)
         if (read.mode !== 'personal') throw new Error(`Setup reads mode ${read.mode}`)
         const models = read.steps.find((one) => one.id === 'models')
-        if (!models) throw new Error('Setup has no Models step')
+        if (!models) throw new Error('Setup has no Models row')
         if (models.done) throw new Error('Setup says Models is done on a machine given no model')
-        return [read, `${read.steps.length} steps, Models waiting, as on a fresh machine`]
+        return [read, `${read.steps.length} rows, Models waiting, as on a fresh machine`]
       } finally {
         await forwarded.close()
       }

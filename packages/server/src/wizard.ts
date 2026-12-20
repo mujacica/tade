@@ -7,18 +7,21 @@ import { linearAgentInstallUrl, linearAgentMakeUrl } from '@tade/integrations-li
 import type { ProjectEnvironment, SetupFacts } from './setup.ts'
 import { isQuickTunnel } from './tunnel.ts'
 
-// The guided Setup the desk walks a new owner through (the plan Amir approved
-// on 11 Dec 2026, `server-desk-rework.md` §3): six steps, in this order —
-// Node, Models, GitHub, Address, Apps, Extras — one screen each, and Node and
-// Models needed. **Node is first because nothing runs here until one is
-// linked** (`Nodes.nowhere`): a model kept with no node runs nothing. The owner's passkey is made before any of it, and the mode is a line
-// on the welcome screen, never a step.
+// Server › Setup, the one board (`server-setup-simple.md` §1, decided 20 Dec
+// 2026): a row per thing the server can be given, grouped Needed, Connections
+// and Extras, each with a mark — works, not yet, stopped — one line of what is
+// there, and the keys it holds, each said set or not set and never its value.
+// **Node is first because nothing runs here until one is linked**
+// (`Nodes.nowhere`): a model kept with no node runs nothing. The owner's
+// passkey is made before any of it, and the mode is a line on the board,
+// never a row.
 //
-// **The same folds as `setupSteps`, in a person's words**: each step is read
-// off the home (`SetupFacts`) and nothing is remembered — a key put in a file
-// by hand is a step done here too. What a screen needs beyond done-or-not is
-// said with it (what is kept, the URLs to paste, what is locked and why), so
-// the page decides nothing about the server and only draws.
+// **A row is a fold of the home, and nothing is remembered**: each is read off
+// what is there (`SetupFacts`), so a key put in a file by hand is a row done
+// here too. What a row's screen needs beyond done-or-not is said with it (what
+// is kept, the URLs to paste, what is locked and why), so the page decides
+// nothing about the server and only draws. There is no second fold of the same
+// facts: this is the one `GET /v1/setup` answers with.
 //
 // **What applies after a restart is a difference, never a tally**
 // (`restartPending`): the config the server started with against the config
@@ -27,17 +30,42 @@ import { isQuickTunnel } from './tunnel.ts'
 //
 // Pure: no I/O, no clock (`test/wizard.test.ts`).
 
-export const WIZARD = ['node', 'models', 'github', 'address', 'apps', 'extras'] as const
-export type WizardId = (typeof WIZARD)[number]
+/** The board's groups, in order. */
+export const BOARD_GROUPS = ['needed', 'connections', 'extras'] as const
+export type BoardGroup = (typeof BOARD_GROUPS)[number]
 
-export interface WizardStep {
-  id: WizardId
+/** The board's rows, in order. */
+export const BOARD = [
+  'node',
+  'models',
+  'github',
+  'address',
+  'slack',
+  'linear',
+  'sentry',
+  'notion',
+  'jira',
+  'errors',
+  'jev',
+] as const
+export type BoardId = (typeof BOARD)[number]
+
+/** A key a row holds: whether it is set, never its value. `name` is the desk's write (`WRITES` in `setup.ts`). */
+export interface BoardKey {
+  name: string
   title: string
-  /** What it is for, in a few words. */
+  set: boolean
+}
+
+export interface BoardRow {
+  id: BoardId
+  group: BoardGroup
+  title: string
+  /** What it is for, in a few words: its line while nothing is there. */
   blurb: string
   need: 'needed' | 'recommended' | 'optional'
   done: boolean
-  /** One line for the checklist: what is there, or that nothing is yet. */
+  /** The row's one line: what is there, or what it is for while nothing is. */
   summary: string
   /** Why it cannot be done from the desk yet, or null where it can. */
   locked: string | null
@@ -46,9 +74,19 @@ export interface WizardStep {
    * (the desk says them plainly, `explain`); null where nothing has.
    */
   failed: string | null
+  /** The keys it holds, by the desk's own write: each said set or not set. */
+  keys: BoardKey[]
 }
 
-/** An app the Apps step connects, as its tile and its numbered steps need it. */
+/** The owner's passkey in words: one held to a name the server no longer serves is no way in. */
+function ownerSays(facts: SetupFacts): string {
+  if (facts.passkey) return 'your passkey is made'
+  const at = facts.passkeysAt ?? []
+  if (at.length === 0) return 'make your passkey with the setup link'
+  return `your passkeys are held to ${at.join(', ')}, not ${new URL(facts.origin).hostname}: make one here with tade server owner-link, on the server`
+}
+
+/** A connection as its screen needs it: where its deliveries go, what it holds and the links it opens. */
 export interface WizardApp {
   id: 'slack' | 'linear' | 'github' | 'sentry' | 'notion' | 'jira'
   title: string
@@ -70,17 +108,23 @@ export interface WizardApp {
 }
 
 export interface Wizard {
-  steps: WizardStep[]
-  /** The first step left to do that can be done now; null once there is none. */
-  next: WizardId | null
-  /** How many of the six are done. */
-  done: number
-  of: number
+  rows: BoardRow[]
+  /** The first row to do that can be done now and is wanted: the board's one amber press; null once there is none. */
+  next: BoardId | null
+  /** What is left to do: a needed or recommended row not done, and every row that stopped. */
+  toDo: number
+  /** How many rows work. */
+  working: number
   /**
-   * Whether the needed steps are done: from then on Setup is a checklist, not
-   * a walk. A node nobody could ask about holds nothing up, and is never ticked.
+   * Whether the needed rows are done. A node nobody could ask about holds
+   * nothing up, and is never ticked.
    */
   ready: boolean
+  /**
+   * The owner's way in: a passkey held to the name the server serves now, or
+   * what to do where theirs are held to another name (a server that moved).
+   */
+  owner: { done: boolean; says: string }
   node: {
     /** How many nodes are linked now; null where nobody could ask. */
     linked: number | null
@@ -91,6 +135,8 @@ export interface Wizard {
     /** Whether the server knows of a node on this machine to keep keys and sign-ins on. */
     node: boolean
     kept: Array<{ id: string; title: string }>
+    /** What the server's orchestrator runs on, or why nothing, where that is known (`Lending.said`). */
+    orchestrator: string | null
   }
   github: { id: string; slug: string | null } | null
   address: {
@@ -158,16 +204,39 @@ const KEPT_TITLES: Record<string, string> = {
   openai: 'OpenAI key',
 }
 
-const NEEDS_NAME = 'Needs a name first (step 4)'
+const NEEDS_NAME = 'Needs a name first: Address'
 
 /**
  * A node that was linked and is not working now: refused by the server, or
- * linked and not connected (`localNode`'s words). Not linked at all is a step
+ * linked and not connected (`localNode`'s words). Not linked at all is a row
  * not done yet, never one that failed.
  */
 const NODE_STOPPED = /refuses its sessions|linked but not connected/
 
-/** The five steps and what each screen needs, from what is there. Pure. */
+/** Each key a connection's row holds, by the desk's write, in the words its screen uses. */
+const KEY_TITLES: Record<string, string> = {
+  'hooks.slack': 'Signing secret',
+  'slack.bot': 'Bot token',
+  'slack.app': 'App-level token',
+  'hooks.linear': 'Webhook signing secret',
+  'linear.client_id': 'Client ID',
+  'linear.client_secret': 'Client secret',
+  'linear.token': 'App token',
+  'hooks.github': 'Webhook secret',
+  'hooks.sentry': 'Client secret',
+  'notion.token': 'Integration secret',
+  'hooks.notion': 'Verification token',
+  'hooks.jira': 'Webhook secret',
+  'jira.site': 'Site',
+  'jira.email': 'Account’s email',
+  'jira.account': 'Account id',
+  'jira.token': 'API token',
+}
+
+const keysOf = (held: Record<string, boolean>): BoardKey[] =>
+  Object.entries(held).map(([name, set]) => ({ name, title: KEY_TITLES[name] ?? name, set }))
+
+/** The board's rows and what each screen needs, from what is there. Pure. */
 export function wizardOf(facts: SetupFacts): Wizard {
   const named = !isLoopback(facts.origin) && !isQuickTunnel(facts.origin)
   const reachable = !isLoopback(facts.origin)
@@ -191,12 +260,32 @@ export function wizardOf(facts: SetupFacts): Wizard {
 
   const apps = appsOf(facts, reachable)
   const extras = { dsn: facts.sentry.dsn, token: facts.sentry.token, jev: facts.jev }
+  const app = (id: WizardApp['id']) => apps.find((one) => one.id === id) as WizardApp
 
-  const steps: WizardStep[] = [
+  /** A connection's row, from its screen's facts: its keys, and what is there or what it is for. */
+  const connection = (id: 'slack' | 'linear' | 'sentry' | 'notion' | 'jira', done: string) => {
+    const one = app(id)
+    return {
+      id,
+      group: 'connections' as const,
+      title: one.title,
+      blurb: one.blurb,
+      need: 'optional' as const,
+      done: one.done,
+      summary: one.done ? done : one.locked ? one.locked : one.blurb,
+      locked: one.done ? null : one.locked,
+      failed: null,
+      keys: keysOf(one.held),
+    }
+  }
+  const github = app('github')
+
+  const rows: BoardRow[] = [
     {
       id: 'node',
+      group: 'needed',
       title: 'Node',
-      blurb: 'where your agents run',
+      blurb: 'Where your agents run',
       need: 'needed',
       done: linked !== null && linked > 0,
       summary:
@@ -210,37 +299,48 @@ export function wizardOf(facts: SetupFacts): Wizard {
       // Nothing on the desk can make it tell, so it is never offered as next.
       locked: linked === null ? 'This server can’t tell whether a node is linked' : null,
       failed: linked === 0 && node?.why && NODE_STOPPED.test(node.why) ? node.why : null,
+      keys: [],
     },
     {
       id: 'models',
+      group: 'needed',
       title: 'Models',
-      blurb: 'how your agents think',
+      blurb: 'How your agents think',
       need: 'needed',
       done: kept.length > 0,
-      summary: kept.length > 0 ? kept.map((one) => one.title).join(' · ') : 'Not set up yet',
+      summary: kept.length > 0 ? kept.map((one) => one.title).join(' · ') : 'How your agents think',
       locked:
         facts.models === null
           ? 'This server has no node to run agents on. Install one with the server install, then come back.'
           : null,
       failed: null,
+      keys: [],
     },
     {
       id: 'github',
+      group: 'connections',
       title: 'GitHub',
-      blurb: 'read and push your code',
+      blurb: 'Read and push your code',
       need: 'recommended',
       done: facts.github !== null,
       summary:
         facts.github === null
-          ? 'Not set up yet'
-          : `GitHub App ${facts.github.slug ?? facts.github.id}`,
+          ? 'Read and push your code'
+          : [
+              `GitHub App ${facts.github.slug ?? facts.github.id}`,
+              github.done ? 'webhook ✓' : reachable ? 'no webhook' : null,
+            ]
+              .filter((one) => one !== null)
+              .join(' · '),
       locked: null,
       failed: null,
+      keys: keysOf(github.held),
     },
     {
       id: 'address',
+      group: 'connections',
       title: 'Address',
-      blurb: 'a name your phone can reach',
+      blurb: 'A name your phone and apps can reach',
       need: 'optional',
       done: named,
       summary: tunnel
@@ -252,49 +352,62 @@ export function wizardOf(facts: SetupFacts): Wizard {
             : 'This machine only',
       locked: null,
       failed: null,
+      keys: [],
     },
+    connection('slack', 'Mentions and DMs come in'),
+    connection('linear', 'Issues handed to Tade come in'),
+    connection('sentry', 'Issues become tasks'),
+    connection('notion', 'Agents read what is shared'),
+    connection('jira', 'Issues assigned to Tade come in'),
     {
-      id: 'apps',
-      title: 'Apps',
-      blurb: 'Slack, Linear, Jira, Sentry, Notion, webhooks',
+      id: 'errors',
+      group: 'extras',
+      title: 'Error reports',
+      blurb: 'This server’s own crashes go to your Sentry',
       need: 'optional',
-      done: apps.some((one) => one.done),
-      summary: apps.some((one) => one.done)
-        ? apps
-            .filter((one) => one.done)
-            .map((one) => one.title)
-            .join(', ')
-        : 'None yet',
-      locked: null,
-      failed: null,
-    },
-    {
-      id: 'extras',
-      title: 'Extras',
-      blurb: 'error reports, second opinions',
-      need: 'optional',
-      done: extras.dsn || extras.token || extras.jev,
+      done: extras.dsn || extras.token,
       summary:
         [
-          extras.dsn ? 'Error reports' : null,
-          extras.token ? 'Sentry for agents' : null,
-          extras.jev ? 'Second opinions' : null,
+          extras.dsn ? 'Crashes go to your Sentry' : null,
+          extras.token ? 'agents read issues' : null,
         ]
           .filter((one) => one !== null)
-          .join(', ') || 'None yet',
+          .join(' · ') || 'This server’s own crashes go to your Sentry',
       locked: null,
       failed: null,
+      keys: [
+        { name: 'sentry.dsn', title: 'Sentry DSN', set: extras.dsn },
+        { name: 'sentry.token', title: 'Auth token', set: extras.token },
+      ],
+    },
+    {
+      id: 'jev',
+      group: 'extras',
+      title: 'Second opinions',
+      blurb: 'Jev reads each change and flags what to look at',
+      need: 'optional',
+      done: extras.jev,
+      summary: extras.jev
+        ? 'Jev reads each change · key set'
+        : 'Jev reads each change and flags what to look at',
+      locked: null,
+      failed: null,
+      keys: [{ name: 'jev.key', title: 'TypeSafe API key', set: extras.jev }],
     },
   ]
-  const done = steps.filter((one) => one.done).length
+  const wanted = (one: BoardRow) => one.need !== 'optional'
   return {
-    steps,
-    next: steps.find((one) => !one.done && one.locked === null)?.id ?? null,
-    done,
-    of: steps.length,
-    ready: (steps[1]?.done ?? false) && linked !== 0,
+    rows,
+    // The one amber press: a needed or recommended row left, never an optional one.
+    next: rows.find((one) => wanted(one) && !one.done && one.locked === null)?.id ?? null,
+    toDo: rows.filter(
+      (one) => (wanted(one) && !one.done && one.locked === null) || one.failed !== null,
+    ).length,
+    working: rows.filter((one) => one.done).length,
+    ready: (rows[1]?.done ?? false) && linked !== 0,
+    owner: { done: facts.passkey, says: ownerSays(facts) },
     node: { linked, run: node?.run ?? null },
-    models: { node: facts.models !== null, kept },
+    models: { node: facts.models !== null, kept, orchestrator: facts.orchestrator ?? null },
     github: facts.github,
     address: {
       origin: facts.origin,
@@ -328,7 +441,7 @@ function appsOf(facts: SetupFacts, reachable: boolean): WizardApp[] {
     {
       id: 'slack',
       title: 'Slack',
-      blurb: 'mention Tade in a channel',
+      blurb: 'Talk to Tade in Slack',
       // Heard by its webhook or by Socket Mode, and answered with the bot's token.
       done: slack.bot && (facts.hooks.slack || slack.app),
       // Socket Mode needs no public name, so Slack is never locked.
@@ -341,7 +454,7 @@ function appsOf(facts: SetupFacts, reachable: boolean): WizardApp[] {
     {
       id: 'linear',
       title: 'Linear',
-      blurb: 'hand an issue to Tade',
+      blurb: 'Hand an issue to Tade',
       done:
         facts.hooks.linear && ((linear.clientId !== null && linear.clientSecret) || linear.token),
       locked: reachable ? null : NEEDS_NAME,
@@ -367,7 +480,7 @@ function appsOf(facts: SetupFacts, reachable: boolean): WizardApp[] {
     {
       id: 'github',
       title: 'GitHub webhooks',
-      blurb: 'react at once, not every few minutes',
+      blurb: 'React at once, not every few minutes',
       // A secret with no public name for GitHub to deliver to hears nothing.
       done: reachable && facts.hooks.github,
       // Made with the App, so its lock is the App's: a name first, then the App made after it.
@@ -376,8 +489,8 @@ function appsOf(facts: SetupFacts, reachable: boolean): WizardApp[] {
         : facts.hooks.github
           ? null
           : facts.github === null
-            ? 'Comes with the GitHub App (step 3)'
-            : 'Make the GitHub App again (step 3): one made before the name has no webhook',
+            ? 'Comes with the GitHub App'
+            : 'Make the GitHub App again: one made before the name has no webhook',
       url: at('github'),
       held: { 'hooks.github': reachable && facts.hooks.github },
       links: {},
@@ -386,7 +499,7 @@ function appsOf(facts: SetupFacts, reachable: boolean): WizardApp[] {
     {
       id: 'sentry',
       title: 'Sentry',
-      blurb: 'issues become tasks',
+      blurb: 'Issues become tasks',
       done: facts.hooks.sentry,
       locked: reachable ? null : NEEDS_NAME,
       url: at('sentry'),
@@ -399,7 +512,7 @@ function appsOf(facts: SetupFacts, reachable: boolean): WizardApp[] {
     {
       id: 'notion',
       title: 'Notion',
-      blurb: 'pages your agents can read',
+      blurb: 'Pages your agents can read',
       // Its token is what reads Notion; the webhook only makes an edit read sooner.
       done: facts.notion ?? false,
       // The half-hourly reconcile needs no public name, so Notion is never locked.
@@ -412,7 +525,7 @@ function appsOf(facts: SetupFacts, reachable: boolean): WizardApp[] {
     {
       id: 'jira',
       title: 'Jira',
-      blurb: 'assign an issue to Tade',
+      blurb: 'Assign an issue to Tade',
       // Heard by its webhook, and answered as the account.
       done: facts.hooks.jira && jira.site && jira.email && jira.account && jira.token,
       locked: reachable ? null : NEEDS_NAME,

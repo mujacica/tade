@@ -1,6 +1,8 @@
-// The guided Setup's words and order, for the page (`setup-view.js`): which
-// screen follows which, what a refusal means in a person's words and what to
-// do about it, and how long a sign-in still waits.
+// Server › Setup's words and order, for the page (`setup-view.js`): the
+// board's rows in a person's words — each with its mark, its one line and its
+// one button — what a refusal means and what to do about it, and how long a
+// sign-in still waits. There is no walk: the board is the walk, its one amber
+// press the next thing to do.
 //
 // **An error is said where it happened, as what happened and what to do**
 // (`explain`): the server's or a program's own words are never thrown away —
@@ -10,43 +12,27 @@
 //
 // Pure: no DOM, no clock, no import (`test/desk-setup-flow.test.ts`).
 
-/** The six steps, in the order they are walked (`wizard.ts`'s `WIZARD`). */
-export const STEPS = ['node', 'models', 'github', 'address', 'apps', 'extras']
+/** The board's groups, in order, in its words (`wizard.ts`'s `BOARD_GROUPS`). */
+export const GROUP_SAID = { needed: 'Needed', connections: 'Connections', extras: 'Extras' }
 
-/** The screens of Setup: the welcome, a step each, and the checklist at the end. */
-export const SCREENS = ['welcome', ...STEPS, 'done']
-
-/** The screen after this one, as Continue and Skip move. */
-export function screenAfter(screen) {
-  const at = SCREENS.indexOf(screen)
-  return at < 0 || at >= SCREENS.length - 1 ? 'done' : SCREENS[at + 1]
-}
-
-/**
- * The screen Setup opens on: the one asked for, else the welcome until any
- * step is done, else the checklist — which says what still holds it up, so a
- * server waiting only on its node is never walked through the welcome again.
- */
+/** The row whose screen Setup's pane opens beside the board, or null for none. */
 export function screenOf(asked, wizard) {
-  if (SCREENS.includes(asked)) return asked
-  return (wizard?.done ?? 0) > 0 ? 'done' : 'welcome'
+  return (wizard?.rows ?? []).some((one) => one.id === asked) ? asked : null
 }
 
-/** "Step 3 of 6 · recommended", for a step's screen. */
-export function stepLine(wizard, id, also = null) {
-  const at = STEPS.indexOf(id)
-  const step = wizard.steps.find((one) => one.id === id)
-  return [`Step ${at + 1} of ${STEPS.length}`, also ?? step?.need].filter(Boolean).join(' · ')
-}
-
-/** What a step is for, as the next thing to do: For you's "Finish setup" card says it. */
+/** What a row is for, as the next thing to do: the Inbox's "Finish setup" row says it. */
 export const NEXT_SAID = {
   node: 'Link a node, so your agents have somewhere to run.',
   models: 'Pick how your agents think.',
   github: 'Let Tade read and push your code.',
   address: 'Give your server a name, so your phone can reach it.',
-  apps: 'Talk to Tade from Slack, Linear or Jira, turn Sentry issues into tasks, and let agents read Notion.',
-  extras: 'Turn on error reports and second opinions.',
+  slack: 'Talk to Tade in your Slack workspace.',
+  linear: 'Hand a Linear issue to Tade.',
+  sentry: 'Turn Sentry issues into tasks.',
+  notion: 'Let your agents read Notion.',
+  jira: 'Assign a Jira issue to Tade.',
+  errors: 'Send this server’s own crashes to your Sentry.',
+  jev: 'Turn on second opinions.',
 }
 
 /** How long a sign-in still waits, as the page says it: "waits 9:12 more". */
@@ -258,7 +244,7 @@ export function explain(why, about = {}) {
   return { said: raw.endsWith('.') ? raw : `${raw}.`, fix: null, details: null }
 }
 
-/** The numbered steps of an app in the Apps step, from what the server said of it (`WizardApp`). */
+/** The numbered steps of a connection's screen, from what the server said of it (`WizardApp`). */
 export function appSteps(app) {
   if (app.id === 'slack')
     return app.url
@@ -435,74 +421,74 @@ export function lineDiff(was, now) {
   return out
 }
 
-/** How much a step is needed, as its row says it. */
-const NEED_SAID = { needed: 'Needed', recommended: 'Recommended', optional: 'Optional' }
-
 /**
- * The checklist's rows, one a step, each in plain words: what it needs
- * (`need`), whether it is done (`state`: `done`, `todo`, `failed`, `locked`),
- * what is there (`said`), and what to do next (`next`). A step that failed
- * says why (`why`, `explain`'d, the server's words under Details) and offers
- * to try again; one that is locked says what it waits on and offers nothing
- * it cannot do. `act` is the row's one button: `open` its screen, or `retry`
- * the look.
+ * The board's rows, in its groups, each in plain words: whether it works
+ * (`state`: `done`, `todo`, `failed`, `locked`), its one line (`said`), what
+ * to do next (`next`), and its one button (`act`: Connect, Set up, Change or
+ * Fix, each opening its screen). A row that stopped says why (`why`,
+ * `explain`'d, the server's words under Details); one that is locked says
+ * what it waits on and offers nothing it cannot do. `main` marks the one row
+ * whose button is the amber one: the next thing to do.
  */
-export function checklist(wizard) {
-  return wizard.steps.map((step) => {
-    const row = { id: step.id, title: step.title, need: NEED_SAID[step.need] ?? step.need }
-    if (step.done)
+export function boardRows(wizard) {
+  return wizard.rows.map((row) => {
+    const base = {
+      id: row.id,
+      group: row.group,
+      title: row.title,
+      keys: row.keys,
+      main: row.id === wizard.next,
+    }
+    if (row.done)
       return {
-        ...row,
+        ...base,
         state: 'done',
-        said: step.summary,
+        said: row.summary,
         next: null,
         why: null,
         act: { label: 'Change', does: 'open' },
       }
-    if (step.failed) {
-      const why = explain(step.failed)
+    if (row.failed) {
+      const why = explain(row.failed)
       return {
-        ...row,
+        ...base,
         state: 'failed',
         said: why.said,
         next: why.fix,
         why,
-        act: { label: 'Try again', does: 'retry' },
+        act: { label: 'Fix', does: 'open' },
       }
     }
-    if (step.locked)
-      return {
-        ...row,
-        state: 'locked',
-        said: step.summary,
-        next: step.locked,
-        why: null,
-        act: null,
-      }
+    if (row.locked)
+      return { ...base, state: 'locked', said: row.locked, next: null, why: null, act: null }
     return {
-      ...row,
+      ...base,
       state: 'todo',
-      said: step.summary,
-      next: NEXT_SAID[step.id] ?? null,
+      said: row.summary,
+      next: NEXT_SAID[row.id] ?? null,
       why: null,
-      act: { label: 'Set up', does: 'open' },
+      act: { label: row.group === 'connections' ? 'Connect' : 'Set up', does: 'open' },
     }
   })
 }
 
 /**
- * Setup's count on its sidebar row and its list's head: "2 of 6" until every
- * step is done, then nothing — a row that says only that all is well says
- * nothing a person needs.
+ * Setup's count on its sidebar row and the board's head: "2 to do" while
+ * anything wanted is left or stopped, then nothing — a row that says only
+ * that all is well says nothing a person needs.
  */
 export function setupCount(wizard) {
-  // Only numbers the server counted: an answer of another shape (a newer or
-  // older server, a picture's world drawn mid-change) is no count, never
-  // "undefined of undefined".
-  const done = wizard?.done
-  const of = wizard?.of
-  if (!Number.isInteger(done) || !Number.isInteger(of) || done >= of) return ''
-  return `${done} of ${of}`
+  // Only ever a number the server counted: an answer of another shape (an older
+  // or newer server, a half-made picture) is no count, never "undefined to do".
+  const left = wizard?.toDo
+  if (!Number.isInteger(left) || left <= 0) return ''
+  return `${left} to do`
+}
+
+/** The board's head line: what is left, and how much works. */
+export function boardLine(wizard) {
+  const working = Number.isInteger(wizard?.working) ? `${wizard.working} working` : ''
+  return [setupCount(wizard), working].filter(Boolean).join(' · ')
 }
 
 /** A plain http address on this machine itself, which a node may link to without https. */
@@ -522,7 +508,7 @@ export function linkAnother(origin) {
     return {
       run: null,
       refused:
-        'A node links over https, and this page was opened over plain http: give the server a name first (step 4), then link the node to that name.',
+        'A node links over https, and this page was opened over plain http: give the server a name first (Address), then link the node to that name.',
       steps: [],
     }
   return {
@@ -537,24 +523,20 @@ export function linkAnother(origin) {
 }
 
 /**
- * The checklist's heading and the line under it: ready, or what holds it
- * up — a node first, because nothing runs here until one is linked.
+ * What holds the server up, in a line, or that it is ready: a node first,
+ * because nothing runs here until one is linked.
  */
-export function checklistSaid(wizard) {
-  const node = wizard.steps.find((one) => one.id === 'node')
-  const models = wizard.steps.find((one) => one.id === 'models')
-  if (wizard.done === wizard.of)
+export function boardSaid(wizard) {
+  const node = wizard.rows.find((one) => one.id === 'node')
+  const models = wizard.rows.find((one) => one.id === 'models')
+  if (node && !node.done && wizard.node?.linked === 0)
+    return { title: 'Link a node first', line: 'Nothing runs here until a node is linked.' }
+  if (models && !models.done)
+    return { title: 'Pick a model', line: 'Your agents need a model before they can start.' }
+  if (wizard.toDo > 0)
     return {
       title: 'Your server is ready',
-      line: 'Everything is set up. Change anything here at any time.',
+      line: 'What is left is optional: connect what you use.',
     }
-  const count = `${wizard.done} of ${wizard.of} set up.`
-  if (node && !node.done && wizard.node?.linked === 0)
-    return {
-      title: 'Setup',
-      line: `${count} Nothing runs here until a node is linked: link one first.`,
-    }
-  if (models && !models.done)
-    return { title: 'Setup', line: `${count} Your agents need a model first.` }
-  return { title: 'Your server is ready', line: `${count} The rest is optional.` }
+  return { title: 'Your server is ready', line: 'Change anything here at any time.' }
 }

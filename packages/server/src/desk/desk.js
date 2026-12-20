@@ -1014,6 +1014,8 @@ async function deskPage(start = 'tade', task = null, returned = null) {
       place = { ...place, step: null }
       go(next)
     },
+    // Every other setting of the server, searchable: the foot of the board, never a sidebar row of its own.
+    settings: () => chosen('settings'),
   })
   if (returned !== null) setup.returned(returned)
 
@@ -1113,6 +1115,7 @@ async function deskPage(start = 'tade', task = null, returned = null) {
         throw new Error(done.json?.why ?? `the server answered ${done.status}`)
       return done.json.told
     },
+    back: () => chosen('setup'),
   })
 
   function choose(conversation) {
@@ -1178,7 +1181,8 @@ async function deskPage(start = 'tade', task = null, returned = null) {
       place = { ...place, step: null }
       setup.close()
     }
-    light(view === 'project' ? 'projects' : view)
+    // All settings is at the foot of Setup, so Setup is lit while it is open.
+    light(view === 'project' ? 'projects' : view === 'settings' ? 'setup' : view)
     // Tade is your own conversation first: an agent's goes back to Agents.
     if (view === 'tade') {
       picked = true

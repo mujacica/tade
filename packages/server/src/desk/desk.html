@@ -320,11 +320,16 @@ td a:hover { text-decoration: underline; }
 .empty .what { font-size: 16px; }
 .reason { font-size: 14px; color: var(--dim); }
 .reason.mark-failed { color: var(--st-fail); }
-.finish {
-  display: grid; gap: var(--s2); margin: 0 16px 12px; padding: 12px 14px; border-radius: var(--r2);
-  border: 1px solid var(--line); box-shadow: inset 3px 0 0 var(--amber); background: var(--card);
+/* The Inbox's one Setup row, and the board's own rows: a mark, a name, one button, one line. */
+.row.board-row .go, .row.finish .go { grid-column: 3; grid-row: 1; margin: 0; align-self: center; }
+.row.board-row .line, .row.finish .line { grid-row: 2; }
+.row.finish { border-bottom: 1px solid var(--line); }
+.foot-link {
+  display: flex; align-items: center; gap: var(--s2); width: 100%; margin-top: var(--s3); padding: 12px 16px;
+  border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); text-align: left; font-size: 14px;
 }
-.finish .acts { display: flex; gap: var(--s2); flex-wrap: wrap; }
+.foot-link:hover { background: var(--hover); }
+.foot-link .faint { margin-left: auto; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ── the sheets: More on a phone, and confirm for an act that cannot be undone ── */
 dialog.sheet {
@@ -693,7 +698,6 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
     <button type="button" class="nav-row" data-view="agents"><svg class="i" aria-hidden="true"><use href="#i-agents"/></svg>Agents<span class="n" data-count="agents"></span></button>
     <button type="button" class="nav-row" data-view="projects"><svg class="i" aria-hidden="true"><use href="#i-proj"/></svg>Projects</button>
     <button type="button" class="nav-row" data-view="history"><svg class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
-    <button type="button" class="nav-row" data-view="settings"><svg class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     <div class="nav-h">Server</div>
     <button type="button" class="nav-row" data-view="setup" hidden><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup<span class="n" data-count="setup"></span></button>
     <button type="button" class="nav-row" data-view="people" hidden><svg class="i" aria-hidden="true"><use href="#i-people"/></svg>People</button>
@@ -719,7 +723,6 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
     <h3 id="more-place">More</h3>
     <div class="more-grid">
       <button type="submit" value="history" data-more="history"><svg class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
-      <button type="submit" value="settings" data-more="settings"><svg class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     </div>
     <div class="sheet-h">Server</div>
     <div class="more-grid">

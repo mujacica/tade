@@ -1,22 +1,24 @@
-// Server › Setup, drawn in Ledger (the Server spike's piece 9): the checklist
-// of `ea6ed4cf` is the list column — a row a step, Node first, each saying what
-// it needs, whether it is done and what next, a stopped one why with Try again
-// (`checklist`), then each project's environment — and the pane is the step
-// chosen, one screen each: Node, Models, GitHub, Address, Apps, Extras. With no
-// step chosen the pane is the welcome until any step is done, then what holds
-// the server up. On a phone the list comes first and a step opens over it,
-// with Back. What each screen knows of the server is the server's own answer
-// (`GET /v1/setup`, `wizard.ts`); the words and the order are `setup-flow.js`'s.
+// Server › Setup, the one board (`server-setup-simple.md` §1): the list column
+// is a row per thing the server can be given — Needed, Connections, Extras —
+// each with its mark (✓ works, ○ not yet, ! stopped), one line of what is
+// there, and one button: Connect, Set up, Change or Fix. The keys a
+// connection holds are said on its own screen, set or not set, and nowhere
+// else. The pane is the row chosen; with none, what holds the server up, or
+// that it is ready. At the foot of the board, All settings: every other
+// setting of the server, searchable (`settings-view.js`). On a phone the board
+// comes first and a row opens over it, with Back. What each screen knows of
+// the server is the server's own answer (`GET /v1/setup`, `wizard.ts`); the
+// words are `setup-flow.js`'s.
 //
 // It is never a page of its own: the sidebar stays, so leaving Setup is
 // choosing another row, as it is everywhere else on the desk.
 //
-// **One amber button per screen**, and "Skip for now" is plain text. **The
-// answer is drawn under the button that caused it** — green with what came of
-// it, or red with what happened, what to do, and the program's own words under
-// Details — and stays with that screen until it is pressed again. **Every
-// "applies after a restart" is one bar** across the top of Setup, with the one
-// button or the one command that does it.
+// **One amber button on the board**, the next thing to do (`main`), and one
+// on each screen. **The answer is drawn under the button that caused it** —
+// what came of it, or in red what happened, what to do, and the program's own
+// words under Details — and stays with that screen until it is pressed again.
+// **Every "applies after a restart" is one bar** across the top of Setup, with
+// the one button or the one command that does it.
 //
 // Every write is an act of the signed-in session (`write`, `setup.ts`): the
 // passkey was the login, so a press says what it is doing at once, then what
@@ -24,24 +26,23 @@
 
 import {
   appSteps,
-  checklist,
-  checklistSaid,
+  boardLine,
+  boardRows,
+  boardSaid,
   ENVIRONMENT_WORD,
   explain,
+  GROUP_SAID,
   linkAnother,
   restartSeen,
-  STEPS,
-  screenAfter,
   screenOf,
   setupCount,
-  stepLine,
 } from '/desk/setup-flow.js'
 import { withCode as codeIn, signInFlow, toldOf as toldWith, VENDOR } from '/desk/sign-in-view.js'
 
-/** Each checklist row's mark and the tone it is drawn in, by its state (`checklist`). */
+/** Each board row's mark and the tone it is drawn in, by its state (`boardRows`). */
 const MARK = { done: '✓', todo: '○', failed: '!', locked: '–' }
 const TONE = { done: 'done', todo: 'idle', failed: 'fail', locked: 'idle' }
-const STATE = { done: 'Done', todo: 'Not yet', failed: 'Stopped', locked: 'Waiting' }
+const STATE = { done: 'works', todo: 'not yet', failed: 'stopped', locked: 'waiting' }
 
 /** How long the page waits for the server to come back after a restart, asking every two seconds. */
 const RESTART_WAIT_MS = 90_000
@@ -83,14 +84,26 @@ const KEY_ROUTES = [
  * `post(path, body, ms)` posts with a session; `place()` and `go(place)` are
  * the page's address; `leave(view)` opens another view of the desk. `icon`
  * draws one of the page's icons; `origin` is the address the page was opened
- * at, which another machine links a node to; `count` is handed "2 of 6", or
- * nothing once every step is done, for the sidebar's row — and why, where the
- * steps could not be read.
+ * at, which another machine links a node to; `count` is handed "2 to do", or
+ * nothing once nothing wanted is left, for the sidebar's row — and why, where
+ * what is set up could not be read; `settings()` opens All settings.
  */
-export function setupScreens({ h, icon, read, write, post, place, go, leave, origin, count }) {
+export function setupScreens({
+  h,
+  icon,
+  read,
+  write,
+  post,
+  place,
+  go,
+  leave,
+  origin,
+  count,
+  settings,
+}) {
   /** Every "applies after a restart", in one bar across the top of Setup. */
   const top = h('div', { class: 'setup-top' })
-  const list = h('section', { class: 'list', 'aria-label': 'Setup steps' })
+  const list = h('section', { class: 'list', 'aria-label': 'Setup' })
   const pane = h('div', { class: 'pane' })
   const split = h('div', { class: 'split setup' }, list, pane)
   const root = h('div', { class: 'setup-page' }, top, split)
@@ -105,7 +118,6 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
     model: null,
     models: 'choose',
     address: null,
-    app: null,
     extra: null,
     org: false,
   }
@@ -128,7 +140,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
       why = `${error?.message ?? error}. Press Try again.`
     }
     if (got === null) {
-      if (!restarting) failed = `The setup steps could not be read. ${why}`
+      if (!restarting) failed = `What is set up could not be read. ${why}`
     } else {
       failed = null
       data = got
@@ -229,7 +241,8 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
   }
 
   const acts = (...children) => h('div', { class: 'acts' }, ...children)
-  const skip = (text = 'Skip for now') => button(text, () => to(screenAfter(screen())), 'bare skip')
+  /** Back to the board: the press that ends a screen, since there is no next step to walk to. */
+  const done = (text = 'Done', kind = 'primary') => button(text, () => to(null), kind)
   const back = (text, onclick) => button(text, onclick, 'bare')
 
   function restartBar() {
@@ -300,9 +313,9 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
   }
 
   /**
-   * A step's screen, as the pane: its question in the head with which step of
-   * six it is and whether it is needed, Back to the checklist on a phone, then
-   * one column — why, what to do, the one amber button, and the answer.
+   * A row's screen, as the pane: its question in the head with what is there
+   * now, Back to the board on a phone, then one column — why, what to do, the
+   * one amber button, and the answer.
    */
   function frame(open, head, ...children) {
     return [
@@ -314,7 +327,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
           {
             class: 'icon back',
             type: 'button',
-            'aria-label': 'Back to the checklist',
+            'aria-label': 'Back to Setup',
             onclick: () => to(null),
           },
           icon('back'),
@@ -335,37 +348,23 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
     ]
   }
 
-  const headOf = (id, title, why, also = null) => ({
-    title,
-    sub: stepLine(data.wizard, id, also),
-    why,
-  })
-
-  /** What the next press is with no step open: the first step, the one that holds the server up, or what to do once it is ready. */
-  function nextActs(welcome) {
-    const wizard = data.wizard
-    if (welcome) return acts(button('Start', () => to(wizard.next ?? 'node')))
-    if (wizard.ready)
-      return acts(
-        button('Talk to Tade', () => leave('tade')),
-        button('Link your phone', () => leave('me'), 'quiet'),
-      )
-    return acts(
-      button(wizard.next === 'node' ? 'Link a node' : 'Pick a model', () =>
-        to(wizard.next ?? 'models'),
-      ),
-    )
+  const headOf = (id, title, why, also = null) => {
+    const row = boardRows(data.wizard).find((one) => one.id === id)
+    return {
+      title,
+      sub: also ?? (row ? `${STATE[row.state]} · ${row.said}` : ''),
+      why,
+    }
   }
 
   /**
-   * The pane with no step open: the welcome until any step is done — how
-   * many steps, which are needed — then what holds the server up, or that it
-   * is ready (`checklistSaid`), each with its one next press.
+   * The pane with no row open: what holds the server up, or that it is ready
+   * (`boardSaid`), with the next row's one press.
    */
-  function overview(open) {
+  function overview() {
     const wizard = data.wizard
-    const welcome = open === 'welcome'
-    const said = checklistSaid(wizard)
+    const said = boardSaid(wizard)
+    const next = boardRows(wizard).find((one) => one.main) ?? null
     return [
       h(
         'div',
@@ -373,7 +372,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
         h(
           'div',
           { class: 'pane-title' },
-          h('h2', {}, welcome ? 'Let’s set it up' : said.title),
+          h('h2', {}, said.title),
           h(
             'span',
             { class: 'sub' },
@@ -383,19 +382,20 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
       ),
       h(
         'div',
-        { class: 'pane-body wiz', 'data-screen': open },
-        h(
-          'p',
-          { class: 'why' },
-          welcome
-            ? `${wizard.of} steps, about 10 minutes. Only the first two are needed. You can come back to the rest any time.`
-            : said.line,
-        ),
-        nextActs(welcome),
+        { class: 'pane-body wiz', 'data-screen': 'board' },
+        h('p', { class: 'why' }, said.line),
+        next
+          ? acts(button(`${next.act.label}: ${next.title}`, () => to(next.id)))
+          : wizard.ready
+            ? acts(
+                button('Talk to Tade', () => leave('tade')),
+                button('Link your phone', () => leave('me'), 'quiet'),
+              )
+            : null,
         h(
           'p',
           { class: 'muted' },
-          'Each step is a row in the list: choose one to set it up or change it. Projects are set up once their tests ran green in a build.',
+          'Each row is one thing this server can use: choose it to connect it or change it. Projects are set up once their tests ran green in a build.',
         ),
       ),
     ]
@@ -407,8 +407,8 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
   async function lookForNode() {
     await run('node', 'Looking for a linked node…', async () => {
       const got = await read()
-      if (got === null) throw new Error('The setup steps could not be read')
-      const step = got.wizard.steps.find((one) => one.id === 'node')
+      if (got === null) throw new Error('What is set up could not be read')
+      const step = got.wizard.rows.find((one) => one.id === 'node')
       if (step?.done) return { ok: `Linked. ${step.summary}.` }
       throw new Error(step?.failed ?? 'no node is linked to this server yet')
     })
@@ -473,7 +473,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
 
   function node() {
     const wizard = data.wizard
-    const step = wizard.steps.find((one) => one.id === 'node')
+    const step = wizard.rows.find((one) => one.id === 'node')
     const why =
       'A node is the machine your agents run on, each in a box of its own. Nothing runs here until one is linked.'
     if (step.done)
@@ -481,10 +481,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
         'node',
         headOf('node', 'Your agents have somewhere to run', why),
         h('div', { class: 'told is-good' }, h('span', { class: 'ok' }, `✓ ${step.summary}`)),
-        acts(
-          button('Continue', () => to('models')),
-          back('Check again', lookForNode),
-        ),
+        acts(done(), back('Check again', lookForNode)),
         answerOf('node'),
         ...anotherMachine(),
       )
@@ -493,7 +490,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
         'node',
         headOf('node', 'Where will your agents run?', why),
         h('div', { class: 'told' }, h('span', {}, `${step.locked}.`)),
-        acts(skip()),
+        acts(done('Back', 'bare')),
       )
     // A look is drawn under its button; until anyone pressed it, the step's own failure is.
     const told = answerOf('node') ?? (step.failed ? toldOf(explain(step.failed)) : null)
@@ -502,23 +499,20 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
       headOf('node', 'Where will your agents run?', why),
       ...linkNodeHow(),
       ...anotherMachine(),
-      acts(button(step.failed ? 'Try again' : 'Check again', lookForNode), skip()),
+      acts(button(step.failed ? 'Try again' : 'Check again', lookForNode), done('Later', 'bare')),
       told,
     )
   }
 
   function models() {
     const wizard = data.wizard
-    const step = wizard.steps.find((one) => one.id === 'models')
+    const step = wizard.rows.find((one) => one.id === 'models')
     if (step.locked)
       return frame(
         'models',
         headOf('models', 'How should your agents think?', null),
         h('div', { class: 'told is-bad' }, h('span', { class: 'bad' }, step.locked)),
-        acts(
-          back('Go to step 1', () => to('node')),
-          skip(),
-        ),
+        acts(back('Link a node', () => to('node'))),
       )
     if (picked.models === 'key') return keyScreen()
     if (picked.models === 'claude' || picked.models === 'chatgpt')
@@ -533,8 +527,12 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
           { class: 'told is-good' },
           ...kept.map((one) => h('span', { class: 'ok' }, `✓ ${one.title}`)),
         ),
+        // What talking to Tade runs on, which the old list of steps said and the board must not lose.
+        wizard.models.orchestrator
+          ? h('p', { class: 'muted', 'data-orchestrator': '' }, wizard.models.orchestrator)
+          : null,
         acts(
-          button('Continue', () => to('github')),
+          done(),
           back('Add another way', () => {
             picked.model = 'claude'
             draw()
@@ -652,7 +650,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
       kept ? null : key.row,
       kept
         ? acts(
-            button('Continue', () => to('github')),
+            done(),
             back('Add another key', () => {
               answers.delete('key')
               draw()
@@ -695,10 +693,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
         'models',
         headOf('models', `Signed in to ${vendor}`, null, title),
         toldOf(told),
-        acts(
-          button('Continue', () => to('github')),
-          back('Add another way', pickAnother),
-        ),
+        acts(done(), back('Add another way', pickAnother)),
       )
     return frame(
       'models',
@@ -722,7 +717,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
           h('span', { class: 'ok' }, `✓ ${returned.made.name} is made`),
           h('span', { class: 'muted' }, 'Now pick the repositories it may use.'),
         ),
-        acts(away('Install on repositories ↗', returned.made.install, 'primary', true), skip()),
+        acts(away('Install on repositories ↗', returned.made.install, 'primary', true)),
       )
     if (app !== null && !returned?.again)
       return frame(
@@ -747,9 +742,9 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
             : null,
         ),
         acts(
-          button('Continue', () => {
+          button('Done', () => {
             returned = null
-            to('address')
+            to(null)
           }),
           data.githubInstall ? away('Pick repositories ↗', data.githubInstall, 'bare', true) : null,
           back('Make a new App', () => {
@@ -779,7 +774,6 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
               picked.org = true
               draw()
             }),
-        skip(),
       ),
       answerOf('github'),
     )
@@ -821,7 +815,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
           h('span', {}, 'One command left. Run it as root on the server:'),
           copyLine(at.run),
         ),
-        acts(button('Continue', () => to('apps'))),
+        acts(done()),
       )
     if (at.named && picked.address !== 'name')
       return frame(
@@ -829,7 +823,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
         head,
         h('div', { class: 'told is-good' }, h('span', { class: 'ok' }, `✓ Reached at ${at.host}`)),
         acts(
-          button('Continue', () => to('apps')),
+          done(),
           back('Use another name', () => {
             picked.address = 'name'
             draw()
@@ -878,16 +872,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
         )
       : null
     if (choice !== 'name')
-      return frame(
-        'address',
-        head,
-        now,
-        cards,
-        acts(
-          choice === 'here' ? button('Continue', () => to('apps')) : null,
-          choice === 'here' ? null : skip(),
-        ),
-      )
+      return frame('address', head, now, cards, acts(choice === 'here' ? done() : null))
     const name = input('name', 'Name', { placeholder: 'tade.example.com', secret: false })
     const token = input('token', 'Cloudflare API token')
     return frame(
@@ -931,65 +916,46 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
             return { ok: `The tunnel for ${made.name} is made` }
           }),
         ),
-        skip(),
       ),
       answerOf('tunnel'),
     )
   }
 
-  function apps() {
-    const all = data.wizard.apps
-    const open = all.find((one) => one.id === picked.app) ?? null
-    const tiles = h(
-      'div',
-      { class: 'tiles' },
-      ...all.map((one) =>
-        h(
-          'button',
-          {
-            type: 'button',
-            class: `tile${open?.id === one.id ? ' open' : ''}`,
-            'aria-expanded': open?.id === one.id ? 'true' : 'false',
-            'data-app': one.id,
-            onclick: () => {
-              picked.app = open?.id === one.id ? null : one.id
-              draw()
-            },
-          },
-          h(
-            'span',
-            { class: 'tile-t' },
-            h('b', {}, one.title),
-            h('small', {}, one.locked && !one.done ? one.locked : one.blurb),
-          ),
-          h(
-            'span',
-            { class: one.done ? 'ok' : 'muted', 'aria-label': one.done ? 'set up' : 'not set up' },
-            one.done ? '✓' : one.locked ? '–' : '○',
-          ),
-        ),
-      ),
-    )
+  /** What each connection is called in its screen's head. */
+  const CONNECTION_SAID = {
+    slack: 'Talk to Tade in Slack',
+    linear: 'Hand Linear issues to Tade',
+    sentry: 'Turn Sentry issues into tasks',
+    notion: 'Let your agents read Notion',
+    jira: 'Assign Jira issues to Tade',
+  }
+
+  /** A connection's own screen: its steps and fields, and the keys it holds, each set or not set. */
+  function connection(id) {
+    const app = data.wizard.apps.find((one) => one.id === id)
+    const row = data.wizard.rows.find((one) => one.id === id)
     return frame(
-      'apps',
-      headOf(
-        'apps',
-        'Talk to Tade from your apps',
-        'Pick one to set up. Each takes a few minutes in that app.',
-      ),
-      tiles,
-      open ? appOpen(open) : null,
-      acts(
-        open
-          ? null
-          : button(
-              all.some((one) => one.done) ? 'Continue' : 'Skip for now',
-              () => to('extras'),
-              all.some((one) => one.done) ? 'primary' : 'bare skip',
-            ),
-        open ? button('Continue', () => to('extras'), 'bare') : null,
-      ),
+      id,
+      headOf(id, CONNECTION_SAID[id] ?? app.title, null),
+      appOpen(app),
+      keysHeld(row),
     )
+  }
+
+  /** The keys a row holds, each said set or not set, never its value: they are kept here and nowhere else on the desk. */
+  function keysHeld(row) {
+    if (!row || row.keys.length === 0) return null
+    return [
+      h('div', { class: 'sec-h' }, 'Keys'),
+      h(
+        'dl',
+        { class: 'facts', 'data-keys': row.id },
+        ...row.keys.flatMap((one) => [
+          h('dt', {}, one.title),
+          h('dd', { class: one.set ? 't-done' : 'faint' }, one.set ? 'set' : 'not set'),
+        ]),
+      ),
+    ]
   }
 
   function appOpen(app) {
@@ -1007,11 +973,11 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
               'div',
               { class: 'told' },
               h('span', {}, app.locked ?? 'It comes with the GitHub App.'),
-              app.locked?.includes('step 3')
-                ? acts(button('Go to step 3', () => to('github'), 'quiet'))
+              app.locked?.includes('GitHub App')
+                ? acts(button('Open GitHub', () => to('github'), 'quiet'))
                 : null,
-              app.locked?.includes('step 4')
-                ? acts(button('Go to step 4', () => to('address'), 'quiet'))
+              app.locked?.includes('Address')
+                ? acts(button('Open Address', () => to('address'), 'quiet'))
                 : null,
             ),
       )
@@ -1023,7 +989,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
           'div',
           { class: 'told' },
           h('span', {}, `${app.locked}.`),
-          acts(button('Go to step 4', () => to('address'), 'quiet')),
+          acts(button('Open Address', () => to('address'), 'quiet')),
         ),
       )
     const fields = []
@@ -1077,6 +1043,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
   const EXTRAS = [
     {
       id: 'errors',
+      row: 'errors',
       step: 'sentry',
       title: 'Report Tade’s own errors',
       blurb: 'This server’s own crashes go to your Sentry.',
@@ -1092,6 +1059,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
     },
     {
       id: 'sentry-tools',
+      row: 'errors',
       step: 'sentry',
       title: 'Let agents read your Sentry issues',
       blurb: 'Agents can look up an error’s stack trace while they fix it.',
@@ -1103,6 +1071,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
     },
     {
       id: 'jev',
+      row: 'jev',
       step: 'jev',
       title: 'Second opinion on agents’ work',
       blurb: 'Jev reads each change and flags what to look at.',
@@ -1111,176 +1080,139 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
     },
   ]
 
-  function extras() {
+  /** An extra's own screen: what it does, its fields, and the keys it holds. */
+  function extra(id) {
     const x = data.wizard.extras
+    const row = data.wizard.rows.find((one) => one.id === id)
+    const parts = EXTRAS.filter((one) => one.row === id)
     return frame(
-      'extras',
-      headOf('extras', 'A few extras', 'Each is optional. Turn on what you want.'),
-      h(
-        'div',
-        { class: 'extras' },
-        ...EXTRAS.map((one) => {
-          const open = picked.extra === one.id
-          const made = one.fields.map((want) => {
-            const made = input(want.name, want.label, {
-              placeholder: want.placeholder,
-              secret: !want.plain,
-              held: one.on(x),
-            })
-            return { ...want, made }
+      id,
+      headOf(id, row.title, null),
+      ...parts.map((one) => {
+        const made = one.fields.map((want) => {
+          const made = input(want.name, want.label, {
+            placeholder: want.placeholder,
+            secret: !want.plain,
+            held: one.on(x),
           })
-          return h(
+          return { ...want, made }
+        })
+        return h(
+          'div',
+          { class: 'extra open', 'data-extra': one.id },
+          h('span', { class: 'tile-t' }, h('b', {}, one.title), h('small', {}, one.blurb)),
+          h(
             'div',
-            { class: `extra${open ? ' open' : ''}`, 'data-extra': one.id },
-            h(
-              'button',
-              {
-                type: 'button',
-                class: 'extra-head',
-                'aria-expanded': open ? 'true' : 'false',
-                onclick: () => {
-                  picked.extra = open ? null : one.id
-                  draw()
-                },
-              },
-              h('span', { class: 'tile-t' }, h('b', {}, one.title), h('small', {}, one.blurb)),
-              h('span', { class: one.on(x) ? 'ok' : 'muted' }, one.on(x) ? '✓ on' : 'Set up'),
+            { class: 'extra-body' },
+            ...made.map((one) => one.made.row),
+            acts(
+              button(
+                'Keep',
+                () =>
+                  run(`extra-${one.id}`, 'Keeping it…', async () => {
+                    const values = Object.fromEntries(
+                      made
+                        .filter((m) => m.made.field.value.trim() !== '')
+                        .map((m) => [m.name, m.made.field.value.trim()]),
+                    )
+                    if (Object.keys(values).length === 0)
+                      throw new Error('Nothing to keep: paste it first')
+                    await write(one.step, `/v1/setup/${one.step}`, { values })
+                    return {
+                      ok: 'Kept.',
+                      more: 'It applies after a restart: see the bar at the top.',
+                    }
+                  }),
+                one.on(x) ? 'quiet' : 'primary',
+              ),
             ),
-            open
-              ? h(
-                  'div',
-                  { class: 'extra-body' },
-                  ...made.map((one) => one.made.row),
-                  acts(
-                    button('Keep', () =>
-                      run(`extra-${one.id}`, 'Keeping it…', async () => {
-                        const values = Object.fromEntries(
-                          made
-                            .filter((m) => m.made.field.value.trim() !== '')
-                            .map((m) => [m.name, m.made.field.value.trim()]),
-                        )
-                        if (Object.keys(values).length === 0)
-                          throw new Error('Nothing to keep: paste it first')
-                        await write(one.step, `/v1/setup/${one.step}`, { values })
-                        return {
-                          ok: 'Kept.',
-                          more: 'It applies after a restart: see the bar at the top.',
-                        }
-                      }),
-                    ),
-                  ),
-                  answerOf(`extra-${one.id}`),
-                )
-              : null,
-          )
-        }),
-      ),
-      acts(button('Finish', () => to('done'), picked.extra ? 'bare' : 'primary')),
+            answerOf(`extra-${one.id}`),
+          ),
+        )
+      }),
+      keysHeld(row),
+      acts(done('Done', 'bare')),
     )
   }
 
-  /** A stopped step looked at again, its answer under its row: ticked, still stopped, or why it could not be read. */
-  function retry(id) {
-    return run(`row-${id}`, 'Looking again…', async () => {
-      const got = await read()
-      const step = got?.wizard.steps.find((one) => one.id === id)
-      if (step?.done) return { ok: step.summary }
-      // The row says why afresh; under it, only that the look was made.
-      if (step?.failed)
-        return { said: 'Still stopped: looked again just now.', fix: null, details: null }
-      throw new Error('The setup steps could not be read')
-    })
-  }
-
   /**
-   * A checklist row (`checklist`): its mark, the step, what it needs, what is
-   * there, and what to do next — the line that links this machine's node
-   * where none is, a stopped one's own words under Details, and Try again.
-   * Choosing the row opens its step in the pane.
+   * A board row (`boardRows`): its mark, its name, its one line in its tone —
+   * red where it stopped, with what to do under it — and its one button, the
+   * amber one only on the next thing to do. Choosing the row opens its screen.
    */
-  function stepRow(row, open) {
-    const wizard = data.wizard
+  function boardRow(row, open) {
     return h(
       'div',
       {
-        class: 'row',
+        class: 'row board-row',
         'data-step': row.id,
         'data-state': row.state,
         'aria-current': row.id === open ? 'true' : null,
         onclick: (event) => {
-          // A press, a copy or Details inside the row is its own, never a choice of the step.
+          // A press inside the row is its own, never a choice of the row.
           if (event.target.closest('.acts, .copy, details') !== null) return
-          to(row.id)
+          if (row.act) to(row.id)
         },
       },
-      h('span', { class: `g t-${TONE[row.state]}`, 'aria-hidden': 'true' }, MARK[row.state]),
-      h(
-        'button',
-        {
-          class: 'title',
-          type: 'button',
-          // What choosing it does, after the name it shows: "GitHub: Set up".
-          'aria-label': row.act?.does === 'open' ? `${row.title}: ${row.act.label}` : null,
-        },
-        row.title,
-      ),
-      h('span', { class: 'age' }, row.need),
       h(
         'span',
-        { class: `line${row.state === 'failed' ? ' t-fail' : ''}` },
-        `${STATE[row.state]}: ${row.said}`,
+        { class: `g t-${TONE[row.state]}`, 'aria-label': STATE[row.state] },
+        MARK[row.state],
       ),
-      row.next ? h('span', { class: 'next' }, ...withCode(row.next)) : null,
-      row.id === 'node' && row.state !== 'done' && wizard.node.run
-        ? copyLine(wizard.node.run)
-        : null,
-      row.why?.details
-        ? h(
-            'details',
-            {},
-            h('summary', {}, 'Details'),
-            h('code', { class: 'raw' }, row.why.details),
-          )
-        : null,
-      row.act?.does === 'retry'
+      h('button', { class: 'title', type: 'button' }, row.title),
+      row.act
         ? h(
             'span',
-            { class: 'acts' },
-            button(row.act.label, () => retry(row.id), 'quiet'),
+            { class: 'acts go' },
+            button(
+              row.act.label,
+              () => to(row.id),
+              row.main ? 'primary small' : row.state === 'done' ? 'quiet small' : 'small',
+              { 'aria-label': `${row.title}: ${row.act.label}` },
+            ),
           )
+        : h('span', {}),
+      h('span', { class: `line${row.state === 'failed' ? ' t-fail' : ''}` }, row.said),
+      row.state === 'failed' && row.next
+        ? h('span', { class: 'next' }, ...withCode(row.next))
         : null,
-      row.state === 'failed' ? answerOf(`row-${row.id}`) : null,
     )
   }
 
   /**
-   * The list column: Setup's head with how many steps are done, the checklist
-   * a row a step, then each project's environment. On a phone, where the pane
-   * is not beside it, the line that says what holds the server up and its one
-   * press lead the list.
+   * The board: Setup's head with what is left, then a row per thing in its
+   * groups, then each project's environment, and All settings at the foot.
+   * On a phone, where the pane is not beside it, the line that says what
+   * holds the server up leads the board.
    */
   function drawList(open) {
     const wizard = data.wizard
-    const said = checklistSaid(wizard)
-    const welcome = wizard.done === 0
+    const rows = boardRows(wizard)
     fill(
       list,
       bareHead(),
       failed !== null ? h('p', { class: 'said is-error', role: 'alert' }, failed) : null,
-      h(
-        'div',
-        { class: 'lead' },
-        h('p', { class: 'muted' }, welcome ? 'Only the first two steps are needed.' : said.line),
-        nextActs(welcome),
-      ),
-      h(
-        'div',
-        { class: 'group' },
-        'Steps',
-        h('span', { class: 'n' }, `${wizard.done} of ${wizard.of}`),
-      ),
-      ...checklist(wizard).map((row) => stepRow(row, open)),
+      // A passkey held to a name the server no longer serves: the one thing above every row.
+      wizard.owner && !wizard.owner.done
+        ? h('p', { class: 'said is-error', role: 'alert' }, ...withCode(wizard.owner.says))
+        : null,
+      h('div', { class: 'lead' }, h('p', { class: 'muted' }, boardSaid(wizard).line)),
+      ...Object.entries(GROUP_SAID).flatMap(([group, title]) => {
+        const these = rows.filter((one) => one.group === group)
+        return these.length === 0
+          ? []
+          : [h('div', { class: 'group' }, title), ...these.map((row) => boardRow(row, open))]
+      }),
       ...projectRows(),
+      settings
+        ? h(
+            'button',
+            { type: 'button', class: 'foot-link', 'data-all-settings': '', onclick: settings },
+            icon('set'),
+            h('span', { class: 'what' }, 'All settings'),
+            h('span', { class: 'faint' }, 'agents, checks, voice, keeping…'),
+          )
+        : null,
     )
   }
 
@@ -1348,11 +1280,29 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
     })
   }
 
-  const SCREEN_OF = { node, models, github, address, apps, extras }
+  const SCREEN_OF = {
+    node,
+    models,
+    github,
+    address,
+    slack: () => connection('slack'),
+    linear: () => connection('linear'),
+    sentry: () => connection('sentry'),
+    notion: () => connection('notion'),
+    jira: () => connection('jira'),
+    errors: () => extra('errors'),
+    jev: () => extra('jev'),
+  }
 
-  /** The head of the list: Setup, whose count is its Steps group's and the sidebar's. */
+  /** The head of the board: Setup, with what is left and what works, the sidebar's count beside it. */
   const bareHead = () =>
-    h('div', { class: 'list-head' }, h('h1', {}, 'Setup'), h('span', { class: 'grow' }))
+    h(
+      'div',
+      { class: 'list-head' },
+      h('h1', {}, 'Setup'),
+      data?.wizard ? h('span', { class: 'sub' }, boardLine(data.wizard)) : null,
+      h('span', { class: 'grow' }),
+    )
 
   function draw() {
     if (data === null) {
@@ -1388,12 +1338,11 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
       return
     }
     const open = screen()
-    const step = STEPS.includes(open)
     fill(top, restartBar())
     drawList(open)
-    fill(pane, step ? SCREEN_OF[open]() : overview(open))
-    // On a phone a step opens over the list, with Back; the checklist is the list.
-    split.classList.toggle('picked', step)
+    fill(pane, open !== null ? SCREEN_OF[open]() : overview())
+    // On a phone a row's screen opens over the board, with Back.
+    split.classList.toggle('picked', open !== null)
   }
 
   return {
@@ -1403,7 +1352,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
       void refresh()
       return root
     },
-    /** Read once, for the sidebar's "2 of 6", before Setup is ever opened. */
+    /** Read once, for the sidebar's "2 to do", before Setup is ever opened. */
     peek: () => {
       void read()
         .then((got) => {

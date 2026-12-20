@@ -2,7 +2,7 @@
 // module has no types of its own, so they are said here, as `desk-for-you.d.ts` does.
 
 declare module '*/desk/setup-flow.js' {
-  import type { Wizard, WizardApp, WizardId } from '../src/wizard.ts'
+  import type { BoardGroup, BoardId, BoardKey, Wizard, WizardApp } from '../src/wizard.ts'
 
   export interface Explained {
     said: string
@@ -17,12 +17,9 @@ declare module '*/desk/setup-flow.js' {
     field?: { name: string; label: string; placeholder?: string; plain?: boolean }
     also?: { name: string; label: string; plain?: boolean }
   }
-  export const STEPS: WizardId[]
-  export const SCREENS: string[]
-  export const NEXT_SAID: Record<WizardId, string>
-  export function screenAfter(screen: string): string
-  export function screenOf(asked: string | null, wizard: Wizard | null): string
-  export function stepLine(wizard: Wizard, id: WizardId, also?: string | null): string
+  export const GROUP_SAID: Record<BoardGroup, string>
+  export const NEXT_SAID: Record<BoardId, string>
+  export function screenOf(asked: string | null, wizard: Wizard | null): BoardId | null
   export function waitsSaid(msLeft: number): string
   export interface SetupRead {
     boot?: string
@@ -59,19 +56,22 @@ declare module '*/desk/setup-flow.js' {
     was: string | null,
     now: string,
   ): Array<{ mark: ' ' | '-' | '+'; line: string }>
-  export interface ChecklistRow {
-    id: WizardId
+  export interface BoardRowSaid {
+    id: BoardId
+    group: BoardGroup
     title: string
-    need: string
+    keys: BoardKey[]
+    main: boolean
     state: 'done' | 'todo' | 'failed' | 'locked'
     said: string
     next: string | null
     why: Explained | null
-    act: { label: string; does: 'open' | 'retry' } | null
+    act: { label: string; does: 'open' } | null
   }
-  export function checklist(wizard: Wizard): ChecklistRow[]
-  export function checklistSaid(wizard: Wizard): { title: string; line: string }
-  export function setupCount(wizard: Pick<Wizard, 'done' | 'of'> | null): string
+  export function boardRows(wizard: Wizard): BoardRowSaid[]
+  export function boardSaid(wizard: Wizard): { title: string; line: string }
+  export function setupCount(wizard: Pick<Wizard, 'toDo'> | null): string
+  export function boardLine(wizard: Pick<Wizard, 'toDo' | 'working'>): string
   export function linkAnother(origin: string): {
     run: string | null
     refused: string | null

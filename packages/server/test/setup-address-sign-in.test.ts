@@ -8,7 +8,7 @@ import { keysPath, readNodeKeys, writeNodeKey } from '../src/node-keys.ts'
 import { Server } from '../src/server.ts'
 import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 
-// Wizard steps 3 and 5 on a real server over HTTP (design §10.2): a named
+// Setup's Address and Models on a real server over HTTP (design §10.2): a named
 // Cloudflare tunnel made from the desk, and the owner's subscription signed
 // in to in a box on this machine's node — Claude's, or ChatGPT's for Codex.
 // Cloudflare is a fake of its v4 API and the node a fake that answers the two
@@ -52,7 +52,14 @@ class Person {
     const response = await fetch(new URL('/v1/setup', this.url), {
       headers: { authorization: `Bearer ${this.token}` },
     })
-    return ((await response.json()) as Loose).steps
+    return ((await response.json()) as Loose).wizard.rows
+  }
+  /** What the Address row's screen is told, where the tunnel's line is. */
+  async address(): Promise<Loose> {
+    const response = await fetch(new URL('/v1/setup', this.url), {
+      headers: { authorization: `Bearer ${this.token}` },
+    })
+    return ((await response.json()) as Loose).wizard.address
   }
   private ceremony(options: Loose) {
     return {
@@ -187,12 +194,11 @@ async function open() {
   return { home, nodeHome, server, person, cloudflare, changes }
 }
 
-describe('step 3, a Cloudflare tunnel made on the desk', () => {
+describe('Address, a Cloudflare tunnel made on the desk', () => {
   it('makes the tunnel for the signed-in owner, keeps its token apart, and says the line that moves to it', async () => {
     const { home, server, person, cloudflare, changes } = await open()
     const address = () => person.steps().then((steps) => steps.find((one) => one.id === 'address'))
-    expect(await address()).toMatchObject({ done: false })
-    expect((await address()).says).toContain('make a Cloudflare tunnel here')
+    expect(await address()).toMatchObject({ done: false, summary: 'This machine only' })
 
     // Not for anybody who is not signed in: the session is the passkey login.
     expect(
@@ -228,7 +234,7 @@ describe('step 3, a Cloudflare tunnel made on the desk', () => {
     expect(JSON.stringify(made.json)).not.toContain(RUN_WITH)
     // Still not done: the server is reached where it was until the install moves it.
     expect(await address()).toMatchObject({ done: false })
-    expect((await address()).says).toContain('--origin https://tade.example.com --tunnel')
+    expect((await person.address()).run).toContain('--origin https://tade.example.com --tunnel')
     expect(await changes()).toContainEqual({
       path: 'tunnel',
       was: '',
@@ -240,7 +246,7 @@ describe('step 3, a Cloudflare tunnel made on the desk', () => {
   })
 })
 
-describe('step 5, signing in to a subscription in a box', () => {
+describe('Models, signing in to a subscription in a box', () => {
   it('hands on the node’s link, carries the code back, and never sees the token', async () => {
     const { nodeHome, person, changes } = await open()
     // Nobody signed in begins nothing; signed in, the session is the whole of it (the two doors).
@@ -272,7 +278,7 @@ describe('step 5, signing in to a subscription in a box', () => {
     expect(done.json).toEqual({ kept: true })
     expect(readNodeKeys(keysPath(nodeHome)).get('TADE_NODE_KEY_SUBSCRIPTION')).toBe(OAT)
     const models = (await person.steps()).find((one) => one.id === 'models')
-    expect(models).toMatchObject({ done: true, says: 'subscriptions: Claude' })
+    expect(models).toMatchObject({ done: true, summary: 'Claude subscription' })
     expect(await changes()).toContainEqual({
       path: 'node.subscription',
       was: '',
@@ -283,7 +289,7 @@ describe('step 5, signing in to a subscription in a box', () => {
   })
 })
 
-describe('step 5, signing in to a ChatGPT subscription in a box', () => {
+describe('Models, signing in to a ChatGPT subscription in a box', () => {
   it('offers Claude and ChatGPT, hands on the link and the code to enter there, and shows the sign-in kept', async () => {
     const { nodeHome, person, changes } = await open()
     const said = await fetch(new URL('/v1/setup', person.url), {
@@ -314,7 +320,7 @@ describe('step 5, signing in to a ChatGPT subscription in a box', () => {
       CODEX_AUTH,
     )
     const models = (await person.steps()).find((one) => one.id === 'models')
-    expect(models).toMatchObject({ done: true, says: 'subscriptions: ChatGPT' })
+    expect(models).toMatchObject({ done: true, summary: 'ChatGPT subscription' })
     expect(await changes()).toContainEqual({
       path: 'node.subscription.openai',
       was: '',

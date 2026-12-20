@@ -63,18 +63,26 @@ async function desk(given: Partial<SetupOptions> = {}, config = '') {
 }
 
 describe('the guided Setup’s answer', () => {
-  it('walks six steps, with nothing waiting on a restart before anything is kept', async () => {
+  it('is one board, with nothing waiting on a restart before anything is kept', async () => {
     const { call } = await desk({ restartSelf: async () => null })
     const { status, json } = await call('/v1/setup')
     expect(status).toBe(200)
-    expect(json.wizard.steps.map((one: { id: string }) => one.id)).toEqual([
+    expect(json.wizard.rows.map((one: { id: string }) => one.id)).toEqual([
       'node',
       'models',
       'github',
       'address',
-      'apps',
-      'extras',
+      'slack',
+      'linear',
+      'sentry',
+      'notion',
+      'jira',
+      'errors',
+      'jev',
     ])
+    // One fold of the facts: the old list of steps and its webhook guides are gone.
+    expect(json.steps).toBeUndefined()
+    expect(json.hooks).toBeUndefined()
     expect(json.wizard).toMatchObject({ next: 'models', ready: false })
     expect(json.mode).toBe('personal')
     expect(json.restart).toEqual({
@@ -102,11 +110,11 @@ describe('the guided Setup’s answer', () => {
       linked: 0,
       run: `tade node link --local ${home} --home ${join(home, 'node')}`,
     })
-    expect(before.steps[0]).toMatchObject({ id: 'node', done: false, failed: null })
+    expect(before.rows[0]).toMatchObject({ id: 'node', done: false, failed: null })
     expect(before.next).toBe('node')
     // Asked again on every read: a node that links is ticked with nothing remembered.
     linked = 1
-    expect((await call('/v1/setup')).json.wizard.steps[0]).toMatchObject({
+    expect((await call('/v1/setup')).json.wizard.rows[0]).toMatchObject({
       done: true,
       summary: '1 node linked',
     })

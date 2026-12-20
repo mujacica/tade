@@ -38,15 +38,26 @@ const tabsOf = (still: Still | undefined) => {
 }
 
 describe('the server desk’s stills', async () => {
-  const [inbox, laptop, intake, inboxPhone, laptopPhone, intakePhone, agents, tade, phone] =
+  const [inbox, laptop, intake, inboxPhone, laptopPhone, intakePhone, agents, tade, setup, phone] =
     await stillsOf(SERVER_REEL.world, [
       ...PAGES.map((one) => one.visit),
       ...PHONES.map((one) => one.visit),
-      { ...SERVER_REEL.desk, paths: ['/?v=agents', '/?v=tade'] },
+      { ...SERVER_REEL.desk, paths: ['/?v=agents', '/?v=tade', '/?v=setup'] },
       // tade.sh draws a named still's phone on the away view's phone: one of the server's browsers too.
       { ...PAGE_REEL.phone, paths: ['/'] },
     ])
-  const all = [inbox, laptop, intake, inboxPhone, laptopPhone, intakePhone, agents, tade, phone]
+  const all = [
+    inbox,
+    laptop,
+    intake,
+    inboxPhone,
+    laptopPhone,
+    intakePhone,
+    agents,
+    tade,
+    setup,
+    phone,
+  ]
 
   it('says what each one shows, for anybody who cannot see it', () => {
     for (const one of [...PAGES, ...PHONES]) expect(one.about.length).toBeGreaterThan(40)
@@ -95,11 +106,17 @@ describe('the server desk’s stills', async () => {
     for (const one of all) expect(words(one)).not.toMatch(/\bnull\b|\bundefined\b/)
   })
 
-  it('draws Setup’s count on the sidebar as numbers the server counted, or nothing', () => {
+  it('draws Setup as the one board, its count a number the server counted', () => {
+    const said = words(setup)
+    for (const group of ['Needed', 'Connections', 'Extras', 'All settings'])
+      expect(said).toContain(group)
+    // build-box's Setup is finished: nothing to do, and how many rows work.
+    expect(said).toMatch(/Setup \d+ working/)
+    expect(said).not.toMatch(/to do|undefined|NaN/)
+    // The sidebar's count, on every still: empty or "n to do", never a word the data did not have.
     for (const one of all) {
-      const counts = [...(one?.body ?? '').matchAll(/data-count="setup"[^>]*>([^<]*)</g)]
-      expect(counts.length).toBeGreaterThan(0)
-      for (const [, text] of counts) expect(text ?? '').toMatch(/^(\d+ of \d+)?$/)
+      const count = [...(one?.body ?? '').matchAll(/data-count="setup"[^>]*>([^<]*)</g)]
+      for (const [, text] of count) expect(text ?? '').toMatch(/^(\d+ to do)?$/)
     }
   })
 

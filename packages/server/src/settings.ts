@@ -66,30 +66,37 @@ export interface DeskSettings {
 export const NOT_HELD =
   'your Tade on the server is not running, so its settings are read off config.yaml and nothing can be changed until it is'
 
-/** The groups as the desk is sent them. */
+/** The window's Settings group every credential is listed in, which a server's desk leaves out. */
+const CREDENTIALS = 'credentials'
+
+/** The groups as the desk is sent them, all but the keys, which are Setup's. */
 export function deskGroups(groups: readonly SettingGroup[]): DeskGroup[] {
-  return groups.map((group) => ({
-    id: group.id,
-    title: group.title,
-    about: group.about,
-    keywords: group.keywords ?? [],
-    settings: group.settings.map((one) => {
-      const secret = isCredential(group, one)
-      return {
-        path: one.path,
-        title: one.title,
-        means: one.means,
-        value: secret ? '' : one.value,
-        fallback: secret ? '' : one.fallback,
-        type: one.type,
-        live: one.live,
-        keywords: one.keywords ?? [],
-        scope: one.scope ?? null,
-        secret,
-        set: secret && one.value !== '',
-      }
-    }),
-  }))
+  // A key is shown on the connection it belongs to, in Setup, and nowhere
+  // else on a server's desk (`server-setup-simple.md` §1): not a list of its own.
+  return groups
+    .filter((group) => group.id !== CREDENTIALS)
+    .map((group) => ({
+      id: group.id,
+      title: group.title,
+      about: group.about,
+      keywords: group.keywords ?? [],
+      settings: group.settings.map((one) => {
+        const secret = isCredential(group, one)
+        return {
+          path: one.path,
+          title: one.title,
+          means: one.means,
+          value: secret ? '' : one.value,
+          fallback: secret ? '' : one.fallback,
+          type: one.type,
+          live: one.live,
+          keywords: one.keywords ?? [],
+          scope: one.scope ?? null,
+          secret,
+          set: secret && one.value !== '',
+        }
+      }),
+    }))
 }
 
 /** The rows a server's settings are read from: its held Tade's, or the file's where none runs. */

@@ -98,15 +98,14 @@ class Person {
     return done.status
   }
 
-  /** The wizard's step 1, as a signed-in desk reads it. */
+  /** The owner's passkey as Setup says it to a signed-in desk. */
   async ownerStep(): Promise<{ done: boolean; says: string }> {
     const response = await fetch(new URL('/v1/setup', this.url), {
       headers: { authorization: `Bearer ${this.token}` },
     })
     expect(response.status).toBe(200)
-    const json = (await response.json()) as { steps: { id: string; done: boolean; says: string }[] }
-    const step = json.steps.find((one) => one.id === 'owner')!
-    return { done: step.done, says: step.says }
+    const json = (await response.json()) as { wizard: { owner: { done: boolean; says: string } } }
+    return json.wizard.owner
   }
 }
 

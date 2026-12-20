@@ -168,9 +168,26 @@ describe('a Tade Server’s settings on its desk', () => {
       type: { kind: 'text' as const, placeholder: '' },
       live: true,
     }
-    const [group] = deskGroups([{ id: 'credentials', title: 'Keys', about: '', settings: [row] }])
+    const [group] = deskGroups([{ id: 'sentry', title: 'Sentry', about: '', settings: [row] }])
     expect(group!.settings[0]).toMatchObject({ value: '', fallback: '', secret: true, set: true })
     expect(JSON.stringify(group)).not.toContain('sntrys_secret')
+  })
+
+  it('leaves Keys and tokens out: a key is shown on its connection, in Setup', () => {
+    const row = {
+      path: 'extensions.jev.key',
+      title: 'Jev key',
+      means: 'second opinions',
+      value: 'k',
+      fallback: '',
+      type: { kind: 'text' as const, placeholder: '' },
+      live: true,
+    }
+    const groups = deskGroups([
+      { id: 'credentials', title: 'Keys and tokens', about: '', settings: [row] },
+      { id: 'agents', title: 'Agents', about: '', settings: [] },
+    ])
+    expect(groups.map((one) => one.id)).toEqual(['agents'])
   })
 })
 

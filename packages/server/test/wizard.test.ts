@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { SetupFacts } from '../src/setup.ts'
-import { restartPending, WIZARD, wizardOf } from '../src/wizard.ts'
+import { BOARD, restartPending, wizardOf } from '../src/wizard.ts'
 
-// The guided Setup's six steps (`wizard.ts`), read off what is there: their
-// order, which is needed, what each screen is told, what is locked and why,
-// and which kept keys wait on a restart. The drawing is
+// Setup's one board (`wizard.ts`), read off what is there: its rows and groups,
+// which are needed, what each screen is told, the keys each row holds, what is
+// locked and why, and which kept keys wait on a restart. The drawing is
 // `scripts/browser-desk.ts`'s.
 
 const FRESH: SetupFacts = {
@@ -21,27 +21,57 @@ const FRESH: SetupFacts = {
 const NAMED = 'https://next.tade.example'
 
 describe('the guided Setup', () => {
-  it('walks Node, Models, GitHub, Address, Apps and Extras, with Node and Models needed', () => {
+  it('is one board: Needed, then Connections, then Extras, with Node and Models needed', () => {
     const wizard = wizardOf(FRESH)
-    expect(wizard.steps.map((one) => one.id)).toEqual([...WIZARD])
-    expect(wizard.steps.map((one) => one.need)).toEqual([
-      'needed',
-      'needed',
-      'recommended',
-      'optional',
-      'optional',
-      'optional',
+    expect(wizard.rows.map((one) => one.id)).toEqual([...BOARD])
+    expect(wizard.rows.map((one) => `${one.group} ${one.id} ${one.need}`)).toEqual([
+      'needed node needed',
+      'needed models needed',
+      'connections github recommended',
+      'connections address optional',
+      'connections slack optional',
+      'connections linear optional',
+      'connections sentry optional',
+      'connections notion optional',
+      'connections jira optional',
+      'extras errors optional',
+      'extras jev optional',
     ])
     // A node nobody could ask about is never ticked, never offered as next, and holds nothing up.
-    expect(wizard).toMatchObject({ next: 'models', done: 0, of: 6, ready: false })
-    expect(wizard.steps.map((one) => one.summary)).toEqual([
+    expect(wizard).toMatchObject({ next: 'models', working: 0, toDo: 2, ready: false })
+    // A row with nothing there says what it is for.
+    expect(wizard.rows.map((one) => one.summary)).toEqual([
       'Cannot tell whether a node is linked',
-      'Not set up yet',
-      'Not set up yet',
+      'How your agents think',
+      'Read and push your code',
       'This machine only',
-      'None yet',
-      'None yet',
+      'Talk to Tade in Slack',
+      'Needs a name first: Address',
+      'Needs a name first: Address',
+      'Pages your agents can read',
+      'Needs a name first: Address',
+      'This server’s own crashes go to your Sentry',
+      'Jev reads each change and flags what to look at',
     ])
+  })
+
+  it('says the keys a row holds, set or not set, and never their values', () => {
+    const wizard = wizardOf({
+      ...FRESH,
+      origin: NAMED,
+      hooks: { ...FRESH.hooks, slack: true },
+      slack: { bot: true, app: false },
+      jev: true,
+    })
+    const keys = (id: string) => wizard.rows.find((one) => one.id === id)?.keys
+    expect(keys('slack')).toEqual([
+      { name: 'hooks.slack', title: 'Signing secret', set: true },
+      { name: 'slack.bot', title: 'Bot token', set: true },
+      { name: 'slack.app', title: 'App-level token', set: false },
+    ])
+    expect(keys('jev')).toEqual([{ name: 'jev.key', title: 'TypeSafe API key', set: true }])
+    expect(keys('node')).toEqual([])
+    expect(JSON.stringify(wizard.rows)).not.toMatch(/xox|secret_/)
   })
 
   it('is ready once a model is kept, and names what is kept in the cards’ words', () => {
@@ -52,13 +82,14 @@ describe('the guided Setup', () => {
     })
     expect(wizard.ready).toBe(true)
     expect(wizard.next).toBe('github')
+    expect(wizard.toDo).toBe(1)
     // Claude's subscription is the `subscription` key, signed in to or pasted: said once.
     expect(wizard.models.kept.map((one) => one.title)).toEqual([
       'Claude subscription',
       'ChatGPT subscription',
       'OpenRouter key',
     ])
-    expect(wizard.steps[1]?.summary).toBe(
+    expect(wizard.rows[1]?.summary).toBe(
       'Claude subscription · ChatGPT subscription · OpenRouter key',
     )
   })
@@ -66,7 +97,7 @@ describe('the guided Setup', () => {
   it('locks Models where no node is known, and moves on to the next step that can be done', () => {
     const wizard = wizardOf({ ...FRESH, models: null })
     expect(wizard.models.node).toBe(false)
-    expect(wizard.steps[1]?.locked).toContain('no node')
+    expect(wizard.rows[1]?.locked).toContain('no node')
     expect(wizard.next).toBe('github')
   })
 
@@ -77,7 +108,7 @@ describe('the guided Setup', () => {
       models: ['anthropic'],
       node: { linked: 0, why: 'the node on this machine is not linked to this server', run },
     })
-    expect(none.steps[0]).toMatchObject({
+    expect(none.rows[0]).toMatchObject({
       id: 'node',
       done: false,
       failed: null,
@@ -88,13 +119,22 @@ describe('the guided Setup', () => {
 
     const offline =
       'the node on this machine is linked but not connected to this server now, so there is no box to sign in from'
-    expect(wizardOf({ ...FRESH, node: { linked: 0, why: offline, run } }).steps[0]?.failed).toBe(
+    expect(wizardOf({ ...FRESH, node: { linked: 0, why: offline, run } }).rows[0]?.failed).toBe(
       offline,
     )
 
     const two = wizardOf({ ...FRESH, models: ['anthropic'], node: { linked: 2, why: null, run } })
-    expect(two.steps[0]).toMatchObject({ done: true, summary: '2 nodes linked', failed: null })
-    expect(two).toMatchObject({ next: 'github', ready: true, done: 2 })
+    expect(two.rows[0]).toMatchObject({ done: true, summary: '2 nodes linked', failed: null })
+    expect(two).toMatchObject({ next: 'github', ready: true, working: 2 })
+    // A node that stopped is something to do, whatever else is.
+    expect(
+      wizardOf({
+        ...FRESH,
+        models: ['anthropic'],
+        github: { id: '1', slug: null },
+        node: { linked: 0, why: offline, run },
+      }).toDo,
+    ).toBe(1)
   })
 
   it('says where the server is reached, and the one command left after a tunnel is made', () => {
@@ -108,7 +148,7 @@ describe('the guided Setup', () => {
     expect(made.address.run).toBe(
       'sudo sh server-install.sh --origin https://tade.example.com --tunnel',
     )
-    expect(made.steps[3]?.summary).toBe('Tunnel for tade.example.com made · one command left')
+    expect(made.rows[3]?.summary).toBe('Tunnel for tade.example.com made · one command left')
     // Once the server is at the tunnel's name, nothing is left.
     expect(
       wizardOf({ ...FRESH, origin: 'https://tade.example.com', tunnel: 'tade.example.com' }).address
@@ -117,19 +157,19 @@ describe('the guided Setup', () => {
     // A quick tunnel's name is reachable but never kept.
     const quick = wizardOf({ ...FRESH, origin: 'https://red-fox-1.trycloudflare.com' })
     expect(quick.address).toMatchObject({ named: false, quick: true })
-    expect(quick.steps[3]?.done).toBe(false)
+    expect(quick.rows[3]?.done).toBe(false)
   })
 
   it('locks the apps that need a public name, but never Slack, which Socket Mode hears without one', () => {
     const here = wizardOf(FRESH).apps
     expect(here.map((one) => [one.id, one.locked])).toEqual([
       ['slack', null],
-      ['linear', 'Needs a name first (step 4)'],
-      ['github', 'Needs a name first (step 4)'],
-      ['sentry', 'Needs a name first (step 4)'],
+      ['linear', 'Needs a name first: Address'],
+      ['github', 'Needs a name first: Address'],
+      ['sentry', 'Needs a name first: Address'],
       // Notion's half-hourly reconcile needs no name; Jira delivers only to one.
       ['notion', null],
-      ['jira', 'Needs a name first (step 4)'],
+      ['jira', 'Needs a name first: Address'],
     ])
     expect(here.every((one) => one.url === null)).toBe(true)
     // A webhook secret kept where nothing can deliver to it is no webhook.
@@ -141,9 +181,7 @@ describe('the guided Setup', () => {
 
     const named = wizardOf({ ...FRESH, origin: NAMED }).apps
     expect(named.find((one) => one.id === 'slack')?.url).toBe(`${NAMED}/hooks/slack`)
-    expect(named.find((one) => one.id === 'github')?.locked).toBe(
-      'Comes with the GitHub App (step 3)',
-    )
+    expect(named.find((one) => one.id === 'github')?.locked).toBe('Comes with the GitHub App')
     expect(named.find((one) => one.id === 'linear')?.links.make).toContain('linear.app')
     // The install link comes once the client ID is held.
     expect(named.find((one) => one.id === 'linear')?.links.install).toBeUndefined()
@@ -166,7 +204,10 @@ describe('the guided Setup', () => {
     ).toBe(true)
     expect(slack({ slack: { bot: true, app: true } })).toBe(true)
     const wizard = wizardOf({ ...FRESH, origin: NAMED, hooks: { ...FRESH.hooks, sentry: true } })
-    expect(wizard.steps[4]).toMatchObject({ done: true, summary: 'Sentry' })
+    expect(wizard.rows.find((one) => one.id === 'sentry')).toMatchObject({
+      done: true,
+      summary: 'Issues become tasks',
+    })
 
     // Notion reads with its token; the webhook only makes an edit read sooner.
     const notion = (facts: Partial<SetupFacts>) =>
@@ -196,9 +237,13 @@ describe('the guided Setup', () => {
     expect(notion(FRESH.hooks)?.url).toBe(`${NAMED}/hooks/notion`)
   })
 
-  it('says which extras are on', () => {
+  it('says which extras are on, each on its own row', () => {
     const wizard = wizardOf({ ...FRESH, sentry: { dsn: true, token: false }, jev: true })
-    expect(wizard.steps[5]).toMatchObject({ done: true, summary: 'Error reports, Second opinions' })
+    const row = (id: string) => wizard.rows.find((one) => one.id === id)
+    expect(row('errors')).toMatchObject({ done: true, summary: 'Crashes go to your Sentry' })
+    expect(row('jev')).toMatchObject({ done: true, summary: 'Jev reads each change · key set' })
+    // An optional row is never the next thing to do.
+    expect(wizardOf(FRESH).next).not.toBe('errors')
   })
 })
 

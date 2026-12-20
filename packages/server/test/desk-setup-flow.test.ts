@@ -1,29 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import {
   appSteps,
-  checklist,
-  checklistSaid,
+  boardLine,
+  boardRows,
+  boardSaid,
   ENVIRONMENT_WORD,
   explain,
   lineDiff,
   linkAnother,
   restartSeen,
-  SCREENS,
-  screenAfter,
   screenOf,
   setupCount,
   signInStages,
-  stepLine,
   waitsSaid,
 } from '../src/desk/setup-flow.js'
 import type { SetupFacts } from '../src/setup.ts'
 import { wizardOf } from '../src/wizard.ts'
 
-// The guided Setup's words and order, as the page draws them
-// (`desk/setup-flow.js`): which screen follows which, a refusal said as what
-// happened and what to do with its own words kept for Details, each app's
-// numbered steps, and the checklist's rows — linking a node first, because
-// nothing runs here until one is linked. The drawing is `scripts/browser-desk.ts`'s.
+// Setup's words, as the page draws them (`desk/setup-flow.js`): the board's
+// rows each with a mark, a line and one button, a refusal said as what
+// happened and what to do with its own words kept for Details, each
+// connection's numbered steps — linking a node first, because nothing runs
+// here until one is linked. The drawing is `scripts/browser-desk.ts`'s.
 
 const FACTS: SetupFacts = {
   passkey: true,
@@ -37,47 +35,14 @@ const FACTS: SetupFacts = {
 }
 
 describe('the screens', () => {
-  it('go welcome, the six steps in order, then the checklist', () => {
-    expect(SCREENS).toEqual([
-      'welcome',
-      'node',
-      'models',
-      'github',
-      'address',
-      'apps',
-      'extras',
-      'done',
-    ])
-    expect(screenAfter('welcome')).toBe('node')
-    expect(screenAfter('node')).toBe('models')
-    expect(screenAfter('extras')).toBe('done')
-    expect(screenAfter('done')).toBe('done')
-    expect(screenAfter('nowhere')).toBe('done')
-  })
-
-  it('open on the welcome until any step is done, then on the checklist, unless one is asked for', () => {
-    expect(screenOf(null, wizardOf(FACTS))).toBe('welcome')
-    expect(screenOf(null, wizardOf({ ...FACTS, models: ['anthropic'] }))).toBe('done')
-    // A model kept and no node linked is not ready, and still opens on the checklist that says so.
-    const waiting = wizardOf({
-      ...FACTS,
-      models: ['anthropic'],
-      node: { linked: 0, why: null, run: null },
-    })
-    expect(waiting.ready).toBe(false)
-    expect(screenOf(null, waiting)).toBe('done')
-    expect(screenOf('apps', wizardOf(FACTS))).toBe('apps')
-    expect(screenOf('../etc', wizardOf(FACTS))).toBe('welcome')
-  })
-
-  it('say which step of six and whether it is needed', () => {
-    const wizard = wizardOf(FACTS)
-    expect(stepLine(wizard, 'node')).toBe('Step 1 of 6 · needed')
-    expect(stepLine(wizard, 'models')).toBe('Step 2 of 6 · needed')
-    expect(stepLine(wizard, 'github')).toBe('Step 3 of 6 · recommended')
-    expect(stepLine(wizard, 'models', 'Claude subscription')).toBe(
-      'Step 2 of 6 · Claude subscription',
-    )
+  it('open a row’s own screen beside the board, and nothing for a word that is no row', () => {
+    expect(screenOf(null, wizardOf(FACTS))).toBeNull()
+    expect(screenOf('slack', wizardOf(FACTS))).toBe('slack')
+    expect(screenOf('models', wizardOf(FACTS))).toBe('models')
+    // The old walk's screens are no rows of the board.
+    for (const gone of ['welcome', 'apps', 'extras', 'done', '../etc'])
+      expect(screenOf(gone, wizardOf(FACTS))).toBeNull()
+    expect(screenOf('slack', null)).toBeNull()
   })
 
   it('say how long a sign-in still waits, and when it ran out', () => {
@@ -294,7 +259,7 @@ describe('a blueprint card', () => {
   })
 })
 
-describe('the checklist', () => {
+describe('the board', () => {
   const RUN = 'tade node link --local /srv/tade --home /srv/tade-node'
   // `localNode`'s words for this machine's node, as the server says each.
   const UNLINKED = `the node on this machine is not linked to this server, so there is no box to sign in from: link it with tade node link --local <server-home> --home /srv/tade-node, start tade-node, then try again`
@@ -304,27 +269,37 @@ describe('the checklist', () => {
     "the node on this machine is running, but this server refuses its sessions (bad_signature: the key or the origin it signs with is not this server's), so there is no box to sign in from: link it again — move /srv/tade-node/master/device.json aside, run tade node link --local <server-home> --home /srv/tade-node, restart tade-node — then try again"
   const node = (linked: number, why: string | null = null) => ({ linked, why, run: RUN })
   const row = (facts: SetupFacts, id = 'node') =>
-    checklist(wizardOf(facts)).find((one) => one.id === id)!
+    boardRows(wizardOf(facts)).find((one) => one.id === id)!
 
-  it('has a row a step, linking a node first, each saying what it needs, whether it is done and what next', () => {
-    const rows = checklist(wizardOf({ ...FACTS, node: node(0, UNLINKED) }))
-    expect(rows.map((one) => `${one.id} ${one.need} ${one.state}`)).toEqual([
-      'node Needed todo',
-      'models Needed todo',
-      'github Recommended todo',
-      'address Optional todo',
-      'apps Optional todo',
-      'extras Optional todo',
+  it('has a row a thing, in its group, each with a mark, a line and one button: the amber one on the next thing to do', () => {
+    const rows = boardRows(wizardOf({ ...FACTS, node: node(0, UNLINKED) }))
+    expect(
+      rows.map((one) => `${one.group} ${one.id} ${one.state} ${one.act?.label ?? '-'}`),
+    ).toEqual([
+      'needed node todo Set up',
+      'needed models todo Set up',
+      'connections github todo Connect',
+      'connections address todo Connect',
+      'connections slack todo Connect',
+      'connections linear locked -',
+      'connections sentry locked -',
+      'connections notion todo Connect',
+      'connections jira locked -',
+      'extras errors todo Set up',
+      'extras jev todo Set up',
     ])
+    expect(rows.filter((one) => one.main).map((one) => one.id)).toEqual(['node'])
     expect(rows[0]).toMatchObject({
       title: 'Node',
       said: 'No node linked yet: nothing runs here',
       next: 'Link a node, so your agents have somewhere to run.',
       why: null,
-      act: { label: 'Set up', does: 'open' },
     })
-    // Every row not done says what to do next, in words.
-    expect(rows.every((one) => one.state === 'done' || (one.next ?? '').length > 0)).toBe(true)
+    // A locked row says what it waits on, and offers nothing it cannot do.
+    expect(rows.find((one) => one.id === 'linear')).toMatchObject({
+      said: 'Needs a name first: Address',
+      act: null,
+    })
   })
 
   it('ticks a linked node with how many, and offers to change it', () => {
@@ -337,11 +312,11 @@ describe('the checklist', () => {
     expect(row({ ...FACTS, node: node(3) }).said).toBe('3 nodes linked')
   })
 
-  it('says a node that stopped as failed: why in plain words, what to do, its own words under Details, and Try again', () => {
+  it('says a node that stopped in red words: why, what to do, its own words under Details, and Fix', () => {
     expect(row({ ...FACTS, node: node(0, OFFLINE) })).toMatchObject({
       state: 'failed',
       said: 'The node on this machine is linked, but not connected now.',
-      act: { label: 'Try again', does: 'retry' },
+      act: { label: 'Fix', does: 'open' },
       why: { details: OFFLINE },
     })
     expect(row({ ...FACTS, node: node(0, OFFLINE) }).next).toContain(
@@ -354,14 +329,14 @@ describe('the checklist', () => {
       why: { details: REFUSED },
     })
     expect(refused.next).toContain('Link it again')
-    // Never linked is a step not done yet, not one that failed.
+    // Never linked is a row not done yet, not one that failed.
     expect(row({ ...FACTS, node: node(0, UNLINKED) }).state).toBe('todo')
   })
 
-  it('says a step it cannot do yet as waiting, with what it waits on and no button', () => {
+  it('says a row it cannot do yet as waiting, with what it waits on and no button', () => {
     expect(row({ ...FACTS, models: null, node: node(0, UNLINKED) }, 'models')).toMatchObject({
       state: 'locked',
-      next: expect.stringContaining('no node'),
+      said: expect.stringContaining('no node'),
       act: null,
     })
     // A server that could not say whether a node is linked never ticks it, nor sends anyone to it.
@@ -370,21 +345,19 @@ describe('the checklist', () => {
     expect(unknown.next).toBe('models')
   })
 
-  it('heads the checklist with what holds it up, a node before a model', () => {
+  it('says what holds the server up, a node before a model', () => {
     expect(
-      checklistSaid(wizardOf({ ...FACTS, models: ['anthropic'], node: node(0, UNLINKED) })),
+      boardSaid(wizardOf({ ...FACTS, models: ['anthropic'], node: node(0, UNLINKED) })),
     ).toEqual({
-      title: 'Setup',
-      line: '1 of 6 set up. Nothing runs here until a node is linked: link one first.',
+      title: 'Link a node first',
+      line: 'Nothing runs here until a node is linked.',
     })
-    expect(checklistSaid(wizardOf({ ...FACTS, node: node(1) })).line).toBe(
-      '1 of 6 set up. Your agents need a model first.',
-    )
+    expect(boardSaid(wizardOf({ ...FACTS, node: node(1) })).title).toBe('Pick a model')
     const ready = wizardOf({ ...FACTS, models: ['anthropic'], node: node(1) })
     expect(ready.ready).toBe(true)
-    expect(checklistSaid(ready)).toEqual({
+    expect(boardSaid(ready)).toEqual({
       title: 'Your server is ready',
-      line: '2 of 6 set up. The rest is optional.',
+      line: 'What is left is optional: connect what you use.',
     })
   })
 
@@ -403,15 +376,18 @@ describe('the checklist', () => {
 })
 
 describe('Server › Setup in the sidebar and Boxes & nodes', () => {
-  it('counts the steps done until all of them are, then says nothing', () => {
-    expect(setupCount(wizardOf(FACTS))).toBe(`${wizardOf(FACTS).done} of 6`)
-    expect(setupCount({ ...wizardOf(FACTS), done: 2 })).toBe('2 of 6')
-    expect(setupCount({ ...wizardOf(FACTS), done: 6 })).toBe('')
-    // A count that could not be read is no count, never "0 of 6".
+  it('counts what is left to do until nothing is, then says nothing', () => {
+    expect(setupCount(wizardOf(FACTS))).toBe('2 to do')
+    expect(setupCount({ ...wizardOf(FACTS), toDo: 1 })).toBe('1 to do')
+    expect(setupCount({ ...wizardOf(FACTS), toDo: 0 })).toBe('')
+    // A count that could not be read is no count, never "0 to do".
     expect(setupCount(null)).toBe('')
-    // Nor is an answer of another shape: never "undefined of undefined".
-    const other = { toDo: 2, working: 9 } as unknown as Parameters<typeof setupCount>[0]
+    // An answer of another shape — the old steps' done and of — is no count, never "undefined".
+    const other = { done: 2, of: 6 } as unknown as Parameters<typeof setupCount>[0]
     expect(setupCount(other)).toBe('')
+    expect(boardLine(other as Parameters<typeof boardLine>[0])).toBe('')
+    expect(boardLine({ ...wizardOf(FACTS), toDo: 2, working: 9 })).toBe('2 to do · 9 working')
+    expect(boardLine({ ...wizardOf(FACTS), toDo: 0, working: 9 })).toBe('9 working')
   })
 
   it('links another machine to the address the page was opened at, the one way a node is linked', () => {

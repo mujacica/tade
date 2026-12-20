@@ -45,7 +45,7 @@ const platformOf = (integration) =>
 /** "1 task", "3 tasks". */
 const counted = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
-/** Where this browser keeps that the Inbox's "Finish setup" card was put away, and at how many steps done. */
+/** Where this browser keeps that the Inbox's "Finish setup" row was put away, and at how many left to do. */
 const SETUP_HIDDEN = 'tade-desk-setup-hidden'
 
 /** Put children in an element, leaving out what is not there (`replaceChildren` would write "null"). */
@@ -1137,56 +1137,57 @@ export function forYouScreens({
   }
 
   /**
-   * Until Setup is done, a card on the Inbox says what is next and opens it.
-   * Put away, it stays away until another step is done; with no node linked
+   * Until nothing wanted is left in Setup, one row on the Inbox, "Finish
+   * setup · 2 to do", which opens the board: never a second drawing of it.
+   * Put away, it stays away until what is left changes; with no node linked
    * or no model kept it cannot be put away, since nothing runs without both.
    */
   function finishSetup() {
-    if (wizard === null || wizard.done === wizard.of) return null
+    if (wizard === null || wizard.toDo === 0) return null
     const hidden = Number(localStorage.getItem(SETUP_HIDDEN) ?? '-1')
-    if (wizard.ready && hidden === wizard.done) return null
-    const next = wizard.next
+    if (wizard.ready && hidden === wizard.toDo) return null
     return h(
       'div',
-      { class: 'finish', 'data-finish': '' },
+      {
+        class: 'row finish',
+        'data-finish': '',
+        onclick: (event) => {
+          if (event.target.closest('.acts') !== null) return
+          go({ ...place(), view: 'setup', step: null })
+        },
+      },
+      h('span', { class: 'g t-work', 'aria-hidden': 'true' }, '○'),
       h(
-        'b',
-        {},
-        wizard.ready ? `Finish setup · ${wizard.done} of ${wizard.of}` : 'Set up your server',
+        'button',
+        { class: 'title', type: 'button' },
+        wizard.ready ? `Finish setup · ${wizard.toDo} to do` : 'Set up your server',
       ),
-      h(
-        'span',
-        { class: 'muted' },
-        wizard.ready
-          ? `Next: ${NEXT_SAID[next] ?? 'look over what is set up.'}`
-          : next === 'node'
-            ? 'Nothing runs here until a node is linked. Link one first: it takes a minute.'
-            : 'Your agents need a model before they can start. It takes a few minutes.',
-      ),
-      h(
-        'div',
-        { class: 'acts' },
-        h(
-          'button',
-          {
-            class: 'primary',
-            onclick: () => go({ ...place(), view: 'setup', step: wizard.ready ? next : null }),
-          },
-          wizard.ready ? 'Continue' : 'Start setup',
-        ),
-        wizard.ready
-          ? h(
+      wizard.ready
+        ? h(
+            'span',
+            { class: 'acts go' },
+            h(
               'button',
               {
-                class: 'bare',
+                class: 'bare small',
+                type: 'button',
                 onclick: () => {
-                  localStorage.setItem(SETUP_HIDDEN, String(wizard.done))
+                  localStorage.setItem(SETUP_HIDDEN, String(wizard.toDo))
                   draw()
                 },
               },
               'Not now',
-            )
-          : null,
+            ),
+          )
+        : h('span', {}),
+      h(
+        'span',
+        { class: 'line' },
+        wizard.ready
+          ? (NEXT_SAID[wizard.next] ?? 'What is left is optional.')
+          : wizard.next === 'node'
+            ? 'Nothing runs here until a node is linked.'
+            : 'Your agents need a model before they can start.',
       ),
     )
   }
