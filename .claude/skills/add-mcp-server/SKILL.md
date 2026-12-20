@@ -19,6 +19,7 @@ below.
 | `packages/mcp/core/src/catalogue.ts` | the servers Tade knows about. Listed, off, with their own words |
 | `packages/mcp/core/src/oauth.ts` | `auth: 'oauth'`: PKCE, dynamic client registration, refresh, and the `OAuthStore` port |
 | `packages/mcp/broker/src/stores.ts` | where a sign-in is kept: `config` (config.yaml) and `file` (users/<id>/), registered in `registry.ts` |
+| `packages/mcp/broker/src/door.ts` | the local sign-in door: the loopback listener, `connect()`, and `signIns()` |
 | `packages/mcp/core/src/cache.ts` | `<home>/mcp/<name>.json`: what a server offered, last time anybody asked |
 | `packages/mcp/core/src/conformance.ts` | `testTransport` and `brokeredConformance`: the two suites |
 | `packages/mcp/core/src/protocol.ts` | pure: what every transport says, and how to read what comes back |
@@ -168,7 +169,12 @@ no tool that lets an agent or the orchestrator enable a server; and no `scope: a
 PKCE, dynamic client registration and refresh, re-written for Tade from Junior's client. A token
 is kept where this Tade keeps every key — `config.yaml` on one person's machine, `users/<id>/` on
 a team server, through the `OAuthStore` port and its registry in the broker — and never in the
-journal, a lane's spec or telemetry. What is **not** built is the door: the press that opens the
-person's browser, the loopback listener a local Tade's callback comes back to, and the server's
-callback route with the desk's Connections row and Away's connect button. `beginSignIn` and
-`finishSignIn` are the two halves those doors call.
+journal, a lane's spec or telemetry. `beginSignIn` and `finishSignIn` are the two halves of the
+flow; the doors are `packages/mcp/broker/src/door.ts` (the local one: a loopback listener on
+`127.0.0.1`, the Connect press on the server's row in the Extensions panel, and the
+`config_changed` line that makes the running window see the new token at once — the broker's
+store reads the config file fresh rather than the snapshot it was built with, for exactly this)
+and `packages/server/src/mcp-oauth.ts` (the server's: `POST /v1/setup/mcp/<server>/connect` begins
+the flow for the signed-in user, and `GET /mcp/oauth/callback/<server>` finishes it as the user
+the state names, the grant kept per user under `users/<id>/`). What is **not** built is the desk's
+Connections row that presses Connect, and Away's connect button.

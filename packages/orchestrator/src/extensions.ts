@@ -36,7 +36,7 @@ import {
   type TadeExtension,
 } from '@tade/extensions-core'
 import type { WorkerExtras } from '@tade/harnesses-core'
-import { type Brokered, brokered } from '@tade/mcp-broker'
+import { type Brokered, type BrokerOptions, brokered } from '@tade/mcp-broker'
 import { branchSlug, type Workbench, type WorkbenchExtensions } from '@tade/workbench'
 import {
   type ConfigChange,
@@ -317,6 +317,12 @@ export function brokerFor(opts: {
   safe?: boolean
   env?: NodeJS.ProcessEnv
   onWarning?: (message: string) => void
+  /**
+   * The sign-in door's reach, where one is wired: which store keeps a grant,
+   * who it is kept for, and the address its callback comes back to. Left out,
+   * an `oauth` server honestly says it has no sign-in door.
+   */
+  oauth?: BrokerOptions['oauth']
 }): Brokered {
   return brokered({
     servers: opts.config.mcp.servers,
@@ -329,6 +335,7 @@ export function brokerFor(opts: {
     ...(opts.env ? { env: opts.env } : {}),
     ...(opts.onWarning ? { onWarning: opts.onWarning } : {}),
     ...(opts.safe ? { safe: true } : {}),
+    ...(opts.oauth ? { oauth: opts.oauth } : {}),
   })
 }
 

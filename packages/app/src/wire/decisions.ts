@@ -598,18 +598,9 @@ export class Decisions implements Subject {
       },
       [DECISIONS_ACTIONS.pick]: (rest) => this.pick(rest),
       [DECISIONS_ACTIONS.say]: (rest) => this.said(rest),
-      // The answer box pressed: the keyboard leaves the line and a terminal for it,
-      // and the card leaves key mode — the caret is in the box at once, as typing
-      // a word puts it there. Another machine's card is answered there: no box.
-      [DECISIONS_ACTIONS.box]: () => {
-        const card = this.wire.state.decision
-        put({
-          ...leaveLine(this.wire.state),
-          keyboard: 'pane',
-          panel: null,
-          ...(card !== null && !card.startsWith('there:') ? { inboxMode: 'box' as const } : {}),
-        })
-      },
+      // The answer box pressed: the keyboard leaves the line and a terminal for it.
+      [DECISIONS_ACTIONS.box]: () =>
+        put({ ...leaveLine(this.wire.state), keyboard: 'pane', panel: null }),
       [DECISIONS_ACTIONS.digit]: (rest) => this.digit(rest),
     }
   }

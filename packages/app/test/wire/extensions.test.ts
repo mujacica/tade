@@ -42,6 +42,8 @@ function sentryServer(config: Config): McpServerShown {
     tools: [],
     dropped: [],
     fetches: false,
+    auth: entry.auth ?? 'none',
+    signedIn: false,
   }
 }
 
@@ -230,6 +232,100 @@ describe('the window, and its extensions', () => {
     expect(await changes(client, 1)).toEqual([
       { path: 'mcp.servers.sentry.enabled', was: 'false', now: 'true', by: 'window' },
     ])
+  })
+
+  /**
+   * A hosted server whose only sign-in is a browser flow, on and with none
+   * kept: the row the Connect press is drawn on.
+   */
+  const hostedServer = (): McpServerShown => ({
+    name: 'hosted',
+    title: 'Hosted',
+    description: 'A hosted server.',
+    workflow: [],
+    on: true,
+    decided: true,
+    problem: 'hosted needs you to sign in first',
+    how: 'https://mcp.invalid/mcp',
+    install: null,
+    note: null,
+    asked: null,
+    tools: [],
+    dropped: [],
+    fetches: false,
+    auth: 'oauth',
+    signedIn: false,
+  })
+
+  it('signs a browser server in from its Connect press, and says what came of it', async () => {
+    terminal.columns = 120
+    terminal.rows = 50
+    const settings = {
+      projects: { app: { root: repo.root } },
+      mcp: { servers: { hosted: { enabled: true } } },
+    }
+    writeFileSync(join(home, 'config.yaml'), stringify(settings))
+    const config = ConfigSchema.parse(settings)
+    const extensions = await ExtensionHost.load({
+      builtin: [],
+      config: { extensions: config.extensions, projects: config.projects },
+      home,
+      env: {},
+    })
+    const connected: string[] = []
+    await start({
+      config,
+      extensions,
+      mcpServers: () => [hostedServer()],
+      connectServer: async (name) => {
+        connected.push(name)
+      },
+    })
+    await until('the footer', () =>
+      screenOf(terminal.written).some((row) => row.includes('Extensions ]')),
+    )
+    const button = find('Extensions ]')
+    click(button.col + 2, button.row)
+    await until('the server, as a row of its own', () =>
+      screenOf(terminal.written).some((row) => row.includes('Hosted')),
+    )
+    const connect = find('Connect ]')
+    click(connect.col + 2, connect.row)
+    await until('it says the sign-in is kept', () =>
+      screenOf(terminal.written).some((row) => row.includes('hosted is connected')),
+    )
+    expect(connected).toEqual(['hosted'])
+  })
+
+  it('says a browser server has no door where the window has none', async () => {
+    terminal.columns = 120
+    terminal.rows = 50
+    const settings = {
+      projects: { app: { root: repo.root } },
+      mcp: { servers: { hosted: { enabled: true } } },
+    }
+    writeFileSync(join(home, 'config.yaml'), stringify(settings))
+    const config = ConfigSchema.parse(settings)
+    const extensions = await ExtensionHost.load({
+      builtin: [],
+      config: { extensions: config.extensions, projects: config.projects },
+      home,
+      env: {},
+    })
+    await start({ config, extensions, mcpServers: () => [hostedServer()] })
+    await until('the footer', () =>
+      screenOf(terminal.written).some((row) => row.includes('Extensions ]')),
+    )
+    const button = find('Extensions ]')
+    click(button.col + 2, button.row)
+    await until('the server, as a row of its own', () =>
+      screenOf(terminal.written).some((row) => row.includes('Hosted')),
+    )
+    const connect = find('Connect ]')
+    click(connect.col + 2, connect.row)
+    await until('it says there is no door', () =>
+      screenOf(terminal.written).some((row) => row.includes('this window has no door for it')),
+    )
   })
 
   /**

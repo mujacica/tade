@@ -253,6 +253,12 @@ export function extensionBody(
     items.push({ id: `install:${view.server.name}`, label: 'Install…' })
   }
   if (view.folder) items.push({ id: `folder:${view.name}`, label: 'Open folder' })
+  // The one press a browser sign-in needs, in the same place `extensionControls`
+  // walks it: a server whose only sign-in is a browser flow, on, and with no
+  // sign-in kept.
+  if (view.server?.auth === 'oauth' && view.server.on && !view.server.signedIn) {
+    items.push({ id: `connect:${view.server.name}`, label: 'Connect', look: 'primary' })
+  }
   if (view.state !== 'broken')
     items.push({ id: `toggle:${view.name}`, label: view.state === 'off' ? 'Turn on' : 'Turn off' })
   if (items.length > 0) {

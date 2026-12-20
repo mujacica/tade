@@ -277,6 +277,8 @@ function extensionFacts() {
           asked: '2026-09-21T08:12:00.000Z',
           dropped: [],
           fetches: false,
+          auth: 'oauth' as const,
+          signedIn: true,
           theirs: { mcp_github_issue: 'get_issue', mcp_github_search: 'search_code' },
           reads: ['mcp_github_issue', 'mcp_github_search'],
         },

@@ -25,6 +25,7 @@ import type { ConversationId } from '@tade/protocol/frames'
 import type { LaneDoing } from '@tade/protocol/node'
 import type { Server } from '@tade/server'
 import type { Role } from '@tade/server/home'
+import { mcpCallbackUrl } from '@tade/server/mcp-oauth'
 import { routeFor } from '@tade/server/nodes'
 import { journalFor } from '@tade/server/user-journal'
 import { makeCollector } from '@tade/status'
@@ -180,7 +181,26 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     ? loaded.config
     : (await import('@tade/core')).ConfigSchema.parse({})
   const safe = opts.safe === true
-  const mcp = brokerFor({ config, home, safe, onWarning: trouble })
+  // A server whose only sign-in is a browser flow is reached through the
+  // server's own door (`mcp-oauth.ts`): the grant kept per user under
+  // `users/<id>/`, by the `file` store, and the callback route on the server's
+  // origin. The origin is read when the reach is asked for, not here, because
+  // the server may not be listening yet — where it never is, the server
+  // honestly says it has no sign-in door.
+  const mcp = brokerFor({
+    config,
+    home,
+    safe,
+    onWarning: trouble,
+    oauth: {
+      store: 'file',
+      user,
+      callbackUrl: (declared) => {
+        const origin = server.linked?.originNow
+        return origin ? mcpCallbackUrl(origin, declared.name) : ''
+      },
+    },
+  })
   // Intake is a server's alone (design §16): its GitHub and Linear doors, and
   // the `/tade` command answered as the App, run here and in no local Tade.
   // So are knowledge and answers (§5), over the server's own index and notes,

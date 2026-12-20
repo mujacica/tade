@@ -1,5 +1,6 @@
 // Type-only, so the pure panel model never loads the extension host behind it.
 import type { LoadedExtension } from '@tade/extensions-core'
+import type { AuthKind } from '@tade/mcp-core'
 import type { PanelInputs } from '../../panels.ts'
 import { ITEM, itemSpan, startOf } from '../frame.ts'
 import { close, type PanelOutcome, stay, typed } from '../outcome.ts'
@@ -116,6 +117,14 @@ export interface McpServerView {
   dropped: readonly { name: string; why: string }[]
   /** Its command fetches code from the network every time it starts. */
   fetches: boolean
+  /** How it is signed in to: `oauth` is one whose only sign-in is a browser flow. */
+  auth: AuthKind
+  /**
+   * Whether a sign-in is kept for it, as the door last read the store. Only
+   * true of an `oauth` server; where nobody has read it, false — which is not
+   * the same as none being kept.
+   */
+  signedIn: boolean
   /** The server's own name for each tool, by the name agents call it. */
   theirs: Readonly<Record<string, string>>
   /**
@@ -313,6 +322,10 @@ export interface McpServerShown {
   dropped: readonly { name: string; why: string }[]
   /** Its command fetches code from the network every time it starts. */
   fetches: boolean
+  /** How it is signed in to: `oauth` is one whose only sign-in is a browser flow. */
+  auth: AuthKind
+  /** Whether a sign-in is kept for it, as the door last read the store. */
+  signedIn: boolean
 }
 
 /** One server nobody has decided about, as the catalogue row offers it. */
@@ -411,6 +424,12 @@ export function extensionControls(
   // types it into a terminal you are looking at.
   if (view.server?.install && view.state !== 'ready') controls.push(`install:${view.server.name}`)
   if (view.folder) controls.push(`folder:${view.name}`)
+  // The one press a browser sign-in needs: a server whose only sign-in is a
+  // browser flow, on, and with no sign-in kept. Where the window has no door
+  // for it the press says so rather than nothing happening.
+  if (view.server?.auth === 'oauth' && view.server.on && !view.server.signedIn) {
+    controls.push(`connect:${view.server.name}`)
+  }
   if (view.state !== 'broken') controls.push(`toggle:${view.name}`)
   if (view.state === 'broken') return controls
   for (const watch of view.watches) controls.push(...watchControls(view.name, watch))
@@ -659,6 +678,8 @@ export function serverFacts(
     asked: server.asked,
     dropped: server.dropped,
     fetches: server.fetches,
+    auth: server.auth,
+    signedIn: server.signedIn,
     theirs: Object.fromEntries(server.tools.map((tool) => [tool.name, tool.from])),
     reads: server.tools.filter((tool) => tool.reads).map((tool) => tool.name),
   }

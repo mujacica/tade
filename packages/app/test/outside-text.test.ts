@@ -293,6 +293,8 @@ describe('what an extension keeps and says', () => {
         asked: null,
         dropped: [{ name: 'mcp_evil_write', why: hostile('droppedwhy') }],
         fetches: false,
+        auth: 'bearer' as const,
+        signedIn: false,
         theirs: { mcp_evil_read: hostile('theirname') },
         reads: [],
       },

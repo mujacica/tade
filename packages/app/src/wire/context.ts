@@ -386,6 +386,13 @@ export interface AppOptions {
    */
   endServers?: (servers: Config['mcp']['servers']) => Promise<void>
   /**
+   * Sign one MCP server in through its browser flow (`auth: 'oauth'`): open
+   * the person's browser at the authorization address and finish on the
+   * callback, keeping the grant where this Tade keeps its keys. Absent, the
+   * window has no door for one and the press says so.
+   */
+  connectServer?: (name: string) => Promise<void>
+  /**
    * How the machine is asked whether it can reach a network at all — the one
    * thing that decides whether the watches look. The machine's own unless
    * given, for the reason `clipboard` is: a test suite may never reach the

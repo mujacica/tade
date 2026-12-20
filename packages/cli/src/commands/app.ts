@@ -1,7 +1,10 @@
 import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { openerForLink } from '@tade/app/editor'
+import { launch } from '@tade/app/wire/launch'
 import {
+  type Config,
   configRefused,
   defaultConfigPath,
   extensionsRoot,
@@ -12,11 +15,13 @@ import {
   readiness,
   tadeHome,
   type Unclosed,
+  writeSetting,
 } from '@tade/core'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import { readApiKeySpend } from '@tade/harnesses-durable/api-key-spend'
 import { credentials, keyVariables } from '@tade/harnesses-durable/pi-models'
-import { shownServers, wholeServers } from '@tade/mcp-broker'
+import { makeSignInDoor, shownServers, wholeServers } from '@tade/mcp-broker'
+import { declared, type ServerDeclaration } from '@tade/mcp-core'
 import {
   brokerFor,
   extensionWorkbench,
@@ -30,6 +35,7 @@ import { watchProcess } from '@tade/telemetry'
 import { makeRecorder, makeTranscriber, voiceDeclared } from '@tade/voice-stt'
 import { HomeBusyError, Workbench } from '@tade/workbench'
 import { lookAtCertificate } from '@tade/workbench/certificate'
+import { changeOf, heldIn, recordConfigChanges } from '@tade/workbench/config-changes'
 import { lookAtDomain } from '@tade/workbench/domain'
 import { lookAtUpdates } from '@tade/workbench/programs'
 import type { Command } from 'commander'
@@ -167,6 +173,77 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
       let warn: (message: string) => Promise<void> = async (message) => {
         io.err(message)
       }
+      // The sign-in door for the servers whose only sign-in is a browser flow
+      // (`auth: 'oauth'`): a loopback listener their callback comes back to,
+      // and the press that opens the person's browser. Built before the broker
+      // because the broker is handed the callback address it registers, and
+      // started only where such a server is on — a window with none binds
+      // nothing.
+      //
+      // Whatever the door writes goes through the one write path and is written
+      // down as `config_changed`, the way a terminal's change is: the window
+      // holds the journal, so the line waits in the spool for its next beat,
+      // which also takes the config again — the broker's store reads the file
+      // fresh, so the new token is seen at once and not at the next load.
+      const signingIn = declared({ servers: cfg.config.mcp.servers }).filter(
+        (one) => one.declaration.enabled && one.declaration.auth === 'oauth',
+      )
+      const write = (path: string, key: string, value: string | undefined): void => {
+        const before = heldIn(path)
+        writeSetting(path, key, value)
+        const change = changeOf(before, key, value, 'window', true)
+        if (change) {
+          void recordConfigChanges(home, [change]).catch((err: unknown) => {
+            io.err(
+              `${key} is written, but the change is not in the journal: ${err instanceof Error ? err.message : String(err)}`,
+            )
+          })
+        }
+      }
+      const door =
+        signingIn.length > 0
+          ? makeSignInDoor({
+              home,
+              configPath: cfg.path,
+              write,
+              open: (url) => {
+                const opener = openerForLink(url)
+                if (opener.kind !== 'detached') {
+                  throw new Error('a link is opened by the machine, and this one is not')
+                }
+                return launch(opener)
+              },
+              onKept: async () => {
+                const read = await loadConfig(cfg.path)
+                await refreshSignIns(read.ok ? read.config : cfg.config)
+              },
+            })
+          : null
+      if (door) await door.listen()
+      // Which servers have a sign-in kept, as the door last read the store: what
+      // the Extensions page draws its Connect press from. Read again whenever
+      // the door keeps one; a read that failed leaves what was known rather
+      // than drawing "no sign-in" over a look that could not look — the row
+      // itself says the failure, in the transport's own words.
+      const signIns: Record<string, boolean> = {}
+      async function refreshSignIns(config: Config): Promise<void> {
+        if (!door) return
+        const servers = declared({ servers: config.mcp.servers })
+          .map((one) => one.declaration)
+          .filter((one) => one.auth === 'oauth')
+        try {
+          const found = await door.signIns(servers)
+          for (const name of Object.keys(signIns)) delete signIns[name]
+          Object.assign(signIns, found)
+        } catch (cause) {
+          // A look that failed is not a look that found nobody: said, and the
+          // map keeps what it knew rather than drawing "no sign-in" over it.
+          void warn(
+            `a server's sign-in could not be read: ${cause instanceof Error ? cause.message : String(cause)}`,
+          )
+        }
+      }
+      await refreshSignIns(cfg.config)
       // The MCP servers a person has turned on, brokered here rather than
       // inside `loadExtensions` so the window can ask each of them what it
       // offers once it is up, and end their sessions on the way out.
@@ -175,6 +252,16 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
         home,
         safe,
         onWarning: (message) => void warn(message),
+        ...(door
+          ? {
+              oauth: {
+                store: 'config',
+                configPath: cfg.path,
+                write,
+                callbackUrl: (server: ServerDeclaration) => door.callbackUrl(server),
+              },
+            }
+          : {}),
       })
       const extensions = await loadExtensions({
         config: cfg.config,
@@ -201,6 +288,10 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
       } catch (err) {
         unsayOpening()
         await looking.close()
+        // The listener the door bound dies with the window that never opened,
+        // or it would keep the process (and the terminal) after the error.
+        await door?.close()
+        await mcp.close()
         io.err(
           err instanceof HomeBusyError
             ? `${err.message}. Only one window at a time.`
@@ -315,11 +406,37 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
             shownServers(brokerFor({ config: now, home, safe }).servers, {
               home,
               servers: now.mcp.servers,
+              signIns,
             }),
           mcpWhole: (now) => wholeServers(brokerFor({ config: now, home, safe }).servers, { home }),
           // And the sessions of the ones that are on, held here since the
           // window opened: a server turned off has its session ended at once.
           endServers: (servers) => mcp.useServers(servers),
+          // The door of a server whose only sign-in is a browser flow, pressed
+          // from its row on the Extensions page. The declaration is read from
+          // the config as it is now, not as the window opened; once the
+          // sign-in is kept the servers are asked what they offer again, so
+          // the page shows what the token reached at once.
+          ...(door
+            ? {
+                connectServer: async (name: string) => {
+                  const read = await loadConfig(cfg.path)
+                  if (!read.ok) {
+                    throw new Error(read.issues[0]?.message ?? 'the config would not load')
+                  }
+                  const found = declared({ servers: read.config.mcp.servers }).find(
+                    (one) => one.declaration.name === name && one.declaration.auth === 'oauth',
+                  )
+                  if (!found) {
+                    throw new Error(
+                      `there is no server called ${name} that signs in through a browser`,
+                    )
+                  }
+                  await door.connect(found.declaration)
+                  await mcp.warm()
+                },
+              }
+            : {}),
         })
         timingOpen.end()
         // It has drawn, so the reporter's SDK may load now: never before.
@@ -380,6 +497,9 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
               // Whoever started a server ends it: a window that closed is a
               // window with no MCP client in it.
               { name: 'the MCP servers', close: () => mcp.close() },
+              // The loopback listener a sign-in's callback came back to dies
+              // with the window that opened it.
+              ...(door ? [{ name: 'the sign-in door', close: () => door.close() }] : []),
               { name: 'the status child', close: () => looking.close() },
               { name: 'the record search', close: async () => record.close() },
               { name: 'the reading of agents’ records', close: async () => work.close() },

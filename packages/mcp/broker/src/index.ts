@@ -6,6 +6,11 @@ export {
   ServerSessions,
   WHOSE_WORDS,
 } from './broker.ts'
+export {
+  makeSignInDoor,
+  type SignInDoor,
+  type SignInDoorOptions,
+} from './door.ts'
 export { MCP_TRANSPORTS, makeOAuthStore, makeTransport, OAUTH_STORES } from './registry.ts'
 export {
   fetchesCode,

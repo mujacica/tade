@@ -19,6 +19,8 @@
     "@tade/journal": "workspace:*",
     "@tade/journal-index-core": "workspace:*",
     "@tade/knowledge": "workspace:*",
+    "@tade/mcp-broker": "workspace:*",
+    "@tade/mcp-core": "workspace:*",
     "@tade/protocol": "workspace:*",
     "@tade/telemetry": "workspace:*",
     "@tade/web": "workspace:*",

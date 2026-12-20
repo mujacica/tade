@@ -53,6 +53,7 @@ import {
 } from './desk-tasks.ts'
 import type { EnvironmentState } from './environments.ts'
 import { IDENTITY, type People, type Role, USER_ID, userDir, usersDir } from './home.ts'
+import { MCP_CALLBACK, routeMcpCallback } from './mcp-oauth.ts'
 import { keysPath, readNodeKeys } from './node-keys.ts'
 import type { FleetNode, LostNode } from './nodes.ts'
 import { OwnerLinks } from './owner-link.ts'
@@ -629,6 +630,12 @@ export class Desk {
     const method = req.method ?? 'GET'
     if (this.setup !== null && path.startsWith('/v1/setup')) return this.setup.route(req, res, url)
     if (method === 'GET') {
+      // Where an authorization server sends a browser back from a sign-in
+      // (`mcp-oauth.ts`): no desk session travels on a redirect, so the state
+      // says whose sign-in it is, and the route answers it as such.
+      if (path.startsWith(`${MCP_CALLBACK}/`)) {
+        return routeMcpCallback(req, res, url, { home: this.opts.home })
+      }
       if (path === '/v1/devices') return this.devices(req, res)
       if (path === '/v1/settings') return this.settingsRead(req, res)
       if (path === '/v1/me') return this.me(req, res)

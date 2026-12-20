@@ -228,6 +228,8 @@ const SERVER_ON: ExtensionView = {
     // A command of somebody's own that downloads its code at every start,
     // said beside it rather than refused.
     fetches: true,
+    auth: 'bearer' as const,
+    signedIn: false,
     theirs: { mcp_linear_search: 'searchIssues' },
     reads: ['mcp_linear_search'],
   },
@@ -253,6 +255,8 @@ const SERVER_OFF: ExtensionView = {
     asked: null,
     dropped: [],
     fetches: false,
+    auth: 'bearer' as const,
+    signedIn: false,
     theirs: {},
     reads: [],
   },
@@ -656,6 +660,43 @@ describe('the extensions page at any width', () => {
     // What turning it on means is said where turning it on is the decision,
     // not on every page of every server that is already on forever.
     expect(said).not.toContain('runs as you')
+  })
+
+  it('offers Connect on a browser sign-in with none kept, and not one kept', () => {
+    const signing: ExtensionView = {
+      ...SERVER_ON,
+      name: 'mcp-hosted',
+      state: 'needs setup',
+      problem: 'hosted needs you to sign in first',
+      server: {
+        ...(SERVER_ON.server as NonNullable<ExtensionView['server']>),
+        name: 'hosted',
+        auth: 'oauth',
+        signedIn: false,
+      },
+    }
+    const over = { extensions: [...EXTENSIONS, signing] }
+    const said = wholePage(extensionsPanel('mcp-hosted'), over)
+    expect(said).toContain('Connect')
+    // The keyboard reaches it, in the same order the page draws it.
+    expect(extensionControls('mcp-hosted', over.extensions)).toContain('connect:hosted')
+    // One with a sign-in kept offers no press that would only sign in again.
+    const kept: ExtensionView = {
+      ...signing,
+      server: { ...(signing.server as NonNullable<ExtensionView['server']>), signedIn: true },
+    }
+    const drawn = wholePage(extensionsPanel('mcp-hosted'), {
+      extensions: [...EXTENSIONS, kept],
+    })
+    expect(drawn).not.toContain('Connect')
+    expect(extensionControls('mcp-hosted', [...EXTENSIONS, kept])).not.toContain('connect:hosted')
+    // One that is off is not offered a sign-in it would not use.
+    const off: ExtensionView = {
+      ...signing,
+      state: 'off',
+      server: { ...(signing.server as NonNullable<ExtensionView['server']>), on: false },
+    }
+    expect(extensionControls('mcp-hosted', [...EXTENSIONS, off])).not.toContain('connect:hosted')
   })
 
   it('says of a server that is off that it was never connected, and nothing else', () => {

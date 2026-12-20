@@ -7,13 +7,7 @@ import { Moved, type WebActing } from '@tade/web'
 import { describe, expect, it, vi } from 'vitest'
 import { blocked, task } from '../../../web/test/fixtures.ts'
 import { type Machines, NO_DETAIL } from '../../src/machines.ts'
-import {
-  type AppState,
-  inboxBoxIn,
-  initialState,
-  withProjects,
-  withTasks,
-} from '../../src/model.ts'
+import { type AppState, initialState, withProjects, withTasks } from '../../src/model.ts'
 import { there } from '../../src/there.ts'
 import { DECISIONS_ACTIONS, waitingAnswers, wordsFor } from '../../src/view/decisions.ts'
 import type { Wiring } from '../../src/wire/context.ts'
@@ -276,21 +270,6 @@ describe('answering', () => {
     w.set({ side: 'decisions', decision: first?.key ?? null })
     await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`0 ${first?.key}`)
     expect(w.state.decision).toBe(second?.key)
-  })
-
-  it('puts the keyboard in the answer box on a click there, before any key is typed', () => {
-    const w = windowWith([blocked()])
-    const [first] = w.decisions.waiting()
-    w.set({ side: 'decisions', decision: first?.key ?? null, inboxMode: 'keys', dictation: 'half' })
-    expect(inboxBoxIn(w.state)).toBeNull()
-    w.decisions.actions()[DECISIONS_ACTIONS.box]?.('')
-    expect(w.state.inboxMode).toBe('box')
-    expect(w.state.dictation).toBeNull()
-    expect(inboxBoxIn(w.state)).toBe(first?.key)
-    // Another machine's card has no box here: a press there leaves it in key mode.
-    w.set({ decision: 'there:vps:tade/asking', inboxMode: 'keys' })
-    w.decisions.actions()[DECISIONS_ACTIONS.box]?.('')
-    expect(w.state.inboxMode).toBe('keys')
   })
 
   it('leaves one for later: its choices up, then written down, the next in front, nothing answered', async () => {

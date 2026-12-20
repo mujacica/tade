@@ -1156,6 +1156,12 @@ importers:
       '@tade/knowledge':
         specifier: workspace:*
         version: link:../knowledge
+      '@tade/mcp-broker':
+        specifier: workspace:*
+        version: link:../mcp/broker
+      '@tade/mcp-core':
+        specifier: workspace:*
+        version: link:../mcp/core
       '@tade/protocol':
         specifier: workspace:*
         version: link:../protocol

@@ -30,7 +30,7 @@ import {
   writeCache,
 } from '@tade/mcp-core'
 import { MCP_TRANSPORTS, makeOAuthStore, makeTransport } from './registry.ts'
-import { GRANT_KEY, type MakeOAuthStore } from './stores.ts'
+import { GRANT_KEY, type MakeOAuthStore, type OAuthStoreOptions } from './stores.ts'
 
 // The broker: the one place that knows both vocabularies.
 //
@@ -144,6 +144,14 @@ export interface BrokerOptions {
     user?: string
     /** The address the authorization server sends the person back to. */
     callbackUrl?: string | ((server: ServerDeclaration) => string)
+    /** Where `config.yaml` is, for the config store. Default `<home>/config.yaml`. */
+    configPath?: string
+    /**
+     * The one door a key is written by, for the config store: a window's own,
+     * which also writes the `config_changed` line, because every change of a
+     * setting is written down — a token a refresh rotates included.
+     */
+    write?: OAuthStoreOptions['write']
     /** The stores there are. The registry unless a test says otherwise. */
     stores?: Readonly<Record<string, MakeOAuthStore>>
   }
@@ -264,17 +272,20 @@ export function brokered(options: BrokerOptions): Brokered {
    * kept in, who it is kept for, and the address the sign-in comes back to.
    * Undefined where the server does not sign in through a browser, and where
    * nobody has wired a door — which the transport says in words.
+   *
+   * The store is *not* handed the settings this broker was built with, though
+   * every other credential here is: a sign-in that finishes while the window
+   * is up must be seen at once, and the config store left to read the file
+   * again on every read is (`stores.ts`). The door that writes the grant says
+   * so in a `config_changed` line, which is what makes the window look again.
    */
   const store = options.oauth
     ? makeOAuthStore(
         options.oauth.store ?? 'config',
         {
           home: options.home,
-          // The settings as this broker was built with, which is how every
-          // other credential here is read: a sign-in that finished while the
-          // window was up is seen when the config is next loaded, and the door
-          // that writes it says so in a `config_changed` line.
-          ...(options.settings ? { settings: options.settings } : {}),
+          ...(options.oauth.configPath ? { configPath: options.oauth.configPath } : {}),
+          ...(options.oauth.write ? { write: options.oauth.write } : {}),
           env: environment,
         },
         options.oauth.stores,

@@ -1,4 +1,5 @@
 import {
+  type AuthKind,
   type CachedServer,
   type DeclaredFrom,
   type DeclaredServer,
@@ -64,6 +65,13 @@ export interface ServerShown {
    * included — this is a reading of what they wrote, not a refusal.
    */
   fetches: boolean
+  /** How it is signed in to: `oauth` is one whose only sign-in is a browser flow. */
+  auth: AuthKind
+  /**
+   * Whether a sign-in is kept for it. Only true of an `oauth` server, and read
+   * from the store by whoever holds the door — never dialled for here.
+   */
+  signedIn: boolean
   /** Whose words these are: the catalogue's, yours, or both. */
   from: DeclaredFrom
 }
@@ -87,6 +95,12 @@ export interface ShownOptions {
   servers?: Readonly<Record<string, ServerSettings | undefined>> | undefined
   /** What each offered, when it is not read from the home. */
   cache?: (name: string) => CachedServer | null
+  /**
+   * Which servers have a sign-in kept, by name, read from the store by whoever
+   * holds the door. Absent, none is known to — which is not the same as none
+   * being kept, and the page says only what it knows.
+   */
+  signIns?: Readonly<Record<string, boolean>> | undefined
 }
 
 /** Every server Tade has been told about, as a page says it. In the order it was given them. */
@@ -95,13 +109,16 @@ export function shownServers(
   options: ShownOptions,
 ): ServerShown[] {
   const cached = options.cache ?? ((name: string) => readCache(options.home, name))
-  return servers.map((server) => one(server, cached(server.declaration.name), options.servers))
+  return servers.map((server) =>
+    one(server, cached(server.declaration.name), options.servers, options.signIns),
+  )
 }
 
 function one(
   server: DeclaredServer,
   cache: CachedServer | null,
   written: Readonly<Record<string, ServerSettings | undefined>> | undefined,
+  signIns: Readonly<Record<string, boolean>> | undefined,
 ): ServerShown {
   const { declaration } = server
   // Only what came back from a real answer, and only for a server somebody
@@ -133,6 +150,8 @@ function one(
       .filter((tool) => tool.dropped !== null)
       .map((tool) => ({ name: tool.offered.name, why: tool.dropped ?? '' })),
     fetches: fetchesCode(declaration.command),
+    auth: declaration.auth,
+    signedIn: declaration.auth === 'oauth' && signIns?.[declaration.name] === true,
     from: server.from,
   }
 }

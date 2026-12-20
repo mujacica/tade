@@ -26,6 +26,7 @@ import { bodyOf, send } from '@tade/protocol/serve'
 import { changeOf, heldIn } from '@tade/workbench/config-changes'
 import { canonicalText, type Environments } from './environments.ts'
 import { type AppMade, GithubMakings } from './github-making.ts'
+import { connectMcpSignIn } from './mcp-oauth.ts'
 import { keysPath, keyVariable, readNodeKeys, writeNodeKey } from './node-keys.ts'
 import { restartSelf } from './restart.ts'
 import type { SignIns } from './sign-in.ts'
@@ -723,9 +724,13 @@ export class Setup {
     if (role === null) return deny(res, 403, 'you do not use this server now')
     // Setting the server up is an owner's or an admin's; a member keeps only
     // their own key and their own seat, and a viewer nothing (design §7.1).
+    // A browser sign-in with an MCP server is neither: the grant it keeps is
+    // the person's own, under their own `users/<id>/`, so any signed-in user
+    // may begin one (`mcp-oauth.ts`).
     const own =
-      /^\/v1\/setup\/models(\/sign-in(\/code|\/state)?)?$/.test(path) &&
-      (path !== '/v1/setup/models' || body?.mine === true)
+      (/^\/v1\/setup\/models(\/sign-in(\/code|\/state)?)?$/.test(path) &&
+        (path !== '/v1/setup/models' || body?.mine === true)) ||
+      /^\/v1\/setup\/mcp\/[^/]+\/connect$/.test(path)
     if (role !== 'owner' && role !== 'admin' && !(role === 'member' && own))
       return deny(
         res,
@@ -734,6 +739,29 @@ export class Setup {
           ? 'a member keeps only their own key and their own seat: the server’s setup is an admin’s'
           : 'a viewer reads, and sets nothing up',
       )
+
+    const mcpConnect = /^\/v1\/setup\/mcp\/([^/]+)\/connect$/.exec(path)
+    if (mcpConnect) {
+      // The press that opens the browser: the flow is begun for the signed-in
+      // user, and the address answered is the one their browser is sent to.
+      // The callback comes back to `routeMcpCallback` (`mcp-oauth.ts`), which
+      // finishes it as the user the state names.
+      try {
+        const url = await connectMcpSignIn({
+          home: this.opts.home,
+          configPath: this.configPath,
+          origin: this.opts.origin(),
+          user,
+          server: decodeURIComponent(mcpConnect[1] ?? ''),
+          fetch: this.doFetch,
+          now: this.clock,
+        })
+        send(res, 200, { url })
+      } catch (err) {
+        return deny(res, 409, err instanceof Error ? err.message : String(err))
+      }
+      return true
+    }
 
     if (path === '/v1/setup/environments/setup') {
       // An agent started is spend, so it is the owner's press too; it only

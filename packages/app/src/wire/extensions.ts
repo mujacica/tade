@@ -522,6 +522,21 @@ export class Extensions implements Subject {
           await this.deps.watchCommand('install', line)
           return
         }
+        // The door of a server whose only sign-in is a browser flow: the
+        // browser is opened at the authorization address, and the callback
+        // finishes the sign-in while this waits. The config it wrote is taken
+        // again before the page is drawn, so the row says what is now true.
+        case 'connect': {
+          const connect = this.wire.opts.connectServer
+          if (!connect) {
+            return stay(`${name} signs in through a browser, and this window has no door for it`)
+          }
+          this.wire.put({ ...this.wire.state, panel: { ...panel, busy: true, said: null } })
+          this.wire.draw()
+          await connect(name)
+          await this.reloadExtensions()
+          return stay(`${name} is connected`)
+        }
         case 'toggle': {
           // Which switch this is, is the row's own to say and never its
           // name's. For a server it is the server's own: `extensions.mcp-<it>`
