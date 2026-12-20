@@ -26,6 +26,7 @@ import {
 } from './plain-own.js'
 import { siblingsOf } from './settings-groups.js'
 import { settingsHome } from './settings-home.js'
+import { setupBoard } from './setup-board.js'
 
 /** The screens with something to look for in them. */
 const FINDS = ['settings', 'notes', 'search', 'branches']
@@ -131,6 +132,19 @@ export function plainScreen(ctx, shell) {
     async accounts() {
       const answer = await ctx.ask('POST', '/api/accounts', ACCOUNTS_ASKED)
       return answer.status === 200 ? accountsPage(answer.body) : bad(answer)
+    },
+    // Set up: this machine, its Servers, its Models and its Apps, as one board (`setup-board.js`).
+    async setup() {
+      const [away, accounts] = await Promise.all([
+        ctx.ask('POST', '/api/away', {}),
+        ctx.ask('POST', '/api/accounts', ACCOUNTS_ASKED),
+      ])
+      if (away.status !== 200) return bad(away)
+      return setupBoard(
+        away.body,
+        accounts.status === 200 ? accounts.body : null,
+        ctx.store?.()?.places ?? [],
+      )
     },
     async devices() {
       const [answer, state] = await Promise.all([

@@ -1436,6 +1436,7 @@ export const DESK_SCRIPTS: readonly string[] = [
   '/desk/glyphs.js',
   '/desk/attention.js',
   '/desk/inbox-attention.js',
+  '/desk/setup-row.js',
   '/desk/waiting.js',
   '/desk/client.js',
   ...[...AWAY_MODULES].map((one) => `/desk/away/${one}`),
@@ -1460,6 +1461,9 @@ export async function deskScript(path: string): Promise<string | null> {
     return readFile(join(dirname(require.resolve('@tade/web')), 'assets', 'glyphs.js'), 'utf8')
   // The Inbox catching the eye — a pulse as something arrives, the count on the
   // title and icon, a notification where allowed — as the away view's own.
+  // A setup board's row — marks, tones, words — as this laptop's Settings › Set up draws it too.
+  if (path === '/desk/setup-row.js')
+    return readFile(join(dirname(require.resolve('@tade/web')), 'assets', 'setup-row.js'), 'utf8')
   if (path === '/desk/attention.js')
     return readFile(join(dirname(require.resolve('@tade/web')), 'assets', 'attention.js'), 'utf8')
   // When it asks for the eye: the one rule the window keeps too (`inboxAttention`).

@@ -11,6 +11,12 @@
 /** The sections, in order: each one's setting groups and screens, by id. */
 export const SECTIONS = [
   {
+    key: 'setup',
+    word: 'Set up',
+    groups: [],
+    screens: ['setup'],
+  },
+  {
     key: 'agents',
     word: 'Agents and models',
     groups: ['agents', 'models', 'orchestrator'],

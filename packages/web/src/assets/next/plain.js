@@ -4,6 +4,10 @@
 /** Every plain screen, by its word in the address, with what Find says of it. */
 export const PLAIN_WORDS = {
   settings: { name: 'Settings', said: 'Every setting, and a search over them' },
+  setup: {
+    name: 'Set up',
+    said: 'This machine, its Servers, its models and apps: what works, and what is next',
+  },
   usage: {
     name: 'Usage and money',
     said: 'What the agents used, what it cost and the plan limits',

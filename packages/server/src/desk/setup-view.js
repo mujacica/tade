@@ -38,12 +38,14 @@ import {
   screenOf,
   setupCount,
 } from '/desk/setup-flow.js'
+import { SETUP_MARK, SETUP_STATE, SETUP_TONE } from '/desk/setup-row.js'
 import { withCode as codeIn, signInFlow, toldOf as toldWith, VENDOR } from '/desk/sign-in-view.js'
 
 /** Each board row's mark and the tone it is drawn in, by its state (`boardRows`). */
-const MARK = { done: '✓', todo: '○', failed: '!', locked: '–' }
-const TONE = { done: 'done', todo: 'idle', failed: 'fail', locked: 'idle' }
-const STATE = { done: 'works', todo: 'not yet', failed: 'stopped', locked: 'waiting' }
+// The same marks, tones and words as this laptop's board draws (`setup-row.js`, the away view's).
+const MARK = SETUP_MARK
+const TONE = SETUP_TONE
+const STATE = SETUP_STATE
 
 /** How long a quiet restart is waited for, asking every two seconds, before the page says it did not come back. */
 const RESTART_WAIT_MS = 90_000
