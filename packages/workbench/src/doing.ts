@@ -23,6 +23,13 @@ export interface Doing {
 export interface TurnEnd {
   at: number
   status: 'ok' | 'error' | 'aborted'
+  /**
+   * Whether the turn got anywhere: a call in it wrote a file, or a call that
+   * had failed before in this run worked — a new diff, or a test that passes
+   * now (design §12.6). Absent where the window did not see the whole turn,
+   * which is never read as "it got nowhere".
+   */
+  moved?: boolean
 }
 
 /** How much of one agent's recent doing is kept: enough to see a loop in it. */
@@ -30,6 +37,8 @@ const KEPT_DOING = 40
 const KEPT_TURNS = 12
 /** How many files one task's writes are remembered for, the oldest written going first. */
 const KEPT_WRITES = 512
+/** How many calls that failed are remembered per run, for one that works later. */
+const KEPT_FAILED = 256
 
 export class Doings {
   /**
@@ -46,6 +55,13 @@ export class Doings {
    * uncommitted are still in the checkout after it stops.
    */
   private readonly wrote = new Map<string, Map<string, number>>()
+  /**
+   * By run: the turn going on now, once the window has seen where it began —
+   * at a `turn_started` or the end of the one before — and whether it has got
+   * anywhere yet; and the calls that have failed, so one working later counts.
+   */
+  private readonly turn = new Map<string, { moved: boolean }>()
+  private readonly failed = new Map<string, Set<string>>()
 
   /** What is kept about one run, made the first time it does anything. */
   of(run: string): { did: Doing[]; ends: TurnEnd[] } {
@@ -58,6 +74,11 @@ export class Doings {
 
   has(run: string): boolean {
     return this.doing.has(run)
+  }
+
+  /** A turn began: from here, what it does is all seen. */
+  started(run: RunId): void {
+    this.turn.set(run, { moved: false })
   }
 
   called(
@@ -83,6 +104,7 @@ export class Doings {
     this.calls.delete(key)
     if (!call) return
     call.did.ok = signal.ok
+    this.progress(run, call.did, signal.ok, call.writes.length > 0)
     // A write that failed wrote nothing anybody holds.
     if (!signal.ok || !call.task || call.writes.length === 0) return
     const files = this.wrote.get(call.task) ?? new Map<string, number>()
@@ -96,13 +118,34 @@ export class Doings {
 
   ended(run: RunId, end: TurnEnd): void {
     const kept = this.of(run)
-    kept.ends.push(end)
+    const turn = this.turn.get(run)
+    kept.ends.push(turn ? { ...end, moved: turn.moved } : end)
     if (kept.ends.length > KEPT_TURNS) kept.ends.shift()
+    // The next turn begins where this one ended: nothing happens in between.
+    this.turn.set(run, { moved: false })
+  }
+
+  /** Whether a call that has answered moved its turn on. */
+  private progress(run: string, did: Doing, ok: boolean, writes: boolean): void {
+    const key = `${did.tool} ${did.about}`
+    const failed = this.failed.get(run) ?? new Set<string>()
+    this.failed.set(run, failed)
+    if (!ok) {
+      failed.delete(key)
+      failed.add(key)
+      if (failed.size > KEPT_FAILED) failed.delete(failed.values().next().value as string)
+      return
+    }
+    const passes = failed.delete(key)
+    const turn = this.turn.get(run)
+    if (turn && (writes || passes)) turn.moved = true
   }
 
   /** A run that is not coming back: what it was doing goes, what it wrote stays. */
   forget(run: RunId): void {
     this.doing.delete(run)
+    this.turn.delete(run)
+    this.failed.delete(run)
     for (const key of [...this.calls.keys()]) if (key.startsWith(`${run}:`)) this.calls.delete(key)
   }
 

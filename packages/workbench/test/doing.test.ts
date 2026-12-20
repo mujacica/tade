@@ -44,3 +44,45 @@ describe('what an agent wrote', () => {
     expect(doings.wroteBy()).toEqual(new Map([['app/a', [{ path: 'src/x.ts', at: 30 }]]]))
   })
 })
+
+describe('whether a turn got anywhere', () => {
+  const run = 'app/a/agent'
+  const ran = (doings: Doings, id: string, ok: boolean, about = 'pnpm test', writes?: string[]) => {
+    doings.called(run, 'app/a', { ...call(id, writes), tool: 'bash' }, about)
+    doings.answered(run, result(id, ok))
+  }
+  const end = (doings: Doings) => doings.ended(run, { at: 30, status: 'ok' })
+
+  it('says nothing of a turn the window did not see begin', () => {
+    const doings = new Doings()
+    ran(doings, '1', true, 'edit', ['src/x.ts'])
+    end(doings)
+    expect(doings.of(run).ends[0]).toEqual({ at: 30, status: 'ok' })
+  })
+
+  it('moved where a call wrote a file, or a call that had failed now works', () => {
+    const doings = new Doings()
+    doings.started(run)
+    ran(doings, '1', true, 'cat src/x.ts')
+    ran(doings, '2', false)
+    end(doings)
+    // The next turn begins where that one ended.
+    ran(doings, '3', true)
+    end(doings)
+    ran(doings, '4', true, 'edit', ['src/x.ts'])
+    end(doings)
+    ran(doings, '5', true, 'ls')
+    // Passing again is not newly passing.
+    ran(doings, '6', true)
+    end(doings)
+    expect(doings.of(run).ends.map((one) => one.moved)).toEqual([false, true, true, false])
+  })
+
+  it('does not count a write that failed', () => {
+    const doings = new Doings()
+    doings.started(run)
+    ran(doings, '1', false, 'edit', ['src/x.ts'])
+    end(doings)
+    expect(doings.of(run).ends[0]?.moved).toBe(false)
+  })
+})

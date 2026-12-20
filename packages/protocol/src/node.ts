@@ -652,13 +652,16 @@ export const Ledger = z.strictObject({
 
 /**
  * The server's budgets for its boxes (`boxes.budgets` in its owner's config):
- * one person's tasks in a UTC day, and everything in a UTC month, in dollars.
- * Handed with the ledger on every report, so a change reaches every node's
- * proxy within one. A node older than this verb refuses it, and holds its own.
+ * one person's tasks in a UTC day, everything in a UTC month, and optionally
+ * one turn, in dollars. Handed with the ledger on every report, so a change
+ * reaches every node's proxy within one. A node older than this verb refuses
+ * it, and holds its own. `turnUsd` is optional so an older server's answer
+ * still parses; null is the ceiling off.
  */
 export const Limits = z.strictObject({
   personDayUsd: z.number().positive().max(100_000),
   orgMonthUsd: z.number().positive().max(1_000_000),
+  turnUsd: z.number().positive().max(100_000).nullable().optional(),
 })
 export type Limits = z.infer<typeof Limits>
 
@@ -904,7 +907,14 @@ export const LaneDoing = z.strictObject({
     )
     .max(40),
   ends: z
-    .array(z.strictObject({ at: z.number(), status: z.enum(['ok', 'error', 'aborted']) }))
+    .array(
+      z.strictObject({
+        at: z.number(),
+        status: z.enum(['ok', 'error', 'aborted']),
+        /** Whether the turn wrote a file or got a failed call through; absent where not seen whole. */
+        moved: z.boolean().optional(),
+      }),
+    )
     .max(12),
   /**
    * What it left running past its turn (`@tade/core`'s `BackgroundWork`), which

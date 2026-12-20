@@ -347,8 +347,12 @@ export interface AgentDoing {
   turn: 'running' | 'idle' | 'unknown'
   /** The last tools it ran, oldest first. */
   did: readonly { at: number; tool: string; about: string; ok: boolean | null }[]
-  /** How its last turns ended, oldest first. */
-  ends: readonly { at: number; status: 'ok' | 'error' | 'aborted' }[]
+  /**
+   * How its last turns ended, oldest first, and whether each got anywhere — a
+   * file written, or a call that had failed before working — where the window
+   * saw the whole turn (`moved`).
+   */
+  ends: readonly { at: number; status: 'ok' | 'error' | 'aborted'; moved?: boolean }[]
 }
 
 export interface ExtensionWorkbench {

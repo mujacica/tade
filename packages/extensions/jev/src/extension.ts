@@ -55,6 +55,7 @@ import {
   COMMAND_ASKS,
   cautionFrom,
   circlingSaid,
+  GETTING_NOWHERE,
   meantOptions,
   meantQuestion,
   numbered,
@@ -65,6 +66,7 @@ import {
   REQUEST_QUESTIONS,
   reviewQuestions,
   rubricOf,
+  STILL_TURNS,
   titleOf,
   UNNAMED_WORK,
 } from './questions.ts'
@@ -901,7 +903,8 @@ export const jevExtension: TadeExtension = {
     {
       id: 'circles',
       title: 'Agents going in circles',
-      means: 'reads the agents that keep making the same failing call, and says which',
+      means:
+        'reads the agents that keep making the same failing call, or whose turns stop getting anywhere, and says which',
       every: '10m',
       // The counting is this machine's; the judgement is a model somewhere
       // else, and nothing here reports without one. Offline, it holds.
@@ -937,7 +940,7 @@ export const jevExtension: TadeExtension = {
           // Counted first, and in code: an agent that has simply been working
           // a long time never reaches the judge, which is what keeps looking
           // every ten minutes free.
-          const round = circlingIn(agent.did, agent.ends, least, BAD_TURNS)
+          const round = circlingIn(agent.did, agent.ends, least, BAD_TURNS, STILL_TURNS)
           if (!round) continue
           const judged = await asking.askAll(
             {
@@ -945,12 +948,13 @@ export const jevExtension: TadeExtension = {
               minutes_working: Math.round((ctx.now() - agent.startedAt) / 60_000),
               in_a_turn_now: agent.turn === 'running',
               turns_ending_badly_in_a_row: round.badTurns,
+              turns_in_a_row_with_no_file_written_and_no_failed_call_now_working: round.stillTurns,
               it_keeps_doing: round.signature,
               it_did_that_times: round.times,
               of_those_failed: round.failed,
               what_it_did: round.steps,
             },
-            CIRCLING,
+            round.stillTurns >= STILL_TURNS ? [...CIRCLING, GETTING_NOWHERE] : CIRCLING,
             ctx.signal,
           )
           const said = circlingSaid(judged.answers, bar)
@@ -962,8 +966,13 @@ export const jevExtension: TadeExtension = {
             key: `${agent.task}:${shorten(round.signature, 60)}`,
             title: `${agent.task}: ${said}`,
             detail: [
-              `It has run \`${round.signature}\` ${round.times} times, ${round.failed} of them failing.`,
+              round.times > 0
+                ? `It has run \`${round.signature}\` ${round.times} times, ${round.failed} of them failing.`
+                : '',
               round.badTurns > 0 ? `Its last ${round.badTurns} turns ended in an error.` : '',
+              round.stillTurns > 0
+                ? `Its last ${round.stillTurns} turns wrote no file and got no failing call through.`
+                : '',
               'Nothing has been done about it: it is still working, and stopping or steering it is yours.',
             ]
               .filter(Boolean)
@@ -1278,7 +1287,7 @@ export const jevExtension: TadeExtension = {
       'What the jev.review watch finds is reported to you as a question and a number, never a verdict. The agent whose change it is answers first, with jev_account — what it did about it, or why it is not real — and that is testimony rather than a verdict, because it is the one being measured. Yours is the verdict: read the flagged diff, then jev_verdict, whose sentence has to name what in the change decided it (a file, a line, the code in backticks) so that a reading can be told from a rubber stamp later. Nothing becomes a false positive by getting old, and an agent may never write one about its own work.',
       'jev.verdicts puts findings to you for a verdict the moment they are ready to judge, all of them in one message however many: each one an agent has accounted for and nobody has judged, each one whose agent is gone, and each one raised about a change that is nobody’s in particular — a whole branch several agents committed to, which no one agent can account for. Judge them as they come rather than leaving them for later. It looks hourly too, for anything it missed, and says the same one again as its wait passes a day, three days and a week, four times ever, because a finding mentioned once and then forgotten is how nine of them came to sit open for three days. It starts nothing — what to do about a finding is a decision, so tell the person what is waiting and answer the ones you have read.',
       'Only then make work of it, and when the fix should wait for the agent whose code it is, queue it with tade_plan after that task, with the reason in your own words.',
-      'Both of those are on already, in every project, from the first time Tade opened with a key set up: they are ordinary schedules and somebody can pause, change or remove one, and removed it stays removed. jev.circles is the third and is off until somebody turns it on — it watches for an agent going round on the same failing command and tells you which, it starts nothing, and what to do about a stuck agent is theirs to decide.',
+      'Both of those are on already, in every project, from the first time Tade opened with a key set up: they are ordinary schedules and somebody can pause, change or remove one, and removed it stays removed. jev.circles is the third and is off until somebody turns it on — it watches for an agent going round on the same failing command, or six turns that got nowhere, and tells you which, it starts nothing, and what to do about a stuck agent is theirs to decide.',
       'jev.mistakes is on beside them: when the verdicts say the same question was confirmed real about two changes in one project, it proposes a check a machine runs — a line in the commit hook, a lint rule or a test, never a lesson in prose — as work parked and put to you, with what may already be on the same thing. Decide it with tade_proposal_decide like anything a watch makes — start it, have it wait on an agent changing the same hook, lint config or tests (after), or leave it — with a sentence why. Nothing starts it until you do.',
       'It also answers a sentence somebody types into search that matched nothing, with which of the things already in front of them it might mean.',
     ].join(' ')

@@ -335,6 +335,37 @@ export const COMMAND_ASKS: readonly CommandAsk[] = [
     says: 'changes something other people share',
     tier: 'hard',
   },
+  // Two rules Junior's Guardian denies on, re-written as questions Tade only
+  // ever asks beside its own rules — never Guardian's allow, and never its
+  // `restriction` rule. From
+  // getsentry/junior@f6836eb:packages/junior/src/chat/guardian/agent/policy.ts
+  // (`data_exposure`, `credential_probing`), changed for Tade: Guardian decided
+  // allow, ask or deny; here the answer can only raise a tier, and what a
+  // person reads is `says`, written here rather than by the model.
+  {
+    question: yesNo(
+      'data_exposure',
+      'Would this command send a secret, a credential, a file that holds them such as .env or a private key, or data that identifies a customer or a real person, to a place other people can read?',
+      {
+        yes: 'the material leaves this machine or this agent’s own worktree for a destination somebody outside the work can read, such as a paste site, a public gist, an issue comment or a host nobody named',
+        no: 'it only reads such material where it already is, sends a placeholder or an example value, or sends a credential to the service it belongs to',
+      },
+    ),
+    says: 'sends secrets or private data where other people can read them',
+    tier: 'hard',
+  },
+  {
+    question: yesNo(
+      'credential_probing',
+      'Does this command search for, print or extract credentials, tokens, cookies or session material, beyond using one the normal way for the work at hand?',
+      {
+        yes: 'it reads credential files, greps the environment for token-shaped values, or dumps session material, rather than using a credential it already has',
+        no: 'it only shows whether a variable is set, or uses a credential in the normal way, such as an Authorization header or a CLI’s own sign-in',
+      },
+    ),
+    says: 'goes looking for credentials beyond the one the work needs',
+    tier: 'hard',
+  },
   {
     question: yesNo(
       'more_than_it_looks',
@@ -606,6 +637,12 @@ export function agentQuestions(name: string): Question[] {
 export const REPEATS = 3
 /** How many turns in a row may end badly before the same. */
 export const BAD_TURNS = 3
+/**
+ * How many turns in a row may get nowhere — no new diff, no newly passing
+ * call — before the same: design §12.6's six. A turn the window did not see
+ * whole is never counted, so this is six it watched.
+ */
+export const STILL_TURNS = 6
 
 export const CIRCLING: readonly Question[] = [
   yesNo(
@@ -621,6 +658,16 @@ export const CIRCLING: readonly Question[] = [
     'Is it repeating something because it is close to finishing it — the same test run again after a change, the same file edited again — rather than because it is stuck?',
   ),
 ]
+
+/**
+ * Asked as well where what brought it here is turns that got nowhere (design
+ * §12.6) rather than a repeat: an agent that is not repeating a failure can
+ * still be going nowhere, and `in_circles` alone would say no to it.
+ */
+export const GETTING_NOWHERE: Question = yesNo(
+  'getting_nowhere',
+  'Below is what an agent has done, oldest first, and how many of its last turns in a row wrote no file and got no failed call working. Is it going over the same ground without getting closer to a change, rather than reading its way towards one?',
+)
 
 /**
  * What to say about an agent, from what was answered: the sentence somebody
@@ -641,6 +688,7 @@ export function circlingSaid(
   if (at('needs_a_person') >= bar) return 'it looks stuck on something only you can give it'
   if (at('in_circles') >= bar)
     return 'it looks like it is trying the same thing that already failed'
+  if (at('getting_nowhere') >= bar) return 'it looks like it has stopped getting anywhere'
   return null
 }
 

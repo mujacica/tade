@@ -1191,14 +1191,14 @@ describe('what an agent has been doing, counted', () => {
       did('bash', 'pnpm test'),
       did('bash', 'git commit -m fix'),
     ]
-    expect(circlingIn(working, [ended('ok')], 3, 3)).toBeNull()
+    expect(circlingIn(working, [ended('ok')], 3, 3, 6)).toBeNull()
   })
 
   it('does not call running the tests five times a loop when they keep passing', () => {
     // A repeat where nothing ever fails is a method, not a loop — and nobody
     // is asked about it, which is what keeps looking every ten minutes free.
     const method = Array.from({ length: 5 }, () => did('bash', 'pnpm test'))
-    expect(circlingIn(method, [], 3, 3)).toBeNull()
+    expect(circlingIn(method, [], 3, 3, 6)).toBeNull()
   })
 
   it('finds the same failing call coming round, and what else it did', () => {
@@ -1209,7 +1209,7 @@ describe('what an agent has been doing, counted', () => {
       did('edit', 'src/charge.ts'),
       did('bash', 'pnpm test', false),
     ]
-    const round = circlingIn(stuck, [], 3, 3)
+    const round = circlingIn(stuck, [], 3, 3, 6)
     expect(round).toMatchObject({ signature: 'bash pnpm test', times: 3, failed: 3 })
     // Everything it did, oldest first, the same thing counted rather than
     // listed again: a judge cannot count, so nothing is left for it to.
@@ -1225,8 +1225,44 @@ describe('what an agent has been doing, counted', () => {
       [ended('ok'), ended('error'), ended('error'), ended('error')],
       3,
       3,
+      6,
     )
     expect(round).toMatchObject({ badTurns: 3, signature: 'bash pnpm build' })
+  })
+
+  it('finds an agent whose last six turns wrote nothing and got nothing through', () => {
+    const still = (moved?: boolean) => ({ at: NOW, status: 'ok' as const, moved })
+    const reading = [did('read', 'src/charge.ts'), did('grep', 'refund')]
+    // Five is not six, and a turn that wrote something ends the count.
+    expect(
+      circlingIn(
+        reading,
+        Array.from({ length: 5 }, () => still(false)),
+        3,
+        3,
+        6,
+      ),
+    ).toBeNull()
+    expect(
+      circlingIn(reading, [...Array.from({ length: 5 }, () => still(false)), still(true)], 3, 3, 6),
+    ).toBeNull()
+    const round = circlingIn(
+      reading,
+      [still(true), ...Array.from({ length: 6 }, () => still(false))],
+      3,
+      3,
+      6,
+    )
+    expect(round).toMatchObject({ stillTurns: 6, badTurns: 0, signature: 'grep refund' })
+  })
+
+  it('never counts a turn nobody saw whole as one that got nowhere', () => {
+    // Opened mid-run: what came before the window is not "nothing happened".
+    const ends = [
+      { at: NOW, status: 'ok' as const },
+      ...Array.from({ length: 5 }, () => ({ at: NOW, status: 'ok' as const, moved: false })),
+    ]
+    expect(circlingIn([did('read', 'a.ts')], ends, 3, 3, 6)).toBeNull()
   })
 })
 
@@ -1318,6 +1354,38 @@ describe('watching for an agent going in circles', () => {
       tade: { ...window, agents: () => [working] },
     })
     expect(looked.found).toEqual([])
+  })
+
+  it('asks whether it is getting anywhere after six turns that wrote nothing', async () => {
+    const asked: { questions: Record<string, unknown>; state: unknown }[] = []
+    const loaded = await host({
+      home: tmp('tade-jev-'),
+      env: { TYPESAFE_API_KEY: 'k' },
+      projects: { checkout: { root: tmp('tade-jev-repo-') } },
+      fetch: typesafe({ getting_nowhere: 0.9 }, asked),
+    })
+    const reading = {
+      ...stuck,
+      did: [{ at: NOW, tool: 'read', about: 'src/refund.ts', ok: true }],
+      ends: Array.from({ length: 6 }, () => ({ at: NOW, status: 'ok' as const, moved: false })),
+    }
+    const looked = await loaded.look('jev.circles', {
+      project: 'checkout',
+      input: {},
+      since: null,
+      turnedOn: new Date(NOW - 3_600_000).toISOString(),
+      tade: { ...window, agents: () => [reading] },
+    })
+    expect(Object.keys(asked[0]?.questions ?? {})).toContain('getting_nowhere')
+    // Counted in code and handed over: a judge cannot count.
+    expect(String(asked[0]?.state)).toMatch(/no_failed_call_now_working":6/)
+    expect(looked.found).toHaveLength(1)
+    expect(looked.found[0]?.title).toBe(
+      'checkout/refunds: it looks like it has stopped getting anywhere',
+    )
+    expect(looked.found[0]?.detail).toMatch(/last 6 turns wrote no file/)
+    // It repeated nothing, so nothing says it did.
+    expect(looked.found[0]?.detail).not.toMatch(/times, .* of them failing/)
   })
 
   it('cannot look without a window, and says why rather than finding nothing', async () => {

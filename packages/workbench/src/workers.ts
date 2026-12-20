@@ -890,6 +890,8 @@ export class WorkerSupervisor {
         // pi says this again when its socket reconnects mid-turn: one turn.
         const began = !this.inTurn.has(run)
         if (began) this.upInLane.delete(run)
+        // Seen from its start, so whether it got anywhere can be said at its end.
+        if (began) this.doing.started(run)
         this.inTurn.add(run)
         this.turns.set(run, 'running')
         if (task) {
