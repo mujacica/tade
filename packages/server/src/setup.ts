@@ -4,12 +4,14 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { userInfo } from 'node:os'
 import { join } from 'node:path'
 import {
+  appsKept,
   findSecret,
   GITHUB_APP,
   GITHUB_APP_IN,
   HOOK_SECRETS,
   HOOK_SOURCES,
   type HookSource,
+  type KeptApp,
   loadConfig,
   writeSetting,
 } from '@tade/core'
@@ -143,6 +145,15 @@ export interface SetupFacts {
   mode: 'personal' | 'team'
   origin: string
   github: { id: string; slug: string | null } | null
+  /**
+   * Where the GitHub App is installed, as GitHub says it: each account and
+   * which of its repositories (`all` or how many); `problem` where GitHub
+   * could not be asked. Absent where nobody asked, null where there is no App.
+   */
+  installed?: {
+    on: ReadonlyArray<{ account: string; repositories: 'all' | number }>
+    problem: string | null
+  } | null
   /** The routes a key is kept for on this machine's node; null where the server knows of no node here. */
   models: ModelRoute[] | null
   /** The owner's subscriptions the node keeps, by account (`SIGN_INS`). */
@@ -386,8 +397,11 @@ export interface SetupOptions {
   origin: () => string
   /** This machine's node's home, where the server knows one: its keys go there. */
   nodeHome: string | null
-  /** The GitHub forge that makes apps; none and the step says so. */
-  forge?: () => Forge | null
+  /**
+   * The GitHub forge that makes apps, handed the App kept now (`appsKept`) so
+   * it can read where that App is installed; none and the row says so.
+   */
+  forge?: (apps: readonly KeptApp[]) => Forge | null
   fetch?: typeof fetch
   clock?: () => number
   /** Written down, as the server's own lines. */
@@ -584,6 +598,9 @@ export class Setup {
               slug: set(app[GITHUB_APP.slug.key]) ? String(app[GITHUB_APP.slug.key]) : null,
             }
           : null,
+      ...(set(app[GITHUB_APP.id.key]) && set(app[GITHUB_APP.key.key])
+        ? { installed: await this.installedNow() }
+        : {}),
       models:
         nodeKeys === null
           ? null
@@ -723,7 +740,7 @@ export class Setup {
     const method = req.method ?? 'GET'
     if (method === 'GET' && path === '/v1/setup') {
       const facts = await this.facts()
-      const forge = this.opts.forge?.() ?? null
+      const forge = await this.forgeNow()
       send(res, 200, {
         // The guided Setup the desk walks (`wizard.ts`), and what waits on a restart: only to a
         // role that sets the server up, so a member's Inbox never offers a Setup that is not theirs.
@@ -841,7 +858,7 @@ export class Setup {
     }
 
     if (path === '/v1/setup/github/form') {
-      const forge = this.opts.forge?.() ?? null
+      const forge = await this.forgeNow()
       if (forge === null || !forge.capabilities.apps)
         return deny(res, 409, 'no forge here can make a GitHub App')
       const state = randomBytes(18).toString('base64url')
@@ -940,7 +957,7 @@ export class Setup {
       if (!/^[A-Za-z0-9_-]{1,100}$/.test(code)) return deny(res, 400, 'malformed')
       if (typeof state !== 'string' || state === '')
         return deny(res, 404, 'GitHub sent no word back with its code: make the app again')
-      const forge = this.opts.forge?.() ?? null
+      const forge = await this.forgeNow()
       if (forge === null) return deny(res, 409, 'no forge here can make a GitHub App')
       const answer = await this.makings.finish(state, code, (once) =>
         this.appMade(forge, once, user),
@@ -1125,6 +1142,48 @@ export class Setup {
     writeNodeKey(keysPath(nodeHome), name, value)
     return before
   }
+
+  /** The forge, handed the App the config keeps now. */
+  private async forgeNow(): Promise<Forge | null> {
+    if (!this.opts.forge) return null
+    const loaded = await loadConfig(this.configPath)
+    return this.opts.forge(loaded.ok ? appsKept(loaded.config.extensions, process.env) : [])
+  }
+
+  /**
+   * Where the GitHub App is installed, as GitHub says it, asked with a
+   * deadline and held a minute; null where there is no App or nobody could
+   * ask, and why in `problem`.
+   */
+  private async installedNow(): Promise<SetupFacts['installed']> {
+    const now = this.clock()
+    if (this.installedAsked && now - this.installedAsked.at < 60_000)
+      return this.installedAsked.installed
+    const forge = await this.forgeNow()
+    let installed: SetupFacts['installed']
+    if (forge === null || !forge.capabilities.apps) installed = null
+    else
+      try {
+        const asked = forge.appInstallations().then((all) => ({
+          on: all.map((one) => ({ account: one.account, repositories: one.repositories })),
+          problem: null,
+        }))
+        const late = new Promise<never>((_, reject) =>
+          setTimeout(
+            () => reject(new Error('GitHub did not answer within 8 seconds')),
+            8_000,
+          ).unref?.(),
+        )
+        installed = await Promise.race([asked, late])
+      } catch (cause) {
+        installed = { on: [], problem: cause instanceof Error ? cause.message : String(cause) }
+      }
+    this.installedAsked = { at: now, installed }
+    return installed
+  }
+
+  /** What GitHub last said of the App's installations, kept a minute (`installedNow`). */
+  private installedAsked: { at: number; installed: SetupFacts['installed'] } | null = null
 
   /**
    * The scopes the manifest asks for that the bot token lacks, asked of Slack

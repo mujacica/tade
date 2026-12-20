@@ -828,6 +828,27 @@ export function setupScreens({
         ),
         acts(away('Install on repositories ↗', returned.made.install, 'primary', true)),
       )
+    // Made and installed nowhere, as GitHub says: the one press left is installing it.
+    const row = data.wizard.rows.find((one) => one.id === 'github')
+    if (
+      app !== null &&
+      !returned?.again &&
+      !returned?.installed &&
+      row?.failed &&
+      data.githubInstall
+    )
+      return frame(
+        'github',
+        head,
+        h('p', { class: 'said is-error', role: 'alert' }, `${row.failed}.`),
+        acts(
+          away('Install on repositories ↗', data.githubInstall, 'primary', true),
+          back('Make a new App', () => {
+            returned = { again: true }
+            draw()
+          }),
+        ),
+      )
     if (app !== null && !returned?.again)
       return frame(
         'github',
@@ -842,6 +863,8 @@ export function setupScreens({
               ? `✓ Installed on GitHub`
               : `✓ GitHub App ${app.slug ?? app.id} is set up`,
           ),
+          // Where it reads, as GitHub said it on the board's row.
+          row?.summary ? h('span', { class: 'muted' }, row.summary) : null,
           returned?.installed
             ? h(
                 'span',

@@ -350,3 +350,36 @@ describe('a connected Slack app made before a scope was added', () => {
     }
   })
 })
+
+describe('the GitHub App on the board', () => {
+  it('asks the forge, given the App the config keeps, where it is installed, once a minute at most', async () => {
+    let asked = 0
+    const given: unknown[] = []
+    const forge = {
+      capabilities: { apps: true },
+      appInstallUrl: (slug: string) => `https://github.com/apps/${slug}/installations/new`,
+      appInstallations: async () => {
+        asked++
+        return [{ id: '9', account: 'acme', repositories: 3 }]
+      },
+    }
+    const { call } = await desk(
+      {
+        forge: (apps) => {
+          given.push(apps)
+          return forge as unknown as ReturnType<NonNullable<SetupOptions['forge']>>
+        },
+      },
+      'extensions:\n  intake:\n    github_app_id: "4242"\n    github_app_key: FAKE-key\n    github_app_slug: tade-next\n',
+    )
+    const row = async () => {
+      const got = await call('/v1/setup')
+      if (!got.json.wizard) throw new Error(JSON.stringify(got))
+      return got.json.wizard.rows.find((one: { id: string }) => one.id === 'github')
+    }
+    expect((await row()).summary).toBe('GitHub App tade-next · acme, 3 repositories')
+    expect(given.at(-1)).toEqual([expect.objectContaining({ id: '4242' })])
+    await row()
+    expect(asked).toBe(1)
+  })
+})

@@ -10,7 +10,6 @@ import type { EventType, TadeEvent } from '@tade/core/events'
 import { HOOK_SOURCES, type HookSource } from '@tade/core/hooks'
 import { refusalOf } from '@tade/core/refused'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
-import type { Forge } from '@tade/forges-core'
 import {
   DEFAULT_INDEX,
   type Given,
@@ -73,6 +72,7 @@ import { PREVIEW_LINES, Previews } from './previews.ts'
 import { Recordings } from './recordings.ts'
 import { finishedBefore, sweepTranscripts } from './retention.ts'
 import type { HeldSettings } from './settings.ts'
+import type { SetupOptions } from './setup.ts'
 import { shownRoute } from './shown.ts'
 import { localNode, SignIns } from './sign-in.ts'
 import { listen, type Parked, type Queued } from './socket.ts'
@@ -146,7 +146,7 @@ export interface LinkOptions {
    */
   setup?: {
     nodeHome?: string | null
-    forge?: () => Forge | null
+    forge?: SetupOptions['forge']
     fetch?: typeof fetch
     signIns?: SignIns
     /** Slack's Web API, where a test hands the fake's (`slack-making.ts`). */

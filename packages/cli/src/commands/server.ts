@@ -110,8 +110,9 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
                     // makes a GitHub App.
                     setup: {
                       nodeHome: process.env.TADE_NODE_HOME || null,
-                      forge: () =>
-                        forgeOnHost('github.com', { exec: forgeExec, env: process.env, apps: [] }),
+                      // With the App the config keeps now, so the GitHub row can say where it is installed.
+                      forge: (apps) =>
+                        forgeOnHost('github.com', { exec: forgeExec, env: process.env, apps }),
                     },
                   },
                 }

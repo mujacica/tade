@@ -271,6 +271,36 @@ describe('the guided Setup', () => {
     }
   })
 
+  it('says where the GitHub App is installed, and stops its row where it is installed nowhere', () => {
+    const github = (installed: SetupFacts['installed']) =>
+      wizardOf({ ...FRESH, github: { id: '1', slug: 'tade-next' }, installed }).rows.find(
+        (one) => one.id === 'github',
+      )
+    expect(
+      github({
+        on: [
+          { account: 'acme', repositories: 6 },
+          { account: 'amir', repositories: 'all' },
+        ],
+        problem: null,
+      }),
+    ).toMatchObject({
+      done: true,
+      failed: null,
+      summary: 'GitHub App tade-next · acme, 6 repositories · amir, every repository',
+    })
+    expect(github({ on: [], problem: null })).toMatchObject({
+      summary: 'GitHub App tade-next · installed nowhere yet',
+      failed:
+        'The GitHub App is installed on no repositories yet: install it on the ones Tade may read',
+    })
+    // GitHub could not be asked: nothing said of where, and never stopped for it.
+    expect(github({ on: [], problem: 'GitHub did not answer' })).toMatchObject({
+      summary: 'GitHub App tade-next',
+      failed: null,
+    })
+  })
+
   it('hands Notion’s verification token back until its secret is kept', () => {
     const offered = { notion: 'secret_FAKEFAKEFAKEFAKEFAKEFAKE' }
     const notion = (hooks: SetupFacts['hooks']) =>

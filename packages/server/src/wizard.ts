@@ -227,6 +227,19 @@ const KEPT_TITLES: Record<string, string> = {
   openai: 'OpenAI key',
 }
 
+/** Where the GitHub App is installed, in a few words; null where nobody could ask. */
+function installedSaid(installed: SetupFacts['installed']): string | null {
+  if (!installed || installed.problem !== null) return null
+  if (installed.on.length === 0) return 'installed nowhere yet'
+  return installed.on
+    .map((one) =>
+      one.repositories === 'all'
+        ? `${one.account}, every repository`
+        : `${one.account}, ${one.repositories} ${one.repositories === 1 ? 'repository' : 'repositories'}`,
+    )
+    .join(' · ')
+}
+
 /** A connected app's missing scopes in words, with what to do; null where none are, or nobody could ask. */
 function missingSaid(
   missing: readonly string[] | null | undefined,
@@ -374,12 +387,19 @@ export function wizardOf(facts: SetupFacts): Wizard {
           ? 'Read and push your code'
           : [
               `GitHub App ${facts.github.slug ?? facts.github.id}`,
+              installedSaid(facts.installed),
               github.done ? 'webhook ✓' : reachable ? 'no webhook' : null,
             ]
               .filter((one) => one !== null)
               .join(' · '),
       locked: null,
-      failed: null,
+      // Made and installed nowhere: nothing can read your code until it is.
+      failed:
+        facts.github !== null &&
+        facts.installed?.problem === null &&
+        facts.installed.on.length === 0
+          ? 'The GitHub App is installed on no repositories yet: install it on the ones Tade may read'
+          : null,
       keys: keysOf(github.held),
     },
     {
