@@ -913,7 +913,8 @@ async function timed(made: Engine, origin: string, state: object): Promise<void>
     // by the person; `installable.test.ts` says the same): 225.3 KB then.
     // 227 KB until Graphite, light and dark (2026-12-19, asked for by the person):
     // each token's second shade and Settings' choice of theme (`theme.js`), about
-    // 0.9 KB, 227.5 KB then.
+    // 0.9 KB, 227.5 KB then. It stood at 238 on 2026-12-20 only because a pane with
+    // nothing open read `agent-head.js` and its sheet (`desk-pane-later.test.ts`): 228 KB.
     Number(bytes) < 229 * 1024,
     `${Math.round(Number(bytes) / 1024)} KB of files`,
   )

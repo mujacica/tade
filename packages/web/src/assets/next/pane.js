@@ -91,6 +91,8 @@ export function paneOf(ctx) {
   into(tabs, talking, terminal, changes)
   let runs = null
   const runsNow = (task) => {
+    // Nothing to hide and no agent open: `agent-head.js` is not read for it.
+    if (task === null && runs === null) return
     const made = agentHead(() => {
       if (view !== null) pane.update(view)
     })
