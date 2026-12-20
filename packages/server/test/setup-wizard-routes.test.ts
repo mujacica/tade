@@ -191,6 +191,46 @@ describe('Address, a tunnel made on the desk', () => {
     expect(readFileSync(join(here.home, TUNNEL_ENV), 'utf8')).toBe(`TUNNEL_TOKEN=${RUN_WITH}\n`)
   })
 
+  it('makes it with nothing pasted once signed in to Cloudflare, with the zone’s token its certificate carries', async () => {
+    const { mkdirSync, writeFileSync } = await import('node:fs')
+    const here = await desk({ serves: 'http://127.0.0.1:7480' })
+    // Not signed in: said, and nothing asked of Cloudflare.
+    const before = await here.post('/v1/setup/address/tunnel', {
+      name: 'tade.example.com',
+      login: true,
+    })
+    expect(before).toMatchObject({
+      status: 422,
+      json: { why: expect.stringContaining('sign in to Cloudflare first') },
+    })
+    // What `cloudflared tunnel login` leaves: a certificate carrying the zone's API token.
+    mkdirSync(join(here.home, 'cloudflared'), { recursive: true })
+    writeFileSync(
+      join(here.home, 'cloudflared', 'cert.pem'),
+      [
+        '-----BEGIN ARGO TUNNEL TOKEN-----',
+        Buffer.from(
+          JSON.stringify({ zoneID: 'zone-1', accountID: 'acct-1', apiToken: CF_TOKEN }),
+        ).toString('base64'),
+        '-----END ARGO TUNNEL TOKEN-----',
+        '',
+      ].join('\n'),
+    )
+    expect((await here.post('/v1/setup/address/login/state', {})).json).toMatchObject({
+      state: 'done',
+    })
+    const made = await here.post('/v1/setup/address/tunnel', {
+      name: 'tade.example.com',
+      login: true,
+    })
+    expect(made).toEqual({
+      status: 201,
+      json: { name: 'tade.example.com', run: moveToTunnel('tade.example.com') },
+    })
+    expect(readFileSync(join(here.home, TUNNEL_ENV), 'utf8')).toBe(`TUNNEL_TOKEN=${RUN_WITH}\n`)
+    expect(JSON.stringify(here.lines)).not.toContain(CF_TOKEN)
+  })
+
   it('says, until the server has moved to it, the line that moves it there', () => {
     const facts: SetupFacts = {
       passkey: true,
@@ -293,7 +333,8 @@ describe('Models, a subscription signed in to in a box', () => {
 
     const done = await here.post('/v1/setup/models/sign-in/code', { handle, code: ' good#s ' })
     expect(done).toEqual({ status: 200, json: { kept: true } })
-    expect(here.lines).toEqual([
+    // The sign-in, written down; the model defaults a fresh server is given come after it (`model-defaults.ts`).
+    expect(here.lines.filter((one) => String(one.detail?.path).startsWith('node.'))).toEqual([
       {
         type: 'config_changed',
         actor: 'u_owner',
@@ -313,7 +354,8 @@ describe('Models, a subscription signed in to in a box', () => {
       status: 422,
       json: { why: 'claude setup-token ended (1) before a token: OAuth error' },
     })
-    expect(here.lines).toHaveLength(1)
+    // Nothing more written down for a refusal: the one sign-in and the defaults it gave.
+    expect(here.lines.filter((one) => String(one.detail?.path).startsWith('node.'))).toHaveLength(1)
     // Claude's sign-in unless another account is named.
     expect(node.bodies[0]).toEqual({ account: 'claude', person: null })
   })
@@ -338,7 +380,8 @@ describe('Models, a subscription signed in to in a box', () => {
       status: 200,
       json: { kept: true },
     })
-    expect(here.lines).toEqual([
+    // The sign-in, written down; the model defaults a fresh server is given come after it (`model-defaults.ts`).
+    expect(here.lines.filter((one) => String(one.detail?.path).startsWith('node.'))).toEqual([
       {
         type: 'config_changed',
         actor: 'u_owner',

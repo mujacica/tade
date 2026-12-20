@@ -37,6 +37,12 @@ export interface RunOptions {
   signal?: AbortSignal
   /** What it reads on standard input, which is empty when not given. */
   input?: string
+  /**
+   * Each piece of its output as it comes, either stream, for a program that
+   * says something to act on before it ends: a sign-in that prints its link
+   * and waits for the person to follow it. What it said is still kept whole.
+   */
+  onOutput?: (text: string) => void
 }
 
 /** What running it came to. Never thrown: a failure is a code and what was said. */
@@ -249,6 +255,12 @@ export function runProgram(
       child.stdin?.end(options.input)
       child.stdout?.on('data', out.take)
       child.stderr?.on('data', err.take)
+      if (options.onOutput) {
+        const tell = options.onOutput
+        const said = (chunk: Buffer) => tell(chunk.toString('utf8'))
+        child.stdout?.on('data', said)
+        child.stderr?.on('data', said)
+      }
       child.on('error', (failed: NodeJS.ErrnoException) => {
         // ENOENT is a program that is not there or a folder that is not: which is said.
         // A bare name here is one `located` found nowhere on PATH.

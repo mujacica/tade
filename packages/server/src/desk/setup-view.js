@@ -1007,50 +1007,113 @@ export function setupScreens({
       return frame('address', head, now, cards, acts(choice === 'here' ? done() : null))
     const name = input('name', 'Name', { placeholder: 'tade.example.com', secret: false })
     const token = input('token', 'Cloudflare API token')
+    const login = cloudflare
+    const make = (body) =>
+      run('tunnel', 'Making the tunnel…', async () => {
+        const made = await write(
+          'address',
+          '/v1/setup/address/tunnel',
+          { name: name.field.value.trim(), ...body() },
+          {
+            proved: () => {
+              answers.set('tunnel', { busy: 'Asking Cloudflare…' })
+              draw()
+            },
+          },
+        )
+        picked.address = null
+        return { ok: `The tunnel for ${made.name} is made` }
+      })
     return frame(
       'address',
       head,
       now,
       cards,
       name.row,
+      // Signed in on Cloudflare's own page: nothing to paste (`tunnel-login.ts`).
       h(
         'div',
-        { class: 'scopes' },
-        h('p', {}, 'Make a token in Cloudflare with these two permissions:'),
-        h(
-          'ul',
-          {},
-          h('li', {}, h('b', {}, 'Zone · DNS · Edit'), ' on the name’s zone'),
-          h('li', {}, h('b', {}, 'Account · Cloudflare Tunnel · Edit')),
-        ),
-        away(
-          'Make a token in Cloudflare ↗',
-          'https://dash.cloudflare.com/profile/api-tokens',
-          'bare',
-        ),
-      ),
-      token.row,
-      acts(
-        button('Make the tunnel', () =>
-          run('tunnel', 'Making the tunnel…', async () => {
-            const made = await write(
-              'address',
-              '/v1/setup/address/tunnel',
-              { name: name.field.value.trim(), token: token.field.value.trim() },
-              {
-                proved: () => {
-                  answers.set('tunnel', { busy: 'Asking Cloudflare…' })
-                  draw()
-                },
-              },
+        { class: 'app-open', 'data-cloudflare': login?.state ?? 'none' },
+        login?.state === 'done'
+          ? h(
+              'div',
+              { class: 'told is-good' },
+              h('span', { class: 'ok' }, '✓ Signed in to Cloudflare'),
             )
-            picked.address = null
-            return { ok: `The tunnel for ${made.name} is made` }
-          }),
+          : login?.state === 'waiting' && login.open
+            ? h(
+                'p',
+                {},
+                'Open Cloudflare, pick the zone your name is in, and press Authorize. This page goes on by itself.',
+              )
+            : h(
+                'p',
+                { class: 'muted' },
+                'Sign in to Cloudflare and pick the zone your name is in: nothing to copy.',
+              ),
+        login?.state === 'failed' ? toldOf(explain(login.why)) : null,
+        acts(
+          login?.state === 'done'
+            ? button('Make the tunnel', () => make(() => ({ login: true })))
+            : login?.state === 'waiting' && login.open
+              ? away('Open Cloudflare ↗', login.open, 'primary')
+              : button('Sign in to Cloudflare', () =>
+                  run('cloudflare', 'Starting the sign-in…', async () => {
+                    cloudflare = await write('address', '/v1/setup/address/login', {})
+                    if (cloudflare.state === 'waiting') watchCloudflare()
+                    return null
+                  }),
+                ),
+        ),
+        answerOf('cloudflare'),
+      ),
+      h(
+        'details',
+        { class: 'by-hand' },
+        h('summary', {}, 'Or paste a Cloudflare API token'),
+        h(
+          'div',
+          { class: 'scopes' },
+          h('p', {}, 'Make a token in Cloudflare with these two permissions:'),
+          h(
+            'ul',
+            {},
+            h('li', {}, h('b', {}, 'Zone · DNS · Edit'), ' on the name’s zone'),
+            h('li', {}, h('b', {}, 'Account · Cloudflare Tunnel · Edit')),
+          ),
+          away(
+            'Make a token in Cloudflare ↗',
+            'https://dash.cloudflare.com/profile/api-tokens',
+            'bare',
+          ),
+        ),
+        token.row,
+        acts(
+          button(
+            'Make the tunnel',
+            () => make(() => ({ token: token.field.value.trim() })),
+            'quiet',
+          ),
         ),
       ),
       answerOf('tunnel'),
     )
+  }
+
+  /** The Cloudflare sign-in under way, asked after every two seconds until it ends. */
+  let cloudflare = null
+  let cloudflareTimer = null
+  function watchCloudflare() {
+    clearTimeout(cloudflareTimer)
+    cloudflareTimer = setTimeout(async () => {
+      try {
+        cloudflare = await write('address', '/v1/setup/address/login/state', {})
+      } catch (error) {
+        cloudflare = { open: null, state: 'failed', why: error?.message ?? String(error) }
+      }
+      draw()
+      if (cloudflare?.state === 'waiting') watchCloudflare()
+    }, 2_000)
   }
 
   /** What each connection is called in its screen's head. */
@@ -1673,6 +1736,7 @@ export function setupScreens({
     /** The page left Setup: a sign-in's countdown stops. */
     close() {
       signing.stop()
+      clearTimeout(cloudflareTimer)
     },
   }
 }

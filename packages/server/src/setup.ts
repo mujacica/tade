@@ -38,6 +38,7 @@ import { restartSelf } from './restart.ts'
 import type { SignIns } from './sign-in.ts'
 import { SlackMakingRefused, SlackMakings } from './slack-making.ts'
 import { keepTunnel, makeTunnel, readTunnel, TunnelRefused } from './tunnel.ts'
+import { type Run, TunnelLogin } from './tunnel-login.ts'
 import { type Restart, restartHow, SERVER_UNIT_NAME, unitHere } from './unit.ts'
 import { isLoopback, moveToTunnel, restartPending, wizardOf } from './wizard.ts'
 
@@ -431,6 +432,8 @@ export interface SetupOptions {
   slackApi?: string
   /** OpenRouter's address, where a test hands a fake's (`openrouter-making.ts`). */
   openrouterUrl?: string
+  /** What runs cloudflared for the Cloudflare sign-in, where a test hands its own (`tunnel-login.ts`). */
+  cloudflared?: Run
   /** What signs the owner in to a subscription inside a box on this machine's node; none and the step says so. */
   signIns?: SignIns | null
   /** What the server's orchestrator runs on, or why nothing (`Lending.said`); unsaid unless given. */
@@ -487,6 +490,8 @@ export class Setup {
   private readonly doFetch: typeof fetch
   /** The GitHub Apps being made, kept in the home so a reload, a repeat or a restart loses none. */
   private readonly makings: GithubMakings
+  /** Signing in to Cloudflare with `cloudflared tunnel login`, for a tunnel with nothing pasted. */
+  private readonly tunnelLogin: TunnelLogin
   /** Tade's own Slack apps being made, kept in the home as GitHub's are. */
   private readonly slack: SlackMakings
   /** OpenRouter keys being made by its OAuth (PKCE), kept the same way. */
@@ -517,6 +522,10 @@ export class Setup {
     this.clock = opts.clock ?? Date.now
     this.doFetch = opts.fetch ?? globalThis.fetch.bind(globalThis)
     this.makings = new GithubMakings(opts.home, this.clock)
+    this.tunnelLogin = new TunnelLogin({
+      home: opts.home,
+      ...(opts.cloudflared ? { run: opts.cloudflared } : {}),
+    })
     this.openrouter = new OpenRouterMakings({
       home: opts.home,
       origin: () => this.opts.origin(),
@@ -979,11 +988,29 @@ export class Setup {
       )
     }
 
+    if (path === '/v1/setup/address/login') {
+      // Sign in to Cloudflare on its own page: cloudflared prints the link, the person picks the zone.
+      send(res, 201, await this.tunnelLogin.start())
+      return true
+    }
+    if (path === '/v1/setup/address/login/state') {
+      send(res, 200, this.tunnelLogin.state() ?? { open: null, state: 'none', why: null })
+      return true
+    }
+
     if (path === '/v1/setup/address/tunnel') {
       const serves = this.opts.serves
       if (!serves) return deny(res, 409, 'this server has no listener for a tunnel to deliver to')
       const name = typeof body?.name === 'string' ? body.name.trim().toLowerCase() : ''
-      const token = typeof body?.token === 'string' ? body.token.trim() : ''
+      // Signed in to Cloudflare (`tunnel-login.ts`): the token its certificate carries, nothing pasted.
+      let token = typeof body?.token === 'string' ? body.token.trim() : ''
+      if (body?.login === true)
+        try {
+          token = this.tunnelLogin.token()
+        } catch (err) {
+          if (err instanceof TunnelRefused) return deny(res, 422, err.message)
+          throw err
+        }
       let made: Awaited<ReturnType<typeof makeTunnel>>
       try {
         made = await makeTunnel({ token, name, service: serves, fetch: this.doFetch })

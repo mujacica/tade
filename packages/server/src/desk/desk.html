@@ -413,6 +413,10 @@ main:has(> .setup-page) { overflow: hidden; }
 .setup .row .line { white-space: normal; }
 /* What a connection's live check proved, a line each: ✓ in its tone, ○ for what is not proved yet. */
 .proof { display: grid; gap: var(--s1); font-size: 14px; }
+/* The way by hand under the one press: folded, its fields and press inside. */
+details.by-hand { margin: 0; }
+details.by-hand > summary { color: var(--dim); font-size: 14px; padding: var(--s1) 0; }
+details.by-hand[open] { display: grid; gap: var(--s3); }
 /* Setup › Models' who uses which: a row a kind of work, a size or a source, its route chosen beside it. */
 .who-uses { display: grid; gap: var(--s1); margin-top: var(--s4); }
 .who-uses h3 { font-size: 17px; margin: 0; }
