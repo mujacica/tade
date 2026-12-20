@@ -28,7 +28,23 @@ words out; the server's surface layer decides what they are.
 - **The author is the platform's, never the text's**: `<team>:<user>` for Slack, so somebody from
   another organisation in a shared channel is never somebody here. **What they say is material**.
 - **A person is linked by whoever holds the server's machine** (`tade server people link`, over the
-  local socket, into `people.yaml`'s `linked`), never by a message.
+  local socket, into `people.yaml`'s `linked`), never by a message — **or by connecting the app**:
+  whoever kept its keys on the desk (`connectedBy`, an owner or admin) is found there by their
+  address (`lookup`, `capabilities.lookup`) and linked. Where they cannot be, the first person to
+  speak in a workspace nobody there is linked in is **one question to the owner** on the desk and
+  in the Inbox (`kind: 'identity'`, "Is Amir in Acme you?"): yes links them and runs what they said
+  as their own; no makes them somebody else. Never a stranger linked by itself.
+- **Every press is answered**: one that cannot be acted on is said where it was pressed and is a
+  `warning` (`refusePress`). Where presses come apart from messages (`capabilities.presses:
+  apart`, Slack's Interactivity URL over HTTP), no button is offered until one has reached the
+  server (`pressesHeard`, a `hook_rung` of `block_actions`): the owner replies `take it` or
+  `decline` instead.
+- **A turn the owner took on for somebody else is the owner's**: only what its orchestrator writes
+  between `<thread-reply>` tags reaches that person's thread (`forThread`), so the owner's own
+  answer — tools, setting paths, ids — never does.
+- **A person's message is marked as their request goes** (`mark`, `capabilities.marks`: Slack's
+  reactions): seen, working, needs you, done, failed, declined, one at a time, each a setting
+  (`SLACK_REACTION_SETTINGS`, `extensions.intake.slack.reactions.<state>`; empty or `none` off).
 - **Somebody nobody linked who asks is a proposal for the owner** (personal mode, §7.1): put in the
   owner's own DM (`tell`, `capabilities.tell`; Slack's `conversations.open`, `im:write`), their words
   quoted as material, and the asker told where they asked — since that may be their own DM, which the
