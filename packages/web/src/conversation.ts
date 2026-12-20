@@ -1,3 +1,4 @@
+import { clippedPreview, failurePreview, resultLine } from '@tade/core/pure'
 import { callKey } from './answered.ts'
 import { commandOut, type Places } from './command.ts'
 import type { Call, Said, TurnRow } from './protocol.ts'
@@ -133,6 +134,69 @@ export function callOf(
 
 function answeredOf(result: string | null): Call['answered'] {
   return result === null ? 'none' : result === '' ? 'nothing' : 'words'
+}
+
+/** The most of a line read before it is cleaned: past what any line under a call shows. */
+const LINE_MOST = 2_000
+
+/**
+ * What a call of the conversation with Tade answered, in the one line the
+ * window's strip draws under it (`CallSchema.preview`): the sentence a failure
+ * says, or the answer's own summary (`resultPreview`) — read whole, then
+ * cleaned by the screen's rule, then cut to the window's length, so a cut never
+ * leaves half of something cleaning would have taken out. Null while it runs
+ * and where it answered nothing.
+ */
+export function previewOf(
+  tool: string,
+  outcome: string,
+  result: string | null,
+  known: readonly string[],
+): string | null {
+  if (result === null || result.trim() === '' || outcome === 'running') return null
+  const failed = outcome === 'failed'
+  const line = failed ? failurePreview(result) : resultLine(result, tool)
+  // Only as much as a line can show is cleaned here, on the window's thread, and
+  // never the word the cut lands in: half a key is a key cleaning cannot see.
+  const read = line.length > LINE_MOST ? line.slice(0, LINE_MOST).replace(/\S*$/, '…') : line
+  const said = oneLine(cleanText(read, known).text)
+  if (said === '') return null
+  return failed ? said : clippedPreview(said)
+}
+
+/** Each line's preview, and what it was made from: made again only when one of those moves. */
+const previews = new Map<
+  string,
+  { result: string | null; outcome: string; known: readonly string[]; said: string | null }
+>()
+
+/** `previewOf` for one line of the conversation, kept as `callFor` keeps its call. */
+export function previewFor(
+  id: string,
+  tool: string,
+  outcome: string,
+  result: string | null,
+  known: readonly string[],
+): string | null {
+  const was = previews.get(id)
+  if (
+    was !== undefined &&
+    was.result === result &&
+    was.outcome === outcome &&
+    sameKeys(was.known, known)
+  ) {
+    previews.delete(id)
+    previews.set(id, was)
+    return was.said
+  }
+  const said = previewOf(tool, outcome, result, known)
+  previews.delete(id)
+  previews.set(id, { result, outcome, known, said })
+  if (previews.size > KEPT_CALLS) {
+    const oldest = previews.keys().next().value
+    if (oldest !== undefined) previews.delete(oldest)
+  }
+  return said
 }
 
 /** How long an answer is, in characters, before it is cleaned off this thread: about 4ms here. */

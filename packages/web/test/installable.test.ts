@@ -263,6 +263,7 @@ describe('the real folder', () => {
       'next/shell-grid.js',
       'next/shell-screen.js',
       'next/shells.js',
+      'next/talk-find.js',
       'next/timeline-screen.js',
       'next/tree-checks.js',
       'next/tree-edit.js',

@@ -541,17 +541,26 @@ async function looked(
   await context.close()
 }
 
-/** A long command is three lines until `more`, and every line of it after. */
+/**
+ * A long command is cut on its line as the window cuts it (`toolDetail`), and is
+ * whole once its call is opened.
+ */
 async function foldsWhole(page: Page, where: string): Promise<void> {
-  const asked = `(() => { const one = document.querySelector('.ui-call-words'); const style = getComputedStyle(one); return { lines: Math.round(one.getBoundingClientRect().height / parseFloat(style.lineHeight)), hides: style.overflowY !== 'visible' } })()`
-  const look = async () => (await page.evaluate(asked)) as { lines: number; hides: boolean }
-  const shut = await look()
-  await page.click('.calls .ui-call-press')
+  const line = async () =>
+    String(
+      await page.evaluate(`document.querySelector('.tade .tl-call .ui-call-words').textContent`),
+    )
+  const shut = await line()
+  await page.click('.tade .tl-call .ui-call-press')
   await page.waitForTimeout(150)
-  const open = await look()
-  note('a long command folds', where, shut.lines === 3 && shut.hides, JSON.stringify(shut))
-  note('and opens whole', where, open.lines > 3 && !open.hides, JSON.stringify(open))
-  await page.click('.calls .ui-call-press')
+  const whole = String(
+    await page.evaluate(
+      `document.querySelector('.tade .tl-call .ui-call-body:not([hidden]) pre')?.textContent ?? ''`,
+    ),
+  )
+  note('a long command is cut', where, shut.endsWith('…"') && shut.length < 60, shut)
+  note('and opens whole', where, whole.split('--only-this-one').length > 40, whole.slice(0, 60))
+  await page.click('.tade .tl-call .ui-call-press')
   await page.waitForTimeout(150)
 }
 
@@ -575,7 +584,8 @@ async function written(made: Engine, origin: string, state: object): Promise<voi
   const words = 'The **retry loop** gives up after three tries, and says so in the log. '
   const line = said('reply', -0.01, '', { streaming: true })
   put(line)
-  const reads = `document.querySelector('.tade .ti-answer:last-of-type, .tade .ti-answer:nth-last-child(2)').textContent.length`
+  // The newest answer: nothing is drawn under it while it is being written, as in the window.
+  const reads = `[...document.querySelectorAll('.tade .ti-answer')].at(-1).textContent.length`
   let seen = 0
   let worst = 0
   const from = Date.now()
@@ -629,8 +639,9 @@ async function readBack(made: Engine, origin: string, state: object): Promise<vo
     await page.mouse.wheel(0, -2_400)
     await page.waitForTimeout(60)
     at = Number(await page.evaluate(`document.querySelector('.talk-scroll').scrollTop`))
-    const top = await page.evaluate(`document.querySelector('.ti-top')?.textContent ?? ''`)
-    if (String(top).includes('starts here') && at < 1) break
+    // The start of it, as the window's strip has it: nothing more said before.
+    const top = await page.evaluate(`document.querySelector('.ti-top') !== null`)
+    if (top === false && at < 1) break
   }
   const first = await page.evaluate(`document.querySelector('.ti-you')?.textContent ?? ''`)
   note(
@@ -702,16 +713,18 @@ async function found(made: Engine, origin: string, state: object): Promise<void>
     }
     const text = (selector: string) =>
       page.evaluate(`document.querySelector('${selector}')?.textContent ?? ''`).then(String)
+    // As the window's strip: no model over the conversation, and a device's words
+    // with the window's line under them.
     note(
-      'model',
+      'no model',
       where,
-      (await text('.tade .sub')) === 'Runs on claude-opus-5-5',
-      await text('.tade .sub'),
+      (await text('.tade .mh')).includes('opus') === false,
+      await text('.tade .mh'),
     )
     const by = await page.evaluate(
       `[...document.querySelectorAll('.tade .ti-you .by-line')].at(-1)?.textContent`,
     )
-    note('device', where, by === 'From Kitchen iPad', String(by))
+    note('device', where, by === 'from Kitchen iPad, not from you', String(by))
     await shot('found-0-heading')
     await measured(page, size, `${where} heading`)
     const find = async (words: string) => {
@@ -954,7 +967,7 @@ async function sent(made: Engine, origin: string, state: object): Promise<void> 
     String(offered),
   )
   // A call opens onto what it was handed and what it answered.
-  await page.click('.tade .calls .ui-call-press:not([hidden])')
+  await page.click('.tade .tl-call .ui-call-press:not([hidden])')
   await page.waitForTimeout(300)
   const opened = await page.evaluate(
     `document.querySelector('.tade .ui-call-body:not([hidden])')?.textContent ?? ''`,

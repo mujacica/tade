@@ -126,15 +126,17 @@ describe('the top heading, on a phone and beside the list', () => {
     expect(tops(pane.node)).toEqual([])
   })
 
-  it('is Tade, where the conversation is the screen', () => {
+  it('is the orchestrator, as the window’s tab names it, where the conversation is the screen', () => {
     const talk = talkScreen(ctx)
     const at = (on: boolean, alone: boolean) => {
       talk.update({ store, rows, now: NOW, on, alone })
       return tops(talk.node)
     }
-    expect(at(true, true)).toEqual(['Tade'])
+    // No model or harness beside it: the window says neither over its conversation.
+    expect(at(true, true)).toEqual(['orchestrator'])
     // Wide, it still has the screen to itself: the list is hidden, so it is the heading.
-    expect(at(true, false)).toEqual(['Tade'])
+    expect(at(true, false)).toEqual(['orchestrator'])
+    expect(talk.node.querySelector('.sub')).toBeNull()
     expect(at(false, true)).toEqual([])
   })
 

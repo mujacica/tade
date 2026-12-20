@@ -1,11 +1,10 @@
-// The conversation as what is drawn, one item under another: what you said, an
-// answer, a run of tool calls, what Tade told the orchestrator, and what has
-// not been sent yet. Pure: lines in, items out (`test/desk-talk.test.ts`).
+// The conversation as what is drawn, one item under another, as the window's
+// strip draws it (`transcript-view.ts`): what you said, an answer, a run of tool
+// calls, what Tade did, and what has not been sent yet. Pure: lines in, items
+// out (`test/desk-talk.test.ts`).
 
 import { toolNamed } from '../glyphs.js'
-
-/** A run of calls longer than this is one line that opens onto all of them. */
-export const RUN_FOLDS = 3
+import { notFromYou } from '../talk-words.js'
 
 /**
  * The items, oldest first. `waiting` is what was typed here and is not in the
@@ -15,22 +14,16 @@ export function itemsOf(lines, waiting = [], gap = null) {
   const items = []
   for (const line of lines) {
     if (line.id === gap) items.push({ key: 'gap', kind: 'gap', loose: true })
-    if (line.kind !== 'tool') {
-      const kind = KINDS[line.kind] ?? 'note'
-      if (kind === 'answer' && line.text === null && line.streaming !== true) continue
-      items.push({ key: line.id, kind, line })
-      continue
-    }
-    const last = items.at(-1)
-    if (last?.kind === 'calls') last.calls.push(line)
-    // Named by its first call, so a run that grows stays the one that was opened.
-    else items.push({ key: `c${line.id}`, kind: 'calls', calls: [line] })
+    // A call is a line of its own, as the window draws one: nothing folds a run of them.
+    const kind = line.kind === 'tool' ? 'tool' : (KINDS[line.kind] ?? 'note')
+    if (kind === 'answer' && line.text === null && line.streaming !== true) continue
+    items.push({ key: line.id, kind, line })
   }
   for (const one of waiting) items.push({ key: `w${one.key}`, kind: 'waiting', waiting: one })
   // A day is said once, over the first thing said in it.
   let day = null
   for (const item of items) {
-    const at = item.line?.at ?? item.calls?.[0].at
+    const at = item.line?.at
     if (at === undefined) continue
     const now = dayOf(at)
     item.day = now === day ? null : now
@@ -44,7 +37,7 @@ const KINDS = {
   reply: 'answer',
   own: 'answer',
   tade: 'note',
-  routed: 'note',
+  routed: 'routed',
   problem: 'problem',
   suggestion: 'offer',
 }
@@ -73,20 +66,6 @@ const MONTHS = [
   ...['January', 'February', 'March', 'April', 'May', 'June'],
   ...['July', 'August', 'September', 'October', 'November', 'December'],
 ]
-
-/** What a run of calls shows closed: all of a short one, or only what is still going. */
-export function runOf(calls) {
-  if (calls.length <= RUN_FOLDS) return { folded: [], shown: calls }
-  const going = calls.filter((one) => one.outcome === 'running')
-  return { folded: calls.filter((one) => one.outcome !== 'running'), shown: going }
-}
-
-/** A folded run in words: how many, and the ones that failed. */
-export function runSaid(calls) {
-  const failed = calls.filter((one) => one.outcome === 'failed').length
-  const said = calls.length === 1 ? '1 step' : `${calls.length} steps`
-  return failed === 0 ? said : `${said}, ${failed} failed`
-}
 
 /**
  * A call in plain words: what it did, or is doing. What it was handed is beside
@@ -129,13 +108,37 @@ export function briefSaid(brief) {
     .join(' · ')
 }
 
-/** Who said a line, where it was not typed on this device; empty where it was. */
+/**
+ * The window's line under words somebody else said (`notFromYou`): never under
+ * the person's own — typed at the machine, or on this device — and a device by
+ * the name the person gave it, where this machine knows which device it was.
+ */
 export function fromSaid(line, device) {
   const from = line.from ?? ''
-  if (from === 'you') return 'At the machine'
-  if (from === '' || from === device || from === `device ${device}`) return ''
-  // The name the person gave it, where this machine knows which device it was.
-  return `From ${line.device ?? 'another device'}`
+  if (from === '' || from === 'you' || from === device || from === `device ${device}`) return ''
+  return notFromYou(line.device ?? 'another device')
+}
+
+/** The longest one of a call's values runs on its line, as the window's `toolDetail` cuts it. */
+export const DETAIL_MOST = 48
+
+/**
+ * What a call was handed, on its line, as the window says it (`toolDetail`):
+ * each value cut to `DETAIL_MOST` with `…`, a quoted one inside its quotes. The
+ * whole of it is in the call, opened.
+ */
+export function detailOf(brief) {
+  if (typeof brief !== 'string') return ''
+  return brief
+    .split(' · ')
+    .map((part) => {
+      const quoted = part.length > 1 && part.startsWith('"') && part.endsWith('"')
+      const words = quoted ? part.slice(1, -1) : part
+      const cut =
+        words.length > DETAIL_MOST ? `${words.slice(0, DETAIL_MOST - 1).trimEnd()}…` : words
+      return quoted ? `"${cut}"` : cut
+    })
+    .join(' · ')
 }
 
 /**
@@ -170,7 +173,6 @@ const isName = (char) => char !== undefined && /[\w/-]/.test(char)
 
 /** Every line whose words have these in them, newest first: what Find looks through. */
 export function wordsOf(line) {
-  if (line.kind === 'tool')
-    return `${callSaid(line.tool, line.outcome)} ${briefSaid(line.call?.brief)}`
+  if (line.kind === 'tool') return `${toolNamed(line.tool)} ${briefSaid(line.call?.brief)}`
   return line.text?.words ?? ''
 }

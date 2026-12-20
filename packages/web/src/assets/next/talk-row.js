@@ -1,13 +1,27 @@
-// One item of the conversation, drawn: made once for its kind and patched as it
-// changes, so what is open stays open and what is selected stays selected.
+// One item of the conversation, drawn as the window's strip draws it
+// (`transcript-view.ts`): a mark down the left — `❯` what you said, `◆` the
+// orchestrator, `●` Tade, `→` where its grammar sent something, `?` something
+// worth asking, `✗` what went wrong — and a call on its own line, `✓ name ·
+// what it was handed`, with what it answered in one line under it. Made once
+// for its kind and patched as it changes, so what is open stays open and what
+// is selected stays selected. The marks and words are `@tade/core`'s
+// (`talk-words.js`); the look is the page's own.
 
 import { callIn, callRow, wordsIn } from '../conversation.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
+import {
+  READING_BEFORE,
+  SAID_BEFORE,
+  SUGGESTION_ASKS,
+  TALK_LEGEND,
+  TALK_MARKS,
+  thinkingSaid,
+} from '../talk-words.js'
 import { button, foldable, markIn, markOf, sureButton } from './make.js'
 import { lostSaid } from './outbox.js'
 import { HOME, pathOf } from './place.js'
-import { briefSaid, callSaid, daySaid, fromSaid, refsIn, runOf, runSaid } from './talk-items.js'
+import { daySaid, detailOf, fromSaid, refsIn } from './talk-items.js'
 
 /** Words longer than this fold, with a press that shows them all. */
 const YOURS_FOLDS = 1_400
@@ -19,20 +33,21 @@ const REFS_SHOWN = 6
 const KINDS = {
   you: { make: youOf, fill: youIn },
   answer: { make: answerOf, fill: answerIn },
-  calls: { make: callsOf, fill: callsIn },
-  note: { make: noteOf, fill: noteIn },
-  problem: { make: problemOf, fill: problemIn },
+  tool: { make: toolOf, fill: toolIn },
+  note: { make: () => marked('tade', noteBody()), fill: noteIn },
+  routed: { make: () => marked('routed', el('p')), fill: plainIn },
+  problem: { make: () => marked('problem', el('p'), 'note'), fill: plainIn },
   offer: { make: offerOf, fill: offerIn },
   waiting: { make: waitingOf, fill: waitingIn },
   gap: { make: () => lineOf('Reading what was said in between…'), fill: () => {} },
   top: { make: topOf, fill: topIn },
   doing: { make: doingOf, fill: doingIn },
-  none: { make: () => lineOf('Nothing said yet.'), fill: () => {} },
+  none: { make: legendOf, fill: () => {} },
 }
 
 /**
  * The items' own making and filling. `on`: `ask(words)`, `again(key)`,
- * `change(key)`, `clear(key)`, `retry()`.
+ * `change(key)`, `clear(key)`, `retry()`, `earlier()`.
  */
 export function rowsOf(on) {
   return {
@@ -56,49 +71,73 @@ export function rowsOf(on) {
   }
 }
 
-/** About how tall an item is, until it has been drawn. */
+/**
+ * About how tall an item is, until it has been drawn: each line's height, and
+ * the room around it (`talk.css`: 8px under every line, 12px more over what
+ * you said). A guess too tall is a row that shrinks as it is measured, which
+ * moves what is under somebody reading.
+ */
 export function guess(item) {
   const lines = (words) => 1 + Math.floor(words.length / 80) + (words.match(/\n/g)?.length ?? 0)
   switch (item.kind) {
     case 'you':
       return (
-        44 +
+        20 +
         22 * Math.min(60, lines(item.line.text?.words ?? '')) +
         220 * (item.line.files ?? []).filter((one) => one.picture).length
       )
     case 'answer':
-      return 26 + 24 * lines(item.line.text?.words ?? '')
-    case 'calls':
-      return 18 + 36 * Math.max(1, runOf(item.calls).shown.length)
+      return 12 + 23 * lines(item.line.text?.words ?? '')
+    case 'tool':
+      return item.line.call?.preview ? 47 : 28
     case 'note':
     case 'offer':
     case 'problem':
-      return 24 + 20 * Math.min(5, lines(item.line.text?.words ?? ''))
+    case 'routed':
+      return 8 + 22 * Math.min(5, lines(item.line.text?.words ?? ''))
     default:
-      return 60
+      return 30
   }
 }
 
 const lineOf = (words) => el('p', { class: 'quiet ti-line', text: words })
 
+/**
+ * A line led by its mark: the mark for whoever is speaking, and what they said
+ * beside it, wrapped under itself as the window indents a line that wraps.
+ * `role` is what a screen reader is told the line is, where it is more than text.
+ */
+function marked(kind, body, role) {
+  const node = el('div', { class: `tl tl-${kind}`, attrs: role ? { role } : {} })
+  const mark = el('span', { class: 'tl-mark', attrs: { 'aria-hidden': 'true' } })
+  textIn(mark, TALK_MARKS[kind] ?? '')
+  return into(node, mark, body)
+}
+
 // ── what you said ───────────────────────────────────────────────────────────
 
+/**
+ * What was said to Tade, after `❯`, as the window draws it: the person's words
+ * with nothing over them, and a device's with the window's line under them —
+ * `from Kitchen iPad, not from you` — because that is the one case that would
+ * otherwise read as theirs.
+ */
 function youOf() {
   const node = el('div', { class: 'you' })
-  const from = el('p', { class: 'by-line' })
   const bubble = foldable('say-you-words', YOURS_FOLDS)
   bubble.node.classList.add('say-you')
-  into(node, from, el('div', { class: 'files' }), bubble.node)
+  const from = el('p', { class: 'by-line' })
+  into(node, el('div', { class: 'files' }), bubble.node, from)
   node.tadeBubble = bubble
-  return node
+  return marked('you', node)
 }
 
 function youIn(node, item, view) {
   const { line } = item
-  const [from, files] = node.children
+  const [files, , from] = node.lastChild.children
   // Kept, and not answered yet: Tade is on something else, or the machine that
   // answers cannot be reached.
-  const said = [fromSaid(line, view.device), line.waits === true ? 'Waiting' : '']
+  const said = [fromSaid(line, view.device), line.waits === true ? 'waiting' : '']
     .filter((words) => words !== '')
     .join(' · ')
   from.hidden = said === ''
@@ -107,7 +146,7 @@ function youIn(node, item, view) {
     files,
     (line.files ?? []).map((one) => ({ ...one, src: `/api/talk/file/${one.id}`, link: true })),
   )
-  node.tadeBubble.say(line.text?.words ?? '')
+  node.lastChild.tadeBubble.say(line.text?.words ?? '')
 }
 
 /** Pictures drawn and files named. A picture opens whole in a tab of its own; `gone` is said where it cannot be. */
@@ -143,6 +182,10 @@ const nameOf = () => into(el('span', { class: 'file' }), icon('file'), el('span'
 
 // ── an answer, and the agents it names ──────────────────────────────────────
 
+/**
+ * Words back, after `◆` where they are the orchestrator's and `●` where Tade
+ * answered in its own: as markdown, with a way to each agent they name.
+ */
 function answerOf() {
   const node = el('div', { class: 'say-tade' })
   const words = el('div')
@@ -153,13 +196,18 @@ function answerOf() {
   into(more, summary, el('div', { class: 'refs' }))
   refs.hidden = true
   more.hidden = true
-  return into(node, words, refs, more)
+  into(node, words, refs, more)
+  return marked('orchestrator', node)
 }
 
 function answerIn(node, item, view) {
   const { line } = item
-  const [words, refs, more] = node.children
+  const own = line.kind === 'own'
+  node.className = `tl tl-${own ? 'tade' : 'orchestrator'}`
+  textIn(node.firstChild, own ? TALK_MARKS.tade : TALK_MARKS.orchestrator)
+  const [words, refs, more] = node.lastChild.children
   wordsIn(words, line.text, true)
+  classOn(words, 'is-streaming', line.streaming === true)
   // A name is looked for once the answer is whole: half of one is another name.
   const said = line.streaming === true ? '' : (line.text?.words ?? '')
   const was = node.tadeRefs
@@ -200,54 +248,44 @@ function refIn(node, rows) {
 
 // ── what it did ─────────────────────────────────────────────────────────────
 
-function callsOf() {
-  const node = el('div', { class: 'calls' })
-  const steps = el('details', { class: 'steps' })
-  const line = el('summary')
-  into(line, icon('chevron'), el('span', { class: 'steps-said' }))
-  into(steps, line, el('div', { class: 'steps-list' }))
-  steps.addEventListener('toggle', () => foldedIn(steps))
-  return into(node, steps, el('div', { class: 'steps-list' }))
+/**
+ * A call on its own line, as the window draws one: how it went (`✓`, `✗`, `·`,
+ * turning while it runs), the tool's name in words and what it was handed,
+ * each value cut as the window cuts it (`detailOf`), and under it what it
+ * answered in one line (`CallSchema.preview`) — a failure's sentence in red.
+ * Pressing it opens the whole of what it was handed and answered, as the
+ * window's `more` opens a table or an error.
+ */
+function toolOf() {
+  const node = el('div', { class: 'tl tl-call' })
+  const said = el('p', { class: 'tl-said' })
+  said.hidden = true
+  return into(node, callRow(), said)
 }
 
-function callsIn(node, item) {
-  const [steps, shown] = node.children
-  const run = runOf(item.calls)
-  steps.hidden = run.folded.length === 0
-  steps.tadeCalls = run.folded
-  textIn(steps.querySelector('.steps-said'), runSaid(run.folded))
-  foldedIn(steps)
-  eachCall(shown, run.shown)
-}
-
-/** The calls in a fold, made only once somebody opens it. */
-function foldedIn(steps) {
-  if (steps.open) eachCall(steps.lastChild, steps.tadeCalls ?? [])
-}
-
-function eachCall(node, calls) {
-  node.hidden = calls.length === 0
-  keyed(
-    node,
-    calls,
-    (one) => one.id,
-    () => callRow(),
-    (row, one) =>
-      callIn(
-        row,
-        {
-          tool: callSaid(one.tool, one.outcome),
-          outcome: one.outcome ?? 'none',
-          call: one.call ? { ...one.call, brief: briefSaid(one.call.brief) } : null,
-        },
-        '/api/talk/answer',
-      ),
+function toolIn(node, item) {
+  const { line } = item
+  const [row, said] = node.children
+  const call = line.call ?? null
+  callIn(
+    row,
+    {
+      tool: line.tool,
+      outcome: line.outcome ?? 'none',
+      call: call === null ? null : { ...call, brief: detailOf(call.brief) },
+    },
+    '/api/talk/answer',
   )
+  const preview = line.outcome === 'running' ? '' : (call?.preview ?? '')
+  said.hidden = preview === ''
+  textIn(said, preview)
+  classOn(said, 'is-failed', line.outcome === 'failed')
 }
 
-// ── what Tade told the orchestrator, and the rest ───────────────────────────
+// ── what Tade did, and the rest ─────────────────────────────────────────────
 
-function noteOf() {
+/** Something Tade did or noticed, after `●`, quiet: folded where it runs long. */
+function noteBody() {
   const node = el('div', { class: 'told' })
   const words = foldable('told-words', TOLD_FOLDS)
   node.tadeWords = words
@@ -255,29 +293,31 @@ function noteOf() {
 }
 
 function noteIn(node, item) {
-  node.tadeWords.say(item.line.text?.words ?? '')
+  node.lastChild.tadeWords.say(item.line.text?.words ?? '')
 }
 
-function problemOf() {
-  const node = el('div', { class: 'wrong', attrs: { role: 'note' } })
-  return into(node, markOf('fail'), el('p'))
-}
-
-function problemIn(node, item) {
+/** Where Tade's grammar sent something (`→`), and what went wrong (`✗`, red): words alone. */
+function plainIn(node, item) {
   textIn(node.lastChild, item.line.text?.words ?? '')
 }
 
+/** Something worth asking (`?`), with the window's `ask` beside it: it goes in the box, unsent. */
 function offerOf(on) {
   const node = el('div', { class: 'offer' })
-  const press = button('Ask this', { does: () => on.ask(press.tadeAsk ?? '') })
-  return into(node, el('p', { class: 'quiet' }), press)
+  const press = button(SUGGESTION_ASKS, {
+    kind: 'bare',
+    does: () => on.ask(press.tadeAsk ?? ''),
+  })
+  into(node, el('p'), press)
+  return marked('suggestion', node)
 }
 
 function offerIn(node, item, view) {
-  const [words, press] = node.children
+  const [words, press] = node.lastChild.children
   textIn(words, item.line.text?.words ?? '')
   press.tadeAsk = item.line.ask ?? ''
   press.hidden = press.tadeAsk === '' || !view.mine
+  press.setAttribute('aria-label', `Ask: ${press.tadeAsk}`)
 }
 
 const WAITS = {
@@ -303,6 +343,7 @@ export function waitSaid(one) {
   return `${lead}${one.state === 'answered' ? ':' : '.'} ${rest.join(' ')}`
 }
 
+/** What was typed here and is not in the conversation yet: after `❯`, with where it stands under it. */
 function waitingOf(on) {
   const node = el('div', { class: 'you is-waiting' })
   const bubble = foldable('say-you-words', YOURS_FOLDS)
@@ -318,14 +359,16 @@ function waitingOf(on) {
     sureButton('Delete it', () => on.clear(key()), { sure: 'Delete it? Press again' }),
   )
   node.tadeBubble = bubble
-  return into(node, el('div', { class: 'files' }), bubble.node, line)
+  into(node, el('div', { class: 'files' }), bubble.node, line)
+  return marked('you', node)
 }
 
 function waitingIn(node, item) {
   const one = item.waiting
-  const [files, , line] = node.children
+  const body = node.lastChild
+  const [files, , line] = body.children
   const [said, again, change, clear] = line.children
-  node.tadeKey = one.key
+  body.tadeKey = one.key
   filesIn(
     files,
     one.files.map((file, at) => ({
@@ -336,7 +379,7 @@ function waitingIn(node, item) {
       link: false,
     })),
   )
-  node.tadeBubble.say(one.words)
+  body.tadeBubble.say(one.words)
   textIn(said, waitSaid(one))
   classOn(said, 'is-bad', one.state === 'refused')
   const inAir = one.state === 'sending' || one.state === 'sent'
@@ -345,30 +388,54 @@ function waitingIn(node, item) {
   clear.hidden = inAir
 }
 
+/**
+ * Over the first line: more in the record (`↑ said before this`, with the
+ * window's `more`), that it is being read, or that it could not be.
+ */
 function topOf(on) {
-  const node = el('div', { class: 'ti-line' })
+  const node = el('div', { class: 'ti-line tl-top' })
   return into(
     node,
     el('p', { class: 'quiet', attrs: { role: 'status' } }),
+    button('more', { kind: 'bare', does: () => on.earlier?.() }),
     button('Try again', { does: () => on.retry() }),
   )
 }
 
 function topIn(node, item) {
-  const [said, again] = node.children
-  textIn(said, item.said)
+  const [said, more, again] = node.children
+  const words = item.again ? item.said : item.reading ? READING_BEFORE : SAID_BEFORE
+  textIn(said, words)
+  more.hidden = item.again === true || item.reading === true
   again.hidden = item.again !== true
 }
 
+/**
+ * While the orchestrator is on a turn and nothing is coming out of it — no
+ * words arriving, no call running — the window's spinner and `thinking · 12s`.
+ * No key here stops a turn, so no `esc stops it`: the box's Stop does.
+ */
 function doingOf() {
-  return into(
-    el('p', { class: 'doing' }),
-    el('span', { attrs: { role: 'status' } }),
-    el('span', { class: 'took', attrs: { 'aria-hidden': 'true' } }),
-  )
+  // The page's own turning mark for work going on (`markOf`), where the window turns its spinner.
+  const node = el('p', { class: 'tl tl-doing', attrs: { role: 'status' } })
+  return into(node, markOf('work'), el('span', { class: 'tl-quiet' }))
 }
 
 function doingIn(node, item) {
-  textIn(node.firstChild, item.said)
-  textIn(node.lastChild, item.took ?? '')
+  textIn(node.lastChild, thinkingSaid(item.seconds ?? 0))
 }
+
+/** Nothing said yet: how to read what will be, the window's legend of marks. */
+function legendOf() {
+  const node = el('p', { class: 'tl-legend' })
+  // A mark and its words are one piece, never broken over two lines; each mark
+  // in the colour of the lines it leads, in the legend's order.
+  TALK_LEGEND.forEach(([mark, words], at) => {
+    const key = el('span', { class: `tl-key tl-key-${LEGEND_KINDS[at]}`, text: mark })
+    into(node, into(el('span'), key, ' ', el('span', { class: 'tl-quiet', text: words })))
+  })
+  return node
+}
+
+/** The kind each of the legend's marks leads, for its colour. */
+const LEGEND_KINDS = ['you', 'orchestrator', 'tade', 'call']

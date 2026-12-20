@@ -3,14 +3,13 @@ import { everyRow } from '../src/assets/next/folds.js'
 import { dateSaid, findIn, lookedSaid, passageOf } from '../src/assets/next/over.js'
 import {
   callSaid,
+  DETAIL_MOST,
   daySaid,
+  detailOf,
   fromSaid,
   type Item,
   itemsOf,
-  RUN_FOLDS,
   refsIn,
-  runOf,
-  runSaid,
   wordsOf,
 } from '../src/assets/next/talk-items.js'
 import { beatOver, linesOf, partsIn } from '../src/assets/next/talk-lines.js'
@@ -287,7 +286,7 @@ describe('who said it, and what Tade runs on', () => {
     ])
     const row = rowFor(asked({ from: 'device 0123456789abcdef' }), devices)
     expect(row.device).toBe('Kitchen iPad')
-    expect(fromSaid(row, 'another')).toBe('From Kitchen iPad')
+    expect(fromSaid(row, 'another')).toBe('from Kitchen iPad, not from you')
     // This device's own line is nobody else's.
     expect(fromSaid(row, '0123456789abcdef')).toBe('')
     const bare = rowFor(asked({ from: 'device 0123456789abcdef' }))
@@ -299,7 +298,7 @@ describe('who said it, and what Tade runs on', () => {
     for (const from of ['device fedcba9876543210', 'device 1111111111111111', 'a paired device']) {
       const row = rowFor(asked({ from }), devices)
       expect(row.device).toBeUndefined()
-      expect(fromSaid(row, 'another')).toBe('From another device')
+      expect(fromSaid(row, 'another')).toBe('from another device, not from you')
     }
     expect(
       chatRows([asked({ from: 'you' })], [], new Map([['you', 'x']]))[0]?.device,
@@ -414,12 +413,19 @@ describe('what is drawn', () => {
     itemsOf(chatOf(page(lines).store), waiting)
   const kinds = (items: Item[]) => items.map((one) => one.kind)
 
-  it('is what was said, with each run of calls one item, and what was told quietly', () => {
-    expect(kinds(drawn(deskLines()))).toEqual([
-      ...['you', 'calls', 'answer'],
-      ...['you', 'note', 'calls', 'answer'],
-      ...['you', 'calls', 'answer'],
-      ...['note', 'offer', 'problem', 'you', 'calls', 'answer'],
+  it('is what was said, each call a line of its own as the window draws it', () => {
+    const lines = deskLines()
+    const all = drawn(lines)
+    // The window folds no run of calls: each is its line, `✓ name · what it was handed`.
+    const calls = lines.filter((line) => line.kind === 'tool')
+    expect(all.filter((one) => one.kind === 'tool').map((one) => one.key)).toEqual(
+      calls.map((line) => line.id),
+    )
+    expect(kinds(all).filter((kind) => kind !== 'tool')).toEqual([
+      ...['you', 'answer'],
+      ...['you', 'note', 'answer'],
+      ...['you', 'answer'],
+      ...['note', 'offer', 'problem', 'you', 'answer'],
     ])
   })
 
@@ -432,17 +438,22 @@ describe('what is drawn', () => {
     expect(daySaid('2026-01-02', Date.parse('2026-10-08T12:00:00Z'))).toBe('Friday 2 January')
   })
 
-  it('keeps a run the same item as it grows, and folds a long one but for what is going', () => {
+  it('keeps each call its own item as more come, and where Tade routed something its own', () => {
     const run = [1, 2, 3, 4, 5].map((n) => used('Read', 10 - n, { file: `a${n}.ts` }))
-    const short = drawn(run.slice(0, RUN_FOLDS))[0]
-    const long = drawn([...run, used('Bash', 1, { command: 'pnpm test' }, 'running')])[0]
-    expect(long?.key).toBe(short?.key)
-    expect(runOf(short?.calls ?? []).folded).toEqual([])
-    const now = runOf(long?.calls ?? [])
-    expect(now.folded).toHaveLength(5)
-    expect(now.shown.map((one) => one.outcome)).toEqual(['running'])
-    expect(runSaid(now.folded)).toBe('5 steps')
-    expect(runSaid([{ outcome: 'failed' }])).toBe('1 step, 1 failed')
+    const items = drawn([...run, used('Bash', 1, { command: 'pnpm test' }, 'running')])
+    expect(kinds(items)).toEqual(['tool', 'tool', 'tool', 'tool', 'tool', 'tool'])
+    expect(items[0]?.key).toBe(drawn(run.slice(0, 1))[0]?.key)
+    expect(items.map((one) => one.key)).toEqual([...run.map((line) => line.id), items[5]?.key])
+    expect(kinds(drawn([said('routed', 1, 'start · tade/one')]))).toEqual(['routed'])
+  })
+
+  it('cuts each value a call was handed as the window does, and keeps its quotes', () => {
+    const long = 'x'.repeat(80)
+    expect(detailOf(`tade · "${long}" · checks 2`)).toBe(
+      `tade · "${'x'.repeat(DETAIL_MOST - 1)}…" · checks 2`,
+    )
+    expect(detailOf('"git status"')).toBe('"git status"')
+    expect(detailOf(null)).toBe('')
   })
 
   it('puts what is not in the conversation yet under it', () => {
@@ -474,7 +485,7 @@ describe('a call in words', () => {
 
   it('and a line’s words are what Find looks through', () => {
     const rows = chatOf(page([used('Bash', 1, { command: 'pnpm test' })]).store)
-    expect(wordsOf(rows[0])).toContain('Ran pnpm test')
+    expect(wordsOf(rows[0])).toContain('Bash pnpm test')
     expect(wordsOf({ kind: 'reply', text: null })).toBe('')
   })
 })
@@ -507,8 +518,9 @@ describe('who said it', () => {
     expect(fromSaid({ from: DEVICE }, DEVICE)).toBe('')
     expect(fromSaid({ from: `device ${DEVICE}` }, DEVICE)).toBe('')
     expect(fromSaid({ from: null }, DEVICE)).toBe('')
-    expect(fromSaid({ from: 'you' }, DEVICE)).toBe('At the machine')
-    expect(fromSaid({ from: 'device other' }, DEVICE)).toBe('From another device')
+    // The person's own words carry no line, at the machine as in the window.
+    expect(fromSaid({ from: 'you' }, DEVICE)).toBe('')
+    expect(fromSaid({ from: 'device other' }, DEVICE)).toBe('from another device, not from you')
   })
 })
 

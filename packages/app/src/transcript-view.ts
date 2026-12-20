@@ -4,6 +4,13 @@ import {
   wrapTextWithAnsi,
 } from '@earendil-works/pi-tui/dist/utils.js'
 import { printable, printableLines } from '@tade/core/pure'
+import {
+  notFromYou,
+  READING_BEFORE,
+  SAID_BEFORE,
+  SUGGESTION_ASKS,
+  thinkingSaid,
+} from '@tade/core/talk-words'
 import type { Hit, Said, Target } from './hits.ts'
 import { type Linker, linkedRow } from './links.ts'
 import { spinner } from './model.ts'
@@ -93,6 +100,7 @@ export function transcriptLines(
 
   // Nothing said yet: how to read what will be.
   if (transcript.entries.length === 0) {
+    // The legend's words are `TALK_LEGEND`'s, which the away view's page draws too.
     plainText(
       ` ${skin.you('❯')} ${skin.hint('what you say   ')}${skin.signal('◆')} ${skin.hint('the orchestrator   ')}${skin.busy('●')} ${skin.hint('what Tade did   ')}${skin.done('✓')}${skin.bad('✗')} ${skin.hint('its tools')}`,
     )
@@ -100,10 +108,10 @@ export function transcriptLines(
 
   // More of the conversation above this, in its harness's record: scrolling
   // up to here reads it, and so does pressing this.
-  if (transcript.earlier?.asking) plainText(`  ${skin.hint('… reading what was said before')}`)
+  if (transcript.earlier?.asking) plainText(`  ${skin.hint(READING_BEFORE)}`)
   else if (transcript.earlier) {
     const row = new Row(width, skin, pointer)
-    row.text(`  ${skin.hint('↑ said before this')}`)
+    row.text(`  ${skin.hint(SAID_BEFORE)}`)
     row.right((r) => r.button('more', { kind: 'action', name: 'transcript-earlier' }).space())
     const built = row.build()
     lines.push({ text: built.text, hits: built.hits })
@@ -117,7 +125,7 @@ export function transcriptLines(
       else if (line.target) {
         const row = new Row(width, skin, pointer)
         row.text(line.text)
-        row.right((r) => r.button(line.button ?? 'ask', line.target as Target).space())
+        row.right((r) => r.button(line.button ?? SUGGESTION_ASKS, line.target as Target).space())
         const built = row.build()
         lines.push({ text: built.text, hits: built.hits })
       } else plainText(line.text)
@@ -131,12 +139,7 @@ export function transcriptLines(
     !transcript.entries.some((entry) => entry.kind === 'tool' && entry.state === 'running')
   if (busy && transcript.thinking !== null) {
     const seconds = Math.max(0, Math.floor((now - transcript.thinking) / 1000))
-    const said = [
-      'thinking',
-      ...(seconds >= 2 ? [`${seconds}s`] : []),
-      ...(stoppable ? ['esc stops it'] : []),
-    ].join(' · ')
-    plainText(`  ${skin.busy(spinner(now))} ${skin.hint(said)}`)
+    plainText(`  ${skin.busy(spinner(now))} ${skin.hint(thinkingSaid(seconds, stoppable))}`)
   }
   return lines
 }
@@ -165,7 +168,7 @@ function entryLines(entry: Entry, width: number, skin: Skin, now: number): Drawn
       // what the journal and the device list name a phone by, so the line
       // joins up with both.
       if (entry.from !== '' && entry.from !== 'you') {
-        out.push({ text: `  ${skin.hint(`from ${printable(entry.from)}, not from you`)}` })
+        out.push({ text: `  ${skin.hint(notFromYou(printable(entry.from)))}` })
       }
       for (const image of entry.images) {
         out.push({ text: `  ${skin.hint(`▣ ${printable(fileName(image).replace(KEPT_AS, ''))}`)}` })

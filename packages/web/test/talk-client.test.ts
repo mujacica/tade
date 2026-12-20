@@ -1,25 +1,15 @@
+import { PREVIEW_MAX, resultPreview } from '@tade/core/pure'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StillDocument } from '../scripts/still-dom.ts'
-import { toolNamed } from '../src/assets/glyphs.js'
 import { applySnapshot, chatOf, emptyStore } from '../src/assets/store.js'
-import { callDoing, doingBlock, doingOf } from '../src/assets/talk.js'
 import type { ChatIn } from '../src/input.ts'
 import { projector } from '../src/reading.ts'
 import { input, NOW, reach, talk } from './fixtures.ts'
 
-// The conversation with Tade drawn as the window's strip draws it — on the
-// conversation's own screen and in the dock at the foot of every other, with
-// one renderer — and the field that sends to it.
-//
-// **What a line is, is said by its mark and its colour, and never by colour
-// alone**: `●` Tade's news, `◆` the orchestrator's answer, `✓` a call that
-// worked, `✗` one that failed or something gone wrong, each in the tone the
-// window paints it. So every case here asks the glyph, the tone class and the
-// word a screen reader hears, in both places a line is drawn.
-//
-// In the stand-in document (`scripts/still-dom.ts`): the layout — whether the
-// Send press is as tall as the field, whether the newest line is in view — is
-// the browser harness's (`scripts/browser-desk.ts`).
+// The conversation with Tade as a page is sent it: each call with the one line
+// the window's strip draws under it, said by `@tade/core`'s own preview, so the
+// page reads what the window reads. How the page draws it is
+// `desk-talk-page.test.ts`; how it lays out in a browser, `scripts/browser-desk-talk.ts`.
 
 const was = {
   document: Reflect.get(globalThis, 'document'),
@@ -63,24 +53,6 @@ function line(n: number, over: Partial<ChatIn>): ChatIn {
   }
 }
 
-/** The four a person asked to tell apart: news, a call that worked, one that failed, an answer. */
-const FOUR: ChatIn[] = [
-  line(0, { kind: 'tade', text: 'started tade/one: there was room for it' }),
-  line(1, {
-    kind: 'tool',
-    tool: 'tade_plan',
-    outcome: 'ok',
-    call: { input: { project: 'tade', prompt: 'the agent on one' }, result: 'planned' },
-  }),
-  line(2, {
-    kind: 'tool',
-    tool: 'Bash',
-    outcome: 'failed',
-    call: { input: { command: 'git log --oneline' }, result: 'fatal: not a git repository' },
-  }),
-  line(3, { kind: 'reply', text: 'Successful tool calls now **show** what they returned.' }),
-]
-
 /** A store holding these lines, as a paired device reads them. */
 function storeOf(lines: ChatIn[], over: Parameters<typeof talk>[0] = {}) {
   const store = emptyStore()
@@ -89,47 +61,32 @@ function storeOf(lines: ChatIn[], over: Parameters<typeof talk>[0] = {}) {
   return store
 }
 
-describe('the field, while Tade answers', () => {
-  it('names the call in flight in words, with the whole of what it was handed', () => {
-    expect(callDoing('Read', '~/.tade/…/NAMES.md')).toBe('Reading ~/.tade/…/NAMES.md')
-    expect(callDoing('tade_task_create', 'tade · away-orchestrator')).toBe('Creating a task')
-    expect(callDoing('Bash', '"git log --oneline -20" · "Show history"')).toBe(
-      'Running git log --oneline -20 · Show history',
-    )
-    expect(callDoing('tade_steer', 'tade/one · "and the dock"')).toBe(
-      'Steering tade/one · and the dock',
-    )
-    // Never cut: a brief of a hundred words is a hundred words on the line.
-    const long = Array.from({ length: 100 }, (_, n) => `word${n}`).join(' ')
-    expect(callDoing('Bash', `"${long}"`)).toBe(`Running ${long}`)
-    expect(callDoing('tade_deps_check', null)).toBe('Using deps check')
-    expect(doingOf([line(1, { kind: 'reply', text: 'so', streaming: true })])).toBe(
-      'Writing its answer…',
-    )
-    expect(doingOf([])).toBe('Thinking…')
-    expect(doingOf([], { whose: 'you' })).toBe('Thinking… for you, at the machine')
-    expect(toolNamed('tade_proposal_decide')).toBe('proposal decide')
+describe('what a call answered, in its one line', () => {
+  const answered = (tool: string, outcome: ChatIn['outcome'], result: string | null) =>
+    chatOf(storeOf([line(1, { kind: 'tool', tool, outcome, call: { input: {}, result } })]))[0]
+      ?.call?.preview
+
+  it('is the window’s own preview: a record by what identifies it, a table by its count', () => {
+    const made = JSON.stringify({ id: 'tade/one', status: 'working' }, null, 2)
+    expect(answered('tade_task_create', 'ok', made)).toBe(resultPreview(made, 'tade_task_create'))
+    expect(answered('tade_task_create', 'ok', made)).toBe('tade/one · working')
+    const rows = '[{"project":"web","n":12},{"project":"api","n":3}]'
+    expect(answered('mcp_unsampled_query_run', 'ok', rows)).toBe('2 rows · project, n')
   })
-})
 
-describe('a command of many lines, while Tade runs it', () => {
-  const running = (input: unknown) =>
-    line(5, {
-      kind: 'tool',
-      tool: 'Bash',
-      outcome: 'running',
-      call: { input, result: null as unknown as string },
-    })
+  it('is a failure’s one sentence, and nothing while it runs or where it answered nothing', () => {
+    const envelope = 'answered 400: {"error":{"message":"the query timed out"}}'
+    expect(answered('Bash', 'failed', envelope)).toBe('the query timed out')
+    expect(answered('Bash', 'running', null)).toBeNull()
+    expect(answered('Bash', 'ok', '')).toBeNull()
+  })
 
-  it('takes a brief too long for a row into the box, and leaves a short one on the line', () => {
-    const long = `echo ${'x'.repeat(400)}`
-    const lines = chatOf(storeOf([...FOUR, running({ command: long })]))
-    expect(doingBlock(lines)).toBe(`command: ${long}`)
-    expect(doingOf(lines)).toBe('Running…')
-    const short = chatOf(storeOf([...FOUR, running({ command: 'git status' })]))
-    expect(doingBlock(short)).toBe('')
-    expect(doingOf(short)).toBe('Running git status…')
-    // Nothing running, nothing in a box.
-    expect(doingBlock(chatOf(storeOf(FOUR)))).toBe('')
+  it('is cut where the window cuts it, after it was cleaned', () => {
+    const long = `${'word '.repeat(60)}end`
+    const said = answered('Bash', 'ok', long) ?? ''
+    expect(said.length).toBe(PREVIEW_MAX)
+    expect(said.endsWith('…')).toBe(true)
+    // A path is taken out before anything is cut, as every line a page is sent.
+    expect(answered('Bash', 'ok', 'wrote /Users/someone/secret/plan.md')).not.toContain('/Users')
   })
 })

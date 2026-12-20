@@ -20,10 +20,6 @@
 .tade .mh h2 {
   font-size: var(--fs2);
 }
-.tade .mh h2::before {
-  content: "◆ ";
-  color: var(--st-work);
-}
 @media (min-width: 721px) {
   body.on-talk .tade {
     grid-row: 3 / 5;
@@ -224,9 +220,6 @@
 }
 .told {
   color: var(--dim);
-  font-size: var(--fs2);
-  border-left: 2px solid var(--line2);
-  padding-left: var(--s3);
 }
 .told-words {
   white-space: pre-wrap;
@@ -244,17 +237,137 @@
   white-space: pre-wrap;
 }
 .offer {
-  display: grid;
+  display: flex;
   gap: var(--s2);
-  justify-items: start;
+  align-items: baseline;
 }
 .doing > span {
   min-width: 0;
 }
-.took {
-  flex: none;
+
+/* The conversation as the window's strip draws it (`transcript-view.ts`): a
+   mark down the left, its words beside it in the page's own type, and a
+   call on its own line in mono, with what it answered in one line under it. */
+.tade .tl {
+  display: grid;
+  grid-template-columns: 1.4em minmax(0, 1fr);
+  align-items: baseline;
+}
+.tade .tl-mark,
+.tade .tl-key {
+  font:
+    600 var(--fs3) / 1 ui-monospace,
+    monospace;
+}
+.tade .tl-you > .tl-mark,
+.tade .tl-key-you {
+  color: var(--ink);
+}
+.tade .tl-orchestrator > .tl-mark,
+.tade .tl-key-orchestrator {
+  color: var(--amber);
+}
+.tade :is(.tl-tade, .tl-suggestion) > .tl-mark,
+.tade .tl-key-tade {
+  color: var(--st-work);
+}
+.tade .tl-problem {
+  color: var(--st-fail);
+}
+.tade :is(.tl-routed, .by-line, .tl-quiet, .tl-said, .ti-line) {
+  color: var(--dim);
+}
+.tade .you {
+  justify-items: start;
+}
+.tade .you .say-you {
+  max-width: none;
+  background: none;
+  padding: 0;
+  border-radius: 0;
+  font-weight: 600;
+}
+.tade .files {
+  justify-content: flex-start;
+}
+/* A call carries its own mark in its row (`✓`, `✗`), indented under the
+   marks of the lines around it as the window's `  ✓ name` is. */
+.tade .tl-call {
+  display: block;
+  padding-left: 1.4em;
+}
+.tade .tl-call .ui-call {
+  border-bottom: 0;
+}
+/* One line that wraps, as the window's `  ✓ name · detail`: the mark, then the
+   name and what it was handed run on together, the word for how it went last. */
+.tade .tl-call .ui-call-press {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  text-align: left;
+}
+.tade .tl-call .ui-call-press > * {
+  display: inline;
+}
+.tade .tl-call .glyph {
+  display: inline-block;
+  width: 1.4em;
+}
+.tade .tl-call .ui-call-brief::before {
+  content: " · ";
+}
+.tade .tl-call .ui-call-words.is-folded {
+  display: -webkit-box;
+}
+.tade .tl-call .ui-call-more {
+  margin-left: var(--s2);
+}
+.tade .tl-call .ui-call-state {
+  margin-left: var(--s2);
+}
+.tade .tl-call :is(.ui-call-name, .ui-call-brief, .tl-said) {
+  font: var(--fs2) / 1.5 var(--mono);
+}
+.tade .tl-said {
+  padding-left: 1.4em;
+  overflow-wrap: anywhere;
+}
+.tade .tl-said.is-failed,
+.tade .tl-call .is-failed .ui-call-name {
+  color: var(--st-fail);
+}
+.tade .tl-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  align-items: baseline;
+}
+.tade .tl-legend > span {
   white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+  margin-right: var(--s3);
+  word-spacing: var(--s1);
+}
+.tade .tl-top {
+  display: flex;
+  gap: var(--s2);
+  align-items: baseline;
+  justify-content: flex-start;
+}
+.tade .is-streaming > :last-child::after {
+  content: "▍";
+  color: var(--st-work);
+}
+/* Lines close together, as a terminal's, and a breath before each thing you
+   said, so exchanges read as exchanges (`transcriptLines`). The breath is
+   inside the row, never on it: as padding on `.ti-you` a slow swipe up while
+   words arrived moved the reader back 16-23px (`browser-desk-talk.ts`'s "a
+   slow swipe up"), and here 0. */
+.tade .ti {
+  padding-bottom: var(--s2);
+}
+.tade .ti-you > .tl {
+  margin-top: var(--s3);
 }
 
 /* The box. */
@@ -396,6 +509,9 @@
   .calls .ui-call-press {
     min-height: 44px;
     padding: var(--s3) 0;
+  }
+  .tade .tl-call .ui-call-press {
+    min-height: var(--tap);
   }
   .refs-more > summary,
   .calls .steps summary {

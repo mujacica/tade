@@ -98,7 +98,7 @@ describe('a line of the conversation', () => {
       one([said('asked', 1, 'Later', { from: 'device dev_7f3a9c21', ...over })]).node.querySelector(
         '.by-line',
       )
-    expect(by({ waits: true })?.textContent).toBe('Waiting')
+    expect(by({ waits: true })?.textContent).toBe('waiting')
     expect(by({})?.hidden).toBe(true)
   })
 
@@ -112,7 +112,9 @@ describe('a line of the conversation', () => {
         ],
       }),
     ])
-    expect(node.querySelector('.by-line')?.textContent).toBe('At the machine')
+    // The person's own words, after `❯` and with nothing over or under them.
+    expect(node.querySelector('.tl-mark')?.textContent).toBe('❯')
+    expect(node.querySelector('.by-line')?.hidden).toBe(true)
     expect(node.querySelector('.file')?.textContent).toBe('b.har')
     const picture = node.querySelector('.pic img')
     expect(picture?.getAttribute('src')).toBe('/api/talk/file/1-1-0')
@@ -137,27 +139,67 @@ describe('a line of the conversation', () => {
     expect(writing.node.querySelector('.ref')).toBeNull()
   })
 
-  it('that is a call says it in plain words, and opens', () => {
+  it('that answers is led by whose it is: the orchestrator’s ◆, Tade’s own ●', () => {
+    const mark = (kind: 'reply' | 'own') =>
+      one([said(kind, 1, 'Done.')]).node.querySelector('.tl-mark')?.textContent
+    expect(mark('reply')).toBe('◆')
+    expect(mark('own')).toBe('●')
+  })
+
+  it('that a device said says whose it was, as the window does', () => {
+    const { node } = one([said('asked', 1, 'Hi', { from: 'device 0000000000000000' })])
+    expect(node.querySelector('.by-line')?.textContent).toBe('from another device, not from you')
+  })
+
+  it('that is a call names it as the window does, with its answer in one line, and opens', () => {
     const { node, rows } = one([used('Bash', 1, { command: 'pnpm test' })])
-    expect(node.querySelector('.ui-call-name')?.textContent).toBe('Ran')
-    expect(node.querySelector('.ui-call-words')?.textContent).toBe('pnpm test')
+    expect(node.querySelector('.glyph')?.textContent).toBe('✓')
+    expect(node.querySelector('.ui-call-name')?.textContent).toBe('Bash')
+    expect(node.querySelector('.ui-call-words')?.textContent).toBe('"pnpm test"')
+    expect(node.querySelector('.tl-said')?.textContent).toBe('done')
     expect(rows.keeps(node)).toBe(false)
     node.querySelector('.ui-call-press')?.dispatchEvent(new StillEvent('click'))
     // What somebody opened is kept while it is off the screen.
     expect(rows.keeps(node)).toBe(true)
   })
 
-  it('of many calls is one line until it is opened', () => {
+  it('of many calls is a line each, folded into none, as the window draws them', () => {
     const run = [1, 2, 3, 4, 5].map((n) => used('Read', 10 - n, { file: `a${n}.ts` }))
-    const { node, rows } = one(run)
-    expect(rows.keeps(node)).toBe(false)
-    expect(node.querySelector('.steps-said')?.textContent).toBe('5 steps')
-    expect(node.querySelectorAll('.ui-call')).toHaveLength(0)
-    const steps = node.querySelector('.steps')
-    if (steps !== null) steps.open = true
-    steps?.dispatchEvent(new StillEvent('toggle'))
-    expect(node.querySelectorAll('.ui-call')).toHaveLength(5)
-    expect(rows.keeps(node)).toBe(true)
+    const all = drawn(run)
+    expect(all.map(({ node }) => node.querySelector('.ui-call-name')?.textContent)).toEqual([
+      'Read',
+      'Read',
+      'Read',
+      'Read',
+      'Read',
+    ])
+    expect(all[0]?.node.querySelector('.steps')).toBeNull()
+  })
+
+  it('that failed says its one sentence in red, and one still going says nothing under it', () => {
+    const failed = one([
+      used('Bash', 1, { command: 'git log' }, 'failed', 'fatal: not a git repository\nmore'),
+    ]).node
+    expect(failed.querySelector('.glyph')?.textContent).toBe('✗')
+    const said = failed.querySelector('.tl-said')
+    expect(said?.textContent).toBe('fatal: not a git repository')
+    expect(said?.classList.contains('is-failed')).toBe(true)
+    const going = one([used('Bash', 1, { command: 'pnpm test' }, 'running')]).node
+    expect(going.querySelector('.tl-said')?.hidden).toBe(true)
+  })
+
+  it('that is nothing yet is the window’s legend of marks', () => {
+    const rows = rowsOf(on)
+    const node = rows.create({ key: 'none', kind: 'none' }) as StillElement
+    expect(node.textContent).toBe('❯ what you say◆ the orchestrator● what Tade did✓✗ its tools')
+  })
+
+  it('that is a turn with nothing to show yet says thinking, and for how long', () => {
+    const rows = rowsOf(on)
+    const item = { key: 'doing', kind: 'doing', seconds: 12 }
+    const node = rows.create(item) as StillElement
+    rows.fill(node, item, drawn([])[0]?.view ?? { now: NOW })
+    expect(node.querySelector('.tl-quiet')?.textContent).toBe('thinking · 12s')
   })
 
   it('that Tade offers goes in the box and is not sent', () => {

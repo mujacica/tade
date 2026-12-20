@@ -2,7 +2,7 @@ import type { PlanStanding, Spend } from '@tade/core'
 import { projectRev, taskRev } from './acting.ts'
 import { chatWords } from './chat-words.ts'
 import { commandShown } from './command.ts'
-import { type CallWaiting, callFor } from './conversation.ts'
+import { type CallWaiting, callFor, previewFor } from './conversation.ts'
 import { deskRow } from './desk.ts'
 import { intakeRow, runRow, sourceRow } from './factory.ts'
 import { withoutPaths } from './fields.ts'
@@ -454,18 +454,19 @@ export function withCalls(rows: readonly ChatRow[], talk: TalkIn | null): ChatRo
   const made = rows.map((row) => {
     const line = held.get(row.id)
     if (line?.call === null || line?.call === undefined) return row
-    return {
-      ...row,
-      call: callFor(
-        row.id,
-        line.call.input,
-        line.call.result,
-        talk.known,
-        talk.places,
-        line.call.id ?? null,
-        later,
-      ),
-    }
+    const call = callFor(
+      row.id,
+      line.call.input,
+      line.call.result,
+      talk.known,
+      talk.places,
+      line.call.id ?? null,
+      later,
+    )
+    if (call === null) return { ...row, call }
+    // The line the window draws under it, which no record is asked for.
+    const preview = previewFor(row.id, line.tool, line.outcome, line.call.result, talk.known)
+    return { ...row, call: { ...call, preview } }
   })
   if (waiting.length > 0) talk.later?.(waiting)
   return made

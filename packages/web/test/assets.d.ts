@@ -104,6 +104,17 @@ declare module '*/assets/attention.js' {
   export function notify(came: readonly Item[], doc?: unknown): Promise<boolean>
 }
 
+declare module '*/assets/talk-words.js' {
+  type Words = typeof import('@tade/core/talk-words')
+  export const TALK_MARKS: Words['TALK_MARKS']
+  export const TALK_LEGEND: Words['TALK_LEGEND']
+  export const notFromYou: Words['notFromYou']
+  export const thinkingSaid: Words['thinkingSaid']
+  export const SAID_BEFORE: Words['SAID_BEFORE']
+  export const READING_BEFORE: Words['READING_BEFORE']
+  export const SUGGESTION_ASKS: Words['SUGGESTION_ASKS']
+}
+
 declare module '*/assets/call-words.js' {
   type Words = typeof import('@tade/core/call-words')
   export const kindOf: Words['kindOf']
@@ -220,9 +231,6 @@ declare module '*/assets/shell.js' {
 declare module '*/assets/talk.js' {
   export function reasonFor(talk: unknown): string
   export function draftStore(): { get(): string; set(said: unknown): void }
-  export function doingOf(lines: readonly unknown[], talk?: unknown): string
-  export function callDoing(tool: unknown, brief: string | null): string
-  export function doingBlock(lines: readonly unknown[]): string
 }
 
 declare module '*/assets/markdown.js' {
@@ -1703,7 +1711,6 @@ declare module '*/assets/next/talk-lines.js' {
 }
 
 declare module '*/assets/next/talk-items.js' {
-  export const RUN_FOLDS: number
   export interface Item {
     key: string
     kind: string
@@ -1718,10 +1725,10 @@ declare module '*/assets/next/talk-items.js' {
     gap?: string | null,
   ): Item[]
   export function daySaid(day: string, now: number): string
-  export function runOf(calls: readonly any[]): { folded: any[]; shown: any[] }
-  export function runSaid(calls: readonly { outcome: string | null }[]): string
+  export const DETAIL_MOST: number
+  export function detailOf(brief: string | null | undefined): string
   export function callSaid(tool: string, outcome: string | null): string
-  export function fromSaid(line: { from: string | null }, device: string): string
+  export function fromSaid(line: { from: string | null; device?: string }, device: string): string
   export function refsIn(words: string, rows: readonly any[]): any[]
   export function wordsOf(line: any): string
 }
