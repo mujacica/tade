@@ -79,17 +79,36 @@ async function stopAndClose(node: NodeAgent) {
   await node.close()
 }
 
-/** The lines of a type once the journal has them: written as it happens, never awaited by what caused them. */
+/**
+ * The lines of a type once the journal has them: written as it happens, never awaited by what
+ * caused them. Paced by the journal saying it took one (`onWritten`), never by a deadline of its
+ * own: a wall-clock limit here failed whenever the machine was busy (load 24) and an agent's turn
+ * took longer than it to start. The test's own timeout is what bounds a line that never comes.
+ */
 async function linesOf(
   node: NodeAgent,
   type: 'box_paused' | 'box_resumed' | 'turn_started' | 'turn_done',
   count: number,
 ) {
-  const until = Date.now() + 10_000
-  for (;;) {
-    const lines = await node.read([type])
-    if (lines.length >= count || Date.now() > until) return lines
-    await new Promise((resolve) => setImmediate(resolve))
+  let wrote!: () => void
+  let written = new Promise<void>((resolve) => {
+    wrote = resolve
+  })
+  // Listening before the first read, so a line written between the read and the wait is heard.
+  const stop = node.onWritten((event) => {
+    if (event.type === type) wrote()
+  })
+  try {
+    for (;;) {
+      const lines = await node.read([type])
+      if (lines.length >= count) return lines
+      await written
+      written = new Promise<void>((resolve) => {
+        wrote = resolve
+      })
+    }
+  } finally {
+    stop()
   }
 }
 
@@ -132,11 +151,9 @@ describe('a box nothing needs', () => {
     const { node, boxes, later } = await aNode()
     try {
       const line = node.run({ box: 'box-idle', id: 'long', line: 'touch up; sleep 30', ms: 60_000 })
-      // Paced by the line saying it is up, never by a sleep here.
-      const until = Date.now() + 20_000
-      while ((await node.run({ box: 'box-idle', line: 'test -e up', ms: 5_000 })).code !== 0) {
-        if (Date.now() > until) throw new Error('the line never said it was up')
-      }
+      // Paced by the line saying it is up, never by a sleep or a deadline of this test's own: the
+      // test's timeout bounds a line that never comes up, however busy the machine.
+      while ((await node.run({ box: 'box-idle', line: 'test -e up', ms: 5_000 })).code !== 0) {}
       expect(await node.pauseIdle(later(IDLE_PAUSE_MS))).toEqual([])
       expect(node.runStop({ box: 'box-idle', id: 'long' }).running).toBe(true)
       await line

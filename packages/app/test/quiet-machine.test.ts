@@ -58,6 +58,14 @@ const PROGRAMS_PER_MINUTE = 20
 /** `ps` samples a beat where the machine has no `/proc`: the one, shared by everybody. */
 const SAMPLES_PER_BEAT = process.platform === 'linux' ? 0 : 1
 
+/**
+ * How long the measuring may take, real time: a ceiling per beat rather than one for the whole.
+ * Every beat is real git and `ps` — 331 of them, 54 s on a quiet laptop — so the suite's three
+ * minutes was a measure of the machine, and at load 24 it ran out with nothing wrong. Two seconds a
+ * beat, a minute for each start: still a ceiling, and `settled` still says which beat stuck.
+ */
+const SETUP_MS = (BEATS + 1 + 60_000 / BEAT_MS) * 2_000 + 2 * 60_000
+
 /** What a start of Tade may read where everything it read last time is as it was. */
 const SECOND_START_BYTES = 1024 * 1024
 
@@ -298,7 +306,7 @@ describe('a quiet machine', () => {
       [...reads.byPath()].filter(([path]) => !LIVE.some((live) => path.startsWith(live))),
     )
     measured.secondStartBytes = [...measured.secondStartReads.values()].reduce((a, b) => a + b, 0)
-  })
+  }, SETUP_MS)
 
   afterAll(async () => {
     await stop()
