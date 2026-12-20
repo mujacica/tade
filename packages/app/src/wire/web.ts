@@ -63,6 +63,7 @@ import {
   type WebFinding,
   type WebHooks,
   type WebReading,
+  type WebRestarting,
   type WebSentPicture,
   type WebServer,
   type WebVoice,
@@ -260,10 +261,13 @@ export class Away implements Subject {
   private readers = 0
   /** The certificate and the version, while a public listener is up (`web-public.ts`). */
   private readonly health: PublicHealth
+  /** One reload door for the verb and the compatibility restart route. */
+  private readonly restarting: WebRestarting
 
   constructor(wire: Wiring, deps: AwayDeps) {
     this.wire = wire
     this.deps = deps
+    this.restarting = restartingFrom(wire, deps.reloadStops)
     this.log = toldTo(wire, (said) => deps.news(said))
     this.health = new PublicHealth({
       look: () => wire.opts.certificate ?? null,
@@ -644,7 +648,7 @@ export class Away implements Subject {
         this.talking() ? pictureSaid(this.wire.state.transcript, id) : Promise.resolve(null),
       looking: (device, at) => this.push.looking(device, at),
       // Tade started again from the person's own phone, as the strip's reload.
-      restarting: restartingFrom(this.wire, this.deps.reloadStops),
+      restarting: this.restarting,
       // `/login` from the person's own phone: its sign-in, run here and typed into from there.
       orchestratorSignIn: this.signIn,
       // Settings › Accounts, and an account's sign-in from away.
@@ -1441,7 +1445,7 @@ export class Away implements Subject {
       settings: this.deps.settings,
       known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
       factory: () => this.collections(),
-      face: () => this.deps.plain ?? {},
+      face: () => ({ ...(this.deps.plain ?? {}), reload: this.restarting }),
       agent: (req) => this.deps.lifecycle.agents().startAsked(req),
       openAt: (req) => this.deps.lifecycle.projects().openAt(req),
       projectRev: (name) => {

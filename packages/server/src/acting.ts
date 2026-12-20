@@ -254,6 +254,8 @@ export class ServerActs {
      * device is the server's own record of, never from what it says.
      */
     refuses?: (user: string, task: string | null) => string | null
+    /** Whether this user is the server's owner, read at every owner-only act. */
+    owner?: (user: string) => boolean
     /**
      * The server's own door for a tool server's browser sign-in
      * (`mcp-oauth.ts`), the one the desk's Setup row presses. While no Tade of
@@ -272,11 +274,13 @@ export class ServerActs {
       opts.signIn ?? null,
     )
     if (opts.refuses) acts.refuses = opts.refuses
+    if (opts.owner) acts.owner = opts.owner
     if (opts.places) acts.places = opts.places
     return acts
   }
 
   private places: ((user: string) => PlaceSource | null) | null = null
+  private owner: (user: string) => boolean = () => false
 
   /**
    * A verb for one of this user's own linked local Tades (`hub.ts`): who may
@@ -295,6 +299,14 @@ export class ServerActs {
     const read = verb.read(body)
     if (!read.ok) return { outcome: null, again: false, refused: 'malformed' }
     const asked = read.asked
+    // The relayed half has no owner proof of its own; it refuses these too.
+    if (asked.ownerOnly === true) {
+      return {
+        outcome: null,
+        again: false,
+        refused: 'owner-only acts are not relayed; use the owner’s own Away device',
+      }
+    }
     // The person may act at all; that Tade's projects are its own, never this server's grants.
     const refused = this.refuses(asker.user, null)
     if (refused !== null) return { outcome: null, again: false, refused }
@@ -495,6 +507,12 @@ export class ServerActs {
 
   private refuses: (user: string, task: string | null) => string | null = () => null
 
+  private ownerRefusal(verb: Verb, user: string): string | null {
+    return verb.ownerOnly === true && !this.owner(user)
+      ? 'only the owner may reload Tade from Away'
+      : null
+  }
+
   /** Each user's own Tade's verbs, and where its tasks stand, while it holds the server (`hold`). */
   private readonly held = new Map<string, { acting: WebActing; standing: Standing | null }>()
 
@@ -547,6 +565,8 @@ export class ServerActs {
     const read = verb.read(rest)
     if (!read.ok) return { outcome: null, again: false, refused: 'malformed' }
     const asked = read.asked
+    const ownerRefused = this.ownerRefusal(verb, asker.user)
+    if (ownerRefused !== null) return { outcome: null, again: false, refused: ownerRefused }
     const refused = this.refuses(asker.user, targetOf(asked) || null)
     if (refused !== null) return { outcome: null, again: false, refused }
     const bound = boundTo(asker.device, asked)

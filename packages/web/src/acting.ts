@@ -492,6 +492,8 @@ export interface WebActing extends PressActing {
   note(call: NoteCall, from: From): Promise<Outcome>
   tool(call: ToolCall, from: From): Promise<Outcome>
   update(call: UpdateCall, from: From): Promise<Outcome>
+  /** Reload Tade itself, only through the owner's device gate (`ownerOnly`). */
+  reload(call: ReloadCall, from: From): Promise<Outcome>
   chat(call: ChatCall, from: From): Promise<Outcome>
   open(call: OpenCall, from: From): Promise<Outcome>
   template(call: TemplateCall, from: From): Promise<Outcome>
@@ -549,6 +551,15 @@ export interface PublishCall {
 export interface UpdateCall {
   was: string
   what: string
+}
+
+/** Reload Tade on the code on disk now. `was` and `stops` name the terminals shown. */
+export interface ReloadCall {
+  was: string
+  /** How many terminals the device was told would close. */
+  stops: number
+  /** False asks for the warning; true is the one confirmation tap. */
+  confirm: boolean
 }
 
 /** A chat opened with a harness, brought back or closed, by the list's own key. */

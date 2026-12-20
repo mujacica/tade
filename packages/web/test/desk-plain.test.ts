@@ -1,3 +1,4 @@
+import { reloadWarning as panelWarning } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { AccountsCall } from '../src/accounts.ts'
 import {
@@ -14,6 +15,7 @@ import {
   devicesPage,
   reloadPart,
   reloadSaid,
+  reloadWarning,
   toldOf,
 } from '../src/assets/next/plain-own.js'
 import { AwayAskSchema } from '../src/away-there.ts'
@@ -265,16 +267,28 @@ describe('devices', () => {
 })
 
 describe('reloading Tade', () => {
-  it('says what a restart does to the work, asks once more, and names how many terminals would stop', () => {
+  it('always offers Reload in Settings, with the panel warning and one confirmation tap', () => {
     expect(reloadPart(0).presses).toMatchObject([
-      { words: 'Restart', sure: 'Restart? Press again', post: { does: 'reload' } },
+      {
+        verb: 'reload',
+        words: 'Reload',
+        sure: '',
+        was: '0',
+        typed: { stops: 0, confirm: false },
+        post: { does: 'reload' },
+      },
     ])
-    expect(reloadPart(0).said).toContain('Agents keep working')
-    expect(reloadPart(0).said).toContain('this page reconnects by itself')
-    expect(reloadPart(3).presses[0].sure).toBe('Stop 3 and restart? Press again')
-    expect(reloadPart(3).said).toContain('3 terminals run inside the window itself')
-    expect(reloadPart(1).said).toContain('it stops and reopens where it was')
-    expect(reloadSaid(1)).toContain('1 terminal would stop')
-    expect(reloadSaid(2)).toContain('2 terminals would stop')
+    expect(reloadPart(0).said).toContain(
+      'any terminals that would close are named before you confirm',
+    )
+    expect(reloadPart(0, true).said).toBe('Agents keep working, and the conversation carries on.')
+    expect(reloadPart(3, true).presses[0].sure).toBe(
+      '3 terminals are open in this window. Reloading closes them. Agents keep working. Reload? Press again',
+    )
+    expect(reloadPart(3, true).said).toContain('3 terminals are open in this window')
+    expect(reloadPart(1, true).said).toContain('1 terminal is open in this window')
+    expect(reloadSaid(1)).toBe(reloadWarning(1))
+    expect(reloadSaid(2)).toBe(reloadWarning(2))
+    for (const stops of [0, 1, 3]) expect(reloadWarning(stops)).toBe(panelWarning(stops))
   })
 })

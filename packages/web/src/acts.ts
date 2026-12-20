@@ -54,6 +54,8 @@ export interface Standing {
    * act route; a table whose route is `read` asks it itself (`admitPush`).
    */
   clear?: boolean
+  /** Whether this is an owner session; a paired guest is never one. */
+  owner?: boolean
 }
 
 /**
@@ -82,14 +84,20 @@ export function admit(asked: Asked, standing: Standing): Admitted {
     return no('locked', `${asked.verb} while acting is turned off`)
   }
 
-  // 2. The project it names. Every paired device is the person's own and
+  // 2. An owner-only verb is refused for a paired guest, and for a standing
+  //    that cannot say whose session it is: absence never widens the act.
+  if (asked.ownerOnly === true && standing.owner !== true) {
+    return no('out_of_scope', `${asked.verb} is the owner’s alone`)
+  }
+
+  // 3. The project it names. Every paired device is the person's own and
   //    reaches every project, so this is only that there is one.
   // One about this machine names none, and says so itself.
   if (asked.project === '' && asked.machine !== true) {
     return no('malformed', `${asked.verb} names no project`)
   }
 
-  // 3. The origin, again — and this is the one that is *only* ever a re-check,
+  // 4. The origin, again — and this is the one that is *only* ever a re-check,
   //    because the network a device is on changes under it. The guard asked it
   //    of the route's scope; a verb that got here under a `read`-scoped route
   //    would have skipped it, and nothing may depend on a route table being
@@ -101,7 +109,7 @@ export function admit(asked: Asked, standing: Standing): Admitted {
     )
   }
 
-  // 4. How old the screen was. A soft check, and the sentence says so.
+  // 5. How old the screen was. A soft check, and the sentence says so.
   if (asked.rev > standing.rev || standing.rev - asked.rev > REVISIONS_BEHIND) {
     return no('stale', `${asked.verb} against revision ${asked.rev}, which is ${standing.rev} now`)
   }
@@ -109,6 +117,6 @@ export function admit(asked: Asked, standing: Standing): Admitted {
   return { ok: true }
 }
 
-function no(error: 'locked' | 'malformed' | 'stale', why: string): Admitted {
+function no(error: 'locked' | 'malformed' | 'stale' | 'out_of_scope', why: string): Admitted {
   return { ok: false, refusal: refuse(error), why }
 }

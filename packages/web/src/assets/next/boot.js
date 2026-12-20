@@ -76,6 +76,7 @@ import {
   sheetOf,
   tilesOf,
 } from './rail.js'
+import { offerReload } from './reload-offer.js'
 import { keepRestartHidden, restartHiddenKept, restartPutAway } from './restart-hidden.js'
 import { reviewRows } from './review-rows.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
@@ -674,7 +675,7 @@ function barsNow(how, now) {
         update: () => void takeUpdate(),
         trust: copyBar.trust,
         hideCopy: copyBar.hideCopy,
-        restart: () => go({ ...HOME, view: 'updates' }, 'push'),
+        restart: () => void offerReload(restarting, ctx, paint),
         hide: () => {
           restartHidden = restart
           if (restart) keepRestartHidden(restart)

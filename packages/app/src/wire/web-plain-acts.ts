@@ -3,7 +3,9 @@ import {
   editWorkflow,
   type Note,
   noteKey,
+  RELOADING_AWAY,
   readDraft,
+  reloadWarning,
   removeWorkflowStep,
   scopesOf,
   writeDraft,
@@ -22,6 +24,8 @@ import {
   NotThere,
   type OpenCall,
   type Outcome,
+  OutOfScope,
+  type ReloadCall,
   type SetCall,
   signedRev,
   type TemplateCall,
@@ -85,6 +89,7 @@ export type PlainActing = Pick<
   | 'note'
   | 'tool'
   | 'update'
+  | 'reload'
   | 'chat'
   | 'open'
   | 'template'
@@ -115,6 +120,7 @@ export function plainActing(doors: PlainDoors): PlainActing {
     note: (call, from) => alone(() => note(doors, call, from)),
     tool: (call, from) => alone(() => tool(doors, call, from, said)),
     update: (call) => alone(() => update(doors, call, said)),
+    reload: (call, from) => alone(() => reload(doors, call, from, said)),
     chat: (call) => alone(() => chat(doors, call, said)),
     open: (call, from) => alone(() => open(doors, call, from, said)),
     template: (call) => alone(() => template(doors, call, said)),
@@ -265,6 +271,32 @@ async function update(
   }
   const words = call.what === 'check' ? await updates.check() : await updates.run(call.what)
   return { did: true, rev: updatesRev(updates.shown()), said: said(words) }
+}
+
+/** Ask what a reload would close, then start the window's own reload on the confirmed count. */
+async function reload(
+  doors: PlainDoors,
+  call: ReloadCall,
+  from: From,
+  said: (words: string) => string,
+): Promise<Outcome> {
+  // This is a device verb, not another door for the window's own panel. The
+  // act gate separately refuses a paired guest (`ownerOnly` in verbs-machine).
+  if (from.how !== 'remote') {
+    throw new OutOfScope('only the owner’s paired device may reload Tade from Away')
+  }
+  const door = doors.face().reload
+  if (door === undefined) throw new NotOffered('reloading Tade from away is not offered here')
+  const now = door.standing()
+  if ('cannot' in now) return { did: false, rev: 'cannot', said: said(now.cannot) }
+  const rev = String(now.stops)
+  // A false confirmation is the look before the tap. A different count is
+  // answered with the count now, and nothing ends on a number not shown.
+  if (!call.confirm || call.was !== rev || call.stops !== now.stops) {
+    return { did: false, rev, said: said(reloadWarning(now.stops)) }
+  }
+  door.restart(from.device, 'reload')
+  return { did: true, rev, said: said(RELOADING_AWAY) }
 }
 
 const openChats = (doors: PlainDoors) =>

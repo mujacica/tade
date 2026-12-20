@@ -14,7 +14,7 @@ import { shellBars } from '../src/assets/shell-bars.js'
 const NONE = { refused: null, restart: false, changed: false, newer: false }
 const DOES = { reload: () => {}, update: () => {}, restart: () => {}, hide: () => {} }
 
-const STANDING = { going: false, said: null as string | null }
+const STANDING = { going: false, returned: false, failed: false, said: null as string | null }
 
 describe('the shell’s own bars', () => {
   it('raises none where nothing is owed', () => {
@@ -76,7 +76,7 @@ describe('the restart bar', () => {
     const [bar] = shellBars({ ...NONE, restart: true, theirs: true }, DOES)
     expect(bar?.lead).toBe('Tade’s code changed since it started.')
     expect(bar?.under).toBe('')
-    expect(bar?.press?.said).toBe('Restart…')
+    expect(bar?.press?.said).toBe('Reload')
     expect(bar?.press?.does).toBe(DOES.restart)
     expect(bar?.shut).toBe(DOES.hide)
   })
@@ -84,7 +84,7 @@ describe('the restart bar', () => {
   it('offers a device paired in the clear no way there, and says where it is restarted', () => {
     const [bar] = shellBars({ ...NONE, restart: true, theirs: false }, DOES)
     expect(bar?.press).toBeUndefined()
-    expect(bar?.under).toBe('It is restarted at the machine.')
+    expect(bar?.under).toBe('It is reloaded at the machine.')
   })
 
   it('stays put away once hidden, until Tade says it again', () => {
@@ -105,12 +105,18 @@ describe('the restart bar', () => {
     expect(restartVersionOf('not json')).toBe('')
   })
 
+  it('says when Tade is back after reloading', () => {
+    const [bar] = shellBars({ ...NONE, restarting: { ...STANDING, returned: true } }, DOES)
+    expect(bar).toMatchObject({ key: 'restart-back', lead: 'Tade is back.' })
+    expect(bar?.under).toContain('connected again')
+  })
+
   it('says a restart pressed on Updates is going, and one that never went, over every page', () => {
     const going = { ...NONE, restart: true, hidden: true, restarting: { ...STANDING, going: true } }
     const [bar] = shellBars(going, DOES)
     expect([bar?.key, bar?.lead, bar?.press, bar?.shut]).toEqual([
       'restart-going',
-      'Tade is starting again.',
+      'Reloading…',
       undefined,
       undefined,
     ])
@@ -145,6 +151,7 @@ describe('the restart press', () => {
           return answers.shift() ?? { status: 0, body: null }
         },
         session: () => you,
+        revOf: () => 4,
       },
       () => {
         painted += 1
@@ -156,30 +163,69 @@ describe('the restart press', () => {
 
   const settle = () => new Promise((done) => setTimeout(done, 0))
 
-  it('sends nought first, then the number the machine answered, and is going once it says so', async () => {
+  it('asks what would close, then sends the confirmed count through the reload verb', async () => {
     const { one, sent } = pressing([
-      { status: 200, body: { restarting: false, stops: 2, said: null } },
-      { status: 200, body: { restarting: true, stops: 2, said: null } },
+      {
+        status: 200,
+        body: { did: false, rev: '2', said: '2 terminals are open in this window.' },
+      },
+      { status: 200, body: { did: true, rev: '2', said: 'Reloading…' } },
     ])
     await one.press()
     expect(one.standing()).toMatchObject({ theirs: true, armed: true, stops: 2, going: false })
     await one.press()
-    expect(sent).toEqual([
-      { path: '/api/restart', body: { stops: 0 } },
-      { path: '/api/restart', body: { stops: 2 } },
+    expect(sent).toMatchObject([
+      {
+        path: '/api/act/reload',
+        body: {
+          machine: 'here',
+          was: '0',
+          key: expect.any(String),
+          rev: 4,
+          confirm: false,
+          stops: 0,
+        },
+      },
+      {
+        path: '/api/act/reload',
+        body: {
+          machine: 'here',
+          was: '2',
+          key: expect.any(String),
+          rev: 4,
+          confirm: true,
+          stops: 2,
+        },
+      },
     ])
     expect(one.going()).toBe(true)
-    // Going, a press asks nothing more; back, it starts from nothing.
+    // Going, a press asks nothing more; back says so once, then starts fresh.
     one.press()
     await settle()
     expect(sent).toHaveLength(2)
+    expect(one.back()).toBe(true)
+    expect(one.standing()).toMatchObject({ returned: true, armed: false, going: false })
     one.back()
-    expect(one.standing()).toMatchObject({ armed: false, stops: 0, going: false, said: null })
+    expect(one.standing()).toMatchObject({ returned: false, armed: false, stops: 0, said: null })
+  })
+
+  it('retries a lost confirmed answer as the same act and key', async () => {
+    const { one, sent } = pressing([
+      { status: 200, body: { did: false, rev: '2', said: 'warning' } },
+      { status: 0, body: null },
+      { status: 200, body: { did: true, rev: '2', said: 'Reloading…' } },
+    ])
+    await one.press()
+    await one.press()
+    await one.press()
+    expect(sent).toHaveLength(3)
+    expect(sent[1]).toEqual(sent[2])
+    expect(one.going()).toBe(true)
   })
 
   it('keeps what the machine said where it cannot, and a trouble where nothing answered', async () => {
     const cannot = pressing([
-      { status: 200, body: { restarting: false, stops: null, said: 'no window' } },
+      { status: 200, body: { did: false, rev: 'cannot', said: 'no window' } },
     ])
     cannot.one.press()
     await settle()
@@ -192,7 +238,7 @@ describe('the restart press', () => {
   })
 
   it('says a restart did not happen where the stream never ended by its deadline', async () => {
-    const going = { status: 200, body: { restarting: true, stops: 0, said: null } }
+    const going = { status: 200, body: { did: true, rev: '0', said: 'Reloading…' } }
     const stuck = pressing([going])
     stuck.one.press()
     await settle()

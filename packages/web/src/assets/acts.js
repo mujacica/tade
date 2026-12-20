@@ -69,6 +69,7 @@ export const NEEDS = {
   tool: 'projects',
   connect: 'projects',
   update: 'projects',
+  reload: 'projects',
   chat: 'agents',
   open: 'projects',
   template: 'projects',
@@ -115,6 +116,17 @@ export function actsOf(session) {
     agents: acts,
     projects: acts,
   }
+}
+
+/** Whether this session may draw the owner-only Reload control. */
+export function reloadAllowed(session) {
+  const acts = session !== null && session !== undefined && session.clear !== true
+  // A server names its owner; a member, admin or viewer is a guest for this
+  // verb. Local sessions name no role because every paired device is owner there.
+  const owner =
+    session?.owner === true ||
+    (session?.owner === undefined && (session?.role === undefined || session.role === 'owner'))
+  return acts && owner
 }
 
 /** What stopping the turn sends: the same four fields, minus the words. */

@@ -935,6 +935,9 @@ export function webServer(opts: ServerOptions): WebServer {
       rev: opts.readingFor(reachOf(device)).rev,
       origin: at.origin,
       clear: device.clear,
+      // Every paired device that may act is the owner under the current
+      // pairing policy; a clear, read-only guest is not.
+      owner: !device.clear,
       device: device.id,
       now: now(),
       request: at.request,

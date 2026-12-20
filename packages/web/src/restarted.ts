@@ -36,7 +36,7 @@ export interface WebRestarting {
   /** How many lanes a restart would end now, or why this Tade cannot start itself again. */
   standing(): { stops: number } | { cannot: string }
   /** Start again once the answer is on its way, written down as this device's. */
-  restart(device: string): void
+  restart(device: string, verb?: 'restart' | 'reload'): void
 }
 
 /** The lanes the device was told would stop: nought on a first press. */
@@ -49,6 +49,8 @@ export async function restartHere(
   restarting: WebRestarting | undefined,
 ): Promise<{ body: RestartAnswer } | { refusal: Refusal }> {
   if (restarting === undefined) return { refusal: refuse('no_such') }
+  // The compatibility route has the same owner-only rule as the reload verb.
+  if (device.clear) return { refusal: refuse('out_of_scope') }
   const got = await readBody(req)
   if (!got.read) return { refusal: got.refusal }
   const parsed = RestartBody.safeParse(got.body)

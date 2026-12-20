@@ -109,6 +109,7 @@ const acting: WebActing = {
   note: (call) => did('note', call),
   tool: (call) => did('tool', call),
   update: (call) => did('update', call),
+  reload: (call) => did('reload', call),
   chat: (call) => did('chat', call),
   open: (call) => did('open', call),
   template: (call) => did('template', call),

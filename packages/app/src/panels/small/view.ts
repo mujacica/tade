@@ -1,5 +1,11 @@
 import { visibleWidth, wrapTextWithAnsi } from '@earendil-works/pi-tui/dist/utils.js'
-import { KEY_BINDINGS, KEYS_AND_AGENTS, printable } from '@tade/core/pure'
+import {
+  KEY_BINDINGS,
+  KEYS_AND_AGENTS,
+  printable,
+  RELOADING_CLOSES,
+  terminalsOpen,
+} from '@tade/core/pure'
 import { type Hit, sameTarget } from '../../hits.ts'
 import { keyCaps } from '../../keys.ts'
 import { blank, box, type Drawn, Row } from '../../ui.ts'
@@ -117,11 +123,6 @@ export function keysSheet(panel: KeysPanel, ctx: PanelContext): Drawn {
   return box('Shortcuts', drawn.rows, width, skin, { corner: 'esc' })
 }
 
-/** How many terminals are open, said as what a close or a reload would close. */
-function terminalsOpen(count: number): string {
-  return `${count} terminal${count === 1 ? ' is' : 's are'} open in this window.`
-}
-
 export function quit(panel: QuitPanel, ctx: PanelContext): Drawn {
   const { skin } = ctx
   const { width } = panelSize(ctx, { max: 62 })
@@ -184,7 +185,7 @@ export function reload(panel: ReloadPanel, ctx: PanelContext): Drawn {
       ...(updated ? [] : [blank(inner)]),
       row()
         .space()
-        .text('Reloading closes them. Agents keep working.', updated ? skin.hint : undefined)
+        .text(RELOADING_CLOSES, updated ? skin.hint : undefined)
         .build(),
     )
   } else {

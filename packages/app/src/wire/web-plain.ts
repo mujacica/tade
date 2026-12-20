@@ -23,6 +23,7 @@ import {
   type SnapshotInput,
   sourceRow,
   type WebPlain,
+  type WebRestarting,
 } from '@tade/web'
 import { type ChatSessions, chatCwd, chatSessions, chatsFrom, documentsOf } from '@tade/workbench'
 import { projects } from '../model.ts'
@@ -81,6 +82,8 @@ const FOLDERS_MOST = 500
 
 /** What a window adds, past what every Tade holds. Absent, the press says why not. */
 export interface PlainFace {
+  /** The window's own reload door, shared with the restart route (`web-restart.ts`). */
+  reload?: WebRestarting
   updates?: {
     shown(): UpdatesShown
     look(): Promise<void>

@@ -37,7 +37,7 @@ export function restartingFrom(
       if (wire.opts.reloadWindow === undefined) return { cannot: NO_WINDOW }
       return { stops: going ? 0 : stops() }
     },
-    restart: (device) => {
+    restart: (device, verb = 'restart') => {
       // Nothing could start this window again: nothing is restarted.
       const reload = wire.opts.reloadWindow
       if (reload === undefined) return
@@ -45,13 +45,13 @@ export function restartingFrom(
       if (going) return
       going = true
       void wire.opts.client.log
-        .append({ type: 'web_did', detail: { device, verb: 'restart', state: 'done' } })
-        .catch((err: unknown) => wire.note(new Error(`A restart from away: ${why(err)}`)))
+        .append({ type: 'web_did', detail: { device, verb, state: 'done' } })
+        .catch((err: unknown) => wire.note(new Error(`A ${verb} from away: ${why(err)}`)))
         .finally(() => {
           setTimeout(() => {
             reload().catch((err: unknown) => {
               going = false
-              wire.note(new Error(`A restart from away failed: ${why(err)}`))
+              wire.note(new Error(`A ${verb} from away failed: ${why(err)}`))
             })
           }, ANSWERED_MS)
         })

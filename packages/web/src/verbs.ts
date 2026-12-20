@@ -311,6 +311,8 @@ export interface Asked {
   project: string
   /** It is about this machine, and names neither a task nor a project. */
   machine?: true
+  /** This act is the owner's alone, never a paired guest's. */
+  ownerOnly?: true
   was: string
   key: string
   rev: number
@@ -353,6 +355,8 @@ export interface Verb {
    * neither carries the other's.
    */
   on: 'task' | 'project' | 'machine'
+  /** Whether the act gate requires an owner session, not a paired guest. */
+  ownerOnly?: boolean
   /** How many bytes its body may be, where that is more than any other's (`BODY_MAX`). */
   most?: number
   read(body: unknown): Reading

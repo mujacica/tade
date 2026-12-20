@@ -94,6 +94,17 @@ describe('restarting from the person’s own phone', () => {
     expect(half.standing()).toEqual({ stops: 0 })
   })
 
+  it('writes the reload verb down before taking the same window reload path', async () => {
+    vi.useFakeTimers()
+    const { wire, did } = wiring(true)
+    const half = restartingFrom(wire, () => 0)
+    half.restart('00112233445566aa', 'reload')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(did).toEqual(['web_did {"device":"00112233445566aa","verb":"reload","state":"done"}'])
+    await vi.runAllTimersAsync()
+    expect(did.filter((one) => one === 'reload')).toHaveLength(1)
+  })
+
   it('restarts nothing anywhere where nothing would start this one again', async () => {
     vi.useFakeTimers()
     const { wire, did } = wiring(false)

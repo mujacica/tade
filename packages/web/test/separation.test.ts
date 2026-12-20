@@ -630,6 +630,7 @@ describe('the sentences', () => {
       enable: 'turn an extension or a tool server you have on or off',
       publish: 'change a draft template and publish it',
       update: 'update what tade runs',
+      reload: 'reload tade itself',
       chat: 'open or close a chat',
       open: 'open a folder as a project',
       template: 'change a draft template',

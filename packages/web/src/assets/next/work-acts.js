@@ -109,6 +109,7 @@ const CONTROLS = new Set([
   'start',
   'stop',
   'restart',
+  'reload',
   'resume',
   'pause',
   'unpause',

@@ -2,6 +2,7 @@
 // is read when it is opened and after each press, and drawn as it came: parts,
 // rows, facts, and the presses the machine said may be pressed.
 
+import { reloadAllowed } from '../acts.js'
 import { keyOf } from '../controls.js'
 import { el, into, keyed, textIn } from '../dom.js'
 import { momentsIn } from '../figures.js'
@@ -21,7 +22,7 @@ import {
   devicesPage,
   partInLocalTime,
   reloadPart,
-  reloadSaid,
+  reloadWarning,
   toldOf,
 } from './plain-own.js'
 import { siblingsOf } from './settings-groups.js'
@@ -90,6 +91,8 @@ export function plainScreen(ctx, shell) {
 
   /** How many terminals the machine said a reload would end: nothing is ended on another number. */
   let stops = 0
+  /** Whether the machine has answered the warning and the next press confirms it. */
+  let armed = false
   /** The minute the moments on the screen were last said in. */
   let drawnAt = -1
   /** Whether this visit's one box to type in was opened already (`typeAtOnce`). */
@@ -127,7 +130,13 @@ export function plainScreen(ctx, shell) {
   const OWN = {
     async updates() {
       const got = await machine('updates')
-      return got.why === null ? { ...got, parts: [...got.parts, reloadPart(stops)] } : got
+      if (got.why !== null || !reloadAllowed(ctx.session())) return got
+      // Beside the update controls, not below a long list of programs.
+      const [first, ...rest] = got.parts
+      return {
+        ...got,
+        parts: [...(first === undefined ? [] : [first]), reloadPart(stops, armed), ...rest],
+      }
     },
     async accounts() {
       const answer = await ctx.ask('POST', '/api/accounts', ACCOUNTS_ASKED)
@@ -191,12 +200,13 @@ export function plainScreen(ctx, shell) {
     // The page's one restarter (`restart.js`, held by `boot.js`), so the stream
     // ending next is read as Tade going and the bars say so on every screen.
     if (press.post.does === 'reload') {
-      say('Sending…', true)
+      say(armed ? 'Sending…' : 'Checking what would close…', true)
       const got = await ctx.restart()
       stops = got.armed ? got.stops : 0
-      if (got.going) say('Tade is starting again.', true)
-      else if (got.said !== null) say(got.said, false)
-      else say(reloadSaid(stops), true)
+      armed = got.armed === true
+      if (got.going) say(got.said ?? 'Reloading…', true)
+      else if (got.said !== null) say(got.said, got.failed !== true && got.cannot !== true)
+      else say(reloadWarning(stops), true)
       return read()
     }
     if (press.post.does === 'sign-out') {

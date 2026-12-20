@@ -293,7 +293,7 @@ declare module '*/assets/shell-bars.js' {
       restart: boolean
       hidden?: boolean
       theirs?: boolean
-      restarting?: { going: boolean; said: string | null }
+      restarting?: { going: boolean; returned?: boolean; said: string | null }
       changed: boolean
       newer: boolean
     },
@@ -315,6 +315,7 @@ declare module '*/assets/shell-bars.js' {
 }
 
 declare module '*/assets/restart.js' {
+  export const RELOAD_PATH: string
   export const RESTART_PATH: string
   export const GONE_BY_MS: number
   export const DID_NOT_GO: string
@@ -326,6 +327,7 @@ declare module '*/assets/restart.js' {
         body?: unknown,
       ) => Promise<{ status: number; body: unknown }>
       session: () => unknown
+      revOf?: () => number
     },
     paint: () => void,
     later?: (fn: () => void, ms: number) => unknown,
@@ -336,13 +338,15 @@ declare module '*/assets/restart.js' {
       armed: boolean
       busy: boolean
       going: boolean
+      returned: boolean
+      failed: boolean
       said: string | null
       cannot: boolean
     }
     press(): Promise<void>
     going(): boolean
     ended(): void
-    back(): void
+    back(): boolean
   }
 }
 
@@ -372,6 +376,7 @@ declare module '*/assets/acts.js' {
     agents: boolean
     projects: boolean
   }
+  export function reloadAllowed(session: unknown): boolean
   export function stopBody(talk: unknown, key: string, rev: number): Record<string, unknown>
   export function standingOf(
     verb: string,
@@ -690,8 +695,9 @@ declare module '*/assets/next/plain-own.js' {
   export const ACCOUNTS_ASKED: Record<string, string>
   // The same parts the machine sends for the others, with a door in each press.
   export function accountsPage(answer: unknown): any
-  export function reloadPart(stops: number): any
+  export function reloadPart(stops: number, armed?: boolean): any
   export function reloadSaid(stops: number): string
+  export function reloadWarning(stops: number): string
   export function devicesPage(
     away: unknown,
     mine: string,
@@ -1254,6 +1260,25 @@ declare module '*/assets/next/copy-hidden.js' {
   export function copyHiddenKept(): string | null
   export function keepCopyHidden(why: string): void
   export function trustPageOf(at: string): string
+}
+
+declare module '*/assets/next/reload-offer.js' {
+  export function offerReload(
+    restarting: {
+      standing(): {
+        busy: boolean
+        going: boolean
+        failed: boolean
+        cannot: boolean
+        said: string | null
+      }
+      back(): boolean
+      press(): Promise<void>
+    },
+    ctx: { announce(said: string): void },
+    paint: () => void,
+    confirm?: (words: string, does: () => void, opts: { sure: string; what: string }) => void,
+  ): Promise<void>
 }
 
 declare module '*/assets/next/restart-hidden.js' {

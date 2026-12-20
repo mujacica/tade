@@ -18,6 +18,7 @@ const key = () => `k${String(++n).padStart(16, '0')}`
 
 async function acts(
   signIn?: SignInDoor,
+  owner?: (user: string) => boolean,
 ): Promise<{ home: string; acts: ServerActs; lines: EventInput[] }> {
   const home = tmp('tade-server-acts-')
   const dir = taskDir(home, 'pay/fix')
@@ -31,7 +32,7 @@ async function acts(
     lines.push(line)
     return { ...line, seq: lines.length } as unknown as TadeEvent
   }
-  const opened = await ServerActs.open({ home, epoch: 'e1', append, tell: () => {}, signIn })
+  const opened = await ServerActs.open({ home, epoch: 'e1', append, tell: () => {}, signIn, owner })
   return { home, acts: opened, lines }
 }
 
@@ -133,6 +134,30 @@ describe('what a device may ask the server to do', () => {
       outcome: { did: true },
     })
     expect(ran).toEqual(['set', 'update'])
+  })
+
+  it('allows the reload verb for the owner and refuses it for a paired guest', async () => {
+    const { acts: server } = await acts(undefined, (user) => user === me.user)
+    const ran: string[] = []
+    const acting = new Proxy({} as WebActing, {
+      get: (_target, name) => async () => {
+        ran.push(String(name))
+        return { did: true, rev: 'r2', said: 'done' }
+      },
+    })
+    server.hold(me.user, acting)
+    const body = { machine: 'here', was: '0', rev: 0, stops: 0, confirm: true }
+    expect(await server.act(me, 'reload', { ...body, key: key() })).toMatchObject({
+      refused: null,
+      outcome: { did: true },
+    })
+    expect(
+      await server.act({ user: 'u_2', device: 'fedcba9876543210' }, 'reload', {
+        ...body,
+        key: key(),
+      }),
+    ).toMatchObject({ refused: 'only the owner may reload Tade from Away' })
+    expect(ran).toEqual(['reload'])
   })
 
   it('begins a tool server’s browser sign-in on the server’s own door, and refuses in words where it cannot', async () => {

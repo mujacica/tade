@@ -85,6 +85,16 @@ export async function carryRelayed(
   const reading = verb.read(rest)
   if (!reading.ok) return refused(on, null, name, 'malformed')
   const asked = reading.asked
+  // A relay carries a device id, not proof that this is the owner's own
+  // device. Never let a paired guest turn that id into a reload authority.
+  if (asked.ownerOnly === true) {
+    return refused(
+      on,
+      asked,
+      name,
+      'owner-only acts are not relayed; use the owner’s own Away device',
+    )
+  }
   if (asked.project === '' && asked.machine !== true)
     return refused(on, asked, name, `${asked.verb} names no project`)
   if (asked.rev > on.rev || on.rev - asked.rev > REVISIONS_BEHIND)

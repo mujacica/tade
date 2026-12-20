@@ -53,7 +53,7 @@ const MACHINE_ACTS = [
   ['settings', 'Change a setting', 'Any of them, from here'],
   ['accounts', 'Add, use or sign out an account', 'Who agents run as'],
   ['devices', 'Pair a device or link a Tade Server', 'Or let one in, or sign one out'],
-  ['updates', 'Update Tade', 'Or restart it'],
+  ['updates', 'Update Tade', 'Or reload it'],
   ['branches', 'Switch, make, pull or push a branch', 'What a project’s folder is on'],
   ['queued', 'Retell queued work, or what it waits for', 'Every piece in the queue'],
 ]

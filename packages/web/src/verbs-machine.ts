@@ -8,6 +8,7 @@ import {
   type NoteCall,
   type OpenCall,
   type PublishCall,
+  type ReloadCall,
   type RetellCall,
   type SetCall,
   TEMPLATE_ASKS,
@@ -80,6 +81,11 @@ const EnableBody = z.strictObject({
 })
 const ConnectBody = z.strictObject({ ...Rest, name: Name.regex(/^[A-Za-z0-9_-]+$/) })
 const UpdateBody = z.strictObject({ ...Rest, what: z.string().regex(/^[A-Za-z0-9_.@/ -]{1,80}$/) })
+const ReloadBody = z.strictObject({
+  ...Rest,
+  stops: z.int().nonnegative().max(100_000),
+  confirm: z.boolean(),
+})
 const ChatBody = z.strictObject({
   ...Rest,
   change: z.enum(['open', 'bring', 'close']),
@@ -173,12 +179,14 @@ function verb<T extends { was: string; key: string; rev: number }>(
   fields: (call: T) => Record<string, unknown>,
   said: (call: T) => string,
   run: (call: T) => Asked['run'],
+  ownerOnly = false,
 ): Verb {
   return {
     name,
     needs,
     about,
     on: 'machine',
+    ...(ownerOnly ? { ownerOnly: true } : {}),
     read(sent): Reading {
       const got = body.safeParse(sent)
       if (!got.success) return { ok: false }
@@ -190,6 +198,7 @@ function verb<T extends { was: string; key: string; rev: number }>(
           task: '',
           project: '',
           machine: true,
+          ...(ownerOnly ? { ownerOnly: true as const } : {}),
           was: call.was,
           key: call.key,
           rev: call.rev,
@@ -300,6 +309,21 @@ export const UPDATE: Verb = verb(
     const call: UpdateCall = { was, what }
     return (acting, from) => acting.update(call, from)
   },
+)
+
+/** Reload Tade itself, only for the owner, through the window's own reload door. */
+export const RELOAD: Verb = verb(
+  'reload',
+  'projects',
+  'reload Tade itself, the owner’s own device alone and never a paired guest',
+  ReloadBody,
+  ({ stops, confirm }) => ({ stops, confirm }),
+  ({ confirm }) => (confirm ? 'reload Tade' : 'asked what a reload would close'),
+  ({ was, stops, confirm }): Asked['run'] => {
+    const call: ReloadCall = { was, stops, confirm }
+    return (acting, from) => acting.reload(call, from)
+  },
+  true,
 )
 
 const CHAT_SAID = { open: 'opened a chat', bring: 'brought back a chat', close: 'closed a chat' }
@@ -467,6 +491,7 @@ export const MACHINE_VERBS: readonly Verb[] = [
   NOTE,
   TOOL,
   UPDATE,
+  RELOAD,
   CHAT,
   OPEN,
   TEMPLATE,

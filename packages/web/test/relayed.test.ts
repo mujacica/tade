@@ -80,6 +80,17 @@ describe('a verb a server relayed down', () => {
     expect(ctx.parked).toEqual([])
   })
 
+  it('never turns a relayed device id into owner-only reload authority', async () => {
+    const ctx = await on()
+    const answer = await carryRelayed(
+      'reload',
+      { machine: 'here', was: '0', key: 'abcdefgh12345678', rev: 40, stops: 0, confirm: true },
+      ctx,
+    )
+    expect(answer.refused).toMatch(/not relayed/)
+    expect(answer.outcome).toBeNull()
+  })
+
   it('is one hop: a body that names another place is never carried on', async () => {
     const ctx = await on()
     const answer = await carryRelayed('park', { ...PARK, place: 'lab' }, ctx)

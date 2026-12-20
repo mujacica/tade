@@ -403,28 +403,38 @@ const whenSaid = (at, now) => {
   return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`
 }
 
-/** What ends with a reload, in words. */
-export const reloadSaid = (stops) =>
-  stops === 1
-    ? 'Nothing is done yet. 1 terminal would stop.'
-    : `Nothing is done yet. ${stops} terminals would stop.`
+/** The window panel's warning, in the page's own copy (`core/reload.ts`). */
+export const reloadWarning = (stops) =>
+  stops === 0
+    ? 'Agents keep working, and the conversation carries on.'
+    : `${stops === 1 ? '1 terminal is' : `${stops} terminals are`} open in this window. Reloading closes them. Agents keep working.`
+
+/** The old export, kept for callers of the original Settings part. */
+export const reloadSaid = reloadWarning
 
 /**
- * Starting Tade again: what it does to the work, said before the press, and a
- * second press on the number that would stop, where any would. The one place a
- * device restarts Tade; the restart bar leads here (`shell-bars.js`).
+ * Reload Tade: the warning before the press, then one confirmation tap on the
+ * count the machine answered. The first press only asks; `armed` says the
+ * warning is now the confirmation's own words. The reload bar offers the same
+ * warning and confirmation directly.
  */
-export const reloadPart = (stops) =>
-  part('reload', 'Restart Tade', {
+export const reloadPart = (stops, armed = false) =>
+  part('reload', 'Reload Tade', {
+    // Nought before the first answer means *not looked*, not *nothing closes*.
     said:
-      stops === 0
-        ? 'It starts again on the code on disk now, and this page reconnects by itself. Agents keep working, and any that run inside the window itself are named before anything stops.'
-        : `It starts again on the code on disk now, and this page reconnects by itself. ${stops === 1 ? '1 terminal runs' : `${stops} terminals run`} inside the window itself: ${stops === 1 ? 'it stops and reopens' : 'they stop and reopen'} where ${stops === 1 ? 'it was' : 'they were'}.`,
+      !armed && stops === 0
+        ? 'Reload Tade on the code on disk now. Agents keep working; any terminals that would close are named before you confirm.'
+        : reloadWarning(stops),
     presses: [
       press(
-        stops === 0 ? 'Restart' : `Restart and stop ${stops}`,
+        'Reload',
         { does: 'reload' },
-        { sure: stops === 0 ? 'Restart? Press again' : `Stop ${stops} and restart? Press again` },
+        {
+          verb: 'reload',
+          was: String(stops),
+          typed: { stops, confirm: armed },
+          sure: armed ? `${reloadWarning(stops)} Reload? Press again` : '',
+        },
       ),
     ],
   })

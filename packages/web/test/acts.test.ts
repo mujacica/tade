@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { admit, REVISIONS_BEHIND, type Standing } from '../src/acts.ts'
 import type { Origin, Surface } from '../src/surface.ts'
 import { type Asked, CLOSE, PARK, STOP, type Verb } from '../src/verbs.ts'
+import { RELOAD } from '../src/verbs-machine.ts'
 
 // What has to be true of an *act*, asked as the cross-product.
 //
@@ -156,6 +157,33 @@ describe('how old the screen was', () => {
     // A clock from the future is a client making something up, or a window
     // that restarted and lost its revisions. Never trusted, in either case.
     expect(admit(park({ rev: 101 }), standing()).ok).toBe(false)
+  })
+})
+
+describe('the owner-only reload verb', () => {
+  const asked = () => {
+    const got = RELOAD.read({
+      machine: 'here',
+      was: '0',
+      key: 'abcdefgh12345678',
+      rev: 100,
+      stops: 0,
+      confirm: false,
+    })
+    if (!got.ok) throw new Error('that reload body did not parse')
+    return got.asked
+  }
+
+  it('goes through for the owner', () => {
+    expect(admit(asked(), standing({ owner: true }))).toEqual({ ok: true })
+  })
+
+  it('is refused for a paired guest, and when ownership cannot be said', () => {
+    for (const owner of [false, undefined]) {
+      const no = admit(asked(), standing({ owner }))
+      expect(no.ok).toBe(false)
+      if (!no.ok) expect(no.refusal.error).toBe('out_of_scope')
+    }
   })
 })
 

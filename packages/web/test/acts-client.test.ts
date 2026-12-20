@@ -6,6 +6,7 @@ import {
   confirms,
   NEEDS,
   NOT_WHOLE,
+  reloadAllowed,
   shownWhole,
   standingOf,
 } from '../src/assets/acts.js'
@@ -68,6 +69,14 @@ describe('what this device may draw', () => {
     }
     expect(actsOf({ device: 'dev_7f3a9c21' })).toEqual(all)
     expect(actsOf({ device: 'dev_7f3a9c21', clear: false })).toEqual(all)
+  })
+
+  it('draws Reload only for the owner, never a server guest', () => {
+    expect(reloadAllowed({ device: 'dev_7f3a9c21', role: 'owner' })).toBe(true)
+    for (const role of ['admin', 'member', 'viewer']) {
+      expect(reloadAllowed({ device: 'dev_7f3a9c21', role })).toBe(false)
+    }
+    expect(reloadAllowed({ device: 'dev_7f3a9c21', owner: false })).toBe(false)
   })
 
   it('draws nothing for a session that is not there, or one paired in the clear', () => {

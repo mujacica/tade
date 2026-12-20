@@ -1093,6 +1093,7 @@ export class Server {
       tell,
       clock,
       refuses: (user, task) => actRefusal(this.people, this.identityNow.mode, user, task),
+      owner: (user) => this.people.users.some((one) => one.id === user && one.role === 'owner'),
       places: (user) => this.placesFor(user),
       // The server's own door for a tool server's browser sign-in, the one the
       // desk's Setup row presses (`mcp-oauth.ts`): begun for the asking user,
