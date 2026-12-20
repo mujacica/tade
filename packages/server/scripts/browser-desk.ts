@@ -274,18 +274,28 @@ const providerStandIn = (async (_input: string | URL, init?: RequestInit) => {
   return new Response('{}', { status: key?.endsWith('GOOD') ? 200 : 401 })
 }) as typeof fetch
 
-/** The screen as it is, at a desk's size and a phone's, into `TADE_SHOTS`. */
-async function pictures(page: Page, name: string): Promise<void> {
-  for (const [size, width, height] of [
-    ['desk', 1440, 900],
-    ['phone', 390, 844],
-  ] as const) {
-    await page.setViewportSize({ width, height })
-    // The page never scrolls, its main does: as tall as what main holds, so nothing is cut.
-    const tall = await page.evaluate<number>("document.querySelector('main')?.scrollHeight ?? 0")
-    if (tall > height) await page.setViewportSize({ width, height: tall + 80 })
-    await page.screenshot({ path: join(SHOTS ?? '.', `${name}-${size}.png`), fullPage: true })
+/**
+ * The screen as it is, at a desk's size and a phone's, into `TADE_SHOTS` —
+ * and with `themes`, in dark and in light each, as the page draws a theme
+ * this device chose (`data-theme`).
+ */
+async function pictures(page: Page, name: string, themes = false): Promise<void> {
+  for (const theme of themes ? (['dark', 'light'] as const) : ([null] as const)) {
+    if (theme !== null)
+      await page.evaluate(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`)
+    for (const [size, width, height] of [
+      ['desk', 1440, 900],
+      ['phone', 390, 844],
+    ] as const) {
+      await page.setViewportSize({ width, height })
+      // The page never scrolls, its main does: as tall as what main holds, so nothing is cut.
+      const tall = await page.evaluate<number>("document.querySelector('main')?.scrollHeight ?? 0")
+      if (tall > height) await page.setViewportSize({ width, height: tall + 80 })
+      const named = theme === null ? `${name}-${size}` : `${name}-${size}-${theme}`
+      await page.screenshot({ path: join(SHOTS ?? '.', `${named}.png`), fullPage: true })
+    }
   }
+  if (themes) await page.evaluate('delete document.documentElement.dataset.theme')
   await page.setViewportSize({ width: 1280, height: 720 })
 }
 
@@ -1301,6 +1311,29 @@ async function main(): Promise<void> {
       return 'the refusal explained under its button and pressed again, then box ready, the link, a timer, the code carried and each stage drawn'
     })
 
+    await step('models, who uses which', async () => {
+      // The first Claude plan kept gave this fresh server its model defaults: Opus for code, Sonnet for answers.
+      await page.click('button:has-text("Done")')
+      await page.click('[data-step="models"] >> button:has-text("Change")')
+      await screen('models')
+      await page.waitForSelector('[data-who-uses] h3:has-text("Who uses which")', { timeout: WAIT })
+      const answer = 'select[data-route-row="workers.roles.answer"]'
+      await page.waitForSelector(answer, { timeout: WAIT })
+      if ((await page.inputValue(answer)) !== 'sonnet')
+        throw new Error(`answers run on ${await page.inputValue(answer)}, not sonnet`)
+      // No Tade held here: the routes are read off config.yaml, and nothing offers a change it cannot make.
+      await page.waitForSelector(
+        '[data-who-uses] .said.is-error:has-text("nothing can be changed")',
+        {
+          timeout: WAIT,
+        },
+      )
+      if (!(await page.isDisabled('select[data-route-row="workers.sources.slack"]')))
+        throw new Error('a route can be chosen with nothing to write it')
+      if (SHOTS) await pictures(page, 'setup-models', true)
+      return 'the model defaults a first Claude plan wrote, read off the file, and no change offered with nothing to write it'
+    })
+
     await step('github made', async () => {
       await page.click('[data-step="github"] >> button:has-text("Connect")')
       await page.waitForSelector('h2:has-text("Let Tade read and push your code")', {
@@ -1347,6 +1380,10 @@ async function main(): Promise<void> {
       await linked()
       await page.waitForSelector('h2:has-text("Give your server a name")', { timeout: WAIT })
       await page.click('[data-card="name"]')
+      // Signing in to Cloudflare is the one press; a token is there for whoever has one.
+      await page.waitForSelector('button:has-text("Sign in to Cloudflare")', { timeout: WAIT })
+      if (SHOTS) await pictures(page, 'setup-address-signin', true)
+      await page.click('summary:has-text("Or paste a Cloudflare API token")')
       await page.waitForSelector('text=Zone · DNS · Edit', { timeout: WAIT })
       await page.fill('input[name="name"]', 'tade.example.com')
       await page.fill('input[name="token"]', 'cf-FAKE-token-0123456789abcdefghij')
@@ -1358,7 +1395,7 @@ async function main(): Promise<void> {
       await page.click('[data-card="here"]')
       await page.click('[data-screen="address"] >> button:has-text("Done")')
       await screen('board')
-      return 'a name asked for with the token’s two permissions listed, Cloudflare’s refusal said under its button, then kept on this machine'
+      return 'a name asked for with Sign in to Cloudflare first, the token’s two permissions listed under it, Cloudflare’s refusal said under its button, then kept on this machine'
     })
 
     await step('slack', async () => {
@@ -1387,7 +1424,7 @@ async function main(): Promise<void> {
       await page.waitForSelector('[data-keys="slack"] dd:has-text("set")', { timeout: WAIT })
       if ((await page.textContent('main'))?.includes('xoxb-FAKE'))
         throw new Error('a key’s value is on the page')
-      if (SHOTS) await pictures(page, 'setup-slack')
+      if (SHOTS) await pictures(page, 'setup-slack', true)
       return 'Linear locked and said why, Slack kept over Socket Mode with nothing to restart, and its keys said set'
     })
 
@@ -1435,7 +1472,7 @@ async function main(): Promise<void> {
       await page.waitForSelector('[data-step="address"]:has-text("This machine only")', {
         timeout: WAIT,
       })
-      if (SHOTS) await pictures(page, 'setup-done')
+      if (SHOTS) await pictures(page, 'setup-done', true)
       return 'the board says what each row holds, the node first, and what holds the server up'
     })
 

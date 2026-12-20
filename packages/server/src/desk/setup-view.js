@@ -809,7 +809,20 @@ export function setupScreens({
         'models',
         headOf('models', `Signed in to ${vendor}`, null, title),
         toldOf(told),
-        acts(done(), back('Add another way', pickAnother)),
+        acts(
+          // Done is done with the sign-in too: Models opens on what is kept and who uses which next time.
+          button(
+            'Done',
+            () => {
+              signing.reset()
+              picked.models = 'choose'
+              picked.model = null
+              to(null)
+            },
+            'primary',
+          ),
+          back('Add another way', pickAnother),
+        ),
       )
     return frame(
       'models',
