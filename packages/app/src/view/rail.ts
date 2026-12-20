@@ -27,18 +27,14 @@ import { clockOf, shortened } from './text.ts'
 //
 // **The tiles never move.** Column 0 is a tile's edge, column 1 a gap, the box
 // the next `TILE.box` and then `TILE.after` columns of room before the divider,
-// at every width; every tile takes `TILE.rows` row and one under it, and a
-// machine one of room before the next. The edge is as tall as the tile: the
-// box's row folded, opened the name's and the line's under it — and so is the
-// box. Two rows have no middle row for a one-row box to sit on, and a box on
-// the first row alone read as belonging to the name and not the line under it;
-// one painted down both rows is the tile's own height, centred by being as tall
-// as what it is beside, with its letter on the name's row, where the eye reads
-// across. Half blocks cannot lift a letter between rows, and a letter on the
-// second row would sit beside the quieter line. Widening the
-// rail only draws what is to the right: from `RAIL.named` the name beside the
-// box and a line in the row under it, from `RAIL.counted` the orchestrator's
-// mark beside the name. Small on purpose: the rail is a column of letters to choose
+// at every width; every tile takes `TILE.rows` rows, and a machine one of room
+// before the next. The box is three rows, its letter on the middle one
+// (`TILE.letter`), and the edge is as tall: a box of two had no middle row, and
+// its letter on the first read as stuck to the top of the block (half blocks
+// cannot lift a letter between rows). Widening the rail only draws what is to
+// the right: from `RAIL.named` the name beside the letter, where the eye reads
+// across, and a line in the row under it; from `RAIL.counted` the
+// orchestrator's mark beside the name. Small on purpose: the rail is a column of letters to choose
 // between, and every column it takes is the sidebar's.
 //
 // **The edge says what is happening there, in one cell**: the most severe of
@@ -185,7 +181,7 @@ function lineOf(
 export const INBOX_TILE: Target = { kind: 'action', name: 'side:decisions' }
 
 /** The columns a tile's box takes, and the room after it before the divider. */
-export const TILE = { box: 3, rows: 1, after: 1 } as const
+export const TILE = { box: 3, rows: 3, letter: 1, after: 1 } as const
 
 /**
  * The edge a tile wears: the most severe of what is on that machine, in the
@@ -234,9 +230,9 @@ interface TileOf {
  *
  * Its first tile is the **Inbox**: amber while nothing waits on you, violet
  * with the count of what does on every machine (`inboxFace`) — and under a
- * rule each machine. A tile is one row: its edge in the most severe tone of
- * what is there (`edgeOf`), a gap, its box (`TILE.box` wide, the letter in the
- * middle) and a column of room. The one
+ * rule each machine. A tile is `TILE.rows` rows: its edge in the most severe
+ * tone of what is there (`edgeOf`), a gap, its box (`TILE.box` wide, the letter
+ * in the middle of it both ways) and a column of room. The one
  * shown — the Inbox while DECISIONS is open, else the machine you stand on —
  * is laid on the row ground of the selected row, within the rail's own width.
  *
@@ -313,9 +309,8 @@ export function renderRail(
           : lit
             ? { ...row, text: skin.hovered(row.text) }
             : row
-      // The edge, on every row the tile takes: opened, its name and the line
-      // under it are one tile, and an edge beside only the first read as the
-      // line under it belonging to nothing.
+      // The edge, on every row the tile takes: an edge beside only one read as
+      // the rest of the tile belonging to nothing.
       const edgeOn = (row: Row): void => {
         if (tile.edge === null) row.space()
         else {
@@ -327,17 +322,25 @@ export function renderRail(
           )
         }
       }
-      const row = new Row(wide, skin, pointer)
-      edgeOn(row)
-      row.space()
       // The label in the middle of the box: a letter, or a count of one or two,
       // bracketed with no colour where the brackets fit.
       const bracketed = `[${tile.label}]`
       const label = skin.colour || bracketed.length > TILE.box ? tile.label : bracketed
       const left = Math.floor((TILE.box - label.length) / 2)
       const face = `${' '.repeat(Math.max(0, left))}${label}`.padEnd(TILE.box)
-      row.text(face, () => skin.tile(face, tile.tone), tile.target)
-      row.space(TILE.after)
+      const blankFace = ' '.repeat(TILE.box)
+      const boxRow = (at: number): Row => {
+        const row = new Row(wide, skin, pointer)
+        edgeOn(row)
+        row.space()
+        const shown = at === TILE.letter ? face : blankFace
+        row.text(shown, () => skin.tile(shown, tile.tone), tile.target)
+        row.space(TILE.after)
+        return row
+      }
+      // Above the letter, the box alone.
+      for (let at = 0; at < TILE.letter; at++) rows.push(ground(boxRow(at).build()))
+      const row = boxRow(TILE.letter)
       if (named) {
         const wideMarks = tile.marks.map((one) => one.text).join(' ').length
         row.text(
@@ -355,16 +358,13 @@ export function renderRail(
           })
       }
       rows.push(ground(row.build()))
-      if (named) {
-        // Opened, the row under the tile says how it stands, on the tile's own
-        // ground, its edge carried down beside it.
-        const under = new Row(wide, skin, pointer)
-        edgeOn(under)
-        under.space()
-        // The box carried down too, blank: two rows tall, as the tile is.
-        const blankFace = ' '.repeat(TILE.box)
-        under.text(blankFace, () => skin.tile(blankFace, tile.tone), tile.target)
-        under.space(TILE.after)
+      for (let at = TILE.letter + 1; at < TILE.rows; at++) {
+        const under = boxRow(at)
+        if (!named || at !== TILE.letter + 1) {
+          rows.push(ground(under.build()))
+          continue
+        }
+        // Opened, the row under the name says how it stands.
         const { parts, sep } = tile.line(room)
         const whole = parts.map((one) => one.text).join(sep)
         // Fitted where it was made (`rail-said.ts`); cut only where even one count could not be.
@@ -376,7 +376,7 @@ export function renderRail(
             under.text(one.text, one.paint, tile.target)
           })
         rows.push(ground(under.build()))
-      } else rows.push({ text: ' '.repeat(wide), hits: [] })
+      }
     })
     return rows
   }

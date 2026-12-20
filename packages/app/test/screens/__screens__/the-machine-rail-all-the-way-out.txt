@@ -1,20 +1,20 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ●   ×  ≡     +                 ! 2  ⠋ 3   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-   ✓  Inbox               │ ▾ AGENTS  2                         +    █│ checkout › refunds    agent    actions     +         claude-opus-5 ▾     high ▾     ×   
-      clear               │                                          █│─────────────────────────────────────────────────────────────────────────────────────────
-──────────────────────────│   ! stripe-v15                880k tok   █│                                                                                         
-▌  M  this Mac            │     wants you to approve npm i stripe…   █│                                                                                         
-▌     1 run · 1 waiting   │                                          █│                                                                                         
-                          │ ▌ ⠋ refunds                      $0.62   █│                                                                                         
-▌  V  vps                 │ ▌   working                              █│                                                                                         
-▌     2 run · 1 waiting   │                                          █│                                                                                         
-                          │ ▸ SMART QUEUE          nothing is queued █│                                                                                         
-   L  lab                 │ ▸ AUTOMATIONS         nothing on a clock █│                                                                                         
-      idle                ┃ ▾ CHANGES  3                     vs main █│                                                                                         
+                          │ ▾ AGENTS  2                         +    █│ checkout › refunds    agent    actions     +         claude-opus-5 ▾     high ▾     ×   
+   ✓  Inbox               │                                          █│─────────────────────────────────────────────────────────────────────────────────────────
+      clear               │   ! stripe-v15                880k tok   █│                                                                                         
+──────────────────────────│     wants you to approve npm i stripe…   █│                                                                                         
+▌                         │                                          █│                                                                                         
+▌  M  this Mac            │ ▌ ⠋ refunds                      $0.62   █│                                                                                         
+▌     1 run · 1 waiting   │ ▌   working                              █│                                                                                         
+                          │                                          █│                                                                                         
+▌                         │ ▸ SMART QUEUE          nothing is queued █│                                                                                         
+▌  V  vps                 │ ▸ AUTOMATIONS         nothing on a clock █│                                                                                         
+▌     2 run · 1 waiting   ┃ ▾ CHANGES  3                     vs main █│                                                                                         
                           │  M package.json                    +2 −1 █│                                                                                         
                           │  A src/webhooks.test.ts              +48 █│                                                                                         
-                          │  M src/webhooks.ts                +12 −4 █│                                                                                         
-                          │                                          ▕│                                                                                         
+   L  lab                 │  M src/webhooks.ts                +12 −4 █│                                                                                         
+      idle                │                                          ▕│                                                                                         
                           │ ▾ FILES                                  ▕│  ● Upgrading stripe to v15. The webhook signature API changed,                          
                           │   ▾ src/                                 ▕│    so src/webhooks.ts needs the new constructEvent signature.                           
                           │       webhooks.test.ts                   ▕│                                                                                         

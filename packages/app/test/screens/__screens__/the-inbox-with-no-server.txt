@@ -1,12 +1,12 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ●   ×  ≡     +                   ! 1  ⠋ 1   in checkout      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▌  3  │ ▾ AGENTS  2                         +    █│ checkout › refunds    agent    actions     +              claude-opus-5 ▾     high ▾   ctx ██░░░░ 41%   ×   
-      │                                          █│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-──────│   ! stripe-v15                880k tok   █│                                                                                                             
-▌  M  │     wants you to approve npm i stripe…   █│                                                                                                             
-      │                                          █│                                                                                                             
-      │ ▌ ⠋ refunds                      $0.62   █│                                                                                                             
-      │ ▌   working                              █│                                                                                                             
+▌     │ ▾ AGENTS  2                         +    █│ checkout › refunds    agent    actions     +              claude-opus-5 ▾     high ▾   ctx ██░░░░ 41%   ×   
+▌  3  │                                          █│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+▌     │   ! stripe-v15                880k tok   █│                                                                                                             
+──────│     wants you to approve npm i stripe…   █│                                                                                                             
+▌     │                                          █│                                                                                                             
+▌  M  │ ▌ ⠋ refunds                      $0.62   █│                                                                                                             
+▌     │ ▌   working                              █│                                                                                                             
       │                                          █│                                                                                                             
       │ ▸ SMART QUEUE          nothing is queued █│                                                                                                             
       │ ▸ AUTOMATIONS         nothing on a clock █│                                                                                                             
