@@ -67,7 +67,10 @@ function windowWith(task: Partial<TaskSnapshot>, workspace: 'checkout' | 'worktr
     draw: () => {},
     note: () => {},
   } as unknown as Wiring
-  const agents = new Agents(wire, { closesWhenDone: () => false } as unknown as AgentsDeps)
+  const agents = new Agents(wire, {
+    closesWhenDone: () => false,
+    there: () => null,
+  } as unknown as AgentsDeps)
   const asking = (): ConfirmRemovePanel => {
     const panel = state.panel
     if (panel?.kind !== 'confirm-remove') throw new Error('nothing was asked')

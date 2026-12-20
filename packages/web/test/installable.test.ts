@@ -260,6 +260,7 @@ describe('the real folder', () => {
       'next/queue-part.js',
       'next/settings-groups.js',
       'next/settings-home.js',
+      'next/setup-board.js',
       'next/shell-grid.js',
       'next/shell-screen.js',
       'next/shells.js',
@@ -384,7 +385,9 @@ describe('the real folder', () => {
     // (`agent-head.js`, `agent-head.css`): about 5 KB, 65.2 KB then.
     // 68 KB until the compact phone header (above): its Machines and About
     // controls add about 0.3 KB only when an agent is opened.
-    expect(after).toBeLessThan(68 * 1024)
+    // 70 KB until Settings › Set up (60abac81f): the necessary board and its
+    // plain-screen wiring, read when that screen is opened.
+    expect(after).toBeLessThan(70 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -470,6 +473,10 @@ describe('the real folder', () => {
     // across the shared gesture, compact header, keyboard settling and the
     // Server module allow-list, asked for by the person. 369 KB until the
     // Inbox's undo, thread and look (above): about 2.2 KB.
-    expect(wire).toBeLessThan(369 * 1024)
+    // 371 KB until Settings › Set up (60abac81f): the necessary board and the
+    // row shared with the Server's Setup, about 2.1 KB compressed across the
+    // new files and their wiring. It is read only when opened; the first-visit
+    // budget is unchanged.
+    expect(wire).toBeLessThan(371 * 1024)
   })
 })

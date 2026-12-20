@@ -160,8 +160,8 @@ describe('the window, booted', () => {
       task: 'app/refunds',
       detail: { model: 'anthropic/claude-sonnet-5', tokens: 1500, usd: 0.351 },
     })
-    await until('the day in the strip', () => terminal.written.includes('today'))
-    const status = find('today')
+    await until('the bill in the strip', () => terminal.written.includes('billed'))
+    const status = find('billed')
     terminal.written = ''
     click(status.col + 1, status.row)
     // Its own title and its column heads: the sections under them scroll, like

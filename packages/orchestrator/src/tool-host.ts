@@ -17,6 +17,7 @@ import {
   planReport,
   TASK_KINDS,
   type TaskKind,
+  type TaskSize,
   type When,
 } from '@tade/core'
 import { commandIn, type WorkerImage } from '@tade/harnesses-core'
@@ -128,6 +129,8 @@ export interface ToolHostOptions {
       found?: 'agent' | 'ask'
       most?: number
       decides?: 'orchestrator' | 'itself'
+      /** The size work it starts takes; none leaves routing to the project and role. */
+      size?: TaskSize
       done?: DoneRule
       missed?: 'once' | 'skip'
     }): Promise<string>

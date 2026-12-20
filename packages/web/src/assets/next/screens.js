@@ -54,6 +54,8 @@ const readPlain = async () =>
       import('./plain-own.js'),
       import('./settings-home.js'),
       import('./settings-groups.js'),
+      import('./setup-board.js'),
+      import('../setup-row.js'),
     ])
   )[0].plainScreen
 const readShells = async () =>

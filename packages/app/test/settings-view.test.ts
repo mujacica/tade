@@ -464,7 +464,11 @@ describe('the list a setting drops', () => {
     // One harness, so no other harness's defaults under it.
     expect(rows).toEqual([
       'workers.routes.default.model',
+      'workers.routes.default.fallback',
       'workers.routes.default.thinking',
+      'workers.sizes.small',
+      'workers.sizes.medium',
+      'workers.sizes.large',
       // No harness row: there is one, and nobody chooses it.
       // Moving work off a plan running low, drawn before there is a second account.
       'workers.swap.enabled',

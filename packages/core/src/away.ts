@@ -176,7 +176,7 @@ export const ACTING_IS_NOT_YOU =
   'choose whether a check runs here or is left to CI, ' +
   'change what queued work is told or waits for, switch, make, rename or pull a project’s branch, ' +
   'change a draft template and publish it, turn an ' +
-  'extension or a tool server you have on or off, write down a tool server of your own, off until it is turned on, run an extension’s own action, ' +
+  'extension or a tool server you have on or off, begin a tool server’s browser sign-in, write down a tool server of your own, off until it is turned on, run an extension’s own action, ' +
   'let a lesson Tade proposed for itself count or turn it down, update what Tade runs, change any setting, edit a file in a project’s tree and save it, and pick up work that came from ' +
   'outside, which approves it. Publishing and turning one on happen only after the page has shown all of it. ' +
   'It can open a terminal on this machine, type in it and close it, and type into an agent’s own screen: ' +

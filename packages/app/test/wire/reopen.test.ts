@@ -113,6 +113,7 @@ function windowWith(
   } as unknown as Wiring
   const agents = new Agents(wire, {
     closesWhenDone: () => opts.closing === true,
+    there: () => null,
   } as unknown as AgentsDeps)
   return {
     agents,

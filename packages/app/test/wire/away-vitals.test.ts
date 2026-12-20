@@ -124,11 +124,13 @@ describe('what the window says of an agent, on its row', () => {
           usdExact: 0.62,
           usdEstimated: 0,
           usdListed: 0,
+          usdAtList: 0,
           usdOnPlan: 0,
           tokens: 4_078_000,
           tokensOnPlan: 0,
           tokensUnpriced: 0,
           tokensOnPlanUnrated: 0,
+          tokensAtListUnrated: 0,
           hasCost: true,
         },
         run: {

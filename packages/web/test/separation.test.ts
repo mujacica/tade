@@ -626,6 +626,7 @@ describe('the sentences', () => {
       set: 'change any setting',
       note: 'write or forget a note',
       tool: 'turn an extension or a tool server you have on or off',
+      connect: 'begin a tool server’s browser sign-in',
       enable: 'turn an extension or a tool server you have on or off',
       publish: 'change a draft template and publish it',
       update: 'update what tade runs',

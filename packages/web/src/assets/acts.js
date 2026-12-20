@@ -67,6 +67,7 @@ export const NEEDS = {
   set: 'projects',
   note: 'steer',
   tool: 'projects',
+  connect: 'projects',
   update: 'projects',
   chat: 'agents',
   open: 'projects',
@@ -93,6 +94,8 @@ export const NEEDS = {
   // The Ledger's Inbox rows.
   question: 'steer',
   persona: 'steer',
+  later: 'steer',
+  seen: 'steer',
 }
 
 /**
