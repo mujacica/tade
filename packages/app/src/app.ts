@@ -770,7 +770,7 @@ export class App {
         // Typing at an agent is what mutes speech for that task.
         focusedTask: () => ({ task: this.state.focused, lastInputAt: this.state.lastInputAt }),
         onTurn: (turn) => {
-          this.state = addTurn(this.state, turn)
+          this.state = addTurn(this.state, turn, this.orchestrator.busy())
           this.state = setQuestion(this.state, this.voice.awaiting)
           this.draw()
         },

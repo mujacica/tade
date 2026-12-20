@@ -1809,9 +1809,9 @@ export function setListening(state: AppState, listening: boolean): AppState {
   return { ...state, listening }
 }
 
-/** An exchange Tade finished, into the conversation. */
-export function addTurn(state: AppState, turn: Turn): AppState {
-  return { ...state, transcript: fromTurn(state.transcript, turn) }
+/** An exchange Tade finished, into the conversation; `busy` while the orchestrator's turn goes on (`fromTurn`). */
+export function addTurn(state: AppState, turn: Turn, busy = false): AppState {
+  return { ...state, transcript: fromTurn(state.transcript, turn, busy) }
 }
 
 /**

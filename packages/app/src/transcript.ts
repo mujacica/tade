@@ -445,8 +445,14 @@ export function interrupted(transcript: Transcript): Transcript {
  * An exchange Tade finished. Its own grammar says where it sent what you said
  * and answers; free text was the orchestrator's, whose words are already here
  * as they arrived — unless it never got that far, and the reply says why.
+ *
+ * `busy` is whether the orchestrator's turn is still in flight. Waiting for an
+ * answer gives up after a while (`askFor`'s two minutes) while the turn goes
+ * on; settling it then took the spinner away mid-turn, so a long batch of tool
+ * calls with no words streamed looked like a turn that had stopped. Still
+ * busy, nothing is settled: its own `idle` ends it.
  */
-export function fromTurn(transcript: Transcript, turn: Turn): Transcript {
+export function fromTurn(transcript: Transcript, turn: Turn, busy = false): Transcript {
   // The brief writes itself into the conversation as it is composed, with
   // what to ask about it; its reply is the same words again.
   if (turn.intent === 'brief') {
@@ -455,6 +461,7 @@ export function fromTurn(transcript: Transcript, turn: Turn): Transcript {
       return transcript
   }
   if (turn.intent === 'free') {
+    if (busy) return transcript
     const since = lastYou(transcript.entries)
     // A tool line is working, not answering. Counting one as an answer is
     // exactly how a turn that ended on a tool call got through here looking

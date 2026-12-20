@@ -297,6 +297,25 @@ describe('a turn that said nothing', () => {
     )
   })
 
+  it('keeps thinking where waiting for the answer gave up and the turn goes on', () => {
+    // The 20 Dec cut-offs: two minutes in, the wait for an answer gave up while the turn was
+    // still generating ten calls with no words, and settling it took the spinner away.
+    let current = thinking(youSaid(emptyTranscript(), 'judge the remaining tasks', 0), 0)
+    current = fromThinker(current, { type: 'tool', id: '1', tool: 'tade_logs', input: {} }, 1)
+    current = fromThinker(current, { type: 'tool_done', id: '1', ok: true, text: '[]' }, 2)
+    const gaveUp = {
+      utterance: 'judge the remaining tasks',
+      intent: 'free' as const,
+      reply: 'Still thinking about that one.',
+      at: 120_000,
+    }
+    const still = fromTurn(current, gaveUp, true)
+    expect(still.thinking).toBe(0)
+    expect(text(still, 200).join('\n')).not.toContain('Still thinking about that one.')
+    // Not busy any more, it settles as it always did.
+    expect(fromTurn(current, gaveUp).thinking).toBeNull()
+  })
+
   it('is reported even where a tool call is the only thing on screen', () => {
     // What used to happen here: `fromTurn` counted a tool line as an answer,
     // so a turn whose whole visible output was one tool call reached the end
