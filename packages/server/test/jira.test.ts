@@ -79,15 +79,16 @@ describe('Jira over the door', () => {
     }
     await s.surfaces.add(fake.integration())
 
-    // Nobody linked: a proposal for the owner, said on the issue, and nothing runs.
+    // The owner linked, a stranger not: a proposal for the owner, said on the issue, and nothing runs.
+    await s.linkIdentity('u_1', PERSON_ID)
     const theirs = fake.mention('deploy everything', STRANGER)
     await until('the proposal', () => fake.shownIn(theirs).length === 1)
-    expect(fake.shownIn(theirs)[0]?.text).toContain(
-      `tade server people link jira ${HOST}:${STRANGER}`,
-    )
+    expect(fake.shownIn(theirs)[0]?.text).toContain('asked for something here')
+    // How they link is a code of their own, never the owner's command on the server.
+    expect(fake.shownIn(theirs)[0]?.text).toContain('take a link code')
+    expect(fake.shownIn(theirs)[0]?.text).not.toContain('tade server people link')
     expect(await lines(s, 'said')).toEqual([])
 
-    await s.linkIdentity('u_1', PERSON_ID)
     const issue = fake.open('Refunds double-charge', 'Seen twice this week on retries.')
     fake.assign(issue, TADE)
     const at: ConversationRef = { integration: 'jira', place: HOST, thread: issue }

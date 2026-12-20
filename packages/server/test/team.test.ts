@@ -122,6 +122,8 @@ describe('somebody on a platform, on a team’s server', () => {
   it('is told how to link, once, with no proposal, and starts nothing', async () => {
     const s = await server()
     await s.team.setMode('u_1', 'team')
+    // The owner is linked here already, so P2 is a stranger and not perhaps the owner (`mayBeTheOwner`).
+    await s.linkIdentity('u_1', 'scripted:P1')
     const platform = new ScriptedIntegration()
     await s.surfaces.add(platform)
     const at = platform.direct('deploy everything', 'P2')
@@ -173,6 +175,7 @@ describe('somebody on a platform, on a team’s server', () => {
     const bea = await s.team.accept(
       (await s.team.invite('u_1', { role: 'member', email: 'bea@example.test' })).secret,
     )
+    await s.linkIdentity('u_1', 'scripted:P1')
     const platform = new ScriptedIntegration()
     platform.emails.set('P2', 'Bea@Example.test')
     await s.surfaces.add(platform)
@@ -186,11 +189,12 @@ describe('somebody on a platform, on a team’s server', () => {
 
   it('in personal mode is still a proposal for the owner', async () => {
     const s = await server()
+    await s.linkIdentity('u_1', 'scripted:P1')
     const platform = new ScriptedIntegration()
     await s.surfaces.add(platform)
     const at = platform.direct('deploy everything', 'P2')
     await until('the proposal', () => platform.shown(at).length === 1)
-    expect(platform.shown(at)[0]?.text).toContain('put it to them')
+    expect(platform.shown(at)[0]?.text).toContain('I’ve asked them first')
   })
 })
 
