@@ -2,11 +2,11 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2                         +    ▕│   ‹ plans    checkout-v2  1/4 steps finished · wants you                   
                                           ▕│────────────────────────────────────────────────────────────────────────────
-   ! stripe-v15                           ▕│                                                                            
-     wants you to approve …  30m00s·880k  ▕│  ✓⠋!◌  1/4 steps finished                                                  
+   ! stripe-v15                880k tok   ▕│                                                                            
+     wants you to approve npm …  30m 00s  ▕│  ✓⠋!◌  1/4 steps finished                                                  
                                           ▕│  1 finished · 1 working · 1 wants you · 0 failed · 1 waiting               
-   ⠋ refunds                              ▕│                                                                            
-     working   4m 12s · 460k tok · $0.62  ▕│  checks    not run here                                                    
+   ⠋ refunds                   460k tok   ▕│                                                                            
+     working              4m 12s · $0.62  ▕│  checks    not run here                                                    
                                           ▕│  cost      $1.60                                                           
  ▸ SMART QUEUE          nothing is queued ▕│  workflow  cross-repo@3                                                    
  ▸ AUTOMATIONS         nothing on a clock ▕│  projects  checkout, web                                                   

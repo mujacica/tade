@@ -2,11 +2,11 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
- ▌ ! stripe-v15                           █│                                                                           ▕
- ▌   wants you to approve …  30m00s·880k  █│  CHECKS ───────────────────────────────  ✓✓✗  red at a1b2c3d    Run all   ▕
+ ▌ ! stripe-v15                880k tok   █│                                                                           ▕
+ ▌   wants you to approve npm …  30m 00s  █│  CHECKS ───────────────────────────────  ✓✓✗  red at a1b2c3d    Run all   ▕
                                           █│  ✓ format    ▁   2.1s  13m ago            493 files checked · 0 errors  ▾ ▕
-   ⠋ refunds                              █│  ✓ types     ▂   6.4s  13m ago                                          ▾ ▕
-     working   4m 12s · 460k tok · $0.62  █│  ✗ tests     █ 1m 04s  12m ago      4 failed · 2072 passed · 3 skipped  ▴ ▕
+   ⠋ refunds                   460k tok   █│  ✓ types     ▂   6.4s  13m ago                                          ▾ ▕
+     working              4m 12s · $0.62  █│  ✗ tests     █ 1m 04s  12m ago      4 failed · 2072 passed · 3 skipped  ▴ ▕
                                           █│      $ pnpm vitest run                                       after types  █
  ▸ SMART QUEUE          nothing is queued █│      packages/app/test/screens.test.ts:37:5  what-an-agent-has-do…        █
  ▸ AUTOMATIONS         nothing on a clock █│      src/webhooks.test.ts:18:3  keeps the old shape                       █

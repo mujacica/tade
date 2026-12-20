@@ -7,8 +7,8 @@ import { COLOUR } from '../src/skin.ts'
 import { NO_POINTER, type Pointer } from '../src/ui.ts'
 import { taskRow } from '../src/view/rows.ts'
 
-// An agent down the side: its name has the first line to itself, and the
-// second line carries the task's worked time, total tokens and any key-paid money.
+// An agent down the side: its name and total tokens on the first line, what it
+// is doing, its worked time and any key-paid money on the second.
 
 const [pane] = withTasks(withProjects(initialState(), ['checkout']), [
   {
@@ -37,15 +37,18 @@ const wideSecond = (spent: TaskSpent | undefined, now = 0) =>
 const cut = (text: string) => text.indexOf('…')
 
 describe('an agent down the side', () => {
-  it('gives the first line to its name, with no plan, token or money figure', () => {
+  it('puts every token at the right of the first line, with no plan label or money', () => {
     const columns = [0.35, 9.99, 10, 99.99, 100, 1234].map((usd) => {
       const text = row({ tokens: 1_000, usd })
       expect(visibleWidth(text)).toBe(WIDTH)
-      expect(text).not.toMatch(/plan|tok|\$/)
+      expect(text.trimEnd().endsWith('1k tok')).toBe(true)
+      expect(text).not.toMatch(/plan|\$/)
       return cut(text)
     })
     expect(new Set(columns).size).toBe(1)
-    expect(row({ tokens: 1_200_000, usd: 0 })).not.toContain('1.2M')
+    const planned = row({ tokens: 95_600_000, tokensOnPlan: 95_600_000, usd: 0 })
+    expect(planned.trimEnd().endsWith('95.6M tok')).toBe(true)
+    expect(planned).not.toContain('plan')
   })
 
   it('reserves the right end only for the close and menu under the pointer', () => {
@@ -56,6 +59,7 @@ describe('an agent down the side', () => {
     expect(pointed).toContain('×')
     expect(pointed).toContain('≡')
     expect(pointed).not.toContain('$9.99')
+    expect(pointed).not.toContain('1k tok')
     expect(visibleWidth(pointed)).toBe(WIDTH)
   })
 })
@@ -82,19 +86,18 @@ describe('an agent whose work would collide with another’s', () => {
   })
 })
 
-describe('the figures on an agent’s second line', () => {
-  it('marks money by the kind of claim it is', () => {
+describe('the figures on an agent’s two lines', () => {
+  it('marks money by the kind of claim it is, beside time and never beside tokens', () => {
     // A bill bare, a harness's guess `~`, a published rate `≈` — the marks the
     // Spend page gives the same figures.
-    expect(wideSecond({ tokens: 1_000, usd: 1.36, usdExact: 1.36 })).toContain('1k tok · $1.36')
+    const billed = wideSecond({ tokens: 1_000, usd: 1.36, usdExact: 1.36 })
+    expect(billed).toContain('$1.36')
+    expect(billed).not.toContain('1k tok')
     expect(wideSecond({ tokens: 1_000, usd: 2.03, usdEstimated: 2.03 })).toContain('~$2.03')
     expect(wideSecond({ tokens: 1_000, usd: 2.18, usdListed: 2.18 })).toContain('≈$2.18')
   })
 
-  it('counts every token on a mixed run and no dollars on a plan-only run', () => {
-    expect(wideSecond({ tokens: 3_500_000, usd: 0.05, usdExact: 0.05 })).toContain(
-      '3.5M tok · $0.05',
-    )
+  it('counts every token on the first line and no dollars on a plan-only second line', () => {
     const spent = { tokens: 4_277_419, tokensOnPlan: 777_419, usd: 0.05, usdExact: 0.05 }
     for (const width of [23, 26, 29, 43]) {
       const rows = taskRow(
@@ -105,16 +108,24 @@ describe('the figures on an agent’s second line', () => {
         spent,
         0,
       ).rows.map((one) => stripTerminalSequences(one.text))
-      expect(rows[0], String(width)).not.toMatch(/plan|tok|\$/)
-      expect(rows[1], String(width)).toContain('working')
+      expect(rows).toHaveLength(2)
+      expect(rows[0], String(width)).toContain('4.3M tok')
+      expect(rows[0], String(width)).not.toMatch(/plan|\$/)
       expect(rows[1], String(width)).toContain('$0.05')
-      expect(rows[1], String(width)).not.toContain('3.5M')
+      expect(rows[1], String(width)).not.toContain('4.3M tok')
       for (const one of rows) expect(visibleWidth(one), String(width)).toBe(width)
-      if (width === 43) expect(rows[1], String(width)).toContain('4.3M tok')
     }
-    const plan = wideSecond({ tokens: 95_600_000, usd: 0 })
-    expect(plan).toContain('95.6M tok')
-    expect(plan).not.toContain('$')
+    const plan = taskRow(
+      50,
+      COLOUR,
+      NO_POINTER,
+      { ...pane, focused: false },
+      { tokens: 95_600_000, tokensOnPlan: 95_600_000, usd: 0 },
+      0,
+    ).rows.map((one) => stripTerminalSequences(one.text))
+    expect(plan[0]).toContain('95.6M tok')
+    expect(plan[1]).not.toContain('$')
+    expect(plan.join(' ')).not.toContain('plan')
   })
 })
 
@@ -133,12 +144,13 @@ describe('the worked time on an agent’s second line', () => {
     expect(first.indexOf('$0.05')).toBeGreaterThan(first.indexOf('5m12s'))
     expect(second(spent, 254_000)).toContain('5m13s')
     expect(visibleWidth(first)).toBe(WIDTH)
-    const wide = taskRow(43, COLOUR, NO_POINTER, { ...pane, focused: false }, spent, 253_000)
-      .rows[1]
-    expect(stripTerminalSequences(wide?.text ?? '')).toContain('5m 12s · 3.5M tok · $0.05')
+    const wide = taskRow(43, COLOUR, NO_POINTER, { ...pane, focused: false }, spent, 253_000).rows
+    expect(stripTerminalSequences(wide[0]?.text ?? '')).toContain('3.5M tok')
+    expect(stripTerminalSequences(wide[1]?.text ?? '')).toContain('5m 12s · $0.05')
+    expect(stripTerminalSequences(wide[1]?.text ?? '')).not.toContain('3.5M tok')
   })
 
-  it('keeps what the agent is doing and its money on a narrow mixed row', () => {
+  it('shortens what the agent is doing so time and money stay on a narrow second line', () => {
     const rows = taskRow(
       23,
       COLOUR,
@@ -153,9 +165,13 @@ describe('the worked time on an agent’s second line', () => {
       },
       253_000,
     ).rows.map((one) => stripTerminalSequences(one.text))
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toContain('4.3M tok')
     expect(rows[0]).not.toContain('plan')
-    expect(rows[1]).toContain('working')
+    expect(rows[1]).toContain('…')
+    expect(rows[1]).toContain('4m12s')
     expect(rows[1]).toContain('$0.05')
+    expect(rows[1]).not.toContain('4.3M tok')
     for (const one of rows) expect(visibleWidth(one)).toBe(23)
   })
 
@@ -176,9 +192,10 @@ describe('the worked time on an agent’s second line', () => {
       },
       999_000,
     ).rows.map((row) => stripTerminalSequences(row.text))
-    expect(finished[0]).not.toMatch(/plan|tok|\$/)
+    expect(finished[0]).toContain('28.7M tok')
+    expect(finished[0]).not.toMatch(/plan|\$/)
     expect(finished[1]).toContain('33m 24s')
-    expect(finished[1]).toContain('28.7M tok')
+    expect(finished[1]).not.toContain('28.7M tok')
     expect(finished[1]).toContain('~$0.40')
     expect(finished[1]).not.toContain('0s ·')
   })
@@ -193,7 +210,9 @@ describe('the worked time on an agent’s second line', () => {
       { tokens: 1_000, usd: 0, worked: { ms: 160_000, unknown: false, since: null } },
       999_000,
     ).rows.map((row) => stripTerminalSequences(row.text))
+    expect(idleRows[0]).toContain('1k tok')
     expect(idleRows[1]).toContain('2m 40s')
+    expect(idleRows[1]).not.toContain('$')
     expect(
       wideSecond({ tokens: 1_000, usd: 0, worked: { ms: 60_000, unknown: true, since: null } }),
     ).toContain('≥1m 00s')
@@ -202,7 +221,7 @@ describe('the worked time on an agent’s second line', () => {
     ).not.toContain('0s')
   })
 
-  it('never lets the figures squeeze out what the agent is doing', () => {
+  it('leaves room for what the agent is doing beside the figures', () => {
     const editing = taskRow(
       31,
       COLOUR,
@@ -211,11 +230,14 @@ describe('the worked time on an agent’s second line', () => {
       { tokens: 460_000, usd: 0.62, usdExact: 0.62 },
       0,
     ).rows.map((row) => stripTerminalSequences(row.text))
+    expect(editing[0]).toContain('460k tok')
     expect(editing[1]).toContain('working · editing')
     expect(editing[1]).toContain('$0.62')
+    expect(editing[1]).not.toContain('460k tok')
   })
 
   it('says nothing for an agent that never ran', () => {
+    expect(row(undefined)).not.toContain('tok')
     expect(second(undefined, 999_000)).not.toMatch(/\d+m \d+s/)
   })
 })

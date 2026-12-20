@@ -82,18 +82,23 @@ export function runDuration(ms) {
   return `${Math.floor(hours / 24)}d ${String(hours % 24).padStart(2, '0')}h`
 }
 
-/** Worked time, then every token and any key-paid money, on the second line. */
+/** Every token the task used, on the first line; never a plan's share or a label. */
+export function agentTokens(spend) {
+  return spend === null || spend === undefined || spend.tokens <= 0
+    ? ''
+    : `${tokensSaid(spend.tokens)} tok`
+}
+
+/** Worked time and any key-paid money, on the second line. */
 export function agentCost(spend, elapsed = null, floor = false) {
   const time = elapsed === null ? '' : `${floor ? '≥' : ''}${runDuration(elapsed)}`
-  if (spend === null || spend === undefined) return time
-  const count = spend.tokens > 0 ? `${tokensSaid(spend.tokens)} tok` : ''
-  if (spend.usd <= 0) return [time, count].filter(Boolean).join(' · ')
+  if (spend === null || spend === undefined || spend.usd <= 0) return time
   const kinds = [spend.usdExact > 0, spend.usdEstimated > 0, spend.usdListed > 0].filter(
     Boolean,
   ).length
   const mark = kinds > 1 ? '~' : spend.usdEstimated > 0 ? '~' : spend.usdListed > 0 ? '≈' : ''
   const money = `${mark}${spend.usd >= 100 ? `$${Math.round(spend.usd)}` : `$${spend.usd.toFixed(2)}`}`
-  return [time, count, money].filter(Boolean).join(' · ')
+  return [time, money].filter(Boolean).join(' · ')
 }
 
 /** What a plan's own estimate is worth. `@tade/core`'s `onPlanOf`. */

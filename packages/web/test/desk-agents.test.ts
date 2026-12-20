@@ -119,10 +119,11 @@ describe('the side', () => {
     const agent = view?.agents.find((one) => one.name === 'refill-limiter')
     expect(agent).not.toHaveProperty('cost')
     expect(agent?.what).toBe('Running the tests')
-    expect(agent?.runtime).toBe('15m 34s · 4.1M tok · $0.62')
+    expect(agent?.tokens).toBe('4.1M tok')
+    expect(agent?.runtime).toBe('15m 34s · $0.62')
     const later = agentsView(store, rows, 'parcel-api', HOME, NOW + 1_000)
     expect(later?.agents.find((one) => one.name === 'refill-limiter')?.runtime).toBe(
-      '15m 35s · 4.1M tok · $0.62',
+      '15m 35s · $0.62',
     )
   })
 
@@ -170,6 +171,42 @@ describe('the side', () => {
     const agent = view?.agents.find((one) => one.name === 'finished')
     expect(agent).not.toHaveProperty('cost')
     expect(agent?.what).toBe('finished')
-    expect(agent?.runtime).toBe('33m 24s · 28.7M tok · ~$0.40')
+    expect(agent?.tokens).toBe('28.7M tok')
+    expect(agent?.runtime).toBe('33m 24s · ~$0.40')
+  })
+
+  it('shows a plan-run’s tokens without a plan label or a dollar figure', () => {
+    const source = rows.find((row) => row.id === 'parcel-api/refill-limiter')
+    if (!source) throw new Error('no source row')
+    const spend = source.task?.vitals?.row?.spend
+    if (!spend) throw new Error('no source spend')
+    const planned = {
+      ...source,
+      id: 'parcel-api/planned',
+      key: 'parcel-api/planned',
+      name: 'planned',
+      task: {
+        ...source.task,
+        vitals: {
+          ...source.task.vitals,
+          row: {
+            ...source.task.vitals.row,
+            spend: {
+              ...spend,
+              tokensOnPlan: spend.tokens,
+              usd: 0,
+              usdExact: 0,
+              usdEstimated: 0,
+              usdListed: 0,
+            },
+          },
+        },
+      },
+    }
+    const view = agentsView(store, [planned], 'parcel-api', HOME, NOW)
+    const agent = view?.agents[0]
+    expect(agent?.tokens).toBe('4.1M tok')
+    expect(agent?.runtime).toBe('15m 34s')
+    expect(`${agent?.tokens} ${agent?.runtime}`).not.toMatch(/plan|\$/)
   })
 })

@@ -2,11 +2,11 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
- ▌ ! stripe-v15                           █│                                                                            
- ▌   wants you to approve …  30m00s·880k  █│                                                                            
+ ▌ ! stripe-v15                880k tok   █│                                                                            
+ ▌   wants you to approve npm …  30m 00s  █│                                                                            
                                           █│                                                                            
    ⠋ refunds               ╭─ Remove stripe-v15? ───────────────────────────────────── esc ─╮                           
-     working   4m 12s · 460│                                                                │                           
+     working              4│                                                                │                           
                            │ Its worktree has work that isn't merged:                       │                           
  ▸ SMART QUEUE          not│   M package.json                                               │                           
  ▸ AUTOMATIONS         noth│   A src/webhooks.test.ts                                       │                           

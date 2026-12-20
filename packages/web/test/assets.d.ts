@@ -52,6 +52,7 @@ declare module '*/assets/figures.js' {
     worked: { ms: number; unknown: boolean; since: number | null } | null | undefined,
     now: number,
   ): number | null
+  export function agentTokens(spend: unknown): string
   export function agentCost(spend: unknown, elapsed?: number | null, floor?: boolean): string
   export function onPlanOf(spend: unknown): string
   export function money(spend: unknown): { said: string; mark: string; why: string }
@@ -1233,7 +1234,7 @@ declare module '*/assets/next/agents.js' {
       key: string
       group: string
       name: string
-      cost: string
+      tokens: string
       runtime: string
       what: string
       on: boolean

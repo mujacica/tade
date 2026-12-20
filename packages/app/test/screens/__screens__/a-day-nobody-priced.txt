@@ -2,11 +2,11 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
- ▌ ! stripe-v15                           █│                                                                            
- ▌   wants you to approve npm…  880k tok  █│                                                                            
+ ▌ ! stripe-v15                880k tok   █│                                                                            
+ ▌   wants you to approve npm i stripe…   █│                                                                            
                                           █│                                                                            
-   ⠋ refunds                              █│                                                                            
-     working                    460k tok  █│                                                                            
+   ⠋ refunds                   460k tok   █│                                                                            
+     working                              █│                                                                            
                                           █│                                                                            
  ▸ SMART QUEUE          nothing is queued █│                                                                            
  ▸ AUTOMATIONS         nothing on a clock █│                                                                            

@@ -107,7 +107,7 @@
 }
 .ag-1 {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: var(--s2);
   min-width: 0;
 }
@@ -120,10 +120,19 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.ag-1 .ag-t {
+  flex: none;
+  margin-left: auto;
+  color: var(--faint);
+  font-size: var(--fs2);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
 .ag-s {
   grid-column: 2;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: var(--s2);
   align-items: baseline;
   color: var(--dim);
@@ -131,10 +140,11 @@
 }
 .ag-w {
   flex: 1 1 auto;
-  min-width: min(16ch, 100%);
+  min-width: 0;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ag-r {
   flex: none;
@@ -142,8 +152,9 @@
   color: var(--faint);
   font-variant-numeric: tabular-nums;
   text-align: right;
-  white-space: normal;
+  white-space: nowrap;
 }
+.ag.on .ag-t,
 .ag.on .ag-r {
   color: var(--dim);
 }

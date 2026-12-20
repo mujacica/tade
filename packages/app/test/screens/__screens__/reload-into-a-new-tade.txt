@@ -2,11 +2,11 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
- ▌ ! stripe-v15                           █│                                                                            
- ▌   wants you to approve …  30m00s·880k  █│                                                                            
+ ▌ ! stripe-v15                880k tok   █│                                                                            
+ ▌   wants you to approve npm …  30m 00s  █│                                                                            
                                           █│                                                                            
-   ⠋ refunds                              █│                                                                            
-     working   4m 12s · 460k ╭─ Reload into the new Tade? ────────────────────────── esc ─╮                             
+   ⠋ refunds                   460k tok   █│                                                                            
+     working              4m ╭─ Reload into the new Tade? ────────────────────────── esc ─╮                             
                              │                                                            │                             
  ▸ SMART QUEUE          nothi│ Tade was updated to 1a2b3c4. This window runs the one it   │                             
  ▸ AUTOMATIONS         nothin│ opened on until it reloads.                                │                             

@@ -3,11 +3,11 @@
  ▾ AGENTS  3                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
    CHECKOUT-V2 ›                          █│────────────────────────────────────────────────────────────────────────────
                                           █│                                                                            
- ▌ ! stripe-v15                           █│                                                                            
- ▌   wants you to approve …  30m00s·880k  █│                                                                            
+ ▌ ! stripe-v15                880k tok   █│                                                                            
+ ▌   wants you to approve npm …  30m 00s  █│                                                                            
                                           █│                                                                            
-   ⠋ refunds                              █│  ● Upgrading stripe to v15. The webhook signature API changed,             
-     working   4m 12s · 460k tok · $0.62  █│    so src/webhooks.ts needs the new constructEvent signature.              
+   ⠋ refunds                   460k tok   █│  ● Upgrading stripe to v15. The webhook signature API changed,             
+     working              4m 12s · $0.62  █│    so src/webhooks.ts needs the new constructEvent signature.              
                                           █│                                                                            
    SEARCH-RELEVANCE ›                     █│  ▸ Read src/webhooks.ts                                                    
                                           █│  ▸ Edit src/webhooks.ts  +12 −4                                            

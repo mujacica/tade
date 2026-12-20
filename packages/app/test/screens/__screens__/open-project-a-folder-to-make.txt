@@ -6,7 +6,7 @@
  ▌   wants you to app│ FOLDERS                                                                   ▕│                     
                      │▌+ refunds-api/ ~/src/refunds-api           create · git init              ▕│                     
    ⠋ refunds         │ ◆ this folder                              no git                         ▕│                     
-     working   4m 12s│                                                                           ▕│                     
+     working         │                                                                           ▕│                     
                      │                                                                           ▕│                     
  ▸ SMART QUEUE       │                                                                           ▕│                     
  ▸ AUTOMATIONS       │                                                                           ▕│                     

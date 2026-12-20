@@ -23,7 +23,7 @@ import { BAR, barRows, gutterRows, type Scrolled } from '../scrollbar.ts'
 import type { Band, Look, Skin } from '../skin.ts'
 import { blank, fit, type Pointer, Row } from '../ui.ts'
 import { widthOf } from '../width.ts'
-import { dollars, shortened, tokenNumber, tokens } from './text.ts'
+import { dollars, shortened, tokens } from './text.ts'
 
 // The shapes every region of the window is built out of: a tab, the quiet row
 // under it, a list of them, and a scrollbar against the right edge.
@@ -174,8 +174,8 @@ export function secondRow(
 ): { text: string; hits: Hit[] } {
   const inner = new Row(Math.max(0, width - TAB_EDGES), skin, pointer)
   const reserved = right === '' ? 0 : widthOf(right) + 1
-  // What the agent is doing keeps its place on the left; figures take only
-  // the room left after it, never squeeze it out of the row.
+  // The figures keep their room; what the agent is doing gives way with an
+  // ellipsis, so time and cost never wrap onto a third line.
   const room = Math.max(0, inner.width - indent - 1 - reserved)
   inner.space(indent)
   if (room > 0) inner.text(shortened(said, room), skin.hint)
@@ -341,46 +341,43 @@ export function isScrolling(state: AppState, area: ScrollArea, across = false): 
   )
 }
 
-/** Columns of what an agent is doing the figures beside it never take. */
+/** Columns of what an agent is doing the figures prefer to leave beside them. */
 const DOING_FIRST = 20
 
 /** Worn after the name of each agent whose work the forecast says would collide with another's. */
 export const CLASH = ' ⇄'
 
-/** Worked time, then every token and any key-paid money, as the room allows. */
+/** Every token the task used, on the first line; never a plan's share or a label. */
+function firstFigure(spent: TaskSpent | undefined): string {
+  return spent !== undefined && spent.tokens > 0 ? tokens(spent.tokens) : ''
+}
+
+/** Worked time and any key-paid money, on the second line, as the room allows. */
 function secondFigure(spent: TaskSpent | undefined, now: number, room: number): string {
   const worked = spent?.worked
   const elapsed = workedElapsed(worked, now)
   const time = elapsed === null ? '' : `${worked?.unknown ? '≥' : ''}${runDuration(elapsed)}`
   if (!spent) return time
-  const count = spent.tokens > 0 ? tokens(spent.tokens) : ''
   const money =
     spent.usd > 0 ? `${MONEY_MARK[pricedOf({ ...noSpend(), ...spent })]}${dollars(spent.usd)}` : ''
-  const shortTime = time.replace(' ', '')
-  const shortCount = spent.tokens > 0 ? tokenNumber(spent.tokens) : ''
-  const choices = [
-    [time, count, money].filter(Boolean).join(' · '),
-    [shortTime, [shortCount, money].filter(Boolean).join('/')].filter(Boolean).join('·'),
-    [shortTime, money].filter(Boolean).join('·'),
-    money,
-    shortTime,
-    shortCount,
-  ]
-  return choices.find((choice) => choice !== '' && widthOf(choice) <= room) ?? ''
+  const full = [time, money].filter(Boolean).join(' · ')
+  const compact = [time.replace(' ', ''), money].filter(Boolean).join('·')
+  // Even when neither fits beside the preferred doing columns, keep both
+  // figures: `secondRow` shortens the doing rather than dropping time or cost.
+  return [full, compact].find((choice) => choice !== '' && widthOf(choice) <= room) ?? compact
 }
 
 /**
- * An agent down the side, as a tab: what it is doing and its name — cut short
- * with `…` rather than pushing anything off the edge. The first line carries no
- * figure; under the pointer, a close and a menu take its right end, each lit in
- * turn: close in red, since it is a close.
+ * An agent down the side, as a tab: its name and every token it used on the
+ * first line, the name cut short with `…` rather than pushing the tokens off
+ * the edge. Under the pointer, a close and a menu take the token figure's place.
  *
- * The second line carries the task's real worked time, then all its tokens and
- * any key-paid money, right-aligned opposite what the agent is doing. Money is
- * marked as the kind of claim it is (`MONEY_MARK`: nothing for a bill, `~` for
- * a harness's guess, `≈` for a published rate), and appears only where a key
- * paid. Narrow rows give what the agent is doing first, then compact or shed
- * the figures rather than cutting a number or pushing the doing off the row.
+ * The second line carries what the agent is doing, then its real worked time
+ * and any key-paid money at the right. Money is marked as the kind of claim it
+ * is (`MONEY_MARK`: nothing for a bill, `~` for a harness's guess, `≈` for a
+ * published rate), and appears only where a key paid. Narrow rows shorten the
+ * doing and compact the time rather than wrapping either figure onto a third
+ * line or calling a plan's tokens money.
  */
 export function taskRow(
   width: number,
@@ -402,8 +399,9 @@ export function taskRow(
   inner.text(glyph(task, now), toneOf(task, skin), target).space()
   // Its work would collide with another's (`conflictsOn`): a mark both of them wear.
   const clash = (task.conflicts?.length ?? 0) > 0 ? CLASH : ''
-  // Only the buttons reserve room; no empty figure slot takes space from the name.
-  const slot = buttons ? TAB_ICONS : 0
+  // The buttons or the token figure reserve only the room they actually use.
+  const figure = buttons ? '' : firstFigure(spent)
+  const slot = buttons ? TAB_ICONS : figure === '' ? 0 : widthOf(figure) + 1
   const right = Math.min(slot, Math.max(1, inner.width - inner.used - 1 - widthOf(clash)))
   const room = Math.max(0, inner.width - inner.used - right - 1 - widthOf(clash))
   const name = shownName(task)
@@ -420,6 +418,7 @@ export function taskRow(
   if (shownAs) inner.text(shownAs, skin.hint, target)
   if (clash) inner.text(clash, skin.waiting, target)
   inner.right((r) => {
+    if (figure) r.text(figure, skin.hint, target).space()
     if (buttons) r.icon('×', close, 'danger').icon('≡', menu).space()
   })
   const said = doing(task)
@@ -429,7 +428,7 @@ export function taskRow(
   return {
     rows: [
       tabbed(width, skin, band, inner.build(), target),
-      // What it is doing, and how long the task has actually worked, under its name.
+      // What it is doing, its worked time and any cost, under its name and tokens.
       secondRow(width, skin, pointer, band, said, target, 3, runtime),
     ],
     band,

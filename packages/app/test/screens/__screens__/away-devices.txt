@@ -6,7 +6,7 @@
  ▌   wants you to appro│                                                                        │                       
                        │ THIS LAPTOP                                                            │                       
    ⠋ refunds           │ http://localhost:7654                                     Open   Copy  │                       
-     working   4m 12s ·│ No pairing or passkey needed on this Mac.                              │                       
+     working           │ No pairing or passkey needed on this Mac.                              │                       
                        │ Also http://127.0.0.1:7654                                             │                       
  ▸ SMART QUEUE         │                                                                        │                       
  ▸ AUTOMATIONS         │ PHONE & OTHER DEVICES                                                  │                       

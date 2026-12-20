@@ -384,6 +384,7 @@ async function run(): Promise<void> {
             await uncut(page, where)
             await named(page, where)
             await spoken(page, where)
+            if (size.name === 'phone' && look.name === 'machine') await agentRows(page, where)
             if (look.name === 'very-long-end') await scrolledUp(page, size, where)
             if (dark) await measured(page, size, where)
             // axe holds every word to 4.5:1 in both themes (`uncut`); the edge of a
@@ -440,6 +441,50 @@ async function named(page: Page, where: string): Promise<void> {
     })
     .map((one) => one.textContent)`)) as string[]
   note('names', where, broken.length === 0, broken.join(', ') || 'no name broken over lines')
+}
+
+/** Every agent row at 390px: title and tokens on line one, doing, time and cost on line two. */
+async function agentRows(page: Page, where: string): Promise<void> {
+  const drawn = (await page.evaluate(`[...document.querySelectorAll('a.ag')]
+    .filter((one) => one.getClientRects().length > 0 && one.checkVisibility())
+    .map((one) => ({
+      name: one.querySelector('.ag-1 b')?.textContent ?? '',
+      lines: ['.ag-1', '.ag-s'].map((selector) => {
+        const line = one.querySelector(selector)
+        if (!line) return { top: -1, count: 0, height: 0, childHeight: 0 }
+        const children = [...line.children].map((child) => {
+          const range = document.createRange()
+          range.selectNodeContents(child)
+          const boxes = [...range.getClientRects()].filter((box) => box.width > 0 && box.height > 0)
+          return {
+            height: child.getBoundingClientRect().height,
+            count: new Set(boxes.map((box) => Math.round(box.top))).size,
+          }
+        })
+        return {
+          top: Math.round(line.getBoundingClientRect().top),
+          height: line.getBoundingClientRect().height,
+          childHeight: Math.max(0, ...children.map((child) => child.height)),
+          count: Math.max(0, ...children.map((child) => child.count)),
+        }
+      }),
+    }))`)) as {
+    name: string
+    lines: { top: number; count: number; height: number; childHeight: number }[]
+  }[]
+  const broken = drawn.filter(
+    (one) =>
+      one.lines.length !== 2 ||
+      one.lines.some((line) => line.count !== 1 || line.height > line.childHeight + 1) ||
+      (one.lines[1]?.top ?? -1) <= (one.lines[0]?.top ?? 0),
+  )
+  note(
+    'agent rows',
+    where,
+    drawn.length > 0 && broken.length === 0,
+    broken.map((one) => `${one.name} ${JSON.stringify(one.lines)}`).join(', ') ||
+      `${drawn.length} rows, two lines each at 390px`,
+  )
 }
 
 /** A command scrolled to its end: its last line is in its own box, above the phone's own bands. */

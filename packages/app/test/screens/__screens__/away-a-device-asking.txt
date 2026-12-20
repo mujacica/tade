@@ -6,7 +6,7 @@
  ▌   wants you to appro│                                                                        │                       
                        │ ╭─ A DEVICE WANTS TO PAIR ───────────────────────────────────────────╮ │                       
    ⠋ refunds           │ │ iPhone  from your network · 192.168.1.42                           │ │                       
-     working   4m 12s ·│ │ will get  full access  · until you sign it out                     │ │                       
+     working           │ │ will get  full access  · until you sign it out                     │ │                       
                        │ │ █████████████████████████████████████████████░░░░░░░░░░░░ 47s left │ │                       
  ▸ SMART QUEUE         │ │                                                                    │ │                       
  ▸ AUTOMATIONS         │ │    a     Approve        d     Refuse                               │ │                       

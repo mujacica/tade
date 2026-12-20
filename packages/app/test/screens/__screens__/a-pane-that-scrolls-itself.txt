@@ -2,11 +2,11 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2                         +    █│ refunds    agent    actions     +       claude-opus-5 ▾     high ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
-   ! stripe-v15                           █│╭──────────────────────────────────────────────────────────────╮           ┆
-     wants you to approve …  30m00s·880k  █││ ✻ Refund emails                                              │           ┆
+   ! stripe-v15                880k tok   █│╭──────────────────────────────────────────────────────────────╮           ┆
+     wants you to approve npm …  30m 00s  █││ ✻ Refund emails                                              │           ┆
                                           █│╰──────────────────────────────────────────────────────────────╯           ┆
- ▌ ⠋ refunds                              █│                                                                           ┆
- ▌   working   4m 12s · 460k tok · $0.62  █│> the ledger is the only place a refund is final                           ┆
+ ▌ ⠋ refunds                   460k tok   █│                                                                           ┆
+ ▌   working              4m 12s · $0.62  █│> the ledger is the only place a refund is final                           ┆
                                           █│                                                                           ┆
  ▸ SMART QUEUE          nothing is queued █│● I read src/refunds.ts and src/ledger.ts. The gateway call is             ┆
  ▸ AUTOMATIONS         nothing on a clock █│  fire-and-forget, so a refund that fails there is still marked            ┆

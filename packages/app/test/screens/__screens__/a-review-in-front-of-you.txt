@@ -6,7 +6,7 @@
  ▌   wants you to │                                                                                 ▕│                  
                   │ CHECKS ───────────────────────────────────────────  3 passed · 1 failed · 5 ran ▕│                  
    ⠋ refunds      │  ✓ format                               ✓ types                                 ▕│                  
-     working   4m │  ✗ tests                                ✓ licences                              ▕│                  
+     working      │  ✗ tests                                ✓ licences                              ▕│                  
                   │  ⋯ integration                                                                  ▕│                  
  ▸ SMART QUEUE    │                                                                                 ▕│                  
  ▸ AUTOMATIONS    │ VERDICTS ────────────────────────────────────────  1 approval · 1 wants changes ▕│                  

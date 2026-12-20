@@ -2,10 +2,10 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
- ▌╭─ stripe-v15 ────────────────╮         █│                                                                            
- ▌│▌ Open                enter ▕│0s·880k  █│                                                                            
+ ▌╭─ stripe-v15 ────────────────╮0k tok   █│                                                                            
+ ▌│▌ Open                enter ▕│30m 00s  █│                                                                            
   │  Start agent       running ▕│         █│                                                                            
-  │  Stop agent                ▕│         █│                                                                            
+  │  Stop agent                ▕│0k tok   █│                                                                            
   │  Mark finished             ▕│· $0.62  █│                                                                            
   │  Show changes      3 files ▕│         █│                                                                            
  ▸│  Rename…                   ▕│s queued █│                                                                            

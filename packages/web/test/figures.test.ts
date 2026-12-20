@@ -10,6 +10,7 @@ import {
 import { describe, expect, it } from 'vitest'
 import {
   agentCost,
+  agentTokens,
   ageSaid,
   clockOf,
   duration,
@@ -91,21 +92,25 @@ describe('the rules that are the domain’s', () => {
   })
 })
 
-describe('an agent row’s cost', () => {
-  it('shows every token beside worked time and key-paid money, with no first-line figure', () => {
-    expect(agentCost(spend({ tokens: 3_500_000, usd: 0.05, usdExact: 0.05 }))).toBe(
-      '3.5M tok · $0.05',
-    )
+describe('an agent row’s figures', () => {
+  it('puts every token on the first line and worked time plus key-paid money on the second', () => {
+    const billed = spend({ tokens: 3_500_000, usd: 0.05, usdExact: 0.05 })
+    expect(agentTokens(billed)).toBe('3.5M tok')
+    expect(agentCost(billed)).toBe('$0.05')
     const mixed = spend({
       tokens: 4_277_419,
       tokensOnPlan: 777_419,
       usd: 0.05,
       usdExact: 0.05,
     })
-    expect(agentCost(mixed)).toBe('4.3M tok · $0.05')
-    expect(agentCost(mixed, 252_000)).toBe('4m 12s · 4.3M tok · $0.05')
-    expect(agentCost(mixed, 252_000, true)).toBe('≥4m 12s · 4.3M tok · $0.05')
-    expect(agentCost(spend({ tokens: 95_600_000, usd: 0 }), 252_000)).toBe('4m 12s · 95.6M tok')
+    expect(agentTokens(mixed)).toBe('4.3M tok')
+    expect(agentCost(mixed)).toBe('$0.05')
+    expect(agentCost(mixed, 252_000)).toBe('4m 12s · $0.05')
+    expect(agentCost(mixed, 252_000, true)).toBe('≥4m 12s · $0.05')
+    const planned = spend({ tokens: 95_600_000, tokensOnPlan: 95_600_000, usd: 0 })
+    expect(agentTokens(planned)).toBe('95.6M tok')
+    expect(agentCost(planned, 252_000)).toBe('4m 12s')
+    expect(`${agentTokens(planned)} ${agentCost(planned, 252_000)}`).not.toMatch(/plan|\$/)
   })
 })
 

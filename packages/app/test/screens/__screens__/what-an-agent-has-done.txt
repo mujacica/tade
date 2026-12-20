@@ -2,11 +2,11 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
- ▌ ! stripe-v15                           █│                                                                           █
- ▌   wants you to approve …  30m00s·880k  █│  tade/stripe-v15                                         3 ahead of main  █
+ ▌ ! stripe-v15                880k tok   █│                                                                           █
+ ▌   wants you to approve npm …  30m 00s  █│  tade/stripe-v15                                         3 ahead of main  █
                                           █│  #418 stripe v15                                                   draft  █
-   ⠋ refunds                              █│    ✗ checks · review required  acme/checkout  stripe-v15      5h 0m open  █
-     working   4m 12s · 460k tok · $0.62  █│                                                                           █
+   ⠋ refunds                   460k tok   █│    ✗ checks · review required  acme/checkout  stripe-v15      5h 0m open  █
+     working              4m 12s · $0.62  █│                                                                           █
                                           █│  THIS AGENT’S COMMITS ───────────────────────────────────────  2 +172 −66 █
  ▸ SMART QUEUE          nothing is queued █│  ● a1b2c3d move to the stripe v15 payment int…  6 files +148 −62  12m ago █
  ▸ AUTOMATIONS         nothing on a clock █│  ● 9f0e1d2 keep the old webhook shape working…  2 files +24 −4  1h 0m ago █

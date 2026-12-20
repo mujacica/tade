@@ -6,7 +6,7 @@
  ▌   wants you to app│ ▸ dashboard/                                 git · main                 › ▕│                     
                      │ ▸ edge-cache/                                no git                     › ▕│                     
    ⠋ refunds         │ ▸ fulfilment/                                no git                     › ▕│                     
-     working   4m 12s│ ▸ gateway/                                   git · main                 › ▕│                     
+     working         │ ▸ gateway/                                   git · main                 › ▕│                     
                      │ ▸ identity/                                  no git                     › ▕│                     
  ▸ SMART QUEUE       │ ▸ invoices/                                  no git                     › ▕│                     
  ▸ AUTOMATIONS       │ ▸ ledger/                                    git · main                 › █│                     

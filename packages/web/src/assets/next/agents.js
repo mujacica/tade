@@ -4,7 +4,7 @@
 // two nodes are below them.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
-import { agentCost, workedElapsed } from '../figures.js'
+import { agentCost, agentTokens, workedElapsed } from '../figures.js'
 import { icon } from '../icons.js'
 import { sorted } from './folds.js'
 import { markIn, markOf } from './make.js'
@@ -110,6 +110,7 @@ export function agentsView(store, rows, project, place, now) {
         row,
         group,
         name: row.name,
+        tokens: agentTokens(facts?.spend),
         runtime: agentCost(facts?.spend, elapsed, worked?.unknown === true),
         what: row.what,
         on: row.id === place.task,
@@ -290,7 +291,7 @@ export function agentsSideOf() {
           const item = el('li')
           const link = el('a', { class: 'ag' })
           const top = el('span', { class: 'ag-1' })
-          into(top, el('b'))
+          into(top, el('b'), el('span', { class: 'ag-t' }))
           const what = el('span', { class: 'ag-s' })
           into(what, el('span', { class: 'ag-w' }), el('span', { class: 'ag-r' }))
           into(link, markOf('off'), top, what)
@@ -302,6 +303,7 @@ export function agentsSideOf() {
           const [mark, top, what] = link.children
           markIn(mark, one.group)
           textIn(top.firstChild, one.name)
+          textIn(top.lastChild, one.tokens)
           textIn(what.firstChild, one.what)
           textIn(what.lastChild, one.runtime)
           link.className = `ag is-${one.group}${one.on ? ' on' : ''}`

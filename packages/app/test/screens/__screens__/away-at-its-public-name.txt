@@ -6,7 +6,7 @@
  ▌   wants you to appro│ ● tade.mujacic.com: anybody on the internet can load it and ask to     │                       
                        │ pair                                                                   │                       
    ⠋ refunds           │ certificate good until 14 Feb 2027                                     │                       
-     working   4m 12s ·│                                                                        │                       
+     working           │                                                                        │                       
                        │ THIS LAPTOP                                                            │                       
  ▸ SMART QUEUE         │ http://localhost:7654                                     Open   Copy  │                       
  ▸ AUTOMATIONS         │ No pairing or passkey needed on ipax.                                  │                       

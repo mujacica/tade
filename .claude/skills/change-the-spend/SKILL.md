@@ -74,7 +74,10 @@ Tade itself** (`chargeOf`, `prices.ts`). An agent row folds the journal's usage 
 across every model. A cumulative live session may move that total forward while a turn is in flight,
 but an empty or reopened session never replaces the journal's tokens or money with nought. Its time
 is the same fold of ended turns plus the turn under way (`workedByTask`), never the latest run's wall
-clock; a later empty run does not erase the work before it.
+clock; a later empty run does not erase the work before it. On both the terminal and Away, all tokens
+sit at the right of the row's first line; worked time and key-paid money sit on its second. The word
+`plan` is not a row label, a plan-only run draws no dollars, and a narrow row ellipsises what the agent
+is doing rather than wrapping a third line.
 
 - A bucket keeps the three apart (`usdExact`, `usdEstimated`, `usdListed`).
 - `pricedOf` is **the one word every surface says it with**, and each kind has its own mark where it

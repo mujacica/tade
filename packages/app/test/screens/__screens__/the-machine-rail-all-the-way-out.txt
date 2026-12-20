@@ -2,11 +2,11 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    ✓  Inbox               │ ▾ AGENTS  2                         +    █│ checkout › refunds    agent    actions     +         claude-opus-5 ▾     high ▾     ×   
   ▀▀▀ clear               │                                          █│─────────────────────────────────────────────────────────────────────────────────────────
-──────────────────────────│   ! stripe-v15                           █│                                                                                         
-▌  M  this Mac            │     wants you to approve …  30m00s·880k  █│                                                                                         
+──────────────────────────│   ! stripe-v15                880k tok   █│                                                                                         
+▌  M  this Mac            │     wants you to approve npm …  30m 00s  █│                                                                                         
 ▘ ▀▀▀ 1 run · 1 waiting   │                                          █│                                                                                         
-▌  V  vps                 │ ▌ ⠋ refunds                              █│                                                                                         
-▘ ▀▀▀ 2 run · 1 waiting   │ ▌   working   4m 12s · 460k tok · $0.62  █│                                                                                         
+▌  V  vps                 │ ▌ ⠋ refunds                   460k tok   █│                                                                                         
+▘ ▀▀▀ 2 run · 1 waiting   │ ▌   working              4m 12s · $0.62  █│                                                                                         
    L  lab                 │                                          █│                                                                                         
   ▀▀▀ idle                │ ▸ SMART QUEUE          nothing is queued █│                                                                                         
                           │ ▸ AUTOMATIONS         nothing on a clock █│                                                                                         

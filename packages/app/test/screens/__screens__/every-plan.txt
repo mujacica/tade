@@ -2,11 +2,11 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2                         +    ▕│ plans  3 plans · 1 needs you · 1 under way · 1 finished                    
                                           ▕│────────────────────────────────────────────────────────────────────────────
-   ! stripe-v15                           ▕│                                                                            
-     wants you to approve …  30m00s·880k  ▕│  ✓✓✓✓⠋⠋!◌◌  4/9 steps finished                                             
+   ! stripe-v15                880k tok   ▕│                                                                            
+     wants you to approve npm …  30m 00s  ▕│  ✓✓✓✓⠋⠋!◌◌  4/9 steps finished                                             
                                           ▕│  4 finished · 2 working · 1 wants you · 0 failed · 2 waiting               
-   ⠋ refunds                              ▕│                                                                            
-     working   4m 12s · 460k tok · $0.62  ▕│  NEEDS YOU  1                                                              
+   ⠋ refunds                   460k tok   ▕│                                                                            
+     working              4m 12s · $0.62  ▕│  NEEDS YOU  1                                                              
                                           ▕│                                                                            
  ▸ SMART QUEUE          nothing is queued ▕│  ! checkout-v2                                                        1/4  
  ▸ AUTOMATIONS         nothing on a clock ▕│    checkout · web · v2-api working · cross-repo@3 · $1.60                  

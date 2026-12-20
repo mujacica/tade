@@ -168,9 +168,12 @@ describe('the top heading, on a phone and beside the list', () => {
     const links = (side.node as StillElement).querySelectorAll('a.ag')
     expect(links.length).toBeGreaterThan(0)
     const refill = links.find((one) => one.textContent?.includes('refill-limiter'))
-    expect(refill?.querySelector('.ag-t')).toBeNull()
-    expect(refill?.querySelector('.ag-r')?.textContent).toBe('15m 34s · 4.1M tok · $0.62')
+    expect(refill?.querySelector('.ag-t')?.textContent).toBe('4.1M tok')
+    expect(refill?.querySelector('.ag-r')?.textContent).toBe('15m 34s · $0.62')
+    expect(refill?.querySelector('.ag-r')?.textContent).not.toContain('tok')
     expect(refill?.querySelector('.ag-w')?.textContent).not.toBe('')
+    expect(refill?.textContent).not.toMatch(/plan/)
+    expect(refill?.querySelectorAll('.ag-1, .ag-s')).toHaveLength(2)
     for (const link of links) expect(link.getAttribute('aria-label')).toBeNull()
     // The project's name is the page's one top heading where the sidebar is
     // shown: the Inbox's list, which has the other, is never beside it.

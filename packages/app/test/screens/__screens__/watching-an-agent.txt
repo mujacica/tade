@@ -2,11 +2,11 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
- ▌ ! stripe-v15                           █│                                                                           ▕
- ▌   wants you to approve …  30m00s·880k  █│                                                                           ▕
+ ▌ ! stripe-v15                880k tok   █│                                                                           ▕
+ ▌   wants you to approve npm …  30m 00s  █│                                                                           ▕
                                           █│ ❯ upgrade stripe to v15 and fix whatever the upgrade breaks               ▕
-   ⠋ refunds                              █│                                                                           ▕
-     working   4m 12s · 460k tok · $0.62  █│● v15 changed how webhooks are signed: src/webhooks.ts needs the new constr▕
+   ⠋ refunds                   460k tok   █│                                                                           ▕
+     working              4m 12s · $0.62  █│● v15 changed how webhooks are signed: src/webhooks.ts needs the new constr▕
                                           █│                                                                           ▕
  ▸ SMART QUEUE          nothing is queued █│  Read webhooks.ts, edited webhooks.ts · +12 −4 · 8s                       ▕
  ▸ AUTOMATIONS         nothing on a clock █│                                                                           ▕

@@ -2,14 +2,14 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  9                H  X     +    █│ Update n…    agent    actions     +     claude-opus-5 ▾     high ▾     ×   
                                           █│──────────────────────────────────────────── @personal · 62% of 5h left ▾ ──
-   ⠋ Agent spend invisible because the…   █│                                                                            
-     working            600k tok · $5.73  █│                                                                            
+   ⠋ Agent spend invisible be… 600k tok   █│                                                                            
+     working                       $5.73  █│                                                                            
                                           █│                                                                            
  ▌ ● Update notes panel to matc…  ×  ≡    █│                                                                            
  ▌   idle · waiting for you               █│ ❯ the notes panel should read like the agent rows do now                   
                                           █│                                                                            
-   ! stripe-v15                           █│● The rows went to two lines each in 4f2a1c9 — a name, and what it is doing.
-     wants you to approve n…  300k/$1.26  ▕│  panel is still one line and a date.                                       
+   ! stripe-v15                300k tok   █│● The rows went to two lines each in 4f2a1c9 — a name, and what it is doing.
+     wants you to approve npm i …  $1.26  ▕│  panel is still one line and a date.                                       
                                           ▕│                                                                            
    ✓ refunds                              ▕│  Read notes.ts, edited notes.ts · +5 −2 · 6s                               
      finished · Refunds charge once, w…   ▕│                                                                            

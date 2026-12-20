@@ -6,7 +6,7 @@
  ▌   wants you to appro│ ▲ plain HTTP: anybody on the same wifi can read it                     │                       
                        │                                                                        │                       
    ⠋ refunds           │ THIS LAPTOP                                                            │                       
-     working   4m 12s ·│ http://localhost:7654                                     Open   Copy  │                       
+     working           │ http://localhost:7654                                     Open   Copy  │                       
                        │ No pairing or passkey needed on this Mac.                              │                       
  ▸ SMART QUEUE         │ Also http://127.0.0.1:7654                                             │                       
  ▸ AUTOMATIONS         │                                                                        │                       
