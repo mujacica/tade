@@ -65,7 +65,11 @@ export function offeredBy(page: PlainPage, tools: PlainFace['tools']): PlainPage
     all
       .filter((one) => can(one))
       .map((one) =>
-        off !== '' && (one.verb === 'tool' || one.verb === 'enable') ? { ...one, off } : one,
+        off !== '' && (one.verb === 'tool' || one.verb === 'enable')
+          ? // A link would be drawn before its off reason is read; a disabled
+            // switch goes nowhere, including to the page that would turn it on.
+            { ...one, to: null, off }
+          : one,
       )
   return {
     ...page,

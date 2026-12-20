@@ -553,9 +553,7 @@ describe('extensions and tool servers', () => {
     // offered here.
     expect(pressesOf(offeredBy(extensionsPage(shown, WANTED), tools))).toEqual([])
     const server = offeredBy(extensionsPage(shown, { ...WANTED, at: 'servers' }), tools)
-    expect(pressesOf(server)).toMatchObject([
-      { words: 'Turn it on', off: reason, to: { at: 'on/server/linear' } },
-    ])
+    expect(pressesOf(server)).toMatchObject([{ words: 'Turn it on', off: reason, to: null }])
   })
 
   it('are turned off at once, and on from a page that shows all of one', () => {
