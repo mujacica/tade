@@ -39,10 +39,13 @@ export function inboxTools(
       name: 'tade_ask',
       label: 'tade: ask the person',
       description:
-        'Put a question to the person as an Inbox item, so it waits in the window’s DECISIONS and on their phone until they answer it, instead of scrolling away in this conversation. Use it for anything you need them to decide — which option, whether a plan is right, a taste call — with the options and the one you would choose, and then say the question in a sentence too. Pass pass with the id of a question an agent put to you that is the person’s to answer, not yours: it becomes theirs, with your reason. Pass about to put your question on something already waiting, as one item: doc:<task> or doc:<task>:<path> (document:<task> too, or the task’s name alone where it has one document waiting) for a document a task handed over — their answer decides the document too — proposal:<task> for a proposal, asked:<id> for an agent’s question. It is checked against what waits and refused, with the keys there are, when it names nothing. When a document was handed over with its agent’s own question, do not write a new one: pass it, with pass doc:<task> and your options, so it is asked once. Their answer comes back to you as a message; do not ask the same thing twice.',
+        'Put a question to the person as an Inbox item, so it waits in the window’s DECISIONS and on their phone until they answer it, instead of scrolling away in this conversation. Use it for anything you need them to decide — which option, whether a plan is right, a taste call — with the options and the one you would choose, and then say the question in a sentence too. Pass pass with the id of a question an agent put to you that is the person’s to answer, not yours: it becomes theirs, with your reason. Pass about to put your question on something already waiting, as one item: doc:<task> or doc:<task>:<path> (document:<task> too, or the task’s name alone where it has one document waiting) for a document a task handed over — their answer decides the document too — proposal:<task> for a proposal, asked:<id> for an agent’s question. It is checked against what waits and refused, with the keys there are, when it names nothing. When a document was handed over with its agent’s own question, do not write a new one: pass it, with pass doc:<task> and your options, so it is asked once. For any question about a document, read it and pass summary: what it found, the options and what you recommend. Then give the person that executive summary in the conversation too, not just a link. Their answer comes back to you as a message; do not ask the same thing twice.',
       parameters: object(
         {
           question: string('the question, in one or two sentences, in your own words'),
+          summary: string(
+            'required for a document decision: a brief executive summary of what it found, the options and your recommendation',
+          ),
           options: {
             type: 'array',
             items: { type: 'string' },
@@ -65,6 +68,7 @@ export function inboxTools(
       run: (p) =>
         rpc('inbox/ask', {
           question: String(p.question ?? ''),
+          ...(typeof p.summary === 'string' ? { summary: p.summary } : {}),
           ...(Array.isArray(p.options) ? { options: p.options.map(String) } : {}),
           ...(typeof p.recommended === 'number' ? { recommended: p.recommended } : {}),
           ...(typeof p.pass === 'string' ? { pass: p.pass } : {}),

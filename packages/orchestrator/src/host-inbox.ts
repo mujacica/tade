@@ -6,6 +6,7 @@ import {
   DOCUMENT_EVENTS,
   documentOf,
   documentsIn,
+  EXECUTIVE_SUMMARY_MOST,
   personaProposalsIn,
   proposalsIn,
   resolveAbout,
@@ -90,6 +91,19 @@ function recommendedOf(
     : {}
 }
 
+/** Required only for a decision about a document, not for other questions. */
+function executiveSummary(p: Record<string, unknown>): { executiveSummary: string } {
+  const words = typeof p.summary === 'string' ? p.summary.trim() : ''
+  if (!words || words.length > EXECUTIVE_SUMMARY_MOST) {
+    throw new Error(
+      `Include the document's executive summary in summary (up to ${EXECUTIVE_SUMMARY_MOST} characters): what it found, the options and what you recommend.`,
+    )
+  }
+  return { executiveSummary: words }
+}
+
+const SUMMARISE = ' Give them the executive summary as well as the question now.'
+
 export function inboxMethods(
   tade: Pick<Workbench, 'events' | 'log' | 'steerAgent'>,
   now: () => number = Date.now,
@@ -140,10 +154,11 @@ export function inboxMethods(
         to: 'person',
         by: 'orchestrator',
         about: target.key,
+        ...executiveSummary(p),
         ...(why ? { passing: why } : {}),
       },
     })
-    return `Its agent’s question is the person’s now, as ${id}, on the document in their Inbox with your options: one item. Tell them in a sentence; their answer decides the document and comes back to you.`
+    return `Its agent’s question is the person’s now, as ${id}, on the document in their Inbox with your options and summary: one item. Their answer decides the document and comes back to you.${SUMMARISE}`
   }
   return {
     'inbox/ask': async (p) => {
@@ -157,6 +172,10 @@ export function inboxMethods(
         if (!one) throw new Error(`there is no question ${pass}: tade_inbox lists the open ones`)
         if (one.answered) throw new Error(`${pass} was answered already: ${one.answered.answer}`)
         if (one.to === 'person') throw new Error(`${pass} is the person’s already`)
+        const document =
+          one.about !== null || (one.by === 'agent' && one.task !== null)
+            ? (await waiting()).some((item) => item.kind === 'document' && item.asked === pass)
+            : false
         await tade.log.append({
           type: 'question_asked',
           task: one.task,
@@ -165,10 +184,11 @@ export function inboxMethods(
             id: one.id,
             to: 'person',
             by: 'orchestrator',
+            ...(document ? executiveSummary(p) : {}),
             ...(question ? { passing: question } : {}),
           },
         })
-        return `The question is the person’s now, in their Inbox with your reason. Tell them in a sentence; their answer comes back to you, and to the agent that asked.`
+        return `The question is the person’s now, in their Inbox with your reason. Their answer comes back to you, and to the agent that asked.${document ? SUMMARISE : ' Tell them in a sentence now.'}`
       }
       if (!question)
         throw new Error('say the question: a question with no words cannot be answered')
@@ -183,6 +203,7 @@ export function inboxMethods(
           `${target.key} has a question on it already, ${target.asked}: pass that one with pass, or answer it with tade_answer, rather than asking again`,
         )
       }
+      const document = target?.kind === 'document'
       const id = randomUUID().slice(0, 8)
       await tade.log.append({
         type: 'question_asked',
@@ -197,9 +218,10 @@ export function inboxMethods(
           to: 'person',
           by: 'orchestrator',
           ...(target ? { about: target.key } : {}),
+          ...(document ? executiveSummary(p) : {}),
         },
       })
-      return `Asked, as ${id}${target ? `, about ${target.key}` : ''}: it waits in the person’s Inbox until they answer, and their answer comes back to you as a message. Say the question to them in a sentence now.`
+      return `Asked, as ${id}${target ? `, about ${target.key}` : ''}: it waits in the person’s Inbox until they answer, and their answer comes back to you as a message.${document ? SUMMARISE : ' Say the question to them in a sentence now.'}`
     },
     'inbox/answer': async (p) => {
       const id = String(p.id ?? '').trim()

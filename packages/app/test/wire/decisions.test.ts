@@ -530,12 +530,42 @@ describe('answering a document', () => {
     ])
   })
 
-  it('reads the document locally for its brief and carries that brief to Away', async () => {
-    const w = windowWith([], [ready], '/nowhere', {
-      readBrief: async () => '## Recommendation\nChoose B.',
+  it('carries the handoff summary to Away on the first fold, without waiting on a file read', () => {
+    const summary = 'Two fixes are possible.\nChoose B.\nDecide whether to retain token-123456.'
+    const w = windowWith(
+      [],
+      [{ ...ready, detail: { ...ready.detail, documentSummary: summary } }],
+      '/nowhere',
+      { readBrief: async () => null },
+    )
+    expect(docOf(w).brief).toContain(summary)
+    const brief = w.decisions.forAway(['token-123456']).waiting[0]?.brief
+    expect(brief).toContain('Executive summary\nTwo fixes are possible.\nChoose B.')
+    expect(brief).not.toContain('token-123456')
+  })
+
+  it('reads the opening summary of a finished document that was not handed over', async () => {
+    const summary =
+      'The audit found stale entries.\nRecommend a nightly rebuild.\nApprove the rebuild or leave it alone.'
+    const done: TadeEvent = {
+      ...ready,
+      type: 'task_done',
+      detail: { produces: ready.detail.produces },
+    }
+    const w = windowWith([], [done], '/nowhere', {
+      readBrief: async () => `# Audit\n\n## Summary\n${summary}\n\n## Findings\nDetails.`,
     })
-    await vi.waitFor(() => expect(docOf(w).brief).toContain('Recommendation: Choose B.'))
-    expect(w.decisions.forAway([]).waiting[0]?.brief).toContain('Recommendation: Choose B.')
+    await vi.waitFor(() => expect(docOf(w).brief).toContain(summary))
+    expect(w.decisions.forAway([]).waiting[0]?.brief).toContain(summary)
+  })
+
+  it('reads the first paragraph of a legacy document and labels the excerpt in Away', async () => {
+    const w = windowWith([], [ready], '/nowhere', {
+      readBrief: async () => '# Plan\n\nTwo fixes are possible.',
+    })
+    const excerpt = 'Executive summary missing — document excerpt: Two fixes are possible.'
+    await vi.waitFor(() => expect(docOf(w).brief).toContain(excerpt))
+    expect(w.decisions.forAway([]).waiting[0]?.brief).toContain(excerpt)
   })
 
   it('says when the brief read fails and keeps the metadata fallback', async () => {
@@ -548,7 +578,9 @@ describe('answering a document', () => {
     await vi.waitFor(() =>
       expect(w.state.notice).toContain('Could not read the brief for sentry/plan: disk gone'),
     )
-    expect(docOf(w).brief).toContain('Document: read it for what it recommends.')
+    expect(docOf(w).brief).toContain(
+      'Executive summary missing — read the document before deciding.',
+    )
   })
 
   it('reads a long document backlog four at a time', async () => {
@@ -571,7 +603,11 @@ describe('answering a document', () => {
     const documents = () => w.decisions.waiting().filter((one) => one.kind === 'document')
     expect(documents()).toHaveLength(6)
     await vi.waitFor(() =>
-      expect(documents().every((one) => one.brief?.includes('Document: text'))).toBe(true),
+      expect(
+        documents().every((one) =>
+          one.brief?.includes('Executive summary missing — document excerpt: text'),
+        ),
+      ).toBe(true),
     )
     expect(calls).toBe(6)
     expect(most).toBeLessThanOrEqual(4)

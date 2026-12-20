@@ -161,6 +161,8 @@ export interface Asked {
   task: string | null
   /** Why the orchestrator passed it on, in its words, where it said (`passing`). */
   why: string | null
+  /** The orchestrator's executive summary for a question about a document. */
+  executive?: { words: string; at: number }
   at: number
   answered: AskedAnswer | null
 }
@@ -226,6 +228,7 @@ export function askedIn(events: readonly TadeEvent[]): Asked[] {
     }
     const to = event.detail.to === 'orchestrator' ? 'orchestrator' : 'person'
     const was = all.get(id)
+    const executive = text(event.detail.executiveSummary)
     // Asked again under the same id is the orchestrator passing it on: it is
     // the same question, now for somebody else, and its first time stands.
     if (was) {
@@ -233,6 +236,7 @@ export function askedIn(events: readonly TadeEvent[]): Asked[] {
       was.to = to
       was.why = text(event.detail.passing) || was.why
       was.about = text(event.detail.about) || was.about
+      if (executive) was.executive = { words: executive, at }
       continue
     }
     const options = Array.isArray(event.detail.options)
@@ -255,6 +259,7 @@ export function askedIn(events: readonly TadeEvent[]): Asked[] {
       about: text(event.detail.about) || null,
       task: event.task ?? null,
       why: text(event.detail.passing) || null,
+      ...(executive ? { executive: { words: executive, at } } : {}),
       at,
       answered: null,
     })
@@ -677,7 +682,15 @@ export function waitingItems(input: {
         document === undefined
           ? null
           : decisionBrief(
-              { text: input.documentText?.get(item.key), summary: document.summary },
+              {
+                executive:
+                  asked?.executive && asked.executive.at >= (item.since ?? 0)
+                    ? asked.executive.words
+                    : null,
+                documentSummary: document.documentSummary ?? null,
+                text: input.documentText?.get(item.key),
+                summary: document.summary,
+              },
               whole.options,
             )
       return {

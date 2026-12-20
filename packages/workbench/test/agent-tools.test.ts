@@ -18,6 +18,10 @@ import { taskFilePath } from '../src/tasks.ts'
 // memory. What the window does with the line (`eventTell`) and what the queue
 // does with an approval (`approvedFrom`) are tested where they are decided.
 
+const SUMMARY =
+  'The cache is stale.\nRecommend B to avoid downtime.\nDecide: A (fix in place) or B (rebuild nightly).'
+const PLAN = `# The plan\n\n## Summary\n${SUMMARY}\n\n## Findings\n${'Details. '.repeat(4000)}`
+
 describe('a document handed over by its agent', () => {
   let home: string
   let lines: TadeEvent[]
@@ -67,7 +71,7 @@ describe('a document handed over by its agent', () => {
 
   it('writes down the path, its size and the question, and tells the agent to wait', async () => {
     task('app/plan', 'plan.md')
-    const path = write('app/plan', 'plan.md', '# the plan\n')
+    const path = write('app/plan', 'plan.md', PLAN)
     const said = await documentReady({ home, log }, call('app/plan', { ask: 'A or B?' }))
     expect(said).toContain(`the orchestrator is reading ${path} now`)
     expect(said).toContain('Stop here and wait')
@@ -77,7 +81,13 @@ describe('a document handed over by its agent', () => {
         task: 'app/plan',
         run: 'r1',
         urgency: 'blocking',
-        detail: { produces: path, bytes: 11, asked: 'A or B?', waits: true },
+        detail: {
+          produces: path,
+          bytes: Buffer.byteLength(PLAN),
+          documentSummary: SUMMARY,
+          asked: 'A or B?',
+          waits: true,
+        },
       }),
     ])
     // On the list at once, asking its question: nothing waits for it to finish.
@@ -88,7 +98,7 @@ describe('a document handed over by its agent', () => {
 
   it('is worth knowing rather than a wait on anybody when the agent carries on', async () => {
     task('app/plan', 'plan.md')
-    write('app/plan', 'plan.md', '# a draft\n')
+    write('app/plan', 'plan.md', PLAN)
     const said = await documentReady({ home, log }, call('app/plan', { ask: '', wait: false }))
     expect(said).toContain('Carry on.')
     expect(lines[0]).toMatchObject({ urgency: 'notable', detail: { waits: false } })
@@ -112,9 +122,18 @@ describe('a document handed over by its agent', () => {
     expect(lines).toEqual([])
   })
 
+  it('refuses an unbriefed handoff before putting anything in the Inbox', async () => {
+    task('app/plan', 'plan.md')
+    write('app/plan', 'plan.md', '# Plan\n\nThe cache is stale.\n\n## Summary\nOne line.')
+    await expect(
+      documentReady({ home, log }, call('app/plan', { ask: 'A or B?' })),
+    ).rejects.toThrow('Add an opening ## Summary')
+    expect(lines).toEqual([])
+  })
+
   it('is answered by Tade and never handed to an extension of the same name', async () => {
     task('app/plan', 'plan.md')
-    write('app/plan', 'plan.md', '# the plan\n')
+    write('app/plan', 'plan.md', PLAN)
     const asked: string[] = []
     const extensions = {
       call: async (one: { tool: string; project: string }) => {
@@ -136,7 +155,7 @@ describe('a document handed over by its agent', () => {
     let path: string
     beforeEach(async () => {
       task('app/plan', 'plan.md')
-      path = write('app/plan', 'plan.md', '# the plan\n')
+      path = write('app/plan', 'plan.md', PLAN)
       await documentReady({ home, log }, call('app/plan', { ask: 'Is this the plan?' }))
     })
 

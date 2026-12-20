@@ -336,6 +336,8 @@ describe('the window, talking to the orchestrator', () => {
     expect(message).toContain('/h/documents/refunds/plan.md (40 bytes)')
     expect(message).toContain('Its agent asks: A or B?')
     expect(message).toContain('Queue nothing and start nothing until they answer')
+    expect(message).toContain('give them an executive summary in the conversation')
+    expect(message).toContain('pass it as summary to tade_ask')
     // And it is not said a second time with the next thing they say.
     terminal.press('\x00')
     for (const char of 'and now') terminal.press(char)

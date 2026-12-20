@@ -1,4 +1,4 @@
-import { IDLE_REASON, type Waiting } from '@tade/core/pure'
+import { decisionBrief, IDLE_REASON, type Waiting } from '@tade/core/pure'
 import type { Frame } from '../../../src/frame.ts'
 import {
   goElsewhere,
@@ -451,6 +451,34 @@ export const MACHINE_SCREENS: Scenario[] = [
       'responses do, with Accept and Reject keyed beside the message box and Read it one press away.',
     state: { ...inInbox(onThisMac()), decision: 'doc:search/rankings-audit:/r/audit.md' },
     frame: wide({ machines: machines(vps(), lab), waiting: INBOX }),
+  },
+  {
+    name: 'the-executive-summary-in-the-inbox',
+    about:
+      'A document decision that can be read in the Inbox without opening the file: what the audit found, the options and its recommendation.',
+    state: { ...inInbox(onThisMac()), decision: 'doc:search/rankings-audit:/r/audit.md' },
+    frame: wide({
+      machines: machines(vps(), lab),
+      waiting: INBOX.map((one) =>
+        one.kind === 'document'
+          ? {
+              ...one,
+              says: 'Which fix should follow the rankings audit?',
+              group: 'asks',
+              asked: 'rankings-decision',
+              options: ['Fix cache expiry', 'Rebuild nightly'],
+              recommended: 1,
+              brief: decisionBrief(
+                {
+                  documentSummary:
+                    'The ranking cache keeps serving expired results.\nFix expiry in place, or rebuild the index nightly.\nRecommend nightly rebuilds: they leave the live cache alone.',
+                },
+                ['Fix cache expiry', 'Rebuild nightly'],
+              ),
+            }
+          : one,
+      ),
+    }),
   },
   {
     name: 'the-inbox-answered-in-your-own-words',

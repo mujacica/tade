@@ -176,16 +176,17 @@ describe('what a question is about', () => {
       ...(asked ? { asked } : {}),
     })
   const fold = () => waitingItems({ tasks: [], ...folded(lines), now: NOW })
+  const summary = 'A is faster to ship; B avoids more outages. Choose B.'
 
   it('carries the task of the document it names, by whatever name, as one item', async () => {
     handed()
     for (const about of ['document:app/plan', 'app/plan']) {
       lines = lines.filter((one) => one.type !== 'question_asked')
-      await methods['inbox/ask']!({ question: 'Ship it?', options: ['yes', 'no'], about })
+      await methods['inbox/ask']!({ question: 'Ship it?', options: ['yes', 'no'], about, summary })
       const asked = lines.at(-1)!
       expect(asked).toMatchObject({
         task: 'app/plan',
-        detail: { about: 'doc:app/plan:/h/plan.md' },
+        detail: { about: 'doc:app/plan:/h/plan.md', executiveSummary: summary },
       })
       expect(fold()).toEqual([
         expect.objectContaining({ kind: 'document', task: 'app/plan', says: 'Ship it?' }),
@@ -201,11 +202,31 @@ describe('what a question is about', () => {
     expect(lines.filter((one) => one.type === 'question_asked')).toEqual([])
   })
 
+  it('requires a summary before asking the person about a document, however it is named', async () => {
+    handed('A or B?')
+    for (const target of [{ about: 'app/plan' }, { pass: 'doc:app/plan' }]) {
+      await expect(methods['inbox/ask']!({ question: 'Which?', ...target })).rejects.toThrow(
+        "Include the document's executive summary",
+      )
+    }
+    line('question_asked', 'app/plan', {
+      id: 'q1',
+      by: 'agent',
+      to: 'orchestrator',
+      question: 'Which?',
+    })
+    await expect(methods['inbox/ask']!({ pass: 'q1' })).rejects.toThrow('executive summary')
+    expect(lines).toHaveLength(2)
+    await methods['inbox/ask']!({ pass: 'q1', summary })
+    expect(fold()[0]?.brief).toContain(summary)
+  })
+
   it('puts a document’s own question once, by pass, and never a second beside it', async () => {
     handed('A or B?')
     await methods['inbox/ask']!({
       question: 'it is your call',
       pass: 'doc:app/plan',
+      summary,
       options: ['A', 'B'],
       recommended: 1,
     })
@@ -215,6 +236,7 @@ describe('what a question is about', () => {
       kind: 'document',
       group: 'asks',
       says: 'A or B?',
+      brief: expect.stringContaining(summary),
       options: ['A', 'B'],
       recommended: 1,
     })

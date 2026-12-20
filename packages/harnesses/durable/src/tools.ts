@@ -94,7 +94,7 @@ export const DONE: ToolSpec = {
 export const DOCUMENT_READY: ToolSpec = {
   name: 'tade_document_ready',
   description:
-    'Hand the person the document your task produces, when it is written or updated and something needs their decision before the work goes on — which option, whether the plan is right, what to do next. Tade tells the orchestrator at once: it reads your document, sums up where things stand for the person and puts your question to them. Then stop and wait: their answer comes to you as a message. Pass wait: false only to say a draft is there to read while you carry on. When the work is finished and nothing needs deciding, call tade_done instead — that hands the document over too.',
+    'Hand the person the document your task produces, when it is written or updated and something needs their decision before the work goes on — which option, whether the plan is right, what to do next. The document must open with ## Summary (after an optional title): three to six short plain lines on your findings, recommendation and the decision with its options. Tade checks it and shows it in the Inbox at once; the orchestrator reads the document and gives the person its executive summary too. Then stop and wait: their answer comes to you as a message. Pass wait: false only to say a draft is there to read while you carry on. When the work is finished and nothing needs deciding, call tade_done instead — that hands the document over too.',
   parameters: {
     type: 'object',
     properties: {

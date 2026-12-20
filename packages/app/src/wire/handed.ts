@@ -44,8 +44,13 @@ export function tellNow(wire: Wiring, orchestrator: Tellable, event: TadeEvent):
   const told = eventTell(event, wire.live?.queueFacts().events ?? [], () =>
     knownHere(wire, wire.opts.config),
   )
-  if (told) tellOrKeep(wire, orchestrator, told)
-  else if (event.type === 'leftovers_reported') offerLeftovers(wire, orchestrator, event)
+  if (told) {
+    const summary =
+      event.type === 'document_ready' || event.type === 'task_done'
+        ? ' If you ask the person to decide about this document, give them an executive summary in the conversation — findings, options and your recommendation — and pass it as summary to tade_ask on their Inbox item.'
+        : ''
+    tellOrKeep(wire, orchestrator, told + summary)
+  } else if (event.type === 'leftovers_reported') offerLeftovers(wire, orchestrator, event)
   else return false
   return true
 }

@@ -1,6 +1,7 @@
-import type { EventInput } from '@tade/core'
+import { type EventInput, EXECUTIVE_SUMMARY_MOST } from '@tade/core'
 import { ASK, askedByAgent } from './asked.ts'
 import type { BoxedAgents } from './boxed.ts'
+import { readExecutiveSummary } from './document-summary.ts'
 import { LEFTOVERS, reportLeftovers } from './leftovers.ts'
 import { answeredByAgent, PERSON_ANSWERED } from './person-answered.ts'
 import { READ_FOR_BOX, readForBox } from './read-for-box.ts'
@@ -93,11 +94,9 @@ export interface ReadyCall {
  * Write down that a task's document is ready for the person, with what its
  * agent needs them to decide, and say back what happens next.
  *
- * Refused — thrown, so the agent reads why — where there is nothing to hand
- * over: a task that names no document, a name Tade would not join onto a path,
- * or a file that is not there yet. The last is the one that matters: the
- * orchestrator is about to be sent to read it, and a path to nothing is a
- * summary of nothing.
+ * Refused — thrown, so the agent reads why — where there is no readable
+ * document or it lacks the opening summary. The Inbox can offer the decision
+ * as soon as this line lands, before the orchestrator has read the file.
  */
 export async function documentReady(deps: ReadyDeps, call: ReadyCall): Promise<string> {
   const asked = typeof call.input.ask === 'string' ? call.input.ask.trim() : ''
@@ -114,6 +113,12 @@ export async function documentReady(deps: ReadyDeps, call: ReadyCall): Promise<s
       `nothing readable is at ${made.produces} yet: write the document there first, then call this again`,
     )
   }
+  const documentSummary = await readExecutiveSummary(deps.home, call.task, made.produces)
+  if (documentSummary === null) {
+    throw new Error(
+      `Add an opening ## Summary after the optional title: three to six short plain lines (up to ${EXECUTIVE_SUMMARY_MOST} characters total) on what you found, what you recommend, and what the person is deciding, with the options. Then call tade_document_ready again.`,
+    )
+  }
   await deps.log.append({
     type: 'document_ready',
     task: call.task,
@@ -123,6 +128,7 @@ export async function documentReady(deps: ReadyDeps, call: ReadyCall): Promise<s
     urgency: waits ? 'blocking' : 'notable',
     detail: {
       produces: made.produces,
+      documentSummary,
       ...(made.bytes === undefined ? {} : { bytes: made.bytes }),
       ...(asked ? { asked } : {}),
       waits,

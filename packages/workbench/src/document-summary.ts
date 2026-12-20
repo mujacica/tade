@@ -1,0 +1,35 @@
+import { constants } from 'node:fs'
+import { open, realpath } from 'node:fs/promises'
+import { dirname, isAbsolute, relative, sep } from 'node:path'
+import { openingSummary, taskDir, taskDocumentsDir } from '@tade/core'
+
+const HEAD_BYTES = 8192
+
+/** Snapshot the opening summary at handoff, before the Inbox can offer an answer. */
+export async function readExecutiveSummary(
+  home: string,
+  task: string,
+  path: string,
+): Promise<string | null> {
+  const folder = [taskDocumentsDir(home, task), taskDir(home, task)].find((root) =>
+    within(root, path),
+  )
+  if (!folder) return null
+  const [root, parent] = await Promise.all([realpath(folder), realpath(dirname(path))])
+  if (root !== parent && !within(root, parent)) return null
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  try {
+    const stat = await file.stat()
+    if (!stat.isFile()) return null
+    const head = Buffer.alloc(HEAD_BYTES)
+    const { bytesRead } = await file.read(head, 0, head.length, 0)
+    return openingSummary(head.toString('utf8', 0, bytesRead), bytesRead === stat.size)
+  } finally {
+    await file.close()
+  }
+}
+
+function within(folder: string, path: string): boolean {
+  const name = relative(folder, path)
+  return name !== '' && name !== '..' && !name.startsWith(`..${sep}`) && !isAbsolute(name)
+}

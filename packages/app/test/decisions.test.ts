@@ -1,5 +1,5 @@
 import { stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui'
-import { type Answered, type Waiting, waitingItems } from '@tade/core'
+import { type Answered, decisionBrief, type Waiting, waitingItems } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { blocked, task } from '../../web/test/fixtures.ts'
 import { handedSays, waitingTasksOf } from '../src/decisions.ts'
@@ -276,12 +276,19 @@ describe('the main pane', () => {
       options: [],
       recommended: null,
       asked: null,
-      brief: 'Recommendation: Choose B.\nAccept approves it; Reject records that nothing follows.',
+      brief: decisionBrief({
+        documentSummary:
+          'The cache is stale.\nRecommend B: rebuild nightly.\nDecide between A and B.',
+      }),
     }
     expect(waitingAnswers(doc)).toEqual(['Accept', 'Reject'])
     const drawn = renderDecision(frameOf([doc]), doc, 90, 34, COLOUR, NO_POINTER)
     const text = drawn.rows.map(plain).join('\n')
-    expect(text).toContain('Recommendation: Choose B.')
+    expect(text).toContain('Executive summary')
+    expect(text).toContain('The cache is stale.')
+    expect(text).toContain('Recommend B: rebuild nightly.')
+    expect(text).toContain('Decide between A and B.')
+    expect(text.indexOf('Executive summary')).toBeLessThan(text.indexOf('plan.md'))
     expect(text).toContain('Accept')
     expect(text).toContain('Reject')
     expect(text).toContain('Read it')

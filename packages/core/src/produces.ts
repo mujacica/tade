@@ -123,6 +123,8 @@ export interface Document {
   state: DocumentState
   /** What its agent said when it finished. */
   summary: string
+  /** The document's opening Summary, as read at handoff rather than on a later frame. */
+  documentSummary?: string
   /** When it finished, or was handed over, as the journal wrote it. */
   at: string
   /** What its agent asked the person to decide when it handed it over; empty when nothing. */
@@ -340,6 +342,9 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
         ...fresh(task, path, event.ts),
         state: missing ? 'missing' : 'written',
         summary: was?.summary ?? '',
+        ...(typeof event.detail.documentSummary === 'string'
+          ? { documentSummary: event.detail.documentSummary }
+          : {}),
         asked: said(event.detail.asked),
         finished: false,
         missing,

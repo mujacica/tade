@@ -1,0 +1,34 @@
+ ▄▀   T A D E    Inbox  every project                          ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+▌  5  │ INBOX  5 ●2       this Mac · 1 elsewhere █│                                                                 │                                           
+▘ ▀▀▀ │──────────────────────────────────────────█│  search › rankings-audit                         3 of 5   ‹  ›  │                                           
+──────│ ▾ NEEDS YOU  3                           █│  ¶ asks you about a document · waiting 1h                       │  UP NEXT  2                               
+▌  M  │                                          █│                                                                 │                                           
+▘ ▀▀▀ │  ●! stripe-v15                      2m   █│   Which fix should follow the rankings audit?                   │  ◇ ledger-retry                        3h 
+▌  V  │     checkout                             █│                                                                 │    checkout                               
+▘ ▀▀▀ │                                          █│   Executive summary                                             │    Leftover: a refund retried after a t…  
+   L  │  ●? Register the webhook on acme/… 14m   █│   The ranking cache keeps serving expired results.              │                                           
+  ▀▀▀ │     tade › intake-webhooks               █│   Fix expiry in place, or rebuild the index nightly.            │  ✗ refunds                            25m 
+      │                                          █│   Recommend nightly rebuilds: they leave the live cache         │    checkout                               
+      ┃ ▌ ¶ Which fix should follow the ra… 1h   █│   alone.                                                        │    tests failed at 4f2a91c: refunds.tes…  
+      │ ▌   search › rankings-audit              █│   Each option below is recorded as your answer and carried      │                                           
+      │                                          █│   out by Tade.                                                  │                                           
+      │ ▾ PROPOSALS AND REQUESTS  1              █│                                                                 │                                           
+      │                                          █│   ¶ audit.md  read it                                           │                                           
+      │   ◇ ledger-retry                    3h   █│                                                                 │                                           
+      │     checkout                             █│   1   Fix cache expiry                                          │                                           
+      │                                          █│                                                                 │                                           
+      │ ▾ RED CHECKS  1                          ▕│   2   Rebuild nightly    ★ recommended                          │                                           
+      │                                          ▕│                                                                 │                                           
+      │   ✗ refunds                        25m   ▕│   ───────────────────────────────────────────────────────────   │                                           
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                                                                
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                                                          type, or hold    ctrl   +   space   
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Extensions     Settings     Mute     Keep awake       away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

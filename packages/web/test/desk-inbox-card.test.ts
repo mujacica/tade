@@ -2,6 +2,7 @@
 // it is, and what it offers to press — the window's chosen design on the page
 // (`inbox-card.js`, its pure parts in `inbox.js` and `inbox-press.js`).
 
+import { decisionBrief } from '@tade/core/pure'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import type { Row } from '../src/assets/next/folds.js'
@@ -653,7 +654,12 @@ describe('the card’s own words', () => {
         asked: null,
         recommended: null,
         says: { words: 'Read and decide' },
-        brief: { words: 'Recommendation: Choose B.\\nAccept approves it; Reject closes it.' },
+        brief: {
+          words: decisionBrief({
+            documentSummary:
+              'The cache is stale.\nRecommend B: rebuild nightly.\nDecide between A and B.',
+          }),
+        },
       },
     })
     const card = inboxCardOf(
@@ -670,7 +676,12 @@ describe('the card’s own words', () => {
     )
     card.update({ row: doc, queue: [doc], now: NOW, machine: '' })
     const node = card.node as StillElement
-    expect(node.querySelector('.icard-brief')?.textContent).toContain('Recommendation: Choose B.')
+    expect(node.querySelector('.icard-brief')?.textContent).toContain(
+      'Executive summary\nThe cache is stale.\nRecommend B: rebuild nightly.\nDecide between A and B.',
+    )
+    expect(node.textContent.indexOf('Executive summary')).toBeLessThan(
+      node.textContent.indexOf('Accept'),
+    )
     expect(node.textContent).toContain('Accept')
     expect(node.textContent).toContain('Reject')
     expect(node.querySelector('.icard-own textarea')).not.toBeNull()
