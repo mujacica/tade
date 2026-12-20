@@ -71,9 +71,11 @@ describe('a large call in the conversation with Tade', () => {
     expect(turned).toBe(true)
 
     const [call] = calls()
-    expect(call).toEqual(
-      callOf(one.call?.input, 'ok', [HELD_KEY], undefined, one.call?.id ?? null).call,
-    )
+    // With the line the window draws under it, which withCalls adds to every call.
+    expect(call).toEqual({
+      ...callOf(one.call?.input, 'ok', [HELD_KEY], undefined, one.call?.id ?? null).call,
+      preview: 'ok',
+    })
     const said = JSON.stringify(call)
     expect(said.length).toBeGreaterThan(300_000)
     for (const secret of [HELD_KEY, 'abcdefgh12345678', '/Users/someone/src']) {
