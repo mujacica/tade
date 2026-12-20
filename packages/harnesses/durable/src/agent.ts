@@ -53,6 +53,7 @@ import {
 } from './models.ts'
 import { promptExtension, promptParts } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
+import { lastRetune, retuneRoot } from './retune-root.ts'
 import type { Drawn, Said } from './said.ts'
 import { sessionOf, sessionUsageOf, Watcher } from './signals.ts'
 import { replayInStore } from './store-history.ts'
@@ -129,6 +130,11 @@ export class Agent {
   private harness: Harness | null = null
   private root: Conversation | null = null
   private modelName: string | null = null
+  private routeEpoch = 0
+  private retuning = false
+  private routeChanges = 0
+  private retuneStopped = false
+  private retuneOperation = ''
   private thinkingName: string | null = null
   private fellBack: string | null = null
   private account: string | null = null
@@ -271,6 +277,8 @@ export class Agent {
    * else said to its conversation. Tade is told the words landed either way.
    */
   private async said(words: string, how: 'steer' | 'followUp', id?: string): Promise<void> {
+    this.routeEpoch++
+    if (words.trim()) this.retuneStopped = false
     if (this.harness && this.root && words.trim()) {
       try {
         if (await answerWaiting(this.harness, this.root.id, words, context)) {
@@ -290,6 +298,8 @@ export class Agent {
 
   /** Escape on a lane. */
   stop(): void {
+    this.routeEpoch++
+    this.retuneStopped = true
     void this.root
       ?.abort(context)
       .catch((err: Error) => this.trouble('could not stop the turn', err))
@@ -298,6 +308,7 @@ export class Agent {
   /** An opening instruction: said once, whatever opens it again. */
   async opening(words: string): Promise<boolean> {
     if (!this.root || !words.trim()) return false
+    this.routeEpoch++
     await this.root.submit({ type: 'input', content: words, requestId: openingId(words) }, context)
     return true
   }
@@ -331,6 +342,7 @@ export class Agent {
       sessionId: this.root ? `durable-${this.root.id}` : null,
       model: this.modelName,
       thinking: this.thinkingName,
+      ...(this.retuneOperation ? { retuneOperation: this.retuneOperation } : {}),
     })
   }
 
@@ -425,7 +437,11 @@ export class Agent {
           .catch((err: Error) => this.trouble('could not hand the call its answer', err))
         return
       }
+      case 'retune':
+        void this.retune(command)
+        return
       case 'model': {
+        this.routeEpoch++
         const chosen = wanted(
           { provider: command.provider || undefined, id: command.id },
           undefined,
@@ -433,15 +449,20 @@ export class Agent {
         if (chosen.model) void this.configure(chosen.model, chosen.thinking)
         return
       }
-      case 'thinking':
+      case 'thinking': {
+        this.routeEpoch++
+        if (!this.root) return
+        this.routeChanges++
         void this.root
-          ?.configure({ thinkingLevel: command.level as never }, context)
+          .configure({ thinkingLevel: command.level as never }, context)
           .then(() => {
             this.thinkingName = command.level
             this.sayStarted()
           })
           .catch((err: Error) => this.trouble('could not change how hard it thinks', err))
+          .finally(() => this.routeChanges--)
         return
+      }
       case 'extension_result':
         this.answering.get(command.callId)?.({ ok: command.ok, text: command.text })
         return
@@ -468,6 +489,7 @@ export class Agent {
    * A refusal on the fallback itself moves nothing: no loop between two models.
    */
   private async refused(): Promise<void> {
+    this.routeEpoch++
     let fallback: ModelRef | null
     try {
       // A boxed agent's fallback is on its route's one provider, as its starting model is.
@@ -494,7 +516,80 @@ export class Agent {
     void this.sayAccount(move.to.provider)
   }
 
+  /** This command never starts a turn. The note is part of the same durable
+   * configuration as the model, so the next actual request reads it. */
+  private async retune(command: Extract<WorkerCommand, { type: 'retune' }>): Promise<void> {
+    const root = this.root
+    const sessionId = root ? `durable-${root.id}` : ''
+    const answer = (problem?: string) =>
+      this.up({
+        type: 'retuned',
+        operation: command.operation,
+        sessionId,
+        model: this.modelName ?? '',
+        thinking: this.thinkingName,
+        ...(problem ? { problem } : {}),
+      })
+    const epoch = this.routeEpoch
+    const ready = () =>
+      epoch === this.routeEpoch &&
+      !this.retuneStopped &&
+      this.routeChanges === 0 &&
+      !this.ending &&
+      !this.watcher.working &&
+      this.parked.size === 0 &&
+      this.answering.size === 0 &&
+      !this.inbox.waiting().length &&
+      sessionId === command.sessionId &&
+      this.modelName === command.from &&
+      this.thinkingName === command.fromThinking
+    if (!root || this.boxed || this.retuning || !ready()) {
+      answer('the conversation is not at the same idle boundary')
+      return
+    }
+    this.retuning = true
+    const model = { provider: command.provider, modelId: command.id }
+    let submitted = false
+    try {
+      await this.reach(model)
+      const auth = await this.models.checkAuth(model.provider, {
+        signal: AbortSignal.timeout(LOGIN_CHECK_MS),
+      })
+      if (!auth) {
+        answer('the destination provider is not signed in')
+        return
+      }
+      if ((await this.inbox.count()) || !ready()) {
+        answer('the conversation moved before the size change')
+        return
+      }
+      submitted = true
+      if (!(await retuneRoot(root, command, ready, context))) {
+        answer('the conversation moved before the size change')
+        return
+      }
+      const actual = await root.agent(context)
+      if (!actual.model || refName(actual.model) !== refName(model))
+        throw new Error('model acknowledgement did not match')
+      this.modelName = refName(actual.model)
+      this.thinkingName = actual.thinkingLevel ?? null
+      this.retuneOperation = command.operation
+      this.fellBack = null
+      this.sayStarted()
+      this.show({ kind: 'note', text: command.note })
+      answer()
+      void this.sayAccount(model.provider)
+    } catch (err) {
+      // Only a refusal before configure was submitted proves nothing changed.
+      if (!submitted) answer('the destination provider or model could not be verified')
+      else this.trouble('could not confirm the size change', err as Error)
+    } finally {
+      this.retuning = false
+    }
+  }
+
   private async configure(model: ModelRef, thinking: string | null): Promise<void> {
+    this.routeChanges++
     try {
       await this.reach(model)
       await this.root?.configure(
@@ -509,6 +604,8 @@ export class Agent {
       this.show({ kind: 'note', text: `now on ${this.modelName}` })
     } catch (err) {
       this.trouble(`could not move to ${refName(model)}`, err as Error)
+    } finally {
+      this.routeChanges--
     }
   }
 
@@ -778,6 +875,7 @@ export class Agent {
     })
     const root = await openLaunchRoot(harness, this.launch, cwd, context)
     this.root = root
+    if (!this.boxed) this.retuneOperation = await lastRetune(root, context)
     const agent = await root.agent(context)
     let model = agent.model ?? null
     if (model && this.boxed) {

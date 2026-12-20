@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { connect } from 'node:net'
 import { join } from 'node:path'
+import { bumpTools } from './tools-bump.ts'
 import { configTools } from './tools-config.ts'
 import { documentTools } from './tools-documents.ts'
 import { type Gateable, gateTools } from './tools-gate.ts'
@@ -709,7 +710,15 @@ export function orchestratorTools(
 
   // Tade configuring itself, and the work it runs. Each in a file of its own
   // because what it may touch is a boundary, worth reading in one place.
-  const groups = [configTools, documentTools, inboxTools, lessonTools, personaTools, templateTools]
+  const groups = [
+    bumpTools,
+    configTools,
+    documentTools,
+    inboxTools,
+    lessonTools,
+    personaTools,
+    templateTools,
+  ]
   const intake = opts.intake ?? process.env.TADE_INTAKE === '1'
   for (const group of intake ? [...groups, intakeTools] : groups) tools.push(...group(rpc))
   tools.push(...machineTools(rpc, runTade), ...noteTools(rpc, runTade), ...serverTools(rpc))

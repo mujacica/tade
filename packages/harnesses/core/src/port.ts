@@ -152,6 +152,8 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     model: z.string().nullable().default(null),
     /** How hard it is thinking now, as the harness took the level it was given. */
     thinking: z.string().nullable().default(null),
+    /** Last size-change operation committed in this conversation, if any. */
+    retuneOperation: z.string().optional(),
   }),
   z.object({ type: z.literal('turn_started'), run: RunId, at: z.number() }),
   /** The agent says its task is finished, in a line saying what it did. */
@@ -238,6 +240,17 @@ export const WorkerSignal = z.discriminatedUnion('type', [
         tool: z.string().optional(),
       })
       .optional(),
+  }),
+  /** A correlated answer to an idle, in-session configuration request. */
+  z.object({
+    type: z.literal('retuned'),
+    run: RunId,
+    at: z.number(),
+    operation: z.string(),
+    sessionId: z.string(),
+    model: z.string(),
+    thinking: z.string().nullable(),
+    problem: z.string().optional(),
   }),
   /** The agent is held, waiting for a human decision. */
   z.object({
@@ -478,6 +491,18 @@ export const WorkerCommand = z.discriminatedUnion('type', [
   z.object({ type: z.literal('thinking'), level: z.string() }),
   /** Switch the model the agent is running on, for this session only. */
   z.object({ type: z.literal('model'), provider: z.string().default(''), id: z.string() }),
+  z.object({
+    type: z.literal('retune'),
+    operation: z.string(),
+    deadline: z.number(),
+    sessionId: z.string(),
+    from: z.string(),
+    fromThinking: z.string().nullable(),
+    provider: z.string(),
+    id: z.string(),
+    thinking: z.string().nullable(),
+    note: z.string(),
+  }),
   /** What an extension tool the agent called answered. */
   z.object({
     type: z.literal('extension_result'),
@@ -487,6 +512,8 @@ export const WorkerCommand = z.discriminatedUnion('type', [
   }),
 ])
 export type WorkerCommand = z.infer<typeof WorkerCommand>
+export type Retune = Omit<Extract<WorkerCommand, { type: 'retune' }>, 'type'>
+export type Retuned = Extract<WorkerSignal, { type: 'retuned' }>
 
 /** Environment a supervised agent is started with. */
 export const WORKER_ENV = {
@@ -1158,6 +1185,8 @@ export interface WorkerAdapter {
   setThinking(run: RunId, level: ThinkingLevel): Promise<void>
   /** What a run is actually thinking with, as the harness says. Null until it has said. */
   modelOf(run: RunId): Promise<WorkerModel | null>
+  /** Acknowledge an idle model + thinking change on the same conversation; absent where unsupported. */
+  retune?(run: RunId, change: Retune): Promise<Retuned>
   /** Give the agent's work a name a person chose; the harness's own session takes it too. */
   name(run: RunId, title: string): Promise<void>
   /** Stop the current turn, leaving the run alive. */

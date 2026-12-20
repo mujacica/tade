@@ -1,4 +1,5 @@
 import { ORG_MONTH_USD, PERSON_DAY_USD } from './boxes.ts'
+import { BUMP_SETTINGS } from './bump-config.ts'
 import {
   CLOSE_WHEN_DONE_MEANS,
   CLOSE_WHEN_DONE_SAID,
@@ -557,6 +558,17 @@ export function settingsOf(
           live: true,
           keywords: ['budget', 'tokens', 'cap', 'plan', 'subscription', 'machine', 'overnight'],
         },
+        ...Object.entries(BUMP_SETTINGS).map(
+          ([key, row]): Setting => ({
+            path: `workers.bump.${key}`,
+            title: row[1],
+            means: row[1],
+            value: String(config.workers.bump[key as keyof typeof BUMP_SETTINGS]),
+            fallback: String(row[0]),
+            type: row.length === 2 ? { kind: 'flag' } : { kind: 'number', from: row[2] },
+            live: true,
+          }),
+        ),
       ],
     },
     modelsGroup(config, thinksAt, modelLevels),

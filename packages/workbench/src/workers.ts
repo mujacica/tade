@@ -33,6 +33,7 @@ import {
   type WorkerSignal,
 } from '@tade/harnesses-core'
 import { type AgentTurns, agentTurns, noReporter, type Reporter } from '@tade/telemetry'
+import { checksQueueWait, externalProblem } from './bump-detectors.ts'
 import { type Doing, Doings, type TurnEnd } from './doing.ts'
 import { finishedAlready } from './done-once.ts'
 import type { EventStore } from './events.ts'
@@ -53,6 +54,7 @@ export interface StartRunRequest {
   task: TaskId
   cwd: string
   prompt: string
+  size?: import('@tade/core').TaskSize
   run?: RunId
   model?: WorkerModel
   /** Policy boundary: writes inside routine, outside not. Empty is none (`chats.ts`); `cwd` unless said. */
@@ -142,6 +144,7 @@ export interface WorkerSupervisorOptions {
    * telling its server, `@tade/node`); nothing here waits on it.
    */
   onChanged?: (run: RunId) => void
+  onBoundary?: (task: TaskId) => void
   /** Where Tade's own trouble goes, and what times its agents' turns. */
   report?: Reporter
   /**
@@ -251,6 +254,7 @@ export interface RunVitals {
   thinking: string | null
   contextTokens: number | null
   contextPercent: number | null
+  retuneOperation?: string
 }
 
 export class WorkerSupervisor {
@@ -263,6 +267,7 @@ export class WorkerSupervisor {
   private readonly onTitle: WorkerSupervisorOptions['onTitle']
   private readonly onExtensionCall: WorkerSupervisorOptions['onExtensionCall']
   private readonly onChanged: WorkerSupervisorOptions['onChanged']
+  private readonly onBoundary: WorkerSupervisorOptions['onBoundary']
   private readonly checks: WorkerSupervisorOptions['checks']
   private readonly askCaution: WorkerSupervisorOptions['caution']
   private readonly runs = new Map<string, RunState>()
@@ -385,6 +390,7 @@ export class WorkerSupervisor {
     this.onTitle = opts.onTitle
     this.onExtensionCall = opts.onExtensionCall
     this.onChanged = opts.onChanged
+    this.onBoundary = opts.onBoundary
     this.checks = opts.checks
     this.askCaution = opts.caution
     this.timing = agentTurns(opts.report ?? noReporter())
@@ -503,6 +509,7 @@ export class WorkerSupervisor {
       detail: {
         cwd: request.cwd,
         adapter: adapter.id,
+        ...(request.size ? { size: request.size } : {}),
         // The model by its own name, and the spelling that reaches it again
         // where they differ — written exactly as `usage` and `run_model` write
         // it, because a run timed under one spelling and priced under another
@@ -810,6 +817,22 @@ export class WorkerSupervisor {
     return this.turns.get(run) ?? 'unknown'
   }
 
+  /** Bumps need the whole idle boundary, not just an idle label. */
+  quietForRetune(run: RunId): boolean {
+    return (
+      this.turnOf(run) === 'idle' &&
+      !this.inTurn.has(run) &&
+      !this.upInLaneOf(run) &&
+      (this.backgroundOf(run)?.length ?? 0) === 0 &&
+      ![...this.calling.keys()].some((key) => key.startsWith(`${run}:`)) &&
+      ![...this.pendingApprovals.values()].some((one) => one.run === run)
+    )
+  }
+
+  endsOf(run: RunId): readonly TurnEnd[] {
+    return this.doing.has(run) ? this.doing.of(run).ends : []
+  }
+
   /** What an agent left running past its turn; undefined where its harness cannot say. */
   backgroundOf(run: string): BackgroundWork[] | undefined {
     return this.background.get(run)
@@ -908,13 +931,24 @@ export class WorkerSupervisor {
         this.inTurn.delete(run)
         // A question is never left up past its turn.
         this.upInLane.delete(run)
-        this.doing.ended(run, { at: signal.at, status: signal.status })
+        if (signal.signedOut || (signal.reason && externalProblem(signal.reason)))
+          this.doing.outside(run)
+        const infrastructure = this.doing.ended(run, { at: signal.at, status: signal.status })
         this.timing.done(run, { status: signal.status, at: signal.at })
         // In the same tick as the turn's usage, so a `failed` told just after
         // the turn ended is not written down before it.
         await Promise.all([
           this.writeUsage(spent),
-          this.log.append({ type: 'turn_done', task, run, detail: { status: signal.status } }),
+          this.log.append({
+            type: 'turn_done',
+            task,
+            run,
+            detail: {
+              status: signal.status,
+              at: signal.at,
+              ...(infrastructure ? { infrastructure } : {}),
+            },
+          }),
         ])
         await this.notePlan(run, state)
         return
@@ -943,7 +977,8 @@ export class WorkerSupervisor {
         }
         // When a model started working, which `runtimeFrom` folds against
         // `turn_done` — the only thing that can say how long it worked.
-        if (began) await this.log.append({ type: 'turn_started', task, run })
+        if (began)
+          await this.log.append({ type: 'turn_started', task, run, detail: { at: signal.at } })
         return
       }
       case 'done': {
@@ -997,6 +1032,7 @@ export class WorkerSupervisor {
         return
       case 'idle':
         this.turns.set(run, 'idle')
+        if (task) this.onBoundary?.(task)
         return
       case 'background': {
         // Declared, never sniffed: only a harness that says it can is heard.
@@ -1014,7 +1050,10 @@ export class WorkerSupervisor {
         // something. A model changed mid-turn says `started` too, and must not
         // end the turn it happened in.
         if (!this.turns.has(run)) this.turns.set(run, 'idle')
-        if (task) this.noteVitals(task, signal)
+        if (task) {
+          this.noteVitals(task, signal)
+          this.onBoundary?.(task)
+        }
         // And this is where a run that was started with no model asked for
         // finally has one: before its first turn, and before anything it does
         // could ever have cost money.
@@ -1251,7 +1290,12 @@ export class WorkerSupervisor {
   private noteVitals(
     task: string,
     signal:
-      | { type: 'started'; model: string | null; thinking?: string | null }
+      | {
+          type: 'started'
+          model: string | null
+          thinking?: string | null
+          retuneOperation?: string
+        }
       | { type: 'context'; tokens: number | null; percent: number | null },
   ): void {
     const was = this.vitalsByTask.get(task) ?? {
@@ -1263,7 +1307,12 @@ export class WorkerSupervisor {
     this.vitalsByTask.set(
       task,
       signal.type === 'started'
-        ? { ...was, model: signal.model ?? was.model, thinking: signal.thinking ?? was.thinking }
+        ? {
+            ...was,
+            model: signal.model ?? was.model,
+            thinking: signal.thinking ?? was.thinking,
+            ...(signal.retuneOperation ? { retuneOperation: signal.retuneOperation } : {}),
+          }
         : { ...was, contextTokens: signal.tokens, contextPercent: signal.percent },
     )
   }
@@ -1308,6 +1357,9 @@ export class WorkerSupervisor {
         this.calling.delete(key)
       }
     }
+    const infrastructure =
+      !result.ok && (checksQueueWait(signal.tool, result.text) || externalProblem(result.text))
+    if (infrastructure) this.doing.outside(run)
     // Written down: one of Tade's own tools called by an agent is an act with
     // a who and a why — how an override is read back out of the journal long
     // after the window closed — and a tool that failed is news either way.
@@ -1319,6 +1371,7 @@ export class WorkerSupervisor {
         tool: signal.tool,
         input: clipped(signal.input),
         caller: 'agent',
+        ...(infrastructure ? { infrastructure } : {}),
         ...(result.ok ? {} : { problem: result.text.slice(0, 300) }),
       },
     })

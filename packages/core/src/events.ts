@@ -46,6 +46,11 @@ export const EventType = z.enum([
   'input',
   // tasks
   'task_created',
+  /** A size change acknowledged on the same agent conversation, or its guarded hold. */
+  'task_bumped',
+  'task_bump_held',
+  /** A cited verdict about the exact task's change, not a judge probability. */
+  'jev_confirmed',
   /** An agent that started without a branch got one, named for its work. */
   'task_named',
   'task_removed',
@@ -1206,6 +1211,9 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   output: 'trace',
   input: 'trace',
   task_created: 'notable',
+  task_bumped: 'notable',
+  task_bump_held: 'notable',
+  jev_confirmed: 'routine',
   task_named: 'notable',
   task_removed: 'notable',
   // Saved and kept are said to somebody, being the two they may have to act

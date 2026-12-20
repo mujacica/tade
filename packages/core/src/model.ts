@@ -204,6 +204,16 @@ export const TaskFile = z.object({
   effort: z.string().optional(),
   /** The size chosen when it was made, whose route sits between the project's and its role's. */
   size: TaskSize.optional(),
+  initial_size: TaskSize.optional(),
+  bump: z
+    .object({
+      from: TaskSize,
+      to: TaskSize,
+      state: z.enum(['pending', 'applied', 'undone', 'undo-pending']),
+      evidence: z.object({ why: z.string(), detector: z.string() }),
+    })
+    .optional(),
+  bump_hold: z.object({ reason: z.string() }).optional(),
   /** The harness its agent runs in, when it is not the route's. */
   harness: z.string().optional(),
   /** The account its agent runs as, when it is not its harness's usual one. */
@@ -511,8 +521,11 @@ export const Task = z.object({
   workspace: z.enum(['checkout', 'worktree']).optional(),
   /** The change it is one repository's share of, as its task file says. */
   effort: z.string().optional(),
-  /** The size chosen when it was made, as its task file says. */
+  /** The effective size, as its task file says. */
   size: TaskSize.optional(),
+  initial_size: TaskSize.optional(),
+  bump: TaskFile.shape.bump,
+  bump_hold: TaskFile.shape.bump_hold,
   /** The persona its agent is told as, by name, as its task file says (`TaskFile.persona`). */
   persona: z.string().optional(),
   /** The harness its agent runs in, where its task file names one rather than the route's. */

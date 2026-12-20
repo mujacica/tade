@@ -37,6 +37,8 @@ import {
   PermissionNotPendingError,
   type PlanLimits,
   promptWithImages,
+  type Retune,
+  type Retuned,
   type RunId,
   reaped,
   SignalChannel,
@@ -924,6 +926,40 @@ export class DurableAdapter implements WorkerAdapter {
 
   async setThinking(run: RunId, level: ThinkingLevel): Promise<void> {
     this.send(this.require(run), { type: 'thinking', level })
+  }
+
+  async retune(run: RunId, change: Retune): Promise<Retuned> {
+    const entry = this.require(run)
+    if (
+      entry.child ||
+      !entry.channel?.connected ||
+      entry.handle.sessionId !== change.sessionId ||
+      entry.words.size ||
+      entry.held.size
+    ) {
+      throw new WorkerRefusedError('the same idle conversation is not available for a size change')
+    }
+    return new Promise((resolve, reject) => {
+      const stop = this.onSignal(run, (signal) => {
+        if (signal.type !== 'retuned' || signal.operation !== change.operation) return
+        clearTimeout(timer)
+        stop()
+        if (signal.problem) reject(new WorkerRefusedError(signal.problem))
+        else resolve(signal)
+      })
+      const timer = setTimeout(() => {
+        stop()
+        reject(new Error('the host did not acknowledge the size change; its outcome is unknown'))
+      }, 20_000)
+      timer.unref?.()
+      try {
+        this.send(entry, { type: 'retune', ...change })
+      } catch (err) {
+        clearTimeout(timer)
+        stop()
+        reject(err)
+      }
+    })
   }
 
   async modelOf(run: RunId): Promise<WorkerModel | null> {

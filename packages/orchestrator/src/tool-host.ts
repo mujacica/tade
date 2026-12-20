@@ -16,6 +16,7 @@ import {
   pastLimitSays,
   planReport,
   TASK_KINDS,
+  TaskId,
   type TaskKind,
   type TaskSize,
   type When,
@@ -462,7 +463,31 @@ export class ToolHost {
           type: 'tool_call',
           detail: { tool, input: clipped(input), caller: 'orchestrator' },
         })
-        return opts.extensions({ tool, input, callId: String(p.callId ?? '') })
+        const began = Date.now()
+        const text = await opts.extensions({ tool, input, callId: String(p.callId ?? '') })
+        if (
+          tool === 'jev_verdict' &&
+          tade.config.workers.bump.jev_confirmed &&
+          typeof input.finding === 'string'
+        ) {
+          // The typed ledger is the evidence, not the tool's prose, an agent's
+          // testimony, or a judge probability. Do not wake on a stale verdict
+          // if the tool said it wrote one but its ledger could not be written.
+          const { findingNamed, keyParts, readReviews } = await import('@tade/extension-jev')
+          const subject = TaskId.safeParse(keyParts(input.finding).unit)
+          if (subject.success) {
+            const finding = findingNamed(readReviews(tade.home), input.finding)
+            const verdict = finding?.verdict
+            if (finding && verdict?.cited && Date.parse(verdict.at) >= began) {
+              await tade.log.append({
+                type: 'jev_confirmed',
+                task: subject.data,
+                detail: { finding: finding.key, confirmed: verdict.was === 'confirmed' },
+              })
+            }
+          }
+        }
+        return text
       },
       // The orchestrator's own act, written down as its own: `resumed` by
       // anybody else reads as the person having picked it up (`proposalsIn`),
@@ -482,6 +507,11 @@ export class ToolHost {
       // That agent alone: what new agents start on is a setting, changed with
       // `config/change` and held to `settingReach` there, never on the side.
       'worker/model': (p) => tade.setAgentModel(String(p.task), String(p.model)),
+      'worker/bump': (p) => {
+        if (p.action !== 'bump' && p.action !== 'undo') throw new Error('choose bump or undo')
+        if (typeof p.reason !== 'string') throw new Error('say why the task should change size')
+        return tade.bumpTask({ task: String(p.task), action: p.action, reason: p.reason })
+      },
       'worker/thinking': (p) => tade.setAgentThinking(String(p.task), String(p.level)),
       // One agent, its conversation carried where its harness can: which
       // account new agents run as is a setting, changed with `config/change`.

@@ -40,6 +40,7 @@ import {
   orchestratorAccount,
   ownSignInName,
   type PastLimit,
+  PLAN_TIGHT,
   type Plan,
   type PlanBusy,
   type PlanChoice,
@@ -79,7 +80,7 @@ import {
   TASK_KINDS,
   TASK_SIZES,
   type TadeEvent,
-  type TaskId,
+  TaskId,
   type TaskKind,
   type TaskPersona,
   type TaskSize,
@@ -159,6 +160,7 @@ import {
   NOT_FROM_HERE,
 } from './boxed.ts'
 import { guardBudget } from './budget.ts'
+import { checksQueueWait, externalProblem, stoppedInstruction } from './bump-detectors.ts'
 import { carryPiece, mcpForBox } from './carried.ts'
 import { boxSetup, checksGate, checksTold, sharesCheckout } from './checks.ts'
 import { type KeptWrite, keptIn, recordKept } from './config-kept.ts'
@@ -212,6 +214,15 @@ import {
 import { continueRun as continueAgent } from './sleep.ts'
 import { balanceAccounts, type RunningAgent, swappedHere } from './swaps.ts'
 import { DiskSweeper, type Swept } from './sweep.ts'
+import {
+  BUMP_EVENTS,
+  type BumpRequest,
+  type BumpResult,
+  type Dest,
+  type LiveBump,
+  type SavedMove,
+  TaskBumps,
+} from './task-bump.ts'
 import { takeTitle, taskSaid, titleForWork } from './task-said.ts'
 import {
   aloneOn,
@@ -483,6 +494,9 @@ export class Workbench {
   private readonly plansSaid = new Map<string, PlanSaid>()
   /** Stops keeping `plansSaid` as `plan_said` lines are written (`rememberPlans`). */
   private stopRemembering: Unsubscribe | null = null
+  private readonly bumps: TaskBumps
+  private readonly stopBumpWakes: Unsubscribe | null
+  private readonly stoppingAgents = new Set<string>()
   /**
    * Every `account_swapped` line (`swap.ts`), read once at open and kept as
    * each is written, and their fold: which sign-in new agents of a sign-in
@@ -610,6 +624,20 @@ export class Workbench {
     })
     this.workers = opts.workers
     this.config = opts.config
+    this.bumps = new TaskBumps({
+      home: this.home,
+      log: this.log,
+      config: () => this.config,
+      observes: (task) => this.workers.has(`${task}/agent` as RunId),
+      live: (task) => this.bumpLive(task),
+      ends: (task) => this.workers.endsOf(`${task}/agent` as RunId),
+      stopReason: (task, lines) => this.bumpStopReason(task, lines),
+      destination: async (task, live, from, to, saved) =>
+        this.bumpDestination(task, live, from, to, saved),
+    })
+    this.stopBumpWakes = this.boxed
+      ? null
+      : this.log.subscribe((event) => this.bumps.wake(event), { types: BUMP_EVENTS })
     this.lock = opts.lock
     this.memory = Memory.open(opts.home)
     this.kept = Schedules.open(opts.home, opts.scope ?? null)
@@ -752,6 +780,7 @@ export class Workbench {
         },
         // A tool an agent calls runs in this process: Tade's own, or an extension's.
         onExtensionCall: (call) => answerAgentTool({ ...opts, log, tasks: () => workbench }, call),
+        onBoundary: (task) => workbench.bumps.consider(task),
         // And so does a second reading of what it is about to run. Left out
         // where there are no extensions, which is the gate Tade has on its own.
         ...(opts.extensions
@@ -1223,6 +1252,14 @@ export class Workbench {
               where: run.where.kind,
               runner: run.where.kind === 'here' ? run.where.runner : run.where.forge,
               by: run.by ?? 'unknown',
+              ...(Number.isFinite(started) ? { startedAt: started } : {}),
+              // A nonzero exit alone does not say whether the tests ran. An
+              // attributable named failure is stronger than a busy runner or a hook that never ran.
+              infrastructure:
+                run.state !== 'passed' &&
+                (run.state !== 'failed' ||
+                  !run.failing?.files.length ||
+                  externalProblem(run.summary ?? '')),
               // When it ran, not when this window read it out of the file: a
               // run from yesterday picked up at today's open is yesterday's.
               ...(Number.isFinite(finished)
@@ -2179,7 +2216,13 @@ export class Workbench {
   ): Promise<{ task: string | null; said?: string; outcome?: Taken['outcome'] }> {
     const schedule = this.kept.get(id)
     if (!schedule) throw new Error(`there is no schedule called ${id}`)
-    const found = { schedule: id, key: finding.key, title: finding.title }
+    const watch = schedule.does.kind === 'watch' ? schedule.does.watch : null
+    const found = {
+      schedule: id,
+      key: finding.key,
+      title: finding.title,
+      ...(watch ? { watch } : {}),
+    }
     // Work from outside this machine goes through the rule that reads the
     // owner's grant, and only what that rule settled is written down as found:
     // a transient failure keeps the external id so the next look tries again.
@@ -2210,7 +2253,15 @@ export class Workbench {
       return { task: outcome.resumed }
     }
     if (!('agent' in outcome)) {
-      await this.log.append({ type: 'watch_found', detail: { ...found, ...outcome } })
+      const circles =
+        watch === 'jev.circles' && 'told' in outcome
+          ? TaskId.safeParse(finding.key.split(':', 1)[0])
+          : null
+      await this.log.append({
+        type: 'watch_found',
+        ...(circles?.success ? { task: circles.data } : {}),
+        detail: { ...found, ...outcome },
+      })
       return { task: null }
     }
     // Queued work named for what it is about, or parked to be decided: `found.ts`.
@@ -2467,7 +2518,7 @@ export class Workbench {
     // Operate and answer tasks are done on the master — by the verbs, or from
     // the knowledge layer — never by an agent (design §5.1): one asked to
     // start is refused, whoever asks.
-    const { kind } = await this.taskRoute(req.task)
+    const { kind, size } = await this.taskRoute(req.task)
     if (kind === 'operate')
       throw new Error(
         `${req.task} is operate work — status, steering, approving, scheduling, settings — which Tade does itself and no agent starts for; make a change task for code`,
@@ -2543,6 +2594,7 @@ export class Workbench {
     await this.workers.start({
       ...req,
       run: lane as RunId,
+      ...(size ? { size } : {}),
       ...(over ? { over } : {}),
       model: spec.model,
       ...(spec.thinking ? { thinking: spec.thinking } : {}),
@@ -3508,6 +3560,12 @@ export class Workbench {
     /** What its own sign-in is called, where it went back to one somebody named. */
     ownName: string | null
   }> {
+    return this.withAgentRoute(req.task, () => this.setAgentAccountNow(req))
+  }
+
+  private async setAgentAccountNow(
+    req: Parameters<Workbench['setAgentAccount']>[0],
+  ): ReturnType<Workbench['setAgentAccount']> {
     const harness = await this.harnessOf(req.task)
     req = { ...req, account: signInChosen(this.config, harness, req.account) }
     if (req.account && !isAccountOf(this.config, req.account, harness)) {
@@ -3681,6 +3739,196 @@ export class Workbench {
     return title
   }
 
+  bumpTask(request: BumpRequest): Promise<BumpResult> {
+    const task = TaskId.parse(request.task)
+    if (this.boxed) throw new Error('size changes are not supported on boxed agents')
+    return this.bumps.change({ ...request, task })
+  }
+
+  private bumpLive(task: string): LiveBump | null {
+    const lane = `${task}/agent` as LaneId
+    const run = lane as RunId
+    const record = this.registry.get(lane)
+    if (
+      !record?.alive ||
+      this.stoppingAgents.has(task) ||
+      this.boxed ||
+      !this.workers.quietForRetune(run)
+    )
+      return null
+    const start = this.workers.startOf(run)
+    const handle = this.workers.list().find((one) => one.run === run)
+    const vitals = this.workers.vitals(task)
+    const adapter = this.workers.adapterOf(run)
+    const retune = adapter.retune?.bind(adapter)
+    if (start === null || !handle?.sessionId || !vitals?.model || !retune) return null
+    return {
+      start,
+      sessionId: handle.sessionId,
+      model: vitals.model,
+      thinking: vitals.thinking,
+      ...(vitals.retuneOperation ? { retuneOperation: vitals.retuneOperation } : {}),
+      account: record.account ?? null,
+      move: (change) => retune(run, change),
+    }
+  }
+
+  private bumpStopReason(task: string, lines: readonly TadeEvent[]): string | null {
+    if (this.stoppingAgents.has(task)) return 'the agent is being stopped'
+    const begin = lines.findLast((one) => one.type === 'run_started')?.seq ?? 0
+    const since = Date.now() - this.config.workers.bump.window_minutes * 60_000
+    const recent = lines.filter((line) => line.seq > begin)
+    const answers = new Set(
+      lines.filter((one) => one.type === 'question_answered').map((one) => one.detail.id),
+    )
+    if (
+      lines.some(
+        (one) =>
+          one.type === 'question_asked' && one.detail.by === 'agent' && !answers.has(one.detail.id),
+      )
+    ) {
+      return 'the agent is waiting for an answer'
+    }
+    const lastTurn = recent.findLast((line) => line.type === 'turn_done')
+    if (lastTurn && lastTurn.detail.status !== 'ok')
+      return 'the last turn was stopped or ended in a provider or harness error'
+    if (
+      recent.some((line) => {
+        if (
+          line.type === 'person_answered' ||
+          line.type === 'message_sent' ||
+          line.type === 'message_delivered'
+        ) {
+          const said = line.detail.said ?? line.detail.words
+          return typeof said === 'string' && stoppedInstruction(said)
+        }
+        if (Date.parse(line.ts) < since) return false
+        if (
+          line.type === 'permission_denied' ||
+          line.type === 'harness_fault' ||
+          line.type === 'failed'
+        )
+          return true
+        const problem = line.detail.problem
+        return (
+          line.type === 'tool_call' &&
+          (line.detail.infrastructure === true ||
+            (typeof problem === 'string' &&
+              (checksQueueWait(String(line.detail.tool), problem) || externalProblem(problem))))
+        )
+      })
+    )
+      return 'a stop instruction, access refusal or infrastructure problem is not evidence for changing size'
+    return null
+  }
+
+  private async bumpDestination(
+    task: string,
+    live: LiveBump,
+    from: TaskSize,
+    to: TaskSize,
+    undo?: SavedMove,
+  ): Promise<Dest> {
+    const run = `${task}/agent` as RunId
+    const record = this.registry.get(run as LaneId)
+    const adapter = this.workers.adapterOf(run)
+    const project = task.split('/')[0] ?? ''
+    const config = this.config
+    const { role, source } = await this.taskRoute(task)
+    const query = { project, role, source }
+    const current = resolveRoute(config, { ...query, size: from })
+    const target = resolveRoute(config, { ...query, size: to })
+    if (
+      !undo &&
+      (!config.workers.sizes[to]?.model ||
+        config.projects[project]?.worker ||
+        (source && config.workers.sources[source]))
+    ) {
+      throw new Error(
+        `no unmasked model is configured for ${to}; check workers.sizes.${to}.model and the project or source route`,
+      )
+    }
+    if (
+      target.harness !== record?.harness ||
+      accountFor(config, project, target.harness, target.account) !== live.account
+    ) {
+      throw new Error(
+        `the ${to} size requires a different harness or sign-in; a live size change cannot move either`,
+      )
+    }
+    const modelName = (route: typeof target) =>
+      route.provider && route.model && !route.model.startsWith(`${route.provider}/`)
+        ? `${route.provider}/${route.model}`
+        : route.model
+    if (
+      undo
+        ? live.model !== undo.model ||
+          live.account !== undo.account ||
+          live.sessionId !== undo.sessionId ||
+          (undo.thinking !== null && live.thinking !== undo.thinking)
+        : modelName(current) !== live.model ||
+          (current.thinking !== undefined && current.thinking !== live.thinking)
+    ) {
+      throw new Error(
+        'the agent is not on the expected model, thinking level or conversation; its own choice stays in place',
+      )
+    }
+    const named = undo ? undo.before : modelName(target)
+    if (!named || named === live.model)
+      throw new Error(`the ${to} size does not name a different model`)
+    const models = await adapter.models()
+    const model = models.find((one) => one.id === named)
+    if (!model) throw new Error(`the exact model ${named} is not in the running account’s catalog`)
+    const thinking = undo ? undo.beforeThinking : (target.thinking ?? live.thinking)
+    if (
+      thinking &&
+      !(model.thinkingLevels ?? adapter.capabilities.thinkingLevels).some(
+        (level) => level === thinking,
+      )
+    ) {
+      throw new Error(`${model.id} does not support ${thinking} thinking`)
+    }
+    const tokens = this.workers.vitals(task)?.contextTokens
+    if (
+      typeof tokens === 'number' &&
+      (model.contextWindow === undefined || tokens >= model.contextWindow)
+    ) {
+      throw new Error('the destination cannot be verified to fit this conversation’s context')
+    }
+    if (model.subscription !== true)
+      throw new Error(
+        'the destination bills by API; there is no enforced live task allowance for that move',
+      )
+    if (!undo && !models.some((one) => one.id === live.model && one.subscription === true)) {
+      throw new Error('an undo would restore an API route without an enforced live task allowance')
+    }
+    const now = Date.now()
+    const plan = planStandings(this.planUsage(), now).find(
+      (one) => one.harness === signsInAs(adapter.id) && one.account === live.account,
+    )
+    if (
+      !plan ||
+      plan.cannotTell ||
+      plan.remembered ||
+      plan.reset?.length ||
+      plan.at === null ||
+      now - plan.at > 15 * 60_000
+    ) {
+      throw new Error('the destination sign-in has not reported fresh plan headroom')
+    }
+    // A reading from a different payer under the same harness is not headroom
+    // for this destination. The host also verifies the actual provider auth.
+    if (live.model.split('/')[0] !== model.provider) {
+      throw new Error('the destination provider’s plan headroom could not be verified')
+    }
+    if (plan.windows.some((window) => window.used >= PLAN_TIGHT))
+      throw new Error('the destination plan is at or near its limit')
+    await guardBudget(this, task, now, true)
+    if (config !== this.config)
+      throw new Error('routing or budget settings changed; reconsider the size change')
+    return { provider: model.provider, id: model.id.slice(model.provider.length + 1), thinking }
+  }
+
   /**
    * Switch a running agent to another model, said the way people say it —
    * "opus 5". That agent alone: what new agents start on is the project's
@@ -3689,6 +3937,25 @@ export class Workbench {
    * default is changed where defaults are, never on the side of a switch.
    */
   async setAgentModel(task: string, said: string): Promise<{ provider: string; id: string }> {
+    return this.withAgentRoute(task, () => this.setAgentModelNow(task, said))
+  }
+
+  private async withAgentRoute<T>(task: string, change: () => Promise<T>): Promise<T> {
+    return aloneOn(this.bumps.lock(task), async () => {
+      const state = (await readTaskFile(this.home, task))?.bump?.state
+      if (state === 'pending' || state === 'undo-pending') {
+        throw new Error(
+          'an unacknowledged size change must be reconciled before changing the agent’s route',
+        )
+      }
+      return change()
+    })
+  }
+
+  private async setAgentModelNow(
+    task: string,
+    said: string,
+  ): Promise<{ provider: string; id: string }> {
     const run = `${task}/agent` as RunId
     if (!this.registry.get(run as unknown as LaneId)?.alive) {
       throw new Error(`${task} has no agent running: open it first`)
@@ -3784,6 +4051,13 @@ export class Workbench {
    * default, a setting, and choosing for one agent never writes it.
    */
   async setAgentThinking(task: string, level: string): Promise<{ level: ThinkingLevel }> {
+    return this.withAgentRoute(task, () => this.setAgentThinkingNow(task, level))
+  }
+
+  private async setAgentThinkingNow(
+    task: string,
+    level: string,
+  ): Promise<{ level: ThinkingLevel }> {
     const chosen = THINKING_LEVELS.find((one) => one === level.trim().toLowerCase())
     if (!chosen) {
       throw new Error(`${level} is not a thinking level: ${THINKING_LEVELS.join(', ')}`)
@@ -3833,6 +4107,15 @@ export class Workbench {
 
   /** Stop an agent: the lane ends, the task and its worktree stay. */
   async stopAgent(task: string): Promise<void> {
+    this.stoppingAgents.add(task)
+    try {
+      await this.stopAgentNow(task)
+    } finally {
+      this.stoppingAgents.delete(task)
+    }
+  }
+
+  private async stopAgentNow(task: string): Promise<void> {
     if (this.boxed) {
       // Its work first: stopping its box takes its checkout with it.
       await this.bringBack(task)
@@ -4342,6 +4625,8 @@ export class Workbench {
   private async doClose(): Promise<void> {
     const trouble: unknown[] = []
     const step = (what: () => Promise<unknown>) => what().catch((err) => void trouble.push(err))
+    this.stopBumpWakes?.()
+    await step(() => this.bumps.close())
     await step(() => this.log.append({ type: 'tade_closing', detail: { pid: process.pid } }))
     // Let go of both, ending neither: saying `shutdown` to an agent because a
     // window closed would stop exactly the work the agent host keeps alive.

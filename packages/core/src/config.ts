@@ -3,6 +3,7 @@ import { WebSurface } from './away.ts'
 import { BackupConfigSchema } from './backup.ts'
 import { BoxesConfigSchema } from './boxes.ts'
 import { BudgetSchema } from './budget.ts'
+import { BumpConfig } from './bump-config.ts'
 import { GIVE_WAY_DEFAULT, GIVE_WAY_MAX } from './give-way.ts'
 import { expandHome } from './home.ts'
 import { INBOX_ATTENTION } from './inbox-attention.ts'
@@ -533,6 +534,7 @@ export const ConfigSchema = z
          * one task; a role is inferred from its kind, so size wins.
          */
         sizes: z.partialRecord(TaskSize, SizeEntry).default({}),
+        bump: BumpConfig,
         /**
          * Which route work runs on by where it came from: `slack: sonnet` puts
          * whatever Slack started on `sonnet`, whatever its kind. Between the

@@ -23,6 +23,8 @@ export interface Ended {
   status: 'ok' | 'error' | 'aborted'
   /** It wrote a file or got a call through that had failed before; absent is "nobody saw". */
   moved?: boolean
+  /** The turn waited on infrastructure; neither a bad nor a still turn. */
+  external?: boolean
 }
 
 /** The same call, however many times it was made. */
@@ -88,12 +90,12 @@ export function circlingIn(
   }
   let badTurns = 0
   for (let at = ends.length - 1; at >= 0; at--) {
-    if (ends[at]?.status !== 'error') break
+    if (ends[at]?.external || ends[at]?.status !== 'error') break
     badTurns += 1
   }
   let stillTurns = 0
   for (let at = ends.length - 1; at >= 0; at--) {
-    if (ends[at]?.moved !== false) break
+    if (ends[at]?.external || ends[at]?.moved !== false) break
     stillTurns += 1
   }
   // Only a repeat that qualifies is a candidate: picking the busiest call first

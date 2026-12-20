@@ -23,6 +23,8 @@ export async function guardBudget(
   tade: Pick<Workbench, 'config' | 'log'>,
   task: string,
   now: number,
+  /** A promotion spends more than already authorized work; unknown must hold it. */
+  requireKnown = false,
 ): Promise<void> {
   const project = task.split('/')[0] ?? ''
   const budgets = { project: tade.config.projects[project]?.budget, machine: tade.config.budget }
@@ -35,6 +37,7 @@ export async function guardBudget(
     // refused over a journal that would not open, so it goes ahead and says
     // that nothing was checked for it.
     const why = err instanceof Error ? err.message : String(err)
+    if (requireKnown) throw new Error(`the remaining budget could not be verified: ${why}`)
     await tade.log.append({
       type: 'warning',
       task,

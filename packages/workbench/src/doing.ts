@@ -1,5 +1,6 @@
 import type { Wrote } from '@tade/core'
 import type { RunId, WorkerSignal } from '@tade/harnesses-core'
+import { checksQueueWait, externalProblem } from './bump-detectors.ts'
 
 // What each agent has been doing lately, as the window watched it happen: the
 // last tools it ran, how its last turns ended, and which files it wrote.
@@ -30,6 +31,7 @@ export interface TurnEnd {
    * which is never read as "it got nowhere".
    */
   moved?: boolean
+  external?: boolean
 }
 
 /** How much of one agent's recent doing is kept: enough to see a loop in it. */
@@ -60,7 +62,7 @@ export class Doings {
    * at a `turn_started` or the end of the one before — and whether it has got
    * anywhere yet; and the calls that have failed, so one working later counts.
    */
-  private readonly turn = new Map<string, { moved: boolean }>()
+  private readonly turn = new Map<string, { moved: boolean; outside?: boolean }>()
   private readonly failed = new Map<string, Set<string>>()
 
   /** What is kept about one run, made the first time it does anything. */
@@ -103,6 +105,17 @@ export class Doings {
     const call = this.calls.get(key)
     this.calls.delete(key)
     if (!call) return
+    if (
+      signal.fault ||
+      (!signal.ok &&
+        (checksQueueWait(call.did.tool, signal.summary) || externalProblem(signal.summary)))
+    ) {
+      const did = this.of(run).did
+      const at = did.indexOf(call.did)
+      if (at >= 0) did.splice(at, 1)
+      this.outside(run)
+      return
+    }
     call.did.ok = signal.ok
     this.progress(run, call.did, signal.ok, call.writes.length > 0)
     // A write that failed wrote nothing anybody holds.
@@ -116,13 +129,24 @@ export class Doings {
     this.wrote.set(call.task, files)
   }
 
-  ended(run: RunId, end: TurnEnd): void {
+  /** A stop, infrastructure fault or a checks queue wait is not a still turn. */
+  outside(run: RunId): void {
+    const turn = this.turn.get(run)
+    if (turn) turn.outside = true
+    else this.turn.set(run, { moved: false, outside: true })
+  }
+
+  ended(run: RunId, end: TurnEnd): boolean {
     const kept = this.of(run)
     const turn = this.turn.get(run)
-    kept.ends.push(turn ? { ...end, moved: turn.moved } : end)
+    const outside = turn?.outside === true
+    kept.ends.push(
+      outside ? { ...end, external: true } : turn ? { ...end, moved: turn.moved } : end,
+    )
     if (kept.ends.length > KEPT_TURNS) kept.ends.shift()
     // The next turn begins where this one ended: nothing happens in between.
     this.turn.set(run, { moved: false })
+    return outside
   }
 
   /** Whether a call that has answered moved its turn on. */

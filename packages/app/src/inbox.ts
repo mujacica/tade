@@ -201,6 +201,13 @@ export function eventNews(
     return event.detail.started === true || !says ? null : says
   }
   if (!event.task) return null
+  if (event.type === 'task_bumped' || event.type === 'task_bump_held') {
+    const { from, to, model, reason, undo } = event.detail
+    const why = typeof reason === 'string' ? reason : 'no reason was recorded'
+    return event.type === 'task_bump_held'
+      ? `${event.task} stayed ${from}: ${why}.`
+      : `${event.task} ${undo ? 'undid its size bump' : 'went up one size'} (${from} → ${to}, ${model}): ${why}.`
+  }
   if (event.type === 'agent_continued') {
     return `${event.task} was cut off mid-turn while ${cutOffBy(event.detail)}, and has been told to carry on where it stopped. Nobody needs to start it again.`
   }

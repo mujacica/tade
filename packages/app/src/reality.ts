@@ -87,6 +87,13 @@ export function snapshotsFrom(
       snapshots.push({
         task: task.id,
         state: task.state,
+        ...(task.bump?.state === 'applied'
+          ? { sizeChange: `${task.bump.from} → ${task.bump.to}` }
+          : task.bump?.state === 'undone'
+            ? { sizeChange: `${task.bump.from} · bump undone` }
+            : task.bump_hold || task.bump
+              ? { sizeChange: `${task.size ?? 'size'} · bump held` }
+              : {}),
         // Over status's own: a lane at work with nobody listening reads as an
         // agent at work, and that is the four hours nobody was told about.
         // A setup stopped at its deadline is marked for as long as the task is

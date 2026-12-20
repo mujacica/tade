@@ -421,7 +421,7 @@ export function taskRow(
     if (figure) r.text(figure, skin.hint, target).space()
     if (buttons) r.icon('×', close, 'danger').icon('≡', menu).space()
   })
-  const said = doing(task)
+  const said = task.sizeChange ? `${task.sizeChange} · ${doing(task)}` : doing(task)
   // What it is doing keeps its first `DOING_FIRST` columns; the figures get the rest.
   const figureRoom = Math.max(0, width - TAB_EDGES - 3 - Math.min(widthOf(said), DOING_FIRST) - 2)
   const runtime = secondFigure(spent, now, figureRoom)
