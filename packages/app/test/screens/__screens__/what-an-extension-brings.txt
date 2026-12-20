@@ -23,8 +23,8 @@
     │                            ▕│   reads each agent’s own change once it has stopped moving, and reports what  ▕│    
 ━   │ · Agents' own            2 ▕│   it flags                                                                    ▕│   ━
     │                            ▕│ ◎ Agents going in circles  every 10m                                Turn on   ▕│    
-    │                            ▕│   reads the agents that keep making the same failing call, and says which     ▕│   ▕
-    │                            ▕│ ◎ Findings nobody has answered  every 1h                            Turn on   ▕│   ▕
+    │                            ▕│   reads the agents that keep making the same failing call, or whose turns     ▕│   ▕
+    │                            ▕│   stop getting anywhere, and says which                                       ▕│   ▕
     │                            ▕│                                                                                │   ▕
     │                            ▕│ tab moves · ↑↓ reads · enter presses                                   Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
