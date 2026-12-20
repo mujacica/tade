@@ -1347,6 +1347,7 @@ export class Server {
       // The history: every task the journal says is finished, newest first.
       finished: (limit) =>
         this.journal.range({ where: { types: ['task_done'] }, order: 'desc', limit }),
+      sees: (user, project) => mayRead(this.people, this.identityNow.mode, user, project),
       // The Inbox's Node lost: each lost node's boxes and where they went.
       lost: () => this.nodes.lost(),
       // Boxes & nodes: the fleet as it stands, Drain as whoever pressed, and each project's environment.

@@ -292,6 +292,32 @@ describe('the desk for many people', () => {
     expect((await fetch(new URL('/desk/people.js', url))).status).toBe(200)
   })
 
+  it('lists in the history only the finished tasks of projects the person may see', async () => {
+    const { server, url, home } = await teamServer()
+    const owner = new Person(url)
+    await owner.ownerPasskey(home)
+    const invited = await owner.act('/v1/people/invite', { role: 'member', name: 'Bea' })
+    const bea = new Person(url)
+    expect(await bea.join(secretOf(invited.json.url))).toBe(201)
+    const cal = new Person(url)
+    const more = await owner.act('/v1/people/invite', { role: 'member', name: 'Cal' })
+    expect(await cal.join(secretOf(more.json.url))).toBe(201)
+    // pay is restricted to Cal; web is everybody's by their role.
+    await server.team.grant(server.owner, 'pay', cal.user!, 'start')
+    await server.journal.append({ type: 'task_done', task: 'pay/fix-refunds', detail: {} })
+    await server.journal.append({ type: 'task_done', task: 'web/login-page', detail: {} })
+    const tasks = async (who: Person) =>
+      ((await who.call('GET', '/v1/history')).json?.finished ?? []).map(
+        (one: { task: string }) => one.task,
+      )
+    // Written in a batch: read once the owner sees both.
+    for (let at = 0; at < 100 && (await tasks(owner)).length < 2; at++)
+      await new Promise((done) => setTimeout(done, 20))
+    expect(await tasks(owner)).toEqual(['web/login-page', 'pay/fix-refunds'])
+    expect(await tasks(bea)).toEqual(['web/login-page'])
+    expect(await tasks(cal)).toEqual(['web/login-page', 'pay/fix-refunds'])
+  })
+
   it('takes nobody up while the server is personal', async () => {
     const { server, url, home } = await teamServer()
     const owner = new Person(url)

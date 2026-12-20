@@ -48,6 +48,7 @@ import {
   HISTORY_LINES,
   historyAskOf,
   historyOf,
+  seenIn,
   taskOfDeskPath,
 } from './desk-tasks.ts'
 import type { EnvironmentState } from './environments.ts'
@@ -385,6 +386,8 @@ export interface DeskOptions {
    * the history (`/v1/history`, `desk-tasks.ts`) is folded from. None where not given.
    */
   finished?: (limit: number) => Promise<readonly DoneLine[]>
+  /** Whether `user` may see `project` now (`mayRead`): the history lists no other. Every project where not given. */
+  sees?: (user: string, project: string) => boolean
   /** The nodes lost now and where each one's boxes went (`Nodes.lost`): the Inbox's *Node lost*. None, and none is lost. */
   lost?: () => readonly LostNode[]
   /**
@@ -1365,8 +1368,12 @@ export class Desk {
    * the `tasks` stream carries to any signed-in device.
    */
   private async history(req: IncomingMessage, res: ServerResponse, url: URL): Promise<true> {
-    if (this.signedIn(req) === null) return deny(res, 401, 'not signed in')
-    const lines = (await this.opts.finished?.(HISTORY_LINES)) ?? []
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    // Only the projects this user may see now, as the `tasks` stream carries them.
+    const sees = this.opts.sees
+    const done = (await this.opts.finished?.(HISTORY_LINES)) ?? []
+    const lines = sees ? seenIn(done, (project) => sees(user, project)) : done
     send(res, 200, historyOf(lines, historyAskOf(url.searchParams)))
     return true
   }
