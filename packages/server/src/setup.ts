@@ -30,6 +30,7 @@ import { bodyOf, send } from '@tade/protocol/serve'
 import { changeOf, heldIn } from '@tade/workbench/config-changes'
 import { canonicalText, type Environments } from './environments.ts'
 import { type AppMade, GithubMakings } from './github-making.ts'
+import { connectJira, JiraRefused } from './jira-connecting.ts'
 import { connectMcpSignIn } from './mcp-oauth.ts'
 import { giveModelDefaults } from './model-defaults.ts'
 import { keysPath, keyVariable, readNodeKeys, writeNodeKey } from './node-keys.ts'
@@ -989,6 +990,34 @@ export class Setup {
           ? `${answer.why}: make the app again`
           : `${answer.why} — GitHub App ${kept.slug ?? kept.id} is kept already, so nothing more is needed`,
       )
+    }
+
+    if (path === '/v1/setup/jira/connect') {
+      // The site and email typed, the token pasted: the id read, the webhook registered where it may be.
+      let got: Awaited<ReturnType<typeof connectJira>>
+      try {
+        got = await connectJira(
+          {
+            origin: () => this.opts.origin(),
+            ...(this.opts.fetch ? { fetch: this.opts.fetch } : {}),
+          },
+          {
+            site: typeof body?.site === 'string' ? body.site : '',
+            email: typeof body?.email === 'string' ? body.email : '',
+            token: typeof body?.token === 'string' ? body.token : '',
+          },
+        )
+      } catch (err) {
+        if (err instanceof JiraRefused) return deny(res, 422, err.message)
+        throw err
+      }
+      await this.keep(WRITES['jira.site'].config, got.site, false, user)
+      await this.keep(WRITES['jira.email'].config, got.email, false, user)
+      await this.keep(WRITES['jira.account'].config, got.account, false, user)
+      await this.keep(WRITES['jira.token'].config, got.token, true, user)
+      if (got.registered) await this.keep(WRITES['hooks.jira'].config, got.secret, true, user)
+      send(res, 201, { account: got.account, name: got.name, registered: got.registered })
+      return true
     }
 
     if (path === '/v1/setup/sentry/make') {

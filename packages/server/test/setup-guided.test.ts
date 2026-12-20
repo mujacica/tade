@@ -442,3 +442,55 @@ describe('Connect Sentry with one organisation token', () => {
     ])
   })
 })
+
+describe('Connect Jira in one form', () => {
+  it('reads the account’s id, registers the webhook where the account is an admin, and says where it is not', async () => {
+    const { FakeJira, EMAIL, TOKEN, TADE } = await import('@tade/integrations-jira/fake')
+    const jira = new FakeJira()
+    const fetchAt = jira.fetch
+    const { home, lines, call } = await desk({
+      origin: () => 'https://tade.example',
+      fetch: fetchAt,
+    })
+    const wrong = await call('/v1/setup/jira/connect', {
+      site: 'tade-fake.atlassian.net',
+      email: EMAIL,
+      token: 'ATATT-not-the-token-0000',
+    })
+    expect(wrong).toMatchObject({
+      status: 422,
+      json: { why: expect.stringContaining('did not take that email and token') },
+    })
+    const done = await call('/v1/setup/jira/connect', {
+      site: 'tade-fake.atlassian.net',
+      email: EMAIL,
+      token: TOKEN,
+    })
+    expect(done).toMatchObject({ status: 201, json: { account: TADE, registered: true } })
+    expect(jira.webhooks).toEqual([
+      {
+        name: 'Tade (tade.example)',
+        url: 'https://tade.example/hooks/jira',
+        events: ['comment_created', 'jira:issue_updated'],
+        secret: expect.stringMatching(/^[0-9a-f]{48}$/),
+      },
+    ])
+    const config = readFileSync(join(home, 'config.yaml'), 'utf8')
+    expect(config).toContain(`jira_account_id: ${TADE}`)
+    expect(config).toContain(`jira_webhook_secret: ${jira.webhooks[0]?.secret}`)
+    expect(JSON.stringify(lines)).not.toContain(TOKEN)
+    expect(JSON.stringify(lines)).not.toContain(jira.webhooks[0]?.secret ?? 'missing')
+    // Not an admin: connected, and the webhook left to one, said.
+    jira.admin = false
+    const other = await desk({ origin: () => 'https://tade.example', fetch: fetchAt })
+    const plain = await other.call('/v1/setup/jira/connect', {
+      site: 'https://tade-fake.atlassian.net',
+      email: EMAIL,
+      token: TOKEN,
+    })
+    expect(plain).toMatchObject({ status: 201, json: { account: TADE, registered: false } })
+    expect(readFileSync(join(other.home, 'config.yaml'), 'utf8')).not.toContain(
+      'jira_webhook_secret',
+    )
+  })
+})

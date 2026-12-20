@@ -25,6 +25,10 @@ import { JiraIntegration } from './index.ts'
 // - A webhook as `{ timestamp, webhookEvent, … }` with `X-Hub-Signature:
 //   sha256=<hex>` over the raw body under the webhook's secret, and
 //   `X-Atlassian-Webhook-Identifier` the same on a retry.
+// - `GET /mypermissions?permissions=ADMINISTER` (`havePermission`), and a
+//   webhook registered by an admin: `POST /rest/webhooks/1.0/webhook` with
+//   `name`, `url`, `events` and `secret` (`403` for anybody else), listed by
+//   `GET` there (`webhooks`). Whether the account is an admin is `admin`.
 //
 // **Unproven, because only a real site can show it** — marked `ASSUMED`:
 // - that a webhook's comment body is ADF (older sites send wiki markup; the
@@ -88,6 +92,10 @@ export class FakeJira {
   readonly asked: string[] = []
   /** Where it sends its webhooks. */
   deliver: (delivery: Delivery) => void = () => {}
+  /** Whether the account Tade is administers the site, which registering a webhook needs. */
+  admin = true
+  /** The webhooks an admin registered, as Jira keeps them. */
+  readonly webhooks: Array<{ name: string; url: string; events: string[]; secret: string }> = []
   private next = 10_000
   private clock = Date.parse('2026-12-01T09:00:00Z')
   private refusals: string[] = []
@@ -221,7 +229,10 @@ export class FakeJira {
       typeof input === 'string' ? input : input instanceof URL ? input : input.url,
     )
     const method = (init?.method ?? 'GET').toUpperCase()
-    const path = url.pathname.replace(/^\/rest\/api\/3/, '')
+    // The webhook API is not under api/3: kept whole, so it routes by its own path.
+    const path = url.pathname.startsWith('/rest/webhooks/')
+      ? url.pathname
+      : url.pathname.replace(/^\/rest\/api\/3/, '')
     this.asked.push(`${method} ${path}`)
     const auth = new Headers(init?.headers).get('authorization')
     if (auth !== `Basic ${Buffer.from(`${EMAIL}:${TOKEN}`).toString('base64')}`)
@@ -240,6 +251,35 @@ export class FakeJira {
 
   private route(method: string, path: string, query: URLSearchParams, body: Json): Response {
     if (method === 'GET' && path === '/myself') return answer(200, this.person(TADE))
+    if (method === 'GET' && path === '/mypermissions')
+      return answer(200, {
+        permissions: { ADMINISTER: { key: 'ADMINISTER', havePermission: this.admin } },
+      })
+    if (path === '/rest/webhooks/1.0/webhook') {
+      if (!this.admin)
+        return answer(403, { errorMessages: ['Only Jira administrators can manage webhooks.'] })
+      if (method === 'GET')
+        return answer(
+          200,
+          this.webhooks.map((one, i) => ({
+            ...one,
+            self: `${SITE}/rest/webhooks/1.0/webhook/${i + 1}`,
+          })),
+        )
+      if (method === 'POST') {
+        const one = {
+          name: String(body.name ?? ''),
+          url: String(body.url ?? ''),
+          events: Array.isArray(body.events) ? body.events.map(String) : [],
+          secret: String(body.secret ?? ''),
+        }
+        this.webhooks.push(one)
+        return answer(201, {
+          ...one,
+          self: `${SITE}/rest/webhooks/1.0/webhook/${this.webhooks.length}`,
+        })
+      }
+    }
     if (method === 'GET' && path === '/user') {
       const id = query.get('accountId') ?? ''
       return PEOPLE[id] ? answer(200, this.person(id)) : missing()

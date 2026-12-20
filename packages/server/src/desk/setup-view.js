@@ -1327,6 +1327,59 @@ export function setupScreens({
     )
   }
 
+  /**
+   * Jira in one form (`jira-connecting.ts`): the site and the account's email
+   * typed, its API token pasted. The account's id is read from Jira, and the
+   * webhook registered by the server where the account administers the site;
+   * where it does not, what an admin does there is the step by hand below.
+   */
+  function jiraOnce(app) {
+    if (!app.url || app.locked) return null
+    const site = input('jira.connect.site', 'Site', {
+      placeholder: 'https://acme.atlassian.net',
+      secret: false,
+    })
+    const email = input('jira.connect.email', 'The account’s email', { secret: false })
+    const token = input('jira.connect.token', 'Its API token')
+    return h(
+      'div',
+      { class: 'app-open', 'data-jira': 'once' },
+      h(
+        'p',
+        {},
+        'Invite an account for Tade to Jira Cloud, then, signed in as it, make an API token. Tade reads the account’s id itself, and makes its webhook where the account is a site admin.',
+      ),
+      acts(away('Make an API token ↗', app.links.tokens, 'bare')),
+      site.row,
+      email.row,
+      token.row,
+      acts(
+        button(
+          app.done ? 'Connect again' : 'Connect Jira',
+          () =>
+            run('jira-connect', 'Asking Jira…', async () => {
+              const got = await write('hooks', '/v1/setup/jira/connect', {
+                site: site.field.value.trim(),
+                email: email.field.value.trim(),
+                token: token.field.value.trim(),
+              })
+              return got.registered
+                ? {
+                    ok: `Jira is connected as ${got.name}, and its webhook is made. Nothing restarted.`,
+                  }
+                : {
+                    ok: `Connected as ${got.name}.`,
+                    more: 'The account does not administer the site, so a site admin makes the webhook: the last step below.',
+                  }
+            }),
+          app.done ? 'quiet' : 'primary',
+        ),
+      ),
+      answerOf('jira-connect'),
+      h('div', { class: 'sec-h' }, 'Or by hand'),
+    )
+  }
+
   function connection(id) {
     const app = data.wizard.apps.find((one) => one.id === id)
     const row = data.wizard.rows.find((one) => one.id === id)
@@ -1336,6 +1389,7 @@ export function setupScreens({
       id === 'slack' ? slackMissing(app) : null,
       id === 'slack' ? addToSlack(app) : null,
       id === 'sentry' ? sentryOnce(app) : null,
+      id === 'jira' ? jiraOnce(app) : null,
       appOpen(app),
       keysHeld(row),
     )
