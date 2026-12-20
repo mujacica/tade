@@ -29,6 +29,7 @@ import {
   waitingDocuments,
   waitingItems,
 } from '@tade/core'
+import { modelQuestion } from '@tade/core/model-suggestions'
 import {
   cleanText,
   documentRev,
@@ -64,6 +65,7 @@ import {
   wordsFor,
 } from '../view/decisions.ts'
 import { type Actions, type Menus, notify, type Subject, type Wiring, why } from './context.ts'
+import { answerModelAdvice, setModelFromInbox } from './model-inbox.ts'
 import { showAgent } from './opening.ts'
 import type { ProposalRequest } from './proposals.ts'
 import type { ThereDoor } from './server-agent.ts'
@@ -1296,8 +1298,12 @@ export class Decisions implements Subject {
     // The document it is about, decided by the same answer (`settleDocument`).
     const item = this.waiting().find((one) => one.asked === asked.id)
     const settled = item ? await this.settleDocument(item, answer) : ''
-    await this.answerQuestion(question, call.picked, answer, by, settled)
-    return { did: true, rev: 'answered', said: `Answered: ${answer}` }
+    const told = await this.answerQuestion(question, call.picked, answer, by, settled)
+    return {
+      did: true,
+      rev: 'answered',
+      said: modelQuestion(call.id) ? told : `Answered: ${answer}`,
+    }
   }
 
   /** A persona the orchestrator proposed, used or left from a paired device (the `persona` verb). */
@@ -1334,6 +1340,15 @@ export class Decisions implements Subject {
     also = '',
   ): Promise<string> {
     const id = item.id
+    if (modelQuestion(id)) {
+      return answerModelAdvice(
+        this.wire,
+        (path, value, who) => setModelFromInbox(this.wire, this.deps.acting(), path, value, who),
+        id,
+        n,
+        by,
+      )
+    }
     await this.wire.opts.client.log.append({
       type: 'question_answered',
       task: item.task,

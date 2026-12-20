@@ -199,6 +199,7 @@ export interface HostOptions {
     projects: Readonly<Record<string, { root: string; test_command?: string | undefined }>>
   }
   home: string
+  routing?: ReturnType<NonNullable<ExtensionContext['routing']>>
   env?: Readonly<Record<string, string | undefined>>
   fetch?: typeof fetch
   exec?: ExtensionContext['exec']
@@ -566,6 +567,11 @@ export class ExtensionHost {
    */
   useProjects(projects: HostOptions['config']['projects']): void {
     this.opts.config = { ...this.opts.config, projects }
+  }
+
+  useRouting(config: NonNullable<HostOptions['routing']>): void {
+    const { workers, projects, orchestrator } = config
+    this.opts.routing = { workers, projects, orchestrator }
   }
 
   /**
@@ -1469,6 +1475,7 @@ export class ExtensionHost {
     return {
       extension: name,
       settings,
+      routing: () => opts.routing,
       // Asked of the config at every read, never held: see `projectsOf`.
       get projects() {
         return projectsOf(opts)

@@ -62,6 +62,34 @@ describe('the questions the orchestrator reaches', () => {
       },
     })
 
+  it('leaves a model comparison to the person rather than replacing or answering it', async () => {
+    const id = 'model-advisor:medium:0123456789abcdef01234567'
+    lines.push({
+      seq: 1,
+      ts: new Date(NOW).toISOString(),
+      type: 'question_asked',
+      urgency: 'blocking',
+      task: null,
+      lane: null,
+      run: null,
+      detail: {
+        id,
+        by: 'tade',
+        to: 'person',
+        question: 'Switch the medium model?',
+        options: ['Switch', 'Not now'],
+      },
+    })
+    await expect(methods['inbox/answer']!({ id, answer: 'Switch', picked: 0 })).rejects.toThrow(
+      /Only the person/,
+    )
+    await expect(
+      methods['inbox/ask']!({ question: 'Let me choose', about: `asked:${id}` }),
+    ).rejects.toThrow(/already in the person’s Inbox/)
+    expect(askedIn(lines)[0]?.answered).toBeNull()
+    expect(lines).toHaveLength(1)
+  })
+
   it('puts a question to the person as an item with its options and the one recommended', async () => {
     const said = await methods['inbox/ask']!({
       question: 'Which direction?',

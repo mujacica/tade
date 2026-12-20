@@ -207,6 +207,7 @@ export const FLOOR: Record<string, number> = {
   // most apps actually get. What is left is the half a hand-edited spool file
   // reaches.
   'packages/extensions/intake': 95,
+  'packages/extensions/models': 90,
   'packages/extensions/deps': 94,
   'packages/mcp/stdio': 91,
   // 92 -> 95 when CI's own merged reports read 96.1 on Linux and 96.6 on macOS.

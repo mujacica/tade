@@ -26,6 +26,7 @@ import { checksExtension } from '@tade/extension-checks'
 import { depsExtension } from '@tade/extension-deps'
 import { jevExtension } from '@tade/extension-jev'
 import { mcpSkillPaths } from '@tade/extension-mcp-skills'
+import { modelAdvisor } from '@tade/extension-models'
 import { machineWatch, resourcesExtension } from '@tade/extension-resources'
 import { reviewExtension } from '@tade/extension-review'
 import { sentryExtension } from '@tade/extension-sentry'
@@ -237,6 +238,7 @@ export const BUILTIN_EXTENSIONS: readonly TadeExtension[] = [
   checksExtension,
   depsExtension,
   jevExtension,
+  modelAdvisor(),
   reviewExtension,
   sentryExtension,
   // The one watch of this machine, which the away view reads too.
@@ -296,6 +298,11 @@ export async function loadExtensions(opts: {
     root,
     ...(opts.safe ? { safe: true } : {}),
     config: { extensions: settings, projects: opts.config.projects },
+    routing: {
+      workers: opts.config.workers,
+      projects: opts.config.projects,
+      orchestrator: opts.config.orchestrator,
+    },
     home: opts.home,
     ...(opts.env ? { env: opts.env } : {}),
     ...(opts.fetch ? { fetch: opts.fetch } : {}),

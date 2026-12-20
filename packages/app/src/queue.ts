@@ -8,6 +8,7 @@ import type {
   Schedule,
   Watched,
 } from '@tade/core'
+import { BETTER_MODEL, MODEL_WATCH_TELLS } from '@tade/core/model-suggestions'
 import {
   bellSaid,
   bellWhen,
@@ -206,11 +207,13 @@ export function scheduleView(
         : does.kind === 'ask'
           ? 'asks the orchestrator'
           : `looks with ${does.watch}, and ${
-              does.found === 'ask'
-                ? 'tells the orchestrator what it finds'
-                : decidesOf(does) === 'itself'
-                  ? 'starts work on what it finds'
-                  : 'proposes work on what it finds to the orchestrator'
+              does.watch === BETTER_MODEL
+                ? MODEL_WATCH_TELLS
+                : does.found === 'ask'
+                  ? 'tells the orchestrator what it finds'
+                  : decidesOf(does) === 'itself'
+                    ? 'starts work on what it finds'
+                    : 'proposes work on what it finds to the orchestrator'
             }`,
     prompt: does.kind === 'watch' ? '' : does.prompt,
     when: `${describeWhen(schedule.when)}${bellSaid(watched?.bell)}`,
@@ -777,7 +780,11 @@ export function watchesListed(req: {
     })
     lines.push(
       `${offer.id} — ${offer.title}, looks ${describeWhen({ every: offer.every })}, and ${
-        offer.offers === 'agent' ? STARTS_AGENTS : ONLY_TELLS
+        offer.id === BETTER_MODEL
+          ? MODEL_WATCH_TELLS
+          : offer.offers === 'agent'
+            ? STARTS_AGENTS
+            : ONLY_TELLS
       }`,
     )
     lines.push(`  ${offer.means}`)

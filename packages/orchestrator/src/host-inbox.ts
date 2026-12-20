@@ -14,6 +14,7 @@ import {
   type Waiting,
   waitingItems,
 } from '@tade/core'
+import { modelQuestion } from '@tade/core/model-suggestions'
 import { theirLine, type Workbench } from '@tade/workbench'
 
 // The `ToolHost` methods behind `tade_ask`, `tade_answer` and `tade_inbox`
@@ -198,6 +199,9 @@ export function inboxMethods(
       // Resolved against what waits, or refused with what it could have named:
       // a guess that matches nothing makes a second item of one decision.
       const target = named ? resolveAbout(await waiting(), named) : null
+      if (target?.asked && modelQuestion(target.asked)) {
+        throw new Error('That comparison is already in the person’s Inbox, for them to decide.')
+      }
       if (target?.asked && target.key !== `asked:${target.asked}`) {
         throw new Error(
           `${target.key} has a question on it already, ${target.asked}: pass that one with pass, or answer it with tade_answer, rather than asking again`,
@@ -229,6 +233,8 @@ export function inboxMethods(
       if (!answer) throw new Error('say the answer')
       const one = (await questions()).find((each) => each.id === id)
       if (!one) throw new Error(`there is no question ${id}: tade_inbox lists the open ones`)
+      if (modelQuestion(id))
+        throw new Error('Only the person can answer a model comparison in their Inbox.')
       if (one.answered) {
         throw new Error(`${id} was answered already, by ${one.answered.by}: ${one.answered.answer}`)
       }

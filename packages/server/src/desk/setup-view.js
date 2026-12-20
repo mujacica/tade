@@ -488,13 +488,15 @@ export function setupScreens({
     /^(?:orchestrator\.(?:model|thinking|provider|account)$|workers\.(?:roles|sizes|sources)\.)/
   let routeRows = null
   let routeRowsSaid = null
+  let routeReading = false
   async function readRouteRows() {
-    if (!rows) return
+    if (!rows || routeReading) return
+    routeReading = true
     try {
-      const got = await rows.read()
+      const got = await rows.read(true)
       routeRows = (got.groups ?? [])
         .flatMap((group) => group.settings)
-        .filter((one) => ROUTE_ROW.test(one.path))
+        .filter((one) => ROUTE_ROW.test(one.path) || one.suggestions)
       routeRowsSaid = got.held
         ? null
         : (got.problem ??
@@ -502,6 +504,8 @@ export function setupScreens({
     } catch (error) {
       routeRows = []
       routeRowsSaid = `Who uses which could not be read: ${error?.message ?? error}`
+    } finally {
+      routeReading = false
     }
     draw()
   }
@@ -539,6 +543,10 @@ export function setupScreens({
       ),
       ...part('Size', (path) => path.startsWith('workers.sizes.')),
       ...part('Where it came from', (path) => path.startsWith('workers.sources.')),
+      ...part(
+        'Fallback',
+        (path) => path.startsWith('workers.routes.') && path.endsWith('.fallback'),
+      ),
     )
   }
 
@@ -596,6 +604,31 @@ export function setupScreens({
       h('span', { class: 'g' }, ''),
       h('span', { class: 'title' }, routeRowLabel(row)),
       h('span', { class: 'acts go' }, field),
+      row.suggestions
+        ? h(
+            'div',
+            { class: 'said' },
+            row.suggestions.current !== row.value
+              ? h('p', { class: 'muted' }, `Current: ${row.suggestions.current}`)
+              : null,
+            h('p', { class: 'muted' }, row.suggestions.note),
+            ...row.suggestions.choices.map((one) =>
+              h(
+                'p',
+                {},
+                button(
+                  `Use ${one.value.replace(/^openrouter\//, '')}`,
+                  () => save(one.value),
+                  'quiet',
+                  {
+                    disabled: routeRowsSaid !== null || !!answers.get(key)?.busy,
+                  },
+                ),
+                h('span', { class: 'muted' }, ` ${one.figures} · ${one.reason}`),
+              ),
+            ),
+          )
+        : null,
       answerOf(key),
     )
   }

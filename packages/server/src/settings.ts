@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { type Setting, type SettingGroup, settingsOf } from '@tade/core'
 import { loadConfig } from '@tade/core/config-file'
+import type { ModelSuggestions, SuggestedSetting } from '@tade/core/model-suggestions'
 import { isCredential } from '@tade/web/configuring'
 
 // A Tade Server's own settings, on its desk (asked for on 12 Dec, when a
@@ -26,6 +27,8 @@ import { isCredential } from '@tade/web/configuring'
 export interface HeldSettings {
   /** The rows its own Settings page draws, grouped as it groups them. */
   rows(): SettingGroup[]
+  /** Setup › Models can ask for the same rows with OpenRouter comparisons. */
+  advisedRows?(): Promise<SettingGroup[]>
   /** The one write: what applying it means, in words, or a throw saying why not. */
   write(path: string, value: string, by: string): Promise<string>
 }
@@ -44,6 +47,7 @@ export interface DeskSetting {
   /** A credential: its value is not sent, and `set` says whether there is one. */
   secret: boolean
   set: boolean
+  suggestions?: ModelSuggestions
 }
 
 export interface DeskGroup {
@@ -82,6 +86,7 @@ export function deskGroups(groups: readonly SettingGroup[]): DeskGroup[] {
       keywords: group.keywords ?? [],
       settings: group.settings.map((one) => {
         const secret = isCredential(group, one)
+        const suggestions = (one as SuggestedSetting).suggestions
         return {
           path: one.path,
           title: one.title,
@@ -94,6 +99,7 @@ export function deskGroups(groups: readonly SettingGroup[]): DeskGroup[] {
           scope: one.scope ?? null,
           secret,
           set: secret && one.value !== '',
+          ...(!secret && suggestions ? { suggestions } : {}),
         }
       }),
     }))
@@ -103,8 +109,15 @@ export function deskGroups(groups: readonly SettingGroup[]): DeskGroup[] {
 export async function settingsHere(
   home: string,
   held: HeldSettings | null,
+  models = false,
 ): Promise<{ held: HeldSettings | null; groups: SettingGroup[]; problem: string | null }> {
-  if (held) return { held, groups: held.rows(), problem: null }
+  if (held) {
+    return {
+      held,
+      groups: models && held.advisedRows ? await held.advisedRows() : held.rows(),
+      problem: null,
+    }
+  }
   const loaded = await loadConfig(join(home, 'config.yaml'))
   if (!loaded.ok)
     return {

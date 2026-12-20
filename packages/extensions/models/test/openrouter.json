@@ -1,0 +1,100 @@
+{
+  "data": [
+    {
+      "id": "google/gemini-4-neon",
+      "architecture": { "input_modalities": ["audio", "file", "image", "text", "video"] },
+      "supported_parameters": ["tools", "reasoning", "include_reasoning", "tool_choice"],
+      "reasoning": { "mandatory": true, "supported_efforts": ["xhigh", "high", "medium", "low"] },
+      "benchmarks": {
+        "artificial_analysis": { "coding_agent_index": 59, "intelligence_index": 59 }
+      },
+      "pricing": {
+        "prompt": "0.000003",
+        "completion": "0.000015",
+        "input_cache_read": "0.00000015"
+      }
+    },
+    {
+      "id": "anthropic/claude-opus-5.5",
+      "architecture": { "input_modalities": ["text", "image", "file"] },
+      "supported_parameters": ["tools", "reasoning", "include_reasoning", "tool_choice"],
+      "reasoning": {
+        "mandatory": true,
+        "supported_efforts": ["max", "xhigh", "high", "medium", "low"]
+      },
+      "benchmarks": {
+        "artificial_analysis": { "coding_agent_index": 58, "intelligence_index": 55 }
+      },
+      "pricing": {
+        "prompt": "0.000004",
+        "completion": "0.000020",
+        "input_cache_read": "0.0000002",
+        "input_cache_write": "0.000005"
+      }
+    },
+    {
+      "id": "openai/gpt-6.3-astra",
+      "architecture": { "input_modalities": ["file", "image", "text", "audio"] },
+      "supported_parameters": ["tools", "reasoning", "include_reasoning", "tool_choice"],
+      "reasoning": {
+        "mandatory": true,
+        "supported_efforts": ["max", "xhigh", "high", "medium", "low"]
+      },
+      "benchmarks": {
+        "artificial_analysis": { "coding_agent_index": 55, "intelligence_index": 61 }
+      },
+      "pricing": {
+        "prompt": "0.000008",
+        "completion": "0.000040",
+        "input_cache_read": "0.0000004",
+        "input_cache_write": "0.00001"
+      }
+    },
+    {
+      "id": "openai/gpt-6.2-sol",
+      "architecture": { "input_modalities": ["file", "image", "text"] },
+      "supported_parameters": ["tools", "reasoning", "include_reasoning", "tool_choice"],
+      "reasoning": {
+        "mandatory": true,
+        "supported_efforts": ["max", "xhigh", "high", "medium", "low"]
+      },
+      "benchmarks": {
+        "artificial_analysis": { "coding_agent_index": 50, "intelligence_index": 54 }
+      },
+      "pricing": {
+        "prompt": "0.000002",
+        "completion": "0.00001",
+        "input_cache_read": "0.0000001",
+        "input_cache_write": "0.0000025"
+      }
+    },
+    {
+      "id": "deepseek/deepseek-v4.1-flash-1214",
+      "architecture": { "input_modalities": ["text", "image"] },
+      "supported_parameters": ["tools", "reasoning", "include_reasoning", "tool_choice"],
+      "reasoning": { "supported_efforts": ["max", "high", "low", "none"] },
+      "benchmarks": {
+        "artificial_analysis": { "coding_agent_index": 49, "intelligence_index": 38 }
+      },
+      "pricing": {
+        "prompt": "0.000000034",
+        "completion": "0.0000006",
+        "input_cache_read": "0.0000000165"
+      }
+    },
+    {
+      "id": "meta/muse-ember-1.1",
+      "architecture": { "input_modalities": ["text", "image"] },
+      "supported_parameters": ["tools", "reasoning", "include_reasoning", "tool_choice"],
+      "reasoning": { "supported_efforts": ["max", "xhigh", "high", "medium", "low", "minimal"] },
+      "benchmarks": {
+        "artificial_analysis": { "coding_agent_index": 46, "intelligence_index": 37 }
+      },
+      "pricing": {
+        "prompt": "0.00000007",
+        "completion": "0.00000035",
+        "input_cache_read": "0.000000002"
+      }
+    }
+  ]
+}

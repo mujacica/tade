@@ -42,6 +42,7 @@ function world(over: { extensions?: boolean } = {}) {
             reconfigure: async (extensions: Record<string, unknown>) =>
               void asked.push(`reconfigure ${Object.keys(extensions).join(',')}`),
             useProjects: () => {},
+            useRouting: () => {},
             useServers: () => {},
           }
         : null,

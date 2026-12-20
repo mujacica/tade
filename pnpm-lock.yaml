@@ -227,6 +227,9 @@ importers:
       '@tade/drivers-pty':
         specifier: workspace:*
         version: link:../drivers/pty
+      '@tade/extension-models':
+        specifier: workspace:*
+        version: link:../extensions/models
       '@tade/extensions-core':
         specifier: workspace:*
         version: link:../extensions/core
@@ -605,6 +608,15 @@ importers:
       '@tade/mcp-core':
         specifier: workspace:*
         version: link:../../mcp/core
+
+  packages/extensions/models:
+    dependencies:
+      '@tade/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@tade/extensions-core':
+        specifier: workspace:*
+        version: link:../core
 
   packages/extensions/notion:
     dependencies:
@@ -1032,6 +1044,9 @@ importers:
       '@tade/extension-mcp-skills':
         specifier: workspace:*
         version: link:../extensions/mcp-skills
+      '@tade/extension-models':
+        specifier: workspace:*
+        version: link:../extensions/models
       '@tade/extension-resources':
         specifier: workspace:*
         version: link:../extensions/resources

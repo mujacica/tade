@@ -59,7 +59,10 @@ export class UnknownRouteError extends Error {
  * A size names a route, or a model (`sizeModel`): a model is put on the route
  * the task would have run on without a size, in place of that route's own.
  */
-export function resolveRoute(config: Config, query: RouteQuery = {}): ResolvedRoute {
+export function resolveRoute(
+  config: Pick<Config, 'workers' | 'projects'>,
+  query: RouteQuery = {},
+): ResolvedRoute {
   const routes = config.workers.routes
   const names = Object.keys(routes)
   const defaultRouteName = names.includes(config.workers.default)
@@ -99,7 +102,7 @@ export function resolveRoute(config: Config, query: RouteQuery = {}): ResolvedRo
  * route. A route by that name wins, so a config written when a size took only
  * a route reads as it did.
  */
-export function sizeModel(config: Config, said: string): string | undefined {
+export function sizeModel(config: Pick<Config, 'workers'>, said: string): string | undefined {
   return Object.hasOwn(config.workers.routes, said) ? undefined : said
 }
 
@@ -118,7 +121,10 @@ export function roleOfTask(produces: string | undefined, kind: TaskKind | undefi
 }
 
 /** The route a role names, or the one the role it falls back to names; undefined for neither. */
-export function roleRoute(config: Config, role: RouteRole | undefined): string | undefined {
+export function roleRoute(
+  config: Pick<Config, 'workers'>,
+  role: RouteRole | undefined,
+): string | undefined {
   if (!role) return undefined
   const own = config.workers.roles[role]
   if (own) return own

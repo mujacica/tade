@@ -1,4 +1,4 @@
-import type { DeclaredReach, JudgeReplayScore } from '@tade/core'
+import type { Config, DeclaredReach, JudgeReplayScore } from '@tade/core'
 import type { Advice, AdviseRequest } from './advise.ts'
 import type { Hold, HoldRequest } from './hold.ts'
 import type { ExtensionWatch } from './watch.ts'
@@ -625,6 +625,8 @@ export interface ExtensionContext {
   /** What `extensions.<name>` says in the config, as written. */
   settings: Readonly<Record<string, unknown>>
   projects: readonly ProjectRef[]
+  /** Read the current model routing, including inherited defaults, without writing settings. */
+  routing?(): Pick<Config, 'workers' | 'orchestrator' | 'projects'> | undefined
   /**
    * A project by name, or the only one there is. Throws, in words a model can
    * act on, when there is no such project or it has to be said which.

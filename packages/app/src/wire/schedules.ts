@@ -20,6 +20,7 @@ import {
   type When,
   watchedFrom,
 } from '@tade/core'
+import { BETTER_MODEL } from '@tade/extension-models/advice'
 import { type ExtensionHost, troubleOf, troubleUntil } from '@tade/extensions-core'
 import { readEverMade } from '@tade/workbench/schedules'
 import { acknowledge } from '../flash.ts'
@@ -44,6 +45,7 @@ import {
 } from './context.ts'
 import { type Tellable, tellOrKeep } from './handed.ts'
 import { Kept } from './kept.ts'
+import { offerModelAdvice } from './model-inbox.ts'
 import { mayRun, type Network, networkOf, wasOffline } from './network.ts'
 import { actOnFound, offerRun } from './proposals.ts'
 import { setScheduleSize, sizesForSchedule } from './schedule-size.ts'
@@ -705,6 +707,19 @@ export class Schedules implements Subject {
       watched.seen,
       does.found === 'ask' ? Number.POSITIVE_INFINITY : does.most,
     )
+    let modelOffers: number | null = null
+    if (does.watch === BETTER_MODEL && acting.length > 0) {
+      // Put the comparisons in the journal before advancing the cursor. On a
+      // failed append the next look may try the same snapshot again.
+      try {
+        modelOffers = await offerModelAdvice(this.wire, acting)
+        for (const finding of acting) await client.watchFound(one.id, finding, { told: 'Inbox' })
+      } catch (err) {
+        const reason = why(err)
+        await client.watchChecked(one.id, { problem: reason, trouble: 'other', until: 0 })
+        return say(`${one.name} could not put its comparison in the Inbox: ${reason}`, true)
+      }
+    }
     await client.watchChecked(one.id, {
       found: looked.found.length,
       fresh: fresh.map((finding) => finding.key),
@@ -732,6 +747,14 @@ export class Schedules implements Subject {
         this.wire.draw()
       }
       return said
+    }
+    if (modelOffers !== null) {
+      await this.wire.live?.refresh()
+      return say(
+        modelOffers === 0
+          ? `${one.name}: no new model comparisons`
+          : `${one.name}: ${modelOffers} model ${modelOffers === 1 ? 'comparison' : 'comparisons'} in your Inbox`,
+      )
     }
     // What it found may be what makes another watch's findings true: a Jev
     // reading raising one about a change nobody in particular wrote.
@@ -815,6 +838,11 @@ export class Schedules implements Subject {
         ? host.watchProblem(req.watch, req.input ?? {})
         : 'this window runs no extensions'
       if (refused || !offer) throw new Error(refused ?? `there is no watch called ${req.watch}`)
+      if (req.watch === BETTER_MODEL && req.found === 'agent') {
+        throw new Error(
+          'Better model only offers comparisons in the Inbox; it never starts agents.',
+        )
+      }
       // The boundary, at the one door every way of turning a watch on goes
       // through. `tade_watch_change` has already asked this and asks it again
       // here on purpose: `tade_schedule` writes a watch schedule too, and a

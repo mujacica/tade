@@ -983,10 +983,12 @@ async function deskPage(start = 'tade', task = null, returned = null) {
   }
 
   /** The server's settings, as `/v1/settings` answers them: All settings and Setup › Models read the same rows. */
-  async function settingsRead() {
+  async function settingsRead(models = false) {
     const token = await sessionOf(me)
     if (!token) throw new Error('not signed in')
-    const got = await fetch('/v1/settings', { headers: { authorization: `Bearer ${token}` } })
+    const got = await fetch(models === true ? '/v1/settings?models=1' : '/v1/settings', {
+      headers: { authorization: `Bearer ${token}` },
+    })
     // An answer that is not JSON throws, and the screen says it.
     const json = await got.json()
     if (!got.ok) throw new Error(json?.why ?? `the server answered ${got.status}`)

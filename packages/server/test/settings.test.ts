@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadConfig, parseSetting, settingsOf, writeSetting } from '@tade/core'
+import type { ModelSuggestions } from '@tade/core/model-suggestions'
 import { makeDeviceKey } from '@tade/protocol/keys'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -76,8 +77,8 @@ async function deskOf() {
   })
   expect(signed.status).toBe(201)
   const token = signed.json.token as string
-  const read = async (as: string | null = token): Promise<Answer> => {
-    const response = await fetch(`${url}/v1/settings`, {
+  const read = async (as: string | null = token, models = false): Promise<Answer> => {
+    const response = await fetch(`${url}/v1/settings${models ? '?models=1' : ''}`, {
       headers: as ? { authorization: `Bearer ${as}` } : {},
     })
     return { status: response.status, json: await response.json() }
@@ -90,9 +91,16 @@ async function deskOf() {
   const first = await loadConfig(configPath)
   if (!first.ok) throw new Error('the test’s config would not load')
   let rows = settingsOf(first.config)
-  const hold = () =>
+  const hold = (suggestions?: ModelSuggestions) =>
     s.holdSettings('u_1', {
       rows: () => rows,
+      advisedRows: async () =>
+        rows.map((group) => ({
+          ...group,
+          settings: group.settings.map((one) =>
+            one.path === 'workers.sizes.medium.model' ? { ...one, suggestions } : one,
+          ),
+        })),
       write: async (path, value, by) => {
         const row = rows.flatMap((group) => group.settings).find((one) => one.path === path)!
         const typed = parseSetting(row, value)
@@ -109,7 +117,7 @@ async function deskOf() {
     (answer.json.groups as DeskGroup[])
       .flatMap((group) => group.settings)
       .find((one) => one.path === 'boxes.allow')
-  return { configPath, read, change, hold, written, allow }
+  return { configPath, read, readModels: () => read(token, true), change, hold, written, allow }
 }
 
 describe('a Tade Server’s settings on its desk', () => {
@@ -127,6 +135,26 @@ describe('a Tade Server’s settings on its desk', () => {
       status: 409,
       json: { why: NOT_HELD },
     })
+  })
+
+  it('reads the advisor only for Setup Models and switches through the ordinary settings write', async () => {
+    const { read, readModels, hold, change, written } = await deskOf()
+    const path = 'workers.sizes.medium.model'
+    const value = 'openrouter/google/gemini-4-neon'
+    const suggestions = {
+      current: 'openrouter/openai/gpt-6.3-astra',
+      note: 'OpenRouter API estimate',
+      choices: [{ value, figures: '59 index · $0.71/task', reason: 'Higher index, lower cost.' }],
+    }
+    hold(suggestions)
+    const medium = (answer: Answer) =>
+      (answer.json.groups as DeskGroup[])
+        .flatMap((group) => group.settings)
+        .find((one) => one.path === path)
+    expect(medium(await read())?.suggestions).toBeUndefined()
+    expect(medium(await readModels())?.suggestions).toEqual(suggestions)
+    expect((await change(path, value)).status).toBe(200)
+    expect(written).toEqual([{ path, value, by: 'desk' }])
   })
 
   it('writes through the held Tade as the signed-in session, and for nobody else', async () => {

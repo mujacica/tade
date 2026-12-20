@@ -1,6 +1,7 @@
 import { visibleWidth } from '@earendil-works/pi-tui/dist/utils.js'
 import type { Setting, SettingGroup } from '@tade/core'
-import { KEYS_AND_AGENTS, settingLabel, windowUsed } from '@tade/core/pure'
+import type { SuggestedSetting } from '@tade/core/model-suggestions'
+import { KEYS_AND_AGENTS, printable, settingLabel, windowUsed } from '@tade/core/pure'
 import { type Hit, sameTarget, type Target } from '../../hits.ts'
 import { blank, box, NO_POINTER, type Pointer, Row } from '../../ui.ts'
 import { awayLines } from '../away/view.ts'
@@ -494,6 +495,25 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
         control(stacked, setting, panel, ctx, Math.max(4, form - 4))
         lines.push(stacked.build())
       }
+    }
+    const suggestions = (setting as SuggestedSetting).suggestions
+    if (suggestions && !panel.search) {
+      const detail = (text: string) => {
+        for (const piece of wrapTo(printable(text), Math.max(4, form - 5), 3))
+          lines.push(beneath(3, pointer).text(piece, skin.hint).build())
+      }
+      if (suggestions.current !== setting.value) detail(`Current: ${suggestions.current}`)
+      detail(suggestions.note)
+      suggestions.choices.forEach((one, index) => {
+        const target = { kind: 'control' as const, id: `suggest:${setting.path}=${one.value}` }
+        const label = `${index + 1} Use ${printable(one.value.replace(/^openrouter\//, ''))}`
+        lines.push(
+          beneath(3, pointer)
+            .button(cap(label, form - 8), target)
+            .build(),
+        )
+        detail(`${one.figures} · ${one.reason}`)
+      })
     }
     if (setting.path === 'surfaces.voice.mic.device') {
       // Trying it is the only way to know the terminal may use it.

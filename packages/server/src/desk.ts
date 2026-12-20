@@ -639,7 +639,8 @@ export class Desk {
         return routeMcpCallback(req, res, url, { home: this.opts.home })
       }
       if (path === '/v1/devices') return this.devices(req, res)
-      if (path === '/v1/settings') return this.settingsRead(req, res)
+      if (path === '/v1/settings')
+        return this.settingsRead(req, res, url.searchParams.get('models') === '1')
       if (path === '/v1/me') return this.me(req, res)
       if (path === '/v1/places') return this.placesRead(req, res)
       if (path === '/v1/people') return this.peopleRead(req, res)
@@ -929,10 +930,14 @@ export class Desk {
   }
 
   /** A signed-in desk's server settings, grouped as the window's page groups them. */
-  private async settingsRead(req: IncomingMessage, res: ServerResponse): Promise<true> {
+  private async settingsRead(
+    req: IncomingMessage,
+    res: ServerResponse,
+    models: boolean,
+  ): Promise<true> {
     const user = this.signedIn(req)
     if (user === null) return deny(res, 401, 'not signed in')
-    const here = await settingsHere(this.opts.home, this.opts.settings?.(user) ?? null)
+    const here = await settingsHere(this.opts.home, this.opts.settings?.(user) ?? null, models)
     send(res, 200, {
       held: here.held !== null,
       groups: deskGroups(here.groups),

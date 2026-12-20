@@ -853,6 +853,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // there is changed as one changed at a window is.
     const unsettled = server.holdSettings(user, {
       rows: () => heart.settings.rows(),
+      advisedRows: () => heart.settings.advisedRows(),
       write: (path, value, by) => heart.settings.write(path, value, by),
     })
     // The tools its boxed agents call, run here as a host agent's are. A test

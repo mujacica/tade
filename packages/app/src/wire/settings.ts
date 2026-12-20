@@ -28,6 +28,7 @@ import {
   tookBackSays,
   withoutCopies,
 } from '@tade/core'
+import type { SuggestedSetting } from '@tade/core/model-suggestions'
 import { isCredential } from '@tade/web'
 import { CREDENTIAL, foldConfigChanges } from '@tade/workbench/config-changes'
 import type { Frame } from '../frame.ts'
@@ -56,6 +57,7 @@ import {
   type Wiring,
   why,
 } from './context.ts'
+import { ModelAdviceLook } from './model-advice.ts'
 import {
   askedSetting,
   type SettingTools,
@@ -140,6 +142,7 @@ export class Settings implements Subject {
   private readonly deps: SettingsDeps
   /** The records the public name needs, under its row (`web-domain.ts`). */
   private readonly domain: DomainLook
+  private readonly advisor: ModelAdviceLook
   /** A fold under way, so a slow disk never stacks beats; and what last stopped one (`fold`). */
   private folding: Promise<void> | null = null
   private foldTrouble: string | null = null
@@ -150,6 +153,7 @@ export class Settings implements Subject {
     this.wire = wire
     this.deps = deps
     this.domain = new DomainLook({ look: () => wire.opts.domain ?? null, draw: () => wire.draw() })
+    this.advisor = new ModelAdviceLook(wire)
   }
 
   /**
@@ -165,7 +169,8 @@ export class Settings implements Subject {
       return { talkKey: talk.key, talkMode: talk.mode, releases: this.deps.releases() }
     }
     if (panel?.kind !== 'settings') return {}
-    const settings = this.rows()
+    if (panel.category === 'models' || panel.category === 'orchestrator') void this.advisor.look()
+    const settings = this.advisor.rows(this.rows(), true)
     return {
       settings,
       lanesSurvive: this.wire.opts.client.driver.capabilities.detach,
@@ -189,7 +194,13 @@ export class Settings implements Subject {
   }
 
   inputs() {
-    return { settings: this.rows() }
+    return { settings: this.advisor.rows(this.rows(), true) }
+  }
+
+  /** Setup › Models on the Desk asks once, without making ordinary settings reads dial. */
+  async advisedRows(): Promise<SettingGroup[]> {
+    await this.advisor.look()
+    return this.advisor.rows(this.rows())
   }
 
   actions(): Actions {
@@ -237,6 +248,30 @@ export class Settings implements Subject {
   private async act(panel: SettingsPanel, choice: string): Promise<void> {
     if (choice === DONE) {
       this.wire.put({ ...this.wire.state, panel: null })
+      return
+    }
+    if (choice.startsWith('suggest:')) {
+      const [path, value] = choice.slice('suggest:'.length).split('=')
+      const model = this.inputs()
+        .settings.flatMap((group) => group.settings)
+        .find((row) => row.path === path) as SuggestedSetting | undefined
+      if (
+        model &&
+        value !== undefined &&
+        model.suggestions?.choices.some((one) => one.value === value)
+      ) {
+        await this.save(panel, model.path, value)
+      } else {
+        this.wire.put({
+          ...this.wire.state,
+          panel: {
+            ...panel,
+            saved: null,
+            error: 'That model suggestion has changed. Choose again.',
+          },
+        })
+        this.wire.draw()
+      }
       return
     }
     if (choice.startsWith('write:')) {
@@ -459,6 +494,7 @@ export class Settings implements Subject {
     // extension may be asked about and every watch may look at — on the next
     // call and the next look, not after Tade is started again.
     this.wire.opts.extensions?.useProjects(config.projects)
+    this.wire.opts.extensions?.useRouting(config)
     // And an MCP server turned off, by whichever door: off is at once, and so
     // is the end of its session, and of its program where it runs one.
     this.wire.opts.extensions?.useServers(config.mcp.servers)

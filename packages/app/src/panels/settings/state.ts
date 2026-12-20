@@ -1,4 +1,5 @@
 import type { Setting, SettingGroup } from '@tade/core'
+import type { SuggestedSetting } from '@tade/core/model-suggestions'
 import { settingFound, stepped } from '@tade/core/pure'
 // Type-only, so the pure panel model never loads the driver stack behind it.
 import type { UpdateLook as UpdatesShown } from '@tade/workbench/programs'
@@ -563,7 +564,19 @@ function settingsPress(
       : stay(panel)
   }
   if (!here) return key === 'left' ? stay({ ...panel, focus: 'categories' }) : stay(panel)
-  return operate(panel, here, key)
+  const suggested =
+    !panel.search && /^[1-3]$/.test(data)
+      ? (here as SuggestedSetting).suggestions?.choices[Number(data) - 1]
+      : undefined
+  return suggested ? chooseSuggestion(panel, here.path, suggested.value) : operate(panel, here, key)
+}
+
+function chooseSuggestion(panel: SettingsPanel, path: string, value: string): PanelOutcome {
+  return {
+    panel: { ...panel, editing: null, dropdown: null, error: null },
+    submit: true,
+    choice: `suggest:${path}=${value}`,
+  }
 }
 
 /** What a key does to the setting the keyboard is on. */
@@ -707,6 +720,16 @@ function clicked(
     case 'row': {
       const at = rows.findIndex((row) => row.path === arg)
       return stay({ ...panel, row: Math.max(0, at), focus: 'form' })
+    }
+    case 'suggest': {
+      const value = arg.split('=')[1]
+      return setting && value !== undefined
+        ? chooseSuggestion(
+            { ...panel, row: rows.indexOf(setting), focus: 'form' },
+            setting.path,
+            value,
+          )
+        : stay(panel)
     }
     case 'set': {
       const [path, value] = arg.split('=')

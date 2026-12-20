@@ -13,6 +13,7 @@
     "@tade/extension-deps": "workspace:*",
     "@tade/extension-jev": "workspace:*",
     "@tade/extension-mcp-skills": "workspace:*",
+    "@tade/extension-models": "workspace:*",
     "@tade/extension-resources": "workspace:*",
     "@tade/extension-review": "workspace:*",
     "@tade/extension-sentry": "workspace:*",
