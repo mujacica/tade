@@ -27,7 +27,7 @@ import type { InlineRow } from './file/inline.ts'
 import { fileView } from './file/view.ts'
 import type { MenuItem } from './menu/state.ts'
 import { menu } from './menu/view.ts'
-import type { ModelChoice } from './models/state.ts'
+import type { ModelChoice, Payer } from './models/state.ts'
 import { models } from './models/view.ts'
 import type { OpenRowView } from './project/state.ts'
 import { openProject } from './project/view.ts'
@@ -244,6 +244,11 @@ export interface PanelContext {
   modelTarget: string
   /** The model it is on now. */
   currentModel: string | null
+  /**
+   * What pays for each provider's models in that list, by provider, in words:
+   * a subscription and whose, or which key. Absent where nobody looked.
+   */
+  payers?: Readonly<Record<string, Payer>>
   /** What a chat can be brought back on, for the chats panel; null before it has been opened. */
   chats?: ChatsView | null
   /** What queued work could wait on, for the waits panel; null where nothing is open on it. */

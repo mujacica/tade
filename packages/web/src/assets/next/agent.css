@@ -371,6 +371,16 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 .btn.is-danger:disabled {
   color: var(--faint);
 }
+.wmenu-group {
+  margin: var(--s3) var(--s4) 0;
+  font-size: var(--fs2);
+  font-weight: 600;
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}
+.wmenu-group:first-child {
+  margin-top: var(--s1);
+}
 .wmenu-item .quiet,
 .wmenu-line {
   font-size: var(--fs2);

@@ -172,6 +172,19 @@ const ENV_KEYS: Readonly<Record<string, readonly string[]>> = {
 export const PROVIDER_ENV_KEYS: readonly string[] = [...new Set(Object.values(ENV_KEYS).flat())]
 
 /**
+ * The variable each provider's environment key is read from, where one is set:
+ * its name, never its value, so a page can say which key pays.
+ */
+export function keyVariables(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [provider, keys] of Object.entries(ENV_KEYS)) {
+    const set = keys.find((key) => (env[key] ?? '') !== '')
+    if (set) out[provider] = set
+  }
+  return out
+}
+
+/**
  * Each provider with credentials, and what kind. What the harness stored wins
  * over the environment, because that is the order the harness itself asks in.
  */

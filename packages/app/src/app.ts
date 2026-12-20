@@ -457,6 +457,7 @@ export class App {
       credential: (provider) => this.machine.credential(provider),
       paidBy: (provider) => this.machine.paidBy(provider),
       accounts: () => this.machine.accounts,
+      payRead: () => this.machine.payRead(),
       there: () => this.servers.there(),
     })
     this.files = new Files(this.wire, {

@@ -241,8 +241,16 @@ export function agentMenuOf(ctx, on) {
       )
       return
     }
+    // A list with headings (what pays for each provider's models) says each
+    // once, above the choices under it, rather than on every row.
+    let group = null
     body.replaceChildren(
-      ...choices.map((one) => {
+      ...choices.flatMap((one) => {
+        const heading =
+          one.group !== undefined && one.group !== group
+            ? [el('h3', { class: 'wmenu-group', text: one.group })]
+            : []
+        if (one.group !== undefined) group = one.group
         const line = el('div', { class: 'wmenu-item' })
         const made = button(one.label, {
           kind: one.current ? 'wide is-on' : 'wide',
@@ -256,7 +264,7 @@ export function agentMenuOf(ctx, on) {
           .join('. ')
         into(line, made)
         if (said !== '') into(line, el('p', { class: 'quiet', text: said }))
-        return line
+        return [...heading, line]
       }),
     )
   }

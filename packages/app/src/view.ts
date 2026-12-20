@@ -280,6 +280,7 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     modelsFrom: extra.modelsFrom ?? null,
     modelTarget: extra.modelTarget ?? 'the orchestrator',
     currentModel: extra.currentModel ?? null,
+    ...(extra.payers ? { payers: extra.payers } : {}),
     chats: extra.chats ?? null,
     waits: extra.waits ?? null,
     written: extra.written ?? [],

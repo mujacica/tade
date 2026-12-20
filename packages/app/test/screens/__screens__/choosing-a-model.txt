@@ -2,31 +2,31 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ ╭─ Model for the orchestrator ───────────────────────────────────────────────────────────────────────────── esc ─╮   
    │  ▏type to narrow: opus, kimi, openrouter…                                                                      │───
- ▌ │ the orchestrator is on openrouter/anthropic/claude-opus-5                                                      │   
+ ▌ │ the orchestrator is on claude-code/claude-opus-5-5 · Claude subscription · personal                            │   
  ▌ │                                                                                                                │   
-   │                                                in     out  cached   $ per 1M tokens                            │   
-   │  ● anthropic/claude-opus-5                     $5     $25   $0.50   Claude Opus 5 · openrouter                ▕│   
-   │▌   anthropic/claude-sonnet-5                   $3     $15   $0.30   Claude Sonnet 5 · openrouter              ▕│   
-   │    moonshotai/kimi-k2.6                     $0.95      $4   $0.16   Kimi K2.6 · openrouter                    ▕│   
- ▸ │    nvidia/nemotron-3-super-120b-a12b:free    free                   Nemotron 3 Super (free) · openrouter      ▕│   
- ▸ │    claude-opus-5                               $5     $25   $0.50   Claude Opus 5 · anthropic                 ▕│   
- ▾ │                                                                                                               ▕│   
+   │    $ per 1M tokens                                                            context      in     out  cached  │   
+   │ Claude subscription · personal                                                                                ▕│   
+   │  ● claude-opus-5-5  Claude Opus 5.5 on a Claude Code plan                          1M                         ▕│   
+   │▌   claude-sonnet-5  Claude Sonnet 5 on a Claude Code plan                        200k                         ▕│   
+ ▸ │                                                                                                               ▕│   
+ ▸ │ OpenRouter key from OPENROUTER_API_KEY                                                                        ▕│   
+ ▾ │    anthropic/claude-opus-5  Claude Opus 5                                          1M      $5     $25   $0.50 ▕│   
+  M│    moonshotai/kimi-k2.6  Kimi K2.6                                               262k   $0.95      $4   $0.16 ▕│   
+  A│    nvidia/nemotron-3-super-120b-a12b:free  Nemotron 3 Super (free)               131k    free                 ▕│   
   M│                                                                                                               ▕│   
-  A│                                                                                                               ▕│   
-  M│                                                                                                               ▕│   
+   │ Mistral key (saved)                                                                                           ▕│   
+ ▾ │    devstral-medium-latest  Devstral Medium                                       128k   $0.40      $2  $0.040 ▕│   
    │                                                                                                               ▕│   
- ▾ │                                                                                                               ▕│   
+   │ Ollama key (saved)                                                                                            ▕│   
+   │    qwen3-coder:30b                                                                     varies                 ▕│   
    │                                                                                                               ▕│   
-   │                                                                                                               ▕│   
-   │                                                                                                               ▕│   
-   │                                                                                                               ▕│   
-   │                                                                                                               ▕│   
-━  │                                                                                                               ▕│  ━
+   │ DeepSeek — no key                                                                                             ▕│   
+━  │    deepseek-v4  DeepSeek V4                                                      128k   $0.27   $1.10  $0.070 ▕│  ━
    │                                                                                                               ▕│   
    │                                                                                                               ▕│  ▕
    │                                                                                                               ▕│  ▕
    │                                                                                                                │  ▕
-   │ ↑↓ choose · enter switches · 5 of 5                                                                  Cancel    │  ▕
+   │ ↑↓ choose · enter switches · 8 of 8                                                                  Cancel    │  ▕
  ❯ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯  ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                  type, or hold    ctrl   +   space   

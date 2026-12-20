@@ -1,6 +1,7 @@
 import {
   type Config,
   modelChosen,
+  orchestratorAccount,
   orchestratorRoute,
   type PlanSource,
   type PlanWindow,
@@ -27,6 +28,10 @@ import {
   type ModelPanel,
   modelChoices,
   modelPanel,
+  type Payer,
+  type PayRead,
+  payerOf,
+  payFactsOf,
   priceSaid,
 } from '../panels/models/state.ts'
 import type { AccountShown } from '../panels/settings/accounts.ts'
@@ -157,6 +162,8 @@ export interface RoutesDeps {
   paidBy(provider: string): 'signed-in' | 'api-key' | 'env-key' | undefined
   /** The accounts each harness has, for the menu that chooses one. */
   accounts(): readonly AccountShown[]
+  /** Everything read about how providers are paid for, for the model list to say who pays. */
+  payRead?(): PayRead
 }
 
 /**
@@ -246,7 +253,33 @@ export class Routes implements Subject {
         panel.for === 'orchestrator'
           ? this.deps.thinkerModel()
           : (this.wire.live?.vitals(panel.for)?.model ?? null),
+      ...this.payersFor(panel.for),
     }
+  }
+
+  /**
+   * What pays for each provider the open picker lists, in words: read off the
+   * keys and the sign-ins the machine subject holds, for the account the
+   * target runs as. Nothing where that was never read.
+   */
+  private payersFor(target: string): { payers?: Record<string, Payer> } {
+    const read = this.deps.payRead?.()
+    if (!read) return {}
+    const config = this.wire.opts.config
+    const harness = signsInAs(
+      target === 'orchestrator' ? config.orchestrator.harness : this.harnessShown(target),
+    )
+    const account =
+      target === 'orchestrator'
+        ? orchestratorAccount(config)
+        : (this.accountByTask.get(target) ?? null)
+    const payers: Record<string, Payer> = {}
+    for (const model of this.offeredModels()) {
+      if (model.provider in payers) continue
+      const payer = payerOf(model.provider, payFactsOf(read, model.provider, harness, account))
+      if (payer) payers[model.provider] = payer
+    }
+    return { payers }
   }
 
   inputs() {

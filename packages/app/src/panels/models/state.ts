@@ -28,6 +28,151 @@ export interface ModelChoice {
   name: string
   /** US dollars per million tokens, where the catalog prices it. */
   price?: { input: number; output: number; cacheRead: number; cacheWrite: number }
+  /** How many tokens it can hold, where the catalog says. */
+  contextWindow?: number
+}
+
+/** How a provider is paid for, as the machine read it. */
+export type PaidHow = 'signed-in' | 'api-key' | 'env-key'
+
+/**
+ * What pays for a provider's models, in words: `Claude subscription · personal`,
+ * `OpenRouter key (saved)`, `Mistral key from MISTRAL_API_KEY`. Never a key's
+ * value and never a harness's name. `usable` is false where nothing pays, and
+ * null where nobody has looked yet — which is not the same as nothing.
+ */
+export interface Payer {
+  said: string
+  usable: boolean | null
+}
+
+/** What the payer of a provider is read from. */
+export interface PayFacts {
+  /** How the provider is paid for; undefined where nothing does; null before anybody looked. */
+  paid: PaidHow | undefined | null
+  /** The environment variable its key is read from, by name, where one is set. */
+  variable?: string | null
+  /**
+   * The subscription sign-in the model's agent runs as, for a provider a plan
+   * pays for: what it is called (an account's name, a named own sign-in), and
+   * whether it is signed in — null where that was not read.
+   */
+  signIn?: { called: string | null; signedIn: boolean | null } | null
+}
+
+/** Providers by the name a person knows them by. Anything else is shown as it is named. */
+const PROVIDER_NAMES: Readonly<Record<string, string>> = {
+  anthropic: 'Anthropic',
+  openai: 'OpenAI',
+  google: 'Gemini',
+  'google-vertex': 'Vertex AI',
+  azure: 'Azure OpenAI',
+  'github-copilot': 'Copilot',
+  openrouter: 'OpenRouter',
+  'vercel-ai-gateway': 'AI Gateway',
+  groq: 'Groq',
+  cerebras: 'Cerebras',
+  xai: 'xAI',
+  mistral: 'Mistral',
+  deepseek: 'DeepSeek',
+  fireworks: 'Fireworks',
+  together: 'Together',
+  huggingface: 'Hugging Face',
+  zai: 'Z.ai',
+  moonshotai: 'Moonshot',
+  minimax: 'MiniMax',
+  nvidia: 'NVIDIA',
+  ollama: 'Ollama',
+  'claude-code': 'Claude',
+  'openai-codex': 'ChatGPT',
+  family: 'Families',
+}
+
+/** Providers a plan pays for, through a sign-in: a subscription rather than a key. */
+const SUBSCRIBED: ReadonlySet<string> = new Set(['claude-code', 'openai-codex'])
+
+/** A provider as a person calls it. */
+export function providerName(provider: string): string {
+  return PROVIDER_NAMES[provider] ?? provider
+}
+
+/**
+ * What pays for a provider's models, or null where nothing does on its own —
+ * a family, which is paid for by whichever model it runs.
+ */
+export function payerOf(provider: string, facts: PayFacts): Payer | null {
+  if (provider === 'family') return null
+  const name = providerName(provider)
+  if (provider === 'claude-code') {
+    const signIn = facts.signIn ?? null
+    if (signIn?.signedIn === false) return { said: `${name} — not signed in`, usable: false }
+    const called = signIn?.called ? ` · ${signIn.called}` : ''
+    return { said: `${name} subscription${called}`, usable: signIn?.signedIn ?? null }
+  }
+  const how = facts.paid
+  if (how === null) return { said: name, usable: null }
+  if (how === undefined)
+    return {
+      said: `${name} — ${SUBSCRIBED.has(provider) ? 'not signed in' : 'no key'}`,
+      usable: false,
+    }
+  if (how === 'signed-in')
+    return {
+      said: SUBSCRIBED.has(provider) ? `${name} subscription` : `${name} sign-in`,
+      usable: true,
+    }
+  if (how === 'api-key') return { said: `${name} key (saved)`, usable: true }
+  return {
+    said: `${name} key from ${facts.variable ? facts.variable : 'the environment'}`,
+    usable: true,
+  }
+}
+
+/** What the machine has read about how things are paid for: the input to `payFactsOf`. */
+export interface PayRead {
+  /** How each provider is paid for, by provider; null before anybody looked. */
+  paid: Readonly<Record<string, PaidHow>> | null
+  /** The environment variable each provider's key is read from, by provider: names only. */
+  variables: Readonly<Record<string, string>>
+  /** Every sign-in, as Settings › Accounts lists them. */
+  signIns: readonly {
+    harness: string
+    name: string | null
+    ownName?: string | null
+    status: { signedIn: boolean }
+  }[]
+}
+
+/**
+ * The facts a provider's payer is said from, for a model whose agent runs as
+ * `account` (null for its harness's own sign-in) on `harness`'s sign-ins.
+ */
+export function payFactsOf(
+  read: PayRead,
+  provider: string,
+  harness: string,
+  account: string | null,
+): PayFacts {
+  const view = read.signIns.find((one) => one.harness === harness && one.name === account)
+  return {
+    paid: read.paid === null ? null : read.paid[provider],
+    variable: read.variables[provider] ?? null,
+    signIn: view
+      ? { called: view.name ?? view.ownName ?? null, signedIn: view.status.signedIn }
+      : account
+        ? { called: account, signedIn: null }
+        : null,
+  }
+}
+
+/** How many tokens a model holds, short: `200k`, `1M`, `1.05M`. Empty where nobody said. */
+export function contextSaid(tokens: number | undefined): string {
+  if (!tokens || tokens <= 0) return ''
+  if (tokens >= 1_000_000) {
+    const m = tokens / 1_000_000
+    return `${Number.isInteger(m) ? m : Number(m.toFixed(2))}M`
+  }
+  return `${Math.round(tokens / 1000)}k`
 }
 
 /** A price per million tokens, the way a person reads one: $5, $0.95, $12.50, $0.016. */
@@ -77,13 +222,20 @@ export function modelPanel(target: string): ModelPanel {
   }
 }
 
-/** The models that fit what is typed: every word somewhere in the id or the name. */
+/**
+ * The models that fit what is typed: every word somewhere in the id or the
+ * name. Each provider's together, in the order the providers first appear, so
+ * the list can be drawn under one heading per provider and the keyboard walks
+ * it in the order it is drawn.
+ */
 export function modelChoices(models: readonly ModelChoice[], query: string): ModelChoice[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  return models.filter((model) => {
+  const fits = models.filter((model) => {
     const text = `${model.id} ${model.name}`.toLowerCase()
     return words.every((word) => text.includes(word))
   })
+  const order = [...new Set(fits.map((model) => model.provider))]
+  return order.flatMap((provider) => fits.filter((model) => model.provider === provider))
 }
 
 export function modelKey(

@@ -40,6 +40,12 @@ export interface MenuChoiceIn {
   /** Why it cannot be chosen now, in the window's own word. */
   off: string | null
   note: string | null
+  /**
+   * The heading it is listed under, where a list has them: for a model, what
+   * pays for its provider (`Claude subscription · personal`, `OpenRouter key
+   * from OPENROUTER_API_KEY`), never a key's value. Absent where it has none.
+   */
+  group?: string
 }
 
 /**

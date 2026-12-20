@@ -1,6 +1,7 @@
 import { orchestratorAccount, ownSignInName } from '@tade/core'
 import type { AccountView } from '@tade/workbench'
 import type { Frame } from '../frame.ts'
+import type { PayRead } from '../panels/models/state.ts'
 import { accountActions } from '../panels/settings/accounts.ts'
 import { ACCOUNTS, settingsPanel } from '../panels/settings/state.ts'
 import { promptPanel } from '../panels/small/state.ts'
@@ -219,6 +220,15 @@ export class Machine implements Subject {
     return this.views.some((one) => one.provider === provider && one.status.signedIn)
       ? 'signed-in'
       : undefined
+  }
+
+  /** Everything read about how providers are paid for, for the model list to say. */
+  payRead(): PayRead {
+    return {
+      paid: this.paid,
+      variables: this.wire.opts.keyVariables ?? {},
+      signIns: this.views,
+    }
   }
 
   /** How a provider is paid for, in the words a page that asked says it in. */

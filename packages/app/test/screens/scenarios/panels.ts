@@ -89,6 +89,72 @@ const MANY = [
   'webhooks',
 ]
 
+/** What the model pickers list: a subscription, a saved key, an environment key and one with none. */
+const CHOOSING_MODELS = [
+  {
+    id: 'claude-code/claude-opus-5-5',
+    provider: 'claude-code',
+    name: 'Claude Opus 5.5 on a Claude Code plan',
+    contextWindow: 1_000_000,
+  },
+  {
+    id: 'claude-code/claude-sonnet-5',
+    provider: 'claude-code',
+    name: 'Claude Sonnet 5 on a Claude Code plan',
+    contextWindow: 200_000,
+  },
+  {
+    id: 'openrouter/anthropic/claude-opus-5',
+    provider: 'openrouter',
+    name: 'Claude Opus 5',
+    price: { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
+    contextWindow: 1_000_000,
+  },
+  {
+    id: 'openrouter/moonshotai/kimi-k2.6',
+    provider: 'openrouter',
+    name: 'Kimi K2.6',
+    price: { input: 0.95, output: 4, cacheRead: 0.16, cacheWrite: 0 },
+    contextWindow: 262_144,
+  },
+  {
+    id: 'openrouter/nvidia/nemotron-3-super-120b-a12b:free',
+    provider: 'openrouter',
+    name: 'Nemotron 3 Super (free)',
+    price: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    contextWindow: 131_072,
+  },
+  {
+    id: 'mistral/devstral-medium-latest',
+    provider: 'mistral',
+    name: 'Devstral Medium',
+    price: { input: 0.4, output: 2, cacheRead: 0.04, cacheWrite: 0 },
+    contextWindow: 128_000,
+  },
+  {
+    id: 'ollama/qwen3-coder:30b',
+    provider: 'ollama',
+    name: 'qwen3-coder:30b',
+    price: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  },
+  {
+    id: 'deepseek/deepseek-v4',
+    provider: 'deepseek',
+    name: 'DeepSeek V4',
+    price: { input: 0.27, output: 1.1, cacheRead: 0.07, cacheWrite: 0 },
+    contextWindow: 128_000,
+  },
+]
+
+/** What pays for each, as the machine subject says it. */
+const CHOOSING_PAYERS = {
+  'claude-code': { said: 'Claude subscription · personal', usable: true },
+  openrouter: { said: 'OpenRouter key from OPENROUTER_API_KEY', usable: true },
+  mistral: { said: 'Mistral key (saved)', usable: true },
+  ollama: { said: 'Ollama key (saved)', usable: true },
+  deepseek: { said: 'DeepSeek — no key', usable: false },
+}
+
 export const PANEL_SCREENS: Scenario[] = [
   {
     name: 'writing-a-notes-headline',
@@ -107,47 +173,33 @@ export const PANEL_SCREENS: Scenario[] = [
   {
     name: 'choosing-a-model',
     about:
-      'Clicking the orchestrator’s model: every model you are signed in to, filtered as you type, the current one marked, with what each costs in, out and read back from the cache.',
+      'Clicking the orchestrator’s model: every model its harness runs, a heading per provider saying what pays for it — a subscription and whose, or which key, never the key — filtered as you type, the current one marked, with how much each holds and what it costs in, out and read back from the cache, against the right edge.',
     state: { ...base(), panel: { ...modelPanel('orchestrator'), index: 1 } },
     frame: frame({
       panel: {
-        models: [
-          {
-            id: 'openrouter/anthropic/claude-opus-5',
-            provider: 'openrouter',
-            name: 'Claude Opus 5',
-            price: { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
-          },
-          {
-            id: 'openrouter/anthropic/claude-sonnet-5',
-            provider: 'openrouter',
-            name: 'Claude Sonnet 5',
-            price: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
-          },
-          {
-            id: 'openrouter/moonshotai/kimi-k2.6',
-            provider: 'openrouter',
-            name: 'Kimi K2.6',
-            price: { input: 0.95, output: 4, cacheRead: 0.16, cacheWrite: 0 },
-          },
-          {
-            id: 'openrouter/nvidia/nemotron-3-super-120b-a12b:free',
-            provider: 'openrouter',
-            name: 'Nemotron 3 Super (free)',
-            price: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-          },
-          {
-            id: 'anthropic/claude-opus-5',
-            provider: 'anthropic',
-            name: 'Claude Opus 5',
-            price: { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
-          },
-        ],
+        models: CHOOSING_MODELS,
         // Whose models these are. Every one of them is a model pi runs: a
         // picker is one harness's list, asked of that harness.
         modelsFrom: { harness: 'pi', why: null },
         modelTarget: 'the orchestrator',
-        currentModel: 'openrouter/anthropic/claude-opus-5',
+        currentModel: 'claude-code/claude-opus-5-5',
+        payers: CHOOSING_PAYERS,
+      },
+    }),
+  },
+  {
+    name: 'choosing-a-model-narrow',
+    about:
+      'The same list in an 80-column window: the columns that do not fit are given up whole — what is read back from the cache first, then how much a model holds — rather than cut at the edge, and every heading still says what pays.',
+    state: { ...base(), panel: { ...modelPanel('orchestrator'), index: 1 } },
+    frame: frame({
+      width: 80,
+      panel: {
+        models: CHOOSING_MODELS,
+        modelsFrom: { harness: 'pi', why: null },
+        modelTarget: 'the orchestrator',
+        currentModel: 'claude-code/claude-opus-5-5',
+        payers: CHOOSING_PAYERS,
       },
     }),
   },

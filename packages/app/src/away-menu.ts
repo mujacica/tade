@@ -20,7 +20,8 @@ export interface MenuExtras {
   offers: AgentOffers | null
   /** Its harness's models, asked of it; null where it was not asked (not running). */
   models: {
-    list: readonly { id: string; label: string }[]
+    /** Each with its heading (what pays for it), what it costs, and why it cannot be chosen. */
+    list: readonly { id: string; label: string; group?: string; note?: string; off?: string }[]
     current: string | null
     why: string | null
   } | null
@@ -151,8 +152,9 @@ function itemOf(item: MenuItem, extras: MenuExtras): MenuItemIn {
             id: one.id,
             label: one.label,
             current: isCurrent(one.id, models?.current ?? null),
-            off: null,
-            note: null,
+            off: one.off ?? null,
+            note: one.note ?? null,
+            ...(one.group ? { group: one.group } : {}),
           })),
           why: models?.why ?? null,
         },

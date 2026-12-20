@@ -556,6 +556,7 @@ export interface Frame {
       | 'modelsFrom'
       | 'modelTarget'
       | 'currentModel'
+      | 'payers'
       | 'chats'
       | 'waits'
       | 'written'

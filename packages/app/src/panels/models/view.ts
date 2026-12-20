@@ -4,25 +4,58 @@ import { sameTarget } from '../../hits.ts'
 import { blank, box, type Drawn, Row } from '../../ui.ts'
 import type { PanelContext } from '../context.ts'
 import { BAR, column, type Line, panelSize, rowLook } from '../frame.ts'
-import { type ModelPanel, modelChoices, priceCells } from './state.ts'
+import {
+  contextSaid,
+  type ModelChoice,
+  type ModelPanel,
+  modelChoices,
+  priceCells,
+  providerName,
+} from './state.ts'
 
 // What the model panel looks like. What a key does to it is beside this in
 // `state.ts`.
 
-/** One price column: room for `$12.50` or `varies`, and the gap before it. */
-const PRICE_CELL = 8
-const PRICE_COLUMNS = PRICE_CELL * 3
+/**
+ * The compact columns on the right of a row, each right-aligned in `width`
+ * columns (its gap included), in the order they are given up when the panel is
+ * narrow: what is read back from the cache first, then how much a model holds,
+ * then what it writes. What it reads is the last to go.
+ */
+const COLUMNS = [
+  { id: 'ctx', label: 'context', width: 9 },
+  { id: 'in', label: 'in', width: 8 },
+  { id: 'out', label: 'out', width: 8 },
+  { id: 'cached', label: 'cached', width: 8 },
+] as const
+type ColumnId = (typeof COLUMNS)[number]['id']
+const GIVEN_UP: readonly ColumnId[] = ['cached', 'ctx', 'out', 'in']
+
+/** Columns left clear between the last column and the bar. */
+const EDGE = 1
+
+/** The least room a model's id is given before a column on the right is given up for it. */
+const ID_LEAST = 22
 
 /**
- * Choosing a model: typing narrows by provider, id or name, the one in use is
- * marked, what each costs is in columns you can run your eye down, and a fixed
- * height so the list does not jump while it narrows.
- *
- * Every model on it is one the harness it is for can run, and the list says
- * whose it is. A harness that could not say has no list, and then the panel
- * says its sentence instead of showing somebody else's models — one chosen
- * from another harness's catalog is a name that fails at the next launch.
+ * Which right-hand columns fit beside an id that needs `idNeeds` columns, in
+ * `room`: all of them where they fit, and else the least important given up
+ * one at a time — never a column cut in half.
  */
+export function columnsFor(
+  room: number,
+  idNeeds: number,
+  has: { price: boolean; ctx: boolean },
+): (typeof COLUMNS)[number][] {
+  let kept = COLUMNS.filter((one) => (one.id === 'ctx' ? has.ctx : has.price))
+  const used = () => kept.reduce((sum, one) => sum + one.width, 0)
+  for (const id of GIVEN_UP) {
+    if (room - used() >= Math.min(idNeeds, ID_LEAST)) break
+    kept = kept.filter((one) => one.id !== id)
+  }
+  return kept
+}
+
 export function models(panel: ModelPanel, ctx: PanelContext): Drawn {
   const { skin } = ctx
   // As tall as the window allows: a long list is scrolled, never cut short,
@@ -32,15 +65,22 @@ export function models(panel: ModelPanel, ctx: PanelContext): Drawn {
   // leaves fewer models than fit.
   const inner = width - 2 - BAR
   const choices = modelChoices(ctx.models, panel.query)
-  // Columns that stay put while you type: the model, as wide as the longest in
-  // the catalog allows; what it costs; then its name, where there is room.
+  const payers = ctx.payers ?? {}
+  // A row is the model, then its name in the room the middle has, then compact
+  // columns against the right edge. The columns are chosen from the whole
+  // catalog, so nothing moves while typing narrows it; where the panel is
+  // narrow the least important are given up whole, never cut.
   const lead = 4
-  const idWidth = Math.min(
-    40,
-    Math.max(16, ...ctx.models.map((model) => visibleWidth(model.id) - model.provider.length - 1)),
-  )
-  const priced = inner >= lead + idWidth + PRICE_COLUMNS && ctx.models.some((one) => one.price)
-  const nameRoom = inner - lead - idWidth - (priced ? PRICE_COLUMNS : 0) - 3
+  const idOf = (choice: ModelChoice) => printable(choice.id.slice(choice.provider.length + 1))
+  const longest = Math.max(0, ...ctx.models.map((model) => visibleWidth(idOf(model))))
+  const cols = columnsFor(inner - lead - EDGE, longest, {
+    price: ctx.models.some((one) => one.price),
+    ctx: ctx.models.some((one) => one.contextWindow),
+  })
+  const right = cols.reduce((sum, one) => sum + one.width, 0)
+  const middle = Math.max(1, inner - lead - right - EDGE)
+  const idWidth = Math.min(longest, middle)
+  const current = currentPayer(ctx)
   const head: Line[] = [
     new Row(inner, skin)
       .space()
@@ -49,50 +89,85 @@ export function models(panel: ModelPanel, ctx: PanelContext): Drawn {
         ...(panel.query ? {} : { ghost: 'type to narrow: opus, kimi, openrouter…' }),
       })
       .build(),
-    new Row(inner, skin)
-      .space()
-      .text(`${ctx.modelTarget} is on `, skin.hint)
-      .text(printable(ctx.currentModel ?? 'its default model'), skin.busy)
-      .build(),
+    fitted(
+      new Row(inner, skin)
+        .space()
+        .text(`${ctx.modelTarget} is on `, skin.hint)
+        .text(printable(ctx.currentModel ?? 'its default model'), skin.busy)
+        .text(current ? ` · ${current}` : '', skin.hint),
+      inner,
+    ),
     blank(inner),
   ]
-  if (priced) {
-    // What the price columns are, over them.
-    const columns = new Row(inner, skin).space(lead + idWidth)
-    for (const label of ['in', 'out', 'cached'])
-      columns.text(label.padStart(PRICE_CELL), skin.label)
-    if (nameRoom >= 14) columns.space(3).text('$ per 1M tokens', skin.hint)
+  if (cols.length > 0) {
+    // What the columns are, over them, and what their money is in the room
+    // the middle has.
+    const columns = new Row(inner, skin).space(lead)
+    const per = cols.some((one) => one.id !== 'ctx') ? '$ per 1M tokens' : ''
+    columns.text(visibleWidth(per) <= middle ? per : '', skin.hint)
+    columns.space(middle - (visibleWidth(per) <= middle ? visibleWidth(per) : 0))
+    for (const col of cols) columns.text(col.label.padStart(col.width), skin.label)
     head.push(columns.build())
   }
   const lines: Line[] = []
+  let chosenLine = 0
+  let provider: string | null = null
   choices.forEach((choice, at) => {
+    const payer = payers[choice.provider] ?? null
+    const off = payer?.usable === false
+    if (choice.provider !== provider) {
+      // Each provider once, with what pays for it: a subscription and whose,
+      // or which key — never the key itself.
+      provider = choice.provider
+      if (lines.length > 0) lines.push(blank(inner))
+      lines.push(
+        fitted(
+          new Row(inner, skin)
+            .space()
+            .text(
+              printable(payer?.said ?? providerName(choice.provider)),
+              off ? skin.waiting : skin.label,
+            ),
+          inner,
+        ),
+      )
+    }
     const on = at === panel.index
+    if (on) chosenLine = lines.length
     const target = { kind: 'control' as const, id: `row:${at}` }
     const pointed = sameTarget(ctx.pointer.hover, target)
-    const current =
+    const inUse =
       ctx.currentModel !== null &&
       (choice.id === ctx.currentModel || choice.id.endsWith(`/${ctx.currentModel}`))
     const r = new Row(inner, skin)
       .marker(on)
       .space()
-      .text(current ? '● ' : '  ', skin.done)
+      .text(inUse ? '● ' : '  ', skin.done)
     // A model is named by whoever offers it — a provider's own list, read over
     // the network — so its id and its name are drawn as text.
-    const id = printable(choice.id.slice(choice.provider.length + 1))
+    const id = idOf(choice)
     const shownId = visibleWidth(id) > idWidth ? truncateToWidth(id, idWidth, '…') : id
-    r.text(shownId, on || pointed ? skin.you : skin.busy).space(idWidth - visibleWidth(shownId))
-    if (priced) {
-      const [input, output, cached] = priceCells(choice)
-      const tone = input === 'free' ? skin.done : input === 'varies' ? skin.hint : (t: string) => t
-      for (const cell of [input, output, cached]) r.text(cell.padStart(PRICE_CELL), tone)
+    r.text(shownId, off ? skin.hint : on || pointed ? skin.you : skin.busy)
+    // Its name in what the middle has left, where it says more than the id.
+    const nameRoom = middle - visibleWidth(shownId) - 2
+    const name = printable(choice.name)
+    const said = name.toLowerCase() === id.toLowerCase() ? '' : name
+    if (said && nameRoom >= 8) {
+      const cut = visibleWidth(said) > nameRoom ? truncateToWidth(said, nameRoom, '…') : said
+      r.space(2)
+        .text(cut, skin.hint)
+        .space(nameRoom - visibleWidth(cut))
+    } else r.space(middle - visibleWidth(shownId))
+    const [input, output, cached] = priceCells(choice)
+    const tone = input === 'free' ? skin.done : input === 'varies' ? skin.hint : (t: string) => t
+    const cell: Record<ColumnId, string> = {
+      ctx: contextSaid(choice.contextWindow),
+      in: input,
+      out: output,
+      cached,
     }
-    if (nameRoom >= 8) {
-      const said = printable(`${choice.name} · ${choice.provider}`)
-      r.space(3).text(
-        visibleWidth(said) > nameRoom ? truncateToWidth(said, nameRoom, '…') : said,
-        skin.hint,
-      )
-    }
+    for (const col of cols)
+      r.text(cell[col.id].padStart(col.width), col.id === 'ctx' ? skin.hint : tone)
     const built = r.build()
     lines.push({
       text: rowLook(built.text, skin, { on, pointed }),
@@ -125,7 +200,7 @@ export function models(panel: ModelPanel, ctx: PanelContext): Drawn {
         lines,
         width: inner,
         scroll: panel.scroll,
-        chosen: panel.following ? { from: panel.index, to: panel.index } : null,
+        chosen: panel.following ? { from: chosenLine, to: chosenLine } : null,
       },
       foot: [
         panel.error
@@ -152,4 +227,21 @@ export function models(panel: ModelPanel, ctx: PanelContext): Drawn {
     ctx,
   )
   return box(`Model for ${ctx.modelTarget}`, drawn.rows, width, skin, { corner: 'esc' })
+}
+
+/** A row of words, cut with an ellipsis rather than at the edge where it is wider than the panel. */
+function fitted(row: Row, inner: number): Line {
+  const built = row.build()
+  if (row.used <= inner) return built
+  const cut = truncateToWidth(built.text, inner - 1, '…')
+  return { ...built, text: cut + ' '.repeat(Math.max(0, inner - visibleWidth(cut))) }
+}
+
+/** What pays for the model in use, where it is in the list and something was read for it. */
+function currentPayer(ctx: PanelContext): string | null {
+  const now = ctx.currentModel
+  if (!now) return null
+  const model = ctx.models.find((one) => one.id === now || one.id.endsWith(`/${now}`))
+  const payer = model ? ctx.payers?.[model.provider] : undefined
+  return payer ? printable(payer.said) : null
 }

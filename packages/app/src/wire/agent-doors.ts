@@ -1,4 +1,4 @@
-import type { Asker } from '@tade/core'
+import { type Asker, signsInAs } from '@tade/core'
 import { type AgentMenuIn, inTime, MENU_MS, NotOffered, RAISE_USD } from '@tade/web'
 import { awayMenuOf, type MenuExtras } from '../away-menu.ts'
 import { shownName } from '../model.ts'
@@ -9,6 +9,15 @@ import {
   queueMenuItems,
   thinkingMenuItems,
 } from '../panels/menu/state.ts'
+import {
+  contextSaid,
+  type ModelChoice,
+  type PayRead,
+  payerOf,
+  payFactsOf,
+  priceSaid,
+  providerName,
+} from '../panels/models/state.ts'
 import type { AccountShown } from '../panels/settings/accounts.ts'
 import { notify, type Wiring } from './context.ts'
 import { queuedRev } from './web-plain-work.ts'
@@ -173,17 +182,48 @@ async function menuFor(wire: Wiring, task: string): Promise<AgentMenuIn | null> 
   // (`LISTS_MS`): one that is late is said on its item, and never costs the
   // menu every other item. On a busy machine the accounts alone took longer
   // than `MENU_MS`, and the person's own phone was handed an empty menu.
+  // What pays for each provider, read the way the window's picker reads it:
+  // the keys and their variables' names, and the sign-ins. A look that could
+  // not be taken leaves the list without its headings rather than without
+  // its models.
+  const views = client.accounts().catch((err: unknown) => {
+    wire.note(err)
+    return null
+  })
+  const paying = (wire.opts.credentials?.() ?? Promise.resolve(null)).catch((err: unknown) => {
+    wire.note(err)
+    return null
+  })
   const asking = running
     ? client
         .agentModels(task)
-        .then((offered) => ({
-          list: offered.models.map((one) => ({
-            id: one.id,
-            label: one.id.split('/').slice(1).join('/') || one.id,
-          })),
-          current: vitals?.model ?? null,
-          why: offered.why === null ? null : `It ${offered.why}`,
-        }))
+        .then(async (offered) => {
+          const [signIns, paid] = await Promise.all([views, paying])
+          const read: PayRead = {
+            paid,
+            variables: wire.opts.keyVariables ?? {},
+            signIns: signIns ?? [],
+          }
+          const signIn = signsInAs(known?.harness ?? offered.harness)
+          return {
+            list: offered.models.map((one) => {
+              const payer = payerOf(
+                one.provider,
+                payFactsOf(read, one.provider, signIn, known?.account ?? null),
+              )
+              const note = modelNote(one)
+              return {
+                id: one.id,
+                label: one.id.split('/').slice(1).join('/') || one.id,
+                group: payer?.said ?? providerName(one.provider),
+                ...(note ? { note } : {}),
+                ...(payer?.usable === false ? { off: 'nothing pays for it on this machine' } : {}),
+              }
+            }),
+            current: vitals?.model ?? null,
+            why: offered.why === null ? null : `It ${offered.why}`,
+          }
+        })
         .catch((err: unknown) => {
           // Said at the machine whole, and on the phone as what it means there.
           wire.note(err)
@@ -194,21 +234,18 @@ async function menuFor(wire: Wiring, task: string): Promise<AgentMenuIn | null> 
           }
         })
     : null
-  const reading = client
-    .accounts()
-    .then((views) =>
-      accountMenuItems(
-        views.map(
-          (view) => ({ ...view, limits: null, agents: 0, forNewAgents: false }) as AccountShown,
+  // Null where they could not be read, which `views` has already said.
+  const reading = views.then((views) =>
+    views === null
+      ? null
+      : accountMenuItems(
+          views.map(
+            (view) => ({ ...view, limits: null, agents: 0, forNewAgents: false }) as AccountShown,
+          ),
+          harness,
+          known?.account ?? '',
         ),
-        harness,
-        known?.account ?? '',
-      ),
-    )
-    .catch((err: unknown) => {
-      wire.note(err)
-      return null
-    })
+  )
   // What it may spend, where a box holds it to that: the "+$10" is offered only there.
   const budget = client.budgetOf(task).catch((err: unknown) => {
     wire.note(err)
@@ -257,4 +294,12 @@ function extrasOf(title: string, offers: MenuExtras['offers'], running: boolean)
     accounts: [],
     budgetUsd: null,
   }
+}
+
+/** What a model costs and holds, on one line under its name: `$5 in · $25 out · $0.50 cached · 1M`. */
+function modelNote(model: ModelChoice): string | null {
+  const parts = [priceSaid(model), contextSaid(model.contextWindow)].filter(
+    (part): part is string => part !== null && part !== '',
+  )
+  return parts.length > 0 ? parts.join(' · ') : null
 }
