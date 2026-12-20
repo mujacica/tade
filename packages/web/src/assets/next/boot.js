@@ -261,7 +261,7 @@ async function openFind() {
 /** Tade's mark in the pane's place on a wide screen with nothing open, as the window's empty pane. */
 const emptyPane = emptyScreen()
 /** The agents sidebar and the project tabs over everything (`agents.js`). */
-const side = agentsSideOf()
+const side = agentsSideOf(ctx, pane)
 const projectTabs = projectTabsOf()
 frame.top.slot.append(projectTabs.node)
 /** Where there is no sidebar, the way to every document. */
@@ -469,7 +469,7 @@ function draw() {
   const names = projectNames(projects)
   const project = projectNow(place, rows, names)
   projectTabs.update(tabsView(names, rows, project, place))
-  side.update(agentsView(held.store, rows, project, place, now))
+  side.update(agentsView(held.store, rows, project, place, now, side.hidesFinished()))
   frame.update({
     place,
     counts,

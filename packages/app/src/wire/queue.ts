@@ -193,6 +193,7 @@ export async function startAlone<T>(
   write: () => Promise<T>,
 ): Promise<T> {
   const alone = aloneIn(wire)
+  if (alone.has(task)) throw new Error(`${task} is already being changed in the queue`)
   alone.add(task)
   try {
     const written = await write()
@@ -448,6 +449,8 @@ export class Queue implements Subject {
         }
         continue
       }
+      // A removal or a rewrite may have begun while we asked about this start.
+      if (this.handing.has(task)) continue
       this.starting.add(task)
       // Let through to make a plan known says so, since nothing else would.
       const whose = whyStarting(item, facts, (id) => this.deps.deviceName?.(id) ?? null)
@@ -535,9 +538,14 @@ export class Queue implements Subject {
       const live = this.wire.live
       const order =
         change === 'first' && live ? orderFirst(live.queued, live.queueFacts().events, task) : []
-      const answer = await this.tools().change(
-        change === 'first' ? { change: 'order', order, by: 'you' } : { task, change, by: 'you' },
-      )
+      const answer =
+        change === 'remove'
+          ? await this.removeQueuedExactly(task)
+          : await this.tools().change(
+              change === 'first'
+                ? { change: 'order', order, by: 'you' }
+                : { task, change, by: 'you' },
+            )
       notify(this.wire, answer)
     } catch (err) {
       this.wire.note(err)
@@ -788,6 +796,22 @@ export class Queue implements Subject {
     throw new Error(
       `${req.change} is not something to do to a schedule: start, pause, resume, rename, remove`,
     )
+  }
+
+  /** The same removal as the queue's menu, but never remove work that has started since the press. */
+  async removeQueuedExactly(task: string): Promise<string> {
+    // Keep queue passes out while checking the task file and taking it out.
+    if (this.starting.has(task) || this.handing.has(task)) {
+      throw new Error(`${task} is already being changed in the queue`)
+    }
+    this.handing.add(task)
+    try {
+      const { item, trouble } = await this.queuedNow(task)
+      if (item === null) throw new Error(trouble ?? `${task} is not queued any more`)
+      return await this.remove(task, 'you')
+    } finally {
+      this.handing.delete(task)
+    }
   }
 
   /**

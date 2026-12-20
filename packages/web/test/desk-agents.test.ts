@@ -97,13 +97,15 @@ describe('the tabs', () => {
 })
 
 describe('the side', () => {
-  it('lists what is going or waits, what needs you first, and leaves the finished to the overview', () => {
+  it('lists every agent in the project, with what needs you first', () => {
     const name = rows.find((row) => row.group === 'need')?.project ?? names[0] ?? ''
     const view = agentsView(store, rows, name, HOME, NOW)
     expect(view?.agents.length).toBeGreaterThan(0)
     expect(view?.agents[0]?.group).toBe('need')
     for (const one of view?.agents ?? [])
-      expect(['need', 'fail', 'review', 'work', 'idle', 'stall']).toContain(one.group)
+      expect(['need', 'fail', 'review', 'work', 'idle', 'stall', 'done', 'off']).toContain(
+        one.group,
+      )
     expect(view?.links.map((one) => one.key)).toEqual([
       'changes',
       'files',

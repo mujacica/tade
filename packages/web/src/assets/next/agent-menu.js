@@ -2,9 +2,9 @@
 // row (`agent-menu.ts`), asked for when it is opened and drawn as it came. What
 // the machine turns off says why, and nothing is offered that it did not.
 
-import { confirms } from '../acts.js'
 import { el, into, textIn } from '../dom.js'
 import { press, sureOf } from './acts.js'
+import { removeQuestion } from './agent-lifecycle.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
 import { askInTime, readSaid } from './in-time.js'
 import { button, sureButton } from './make.js'
@@ -24,6 +24,8 @@ export function agentMenuOf(ctx, on) {
   into(node, head, body, came)
   let row = null
   let own = []
+  let href = null
+  let reading = 0
 
   const say = (words, bad = false) => {
     textIn(came, words)
@@ -38,10 +40,11 @@ export function agentMenuOf(ctx, on) {
     const got = await press(ctx, of, verb, typed)
     if (got.handed !== undefined) handedFrom(of.key, got.handed)
     for (const one of where) one.disabled = false
-    say(got.said, !got.ok)
-    if (!got.ok) return
-    on.done(got.said, verb, of)
-    node.close()
+    if (row === of && node.open) {
+      say(got.said, !got.ok)
+      if (got.ok) node.close()
+    }
+    if (got.ok) on.done(got.said, verb, of)
   }
 
   let wanted = null
@@ -49,14 +52,14 @@ export function agentMenuOf(ctx, on) {
   async function list() {
     back.hidden = true
     textIn(title, row.name)
-    const mine = row
+    const read = ++reading
     const head = own.map(ownOf)
     body.replaceChildren(...head)
     say('')
     into(body, el('p', { class: 'quiet wmenu-line', text: 'Asking the machine…' }))
     const path = row.id.split('/').map(encodeURIComponent).join('/')
     const got = await askInTime(ctx.ask, `/api/agent/${path}/menu`)
-    if (row !== mine || !node.open) return
+    if (read !== reading || !node.open) return
     if (got.status !== 200 || got.body === null) {
       body.replaceChildren(
         ...head,
@@ -65,14 +68,20 @@ export function agentMenuOf(ctx, on) {
       )
       return
     }
-    // Opening it is this page, which is already open.
-    const items = got.body.items.filter(({ act }) => act.kind !== 'page' || act.does !== 'open')
+    // The header is already on its page; the sidebar row isn't.
+    const items = got.body.items.filter(
+      ({ act }) => href !== null || act.kind !== 'page' || act.does !== 'open',
+    )
     const at = wanted === null ? undefined : items.find((one) => one.id === wanted)
     wanted = null
     if (at !== undefined && at.act.kind === 'choose' && at.off === null) {
       choosing(at)
       return
     }
+    // Prefer the terminal's own Mark finished to the generic header button
+    // when the machine supplies it. Older menus can still fall back to it.
+    const nativeDone = items.some((one) => one.id === 'mark-done' && one.off === null)
+    const controls = nativeDone ? own.filter((one) => one.verb !== 'done') : own
     if (items.length === 0)
       body.replaceChildren(
         ...head,
@@ -81,7 +90,11 @@ export function agentMenuOf(ctx, on) {
           text: `${got.body.why ?? 'There is nothing to do here'}.`,
         }),
       )
-    else body.replaceChildren(...head, ...items.filter(isNew).map(itemOf))
+    else
+      body.replaceChildren(
+        ...controls.map(ownOf),
+        ...items.filter((one) => isNew(one, controls)).map(itemOf),
+      )
   }
 
   /** What the line over the work had no room for, done as it is done there. */
@@ -106,11 +119,16 @@ export function agentMenuOf(ctx, on) {
       : button(one.word, { kind: 'wide', does: go })
     return into(line, made)
   }
-  /** Not one of those already: the queue has more than one press. */
-  const isNew = ({ act }) =>
+  /** Not one of those already: each queue change is a different press. */
+  const isNew = ({ act }, controls) =>
     act.does === 'changes'
-      ? !own.some((one) => one.word === 'Changes')
-      : act.verb === 'queue' || !own.some((one) => one.verb !== undefined && one.verb === act.verb)
+      ? !controls.some((one) => one.word === 'Changes')
+      : !controls.some(
+          (one) =>
+            one.verb !== undefined &&
+            one.verb === act.verb &&
+            (act.verb !== 'queue' || one.typed?.change === act.with?.change),
+        )
 
   function itemOf(item) {
     const line = el('div', { class: item.divider ? 'wmenu-item is-first' : 'wmenu-item' })
@@ -152,40 +170,65 @@ export function agentMenuOf(ctx, on) {
     const kind = item.danger ? 'wide is-danger' : 'wide'
     switch (act.kind) {
       case 'verb': {
-        const opts = { kind, sure: sureOf(act.verb, item.label, row.task) }
-        const go = () => void does(act.verb, act.with ?? {}, [made])
-        const made = confirms(act.verb)
-          ? sureButton(item.label, go, opts)
-          : button(item.label, { ...opts, does: go })
+        if (act.verb === 'remove') {
+          if (item.remove !== undefined || row.queued) {
+            return button(item.label, { kind, does: () => removing(item) })
+          }
+          // Older machines do not send the terminal's Remove panel yet.
+          const made = sureButton(item.label, () => void does('remove', {}, [made]), {
+            kind,
+            sure: sureOf('remove', item.label, row.task),
+          })
+          return made
+        }
+        const made = button(item.label, {
+          kind,
+          does: () => void does(act.verb, act.with ?? {}, [made]),
+        })
         return made
       }
       case 'type':
         return button(item.label, { kind, does: () => typing(item) })
       case 'choose':
         return button(item.label, { kind, does: () => choosing(item) })
-      case 'page':
+      case 'page': {
         if (act.does === 'copy-branch') {
           return button(item.label, {
             kind,
             does: () => void copied(row.task?.branch ?? ''),
           })
         }
-        return el('a', {
+        const link = el('a', {
           class: `btn ${kind}`,
           text: item.label,
           attrs: {
-            href: pathOf(
-              treePlace(
-                HOME,
-                { project: row.project, of: row.id },
-                act.does === 'files' ? 'files' : 'changes',
-              ),
-            ),
+            href:
+              act.does === 'open'
+                ? href
+                : pathOf(
+                    treePlace(
+                      HOME,
+                      { project: row.project, of: row.id },
+                      act.does === 'files' ? 'files' : 'changes',
+                    ),
+                  ),
           },
         })
+        link.addEventListener('click', () => node.close())
+        return link
+      }
       default:
         return button(item.label, { kind })
     }
+  }
+
+  function removing(item) {
+    back.hidden = false
+    textIn(title, `Remove ${row.name}?`)
+    say('')
+    const { cancel, nodes } = removeQuestion(ctx, row, item, () => node.close(), does)
+    body.replaceChildren(...nodes)
+    cancel.focus()
   }
 
   /** A page that is not over https has no clipboard at all. */
@@ -272,22 +315,19 @@ export function agentMenuOf(ctx, on) {
   return {
     node,
     /** `at`: an item to open onto, `model` or `thinking`. */
-    open(next, acts = [], at = null) {
+    open(next, acts = [], at = null, from = null) {
       row = next
       own = acts
       wanted = at
+      href = from
+      // A row may open the menu while the conversation pane is hidden.
+      if (from !== null && node.parentNode !== document.body) document.body.append(node)
       if (!node.open) node.showModal()
       void list()
     },
-    /** The agent that is open now: another one's menu is closed. */
-    update(next, acts = []) {
-      if (!node.open) return
-      if (next === null || next.key !== row.key) node.close()
-      // Pressed against what the machine says now, not what it said when this opened.
-      else {
-        row = next
-        own = acts
-      }
+    /** Keep the revision shown when the menu opened, including across a confirmation. */
+    update(next) {
+      if (node.open && href === null && next?.key !== row.key) node.close()
     },
   }
 }

@@ -475,7 +475,7 @@ export class Agents implements Subject {
    * The question removing an agent asks: what it would lose, whether anything
    * said it is finished, and whether its work is the shared checkout's.
    */
-  private removePanel(task: string): ConfirmRemovePanel {
+  removePanel(task: string): ConfirmRemovePanel {
     const pane = this.wire.state.panes.find((one) => one.task === task)
     const shared = this.wire.live?.factsOf(task)?.workspace === 'checkout'
     return confirmRemovePanel(task, this.unreadDocument(task), {

@@ -21,7 +21,7 @@ import { type ActingDeps, after, onTask } from './web-acting.ts'
 // | verb | read at the act | the door |
 // |---|---|---|
 // | `start` | the lane is not running, and the count of starts is the screen's | `Agents.reopenExactly`: `reopenAgent`, nothing said to it |
-// | `remove` | nothing past `was`: removing what is already gone is a `404` | `Agents.removeExactly`: stopped on purpose, then `removeTask` |
+// | `remove` | the revision, and for queued work that it still has not started | `Agents.removeExactly` or `Queue.removeQueuedExactly`, as the terminal uses |
 // | `rename` | nothing past `was`: the same name twice is one name | `renameAgent`, its `task_named` line by the device |
 // | `model`, `thinking` | the lane is running | `setAgentModel`/`setAgentThinking`, which ask its harness |
 // | `account` | nothing past `was`: the door compares with where it is | `setAgentAccount` |
@@ -96,13 +96,11 @@ export function agentActing(deps: AgentActingDeps): AgentActing {
       }),
     remove: (call, from) =>
       alone(call, async (facts) => {
-        await menus().remove(call.task, byOf(from))
+        const said = await menus().remove(call.task, byOf(from), facts.queue !== '')
         return {
           did: true,
-          rev: after(facts, { lane: 'none' }),
-          said:
-            'closed its agent for good: stopped, off the list, and its worktree and branch ' +
-            'removed — anything it pushed or merged is where it was',
+          rev: 'gone',
+          said,
         }
       }),
     rename: (call, from) =>

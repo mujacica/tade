@@ -4,6 +4,7 @@ import { agentMenuDoors } from '../../src/wire/agent-doors.ts'
 import { Agents, type AgentsDeps } from '../../src/wire/agents.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { Projects, type ProjectsDeps } from '../../src/wire/projects.ts'
+import { Queue } from '../../src/wire/queue.ts'
 import type { Lifecycle } from '../../src/wire/web-lifecycle.ts'
 
 // The lifecycle half of the away harness: the window's own `Agents` and
@@ -82,9 +83,20 @@ export function lifecycleFor(
   const projects = new Projects(wire, {
     useConfig: (config) => held.set({ ...config, surfaces: held.get().surfaces }),
   } as ProjectsDeps)
-  // The rest of an agent's menu through the window's own doors, over the same `Agents`.
+  const queue = new Queue(wire, {
+    comingBack: () => [],
+    orchestrator: () => ({ started: false, tell: async () => {}, note: () => {} }),
+    schedules: {
+      views: () => [],
+      set: async () => 'not offered',
+      runNow: async () => 'not offered',
+    },
+  })
+  // The rest of an agent's menu through the window's own doors.
   const menus = agentMenuDoors(wire, {
     removeExactly: (task, by) => agents.removeExactly(task, by),
+    removePanel: (task) => agents.removePanel(task),
+    removeQueuedExactly: (task) => queue.removeQueuedExactly(task),
   })
   return { agents: () => agents, projects: () => projects, menus: () => menus }
 }

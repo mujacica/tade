@@ -244,10 +244,28 @@ describe('queued work’s menu, from away', () => {
   })
 
   it('removes queued work from the person’s own device through its Remove', async () => {
-    const one = await queuedOn()
+    const one = await machine()
+    const { id } = await one.client.createTask({
+      project: 'app',
+      slug: 'waiting',
+      intent: 'wait',
+      start: { after: [], prompt: 'wait', touches: [] },
+    })
+    one.task = id
+    await paired(one.home, one.port)
+    await one.away.open()
+    one.watch(id)
+    one.queued(id)
+    one.queuedPane(id, { kind: 'ready' })
+    await one.refresh()
     const remove = itemOf((await menuOf(one)).items, 'queue-remove')
+    const unconfirmed = await press(one, remove)
+    expect(unconfirmed.status).toBe(400)
+    expect(existsSync(taskDir(one.home, id))).toBe(true)
     const removed = await press(one, remove, { confirm: true })
     expect(removed.status).toBe(200)
-    expect(existsSync(taskDir(one.home, one.task))).toBe(false)
+    expect(removed.body.said).toContain('Nothing waited on it')
+    expect(existsSync(taskDir(one.home, id))).toBe(false)
+    expect(await one.client.events({ types: ['run_started'] })).toEqual([])
   })
 })

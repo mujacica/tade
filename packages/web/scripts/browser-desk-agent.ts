@@ -160,7 +160,24 @@ const MENU: MenuItemIn[] = [
   }),
   item('edit', 'Open in the editor', { kind: 'here' }, { divider: true }),
   item('branch', 'Copy branch', { kind: 'page', does: 'copy-branch' }, { off: 'it has no branch' }),
-  item('remove', 'Remove agent', { kind: 'verb', verb: 'remove' }, { divider: true, danger: true }),
+  item(
+    'remove',
+    'Remove agent',
+    { kind: 'verb', verb: 'remove' },
+    {
+      divider: true,
+      danger: true,
+      remove: {
+        lines: [
+          'Nothing has said it is finished.',
+          'Deletes the worktree and branch; the conversation stays.',
+        ],
+        anyway: true,
+        resume: false,
+        finish: true,
+      },
+    },
+  ),
 ]
 
 const held = new Map<string, ReturnType<typeof projector>>()
@@ -784,7 +801,7 @@ async function sent(made: Engine, origin: string, state: object): Promise<void> 
   await pick('Remove agent')
   await page.waitForTimeout(200)
   const once = asked.at(-1)?.verb
-  await page.evaluate(`document.querySelector('dialog.confirm[open] .btn.main')?.click()`)
+  await pick('Remove anyway')
   await page.waitForTimeout(400)
   note(
     'asks twice',

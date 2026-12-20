@@ -24,8 +24,14 @@ import {
   noteFacts,
   type PromptPanel,
   type QuitPanel,
+  REMOVE_CLEAN,
+  REMOVE_DOCUMENT,
+  REMOVE_SHARED,
+  REMOVE_UNFINISHED,
+  REMOVE_UNMERGED,
   type ReloadPanel,
   removeAnswers,
+  removingKeeps,
 } from './state.ts'
 
 // How each of the one-question panels looks. What a key does to one is beside
@@ -509,7 +515,7 @@ export function confirmRemove(panel: ConfirmRemovePanel, ctx: PanelContext): Dra
   // Said first, and never as finished: a press of `×` on an agent that stopped
   // before it was done once removed it as if it were, and nobody had meant to.
   if (panel.unfinished) {
-    rows.push(row().space().text('Nothing has said it is finished:', skin.waiting).build())
+    rows.push(row().space().text(REMOVE_UNFINISHED, skin.waiting).build())
     for (const line of wrapTo(printable(panel.unfinished.said), inner - 4, 2))
       rows.push(row().space(3).text(line, skin.hint).build())
     rows.push(blank(inner))
@@ -518,7 +524,7 @@ export function confirmRemove(panel: ConfirmRemovePanel, ctx: PanelContext): Dra
   // the checkout as it is: they are not this agent's to lose.
   const unmerged = !panel.shared && (ctx.changes.length > 0 || (ctx.ahead ?? 0) > 0)
   if (unmerged) {
-    rows.push(row().space().text("Its worktree has work that isn't merged:").build())
+    rows.push(row().space().text(REMOVE_UNMERGED).build())
     for (const change of ctx.changes.slice(0, 6)) {
       const tone =
         change.mark === 'A' || change.mark === '?'
@@ -548,9 +554,9 @@ export function confirmRemove(panel: ConfirmRemovePanel, ctx: PanelContext): Dra
       )
     }
   } else if (panel.shared) {
-    rows.push(row().space().text("Its work is in the project's checkout, which stays.").build())
+    rows.push(row().space().text(REMOVE_SHARED).build())
   } else {
-    rows.push(row().space().text('Nothing in it is unmerged.').build())
+    rows.push(row().space().text(REMOVE_CLEAN).build())
   }
   // The document is said *after* the unmerged work and before the consequence,
   // and said to be kept: it lives in the project's documents folder, not the
@@ -559,20 +565,14 @@ export function confirmRemove(panel: ConfirmRemovePanel, ctx: PanelContext): Dra
   // out rather than left to be believed.
   if (panel.unread) {
     rows.push(blank(inner))
-    rows.push(
-      row().space().text('It produced a document nobody has read yet, which is kept:').build(),
-    )
+    rows.push(row().space().text(REMOVE_DOCUMENT).build())
     rows.push(row().space(3).text(printable(panel.unread)).build())
   }
   rows.push(blank(inner))
   rows.push(
     row()
       .space()
-      .text(
-        panel.shared
-          ? 'Takes it off the list; the checkout and the conversation stay.'
-          : 'Deletes the worktree and branch; the conversation stays.',
-      )
+      .text(removingKeeps(panel.shared === true))
       .build(),
   )
   rows.push(...saidRows(panel.error, inner, row, skin, panel.checking ?? null))

@@ -38,6 +38,18 @@ export interface ConfirmRemovePanel {
   error: string | null
 }
 
+export const REMOVE_UNFINISHED = 'Nothing has said it is finished:'
+export const REMOVE_UNMERGED = "Its worktree has work that isn't merged:"
+export const REMOVE_SHARED = "Its work is in the project's checkout, which stays."
+export const REMOVE_CLEAN = 'Nothing in it is unmerged.'
+export const REMOVE_DOCUMENT = 'It produced a document nobody has read yet, which is kept:'
+
+export function removingKeeps(shared: boolean): string {
+  return shared
+    ? 'Takes it off the list; the checkout and the conversation stay.'
+    : 'Deletes the worktree and branch; the conversation stays.'
+}
+
 /** The answers to removing an agent: keep it, pick it back up, say it is finished, or remove it. */
 export type RemoveAnswer = 'keep' | 'resume' | 'finish' | 'remove'
 

@@ -347,6 +347,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     get queued() {
       return queued
     },
+    lookAtTrees: async () => {},
     queueFacts: () => ({
       tasks: new Map(),
       // Folded from the whole journal, as `Live` folds it: an empty map here

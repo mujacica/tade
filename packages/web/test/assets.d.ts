@@ -1256,6 +1256,20 @@ declare module '*/assets/next/agents.js' {
   export function agentsSideOf(): { node: any; update(view: unknown): void }
 }
 
+declare module '*/assets/next/agent-lifecycle.js' {
+  export function hidesFinished(storage?: Pick<Storage, 'getItem'>): boolean
+  export function keepFinishedFilter(
+    hide: boolean,
+    storage?: Pick<Storage, 'setItem' | 'removeItem'>,
+  ): void
+  export function showsAgent(
+    row: { id: string; task?: { mark?: string } },
+    focused: string | null,
+    hide?: boolean,
+  ): boolean
+  export function historyOnly(row: { task: { lane: string; mark: string } }): boolean
+}
+
 declare module '*/assets/next/copy-hidden.js' {
   export function copyHiddenKept(): string | null
   export function keepCopyHidden(why: string): void

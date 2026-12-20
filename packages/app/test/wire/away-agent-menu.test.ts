@@ -130,6 +130,17 @@ describe('the rest of an agent’s menu, from away', () => {
       (one) => one.id === 'stop',
     )
     expect(stop?.off).toBe('not running')
+    expect(whole.body.items).toContainEqual(
+      expect.objectContaining({
+        id: 'remove',
+        remove: expect.objectContaining({
+          lines: expect.arrayContaining([
+            "Its work is in the project's checkout, which stays.",
+            'Takes it off the list; the checkout and the conversation stay.',
+          ]),
+        }),
+      }),
+    )
   })
 
   it('says nothing about a task this device does not read', async () => {

@@ -102,10 +102,12 @@ describe('what may be pressed', () => {
     const row = rowNamed('rate-limit-headers')
     const words = (state: unknown) =>
       headActs({ ...row, queued: { ...row.queued, state } }, DEVICE).map((one) => one.word)
-    expect(words({ kind: 'waiting', on: [] })).toContain('Start when there is room')
+    expect(words({ kind: 'waiting', on: [] })).toContain('Start now')
     expect(words({ kind: 'waiting', on: [] })).toContain('Pause in queue')
     expect(words({ kind: 'paused' })).toContain('Resume in queue')
-    expect(words({ kind: 'paused' })).not.toContain('Start when there is room')
+    expect(words({ kind: 'paused' })).toContain('Start now')
+    expect(words({ kind: 'paused', all: true })).not.toContain('Resume in queue')
+    expect(words({ kind: 'paused', parked: true })).not.toContain('Resume in queue')
   })
 })
 

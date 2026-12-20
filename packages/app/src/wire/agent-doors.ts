@@ -19,6 +19,16 @@ import {
   providerName,
 } from '../panels/models/state.ts'
 import type { AccountShown } from '../panels/settings/accounts.ts'
+import {
+  type ConfirmRemovePanel,
+  REMOVE_CLEAN,
+  REMOVE_DOCUMENT,
+  REMOVE_SHARED,
+  REMOVE_UNFINISHED,
+  REMOVE_UNMERGED,
+  removeAnswers,
+  removingKeeps,
+} from '../panels/small/state.ts'
 import { notify, type Wiring } from './context.ts'
 import { queuedRev } from './web-plain-work.ts'
 
@@ -35,8 +45,8 @@ import { queuedRev } from './web-plain-work.ts'
 
 /** What the away view's agent verbs need of the window, one method per item. */
 export interface AgentMenuDoors {
-  /** Stop it, take it off the list, remove its worktree and branch. Throws why not. */
-  remove(task: string, by: Asker): Promise<void>
+  /** Remove a task through its own door: an agent, or a piece of the queue. Throws why not. */
+  remove(task: string, by: Asker, queued?: boolean): Promise<string>
   /** Call it something else. Answers the name it settled on. */
   rename(task: string, title: string, by: Asker): Promise<string>
   /** Switch its running session's model. Answers the id it switched to. */
@@ -55,6 +65,8 @@ export interface AgentMenuDoors {
 export interface AgentMenuParts {
   /** The `Agents` subject's own removal, which marks the agent stopped on purpose first. */
   removeExactly(task: string, by: Asker): Promise<void>
+  removeQueuedExactly?(task: string): Promise<string>
+  removePanel?(task: string): ConfirmRemovePanel
 }
 
 /** The doors over one window. */
@@ -71,8 +83,16 @@ export function agentMenuDoors(wire: Wiring, parts: AgentMenuParts): AgentMenuDo
     wire.draw()
   }
   return {
-    remove: async (task, by) => {
+    remove: async (task, by, queued) => {
+      if (queued) {
+        if (!parts.removeQueuedExactly) throw new NotOffered('the queue cannot remove work here')
+        const answer = await parts.removeQueuedExactly(task)
+        said(`${by}: ${answer}`)
+        return answer
+      }
+      const shared = wire.live?.factsOf(task)?.workspace === 'checkout'
       await parts.removeExactly(task, by)
+      return `Removed. ${removingKeeps(shared)}`
     },
     rename: async (task, title, by) => {
       const named = await client.renameAgent({ task, worktree: where(task), title, by })
@@ -128,7 +148,7 @@ export function agentMenuDoors(wire: Wiring, parts: AgentMenuParts): AgentMenuDo
       said(`${by}: ${task} ${words}`)
       return words
     },
-    menu: (task) => menuFor(wire, task),
+    menu: (task) => menuFor(wire, task, parts),
   }
 }
 
@@ -138,11 +158,30 @@ export function agentMenuDoors(wire: Wiring, parts: AgentMenuParts): AgentMenuDo
  * paired device is the person's own, so every one is offered the accounts and
  * the machines too.
  */
-async function menuFor(wire: Wiring, task: string): Promise<AgentMenuIn | null> {
+async function menuFor(
+  wire: Wiring,
+  task: string,
+  parts: AgentMenuParts,
+): Promise<AgentMenuIn | null> {
   const client = wire.opts.client
   const facts = wire.live?.factsOf(task) ?? null
   const pane = wire.state.panes.find((one) => one.task === task)
   if (facts === null && pane === undefined) return null
+  if (pane?.queued) {
+    // Queued work needs no running harness. Its Wait on… and Retell… start
+    // from the same file the Queued page draws and compare the same revision.
+    const start = wire.live?.queued.find((one) => one.task === task)?.start
+    const queued =
+      start === undefined
+        ? null
+        : { was: queuedRev(start), prompt: start.prompt, waits: start.after.map((one) => one.task) }
+    return {
+      items: awayMenuOf(queueMenuItems(pane.queued), {
+        ...extrasOf(shownName(pane), null, false),
+        queued,
+      }),
+    }
+  }
   const lane = client.lane(`${task}/agent` as never)
   const running = lane?.alive === true
   // A harness that could not be asked is said where somebody at the machine
@@ -153,17 +192,6 @@ async function menuFor(wire: Wiring, task: string): Promise<AgentMenuIn | null> 
     return null
   })
   const offers = known ? agentOffers(known.harness, known.capabilities) : null
-  if (pane?.queued) {
-    const items = queueMenuItems(pane.queued)
-    // What its Wait on… and Retell… start from, and the revision the `retell`
-    // verb compares, out of the same list the Queued page draws from.
-    const start = wire.live?.queued.find((one) => one.task === task)?.start
-    const queued =
-      start === undefined
-        ? null
-        : { was: queuedRev(start), prompt: start.prompt, waits: start.after.map((one) => one.task) }
-    return { items: awayMenuOf(items, { ...extrasOf(shownName(pane), offers, running), queued }) }
-  }
   const finished = wire.live?.queueFacts().finished.get(task) ?? null
   const items = menuItems(
     {
@@ -263,16 +291,40 @@ async function menuFor(wire: Wiring, task: string): Promise<AgentMenuIn | null> 
     inTime(budget, LISTS_MS, null),
   ])
   const title = pane ? shownName(pane) : task.slice(task.indexOf('/') + 1)
-  return {
-    items: awayMenuOf(items, {
-      ...extrasOf(title, offers, running),
-      models,
-      thinking: vitals?.thinking ?? null,
-      levels: thinkingMenuItems(vitals?.thinking ?? null, offers?.levels),
-      accounts,
-      budgetUsd,
-    }),
+  const remove = parts.removePanel?.(task)
+  const menu = awayMenuOf(items, {
+    ...extrasOf(title, offers, running),
+    models,
+    thinking: vitals?.thinking ?? null,
+    levels: thinkingMenuItems(vitals?.thinking ?? null, offers?.levels),
+    accounts,
+    budgetUsd,
+  })
+  if (remove !== undefined) {
+    const item = menu.find((each) => each.id === 'remove')
+    const shared = remove.shared === true
+    const files = wire.live?.changes(task).length ?? 0
+    const commits = facts?.ahead ?? 0
+    const unmerged = !shared && (files > 0 || commits > 0)
+    const answers = removeAnswers(remove)
+    if (item)
+      item.remove = {
+        lines: [
+          ...(remove.unfinished ? [REMOVE_UNFINISHED.replace(/:$/, '.')] : []),
+          shared
+            ? REMOVE_SHARED
+            : unmerged
+              ? `${REMOVE_UNMERGED} ${files} changed file${files === 1 ? '' : 's'}, ${commits} commit${commits === 1 ? '' : 's'} ahead.`
+              : REMOVE_CLEAN,
+          ...(remove.unread ? [REMOVE_DOCUMENT.replace(/:$/, '.')] : []),
+          removingKeeps(shared),
+        ],
+        anyway: unmerged || !!remove.unfinished,
+        resume: answers.includes('resume'),
+        finish: answers.includes('finish'),
+      }
   }
+  return { items: menu }
 }
 
 /**

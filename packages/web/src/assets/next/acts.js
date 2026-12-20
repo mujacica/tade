@@ -25,14 +25,15 @@ export function headActs(row, session) {
   }))
   // Queued work is let go through the queue's own door, which keeps the queue's rules.
   if (standing(row, 'queue', session).kind === 'yes') {
-    const paused = row.queued?.state?.kind === 'paused' && row.queued.state.all !== true
-    if (!paused)
-      said.unshift({ verb: 'queue', word: 'Start when there is room', typed: { change: 'start' } })
-    said.push({
-      verb: 'queue',
-      word: paused ? 'Resume in queue' : 'Pause in queue',
-      typed: { change: paused ? 'resume' : 'pause' },
-    })
+    const state = row.queued?.state
+    const paused = state?.kind === 'paused'
+    said.unshift({ verb: 'queue', word: 'Start now', typed: { change: 'start' } })
+    if (!paused || !(state.all || state.parked))
+      said.push({
+        verb: 'queue',
+        word: paused ? 'Resume in queue' : 'Pause in queue',
+        typed: { change: paused ? 'resume' : 'pause' },
+      })
   }
   return said
 }

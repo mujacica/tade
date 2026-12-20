@@ -366,7 +366,9 @@ describe('the real folder', () => {
     // done, `seen`, the Inbox keys kept with a waiting message (`inbox-card.js`,
     // `inbox-press.js`, `inbox-held.js`, `outbox.js`, `unsent.js`): about 2.2 KB.
     // 150 KB until Away's owner-only reload, its warning and one confirmation.
-    expect(wire).toBeLessThan(150 * 1024)
+    // 152 KiB until the Agents filter, row actions and removal question were
+    // available on the Desk: the combined first visit measured 151.4 KiB.
+    expect(wire).toBeLessThan(152 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -479,6 +481,7 @@ describe('the real folder', () => {
     // new files and their wiring. It is read only when opened; the first-visit
     // budget is unchanged.
     // 372 KB until the same Away reload module and its client wiring.
-    expect(wire).toBeLessThan(372 * 1024)
+    // 375 KiB until the Agents filter and row/cleanup controls (374.1 KiB measured).
+    expect(wire).toBeLessThan(375 * 1024)
   })
 })

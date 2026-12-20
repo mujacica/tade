@@ -87,6 +87,8 @@ export interface MenuItemIn {
   note: string | null
   danger: boolean
   divider: boolean
+  /** The terminal's removal question, before any destructive press. */
+  remove?: { lines: string[]; anyway: boolean; resume: boolean; finish: boolean }
   act: MenuAct
 }
 

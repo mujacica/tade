@@ -59,6 +59,24 @@
 .sb-h:hover {
   color: var(--ink);
 }
+.side-section-head,
+.side-row {
+  display: flex;
+  align-items: center;
+}
+.side-section-head > .sb-h,
+.side-row > a {
+  flex: 1;
+  min-width: 0;
+}
+.side-head-act,
+.side-row-more {
+  flex: none;
+}
+.side-head-act[aria-pressed="true"] {
+  color: var(--amber);
+  background: var(--sel);
+}
 .sb-h .ic {
   width: 12px;
   height: 12px;

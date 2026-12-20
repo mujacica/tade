@@ -9,8 +9,9 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { money, shortClockOf } from '../figures.js'
 import { checkMark, originSaid, queueSaid, reviewMark, toolNamed } from '../glyphs.js'
 import { icon } from '../icons.js'
-import { headActs, maybes, press, standing, sureOf } from './acts.js'
+import { maybes, press, standing, sureOf } from './acts.js'
 import { agentHead } from './agent-head-later.js'
+import { cleanupAgents, historyOnly, paneActs } from './agent-lifecycle.js'
 import { agentMenuOf } from './agent-menu.js'
 import { agentWork } from './agent-work.js'
 import { askFormOf, isOne, pressable } from './asking.js'
@@ -142,7 +143,8 @@ export function paneOf(ctx) {
   const work = agentWork(ctx, { changed: () => row !== null && aroundIn() })
   const menu = agentMenuOf(ctx, {
     done(said, verb, of) {
-      saidIn(headSaid, said, true)
+      if (row?.key === of.key && !node.hidden) saidIn(headSaid, said, true)
+      else ctx.announce(said)
       if (verb === 'remove') boxes.forget(boxName(of.key))
     },
   })
@@ -500,7 +502,8 @@ export function paneOf(ctx) {
       },
       update() {
         const can = row === null ? { kind: 'no', why: '' } : standing(row, 'steer', ctx.session())
-        box.hidden = row === null || row.kind !== 'task' || (can.kind !== 'yes' && can.why === '')
+        const live = row?.kind === 'task' && !historyOnly(row)
+        box.hidden = !live || (can.kind !== 'yes' && can.why === '')
         const tade = asleep() !== null
         field.hidden = can.kind !== 'yes' && !tade
         why.hidden = can.kind === 'yes'
@@ -547,8 +550,7 @@ export function paneOf(ctx) {
   }
 
   /** What can be done to it. Closing one for good is in the machine's menu, where there is one. */
-  const listed = () =>
-    headActs(row, ctx.session()).filter((one) => one.verb !== 'remove' || !menuOf(row))
+  const listed = () => paneActs(row, ctx.session())
   /** The one press its head offers, for the state it is in; everything else is in its menu. */
   const kept = (list) => primaryOf(row, list)
 
@@ -563,7 +565,7 @@ export function paneOf(ctx) {
     return [
       ...links,
       ...(line && over.classList.contains('is-long') && !search.hidden ? [find] : []),
-      ...list.filter((one) => one !== kept(list)),
+      ...list.filter((one) => one !== kept(list) && (!row?.queued || one.verb !== 'queue')),
     ]
   }
 
@@ -686,7 +688,7 @@ export function paneOf(ctx) {
       const was = row?.key ?? null
       row = next.row
       const key = row?.key ?? null
-      const agent = row?.kind === 'task'
+      const agent = row?.kind === 'task' && !row.queued
       mobile?.update({ agent })
       head.hidden = row === null
       about.hidden = !agent
@@ -731,7 +733,7 @@ export function paneOf(ctx) {
         timeline.hidden = !agent
         if (agent) timeline.setAttribute('href', pathOf(timelinePlace(row.project, row.id)))
         // Its own screen first, and the shells where it works beside it.
-        terminal.hidden = !agent
+        terminal.hidden = !agent || historyOnly(row)
         if (agent) {
           terminal.setAttribute('href', pathOf(shellPlace(row.project, row.id)))
           // What is spoken starts with what is shown, the tab's own word.
@@ -746,7 +748,7 @@ export function paneOf(ctx) {
       dock.update()
       dock.foot(Date.now())
       actsIn()
-      menu.update(row, row === null ? [] : ownActs())
+      menu.update(row)
       work.update({ ...next, row: agent ? row : null }, true)
       if (row === null) decide.update()
       else aroundIn()
@@ -762,6 +764,8 @@ export function paneOf(ctx) {
     type: () => dock.focus(),
     put: (key, words) => dock.put(key, words),
     search: () => work.search(),
+    cleanup: (rows) => cleanupAgents(ctx, rows, (key) => boxes.forget(boxName(key))),
+    rowMenu: (one, href) => menu.open(one, [], null, href),
     menu: () => {
       if (row !== null && !more.hidden) menu.open(row, ownActs())
     },
@@ -784,9 +788,8 @@ const PLACEHOLDER_ROOM = 22
 
 /**
  * The one press an agent's head offers for the state it is in, or none: Stop
- * while it works, Done once it has stopped, Start while it waits. One that asks
- * is answered where it asks, so its head offers nothing. The rest are in its
- * menu, and Done and Stop ask once more there too.
+ * while it works, Start when it can open, or Done when its turn is over. A
+ * question is answered where it asks; the rest is in the menu.
  */
 export function primaryOf(row, list) {
   if (row === null) return null
@@ -806,8 +809,8 @@ const PRIMARY = {
   work: ['stop'],
   idle: ['done'],
   review: ['done'],
-  fail: ['done'],
-  done: ['done'],
+  fail: ['start', 'done'],
+  done: ['start'],
   queue: ['queue-start', 'start'],
   off: ['start'],
 }

@@ -6,13 +6,12 @@
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { agentCost, agentTokens, workedElapsed } from '../figures.js'
 import { icon } from '../icons.js'
+import { standing } from './acts.js'
+import { finishedAgent, hidesFinished, keepFinishedFilter, showsAgent } from './agent-lifecycle.js'
 import { sorted } from './folds.js'
-import { markIn, markOf } from './make.js'
+import { button, markIn, markOf } from './make.js'
 import { HOME, pathOf, treePlace } from './place.js'
 import { clocksOf, hostsOf, queueView } from './work.js'
-
-/** An agent is in the sidebar while it is going or waits: what is over is the project's own screen's. */
-const LISTED = new Set(['need', 'fail', 'review', 'work', 'idle'])
 
 /** A wire moment as a number; null where none was said or it cannot be read. */
 function moment(at) {
@@ -92,43 +91,68 @@ export function tabsView(names, rows, chosen, place) {
 }
 
 /** One project's sidebar: its agents, its queue, its schedules and where its work is. */
-export function agentsView(store, rows, project, place, now) {
+export function agentsView(store, rows, project, place, now, hideFinished = false) {
   if (project === null) return null
-  const agents = rows
-    .filter((row) => row.project === project && row.kind === 'task' && LISTED.has(row.group))
-    .sort(sorted)
-    .map((row) => {
-      const group = row.group === 'work' && row.task?.stalled === true ? 'stall' : row.group
-      const facts = row.task?.vitals?.row ?? null
-      const worked = row.task?.vitals?.worked ?? null
-      const elapsed = workedElapsed(
-        worked === null ? null : { ...worked, since: moment(worked.since) },
-        now,
-      )
-      return {
-        key: row.key,
-        row,
-        group,
-        name: row.name,
-        tokens: agentTokens(facts?.spend),
-        runtime: agentCost(facts?.spend, elapsed, worked?.unknown === true),
-        what: row.what,
-        on: row.id === place.task,
-        href: pathOf({ ...HOME, view: 'agents', project, task: row.id }),
-      }
-    })
+  const here = rows.filter(
+    (row) => row.project === project && row.kind === 'task' && !row.queued && row.group !== 'queue',
+  )
+  const done = here.filter(finishedAgent).sort((a, b) => (b.at ?? 0) - (a.at ?? 0) || sorted(a, b))
+  const asAgent = (row) => {
+    const group = finishedAgent(row)
+      ? 'done'
+      : row.group === 'work' && row.task?.stalled === true
+        ? 'stall'
+        : row.group
+    const facts = row.task?.vitals?.row ?? null
+    const worked = row.task?.vitals?.worked ?? null
+    const elapsed = workedElapsed(
+      worked === null ? null : { ...worked, since: moment(worked.since) },
+      now,
+    )
+    return {
+      key: row.key,
+      row,
+      group,
+      name: row.name,
+      tokens: agentTokens(facts?.spend),
+      runtime: agentCost(facts?.spend, elapsed, worked?.unknown === true),
+      what:
+        group === 'done' && row.group === 'review'
+          ? `Finished · ${row.what}`
+          : row.task?.mark === 'parked'
+            ? 'Parked'
+            : group === 'off'
+              ? row.task?.lane === 'none' && row.task?.starts === 0
+                ? 'Not started'
+                : 'Stopped'
+              : row.what,
+      on: row.id === place.task,
+      href: pathOf({ ...HOME, view: 'agents', project, task: row.id }),
+    }
+  }
+  const finished = done.map(asAgent)
   const host = hostsOf(store, { ...HOME, projects: [project] })[0] ?? null
   const queue = host === null ? null : queueView(host, rows, now)
   const branch = host?.desk?.branch ?? null
   const tree = { project, of: '' }
   return {
     project,
-    agents,
+    agents: [
+      ...here
+        .filter((row) => !finishedAgent(row))
+        .sort(sorted)
+        .map(asAgent),
+      ...finished.filter(({ row }) => showsAgent(row, place.task, hideFinished)),
+    ],
+    done: finished,
+    all: here.length,
+    hideFinished,
     queue:
       queue === null
         ? []
         : [...queue.items, ...queue.aside].map((one) => ({
             key: one.key,
+            row: one.row,
             name: one.row.name,
             why: one.why,
             href: pathOf({ ...HOME, view: 'agents', project, task: one.row.id }),
@@ -248,7 +272,8 @@ function sectionOf(word, open = true) {
 }
 
 /** The sidebar: one project's agents, queue, schedules and work. */
-export function agentsSideOf() {
+export function agentsSideOf(ctx, pane) {
+  let hideFinished = hidesFinished()
   const node = el('aside', { class: 'side', attrs: { 'aria-label': 'Agents' } })
   const head = el('div', { class: 'side-head' })
   // The page's one top heading wherever the sidebar is what is shown: off the
@@ -261,6 +286,26 @@ export function agentsSideOf() {
   const list = el('ol', { class: 'ag-list' })
   const none = el('p', { class: 'sb-none', text: 'Nobody is working here.' })
   into(agents.body, list, none)
+  let finished = []
+  const hideDone = button('', {
+    kind: 'bare side-head-act',
+    icon: 'filter',
+    label: 'Hide finished agents',
+    does: () => {
+      hideFinished = !hideFinished
+      keepFinishedFilter(hideFinished)
+      ctx?.paint()
+    },
+  })
+  const closeDone = button('', {
+    kind: 'bare side-head-act',
+    icon: 'close',
+    label: 'Remove finished agents',
+    does: () => pane?.cleanup(finished),
+  })
+  const agentHead = el('div', { class: 'side-section-head' })
+  agents.head.before(agentHead)
+  into(agentHead, agents.head, hideDone, closeDone)
   const queue = sectionOf('Smart queue')
   const queued = el('ol', { class: 'q-list' })
   queue.body.append(queued)
@@ -272,8 +317,57 @@ export function agentsSideOf() {
   work.body.append(links)
   const empty = el('p', { class: 'sb-none side-empty', text: 'No project is open here.' })
   into(node, head, agents.node, queue.node, clocks.node, work.node, empty)
+
+  function actionsFor(item) {
+    item.classList.add('side-row')
+    return button('', {
+      kind: 'bare side-row-more',
+      icon: 'more',
+      does: () => pane?.rowMenu(item.tadeRow.row, item.tadeRow.href),
+    })
+  }
+
+  function actionsIn(item, one) {
+    item.tadeRow = one
+    item.lastChild.hidden = one.row.task === null
+    item.lastChild.setAttribute('aria-label', `More about ${one.name}`)
+  }
+
+  function drawAgents(at, rows) {
+    keyed(
+      at,
+      rows,
+      (one) => one.key,
+      () => {
+        const item = el('li')
+        const link = el('a', { class: 'ag' })
+        const top = el('span', { class: 'ag-1' })
+        into(top, el('b'), el('span', { class: 'ag-t' }))
+        const what = el('span', { class: 'ag-s' })
+        into(what, el('span', { class: 'ag-w' }), el('span', { class: 'ag-r' }))
+        into(link, markOf('off'), top, what)
+        return into(item, link, actionsFor(item))
+      },
+      (item, one) => {
+        const link = item.firstChild
+        const [mark, top, what] = link.children
+        markIn(mark, one.group)
+        textIn(top.firstChild, one.name)
+        textIn(top.lastChild, one.tokens)
+        textIn(what.firstChild, one.what)
+        textIn(what.lastChild, one.runtime)
+        link.className = `ag is-${one.group}${one.on ? ' on' : ''}`
+        if (one.on) link.setAttribute('aria-current', 'true')
+        else link.removeAttribute('aria-current')
+        if (link.getAttribute('href') !== one.href) link.setAttribute('href', one.href)
+        actionsIn(item, one)
+      },
+    )
+  }
+
   return {
     node,
+    hidesFinished: () => hideFinished,
     update(view) {
       const has = view !== null
       empty.hidden = has
@@ -281,37 +375,17 @@ export function agentsSideOf() {
       if (!has) return
       textIn(title, view.project)
       if (start.getAttribute('href') !== view.started) start.setAttribute('href', view.started)
-      agents.count(view.agents.length)
-      none.hidden = view.agents.length > 0
-      keyed(
-        list,
-        view.agents,
-        (one) => one.key,
-        () => {
-          const item = el('li')
-          const link = el('a', { class: 'ag' })
-          const top = el('span', { class: 'ag-1' })
-          into(top, el('b'), el('span', { class: 'ag-t' }))
-          const what = el('span', { class: 'ag-s' })
-          into(what, el('span', { class: 'ag-w' }), el('span', { class: 'ag-r' }))
-          into(link, markOf('off'), top, what)
-          item.append(link)
-          return item
-        },
-        (item, one) => {
-          const link = item.firstChild
-          const [mark, top, what] = link.children
-          markIn(mark, one.group)
-          textIn(top.firstChild, one.name)
-          textIn(top.lastChild, one.tokens)
-          textIn(what.firstChild, one.what)
-          textIn(what.lastChild, one.runtime)
-          link.className = `ag is-${one.group}${one.on ? ' on' : ''}`
-          if (one.on) link.setAttribute('aria-current', 'true')
-          else link.removeAttribute('aria-current')
-          if (link.getAttribute('href') !== one.href) link.setAttribute('href', one.href)
-        },
+      agents.count(
+        view.agents.length === view.all ? view.all : `${view.agents.length} of ${view.all}`,
       )
+      none.hidden = view.agents.length > 0
+      textIn(none, view.all === 0 ? 'No agents here yet.' : `${view.all} finished and hidden.`)
+      drawAgents(list, view.agents)
+      finished = view.done
+      hideDone.hidden = finished.length === 0 && !view.hideFinished
+      hideDone.setAttribute('aria-pressed', String(view.hideFinished))
+      closeDone.hidden =
+        !ctx || !finished.some((one) => standing(one.row, 'remove', ctx.session()).kind === 'yes')
       queue.node.hidden = view.queue.length === 0
       queue.count(view.queue.length, view.paused ? 'paused' : '')
       keyed(
@@ -327,14 +401,14 @@ export function agentsSideOf() {
             el('b'),
             el('span', { class: 'qi-why' }),
           )
-          item.append(link)
-          return item
+          return into(item, link, actionsFor(item))
         },
         (item, one) => {
           const link = item.firstChild
           textIn(link.children[1], one.name)
           textIn(link.children[2], one.why)
           if (link.getAttribute('href') !== one.href) link.setAttribute('href', one.href)
+          actionsIn(item, one)
         },
       )
       clocks.node.hidden = view.clocks.length === 0

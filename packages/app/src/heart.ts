@@ -679,7 +679,12 @@ export class Heart {
         agents: () => this.agents,
         projects: () => this.projects,
         // The rest of an agent's menu, through the same calls its row's presses make.
-        menus: () => agentMenuDoors(this.wire, this.agents),
+        menus: () =>
+          agentMenuDoors(this.wire, {
+            removeExactly: (task, by) => this.agents.removeExactly(task, by),
+            removePanel: (task) => this.agents.removePanel(task),
+            removeQueuedExactly: (task) => this.queue.removeQueuedExactly(task),
+          }),
       },
       doorbell: { wake: (id, item) => this.schedules.wake(id, item) },
       // A schedule made and proposed work decided from the person's own phone,
