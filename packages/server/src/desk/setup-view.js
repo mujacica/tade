@@ -903,6 +903,19 @@ export function setupScreens({
    * has no public name, only the steps by hand (Socket Mode) are offered.
    */
   function addToSlack(app) {
+    // Slack sends its events to an https address only: said up front, never a press that cannot work.
+    if (app.slack && !app.slack.canAdd)
+      return h(
+        'div',
+        { class: 'app-open', 'data-slack': 'needs-https' },
+        h(
+          'p',
+          { class: 'muted' },
+          'Add to Slack needs an https address for this server, because Slack only sends to one. Give it a name under Address, then come back. Until then, the steps by hand below work.',
+        ),
+        acts(button('Open Address', () => to('address'), 'quiet')),
+        h('div', { class: 'sec-h' }, 'By hand'),
+      )
     if (!app.url) return null
     const back = returned?.slack
     if (back?.allowed) {

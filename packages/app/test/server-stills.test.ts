@@ -186,6 +186,23 @@ describe('the server desk’s stills', async () => {
   })
 })
 
+describe('Slack’s screen at a plain-http LAN address', async () => {
+  const [lan] = await stillsOf({ ...SERVER_REEL.world, name: 'SERVER_DESK_ON_LAN' }, [
+    { ...SERVER_REEL.desk, paths: ['/?v=setup&s=slack'] },
+  ])
+
+  it('offers no Add to Slack, says it needs an https address and where to give one, and keeps the steps by hand', () => {
+    const said = words(lan)
+    expect(lan?.body).toContain('data-slack="needs-https"')
+    expect(said).toContain('Add to Slack needs an https address for this server')
+    expect(said).toContain('Open Address')
+    expect(said).toContain('By hand')
+    expect(said).not.toMatch(/Add to Slack (?!needs)/)
+    // The by-hand steps below, as they are.
+    expect(lan?.body).toContain('name="hooks.slack"')
+  })
+})
+
 describe('the stand-in document', () => {
   it('puts in what is not a node as its text, as a browser does', () => {
     const doc = new StillDocument()

@@ -228,6 +228,18 @@ describe('the guided Setup', () => {
     expect(jira({ hooks: { ...FRESH.hooks, jira: true }, jira: all })).toBe(true)
   })
 
+  it('offers Add to Slack only at an https address, never where Slack could not deliver', () => {
+    const slack = (origin: string) =>
+      wizardOf({ ...FRESH, origin }).apps.find((one) => one.id === 'slack')?.slack
+    // A LAN address over plain http is reachable for the steps by hand, and no Add to Slack.
+    expect(slack('http://192.168.1.20:7480')).toMatchObject({
+      canAdd: false,
+      urls: { events: 'http://192.168.1.20:7480/hooks/slack' },
+    })
+    expect(slack('http://localhost:7480')?.canAdd).toBe(false)
+    expect(slack(NAMED)?.canAdd).toBe(true)
+  })
+
   it('hands Notion’s verification token back until its secret is kept', () => {
     const offered = { notion: 'secret_FAKEFAKEFAKEFAKEFAKEFAKE' }
     const notion = (hooks: SetupFacts['hooks']) =>

@@ -369,3 +369,21 @@ export const SERVER_DESK_WORLD: DeskWorld = {
     [`conversation/${NOTES}`]: ASKED,
   },
 }
+
+/**
+ * build-box reached at a LAN address over plain http, Slack not set up: the
+ * Slack screen says Add to Slack needs an https address and where to give it
+ * one, and offers the steps by hand alone (`server-stills.test.ts`).
+ */
+export const SERVER_DESK_ON_LAN: DeskWorld = {
+  ...SERVER_DESK_WORLD,
+  host: '192.168.1.20:7480',
+  read: async (path) =>
+    path.split('?')[0] === '/v1/setup'
+      ? answer({
+          wizard: wizardOf({ ...FACTS, origin: 'http://192.168.1.20:7480' }),
+          mode: 'personal',
+          blueprints: [],
+        })
+      : read(path),
+}

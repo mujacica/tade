@@ -114,6 +114,12 @@ export interface WizardApp {
     reactions: { state: string; name: string | null; default: string }[]
     /** This server made its own app and keeps what fixes it (`slack-making.ts`). */
     made: boolean
+    /**
+     * Whether Add to Slack can be pressed here: Slack delivers to an https
+     * address only, so a server reached over plain http — this machine or a
+     * LAN address — says so and offers the steps by hand alone.
+     */
+    canAdd: boolean
   }
 }
 
@@ -483,6 +489,7 @@ function appsOf(facts: SetupFacts, reachable: boolean): WizardApp[] {
         pressed: slack.pressed ?? false,
         // Made by Add to Slack, with the refresh token that lets Fix my app set it again.
         made: slack.made ?? false,
+        canAdd: facts.origin.startsWith('https://'),
         reactions: REACTION_STATES.map((state) => ({
           state,
           name:
