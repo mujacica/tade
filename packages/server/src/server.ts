@@ -1074,6 +1074,8 @@ export class Server {
         return { close: () => follower.close() }
       },
       conversations: this.conversations,
+      // A task's lines and its conversations only to whoever may see its project now.
+      sees: (user, project) => mayRead(this.people, this.identityNow.mode, user, project),
       turns: this.turns,
       looks: this.looks,
       glances: this.glances,

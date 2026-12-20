@@ -47,7 +47,9 @@ import { NOBODY_THINKING, type Turns } from './turns.ts'
 //
 // **Who sees what** (§8.5): a user's orchestrator conversation is theirs
 // alone; a task's agent conversation and its thread are everybody's who can
-// see its project, which in personal mode is the one user.
+// see its project, which in personal mode is the one user. Whether they can is
+// asked of `people.yaml` at every line (`sees`, `mayRead`), never once at the
+// subscribe, so a grant taken away stops a stream already open.
 
 /** Where the devices are told, one line each: linked, revoked. */
 export const devicesPath = (home: string) => join(home, 'devices.jsonl')
@@ -73,18 +75,27 @@ export const SURFACE_OF: Record<Asker['kind'], string> = {
 /** Why there are no terminals, where the server takes no nodes and nothing else runs lanes. */
 export const NO_LANES = 'this server takes no nodes, and nothing else here runs lanes'
 
-/** What a stream is, as a read of the journal: an index range, and what the index cannot ask. */
+/** The project a task is in: what comes before its first `/`. */
+const projectOf = (task: string): string => task.slice(0, Math.max(0, task.indexOf('/')))
+
+/**
+ * What a stream is, as a read of the journal: an index range, and what the
+ * index cannot ask — a line about a task kept only while `sees` its project.
+ */
 export function readingOf(
   stream: StreamOf,
   user: string,
+  sees: (project: string) => boolean = () => true,
 ): { where: Where; keep: (event: TadeEvent) => boolean } | string {
+  const seen = (event: TadeEvent) => event.task === null || sees(projectOf(event.task))
   switch (stream.kind) {
     case 'tasks':
-      return { where: {}, keep: (event) => event.task !== null }
+      return { where: {}, keep: (event) => event.task !== null && seen(event) }
     case 'task':
-      return { where: { task: stream.task }, keep: () => true }
+      if (!sees(projectOf(stream.task))) return `${stream.task} is in a project you are not granted`
+      return { where: { task: stream.task }, keep: seen }
     case 'usage':
-      return { where: { types: ['usage'] }, keep: () => true }
+      return { where: { types: ['usage'] }, keep: seen }
     case 'nodes':
       // What happened to the nodes: lost, back, drained. Where a task's box went is its own stream's.
       return { where: { types: ['node_lost', 'node_back', 'node_drained'] }, keep: () => true }
@@ -95,7 +106,7 @@ export function readingOf(
           const conversation = conversationOf(event)
           if (conversation === null) return false
           const parts = partsOf(conversation)
-          return parts.kind !== 'orchestrator' || parts.user === user
+          return parts.kind === 'orchestrator' ? parts.user === user : sees(projectOf(parts.task))
         },
       }
     case 'conversation': {
@@ -112,9 +123,10 @@ export function readingOf(
             (event.type === TURN_TYPE && event.detail.conversation === conversation),
         }
       }
+      if (!sees(projectOf(parts.task))) return `${parts.task} is in a project you are not granted`
       return {
         where: { task: parts.task, types: CONVERSATION_TYPES },
-        keep: (event) => conversationOf(event) === conversation,
+        keep: (event) => conversationOf(event) === conversation && sees(projectOf(parts.task)),
       }
     }
   }
@@ -148,6 +160,8 @@ export interface ServerBackendOptions {
   }) => { close(): void }
   conversations: Conversations
   acts: ServerActs
+  /** Whether `user` may see `project` now (`mayRead` over `people.yaml`); every project where not given. */
+  sees?: (user: string, project: string) => boolean
   /** What runs lanes, where it is not the server's nodes: a test's. */
   lanes?: Lanes
   /** The nodes that dial in, which run agents in boxes and keep their lanes (`nodes.ts`). */
@@ -298,7 +312,12 @@ export class ServerBackend implements LinkBackend {
     deliver: (item: Item) => void,
     caught: (seq: number) => void,
   ): Following | string {
-    const reading = readingOf(stream, asker.user)
+    const sees = this.opts.sees
+    const reading = readingOf(
+      stream,
+      asker.user,
+      sees ? (project) => sees(asker.user, project) : undefined,
+    )
     if (typeof reading === 'string') return reading
     return this.opts.follow({
       after,

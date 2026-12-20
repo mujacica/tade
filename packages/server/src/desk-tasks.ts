@@ -95,6 +95,14 @@ export interface DoneLine {
   detail: Record<string, unknown>
 }
 
+/** The lines about a task in a project `sees` lets its reader see now: no other is listed to them. */
+export function seenIn(lines: readonly DoneLine[], sees: (project: string) => boolean): DoneLine[] {
+  return lines.filter((line) => {
+    const slash = line.task?.indexOf('/') ?? -1
+    return slash > 0 && sees(line.task!.slice(0, slash))
+  })
+}
+
 /** How a task finished, in words, from its line's `by` and `rule`. */
 export function howFinished(by: string | null, rule: string | null): string {
   if (by === 'agent') return 'its agent said so'
