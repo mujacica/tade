@@ -106,7 +106,7 @@ export const size = {
   type: 'string',
   enum: ['small', 'medium', 'large'],
   description:
-    'optional task size, which chooses its route when workers.sizes names one: small is one area, a clear cause and a few files; large is cross-cutting, research or design; medium is between them. You decide it when making the task; Tade never guesses.',
+    'optional task size, which chooses its model or route when workers.sizes names one: small is one area, a clear cause and a few files; large is cross-cutting, research or design; medium is between them. You decide it when making the task; Tade never guesses.',
 }
 
 export function queueTools(

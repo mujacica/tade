@@ -131,12 +131,39 @@ describe('resolveRoute', () => {
     expect(ConfigSchema.safeParse({ workers: { roles: { review: 'default' } } }).success).toBe(
       false,
     )
-    const badSize = ConfigSchema.safeParse({
-      workers: { routes: { cheap: {} }, default: 'cheap', sizes: { small: 'gone' } },
-    })
-    expect(badSize.success).toBe(false)
-    expect(badSize.error?.issues[0]?.path).toEqual(['workers', 'sizes', 'small'])
     expect(ConfigSchema.safeParse({ workers: { sizes: { tiny: 'default' } } }).success).toBe(false)
+  })
+
+  it('takes a model for a size, on the route the task would run on without one', () => {
+    const sized = config({
+      ...routed,
+      workers: {
+        ...routed.workers,
+        roles: { plan: 'local' },
+        sizes: { small: 'openrouter/mistralai/mistral-5-flash', large: 'subscription' },
+      },
+    })
+    // The model, on the default route, with the route's kept provider not handed beside it.
+    const small = resolveRoute(sized, { project: 'search', size: 'small', role: 'act' })
+    expect(small).toMatchObject({ name: 'cheap', model: 'openrouter/mistralai/mistral-5-flash' })
+    expect(small.provider).toBeUndefined()
+    // On the role's route where the role names one, keeping its thinking.
+    expect(resolveRoute(sized, { size: 'small', role: 'plan' })).toMatchObject({
+      name: 'local',
+      model: 'openrouter/mistralai/mistral-5-flash',
+      thinking: 'low',
+    })
+    // A route's name still names the route, as a config written before did.
+    expect(resolveRoute(sized, { size: 'large' })).toMatchObject({
+      name: 'subscription',
+      model: 'claude-opus-5',
+    })
+    // A project's own route stays ahead of the size's model.
+    expect(resolveRoute(sized, { project: 'checkout', size: 'small' })).toMatchObject({
+      name: 'subscription',
+      model: 'claude-opus-5',
+    })
+    expect(resolveRoute(sized, { size: 'medium' }).model).toBe('deepseek/deepseek-v3')
   })
 
   it('throws a named error for an unknown override', () => {

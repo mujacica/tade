@@ -36,20 +36,38 @@ export class UnknownRouteError extends Error {
  * role because somebody chose it for this task, where the role is only
  * inferred from its kind. With exactly one route defined, that one is the
  * default whatever it is called.
+ *
+ * A size names a route, or a model (`sizeModel`): a model is put on the route
+ * the task would have run on without a size, in place of that route's own.
  */
 export function resolveRoute(config: Config, query: RouteQuery = {}): ResolvedRoute {
   const routes = config.workers.routes
   const names = Object.keys(routes)
+  const above = query.route ?? (query.project ? config.projects[query.project]?.worker : undefined)
+  const sized = above === undefined && query.size ? config.workers.sizes[query.size] : undefined
+  const model = sized === undefined ? undefined : sizeModel(config, sized)
   const wanted =
-    query.route ??
-    (query.project ? config.projects[query.project]?.worker : undefined) ??
-    (query.size ? config.workers.sizes[query.size] : undefined) ??
+    above ??
+    (model === undefined ? sized : undefined) ??
     (query.role ? config.workers.roles[query.role] : undefined) ??
     (names.includes(config.workers.default) ? config.workers.default : (names[0] ?? ''))
 
   const route = routes[wanted]
   if (!route) throw new UnknownRouteError(wanted, names)
-  return { ...route, name: wanted }
+  if (model === undefined) return { ...route, name: wanted }
+  // Spelled whole (`openrouter/mistralai/…`) as a model row writes one, so the
+  // route's kept provider is not handed beside it: pi would read the two as one.
+  const { provider: _kept, ...rest } = route
+  return { ...rest, model, name: wanted }
+}
+
+/**
+ * The model a size names (`workers.sizes`), or undefined where it names a
+ * route. A route by that name wins, so a config written when a size took only
+ * a route reads as it did.
+ */
+export function sizeModel(config: Config, said: string): string | undefined {
+  return Object.hasOwn(config.workers.routes, said) ? undefined : said
 }
 
 /**

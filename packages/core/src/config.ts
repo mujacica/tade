@@ -484,12 +484,13 @@ export const ConfigSchema = z
          */
         roles: z.partialRecord(z.enum(ROUTE_ROLES), RouteName).default({}),
         /**
-         * Which route a task runs on by the size whoever made it chose, between
-         * the project's own route and the role's: `small: flash` puts small,
-         * simple tasks on `flash` unless their project names another. A size
-         * is chosen for one task; a role is inferred from its kind, so size wins.
+         * What a task runs on by the size whoever made it chose, between the
+         * project's own route and the role's: a model, spelled as a route's
+         * model is (`small: openrouter/mistralai/mistral-5-flash`), or a
+         * route's name (`small: flash`), which wins where it is one. A size is
+         * chosen for one task; a role is inferred from its kind, so size wins.
          */
-        sizes: z.partialRecord(TaskSize, RouteName).default({}),
+        sizes: z.partialRecord(TaskSize, z.string().trim().min(1)).default({}),
         /**
          * Which account new agents of each harness run as. Absent, the
          * harness's own sign-in — what you would get running it yourself.
@@ -1059,15 +1060,8 @@ export const ConfigSchema = z
         })
       }
     }
-    for (const [size, route] of Object.entries(config.workers.sizes)) {
-      if (route && !routes.includes(route)) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['workers', 'sizes', size],
-          message: `unknown route "${route}" (have: ${routes.join(', ') || 'none'})`,
-        })
-      }
-    }
+    // A size names a route or a model (`sizeModel`): anything that is no
+    // route's name is a model, which only the harness can say is unknown.
     for (const [name, project] of Object.entries(config.projects)) {
       if (project.worker && !routes.includes(project.worker)) {
         ctx.addIssue({

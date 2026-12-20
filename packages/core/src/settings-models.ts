@@ -1,7 +1,7 @@
 import { type Config, ROUTE_ROLES, THINKING_LEVELS, type ThinkingLevel } from './config.ts'
 import { HARNESS_CHOICES } from './model.ts'
 import { ownSignInName } from './project.ts'
-import { resolveRoute } from './routes.ts'
+import { resolveRoute, sizeModel } from './routes.ts'
 import type { Setting, SettingGroup } from './settings.ts'
 import { TASK_SIZES } from './task-size.ts'
 
@@ -196,43 +196,61 @@ function routeLabel(config: Config, name: string): string {
   return `${name}${route?.model ? ` — ${shown(route)}` : ' — harness default'}`
 }
 
+/** What a size row says it resolves to: the model and the route it is on. */
+function sizeLabel(
+  config: Config,
+  size: (typeof TASK_SIZES)[number],
+  role: 'act' | 'plan',
+): string {
+  const resolved = resolveRoute(config, { size, role })
+  if (sizeModel(config, config.workers.sizes[size] ?? '') === undefined) {
+    return routeLabel(config, resolved.name)
+  }
+  return `${resolved.model} on the ${resolved.name} route`
+}
+
 /**
- * Which route each task size runs on (`workers.sizes`), beside the role rows:
- * always drawn, because even one route is a choice about what small work
- * costs. The row and its list say what each size resolves to now, with the
- * model, where the project names no route of its own.
+ * What each task size runs on (`workers.sizes`), beside the role rows: a model,
+ * from the same picker as a route's model, put on the route the task would run
+ * on without it. A size that names a route still reads, and is shown as that
+ * route; the picker offers models. Always drawn, because even one route is a
+ * choice about what small work costs.
  */
 function sizeRows(config: Config): Setting[] {
-  const routes = Object.keys(config.workers.routes).sort()
+  // The models offered are those of the harness the default route runs in:
+  // a size's model goes on that route, or on a role's, and is never handed
+  // across harnesses (`routeIn`).
+  const harness = resolveRoute(config).harness
   return TASK_SIZES.map((size): Setting => {
-    const resolved = (role: 'act' | 'plan') =>
-      routeLabel(config, resolveRoute(config, { size, role }).name)
-    const fallback = `${resolved('act')} for changes; ${resolved('plan')} for plans and documents`
     const chosen = config.workers.sizes[size]
-    const about: Record<string, { group: string; note: string; label: string }> = {
-      '': {
-        group: 'Size route',
-        label: `as it comes (${fallback})`,
-        note: 'the role, then the default',
-      },
-    }
-    for (const name of routes) {
-      about[name] = {
-        group: 'Routes',
-        label: routeLabel(config, name),
-        note: `${size} tasks resolve to ${routeLabel(config, name)}`,
-      }
-    }
+    const unset = { ...config, workers: { ...config.workers, sizes: {} } }
+    const fell = (role: 'act' | 'plan') =>
+      routeLabel(unset, resolveRoute(unset, { size, role }).name)
+    const fallback = `${fell('act')} for changes; ${fell('plan')} for plans and documents`
+    const now = chosen
+      ? `${sizeLabel(config, size, 'act')} for changes; ${sizeLabel(config, size, 'plan')} for plans and documents`
+      : `unset: ${fallback}`
     return {
       path: `workers.sizes.${size}`,
-      title: `Route for ${size} tasks`,
-      means: `which route ${size} tasks run on where their project names none, ahead of the role's route; ${chosen ? `resolves to ${routeLabel(config, chosen)}` : `unset: ${fallback}`}`,
+      title: `Model for ${size} tasks`,
+      means: `the model ${size} tasks start on where their project names no route, ahead of the role's route; a route's name here runs them on that route instead; ${now}`,
       value: chosen ?? '',
       fallback,
-      type: { kind: 'choice', options: ['', ...routes], list: true, about },
+      type: { kind: 'model', harness },
       live: true,
-      saidAs: [`route for ${size} tasks`, `${size} task route`],
-      keywords: ['task size', size, 'model'],
+      saidAs: [
+        `model for ${size} tasks`,
+        `${size} task model`,
+        `${size} tasks model`,
+        `route for ${size} tasks`,
+        `${size} task route`,
+      ],
+      // "small tasks to the mistral route", "small tasks on mistral 5 flash".
+      saidTogether: [
+        [`${size} tasks`, 'model'],
+        [`${size} tasks`, 'route'],
+      ],
+      keywords: ['task size', size, 'model', 'route'],
     }
   })
 }

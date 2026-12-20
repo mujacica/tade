@@ -723,6 +723,8 @@ describe('whether the person themselves named it', () => {
     expect(named('put the app project route on fast')).toEqual(['projects.app.worker'])
     expect(named('run the coding route on fast')).toEqual(['workers.roles.act'])
     expect(named('put the route for small tasks on fast')).toEqual(['workers.sizes.small'])
+    expect(named('put small tasks on the mistral 5 flash model')).toEqual(['workers.sizes.small'])
+    expect(named('set the model for small tasks to flash')).toEqual(['workers.sizes.small'])
     // A price by the model, the figure and the word together.
     expect(named('switch my-model to a new model')).toEqual([])
     const prices = (line: string) => named(line).filter((one) => one.startsWith('prices.'))

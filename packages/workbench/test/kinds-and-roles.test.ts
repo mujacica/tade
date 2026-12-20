@@ -163,6 +163,46 @@ it('keeps a queued small task’s model and starts it on the small route', async
   expect(adapters.durable?.on).toEqual([`${task.id} mistral-5-flash`])
 })
 
+it('starts a small task on the model its size names, with no route made for it', async () => {
+  const { client, home, adapters } = await open(
+    [
+      'workers:',
+      '  sizes:',
+      '    small: openrouter/mistralai/mistral-5-flash',
+      '  routes:',
+      '    default:',
+      '      harness: durable',
+      '      model: claude-opus-5',
+      'projects:',
+      '  app:',
+      '    root: ROOT',
+      '',
+    ].join('\n'),
+  )
+  const {
+    made: [task],
+  } = await client.planTasks({
+    project: 'app',
+    said: 'fix the typo',
+    agents: [
+      {
+        name: 'typo',
+        said: 'fix the typo',
+        prompt: 'fix the typo',
+        after: [],
+        touches: [],
+        size: 'small',
+      },
+    ],
+  })
+  if (!task) throw new Error('the plan made nothing')
+  const file = parseYaml(readFileSync(join(home, 'projects/app/tasks/typo/task.yaml'), 'utf8'))
+  // Spelled whole, as a route's model row writes one, for the harness to place.
+  expect(file.start.model).toEqual({ id: 'openrouter/mistralai/mistral-5-flash' })
+  await client.startQueued({ task: task.id, worktree: task.worktree, why: 'there was room' })
+  expect(adapters.durable?.on).toEqual([`${task.id} openrouter/mistralai/mistral-5-flash`])
+})
+
 it('never starts an agent for an answer, and starts research on the plan role, told it changes nothing', async () => {
   const { client, adapters } = await open(
     [

@@ -458,6 +458,29 @@ describe('the orchestrator, configuring Tade', () => {
     expect(client.config.workers.routes.mistral?.model).toBe('openrouter/mistralai/mistral-5-flash')
   })
 
+  it('puts small tasks on a model directly, on their Inbox words, with no route made for it', async () => {
+    const config = await tools()
+    const words = 'make the small tasks model openrouter/mistralai/mistral-5-flash'
+    await client.log.append({
+      type: 'question_answered',
+      task: null,
+      detail: { id: 'q1', answer: words, by: 'you' },
+    })
+    expect(
+      await config.change({
+        path: 'workers.sizes.small',
+        value: 'openrouter/mistralai/mistral-5-flash',
+        said: words,
+      }),
+    ).toContain('Saved')
+    expect(client.config.workers.sizes.small).toBe('openrouter/mistralai/mistral-5-flash')
+    expect(Object.keys(client.config.workers.routes)).not.toContain('mistral')
+    // It runs on the default route, with the model in place of the route's own.
+    expect(await config.settings('small tasks')).toContain(
+      'openrouter/mistralai/mistral-5-flash on the default route for changes',
+    )
+  })
+
   it('writes the default route out before adding the first other one, so it stays the default', async () => {
     // The harness's file names no route at all, so the default is only implied.
     const config = await tools()
