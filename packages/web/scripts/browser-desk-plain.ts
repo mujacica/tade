@@ -173,7 +173,11 @@ const LOOKS: Look[] = [
   },
   { name: 'plain-reload', path: '?v=updates', does: (page) => press(page, 'Reload') },
   { name: 'plain-agent', path: '?v=start', does: (page) => press(page, 'New agent') },
-  { name: 'plain-code', path: '?v=devices', does: (page) => press(page, 'Make a pairing link') },
+  {
+    name: 'plain-code',
+    path: '?v=devices',
+    does: (page) => press(page, 'Show QR and pairing code'),
+  },
   { name: 'plain-on-here', path: '?v=extensions&at=on/server/linear' },
   { name: 'plain-on-unknown', path: '?v=extensions&at=on/server/shelf' },
   { name: 'plain-on', path: '?v=extensions&at=on/server/linear', passkey: true },

@@ -55,6 +55,10 @@ export const AwayAnswerSchema = z.object({
   bound: z.array(z.string().max(80)).max(8),
   /** The addresses a phone could reach, as `routesOf`'s rule allows. */
   reachable: z.array(z.string().max(80)).max(16),
+  /** This laptop's own loopback door, with the port actually bound. */
+  local: z.object({ url: z.string().max(2048), loopback: z.string().max(2048) }).nullable(),
+  /** The phone's HTTPS door, or how to set one up; null while nothing listens. */
+  remote: z.object({ url: z.string().max(2048).nullable(), said: Said }).nullable(),
   /** Its public name, whether its listener is up, and what the health look found. */
   public: z
     .object({
@@ -72,6 +76,8 @@ export const AwayAnswerSchema = z.object({
       url: z.string().max(2048),
       device: Id,
       secondsLeft: z.int().nonnegative(),
+      /** The same link as a QR, in half-block rows; absent from an older Tade. */
+      qr: z.array(z.string().max(200)).max(100).optional(),
     })
     .nullable(),
   /**
@@ -159,6 +165,27 @@ export function awayFor(all: AwayAnswer): AwayAnswer {
     ...all,
     bound: all.bound.slice(0, 8).map((one) => cut(one, 80)),
     reachable: all.reachable.slice(0, 16).map((one) => cut(one, 80)),
+    local:
+      all.local === null
+        ? null
+        : { url: cut(all.local.url, 2048), loopback: cut(all.local.loopback, 2048) },
+    remote:
+      all.remote === null
+        ? null
+        : {
+            url: all.remote.url === null ? null : cut(all.remote.url, 2048),
+            said: cut(all.remote.said, 600),
+          },
+    code:
+      all.code === null
+        ? null
+        : {
+            ...all.code,
+            url: cut(all.code.url, 2048),
+            ...(all.code.qr === undefined
+              ? {}
+              : { qr: all.code.qr.slice(0, 100).map((one) => cut(one, 200)) }),
+          },
     public:
       all.public === null
         ? null

@@ -465,11 +465,12 @@ export const PICTURES: readonly Picture[] = [
   },
   {
     file: 'away-machines.svg',
-    scenario: 'away-at-its-public-name',
+    scenario: 'away-pairing',
     crop: 'panel',
     about:
-      'The AWAY VIEW panel: on, and reached at its public name with its certificate, the code ' +
-      'carrying its public https link, and the devices paired here, each with Sign out.',
+      'The AWAY VIEW panel with two ways in: this laptop at its localhost address with no ' +
+      'pairing or passkey, and phones at the Tailscale HTTPS name with a QR code, pairing link ' +
+      'and passkey, above the devices paired here.',
   },
 ]
 

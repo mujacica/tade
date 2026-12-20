@@ -7,24 +7,24 @@
                        │ pair                                                                   │                       
    ⠋ refunds           │ certificate good until 14 Feb 2027                                     │                       
      working           │                                                                        │                       
-                       │ PAIR A DEVICE                                                New code  │                       
- ▸ SMART QUEUE         │                                                                        │                       
- ▸ AUTOMATIONS         │                                                                        │                       
- ▾ CHANGES  3          │      █▀▀▀▀▀█  ▀▄▄█ ▀████▀ █▀█  █▀▀▀▀▀█                                 │I changed,             
-  M package.json       │      █ ███ █  ▀▄▀█▄▀█▀█▄▀▀ █   █ ███ █                                 │ignature.              
-  A src/webhooks.test.t│      █ ▀▀▀ █ ▄▀ ▀▀▀▄ ▀▄ ▄ █▄   █ ▀▀▀ █                                 │                       
-  M src/webhooks.ts    │      ▀▀▀▀▀▀▀ ▀▄▀▄▀ █ ▀▄█▄▀▄▀ ▀ ▀▀▀▀▀▀▀                                 │                       
+                       │ THIS LAPTOP                                                            │                       
+ ▸ SMART QUEUE         │ http://localhost:7654                                     Open   Copy  │                       
+ ▸ AUTOMATIONS         │ No pairing or passkey needed on ipax.                                  │                       
+ ▾ CHANGES  3          │ Also http://127.0.0.1:7654                                             │I changed,             
+  M package.json       │                                                                        │ignature.              
+  A src/webhooks.test.t│ PHONE & OTHER DEVICES                                                  │                       
+  M src/webhooks.ts    │ https://tade.mujacic.com                                               │                       
+                       │ Public name · pairing and a passkey are required                       │                       
+ ▾ FILES               │ PAIR A DEVICE                                                New code  │                       
+   ▾ src/              │                                                                        │────────────╮          
+       webhooks.test.ts│                                                                        │            │          
+       webhooks.ts     │      █▀▀▀▀▀█  ▀▄▄█ ▀████▀ █▀█  █▀▀▀▀▀█                                 │            │          
+   ▸ test/             │      █ ███ █  ▀▄▀█▄▀█▀█▄▀▀ █   █ ███ █                                 │────────────╯          
+     package.json      │      █ ▀▀▀ █ ▄▀ ▀▀▀▄ ▀▄ ▄ █▄   █ ▀▀▀ █                                 │                       
+━   orchestrator     + │      ▀▀▀▀▀▀▀ ▀▄▀▄▀ █ ▀▄█▄▀▄▀ ▀ ▀▀▀▀▀▀▀                                 │━━━━━━━━━   ↑     ↓   ━
                        │      █▄▄█▄█▀▄██ ▀▄▀█▀▄    █▄▀▀█▄█   ▄▄                                 │                       
- ▾ FILES               │      █▀▀ █▄▀█  ██  ▄▄▀ █▀▄█▄ ▄▀▄▀█▄▀▄█                                 │                       
-   ▾ src/              │       █▄██▄▀▀▄▄▀█ ▄ █▄▀ ▄ ▄   █▀█▄▀▄▄▄                                 │────────────╮          
-       webhooks.test.ts│      ▄ ▄ ▄ ▀█ ███▄██▄ ▄▄▄▄▄▄▀▀▀█▀ █ █                                  │            │          
-       webhooks.ts     │        ▀   ▀█▀▀▀ ▀▄  ▄▀ ▀▀█▀▄█ ▀▄▀█ █▄                                 │            │          
-   ▸ test/             │       ▄ ███▀▀▀█▀▄  ▄▄▄▄█  ██▄█ ▄▄  ▀█▀                                 │────────────╯          
-     package.json      │        ▄██▄▀▄▀  ██▀ ▄█▀▀▀█▀█▀██▄▀   ██                                 │                       
-━   orchestrator     + │      ▀██ ▄▄▀█▀█▄▄ █▀▀▄ ▄███ ▄█▄██ ▄▀ ▀                                 │━━━━━━━━━   ↑     ↓   ━
-                       │      ▀ ▀▀▀▀▀ █▀▄▀▄▄ ▀▀▀▀▄██▄▄█▀▀▀██ ██                                 │                       
-                       │      █▀▀▀▀▀█ ▄█▀█▀▄█▄▀   ▀█▄ █ ▀ █▀▀▄                                  │                      ▕
-                       │      █ ███ █ ▄ ▀▄▄▀▀▄▀▄ █ ██▄▀▀█▀█▀  ▀                                 │                      ▕
+                       │      █▀▀ █▄▀█  ██  ▄▄▀ █▀▄█▄ ▄▀▄▀█▄▀▄█                                 │                      ▕
+                       │       █▄██▄▀▀▄▄▀█ ▄ █▄▀ ▄ ▄   █▀█▄▀▄▄▄                                 │                      ▕
                        │                                                                        │                      ▕
                        │ an agent on ipax could pair itself             Disconnect everything   │                      ▕
  ❯ what you say   ◆ the╰────────────────────────────────────────────────────────────────────────╯                      ▕

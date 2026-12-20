@@ -37,7 +37,8 @@ import { awayView, codeShownOn } from '../src/wire/web-panel.ts'
 // say, because a golden passes on a drawing that is wrong in a way nobody
 // wrote down.
 
-const URL = 'http://studio.local:7654/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8'
+const NAME = 'studio.yak-bebop.ts.net'
+const URL = `https://${NAME}/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8`
 
 function view(over: Partial<AwayView> = {}): AwayView {
   const code = codeFor(URL)
@@ -47,6 +48,9 @@ function view(over: Partial<AwayView> = {}): AwayView {
     bound: ['127.0.0.1:7654', '[::1]:7654'],
     reachable: ['localhost'],
     machine: 'this Mac',
+    local: { url: 'http://localhost:7654', loopback: 'http://127.0.0.1:7654' },
+    remote: { url: `https://${NAME}`, said: 'Tailscale · pairing and a passkey are required' },
+    tailnet: { name: NAME, said: TAILNET_IS_YOURS_SHORT },
     ticket: { url: URL, secondsLeft: 84 },
     code: code === null ? [] : blocksFor(code),
     asking: null,
@@ -131,6 +135,51 @@ function onTheLast(devices: number): AwayPanel {
   }
   return panel
 }
+
+describe('the two ways in', () => {
+  it('names this laptop and its localhost port, with no pairing or passkey', () => {
+    for (const width of [120, 60, 44, 40]) {
+      const size = { width, height: 90 }
+      const text = words(said({}, size))
+      expect(text, String(width)).toContain('THIS LAPTOP')
+      expect(text, String(width)).toContain('http://localhost:7654')
+      expect(text, String(width)).toContain('Also http://127.0.0.1:7654')
+      expect(text, String(width)).toContain('No pairing or passkey needed on this Mac.')
+      const ids = drawn({}, size).hits.map((hit) =>
+        hit.target.kind === 'control' ? hit.target.id : '',
+      )
+      expect(ids, String(width)).toContain(AWAY_CONTROLS.localOpen)
+      expect(ids, String(width)).toContain(AWAY_CONTROLS.localCopy)
+    }
+  })
+
+  it('names the phone’s Tailscale HTTPS door, with pairing and a passkey', () => {
+    const text = words(said({}, { height: 90 }))
+    expect(text).toContain('PHONE & OTHER DEVICES')
+    expect(text).toContain(`https://${NAME}`)
+    expect(text).toContain('Tailscale · pairing and a passkey are required')
+  })
+
+  it('keeps optional localhost pairing on the laptop card when no phone door is set up', () => {
+    const url = 'http://localhost:7654/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8'
+    const code = codeFor(url)
+    const text = words(
+      said(
+        {
+          remote: { url: null, said: 'Install Tailscale and sign in with HTTPS' },
+          ticket: { url, secondsLeft: 84 },
+          code: code === null ? [] : blocksFor(code),
+        },
+        { height: 90 },
+      ),
+    )
+    expect(text).toContain('OPTIONAL PAIRING ON THIS LAPTOP')
+    expect(text).toContain('Not set up — Install Tailscale and sign in with HTTPS')
+    expect(text.indexOf('OPTIONAL PAIRING ON THIS LAPTOP')).toBeLessThan(
+      text.indexOf('PHONE & OTHER DEVICES'),
+    )
+  })
+})
 
 describe('the two clauses', () => {
   it('says what a LAN bind is above the code, in the domain’s one clause', () => {
@@ -241,7 +290,7 @@ describe('the code', () => {
       const text = words(said({}, { width, height: 60 }))
       expect(text, String(width)).toContain('1:24 left')
       expect(text, String(width)).toContain('port 7654')
-      expect(text, String(width)).not.toContain('127.0.0.1')
+      expect(text, String(width)).toContain('http://127.0.0.1:7654')
       const ids = drawn({}, { width, height: 60 }).hits.map((hit) =>
         hit.target.kind === 'control' ? hit.target.id : '',
       )
@@ -250,7 +299,12 @@ describe('the code', () => {
   })
 
   it('says there is no network rather than offering a code nobody can reach', () => {
-    const text = said({ bind: 'lan', reachable: [] })
+    const text = said({
+      bind: 'lan',
+      reachable: [],
+      remote: { url: null, said: 'No network: nothing could reach this machine.' },
+      tailnet: null,
+    })
     expect(text).toContain('No network')
     expect(text).not.toContain('/pair#t=')
   })
@@ -285,7 +339,7 @@ describe('the link the code carries', () => {
       const opens = on(OPEN, {}, size)
       // Every row the address is on is pressable along the whole of it: a
       // link you have to find the one clickable cell of is not one.
-      const rows = text.flatMap((row, at) => (/studio\.local|Lz8/.test(row) ? [at] : []))
+      const rows = text.flatMap((row, at) => (/pair#t=|Lz8/.test(row) ? [at] : []))
       expect(rows.length, String(width)).toBeGreaterThan(0)
       for (const at of rows) {
         expect(
@@ -302,8 +356,17 @@ describe('the link the code carries', () => {
   })
 
   it('puts the buttons on the line the address ends on, where they fit there', () => {
-    const lines = said({}, { height: 60 }).split('\n')
-    const at = lines.findIndex((line) => line.includes(URL))
+    const url = 'https://s.ts.net/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8'
+    const code = codeFor(url)
+    const lines = said(
+      {
+        ticket: { url, secondsLeft: 84 },
+        code: code === null ? [] : blocksFor(code),
+        remote: { url: 'https://s.ts.net', said: 'Tailscale · pairing and a passkey are required' },
+      },
+      { height: 60 },
+    ).split('\n')
+    const at = lines.findIndex((line) => line.includes(url))
     expect(lines[at]).toMatch(/Lz8\s+\[Open\] \[Copy\]/)
   })
 
@@ -337,8 +400,13 @@ describe('the link the code carries', () => {
     }
   })
 
-  it('hands both controls to the subject that holds the ticket, and stays open', () => {
-    for (const control of [AWAY_CONTROLS.open, AWAY_CONTROLS.copy]) {
+  it('hands every link control to its subject, and stays open', () => {
+    for (const control of [
+      AWAY_CONTROLS.open,
+      AWAY_CONTROLS.copy,
+      AWAY_CONTROLS.localOpen,
+      AWAY_CONTROLS.localCopy,
+    ]) {
       const panel = awayPanel()
       expect(awayClick(panel, control)).toEqual({ panel, submit: true, choice: control })
       const page = settingsPanel('away')
@@ -542,7 +610,9 @@ describe('what the panel never carries', () => {
     // After the date it paired, wrapped where the row runs out.
     const text = said({ devices: [{ ...phone, passkey: used }] }, { height: 64 })
     expect(text).toContain('passkey used 2026-09-12T08:00:00.000Z')
-    expect(said({ devices: [phone] }, { height: 64 })).not.toContain('passkey')
+    const without = said({ devices: [phone] }, { height: 64 })
+    expect(without).not.toContain('passkey used')
+    expect(without).not.toContain('passkey made')
   })
 
   it('says when a device made its passkey, beside when it paired, so one made from a copied cookie shows', () => {
@@ -679,6 +749,11 @@ describe('the home network', () => {
         {
           ticket: { url, secondsLeft: 84 },
           code: code === null ? [] : blocksFor(code),
+          remote: {
+            url: `https://${HOME}:7655`,
+            said: 'Home network · pairing and a passkey are required',
+          },
+          tailnet: null,
           network: {
             at: `${HOME}:7655`,
             up: true,
@@ -690,15 +765,24 @@ describe('the home network', () => {
       ),
     )
     expect(text).toContain('On — this Mac and your home network reach it')
-    expect(text).toContain(`${HOME}:7655: ${NETWORK_CA_IS_HERE_SHORT}`)
+    expect(text).toContain(`https://${HOME}:7655`)
+    expect(text).toContain('Home network · pairing and a passkey are required')
     expect(text).toContain(`First time on a phone? Trust this machine: http://${HOME}:7655/ca`)
-    expect(text.indexOf(NETWORK_CA_IS_HERE_SHORT)).toBeLessThan(text.indexOf('First time'))
   })
 
   it('draws no code on a plain lan bind, and says in one line why', () => {
     const view = awayView(facts({ bind: 'lan', network: false }))
     expect(view.cannotPair).toBe(LAN_CANNOT_PAIR)
-    const text = words(said({ bind: 'lan', ticket: null, code: [], cannotPair: LAN_CANNOT_PAIR }))
+    const text = words(
+      said({
+        bind: 'lan',
+        ticket: null,
+        code: [],
+        cannotPair: LAN_CANNOT_PAIR,
+        remote: { url: null, said: LAN_CANNOT_PAIR },
+        tailnet: null,
+      }),
+    )
     expect(text).toContain(LAN_CANNOT_PAIR)
     expect(text).not.toContain('New code')
     // With the home network on, a lan bind still has a code: the https one.
@@ -707,9 +791,12 @@ describe('the home network', () => {
 
   describe('the tailnet', () => {
     const NAME = 'studio.yak-bebop.ts.net'
-    const facts = (tailnet: { name: string | null; why: string | null }) => ({
+    const facts = (
+      tailnet: { name: string | null; why: string | null },
+      over: Record<string, unknown> = {},
+    ) => ({
       surface: surfaceOf(
-        ConfigSchema.parse({ surfaces: { web: { enabled: true } } }).surfaces.web,
+        ConfigSchema.parse({ surfaces: { web: { enabled: true, ...over } } }).surfaces.web,
         'studio.local',
         tailnet.name,
       ),
@@ -742,6 +829,31 @@ describe('the home network', () => {
       expect(awayView(facts({ name: null, why: null })).tailnet).toBeNull()
     })
 
+    it('reads the laptop’s port from the socket and the phone’s name from Tailscale', () => {
+      const view = awayView({ ...facts({ name: NAME, why: null }), bound: ['127.0.0.1:8765'] })
+      expect(view.local).toEqual({
+        url: 'http://localhost:8765',
+        loopback: 'http://127.0.0.1:8765',
+      })
+      expect(view.remote).toEqual({
+        url: `https://${NAME}`,
+        said: 'Tailscale · pairing and a passkey are required',
+      })
+    })
+
+    it('shows how to set up a phone door where Tailscale is not installed', () => {
+      const view = awayView(
+        facts({ name: null, why: 'Tailscale is not on this machine' }, { network: false }),
+      )
+      expect(view.remote).toEqual({
+        url: null,
+        said: 'Install Tailscale and sign in with HTTPS, or turn on Settings › Away view › Home network',
+      })
+      const text = words(said({ remote: view.remote, ticket: null, code: [] }, { height: 50 }))
+      expect(text).toContain('Not set up — Install Tailscale and sign in with HTTPS')
+      expect(text).not.toContain('/pair#t=')
+    })
+
     it('draws the tailnet’s line, and no certificate to install', () => {
       const url = `https://${NAME}/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8`
       const code = codeFor(url)
@@ -756,7 +868,8 @@ describe('the home network', () => {
         ),
       )
       expect(text).toContain('On — this Mac and your tailnet reach it')
-      expect(text).toContain(`${NAME}: ${TAILNET_IS_YOURS_SHORT}`)
+      expect(text).toContain(`https://${NAME}`)
+      expect(text).toContain('Tailscale · pairing and a passkey are required')
       expect(text).not.toContain('Trust this machine')
     })
   })

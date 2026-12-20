@@ -1,5 +1,4 @@
 import { ConfigSchema, settingsOf } from '@tade/core'
-import { blocksFor, codeFor } from '@tade/web'
 import { settingsPanel } from '../../../src/panels/settings/state.ts'
 import { awayFixture } from './away.ts'
 import { base, frame, type Scenario, utcDate } from './fixtures.ts'
@@ -199,17 +198,10 @@ function settingsFacts(intake: Record<string, unknown> = {}, web: Record<string,
   }
 }
 
-/** The away view as the Away page of Settings is handed it: on, on this machine, one phone paired. */
+/** The away view as the Away page of Settings is handed it: on, with one phone paired. */
 function awayOn() {
-  const url = 'http://localhost:7654/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8'
-  const code = codeFor(url)
   const fixture = awayFixture()
-  return {
-    ...fixture,
-    ticket: { url, secondsLeft: 84 },
-    code: code === null ? [] : blocksFor(code),
-    devices: fixture.devices.slice(0, 1),
-  }
+  return { ...fixture, devices: fixture.devices.slice(0, 1) }
 }
 
 export const SETTINGS_SCREENS: Scenario[] = [
@@ -313,12 +305,10 @@ export const SETTINGS_SCREENS: Scenario[] = [
   {
     name: 'settings-away-on',
     about:
-      'The away view turned on from its own switch, and what it is for drawn under it: the ' +
-      'code, the link to open on this machine with Open and Copy beside it, and every device ' +
-      'with a chip per grant — then ' +
-      'who may reach it, the port and what a paired device may do, as names under one heading, ' +
-      'each on, each still nothing until a device is granted it, and none waiting for Tade to ' +
-      'start again.',
+      'The away view turned on from its own switch, with two ways in drawn under it: this ' +
+      'laptop at localhost with Open, Copy and no pairing or passkey, and phones at Tailscale ' +
+      'with a QR code, pairing link and passkey; then who may reach it, the port and the paired ' +
+      'devices.',
     state: { ...base(), panel: { ...settingsPanel('away'), row: 0 } },
     frame: frame({
       date: utcDate,

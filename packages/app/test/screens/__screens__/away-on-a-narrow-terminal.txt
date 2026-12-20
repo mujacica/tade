@@ -2,18 +2,18 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ ╭─ AWAY VIEW ────────────────────────────────── esc ─╮t  
    │                                                    │───
- ▌ │ ● On — only this Mac can reach it        port 7654 │ks.
- ▌ │                                                    │   
-   │ PAIR A DEVICE                            New code  │ook
+ ▌ │ ● On — this Mac and your tailnet reach it          │ks.
+ ▌ │ port 7654                                          │   
    │                                                    │ook
-   │                                                    │rip
-   │      █▀▀▀▀▀█ ▀█▀▄▀██▀ ▀ ▄▀  ▀▀ █▀▀▀▀▀█             │   
- ▸ │      █ ███ █ ▄ █▄█ ▀▄█▀▄▀▀▀▄ █ █ ███ █             │   
- ▸ │      █ ▀▀▀ █ █▀▀▀█▀▄▄▀▄ █▄██   █ ▀▀▀ █             │   
- ▾ │      ▀▀▀▀▀▀▀ █▄█ █ █ ▀▄▀ █▄█ ▀ ▀▀▀▀▀▀▀             │   
-  M│      █▄  █ ▀█▀█▄▀▀  ███▀▀▄▀▀█▀▀▀█▀█▄ ▀             │   
-━  │      █ ▄▄  ▀▀▀   ██▀█▄▄ ▄ ▄██▀▄   ▀ █              │  ━
-   │       ▀▀▀▄█▀▄▀██▄ █▄▀▀▀▀  █▀█▀▄▀▀▀▀▄▀▀             │   
+   │ THIS LAPTOP                                        │ook
+   │ http://localhost:7654                 Open   Copy  │rip
+   │ No pairing or passkey needed on this Mac.          │   
+ ▸ │ Also http://127.0.0.1:7654                         │   
+ ▸ │                                                    │   
+ ▾ │ PHONE & OTHER DEVICES                              │   
+  M│ https://studio.yak-bebop.ts.net                    │   
+━  │ Tailscale · pairing and a passkey are required     │  ━
+   │ PAIR A DEVICE                            New code  │   
    │                                                    │  ▕
    │ an agent on this machine could pair itself         │  ▕
    │                            Disconnect everything   │  ▕

@@ -42,6 +42,9 @@
   --card: light-dark(#ffffff, #1c1d21);
   --raised: light-dark(#eff0f3, #232429);
   --code: light-dark(#f2f3f5, #101113);
+  /* A pairing QR is read by a camera, so its modules stay black on white in either theme. */
+  --qr-ink: #000;
+  --qr-paper: #fff;
   --side: light-dark(#f2f3f5, #121315);
   --ink: light-dark(#17181c, #ececef);
   --dim: light-dark(#4f525b, #a9abb3);

@@ -208,9 +208,9 @@ export class Tickets {
  * Where a phone should go, as a URL with no ticket on it yet.
  *
  * An https name first, because a device off this machine logs in with its
- * passkey and a passkey needs one: a trusted host where somebody named one —
- * the public name, or a proxy's — because it keeps working off this wifi;
- * then the home network's own `.local` name. On a loopback bind with neither
+ * passkey and a passkey needs one: the tailnet name Tailscale serves now,
+ * then a trusted host where somebody named one — the public name, or a
+ * proxy's — and then the home network's own `.local` name. On a loopback bind with neither
  * it is `localhost`, which is also what `tailscale serve` connects to. **A
  * plain `lan` bind with neither is null**: a code for plain http on the wifi
  * would pair a phone that could never log in, so nothing is minted and
@@ -220,6 +220,9 @@ export class Tickets {
  * window's pairing panel, and `tade web pair` writing a code (`pending.ts`).
  */
 export function pairingUrl(surface: Surface): string | null {
+  if (surface.tailnet !== null && surface.tailnet !== undefined) {
+    return `https://${surface.tailnet}/pair`
+  }
   const trusted = surface.trustedHosts[0]
   if (trusted !== undefined) return `https://${trusted}/pair`
   const network = surface.network ?? null

@@ -35,7 +35,7 @@ interface Press {
   off: string
   to?: object | null
   asks: { name: string; kind: string; value: string; options: { value: string }[] }[]
-  post?: { path?: string; body?: Record<string, unknown>; does?: string }
+  post?: { path?: string; body?: Record<string, unknown>; does?: string; text?: string }
 }
 const pressesOf = (page: {
   parts: readonly { presses: readonly object[]; rows: readonly { presses: readonly object[] }[] }[]
@@ -127,7 +127,7 @@ describe('devices', () => {
 
   it('press only what their own door reads, or what this page does', () => {
     const presses = pressesOf(devicesPage(AWAY(NOW), 'phone1', told, NOW))
-    for (const press of presses.filter((one) => one.post?.does === undefined)) {
+    for (const press of presses.filter((one) => one.post?.path !== undefined)) {
       expect(press.post?.path).toBe('/api/away')
       // What its box asks for is sent with it: a server's address, for Link one.
       const url = press.asks.some((one) => one.name === 'url')
@@ -135,14 +135,112 @@ describe('devices', () => {
         : {}
       expect(AwayAskSchema.safeParse({ ...press.post?.body, ...url }).success).toBe(true)
     }
-    expect(presses.map((one) => one.post?.does).filter(Boolean)).toEqual(['sign-out', 'notify'])
+    const actions = presses.map((one) => one.post?.does).filter(Boolean)
+    expect(actions.filter((one) => one !== 'copy')).toEqual(['sign-out', 'notify'])
+    expect(presses.filter((one) => one.post?.does === 'copy').map((one) => one.post?.text)).toEqual(
+      ['http://localhost:7777', 'https://tade.example.com'],
+    )
     // On, a test can be shown; off, there is nothing to show one with.
     const on = pressesOf(devicesPage(AWAY(NOW), 'phone1', { ...told, on: true }, NOW))
-    expect(on.map((one) => one.post?.does).filter(Boolean)).toEqual([
-      'sign-out',
-      'notify',
-      'notify-test',
+    expect(
+      on
+        .map((one) => one.post?.does)
+        .filter(Boolean)
+        .filter((one) => one !== 'copy'),
+    ).toEqual(['sign-out', 'notify', 'notify-test'])
+  })
+
+  it('draws the laptop and phone as two cards, with the QR and pairing link on the phone card', () => {
+    const page = devicesPage(AWAY(NOW), 'phone1', told, NOW)
+    const laptop = page.parts.find((one: { key: string }) => one.key === 'laptop')
+    const phone = page.parts.find((one: { key: string }) => one.key === 'phone')
+    expect(laptop).toMatchObject({ half: true, said: 'No pairing or passkey needed here.' })
+    expect(phone).toMatchObject({
+      half: true,
+      said: 'Public name · pairing and a passkey are required',
+    })
+    const url = 'https://tade.example.com/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8'
+    const coded = devicesPage(
+      { ...AWAY(NOW), code: { url, device: 'new-phone', secondsLeft: 300, qr: ['█▀', '▄█'] } },
+      'phone1',
+      told,
+      NOW,
+    )
+    const card = coded.parts.find((one: { key: string }) => one.key === 'phone')
+    expect(card.blocks).toEqual([
+      {
+        name: 'Scan this QR code with the phone',
+        words: '█▀\n▄█',
+        code: true,
+        qr: true,
+      },
     ])
+    expect(card.rows.find((one: { key: string }) => one.key === 'code')).toMatchObject({
+      long: url,
+      presses: [{ words: 'Copy pairing link', post: { does: 'copy', text: url } }],
+    })
+  })
+
+  it('keeps an optional localhost QR on the laptop card, never on the phone card', () => {
+    const url = 'http://localhost:7777/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8'
+    const page = devicesPage(
+      {
+        ...AWAY(NOW),
+        remote: { url: null, said: 'Install Tailscale and sign in with HTTPS' },
+        code: { url, device: 'new-laptop', secondsLeft: 300, qr: ['█▀', '▄█'] },
+      },
+      'phone1',
+      told,
+      NOW,
+    )
+    const laptop = page.parts.find((one: { key: string }) => one.key === 'laptop')
+    const phone = page.parts.find((one: { key: string }) => one.key === 'phone')
+    expect(laptop.blocks[0]).toMatchObject({
+      name: 'Scan this optional pairing QR on this laptop',
+      words: '█▀\n▄█',
+      qr: true,
+    })
+    expect(laptop.rows.find((one: { key: string }) => one.key === 'code')).toMatchObject({
+      name: 'Optional pairing link for this laptop',
+      long: url,
+    })
+    expect(phone.blocks).toEqual([])
+    expect(phone.rows.some((one: { key: string }) => one.key === 'code')).toBe(false)
+    expect(phone.presses).toEqual([])
+  })
+
+  it('reads the pairing URL’s protocol and hostname, including 127.0.0.1', () => {
+    const cardFor = (url: string) =>
+      devicesPage(
+        {
+          ...AWAY(NOW),
+          remote: { url: null, said: 'Install Tailscale and sign in with HTTPS' },
+          code: { url, device: 'new-laptop', secondsLeft: 300, qr: ['█▀'] },
+        },
+        'phone1',
+        told,
+        NOW,
+      ).parts
+    for (const host of ['localhost', '127.0.0.1']) {
+      const parts = cardFor(`http://${host}:7777/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8`)
+      const laptop = parts.find((one: { key: string }) => one.key === 'laptop')
+      const phone = parts.find((one: { key: string }) => one.key === 'phone')
+      expect(
+        laptop.rows.some((one: { key: string }) => one.key === 'code'),
+        host,
+      ).toBe(true)
+      expect(
+        phone.rows.some((one: { key: string }) => one.key === 'code'),
+        host,
+      ).toBe(false)
+    }
+    const parts = cardFor('https://localhost:7777/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8')
+    expect(parts.find((one: { key: string }) => one.key === 'laptop').rows).toHaveLength(1)
+    expect(
+      parts
+        .find((one: { key: string }) => one.key === 'phone')
+        .rows.some((one: { key: string }) => one.key === 'code'),
+    ).toBe(true)
   })
 
   it('sign out another, and this one only from its own press', () => {

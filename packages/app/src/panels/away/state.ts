@@ -92,6 +92,10 @@ export const AWAY_CONTROLS = {
   open: 'away-open',
   /** The same link, put on the clipboard. */
   copy: 'away-copy',
+  /** This laptop's own localhost link, which carries no pairing ticket. */
+  localOpen: 'away-local-open',
+  /** The localhost link, put on the clipboard. */
+  localCopy: 'away-local-copy',
   /** Let the device that is asking in. */
   allow: 'away-allow',
   /** Refuse it. */

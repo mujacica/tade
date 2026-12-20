@@ -2,6 +2,8 @@ import {
   AWAY_ITSELF,
   type AwayAnswer,
   type AwayAsk,
+  blocksFor,
+  codeFor,
   noPairingSaid,
   type PendingCode,
   pairingUrl,
@@ -11,7 +13,7 @@ import {
   type WebAway,
   writeCode,
 } from '@tade/web'
-import { deviceViews, type PanelFacts, publicOf } from './web-panel.ts'
+import { deviceViews, localOf, type PanelFacts, publicOf, remoteOf } from './web-panel.ts'
 import { revokeEvery, revokeOne, type Sessions } from './web-sessions.ts'
 
 // This machine's away view, answered for the page's own AWAY screen
@@ -96,11 +98,14 @@ async function press(
     }
     const now = facts.now
     const written = await writeCode(deps.home, { host: new URL(base).host, label: '' }, now)
+    const url = `${base}#t=${written.secret}`
+    const qr = codeFor(url)
     return {
       code: {
-        url: `${base}#t=${written.secret}`,
+        url,
         device: written.device,
         secondsLeft: Math.max(0, Math.ceil((written.until - now) / 1000)),
+        ...(qr === null ? {} : { qr: blocksFor(qr) }),
       },
       cannot: null,
     }
@@ -153,6 +158,8 @@ async function answerOf(
     bind: facts.surface.bind,
     bound: [...facts.bound],
     reachable: facts.listening ? reachableOf(facts) : [],
+    local: localOf(facts),
+    remote: remoteOf(facts),
     public: shown === null ? null : { name: shown.name, up: shown.up, lines: [...shown.lines] },
     devices: deviceViews(facts, AWAY_ITSELF),
     codes,

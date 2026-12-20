@@ -25,6 +25,11 @@ const ANSWER: AwayAnswer = {
   bind: 'loopback',
   bound: ['127.0.0.1:7654'],
   reachable: ['tade.example.com'],
+  local: { url: 'http://localhost:7654', loopback: 'http://127.0.0.1:7654' },
+  remote: {
+    url: 'https://tade.example.com',
+    said: 'Public name · pairing and a passkey are required',
+  },
   public: { name: 'tade.example.com', up: true, lines: [] },
   devices: [
     {
@@ -122,8 +127,25 @@ describe('this machine’s away view, for the page', () => {
       id: `device${at}`,
       label: long,
     }))
-    const cut = awayFor({ ...ANSWER, devices: many, problem: long, bound: [long] })
+    const cut = awayFor({
+      ...ANSWER,
+      devices: many,
+      problem: long,
+      bound: [long],
+      local: { url: long, loopback: long },
+      remote: { url: long, said: long },
+      code: {
+        url: long,
+        device: 'device0',
+        secondsLeft: 1,
+        qr: Array.from({ length: 101 }, () => long),
+      },
+    })
     expect(AwayAnswerSchema.safeParse(cut).success).toBe(true)
+    expect(cut.local?.url).toHaveLength(2048)
+    expect(cut.remote?.said).toHaveLength(600)
+    expect(cut.code?.qr).toHaveLength(100)
+    expect(cut.code?.qr?.[0]).toHaveLength(200)
     // The newest are kept: a list appended to in pairing order ends with the newest.
     expect(cut.devices).toHaveLength(AWAY_DEVICES_MOST)
     expect(cut.devices.at(-1)?.id).toBe(`device${AWAY_DEVICES_MOST + 5}`)

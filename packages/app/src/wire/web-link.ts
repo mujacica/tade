@@ -30,6 +30,29 @@ export function isLink(control: string): boolean {
   return control === AWAY_CONTROLS.open || control === AWAY_CONTROLS.copy
 }
 
+/** Whether a control is the laptop's own localhost link, which holds no ticket. */
+export function isLocalLink(control: string): boolean {
+  return control === AWAY_CONTROLS.localOpen || control === AWAY_CONTROLS.localCopy
+}
+
+/** Open or copy the localhost address read from the listener at the press. */
+export async function carryLocalLink(
+  wire: Wiring,
+  control: string,
+  url: string | null | undefined,
+  deps: { copy(text: string): Promise<boolean> },
+): Promise<void> {
+  if (url === null || url === undefined) throw new Error('Away is not listening on localhost now.')
+  if (control === AWAY_CONTROLS.localOpen) {
+    const opener = openerForLink(url)
+    if (opener.kind === 'detached') await (wire.opts.open ?? launch)(opener)
+    flash(wire, 'opened Away on this laptop')
+    return
+  }
+  if (!(await deps.copy(url))) throw new Error('The localhost address could not be copied.')
+  flash(wire, 'copied the localhost address')
+}
+
 /**
  * Open the link the panel draws now, or copy it. Throws a sentence for the
  * panel to say where none is outstanding — a code that ran out between the

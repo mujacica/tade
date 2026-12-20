@@ -96,6 +96,10 @@ function heldState(over: { tasks?: number } = {}) {
       reads.push('spendToday')
       return { byTask: {} }
     },
+    apiKeySpend: () => {
+      reads.push('apiKeySpend')
+      return []
+    },
     queueFacts: () => {
       reads.push('queueFacts')
       return { tasks: new Map(), finished: new Map(), events: [], now: 1_000 }
@@ -749,6 +753,37 @@ describe('the link the code carries', () => {
     }
     expect(machine.desk.opened).toEqual([])
     expect(machine.desk.copied).toEqual([])
+  })
+})
+
+describe('the laptop’s own link', () => {
+  it('opens the localhost URL and port the listener actually bound, with no pairing ticket', async () => {
+    const machine = await wiring({ web: { enabled: true } })
+    await machine.away.open()
+    const view = await viewOf(machine.away)
+    const url = view.local?.url
+    if (url === undefined) throw new Error('the listener has a localhost URL')
+    expect(url).toBe(`http://localhost:${view.bound[0]?.split(':').pop()}`)
+    await carry(machine.away, 'away-local-open')
+    expect(machine.desk.opened).toHaveLength(1)
+    expect(machine.desk.opened[0]?.args).toContain(url)
+    expect(machine.at().flash?.text).toBe('opened Away on this laptop')
+    expect(machine.desk.copied).toEqual([])
+    ticketNowhere(machine)
+  })
+
+  it('copies that localhost URL, not the pairing link', async () => {
+    const machine = await wiring({ web: { enabled: true } })
+    await machine.away.open()
+    const view = await viewOf(machine.away)
+    const url = view.local?.url
+    if (url === undefined) throw new Error('the listener has a localhost URL')
+    await carry(machine.away, 'away-local-copy')
+    expect(machine.desk.copied).toEqual([url])
+    expect(url).not.toBe(view.ticket?.url)
+    expect(machine.at().flash?.text).toBe('copied the localhost address')
+    expect(machine.desk.opened).toEqual([])
+    ticketNowhere(machine)
   })
 })
 

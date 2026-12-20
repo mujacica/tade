@@ -145,6 +145,18 @@ export function plainScreen(ctx, shell) {
 
   /** A press whose door is its own: what it answers is the screen as it is now. */
   async function sendOwn(press, filled) {
+    // An address is copied here, not sent to the machine; a pairing link stays
+    // in this page's memory just as it does in the answer that drew it.
+    if (press.post.does === 'copy') {
+      const words = press.post.text ?? ''
+      try {
+        await navigator.clipboard.writeText(words)
+        say('Copied.', true)
+      } catch (refused) {
+        say(`This browser did not let it be copied: ${refused.message}. It is ${words}.`, false)
+      }
+      return
+    }
     // Shown by this page's own worker: the machine is asked to send nothing.
     if (press.post.does === 'notify-test') {
       const { shown, why } = await showTest()
@@ -452,6 +464,7 @@ export function plainScreen(ctx, shell) {
 
   function partIn(node, part) {
     const [head, lead, held, blocks, presses, rows] = node.children
+    node.classList.toggle('is-half', part.half === true)
     const why = [...new Set(part.rows.map(heldAt).filter((one) => one !== ''))]
     keyed(
       held,
@@ -485,7 +498,11 @@ export function plainScreen(ctx, shell) {
         into(
           el('div', { class: 'plain-block' }),
           el('h4', { text: one.name }),
-          el('pre', { class: one.code === true ? 'is-code' : '', text: one.words }),
+          el('pre', {
+            class: one.qr === true ? 'is-code is-qr' : one.code === true ? 'is-code' : '',
+            text: one.words,
+            attrs: one.qr === true ? { role: 'img', 'aria-label': one.name } : {},
+          }),
         ),
       ),
     )
@@ -510,6 +527,7 @@ export function plainScreen(ctx, shell) {
 
   function draw() {
     if (page === null || place === null) return
+    parts.classList.toggle('away-devices', place.view === 'devices')
     const onHome = place.view === 'settings' && place.at === ''
     home.update({ tabs: page.tabs, typed: wanted, on: onHome })
     const group = page.tabs.find((one) => one.on)?.at ?? place.at.split('/')[0]

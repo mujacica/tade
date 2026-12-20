@@ -9,7 +9,11 @@ import { AWAY } from './desk-plain-world.ts'
 // which takes nothing that changes anything but as JSON (`guard.ts`).
 
 const NOW = Date.parse('2026-12-03T09:00:00.000Z')
-const was = { document: Reflect.get(globalThis, 'document'), fetch: globalThis.fetch }
+const was = {
+  document: Reflect.get(globalThis, 'document'),
+  fetch: globalThis.fetch,
+  navigator: Reflect.get(globalThis, 'navigator'),
+}
 const put = (name: string, value: unknown) =>
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
 let doc: StillDocument
@@ -20,18 +24,19 @@ beforeEach(() => {
 afterEach(() => {
   put('document', was.document)
   put('fetch', was.fetch)
+  put('navigator', was.navigator)
 })
 
 const settled = () => new Promise((done) => setTimeout(done, 5))
 
 /** The Devices screen over a machine that answers `status` to a sign-out. */
-async function devices(status: number) {
+async function devices(status: number, answer: unknown = AWAY(NOW)) {
   const sent: { method: string; path: string; type: string | undefined; body: unknown }[] = []
   put('fetch', async (path: string, how: { method: string; headers: object; body?: string }) => {
     const type: string | undefined = Reflect.get(how.headers, 'content-type')
     sent.push({ method: how.method, path, type, body: how.body })
     const gone = how.method === 'DELETE'
-    const body = gone ? (status === 200 ? {} : { error: 'bad_origin', said: 'No.' }) : AWAY(NOW)
+    const body = gone ? (status === 200 ? {} : { error: 'bad_origin', said: 'No.' }) : answer
     return { status: gone ? status : 200, json: async () => body }
   })
   let out = 0
@@ -72,6 +77,45 @@ async function devices(status: number) {
   }
   return { sent, shell, press, out: () => out }
 }
+
+describe('copying an Away address', () => {
+  it('copies the laptop’s localhost URL in the browser and sends nothing to the machine', async () => {
+    const one = await devices(200)
+    const copied: string[] = []
+    put('navigator', {
+      clipboard: {
+        writeText: async (words: string) => {
+          copied.push(words)
+        },
+      },
+    })
+    const before = one.sent.length
+    const button = one.shell.col
+      .querySelectorAll('button')
+      .find((one) => one.textContent === 'Copy localhost address')
+    if (button === undefined) throw new Error('no Copy localhost address')
+    button.dispatchEvent(new StillEvent('click'))
+    await settled()
+    expect(copied).toEqual(['http://localhost:7777'])
+    expect(one.sent).toHaveLength(before)
+    expect(one.shell.col.textContent).toContain('Copied.')
+  })
+})
+
+describe('drawing the two ways in', () => {
+  it('draws two half-width cards and the phone’s QR as a labelled image', async () => {
+    const url = 'https://tade.example.com/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8'
+    const one = await devices(200, {
+      ...AWAY(NOW),
+      code: { url, device: 'new-phone', secondsLeft: 300, qr: ['█▀', '▄█'] },
+    })
+    expect(one.shell.col.querySelectorAll('.plain-part.is-half')).toHaveLength(2)
+    const qr = one.shell.col.querySelectorAll('pre.is-qr')[0]
+    expect(qr?.textContent).toBe('█▀\n▄█')
+    expect(qr?.getAttribute('role')).toBe('img')
+    expect(qr?.getAttribute('aria-label')).toBe('Scan this QR code with the phone')
+  })
+})
 
 describe('signing this device out', () => {
   it('is sent as JSON at the second press, and leads to the pairing page', async () => {

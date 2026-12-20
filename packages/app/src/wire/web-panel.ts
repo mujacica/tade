@@ -87,6 +87,8 @@ export function awayView(facts: PanelFacts): AwayView {
     bound: facts.bound,
     reachable: facts.surface.bind === 'lan' ? routesOf(networkInterfaces()) : ['localhost'],
     machine: MACHINE,
+    local: localOf(facts),
+    remote: remoteOf(facts),
     ticket:
       facts.ticket === null
         ? null
@@ -118,6 +120,46 @@ export function awayView(facts: PanelFacts): AwayView {
     tailnet: tailnetOf(facts),
     ...(pairingUrl(facts.surface) === null ? { cannotPair: noPairingSaid(facts.surface) } : {}),
   }
+}
+
+/** This laptop's own door, read from the socket rather than the configured port. */
+export function localOf(facts: PanelFacts): AwayView['local'] {
+  if (!facts.listening) return null
+  const port = facts.bound.map((one) => /:(\d+)$/.exec(one)?.[1]).find((one) => one !== undefined)
+  if (port === undefined) return null
+  return { url: `http://localhost:${port}`, loopback: `http://127.0.0.1:${port}` }
+}
+
+/** The phone's HTTPS door, and the pairing and passkey it asks for. */
+export function remoteOf(facts: PanelFacts): AwayView['remote'] {
+  if (!facts.listening) return null
+  const pairing = pairingUrl(facts.surface)
+  const why = facts.tailnet?.why ?? null
+  const setup =
+    why === 'Tailscale is not on this machine'
+      ? 'Install Tailscale and sign in with HTTPS, or turn on Settings › Away view › Home network'
+      : (why ?? 'Set up Tailscale with HTTPS, or turn on Settings › Away view › Home network')
+  if (pairing === null) return { url: null, said: setup }
+  let url: URL
+  try {
+    url = new URL(pairing)
+  } catch (err) {
+    if (err instanceof TypeError) return { url: null, said: `${setup} — ${err.message}` }
+    throw err
+  }
+  // localhost is this laptop's card, never a phone's: on a phone it names the phone.
+  if (url.protocol !== 'https:') return { url: null, said: setup }
+  const access = 'pairing and a passkey are required'
+  if (facts.surface.tailnet === url.hostname)
+    return { url: url.origin, said: `Tailscale · ${access}` }
+  const network = facts.surface.network
+  if (network !== null && network !== undefined && url.host === `${network.name}:${network.port}`) {
+    return { url: url.origin, said: `Home network · ${access}` }
+  }
+  if (facts.surface.publicName === url.hostname) {
+    return { url: url.origin, said: `Public name · ${access}` }
+  }
+  return { url: url.origin, said: `Trusted HTTPS name · ${access}` }
 }
 
 /**

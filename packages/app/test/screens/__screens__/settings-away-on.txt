@@ -7,54 +7,54 @@
     │                            ▕│▌                          on: listening while this window is open, with the   █│    
    ⠋│  Models                    ▕│▌                          code to pair shown here                             █│    
     │                            ▕│▌                                                                              █│    
-    │  Orchestrator              ▕│ ● On — only this Mac can reach it                                   port 7654 █│    
+    │  Orchestrator              ▕│ ● On — this Mac and your tailnet reach it                           port 7654 █│    
  ▸ S│                            ▕│                                                                               █│    
- ▸ A│  Queue                     ▕│ PAIR A DEVICE                                                       New code  █│    
- ▾ C│                            ▕│                                                                               █│    
-  M │  Checks                    ▕│                                                                               █│    
-  A │                            ▕│      █▀▀▀▀▀█ ███▄▄█▀▀█▀█▀▄▀ █  █▀▀▀▀▀█                                        █│    
-  M │  Voice                     ▕│      █ ███ █ ▄▀    ▄ ▄▀ ▀▀ █▄  █ ███ █                                        █│    
-    │                            ▕│      █ ▀▀▀ █  ▀ █▄▄▀  ▄▄▄▀█▀▀█ █ ▀▀▀ █                                        █│    
- ▾ F│  Window                    ▕│      ▀▀▀▀▀▀▀ █ █▄█ ▀ ▀▄█ █ █▄█ ▀▀▀▀▀▀▀                                        █│    
-   ▾│                            ▕│      ▀ ▀█▄▀▀▀▄▄▄▀▄ █  ▀▀▄▀█▄█  █  █▄▀▀                                        █│    
-    │▌ Away view                 ▕│      ▀█▀█▄▀▀▄▄▀▀ █▄█  ▀▄▄▄▀█▀▄▀██▀█ ██                                        █│    
-    │▌                           ▕│       ▀▀ ▀▀▀▄▀██ ▄  ▀▄▄█▄█▀█▀█▄ █▀▀▄█                                         █│    
-   ▸│  Intake                    ▕│      ▀▀█ ▀ ▀█▄▄▀  ▀▀▀█ ▄█ ██▄▄ ▀▄█▄█                                          █│    
-    │                            ▕│      ▀▀█ ▀▀▀▀█▄█  ▀▄█▀▄▀▀ ▀▀█▄██ ██▀ ▄                                        █│    
-    │  Projects              ● 1 ▕│       █ ▀█ ▀▄▀██▀ ▄ █▀▀ ▄   ▄ █ ▄█ ▀█                                         █│    
-    │                            ▕│      ▄▀▄▀█▀▀▀ ▄▄▀▄█▀▄  █████▄█ ▄▀▀█▀▀▄                                        █│    
- ▸ N│  Journal                   ▕│       ▄█▄ ▀▀ ▄ ▀█▄ ▀ █▀▄▄█ █▀▀▀▄ █▀▀█▀                                        █│    
- ▾ G│                            ▕│      ▀  ▀▀ ▀ ▄█ ▄ ▄▀█ █ ██ ▄▄█▀▀▀██ █                                         █│    
-   r│  Telemetry                 ▕│      █▀▀▀▀▀█ █▄▄▀▀▄  ▀  ██▄ ██ ▀ █ ▄▀                                         █│    
-   b│                            ▕│      █ ███ █ ▄ █▄▀█▀  █▄▄██▀██▀▀▀▀ ▀ █                                        █│    
-   f│  Shortcuts                 ▕│      █ ▀▀▀ █ ▀▀█▄ ▀▀▄▄▄█     ▀ ▀▀▄▀▀ ▄                                        █│    
-   w│                            ▕│      ▀▀▀▀▀▀▀ ▀▀▀▀ ▀ ▀ ▀▀▀▀▀▀▀  ▀   ▀                                          █│    
-   p│  Accounts              ● 1 ▕│                                                                               █│    
+ ▸ A│  Queue                     ▕│ THIS LAPTOP                                                                   █│    
+ ▾ C│                            ▕│ http://localhost:7654                                            Open   Copy  █│    
+  M │  Checks                    ▕│ No pairing or passkey needed on this Mac.                                     █│    
+  A │                            ▕│ Also http://127.0.0.1:7654                                                    █│    
+  M │  Voice                     ▕│                                                                               █│    
+    │                            ▕│ PHONE & OTHER DEVICES                                                         █│    
+ ▾ F│  Window                    ▕│ https://studio.yak-bebop.ts.net                                               █│    
+   ▾│                            ▕│ Tailscale · pairing and a passkey are required                                █│    
+    │▌ Away view                 ▕│ PAIR A DEVICE                                                       New code  █│    
+    │▌                           ▕│                                                                               █│    
+   ▸│  Intake                    ▕│                                                                               █│    
+    │                            ▕│      █▀▀▀▀▀█ ▄█▀█▀▄▀  ██ ▄▄█   █▀▀▀▀▀█                                        █│    
+    │  Projects              ● 1 ▕│      █ ███ █ █ ▄  ▄▄▄▀▄▀ ▀█▄▄█ █ ███ █                                        █│    
+    │                            ▕│      █ ▀▀▀ █  ▄    █ ▀▄█▀▄▄█▀▄ █ ▀▀▀ █                                        █│    
+ ▸ N│  Journal                   ▕│      ▀▀▀▀▀▀▀ █ ▀▄█ █ █ █ ▀ █▄▀ ▀▀▀▀▀▀▀                                        █│    
+ ▾ G│                            ▕│      ▀▄▄ ▄▄▀ █▄▀▄██▀▄ █▄▄  ▄█▀▀▀ ▄██▀                                         █│    
+   r│  Telemetry                 ▕│      █▀█▀█▀▀█▄▀▀▄█  █▄  ▄ ▀▄ ▀█▀▄█▄█▀                                         █│    
+   b│                            ▕│      ▀█  █ ▀▀▀▄▀▄▀▀▀ ██ ▀▄▄ ▀▀▄▀   ▄██                                        █│    
+   f│  Shortcuts                 ▕│      ▀ █▀ ▀▀▄▄▀▄ █  ▀ ▀ ▄█ █▄▀█▀█▄██▀▄                                        █│    
+   w│                            ▕│      ▄ ▄▄▀▀▀▄█▀▀▀▀  █ ▀ █▄ █▄▀█▄▀▀▄▄▄█                                        █│    
+   p│  Accounts              ● 1 ▕│        ▀ ▀▀▀█▀ ▄ ▄ ██ ▀█▀▄ ▀▀ █▀▀▄██▄█                                        █│    
+    │                            ▕│      █ ▀▄▄█▀█ ▀▄ ▀ ▄█▀▀ █ █▀▄ █ ▄█▀ ▀▀                                        █│    
+    │  Updates                   ▕│      █  ██▄▀▀▀▄▄█▀▄▀▀▄ █▄█▀▄▄▄▄▄ ▀██▀▄                                        █│    
+    │                            ▕│      ▀▀▀▀  ▀▀▄▄ ▄▀█▄█▄ ██▀▄ ██▀▀▀█ ▄ ▄                                        █│    
+    │                            ▕│      █▀▀▀▀▀█  ▀▄ ▀ █▀ ▀▄▄█▀▄██ ▀ █▄█ ▄                                        █│    
+    │                            ▕│      █ ███ █  █▄███▀█▀▄ █▀ ▀ ██▀██▀▄█▄                                        █│    
+    │                            ▕│      █ ▀▀▀ █  █▄█▄  █▀ ▄█▄▀█▄▀  ██▀▄▀▀                                        █│    
+    │                            ▕│      ▀▀▀▀▀▀▀ ▀ ▀▀  ▀▀▀▀    ▀ ▀  ▀   ▀                                         █│    
     │                            ▕│                                                                               █│    
-    │  Updates                   ▕│                                                                               █│    
-    │                            ▕│ http://localhost:7654/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8             Open   Copy  █│    
-    │                            ▕│ Open the link on this Mac · 1:24 left                                         █│    
     │                            ▕│                                                                               █│    
-    │                            ▕│ DEVICES  1 paired · 1 connected                                               █│    
     │                            ▕│                                                                               █│    
-    │                            ▕│  ● iPhone  connected now                                            Sign out  █│    
-    │                            ▕│    phone · from your network · paired Fri 11 Sep 09:12                        █│    
-    │                            ▕│                                                                               █│    
-    │                            ▕│ an agent on this machine could pair itself            Disconnect everything   █│    
-    │                            ▕│                                                                               █│    
-    │                            ▕│ Who can reach it            ◉ loopback     ○ lan                              █│    
-    │                            ▕│                                                                               █│    
-    │                            ▕│ On your home network      ────████ on                                         ▕│    
+    │                            ▕│ https://studio.yak-bebop.ts.net/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8   Open   Copy  ▕│    
+    │                            ▕│ Scan it with a phone’s camera, or open the link · 1:24 left                   ▕│    
     │                            ▕│                                                                               ▕│    
-    │                            ▕│ Port                        ‹   7654   ›                                      ▕│    
+    │                            ▕│ DEVICES  1 paired · 1 connected                                               ▕│    
     │                            ▕│                                                                               ▕│    
-    │                            ▕│ Trusted hostnames          none                                               ▕│    
+    │                            ▕│  ● iPhone  connected now                                            Sign out  ▕│    
+    │                            ▕│    phone · from your network · paired Fri 11 Sep 09:12                        ▕│    
     │                            ▕│                                                                               ▕│    
-    │                            ▕│ Public name                none                                               ▕│    
+    │                            ▕│ an agent on this machine could pair itself            Disconnect everything   ▕│    
+    │                            ▕│                                                                               ▕│    
+    │                            ▕│ Who can reach it            ◉ loopback     ○ lan                              ▕│    
 ━   │                            ▕│                                                                               ▕│   ━
-    │                            ▕│ Passkey before acting       ‹   12   ›    hours                               ▕│    
+    │                            ▕│ On your home network      ────████ on                                         ▕│    
     │                            ▕│                                                                               ▕│   ▕
-    │                            ▕│ Notification signing key   generated when it is first needed                  ▕│   ▕
+    │                            ▕│ Port                        ‹   7654   ›                                      ▕│   ▕
     │                            ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

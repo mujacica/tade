@@ -1,7 +1,9 @@
 import {
   DEVICES_SEEN_BY_AGENTS,
   LAN_IS_PLAINTEXT_SHORT,
+  NETWORK_CA_IS_HERE_SHORT,
   PUBLIC_IS_THE_INTERNET_SHORT,
+  TAILNET_IS_YOURS_SHORT,
 } from '@tade/core'
 import { blocksFor, codeFor } from '@tade/web'
 import { AWAY_CONTROLS, awayPanel } from '../../../src/panels/away/state.ts'
@@ -16,7 +18,10 @@ import { base, frame, type Scenario, utcDate } from './fixtures.ts'
 // at the door; and the devices already in, every one of them the person's own,
 // which is the list read to answer whether one of them should not be.
 
-const URL = 'http://studio.local:7654/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8'
+const NAME = 'studio.yak-bebop.ts.net'
+const URL = `https://${NAME}/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8`
+const NETWORK_URL = 'https://studio.local:7655/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8'
+const NETWORK_CODE = codeFor(NETWORK_URL)
 
 /** The strip's chip while it listens, with the one device below that has a page open. */
 const LISTENING = { on: true, devices: 1 }
@@ -34,6 +39,9 @@ function view(over: Partial<AwayView> = {}): AwayView {
     bound: ['127.0.0.1:7654', '[::1]:7654'],
     reachable: ['localhost'],
     machine: 'this Mac',
+    local: { url: 'http://localhost:7654', loopback: 'http://127.0.0.1:7654' },
+    remote: { url: `https://${NAME}`, said: 'Tailscale · pairing and a passkey are required' },
+    tailnet: { name: NAME, said: TAILNET_IS_YOURS_SHORT },
     ticket: { url: URL, secondsLeft: 84 },
     code: code === null ? [] : blocksFor(code),
     asking: null,
@@ -73,6 +81,11 @@ function atItsName(over: Partial<AwayView> = {}): AwayView {
     machine: 'ipax',
     bound: ['127.0.0.1:7654'],
     reachable: ['tade.mujacic.com'],
+    remote: {
+      url: 'https://tade.mujacic.com',
+      said: 'Public name · pairing and a passkey are required',
+    },
+    tailnet: null,
     ticket: { url: PUBLIC_URL, secondsLeft: 287 },
     code: code === null ? [] : blocksFor(code),
     public: {
@@ -111,6 +124,9 @@ export const AWAY_SCREENS: Scenario[] = [
         away: view({
           listening: false,
           bound: [],
+          local: null,
+          remote: null,
+          tailnet: null,
           ticket: null,
           code: [],
           devices: [],
@@ -122,9 +138,9 @@ export const AWAY_SCREENS: Scenario[] = [
   {
     name: 'away-pairing',
     about:
-      'On, on this machine alone: the code to scan, the address under it, how long it has left, ' +
-      'and every device already paired — because seeing the whole list is the real answer to ' +
-      'one having been added by something running here.',
+      'On with two ways in: this laptop at its localhost address with no pairing or passkey, ' +
+      'and phones at the Tailscale HTTPS name with a QR code, pairing link and passkey. Below ' +
+      'them, every device already paired — the answer to one having been added here.',
     state: { ...base(), panel: awayPanel() },
     frame: frame({ date: utcDate, remote: LISTENING, panel: { away: view() } }),
   },
@@ -142,6 +158,19 @@ export const AWAY_SCREENS: Scenario[] = [
           bind: 'lan',
           bound: ['0.0.0.0:7654', '[::]:7654'],
           reachable: ['192.168.1.10'],
+          remote: {
+            url: 'https://studio.local:7655',
+            said: 'Home network · pairing and a passkey are required',
+          },
+          tailnet: null,
+          network: {
+            at: 'studio.local:7655',
+            up: true,
+            ca: 'http://studio.local:7655/ca',
+            said: NETWORK_CA_IS_HERE_SHORT,
+          },
+          ticket: { url: NETWORK_URL, secondsLeft: 84 },
+          code: NETWORK_CODE === null ? [] : blocksFor(NETWORK_CODE),
         }),
       },
     }),
@@ -237,9 +266,9 @@ export const AWAY_SCREENS: Scenario[] = [
   {
     name: 'away-at-its-public-name',
     about:
-      'On, and reached at its public name with its certificate: the code carries the public ' +
-      'https link and not localhost, with how long it is good for, and the devices paired ' +
-      'here, each with Sign out.',
+      'On with two ways in: this laptop at localhost with no pairing or passkey, and phones at ' +
+      'the public HTTPS name with its certificate, a QR code, pairing link and passkey. Below ' +
+      'them, the devices paired here, each with Sign out.',
     state: { ...base(), panel: awayPanel() },
     frame: frame({ date: utcDate, remote: LISTENING, panel: { away: atItsName() } }),
   },

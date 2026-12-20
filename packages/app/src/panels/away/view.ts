@@ -52,6 +52,10 @@ export interface AwayView {
   reachable: readonly string[]
   /** What this machine is called in a sentence: `this Mac`, `this machine`. */
   machine: string
+  /** This laptop's own door, with the port the listener actually bound. Null while off. */
+  local: { url: string; loopback: string } | null
+  /** The phone's HTTPS door and who must prove themselves there. Null while off. */
+  remote: { url: string | null; said: string } | null
   /** The pairing URL the code carries, and how long it has left. */
   ticket: { url: string; secondsLeft: number } | null
   /** The code itself, as half-block rows. Empty where it could not be made. */
@@ -240,29 +244,6 @@ function headOf(view: AwayView, ctx: PanelContext, inner: number, panel: boolean
     // is the bind setting's own `means`.
     lines.push(...said(row, inner, { said: `▲ ${view.lan}`, tone: skin.waiting }))
   }
-  const tailnet = view.tailnet ?? null
-  if (tailnet !== null) {
-    // Said once, above the home network's door: which https a phone gets.
-    lines.push(
-      ...said(row, inner, {
-        said:
-          tailnet.name === null
-            ? `○ Tailscale — ${tailnet.said}`
-            : `● ${tailnet.name}: ${tailnet.said}`,
-        tone: tailnet.name === null ? skin.hint : skin.done,
-      }),
-    )
-  }
-  const network = view.network ?? null
-  if (network !== null) {
-    // Who your wifi lets in, said the way a LAN is and for the same reason.
-    lines.push(
-      ...said(row, inner, {
-        said: network.up ? `● ${network.at}: ${network.said}` : `○ ${network.at} — ${network.said}`,
-        tone: network.up ? skin.waiting : skin.hint,
-      }),
-    )
-  }
   if (view.public !== null) {
     // The internet, said the way a LAN is and for the same reason; then what
     // the health look found, a loud line red and first, because a certificate
@@ -294,9 +275,9 @@ function middleOf(
   const row = () => new Row(inner, skin, ctx.pointer)
   const lines: Line[] = []
   if (view.asking !== null) lines.push(...askingCard(view.asking, ctx, inner, keys), blank(inner))
-  // Off, there is nothing to pair with and the status line has said so; the
+  // Off, there is nothing to reach and the status line has said so; the
   // devices still follow, because the list is the mitigation either way.
-  if (view.listening) lines.push(...pairingOf(view, ctx, inner), blank(inner))
+  if (view.listening) lines.push(...addressesOf(view, ctx, inner), blank(inner))
 
   const live = view.devices.filter((one) => one.live).length
   const count =
@@ -326,12 +307,61 @@ function middleOf(
   return { lines, chosen: { from, to } }
 }
 
+/** The two ways in: this laptop without a login, and phones through HTTPS with one. */
+function addressesOf(view: AwayView, ctx: PanelContext, inner: number): Line[] {
+  const { skin } = ctx
+  const row = () => new Row(inner, skin, ctx.pointer)
+  const remote = view.remote
+  const lines: Line[] = [row().space().text('THIS LAPTOP', skin.label).build()]
+  if (view.local === null) {
+    lines.push(...said(row, inner, { said: 'Nothing is listening on localhost.', tone: skin.hint }))
+  } else {
+    lines.push(
+      ...linkLines(view.local.url, ctx, inner, AWAY_CONTROLS.localOpen, AWAY_CONTROLS.localCopy),
+      ...said(row, inner, {
+        said: `No pairing or passkey needed on ${view.machine}.`,
+        tone: skin.done,
+      }),
+      ...said(row, inner, { said: `Also ${view.local.loopback}`, tone: skin.hint }),
+    )
+  }
+  // With no HTTPS door there is still the old, optional pairing on this laptop.
+  // It stays on the laptop's card, never drawn as a phone's localhost address.
+  if (
+    (remote === null || remote.url === null) &&
+    view.ticket?.url.startsWith('http://localhost:')
+  ) {
+    lines.push(blank(inner), ...pairingOf(view, ctx, inner, 'OPTIONAL PAIRING ON THIS LAPTOP'))
+  }
+  lines.push(blank(inner), row().space().text('PHONE & OTHER DEVICES', skin.label).build())
+  if (remote === null || remote.url === null) {
+    lines.push(
+      ...said(row, inner, {
+        said: `Not set up — ${remote?.said ?? 'nothing is listening'}`,
+        tone: skin.waiting,
+      }),
+    )
+    return lines
+  }
+  lines.push(
+    ...said(row, inner, { said: remote.url, tone: skin.link }),
+    ...said(row, inner, { said: remote.said, tone: skin.hint }),
+    ...pairingOf(view, ctx, inner),
+  )
+  return lines
+}
+
 /** A heading with New code at its right, then the code, its link and how to use them. */
-function pairingOf(view: AwayView, ctx: PanelContext, inner: number): Line[] {
+function pairingOf(
+  view: AwayView,
+  ctx: PanelContext,
+  inner: number,
+  title = 'PAIR A DEVICE',
+): Line[] {
   const { skin } = ctx
   const row = () => new Row(inner, skin, ctx.pointer)
   const code: Target = { kind: 'control', id: AWAY_CONTROLS.code }
-  const heading = row().space().text('PAIR A DEVICE', skin.label)
+  const heading = row().space().text(title, skin.label)
   if (view.bind === 'lan' && view.reachable.length === 0) {
     // `routesOf` says there is no way off this machine. A code for an address
     // nobody can reach is worse than saying so.
@@ -397,10 +427,16 @@ function pairingOf(view: AwayView, ctx: PanelContext, inner: number): Line[] {
  * It is a link in the terminal's own sense as well (`hyperlink`), for a
  * terminal that offers its own open and copy on one.
  */
-function linkLines(url: string, ctx: PanelContext, inner: number): Line[] {
+function linkLines(
+  url: string,
+  ctx: PanelContext,
+  inner: number,
+  openId: string = AWAY_CONTROLS.open,
+  copyId: string = AWAY_CONTROLS.copy,
+): Line[] {
   const { skin } = ctx
-  const open: Target = { kind: 'control', id: AWAY_CONTROLS.open }
-  const copy: Target = { kind: 'control', id: AWAY_CONTROLS.copy }
+  const open: Target = { kind: 'control', id: openId }
+  const copy: Target = { kind: 'control', id: copyId }
   const buttons = (r: Row) => r.chip('Open', open).space().chip('Copy', copy).space()
   const look = (part: string) => skin.hyperlink(url, skin.link(part))
   const line = (part: string) => new Row(inner, skin, ctx.pointer).space().text(part, look, open)

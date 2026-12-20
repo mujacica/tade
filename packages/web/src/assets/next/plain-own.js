@@ -5,7 +5,15 @@
 
 import { momentsIn } from '../figures.js'
 
-const part = (key, title, over = {}) => ({ key, title, said: '', rows: [], presses: [], ...over })
+const part = (key, title, over = {}) => ({
+  key,
+  title,
+  said: '',
+  blocks: [],
+  rows: [],
+  presses: [],
+  ...over,
+})
 const row = (key, name, over = {}) => ({
   key,
   name,
@@ -165,6 +173,33 @@ const AWAY = '/api/away'
 /** `away` is the machine's answer, `mine` this device's id, `told` the notification standing. */
 export function devicesPage(away, mine, told, now) {
   const call = (words, body, over) => press(words, { path: AWAY, body }, over)
+  const local = away.local ?? null
+  const remote = away.remote ?? null
+  const laptopCode = laptopCodeOf(away.code?.url)
+  const pairingRows =
+    away.code === null
+      ? away.codes.map((one) =>
+          row(`code:${one.device}`, 'A code waits to be used', {
+            said: `${Math.ceil(one.secondsLeft / 60)} min left`,
+          }),
+        )
+      : [
+          row(
+            'code',
+            laptopCode
+              ? 'Optional pairing link for this laptop'
+              : 'Pairing link for the other device',
+            {
+              said: `${Math.ceil(away.code.secondsLeft / 60)} min left`,
+              long: away.code.url,
+              presses: [press('Copy pairing link', { does: 'copy', text: away.code.url })],
+            },
+          ),
+        ]
+  const qrBlock = (name) =>
+    away.code?.qr === undefined
+      ? []
+      : [{ name, words: away.code.qr.join('\n'), code: true, qr: true }]
   return page('devices', {
     said: away.problem ?? '',
     parts: [
@@ -185,10 +220,59 @@ export function devicesPage(away, mine, told, now) {
           press('Sign out this device', { does: 'sign-out' }, { sure: 'Sign out? Press again' }),
         ],
       }),
-      part('reach', 'Reached at', {
-        said: away.listening ? '' : 'Nothing listens now.',
+      part('laptop', 'This laptop', {
+        half: true,
+        said:
+          local === null
+            ? 'Nothing listens on localhost now.'
+            : 'No pairing or passkey needed here.',
+        blocks: laptopCode ? qrBlock('Scan this optional pairing QR on this laptop') : [],
         rows: [
-          ...away.reachable.map((one) => row(`at:${one}`, one)),
+          ...(local === null
+            ? []
+            : [
+                row('localhost', local.url, {
+                  long: `Also ${local.loopback}`,
+                  facts: [fact('Access', 'Open directly in a browser on this laptop', 'good')],
+                  presses: [
+                    press('Copy localhost address', {
+                      does: 'copy',
+                      text: local.url,
+                    }),
+                  ],
+                }),
+              ]),
+          ...(laptopCode ? pairingRows : []),
+        ],
+        presses:
+          remote === null || remote.url === null
+            ? [
+                call(away.code === null ? 'Show optional pairing QR' : 'Make a new pairing link', {
+                  press: 'code',
+                }),
+              ]
+            : [],
+      }),
+      part('phone', 'Phone & other devices', {
+        half: true,
+        said:
+          away.cannot ??
+          (remote === null
+            ? 'Nothing listens now.'
+            : remote.url === null
+              ? `Not set up — ${remote.said}`
+              : remote.said),
+        blocks: laptopCode ? [] : qrBlock('Scan this QR code with the phone'),
+        rows: [
+          ...(remote?.url === null || remote === null
+            ? []
+            : [
+                row('https', remote.url, {
+                  url: remote.url,
+                  facts: [fact('Access', 'Pairing and a passkey are required', 'warn')],
+                  presses: [press('Copy HTTPS address', { does: 'copy', text: remote.url })],
+                }),
+              ]),
           ...(away.public === null
             ? []
             : [
@@ -198,11 +282,6 @@ export function devicesPage(away, mine, told, now) {
                   facts: away.public.lines.map((one) => fact('', one.said, one.loud ? 'bad' : '')),
                 }),
               ]),
-        ],
-      }),
-      part('pair', 'Pair a device', {
-        said: away.cannot ?? '',
-        rows: [
           // A device at the door with this machine's own code: let in or turned away here.
           ...(away.asking === null || away.asking === undefined
             ? []
@@ -221,20 +300,16 @@ export function devicesPage(away, mine, told, now) {
                   ],
                 }),
               ]),
-          ...(away.code === null
-            ? away.codes.map((one) =>
-                row(`code:${one.device}`, 'A code waits to be used', {
-                  said: `${Math.ceil(one.secondsLeft / 60)} min left`,
-                }),
-              )
-            : [
-                row('code', 'Open this link on the other device', {
-                  said: `${Math.ceil(away.code.secondsLeft / 60)} min left`,
-                  long: away.code.url,
-                }),
-              ]),
+          ...(laptopCode ? [] : pairingRows),
         ],
-        presses: [call('Make a pairing link', { press: 'code' })],
+        presses:
+          remote === null || remote.url === null
+            ? []
+            : [
+                call(away.code === null ? 'Show QR and pairing code' : 'Make a new pairing link', {
+                  press: 'code',
+                }),
+              ],
       }),
       // This machine linked to a Tade Server, approved at that server's desk with
       // your passkey, as `tade server link` does.
@@ -294,6 +369,18 @@ export function devicesPage(away, mine, told, now) {
       }),
     ],
   })
+}
+
+/** Whether a pairing link belongs on this laptop, rather than on a phone's card. */
+function laptopCodeOf(url) {
+  if (typeof url !== 'string') return false
+  try {
+    const at = new URL(url)
+    return at.protocol === 'http:' && (at.hostname === 'localhost' || at.hostname === '127.0.0.1')
+  } catch (err) {
+    if (err instanceof TypeError) return false
+    throw err
+  }
 }
 
 /** Where notifications stand on this device, in words. */

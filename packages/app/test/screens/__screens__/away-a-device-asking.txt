@@ -2,7 +2,7 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2           ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮laude-opus-5 ▾     ×   
                        │                                                                        │───────────────────────
- ▌ ! stripe-v15        │ ● On — only this Mac can reach it                            port 7654 │                       
+ ▌ ! stripe-v15        │ ● On — this Mac and your tailnet reach it                    port 7654 │                       
  ▌   wants you to appro│                                                                        │                       
                        │ ╭─ A DEVICE WANTS TO PAIR ───────────────────────────────────────────╮ │                       
    ⠋ refunds           │ │ iPhone  from your network · 192.168.1.42                           │ │                       
@@ -12,19 +12,19 @@
  ▸ AUTOMATIONS         │ │    a     Approve        d     Refuse                               │ │                       
  ▾ CHANGES  3          │ ╰────────────────────────────────────────────────────────────────────╯ │I changed,             
   M package.json       │                                                                        │ignature.              
-  A src/webhooks.test.t│ PAIR A DEVICE                                                New code  │                       
-  M src/webhooks.ts    │                                                                        │                       
+  A src/webhooks.test.t│ THIS LAPTOP                                                            │                       
+  M src/webhooks.ts    │ http://localhost:7654                                     Open   Copy  │                       
+                       │ No pairing or passkey needed on this Mac.                              │                       
+ ▾ FILES               │ Also http://127.0.0.1:7654                                             │                       
+   ▾ src/              │                                                                        │────────────╮          
+       webhooks.test.ts│ PHONE & OTHER DEVICES                                                  │            │          
+       webhooks.ts     │ https://studio.yak-bebop.ts.net                                        │            │          
+   ▸ test/             │ Tailscale · pairing and a passkey are required                         │────────────╯          
+     package.json      │ PAIR A DEVICE                                                New code  │                       
+━   orchestrator     + │                                                                        │━━━━━━━━━   ↑     ↓   ━
                        │                                                                        │                       
- ▾ FILES               │      █▀▀▀▀▀█ ▀█▀▄▀██▀ ▀ ▄▀  ▀▀ █▀▀▀▀▀█                                 │                       
-   ▾ src/              │      █ ███ █ ▄ █▄█ ▀▄█▀▄▀▀▀▄ █ █ ███ █                                 │────────────╮          
-       webhooks.test.ts│      █ ▀▀▀ █ █▀▀▀█▀▄▄▀▄ █▄██   █ ▀▀▀ █                                 │            │          
-       webhooks.ts     │      ▀▀▀▀▀▀▀ █▄█ █ █ ▀▄▀ █▄█ ▀ ▀▀▀▀▀▀▀                                 │            │          
-   ▸ test/             │      █▄  █ ▀█▀█▄▀▀  ███▀▀▄▀▀█▀▀▀█▀█▄ ▀                                 │────────────╯          
-     package.json      │      █ ▄▄  ▀▀▀   ██▀█▄▄ ▄ ▄██▀▄   ▀ █                                  │                       
-━   orchestrator     + │       ▀▀▀▄█▀▄▀██▄ █▄▀▀▀▀  █▀█▀▄▀▀▀▀▄▀▀                                 │━━━━━━━━━   ↑     ↓   ━
-                       │      ▀ █▄▀▀▀   ▄▀█▄ █▄██ ▄█▄▀█▄▄▀ █ ▀                                  │                       
-                       │       ▀▀█▀▄▀▀▀▄▀▄ ▀▀▄▄█▀▀▄█▀▄▀ ▀ ▀█▄▀▄                                 │                      ▕
-                       │      █▄▄██▄▀▀ ▄▄█▄▀▀█▄█  ▄█ █▄ ▄  ▀ █                                  │                      ▕
+                       │      █▀▀▀▀▀█ ▄█▀█▀▄▀  ██ ▄▄█   █▀▀▀▀▀█                                 │                      ▕
+                       │      █ ███ █ █ ▄  ▄▄▄▀▄▀ ▀█▄▄█ █ ███ █                                 │                      ▕
                        │                                                                        │                      ▕
                        │ an agent on this machine could pair itself     Disconnect everything   │                      ▕
  ❯ what you say   ◆ the╰────────────────────────────────────────────────────────────────────────╯                      ▕

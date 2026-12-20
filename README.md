@@ -76,7 +76,7 @@ the agents spent — never graded by the agent that did it, and never remembered
 - **Tade Server.** Your own machine in the cloud running agents for you, behind your passkey: its
   Inbox, its agents, requests from GitHub, Linear or Slack, and the laptops linked to it.
 
-<img alt="The AWAY VIEW panel: on at its public name, the code with its https link, and the devices paired here" src="https://raw.githubusercontent.com/mujacica/tade/main/images/away-machines.svg" width="49%"> <img alt="Spend: every agent with its model, tokens, runtime and cost, each subscription's window, and each project against its budget" src="https://raw.githubusercontent.com/mujacica/tade/main/images/spend.svg" width="49%">
+<img alt="The AWAY VIEW panel: this laptop at its localhost address and port with Open and Copy and no pairing or passkey, and phones at the Tailscale HTTPS name with a pairing QR code and passkey" src="https://raw.githubusercontent.com/mujacica/tade/main/images/away-machines.svg" width="49%"> <img alt="Spend: every agent with its model, tokens, runtime and cost, each subscription's window, and each project against its budget" src="https://raw.githubusercontent.com/mujacica/tade/main/images/spend.svg" width="49%">
 
 ![Tade Server's desk on a laptop and a phone, in dark and then light: its Inbox, a linked Mac Studio's agents with Allow and Deny, Intake, and the conversation with Tade](https://raw.githubusercontent.com/mujacica/tade/main/images/server-desk.svg)
 

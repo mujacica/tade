@@ -106,8 +106,22 @@ import { builtFrom, turnTo } from './web-follow.ts'
 import { halvesFor } from './web-halves.ts'
 import { knownHere, Lanes } from './web-lanes.ts'
 import { projectSeen } from './web-lifecycle.ts'
-import { carryConnect, carryLink, isConnect, isLink } from './web-link.ts'
-import { awayView, codeShownOn, keepCode, mintPairing, type PanelFacts } from './web-panel.ts'
+import {
+  carryConnect,
+  carryLink,
+  carryLocalLink,
+  isConnect,
+  isLink,
+  isLocalLink,
+} from './web-link.ts'
+import {
+  awayView,
+  codeShownOn,
+  keepCode,
+  localOf,
+  mintPairing,
+  type PanelFacts,
+} from './web-panel.ts'
 import { placeOfferFor, relayedId } from './web-place.ts'
 import { plainWired } from './web-plain.ts'
 import { pressDoorsFor } from './web-presses.ts'
@@ -1092,7 +1106,9 @@ export class Away implements Subject {
       else if (control === AWAY_CONTROLS.allow) await this.decide(true)
       else if (control === AWAY_CONTROLS.deny) await this.decide(false)
       else if (control === AWAY_CONTROLS.all) await revokeEvery(this.sessions(), this.tickets)
-      else if (isLink(control)) await carryLink(this.wire, control, this.tickets, this.deps)
+      else if (isLocalLink(control)) {
+        await carryLocalLink(this.wire, control, localOf(this.panelFacts())?.url, this.deps)
+      } else if (isLink(control)) await carryLink(this.wire, control, this.tickets, this.deps)
       else if (control.startsWith(AWAY_CONTROLS.revoke)) {
         await revokeOne(this.sessions(), control.slice(AWAY_CONTROLS.revoke.length))
       }

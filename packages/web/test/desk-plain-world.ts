@@ -703,6 +703,11 @@ export const AWAY = (at: number): AwayAnswer => ({
   bind: 'lan',
   bound: ['192.0.2.4:7777'],
   reachable: ['https://tade.example.com'],
+  local: { url: 'http://localhost:7777', loopback: 'http://127.0.0.1:7777' },
+  remote: {
+    url: 'https://tade.example.com',
+    said: 'Public name · pairing and a passkey are required',
+  },
   public: null,
   devices: [
     {

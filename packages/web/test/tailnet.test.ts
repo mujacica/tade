@@ -184,6 +184,11 @@ describe('the tailnet’s name on the surface', () => {
     expect(pairingUrl(surface)).toBe(`https://${NAME}/pair`)
   })
 
+  it('is the phone’s code even when a public name is also configured', () => {
+    const surface = surfaceOf({ ...WEB, public: 'tade.example.com' }, 'mk7pq3xvfw.local', NAME)
+    expect(pairingUrl(surface)).toBe(`https://${NAME}/pair`)
+  })
+
   it('falls back to the .local door where there is no tailnet name', () => {
     const surface = surfaceOf(WEB, 'mk7pq3xvfw.local', null)
     expect(surface.tailnet).toBeNull()

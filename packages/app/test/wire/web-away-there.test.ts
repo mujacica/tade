@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import {
   AWAY_ITSELF,
   type AwayAnswer,
+  blocksFor,
+  codeFor,
   type Device,
   readDevices,
   type Surface,
@@ -117,6 +119,11 @@ describe('this machine’s away view, for another machine’s tab', () => {
     expect(answer).toMatchObject({
       listening: true,
       reachable: ['tade.example.com'],
+      local: { url: 'http://localhost:7654', loopback: 'http://127.0.0.1:7654' },
+      remote: {
+        url: 'https://tade.example.com',
+        said: 'Public name · pairing and a passkey are required',
+      },
       public: { name: 'tade.example.com', up: true },
       code: null,
       codes: [],
@@ -135,6 +142,9 @@ describe('this machine’s away view, for another machine’s tab', () => {
     const answer = await half({ press: 'code' }, 'mac')
     const code = answer.code as NonNullable<AwayAnswer['code']>
     expect(code.url.startsWith('https://tade.example.com/pair#t=')).toBe(true)
+    const qr = codeFor(code.url)
+    expect(qr).not.toBeNull()
+    expect(code.qr).toEqual(qr === null ? undefined : blocksFor(qr))
     const secret = code.url.slice(code.url.indexOf('#t=') + 3)
     expect(answer.codes).toEqual([{ device: code.device, secondsLeft: code.secondsLeft }])
     expect(code.secondsLeft).toBe(300)
@@ -259,6 +269,35 @@ describe('this machine’s away view, for another machine’s tab', () => {
     expect((await readDevices(home)).pending).toEqual([])
   })
 
+  it('reads the laptop’s port from the socket and the phone’s name from Tailscale', async () => {
+    const name = 'studio.yak-bebop.ts.net'
+    const { half } = await made({
+      surface: { ...SURFACE, publicName: null, trustedHosts: [name], tailnet: name },
+      bound: ['127.0.0.1:8765'],
+      tailnet: { name, why: null },
+    })
+    expect(await half({}, 'phone')).toMatchObject({
+      local: { url: 'http://localhost:8765', loopback: 'http://127.0.0.1:8765' },
+      remote: { url: `https://${name}`, said: 'Tailscale · pairing and a passkey are required' },
+    })
+  })
+
+  it('keeps optional localhost pairing on the laptop card and says the phone door is not set up', async () => {
+    const { home, half } = await made({
+      surface: { ...SURFACE, publicName: null, trustedHosts: [], tailnet: null },
+      tailnet: { name: null, why: 'Tailscale is not on this machine' },
+    })
+    const answer = await half({ press: 'code' }, 'phone')
+    expect(answer.code?.url.startsWith('http://localhost:7654/pair#t=')).toBe(true)
+    expect(answer.code?.qr?.length).toBeGreaterThan(0)
+    expect(answer.local?.url).toBe('http://localhost:7654')
+    expect(answer.remote).toEqual({
+      url: null,
+      said: 'Install Tailscale and sign in with HTTPS, or turn on Settings › Away view › Home network',
+    })
+    expect((await readDevices(home)).pending.map((one) => one.host)).toEqual(['localhost:7654'])
+  })
+
   it('writes no code where its away view is off, and says so', async () => {
     const { home, half, told } = await made({ listening: false, bound: [] })
     const answer = await half({ press: 'code' }, 'mac')
@@ -266,6 +305,8 @@ describe('this machine’s away view, for another machine’s tab', () => {
       code: null,
       cannot: 'the away view is off there',
       reachable: [],
+      local: null,
+      remote: null,
     })
     expect((await readDevices(home)).pending).toEqual([])
     expect(told.map((line) => line.detail)).toEqual([

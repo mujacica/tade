@@ -2,29 +2,29 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2           ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮laude-opus-5 ▾     ×   
                        │                                                                        │───────────────────────
- ▌ ! stripe-v15        │ ● On — only this Mac can reach it                            port 7654 │                       
+ ▌ ! stripe-v15        │ ● On — this Mac and your tailnet reach it                    port 7654 │                       
  ▌   wants you to appro│                                                                        │                       
-                       │ PAIR A DEVICE                                                New code  │                       
-   ⠋ refunds           │                                                                        │                       
-     working           │                                                                        │                       
-                       │      █▀▀▀▀▀█ ▀█▀▄▀██▀ ▀ ▄▀  ▀▀ █▀▀▀▀▀█                                 │                       
- ▸ SMART QUEUE         │      █ ███ █ ▄ █▄█ ▀▄█▀▄▀▀▀▄ █ █ ███ █                                 │                       
- ▸ AUTOMATIONS         │      █ ▀▀▀ █ █▀▀▀█▀▄▄▀▄ █▄██   █ ▀▀▀ █                                 │                       
- ▾ CHANGES  3          │      ▀▀▀▀▀▀▀ █▄█ █ █ ▀▄▀ █▄█ ▀ ▀▀▀▀▀▀▀                                 │I changed,             
-  M package.json       │      █▄  █ ▀█▀█▄▀▀  ███▀▀▄▀▀█▀▀▀█▀█▄ ▀                                 │ignature.              
-  A src/webhooks.test.t│      █ ▄▄  ▀▀▀   ██▀█▄▄ ▄ ▄██▀▄   ▀ █                                  │                       
-  M src/webhooks.ts    │       ▀▀▀▄█▀▄▀██▄ █▄▀▀▀▀  █▀█▀▄▀▀▀▀▄▀▀                                 │                       
-                       │      ▀ █▄▀▀▀   ▄▀█▄ █▄██ ▄█▄▀█▄▄▀ █ ▀                                  │                       
- ▾ FILES               │       ▀▀█▀▄▀▀▀▄▀▄ ▀▀▄▄█▀▀▄█▀▄▀ ▀ ▀█▄▀▄                                 │                       
-   ▾ src/              │      █▄▄██▄▀▀ ▄▄█▄▀▀█▄█  ▄█ █▄ ▄  ▀ █                                  │────────────╮          
-       webhooks.test.ts│      ▄ ▄█▄▄▀██▄▄▀█▀▄ ▄ █ ▄▄█▄▄ █▄▀▀▄▄                                  │            │          
-       webhooks.ts     │        █  █▀▄█▀▀▀ █  ▀█▀▄ ▄ ▀█▀ ▀  ▀█▄                                 │            │          
-   ▸ test/             │      ▀▀▀▀▀ ▀▀▄▀ ▄▀▄██▄██▀▀▀▀ █▀▀▀█▀▄ ▀                                 │────────────╯          
-     package.json      │      █▀▀▀▀▀█ ▀   █▀▄██ ▀ ▀██ █ ▀ ██                                    │                       
-━   orchestrator     + │      █ ███ █ ▀█ ▄ █▄ ▀▄▄█ ▀█▄█▀█▀██▄ ▀                                 │━━━━━━━━━   ↑     ↓   ━
-                       │      █ ▀▀▀ █  ▀▀▀▀  █▄▄█▄▄▄▀▄▄▀██▀▀▀                                   │                       
-                       │      ▀▀▀▀▀▀▀ ▀▀   ▀  ▀▀ ▀▀▀▀▀▀▀▀ ▀ ▀ ▀                                 │                      ▕
-                       │                                                                        │                      ▕
+                       │ THIS LAPTOP                                                            │                       
+   ⠋ refunds           │ http://localhost:7654                                     Open   Copy  │                       
+     working           │ No pairing or passkey needed on this Mac.                              │                       
+                       │ Also http://127.0.0.1:7654                                             │                       
+ ▸ SMART QUEUE         │                                                                        │                       
+ ▸ AUTOMATIONS         │ PHONE & OTHER DEVICES                                                  │                       
+ ▾ CHANGES  3          │ https://studio.yak-bebop.ts.net                                        │I changed,             
+  M package.json       │ Tailscale · pairing and a passkey are required                         │ignature.              
+  A src/webhooks.test.t│ PAIR A DEVICE                                                New code  │                       
+  M src/webhooks.ts    │                                                                        │                       
+                       │                                                                        │                       
+ ▾ FILES               │      █▀▀▀▀▀█ ▄█▀█▀▄▀  ██ ▄▄█   █▀▀▀▀▀█                                 │                       
+   ▾ src/              │      █ ███ █ █ ▄  ▄▄▄▀▄▀ ▀█▄▄█ █ ███ █                                 │────────────╮          
+       webhooks.test.ts│      █ ▀▀▀ █  ▄    █ ▀▄█▀▄▄█▀▄ █ ▀▀▀ █                                 │            │          
+       webhooks.ts     │      ▀▀▀▀▀▀▀ █ ▀▄█ █ █ █ ▀ █▄▀ ▀▀▀▀▀▀▀                                 │            │          
+   ▸ test/             │      ▀▄▄ ▄▄▀ █▄▀▄██▀▄ █▄▄  ▄█▀▀▀ ▄██▀                                  │────────────╯          
+     package.json      │      █▀█▀█▀▀█▄▀▀▄█  █▄  ▄ ▀▄ ▀█▀▄█▄█▀                                  │                       
+━   orchestrator     + │      ▀█  █ ▀▀▀▄▀▄▀▀▀ ██ ▀▄▄ ▀▀▄▀   ▄██                                 │━━━━━━━━━   ↑     ↓   ━
+                       │      ▀ █▀ ▀▀▄▄▀▄ █  ▀ ▀ ▄█ █▄▀█▀█▄██▀▄                                 │                       
+                       │      ▄ ▄▄▀▀▀▄█▀▀▀▀  █ ▀ █▄ █▄▀█▄▀▀▄▄▄█                                 │                      ▕
+                       │        ▀ ▀▀▀█▀ ▄ ▄ ██ ▀█▀▄ ▀▀ █▀▀▄██▄█                                 │                      ▕
                        │                                                                        │                      ▕
                        │ an agent on this machine could pair itself     Disconnect everything   │                      ▕
  ❯ what you say   ◆ the╰────────────────────────────────────────────────────────────────────────╯                      ▕

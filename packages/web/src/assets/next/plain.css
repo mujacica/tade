@@ -67,6 +67,21 @@
   display: grid;
   gap: var(--s5);
 }
+/* The two ways into Away are cards beside each other on a desk and stacked on a phone. */
+.plain-screen .parts.away-devices {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.plain-screen .away-devices .plain-part {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.plain-screen .away-devices .plain-part.is-half {
+  grid-column: auto;
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
 .plain-rows {
   margin: 0;
   padding: 0;
@@ -162,6 +177,18 @@
 .plain-block .is-code {
   font: 400 var(--fs2) / 1.5 var(--mono);
 }
+.plain-block pre.is-qr {
+  /* A camera gets dark modules on a light quiet zone in either theme. */
+  color: var(--qr-ink);
+  background: var(--qr-paper);
+  padding: var(--s1);
+  width: max-content;
+  max-width: 100%;
+  font: 400 var(--fs1) / 1 var(--mono);
+  letter-spacing: 0;
+  white-space: pre;
+  overflow-wrap: normal;
+}
 .plain-presses {
   display: flex;
   flex-wrap: wrap;
@@ -213,6 +240,14 @@
 }
 .plain-screen [hidden] {
   display: none;
+}
+@media (max-width: 800px) {
+  .plain-screen .parts.away-devices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plain-screen .away-devices .plain-part.is-half {
+    grid-column: 1 / -1;
+  }
 }
 @media (max-width: 720px), (pointer: coarse) {
   .plain-screen .btn,
