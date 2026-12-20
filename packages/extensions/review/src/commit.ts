@@ -15,15 +15,16 @@ import {
 // What CI says about a commit that is sitting in a checkout here — and every
 // honest reason it says nothing.
 //
-// **A commit that is not on the remote is not a failure: it is CI that has not
-// run yet.** A forge can only answer about work it has been given, so asking
-// one about a commit that exists on this machine and nowhere else is a question
-// with no true answer — and the answer it does give is a 404, which every
-// reader above took for a look that went wrong. That is how `✗ Failing CI on
-// the branch you are on could not look: github.com refused: No commit found for
-// SHA: ce7b55f` came to be said about a repository where nothing at all was
-// wrong, once per look, with a new sha in it every time somebody committed so
-// that even saying it once could not hold.
+// **A local-only commit is never put to a forge.** A forge can only answer
+// about work it has been given, so asking one about a commit that exists on
+// this machine and nowhere else is a question with no true answer — and the
+// answer it does give is a 404, which every reader above took for a look that
+// went wrong. That is how `✗ Failing CI on the branch you are on could not
+// look: github.com refused: No commit found for SHA: ce7b55f` came to be said
+// about a repository where nothing at all was wrong, once per look, with a new
+// sha in it every time somebody committed so that even saying it once could not
+// hold. A local-only HEAD instead falls back to its upstream or the newest
+// remote ancestor with runs; the local sha itself remains unasked.
 //
 // So git is asked first, and this is the **one** place that asks: every
 // commit-addressed question about a forge goes through `ciOn`, and the only
@@ -42,6 +43,18 @@ export interface Standing {
   branch: string
   commit: string
   subject: string
+}
+
+/** The remote commit CI was asked about when the local HEAD was not pushed. */
+export interface CiFallback {
+  /** The commit whose checks were read, with its own subject. */
+  at: Standing
+  /** The remote ref at this commit, or null for an older ancestor. */
+  ref: string | null
+  /** Git's own abbreviated name for the commit. */
+  short: string
+  /** Commits reachable from local HEAD that no ref of origin reaches. */
+  unpushed: number
 }
 
 /**
@@ -165,7 +178,7 @@ export type Ran =
  * `would not answer` — because only the first could be this machine having no
  * network, and a forge answering a 500 must never read as one.
  */
-export type CommitCi =
+type CiAnswer =
   | { kind: 'red'; runs: readonly CheckRun[]; where: Where }
   | { kind: 'passed' }
   | { kind: 'running' }
@@ -197,6 +210,8 @@ export type CommitCi =
   | { kind: 'unknown commit'; said: string }
   /** Nobody here could answer: git refused, or this forge cannot answer about a commit. */
   | { kind: 'cannot tell'; said: string }
+
+export type CommitCi = CiAnswer & { fallback?: CiFallback }
 
 /** The answers that are a look that went wrong rather than a fact about the branch. */
 const CANNOT_LOOK = [
@@ -241,8 +256,9 @@ export function whatRan(runs: readonly CheckRun[]): Ran {
 }
 
 /**
- * What CI says about the commit a checkout is on: git first, the forge only
- * about a commit git says it has.
+ * What CI says about the commit a checkout is on, or about the newest remote
+ * commit behind a local-only HEAD: git first, the forge only about a commit
+ * git says is on origin.
  *
  * The one reader. Anything that would ask a forge about a commit read out of a
  * checkout asks this instead, and gets the forge back only in the one answer
@@ -269,14 +285,162 @@ export async function ciOn(
     return { kind: 'cannot tell', said: gitWouldNotSay(here.commit, pushed.problem) }
   }
   if (!pushed.on) {
-    return { kind: 'not pushed', said: nothingPushedYet(here.branch, pushed.branchThere) }
+    return await ciOnNotPushed(ctx, project, where, here, pushed.branchThere)
   }
+  return await asked(where, here)
+}
+
+/** Ask the forge about a commit git has already said is on origin. */
+async function asked(where: Where, here: Standing): Promise<CommitCi> {
   try {
     const ran = whatRan(await where.forge.checksOn(where.repo, here.commit))
     return ran.kind === 'red' ? { ...ran, where } : ran
   } catch (err) {
     return await trouble(err, where, here)
   }
+}
+
+interface Candidate {
+  at: Standing
+  ref: string | null
+  short: string
+}
+
+type CandidateRead = { candidate: Candidate } | { problem: string }
+
+/**
+ * CI on the newest remote commit when the checkout's HEAD is local-only.
+ *
+ * The upstream is the first candidate, including when it is not an ancestor
+ * of a diverged local branch. If it has not run anything, older remote
+ * ancestors are tried newest-first: a local-only commit is never a candidate,
+ * so the old unknown-SHA question cannot come back through this path. The
+ * first commit with any runs decides the answer; an empty answer moves on,
+ * while running, green and red all stop the walk.
+ */
+async function ciOnNotPushed(
+  ctx: ExtensionContext,
+  project: ProjectRef,
+  where: Where,
+  here: Standing,
+  branchThere: boolean,
+): Promise<CommitCi> {
+  const counted = await git(ctx, project.root, [
+    'rev-list',
+    '--count',
+    here.commit,
+    '--not',
+    '--remotes=origin',
+  ])
+  if (!counted.ok) {
+    return { kind: 'cannot tell', said: gitWouldNotSay(here.commit, counted.said) }
+  }
+  const unpushed = Number(counted.out)
+  if (!Number.isInteger(unpushed) || unpushed < 1) {
+    return {
+      kind: 'cannot tell',
+      said: gitWouldNotSay(here.commit, `git returned no usable commit count: ${counted.out}`),
+    }
+  }
+
+  const upstreamRead = await readUpstream(ctx, project.root, here)
+  if (upstreamRead && 'problem' in upstreamRead) {
+    return { kind: 'cannot tell', said: gitWouldNotSay(here.commit, upstreamRead.problem) }
+  }
+  const upstream = upstreamRead && 'candidate' in upstreamRead ? upstreamRead.candidate : null
+  if (upstream) {
+    const result = await asked(where, upstream.at)
+    if (result.kind !== 'nothing ran') return withFallback(result, upstream, unpushed)
+  }
+
+  const ancestors = await remoteAncestors(ctx, project.root, here)
+  if ('problem' in ancestors) {
+    return { kind: 'cannot tell', said: gitWouldNotSay(here.commit, ancestors.problem) }
+  }
+  for (const candidate of ancestors.candidates) {
+    if (candidate.at.commit === upstream?.at.commit) continue
+    const result = await asked(where, candidate.at)
+    if (result.kind !== 'nothing ran') {
+      return withFallback(result, candidate, unpushed)
+    }
+  }
+  return { kind: 'not pushed', said: nothingPushedYet(here.branch, branchThere) }
+}
+
+/** Add the remote commit and the local-only count to a CI answer. */
+function withFallback(result: CommitCi, candidate: Candidate, unpushed: number): CommitCi {
+  return { ...result, fallback: { ...candidate, unpushed } }
+}
+
+/** The branch's tracking ref, or origin/<branch> where it has no tracking ref. */
+async function readUpstream(
+  ctx: ExtensionContext,
+  root: string,
+  here: Standing,
+): Promise<CandidateRead | null> {
+  const tracked = await git(ctx, root, [
+    'for-each-ref',
+    '--format=%(upstream:short)',
+    `refs/heads/${here.branch}`,
+  ])
+  const ref =
+    tracked.ok && tracked.out.startsWith('origin/') ? tracked.out : `origin/${here.branch}`
+  const resolved = await git(ctx, root, ['rev-parse', '--verify', '--quiet', `refs/remotes/${ref}`])
+  if (!resolved.ok || resolved.out === '') return null
+  return await readCandidate(ctx, root, here.branch, ref, resolved.out)
+}
+
+/** Read a commit's own identity and subject, never the local HEAD's subject. */
+async function readCandidate(
+  ctx: ExtensionContext,
+  root: string,
+  branch: string,
+  ref: string | null,
+  commit: string,
+): Promise<CandidateRead> {
+  const said = await git(ctx, root, ['log', '-1', '--format=%H%n%h%n%s', commit])
+  if (!said.ok) return { problem: said.said }
+  const [full, short, ...rest] = said.out.split('\n')
+  if (!full || !short) return { problem: 'git log returned no commit' }
+  return {
+    candidate: {
+      at: { branch, commit: full, subject: rest.join(' ').trim() },
+      ref,
+      short,
+    },
+  }
+}
+
+/** Remote-reachable ancestors of HEAD, newest first, with local-only commits removed. */
+async function remoteAncestors(
+  ctx: ExtensionContext,
+  root: string,
+  here: Standing,
+): Promise<{ candidates: Candidate[] } | { problem: string }> {
+  const localOnly = await git(ctx, root, [
+    'rev-list',
+    '--topo-order',
+    here.commit,
+    '--not',
+    '--remotes=origin',
+  ])
+  if (!localOnly.ok) return { problem: localOnly.said }
+  // One history read, rather than a child process for every ancestor. The
+  // subject is last so a tab in it cannot shift the commit columns.
+  const all = await git(ctx, root, ['log', '--topo-order', '--format=%H%x09%h%x09%s', here.commit])
+  if (!all.ok) return { problem: all.said }
+  const excluded = new Set(localOnly.out.split('\n').filter(Boolean))
+  const candidates: Candidate[] = []
+  for (const line of all.out.split('\n')) {
+    const [full, short, ...subject] = line.split('\t')
+    if (!full || !short || excluded.has(full)) continue
+    candidates.push({
+      at: { branch: here.branch, commit: full, subject: subject.join('\t').trim() },
+      ref: null,
+      short,
+    })
+  }
+  return { candidates }
 }
 
 /** What a forge refusing to answer about a commit means, told apart by what it declared. */

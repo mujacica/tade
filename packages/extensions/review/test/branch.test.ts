@@ -229,27 +229,66 @@ describe('watching CI on the branch', () => {
     expect((await look(await host)).found).toHaveLength(1)
   })
 
-  it('finds nothing and asks nobody about a commit that is not on the remote', async () => {
-    // The bug this watch had: `ce7b55f` existed on one laptop, GitHub was
-    // right to say it had never heard of it, and a watch read that as a
-    // failing look — once per look, with a new sha in it each time somebody
-    // committed, so that even saying it once could not hold.
+  it('finds red CI on the upstream when local HEAD is not pushed', async () => {
+    // The busy shared checkout: origin/main has a completed red run, while
+    // the local HEAD and the commit below it exist only here. The watch must
+    // read the upstream, not mistake the local HEAD for the commit CI ran.
     const { repo, commit } = project()
-    const after = repo.commit('one more, not pushed')
+    const first = repo.commit('one more, not pushed')
+    const second = repo.commit('two more, not pushed')
+    const short = repo.git('rev-parse', '--short', commit).trim()
     const { host, replay } = load({
       root: repo.root,
-      // Red on both, so the only reason nothing is found is that nothing is up.
       runs: {
-        [commit]: checkRuns(['tests', 'completed', 'failure']),
-        [after]: checkRuns(['tests', 'completed', 'failure']),
+        [commit]: checkRuns(['coverage', 'completed', 'failure']),
+        [first]: checkRuns(['tests', 'completed', 'failure']),
+        [second]: checkRuns(['tests', 'completed', 'failure']),
+      },
+      logs: { [`${commit}:coverage`]: 'coverage is under its floor\n' },
+    })
+    const looked = await look(await host)
+    expect(looked.found.map((one) => one.key)).toEqual([`github.com/acme/api@${commit}`])
+    const line = `origin/main at ${short} is red (coverage); 2 local commits not pushed yet`
+    expect(looked.found[0]?.title).toBe(line)
+    expect(looked.found[0]?.detail).toContain(line)
+    expect(looked.found[0]?.detail).toContain('retry refunds once')
+    // Neither local-only sha is ever put to GitHub, even though the replay
+    // has a red answer ready for both of them.
+    expect(replay.calls.some((call) => call.includes('check-runs') && call.includes(commit))).toBe(
+      true,
+    )
+    expect(replay.calls.some((call) => call.includes(first) || call.includes(second))).toBe(false)
+    const finding = looked.found[0]
+    if (!finding) throw new Error('the red upstream was not found')
+    const started = await looked.agent(finding)
+    expect(started.context).toContain(line)
+    expect(started.context).toContain('coverage is under its floor')
+  })
+
+  it('uses the newest remote ancestor with runs when the branch has no upstream', async () => {
+    const { repo, commit: newestRemote } = project()
+    const olderRemote = repo.git('rev-parse', 'HEAD~1').trim()
+    repo.git('checkout', '-q', '-b', 'shop/refunds-retry')
+    const local = repo.commit('local only')
+    const short = repo.git('rev-parse', '--short', olderRemote).trim()
+    const { host, replay } = load({
+      root: repo.root,
+      // The newest remote ancestor has not run anything; its parent is red.
+      // The local commit is red too, but must never be asked about.
+      runs: {
+        [olderRemote]: checkRuns(['tests', 'completed', 'failure']),
+        [local]: checkRuns(['tests', 'completed', 'failure']),
       },
     })
     const looked = await look(await host)
-    expect(looked.found).toEqual([])
-    expect(looked.said).toMatch(/nothing pushed yet/)
-    expect(looked.said).toContain('`main` here has commits `origin/main` does not')
-    // And it cost nothing: the question git answered was never put to GitHub.
-    expect(replay.calls.filter((one) => one.includes('check-runs'))).toEqual([])
+    expect(looked.found.map((one) => one.key)).toEqual([`github.com/acme/api@${olderRemote}`])
+    expect(looked.found[0]?.title).toBe(
+      `ancestor ${short} of shop/refunds-retry is red (tests); 1 local commit not pushed yet`,
+    )
+    expect(
+      replay.calls.some((call) => call.includes('check-runs') && call.includes(newestRemote)),
+    ).toBe(true)
+    expect(replay.calls.some((call) => call.includes(local))).toBe(false)
   })
 
   it('says a branch that is not on origin at all differently from one merely ahead', async () => {
@@ -381,10 +420,9 @@ describe('watching CI on what an agent pushed from its own worktree', () => {
     expect(started.prompt).toContain('Never force-push')
   })
 
-  it('asks nobody about a worktree branch nothing has pushed', async () => {
-    // A project set to push nothing has exactly this shape all day, however
-    // many worktrees are open in it: git answers "not on the remote" for free,
-    // and the standing watch spends nothing.
+  it('never asks the forge about a worktree commit nothing has pushed', async () => {
+    // Remote ancestors may be read to find the CI that actually ran, but the
+    // worktree's own local-only sha is never a candidate.
     const { repo } = project()
     const own = worktree(repo, 'refunds-retry', { pushed: false })
     const { host, replay } = load({

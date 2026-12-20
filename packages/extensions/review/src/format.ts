@@ -391,6 +391,22 @@ export function nothingPushedYet(branch: string, branchThere: boolean): string {
 }
 
 /**
+ * A red finding on a remote commit behind a local-only HEAD. This is a
+ * finding's line, not a quiet look's `said`: its sha and count identify the
+ * finding and therefore may change when a new commit is found.
+ */
+export function redOnRemote(
+  ref: string | null,
+  commit: string,
+  checks: string,
+  unpushed: number,
+  branch: string,
+): string {
+  const at = ref ? `${ref} at ${commit}` : `ancestor ${commit} of ${branch}`
+  return `${at} is red (${checks}); ${unpushed} local commit${unpushed === 1 ? '' : 's'} not pushed yet`
+}
+
+/**
  * The credential was refused: the one trouble signing in again fixes.
  *
  * The forge's own words are the whole of the first half, because what to do

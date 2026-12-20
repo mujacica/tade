@@ -7,6 +7,7 @@ import {
 } from '@tade/extensions-core'
 import { type CommitCi, cannotLook, ciOn, saidOf, standingEverywhere } from './commit.ts'
 import { RINGS, settingsOf, whereOf } from './forge.ts'
+import { redOnRemote } from './format.ts'
 import { attemptsUnder, FIXING_HOURS, FIXING_WINDOW_MS, watchIsOn } from './record.ts'
 
 // CI on the branches this project actually has checked out, which is the half
@@ -23,8 +24,9 @@ import { attemptsUnder, FIXING_HOURS, FIXING_WINDOW_MS, watchIsOn } from './reco
 //   · **It asks git before it asks anybody else.** What CI said about the
 //     commit this checkout is on is `ciOn` (`commit.ts`), which answers from
 //     the refs here before it spends a request, and hands back a forge only
-//     with the one answer there is something to do about. A commit that is not
-//     on the remote is not a failure: it is CI that has not run yet.
+//     with the one answer there is something to do about. A local-only HEAD is
+//     never asked about: the watch reads its upstream, or the newest remote
+//     ancestor that has CI runs, and says how many local commits are ahead.
 //   · **The commit is the unit, and one red commit is one finding.** A
 //     failure is a fact about a commit, not about a branch that has moved on,
 //     so the key is the commit and nothing else: a workflow re-run is the same
@@ -39,8 +41,8 @@ import { attemptsUnder, FIXING_HOURS, FIXING_WINDOW_MS, watchIsOn } from './reco
 //     checkout is on, so looking at the root alone watched CI on nobody's work
 //     but the person's — invisible while nothing pushed, and the whole of what
 //     there is to watch the moment a project is set to push
-//     (`standingEverywhere`). A branch nobody has pushed still costs nothing:
-//     git answers that before any request is spent.
+//     (`standingEverywhere`). A local-only HEAD costs git walks before any
+//     request, and only remote commits are ever put to the forge.
 //   · **A branch with a review is the review watch's, where that watch is on.**
 //     The rule was never "a review is somebody else's business", it was "two
 //     watches must not start two agents on one failure" — and a watch that is
@@ -68,7 +70,7 @@ export const branchChecks: ExtensionWatch = {
   id: 'branch-checks',
   title: 'Failing CI on the branch you are on',
   means:
-    'watches what CI says about the commit every branch of the project is on — the one it pushes straight to main, and the one each agent pushed from its own worktree — and puts one agent on each commit it finds red',
+    'watches CI on every branch of the project — its pushed commit, or its upstream or newest remote ancestor with runs when HEAD is local-only — and puts one agent on each commit it finds red',
   every: '10m',
   about: 'repository',
   // It asks a forge, so an offline machine holds it rather than letting it
@@ -76,12 +78,10 @@ export const branchChecks: ExtensionWatch = {
   network: true,
   // On without anybody turning it on: it reads the checks of the commit each
   // branch is on, with the credential the extension already has, and tells
-  // nobody anything. What that costs is one request per branch that has
-  // something pushed on it, and nothing at all for one that has not — git
-  // answers that for free, which is why a project nobody pushes from spends
-  // nothing however many worktrees are open in it. With no credential the
-  // extension is not ready, so there is no schedule at all rather than one
-  // failing all day.
+  // nobody anything. A local-only HEAD falls back to its upstream or remote
+  // ancestors with runs; no local-only sha is ever sent to the forge. With no
+  // credential the extension is not ready, so there is no schedule at all
+  // rather than one failing all day.
   standing: true,
   doorbell: RINGS.checks,
 
@@ -107,14 +107,28 @@ export const branchChecks: ExtensionWatch = {
       }
       const host = where.host
       const names = red.map((run) => run.check)
+      const at = ci.fallback?.at ?? here
+      const title = ci.fallback
+        ? redOnRemote(
+            ci.fallback.ref,
+            ci.fallback.short,
+            said(names),
+            ci.fallback.unpushed,
+            here.branch,
+          )
+        : `${said(names)} failing on ${here.branch} — ${here.subject}`
       found.push({
         // The commit is in the key and the branch is not, and no check is: a
         // re-run of the same commit is the same failure, a fix pushed on top is
         // a new one, and one push never becomes one agent per failing check.
-        key: `${host}/${where.repo}@${here.commit}`,
-        title: `${said(names)} failing on ${here.branch} — ${here.subject}`,
+        key: `${host}/${where.repo}@${at.commit}`,
+        title,
         detail: [
-          `${where.repo} \`${here.branch}\` is at \`${here.commit.slice(0, 12)}\` — ${here.subject}`,
+          ...(ci.fallback
+            ? [title, `${where.repo} CI ran on \`${at.commit.slice(0, 12)}\` — ${at.subject}`]
+            : [
+                `${where.repo} \`${here.branch}\` is at \`${here.commit.slice(0, 12)}\` — ${here.subject}`,
+              ]),
           '',
           ...red.map(checkLine),
         ].join('\n'),
