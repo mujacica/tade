@@ -1,5 +1,5 @@
 import { stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui'
-import { type Waiting, waitingItems } from '@tade/core'
+import { type Answered, type Waiting, waitingItems } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { blocked, task } from '../../web/test/fixtures.ts'
 import { handedSays, waitingTasksOf } from '../src/decisions.ts'
@@ -10,6 +10,8 @@ import { COLOUR } from '../src/skin.ts'
 import { waitingItemsThere } from '../src/there.ts'
 import { NO_POINTER } from '../src/ui.ts'
 import {
+  answeredSections,
+  answeredWho,
   BOX_SAYS,
   CARD_MOST,
   DECISIONS_ACTIONS,
@@ -17,6 +19,7 @@ import {
   decisionSections,
   inboxHead,
   inboxWhose,
+  ownedWords,
   renderDecision,
   renderTicked,
   waited,
@@ -154,6 +157,8 @@ describe('the side', () => {
         by: 'orchestrator' as const,
         device: null,
         at: NOW - 3_600_000,
+        mine: false,
+        said: null,
       },
     ]
     const sections = decisionSections(
@@ -166,7 +171,7 @@ describe('the side', () => {
     expect(sections.map((one) => [one.label, one.count])).toEqual([
       ['NEEDS YOU', 2],
       ['RED CHECKS', 1],
-      ['ANSWERED', 1],
+      ['TADE DECIDED', 1],
     ])
     const side = lines(
       renderSidebar(state, frameOf([asked, ...folded()], { answered }), 34, 24, COLOUR, NO_POINTER),
@@ -413,5 +418,88 @@ describe('how long', () => {
     expect(waited(NOW - 5 * 3_600_000, NOW)).toBe('5h')
     expect(waited(NOW - 72 * 3_600_000, NOW)).toBe('3d')
     expect(waited(null, NOW)).toBe('')
+  })
+})
+
+describe('answered, as a history you can trust', () => {
+  const one = (over: Partial<Answered>): Answered => ({
+    key: 'asked:q',
+    kind: 'asked',
+    task: 'sentry/server-ui',
+    says: 'Which?',
+    answer: 'A',
+    by: 'person',
+    device: null,
+    at: NOW - 60_000,
+    mine: true,
+    said: null,
+    ...over,
+  })
+  const DAY = 24 * 3_600_000
+
+  it('puts yours first, by day, and Tade’s own decisions in one counted section of their own', () => {
+    const answered = [
+      one({ key: 'a', answer: 'today’s' }),
+      one({ key: 'b', answer: 'yesterday’s', at: NOW - DAY }),
+      one({ key: 'c', answer: 'earlier', at: NOW - 3 * DAY }),
+      ...Array.from({ length: 41 }, (_, at) =>
+        one({ key: `p${at}`, kind: 'proposal', by: 'orchestrator', mine: false, answer: 'leave' }),
+      ),
+    ]
+    const sections = answeredSections(answered, 60, COLOUR, NO_POINTER, NOW)
+    expect(sections.map((s) => [s.label, s.count, s.note])).toEqual([
+      ['ANSWERED', 3, 'today 1'],
+      ['TADE DECIDED', 41, undefined],
+    ])
+    const rows = sections[0]!
+      .rows(() => {
+        throw new Error('no row')
+      })
+      .map((row) => plain(row.text))
+    expect(
+      rows.filter((row) => /^ {2}(Today|Yesterday|This week)/.test(row)).map((r) => r.trim()),
+    ).toEqual(['Today 1', 'Yesterday 1', 'This week 1'])
+    // Every one of Tade's is there to open, never cut to a newest few.
+    const tade = sections[1]!.rows(() => {
+      throw new Error('no row')
+    })
+    expect(tade.filter((row) => plain(row.text).includes('✓'))).toHaveLength(41)
+  })
+
+  it('says a decision Tade carried out on your words was yours, through Tade', () => {
+    expect(answeredWho(one({ by: 'orchestrator', said: 'go with B' }))).toBe('you, through Tade')
+    expect(answeredWho(one({ by: 'orchestrator', mine: false }))).toBe('Tade')
+    expect(answeredWho(one({ device: 'abc' }))).toBe('a device')
+  })
+})
+
+describe('handed to Tade, and back', () => {
+  it('says on the row and the card who holds it', () => {
+    const handed: Waiting = {
+      ...asked,
+      owner: 'orchestrator',
+      group: 'tade',
+      handed: { at: NOW - 3 * 60_000, said: 'only A, and ask me again in a week' },
+    }
+    expect(ownedWords(handed, NOW)).toBe('you handed it 3m ago')
+    const card = lines(renderDecision(frameOf([handed]), handed, 100, 24, COLOUR, NO_POINTER))
+    expect(card).toContain('with Tade: you handed it')
+    expect(card).toContain('“only A, and ask me again in a week”')
+    const back: Waiting = { ...asked, back: true }
+    expect(ownedWords(back, NOW)).toBe('↺ back from Tade')
+    expect(lines(renderDecision(frameOf([back]), back, 100, 24, COLOUR, NO_POINTER))).toContain(
+      'back from Tade, unsettled · asks you',
+    )
+    const side = lines(
+      renderSidebar(
+        { ...initialState(), side: 'decisions' as const },
+        frameOf([back]),
+        40,
+        12,
+        COLOUR,
+        NO_POINTER,
+      ),
+    )
+    expect(side).toContain('↺ back from Tade')
   })
 })

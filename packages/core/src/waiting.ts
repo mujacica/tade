@@ -85,6 +85,13 @@ export interface Waiting {
   /** The open question about it (`question_asked`'s id), or null. */
   asked: string | null
   seen: boolean
+  /**
+   * Handed to Tade by the person and not settled yet (`inbox_handed`): when,
+   * and their words. The item is with Tade (`owner: 'orchestrator'`) meanwhile.
+   */
+  handed?: { at: number; said: string } | null
+  /** Handed to Tade and back with the person, unsettled (`inbox_back`, or `HANDED_MOST_MS` gone). */
+  back?: boolean
 }
 
 /** What the fold needs of one task: values every surface already holds. */
@@ -250,6 +257,40 @@ function laneAnswered<T extends Pick<Asked, 'task' | 'by' | 'answered'>>(
     .find((one) => one.task === event.task && one.by === 'agent' && one.answered === null)
 }
 
+/**
+ * How long a handed item stays with Tade with nothing come of it before it is
+ * the person's again, even with no `inbox_back`: a window closed mid-turn
+ * never writes one, and an item must never sit with Tade for ever.
+ */
+export const HANDED_MOST_MS = 30 * 60_000
+
+/** One key's newest hand to Tade, and when it came back, if it did. */
+export interface HandedStanding {
+  at: number
+  said: string
+  back: number | null
+}
+
+/** Every key handed to Tade (`inbox_handed`) and given back (`inbox_back`), newest hand each. */
+export function inboxHandedIn(events: readonly TadeEvent[]): Map<string, HandedStanding> {
+  const out = new Map<string, HandedStanding>()
+  for (const event of events) {
+    if (event.type !== 'inbox_handed' && event.type !== 'inbox_back') continue
+    if (!Array.isArray(event.detail.keys)) continue
+    const at = timeOf(event.ts)
+    for (const key of event.detail.keys) {
+      if (typeof key !== 'string') continue
+      if (event.type === 'inbox_handed')
+        out.set(key, { at, said: text(event.detail.said), back: null })
+      else {
+        const one = out.get(key)
+        if (one && one.back === null) one.back = at
+      }
+    }
+  }
+  return out
+}
+
 /** `key@rev` of everything somebody has looked at (`inbox_seen`). */
 export function inboxSeenIn(events: readonly TadeEvent[]): Set<string> {
   const seen = new Set<string>()
@@ -274,7 +315,9 @@ function groupOf(kind: WaitingKind, owner: WaitingOwner): WaitingGroup {
 }
 
 /** What a task is waiting on, by what its harness, its gate and the queue say: one item, or none. */
-function taskItem(task: WaitingTask): Omit<Waiting, 'group' | 'owner' | 'seen' | 'asked'> | null {
+function taskItem(
+  task: WaitingTask,
+): Omit<Waiting, 'group' | 'owner' | 'seen' | 'asked' | 'handed' | 'back'> | null {
   const base = { project: projectOf(task.task), task: task.task }
   const named = task.title?.trim() || nameOf(task.task)
   if (task.approval) {
@@ -359,9 +402,11 @@ export function waitingItems(input: {
   requests?: readonly WaitingRequest[]
   asked?: readonly Asked[]
   seen?: ReadonlySet<string>
+  /** What was handed to Tade and what came back (`inboxHandedIn`). */
+  handed?: ReadonlyMap<string, HandedStanding>
   now: number
 }): Waiting[] {
-  const items: Omit<Waiting, 'group' | 'owner' | 'seen' | 'asked'>[] = []
+  const items: Omit<Waiting, 'group' | 'owner' | 'seen' | 'asked' | 'handed' | 'back'>[] = []
   const owners = new Map<string, WaitingOwner>()
   /** Documents whose agent asked something when it handed them over. */
   const questionedDocs = new Set<string>()
@@ -488,11 +533,22 @@ export function waitingItems(input: {
     })
   }
   const seen = input.seen ?? new Set<string>()
+  const handed = input.handed ?? new Map<string, HandedStanding>()
   const rank = new Map(WAITING_GROUPS.map((group, at) => [group, at]))
   return items
     .map((item): Waiting => {
       const asked = about.get(item.key) ?? null
-      const owner = owners.get(item.key) ?? 'person'
+      const askedId = asked?.id ?? (item.kind === 'asked' ? item.key.slice('asked:'.length) : null)
+      // Handed to Tade since it began waiting: Tade's until settled, and the
+      // person's again once given back or once Tade has had it too long.
+      const hand = [handed.get(item.key), askedId ? handed.get(`asked:${askedId}`) : undefined]
+        .filter((one): one is HandedStanding => one !== undefined && one.at >= (item.since ?? 0))
+        .sort((a, b) => b.at - a.at)[0]
+      const backAt = hand
+        ? (hand.back ?? (input.now - hand.at > HANDED_MOST_MS ? hand.at + HANDED_MOST_MS : null))
+        : null
+      const withTade = hand !== undefined && backAt === null
+      const owner: WaitingOwner = withTade ? 'orchestrator' : (owners.get(item.key) ?? 'person')
       const said = asked
         ? {
             says: asked.question || item.says,
@@ -502,6 +558,8 @@ export function waitingItems(input: {
           }
         : {}
       const whole = { ...item, ...said }
+      // Back from Tade is new again: unseen, whoever had looked at it before.
+      if (backAt !== null) whole.rev = `${whole.rev}:back:${backAt}`
       // A document somebody asked a question about is a question first: it
       // needs you, with its document attached; one nobody asked about is read
       // and decided under its own heading.
@@ -511,8 +569,10 @@ export function waitingItems(input: {
         ...whole,
         owner,
         group: questioned && owner === 'person' ? 'asks' : groupOf(item.kind, owner),
-        asked: asked?.id ?? (item.kind === 'asked' ? item.key.slice('asked:'.length) : null),
+        asked: askedId,
         seen: seen.has(seenMark(whole)),
+        handed: withTade && hand ? { at: hand.at, said: hand.said } : null,
+        back: backAt !== null,
       }
     })
     .sort(
@@ -545,6 +605,42 @@ export function aboutIn<T extends Pick<Waiting, 'key' | 'kind' | 'task'>>(
       one.task === task &&
       (path === undefined || one.key === `doc:${task}:${path}`),
   )
+}
+
+/** What an `about` may name: the kinds a question can be put about. */
+const ABOUT_KINDS: ReadonlySet<WaitingKind> = new Set(['document', 'proposal', 'asked'])
+
+/**
+ * The item an orchestrator's `about` names, resolved against the fold or
+ * refused: a key as the fold writes it, `doc:<task>[:<path>]`,
+ * `document:<task>`, `proposal:<task>`, `asked:<id>`, or a task's name on its
+ * own where that task has exactly one document waiting. Throws, listing what
+ * it could have named, where it names nothing that waits — a guess that
+ * matches nothing makes a second item of one decision, and nobody is told.
+ */
+export function resolveAbout(items: readonly Waiting[], about: string): Waiting {
+  const named = about.trim()
+  const found =
+    aboutIn(items, named) ??
+    (named.startsWith('asked:')
+      ? items.find((one) => one.asked === named.slice('asked:'.length))
+      : undefined) ??
+    onlyDocumentOf(items, named)
+  if (found) return found
+  const keys = items.filter((one) => ABOUT_KINDS.has(one.kind)).map((one) => one.key)
+  throw new Error(
+    `${named || 'an empty about'} names nothing that waits. ${
+      keys.length > 0
+        ? `It can be one of: ${keys.slice(0, 20).join(', ')}${keys.length > 20 ? `, and ${keys.length - 20} more` : ''}`
+        : 'Nothing waits that a question could be about'
+    } — or leave about out for a question of its own.`,
+  )
+}
+
+/** A task's one waiting document, named by the task alone; undefined where it has none or several. */
+function onlyDocumentOf(items: readonly Waiting[], task: string): Waiting | undefined {
+  const docs = items.filter((one) => one.kind === 'document' && one.task === task)
+  return docs.length === 1 ? docs[0] : undefined
 }
 
 /** The task and path of a document's item, read off its key, or null for any other item. */
@@ -582,6 +678,55 @@ export interface Answered {
   /** The device it was answered from, where it was a paired one. */
   device: string | null
   at: number
+  /**
+   * It was the person's: they answered it, it carries their words, or it was
+   * a question put to them. False for what Tade decided on its own — a
+   * proposal, a question an agent put to it — which is counted apart.
+   */
+  mine: boolean
+  /**
+   * The person's own words Tade carried out, where it answered for them: a
+   * hand (`inbox_handed`), an answer in words (`document_answered`), or a
+   * line of theirs the tool was given (`said`). Drawn as "you, through Tade".
+   */
+  said: string | null
+}
+
+/** Which day an answer falls in, as Answered is grouped: by the local calendar, against `now`. */
+export type AnsweredDay = 'today' | 'yesterday' | 'week'
+
+/** The headings Answered is grouped under, in order. */
+export const ANSWERED_DAYS: readonly AnsweredDay[] = ['today', 'yesterday', 'week']
+export const ANSWERED_DAY_WORDS: Readonly<Record<AnsweredDay, string>> = {
+  today: 'Today',
+  yesterday: 'Yesterday',
+  week: 'This week',
+}
+
+/** How far back Answered reaches: a week of local days. */
+export const ANSWERED_DAYS_BACK = 7
+
+/** The day `at` falls in against `now`, or null for older than the week. No clock is read. */
+export function answeredDay(at: number, now: number): AnsweredDay | null {
+  const midnight = new Date(now)
+  midnight.setHours(0, 0, 0, 0)
+  const today = midnight.getTime()
+  if (at >= today) return 'today'
+  const day = (back: number) => {
+    const one = new Date(today)
+    one.setDate(one.getDate() - back)
+    return one.getTime()
+  }
+  if (at >= day(1)) return 'yesterday'
+  return at >= day(ANSWERED_DAYS_BACK - 1) ? 'week' : null
+}
+
+/** Where Answered begins for `now`: the first moment of the week it shows. */
+export function answeredSince(now: number): number {
+  const one = new Date(now)
+  one.setHours(0, 0, 0, 0)
+  one.setDate(one.getDate() - (ANSWERED_DAYS_BACK - 1))
+  return one.getTime()
 }
 
 /** Who a line's `by` names, in the trace's words. */
@@ -601,28 +746,67 @@ export function answeredBy(by: unknown): { by: AnsweredBy; device: string | null
  * question's answer, an approval's, a yes/no in a lane, a document's
  * decision, a proposal's — so no act has to remember to keep it. A yes/no a
  * rule answered by itself never waited on anybody, and is not in it.
+ *
+ * **Whose it was** (`mine`): what the person answered, or what Tade settled
+ * on their words — a hand (`inbox_handed`), an answer in words, a line of
+ * theirs the tool quoted — or a question that was put to them. What Tade
+ * decided by itself is `mine: false`, and every surface counts it apart.
  */
 export function answeredFrom(events: readonly TadeEvent[], since = 0): Answered[] {
   const out: Answered[] = []
   // The questions themselves, so an answer typed in a lane is matched to the
-  // one it answers by the one rule (`laneAnswered`).
-  const open = new Map<string, Pick<Asked, 'id' | 'question' | 'task' | 'by' | 'answered'>>()
+  // one it answers by the one rule (`laneAnswered`), and whom each was put to.
+  const open = new Map<
+    string,
+    Pick<Asked, 'id' | 'question' | 'task' | 'by' | 'answered' | 'to' | 'about'>
+  >()
+  /** The person's words on each key they handed Tade, while Tade has not settled it. */
+  const handed = new Map<string, string>()
+  /** The person's words on a document they answered in words, until it is recorded, and its row. */
+  const answeredInWords = new Map<string, { words: string; row: Answered | null }>()
+  const theirs = (key: string, ...more: (string | null | undefined)[]): string | null => {
+    for (const one of [key, ...more]) {
+      if (!one) continue
+      const words = handed.get(one)
+      if (words !== undefined) {
+        handed.delete(one)
+        return words
+      }
+    }
+    return null
+  }
   for (const event of events) {
     const id = text(event.detail.id)
-    if (event.type === 'question_asked' && id && !open.has(id)) {
-      open.set(id, {
-        id,
-        question: text(event.detail.question),
-        task: event.task ?? null,
-        by: event.detail.by === 'agent' ? 'agent' : 'orchestrator',
-        answered: null,
-      })
+    if (event.type === 'question_asked' && id) {
+      const was = open.get(id)
+      if (!was) {
+        open.set(id, {
+          id,
+          question: text(event.detail.question),
+          task: event.task ?? null,
+          by: event.detail.by === 'agent' ? 'agent' : 'orchestrator',
+          to: event.detail.to === 'orchestrator' ? 'orchestrator' : 'person',
+          about: text(event.detail.about) || null,
+          answered: null,
+        })
+      } else if (!was.answered) {
+        // Passed on: the same question, now the person's.
+        was.to = event.detail.to === 'orchestrator' ? 'orchestrator' : 'person'
+        was.about = text(event.detail.about) || was.about
+      }
+    }
+    if (event.type === 'inbox_handed' && Array.isArray(event.detail.keys)) {
+      for (const key of event.detail.keys) {
+        if (typeof key === 'string') handed.set(key, text(event.detail.said))
+      }
+      continue
     }
     const settled = event.type === 'question_answered' ? open.get(id) : undefined
+    const wasPut = settled?.to
     if (settled && !settled.answered) {
       settled.answered = { answer: text(event.detail.answer), picked: null, by: '', at: 0 }
     }
-    if (event.type === 'question_asked') continue
+    if (event.type === 'question_asked' || event.type === 'inbox_back') continue
     const at = timeOf(event.ts)
     if (event.type === 'person_answered') {
       // The person answered its agent in its own lane: the question it answers
@@ -640,85 +824,134 @@ export function answeredFrom(events: readonly TadeEvent[], since = 0): Answered[
         by: 'person',
         device: null,
         at,
+        mine: true,
+        said: null,
       })
       continue
     }
-    if (at < since) continue
     const task = event.task ?? null
+    const docKey = `doc:${task ?? ''}:${text(event.detail.path)}`
+
+    // Who it was and on whose word, worked out before `since` is looked at,
+    // so a hand from before the window is still carried to its settle line.
+    let row: Omit<Answered, 'mine' | 'said'> | null = null
+    let said: string | null = null
+    let mine = false
     if (event.type === 'question_answered') {
       if (!id) continue
-      out.push({
+      const who = answeredBy(event.detail.by)
+      const question = open.get(id)
+      said =
+        who.by === 'orchestrator'
+          ? (theirs(`asked:${id}`, question?.about) ?? (text(event.detail.said) || null))
+          : null
+      mine = who.by === 'person' || wasPut === 'person' || said !== null
+      row = {
         key: `asked:${id}`,
         kind: 'asked',
         task,
-        says: open.get(id)?.question ?? '',
+        says: question?.question ?? '',
         answer: text(event.detail.answer),
-        ...answeredBy(event.detail.by),
+        ...who,
         at,
-      })
+      }
     } else if (event.type === 'permission_granted' || event.type === 'permission_denied') {
       const lane = event.detail.prompt === 'harness'
       const who = answeredBy(event.detail.by)
       if (who.by === 'rule' || (lane && who.by === 'unknown')) continue
       const what = text(event.detail.summary) || text(event.detail.tool) || 'a tool call'
       const allowed = event.type === 'permission_granted'
-      const said = text(event.detail.said)
-      out.push({
-        key: lane
-          ? `lane:${task ?? ''}:${at}`
-          : `approval:${task ?? ''}:${text(event.detail.requestId)}`,
+      const words = text(event.detail.said)
+      const key = lane
+        ? `lane:${task ?? ''}:${at}`
+        : `approval:${task ?? ''}:${text(event.detail.requestId)}`
+      said = who.by === 'orchestrator' ? theirs(key) : null
+      // An approval only ever waited on the person: whoever pressed it, it was theirs.
+      mine = who.by !== 'orchestrator' || said !== null
+      row = {
+        key,
         kind: lane ? 'lane' : 'approval',
         task,
         says: `allow ${what}`,
-        answer: (allowed ? 'allowed' : 'denied') + (said ? `: ${said}` : ''),
+        answer: (allowed ? 'allowed' : 'denied') + (words ? `: ${words}` : ''),
         ...who,
         at,
-      })
+      }
     } else if (event.type === 'document_triaged') {
-      out.push({
-        key: `doc:${task ?? ''}:${text(event.detail.path)}`,
+      const who = answeredBy(event.detail.by)
+      const words = answeredInWords.get(docKey)
+      answeredInWords.delete(docKey)
+      said =
+        who.by === 'orchestrator'
+          ? (theirs(docKey) ?? words?.words ?? (text(event.detail.said) || null))
+          : null
+      // Their words and Tade's record of them are one decision: one row, theirs.
+      if (words?.row) out.splice(out.indexOf(words.row), 1)
+      // Decided on the person's answer to a question (`via: answer`): that
+      // answer is in the trace already, so this is not a second row of it.
+      if (event.detail.via === 'answer') continue
+      mine = who.by === 'person' || said !== null
+      row = {
+        key: docKey,
         kind: 'document',
         task,
         // Its name and never its path, which is a place on this machine's disk.
         says: text(event.detail.path).split('/').at(-1) ?? '',
         answer: text(event.detail.decided),
-        ...answeredBy(event.detail.by),
+        ...who,
         at,
-      })
+      }
     } else if (event.type === 'document_answered') {
-      // Answered in the Inbox and handed to Tade: the person's words, in the trace.
-      out.push({
-        key: `doc:${task ?? ''}:${text(event.detail.path)}`,
+      // Answered in words and handed to Tade: the person's, in the trace,
+      // until Tade records what it did with them (`document_triaged`).
+      const one: Answered = {
+        key: docKey,
         kind: 'document',
         task,
         says: text(event.detail.path).split('/').at(-1) ?? '',
         answer: text(event.detail.words),
         ...answeredBy(event.detail.by),
         at,
-      })
+        mine: true,
+        said: null,
+      }
+      const kept = at >= since
+      answeredInWords.set(docKey, { words: text(event.detail.words), row: kept ? one : null })
+      if (kept) out.push(one)
+      continue
     } else if (event.type === 'persona_decided') {
       const because = text(event.detail.because)
-      out.push({
-        key: `${PERSONA_KEY}${text(event.detail.name)}`,
+      const key = `${PERSONA_KEY}${text(event.detail.name)}`
+      const who = answeredBy(event.detail.by)
+      said = who.by === 'orchestrator' ? theirs(key) : null
+      mine = who.by === 'person' || said !== null
+      row = {
+        key,
         kind: 'proposal',
         task: null,
         says: `persona ${text(event.detail.name)}`,
         answer: `${text(event.detail.decision) || 'decided'}${because ? `: ${because}` : ''}`,
-        ...answeredBy(event.detail.by),
+        ...who,
         at,
-      })
+      }
     } else if (event.type === 'proposal_decided') {
       const because = text(event.detail.because)
-      out.push({
-        key: `proposal:${task ?? ''}`,
+      const key = `proposal:${task ?? ''}`
+      const who = answeredBy(event.detail.by)
+      said = who.by === 'orchestrator' ? (theirs(key) ?? (text(event.detail.said) || null)) : null
+      mine = who.by === 'person' || said !== null
+      row = {
+        key,
         kind: 'proposal',
         task,
         says: task ? nameOf(task) : '',
         answer: `${text(event.detail.decision) || 'decided'}${because ? `: ${because}` : ''}`,
-        ...answeredBy(event.detail.by),
+        ...who,
         at,
-      })
+      }
     }
+    if (row === null || at < since) continue
+    out.push({ ...row, mine, said })
   }
   return out.reverse()
 }
@@ -733,4 +966,6 @@ export const WAITING_EVENTS = [
   'document_triaged',
   'document_answered',
   'proposal_decided',
+  'inbox_handed',
+  'inbox_back',
 ] as const

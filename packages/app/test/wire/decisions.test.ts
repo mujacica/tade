@@ -751,3 +751,91 @@ describe('a proposal that waits on nobody any more', () => {
     ])
   })
 })
+
+describe('handed to Tade', () => {
+  const asked: TadeEvent = {
+    seq: 1,
+    ts: new Date(NOW - 60_000).toISOString(),
+    type: 'question_asked',
+    urgency: 'blocking',
+    task: null,
+    lane: null,
+    run: null,
+    detail: {
+      id: 'q1',
+      question: 'A or B?',
+      options: ['A', 'B'],
+      to: 'person',
+      by: 'orchestrator',
+    },
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+  it('writes nothing at the press, and inbox_handed with the person’s words when they go', async () => {
+    const w = windowWith([], [asked])
+    w.set({ side: 'decisions', decision: 'asked:q1' })
+    w.decisions.actions()[DECISIONS_ACTIONS.hand]?.('')
+    expect(w.appended).toEqual([])
+    w.decisions.handedWith('only A, and ask me again in a week', null)
+    await settle()
+    expect(w.appended).toEqual([
+      expect.objectContaining({
+        type: 'inbox_handed',
+        detail: {
+          keys: ['asked:q1'],
+          said: 'only A, and ask me again in a week',
+          surface: 'window',
+          by: 'you',
+        },
+      }),
+    ])
+    // The next line said is not a hand: it went with the first.
+    w.decisions.handedWith('and something else', null)
+    await settle()
+    expect(w.appended).toHaveLength(1)
+  })
+
+  it('takes a device’s keys with its words, and only what still waits', async () => {
+    const w = windowWith([], [asked])
+    w.decisions.handedWith('you decide', 'abc', ['asked:q1', 'asked:gone'])
+    await settle()
+    expect(w.appended[0]).toMatchObject({
+      type: 'inbox_handed',
+      detail: { keys: ['asked:q1'], surface: 'away', by: 'device abc' },
+    })
+  })
+
+  it('gives it back after a turn that heard it and left it unsettled, and not before', async () => {
+    const w = windowWith([], [asked])
+    w.decisions.handedWith('you decide', 'abc', ['asked:q1'])
+    await settle()
+    // A turn already ending when it was handed never heard it.
+    w.decisions.turned(true)
+    await settle()
+    expect(w.appended.map((one) => one.type)).toEqual(['inbox_handed'])
+    w.decisions.turned(false)
+    w.decisions.turned(true)
+    await settle()
+    expect(w.appended.at(-1)).toMatchObject({
+      type: 'inbox_back',
+      detail: { keys: ['asked:q1'] },
+    })
+  })
+
+  it('gives nothing back that the turn settled', async () => {
+    const events = [asked]
+    const w = windowWith([], events)
+    w.decisions.handedWith('A', 'abc', ['asked:q1'])
+    await settle()
+    w.decisions.turned(false)
+    events.push({
+      ...asked,
+      seq: 2,
+      type: 'question_answered',
+      detail: { id: 'q1', answer: 'A', by: 'orchestrator' },
+    })
+    w.decisions.turned(true)
+    await settle()
+    expect(w.appended.map((one) => one.type)).toEqual(['inbox_handed'])
+  })
+})

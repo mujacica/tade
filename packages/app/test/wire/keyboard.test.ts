@@ -557,12 +557,22 @@ process.stdin.on('data', (bytes) => {
     await until('the box with the keys', () => shown('enter sends · shift+enter new line'))
     // A digit at an empty box is the answer it numbers, and the next comes in front.
     terminal.press('2')
-    await until('the next one in front', () => shown('Which colour?'))
     const answered = async () =>
       (await client.events({ types: ['question_answered'], limit: 10 })).map(
         (one) => one.detail.answer,
       )
-    expect(await answered()).toEqual(['two rows'])
+    // Paced by the answer and the card, never by the question's words: UP NEXT
+    // titles each row by what it asks, so "Which colour?" is on screen before
+    // the press, and waiting on it waited on nothing.
+    let said: unknown[] = []
+    await until('the answer written', () => {
+      void answered().then((now) => {
+        said = now
+      })
+      return said.length > 0
+    })
+    expect(said).toEqual(['two rows'])
+    await until('the next one in front', () => !shown('Which spacing?'))
     // Words typed there, a line break with shift+enter, and a line long
     // enough to wrap: the box grows to every row of them.
     const long =

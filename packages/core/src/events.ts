@@ -369,6 +369,18 @@ export const EventType = z.enum([
    * is written, and never compacted: dropped, old items would be new again.
    */
   'inbox_seen',
+  /**
+   * The person handed Inbox items to the orchestrator, with their words:
+   * `keys` (each `Waiting.key`, and `asked:<id>` for a question on one),
+   * `said`, `surface` and `by`. Written when the words are sent, never when
+   * Hand is pressed. The items are with Tade until settled or back.
+   */
+  'inbox_handed',
+  /**
+   * Handed items came back to the person: `keys`, and `why` — the turn that
+   * heard them ended without settling them.
+   */
+  'inbox_back',
   // intake: work that came from outside this machine
   /**
    * An external request was handed to this machine — a labelled issue, a
@@ -1245,6 +1257,9 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   question_answered: 'notable',
   // Routine: kept for the record and read back by the fold, never a sound.
   inbox_seen: 'routine',
+  // Routine, like a look: who holds an item is the fold's, and never a sound.
+  inbox_handed: 'routine',
+  inbox_back: 'routine',
   // Notable, all four of them, and none is `routine`: an outside request is
   // the one kind of news nobody at this machine asked for, so somebody coming
   // back wants to see that it arrived, what was decided and what is waiting.

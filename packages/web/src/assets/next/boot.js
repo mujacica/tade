@@ -532,7 +532,14 @@ function draw() {
   // This machine's tile counts its own: every other place's tile counts its.
   railIn(needCount(rows), now, all.need)
   const alone = narrow()
-  const sections = inboxOf(inboxRows, place, seen, now, answeredRows(held.store.inbox, keyOf))
+  const sections = inboxOf(
+    inboxRows,
+    place,
+    seen,
+    now,
+    answeredRows(held.store.inbox, keyOf, now),
+    held.store.inbox?.left ?? null,
+  )
   const front = cardNow(sections, now, alone)
   const carded = front.row !== null && !onScreen() && !onTalk()
   document.body.classList.toggle('pushed', place.task !== null || (carded && place.item !== null))

@@ -171,7 +171,9 @@ export function inboxCardOf(ctx, opts) {
 
   function handOver() {
     if (view === null || view.row === null) return
-    draftToTade(handDraft(view.row))
+    // The item goes with the words sent next, and is with Tade from then.
+    const key = view.row.waiting?.key ?? null
+    draftToTade(handDraft(view.row), key === null ? [] : [key])
   }
 
   function say(words, ok) {

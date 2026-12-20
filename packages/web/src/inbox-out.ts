@@ -33,6 +33,10 @@ export const WaitingRowSchema = z.strictObject({
   /** The open question about it (`tade_ask`'s id), or null. */
   asked: z.string().nullable(),
   seen: z.boolean(),
+  /** Handed to Tade and not settled: when, and the person's words (`Waiting.handed`). */
+  handed: z.object({ at: z.number(), said: SaidSchema.nullable() }).nullable().optional(),
+  /** Back from Tade, unsettled (`Waiting.back`). */
+  back: z.boolean().optional(),
 })
 export type WaitingRow = z.infer<typeof WaitingRowSchema>
 
@@ -47,15 +51,25 @@ export const AnsweredRowSchema = z.strictObject({
   /** The paired device it was answered from, by id, where it was one. */
   device: z.string().nullable(),
   at: z.number(),
+  /** It waited on the person: theirs, or Tade's own decision, counted apart (`Answered.mine`). */
+  mine: z.boolean().optional(),
+  /** The person's own words Tade carried out: "you, through Tade". */
+  said: SaidSchema.nullable().optional(),
 })
 export type AnsweredRow = z.infer<typeof AnsweredRowSchema>
 
-/** The most of each a snapshot carries: a backlog past this is the window's to show. */
-export const INBOX_MOST = { waiting: 200, answered: 50 } as const
+/**
+ * The most of each a snapshot carries. Answered is a week: the person's own
+ * first, every one up to the bound, and Tade's after them; what does not fit
+ * is counted (`left`), never dropped without a number.
+ */
+export const INBOX_MOST = { waiting: 200, answered: 300 } as const
 
 export const InboxOutSchema = z.strictObject({
   waiting: z.array(WaitingRowSchema).max(INBOX_MOST.waiting),
   answered: z.array(AnsweredRowSchema).max(INBOX_MOST.answered),
+  /** Answered this week and not carried: the page says how many. */
+  left: z.object({ mine: z.int().nonnegative(), tade: z.int().nonnegative() }).optional(),
 })
 export type InboxOut = z.infer<typeof InboxOutSchema>
 
@@ -65,8 +79,25 @@ export interface InboxIn {
   answered: readonly Answered[]
 }
 
+/** Answered as it is carried: the person's first, then Tade's, newest first in each, to the bound. */
+function carried(answered: readonly Answered[]): {
+  rows: Answered[]
+  left: { mine: number; tade: number }
+} {
+  const mine = answered.filter((one) => one.mine !== false)
+  const tade = answered.filter((one) => one.mine === false)
+  const keptMine = mine.slice(0, INBOX_MOST.answered)
+  const keptTade = tade.slice(0, INBOX_MOST.answered - keptMine.length)
+  const kept = new Set([...keptMine, ...keptTade])
+  return {
+    rows: answered.filter((one) => kept.has(one)),
+    left: { mine: mine.length - keptMine.length, tade: tade.length - keptTade.length },
+  }
+}
+
 /** The fold as a page reads it: every word a `Said` within the text budget. */
 export function inboxOut(inbox: InboxIn, budget: Pick<Budget, 'text'>): InboxOut {
+  const sent = carried(inbox.answered)
   return {
     waiting: inbox.waiting.slice(0, INBOX_MOST.waiting).map((one) => ({
       key: one.key,
@@ -82,8 +113,12 @@ export function inboxOut(inbox: InboxIn, budget: Pick<Budget, 'text'>): InboxOut
       recommended: one.recommended,
       asked: one.asked,
       seen: one.seen,
+      handed: one.handed
+        ? { at: one.handed.at, said: one.handed.said ? textOf(one.handed.said, budget.text) : null }
+        : null,
+      back: one.back === true,
     })),
-    answered: inbox.answered.slice(0, INBOX_MOST.answered).map((one) => ({
+    answered: sent.rows.map((one) => ({
       key: one.key,
       kind: one.kind,
       task: one.task,
@@ -92,6 +127,9 @@ export function inboxOut(inbox: InboxIn, budget: Pick<Budget, 'text'>): InboxOut
       by: one.by,
       device: one.device,
       at: one.at,
+      mine: one.mine !== false,
+      said: one.said ? textOf(one.said, budget.text) : null,
     })),
+    ...(sent.left.mine + sent.left.tade > 0 ? { left: sent.left } : {}),
   }
 }

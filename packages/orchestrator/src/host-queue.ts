@@ -59,6 +59,7 @@ export function scheduleMethods(queue: () => Queue): Record<string, Handler> {
         because: String(p.because ?? ''),
         ...(typeof p.on === 'string' ? { on: p.on } : {}),
         ...(typeof p.message === 'string' ? { message: p.message } : {}),
+        ...(typeof p.said === 'string' ? { said: p.said } : {}),
       }),
   }
 }

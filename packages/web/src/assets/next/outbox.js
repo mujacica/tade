@@ -114,6 +114,7 @@ export function outboxOf(deps) {
       rev: deps.rev(),
       said: one.words,
       ...(ids.length === 0 ? {} : { files: ids }),
+      ...(one.inbox?.length > 0 ? { inbox: one.inbox } : {}),
     })
     return askedIn(answer)
   }
@@ -149,8 +150,8 @@ export function outboxOf(deps) {
     /** Whether leaving the page would lose something: a file, or words this browser would not keep. */
     losing: () => held.some((one) => one.state !== 'sent' && (!one.kept || one.files.length > 0)),
     /** Send one, and its key: what the conversation knows it by. */
-    send(words, files = []) {
-      const one = { ...NEW, key: deps.key(), words, files, at: deps.now() }
+    send(words, files = [], inbox = []) {
+      const one = { ...NEW, key: deps.key(), words, files, inbox, at: deps.now() }
       one.kept = deps.kept.add(recordOf(one))
       held = [...held, one]
       deps.changed()

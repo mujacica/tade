@@ -1,7 +1,7 @@
-import { askedIn, type EventInput, type TadeEvent, waitingItems } from '@tade/core'
+import { askedIn, documentsIn, type EventInput, type TadeEvent, waitingItems } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { aboutTask, inboxMethods } from '../src/host-inbox.ts'
+import { inboxMethods } from '../src/host-inbox.ts'
 
 // The `ToolHost` methods behind `tade_ask`, `tade_answer` and `tade_inbox`,
 // over a journal held in memory: a question is a line, what is open is the
@@ -136,12 +136,122 @@ describe('the questions the orchestrator reaches', () => {
 })
 
 describe('what a question is about', () => {
-  it('is put on the task of the proposal or document it names, by any name a document goes by', () => {
-    expect(aboutTask('proposal:app/x')).toBe('app/x')
-    expect(aboutTask('doc:app/plan')).toBe('app/plan')
-    expect(aboutTask('doc:app/plan:/h/plan.md')).toBe('app/plan')
-    expect(aboutTask('document:app/plan')).toBe('app/plan')
-    expect(aboutTask('asked:q1')).toBeNull()
-    expect(aboutTask('')).toBeNull()
+  let lines: TadeEvent[]
+  let methods: ReturnType<typeof inboxMethods>
+  const line = (type: TadeEvent['type'], task: string | null, detail: Record<string, unknown>) =>
+    lines.push({
+      seq: lines.length + 1,
+      ts: new Date(NOW - 300_000 + lines.length * 1_000).toISOString(),
+      type,
+      urgency: 'notable',
+      task,
+      lane: null,
+      run: null,
+      detail,
+    })
+
+  beforeEach(() => {
+    lines = []
+    const append = async (input: EventInput): Promise<TadeEvent> => {
+      line(input.type, input.task ?? null, input.detail ?? {})
+      return lines.at(-1)!
+    }
+    const tade = {
+      log: {
+        append,
+        read: async (filter: { types?: readonly string[] } = {}) =>
+          lines.filter((one) => !filter.types || filter.types.includes(one.type)),
+      },
+      events: async (filter: { types?: readonly string[] } = {}) =>
+        lines.filter((one) => !filter.types || filter.types.includes(one.type)),
+      steerAgent: async () => {},
+    }
+    methods = inboxMethods(tade as unknown as Workbench, () => NOW)
+  })
+
+  const handed = (asked = '') =>
+    line('document_ready', 'app/plan', {
+      produces: '/h/plan.md',
+      waits: true,
+      ...(asked ? { asked } : {}),
+    })
+  const fold = () => waitingItems({ tasks: [], ...folded(lines), now: NOW })
+
+  it('carries the task of the document it names, by whatever name, as one item', async () => {
+    handed()
+    for (const about of ['document:app/plan', 'app/plan']) {
+      lines = lines.filter((one) => one.type !== 'question_asked')
+      await methods['inbox/ask']!({ question: 'Ship it?', options: ['yes', 'no'], about })
+      const asked = lines.at(-1)!
+      expect(asked).toMatchObject({
+        task: 'app/plan',
+        detail: { about: 'doc:app/plan:/h/plan.md' },
+      })
+      expect(fold()).toEqual([
+        expect.objectContaining({ kind: 'document', task: 'app/plan', says: 'Ship it?' }),
+      ])
+    }
+  })
+
+  it('refuses an about that names nothing, listing what it could name, and writes nothing', async () => {
+    handed()
+    await expect(
+      methods['inbox/ask']!({ question: 'Ship it?', about: 'document:app/elsewhere' }),
+    ).rejects.toThrow(/names nothing that waits.*doc:app\/plan:\/h\/plan\.md/)
+    expect(lines.filter((one) => one.type === 'question_asked')).toEqual([])
+  })
+
+  it('puts a document’s own question once, by pass, and never a second beside it', async () => {
+    handed('A or B?')
+    await methods['inbox/ask']!({
+      question: 'it is your call',
+      pass: 'doc:app/plan',
+      options: ['A', 'B'],
+      recommended: 1,
+    })
+    const items = fold()
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({
+      kind: 'document',
+      group: 'asks',
+      says: 'A or B?',
+      options: ['A', 'B'],
+      recommended: 1,
+    })
+    // A second question about it, or passing it again, is refused.
+    await expect(
+      methods['inbox/ask']!({ question: 'A or B, really?', about: 'doc:app/plan' }),
+    ).rejects.toThrow('has a question on it already')
+    await expect(methods['inbox/ask']!({ question: '', pass: 'doc:app/plan' })).rejects.toThrow(
+      'has a question on it already',
+    )
+    expect(fold()).toHaveLength(1)
+  })
+
+  it('refuses to pass a document handed over with no question of its agent’s', async () => {
+    handed()
+    await expect(methods['inbox/ask']!({ question: '', pass: 'doc:app/plan' })).rejects.toThrow(
+      'no question of its agent’s',
+    )
+  })
+
+  it('records an answer that carries out the person’s line as theirs, and refuses one they never said', async () => {
+    line('question_asked', 'app/x', {
+      id: 'q9',
+      question: 'Fold?',
+      to: 'orchestrator',
+      by: 'agent',
+    })
+    await expect(
+      methods['inbox/answer']!({ id: 'q9', answer: 'fold', said: 'fold it please' }),
+    ).rejects.toThrow('nothing the person has said lately')
+    line('said', null, { text: 'Fold it please, and keep it small' })
+    await methods['inbox/answer']!({ id: 'q9', answer: 'fold', said: 'fold it please' })
+    expect(lines.at(-1)?.detail).toMatchObject({ said: 'Fold it please, and keep it small' })
   })
 })
+
+/** The folds `waitingItems` takes, over these lines. */
+function folded(lines: readonly TadeEvent[]) {
+  return { documents: documentsIn(lines), asked: askedIn(lines) }
+}

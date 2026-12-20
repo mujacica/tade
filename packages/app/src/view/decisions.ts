@@ -1,5 +1,8 @@
 import {
+  ANSWERED_DAY_WORDS,
+  ANSWERED_DAYS,
   type Answered,
+  answeredDay,
   documentOf,
   PERSONA_KEY,
   printable,
@@ -292,12 +295,29 @@ function itemRow(
   })
   const rows = [tabbed(width, skin, band, inner.build(), target)]
   const under = waitingUnder(item)
-  if (under !== '') {
+  const owned = ownedWords(item, now)
+  if (under !== '' || owned !== '') {
     const from = new Row(Math.max(0, width - TAB_EDGES), skin, pointer).space(3)
-    from.text(shortened(under, Math.max(1, from.width - 4)), skin.where, target)
+    if (owned !== '') from.text(owned, item.back ? skin.waiting : skin.hint, target)
+    if (owned !== '' && under !== '') from.text(' · ', skin.hint, target)
+    if (under !== '') {
+      from.text(shortened(under, Math.max(1, from.width - from.used - 1)), skin.where, target)
+    }
     rows.push(tabbed(width, skin, band, from.build(), target))
   }
   return { rows, band }
+}
+
+/**
+ * Who holds an item, where that is news, in a few words: handed to Tade and
+ * not settled yet, or back from Tade unsettled. Empty for anything else.
+ */
+export function ownedWords(item: Pick<Waiting, 'handed' | 'back'>, now: number): string {
+  if (item.handed) {
+    const age = waited(item.handed.at, now)
+    return `you handed it${age && age !== 'now' ? ` ${age} ago` : ''}`
+  }
+  return item.back ? '↺ back from Tade' : ''
 }
 
 /** The tone an item's glyph is said in: what asks is violet, what is red is red, a document or a proposal Tade's amber. */
@@ -308,6 +328,18 @@ function toneOf(item: Waiting, skin: Skin): (text: string) => string {
   return skin.waiting
 }
 
+/**
+ * Who answered, in the trace's words: `you`, `a device`, `you, through Tade`
+ * where Tade carried out the person's words, `Tade` where it decided alone.
+ */
+export function answeredWho(one: Pick<Answered, 'by' | 'device' | 'said' | 'mine'>): string {
+  if (one.by === 'person') return one.device ? 'a device' : 'you'
+  if (one.by === 'orchestrator') return one.said ? 'you, through Tade' : 'Tade'
+  if (one.by === 'agent') return 'its agent'
+  if (one.by === 'rule') return 'a rule'
+  return one.mine ? 'you' : '—'
+}
+
 /** One answered item, on one line: what, the answer, and who. */
 function answeredRow(
   width: number,
@@ -316,18 +348,7 @@ function answeredRow(
   one: Answered,
   now: number,
 ): { text: string; hits: Hit[] } {
-  const who =
-    one.by === 'person'
-      ? one.device
-        ? 'a device'
-        : 'you'
-      : one.by === 'orchestrator'
-        ? 'Tade'
-        : one.by === 'agent'
-          ? 'its agent'
-          : one.by === 'rule'
-            ? 'a rule'
-            : '—'
+  const who = answeredWho(one)
   const row = new Row(width, skin, pointer).space(2).text('✓', skin.done).space()
   const tail = `${who} ${waited(one.at, now)}`
   const name = one.task ? one.task.slice(one.task.indexOf('/') + 1) : 'Tade'
@@ -373,22 +394,79 @@ export function decisionSections(
       rows: () => [blank(width)],
     })
   }
-  const answered = frame.answered ?? []
-  if (answered.length > 0) {
-    sections.push({
+  sections.push(...answeredSections(frame.answered ?? [], width, skin, pointer, now))
+  return sections
+}
+
+/**
+ * What was answered this week, as the side draws it: yours under Today,
+ * Yesterday and This week, every one of them and scrolled rather than cut;
+ * then what Tade decided by itself as one counted section, folded until
+ * opened. Nothing is left out without a count.
+ */
+export function answeredSections(
+  answered: readonly Answered[],
+  width: number,
+  skin: Skin,
+  pointer: Pointer,
+  now: number,
+): Section[] {
+  const mine = answered.filter((one) => one.mine)
+  const tade = answered.filter((one) => !one.mine)
+  const out: Section[] = []
+  if (mine.length > 0) {
+    const today = mine.filter((one) => answeredDay(one.at, now) === 'today').length
+    out.push({
       id: 'decisions-answered',
       label: 'ANSWERED',
-      count: answered.length,
+      count: mine.length,
+      ...(today > 0 ? { note: `today ${today}` } : {}),
       quiet: true,
-      rows: () => answered.map((one) => answeredRow(width, skin, pointer, one, now)),
+      rows: () => byDay(mine, now, width, skin, pointer),
     })
   }
-  return sections
+  if (tade.length > 0) {
+    out.push({
+      id: 'decisions-tade-decided',
+      label: 'TADE DECIDED',
+      count: tade.length,
+      quiet: true,
+      rows: () => byDay(tade, now, width, skin, pointer),
+    })
+  }
+  return out
+}
+
+/** Answered rows under their day's heading, Today first: what is older than the week is not handed in. */
+function byDay(
+  answered: readonly Answered[],
+  now: number,
+  width: number,
+  skin: Skin,
+  pointer: Pointer,
+): { text: string; hits: Hit[] }[] {
+  const rows: { text: string; hits: Hit[] }[] = []
+  for (const day of ANSWERED_DAYS) {
+    const mine = answered.filter((one) => answeredDay(one.at, now) === day)
+    if (mine.length === 0) continue
+    rows.push(
+      new Row(width, skin, pointer)
+        .space(2)
+        .text(ANSWERED_DAY_WORDS[day], skin.label)
+        .space()
+        .text(String(mine.length), skin.hint)
+        .build(),
+    )
+    for (const one of mine) rows.push(answeredRow(width, skin, pointer, one, now))
+  }
+  return rows
 }
 
 /** What the card says an item is, beside its name. */
 function kindWords(item: Waiting): string {
+  if (item.handed) return 'with Tade: you handed it'
   if (item.owner === 'orchestrator') return 'Tade is deciding'
+  if (item.back) return `back from Tade, unsettled · ${backKind(item)}`
   switch (item.kind) {
     case 'asked':
       return 'asks you'
@@ -409,6 +487,11 @@ function kindWords(item: Waiting): string {
     case 'stuck':
       return 'failed or stuck'
   }
+}
+
+/** What a back item is, after the news that it is back: its own kind's words, shortly. */
+function backKind(item: Waiting): string {
+  return kindWords({ ...item, back: false })
 }
 
 /** The widest the card is drawn: past it a line of what is asked is too long to read. */
@@ -546,7 +629,14 @@ function cardRows(
     .text(kindWords(item), toneOf(item, skin))
   const age = waited(item.since, now)
   if (age) kind.text(` · waiting ${age}`, skin.hint)
-  rows.push(kind.build(), blank(width))
+  rows.push(kind.build())
+  // What the person handed it with, in their words: what Tade is settling it on.
+  if (item.handed?.said) {
+    for (const line of wrapWords(`“${printable(item.handed.said)}”`, Math.max(10, width - 6))) {
+      rows.push(new Row(width, skin, pointer).space(4).text(line, skin.hint).build())
+    }
+  }
+  rows.push(blank(width))
   for (const line of wrapWords(printable(item.says), Math.max(10, width - 6))) {
     rows.push(new Row(width, skin, pointer).space(3).text(line).build())
   }

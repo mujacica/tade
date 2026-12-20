@@ -87,6 +87,8 @@ export const QUEUE_READS = [
   'question_asked',
   'question_answered',
   'inbox_seen',
+  'inbox_handed',
+  'inbox_back',
   // A persona proposed and what was decided about it (`persona-proposals.ts`).
   'persona_proposed',
   'persona_decided',

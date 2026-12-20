@@ -538,6 +538,10 @@ export class Heart {
       ...face.orchestrator,
       useConfig: (config) => this.settings.use(config),
       nobodyHere: () => this.away.nobodyHere(),
+      // What the person handed from the Inbox goes with their words, and comes
+      // back when the turn that heard them leaves it unsettled.
+      sent: (said, device, keys) => this.decisions.handedWith(said, device, keys),
+      turned: (over) => this.decisions.turned(over),
       moved: () => {
         this.away.talkMoved()
         this.turnMoved()

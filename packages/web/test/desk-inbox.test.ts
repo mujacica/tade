@@ -355,10 +355,47 @@ describe('the Inbox, grouped by the machine’s fold', () => {
   })
 
   it('folds what was answered, and by whom, at the foot', () => {
-    const answered = answeredRows(inbox, keyOf)
+    const answered = answeredRows(inbox, keyOf, NOW)
     expect(answered[0]).toMatchObject({ name: 'old', what: 'leave: done already · Tade' })
     const sections = inboxOf([], HOME, new Map(), NOW, answered)
-    expect(sections.at(-1)).toMatchObject({ key: 'answered', open: false })
+    expect(sections.at(-1)).toMatchObject({ key: 'answered:today', open: false })
+  })
+
+  it('puts yours first by day, Tade’s own as one counted section, and counts what was not carried', () => {
+    const one = (key: string, at: number, over: Record<string, unknown> = {}) => ({
+      key,
+      kind: 'asked',
+      task: 'app/x',
+      says: null,
+      answer: { words: 'A', more: false },
+      by: 'person',
+      device: null,
+      at,
+      mine: true,
+      said: null,
+      ...over,
+    })
+    const day = 24 * 3_600_000
+    const carried = {
+      waiting: [],
+      answered: [
+        one('a', NOW),
+        one('b', NOW - day),
+        one('c', NOW, { by: 'orchestrator', said: { words: 'go with B', more: false } }),
+        one('d', NOW, { by: 'orchestrator', mine: false }),
+      ],
+      left: { mine: 0, tade: 4 },
+    }
+    const rows = answeredRows(carried, keyOf, NOW)
+    expect(rows.find((row) => row.key === keyOf(`c\u001f${NOW}`))?.what).toBe(
+      'A · you, through Tade',
+    )
+    const sections = inboxOf([], HOME, new Map(), NOW, rows, carried.left)
+    expect(sections.map((s) => [s.key, s.word, s.rows.length])).toEqual([
+      ['answered:today', 'Answered · Today', 2],
+      ['answered:yesterday', 'Answered · Yesterday', 1],
+      ['answered:tade', 'Tade decided · 4 more not shown', 1],
+    ])
   })
 
   it('leaves an older Tade’s rows as they were', () => {

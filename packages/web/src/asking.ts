@@ -46,6 +46,8 @@ export interface AskCall {
   key?: string
   /** The files handed over for it (`keep`), by the id each was given. */
   files?: readonly string[]
+  /** Inbox items handed to Tade with these words (`Waiting.key`): written down as handed when they go. */
+  inbox?: readonly string[]
 }
 
 /** A picture or a file a device hands over for the message it is about to send. */

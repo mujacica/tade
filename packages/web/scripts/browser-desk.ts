@@ -224,6 +224,8 @@ function inboxOf(tasks: readonly TaskIn[]) {
       by: 'person' as const,
       device: 'phone1',
       at: NOW - 600_000,
+      mine: true,
+      said: null,
     },
   ]
   return { waiting: waiting.map((one) => ({ ...one, doc: null })), answered }

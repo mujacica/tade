@@ -98,7 +98,10 @@ export function talkScreen(ctx) {
       return key
     },
     state: (key) => handedState(key),
-    draft(words) {
+    draft(words, inbox = []) {
+      // Handed from the Inbox: those items go with the next words sent, and are
+      // with Tade from then (`inbox_handed`); nothing is handed until then.
+      handedKeys = inbox
       composer.put(words)
       ctx.screen('tade')
       requestAnimationFrame(() => requestAnimationFrame(() => composer.focus()))
@@ -122,10 +125,13 @@ export function talkScreen(ctx) {
     return { state: 'sent', said: '', answer: words.at(-1) ?? '', busy: busy && next === -1 }
   }
 
+  /** Inbox items Hand put on the line, waiting for the words they go with. */
+  let handedKeys = []
   const composer = composerOf(ctx, {
     keep: unsent.setDraft,
     send(words, files) {
-      outbox.send(words, files)
+      outbox.send(words, files, handedKeys)
+      handedKeys = []
       items.toFoot()
     },
     async stop() {

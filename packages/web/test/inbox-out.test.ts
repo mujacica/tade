@@ -41,6 +41,8 @@ const inbox = (over: Partial<InboxIn> = {}): InboxIn => ({
       by: 'orchestrator',
       device: null,
       at: NOW - 3_600_000,
+      mine: false,
+      said: null,
     },
   ],
   ...over,
@@ -55,7 +57,20 @@ describe('what waits, on the snapshot', () => {
       says: { words: 'Which direction should the Server desk take?', more: false },
       options: ['A', 'B'],
     })
-    expect(snapshot.inbox?.answered[0]?.by).toBe('orchestrator')
+    expect(snapshot.inbox?.answered[0]).toMatchObject({ by: 'orchestrator', mine: false })
+  })
+
+  it('carries the person’s answers before Tade’s own, and counts what did not fit', () => {
+    const one = inbox().answered[0]!
+    const tade = Array.from({ length: INBOX_MOST.answered + 3 }, (_, at) => ({
+      ...one,
+      key: `proposal:x/${at}`,
+    }))
+    const mine = { ...one, key: 'asked:mine', mine: true, by: 'person' as const }
+    const out = inboxOut(inbox({ answered: [...tade, mine] }), { text: 100 })
+    expect(out.answered).toHaveLength(INBOX_MOST.answered)
+    expect(out.answered.some((row) => row.key === 'asked:mine')).toBe(true)
+    expect(out.left).toEqual({ mine: 0, tade: 4 })
   })
 
   it('carries none where the window hands none, as an older Tade’s', () => {

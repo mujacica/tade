@@ -126,8 +126,8 @@ export function handSaid({ project = null, want }) {
  * Words that need the person's own to finish them, put in what they type to Tade
  * and shown there: nothing is sent until they send it.
  */
-export function draftToTade(words) {
-  if (handing()) talk.draft(words)
+export function draftToTade(words, inbox = []) {
+  if (handing()) talk.draft(words, inbox)
 }
 
 /** Send it: `{ ok, said, key }`. Nothing is sent where talking to Tade is off here. */

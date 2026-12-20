@@ -138,6 +138,8 @@ export interface ToolHostOptions {
       because: string
       on?: string
       message?: string
+      /** The person's own line this carries out, checked against what they said. */
+      said?: string
     }): Promise<string>
   }
   /**

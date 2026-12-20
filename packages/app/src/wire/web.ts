@@ -376,6 +376,7 @@ export class Away implements Subject {
       stop: () => talk.stopTurn(),
       said: (text, from, sent) => talk.remoteSaid(text, from, sent),
       theirs: (text) => talk.theirSaid(text),
+      handed: (said, device, keys) => talk.handed?.(said, device, keys),
       heldBack: async (text, from, sent) => (await talk.heldBack?.(text, from, sent)) ?? null,
       now: () => this.wire.now(),
     })

@@ -171,7 +171,9 @@ export function listOf(ctx, opts = {}) {
   function draw() {
     if (drawn === null) return
     keyed(held, drawn.sections, (one) => one.key, sectionNode, sectionIn)
-    none.hidden = drawn.sections.some((one) => one.key !== 'tade' && one.key !== 'answered')
+    none.hidden = drawn.sections.some(
+      (one) => one.key !== 'tade' && !one.key.startsWith('answered'),
+    )
     textIn(none, drawn.none)
   }
 

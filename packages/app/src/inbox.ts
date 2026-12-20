@@ -372,7 +372,16 @@ export function eventTell(
     event.detail.waits === false
       ? ' It is carrying on while you read it.'
       : ' It has stopped until the person answers: when they do, give it their answer with tade_steer.'
-  return `${head}, and is not finished.${question}${waits} ${READ_IT_AND_ASK}`
+  // Its agent's question is put to the person once, as that document's own
+  // item: a question of the orchestrator's beside it would be a second item
+  // for one decision (`tade_ask` with `pass`).
+  if (said) return `${head}, and is not finished.${question}${waits} ${passItSays(event.task)}`
+  return `${head}, and is not finished.${waits} ${READ_IT_AND_ASK}`
+}
+
+/** What to do with a document handed over with its agent's question: read it, and pass that question. */
+function passItSays(task: string): string {
+  return `Read the file now. Then put its agent's question to the person with tade_ask and pass doc:${task} — your options and the one you would choose, and a sentence of why — and never a question of your own beside it: it is one item in their Inbox, and their answer decides the document. Answer it yourself with tade_document_triage only where it is plainly yours. Queue nothing and start nothing until they answer; then carry it out — work queued from it names its task in follows.`
 }
 
 /**

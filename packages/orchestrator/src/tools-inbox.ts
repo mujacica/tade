@@ -39,7 +39,7 @@ export function inboxTools(
       name: 'tade_ask',
       label: 'tade: ask the person',
       description:
-        'Put a question to the person as an Inbox item, so it waits in the window’s DECISIONS and on their phone until they answer it, instead of scrolling away in this conversation. Use it for anything you need them to decide — which option, whether a plan is right, a taste call — with the options and the one you would choose, and then say the question in a sentence too. Pass pass with the id of a question an agent put to you that is the person’s to answer, not yours: it becomes theirs, with your reason. Pass about with an Inbox key — proposal:<task>, or doc:<task> for the document a task handed over — to put it to them with your question on it: one item, and their answer decides the document too. Their answer comes back to you as a message; do not ask the same thing twice.',
+        'Put a question to the person as an Inbox item, so it waits in the window’s DECISIONS and on their phone until they answer it, instead of scrolling away in this conversation. Use it for anything you need them to decide — which option, whether a plan is right, a taste call — with the options and the one you would choose, and then say the question in a sentence too. Pass pass with the id of a question an agent put to you that is the person’s to answer, not yours: it becomes theirs, with your reason. Pass about to put your question on something already waiting, as one item: doc:<task> or doc:<task>:<path> (document:<task> too, or the task’s name alone where it has one document waiting) for a document a task handed over — their answer decides the document too — proposal:<task> for a proposal, asked:<id> for an agent’s question. It is checked against what waits and refused, with the keys there are, when it names nothing. When a document was handed over with its agent’s own question, do not write a new one: pass it, with pass doc:<task> and your options, so it is asked once. Their answer comes back to you as a message; do not ask the same thing twice.',
       parameters: object(
         {
           question: string('the question, in one or two sentences, in your own words'),
@@ -54,9 +54,11 @@ export function inboxTools(
             description: 'which option you would choose, counting from 0',
           },
           pass: string(
-            'the id of an agent’s question to hand to the person, as tade_inbox names it',
+            'the id of an agent’s question to hand to the person, as tade_inbox names it; or doc:<task> to put the question a document was handed over with',
           ),
-          about: string('the Inbox key it is about: proposal:<task> or doc:<task>'),
+          about: string(
+            'what it is about: doc:<task>[:<path>], document:<task>, a task with one document waiting, proposal:<task>, or asked:<id>',
+          ),
         },
         ['question'],
       ),
@@ -73,7 +75,7 @@ export function inboxTools(
       name: 'tade_answer',
       label: 'tade: answer a question',
       description:
-        'Answer a question an agent put with tade_ask, when the answer is yours to give: it is written down as yours and told to that agent. If it is the person’s to decide, pass it to them with tade_ask and pass instead. Also how you carry out what the person said about a question they handed you from the Inbox: answer it with their choice.',
+        'Answer a question an agent put with tade_ask, when the answer is yours to give: it is written down as yours and told to that agent. If it is the person’s to decide, pass it to them with tade_ask and pass instead. Also how you carry out what the person said about a question they handed you from the Inbox: answer it with their choice, and pass said, their line word for word, so it is recorded as theirs.',
       parameters: object(
         {
           id: string('the question’s id, as tade_inbox or the message about it names it'),
@@ -82,6 +84,9 @@ export function inboxTools(
             type: 'integer',
             description: 'the option chosen, counting from 0, where one was',
           },
+          said: string(
+            'where this carries out the person’s words: their line, word for word, checked against what they said',
+          ),
         },
         ['id', 'answer'],
       ),
@@ -90,6 +95,7 @@ export function inboxTools(
           id: String(p.id ?? ''),
           answer: String(p.answer ?? ''),
           ...(typeof p.picked === 'number' ? { picked: p.picked } : {}),
+          ...(typeof p.said === 'string' ? { said: p.said } : {}),
         }),
     },
     {

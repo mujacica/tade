@@ -1,12 +1,14 @@
 import {
   type Answered,
   answeredFrom,
+  answeredSince,
   askedIn,
   documentOf,
   type InboxAttention,
   type InboxAttentionLevel,
   type InboxPulse,
   inboxAttention,
+  inboxHandedIn,
   inboxPulseAt,
   inboxSeenIn,
   PERSONA_KEY,
@@ -63,10 +65,12 @@ import { documentName, documentsHeld } from './web-documents.ts'
 // document. So a press here and a press on a phone are one door, checked
 // against the same row and written down the same way.
 
-/** What answered things are kept for, under the open ones. */
-const ANSWERED_FOR_MS = 24 * 3_600_000
-/** The most answered lines drawn. */
-const ANSWERED_MOST = 40
+/**
+ * How long Hand waits for the person's words before it hands nothing: the
+ * line to Tade is open for them, and a hand they walked away from is not a
+ * hand (nothing is written until the words go).
+ */
+const HAND_WAITS_MS = 10 * 60_000
 
 /** A pulse as one comparable word: its kind and its half, or empty for none. */
 const pulseKey = (pulse: InboxPulse | null): string =>
@@ -112,6 +116,13 @@ export class Decisions implements Subject {
   } | null = null
   /** This machine's items and the linked machines', as last put together. */
   private both: { here: Waiting[]; machines: Machines | undefined; listed: Waiting[] } | null = null
+  /** Items Hand put on the line to Tade, waiting for the person's words to go with them. */
+  private handing: { keys: readonly string[]; at: number } | null = null
+  /**
+   * What was handed and Tade has not settled yet, and whether a turn of its
+   * has begun since: only a turn that heard them can leave them unsettled.
+   */
+  private withTade: { keys: readonly string[]; begun: boolean } | null = null
   /** What was written as seen this window, so a look is one line and never a line a frame. */
   private readonly written = new Set<string>()
   /** Where the Inbox's call for your eye stands (`inboxAttention`), stepped once a look. */
@@ -172,6 +183,7 @@ export class Decisions implements Subject {
       personas: personaProposalsIn(events),
       asked: askedIn(events),
       seen: inboxSeenIn(events),
+      handed: inboxHandedIn(events),
       now: this.wire.now(),
     })
     this.kept = { rows, events, size: events.length, minute, waiting }
@@ -205,13 +217,17 @@ export class Decisions implements Subject {
     return waitingCounts(this.waiting()).total
   }
 
-  /** What was answered in the last day, newest first: the whole journal's, and the tail's yes/nos. */
+  /**
+   * What was answered this week, newest first: the whole journal's, and the
+   * tail's yes/nos. All of it, never the newest few — the surfaces draw the
+   * person's first and count Tade's own (`mine`), so nothing is cut silently.
+   */
   answered(): Answered[] {
     const whole = this.events()
     const seqs = new Set(whole.map((one) => one.seq))
     const tail = (this.wire.live?.events ?? []).filter((one) => !seqs.has(one.seq))
     const lines = [...whole, ...tail].sort((a, b) => a.seq - b.seq)
-    return answeredFrom(lines, this.wire.now() - ANSWERED_FOR_MS).slice(0, ANSWERED_MOST)
+    return answeredFrom(lines, answeredSince(this.wire.now()))
   }
 
   private sent: {
@@ -253,12 +269,14 @@ export class Decisions implements Subject {
           says: clean(one.says),
           options: one.options.map(clean),
           doc: doc ? documentName(this.wire.opts.home, doc) : null,
+          handed: one.handed ? { ...one.handed, said: clean(one.handed.said) } : null,
         }
       }),
       answered: this.answeredNow().map((one) => ({
         ...one,
         says: clean(one.says),
         answer: clean(one.answer),
+        said: one.said === null ? null : clean(one.said),
       })),
     }
   }
@@ -330,6 +348,81 @@ export class Decisions implements Subject {
 
   private item(key: string): Waiting | undefined {
     return this.listed().find((one) => one.key === key)
+  }
+
+  /**
+   * The person's words went to Tade (`OrchestratorDeps.sent`): what Hand put on the line goes with them
+   * and is written down as handed (`inbox_handed`), their words verbatim. From
+   * a device, the keys come with the words instead. Nothing waits: a hand
+   * nobody finished within `HAND_WAITS_MS` is let go.
+   */
+  handedWith(said: string, device: string | null, keys?: readonly string[]): void {
+    const pending = this.handing
+    const fresh = pending !== null && this.wire.now() - pending.at <= HAND_WAITS_MS
+    const handed = keys ?? (device === null && fresh ? pending.keys : [])
+    if (device === null) this.handing = null
+    // Only what still waits here: an item answered meanwhile is not Tade's to settle.
+    const still = new Set(this.waiting().map((one) => one.key))
+    const going = handed.filter((key) => still.has(key))
+    if (going.length === 0) return
+    this.withTade = { keys: going, begun: false }
+    void this.wire.opts.client.log
+      .append({
+        type: 'inbox_handed',
+        detail: {
+          keys: going,
+          said,
+          surface: device === null ? 'window' : 'away',
+          by: device === null ? 'you' : `device ${device}`,
+        },
+      })
+      .then(() => this.refreshed())
+      .catch((err: unknown) =>
+        notify(this.wire, `Could not write down what you handed to Tade: ${why(err)}`),
+      )
+  }
+
+  /**
+   * The orchestrator moved (`over: false`) or ended a turn (`over: true`).
+   * A turn that began after a hand and ended with any of it unsettled gives
+   * it back to the person (`inbox_back`): it is theirs again, marked so.
+   */
+  turned(over: boolean): void {
+    const held = this.withTade
+    if (held === null) return
+    if (!over) {
+      if (!held.begun) this.withTade = { ...held, begun: true }
+      return
+    }
+    if (!held.begun) return
+    this.withTade = null
+    void this.wire.live
+      ?.refresh()
+      .then(() => {
+        const still = new Set(this.waiting().map((one) => one.key))
+        const back = held.keys.filter((key) => still.has(key))
+        if (back.length === 0) return
+        return this.wire.opts.client.log
+          .append({
+            type: 'inbox_back',
+            detail: { keys: back, why: 'Tade’s turn ended and left it unsettled' },
+          })
+          .then(() => {
+            notify(
+              this.wire,
+              `Tade left ${back.length === 1 ? 'one' : back.length} you handed it unsettled: back in your Inbox.`,
+            )
+            return this.refreshed()
+          })
+      })
+      .catch((err: unknown) => notify(this.wire, `Could not give back what Tade left: ${why(err)}`))
+  }
+
+  /** The fold read again now, and drawn: a line this subject wrote changes what waits. */
+  private async refreshed(): Promise<void> {
+    this.kept = null
+    await this.wire.live?.refresh()
+    this.wire.draw()
   }
 
   actions(): Actions {
@@ -418,6 +511,9 @@ export class Decisions implements Subject {
       return
     }
     this.deps.note(handedSays(items))
+    // Handed when the person's words go (`sent`), never at this press: a hand
+    // they walk away from is nothing.
+    this.handing = { keys: items.map((one) => one.key), at: this.wire.now() }
     // The line to Tade, open and with the keys, the items going with whatever
     // is said on it next: a box to answer in, not a sentence to read.
     this.wire.put({
@@ -624,6 +720,8 @@ export class Decisions implements Subject {
     if (wordsFor(key) === 'hand') {
       if (isThere(item.task ?? '')) return
       this.deps.note(handedSays([item]))
+      // Said at once as the person's own line (`wordsFor`), which is `sent`.
+      this.handing = { keys: [item.key], at: this.wire.now() }
       this.wire.put({ ...this.wire.state, inboxWords: withoutWords(this.wire.state, key) })
       notify(this.wire, 'Handed it to Tade, with what you said.')
       this.wire.draw()

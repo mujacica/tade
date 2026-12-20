@@ -178,24 +178,46 @@ export function thereRows(places, keyOf, monoOf) {
   return out
 }
 
-/** Who answered, in the Inbox's words. */
-const WHO = {
-  person: 'you',
-  orchestrator: 'Tade',
-  agent: 'its agent',
-  rule: 'a rule',
-  unknown: '—',
+/** Who answered, in the Inbox's words: core's `answeredWho`, the window's. */
+export function answeredWho(one) {
+  if (one.by === 'person') return one.device !== null ? 'a device' : 'you'
+  if (one.by === 'orchestrator') return one.said ? 'you, through Tade' : 'Tade'
+  if (one.by === 'agent') return 'its agent'
+  if (one.by === 'rule') return 'a rule'
+  return one.mine === false ? '—' : 'you'
 }
+
+/** The day an answer falls in against `now`, by the page's own calendar: core's `answeredDay`. */
+export function answeredDayOf(at, now) {
+  const today = new Date(now)
+  today.setHours(0, 0, 0, 0)
+  if (at >= today.getTime()) return 'today'
+  const back = (days) => {
+    const one = new Date(today)
+    one.setDate(one.getDate() - days)
+    return one.getTime()
+  }
+  if (at >= back(1)) return 'yesterday'
+  return at >= back(6) ? 'week' : null
+}
+
+/** The headings Answered is grouped under, in order. */
+export const ANSWERED_DAYS = [
+  { key: 'today', word: 'Today' },
+  { key: 'yesterday', word: 'Yesterday' },
+  { key: 'week', word: 'This week' },
+]
 
 /**
  * What was answered and by whom, newest first, as rows of the Inbox's last
- * section (`snapshot.inbox.answered`): drawn as finished, and never pressed.
+ * sections (`snapshot.inbox.answered`): drawn as finished, and never pressed.
+ * Each carries `mine` — the person's, or Tade's own decision — and `day`.
  */
-export function answeredRows(inbox, keyOf) {
+export function answeredRows(inbox, keyOf, now = Date.now()) {
   if (inbox === null || inbox === undefined) return []
   return inbox.answered.map((one) => {
-    const by = one.by === 'person' && one.device !== null ? 'a device' : WHO[one.by]
     const answer = one.answer?.words ?? ''
+    const by = answeredWho({ ...one, said: one.said?.words ?? '' })
     return {
       kind: 'answered',
       key: keyOf(`${one.key}\u001f${one.at}`),
@@ -207,8 +229,47 @@ export function answeredRows(inbox, keyOf) {
       queued: null,
       at: one.at,
       what: answer ? `${answer} · ${by}` : `answered by ${by}`,
+      mine: one.mine !== false,
+      day: answeredDayOf(one.at, now) ?? 'week',
     }
   })
+}
+
+/**
+ * Answered as sections at the Inbox's foot, folded: the person's own by day —
+ * Today, Yesterday, This week — then what Tade decided by itself as one
+ * section that says how many. What the machine did not carry is counted in
+ * the heading (`left`), so nothing is cut without a number.
+ */
+export function answeredSections(done, left = null) {
+  const out = []
+  const mine = done.filter((one) => one.mine !== false)
+  for (const day of ANSWERED_DAYS) {
+    const rows = mine.filter((one) => one.day === day.key)
+    if (rows.length === 0) continue
+    out.push({
+      key: `answered:${day.key}`,
+      word: `Answered · ${day.word}`,
+      open: false,
+      rows,
+      fresh: 0,
+    })
+  }
+  const tade = done.filter((one) => one.mine === false)
+  const more = left?.tade ?? 0
+  if (tade.length + more > 0) {
+    out.push({
+      key: 'answered:tade',
+      word: `Tade decided${more > 0 ? ` · ${more} more not shown` : ''}`,
+      open: false,
+      rows: tade,
+      fresh: 0,
+    })
+  }
+  if ((left?.mine ?? 0) > 0 && out.length > 0) {
+    out[0] = { ...out[0], word: `${out[0].word} · ${left.mine} older not shown` }
+  }
+  return out
 }
 
 /** What a row is known by in the order: a row moving group arrives in the new one. */
@@ -241,7 +302,7 @@ export function seenIn(seen, rows, now) {
  * they were first drawn, `fresh` how many of them are new. By project, each
  * project is a section with its rows in the same order, what is with Tade last.
  */
-export function inboxOf(rows, place, seen, now, answered = []) {
+export function inboxOf(rows, place, seen, now, answered = [], left = null) {
   const held = []
   for (const row of rows) {
     if (!inFilter(place, row)) continue
@@ -282,9 +343,7 @@ export function inboxOf(rows, place, seen, now, answered = []) {
   }).filter((section) => section.rows.length > 0)
   // What was answered and by whom, folded at the foot: the trace, never a count.
   const done = answered.filter((one) => inFilter(place, one))
-  if (done.length > 0) {
-    sections.push({ key: 'answered', word: 'Answered', open: false, rows: done, fresh: 0 })
-  }
+  sections.push(...answeredSections(done, left))
   return sections
 }
 
@@ -456,6 +515,12 @@ export function upNextOf(queue, id, most = 3) {
  */
 export function kindOf(row) {
   const group = row.inbox ?? inboxGroupOf(row)
+  // Who holds it, where that is news: the window's `ownedWords`.
+  if (row.waiting?.handed) return { glyph: '◆', tone: 'idle', said: 'with Tade: you handed it' }
+  if (row.waiting?.back === true) {
+    const was = kindOf({ ...row, waiting: { ...row.waiting, back: false } })
+    return { ...was, said: `↺ back from Tade, unsettled · ${was.said}` }
+  }
   if (group === 'decide') return { glyph: '¶', tone: 'work', said: 'document to read and decide' }
   if (row.kind === 'doc') return { glyph: '?', tone: 'need', said: 'asks you about a document' }
   if (group === 'proposed') {

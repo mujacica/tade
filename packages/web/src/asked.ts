@@ -50,6 +50,10 @@ import { KEY } from './verbs.ts'
 // paired device is the person's own, so its turn runs under the owner arm and
 // reaches every project, as the keyboard's does.
 
+/** The most Inbox items one message hands over, and the longest key one may have. */
+export const INBOX_HANDED_MOST = 50
+const INBOX_KEY_MOST = 600
+
 /** What one message's body carries. Strict: an undeclared field is a refusal. */
 const AskBody = z.strictObject({
   was: z.string().min(1).max(64),
@@ -66,6 +70,8 @@ const AskBody = z.strictObject({
     .refine((text) => text.trim() !== '', { message: 'say something' }),
   /** The files handed over for it, by the id each was given (`handed.ts`). */
   files: z.array(z.string().regex(FILE_ID)).min(1).max(FILES_BOUND).optional(),
+  /** Inbox items handed to Tade with these words, by key: what a hand from the Inbox names. */
+  inbox: z.array(z.string().min(1).max(INBOX_KEY_MOST)).min(1).max(INBOX_HANDED_MOST).optional(),
 })
 
 /** Stopping the turn in flight. No words, so nothing to bound. */
@@ -107,10 +113,11 @@ export function readAsk(body: unknown): ReadingAsk {
       // The words **are** the payload, so the same message twice is one act
       // and two different messages are two. Nothing is hashed here; the digest
       // `receipts.ts` keeps is over this.
-      payload:
-        call.files === undefined
-          ? `said=${call.said}`
-          : `files=${call.files.join(',')}\nsaid=${call.said}`,
+      payload: [
+        ...(call.files === undefined ? [] : [`files=${call.files.join(',')}`]),
+        ...(call.inbox === undefined ? [] : [`inbox=${call.inbox.join(',')}`]),
+        `said=${call.said}`,
+      ].join('\n'),
       // Tade's own word for what was asked for, and **never the message
       // itself**: this is what goes in the journal line and in the receipt,
       // and what somebody typed on a phone is not a record Tade writes about
@@ -123,6 +130,7 @@ export function readAsk(body: unknown): ReadingAsk {
             said: call.said,
             key: call.key,
             ...(call.files === undefined ? {} : { files: call.files }),
+            ...(call.inbox === undefined ? {} : { inbox: call.inbox }),
           },
           from,
         ),

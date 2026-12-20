@@ -4,10 +4,15 @@ import { documentsIn } from '../src/produces.ts'
 import { proposalsIn } from '../src/proposals.ts'
 import {
   answeredBy,
+  answeredDay,
   answeredFrom,
+  answeredSince,
   askedIn,
   documentOf,
+  HANDED_MOST_MS,
+  inboxHandedIn,
   inboxSeenIn,
+  resolveAbout,
   seenMark,
   type WaitingTask,
   waitingCounts,
@@ -48,14 +53,15 @@ const task = (over: Partial<WaitingTask> & Pick<WaitingTask, 'task'>): WaitingTa
   ...over,
 })
 
-function fold(events: readonly TadeEvent[], tasks: readonly WaitingTask[] = []) {
+function fold(events: readonly TadeEvent[], tasks: readonly WaitingTask[] = [], now = NOW) {
   return waitingItems({
     tasks,
     documents: documentsIn(events),
     proposals: proposalsIn(events),
     asked: askedIn(events),
     seen: inboxSeenIn(events),
-    now: NOW,
+    handed: inboxHandedIn(events),
+    now,
   })
 }
 
@@ -397,6 +403,8 @@ describe('questions put with tade_ask', () => {
         by: 'person',
         device: '0123456789abcdef',
         at: T0 + 9 * MINUTE,
+        mine: true,
+        said: null,
       },
     ])
   })
@@ -516,5 +524,256 @@ describe('an answer typed in an agent’s own lane', () => {
     const lines = [agentAsks('q1', 1), answered, typed(3), typed(4, 'tade/other')]
     expect(askedIn(lines)[0]?.answered).toMatchObject({ answer: 'B', by: 'orchestrator' })
     expect(answeredFrom(lines).map((one) => one.answer)).toEqual(['B'])
+  })
+})
+
+describe('what a question is about', () => {
+  const ready = event(
+    'document_ready',
+    'tade/plan',
+    { produces: 'p/plan.md', asked: 'A or B?', waits: true },
+    1,
+  )
+  const proposed = event(
+    'task_created',
+    'tade/skill-drift',
+    { proposed: true, title: 'the recipe drifted' },
+    2,
+  )
+
+  it('is found by every name the orchestrator gives it, and carries its task', () => {
+    const items = fold([ready, proposed])
+    for (const named of [
+      'doc:tade/plan',
+      'doc:tade/plan:p/plan.md',
+      'document:tade/plan',
+      'tade/plan',
+    ]) {
+      expect(resolveAbout(items, named)).toMatchObject({
+        key: 'doc:tade/plan:p/plan.md',
+        task: 'tade/plan',
+      })
+    }
+    expect(resolveAbout(items, 'proposal:tade/skill-drift').task).toBe('tade/skill-drift')
+  })
+
+  it('finds a question by its id', () => {
+    const asks = event(
+      'question_asked',
+      'tade/x',
+      { id: 'q7', question: 'Why?', to: 'orchestrator', by: 'agent' },
+      1,
+    )
+    expect(resolveAbout(fold([asks]), 'asked:q7')).toMatchObject({
+      key: 'asked:q7',
+      task: 'tade/x',
+    })
+  })
+
+  it('refuses what names nothing, saying what it could have named', () => {
+    const items = fold([ready, proposed])
+    expect(() => resolveAbout(items, 'doc:tade/elsewhere')).toThrow(
+      /names nothing that waits.*doc:tade\/plan:p\/plan\.md, proposal:tade\/skill-drift/,
+    )
+    expect(() => resolveAbout([], 'plan')).toThrow('Nothing waits that a question could be about')
+  })
+
+  it('takes a task’s name alone only where it has exactly one document waiting', () => {
+    const second = event('document_ready', 'tade/plan', { produces: 'p/other.md', waits: true }, 3)
+    expect(() => resolveAbout(fold([ready, second]), 'tade/plan')).toThrow('names nothing')
+  })
+})
+
+describe('handed to Tade', () => {
+  const asks = event(
+    'question_asked',
+    null,
+    { id: 'q1', question: 'Which first?', options: ['A', 'B'], to: 'person', by: 'orchestrator' },
+    1,
+  )
+  /** A few minutes after the hand, well inside `HANDED_MOST_MS`. */
+  const SOON = T0 + 6 * MINUTE
+  const hand = (minute: number, keys = ['asked:q1']) =>
+    event('inbox_handed', null, { keys, said: 'only A, and ask me again in a week' }, minute)
+
+  it('is with Tade, uncounted, with the person’s words on it', () => {
+    const [item] = fold([asks, hand(2)], [], SOON)
+    expect(item).toMatchObject({
+      owner: 'orchestrator',
+      group: 'tade',
+      handed: { said: 'only A, and ask me again in a week' },
+      back: false,
+    })
+    expect(waitingCounts(fold([asks, hand(2)], [], SOON)).total).toBe(0)
+  })
+
+  it('comes back to the person, unseen and marked, when Tade gives it back', () => {
+    const looked = event('inbox_seen', null, { items: [seenMark(fold([asks], [], SOON)[0]!)] }, 1)
+    const back = event('inbox_back', null, { keys: ['asked:q1'], why: 'turn ended' }, 5)
+    const [item] = fold([asks, looked, hand(2), back], [], SOON)
+    expect(item).toMatchObject({
+      owner: 'person',
+      group: 'asks',
+      handed: null,
+      back: true,
+      seen: false,
+    })
+  })
+
+  it('comes back by itself when Tade has had it too long, so nothing sits with Tade for ever', () => {
+    const late = T0 + 2 * MINUTE + HANDED_MOST_MS + MINUTE
+    expect(fold([asks, hand(2)], [], late)[0]).toMatchObject({ owner: 'person', back: true })
+  })
+
+  it('is settled, not back, once Tade answers it', () => {
+    const answered = event(
+      'question_answered',
+      null,
+      { id: 'q1', answer: 'A', by: 'orchestrator' },
+      3,
+    )
+    expect(fold([asks, hand(2), answered], [], SOON)).toEqual([])
+  })
+
+  it('reaches the document a question is on, by either key', () => {
+    const ready = event(
+      'document_ready',
+      'tade/plan',
+      { produces: 'p/plan.md', asked: 'A or B?', waits: true },
+      1,
+    )
+    expect(fold([ready, hand(2, ['doc:tade/plan:p/plan.md'])], [], SOON)[0]).toMatchObject({
+      owner: 'orchestrator',
+    })
+  })
+
+  it('takes no hand from before the item began waiting', () => {
+    const later = event(
+      'question_asked',
+      null,
+      { id: 'q1', question: 'Which first?', to: 'person', by: 'orchestrator' },
+      4,
+    )
+    expect(fold([hand(2), later], [], SOON)[0]).toMatchObject({ owner: 'person', back: false })
+  })
+})
+
+describe('answered, as a history you can trust', () => {
+  it('is yours when you answered it, when it was put to you, or when Tade carried out your words', () => {
+    const lines = [
+      event(
+        'question_asked',
+        null,
+        { id: 'q1', question: 'Which?', to: 'person', by: 'orchestrator' },
+        1,
+      ),
+      event(
+        'question_asked',
+        'tade/a',
+        { id: 'q2', question: 'Fold?', to: 'orchestrator', by: 'agent' },
+        1,
+      ),
+      event(
+        'question_asked',
+        'tade/a',
+        { id: 'q3', question: 'Split?', to: 'orchestrator', by: 'agent' },
+        1,
+      ),
+      event('question_answered', null, { id: 'q1', answer: 'A', by: 'you' }, 2),
+      // Tade decided an agent's question on its own: not yours.
+      event('question_answered', 'tade/a', { id: 'q2', answer: 'fold', by: 'orchestrator' }, 3),
+      event('inbox_handed', null, { keys: ['asked:q3'], said: 'split it, small' }, 4),
+      event('question_answered', 'tade/a', { id: 'q3', answer: 'split', by: 'orchestrator' }, 5),
+    ]
+    const trace = answeredFrom(lines)
+    expect(trace.map((one) => [one.key, one.mine, one.said])).toEqual([
+      ['asked:q3', true, 'split it, small'],
+      ['asked:q2', false, null],
+      ['asked:q1', true, null],
+    ])
+  })
+
+  it('says a document closed on your words was yours, as one row', () => {
+    const lines = [
+      event('document_ready', 'tade/plan', { produces: 'p/plan.md' }, 1),
+      event(
+        'document_answered',
+        'tade/plan',
+        { path: 'p/plan.md', words: 'go with B', by: 'you' },
+        2,
+      ),
+      event(
+        'document_triaged',
+        'tade/plan',
+        { path: 'p/plan.md', decided: 'Queued B', by: 'orchestrator' },
+        3,
+      ),
+    ]
+    expect(answeredFrom(lines)).toEqual([
+      expect.objectContaining({
+        kind: 'document',
+        answer: 'Queued B',
+        by: 'orchestrator',
+        mine: true,
+        said: 'go with B',
+      }),
+    ])
+  })
+
+  it('counts a proposal Tade decided alone as Tade’s, and one it decided on your line as yours', () => {
+    const lines = [
+      leftover(1),
+      event(
+        'proposal_decided',
+        'tade/skill-drift',
+        { decision: 'leave', because: 'covered', by: 'orchestrator' },
+        2,
+      ),
+      event(
+        'proposal_decided',
+        'tade/other',
+        { decision: 'start', because: 'asked', by: 'orchestrator', said: 'start the other one' },
+        3,
+      ),
+    ]
+    expect(answeredFrom(lines).map((one) => [one.key, one.mine, one.said])).toEqual([
+      ['proposal:tade/other', true, 'start the other one'],
+      ['proposal:tade/skill-drift', false, null],
+    ])
+  })
+
+  it('leaves out a document decided on a question’s answer: the answer is its row', () => {
+    const lines = [
+      event(
+        'question_asked',
+        'tade/plan',
+        {
+          id: 'q1',
+          question: 'A or B?',
+          to: 'person',
+          by: 'orchestrator',
+          about: 'doc:tade/plan:p/plan.md',
+        },
+        1,
+      ),
+      event('question_answered', 'tade/plan', { id: 'q1', answer: 'B', by: 'you' }, 2),
+      event(
+        'document_triaged',
+        'tade/plan',
+        { path: 'p/plan.md', decided: 'B', by: 'person', via: 'answer' },
+        2,
+      ),
+    ]
+    expect(answeredFrom(lines).map((one) => one.key)).toEqual(['asked:q1'])
+  })
+
+  it('groups by the day, and reaches back a week', () => {
+    // Tests run in UTC (vitest.config.ts), so midnight is 00:00Z.
+    const now = Date.parse('2026-12-20T10:00:00Z')
+    expect(answeredDay(Date.parse('2026-12-20T00:00:00Z'), now)).toBe('today')
+    expect(answeredDay(Date.parse('2026-12-19T23:59:00Z'), now)).toBe('yesterday')
+    expect(answeredDay(Date.parse('2026-12-14T00:00:00Z'), now)).toBe('week')
+    expect(answeredDay(Date.parse('2026-12-13T23:59:00Z'), now)).toBeNull()
+    expect(answeredSince(now)).toBe(Date.parse('2026-12-14T00:00:00Z'))
   })
 })

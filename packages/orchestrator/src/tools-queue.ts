@@ -259,6 +259,9 @@ export function queueTools(
           'for after, the task it waits on; for steer, the task whose agent is told — like tade/check-ubuntu-latest-failing-on-main',
         ),
         message: string('for steer: what that agent is told, in your words'),
+        said: string(
+          'where this carries out what the person said about it: their line, word for word, so it is recorded as theirs',
+        ),
       },
       ['task', 'decision', 'because'],
     ),

@@ -138,6 +138,8 @@ export interface Talking {
    * type here is.
    */
   theirSaid(text: string): void
+  /** Inbox items handed over with the person's words from their own device (`inbox_handed`). */
+  handed?(said: string, device: string, keys: readonly string[]): void
   /**
    * A bare yes or no that could be for a waiting command or for the
    * orchestrator: written down and answered with how to answer each, and
@@ -165,6 +167,7 @@ export function talkingThrough(held: () => Talking): Talking {
     stopTurn: () => held().stopTurn(),
     remoteSaid: (text, device, sent) => held().remoteSaid(text, device, sent),
     theirSaid: (text) => held().theirSaid(text),
+    handed: (said, device, keys) => held().handed?.(said, device, keys),
     heldBack: async (text, device, sent) => (await held().heldBack?.(text, device, sent)) ?? null,
   }
 }
@@ -296,6 +299,8 @@ export interface AskingDeps {
   stop: () => Promise<boolean>
   /** Write the message down: the transcript line, marked as the device's. */
   said: (text: string, device: string, sent: Sent) => void
+  /** Inbox items handed over with the person's own words (`Talking.handed`). */
+  handed?: (said: string, device: string, keys: readonly string[]) => void
   /** What a device handed over (`web-files.ts`): kept, and its path by the id it was given. */
   files?: {
     keep(name: string, bytes: Buffer): Promise<string>
@@ -367,7 +372,13 @@ export function webAsking(deps: AskingDeps): WebAsking {
       // **The person's own device is them**, so what they typed is a `said`
       // line, written before the turn so a setting it names is named by the
       // time a tool asks.
-      if (arm.how === 'owner' && arm.theirs === true) deps.theirs(call.said)
+      if (arm.how === 'owner' && arm.theirs === true) {
+        deps.theirs(call.said)
+        // What they handed with them goes to Tade now, and only from their own device.
+        if (call.inbox !== undefined && call.inbox.length > 0) {
+          deps.handed?.(call.said, arm.device, call.inbox)
+        }
+      }
       await deps.ask(call.said, arm, files)
       const after = deps.seen()
       return { did: true, rev: chatRev({ busy: after.busy }), said: 'Tade is answering' }

@@ -143,8 +143,13 @@ async function triageAlone(deps: DocumentDeps, req: TriageRequest): Promise<Docu
   const approved = req.approved === true
   // The person's own words, where they decided themselves (an Inbox answer),
   // are kept verbatim; anybody else's approval quotes a line of theirs.
+  // Anybody else carrying out the person's words (`for`) quotes a line of theirs
+  // too: the trace then says the decision was theirs, through whoever recorded it.
   const own = by === 'person' && req.said?.trim() ? req.said.trim() : null
-  const said = approved && by !== 'person' ? await theirLine(deps, req.said ?? '') : own
+  const quoted = by !== 'person' && (approved || req.said?.trim())
+  const said = quoted
+    ? await theirLine(deps, req.said ?? '', approved ? 'approval' : 'decision')
+    : own
   const triaged = { by, decided, at: (deps.now?.() ?? new Date()).toISOString(), approved }
   await deps.log.append({
     type: 'document_triaged',

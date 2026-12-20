@@ -123,6 +123,18 @@ export interface OrchestratorDeps {
   moved?: () => void
   /** "Nobody is here", said above Tade's own words on a turn it starts (`nobodyHere`), or null. */
   nobodyHere?: () => string | null
+  /**
+   * The person's line has gone to Tade, from this keyboard (`device` null) or
+   * their own device: what Inbox items handed over with it are written down
+   * as handed by (`Decisions.sent`).
+   */
+  sent?: (said: string, device: string | null, keys?: readonly string[]) => void
+  /**
+   * The orchestrator moved (`over: false`: it is working on a turn) or a turn
+   * ended (`over: true`), however: what was handed and the turn left unsettled
+   * comes back (`Decisions.turned`).
+   */
+  turned?: (over: boolean) => void
 }
 
 export class Orchestrator implements Subject {
@@ -299,6 +311,9 @@ export class Orchestrator implements Subject {
           this.answering = []
           this.answeringDevice = false
         }
+        this.deps.turned?.(
+          event.type === 'idle' || event.type === 'failed' || event.type === 'exited',
+        )
         if ((event.type === 'delta' || event.type === 'message') && event.text) {
           this.spokeAt = this.wire.now()
         }
@@ -722,6 +737,11 @@ export class Orchestrator implements Subject {
     this.deps.remember(text, at)
   }
 
+  /** Inbox items a device handed over with the person's words, as those words go (`sent`). */
+  handed(said: string, device: string, keys: readonly string[]): void {
+    this.deps.sent?.(said, device, keys)
+  }
+
   /** What it last said, as far as a yes is concerned (`either.ts`). */
   spoke(): LastWords | null {
     const words = lastWords(this.wire.state.transcript, this.wire.now())
@@ -759,6 +779,7 @@ export class Orchestrator implements Subject {
   say(said: string): void {
     if (said === '' || !this.deps.voice.ready()) return
     this.deps.remember(said)
+    this.deps.sent?.(said, null)
     // Shown the moment it is sent, not once something has answered it. The
     // pictures waiting go with it, and only with it.
     const attached = [...this.wire.state.attached]

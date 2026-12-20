@@ -1295,13 +1295,24 @@ declare module '*/assets/next/inbox.js' {
     seen: Seen,
     now: number,
     answered?: readonly Row[],
+    left?: { mine: number; tade: number } | null,
   ): (Section & { fresh: number })[]
   export function foldedRows(
     rows: readonly Row[],
     inbox: unknown,
     keyOf: (id: string) => string,
   ): (Row & { folded?: string | null; waiting?: unknown })[]
-  export function answeredRows(inbox: unknown, keyOf: (id: string) => string): Row[]
+  export function answeredRows(inbox: unknown, keyOf: (id: string) => string, now?: number): Row[]
+  export function answeredSections(
+    done: readonly Row[],
+    left?: { mine: number; tade: number } | null,
+  ): (Section & { fresh: number })[]
+  export function answeredWho(one: {
+    by: string
+    device: string | null
+    said?: string | null
+    mine?: boolean
+  }): string
   export function needCount(rows: readonly Row[], place?: Place | null): number
   export const ROW_COMMAND: number
   export interface Choice {

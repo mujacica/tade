@@ -15,7 +15,7 @@ import {
   type WorkNow,
 } from '@tade/core'
 import type { ExtensionHost, Finding } from '@tade/extensions-core'
-import { addToContext, readTaskFile, taskContextPath } from '@tade/workbench'
+import { addToContext, readTaskFile, taskContextPath, theirLine } from '@tade/workbench'
 import { oneAtATime } from '@tade/workbench/one-at-a-time'
 import { withTranscript } from '../model.ts'
 import { nowSays } from '../queue.ts'
@@ -371,6 +371,8 @@ export interface ProposalRequest {
   message?: string
   /** The keyboard, the orchestrator, or one of the person's own devices (`device <id>`). */
   by?: 'you' | 'orchestrator' | `device ${string}`
+  /** The person's own line the orchestrator carries out, checked against what they said. */
+  said?: string
 }
 
 /** What deciding needs of the queue, so the queue's own doors do the work. */
@@ -426,6 +428,11 @@ async function decideAlone(
     throw new Error('say why in a sentence: it is the only record of what was decided and why')
   }
   const by = req.by ?? 'orchestrator'
+  // Their line, where the orchestrator carries out what they said: checked before anything moves.
+  const theirs =
+    by === 'orchestrator' && req.said?.trim()
+      ? await theirLine({ log: client.log }, req.said, 'decision')
+      : null
   // A device is the person: the queue's doors take it as theirs, and the
   // decision's own line and sentence name the device.
   const queueBy = by === 'orchestrator' ? 'orchestrator' : 'you'
@@ -516,6 +523,7 @@ async function decideAlone(
       because,
       ...(on ? { on } : {}),
       by,
+      ...(theirs ? { said: theirs } : {}),
     },
   })
   const said = `${req.task}: ${by === 'orchestrator' ? 'the orchestrator' : by} decided ${decision} — ${because}`

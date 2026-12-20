@@ -1,6 +1,19 @@
 import { randomUUID } from 'node:crypto'
-import { type Asked, answeredFrom, askedIn, type TadeEvent } from '@tade/core'
-import type { Workbench } from '@tade/workbench'
+import {
+  type Asked,
+  answeredFrom,
+  askedIn,
+  DOCUMENT_EVENTS,
+  documentOf,
+  documentsIn,
+  personaProposalsIn,
+  proposalsIn,
+  resolveAbout,
+  type TadeEvent,
+  type Waiting,
+  waitingItems,
+} from '@tade/core'
+import { theirLine, type Workbench } from '@tade/workbench'
 
 // The `ToolHost` methods behind `tade_ask`, `tade_answer` and `tade_inbox`
 // (`tools-inbox.ts`): a question written down, one answered and its asker
@@ -16,6 +29,28 @@ type Handler = (params: Record<string, unknown>) => Promise<string>
 
 /** The lines a question is folded from: asked, answered, and answered in its agent's lane. */
 const LINES = ['question_asked', 'question_answered', 'person_answered'] as const
+
+/**
+ * The lines the fold an `about` is resolved against reads: questions,
+ * documents, proposals and personas, and what settles each — the window's
+ * own fold less the task rows, which no question is about.
+ */
+const ABOUT_LINES = [
+  ...LINES,
+  ...DOCUMENT_EVENTS,
+  'watch_found',
+  'schedule_fired',
+  'task_created',
+  'leftovers_reported',
+  'proposal_decided',
+  'task_removed',
+  'task_done',
+  'run_started',
+  'box_started',
+  'state_change',
+  'persona_proposed',
+  'persona_decided',
+] as const
 
 /** Ages in the fewest words: `4 min`, `2 h`, `3 d`. */
 function age(at: number, now: number): string {
@@ -35,13 +70,24 @@ function askedSays(one: Asked, now: number): string {
   return `- [${one.id}] ${who} asked ${one.to === 'person' ? 'the person' : 'you'}, ${age(one.at, now)} ago: ${one.question}${options}`
 }
 
-/**
- * The task an `about` names: a proposal's, or a document's (`doc:<task>`,
- * `doc:<task>:<path>`, `document:<task>` — `aboutIn`'s shapes), or null.
- */
-export function aboutTask(about: string): string | null {
-  const named = /^(?:proposal|doc|document):([^:]+)/.exec(about.trim())
-  return named?.[1] ?? null
+/** The options a tool call gave, trimmed, at most twenty. */
+function optionsOf(p: Record<string, unknown>): string[] {
+  return Array.isArray(p.options)
+    ? p.options
+        .map((one) => String(one).trim())
+        .filter((one) => one !== '')
+        .slice(0, 20)
+    : []
+}
+
+/** The recommended option, where it points at one of `options`. */
+function recommendedOf(
+  p: Record<string, unknown>,
+  options: readonly string[],
+): { recommended?: number } {
+  return typeof p.recommended === 'number' && p.recommended >= 0 && p.recommended < options.length
+    ? { recommended: Math.floor(p.recommended) }
+    : {}
 }
 
 export function inboxMethods(
@@ -49,11 +95,64 @@ export function inboxMethods(
   now: () => number = Date.now,
 ): Record<string, Handler> {
   const questions = async (): Promise<Asked[]> => askedIn(await tade.events({ types: [...LINES] }))
+  /** What waits that a question could be about, folded as the window folds it. */
+  const waiting = async (): Promise<Waiting[]> => {
+    const lines = await tade.events({ types: [...ABOUT_LINES] })
+    return waitingItems({
+      tasks: [],
+      documents: documentsIn(lines),
+      proposals: proposalsIn(lines),
+      personas: personaProposalsIn(lines),
+      asked: askedIn(lines),
+      now: now(),
+    })
+  }
+  /** The question a document was handed over with, put to the person once (`pass` with its key). */
+  const passDocument = async (
+    key: string,
+    why: string,
+    p: Record<string, unknown>,
+  ): Promise<string> => {
+    const target = resolveAbout(await waiting(), key)
+    if (documentOf(target) === null) throw new Error(`${key} is not a document`)
+    if (target.asked) {
+      throw new Error(
+        `${target.key} has a question on it already, ${target.asked}: pass that one by its id`,
+      )
+    }
+    const own = target.says.trim()
+    if (!own || target.group !== 'asks') {
+      throw new Error(
+        `${target.key} was handed over with no question of its agent’s to pass: ask yours with about`,
+      )
+    }
+    const options = optionsOf(p)
+    const id = randomUUID().slice(0, 8)
+    await tade.log.append({
+      type: 'question_asked',
+      task: target.task,
+      urgency: 'blocking',
+      detail: {
+        id,
+        question: own,
+        ...(options.length > 0 ? { options } : {}),
+        ...recommendedOf(p, options),
+        to: 'person',
+        by: 'orchestrator',
+        about: target.key,
+        ...(why ? { passing: why } : {}),
+      },
+    })
+    return `Its agent’s question is the person’s now, as ${id}, on the document in their Inbox with your options: one item. Tell them in a sentence; their answer decides the document and comes back to you.`
+  }
   return {
     'inbox/ask': async (p) => {
       const question = String(p.question ?? '').trim()
       const pass = typeof p.pass === 'string' ? p.pass.trim() : ''
       if (pass) {
+        // A document an agent handed over with its question: that question,
+        // put to the person once, with the options and the reason given here.
+        if (/^(?:doc|document):/.test(pass)) return passDocument(pass, question, p)
         const one = (await questions()).find((each) => each.id === pass)
         if (!one) throw new Error(`there is no question ${pass}: tade_inbox lists the open ones`)
         if (one.answered) throw new Error(`${pass} was answered already: ${one.answered.answer}`)
@@ -73,22 +172,22 @@ export function inboxMethods(
       }
       if (!question)
         throw new Error('say the question: a question with no words cannot be answered')
-      const options = Array.isArray(p.options)
-        ? p.options
-            .map((one) => String(one).trim())
-            .filter((one) => one !== '')
-            .slice(0, 20)
-        : []
-      const recommended =
-        typeof p.recommended === 'number' && p.recommended >= 0 && p.recommended < options.length
-          ? Math.floor(p.recommended)
-          : null
-      const about = typeof p.about === 'string' ? p.about.trim() : ''
+      const options = optionsOf(p)
+      const recommended = recommendedOf(p, options).recommended ?? null
+      const named = typeof p.about === 'string' ? p.about.trim() : ''
+      // Resolved against what waits, or refused with what it could have named:
+      // a guess that matches nothing makes a second item of one decision.
+      const target = named ? resolveAbout(await waiting(), named) : null
+      if (target?.asked && target.key !== `asked:${target.asked}`) {
+        throw new Error(
+          `${target.key} has a question on it already, ${target.asked}: pass that one with pass, or answer it with tade_answer, rather than asking again`,
+        )
+      }
       const id = randomUUID().slice(0, 8)
       await tade.log.append({
         type: 'question_asked',
         // On the task it is about, so the item is drawn where that work is.
-        task: aboutTask(about),
+        task: target?.task ?? null,
         urgency: 'blocking',
         detail: {
           id,
@@ -97,10 +196,10 @@ export function inboxMethods(
           ...(recommended === null ? {} : { recommended }),
           to: 'person',
           by: 'orchestrator',
-          ...(about ? { about } : {}),
+          ...(target ? { about: target.key } : {}),
         },
       })
-      return `Asked, as ${id}: it waits in the person’s Inbox until they answer, and their answer comes back to you as a message. Say the question to them in a sentence now.`
+      return `Asked, as ${id}${target ? `, about ${target.key}` : ''}: it waits in the person’s Inbox until they answer, and their answer comes back to you as a message. Say the question to them in a sentence now.`
     },
     'inbox/answer': async (p) => {
       const id = String(p.id ?? '').trim()
@@ -115,10 +214,19 @@ export function inboxMethods(
         typeof p.picked === 'number' && p.picked >= 0 && p.picked < one.options.length
           ? Math.floor(p.picked)
           : null
+      // Their line, where this carries out what they said: checked, never taken on trust.
+      const said =
+        typeof p.said === 'string' && p.said.trim() ? await theirLine(tade, p.said, 'answer') : null
       await tade.log.append({
         type: 'question_answered',
         task: one.task,
-        detail: { id, answer, ...(picked === null ? {} : { picked }), by: 'orchestrator' },
+        detail: {
+          id,
+          answer,
+          ...(picked === null ? {} : { picked }),
+          by: 'orchestrator',
+          ...(said ? { said } : {}),
+        },
       })
       if (one.by !== 'agent' || !one.task) return `Answered ${id}, and written down as yours.`
       try {

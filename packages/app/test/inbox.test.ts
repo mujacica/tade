@@ -379,9 +379,13 @@ describe('a document handed over, told to the orchestrator at once', () => {
   it('says where it is, what its agent asked, that it waits, and what to do now', () => {
     const told = eventTell(ready({ asked: 'A or B?', waits: true }), [])
     expect(told).toBe(
-      'app/plan handed over the document it produces, /h/documents/plan/plan.md (2048 bytes), and is not finished. Its agent asks: A or B? It has stopped until the person answers: when they do, give it their answer with tade_steer. Read the file now, then tell the person in a few sentences where things stand and put what is next to them — the options, and which you would choose. Queue nothing and start nothing until they answer; then carry it out — work queued from it names its task in follows — and record what they decide with tade_document_triage.',
+      "app/plan handed over the document it produces, /h/documents/plan/plan.md (2048 bytes), and is not finished. Its agent asks: A or B? It has stopped until the person answers: when they do, give it their answer with tade_steer. Read the file now. Then put its agent's question to the person with tade_ask and pass doc:app/plan — your options and the one you would choose, and a sentence of why — and never a question of your own beside it: it is one item in their Inbox, and their answer decides the document. Answer it yourself with tade_document_triage only where it is plainly yours. Queue nothing and start nothing until they answer; then carry it out — work queued from it names its task in follows.",
     )
-    expect(eventTell(ready({ waits: false }), [])).toContain('It is carrying on while you read it.')
+    const unasked = eventTell(ready({ waits: false }), [])
+    expect(unasked).toContain('It is carrying on while you read it.')
+    // Nothing asked with it: the orchestrator reads it and asks, as ever.
+    expect(unasked).toContain('put what is next to them')
+    expect(unasked).not.toContain('pass doc:')
   })
 
   it('takes a key the window knows of out of what its agent asks, whatever its shape', () => {
