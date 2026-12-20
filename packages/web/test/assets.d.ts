@@ -2263,6 +2263,7 @@ declare module '*/assets/next/rail.js' {
   export interface PlaceSection {
     key: string
     name: string
+    selected: boolean
     rows: {
       key: string
       agent: PlaceAgentRow
@@ -2271,12 +2272,13 @@ declare module '*/assets/next/rail.js' {
       what: string
       ago: string
       presses: { verb: string; word: string; sure: boolean }[]
+      selected: boolean
     }[]
   }
   export function placesIn(places: unknown): PlaceRow[]
   export function railShown(places: unknown): boolean
   export function chosenOf(search: string, places: unknown): string
-  export function placePath(id: string): string
+  export function placePath(id: string, agent?: { project: string; task: string } | null): string
   export function monogramOf(name: string): string
   export const TIP_ROOM: number
   type Line = { parts: { key: string | null; text: string }[]; sep: string }
@@ -2345,7 +2347,11 @@ declare module '*/assets/next/rail.js' {
     agent: PlaceAgentRow,
     key: string,
   ): Record<string, unknown> | null
-  export function placeView(place: PlaceRow, now: number): PlaceSection[]
+  export function placeView(
+    place: PlaceRow,
+    now: number,
+    selected?: { project: string | null; task: string | null } | null,
+  ): PlaceSection[]
   export function nthPlace(places: unknown, n: number): string | null
   export function whereOn(machine: string, where: string | undefined): string
   export function actsThere(

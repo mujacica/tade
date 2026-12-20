@@ -17,8 +17,14 @@ import { pressOn, standingOn } from './work-acts.js'
 
 /** `{ word, does }` for a row, or null where nothing answers it from here. `type` puts the focus in its box. */
 export function rowPress(ctx, row, type) {
-  // Another machine's: answered on its card, or looked at on its own screen.
-  if (row.kind === 'there') return { word: 'Look', does: () => ctx.choose(row.there.place.id) }
+  // Another machine's: answered on its card, or looked at on its own screen,
+  // with the machine, project and agent all selected.
+  if (row.kind === 'there')
+    return {
+      word: 'Look',
+      does: () =>
+        ctx.choose(row.there.place.id, { project: row.project, task: row.there.agent.task }),
+    }
   const one = rowPressOf(row)
   if (one === null) return null
   const open = () =>
@@ -204,8 +210,8 @@ export function thereActs(ctx, row) {
     answers,
     words,
     main: null,
-    open: placePath(place.id),
-    openWord: nothing ? 'Look' : `Open ${place.name}`,
+    open: placePath(place.id, { project: row.project, task: agent.task }),
+    openWord: nothing ? 'Look' : 'Open agent',
     opens: nothing,
   }
 }

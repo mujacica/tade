@@ -360,6 +360,21 @@ describe('every machine’s Inbox', () => {
     expect(plain && askedOf(plain)).toBe('asks which branch')
   })
 
+  it('opens a row and its card on that machine, project and agent', async () => {
+    const { thereRows } = await import('../src/assets/next/inbox.js')
+    const { cardActsOf, rowPress } = await import('../src/assets/next/inbox-press.js')
+    const [wants] = thereRows([ipax([agent('shop/a', 'needs-you')])], keyOf, mono)
+    if (wants === undefined) throw new Error('no row')
+    expect(cardActsOf({ session: () => ({ device: 'one' }) }, wants)).toMatchObject({
+      open: '/?m=ipax&v=agents&j=shop&t=shop/a',
+      openWord: 'Open agent',
+    })
+    const chosen: unknown[] = []
+    const pressed = rowPress({ choose: (...args: unknown[]) => chosen.push(args) }, wants, () => {})
+    pressed?.does()
+    expect(chosen).toEqual([['ipax', { project: 'shop', task: 'shop/a' }]])
+  })
+
   it('carries a card’s answer to that machine with `place`, and offers only what it may be asked', async () => {
     const { thereRows } = await import('../src/assets/next/inbox.js')
     const { cardActsOf } = await import('../src/assets/next/inbox-press.js')
@@ -380,7 +395,7 @@ describe('every machine’s Inbox', () => {
       ['Allow once', true],
       ['Deny', false],
     ])
-    expect(acts.open).toBe('/?m=ipax')
+    expect(acts.open).toBe('/?m=ipax&v=agents&j=shop&t=shop/a')
     expect(await acts.answers[0]?.go()).toMatchObject({ ok: true })
     expect(posted[0]?.path).toBe('/api/act/answer')
     expect(posted[0]?.body).toMatchObject({

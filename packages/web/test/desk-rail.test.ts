@@ -111,6 +111,9 @@ describe('the machine rail', () => {
     expect(chosenOf('?m=here', places())).toBe(HERE)
     expect(chosenOf('?m=ipax', undefined)).toBe(HERE)
     expect(placePath('ipax')).toBe('/?m=ipax')
+    expect(placePath('ipax', { project: 'shop', task: 'shop/a' })).toBe(
+      '/?m=ipax&v=agents&j=shop&t=shop/a',
+    )
     expect(placePath(HERE)).toBe('/')
   })
 
@@ -197,6 +200,16 @@ describe('another place, chosen', () => {
     ])
     expect(shop?.rows[0]?.presses.map((one) => one.verb)).toEqual(['park', 'stop'])
     expect(pressesThere(agent('x/y', 'idle', { can: ['merge'] }))).toEqual([])
+  })
+
+  it('marks the project and agent an open address selected', () => {
+    const ipax = places()[1] as PlaceRow
+    const [shop] = placeView(ipax, NOW, { project: 'shop', task: 'shop/b' })
+    expect(shop?.selected).toBe(true)
+    expect(shop?.rows.map((row) => [row.key, row.selected])).toEqual([
+      ['shop/a', false],
+      ['shop/b', true],
+    ])
   })
 
   it('carries the place, its target, `was` and revision on every press', () => {

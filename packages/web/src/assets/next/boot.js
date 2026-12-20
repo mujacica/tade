@@ -337,10 +337,13 @@ let chosen = HERE
  * Choose a place, in the address so a reload and Back land there. This machine is its agents,
  * never the Inbox (every machine's, its own tile): from it the same address, a press that did nothing.
  */
-function choose(id) {
+function choose(id, agent = null) {
   if (id === HERE && place.view === 'you') place = { ...HOME, view: 'agents' }
-  const path = id === HERE ? pathOf(place) : placePath(id)
-  if (`${location.pathname}${location.search}` !== path) history.pushState({}, '', path)
+  const path = id === HERE ? pathOf(place) : placePath(id, agent)
+  if (`${location.pathname}${location.search}` !== path) {
+    history.pushState({}, '', path)
+    if (agent !== null) place = placeOf(path.slice(path.indexOf('?')))
+  }
   paint()
 }
 
@@ -630,7 +633,8 @@ function railIn(need, now, total) {
   confirmsOn(places.find((one) => one.id === chosen)?.name ?? '')
   document.body.classList.toggle('elsewhere', there !== undefined)
   placeScreen.node.hidden = there === undefined
-  if (there !== undefined && tile !== undefined) placeScreen.update({ place: there, tile, now })
+  if (there !== undefined && tile !== undefined)
+    placeScreen.update({ place: there, tile, now, selected: place })
   else placeScreen.rest()
   // The phone's pill is beside the machine's name along the top.
   if (pill.node.parentNode !== frame.top.here) frame.top.here.append(pill.node)

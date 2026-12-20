@@ -39,8 +39,22 @@ export function chosenOf(search, places) {
   return placesIn(places).some((one) => one.id === asked && one.id !== HERE) ? asked : HERE
 }
 
-/** The address of a place: this machine's Desk, or `/?m=<place>`. */
-export const placePath = (id) => (id === HERE ? '/' : `/?m=${encodeURIComponent(id)}`)
+/**
+ * The address of a place: this machine's Desk, or `/?m=<place>`. An agent
+ * carries its project and task too, so opening it moves the whole selection
+ * rather than only the rail.
+ */
+export const placePath = (id, agent = null) => {
+  const query = new URLSearchParams()
+  if (id !== HERE) query.set('m', id)
+  if (agent !== null) {
+    query.set('v', 'agents')
+    query.set('j', agent.project)
+    query.set('t', agent.task)
+  }
+  const said = query.toString().replaceAll('%2F', '/').replaceAll('%3A', ':').replaceAll('%7E', '~')
+  return said === '' ? '/' : `/?${said}`
+}
 
 /**
  * Two letters a tile is known by: the capitals of `MacBook`, the first letters
@@ -323,33 +337,42 @@ export function bodyThere(verb, place, agent, key) {
   return every
 }
 
-/** A place's projects with the agents it listed, as the screen draws them: what needs you first. */
-export function placeView(place, now) {
+/**
+ * A place's projects with the agents it listed, as the screen draws them: what
+ * needs you first. `selected` is the address's project and task, marked on the
+ * section and row so an agent opened from the Inbox is the one stood on.
+ */
+export function placeView(place, now, selected = null) {
   const ORDER = ['need', 'fail', 'work', 'idle', 'queue', 'review', 'done', 'off']
   return place.projects
-    .map((project) => ({
-      key: project.name,
-      name: project.title ?? project.name,
-      rows: project.agents
-        .map((agent) => {
-          const group = groupOf({
-            mark: agent.mark,
-            state: agent.queued ? 'queued' : '',
-            parked: agent.parked,
+    .map((project) => {
+      const chosen = selected?.project === project.name
+      return {
+        key: project.name,
+        name: project.title ?? project.name,
+        selected: chosen,
+        rows: project.agents
+          .map((agent) => {
+            const group = groupOf({
+              mark: agent.mark,
+              state: agent.queued ? 'queued' : '',
+              parked: agent.parked,
+            })
+            const at = agent.movedAt === null ? null : Date.parse(agent.movedAt)
+            return {
+              key: agent.task,
+              agent,
+              group,
+              name: agent.title ?? agent.task.slice(agent.task.indexOf('/') + 1),
+              what: agent.reason,
+              ago: at === null || Number.isNaN(at) ? '' : agoSaid(at, now),
+              presses: pressesThere(agent),
+              selected: chosen && selected?.task === agent.task,
+            }
           })
-          const at = agent.movedAt === null ? null : Date.parse(agent.movedAt)
-          return {
-            key: agent.task,
-            agent,
-            group,
-            name: agent.title ?? agent.task.slice(agent.task.indexOf('/') + 1),
-            what: agent.reason,
-            ago: at === null || Number.isNaN(at) ? '' : agoSaid(at, now),
-            presses: pressesThere(agent),
-          }
-        })
-        .sort((a, b) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group)),
-    }))
+          .sort((a, b) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group)),
+      }
+    })
     .filter((project) => project.rows.length > 0)
 }
 
@@ -665,6 +688,7 @@ export function placeScreenOf(ctx) {
   into(node, head, said, none, projects)
   node.hidden = true
   let drawn = null
+  let selectedKey = ''
 
   async function pressOn(verb, key) {
     if (drawn === null) return
@@ -675,13 +699,16 @@ export function placeScreenOf(ctx) {
     node,
     /** Its heading, where the phone's pill goes while it is shown. */
     head,
-    /** `{ place, tile, now }`: the chosen place and its tile. */
+    /** `{ place, tile, now, selected }`: the chosen place, tile and address. */
     update(view) {
       drawn = view
-      const { place, tile, now } = view
+      const { place, tile, now, selected } = view
+      const nextKey = `${selected?.project ?? ''}\0${selected?.task ?? ''}`
+      const moved = nextKey !== selectedKey
+      selectedKey = nextKey
       textIn(title, place.name)
       textIn(line, tile.line)
-      const sections = placeView(place, now)
+      const sections = placeView(place, now, selected)
       none.hidden = sections.length > 0
       textIn(
         none,
@@ -700,6 +727,7 @@ export function placeScreenOf(ctx) {
         },
         (sec, section) => {
           textIn(sec.firstChild, section.name)
+          classOn(sec, 'on', section.selected)
           keyed(
             sec.lastChild,
             section.rows,
@@ -719,6 +747,10 @@ export function placeScreenOf(ctx) {
             },
             (item, row) => {
               const [mark, first, what, presses] = item.children
+              classOn(item, 'on', row.selected)
+              if (row.selected) item.setAttribute('aria-current', 'true')
+              else item.removeAttribute('aria-current')
+              if (row.selected && moved) item.scrollIntoView?.({ block: 'nearest' })
               markIn(mark, row.group)
               textIn(first.firstChild, row.name)
               textIn(first.lastChild, row.ago)
@@ -743,6 +775,7 @@ export function placeScreenOf(ctx) {
     },
     rest() {
       drawn = null
+      selectedKey = ''
       textIn(said, '')
     },
   }
