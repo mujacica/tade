@@ -641,8 +641,18 @@ export function signalled(screen: Screen, said: Said, now: number): Screen {
           streaming: false,
           whole: true,
         })
-      // Printed already, so it stays as it was printed: the whole is not printed again under it.
-      if (was?.kind === 'said' && said.text.startsWith(was.text.trimEnd())) return screen
+      // Printed already, so it stays as it was printed: the whole is not printed again under it —
+      // only what it said past the printed part, which no delta brought before the turn ended. A
+      // long answer overflows the live rows and is printed mid-stream; dropping the rest here cut
+      // an agent's last message off mid-sentence ("…I've passed").
+      if (was?.kind === 'said' && said.text.startsWith(was.text.trimEnd())) {
+        const rest = said.text.slice(was.text.trimEnd().length).trim()
+        if (rest === '') return screen
+        return push(
+          { ...settleSaying(screen), since: now },
+          { kind: 'said', text: rest, streaming: false, whole: true },
+        )
+      }
       // Folded into the stretch of work as an announcement already: the note is made whole.
       const folded = noteOf(screen, said.text)
       if (folded) return folded

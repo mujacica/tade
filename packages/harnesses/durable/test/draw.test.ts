@@ -577,6 +577,28 @@ describe('the banner, the box and the line under it', () => {
   })
 })
 
+describe('a long answer printed while it streamed', () => {
+  it('says the rest of it once it comes whole, and never the printed part again', () => {
+    // Longer than the rows a lane draws in place, so it is printed for good mid-stream; the turn
+    // then ends with the last words only in the whole message, never in a delta.
+    const head = `${Array.from({ length: 30 }, (_, i) => `Line ${i}.`).join('\n\n')}\n\nI've passed`
+    let screen = play([
+      (s) => drawn(s, { kind: 'you', text: 'go' }),
+      (s) => signalled(s, { type: 'turn_started' }, 0),
+      (s) => signalled(s, { type: 'message_delta', text: head }, 1),
+    ])
+    const first = frame(screen, 80, 20, plain, 2)
+    expect(first.printed).toBeGreaterThan(1)
+    screen = { ...screen, printed: first.printed }
+    screen = signalled(screen, { type: 'message', text: `${head} it on as a leftover.` }, 3)
+    screen = signalled(screen, { type: 'turn_done', status: 'ok' }, 4)
+    const after = frame(screen, 80, 20, plain, 5)
+    const lines = plainOf([...first.print, ...after.print, ...after.live])
+    expect(lines.join('\n')).toContain('it on as a leftover.')
+    expect(lines.filter((line) => line.includes('Line 0.'))).toHaveLength(1)
+  })
+})
+
 describe('a stretch of work, read like a person’s report', () => {
   /** A turn as Pi Durable says it: words streamed, then the message's calls, then its words whole. */
   const live = play([
