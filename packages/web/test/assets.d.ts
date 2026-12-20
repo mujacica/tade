@@ -1351,6 +1351,12 @@ declare module '*/assets/next/inbox.js' {
   export function kindOf(row: Row): { glyph: string; tone: string; said: string }
   export function agentOf(row: Row): string
   export function askedOf(row: Row): string
+  export const LATER_CHOICES: readonly { when: string; word: string }[]
+  export function laterWhen(until: number | null, now: number): string
+  export function itemRev(rev: string): string
+  export function followedSaid(
+    followed: { lines: readonly string[]; nothingYet: boolean } | null | undefined,
+  ): string
   export function thereRows(
     places: readonly unknown[],
     keyOf: (id: string) => string,
@@ -1375,6 +1381,10 @@ declare module '*/assets/next/inbox-press.js' {
     typed: Record<string, unknown>,
   ): Promise<{ ok: boolean; said: string }>
   export const NOTHING_FOLLOWS: string
+  export function laterOf(
+    ctx: unknown,
+    row: Record<string, any>,
+  ): ((when: string) => Promise<{ ok: boolean; said: string }>) | null
   export interface CardAnswer {
     word: string
     main: boolean
@@ -2059,8 +2069,20 @@ declare module '*/assets/next/inbox-card.js' {
     update(view: { row: unknown; queue: readonly unknown[]; now: number; machine: string }): void
     forget(): void
     pick(n: number): void
+    recommended(): void
+    later(): void
+    hand(): void
+    open(): void
+    step(by: number): void
+    away(): boolean
     type(): void
   }
+  export function keysSaid(
+    acts: { answers: readonly { main: boolean }[]; open: string | null; words: unknown },
+    row: Record<string, any>,
+    leaves: boolean,
+    choosing: boolean,
+  ): string
 }
 
 declare module '*/assets/next/talk-row.js' {

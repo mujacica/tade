@@ -115,5 +115,5 @@ export interface AwayDeps {
    * answered as DECISIONS does (`Decisions`), one method each. Absent, each is
    * `not_offered`.
    */
-  presses?: Pick<PressDoors, 'schedule' | 'decide' | 'question' | 'persona'>
+  presses?: Pick<PressDoors, 'schedule' | 'decide' | 'question' | 'persona' | 'later'>
 }

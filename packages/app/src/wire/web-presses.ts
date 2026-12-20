@@ -22,6 +22,7 @@ import {
   type FinishedCall,
   type From,
   type HushCall,
+  type LaterCall,
   Moved,
   NotOffered,
   NotThere,
@@ -73,6 +74,7 @@ import { checksOf, treeAt } from './web-trees.ts'
 // | `push` | `git push` of its branch, never forced | its head read again; git refuses what moved |
 // | `question` | `Decisions.answerAsked`, DECISIONS' own answer | the question read again: still open, the option by its number |
 // | `persona` | `decidePersona`, as DECISIONS' Use it / Leave | its proposal read again, by when it was proposed |
+// | `later` | `Decisions.laterAs`, DECISIONS' own Later | the item read again: still waiting, at the rev shown |
 //
 // Harness is the agent menu's own, beside model and account (`web-agent.ts`).
 
@@ -91,6 +93,8 @@ export interface PressDoors {
   question?(call: QuestionCall, by: string): Promise<Outcome>
   /** A proposed persona used or left as DECISIONS does (`Decisions.personaAs`). */
   persona?(call: PersonaCall, by: string): Promise<Outcome>
+  /** An Inbox item left for later, or brought back, as DECISIONS does (`Decisions.laterAs`). */
+  later?(call: LaterCall, by: string): Promise<Outcome>
   /** The schedules as the window shows them. */
   schedules(): readonly ScheduleView[]
   /** What finishing work reads: a tree's checks, the reviews, and the extensions' tools as yours. */
@@ -302,6 +306,11 @@ export function pressActing(deps: ActingDeps & { presses: PressDoors }): PressAc
       const door = doors.persona
       if (door === undefined) throw new NotOffered('nothing here holds the proposed personas')
       return alone(`persona ${call.name}`, call.was, () => door(call, byOf(from)))
+    },
+    later: (call, from) => {
+      const door = doors.later
+      if (door === undefined) throw new NotOffered('nothing here holds the Inbox')
+      return alone(`later ${call.item}`, call.was, () => door(call, byOf(from)))
     },
   }
 

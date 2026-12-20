@@ -2,6 +2,7 @@ import { TaskId } from '@tade/core'
 import { z } from 'zod'
 import { BOUNDS, projectOf } from './acting.ts'
 import {
+  LATER_ASKS,
   PERSONA_CHOICES,
   PROPOSAL_CHOICES,
   SCHEDULE_DOES,
@@ -70,6 +71,17 @@ const PersonaBody = z.strictObject({
   ...OnMachine,
   name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/),
   decision: z.enum(PERSONA_CHOICES),
+})
+
+/** An Inbox item, by its key as the fold wrote it: compared with what waits, never parsed. */
+const LaterBody = z.strictObject({
+  ...OnMachine,
+  item: z
+    .string()
+    .min(1)
+    .max(400)
+    .refine((key) => !/\p{Cc}/u.test(key)),
+  when: z.enum(LATER_ASKS),
 })
 
 const ScheduleBody = z.strictObject({
@@ -264,6 +276,27 @@ export const PERSONA: Verb = verbOf({
       acting.persona({ was, name, decision }, from),
 })
 
+/**
+ * Leave an Inbox item for later, or bring it back now, as DECISIONS' Later
+ * does: `steer`, as `question` is — it is about what already waits on the
+ * person, and changes nothing but when it is theirs again.
+ */
+export const LATER: Verb = verbOf({
+  name: 'later',
+  needs: 'steer',
+  about: 'leave an Inbox item for later, or bring it back now',
+  on: 'machine',
+  body: LaterBody,
+  target: onMachine,
+  fields: ({ item, when }) => ({ item, when }),
+  said: ({ when }) =>
+    when === 'back' ? 'brought an item back from later' : 'left an item for later',
+  run:
+    ({ was, item, when }): Asked['run'] =>
+    (acting, from) =>
+      acting.later({ was, item, when }, from),
+})
+
 /** Close every finished agent, as the window's Close finished does. Two presses and a literal. */
 export const FINISHED: Verb = verbOf({
   name: 'finished',
@@ -454,6 +487,7 @@ export const RESOLVE: Verb = verbOf({
 export const PRESS_VERBS: readonly Verb[] = [
   PROPOSAL,
   PERSONA,
+  LATER,
   FINISHED,
   SCHEDULE,
   HUSH,

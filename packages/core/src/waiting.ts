@@ -33,8 +33,16 @@ import type { ProposalStanding } from './proposals.ts'
 /** How a proposed persona's item is keyed: `persona:<name>`, and never a task's. */
 export const PERSONA_KEY = 'persona:'
 
-/** The groups, in the order they are answered. */
-export const WAITING_GROUPS = ['asks', 'decide', 'proposed', 'red', 'stuck', 'tade'] as const
+/** The groups, in the order they are answered; what was left for later last. */
+export const WAITING_GROUPS = [
+  'asks',
+  'decide',
+  'proposed',
+  'red',
+  'stuck',
+  'tade',
+  'later',
+] as const
 export type WaitingGroup = (typeof WAITING_GROUPS)[number]
 
 /** Each group's heading, as every surface says it. */
@@ -45,6 +53,7 @@ export const WAITING_GROUP_WORDS: Readonly<Record<WaitingGroup, string>> = {
   red: 'Red checks',
   stuck: 'Failed or stuck',
   tade: 'With Tade',
+  later: 'Later',
 }
 
 export const WAITING_KINDS = [
@@ -60,8 +69,11 @@ export const WAITING_KINDS = [
 ] as const
 export type WaitingKind = (typeof WAITING_KINDS)[number]
 
-/** Who an item is waiting on: the person, or the orchestrator deciding it first. */
-export type WaitingOwner = 'person' | 'orchestrator'
+/**
+ * Who an item is waiting on: the person, the orchestrator deciding it first,
+ * or nobody until the time the person left it for (`later`).
+ */
+export type WaitingOwner = 'person' | 'orchestrator' | 'later'
 
 /** One thing that waits, as every surface draws it. */
 export interface Waiting {
@@ -92,6 +104,13 @@ export interface Waiting {
   handed?: { at: number; said: string } | null
   /** Handed to Tade and back with the person, unsettled (`inbox_back`, or `HANDED_MOST_MS` gone). */
   back?: boolean
+  /**
+   * Left for later (`inbox_later`) and not back yet: when it comes back, or
+   * null for when what it asks changes. The item is `owner: 'later'` meanwhile.
+   */
+  later?: { at: number; until: number | null } | null
+  /** Back from later by itself: its time came, or what it asks changed. Drawn first, marked. */
+  returned?: boolean
 }
 
 /** What the fold needs of one task: values every surface already holds. */
@@ -132,7 +151,7 @@ export interface Asked {
   /** Who asked: the orchestrator, or the agent of the task it is on. */
   by: 'orchestrator' | 'agent'
   /** Who it is for now: the orchestrator first, or the person. */
-  to: WaitingOwner
+  to: 'person' | 'orchestrator'
   /** The waiting item it is about (`Waiting.key`), where the orchestrator passed one on. */
   about: string | null
   /** The task it is on: the asker's, or the one it is about. */
@@ -202,7 +221,7 @@ export function askedIn(events: readonly TadeEvent[]): Asked[] {
       }
       continue
     }
-    const to: WaitingOwner = event.detail.to === 'orchestrator' ? 'orchestrator' : 'person'
+    const to = event.detail.to === 'orchestrator' ? 'orchestrator' : 'person'
     const was = all.get(id)
     // Asked again under the same id is the orchestrator passing it on: it is
     // the same question, now for somebody else, and its first time stands.
@@ -291,6 +310,57 @@ export function inboxHandedIn(events: readonly TadeEvent[]): Map<string, HandedS
   return out
 }
 
+/** The ways an item is left for later, as every surface offers them, in order. */
+export const LATER_CHOICES = ['hour', 'morning', 'monday', 'changes'] as const
+export type LaterChoice = (typeof LATER_CHOICES)[number]
+
+/** Each choice as a person reads it on a button. */
+export const LATER_WORDS: Readonly<Record<LaterChoice, string>> = {
+  hour: 'In an hour',
+  morning: 'Tomorrow 9:00',
+  monday: 'Monday 9:00',
+  changes: 'Until it changes',
+}
+
+/**
+ * When an item left for later at `now` comes back, by the local calendar, or
+ * null for when what it asks changes. No clock is read.
+ */
+export function laterUntil(choice: LaterChoice, now: number): number | null {
+  if (choice === 'changes') return null
+  if (choice === 'hour') return now + 60 * 60_000
+  const day = new Date(now)
+  day.setHours(9, 0, 0, 0)
+  // Tomorrow morning; Monday is the next one, a week on where today is Monday.
+  const ahead = choice === 'morning' ? 1 : (8 - day.getDay()) % 7 || 7
+  day.setDate(day.getDate() + ahead)
+  return day.getTime()
+}
+
+/** One key's newest Later: when, the `rev` it was at, and until when (0: taken back out). */
+export interface LaterStanding {
+  at: number
+  rev: string
+  until: number | null
+}
+
+/** Every key left for later (`inbox_later`), its newest line each. */
+export function inboxLaterIn(events: readonly TadeEvent[]): Map<string, LaterStanding> {
+  const out = new Map<string, LaterStanding>()
+  for (const event of events) {
+    if (event.type !== 'inbox_later') continue
+    const key = text(event.detail.key)
+    if (!key) continue
+    const until = event.detail.until
+    out.set(key, {
+      at: timeOf(event.ts),
+      rev: text(event.detail.rev),
+      until: typeof until === 'number' && Number.isFinite(until) ? until : null,
+    })
+  }
+  return out
+}
+
 /** `key@rev` of everything somebody has looked at (`inbox_seen`). */
 export function inboxSeenIn(events: readonly TadeEvent[]): Set<string> {
   const seen = new Set<string>()
@@ -306,6 +376,7 @@ export const seenMark = (item: Pick<Waiting, 'key' | 'rev'>): string => `${item.
 
 /** The group a kind is drawn in, for whom it waits on. */
 function groupOf(kind: WaitingKind, owner: WaitingOwner): WaitingGroup {
+  if (owner === 'later') return 'later'
   if (owner === 'orchestrator') return 'tade'
   if (kind === 'document') return 'decide'
   if (kind === 'proposal' || kind === 'request') return 'proposed'
@@ -317,7 +388,10 @@ function groupOf(kind: WaitingKind, owner: WaitingOwner): WaitingGroup {
 /** What a task is waiting on, by what its harness, its gate and the queue say: one item, or none. */
 function taskItem(
   task: WaitingTask,
-): Omit<Waiting, 'group' | 'owner' | 'seen' | 'asked' | 'handed' | 'back'> | null {
+): Omit<
+  Waiting,
+  'group' | 'owner' | 'seen' | 'asked' | 'handed' | 'back' | 'later' | 'returned'
+> | null {
   const base = { project: projectOf(task.task), task: task.task }
   const named = task.title?.trim() || nameOf(task.task)
   if (task.approval) {
@@ -404,9 +478,14 @@ export function waitingItems(input: {
   seen?: ReadonlySet<string>
   /** What was handed to Tade and what came back (`inboxHandedIn`). */
   handed?: ReadonlyMap<string, HandedStanding>
+  /** What was left for later (`inboxLaterIn`). */
+  later?: ReadonlyMap<string, LaterStanding>
   now: number
 }): Waiting[] {
-  const items: Omit<Waiting, 'group' | 'owner' | 'seen' | 'asked' | 'handed' | 'back'>[] = []
+  const items: Omit<
+    Waiting,
+    'group' | 'owner' | 'seen' | 'asked' | 'handed' | 'back' | 'later' | 'returned'
+  >[] = []
   const owners = new Map<string, WaitingOwner>()
   /** Documents whose agent asked something when it handed them over. */
   const questionedDocs = new Set<string>()
@@ -534,6 +613,7 @@ export function waitingItems(input: {
   }
   const seen = input.seen ?? new Set<string>()
   const handed = input.handed ?? new Map<string, HandedStanding>()
+  const later = input.later ?? new Map<string, LaterStanding>()
   const rank = new Map(WAITING_GROUPS.map((group, at) => [group, at]))
   return items
     .map((item): Waiting => {
@@ -548,6 +628,16 @@ export function waitingItems(input: {
         ? (hand.back ?? (input.now - hand.at > HANDED_MOST_MS ? hand.at + HANDED_MOST_MS : null))
         : null
       const withTade = hand !== undefined && backAt === null
+      // Left for later since it began waiting, and after any hand: nobody's
+      // until its time, or until what it asks changes; then back, marked.
+      const left = later.get(item.key)
+      const leaving =
+        left !== undefined &&
+        left.until !== 0 &&
+        left.at >= (item.since ?? 0) &&
+        (hand === undefined || left.at > hand.at)
+          ? left
+          : undefined
       const owner: WaitingOwner = withTade ? 'orchestrator' : (owners.get(item.key) ?? 'person')
       const said = asked
         ? {
@@ -560,6 +650,15 @@ export function waitingItems(input: {
       const whole = { ...item, ...said }
       // Back from Tade is new again: unseen, whoever had looked at it before.
       if (backAt !== null) whole.rev = `${whole.rev}:back:${backAt}`
+      const away =
+        leaving !== undefined &&
+        owner === 'person' &&
+        leaving.rev === whole.rev &&
+        (leaving.until === null || input.now < leaving.until)
+      // Its time came, or what it asks changed: the person's again, and new.
+      const returned = leaving !== undefined && owner === 'person' && !away
+      if (returned) whole.rev = `${whole.rev}:later:${leaving.at}`
+      const held: WaitingOwner = away ? 'later' : owner
       // A document somebody asked a question about is a question first: it
       // needs you, with its document attached; one nobody asked about is read
       // and decided under its own heading.
@@ -567,17 +666,21 @@ export function waitingItems(input: {
         item.kind === 'document' && (asked !== null || questionedDocs.has(item.key))
       return {
         ...whole,
-        owner,
-        group: questioned && owner === 'person' ? 'asks' : groupOf(item.kind, owner),
+        owner: held,
+        group: questioned && held === 'person' ? 'asks' : groupOf(item.kind, held),
         asked: askedId,
         seen: seen.has(seenMark(whole)),
         handed: withTade && hand ? { at: hand.at, said: hand.said } : null,
         back: backAt !== null,
+        later: away && leaving ? { at: leaving.at, until: leaving.until } : null,
+        returned,
       }
     })
     .sort(
       (a, b) =>
         (rank.get(a.group) ?? 0) - (rank.get(b.group) ?? 0) ||
+        // Back from later goes to the top of its group, not back where it was.
+        Number(b.returned === true) - Number(a.returned === true) ||
         (a.since ?? Number.POSITIVE_INFINITY) - (b.since ?? Number.POSITIVE_INFINITY) ||
         (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
     )
@@ -690,6 +793,8 @@ export interface Answered {
    * line of theirs the tool was given (`said`). Drawn as "you, through Tade".
    */
   said: string | null
+  /** What followed it, where a surface folded that in (`followedOf`). */
+  followed?: Followed
 }
 
 /** Which day an answer falls in, as Answered is grouped: by the local calendar, against `now`. */
@@ -956,6 +1061,97 @@ export function answeredFrom(events: readonly TadeEvent[], since = 0): Answered[
   return out.reverse()
 }
 
+/** How long after an answer what followed it is looked for. */
+export const FOLLOWED_FOR_MS = 24 * 60 * 60_000
+/** How long an answer may go with nothing come of it before it says so (`◌ nothing done yet`). */
+export const NOTHING_YET_MS = 2 * 60_000
+
+/** What came of one answer, as Answered draws it under the answer. */
+export interface Followed {
+  /** One line each, in the order they happened: `told its agent`, `queued x (working)`. */
+  lines: string[]
+  /**
+   * Something should have followed and nothing has, `NOTHING_YET_MS` on: an
+   * answer whose whole act was itself (an approval, a Leave) never is.
+   */
+  nothingYet: boolean
+}
+
+/** Whether something is meant to follow an answer: what was decided, rather than closed. */
+function expectsFollowing(one: Pick<Answered, 'kind' | 'answer'>): boolean {
+  if (one.kind === 'asked') return true
+  if (one.kind === 'proposal') return /^(start|after|steer)/.test(one.answer)
+  if (one.kind === 'document')
+    return !/^(Closed: nothing|Nothing follows|nothing)/i.test(one.answer)
+  return false
+}
+
+/**
+ * What followed each answer that was the person's (`mine`), read off lines
+ * that already exist and linked by the answer's task, never by text: its
+ * agent told (`message_sent`), work queued that follows or waits on it
+ * (`task_created` with `follows`/`after`) and whether it started
+ * (`run_started`), and its document recorded decided (`document_triaged`) —
+ * each within `FOLLOWED_FOR_MS`. `nothingYet` where something should have and
+ * nothing did. Pure: `now` is handed in.
+ */
+export function followedOf(
+  answered: readonly Answered[],
+  events: readonly TadeEvent[],
+  now: number,
+): Map<Answered, Followed> {
+  const told = new Map<string, number[]>()
+  const triaged = new Map<string, { at: number; path: string }[]>()
+  const made: { at: number; task: string; on: string[] }[] = []
+  const started = new Map<string, number>()
+  for (const event of events) {
+    const at = timeOf(event.ts)
+    const task = event.task ?? ''
+    if (event.type === 'message_sent' && task) told.set(task, [...(told.get(task) ?? []), at])
+    else if (event.type === 'document_triaged' && task)
+      triaged.set(task, [...(triaged.get(task) ?? []), { at, path: text(event.detail.path) }])
+    else if (event.type === 'run_started' && task && !started.has(task)) started.set(task, at)
+    else if (event.type === 'task_created' && task) {
+      const on = [event.detail.follows, event.detail.after]
+        .flatMap((list) => (Array.isArray(list) ? list : []))
+        .filter((one): one is string => typeof one === 'string')
+      if (on.length > 0) made.push({ at, task, on })
+    }
+  }
+  const out = new Map<Answered, Followed>()
+  for (const one of answered) {
+    if (!one.mine) continue
+    const task = one.task
+    const inTime = (at: number) => at >= one.at && at - one.at <= FOLLOWED_FOR_MS
+    const lines: string[] = []
+    if (task) {
+      if ((told.get(task) ?? []).some(inTime)) lines.push('told its agent')
+      // A document's own decision is the row itself: only a question's answer records one.
+      if (one.kind !== 'document') {
+        const doc = (triaged.get(task) ?? []).find((each) => inTime(each.at))
+        if (doc) lines.push(`${doc.path.split('/').at(-1) || 'its document'} recorded decided`)
+      }
+      const queued = made.filter((each) => each.on.includes(task) && inTime(each.at))
+      if (queued.length > 0) {
+        const named = queued.map(
+          (each) => `${nameOf(each.task)} (${started.has(each.task) ? 'working' : 'waits'})`,
+        )
+        lines.push(
+          `${queued.length === 1 ? 'queued' : `${queued.length} queued:`} ${named.join(', ')}`,
+        )
+      }
+      // Proposed work started: its own agent began after the answer.
+      const ran = started.get(task)
+      if (one.kind === 'proposal' && ran !== undefined && inTime(ran)) lines.push('started')
+    }
+    out.set(one, {
+      lines,
+      nothingYet: lines.length === 0 && expectsFollowing(one) && now - one.at >= NOTHING_YET_MS,
+    })
+  }
+  return out
+}
+
 /** The kinds of line the fold and the trace read: what a surface must fold from the whole journal. */
 export const WAITING_EVENTS = [
   'question_asked',
@@ -968,4 +1164,8 @@ export const WAITING_EVENTS = [
   'proposal_decided',
   'inbox_handed',
   'inbox_back',
+  'inbox_later',
+  'message_sent',
+  'task_created',
+  'run_started',
 ] as const

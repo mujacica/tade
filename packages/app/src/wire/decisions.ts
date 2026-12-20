@@ -4,13 +4,18 @@ import {
   answeredSince,
   askedIn,
   documentOf,
+  followedOf,
   type InboxAttention,
   type InboxAttentionLevel,
   type InboxPulse,
   inboxAttention,
   inboxHandedIn,
+  inboxLaterIn,
   inboxPulseAt,
   inboxSeenIn,
+  LATER_CHOICES,
+  LATER_WORDS,
+  laterUntil,
   PERSONA_KEY,
   personaProposalsIn,
   proposalsIn,
@@ -25,6 +30,8 @@ import {
   cleanText,
   documentRev,
   type InboxIn,
+  itemRev,
+  type LaterCall,
   Moved,
   NotOffered,
   NotThere,
@@ -124,6 +131,11 @@ export class Decisions implements Subject {
    * has begun since: only a turn that heard them can leave them unsettled.
    */
   private withTade: { keys: readonly string[]; begun: boolean } | null = null
+  /**
+   * Where a document is read: the window's own file panel (`Files.openFile`),
+   * handed in by the window that has one; null with no screen.
+   */
+  reads: ((path: string) => void) | null = null
   /** What was written as seen this window, so a look is one line and never a line a frame. */
   private readonly written = new Set<string>()
   /** Where the Inbox's call for your eye stands (`inboxAttention`), stepped once a look. */
@@ -185,6 +197,7 @@ export class Decisions implements Subject {
       asked: askedIn(events),
       seen: inboxSeenIn(events),
       handed: inboxHandedIn(events),
+      later: inboxLaterIn(events),
       now: this.wire.now(),
     })
     this.kept = { rows, events, size: events.length, minute, waiting }
@@ -228,7 +241,13 @@ export class Decisions implements Subject {
     const seqs = new Set(whole.map((one) => one.seq))
     const tail = (this.wire.live?.events ?? []).filter((one) => !seqs.has(one.seq))
     const lines = [...whole, ...tail].sort((a, b) => a.seq - b.seq)
-    return answeredFrom(lines, answeredSince(this.wire.now()))
+    const answered = answeredFrom(lines, answeredSince(this.wire.now()))
+    // What followed each of the person's, read off the same lines (`followedOf`).
+    const followed = followedOf(answered, lines, this.wire.now())
+    return answered.map((one) => {
+      const came = followed.get(one)
+      return came === undefined ? one : { ...one, followed: came }
+    })
   }
 
   private sent: {
@@ -441,7 +460,8 @@ export class Decisions implements Subject {
           decision: this.wire.state.decision ?? first?.key ?? null,
         })
       },
-      [DECISIONS_ACTIONS.choose]: (key) => put({ side: 'decisions', decision: key }),
+      [DECISIONS_ACTIONS.choose]: (key) =>
+        put({ side: 'decisions', decision: key, inboxMode: 'keys' }),
       // The command: DECISIONS down the side, the oldest that waits in front.
       '/decisions': () => {
         const first = this.listed().find((one) => one.owner === 'person')
@@ -455,18 +475,55 @@ export class Decisions implements Subject {
       },
       [DECISIONS_ACTIONS.untick]: () => put({ ticked: [] }),
       [DECISIONS_ACTIONS.open]: (key) => {
-        const task = this.item(key)?.task
+        const item = this.item(key)
+        // A document's card opens the document: its agent is the doors' Open agent.
+        const doc = item ? documentOf(item) : null
+        if (doc !== null && this.reads !== null && !isThere(doc.task)) {
+          const held = documentsHeld(this.events()).findLast(
+            (one) => one.task === doc.task && one.path === doc.path,
+          )
+          if (held?.state === 'written') {
+            this.reads(doc.path)
+            return
+          }
+        }
+        const task = item?.task
         if (!task) return
         showAgent(this.wire, task, this.deps.there?.() ?? null)
         this.wire.put({ ...this.wire.state, side: 'agents' })
         this.wire.draw()
       },
       [DECISIONS_ACTIONS.hand]: () => this.hand(),
-      // Left for later: the next one in front; this one stays where it was, unanswered.
+      // Later: its choices up on the card, picked by number; pressed again, put away.
       [DECISIONS_ACTIONS.later]: () => {
         const key = this.wire.state.decision
-        const next = key === null ? null : this.nextAfter(key)
-        if (next !== null) put({ decision: next })
+        const item = key === null ? undefined : this.item(key)
+        if (!item) return
+        if (isThere(item.task ?? '')) {
+          notify(this.wire, 'That one is on another machine: leave it for later there.')
+          this.wire.draw()
+          return
+        }
+        put({ inboxMode: this.wire.state.inboxMode === 'later' ? 'keys' : 'later' })
+      },
+      [DECISIONS_ACTIONS.laterFor]: (rest) => this.leaveForLater(rest),
+      [DECISIONS_ACTIONS.unlater]: (key) => this.backFromLater(key),
+      [DECISIONS_ACTIONS.recommended]: (key) => {
+        const item = this.item(key)
+        if (!item) return
+        if (item.recommended === null || waitingAnswers(item)[item.recommended] === undefined) {
+          notify(this.wire, 'Tade recommends nothing here: pick one by its number.')
+          this.wire.draw()
+          return
+        }
+        return this.pick(`${item.recommended} ${key}`)
+      },
+      [DECISIONS_ACTIONS.step]: (by) => {
+        const key = this.wire.state.decision
+        const theirs = this.listed().filter((one) => one.owner === 'person')
+        const at = theirs.findIndex((one) => one.key === key)
+        const to = theirs[at === -1 ? 0 : at + (by === '-1' ? -1 : 1)]
+        if (to) put({ decision: to.key, inboxMode: 'keys' })
       },
       [DECISIONS_ACTIONS.pick]: (rest) => this.pick(rest),
       [DECISIONS_ACTIONS.say]: (rest) => this.said(rest),
@@ -557,11 +614,95 @@ export class Decisions implements Subject {
       ...this.wire.state,
       ticked: this.wire.state.ticked.filter((one) => !keys.includes(one)),
       // Nothing after it: no card, so nothing is left holding the keys for one.
-      ...(this.wire.state.decision !== key ? {} : { decision: following }),
+      ...(this.wire.state.decision !== key ? {} : { decision: following, inboxMode: 'keys' }),
     })
     if (said.length > 0) notify(this.wire, said.join(' · '))
     await this.wire.live?.refresh()
     this.wire.draw()
+  }
+
+  /**
+   * Left for later by the nth of `LATER_CHOICES` (`<n> <key>`), from the
+   * card: written down (`laterWrite`), and the next one is in front.
+   */
+  private async leaveForLater(rest: string): Promise<void> {
+    const space = rest.indexOf(' ')
+    const choice = LATER_CHOICES[Number(rest.slice(0, space)) - 1]
+    const key = rest.slice(space + 1)
+    const item = this.item(key)
+    if (choice === undefined || !item || isThere(item.task ?? '')) return
+    const following = this.nextAfter(key)
+    try {
+      await this.laterWrite(item, choice, 'window', 'you')
+    } catch (err) {
+      notify(this.wire, `Could not leave it for later: ${why(err)}`)
+      this.wire.draw()
+      return
+    }
+    this.wire.put({
+      ...this.wire.state,
+      inboxMode: 'keys',
+      ...(this.wire.state.decision === key ? { decision: following } : {}),
+    })
+    notify(this.wire, `Later: ${LATER_WORDS[choice].toLowerCase()}. It comes back by itself.`)
+    await this.refreshed()
+  }
+
+  /** Back from LATER now, from the card: at the top of what waits on the person. */
+  private async backFromLater(key: string): Promise<void> {
+    const item = this.item(key)
+    if (!item || item.owner !== 'later') return
+    try {
+      await this.laterWrite(item, 'back', 'window', 'you')
+    } catch (err) {
+      notify(this.wire, `Could not bring it back: ${why(err)}`)
+      this.wire.draw()
+      return
+    }
+    this.wire.put({ ...this.wire.state, decision: key, inboxMode: 'keys' })
+    await this.refreshed()
+  }
+
+  /**
+   * One `inbox_later` line: the item, the `rev` it is at — so a change
+   * brings it back early — and when it comes back (`laterUntil`), or `0` for
+   * back now. The one writer, for the card and for a device alike.
+   */
+  private async laterWrite(
+    item: Waiting,
+    when: (typeof LATER_CHOICES)[number] | 'back',
+    surface: 'window' | 'away',
+    by: string,
+  ): Promise<void> {
+    const until = when === 'back' ? 0 : laterUntil(when, this.wire.now())
+    await this.wire.opts.client.log.append({
+      type: 'inbox_later',
+      task: item.task,
+      detail: { key: item.key, rev: item.rev, until, surface, by },
+    })
+  }
+
+  /**
+   * An item left for later, or brought back, from a paired device (the
+   * `later` verb): the item read again here, by its key, and refused where it
+   * no longer waits or has changed since the page drew it.
+   */
+  async laterAs(call: LaterCall, by: string): Promise<Outcome> {
+    const item = this.waiting().find((one) => one.key === call.item)
+    if (item === undefined) throw new NotThere('that one is not waiting any more')
+    const now = itemRev(item.rev)
+    if (now !== call.was) throw new Moved('that one has changed since it was drawn', now)
+    if (call.when === 'back' && item.owner !== 'later')
+      throw new NotOffered('that one is not left for later')
+    if (call.when !== 'back' && item.owner !== 'person')
+      throw new NotOffered('only what waits on you can be left for later')
+    await this.laterWrite(item, call.when, 'away', by)
+    await this.refreshed()
+    const said =
+      call.when === 'back'
+        ? 'Back in your Inbox.'
+        : `Later: ${LATER_WORDS[call.when].toLowerCase()}. It comes back by itself.`
+    return { did: true, rev: now, said }
   }
 
   /** The key of what waits on the person after `key` — or before it, where it was the last — or null. */
@@ -746,7 +887,7 @@ export class Decisions implements Subject {
       this.wire.put({
         ...this.wire.state,
         inboxWords: withoutWords(this.wire.state, key),
-        ...(this.wire.state.decision === key ? { decision: following } : {}),
+        ...(this.wire.state.decision === key ? { decision: following, inboxMode: 'keys' } : {}),
       })
       notify(this.wire, said)
     } catch (err) {
@@ -768,9 +909,12 @@ export class Decisions implements Subject {
     const item = this.item(key)
     const n = Number(d) - 1
     if (item && waitingAnswers(item)[n] !== undefined) return this.pick(`${n} ${key}`)
+    // Another machine's is answered there; a digit it does not offer is typed, as a word.
+    if (isThere(item?.task ?? '')) return
     const words = this.wire.state.inboxWords
     this.wire.put({
       ...this.wire.state,
+      inboxMode: 'box',
       inboxWords: { ...words, [key]: `${words[key] ?? ''}${d}` },
     })
     this.wire.draw()

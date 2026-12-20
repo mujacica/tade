@@ -89,6 +89,9 @@ export const QUEUE_READS = [
   'inbox_seen',
   'inbox_handed',
   'inbox_back',
+  'inbox_later',
+  // What followed an answer (`consequencesOf`): words handed to an agent.
+  'message_sent',
   // A persona proposed and what was decided about it (`persona-proposals.ts`).
   'persona_proposed',
   'persona_decided',

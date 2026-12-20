@@ -26,6 +26,29 @@ export const SKILL_CHANGES = ['activate', 'reject'] as const
 export const PERSONA_CHOICES = ['use', 'leave'] as const
 export type PersonaChoice = (typeof PERSONA_CHOICES)[number]
 
+/** How an Inbox item is left for later, as core's `LATER_CHOICES`; `back` brings it back now. */
+export const LATER_ASKS = ['hour', 'morning', 'monday', 'changes', 'back'] as const
+export type LaterAsk = (typeof LATER_ASKS)[number]
+
+/**
+ * An Inbox item's `was`: its `rev` folded to a few characters (FNV-1a), the
+ * same on the page as at the machine, since a rev may be longer than a `was`.
+ */
+export function itemRev(rev: string): string {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < rev.length; i++) hash = Math.imul(hash ^ rev.charCodeAt(i), 0x01000193)
+  return `i${(hash >>> 0).toString(36)}`
+}
+
+/** Leave an Inbox item for later, or bring one back now, as DECISIONS' Later does. */
+export interface LaterCall {
+  /** The item's `rev` as the page drew it (`itemRev`): one that changed since is another. */
+  was: string
+  /** The item's `Waiting.key`. */
+  item: string
+  when: LaterAsk
+}
+
 /** The ways a tool server is reached, as `tade mcp add` writes one. */
 export const SERVER_TRANSPORTS = ['stdio', 'http', 'sse'] as const
 
@@ -186,4 +209,5 @@ export interface PressActing {
   resolve(call: ResolveCall, from: From): Promise<Outcome>
   question(call: QuestionCall, from: From): Promise<Outcome>
   persona(call: PersonaCall, from: From): Promise<Outcome>
+  later(call: LaterCall, from: From): Promise<Outcome>
 }

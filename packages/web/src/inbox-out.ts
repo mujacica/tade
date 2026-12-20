@@ -1,4 +1,10 @@
-import { type Answered, WAITING_GROUPS, WAITING_KINDS, type Waiting } from '@tade/core/pure'
+import {
+  type Answered,
+  type Followed,
+  WAITING_GROUPS,
+  WAITING_KINDS,
+  type Waiting,
+} from '@tade/core/pure'
 import { z } from 'zod'
 import { type Budget, textOf } from './page.ts'
 import { SaidSchema } from './said.ts'
@@ -19,7 +25,7 @@ export const WaitingRowSchema = z.strictObject({
   key: z.string(),
   kind: z.enum(WAITING_KINDS),
   group: z.enum(WAITING_GROUPS),
-  owner: z.enum(['person', 'orchestrator']),
+  owner: z.enum(['person', 'orchestrator', 'later']),
   project: z.string(),
   /** The task it is about, or null for a question nobody's task put. */
   task: z.string().nullable(),
@@ -37,6 +43,10 @@ export const WaitingRowSchema = z.strictObject({
   handed: z.object({ at: z.number(), said: SaidSchema.nullable() }).nullable().optional(),
   /** Back from Tade, unsettled (`Waiting.back`). */
   back: z.boolean().optional(),
+  /** Left for later: when, and until when (null: until it changes) (`Waiting.later`). */
+  later: z.object({ at: z.number(), until: z.number().nullable() }).nullable().optional(),
+  /** Back from later by itself (`Waiting.returned`). */
+  returned: z.boolean().optional(),
 })
 export type WaitingRow = z.infer<typeof WaitingRowSchema>
 
@@ -55,6 +65,10 @@ export const AnsweredRowSchema = z.strictObject({
   mine: z.boolean().optional(),
   /** The person's own words Tade carried out: "you, through Tade". */
   said: SaidSchema.nullable().optional(),
+  /** What followed it (`followedOf`): a line each, and whether nothing has yet. */
+  followed: z
+    .object({ lines: z.array(z.string().max(200)).max(6), nothingYet: z.boolean() })
+    .optional(),
 })
 export type AnsweredRow = z.infer<typeof AnsweredRowSchema>
 
@@ -117,6 +131,8 @@ export function inboxOut(inbox: InboxIn, budget: Pick<Budget, 'text'>): InboxOut
         ? { at: one.handed.at, said: one.handed.said ? textOf(one.handed.said, budget.text) : null }
         : null,
       back: one.back === true,
+      later: one.later ?? null,
+      returned: one.returned === true,
     })),
     answered: sent.rows.map((one) => ({
       key: one.key,
@@ -129,7 +145,19 @@ export function inboxOut(inbox: InboxIn, budget: Pick<Budget, 'text'>): InboxOut
       at: one.at,
       mine: one.mine !== false,
       said: one.said ? textOf(one.said, budget.text) : null,
+      ...followedOut(one.followed),
     })),
     ...(sent.left.mine + sent.left.tade > 0 ? { left: sent.left } : {}),
+  }
+}
+
+/** What followed an answer, as carried: its lines cut to the bound, or nothing where none was asked. */
+function followedOut(one: Followed | undefined): { followed?: AnsweredRow['followed'] } {
+  if (one === undefined) return {}
+  return {
+    followed: {
+      lines: one.lines.slice(0, 6).map((line) => line.slice(0, 200)),
+      nothingYet: one.nothingYet,
+    },
   }
 }

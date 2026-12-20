@@ -7,10 +7,14 @@
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
-import { cardQueue, itemIdOf } from './inbox.js'
+import { cardQueue, itemIdOf, laterWhen } from './inbox.js'
+import { laterOf } from './inbox-press.js'
 import { markIn, markOf } from './make.js'
 import { pathOf } from './place.js'
 import { agoSaid } from './words.js'
+
+/** How far a row is swiped left before letting go leaves it for later, in pixels. */
+const SWIPE = 72
 
 /**
  * The list, drawn into `node`. `go` opens a place; `more` is a section's own link.
@@ -97,6 +101,7 @@ export function listOf(ctx, opts = {}) {
     // Or its answers, each a press of its own, under its line (`choices`).
     const choices = el('div', { class: 'row-choices', attrs: { role: 'group' } })
     choices.hidden = true
+    swipeOn(item, link)
     item.append(link, press, choices)
     return item
   }
@@ -139,7 +144,16 @@ export function listOf(ctx, opts = {}) {
     const where = row.machine ? (project ? `${project} · ${row.machine}` : row.machine) : project
     textIn(pj, where && persona ? `${where} · ${persona}` : where || persona)
     textIn(time, agoSaid(row.at, drawn.now))
-    textIn(said, row.what)
+    // Left for later says when it comes back; answered says what followed it.
+    const later = row.waiting?.later
+    const back = later ? `back ${laterWhen(later.until, drawn.now)}` : ''
+    textIn(said, back || (row.followed ? `${row.what} ${row.followed}` : row.what))
+    classOn(link, 'is-back', row.waiting?.returned === true)
+    item.tadeLater = later
+      ? null
+      : row.inbox === 'asks' || row.inbox === 'decide'
+        ? laterOf(ctx, row)
+        : null
     classOn(link, 'is-need', row.group === 'need')
     const onCard = drawn.card.has(row.key)
     const one = onCard ? null : (ctx.rowPress?.(row) ?? null)
@@ -168,11 +182,52 @@ export function listOf(ctx, opts = {}) {
     if (link.getAttribute('href') !== href) link.setAttribute('href', href)
   }
 
+  /**
+   * Swipe left on a row that waits on you: Later, in an hour (the card has
+   * the other choices). A swipe never answers anything: it is only ever Later.
+   */
+  function swipeOn(item, link) {
+    let from = null
+    item.addEventListener(
+      'touchstart',
+      (event) => {
+        const one = event.touches[0]
+        from = item.tadeLater && one ? { x: one.clientX, y: one.clientY } : null
+      },
+      { passive: true },
+    )
+    item.addEventListener(
+      'touchmove',
+      (event) => {
+        const one = event.touches[0]
+        if (from === null || !one) return
+        const dx = Math.min(0, one.clientX - from.x)
+        // Sideways only: a scroll that drifts is still a scroll.
+        if (Math.abs(one.clientY - from.y) > Math.abs(dx)) from = null
+        link.style.transform = from === null ? '' : `translateX(${dx}px)`
+        classOn(item, 'is-swiping', from !== null && dx < -SWIPE)
+      },
+      { passive: true },
+    )
+    item.addEventListener('touchend', (event) => {
+      const one = event.changedTouches[0]
+      const went = from !== null && one ? from.x - one.clientX : 0
+      link.style.transform = ''
+      classOn(item, 'is-swiping', false)
+      const go = item.tadeLater
+      from = null
+      if (went < SWIPE || !go) return
+      void go('hour').then((came) =>
+        ctx.announce(came.ok ? 'Left for later: back in an hour.' : came.said),
+      )
+    })
+  }
+
   function draw() {
     if (drawn === null) return
     keyed(held, drawn.sections, (one) => one.key, sectionNode, sectionIn)
     none.hidden = drawn.sections.some(
-      (one) => one.key !== 'tade' && !one.key.startsWith('answered'),
+      (one) => one.key !== 'tade' && one.key !== 'later' && !one.key.startsWith('answered'),
     )
     textIn(none, drawn.none)
   }

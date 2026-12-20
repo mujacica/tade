@@ -99,6 +99,7 @@ export function actingStub(over: Partial<WebActing> = {}): WebActing {
     resolve: no('resolve'),
     question: no('question'),
     persona: no('persona'),
+    later: no('later'),
     ...over,
   }
 }

@@ -9,9 +9,13 @@ import {
   answeredSince,
   askedIn,
   documentOf,
+  followedOf,
   HANDED_MOST_MS,
   inboxHandedIn,
+  inboxLaterIn,
   inboxSeenIn,
+  laterUntil,
+  NOTHING_YET_MS,
   resolveAbout,
   seenMark,
   type WaitingTask,
@@ -61,6 +65,7 @@ function fold(events: readonly TadeEvent[], tasks: readonly WaitingTask[] = [], 
     asked: askedIn(events),
     seen: inboxSeenIn(events),
     handed: inboxHandedIn(events),
+    later: inboxLaterIn(events),
     now,
   })
 }
@@ -775,5 +780,151 @@ describe('answered, as a history you can trust', () => {
     expect(answeredDay(Date.parse('2026-12-14T00:00:00Z'), now)).toBe('week')
     expect(answeredDay(Date.parse('2026-12-13T23:59:00Z'), now)).toBeNull()
     expect(answeredSince(now)).toBe(Date.parse('2026-12-14T00:00:00Z'))
+  })
+})
+
+describe('left for later', () => {
+  const asks = (id: string, minute = 1) =>
+    event(
+      'question_asked',
+      null,
+      { id, question: `Which ${id}?`, options: ['A', 'B'], to: 'person', by: 'orchestrator' },
+      minute,
+    )
+  const rev = (id: string) => `person:${id}`
+  const later = (key: string, until: number | null, minute: number, at = rev(key.slice(6))) =>
+    event('inbox_later', null, { key, rev: at, until }, minute)
+
+  it('is nobody’s until its time, counted nowhere, in a LATER group of its own', () => {
+    const items = fold([asks('q1'), asks('q2'), later('asked:q1', NOW + 60 * MINUTE, 3)])
+    expect(items.map((one) => [one.key, one.owner, one.group])).toEqual([
+      ['asked:q2', 'person', 'asks'],
+      ['asked:q1', 'later', 'later'],
+    ])
+    expect(items[1]?.later).toEqual({ at: T0 + 3 * MINUTE, until: NOW + 60 * MINUTE })
+    expect(waitingCounts(items).total).toBe(1)
+  })
+
+  it('comes back by itself when its time comes: first, unseen, and marked', () => {
+    const until = T0 + 10 * MINUTE
+    const lines = [asks('q2'), asks('q1', 2), later('asked:q1', until, 3)]
+    const looked = event(
+      'inbox_seen',
+      null,
+      { items: fold(lines, [], T0 + 5 * MINUTE).map(seenMark) },
+      4,
+    )
+    const items = fold([...lines, looked], [], until + 1)
+    expect(items[0]).toMatchObject({
+      key: 'asked:q1',
+      owner: 'person',
+      returned: true,
+      seen: false,
+    })
+    expect(items[1]).toMatchObject({ key: 'asked:q2', returned: false, seen: true })
+  })
+
+  it('waits until what it asks changes, where it was left for that', () => {
+    const left = fold([asks('q1'), later('asked:q1', null, 3)], [], NOW + 99 * 60 * MINUTE)
+    expect(left[0]).toMatchObject({ owner: 'later', later: { until: null } })
+    // Passed to Tade and back: another rev, so it is back.
+    const back = [
+      asks('q1'),
+      later('asked:q1', null, 3),
+      event('inbox_handed', null, { keys: ['asked:q1'], said: 'you do it' }, 4),
+      event('inbox_back', null, { keys: ['asked:q1'] }, 5),
+    ]
+    expect(fold(back, [], T0 + 6 * MINUTE)[0]).toMatchObject({ owner: 'person', back: true })
+  })
+
+  it('is taken back out early with until 0, and is left alone once answered', () => {
+    const out = fold([asks('q1'), later('asked:q1', null, 3), later('asked:q1', 0, 4)])
+    expect(out[0]).toMatchObject({ owner: 'person', later: null, returned: false })
+    const done = event('question_answered', null, { id: 'q1', answer: 'A', by: 'you' }, 5)
+    expect(fold([asks('q1'), later('asked:q1', null, 3), done])).toEqual([])
+  })
+
+  it('counts the times by the local calendar: an hour, tomorrow 9:00, the next Monday 9:00', () => {
+    const friday = new Date(2026, 11, 18, 16, 30).getTime()
+    expect(laterUntil('hour', friday)).toBe(friday + 60 * MINUTE)
+    expect(laterUntil('morning', friday)).toBe(new Date(2026, 11, 19, 9).getTime())
+    expect(laterUntil('monday', friday)).toBe(new Date(2026, 11, 21, 9).getTime())
+    const monday = new Date(2026, 11, 21, 8).getTime()
+    expect(laterUntil('monday', monday)).toBe(new Date(2026, 11, 28, 9).getTime())
+    expect(laterUntil('changes', friday)).toBeNull()
+  })
+})
+
+describe('what followed an answer', () => {
+  const asked = event(
+    'question_asked',
+    'tade/plan',
+    { id: 'q1', question: 'Build what next?', to: 'person', by: 'orchestrator' },
+    1,
+  )
+  const answer = event('question_answered', 'tade/plan', { id: 'q1', answer: 'both', by: 'you' }, 2)
+
+  it('says the agent told, the work queued and whether it started, and the document recorded', () => {
+    const lines = [
+      asked,
+      answer,
+      event('message_sent', 'tade/plan', { how: 'steer', said: 'both' }, 2),
+      event(
+        'document_triaged',
+        'tade/plan',
+        { path: 'p/plan.md', decided: 'both', by: 'person', via: 'answer' },
+        2,
+      ),
+      event('task_created', 'tade/sleeps', { follows: ['tade/plan'] }, 3),
+      event('task_created', 'tade/spike', { after: ['tade/plan'] }, 3),
+      event('run_started', 'tade/sleeps', {}, 4),
+      // Work about something else follows nothing here.
+      event('task_created', 'tade/other', { follows: ['tade/elsewhere'] }, 3),
+    ]
+    const trace = answeredFrom(lines)
+    const followed = followedOf(trace, lines, NOW)
+    expect(followed.get(trace[0]!)).toEqual({
+      lines: [
+        'told its agent',
+        'plan.md recorded decided',
+        '2 queued: sleeps (working), spike (waits)',
+      ],
+      nothingYet: false,
+    })
+  })
+
+  it('says nothing done yet once a while has gone with nothing, and never for an approval', () => {
+    const quiet = [asked, answer]
+    const trace = answeredFrom(quiet)
+    expect(followedOf(trace, quiet, T0 + 2 * MINUTE).get(trace[0]!)?.nothingYet).toBe(false)
+    expect(
+      followedOf(trace, quiet, T0 + 2 * MINUTE + NOTHING_YET_MS).get(trace[0]!)?.nothingYet,
+    ).toBe(true)
+    const allowed = [
+      event('permission_granted', 'tade/a', { requestId: 'r1', tool: 'bash', by: 'you' }, 2),
+    ]
+    const approvals = answeredFrom(allowed)
+    expect(followedOf(approvals, allowed, NOW).get(approvals[0]!)).toEqual({
+      lines: [],
+      nothingYet: false,
+    })
+  })
+
+  it('looks only at what came after the answer, and only at the person’s', () => {
+    const before = event('message_sent', 'tade/plan', { how: 'steer', said: 'x' }, 1)
+    const lines = [asked, before, answer]
+    const trace = answeredFrom(lines)
+    expect(followedOf(trace, lines, NOW).get(trace[0]!)?.lines).toEqual([])
+    const tade = [
+      event(
+        'question_asked',
+        'tade/a',
+        { id: 'q9', question: '?', to: 'orchestrator', by: 'agent' },
+        1,
+      ),
+      event('question_answered', 'tade/a', { id: 'q9', answer: 'x', by: 'orchestrator' }, 2),
+    ]
+    const theirs = answeredFrom(tade)
+    expect(followedOf(theirs, tade, NOW).has(theirs[0]!)).toBe(false)
   })
 })

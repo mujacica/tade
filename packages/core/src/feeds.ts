@@ -198,6 +198,7 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   inbox_seen: 'a cursor for what the person has looked at in this machine’s Inbox',
   inbox_handed: 'who holds an item in this machine’s Inbox: the person, or its orchestrator',
   inbox_back: 'who holds an item in this machine’s Inbox: the person, or its orchestrator',
+  inbox_later: 'when an item in this machine’s Inbox comes back to the person',
   said_back:
     'a server’s reply in a conversation, whose words are in that server’s own file and travel by tade/1',
   thread_message:

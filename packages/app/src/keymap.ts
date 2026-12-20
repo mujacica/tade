@@ -132,6 +132,9 @@ export function keyOutcome(action: KeyAction, state: AppState, now: number): Key
       return { does: { kind: 'interrupt' }, draw: false }
     case 'quit':
       return { does: { kind: 'quit' }, draw: false }
+    case 'inbox-keys':
+      // Out of the box with its words kept, or the Later choices put away.
+      return { state: { ...state, inboxMode: 'keys' }, draw: true }
     case 'lead-through':
     case 'search-or-lane':
     case 'complete':

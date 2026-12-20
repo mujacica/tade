@@ -1,7 +1,9 @@
 // The Desk's keys: ⌘K and / for Find, ⌘1…⌘9 or g then 1…9 for a tile on the
-// rail, g then a letter for a screen, j and k to move, 1…9 the answers on the
-// Inbox's card, and an agent's or a screen's own — none of them while something
-// is typed or a dialog is open.
+// rail, g then a letter for a screen, j and k to move, and an agent's or a
+// screen's own — none of them while something is typed or a dialog is open.
+// With the Inbox's card in front its keys are the window's card's (`INBOX_KEYS`):
+// 1…9 an answer, y Tade's recommendation, j/k the next or the one before, l
+// Later, t hand to Tade, o open, r an answer in your own words.
 
 import { filtered, onPlain, onShells, onTimeline, onTree } from './place.js'
 import { nthPlace } from './rail.js'
@@ -37,8 +39,8 @@ export function wireKeys(ctx, { moving, pane, docs, screens, talk, card, onTalk,
     // `g` then 1…9: a tile on the rail, in a browser tab that keeps ⌘1…⌘9 for itself.
     const nth = after ? nthPlace(ctx.store().places, Number(key)) : null
     if (nth !== null) ctx.choose(nth)
-    // The card in front: its answers by their numbers, as the window's card takes them.
-    else if (!after && /^[1-9]$/.test(key) && !card.node.hidden) card.pick(Number(key) - 1)
+    // The card in front: its own keys, as the window's card takes them.
+    else if (!after && !card.node.hidden && cardKey(card, key, event)) return
     else if (after && key === 'h') ctx.screen('you')
     else if (after && key === 'p') ctx.screen('projects')
     else if (after && key === 't') ctx.screen('tade')
@@ -64,6 +66,7 @@ export function wireKeys(ctx, { moving, pane, docs, screens, talk, card, onTalk,
     else if (key === 'm' && !pane.node.hidden) pane.menu()
     else if (key === 'm' && onScreen()) screens.press()
     else if (event.key === 'Escape') {
+      if (!card.node.hidden && card.away()) return
       const place = ctx.place()
       const out =
         place.view === 'project' ||
@@ -78,4 +81,23 @@ export function wireKeys(ctx, { moving, pane, docs, screens, talk, card, onTalk,
     } else return
     event.preventDefault()
   })
+}
+
+/** A key at the Inbox's card in front: true where it was the card's, and so taken. */
+function cardKey(card, key, event) {
+  const does = {
+    y: () => card.recommended(),
+    j: () => card.step(1),
+    arrowdown: () => card.step(1),
+    k: () => card.step(-1),
+    arrowup: () => card.step(-1),
+    l: () => card.later(),
+    t: () => card.hand(),
+    o: () => card.open(),
+  }[key]
+  if (/^[1-9]$/.test(key)) card.pick(Number(key) - 1)
+  else if (does !== undefined) does()
+  else return false
+  event.preventDefault()
+  return true
 }

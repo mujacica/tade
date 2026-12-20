@@ -270,7 +270,7 @@ describe('answering', () => {
     expect(w.state.decision).toBe(second?.key)
   })
 
-  it('leaves one for later: the next in front, and nothing answered', () => {
+  it('leaves one for later: its choices up, then written down, the next in front, nothing answered', async () => {
     const red = task({
       id: 'sentry/red',
       checks: { state: 'fail', failed: ['tests'], missing: [], overridden: false },
@@ -278,10 +278,26 @@ describe('answering', () => {
     const w = windowWith([blocked(), red])
     const [first, second] = w.decisions.waiting()
     w.set({ side: 'decisions', decision: first?.key ?? null })
+    // Later first puts its choices up, and pressed again puts them away.
     w.decisions.actions()[DECISIONS_ACTIONS.later]?.('')
-    expect(w.state.decision).toBe(second?.key)
+    expect(w.state.inboxMode).toBe('later')
+    expect(w.state.decision).toBe(first?.key)
+    await w.decisions.actions()[DECISIONS_ACTIONS.laterFor]?.(`1 ${first?.key}`)
+    expect(w.appended).toEqual([
+      {
+        type: 'inbox_later',
+        task: 'sentry/blocked',
+        detail: {
+          key: first?.key,
+          rev: first?.rev,
+          until: NOW + 60 * 60_000,
+          surface: 'window',
+          by: 'you',
+        },
+      },
+    ])
+    expect(w.state).toMatchObject({ decision: second?.key, inboxMode: 'keys' })
     expect(w.answered).toEqual([])
-    expect(w.decisions.waiting()).toHaveLength(2)
   })
 
   it('answers a question put with tade_ask, writes who, and tells the orchestrator that asked', async () => {
@@ -884,5 +900,112 @@ describe('handed to Tade', () => {
     w.decisions.turned(true)
     await settle()
     expect(w.appended.map((one) => one.type)).toEqual(['inbox_handed'])
+  })
+})
+
+describe('the card’s keys and Later', () => {
+  const ask = (id: string, minute: number, recommended?: number): TadeEvent => ({
+    seq: minute,
+    ts: new Date(NOW - (10 - minute) * 60_000).toISOString(),
+    type: 'question_asked',
+    urgency: 'blocking',
+    task: null,
+    lane: null,
+    run: null,
+    detail: {
+      id,
+      question: `${id}: A or B?`,
+      options: ['A', 'B'],
+      to: 'person',
+      by: 'orchestrator',
+      ...(recommended === undefined ? {} : { recommended }),
+    },
+  })
+
+  it('takes Tade’s recommendation with y, and says so where there is none', async () => {
+    const w = windowWith([], [ask('q1', 1, 1), ask('q2', 2)])
+    w.set({ side: 'decisions', decision: 'asked:q1' })
+    await w.decisions.actions()[DECISIONS_ACTIONS.recommended]?.('asked:q1')
+    expect(w.appended).toEqual([
+      expect.objectContaining({ detail: { id: 'q1', answer: 'B', picked: 1, by: 'you' } }),
+    ])
+    expect(w.state.decision).toBe('asked:q2')
+    await w.decisions.actions()[DECISIONS_ACTIONS.recommended]?.('asked:q2')
+    expect(w.appended).toHaveLength(1)
+  })
+
+  it('steps through what waits on you with j and k, in the list’s order', () => {
+    const w = windowWith([], [ask('q1', 1), ask('q2', 2), ask('q3', 3)])
+    w.set({ side: 'decisions', decision: 'asked:q1', inboxMode: 'box' })
+    w.decisions.actions()[DECISIONS_ACTIONS.step]?.('1')
+    expect(w.state).toMatchObject({ decision: 'asked:q2', inboxMode: 'keys' })
+    w.decisions.actions()[DECISIONS_ACTIONS.step]?.('-1')
+    w.decisions.actions()[DECISIONS_ACTIONS.step]?.('-1')
+    expect(w.state.decision).toBe('asked:q1')
+  })
+
+  it('keeps one left for later in LATER, and brings it back now when asked', async () => {
+    const later: TadeEvent = {
+      ...ask('q9', 4),
+      seq: 9,
+      type: 'inbox_later',
+      detail: { key: 'asked:q1', rev: 'person:q1', until: null },
+    }
+    const w = windowWith([], [ask('q1', 1), ask('q2', 2), later])
+    expect(w.decisions.waiting().map((one) => [one.key, one.group])).toEqual([
+      ['asked:q2', 'asks'],
+      ['asked:q1', 'later'],
+    ])
+    expect(w.decisions.count()).toBe(1)
+    await w.decisions.actions()[DECISIONS_ACTIONS.unlater]?.('asked:q1')
+    expect(w.appended).toEqual([
+      expect.objectContaining({
+        type: 'inbox_later',
+        detail: expect.objectContaining({ key: 'asked:q1', until: 0 }),
+      }),
+    ])
+    expect(w.state.decision).toBe('asked:q1')
+  })
+
+  it('says what followed your answer under it in Answered', () => {
+    const asked = { ...ask('q1', 1), task: 'sentry/plan' }
+    const answered: TadeEvent = {
+      ...asked,
+      seq: 5,
+      ts: new Date(NOW - 5 * 60_000).toISOString(),
+      type: 'question_answered',
+      detail: { id: 'q1', answer: 'A', picked: 0, by: 'you' },
+    }
+    const queued: TadeEvent = {
+      ...asked,
+      seq: 6,
+      ts: new Date(NOW - 4 * 60_000).toISOString(),
+      task: 'sentry/next',
+      type: 'task_created',
+      detail: { follows: ['sentry/plan'] },
+    }
+    const w = windowWith([], [asked, answered, queued])
+    expect(w.decisions.answered()[0]?.followed).toEqual({
+      lines: ['queued next (waits)'],
+      nothingYet: false,
+    })
+  })
+
+  it('reads the document with o where it is about one, and opens its agent where not', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'tade-open-'))
+    const path = join(home, 'plan.md')
+    await writeFile(path, '# the plan\n')
+    const ready: TadeEvent = {
+      ...ask('q1', 1),
+      task: 'sentry/plan',
+      type: 'document_ready',
+      detail: { produces: path, asked: 'A or B?', waits: true },
+    }
+    const w = windowWith([], [ready], home)
+    const read: string[] = []
+    w.decisions.reads = (one) => read.push(one)
+    const [item] = w.decisions.waiting()
+    w.decisions.actions()[DECISIONS_ACTIONS.open]?.(item?.key ?? '')
+    expect(read).toEqual([path])
   })
 })

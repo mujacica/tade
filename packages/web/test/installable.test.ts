@@ -352,7 +352,12 @@ describe('the real folder', () => {
     // for by the person): `3 running · 1 waiting` and the Inbox's `2 questions`
     // under each tile, as the window's rail says them (`rail.js`, `frame.css`):
     // about 1.4 KB, 140.8 KB then with the Inbox's own work beside it.
-    expect(wire).toBeLessThan(142 * 1024)
+    // 142 KB until the Inbox decided by keys and left for later (2026-12-20,
+    // asked for by the person): the card's keys and their foot, Later's
+    // choices, a swipe left on a row, what followed an answer, and boot.js's
+    // Inbox moved into `inbox-held.js` (`inbox-card.js`, `list.js`, `keys.js`,
+    // `inbox.js`, `inbox.css`): about 2.5 KB, 144 KB then.
+    expect(wire).toBeLessThan(145 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -450,7 +455,8 @@ describe('the real folder', () => {
     // first opened, for the same alignment: about 5 KB, 355 KB then. 356 KB until
     // the rail's tiles said what is going on there, out of a generated copy of
     // `@tade/core`'s `rail-said.ts` (`rail-said.js`, its comments left in the
-    // core file), asked for by the person: about 2.8 KB, 357.9 KB then.
-    expect(wire).toBeLessThan(359 * 1024)
+    // core file), asked for by the person: about 2.8 KB, 357.9 KB then. 359 KB
+    // until the Inbox decided by keys and left for later (above): about 2.7 KB.
+    expect(wire).toBeLessThan(362 * 1024)
   })
 })

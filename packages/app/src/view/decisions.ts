@@ -4,6 +4,8 @@ import {
   type Answered,
   answeredDay,
   documentOf,
+  LATER_CHOICES,
+  LATER_WORDS,
   PERSONA_KEY,
   printable,
   WAITING_GROUP_WORDS,
@@ -13,6 +15,7 @@ import {
 } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
 import { type Hit, pointingIn, sameTarget, shift, type Target } from '../hits.ts'
+import { INBOX_KEYS } from '../keys.ts'
 import { DEFAULTS } from '../layout.ts'
 import type { AppState } from '../model.ts'
 import type { Band, Look, Skin } from '../skin.ts'
@@ -108,14 +111,23 @@ export const DECISIONS_ACTIONS = {
    * the item attached; or every ticked one, from the ticked pane.
    */
   hand: 'decisions-hand',
-  /** The chosen one left for later: the next one in front, this one where it was. */
+  /** The chosen one's Later choices put up on the card (`LATER_CHOICES`), or put away. */
   later: 'decisions-later',
+  /** Followed by `<n> <key>`: left for later by the nth choice; the next one in front. */
+  laterFor: 'decisions-later-for:',
+  /** Followed by the item's key: back from LATER into the person's list now. */
+  unlater: 'decisions-unlater:',
+  /** Followed by the item's key: Tade's recommendation taken, as its number would be. */
+  recommended: 'decision-recommended:',
+  /** Followed by `1` or `-1`: the next one in front, or the one before. */
+  step: 'decisions-step:',
   /** Untick everything. */
   untick: 'decisions-untick',
 } as const
 
 /** The glyph a kind is known by, the same on every surface. */
 export function waitingGlyph(item: Pick<Waiting, 'kind' | 'owner'>): string {
+  if (item.owner === 'later') return '◷'
   if (item.owner === 'orchestrator') return '◆'
   switch (item.kind) {
     case 'asked':
@@ -298,7 +310,8 @@ function itemRow(
   const owned = ownedWords(item, now)
   if (under !== '' || owned !== '') {
     const from = new Row(Math.max(0, width - TAB_EDGES), skin, pointer).space(3)
-    if (owned !== '') from.text(owned, item.back ? skin.waiting : skin.hint, target)
+    if (owned !== '')
+      from.text(owned, item.back || item.returned ? skin.waiting : skin.hint, target)
     if (owned !== '' && under !== '') from.text(' · ', skin.hint, target)
     if (under !== '') {
       from.text(shortened(under, Math.max(1, from.width - from.used - 1)), skin.where, target)
@@ -312,17 +325,40 @@ function itemRow(
  * Who holds an item, where that is news, in a few words: handed to Tade and
  * not settled yet, or back from Tade unsettled. Empty for anything else.
  */
-export function ownedWords(item: Pick<Waiting, 'handed' | 'back'>, now: number): string {
+export function ownedWords(
+  item: Pick<Waiting, 'handed' | 'back' | 'later' | 'returned'>,
+  now: number,
+): string {
   if (item.handed) {
     const age = waited(item.handed.at, now)
     return `you handed it${age && age !== 'now' ? ` ${age} ago` : ''}`
   }
+  if (item.later) return `back ${laterWhen(item.later.until, now)}`
+  if (item.returned) return '↺ back from later'
   return item.back ? '↺ back from Tade' : ''
+}
+
+/**
+ * When something left for later comes back, in the fewest words: `in 40m`,
+ * `at 18:00`, `tomorrow 9:00`, `Mon 9:00`, or `when it changes`. By the local
+ * clock, against `now`.
+ */
+export function laterWhen(until: number | null, now: number): string {
+  if (until === null) return 'when it changes'
+  const minutes = Math.max(1, Math.round((until - now) / 60_000))
+  if (minutes < 60) return `in ${minutes}m`
+  const at = new Date(until)
+  const time = `${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}`
+  const day = new Date(now)
+  day.setHours(0, 0, 0, 0)
+  const days = Math.floor((until - day.getTime()) / 86_400_000)
+  if (days <= 1) return days === 0 ? `at ${time}` : `tomorrow ${time}`
+  return `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][at.getDay()]} ${time}`
 }
 
 /** The tone an item's glyph is said in: what asks is violet, what is red is red, a document or a proposal Tade's amber. */
 function toneOf(item: Waiting, skin: Skin): (text: string) => string {
-  if (item.owner === 'orchestrator') return skin.hint
+  if (item.owner === 'orchestrator' || item.owner === 'later') return skin.hint
   if (item.group === 'red' || item.group === 'stuck') return skin.bad
   if (item.group === 'decide' || item.group === 'proposed') return skin.busy
   return skin.waiting
@@ -347,7 +383,7 @@ function answeredRow(
   pointer: Pointer,
   one: Answered,
   now: number,
-): { text: string; hits: Hit[] } {
+): { text: string; hits: Hit[] }[] {
   const who = answeredWho(one)
   const row = new Row(width, skin, pointer).space(2).text('✓', skin.done).space()
   const tail = `${who} ${waited(one.at, now)}`
@@ -355,7 +391,33 @@ function answeredRow(
   const room = Math.max(1, width - row.used - widthOf(tail) - 2)
   row.text(shortened(`${name}: ${printable(one.answer || one.says)}`, room), skin.hint)
   row.right((r) => r.text(tail, skin.hint).space())
-  return row.build()
+  return [row.build(), ...followedRows(width, skin, pointer, one)]
+}
+
+/**
+ * What followed an answer, under it: a line each — its agent told, work
+ * queued, its document recorded — or `◌ nothing done yet` where something
+ * should have and nothing did. Nothing for an answer whose act was itself.
+ */
+function followedRows(
+  width: number,
+  skin: Skin,
+  pointer: Pointer,
+  one: Answered,
+): { text: string; hits: Hit[] }[] {
+  const came = one.followed
+  if (came === undefined) return []
+  const room = Math.max(1, width - 8)
+  const rows = came.lines.map((line) =>
+    new Row(width, skin, pointer)
+      .space(4)
+      .text('→ ', skin.done)
+      .text(shortened(printable(line), room), skin.hint)
+      .build(),
+  )
+  if (came.nothingYet)
+    rows.push(new Row(width, skin, pointer).space(4).text('◌ nothing done yet', skin.busy).build())
+  return rows
 }
 
 /** The side's sections while it draws DECISIONS: a group each, then what was answered. */
@@ -378,7 +440,7 @@ export function decisionSections(
       count: mine.length,
       banded: true,
       // What Tade is deciding first is folded until opened: it is not yours yet.
-      ...(group === 'tade' ? { quiet: true } : {}),
+      ...(group === 'tade' || group === 'later' ? { quiet: true } : {}),
       rows: () =>
         tabList(
           mine.map((item) => itemRow(width, skin, pointer, item, state, now)),
@@ -457,7 +519,7 @@ function byDay(
         .text(String(mine.length), skin.hint)
         .build(),
     )
-    for (const one of mine) rows.push(answeredRow(width, skin, pointer, one, now))
+    for (const one of mine) rows.push(...answeredRow(width, skin, pointer, one, now))
   }
   return rows
 }
@@ -465,6 +527,8 @@ function byDay(
 /** What the card says an item is, beside its name. */
 function kindWords(item: Waiting): string {
   if (item.handed) return 'with Tade: you handed it'
+  if (item.later) return `left for later · ${backKind(item)}`
+  if (item.returned) return `↺ back from later · ${backKind(item)}`
   if (item.owner === 'orchestrator') return 'Tade is deciding'
   if (item.back) return `back from Tade, unsettled · ${backKind(item)}`
   switch (item.kind) {
@@ -491,7 +555,7 @@ function kindWords(item: Waiting): string {
 
 /** What a back item is, after the news that it is back: its own kind's words, shortly. */
 function backKind(item: Waiting): string {
-  return kindWords({ ...item, back: false })
+  return kindWords({ ...item, back: false, later: null, returned: false, owner: 'person' })
 }
 
 /** The widest the card is drawn: past it a line of what is asked is too long to read. */
@@ -710,12 +774,52 @@ function cardRows(
   // The doors, a second group: smaller, quieter, apart from the answers —
   // reading the document, its agent, handing it to Tade (this machine's, so
   // not for an agent on another, which is answered there), and Later.
+  // Left for later: the one door is bringing it back now.
+  if (item.later) {
+    const back: Target = { kind: 'action', name: `${DECISIONS_ACTIONS.unlater}${item.key}` }
+    rows.push(
+      new Row(width, skin, pointer).space(3).chip('Bring it back now', back).build(),
+      blank(width),
+    )
+    return rows
+  }
   const doors = new Row(width, skin, pointer).space(3)
   if (doc !== null && machine === null) doors.chip('Read it', read).space(2)
   if (item.task) doors.chip('Open agent', open).space(2)
   if (machine === null) doors.chip('Hand to Tade', hand).space(2)
-  doors.chip('Later', later)
-  rows.push(doors.build(), blank(width))
+  doors.chip('Later', later, frame.inboxMode === 'later' ? 'primary' : 'rest')
+  rows.push(doors.build())
+  // Later's choices, under its door while it is up: a press or a number each.
+  if (frame.inboxMode === 'later' && machine === null) {
+    // Across where they fit, else a row each: none is ever cut.
+    const picks = LATER_CHOICES.map((choice, n) => ({
+      words: LATER_WORDS[choice],
+      pick: { kind: 'action', name: `${DECISIONS_ACTIONS.laterFor}${n + 1} ${item.key}` } as Target,
+    }))
+    const across = picks.reduce((n, one) => n + widthOf(one.words) + 8, 3) <= width
+    rows.push(blank(width))
+    let row = new Row(width, skin, pointer).space(3)
+    picks.forEach((one, n) => {
+      if (n > 0 && !across) {
+        rows.push(row.build())
+        row = new Row(width, skin, pointer).space(3)
+      } else if (n > 0) row.space(2)
+      row
+        .text(`${n + 1}`, skin.signal, one.pick)
+        .space()
+        .chip(one.words, one.pick)
+    })
+    rows.push(row.build())
+  }
+  // The keys, once, at the card's foot (`INBOX_KEYS`): what each letter does here.
+  // Wrapped whole on the narrowest card, never cut: a key nobody can read is not offered.
+  rows.push(blank(width))
+  for (const line of keyLines(
+    footKeys(item, frame.inboxMode ?? 'keys', machine !== null),
+    width - 4,
+  ))
+    rows.push(new Row(width, skin, pointer).space(3).text(line, skin.hint).build())
+  rows.push(blank(width))
   if (machine !== null) {
     rows.push(
       new Row(width, skin, pointer)
@@ -725,6 +829,40 @@ function cardRows(
     )
   }
   return rows
+}
+
+/**
+ * The card's foot: its keys, by `INBOX_KEYS`, for what it offers and the mode
+ * it is in. Said once here rather than beside every door.
+ */
+export function footKeys(item: Waiting, mode: 'keys' | 'box' | 'later', there = false): string {
+  if (mode === 'box') return 'esc back to the keys'
+  if (mode === 'later')
+    return `1–${LATER_CHOICES.length} leave it until then · ${INBOX_KEYS.later} or esc keep it`
+  const k = INBOX_KEYS
+  const answers = waitingAnswers(item).length
+  const parts: string[] = []
+  if (answers > 0) parts.push(answers === 1 ? '1 pick' : `1–${Math.min(9, answers)} pick`)
+  if (item.recommended !== null && answers > item.recommended)
+    parts.push(`${k.recommended} recommended`)
+  parts.push(`${k.next}/${k.previous} next`)
+  if (!there) parts.push(`${k.later} later`, `${k.hand} hand to Tade`)
+  if (item.task) parts.push(`${k.open} open`)
+  parts.push(`${k.tick} tick`)
+  if (!there && wordsFor(item.key) === 'answer') parts.push('type to answer')
+  return parts.join(' · ')
+}
+
+/** The foot's keys in lines no wider than `width`, each `key what` kept whole on one. */
+function keyLines(keys: string, width: number): string[] {
+  const lines: string[] = []
+  for (const part of keys.split(' · ')) {
+    const last = lines.at(-1)
+    if (last !== undefined && widthOf(`${last} · ${part}`) <= width)
+      lines[lines.length - 1] = `${last} · ${part}`
+    else lines.push(part)
+  }
+  return lines
 }
 
 /**

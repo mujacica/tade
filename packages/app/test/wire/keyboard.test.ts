@@ -519,7 +519,7 @@ process.stdin.on('data', (bytes) => {
     )
   })
 
-  it('answers the Inbox card in a box under its options: digits pick, words wrap and grow, enter sends', async () => {
+  it('answers the Inbox card by its keys, and in a box once you type: digits pick, words wrap and grow, enter sends', async () => {
     terminal.rows = 40
     const ask = (id: string, question: string) =>
       client.log.append({
@@ -552,9 +552,9 @@ process.stdin.on('data', (bytes) => {
       'the card and its box',
       () => shown('Which spacing?') && shown('Answer in your own'),
     )
-    // Escape leaves the line for the card, whose box has the keys now.
+    // Escape leaves the line for the card, which has the keys: its foot says them.
     terminal.press('\x1b')
-    await until('the box with the keys', () => shown('enter sends · shift+enter new line'))
+    await until('the card’s keys', () => shown('1–2 pick') && shown('j/k next'))
     // A digit at an empty box is the answer it numbers, and the next comes in front.
     terminal.press('2')
     const answered = async () =>
@@ -577,7 +577,9 @@ process.stdin.on('data', (bytes) => {
     // enough to wrap: the box grows to every row of them.
     const long =
       'a warmer grey than the rule, and darker where it is pressed so it reads as a press'
+    // Typing a word takes the box, its first letter kept: `n` is no key of the card's.
     for (const char of 'none of those') terminal.press(char)
+    await until('the box with the keys', () => shown('esc back to the keys'))
     terminal.press('\x1b[13;2u')
     for (const char of long) terminal.press(char)
     await until('both lines in the box', () => shown('none of those') && /press *$/.test(boxEnd()))
@@ -594,5 +596,63 @@ process.stdin.on('data', (bytes) => {
     await until('the answer written down', async () => (await answered()).length === 2)
     expect((await answered())[1]).toBe(`none of those\n${long}3`)
     expect(screenOf(terminal.written).join('\n')).not.toContain('Your answer')
+  })
+
+  it('steps with j, takes the recommendation with y, and leaves one for later with l', async () => {
+    terminal.rows = 40
+    const ask = (id: string, question: string, recommended?: number) =>
+      client.log.append({
+        type: 'question_asked',
+        detail: {
+          id,
+          question,
+          options: ['one row', 'two rows'],
+          to: 'person',
+          ...(recommended === undefined ? {} : { recommended }),
+        },
+      })
+    await ask('q1', 'Which spacing?')
+    await ask('q2', 'Which colour?', 1)
+    await ask('q3', 'Which font?')
+    await start()
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    const shown = (text: string) =>
+      Array.from(screenOf(terminal.written), (row) => row ?? '').some((row) => row.includes(text))
+    /** The card's head, where `n of m` says which is in front. */
+    const front = (n: number) => shown(`${n} of `)
+    terminal.press('\x00')
+    await until('the line', () => terminal.written.includes('◉'))
+    terminal.press('\x00')
+    for (const char of '/decisions') terminal.press(char)
+    terminal.press('\r')
+    await until('the card', () => shown('Answer in your own'))
+    terminal.press('\x1b')
+    await until('the card’s keys', () => shown('j/k next') && front(1))
+    terminal.press('j')
+    await until('the next one', () => front(2) && shown('y recommended'))
+    terminal.press('y')
+    const lines = async (type: 'question_answered' | 'inbox_later') =>
+      (await client.events({ types: [type], limit: 10 })).map((one) => one.detail)
+    let got: Record<string, unknown>[] = []
+    await until('the recommendation taken', () => {
+      void lines('question_answered').then((now) => {
+        got = now
+      })
+      return got.length > 0
+    })
+    expect(got[0]).toMatchObject({ id: 'q2', answer: 'two rows', picked: 1 })
+    // Later: its choices on the card, then one by its number.
+    terminal.press('l')
+    await until('the Later choices', () => shown('Tomorrow 9:00') && shown('leave it until then'))
+    terminal.press('4')
+    got = []
+    await until('left for later', () => {
+      void lines('inbox_later').then((now) => {
+        got = now
+      })
+      return got.length > 0
+    })
+    expect(got[0]).toMatchObject({ until: null })
+    await until('the Later group', () => shown('LATER'))
   })
 })

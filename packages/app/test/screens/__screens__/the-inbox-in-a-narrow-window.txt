@@ -20,13 +20,13 @@
       │   ◇ ledger-retry                    3h   ▕│                                                 
       │     checkout                             ▕│    Open agent    Hand to Tade    Later          
       │                                          ▕│                                                 
-      │ ▾ RED CHECKS  1                          ▕│                                                 
-      │                                          ▕│─────────────────────────────────────────────────
-      │   ✗ refunds                        25m   ▕│  UP NEXT  3                                     
+      │ ▾ RED CHECKS  1                          ▕│   1–2 pick · y recommended · j/k next · l later 
+      │                                          ▕│   t hand to Tade · o open · x tick              
+      │   ✗ refunds                        25m   ▕│   type to answer                                
       │     checkout                             ▕│                                                 
-      │                                          ▕│  ¶ rankings-audit                            1h 
-      │                                          ▕│    search                                       
-      │                                          ▕│    The ranking cache never expires: fix it in…  
+      │                                          ▕│                                                 
+      │                                          ▕│─────────────────────────────────────────────────
+      │                                          ▕│  UP NEXT  3                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                     
                                                                                                    ▕

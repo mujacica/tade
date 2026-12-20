@@ -1,0 +1,129 @@
+// The Inbox as the Desk holds it between paints: its rows, where each was
+// first drawn, what was answered here a moment ago, the card in front and the
+// question sheet. Out of `boot.js`, which keeps the address and the paint and
+// asks this for the Inbox's part of each.
+//
+// What is pure about the Inbox is `inbox.js`; this is the state over it.
+
+import {
+  answeredRows,
+  cardIn,
+  cardQueue,
+  inboxGroupOf,
+  inboxOf,
+  itemIdOf,
+  needCount,
+  nextOf,
+  seenIn,
+  thereRows,
+} from './inbox.js'
+import { inboxCardOf } from './inbox-card.js'
+import { answerOn } from './inbox-press.js'
+import { onCard } from './place.js'
+import { placesIn } from './rail.js'
+
+/**
+ * How long an item answered here is kept out of the card's turn while the
+ * machine still says it waits: past it, it is back, because the answer did not take.
+ */
+const ANSWERED_HOLDS_MS = 30_000
+
+/**
+ * The Inbox's held state over `ctx`. `place()` is the address as it is now,
+ * `go(next, how)` moves it, and `replace(next)` writes it without a step.
+ */
+export function inboxHeldOf(ctx, { place, go, replace, keyOf, monogramOf }) {
+  /** The Inbox's rows: this machine's, then what waits at every other place on the rail. */
+  let rows = []
+  /** Where each row was first drawn, so none moves under a finger (`seenIn`). */
+  const seen = new Map()
+  /** What was answered from the card, by its id, and when. */
+  const answeredHere = new Map()
+  /** The card's items, in order, as last drawn: where an item that went was (`cardIn`). */
+  let cardBefore = []
+  const skipped = () => new Set(answeredHere.keys())
+
+  const card = inboxCardOf(ctx, {
+    step: (id) => {
+      card.forget()
+      go({ ...place(), task: null, item: id }, onCard(place()) ? 'replace' : 'push')
+    },
+    answered: (id) => {
+      const queue = cardQueue(inboxOf(rows, place(), seen, Date.now()), skipped())
+      const following = nextOf(queue, id)
+      answeredHere.set(id, Date.now())
+      // The next one is in front at once; on a phone with nothing after it, the list.
+      const to = following === null || itemIdOf(following) === id ? null : itemIdOf(following)
+      go({ ...place(), task: null, item: to }, 'replace')
+    },
+  })
+
+  /**
+   * A question put with `tade_ask` whose answers do not fit on its row,
+   * answered in a sheet over the Inbox: read the first time one is opened
+   * (`later.js`'s reason), so a phone that never needs it never pays for it.
+   */
+  let questions = null
+  ctx.askQuestion = async (_row, question, says) => {
+    if (questions === null) {
+      let made = null
+      try {
+        made = (await import('./question-sheet.js')).questionSheetOf
+      } catch (err) {
+        // A machine that is away cannot hand over the sheet: said, with why, and asked again on a press.
+        const why = err instanceof Error ? err.message : String(err)
+        ctx.announce(`The question could not be opened, as the machine did not answer (${why}).`)
+        return
+      }
+      if (questions === null) {
+        questions = made((typed) => answerOn(ctx, 'question', null, typed))
+        document.body.append(questions.node)
+      }
+    }
+    questions.open(question, says)
+  }
+
+  return {
+    card,
+    /** This paint's rows: the page's own and every other place's, each first drawn where it was. */
+    rows(own, places, now) {
+      rows = [...own, ...thereRows(placesIn(places), keyOf, monogramOf)]
+      seenIn(seen, rows, now)
+      return rows
+    },
+    /** How many wait on the person, inside the filter `at` or everywhere. */
+    need: (at = null) => needCount(rows, at),
+    /** The groups of what is in it, as the tile counts them (`inboxGroupOf`). */
+    groups: () => rows.map((row) => ({ group: inboxGroupOf(row) })).filter((one) => one.group),
+    /** What waits on the person, for the title and the pulse. */
+    waiting: () =>
+      rows.filter((row) => {
+        const group = inboxGroupOf(row)
+        return group !== null && group !== 'tade' && group !== 'later'
+      }),
+    /** The sections inside the place's filter, with what was answered at their foot. */
+    sections(store, now) {
+      const done = answeredRows(store.inbox, keyOf, now)
+      return inboxOf(rows, place(), seen, now, done, store.inbox?.left ?? null)
+    },
+    /**
+     * The card, where the Inbox has the pane: the item the address names, or
+     * on a wide screen the first that waits. An item that went — answered here
+     * or anywhere — gives its place to the one after it, and the address follows.
+     */
+    front(sections, now, alone) {
+      const still = new Set(rows.map((row) => itemIdOf(row)))
+      for (const [id, at] of answeredHere)
+        if (!still.has(id) || now - at > ANSWERED_HOLDS_MS) answeredHere.delete(id)
+      const queue = cardQueue(sections, skipped())
+      const at = place()
+      const wanted = at.view === 'you' && at.task === null && (at.item !== null || !alone)
+      const row = wanted ? cardIn(queue, at.item, cardBefore) : null
+      cardBefore = queue.map(itemIdOf)
+      // The address says what is in front, so a reload lands on it.
+      if (at.item !== null && wanted && itemIdOf(row ?? { key: '' }) !== at.item)
+        replace({ ...at, item: row === null ? null : itemIdOf(row) })
+      return { row, queue }
+    },
+  }
+}

@@ -9,7 +9,7 @@ import { keyOf } from '../controls.js'
 import { deliver, press, standing } from './acts.js'
 import { startsOf } from './docs.js'
 import { handing, handSaid, handTo } from './hand.js'
-import { agentOf, askedOf, inboxGroupOf, kindOf, questionOf, rowPressOf } from './inbox.js'
+import { agentOf, askedOf, inboxGroupOf, itemRev, kindOf, questionOf, rowPressOf } from './inbox.js'
 import { HOME, pathOf, treePlace } from './place.js'
 import { bodyThere, placePath } from './rail.js'
 import { hostsOf } from './work.js'
@@ -266,4 +266,24 @@ export function answerOn(ctx, verb, row, typed) {
       ? { name: row.persona, decision: typed.decision, was: String(row.waiting?.since ?? 0) }
       : { id: typed.id, picked: typed.picked ?? null, words: typed.words ?? '', was: 'open' }
   return deliver(ctx, verb, { machine: 'here', ...body, key: keyOf(), rev: ctx.revOf() })
+}
+
+/**
+ * Leave an item for later by one of `LATER_CHOICES`' `when`s, or bring it back
+ * now (`back`): the `later` verb, the item named by its key and the rev it was
+ * drawn at. Null for what cannot be: another machine's, or one not this
+ * machine's fold's, or where this device may not answer.
+ */
+export function laterOf(ctx, row) {
+  const one = row.waiting ?? null
+  if (one === null || row.kind === 'there' || actsOf(ctx.session()).steer !== true) return null
+  return (when) =>
+    deliver(ctx, 'later', {
+      machine: 'here',
+      item: one.key,
+      when,
+      was: itemRev(one.rev),
+      key: keyOf(),
+      rev: ctx.revOf(),
+    })
 }

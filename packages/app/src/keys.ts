@@ -200,6 +200,42 @@ function boundBy(bindings: Readonly<Record<string, string>> | undefined): Bound 
   return made
 }
 
+/**
+ * The Inbox card's keys, while it is in key mode (`inboxKeysIn`): one letter
+ * each, by what it does. Named here beside the window's other keys, and drawn
+ * on the card's foot from this one table, so the foot and the keys agree.
+ * `1`–`9` pick the answer of that number, and any other letter starts an
+ * answer in your own words (box mode); escape takes the keyboard back out.
+ */
+export const INBOX_KEYS = {
+  /** Take Tade's recommendation (★). Never enter: a decision is never the key pressed without thinking. */
+  recommended: 'y',
+  /** The next item, and the one before. */
+  next: 'j',
+  previous: 'k',
+  /** Leave it for later: the choices come up, picked by their number. */
+  later: 'l',
+  /** Hand it to Tade: the line to the orchestrator, with it attached. */
+  hand: 't',
+  /** Open its agent, or its document where it is about one. */
+  open: 'o',
+  /** Tick it, to answer or hand several together. */
+  tick: 'x',
+  /** Answer in your own words: the box takes the keyboard. */
+  words: 'a',
+} as const
+export type InboxKey = keyof typeof INBOX_KEYS
+
+/** What a key pressed at the card in key mode does, or null where it is not one of the card's. */
+export function inboxKeyOf(key: string): InboxKey | 'pick' | null {
+  if (/^[1-9]$/.test(key)) return 'pick'
+  if (key === 'down') return 'next'
+  if (key === 'up') return 'previous'
+  for (const [what, letter] of Object.entries(INBOX_KEYS))
+    if (letter === key) return what as InboxKey
+  return null
+}
+
 /** Keys that belong to something you would lose by giving them to Tade. */
 const TAKEN: Record<string, string> = {
   'ctrl+c': 'ctrl+c discards what you typed, then closes Tade',

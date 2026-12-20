@@ -38,22 +38,9 @@ import {
 } from './folds.js'
 import { todayOf } from './foot.js'
 import { frameOf } from './frame.js'
-import {
-  answeredRows,
-  cardIn,
-  cardQueue,
-  emptySaid,
-  foldedRows,
-  inboxGroupOf,
-  inboxOf,
-  itemIdOf,
-  needCount,
-  nextOf,
-  seenIn,
-  thereRows,
-} from './inbox.js'
-import { inboxCardOf } from './inbox-card.js'
-import { answerOn, rowPress } from './inbox-press.js'
+import { emptySaid, foldedRows, needCount } from './inbox.js'
+import { inboxHeldOf } from './inbox-held.js'
+import { rowPress } from './inbox-press.js'
 import { wireKeys } from './keys.js'
 import { listOf } from './list.js'
 import { loginScreen } from './login.js'
@@ -107,19 +94,6 @@ const oldAddress =
 if (oldAddress) history.replaceState(null, '', pathOf(place))
 let wanted = null
 let rows = []
-/** The Inbox's rows: this machine's, then what waits at every other place on the rail (`thereRows`). */
-let inboxRows = []
-/** Where each Inbox row was first drawn, so none moves under a finger (`inbox.js`). */
-const seen = new Map()
-/**
- * What was answered from the card, by its id, and when: out of the card's turn
- * until the machine says it no longer waits, or a while has gone by and it
- * still does — then it is back, because the answer did not take.
- */
-const answeredHere = new Map()
-const ANSWERED_HOLDS_MS = 30_000
-/** The card's items, in order, as last drawn: where an item that went was (`cardIn`). */
-let cardBefore = []
 let broke = null
 let changed = false
 /** The version of Tade on disk newer than the one running, `''` for code with none; null while none is. */
@@ -243,48 +217,22 @@ const restarting = restarter(ctx, () => paint())
 const frame = frameOf(ctx)
 const list = listOf(ctx, { card: true })
 const pane = paneOf(ctx)
-/** The Inbox's card: one item in front, answered in turn (`inbox-card.js`). */
-const card = inboxCardOf(ctx, {
-  step: (id) => {
-    card.forget()
-    go({ ...place, task: null, item: id }, onCard(place) ? 'replace' : 'push')
+/** The Inbox: its rows, the card in front and the question sheet (`inbox-held.js`). */
+const inbox = inboxHeldOf(ctx, {
+  place: () => place,
+  go: (next, how) => go(next, how),
+  replace: (next) => {
+    place = next
+    history.replaceState(history.state, '', pathOf(place))
   },
-  answered: (id) => {
-    const following = nextOf(cardQueue(inboxOf(inboxRows, place, seen, Date.now()), skipped()), id)
-    answeredHere.set(id, Date.now())
-    // The next one is in front at once; on a phone with nothing after it, the list.
-    const to = following === null || itemIdOf(following) === id ? null : itemIdOf(following)
-    go({ ...place, task: null, item: to }, 'replace')
-  },
+  keyOf,
+  monogramOf,
 })
+const card = inbox.card
 const docs = docsPaneOf(ctx)
 const screens = screensOf(ctx)
 const filter = filterOf(ctx)
 const find = findOf(ctx)
-/**
- * A question put with `tade_ask` whose answers do not fit on its row, answered
- * in a sheet over the Inbox: read the first time one is opened (`later.js`'s
- * reason), so a phone that never needs it never pays for it.
- */
-let questions = null
-ctx.askQuestion = async (_row, question, says) => {
-  if (questions === null) {
-    let made = null
-    try {
-      made = (await import('./question-sheet.js')).questionSheetOf
-    } catch (err) {
-      // A machine that is away cannot hand over the sheet: said, with why, and asked again on a press.
-      const why = err instanceof Error ? err.message : String(err)
-      ctx.announce(`The question could not be opened, as the machine did not answer (${why}).`)
-      return
-    }
-    if (questions === null) {
-      questions = made((typed) => answerOn(ctx, 'question', null, typed))
-      document.body.append(questions.node)
-    }
-  }
-  questions.open(question, says)
-}
 const talk = talkScreen(ctx)
 /**
  * Everything there is to find (`findable.js`): read the first time Find is
@@ -423,37 +371,11 @@ const live = () => standing() === 'live'
 
 /**
  * The row in the pane: the one the address names. Nothing is opened for you:
- * on the Inbox, what waits is on the card (`cardNow`), and with nothing
+ * on the Inbox, what waits is on the card (`inbox-held.js`), and with nothing
  * waiting the pane says where things stand (`standingOf` in `machine-screen.js`).
  */
 function opened() {
   return openedIn(rows, place)
-}
-
-/** What the card holds out of its turn: answered here a moment ago. */
-function skipped() {
-  return new Set(answeredHere.keys())
-}
-
-/**
- * The card, where the Inbox has the pane: the item the address names, or on a
- * wide screen the first that waits. An item that went — answered here or
- * anywhere — gives its place to the one after it, and the address follows.
- */
-function cardNow(sections, now, alone) {
-  const answered = new Set(inboxRows.map((row) => itemIdOf(row)))
-  for (const [id, at] of answeredHere)
-    if (!answered.has(id) || now - at > ANSWERED_HOLDS_MS) answeredHere.delete(id)
-  const queue = cardQueue(sections, skipped())
-  const wanted = place.view === 'you' && place.task === null && (place.item !== null || !alone)
-  const row = wanted ? cardIn(queue, place.item, cardBefore) : null
-  cardBefore = queue.map(itemIdOf)
-  if (place.item !== null && wanted && itemIdOf(row ?? { key: '' }) !== place.item) {
-    // The address says what is in front, so a reload lands on it.
-    place = { ...place, item: row === null ? null : itemIdOf(row) }
-    history.replaceState(history.state, '', pathOf(place))
-  }
-  return { row, queue }
 }
 
 /**
@@ -509,19 +431,18 @@ function draw() {
   offered.due(now)
   rows.push(...offered.rows(rows))
   // The Inbox is every machine's: what waits elsewhere wears its machine's tile.
-  inboxRows = [...rows, ...thereRows(placesIn(held.store.places), keyOf, monogramOf)]
+  inbox.rows(rows, held.store.places, now)
   const open = opened()
   const how = standing()
   const screen = onScreen()
   const read = screen || onTalk() ? null : docOpen(open)
-  seenIn(seen, inboxRows, now)
   const counts = {
-    need: needCount(inboxRows, place),
+    need: inbox.need(place),
     queue: queuedIn(rows, place),
     docs: docsIn(rows, place),
   }
   const all = {
-    need: needCount(inboxRows),
+    need: inbox.need(),
     queue: queuedIn(rows, HOME),
     docs: docsIn(rows, HOME),
   }
@@ -535,15 +456,8 @@ function draw() {
   // This machine's tile counts its own: every other place's tile counts its.
   railIn(needCount(rows), now, all.need)
   const alone = narrow()
-  const sections = inboxOf(
-    inboxRows,
-    place,
-    seen,
-    now,
-    answeredRows(held.store.inbox, keyOf, now),
-    held.store.inbox?.left ?? null,
-  )
-  const front = cardNow(sections, now, alone)
+  const sections = inbox.sections(held.store, now)
+  const front = inbox.front(sections, now, alone)
   const carded = front.row !== null && !onScreen() && !onTalk()
   document.body.classList.toggle('pushed', place.task !== null || (carded && place.item !== null))
   document.body.classList.toggle('on-screen', onScreen() || onTalk())
@@ -621,7 +535,7 @@ function railIn(need, now, total) {
         Math.max(0, total - waiting.filter((one) => one.owner === 'person').length)
   const tade = (waiting ?? []).filter((one) => one.owner === 'orchestrator').length
   // What is in it, by kind, as the window's tile says it: every machine's rows (`inboxGroupOf`).
-  const groups = inboxRows.map((row) => ({ group: inboxGroupOf(row) })).filter((one) => one.group)
+  const groups = inbox.groups()
   rail.update(tiles, inboxFace({ total, unseen: Math.min(total, unseen), tade }, groups), onInbox)
   // On this machine's Inbox the pill says every machine, as the Inbox is.
   pill.update(tiles, place.view === 'you' && place.task === null)
@@ -673,10 +587,7 @@ function keep(now) {
 let badged = -1
 let noticed = null
 function titleIn() {
-  const need = inboxRows.filter((row) => {
-    const group = inboxGroupOf(row)
-    return group !== null && group !== 'tade'
-  })
+  const need = inbox.waiting()
   const n = need.length
   if (n !== badged) {
     badged = n

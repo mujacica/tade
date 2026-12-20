@@ -298,6 +298,12 @@ export interface AppState {
    */
   inboxWords: Readonly<Record<string, string>>
   /**
+   * How the Inbox card takes the keyboard: `keys`, its own one-letter keys
+   * (`INBOX_KEYS`), until you start typing words or press `a`; `box`, its
+   * answer box, until escape; `later`, the Later choices up, one by number.
+   */
+  inboxMode: 'keys' | 'box' | 'later'
+  /**
    * How each linked server is seen here, by its name: its tabs closed, and
    * agents hidden from the list by a row's `×` (`ThereView`, `shownThere`). A
    * view, remembered in `window.json`, never an act on the server.
@@ -523,6 +529,7 @@ export function initialState(): AppState {
     decision: null,
     ticked: [],
     inboxWords: {},
+    inboxMode: 'keys',
     there: {},
     queueViews: {},
     hushed: [],
@@ -2143,6 +2150,8 @@ export type KeyAction =
   | { kind: 'interrupt' }
   /** Step off the orchestrator's line, which only ever happens with nothing on it. */
   | { kind: 'leave-line' }
+  /** The Inbox card's box or its Later choices give the keyboard back to its keys. */
+  | { kind: 'inbox-keys' }
   /** Throw away what you were about to send: the line, and the pictures with it. */
   | { kind: 'discard' }
   /** Put the keyboard on the orchestrator's line. */
@@ -2220,7 +2229,8 @@ export function projectNumber(state: AppState, n: number): AppState {
  * any of them — losing a half-written message because you wanted to stop the
  * model is the worst version of this key.
  */
-export type EscapeMeans = 'panel' | 'lane' | 'search' | 'interrupt' | 'leave' | 'nothing'
+export type EscapeMeans =
+  'panel' | 'lane' | 'search' | 'interrupt' | 'leave' | 'inbox-keys' | 'nothing'
 
 export function escapeMeans(state: AppState): EscapeMeans {
   if (state.panel) return 'panel'
@@ -2230,6 +2240,9 @@ export function escapeMeans(state: AppState): EscapeMeans {
     // The Inbox's card covers the agent, so escape is the window's there.
     if (state.focused !== null && !inboxInFront(state)) return 'lane'
   }
+  // The card's box or its Later choices have the keyboard: escape gives it back to the card's keys.
+  if (inboxInFront(state) && state.inboxMode !== 'keys' && inboxCardIn(state) !== null)
+    return 'inbox-keys'
   if (state.historySearch) return 'search'
   // On another machine's orchestrator's tab, what is thinking is that one;
   // on this one's, its turn here, or one of the same conversation on the hub.
@@ -2285,6 +2298,7 @@ export function keyAction(key: string, state: AppState): KeyAction {
     const means = escapeMeans(state)
     if (means === 'interrupt') return { kind: 'interrupt' }
     if (means === 'leave') return { kind: 'leave-line' }
+    if (means === 'inbox-keys') return { kind: 'inbox-keys' }
     return { kind: 'none' }
   }
   // Typing a command, tab finishes it rather than moving on.
@@ -2382,10 +2396,26 @@ export function inboxInFront(state: AppState): boolean {
  * terminal below). What it does with them is `wire/keyboard.ts`'s.
  */
 export function inboxBoxIn(state: AppState): string | null {
+  const key = inboxCardIn(state)
+  return key !== null && state.inboxMode === 'box' && !key.startsWith('there:') ? key : null
+}
+
+/**
+ * The Inbox item whose card has the keyboard in key mode (`INBOX_KEYS`), or
+ * null: the card in front — this machine's or another's, which is stepped
+ * through and opened but answered there — while its box does not have it.
+ */
+export function inboxKeysIn(state: AppState): string | null {
+  const key = inboxCardIn(state)
+  return key !== null && state.inboxMode !== 'box' ? key : null
+}
+
+/** The card in front with nothing else holding the keys (a panel, the line, a terminal), or null. */
+function inboxCardIn(state: AppState): string | null {
   if (state.side !== 'decisions' || state.panel !== null || state.dictation !== null) return null
   if (state.keyboard === 'terminal' && activeTerminal(state)) return null
   if (state.ticked.length > 1 || state.decision === null) return null
-  return state.decision.startsWith('there:') ? null : state.decision
+  return state.decision
 }
 
 export function approvalInFront(state: AppState): boolean {

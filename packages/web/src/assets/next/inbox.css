@@ -343,3 +343,50 @@
 .quiet-mark > span.on {
   background: var(--amber);
 }
+
+/* Later's choices, under its door while it is up: a press each, numbered. */
+.icard-later {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-top: var(--s2);
+}
+.icard-later[hidden] {
+  display: none;
+}
+.icard-later .icard-n {
+  margin-right: var(--s1);
+  color: var(--dim);
+}
+/* The card's keys, once, at its foot: only where there is a keyboard. */
+.icard-keys {
+  margin-top: var(--s3);
+  color: var(--dim);
+  font-size: var(--fs1);
+}
+.icard-keys[hidden] {
+  display: none;
+}
+/* A row swiped left far enough to be left for later says so in the gap it leaves. */
+.grp-rows > li {
+  position: relative;
+}
+.grp-rows > li > .row {
+  transition: transform 0.15s var(--ease);
+}
+.grp-rows > li.is-swiping::after {
+  content: "Later";
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--s3);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--st-idle) 22%, var(--bg));
+  pointer-events: none;
+}
+/* Back from later by itself: marked, as the window marks it. */
+.row.is-back .s::before {
+  content: "↺ ";
+  color: var(--st-need);
+}

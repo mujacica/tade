@@ -19,8 +19,8 @@
       │                                          █│                                                                 │                                           
       │   ◇ ledger-retry                    3h   ▕│    Open agent    Hand to Tade    Later                          │                                           
       │     checkout                             ▕│                                                                 │                                           
-      │                                          ▕│                                                                 │                                           
-      │ ▾ RED CHECKS  1                          ▕│                                                                 │                                           
+      │                                          ▕│   1–2 pick · y recommended · j/k next · l later                 │                                           
+      │ ▾ RED CHECKS  1                          ▕│   t hand to Tade · o open · x tick · type to answer             │                                           
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

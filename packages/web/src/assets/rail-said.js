@@ -76,14 +76,24 @@ const INBOX_WORDS = {
   red: ['red check', 'red checks', 'red'],
   stuck: ['stuck', 'stuck', 'stuck'],
   tade: ['with Tade', 'with Tade', 'Tade'],
+  later: ['later', 'later', 'later'],
 }
 
 export const INBOX_CLEAR = 'clear'
 
 export function inboxCounts(items) {
-  const counts = { asks: 0, decide: 0, proposed: 0, red: 0, stuck: 0, tade: 0 }
+  const counts = {
+    asks: 0,
+    decide: 0,
+    proposed: 0,
+    red: 0,
+    stuck: 0,
+    tade: 0,
+    later: 0,
+  }
   for (const item of items) {
-    const group = item.owner === 'orchestrator' ? 'tade' : item.group
+    const group =
+      item.owner === 'orchestrator' ? 'tade' : item.owner === 'later' ? 'later' : item.group
     if (group in counts) counts[group] += 1
   }
   return counts

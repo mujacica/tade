@@ -319,6 +319,8 @@ export class App {
     this.agents = this.heart.agents
     this.projects = this.heart.projects
     this.plans = new Plans(this.wire, { from: () => this.intake.factory().runFrom })
+    // `o` on a document's card reads it where any file is read here.
+    this.heart.decisions.reads = (path) => this.files.openFile(path)
     this.search = new Search(this.wire, {
       settings: () => this.settings.rows(),
       openFile: (path, line) => this.files.openFile(path, line),

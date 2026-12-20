@@ -32,12 +32,13 @@ import {
   withSelection,
 } from '../input.ts'
 import { keyOutcome } from '../keymap.ts'
-import { afterLeader, appKey, forLane, normalKey, pasteKey } from '../keys.ts'
+import { afterLeader, appKey, forLane, inboxKeyOf, normalKey, pasteKey } from '../keys.ts'
 import { resolveLayout } from '../layout.ts'
 import {
   type AppState,
   activeTerminal,
   inboxBoxIn,
+  inboxKeysIn,
   keyAction,
   laneThere,
   laneWithKeyboard,
@@ -285,7 +286,12 @@ export class Keyboard implements Subject {
       if (this.wire.state.leading) this.wire.put({ ...this.wire.state, leading: false })
       return this.intoLane(lane, paste, true)
     }
-    // Words pasted at the Inbox card's answer box go in it, path or not.
+    // Words pasted at the Inbox card's answer box go in it, path or not; at
+    // its keys, a paste is somebody answering in words, so the box takes it.
+    const keysAt = inboxKeysIn(this.wire.state)
+    if (paste !== null && keysAt !== null && !keysAt.startsWith('there:')) {
+      this.wire.put({ ...this.wire.state, inboxMode: 'box' })
+    }
     const box = inboxBoxIn(this.wire.state)
     if (paste !== null && box !== null) {
       this.typeBox(box, asPaste(paste))
@@ -386,14 +392,18 @@ export class Keyboard implements Subject {
       this.wire.draw()
       return { consume: true }
     }
-    // The Inbox card in front: what the window did not keep is typed in its
-    // answer box, and a digit at an empty one is the answer it numbers.
+    // The Inbox card in front, in key mode: its one-letter keys (`INBOX_KEYS`)
+    // act on the card, and any other letter starts an answer in the box.
+    const card = inboxKeysIn(this.wire.state)
+    if (card !== null) {
+      if (isKeyRelease(data)) return { consume: true }
+      this.cardKey(card, data)
+      return { consume: true }
+    }
+    // In box mode: what the window did not keep is typed in its answer box.
     if (box !== null) {
       if (isKeyRelease(data)) return { consume: true }
-      const pressed = parseKey(data)
-      if (pressed === 'enter') this.sendBox(box)
-      else if (pressed !== undefined && /^[1-9]$/.test(pressed) && this.boxText(box) === '')
-        this.deps.run(`${DECISIONS_ACTIONS.digit}${pressed} ${box}`)
+      if (parseKey(data) === 'enter') this.sendBox(box)
       else this.typeBox(box, data)
       return { consume: true }
     }
@@ -440,6 +450,50 @@ export class Keyboard implements Subject {
    */
   typeInto(data: string, pasted: boolean): void {
     this.intoLane(laneWithKeyboard(this.wire.state), data, pasted)
+  }
+
+  /**
+   * A key at the Inbox card in key mode. With the Later choices up, a digit is
+   * one of them. Otherwise the card's keys (`inboxKeyOf`) are the Inbox's
+   * actions; `a` and a printable key that is not one of them put the
+   * keyboard in the box — the letter typed in it, never lost.
+   */
+  private cardKey(card: string, data: string): void {
+    const pressed = parseKey(data) ?? ''
+    const run = (action: string) => this.deps.run(action)
+    if (this.wire.state.inboxMode === 'later') {
+      if (/^[1-9]$/.test(pressed)) run(`${DECISIONS_ACTIONS.laterFor}${pressed} ${card}`)
+      return
+    }
+    const what = inboxKeyOf(pressed)
+    const action: Record<string, string> = {
+      pick: `${DECISIONS_ACTIONS.digit}${pressed} ${card}`,
+      recommended: `${DECISIONS_ACTIONS.recommended}${card}`,
+      next: `${DECISIONS_ACTIONS.step}1`,
+      previous: `${DECISIONS_ACTIONS.step}-1`,
+      later: DECISIONS_ACTIONS.later,
+      hand: DECISIONS_ACTIONS.hand,
+      open: `${DECISIONS_ACTIONS.open}${card}`,
+      tick: `${DECISIONS_ACTIONS.tick}${card}`,
+    }
+    const does = what === null ? undefined : action[what]
+    if (does !== undefined) {
+      run(does)
+      return
+    }
+    if (what === 'words') {
+      if (!card.startsWith('there:')) this.wire.put({ ...this.wire.state, inboxMode: 'box' })
+      this.wire.draw()
+      return
+    }
+    // Anybody starting to type words: the box takes them, this letter first.
+    if (printable(data) && !card.startsWith('there:')) {
+      this.wire.put({ ...this.wire.state, inboxMode: 'box' })
+      this.typeBox(card, data)
+    } else if (pressed === 'enter') {
+      this.wire.put({ ...this.wire.state, inboxMode: 'box' })
+      this.wire.draw()
+    }
   }
 
   /** What is in the answer box for `key`, as the state keeps it. */
@@ -489,7 +543,7 @@ export class Keyboard implements Subject {
    * gives it, for the item in front: what `view/decisions.ts` lays into the
    * card. The caret only where it has the keyboard.
    */
-  private inboxBox(terminal: number): Pick<Frame, 'inboxBox'> {
+  private inboxBox(terminal: number): Pick<Frame, 'inboxBox' | 'inboxMode'> {
     const state = this.wire.state
     const key = state.side === 'decisions' && state.ticked.length <= 1 ? state.decision : null
     if (key === null || key.startsWith('there:')) return {}
@@ -509,6 +563,7 @@ export class Keyboard implements Subject {
     // A caret is drawn only where the keys go: the editor draws one either way.
     const lines = focused ? body : body.map(withoutCaret)
     return {
+      inboxMode: state.inboxMode,
       inboxBox: {
         key,
         lines: empty ? [] : lines,

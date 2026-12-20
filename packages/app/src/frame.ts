@@ -630,6 +630,8 @@ export interface Frame {
    * draws, empty where it does not have the keyboard (`inboxBoxIn`). Absent,
    * the card draws it empty.
    */
+  /** How the card takes the keys (`AppState.inboxMode`): its foot and Later's choices read it. */
+  inboxMode?: 'keys' | 'box' | 'later'
   inboxBox?: {
     key: string
     lines: readonly string[]

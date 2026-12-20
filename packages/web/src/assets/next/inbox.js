@@ -34,10 +34,48 @@ export const INBOX = [
   { key: 'stuck', word: 'Failed or stuck', open: true },
   // What the orchestrator decides first (`waitingItems`' owner): shown, never counted.
   { key: 'tade', word: 'With Tade', open: false },
+  // What you left for later, quiet until it comes back by itself.
+  { key: 'later', word: 'Later', open: false },
 ]
 
 /** The groups that are not waiting on the person: drawn, and never in a count. */
-const UNCOUNTED = new Set(['tade'])
+const UNCOUNTED = new Set(['tade', 'later'])
+
+/** How an item is left for later, in order: core's `LATER_CHOICES` and `LATER_WORDS`. */
+export const LATER_CHOICES = [
+  { when: 'hour', word: 'In an hour' },
+  { when: 'morning', word: 'Tomorrow 9:00' },
+  { when: 'monday', word: 'Monday 9:00' },
+  { when: 'changes', word: 'Until it changes' },
+]
+
+/**
+ * When something left for later comes back, in the fewest words — the
+ * window's `laterWhen`: `in 40m`, `at 18:00`, `tomorrow 9:00`, `Mon 9:00`, or
+ * `when it changes`.
+ */
+export function laterWhen(until, now) {
+  if (until === null) return 'when it changes'
+  const minutes = Math.max(1, Math.round((until - now) / 60_000))
+  if (minutes < 60) return `in ${minutes}m`
+  const at = new Date(until)
+  const time = `${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}`
+  const day = new Date(now)
+  day.setHours(0, 0, 0, 0)
+  const days = Math.floor((until - day.getTime()) / 86_400_000)
+  if (days <= 1) return days === 0 ? `at ${time}` : `tomorrow ${time}`
+  return `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][at.getDay()]} ${time}`
+}
+
+/**
+ * An item's `was` for the `later` verb: its rev folded short (FNV-1a), as the
+ * machine folds it (`@tade/web`'s `itemRev`).
+ */
+export function itemRev(rev) {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < rev.length; i++) hash = Math.imul(hash ^ rev.charCodeAt(i), 0x01000193)
+  return `i${(hash >>> 0).toString(36)}`
+}
 
 /** How long a row that came after the first paint is drawn as new. */
 export const NEW_MS = 120_000
@@ -229,10 +267,21 @@ export function answeredRows(inbox, keyOf, now = Date.now()) {
       queued: null,
       at: one.at,
       what: answer ? `${answer} · ${by}` : `answered by ${by}`,
+      followed: followedSaid(one.followed),
       mine: one.mine !== false,
       day: answeredDayOf(one.at, now) ?? 'week',
     }
   })
+}
+
+/**
+ * What followed an answer, in one line under it — `→ told its agent · queued
+ * next (waits)` — or `◌ nothing done yet`, or '' where nothing was to follow.
+ */
+export function followedSaid(followed) {
+  if (followed === undefined || followed === null) return ''
+  if (followed.lines.length > 0) return `→ ${followed.lines.join(' · ')}`
+  return followed.nothingYet ? '◌ nothing done yet' : ''
 }
 
 /**
@@ -520,6 +569,16 @@ export function kindOf(row) {
   if (row.waiting?.back === true) {
     const was = kindOf({ ...row, waiting: { ...row.waiting, back: false } })
     return { ...was, said: `↺ back from Tade, unsettled · ${was.said}` }
+  }
+  // Left for later, or back from it by itself: the window's words.
+  if (row.waiting?.later) {
+    // What it is under the Later: its own kind, read as if nothing held it.
+    const was = kindOf({ ...row, inbox: undefined, folded: undefined, waiting: null })
+    return { glyph: '◷', tone: 'idle', said: `left for later · ${was.said}` }
+  }
+  if (row.waiting?.returned === true) {
+    const was = kindOf({ ...row, waiting: { ...row.waiting, returned: false } })
+    return { ...was, said: `↺ back from later · ${was.said}` }
   }
   if (group === 'decide') return { glyph: '¶', tone: 'work', said: 'document to read and decide' }
   if (row.kind === 'doc') return { glyph: '?', tone: 'need', said: 'asks you about a document' }

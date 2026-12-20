@@ -15,10 +15,10 @@
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { draftToTade, handing } from './hand.js'
-import { agentOf, askedOf, itemIdOf, kindOf, upNextOf } from './inbox.js'
-import { cardActsOf, handDraft } from './inbox-press.js'
+import { agentOf, askedOf, itemIdOf, kindOf, LATER_CHOICES, upNextOf } from './inbox.js'
+import { cardActsOf, handDraft, laterOf } from './inbox-press.js'
 import { button } from './make.js'
-import { HOME, pathOf } from './place.js'
+import { HOME, pathOf, placeOf } from './place.js'
 import { agoSaid, STEER_MOST } from './words.js'
 
 /** How many come after the one in front, shown under it. */
@@ -86,11 +86,25 @@ export function inboxCardOf(ctx, opts) {
   // Handing it to Tade is a door beside Later: it opens the line to Tade
   // with the item already said on it, for the person to finish.
   const hand = button('Hand to Tade', { kind: 'icard-hand', does: () => handOver() })
-  const later = button('Later', { does: () => step(1, true) })
+  const later = button('Later', {
+    does: () => (view?.row?.waiting?.later ? leave('back') : laterUp(!choosing)),
+  })
   into(doors, main, open, hand, later)
+  // Later's choices, under its door while it is up: a press each, or its number.
+  const whens = el('div', { class: 'icard-later', attrs: { role: 'group', 'aria-label': 'Later' } })
+  for (const [n, one] of LATER_CHOICES.entries()) {
+    const press = button(one.word, { does: () => leave(one.when) })
+    press.prepend(
+      el('span', { class: 'icard-n', text: String(n + 1), attrs: { 'aria-hidden': 'true' } }),
+    )
+    whens.append(press)
+  }
+  whens.hidden = true
+  // What the keys are, once, at the foot (`keys.js`): drawn only where there is a keyboard.
+  const foot = el('p', { class: 'icard-keys' })
   // The document it is about, a link that reads it, under what it asks.
   const doc = el('a', { class: 'icard-doc' })
-  into(card, top, kind, asked, doc, answers, own, came, doors)
+  into(card, top, kind, asked, doc, answers, own, came, doors, whens, foot)
 
   const nextPart = el('section', { class: 'up-next', attrs: { 'aria-label': 'Up next' } })
   const nextHead = el('h3', { class: 'up-next-h' })
@@ -105,6 +119,8 @@ export function inboxCardOf(ctx, opts) {
   /** What is typed for each item, kept while the page is open. */
   const typed = new Map()
   let sending = false
+  /** Later's choices are up. */
+  let choosing = false
 
   box.addEventListener('input', () => {
     const id = view?.row === null || view === null ? null : itemIdOf(view.row)
@@ -134,12 +150,26 @@ export function inboxCardOf(ctx, opts) {
     classOn(send, 'is-quiet', box.value.trim() === '')
   }
 
-  function step(by, later = false) {
+  function step(by) {
     if (view === null || view.row === null) return
     const at = view.queue.findIndex((row) => row.key === view.row.key)
-    const to = view.queue[at + by] ?? (later ? view.queue[0] : undefined)
+    const to = view.queue[at + by]
     if (to === undefined || to.key === view.row.key) return
     opts.step(itemIdOf(to), 'push')
+  }
+
+  function laterUp(up) {
+    choosing = up && view?.row !== null && laterOf(ctx, view.row) !== null
+    draw()
+  }
+
+  /** Left for later by `when` (or brought back, `back`): said over the next card. */
+  function leave(when) {
+    const go = view?.row ? laterOf(ctx, view.row) : null
+    if (go === null) return
+    choosing = false
+    const word = when === 'back' ? 'Back in your Inbox' : 'Left for later'
+    void answer(() => go(when), word)
   }
 
   /** One answer pressed: said over the next card, which is in front once it is taken. */
@@ -260,8 +290,16 @@ export function inboxCardOf(ctx, opts) {
     open.hidden = acts.open === null
     if (acts.open !== null && open.getAttribute('href') !== acts.open)
       open.setAttribute('href', acts.open)
-    later.hidden = queue.length < 2
-    hand.hidden = !handing()
+    // Left for later already: its one press brings it back now.
+    const away = Boolean(row.waiting?.later)
+    const leaves = laterOf(ctx, row) !== null
+    textIn(later.querySelector('.btn-words') ?? later, away ? 'Bring it back now' : 'Later')
+    later.hidden = !leaves
+    classOn(later, 'main', choosing)
+    whens.hidden = !choosing || away
+    hand.hidden = !handing() || away
+    foot.hidden = globalThis.matchMedia?.('(pointer: fine)').matches !== true
+    textIn(foot, keysSaid(acts, row, leaves, choosing))
     // A document with a question on it reads by this link, the open door above saying Read it.
     const reads = row.kind === 'doc' && acts.open !== null
     doc.hidden = !reads
@@ -311,6 +349,7 @@ export function inboxCardOf(ctx, opts) {
       shown = next.row?.key ?? null
       view = { ...next, acts: next.row === null ? null : cardActsOf(ctx, next.row) }
       if (other) {
+        choosing = false
         say('', true)
         box.value = next.row === null ? '' : (typed.get(itemIdOf(next.row)) ?? '')
         fit()
@@ -322,11 +361,65 @@ export function inboxCardOf(ctx, opts) {
     forget() {
       textIn(did, '')
     },
-    /** The keys: 1…9 answer, r types. */
+    /** The keys: 1…9 answer, or with Later up a choice; r types. */
     pick(n) {
+      if (choosing) {
+        const one = LATER_CHOICES[n]
+        if (one !== undefined) leave(one.when)
+        return
+      }
       const one = view?.acts?.answers[n]
       if (one !== undefined && !sending) void answer(one.go, one.word)
     },
+    /** `y`: Tade's recommendation, where it recommends one. */
+    recommended() {
+      const one = view?.acts?.answers.find((each) => each.main)
+      if (one !== undefined && !sending && view.acts.answers.length > 1)
+        void answer(one.go, one.word)
+    },
+    /** `l`: Later's choices up, or away; on a Later item, back now. */
+    later() {
+      if (view?.row?.waiting?.later) leave('back')
+      else laterUp(!choosing)
+    },
+    /** Escape with Later's choices up puts them away; true where it did. */
+    away() {
+      if (!choosing) return false
+      laterUp(false)
+      return true
+    },
+    /** `t`: the line to Tade with this one on it. */
+    hand: () => handOver(),
+    /** `o`: the agent or the document it is about. */
+    open() {
+      const href = view?.acts?.open ?? null
+      if (href !== null) ctx.go(placeOfHref(href), 'push')
+    },
+    step,
     type: () => box.focus(),
   }
+}
+
+/** Where an address on this page goes, as a place. */
+function placeOfHref(href) {
+  return placeOf(new URL(href, location.href).search)
+}
+
+/**
+ * The card's keys, once, at its foot: what each does for this item, as the
+ * window's card says them (`footKeys`).
+ */
+export function keysSaid(acts, row, leaves, choosing) {
+  if (choosing) return `1–${LATER_CHOICES.length} leave it until then · l or esc keep it`
+  if (row.waiting?.later) return 'l bring it back · j/k next'
+  const n = acts.answers.length
+  const parts = []
+  if (n > 0) parts.push(n === 1 ? '1 pick' : `1–${Math.min(9, n)} pick`)
+  if (n > 1 && acts.answers.some((one) => one.main)) parts.push('y recommended')
+  parts.push('j/k next')
+  if (leaves) parts.push('l later')
+  if (handing()) parts.push('t hand to Tade')
+  if (acts.open !== null) parts.push('o open')
+  if (acts.words !== null) parts.push('r answer in words')
+  return parts.join(' · ')
 }
