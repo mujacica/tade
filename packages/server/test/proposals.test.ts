@@ -666,6 +666,26 @@ describe('the owner, speaking to it', () => {
   })
 })
 
+describe('a mark across a restart', () => {
+  it('takes the old mark off when the work continues, from the state read back', async () => {
+    const { s, surfaces, platform, restart } = await setUp()
+    const { at, receipt, yes } = await asked(platform, 'please fix the refund test')
+    await until('waiting on the owner', () => platform.markOn(at, at.thread) === 'needs_you')
+    await surfaces.settled()
+
+    const again = await restart()
+    platform.press(receipt, yes, 'P1')
+    await until('done after the restart', () => platform.markOn(at, at.thread) === 'done')
+    await again.settled()
+
+    expect(platform.marking).toContain(`-needs_you ${at.thread}`)
+    expect((await lines(s, 'surface_marked')).at(-1)?.detail).toMatchObject({
+      external: at.thread,
+      mark: 'done',
+    })
+  })
+})
+
 describe('a press', () => {
   it('that cannot be acted on is answered where it was pressed, and written down, never dropped', async () => {
     const { s, surfaces, platform } = await setUp()

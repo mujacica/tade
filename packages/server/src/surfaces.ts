@@ -33,6 +33,7 @@ import type { Conversations } from './conversations.ts'
 import type { People } from './home.ts'
 import { insightOf } from './insight.ts'
 import { type Mode, whoIs as userOfIdentity } from './people.ts'
+import { SlackMarks } from './slack-marks.ts'
 import type { Turns } from './turns.ts'
 
 // Where a person talks to their Tade from somewhere that is not Tade's own —
@@ -405,6 +406,7 @@ const words = (cause: unknown) => (cause instanceof Error ? cause.message : Stri
 export const SURFACE_TYPES = [
   'conversation_attached',
   'surface_posted',
+  'surface_marked',
   'surface_held',
   'task_done',
 ] as const
@@ -452,8 +454,8 @@ export class Surfaces {
   /** When something was last said in each conversation (an edit is not), by surface. */
   private readonly lastSaid = new Map<string, number>()
   private quiet: ReturnType<typeof setInterval> | null = null
-  /** The mark on each person's message (`Integration.mark`), by `<surface>#<its id>`. */
-  private readonly marks = new Map<string, Mark | null>()
+  /** The current mark on each person's message, and its state read back at a start. */
+  private readonly marks = new SlackMarks()
   /** The message each user's next turn answers, and the one their turn in flight answers. */
   private readonly askedBy = new Map<string, { at: ConversationRef; external: string }>()
   private readonly turnAsked = new Map<string, { at: ConversationRef; external: string }>()
@@ -482,6 +484,7 @@ export class Surfaces {
   /** Learn what was said and attached before, from the journal's own lines, oldest first. */
   remember(events: Iterable<TadeEvent>): void {
     for (const event of events) {
+      this.marks.remember(event)
       const d = event.detail
       const at =
         typeof d.integration === 'string' &&
@@ -1106,25 +1109,28 @@ export class Surfaces {
    * Mark a person's own message as what they asked goes (`Integration.mark`):
    * the one before taken off as this goes on, in order with what else is said
    * there. Where the platform refuses (an app without `reactions:write`) it is
-   * said once, and the work goes on unmarked. What was on a message is kept
-   * in memory: after a restart the next mark goes on beside the last.
+   * said once, and the work goes on unmarked. Once the platform takes a mark,
+   * the current one is written down (`surface_marked`), so a restart takes the
+   * old one off rather than adding the next beside it.
    */
   private setMark(at: ConversationRef, external: string, to: Mark | null): void {
     const integration = this.integrations.get(at.integration)
     if (!integration?.capabilities.marks) return
-    const key = `${surfaceOf(at)}#${external}`
-    const from = this.marks.get(key) ?? null
+    const from = this.marks.get(at, external)
     if (from === to) return
-    this.marks.set(key, to)
+    this.marks.set(at, external, to)
     const tail = this.tails.get(surfaceOf(at)) ?? Promise.resolve()
     const next = tail.then(() =>
-      integration.mark(at, external, to, from).catch((cause: unknown) => {
-        if (this.markRefused.has(at.integration)) return
-        this.markRefused.add(at.integration)
-        this.warn(
-          `${at.integration} would not mark a message as ${to ?? 'nothing'}, so its messages go unmarked: ${words(cause)}`,
-        )
-      }),
+      integration
+        .mark(at, external, to, from)
+        .then(() => this.marks.written(at, external, to, this.opts))
+        .catch((cause: unknown) => {
+          if (this.markRefused.has(at.integration)) return
+          this.markRefused.add(at.integration)
+          this.warn(
+            `${at.integration} would not mark a message as ${to ?? 'nothing'}, so its messages go unmarked: ${words(cause)}`,
+          )
+        }),
     )
     this.tails.set(surfaceOf(at), next)
     void next.then(() => {
@@ -1133,7 +1139,7 @@ export class Surfaces {
   }
 
   /** The mark on the message a task was asked for by, as it goes. */
-  private markTask(task: Attached, to: Mark): void {
+  private markTask(task: Attached, to: Mark | null): void {
     if (task.asked) this.setMark(task.asked.at, task.asked.external, to)
   }
 
@@ -2225,6 +2231,7 @@ export class Surfaces {
     const acted = await this.verb(task, user, 'stop', id, {})
     if (!acted?.outcome?.did) return
     task.standing = 'stopped'
+    this.markTask(task, null)
     await this.editPlan(task)
     // Where the plan's edit shows nowhere in the conversation, the stop is said.
     if (this.integrations.get(task.at.integration)?.capabilities.edit === false)
@@ -2242,10 +2249,26 @@ export class Surfaces {
   private async stopTurn(user: string, at: ConversationRef, id: string) {
     const conversation = `orchestrator:${user}` as ConversationId
     const turn = this.opts.turns.inFlight(conversation)
+    // A stopped turn adds no failed or done mark when its end is written. Take
+    // the message out of the turn's keeping first, and put it back if stopped
+    // in words rather than stopped.
+    const current = this.turnAsked.get(user)
+    const next = this.askedBy.get(user)
+    const asked = current ?? next
+    const marking = asked && surfaceOf(asked.at) === surfaceOf(at) ? asked : undefined
+    const wasCurrent = marking !== undefined && current === marking
+    const wasNext = marking !== undefined && next === marking
+    if (wasCurrent) this.turnAsked.delete(user)
+    if (wasNext) this.askedBy.delete(user)
     const said =
       turn === null
         ? 'nothing was in flight'
         : await this.opts.turns.interrupt(user, conversation, turn)
+    if (said === null && marking) this.setMark(marking.at, marking.external, null)
+    else if (marking) {
+      if (wasCurrent) this.turnAsked.set(user, marking)
+      if (wasNext) this.askedBy.set(user, marking)
+    }
     // Slack leaves a stopped session processing: it is drawn idle again here.
     await this.status(at, 'idle')
     await this.queue(at, 'that it stopped', () =>
@@ -2352,9 +2375,10 @@ export class Surfaces {
       void this.status(task.at, 'working')
     }
     if (event.type === 'box_stopped') void this.lookForReview(task)
-    if (event.type === 'failed' && task.standing !== 'done') this.markTask(task, 'failed')
+    if (event.type === 'failed' && task.standing !== 'done' && task.standing !== 'stopped')
+      this.markTask(task, 'failed')
     if (event.type === 'task_done') {
-      this.markTask(task, 'done')
+      if (task.standing !== 'stopped') this.markTask(task, 'done')
       void this.finished(task, event)
     }
   }

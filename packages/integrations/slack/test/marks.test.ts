@@ -69,6 +69,16 @@ describe('marking a person’s message', () => {
       'white_check_mark',
     ])
   })
+
+  it('takes a message gone since as done, whether adding or removing', async () => {
+    const fake = await fakeSlack()
+    const slack = fake.integration()
+    const message = fake.dm('hello')
+    const at = { integration: 'slack', place: DM, thread: message.ts }
+    fake.messages.set(DM, [])
+    await expect(slack.mark(at, message.ts, 'seen', null)).resolves.toBeUndefined()
+    await expect(slack.mark(at, message.ts, null, 'seen')).resolves.toBeUndefined()
+  })
 })
 
 describe('who connected the app', () => {

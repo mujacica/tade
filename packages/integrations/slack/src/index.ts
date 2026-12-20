@@ -104,7 +104,11 @@ const SESSION: Record<Progress, string> = {
 /**
  * Slack's own names for each mark's emoji, where nobody said otherwise: the
  * config's defaults (`REACTION_DEFAULTS` in `@tade/core/slack-reactions`),
- * said again here because an integration reads no config.
+ * said again here because an integration reads no config. The settling is
+ * changed for Tade from Junior's
+ * `packages/junior/src/chat/providers/slack/processing-reaction.ts` at `f6836eb`:
+ * one mark at a time through `Integration.mark`, with a stop taking the current
+ * one off and adding nothing.
  */
 const REACTIONS: Readonly<Record<Mark, string>> = {
   seen: 'eyes',
@@ -115,8 +119,8 @@ const REACTIONS: Readonly<Record<Mark, string>> = {
   declined: 'no_entry_sign',
 }
 
-/** Slack's words for a reaction already on, or already off: nothing to do. */
-const DONE_ALREADY = new Set(['already_reacted', 'no_reaction'])
+/** Slack's words for a reaction already on, already off, or on a message gone: nothing to do. */
+const DONE_ALREADY = new Set(['already_reacted', 'no_reaction', 'message_not_found'])
 
 /** A set that forgets the oldest once it holds `most`. */
 class Remembered<V> {

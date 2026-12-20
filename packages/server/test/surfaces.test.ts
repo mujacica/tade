@@ -425,6 +425,7 @@ describe('a task’s thread', () => {
     expect(plan.buttons.map((one) => one.action)).toEqual(['open'])
     await surfaces.settled()
     expect(platform.progress(at)).toBe('idle')
+    expect(platform.markOn(at, at.thread)).toBeNull()
   })
 
   it('tries again what the platform refused, in order, and says so', async () => {
@@ -705,15 +706,26 @@ describe('Slack’s Stop on a thread with no task', () => {
     await s.surfaces.add(fake.integration())
     const asked = fake.dm('think about this for a long time')
     const at: ConversationRef = { integration: 'slack', place: DM, thread: asked.ts }
+    const reactions = () =>
+      fake.messages.get(DM)?.find((one) => one.ts === asked.ts)?.reactions ?? []
     await until(
       'the turn',
       () => s.turns.inFlight(conversation) !== null && s.turns.inFlight(conversation)! > 0,
     )
     expect(fake.progressIn(at)).toBe('working')
+    await until('the message marked', () => reactions().length > 0)
     fake.pressStop(DM, asked.ts)
     await until('stopped', () => fake.shownIn(at).some((one) => one.text === '⏹ Stopped.'))
     expect(stopped).toEqual(['turn'])
     await until('drawn idle', () => fake.progressIn(at) === 'idle')
+    await until(
+      'the turn end written',
+      async () =>
+        (await lines(s, 'orchestrator_turn')).some((one) => one.detail.busy === false) || null,
+    )
+    await s.surfaces.settled()
+    // A stop takes the current reaction off and adds no failed or done one.
+    expect(reactions()).toEqual([])
     // A stranger in their own DM is told how to be linked.
     fake.dm('hi', { user: STRANGER })
     await until('the link message', () =>
