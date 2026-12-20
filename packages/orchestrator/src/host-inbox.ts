@@ -35,6 +35,15 @@ function askedSays(one: Asked, now: number): string {
   return `- [${one.id}] ${who} asked ${one.to === 'person' ? 'the person' : 'you'}, ${age(one.at, now)} ago: ${one.question}${options}`
 }
 
+/**
+ * The task an `about` names: a proposal's, or a document's (`doc:<task>`,
+ * `doc:<task>:<path>`, `document:<task>` — `aboutIn`'s shapes), or null.
+ */
+export function aboutTask(about: string): string | null {
+  const named = /^(?:proposal|doc|document):([^:]+)/.exec(about.trim())
+  return named?.[1] ?? null
+}
+
 export function inboxMethods(
   tade: Pick<Workbench, 'events' | 'log' | 'steerAgent'>,
   now: () => number = Date.now,
@@ -79,7 +88,7 @@ export function inboxMethods(
       await tade.log.append({
         type: 'question_asked',
         // On the task it is about, so the item is drawn where that work is.
-        task: about.startsWith('proposal:') ? about.slice('proposal:'.length) : null,
+        task: aboutTask(about),
         urgency: 'blocking',
         detail: {
           id,

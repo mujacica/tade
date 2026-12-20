@@ -219,7 +219,12 @@ export function eventNews(
   // A person decided about a document at the machine, so the orchestrator
   // stops being told it is unread — and hears what they decided, in their
   // words, because the next thing they say may well assume it.
-  if (event.type === 'document_triaged' && event.detail.via !== 'inbox') {
+  // Decided by answering a question about it: the answer's own message said so.
+  if (
+    event.type === 'document_triaged' &&
+    event.detail.via !== 'inbox' &&
+    event.detail.via !== 'answer'
+  ) {
     const decided = typeof event.detail.decided === 'string' ? event.detail.decided.trim() : ''
     const by = event.detail.by === 'person' ? 'The person' : 'Somebody'
     return `${by} read the document ${event.task} produced and decided: ${decided || 'nothing said'}. It is no longer waiting on anybody.`
@@ -404,6 +409,10 @@ export function inboxAnswerTold(
     return `The person answered the document ${event.task} produced, ${path}, from the Inbox: "${words}". Act on it now: ${agent}; or queue the follow-up with tade_task_create or tade_plan, naming ${event.task} in follows; or, where nothing follows, say so. Then record what was decided with tade_document_triage, once — nobody else has recorded it.`
   }
   const decided = typeof event.detail.decided === 'string' ? event.detail.decided.trim() : ''
+  // Decided in their own words: what to do is in them, and it is recorded.
+  if (event.detail.answered === true && event.detail.approved !== true) {
+    return `The person answered the document ${event.task} produced, ${path}, from the Inbox: "${decided}". It is recorded already as their decision — do not record it again. Act on it now: ${agent}; or queue the follow-up with tade_task_create or tade_plan, naming ${event.task} in follows; or, where nothing follows, say so.`
+  }
   if (event.detail.approved === true) {
     return `The person approved the document ${event.task} produced, ${path}, from the Inbox${decided && decided !== 'Approved' ? `: "${decided}"` : ''}. It is recorded already — do not record it again. Work queued to wait for that approval starts by itself; where the approval means more to do, ${agent}, or queue it naming ${event.task} in follows.`
   }

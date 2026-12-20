@@ -363,6 +363,8 @@ export function waitingItems(input: {
 }): Waiting[] {
   const items: Omit<Waiting, 'group' | 'owner' | 'seen' | 'asked'>[] = []
   const owners = new Map<string, WaitingOwner>()
+  /** Documents whose agent asked something when it handed them over. */
+  const questionedDocs = new Set<string>()
   for (const task of input.tasks) {
     const one = taskItem(task)
     if (one) items.push(one)
@@ -383,6 +385,7 @@ export function waitingItems(input: {
     })
     // Answered in the Inbox: the orchestrator's to act on and record, not the person's again.
     if (doc.answered) owners.set(`doc:${doc.task}:${doc.path}`, 'orchestrator')
+    else if (doc.asked.trim()) questionedDocs.add(`doc:${doc.task}:${doc.path}`)
   }
   for (const standing of input.proposals ?? []) {
     if (standing.settled !== null) continue
@@ -433,14 +436,28 @@ export function waitingItems(input: {
     })
   }
   // Questions: one about an item hands that item to whom it is for, with its
-  // options; one about nothing is an item of its own.
+  // options; one about nothing is an item of its own. A document and the
+  // question about it are one decision, so one item: the question joins the
+  // document where its `about` names it (`aboutIn`), or where its own agent
+  // asked it while that document waits — what is linked, never a guess from text.
   const about = new Map<string, Asked>()
   for (const asked of input.asked ?? []) {
     if (asked.answered) continue
-    const target = asked.about ? items.find((one) => one.key === asked.about) : undefined
+    const target = asked.about
+      ? aboutIn(items, asked.about)
+      : asked.by === 'agent' && asked.task
+        ? items.findLast((one) => one.kind === 'document' && one.task === asked.task)
+        : undefined
     if (target) {
       about.set(target.key, asked)
-      owners.set(target.key, asked.to)
+      // A document waits on the person whoever the question was put to: the
+      // question joins it, and never takes it away from them.
+      if (target.kind !== 'document') owners.set(target.key, asked.to)
+      // Its agent stopped for it: that stop is this decision, not a second one.
+      if (target.kind === 'document' && asked.by === 'agent') {
+        const stop = items.findIndex((one) => one.key === `blocked:${asked.task}`)
+        if (stop >= 0) items.splice(stop, 1)
+      }
       continue
     }
     // An agent's own question: its agent stopped for it, and that stop is this
@@ -485,10 +502,15 @@ export function waitingItems(input: {
           }
         : {}
       const whole = { ...item, ...said }
+      // A document somebody asked a question about is a question first: it
+      // needs you, with its document attached; one nobody asked about is read
+      // and decided under its own heading.
+      const questioned =
+        item.kind === 'document' && (asked !== null || questionedDocs.has(item.key))
       return {
         ...whole,
         owner,
-        group: groupOf(item.kind, owner),
+        group: questioned && owner === 'person' ? 'asks' : groupOf(item.kind, owner),
         asked: asked?.id ?? (item.kind === 'asked' ? item.key.slice('asked:'.length) : null),
         seen: seen.has(seenMark(whole)),
       }
@@ -499,6 +521,40 @@ export function waitingItems(input: {
         (a.since ?? Number.POSITIVE_INFINITY) - (b.since ?? Number.POSITIVE_INFINITY) ||
         (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
     )
+}
+
+/**
+ * The item an `about` names. A key as the fold writes it; and a document by
+ * `doc:<task>`, `doc:<task>:<path>` or `document:<task>` — the shapes the
+ * orchestrator has written — its task's newest waiting document where no path
+ * is given. Undefined where it names nothing that waits.
+ */
+export function aboutIn<T extends Pick<Waiting, 'key' | 'kind' | 'task'>>(
+  items: readonly T[],
+  about: string,
+): T | undefined {
+  const named = about.trim()
+  const exact = items.find((one) => one.key === named)
+  if (exact) return exact
+  const doc = /^(?:doc|document):([^:]+)(?::(.+))?$/.exec(named)
+  if (!doc) return undefined
+  const [, task, path] = doc
+  return items.findLast(
+    (one) =>
+      one.kind === 'document' &&
+      one.task === task &&
+      (path === undefined || one.key === `doc:${task}:${path}`),
+  )
+}
+
+/** The task and path of a document's item, read off its key, or null for any other item. */
+export function documentOf(
+  item: Pick<Waiting, 'key' | 'kind'>,
+): { task: string; path: string } | null {
+  if (item.kind !== 'document' || !item.key.startsWith('doc:')) return null
+  const rest = item.key.slice('doc:'.length)
+  const cut = rest.indexOf(':')
+  return cut < 0 ? null : { task: rest.slice(0, cut), path: rest.slice(cut + 1) }
 }
 
 /** What counts as waiting on the person: every item that is theirs. */

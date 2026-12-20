@@ -89,7 +89,17 @@ describe('approving one', () => {
     ready({ asked: 'A or B?' })
     const came = await decide({ said: '  B, please ' })
     expect(written().map((one) => [one.task, one.detail])).toEqual([
-      [TASK, { path: PATH, by: 'person', decided: 'B, please', approved: true, via: 'inbox' }],
+      [
+        TASK,
+        {
+          path: PATH,
+          by: 'person',
+          decided: 'B, please',
+          approved: true,
+          said: 'B, please',
+          via: 'inbox',
+        },
+      ],
     ])
     expect(approvedFrom(lines).has(TASK)).toBe(true)
     expect(waitingDocuments(documentsHeld(lines), Date.now())).toEqual([])
@@ -142,29 +152,36 @@ describe('closing it, with nothing to do', () => {
 })
 
 describe('answering it in words', () => {
-  it('hands them to Tade to act on, and records no decision of its own', async () => {
+  it('decides it as the person’s, in their words, and leaves the Inbox with nothing more to do', async () => {
     ready({ asked: 'A or B?' })
     expect(await decide({ decision: 'answer', said: ' The second one. ' })).toMatchObject({
       did: true,
-      said: 'Handed to Tade: it tells its agent or queues what follows, and writes down what was decided.',
+      said: 'Decided, in your words: Tade tells its agent or queues what follows.',
     })
-    expect(answers().map((one) => one.detail)).toEqual([
-      { path: PATH, words: 'The second one.', by: 'person' },
+    expect(written().map((one) => one.detail)).toEqual([
+      {
+        path: PATH,
+        by: 'person',
+        decided: 'The second one.',
+        said: 'The second one.',
+        via: 'inbox',
+        answered: true,
+      },
     ])
-    // Recorded once, by whoever acts on it: not here, and its agent is not told from here.
-    expect(written()).toEqual([])
+    // Tade carries it out, told by the line itself; its agent is not told from here.
+    expect(answers()).toEqual([])
     expect(told).toEqual([])
-    expect(documentsHeld(lines).at(-1)?.answered?.words).toBe('The second one.')
+    expect(waitingDocuments(documentsHeld(lines), Date.now())).toEqual([])
   })
 
-  it('goes to Tade whether or not its agent is running, and only once', async () => {
+  it('is decided whether or not its agent is running, and only once', async () => {
     ready()
     agents = 0
     how = null
     await decide({ decision: 'answer', said: 'B' })
-    await expect(decide({ decision: 'answer', said: 'C' })).rejects.toThrow('answered already')
-    await expect(decide({ decision: 'nothing' })).rejects.toThrow('answered already')
-    expect(answers()).toHaveLength(1)
+    await expect(decide({ decision: 'answer', said: 'C' })).rejects.toThrow('decided about already')
+    await expect(decide({ decision: 'nothing' })).rejects.toThrow('decided about already')
+    expect(written()).toHaveLength(1)
   })
 })
 

@@ -18,16 +18,16 @@ import { documentName } from './web-documents.ts'
 // here). What is read again at the act is the journal: the document is still
 // the writing that was on the screen and nobody has decided about it since.
 //
-// **The orchestrator acts on it, and the decision is written down once, by
-// whoever acted.** An answer in the person's own words is not a decision yet —
-// it is what to do: tell the agent that asked, queue what follows, or nothing.
-// So it is written as `document_answered` and the orchestrator is told it at
-// once (`eventTell`); it steers or queues, and records the decision with
-// `tade_document_triage`, the one time it is recorded. A button that is the
-// whole decision — approve, nothing follows — is the person acting, so it is
-// written as theirs here (`via: 'inbox'`), and the orchestrator is told it to
-// carry out, never to record it again. Nothing here steers an agent itself:
-// that is the orchestrator's, so an agent is never told one answer twice.
+// **The person decides, and it is written down once, here, as theirs.** An
+// answer in their own words, a button that is the whole decision — approve,
+// nothing follows — each is the person acting, so it is written as theirs
+// (`triageDocument`, `via: 'inbox'`, their words as `said`) and the document
+// leaves the Inbox at once, with nothing left to do there. The orchestrator is
+// told it now (`eventTell`) to carry out — tell the agent, queue what follows —
+// and never to record it again. Nothing here steers an agent itself: that is
+// the orchestrator's, so an agent is never told one answer twice. (An older
+// Tade wrote words as `document_answered` for the orchestrator to record; that
+// line is still read.)
 //
 // **An approval starts nothing here.** It is a line, and work somebody planned
 // to wait for it starts by the queue's own rule once the document's task has
@@ -84,30 +84,24 @@ async function decide(
     throw new NotOffered(`there is no file of ${call.name} to decide about`)
   }
   const words = call.said.trim()
-  if (call.decision === 'answer') {
-    // Their words, handed to the orchestrator to act on: it is told at once.
-    await deps.work.log.append({
-      type: 'document_answered',
-      task: call.task,
-      detail: { path: one.path, words, by: 'person' },
-    })
-    return { did: true, rev: now, said: ANSWERED }
-  }
+  const answered = call.decision === 'answer'
   const decided = await triageDocument(deps.work, {
     task: call.task,
     path: one.path,
-    decided: words || WORDS[call.decision],
+    decided: words || WORDS[call.decision === 'answer' ? 'nothing' : call.decision],
     by: 'person',
     approved: call.decision === 'approve',
     via: 'inbox',
+    ...(answered ? { answered: true } : {}),
+    ...(words ? { said: words } : {}),
   })
+  if (answered) return { did: true, rev: revOf(decided), said: ANSWERED }
   const done = call.decision === 'approve' ? 'Approved' : 'Closed: nothing to do'
   return { did: true, rev: revOf(decided), said: `${done}, and Tade was told.` }
 }
 
-/** What answering says: who acts on it, and that it is written down once. */
-export const ANSWERED =
-  'Handed to Tade: it tells its agent or queues what follows, and writes down what was decided.'
+/** What answering says: that it is decided, and who carries it out. */
+export const ANSWERED = 'Decided, in your words: Tade tells its agent or queues what follows.'
 
 const revOf = (one: Document): string =>
   documentRev({ at: Date.parse(one.at) || 0, decided: one.triaged })

@@ -7,8 +7,8 @@
       │  ●! stripe-v15                      2m   ▕│   Register the webhook on acme/checkout now,    
       │     checkout                             ▕│   or wait for the doorbell? Registering now     
 ▌  V  │                                          ▕│   means a test delivery reaches the watch       
-      │ ▌●? intake-webhooks                14m   ▕│   today; waiting keeps the repository           
-      │ ▌   tade                                 ▕│   untouched until the doorbell lands.           
+      │ ▌●? Register the webhook on acme/… 14m   ▕│   today; waiting keeps the repository           
+      │ ▌   tade › intake-webhooks               ▕│   untouched until the doorbell lands.           
    L  │                                          ▕│                                                 
       │ ▾ DOCUMENTS TO DECIDE  1                 ▕│   1   Register it now    ★ recommended          
       │                                          ▕│                                                 
@@ -18,15 +18,15 @@
       │ ▾ PROPOSALS AND REQUESTS  1              ▕│     Answer in your own words…                   
       │                                          ▕│   ───────────────────────────────────────────   
       │   ◇ ledger-retry                    3h   ▕│                                                 
-      │     checkout                             ▕│    Open agent    Later                          
+      │     checkout                             ▕│    Open agent    Hand to Tade    Later          
       │                                          ▕│                                                 
-      │ ▾ RED CHECKS  1                          ▕│   or hand it to Tade — say what you want in your
-      │                                          ▕│                                                 
-      │   ✗ refunds                        25m   ▕│─────────────────────────────────────────────────
-      │     checkout                             ▕│  UP NEXT  3                                     
-      │                                          ▕│                                                 
+      │ ▾ RED CHECKS  1                          ▕│                                                 
+      │                                          ▕│─────────────────────────────────────────────────
+      │   ✗ refunds                        25m   ▕│  UP NEXT  3                                     
+      │     checkout                             ▕│                                                 
       │                                          ▕│  ¶ rankings-audit                            1h 
       │                                          ▕│    search                                       
+      │                                          ▕│    The ranking cache never expires: fix it in…  
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                     
                                                                                                    ▕

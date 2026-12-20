@@ -91,9 +91,12 @@ export interface TriageRequest {
   /**
    * Where the person decided it, where that was a press rather than a word to
    * the orchestrator: `inbox`. The orchestrator is told it at once, to carry
-   * out and never to record again (`eventTell`).
+   * out and never to record again (`eventTell`). `answer` where it was
+   * decided by answering a question about it, whose answer told whoever asked.
    */
-  via?: 'inbox'
+  via?: 'inbox' | 'answer'
+  /** Decided in the person's own words, which say what to do, rather than by a button. */
+  answered?: boolean
 }
 
 /**
@@ -138,7 +141,10 @@ async function triageAlone(deps: DocumentDeps, req: TriageRequest): Promise<Docu
   }
   const by = req.by ?? 'unknown'
   const approved = req.approved === true
-  const said = approved && by !== 'person' ? await theirLine(deps, req.said ?? '') : null
+  // The person's own words, where they decided themselves (an Inbox answer),
+  // are kept verbatim; anybody else's approval quotes a line of theirs.
+  const own = by === 'person' && req.said?.trim() ? req.said.trim() : null
+  const said = approved && by !== 'person' ? await theirLine(deps, req.said ?? '') : own
   const triaged = { by, decided, at: (deps.now?.() ?? new Date()).toISOString(), approved }
   await deps.log.append({
     type: 'document_triaged',
@@ -150,6 +156,7 @@ async function triageAlone(deps: DocumentDeps, req: TriageRequest): Promise<Docu
       ...(approved ? { approved: true } : {}),
       ...(said ? { said } : {}),
       ...(req.via ? { via: req.via } : {}),
+      ...(req.answered ? { answered: true } : {}),
     },
   })
   return { ...found, triaged }

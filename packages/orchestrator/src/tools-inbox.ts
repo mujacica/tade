@@ -39,7 +39,7 @@ export function inboxTools(
       name: 'tade_ask',
       label: 'tade: ask the person',
       description:
-        'Put a question to the person as an Inbox item, so it waits in the window’s DECISIONS and on their phone until they answer it, instead of scrolling away in this conversation. Use it for anything you need them to decide — which option, whether a plan is right, a taste call — with the options and the one you would choose, and then say the question in a sentence too. Pass pass with the id of a question an agent put to you that is the person’s to answer, not yours: it becomes theirs, with your reason. Pass about with an Inbox key — proposal:<task> — to put a proposal you cannot decide to them with your question on it. Their answer comes back to you as a message; do not ask the same thing twice.',
+        'Put a question to the person as an Inbox item, so it waits in the window’s DECISIONS and on their phone until they answer it, instead of scrolling away in this conversation. Use it for anything you need them to decide — which option, whether a plan is right, a taste call — with the options and the one you would choose, and then say the question in a sentence too. Pass pass with the id of a question an agent put to you that is the person’s to answer, not yours: it becomes theirs, with your reason. Pass about with an Inbox key — proposal:<task>, or doc:<task> for the document a task handed over — to put it to them with your question on it: one item, and their answer decides the document too. Their answer comes back to you as a message; do not ask the same thing twice.',
       parameters: object(
         {
           question: string('the question, in one or two sentences, in your own words'),
@@ -56,7 +56,7 @@ export function inboxTools(
           pass: string(
             'the id of an agent’s question to hand to the person, as tade_inbox names it',
           ),
-          about: string('the Inbox key it is about, such as proposal:<task>'),
+          about: string('the Inbox key it is about: proposal:<task> or doc:<task>'),
         },
         ['question'],
       ),

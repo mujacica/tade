@@ -1,7 +1,7 @@
 import { askedIn, type EventInput, type TadeEvent, waitingItems } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { inboxMethods } from '../src/host-inbox.ts'
+import { aboutTask, inboxMethods } from '../src/host-inbox.ts'
 
 // The `ToolHost` methods behind `tade_ask`, `tade_answer` and `tade_inbox`,
 // over a journal held in memory: a question is a line, what is open is the
@@ -132,5 +132,16 @@ describe('the questions the orchestrator reaches', () => {
     )
     expect(said).toContain('Waiting on the person')
     expect(said).toContain('0. A (recommended)')
+  })
+})
+
+describe('what a question is about', () => {
+  it('is put on the task of the proposal or document it names, by any name a document goes by', () => {
+    expect(aboutTask('proposal:app/x')).toBe('app/x')
+    expect(aboutTask('doc:app/plan')).toBe('app/plan')
+    expect(aboutTask('doc:app/plan:/h/plan.md')).toBe('app/plan')
+    expect(aboutTask('document:app/plan')).toBe('app/plan')
+    expect(aboutTask('asked:q1')).toBeNull()
+    expect(aboutTask('')).toBeNull()
   })
 })

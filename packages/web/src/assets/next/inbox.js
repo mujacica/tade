@@ -84,6 +84,12 @@ export function foldedRows(rows, inbox, keyOf) {
     if (row.kind === 'ask' || row.kind === 'review') return row
     const one = row.kind === 'doc' ? byDoc.get(row.id) : byTask.get(row.id)
     const folded = { ...row, folded: one?.group ?? null, waiting: one ?? null }
+    // A document somebody asked a question about is one item: the question
+    // is its title, and the document is what it is about (`askedOf`).
+    if (row.kind === 'doc' && one?.group === 'asks') {
+      const asked = titleOf(one.says?.words ?? '')
+      if (asked !== '') return { ...folded, name: asked, what: row.doc?.name ?? row.what }
+    }
     // Proposed work is decided on its own screen (`proposal`, with a reason),
     // so its row leads there rather than to a task nobody has started.
     return one?.kind === 'proposal' ? { ...folded, tree: PROPOSALS } : folded
@@ -111,23 +117,29 @@ export function foldedRows(rows, inbox, keyOf) {
   for (const one of inbox.waiting) {
     if (one.kind !== 'asked') continue
     const id = one.task
+    const agent = id === null ? '' : id.slice(id.indexOf('/') + 1)
+    // Its title is what it asks; under it, the agent that asked, where one
+    // did — never "Tade" twice for a question Tade put.
     out.push({
       kind: 'asked',
       key: keyOf(one.key),
       id,
       project: one.project,
-      name: id === null ? 'Tade' : id.slice(id.indexOf('/') + 1),
+      name: titleOf(one.says?.words ?? '') || agent || 'Tade asks',
       group: 'need',
       task: null,
       queued: null,
       at: one.since,
-      what: one.says?.words ?? '',
+      what: agent,
       folded: one.group,
       waiting: one,
     })
   }
   return out
 }
+
+/** What a row's title says of what it asks: one line, its whitespace folded. */
+export const titleOf = (words) => (words ?? '').replace(/\s+/g, ' ').trim()
 
 /**
  * What waits on the person at every other place on the rail, as Inbox rows:
@@ -311,7 +323,9 @@ const onTheRow = (words) =>
 export function questionOf(row) {
   const one = row.waiting ?? null
   if (one === null || one.asked === null || one.asked === undefined) return null
-  if (row.kind !== 'asked' && one.options.length === 0) return null
+  // A document with a question on it is answered by the question, which decides it too.
+  const joined = row.kind === 'asked' || (row.kind === 'doc' && one.group === 'asks')
+  if (!joined && one.options.length === 0) return null
   return { id: one.asked, options: one.options, recommended: one.recommended ?? null }
 }
 
@@ -442,7 +456,8 @@ export function upNextOf(queue, id, most = 3) {
  */
 export function kindOf(row) {
   const group = row.inbox ?? inboxGroupOf(row)
-  if (group === 'decide') return { glyph: '¶', tone: 'work', said: 'document to decide' }
+  if (group === 'decide') return { glyph: '¶', tone: 'work', said: 'document to read and decide' }
+  if (row.kind === 'doc') return { glyph: '?', tone: 'need', said: 'asks you about a document' }
   if (group === 'proposed') {
     if (row.kind === 'review') return { glyph: '◇', tone: 'work', said: 'review to read' }
     if (row.kind === 'ask') return { glyph: '◇', tone: 'work', said: 'request from outside' }
@@ -469,6 +484,9 @@ export function agentOf(row) {
 
 /** What an item asks, whole: the machine's words for it where there are some, else its row's line. */
 export function askedOf(row) {
+  // A question about it says what is asked; else what its agent asked, or its summary.
+  const question = row.waiting?.asked ? (row.waiting.says?.words ?? '') : ''
+  if (row.kind === 'doc' && question !== '') return question
   if (row.kind === 'doc' && row.doc) return row.doc.asked?.words ?? row.doc.summary?.words ?? ''
   // Another machine's: the command it wants to run, as that place let it out.
   const there = row.there?.agent

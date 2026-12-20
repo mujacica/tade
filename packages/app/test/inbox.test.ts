@@ -449,6 +449,21 @@ describe('a document handed over, told to the orchestrator at once', () => {
       detail: { path: '/h/documents/plan/plan.md', by: 'orchestrator', decided: 'queued B' },
     })
     expect(eventTell(own, [asked, own])).toBeNull()
+    // Answered in their own words: recorded as theirs, carried out, never recorded again.
+    const words = pressed({ decided: 'B, and small', answered: true, said: 'B, and small' })
+    const act = eventTell(words, [asked, words]) ?? ''
+    expect(act).toContain('from the Inbox: "B, and small"')
+    expect(act).toContain('It is recorded already as their decision — do not record it again')
+    expect(act).toContain("app/plan's agent handed it over and is waiting")
+    // Decided by answering a question about it: that answer's own message says so.
+    const byAnswer = event({
+      seq: 3,
+      type: 'document_triaged',
+      task: 'app/plan',
+      detail: { path: '/h/documents/plan/plan.md', by: 'person', decided: 'B', via: 'answer' },
+    })
+    expect(eventTell(byAnswer, [asked, byAnswer])).toBeNull()
+    expect(eventNews(byAnswer)).toBeNull()
   })
 
   it('says a finish on what was already decided, rather than asking the person again', () => {

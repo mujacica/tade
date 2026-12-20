@@ -1,5 +1,6 @@
 import {
   type Answered,
+  documentOf,
   PERSONA_KEY,
   printable,
   WAITING_GROUP_WORDS,
@@ -99,7 +100,10 @@ export const DECISIONS_ACTIONS = {
   box: 'decision-box',
   /** Followed by the item's key: its agent, in front. */
   open: 'decision-open:',
-  /** Every ticked item, or the chosen one, onto the orchestrator's line. */
+  /**
+   * The chosen one handed to Tade: the line to the orchestrator opened, with
+   * the item attached; or every ticked one, from the ticked pane.
+   */
   hand: 'decisions-hand',
   /** The chosen one left for later: the next one in front, this one where it was. */
   later: 'decisions-later',
@@ -147,6 +151,33 @@ export function waitingName(item: Pick<Waiting, 'task' | 'kind' | 'project'>): s
 }
 
 /**
+ * What a row says first: what it asks, where it asks something — a question,
+ * or a document with a question on it — and otherwise the name it goes by. A
+ * row that reads "Tade" says nothing anybody can act on.
+ */
+export function waitingTitle(
+  item: Pick<Waiting, 'task' | 'kind' | 'project' | 'asked' | 'says' | 'group'>,
+): string {
+  const asks = item.kind === 'asked' || (item.kind === 'document' && item.group === 'asks')
+  const said = printable(item.says).replace(/\s+/g, ' ').trim()
+  return asks && said !== '' ? said : waitingName(item)
+}
+
+/**
+ * The line under a row's title: the project, and the agent where the title is
+ * not already its name — never one name twice, and never "Tade" for nothing.
+ */
+export function waitingUnder(
+  item: Pick<Waiting, 'task' | 'kind' | 'project' | 'asked' | 'says' | 'group'>,
+): string {
+  const project = item.project ? projectOf(item) : ''
+  const title = waitingTitle(item)
+  const name = item.task ? waitingName(item) : ''
+  const agent = name !== '' && name !== title && name !== item.project ? name : ''
+  return [project, agent].filter((one) => one !== '').join(' › ')
+}
+
+/**
  * What one item offers to press, in order: the answers of the item itself —
  * its options, or allow and deny — and the doors every item has. What a press
  * does is the wire's; this says what there is to press, so the card and the
@@ -155,7 +186,10 @@ export function waitingName(item: Pick<Waiting, 'task' | 'kind' | 'project'>): s
 export function waitingAnswers(item: Waiting): string[] {
   // A question put with `tade_ask` is answered by an option it offers, or in
   // the person's own words in the box under them (`wordsFor`).
-  if (item.kind !== 'document' && item.options.length > 0) return [...item.options]
+  // A document a question is about is answered by the question's options,
+  // which decide it too (`settleDocument`).
+  if (item.options.length > 0 && (item.kind !== 'document' || item.asked !== null))
+    return [...item.options]
   if (item.kind === 'approval') return ['Allow', 'Deny']
   // A document is answered in your own words — what Tade should do about it,
   // in the box — by an option its agent offered, or closed with nothing to do.
@@ -224,10 +258,10 @@ export function inboxHead(
 }
 
 /**
- * One item as a tab down the side, two rows: the unseen dot, its glyph, the
- * agent it came from and how long it has waited; then the project it is of,
- * in the colour where-you-are is said in. What it asks is the card's, where
- * it has the room to be read.
+ * One item as a tab down the side, two rows: the unseen dot, its glyph, what
+ * it asks cut to the row (`waitingTitle`) and how long it has waited; then the
+ * project and agent it is of (`waitingUnder`), in the colour where-you-are is
+ * said in. The whole of what it asks is the card's.
  */
 function itemRow(
   width: number,
@@ -252,19 +286,18 @@ function itemRow(
   inner.text(waitingGlyph(item), toneOf(item, skin), target).space()
   const age = waited(item.since, now)
   const room = Math.max(1, inner.width - inner.used - widthOf(age) - 2)
-  inner.text(shortened(waitingName(item), room), chosen ? skin.you : (t) => t, target)
+  inner.text(shortened(waitingTitle(item), room), chosen ? skin.you : (t) => t, target)
   inner.right((r) => {
     if (age) r.text(age, skin.hint, target).space()
   })
-  const from = new Row(Math.max(0, width - TAB_EDGES), skin, pointer).space(3)
-  from.text(shortened(projectOf(item), Math.max(1, from.width - 4)), skin.where, target)
-  return {
-    rows: [
-      tabbed(width, skin, band, inner.build(), target),
-      tabbed(width, skin, band, from.build(), target),
-    ],
-    band,
+  const rows = [tabbed(width, skin, band, inner.build(), target)]
+  const under = waitingUnder(item)
+  if (under !== '') {
+    const from = new Row(Math.max(0, width - TAB_EDGES), skin, pointer).space(3)
+    from.text(shortened(under, Math.max(1, from.width - 4)), skin.where, target)
+    rows.push(tabbed(width, skin, band, from.build(), target))
   }
+  return { rows, band }
 }
 
 /** The tone an item's glyph is said in: what asks is violet, what is red is red, a document or a proposal Tade's amber. */
@@ -366,7 +399,7 @@ function kindWords(item: Waiting): string {
     case 'blocked':
       return 'stopped for you'
     case 'document':
-      return 'a document to decide'
+      return item.group === 'asks' ? 'asks you about a document' : 'a document to read and decide'
     case 'proposal':
       return 'a proposal'
     case 'request':
@@ -518,8 +551,24 @@ function cardRows(
     rows.push(new Row(width, skin, pointer).space(3).text(line).build())
   }
   rows.push(blank(width))
+  // The document it is about, a link that reads it here (the file panel,
+  // Markdown laid out): the decision and what it is about in one place.
+  const doc = documentOf(item)
+  // Read in the window's own file panel, as a file pressed anywhere else is.
+  const read: Target = { kind: 'file', path: doc?.path ?? '' }
+  if (doc !== null && machineOf(item) === null) {
+    const name = doc.path.split('/').at(-1) ?? doc.path
+    const link = new Row(width, skin, pointer).space(3).text('¶ ', skin.busy, read)
+    link.text(
+      shortened(name, Math.max(4, width - 22)),
+      sameTarget(pointer.hover, read) ? skin.link : skin.signal,
+      read,
+    )
+    link.text('  read it', skin.hint, read)
+    rows.push(link.build(), blank(width))
+  }
   // The answers: a button each, numbered, three columns apart where they fit
-  // on one row and a row each where they do not.
+  // on one row and a row each, wrapped whole, where they do not.
   const answers = waitingAnswers(item)
   const across =
     answers.length > 0 &&
@@ -540,25 +589,43 @@ function cardRows(
     })
     rows.push(row.build(), blank(width))
   } else {
+    // Every word of an option is shown: one too long for a row goes on in
+    // rows of the same button under it, never cut to "…".
+    const star = '★ recommended'
+    const room = Math.max(8, width - 9)
     answers.forEach((answer, n) => {
-      const row = new Row(width, skin, pointer).space(3)
-      row.text(`${n + 1}`, skin.signal, pickOf(n)).space()
-      row.button(shortened(answer, Math.max(4, width - 24)), pickOf(n), answerLook(item, n, answer))
-      if (item.recommended === n) row.space(2).text('★ recommended', skin.busy, pickOf(n))
-      rows.push(row.build(), blank(width))
+      const look = answerLook(item, n, answer)
+      const lines = wrapWords(printable(answer), room)
+      const wide = Math.max(...lines.map((line) => widthOf(line)))
+      const starred = item.recommended === n
+      const beside = starred && 3 + 2 + wide + 4 + 2 + widthOf(star) <= width
+      lines.forEach((line, at) => {
+        const row = new Row(width, skin, pointer).space(3)
+        if (at === 0) row.text(`${n + 1}`, skin.signal, pickOf(n)).space()
+        else row.space(2)
+        row.button(line + ' '.repeat(wide - widthOf(line)), pickOf(n), look)
+        if (at === 0 && beside) row.space(2).text(star, skin.busy, pickOf(n))
+        rows.push(row.build())
+      })
+      if (starred && !beside) {
+        rows.push(new Row(width, skin, pointer).space(5).text(star, skin.busy, pickOf(n)).build())
+      }
+      rows.push(blank(width))
     })
   }
   // Their own words, under the answers: typed here, never on a line elsewhere.
   // An agent on another machine is answered there.
   const machine = machineOf(item)
   if (machine === null) rows.push(...boxRows(frame, item, width, skin), blank(width))
-  // The doors, a second group: smaller, quieter, apart from the answers.
+  // The doors, a second group: smaller, quieter, apart from the answers —
+  // reading the document, its agent, handing it to Tade (this machine's, so
+  // not for an agent on another, which is answered there), and Later.
   const doors = new Row(width, skin, pointer).space(3)
+  if (doc !== null && machine === null) doors.chip('Read it', read).space(2)
   if (item.task) doors.chip('Open agent', open).space(2)
+  if (machine === null) doors.chip('Hand to Tade', hand).space(2)
   doors.chip('Later', later)
   rows.push(doors.build(), blank(width))
-  // Tade's, out of both: for whatever the buttons do not say — this machine's
-  // Tade, so not for an agent on another, which is answered on it.
   if (machine !== null) {
     rows.push(
       new Row(width, skin, pointer)
@@ -566,16 +633,7 @@ function cardRows(
         .text(`on ${machine}: open its agent to answer it there`, skin.hint)
         .build(),
     )
-    return rows
   }
-  rows.push(
-    new Row(width, skin, pointer)
-      .space(3)
-      .text('or ', skin.hint)
-      .text('hand it to Tade', sameTarget(pointer.hover, hand) ? skin.link : skin.signal, hand)
-      .text(' — say what you want in your own words', skin.hint)
-      .build(),
-  )
   return rows
 }
 
@@ -647,7 +705,7 @@ function nextRows(
       .text(waitingGlyph(one), toneOf(one, skin), go)
       .space()
     top.text(
-      shortened(waitingName(one), Math.max(1, width - top.used - widthOf(age) - 2)),
+      shortened(waitingTitle(one), Math.max(1, width - top.used - widthOf(age) - 2)),
       lit ? skin.link : skin.tab,
       go,
     )
@@ -656,7 +714,7 @@ function nextRows(
     })
     const from = new Row(width, skin, pointer)
       .space(4)
-      .text(shortened(projectOf(one), Math.max(1, width - 6)), skin.where, go)
+      .text(shortened(waitingUnder(one) || 'Tade', Math.max(1, width - 6)), skin.where, go)
     const says = new Row(width, skin, pointer)
       .space(4)
       .text(shortened(printable(one.says), Math.max(1, width - 6)), skin.hint, go)
@@ -687,7 +745,7 @@ export function renderTicked(
       .text(`${at + 1}`, skin.signal)
       .space(2)
     row.text(waitingGlyph(item), skin.waiting).space()
-    const name = waitingName(item)
+    const name = waitingTitle(item)
     row.text(shortened(name, 24), skin.you).space(2)
     row.text(shortened(printable(item.says), Math.max(1, width - row.used - 2)), skin.hint)
     rows.push(row.build())

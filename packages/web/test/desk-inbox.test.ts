@@ -7,11 +7,13 @@ import { everyRow, type Row } from '../src/assets/next/folds.js'
 import { namedApart } from '../src/assets/next/frame.js'
 import {
   answeredRows,
+  askedOf,
   emptySaid,
   foldedRows,
   INBOX,
   inboxGroupOf,
   inboxOf,
+  kindOf,
   NEW_MS,
   needCount,
   PROPOSALS,
@@ -223,7 +225,8 @@ describe('the Inbox, grouped by the machine’s fold', () => {
     const rows = foldedRows([row({ key: 'app/p', group: 'off' })], inbox, keyOf)
     expect(needCount(rows)).toBe(1)
     const question = rows.find((one) => one.kind === 'asked')
-    expect(question).toMatchObject({ name: 'Tade', what: 'A or B?' })
+    // Its title is what it asks: never "Tade" twice for a question Tade put.
+    expect(question).toMatchObject({ name: 'A or B?', what: '' })
     // Answered on its row, by its options, through the `question` verb.
     expect(rowPressOf(question!)).toMatchObject({
       kind: 'question',
@@ -234,6 +237,52 @@ describe('the Inbox, grouped by the machine’s fold', () => {
       ],
     })
     expect(inboxOf(rows, HOME, new Map(), NOW).find((one) => one.key === 'tade')?.open).toBe(false)
+  })
+
+  it('makes a document and the question about it one row, titled by the question, answered by its options', () => {
+    const doc = {
+      task: 'app/plan',
+      name: 'plan.md',
+      at: new Date(NOW - 60_000).toISOString(),
+      asked: { words: 'A or B?', more: false },
+      summary: null,
+      decided: null,
+      state: 'written',
+    }
+    const docRow = row({ key: 'doc:app/plan:plan.md', kind: 'doc', group: 'need' } as never)
+    const joined = foldedRows(
+      [{ ...docRow, id: 'doc:app/plan:plan.md', doc } as Row],
+      {
+        waiting: [
+          item({
+            key: 'doc:app/plan:/h/plan.md',
+            kind: 'document',
+            group: 'asks',
+            task: 'app/plan',
+            doc: 'plan.md',
+            says: { words: 'Which should be built next?', more: false },
+            options: ['A', 'B'],
+            recommended: 1,
+            asked: 'q9',
+          }),
+        ],
+        answered: [],
+      },
+      keyOf,
+    )
+    expect(joined).toHaveLength(1)
+    const one = joined[0]!
+    expect(one).toMatchObject({ name: 'Which should be built next?', what: 'plan.md' })
+    expect(inboxGroupOf(one)).toBe('asks')
+    expect(kindOf(one).said).toBe('asks you about a document')
+    expect(askedOf(one)).toBe('Which should be built next?')
+    expect(rowPressOf(one)).toMatchObject({
+      kind: 'question',
+      choices: [
+        { word: 'A', typed: { id: 'q9', picked: 0 }, main: false },
+        { word: 'B', typed: { id: 'q9', picked: 1 }, main: true },
+      ],
+    })
   })
 
   it('answers a question whose options do not fit its row in a sheet, and one with none in words', () => {

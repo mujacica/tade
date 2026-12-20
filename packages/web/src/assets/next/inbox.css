@@ -184,26 +184,23 @@
   display: none;
 }
 
-/* Handing it to Tade: a line at the foot, never one of the answers. */
-.icard-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s3);
-  padding-top: var(--s2);
-  border-top: 1px solid var(--line);
-  font-size: var(--fs2);
-}
-.icard-else {
-  color: var(--dim);
-}
-.icard-hand {
+/* Handing it to Tade: a door beside Later, in Tade's amber, never one of the answers. */
+.icard-doors .icard-hand {
   color: var(--st-work);
   font-weight: 600;
-  min-height: 44px;
 }
-.icard-hand::after {
-  content: " ›";
+
+/* The document a question is about: a link under what it asks. */
+.icard-doc {
+  display: inline-block;
+  color: var(--st-work);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.icard-doc[hidden] {
+  display: none;
 }
 
 /* What comes after: each its glyph, agent and age, its project, and what it asks. */

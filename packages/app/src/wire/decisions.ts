@@ -2,6 +2,7 @@ import {
   type Answered,
   answeredFrom,
   askedIn,
+  documentOf,
   type InboxAttention,
   type InboxAttentionLevel,
   type InboxPulse,
@@ -33,11 +34,13 @@ import {
   type TaskIn,
   type WebActing,
 } from '@tade/web'
+import { triageDocument } from '@tade/workbench'
 import { decidePersona } from '@tade/workbench/persona-proposals'
 import { handedSays, proposalsStanding, waitingTasksOf } from '../decisions.ts'
 import type { Frame } from '../frame.ts'
 import { goElsewhere, type Machines } from '../machines.ts'
 import { type AppState, focusTask, leaveLine } from '../model.ts'
+import { orchestratorTabOf, showTalk } from '../talk-tab.ts'
 import { isThere, refOf, waitingItemsThere } from '../there.ts'
 import { DECISIONS_ACTIONS, waitingAnswers, wordsFor } from '../view/decisions.ts'
 import { type Actions, notify, type Subject, type Wiring, why } from './context.ts'
@@ -415,7 +418,13 @@ export class Decisions implements Subject {
       return
     }
     this.deps.note(handedSays(items))
-    this.wire.put({ ...this.wire.state, ticked: [] })
+    // The line to Tade, open and with the keys, the items going with whatever
+    // is said on it next: a box to answer in, not a sentence to read.
+    this.wire.put({
+      ...showTalk(this.wire.state, orchestratorTabOf(null)),
+      ticked: [],
+      panel: null,
+    })
     notify(
       this.wire,
       `Handed ${items.length === 1 ? 'it' : items.length} to Tade: say on the line what to do.`,
@@ -476,10 +485,13 @@ export class Decisions implements Subject {
       if (rev === null) throw new Error(`${task} is not in view any more`)
       return rev
     }
-    // A question that is on the item: answered, and whoever asked is told.
+    // A question that is on the item: answered, and whoever asked is told;
+    // a document it is about is decided by the same answer, in their words.
     if (item.asked !== null) {
       const question = { id: item.asked, task: item.task, says: item.says }
-      return this.answerQuestion(question, n, answer, 'you')
+      const picked = n < item.options.length ? n : null
+      const settled = await this.settleDocument(item, answer)
+      return this.answerQuestion(question, picked, answer, 'you', settled)
     }
     if (item.kind === 'approval') {
       const done = await acting.answer(
@@ -553,6 +565,44 @@ export class Decisions implements Subject {
   }
 
   /**
+   * The document a question was about, decided by the person's answer to it:
+   * written down as theirs (`triageDocument`, what `tade_document_triage`
+   * writes), with their words as `said`, so it leaves the Inbox with nothing
+   * more to do. The question's answer has told whoever asked already, so the
+   * line says it came of a question (`via: 'answer'`) and is not told again.
+   * A document decided meanwhile is left as it was. Answers the sentence
+   * whoever asked is told beside the answer, or '' where nothing was recorded.
+   */
+  private async settleDocument(item: Waiting, words: string): Promise<string> {
+    const doc = documentOf(item)
+    if (doc === null || isThere(doc.task)) return ''
+    const one = documentsHeld(this.events()).findLast(
+      (each) => each.task === doc.task && each.path === doc.path,
+    )
+    if (one === undefined || one.triaged !== null) return ''
+    try {
+      await triageDocument(
+        { log: this.wire.opts.client.log },
+        {
+          task: doc.task,
+          path: doc.path,
+          decided: words,
+          said: words,
+          by: 'person',
+          via: 'answer',
+        },
+      )
+      return ` That decides the document ${doc.task} produced, ${doc.path}: it is recorded already, so do not record it with tade_document_triage again — carry it out.`
+    } catch (err) {
+      notify(
+        this.wire,
+        `${doc.task}: answered, but its document could not be marked decided: ${why(err)}`,
+      )
+      return ''
+    }
+  }
+
+  /**
    * The card's answer box sent (`DECISIONS_ACTIONS.say`): `<key>`, a line
    * break, and the words. A question or a document is answered with them
    * through the same doors a pressed option goes through, and the next one
@@ -582,12 +632,13 @@ export class Decisions implements Subject {
     const following = this.nextAfter(key)
     try {
       const said =
-        item.asked !== null && item.kind !== 'document'
+        item.asked !== null
           ? await this.answerQuestion(
               { id: item.asked, task: item.task, says: item.says },
               null,
               words,
               'you',
+              await this.settleDocument(item, words),
             )
           : await this.decideDocument(item, 'answer', words)
       this.wire.put({
@@ -641,7 +692,10 @@ export class Decisions implements Subject {
       throw new NotOffered(`that question offers no answer ${(call.picked ?? 0) + 1}`)
     }
     const question = { id: asked.id, task: asked.task, says: asked.question }
-    await this.answerQuestion(question, call.picked, answer, by)
+    // The document it is about, decided by the same answer (`settleDocument`).
+    const item = this.waiting().find((one) => one.asked === asked.id)
+    const settled = item ? await this.settleDocument(item, answer) : ''
+    await this.answerQuestion(question, call.picked, answer, by, settled)
     return { did: true, rev: 'answered', said: `Answered: ${answer}` }
   }
 
@@ -675,6 +729,8 @@ export class Decisions implements Subject {
     n: number | null,
     answer: string,
     by: string,
+    /** What else the answer settled, said after it: a document it decided. */
+    also = '',
   ): Promise<string> {
     const id = item.id
     await this.wire.opts.client.log.append({
@@ -690,13 +746,15 @@ export class Decisions implements Subject {
       const task = item.task
       await this.deps
         .steer(task, said)
-        .then(() => this.deps.note(said))
+        .then(() => this.deps.note(`${said}${also}`))
         .catch((err: unknown) =>
-          this.deps.note(`${said} It could not be told to ${task}'s agent (${why(err)}): tell it.`),
+          this.deps.note(
+            `${said}${also} It could not be told to ${task}'s agent (${why(err)}): tell it.`,
+          ),
         )
     } else {
       // The orchestrator asked, or passed it on: it is waiting on this, so now.
-      await this.deps.tell(said)
+      await this.deps.tell(`${said}${also}`)
     }
     return `${item.task ?? 'Tade'}: ${answer}`
   }

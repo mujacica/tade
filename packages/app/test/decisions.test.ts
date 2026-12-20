@@ -22,6 +22,8 @@ import {
   waited,
   waitingAnswers,
   waitingGlyph,
+  waitingTitle,
+  waitingUnder,
 } from '../src/view/decisions.ts'
 import { renderMain } from '../src/view/main.ts'
 import { renderSidebar } from '../src/view/sidebar.ts'
@@ -116,14 +118,28 @@ describe('the side', () => {
     expect(inboxHead(frameOf([]), 30, COLOUR, NO_POINTER)[0]?.text).not.toContain('●')
   })
 
-  it('says each item’s agent, how long, and on a row of its own the project it is of', () => {
+  it('says what each item asks, cut to the row, how long, and under it its project and agent', () => {
     const state = { ...initialState(), side: 'decisions' as const, decision: 'asked:q1' }
     const rows = renderSidebar(state, frameOf([asked]), 34, 12, COLOUR, NO_POINTER).rows
-    const at = rows.findIndex((row) => plain(row).includes('server-ui'))
-    expect(plain(rows[at] ?? '')).toMatch(/server-ui +14m/)
-    expect(plain(rows[at + 1] ?? '')).toMatch(/^ ▌ +sentry +▕?$/)
+    const at = rows.findIndex((row) => plain(row).includes('Which direction'))
+    expect(plain(rows[at] ?? '')).toMatch(/\? Which direction shou… 14m/)
+    expect(plain(rows[at + 1] ?? '')).toMatch(/^ ▌ +sentry › server-ui +▕?$/)
     // The project in the colour where-you-are is said in.
-    expect(rows[at + 1]).toContain(COLOUR.where('sentry'))
+    expect(rows[at + 1]).toContain(COLOUR.where('sentry › server-ui'))
+  })
+
+  it('titles a question Tade put by what it asks, never "Tade" twice', () => {
+    const tade: Waiting = { ...asked, key: 'asked:q9', task: null, project: '' }
+    expect(waitingTitle(tade)).toBe('Which direction should the Server desk take?')
+    expect(waitingUnder(tade)).toBe('')
+    const state = { ...initialState(), side: 'decisions' as const, decision: 'asked:q9' }
+    const side = lines(renderSidebar(state, frameOf([tade]), 40, 12, COLOUR, NO_POINTER))
+    expect(side).toContain('? Which direction should the… 14m')
+    expect(side).not.toMatch(/Tade\s+Tade/)
+    // One that asks nothing goes by its name, its project under it once.
+    const red = folded()[1]!
+    expect(waitingTitle(red)).toBe('red')
+    expect(waitingUnder(red)).toBe('sentry')
   })
 
   it('lists each group with its items in DECISIONS, and what was answered folded under', () => {
@@ -198,7 +214,7 @@ describe('the main pane', () => {
     const next = folded()[0]!
     const text = lines(renderDecision(frameOf([asked, next]), asked, 80, 40, COLOUR, NO_POINTER))
     expect(text).not.toContain('│')
-    expect(text.indexOf('UP NEXT')).toBeGreaterThan(text.indexOf('hand it to Tade'))
+    expect(text.indexOf('UP NEXT')).toBeGreaterThan(text.indexOf('Hand to Tade'))
   })
 
   it('numbers its answers as buttons apart, the doors a group of their own, and Tade’s out of both', () => {
@@ -211,10 +227,13 @@ describe('the main pane', () => {
     expect(second - first).toBe(2)
     const doors = text.findIndex((row) => row.includes('Open agent'))
     expect(doors).toBeGreaterThan(second)
-    expect(text[doors]).toMatch(/Open agent {4}Later/)
-    // Hand to Tade is not one of the answers or the doors.
-    expect(text[doors]).not.toContain('Tade')
-    expect(text.findIndex((row) => row.includes('hand it to Tade'))).toBeGreaterThan(doors)
+    // Handing it to Tade is a door of its own, a button beside Later: never an answer.
+    expect(text[doors]).toMatch(/Open agent {4}Hand to Tade {4}Later/)
+    const hand = drawn.hits.find(
+      (hit) => hit.target.kind === 'action' && hit.target.name === DECISIONS_ACTIONS.hand,
+    )
+    expect(hand?.row).toBe(doors)
+    expect(text.some((row) => row.includes('hand it to Tade —'))).toBe(false)
     // The recommended one is the primary block; each answer presses its own pick.
     expect(drawn.rows[first]).toContain(COLOUR.button('A · a tile on the rail', 'primary'))
     const picks = drawn.hits.filter(
@@ -222,6 +241,42 @@ describe('the main pane', () => {
     )
     // Its two options, and nothing modal after them: their own words are the box's.
     expect(new Set(picks.map((hit) => (hit.target as { name: string }).name)).size).toBe(2)
+  })
+
+  it('shows every word of a long option, wrapped in its button, never cut to "…"', () => {
+    const long =
+      'Only a 1–2 day spike on a WebSocket ingest transport (removes the $0.30/M Worker request, but only for our own collector or SDK)'
+    const item: Waiting = { ...asked, options: ['Both, quiet first', long], recommended: 0 }
+    const text = renderDecision(frameOf([item]), item, 74, 40, COLOUR, NO_POINTER).rows.map(plain)
+    const card = text.join(' ').replace(/\s+/g, ' ')
+    expect(card).toContain('our own collector or SDK)')
+    expect(text.filter((row) => row.includes('…'))).toEqual([
+      expect.stringContaining(BOX_SAYS.answer),
+    ])
+    const first = text.findIndex((row) => row.includes('2   Only a 1–2 day spike'))
+    expect(first).toBeGreaterThan(0)
+    // Its rest goes on under it, in the same button's column.
+    expect(text[first + 1]).toMatch(/^ {7}\$0.30/)
+  })
+
+  it('links a document a question is about, to read it in the window', () => {
+    const doc: Waiting = {
+      ...asked,
+      key: 'doc:unsampled/cheaper:/h/.tade/projects/unsampled/documents/cheaper/options.md',
+      kind: 'document',
+      task: 'unsampled/cheaper',
+      project: 'unsampled',
+    }
+    const drawn = renderDecision(frameOf([doc]), doc, 90, 30, COLOUR, NO_POINTER)
+    const text = drawn.rows.map(plain)
+    const at = text.findIndex((row) => row.includes('¶ options.md  read it'))
+    expect(at).toBeGreaterThan(text.findIndex((row) => row.includes('Which direction')))
+    const link = drawn.hits.find((hit) => hit.row === at && hit.target.kind === 'file')
+    expect(link?.target).toEqual({
+      kind: 'file',
+      path: '/h/.tade/projects/unsampled/documents/cheaper/options.md',
+    })
+    expect(text.some((row) => /Read it {4}Open agent {4}Hand to Tade/.test(row))).toBe(true)
   })
 
   it('draws a box for their own words under the answers, one row while nothing is typed', () => {
@@ -326,7 +381,7 @@ describe('the main pane', () => {
     const card = lines(renderDecision(frameOf([asked, item]), item, 90, 24, COLOUR, NO_POINTER))
     expect(card).toContain('vps · tade › asking')
     expect(card).toContain('on vps: open its agent to answer it there')
-    expect(card).not.toContain('hand it to Tade')
+    expect(card).not.toContain('Hand to Tade')
     expect(card).not.toContain(BOX_SAYS.hand)
   })
 

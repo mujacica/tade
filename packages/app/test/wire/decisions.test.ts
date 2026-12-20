@@ -52,6 +52,23 @@ function windowWith(
           append: async (line: EventInput) => {
             appended.push(line)
           },
+          // The journal as read back: what it held, and what was written since.
+          read: async () => [
+            ...events,
+            ...appended.map(
+              (one, at) =>
+                ({
+                  seq: 10_000 + at,
+                  ts: new Date(NOW).toISOString(),
+                  urgency: 'notable',
+                  lane: null,
+                  run: null,
+                  task: one.task ?? null,
+                  type: one.type,
+                  detail: one.detail ?? {},
+                }) as TadeEvent,
+            ),
+          ],
         },
       },
     },
@@ -441,6 +458,99 @@ describe('answering a document', () => {
     expect(w.answered).toEqual([
       { call: expect.objectContaining({ decision: 'nothing', said: '' }), from: { how: 'local' } },
     ])
+  })
+})
+
+describe('a document and the question about it', () => {
+  const PATH = '/nowhere/projects/unsampled/documents/cheaper/options.md'
+  const ready: TadeEvent = {
+    seq: 1,
+    ts: new Date(NOW - 120_000).toISOString(),
+    type: 'document_ready',
+    urgency: 'blocking',
+    task: 'unsampled/cheaper',
+    lane: null,
+    run: null,
+    detail: { produces: PATH, asked: '(a), (b) or both?', waits: true },
+  }
+  const ask = line(2, 'question_asked', {
+    id: 'q7',
+    question: 'After those, what should be built next?',
+    options: ['Both', 'Neither'],
+    recommended: 0,
+    to: 'person',
+    by: 'orchestrator',
+    about: 'doc:unsampled/cheaper',
+  })
+  const triaged = (w: ReturnType<typeof windowWith>) =>
+    w.appended.filter((one) => one.type === 'document_triaged')
+
+  it('is one item, which picking an option answers and decides, in the person’s words', async () => {
+    const w = windowWith([], [ready, ask])
+    const items = w.decisions.waiting()
+    expect(items).toHaveLength(1)
+    const item = items[0]!
+    expect(item).toMatchObject({ kind: 'document', group: 'asks', asked: 'q7' })
+    // The question's options, and nothing a document alone would offer.
+    expect(waitingAnswers(item)).toEqual(['Both', 'Neither'])
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`0 ${item.key}`)
+    expect(w.appended.map((one) => one.type)).toEqual(['document_triaged', 'question_answered'])
+    expect(triaged(w)[0]).toMatchObject({
+      task: 'unsampled/cheaper',
+      detail: { path: PATH, by: 'person', decided: 'Both', said: 'Both', via: 'answer' },
+    })
+    expect(w.appended[1]).toMatchObject({ detail: { id: 'q7', answer: 'Both', picked: 0 } })
+    // The orchestrator asked: told now, that the document is decided and recorded.
+    expect(w.told).toHaveLength(1)
+    expect(w.told[0]).toContain('from the Inbox: Both.')
+    expect(w.told[0]).toContain('do not record it with tade_document_triage again')
+    // Nothing went through the document's own door: one decision, written once.
+    expect(w.answered).toEqual([])
+  })
+
+  it('is decided by an answer in their own words, too', async () => {
+    const w = windowWith([], [ready, ask])
+    const item = w.decisions.waiting()[0]!
+    await w.decisions.actions()[DECISIONS_ACTIONS.say]?.(`${item.key}\n  (a) first, then (b)  `)
+    expect(triaged(w)[0]?.detail).toMatchObject({ decided: '(a) first, then (b)', via: 'answer' })
+    expect(w.appended[1]).toMatchObject({
+      type: 'question_answered',
+      detail: { id: 'q7', answer: '(a) first, then (b)', picked: null },
+    })
+  })
+
+  it('tells the agent that asked, and the orchestrator that it is decided', async () => {
+    const asked = line(
+      2,
+      'question_asked',
+      {
+        id: 'q8',
+        question: 'A or B?',
+        options: ['A', 'B'],
+        to: 'person',
+        by: 'agent',
+      },
+      'unsampled/cheaper',
+    )
+    const w = windowWith([], [ready, asked])
+    const item = w.decisions.waiting()[0]!
+    expect(item.kind).toBe('document')
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`1 ${item.key}`)
+    expect(triaged(w)).toHaveLength(1)
+    expect(w.steered).toEqual([
+      ['unsampled/cheaper', 'The person answered "A or B?" from the Inbox: B.'],
+    ])
+    expect(w.noted[0]).toContain('That decides the document')
+  })
+
+  it('opens the line to Tade, with the item, when it is handed over', () => {
+    const w = windowWith([], [ready, ask])
+    const item = w.decisions.waiting()[0]!
+    w.set({ side: 'decisions', decision: item.key, panel: null })
+    w.decisions.actions()[DECISIONS_ACTIONS.hand]?.('')
+    expect(w.noted[0]).toContain(`[${item.key}]`)
+    expect(w.state.dictation).not.toBeNull()
+    expect(w.state.bottomMode).not.toBe('min')
   })
 })
 

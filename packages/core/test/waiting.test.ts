@@ -6,6 +6,7 @@ import {
   answeredBy,
   answeredFrom,
   askedIn,
+  documentOf,
   inboxSeenIn,
   seenMark,
   type WaitingTask,
@@ -125,7 +126,8 @@ describe('documents and proposals', () => {
     )
     const waiting = fold([ready])
     expect(waiting).toHaveLength(1)
-    expect(waiting[0]).toMatchObject({ kind: 'document', group: 'decide', says: 'A or B?' })
+    // Its agent asked something with it: a question first, its document attached.
+    expect(waiting[0]).toMatchObject({ kind: 'document', group: 'asks', says: 'A or B?' })
     const triaged = event(
       'document_triaged',
       'tade/plan',
@@ -208,6 +210,82 @@ describe('documents and proposals', () => {
       asked: 'q1',
     })
     expect(waitingCounts(theirs)).toEqual({ total: 1, unseen: 1 })
+  })
+
+  it('makes a document and the question about it one item, however its `about` names it', () => {
+    const path = '/h/.tade/projects/unsampled/documents/cheaper/options.md'
+    const ready = event(
+      'document_ready',
+      'unsampled/cheaper',
+      { produces: path, asked: '(a), (b), (c) or (d)?', waits: true, bytes: 10 },
+      1,
+    )
+    const ask = (about: string | null) =>
+      event(
+        'question_asked',
+        null,
+        {
+          id: 'q7',
+          question: 'After those, what should be built next?',
+          options: ['Both', 'Neither'],
+          recommended: 0,
+          by: 'orchestrator',
+          to: 'person',
+          ...(about === null ? {} : { about }),
+        },
+        2,
+      )
+    for (const about of [
+      `doc:unsampled/cheaper:${path}`,
+      'doc:unsampled/cheaper',
+      'document:unsampled/cheaper',
+    ]) {
+      const one = fold([ready, ask(about)])
+      expect(one).toHaveLength(1)
+      expect(one[0]).toMatchObject({
+        kind: 'document',
+        key: `doc:unsampled/cheaper:${path}`,
+        group: 'asks',
+        owner: 'person',
+        says: 'After those, what should be built next?',
+        options: ['Both', 'Neither'],
+        recommended: 0,
+        asked: 'q7',
+      })
+      expect(documentOf(one[0]!)).toEqual({ task: 'unsampled/cheaper', path })
+    }
+    // No `about` is never guessed from the words: two items, as it was asked.
+    expect(fold([ready, ask(null)]).map((one) => one.kind)).toEqual(['document', 'asked'])
+    // A key that names nothing waiting joins nothing.
+    expect(fold([ready, ask('doc:unsampled/other')])).toHaveLength(2)
+  })
+
+  it('joins a question an agent asked to the document it handed over, and its stop with it', () => {
+    const path = 'p/plan.md'
+    const ready = event('document_ready', 'tade/plan', { produces: path, waits: true }, 1)
+    const asked = event(
+      'question_asked',
+      'tade/plan',
+      { id: 'q8', question: 'A or B?', options: ['A', 'B'], by: 'agent', to: 'orchestrator' },
+      2,
+    )
+    const stopped = task({ task: 'tade/plan', mark: 'needs-you', reason: 'asked a question' })
+    const one = fold([ready, asked], [stopped])
+    expect(one).toHaveLength(1)
+    // With Tade first as a question, but a document waits on the person all the same.
+    expect(one[0]).toMatchObject({ kind: 'document', owner: 'person', group: 'asks', asked: 'q8' })
+    // Nobody asked: read and decide, under its own heading.
+    const alone = fold([event('document_ready', 'tade/plan', { produces: path }, 1)])
+    expect(alone[0]).toMatchObject({ group: 'decide', says: 'read and decide', asked: null })
+    // Answered, and decided by that answer: gone.
+    const answered = event('question_answered', 'tade/plan', { id: 'q8', answer: 'A' }, 3)
+    const decided = event(
+      'document_triaged',
+      'tade/plan',
+      { path, by: 'person', decided: 'A', via: 'answer' },
+      3,
+    )
+    expect(fold([ready, asked, answered, decided])).toEqual([])
   })
 
   it('takes a proposal off once it is decided, and the trace says who decided', () => {

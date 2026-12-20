@@ -2,9 +2,10 @@
 // in turn — the design chosen for the window's Inbox (`view/decisions.ts`) and
 // drawn the same way here. Where it came from first (`project › agent`, its
 // kind and how long it has waited, `n of m` with ‹ ›), what it asks whole,
-// its answers numbered and a row apart with the recommended one in amber, the
-// doors (Open, Later) a quieter group under them, and handing it to Tade a
-// line at the foot — never one of the answers. After an answer the next item
+// the document it is about as a link where it is about one, its answers
+// numbered and a row apart with the recommended one in amber, and the doors
+// (Open, Hand to Tade, Later) a quieter group under them — handing it over is
+// a button that opens the line to Tade with the item on it, never an answer. After an answer the next item
 // is in front at once, with a line saying what was done; Up next is what comes
 // after it.
 //
@@ -82,13 +83,14 @@ export function inboxCardOf(ctx, opts) {
   const main = button('', { kind: 'main icard-main' })
   main.addEventListener('click', () => main.tadePress?.())
   const open = el('a', { class: 'btn icard-open', text: 'Open agent' })
+  // Handing it to Tade is a door beside Later: it opens the line to Tade
+  // with the item already said on it, for the person to finish.
+  const hand = button('Hand to Tade', { kind: 'icard-hand', does: () => handOver() })
   const later = button('Later', { does: () => step(1, true) })
-  into(doors, main, open, later)
-  const foot = el('div', { class: 'icard-foot' })
-  const handWords = el('span', { class: 'icard-else', text: 'Something else?' })
-  const hand = button('Hand to Tade', { kind: 'bare icard-hand', does: () => handOver() })
-  into(foot, handWords, hand)
-  into(card, top, kind, asked, answers, own, came, doors, foot)
+  into(doors, main, open, hand, later)
+  // The document it is about, a link that reads it, under what it asks.
+  const doc = el('a', { class: 'icard-doc' })
+  into(card, top, kind, asked, doc, answers, own, came, doors)
 
   const nextPart = el('section', { class: 'up-next', attrs: { 'aria-label': 'Up next' } })
   const nextHead = el('h3', { class: 'up-next-h' })
@@ -257,7 +259,14 @@ export function inboxCardOf(ctx, opts) {
     if (acts.open !== null && open.getAttribute('href') !== acts.open)
       open.setAttribute('href', acts.open)
     later.hidden = queue.length < 2
-    foot.hidden = !handing()
+    hand.hidden = !handing()
+    // A document with a question on it reads by this link, the open door above saying Read it.
+    const reads = row.kind === 'doc' && acts.open !== null
+    doc.hidden = !reads
+    if (reads) {
+      textIn(doc, `¶ ${row.doc?.name ?? 'the document'} · read it`)
+      if (doc.getAttribute('href') !== acts.open) doc.setAttribute('href', acts.open)
+    }
 
     const ahead = upNextOf(queue, itemIdOf(row), UP_NEXT)
     textIn(nextHead, ahead.all === 0 ? 'Nothing after this one' : `Up next · ${ahead.all}`)
