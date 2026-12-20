@@ -48,6 +48,7 @@ import {
   wanted,
 } from './models.ts'
 import { promptExtension, promptParts } from './prompt.ts'
+import { openLaunchRoot } from './resume.ts'
 import type { Drawn, Said } from './said.ts'
 import { sessionOf, Watcher } from './signals.ts'
 import { replayInStore } from './store-history.ts'
@@ -534,20 +535,7 @@ async function open(): Promise<void> {
     },
     context,
   )
-  const first = wanted(
-    launch.model ? { provider: launch.model.provider, id: launch.model.modelId } : undefined,
-    launch.thinking ?? undefined,
-  )
-  root = await harness.root(context, {
-    agent: {
-      ...(first.model ? { model: first.model } : {}),
-      ...(first.thinking ? { thinkingLevel: first.thinking as never } : {}),
-    },
-  })
-  // What Tade says may have changed since the conversation began — a note, a new tool — and the
-  // folder is wherever the task works now: both said again at every start. The model is not:
-  // a conversation keeps the one it is on (`resumeKeeps`).
-  await root.configure({ instructions: launch.instructions || null, cwd }, context)
+  root = await openLaunchRoot(harness, launch, cwd, context)
   const agent = await root.agent(context)
   let model = agent.model ?? null
   if (model) await reach(model)

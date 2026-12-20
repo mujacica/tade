@@ -50,6 +50,7 @@ import {
   wanted,
 } from './models.ts'
 import { promptExtension, promptParts } from './prompt.ts'
+import { openLaunchRoot } from './resume.ts'
 import type { Drawn, Said } from './said.ts'
 import { sessionOf, Watcher } from './signals.ts'
 import { replayInStore } from './store-history.ts'
@@ -695,21 +696,8 @@ export class Agent {
     void harness.closed.then((end) => {
       if (end.kind === 'failed' && !this.ended) void this.end(1, 'its store failed')
     })
-    const first = wanted(
-      this.launch.model
-        ? { provider: this.launch.model.provider, id: this.launch.model.modelId }
-        : undefined,
-      this.launch.thinking ?? undefined,
-    )
-    const root = await harness.root(context, {
-      agent: {
-        ...(first.model ? { model: first.model } : {}),
-        ...(first.thinking ? { thinkingLevel: first.thinking as never } : {}),
-      },
-    })
+    const root = await openLaunchRoot(harness, this.launch, cwd, context)
     this.root = root
-    // Said again at every start: a note, a new tool, the folder it works in now.
-    await root.configure({ instructions: this.launch.instructions || null, cwd }, context)
     const agent = await root.agent(context)
     let model = agent.model ?? null
     if (model && this.boxed) {

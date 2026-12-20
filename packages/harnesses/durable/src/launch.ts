@@ -18,8 +18,13 @@ export const DurableLaunch = z.object({
   record: z.string().optional(),
   /** Where the lane leaves the last plan reading it heard, for the adapter's `limits()`. */
   limits: z.string().min(1),
-  /** The model a new conversation starts on; a conversation it comes back to keeps its own. */
+  /** The model a new conversation starts on, or a start gives a resumed conversation. */
   model: Ref.nullable(),
+  /**
+   * Whether this launch handed a model to replace the one a resumed conversation has.
+   * False for a launch that leaves the session's model alone; old launch files read as false.
+   */
+  modelGiven: z.boolean().default(false),
   /** The family that model came from, where it came from one. */
   family: z.string().nullable().default(null),
   thinking: z.enum(THINKING_LEVELS).nullable().default(null),

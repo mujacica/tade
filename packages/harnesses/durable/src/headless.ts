@@ -29,6 +29,7 @@ import { readLaunch } from './launch.ts'
 import { CLAUDE_CODE, type ModelRef, refName, wanted } from './models.ts'
 import { loadModules, modulesExtension } from './modules.ts'
 import { skillsIn, skillsText } from './prompt.ts'
+import { openLaunchRoot } from './resume.ts'
 import type { Said } from './said.ts'
 import { Watcher } from './signals.ts'
 import { HeadlessIn, type HeadlessOut, lineOf } from './wire.ts'
@@ -373,14 +374,7 @@ async function open(): Promise<void> {
     first.model = there
   }
   if (first.model) await reach(first.model)
-  root = await harness.root(context, {
-    agent: {
-      ...(first.model ? { model: first.model } : {}),
-      ...(first.thinking ? { thinkingLevel: first.thinking as never } : {}),
-    },
-  })
-  // What Tade tells it is said again at every start, so nothing it was first told is pinned.
-  await root.configure({ instructions: launch.instructions || null, cwd }, context)
+  root = await openLaunchRoot(harness, launch, cwd, context, first)
   const agent = await root.agent(context)
   if (agent.model) await reach(agent.model)
   modelName = agent.model ? refName(agent.model) : null
