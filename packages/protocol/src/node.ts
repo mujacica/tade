@@ -248,6 +248,13 @@ export const Launch = z.strictObject({
   /** The model, as the harness resolves it. Its default unless said. */
   model: z.string().min(1).max(200).optional(),
   /**
+   * The route's fallback model, spelled as `model` is, to move to when the
+   * first refuses on content policy — only where the harness declares it
+   * does (`capabilities.refusalFallback`), so a node older than the field is
+   * asked nothing it would refuse.
+   */
+  fallback: z.string().min(1).max(200).optional(),
+  /**
    * What Tade tells every agent and the tools it lends it (`BoxExtras`),
    * packed (`packed.ts`): Tade's agent prompt with the extensions' words, and
    * the tool list its harness registers, which a frame would not hold whole.

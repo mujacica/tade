@@ -133,6 +133,12 @@ export interface AgentStart {
   route: RouteKind
   prompt?: string
   model?: string
+  /**
+   * The route's fallback model, spelled as `model` is, for a content-policy
+   * refusal — sent only where there is one, so a node older than the field
+   * is asked nothing it would refuse.
+   */
+  fallback?: string
   git?: Record<string, string>
   cols?: number
   rows?: number
@@ -1205,6 +1211,7 @@ export class Nodes implements Lanes {
         lane: agentLane(agent.task),
         ...(agent.prompt ? { prompt: agent.prompt } : {}),
         ...(agent.model ? { model: agent.model } : {}),
+        ...(agent.fallback ? { fallback: agent.fallback } : {}),
         ...(extras ? { extras } : {}),
         cols: agent.cols ?? 120,
         rows: agent.rows ?? 40,
@@ -1274,6 +1281,7 @@ export class Nodes implements Lanes {
     /** Tunnels its box may open beside its route's own (`boxes.allow`) as they read now; none unless said. */
     allow?: readonly string[]
     model?: string
+    fallback?: string
     told?: AgentStart['told']
     cols?: number
     rows?: number
@@ -1324,6 +1332,7 @@ export class Nodes implements Lanes {
       box,
       lane: agentLane(agent.task),
       ...(agent.model ? { model: agent.model } : {}),
+      ...(agent.fallback ? { fallback: agent.fallback } : {}),
       ...(extras ? { extras } : {}),
       cols: agent.cols ?? 120,
       rows: agent.rows ?? 40,

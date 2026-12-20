@@ -4,6 +4,7 @@ import { spendFrom } from '@tade/core'
 import type { WorkerSpec } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
+import type { BoxedAgents, BoxedStart } from '../src/boxed.ts'
 import { EventLog } from '../src/events.ts'
 import { Workbench } from '../src/workbench.ts'
 import { WorkerSupervisor } from '../src/workers.ts'
@@ -165,5 +166,91 @@ describe('the fallback a start is handed', () => {
     await start(client)
     expect(adapter.specs[0]?.model).toEqual({ id: 'faux/opus' })
     expect(adapter.specs[0]?.fallback).toBeUndefined()
+  })
+})
+
+describe('the fallback a boxed start is handed', () => {
+  const opened: Array<{ client: Workbench; journal: EventLog }> = []
+  afterEach(async () => {
+    for (const { client, journal } of opened.splice(0)) {
+      for (const task of ['app/fix']) await client.stopAgent(task).catch(() => {})
+      await client.close()
+      await journal.close()
+    }
+  })
+
+  /** A server's workbench: the boxes scripted, keeping every start and reopen handed. */
+  const open = async (make: () => CaptureAdapter) => {
+    const repo = mkrepo()
+    repo.commit('first')
+    const home = tmp('tade-refusal-boxed-')
+    writeFileSync(
+      join(home, 'config.yaml'),
+      [
+        'workers:',
+        '  routes:',
+        '    default:',
+        '      harness: durable',
+        '      model: faux/opus',
+        '      fallback: faux/haiku',
+        'projects:',
+        '  app:',
+        '    root: ROOT',
+        '',
+      ]
+        .join('\n')
+        .replaceAll('ROOT', repo.root),
+    )
+    const adapter = make()
+    const started: BoxedStart[] = []
+    const reopened: Array<{ task: string; model?: string; fallback?: string }> = []
+    const agents: BoxedAgents = {
+      start: async (agent) => {
+        started.push(agent)
+        return { node: 'n', box: 'b', lane: `${agent.task}/agent` }
+      },
+      stop: async () => true,
+      reopen: async (agent) => {
+        reopened.push(agent)
+        return { node: 'n', box: 'b', lane: `${agent.task}/agent` }
+      },
+    }
+    const journal = await EventLog.open({ path: join(home, 'events.jsonl') })
+    const client = await Workbench.open({
+      home,
+      version: '9.9.9',
+      harnessHome: tmp('tade-refusal-own-'),
+      harnesses: { durable: () => adapter },
+      held: { journal, agents },
+    })
+    opened.push({ client, journal })
+    const task = await client.createTask({
+      project: 'app',
+      slug: 'fix',
+      intent: 'fix it',
+      workspace: 'checkout',
+    })
+    return { client, adapter, started, reopened, task, repo }
+  }
+
+  it('hands the route’s fallback to the boxes with the model, where the harness declares it', async () => {
+    const { client, started, task, repo } = await open(() => withFallback(new CaptureAdapter()))
+    await client.startAgent({ task: task.id, cwd: repo.root, prompt: 'fix it', pastLimit: true })
+    // Spelled as the route spells it, as the model beside it is.
+    expect(started[0]?.model).toBe('faux/opus')
+    expect(started[0]?.fallback).toBe('faux/haiku')
+  })
+
+  it('hands a boxed agent coming back the same fallback a lane coming back is handed', async () => {
+    const { client, reopened, task, repo } = await open(() => withFallback(new CaptureAdapter()))
+    await client.reopenAgent({ task: task.id, cwd: repo.root })
+    expect(reopened[0]?.fallback).toBe('faux/haiku')
+  })
+
+  it('hands a box nothing where the harness declares no fallback: a wish nothing reads', async () => {
+    const { client, started, task, repo } = await open(() => new CaptureAdapter())
+    await client.startAgent({ task: task.id, cwd: repo.root, prompt: 'fix it', pastLimit: true })
+    expect(started[0]?.model).toBe('faux/opus')
+    expect(started[0]?.fallback).toBeUndefined()
   })
 })

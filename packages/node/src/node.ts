@@ -280,6 +280,8 @@ export interface LaunchOptions {
   lane: string
   prompt?: string
   model?: string
+  /** The route's fallback model, spelled as `model` is, for a content-policy refusal. */
+  fallback?: string
   /** What Tade tells it and lends it, beside its harness's own (`BoxExtras`). */
   extras?: BoxExtras
   cols: number
@@ -1780,6 +1782,7 @@ export class NodeAgent {
       cwd,
       ...(opts.prompt ? { prompt: opts.prompt } : {}),
       ...(opts.model ? { model: opts.model } : {}),
+      ...(opts.fallback ? { fallback: opts.fallback } : {}),
       ...(extras ? { extras } : {}),
     })
     const id = opts.lane as LaneId

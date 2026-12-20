@@ -77,6 +77,12 @@ export interface BoxedStart {
   /** The opening instruction, said once, at this launch. */
   prompt: string
   model?: string
+  /**
+   * The route's fallback model, spelled as `model` is, to move to when the
+   * first refuses on content policy — handed only where the harness declares
+   * it does (`capabilities.refusalFallback`), as a lane's is.
+   */
+  fallback?: string
   /** What it is told and lent, composed once its box says where it works. */
   told?: (workdir: string | null) => Promise<BoxedTold>
   repo?: BoxedRepo
@@ -116,6 +122,7 @@ export interface BoxedAgents {
   reopen?(agent: {
     task: string
     model?: string
+    fallback?: string
     told?: BoxedStart['told']
   }): Promise<{ node: string; box: string; lane: string }>
   /**

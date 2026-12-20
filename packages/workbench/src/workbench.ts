@@ -2528,9 +2528,12 @@ export class Workbench {
     if (req.prompt === '') {
       if (!boxed.reopen)
         throw new Error(`coming back to ${req.task}'s agent in its box ${NOT_FROM_HERE}`)
+      // The route's fallback, handed as a lane's coming back is (`launchAgent`).
+      const fallback = await this.fallbackFor(req.task, harness, this.adapterFor(harness))
       const where = await boxed.reopen({
         task: req.task,
         ...(req.model ? { model: req.model.id } : {}),
+        ...(fallback ? { fallback: fallback.id } : {}),
         told,
       })
       const at = Date.now()
@@ -2541,7 +2544,11 @@ export class Workbench {
     const project = req.task.split('/')[0] ?? ''
     const { role, kind, budget } = await this.taskRoute(req.task)
     const route = resolveRoute(this.config, { ...(project ? { project } : {}), role })
-    const model = req.model ?? (await this.modelFor(req.task, harness, this.adapterFor(harness)))
+    const adapter = this.adapterFor(harness)
+    const model = req.model ?? (await this.modelFor(req.task, harness, adapter))
+    // The route's fallback model, handed as a lane's is (`launchAgent`): only
+    // where the harness declares it moves on a content-policy refusal.
+    const fallback = await this.fallbackFor(req.task, harness, adapter)
     // Its harness's own provider under the route, never another harness's.
     const provider = routeIn(route, harness).provider ?? model?.provider
     const repo = await this.repoForBox(req.task, req.cwd)
@@ -2556,6 +2563,7 @@ export class Workbench {
       ...(provider ? { provider } : {}),
       prompt: req.prompt,
       ...(model ? { model: model.id } : {}),
+      ...(fallback ? { fallback: fallback.id } : {}),
       told: setup
         ? async (workdir) =>
             this.toldInBox(req, harness, workdir, await this.readyBox(req.task, setup))

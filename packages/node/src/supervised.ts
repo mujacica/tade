@@ -262,6 +262,8 @@ export class Supervision {
     cwd: string
     prompt?: string
     model?: string
+    /** The route's fallback model, spelled as `model` is, for a content-policy refusal. */
+    fallback?: string
     extras?: BoxExtras
   }): Promise<{
     run: RunId
@@ -281,6 +283,7 @@ export class Supervision {
     cwd: string
     prompt?: string
     model?: string
+    fallback?: string
     extras?: BoxExtras
   }): Promise<{
     run: RunId
@@ -294,6 +297,7 @@ export class Supervision {
       cwd: opts.cwd,
       prompt: opts.prompt ?? '',
       ...(opts.model ? { model: { id: opts.model } } : {}),
+      ...(opts.fallback ? { fallback: { id: opts.fallback } } : {}),
       ...(extras ? { extras } : {}),
     }
     await this.supervisor.start({ ...spec, spentBy: 'egress' })
