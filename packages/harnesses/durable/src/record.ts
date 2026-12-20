@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { createGunzip, createGzip } from 'node:zlib'
@@ -84,19 +83,31 @@ export async function archiveConversation(runDir: string, task: string): Promise
   return forgetConversation(runDir, task)
 }
 
+/** Where archives are kept decompressed while they are read: Tade's own, never the system's temp. */
+export function openedDir(runDir: string): string {
+  return join(archiveDir(runDir), 'open')
+}
+
 /**
  * The store a task's conversation can be read from: its own while there is one, else its archive
- * decompressed into a temporary file (kept while the archive is unchanged, so reading it again is
- * not decompressing it again). Null where there is neither.
+ * decompressed into `open/` beside it (kept while the archive is unchanged, so reading it again is
+ * not decompressing it again). Every copy whose archive has gone or changed since is taken away
+ * here, so the sweep letting go of an archive lets go of its copy at the next read. Null where
+ * there is neither.
  */
 export async function readableStore(runDir: string, task: string): Promise<string | null> {
   const store = storePath(runDir, task)
   if (await exists(store)) return store
   const archived = await stat(archivePath(runDir, task)).catch(missing)
-  if (archived === null) return null
-  const key = createHash('sha1').update(`${archivePath(runDir, task)}\0${archived.mtimeMs}`)
-  const open = join(tmpdir(), `tade-archived-${key.digest('hex').slice(0, 16)}.sqlite`)
+  const dir = openedDir(runDir)
+  const open =
+    archived === null
+      ? null
+      : join(dir, `${conversationKey(task)}.${Math.round(archived.mtimeMs)}.sqlite`)
+  await dropStaleOpened(runDir, open)
+  if (open === null) return null
   if (await exists(open)) return open
+  await mkdir(dir, { recursive: true })
   const part = `${open}.${process.pid}.part`
   try {
     await pipeline(
@@ -109,6 +120,23 @@ export async function readableStore(runDir: string, task: string): Promise<strin
     await rm(part, { force: true })
   }
   return open
+}
+
+/** Each decompressed copy but `keep` whose archive is gone or was written again since. */
+async function dropStaleOpened(runDir: string, keep: string | null): Promise<void> {
+  const dir = openedDir(runDir)
+  const names = await readdir(dir).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === 'ENOENT') return [] as string[]
+    throw err
+  })
+  for (const name of names) {
+    const path = join(dir, name)
+    if (path === keep || name.endsWith('.part')) continue
+    const [key, at] = name.split('.')
+    const archived = await stat(join(archiveDir(runDir), `${key}.sqlite.gz`)).catch(missing)
+    if (archived !== null && `${Math.round(archived.mtimeMs)}` === at) continue
+    await rm(path, { force: true })
+  }
 }
 
 /** Every archived conversation, by its key, with its size and when it was archived. */
