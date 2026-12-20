@@ -35,4 +35,26 @@ describe('opening an agent from Search', () => {
       agent: 'tade/answering',
     })
   })
+
+  it('says when a local agent has no pane, and leaves the selection untouched', () => {
+    let state = initialState()
+    const before = state
+    const wire = {
+      get state() {
+        return state
+      },
+      put: (next: typeof state) => {
+        state = next
+      },
+      now: () => 0,
+    } as unknown as Wiring
+
+    showAgent(wire, 'unsampled/missing', null)
+
+    expect(state.notice).toBe("I don't have a pane for unsampled/missing.")
+    expect(state.focused).toBe(before.focused)
+    expect(state.project).toBe(before.project)
+    expect(state.machine).toBe(before.machine)
+    expect(state.elsewhere).toBe(before.elsewhere)
+  })
 })
