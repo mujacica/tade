@@ -39,6 +39,8 @@ let full = false
 let low = false
 /** Low enough for the line only while it asks, as the Duo's small screen. */
 let lowAsked = false
+/** Whether Stop belongs in the phone composer rather than the head. */
+let phone = true
 let turned: (() => void)[] = []
 let doc: StillDocument
 let made: { path: string; on: Map<string, (event: { data: string }) => void>; closed: boolean }[] =
@@ -81,10 +83,13 @@ beforeEach(() => {
   full = false
   low = false
   lowAsked = false
+  phone = true
   turned = []
   Reflect.set(globalThis, 'matchMedia', (query: string) => ({
     get matches() {
-      return query.includes('700px') ? low || lowAsked : true
+      if (query.includes('700px')) return low || lowAsked
+      if (query.includes('max-width: 720px')) return phone
+      return true
     },
     addEventListener: (_kind: string, hear: () => void) => turned.push(hear),
   }))
@@ -1170,18 +1175,28 @@ describe('its menu', () => {
     dialog.querySelectorAll('.wmenu-item').map((one) => one.firstElementChild?.textContent)
   const onHead = (node: StillElement) =>
     node.querySelectorAll('.acts > *').map((one) => one.textContent)
+  const onDock = (node: StillElement) =>
+    node.querySelectorAll('.agent-dock-stop > .head-primary').map((one) => one.textContent)
 
   const tabsOf = (node: StillElement) =>
     node.querySelectorAll('.mtabs > .tree-tab').map((one) => one.textContent)
 
   it('has one press on its head for the state it is in, where to look as tabs, and the rest in its menu', async () => {
     const upright = await menu()
-    // Working: Stop, and never beside where to look.
-    expect(onHead(upright.page.node)).toEqual(['Stop'])
+    // Working: Stop is in the phone composer, never beside where to look.
+    expect(onHead(upright.page.node)).toEqual([])
+    expect(onDock(upright.page.node)).toEqual(['Stop'])
     // Named and grouped as the window's pane names its tabs.
     expect(tabsOf(upright.page.node)).toEqual(['agent', 'shell', 'actions'])
     expect(items(upright.dialog).slice(0, 4)).toEqual(['Timeline', 'Done', 'Set aside', 'Changes'])
     expect(items(upright.dialog)).not.toContain('Stop')
+  })
+
+  it('keeps Stop on the head at laptop width', async () => {
+    phone = false
+    const { page } = await menu()
+    expect(onHead(page.node)).toEqual(['Stop'])
+    expect(onDock(page.node)).toEqual([])
   })
 
   it('has what the line on a phone on its side has no room for, and each once', async () => {
@@ -1190,7 +1205,8 @@ describe('its menu', () => {
       items: [...MENU, item('done', 'Mark finished', { kind: 'verb', verb: 'done' })],
       why: null,
     })
-    expect(onHead(page.node)).toEqual(['Stop'])
+    expect(onHead(page.node)).toEqual([])
+    expect(onDock(page.node)).toEqual(['Stop'])
     expect([...items(dialog)].slice(0, 5)).toEqual([
       'shell',
       'actions',
@@ -1274,13 +1290,19 @@ describe('its menu', () => {
 
   it('is as it was once the phone is upright again', async () => {
     const { page } = await menu()
-    const was = [onHead(page.node), page.saidIn('.mh h2'), page.saidIn('.todo summary')]
+    const was = [
+      onHead(page.node),
+      onDock(page.node),
+      page.saidIn('.mh h2'),
+      page.saidIn('.todo summary'),
+    ]
     const turn = (is: boolean) => {
       low = is
       for (const hear of turned) hear()
     }
     turn(true)
-    expect(onHead(page.node)).toEqual(['Stop'])
+    expect(onHead(page.node)).toEqual([])
+    expect(onDock(page.node)).toEqual(['Stop'])
     expect(page.saidIn('.wtop .about summary h2')).toBe('refill-limiter')
     expect(page.node.querySelector('.wtop .todo')).not.toBe(null)
     expect(page.node.querySelector('.wtop > .todo-list')).not.toBe(null)
@@ -1293,7 +1315,12 @@ describe('its menu', () => {
     todo.dispatchEvent(new StillEvent('toggle'))
     expect([about.open, todo.open]).toEqual([false, true])
     turn(false)
-    expect([onHead(page.node), page.saidIn('.mh h2'), page.saidIn('.todo summary')]).toEqual(was)
+    expect([
+      onHead(page.node),
+      onDock(page.node),
+      page.saidIn('.mh h2'),
+      page.saidIn('.todo summary'),
+    ]).toEqual(was)
     expect(page.node.querySelector('.wtop .todo')).toBe(null)
     // A request has no line of its own there.
     turn(true)

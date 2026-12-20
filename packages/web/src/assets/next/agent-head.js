@@ -6,6 +6,7 @@
 
 import { kindOf, runSummary, standsAlone, tokensSaid, took } from '../call-words.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { agentCost, agentTokens } from '../figures.js'
 import { foldedIn, stepIn, stepOf, stepSaid } from './agent-row.js'
 import { button } from './make.js'
 import { doingSaid } from './words.js'
@@ -113,9 +114,36 @@ export function footOf(task, now) {
 }
 
 function moment(at) {
+  if (typeof at === 'number') return Number.isFinite(at) ? at : null
   if (typeof at !== 'string') return null
   const ms = Date.parse(at)
   return Number.isNaN(ms) ? null : ms
+}
+
+/** The phone header's one scrolling line: model, thinking, tokens, time and any cost. */
+export function phoneVitalsOf(task, now) {
+  if (task === null || task === undefined) return ''
+  const vitals = task.vitals ?? null
+  const spend = vitals?.row?.spend ?? task.spend ?? null
+  const worked = vitals?.worked ?? null
+  let elapsed = null
+  if (worked !== null) {
+    const began = moment(worked.since)
+    const ms = worked.ms + (began === null ? 0 : Math.max(0, now - began))
+    if (ms > 0) elapsed = ms
+  }
+  const tokens =
+    spend === null && vitals?.tokens != null
+      ? `${tokensSaid(vitals.tokens.input + vitals.tokens.output)} tok`
+      : agentTokens(spend)
+  return [
+    headOf(task).model,
+    vitals?.thinking ?? '',
+    tokens,
+    agentCost(spend, elapsed, worked?.unknown === true),
+  ]
+    .filter((one) => one !== '')
+    .join(' · ')
 }
 
 /** What a list draws: a run whose every step runs is the line over the box's. */
@@ -377,7 +405,21 @@ function blockIn(node, part, view) {
 }
 
 /** The phone's compact header, loaded with the rest of an agent's head. */
-export function mobileHeaderOf({ ctx, over, head, tabs, about, tools, title, row }) {
+export function mobileHeaderOf({
+  ctx,
+  over,
+  head,
+  tabs,
+  about,
+  tools,
+  title,
+  row,
+  now = () => Date.now(),
+}) {
+  const name = el('div', { class: 'agent-name' })
+  const vitals = el('div', { class: 'agent-vitals' })
+  title.before(name)
+  into(name, title, vitals)
   const aboutToggle = button('', {
     kind: 'bare about-toggle',
     icon: 'chevron',
@@ -392,15 +434,13 @@ export function mobileHeaderOf({ ctx, over, head, tabs, about, tools, title, row
     aboutToggle.setAttribute('aria-expanded', String(about.open))
     classOn(aboutToggle, 'is-open', about.open)
   })
-  const machine = button('Machines', {
+  const machine = button('', {
     kind: 'bare agent-machine',
-    label: 'Machines: choose a machine or open the Inbox',
-    does: () => {
-      const places = ctx.store?.().places ?? []
-      if (places.length > 1) ctx.openSheet()
-      else ctx.inbox()
-    },
+    label: 'Open machines and screens',
+    does: () => ctx.openSheet(),
   })
+  machine.setAttribute('aria-haspopup', 'dialog')
+  machine.setAttribute('aria-controls', 'phone-drawer')
   machine.prepend(el('span', { class: 'brand', attrs: { 'aria-hidden': 'true' } }))
   head.prepend(machine)
   const bar = el('div', { class: 'agent-bar is-compact' })
@@ -410,12 +450,16 @@ export function mobileHeaderOf({ ctx, over, head, tabs, about, tools, title, row
     aboutToggle,
     seat(low) {
       classOn(bar, 'is-compact', !low)
+      if (!low && title.parentNode !== name) name.prepend(title)
     },
     update({ agent }) {
       document.body.classList.toggle('on-agent', agent)
       aboutToggle.hidden = !agent
-      const name = row()?.name ?? ''
-      if (title.title !== name) title.title = name
+      const task = row()?.task ?? null
+      textIn(vitals, agent ? phoneVitalsOf(task, now()) : '')
+      vitals.hidden = !agent
+      const said = row()?.name ?? ''
+      if (title.title !== said) title.title = said
     },
     rest() {
       document.body.classList.remove('on-agent')

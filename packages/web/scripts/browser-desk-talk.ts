@@ -365,8 +365,8 @@ async function keyboard(
     note(
       'keyboard nav',
       'phone',
-      (await page.evaluate(`getComputedStyle(document.querySelector('.tabs')).display`)) === 'none',
-      'the bottom nav is hidden',
+      (await page.evaluate(`document.querySelector('body > .tabs') === null`)) as boolean,
+      'the screen links are in the closed drawer',
     )
     note(
       'keyboard dock',
@@ -380,7 +380,7 @@ async function keyboard(
       scroll !== null && scroll.bottom > scroll.top,
       `${scroll?.top}–${scroll?.bottom} of conversation`,
     )
-    note('keyboard inset', 'phone', input?.paddingLeft === '0px', input?.paddingLeft ?? 'missing')
+    note('keyboard inset', 'phone', input?.paddingLeft === '8px', input?.paddingLeft ?? 'missing')
     if (shots !== null) await page.screenshot({ path: join(shots, 'keyboard-focus.png') })
 
     await page.evaluate(`(() => { document.activeElement?.blur() })()`)
@@ -395,10 +395,597 @@ async function keyboard(
       latest !== null &&
         above !== null &&
         latest.bottom <= above.top &&
-        latest.position === 'static',
+        latest.position === 'absolute' &&
+        Math.abs((latest.left + latest.right) / 2 - size.width / 2) <= 2,
       `${latest?.top}–${latest?.bottom}, composer at ${above?.top}`,
     )
     if (shots !== null) await page.screenshot({ path: join(shots, 'keyboard-newest.png') })
+  } finally {
+    await context.close()
+  }
+}
+
+/** The phone drawer and composer at 390×844, with iOS's visual viewport moved. */
+async function phoneLayout(made: Engine, origin: string, state: object): Promise<void> {
+  const size = SIZES[0] as (typeof SIZES)[number]
+  const context = await contextOf(made, size, true, state)
+  await context.addInitScript({
+    content: `(() => {
+      class View extends EventTarget { height = ${size.height}; scale = 1; offsetTop = 0 }
+      const view = new View()
+      Object.defineProperty(window, 'visualViewport', { configurable: true, value: view })
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: ${size.height}, writable: true })
+      window.__view = view
+    })()`,
+  })
+  const page = await context.newPage()
+  const until = async (body: string) => {
+    for (let at = 0; at < 250; at += 1) {
+      if (await page.evaluate(body)) return
+      await page.waitForTimeout(20)
+    }
+    throw new Error(`the phone condition did not hold: ${body}`)
+  }
+  const shown = (selector: string) =>
+    page.evaluate(`(() => {
+      const one = document.querySelector(${JSON.stringify(selector)})
+      if (!one) return false
+      const style = getComputedStyle(one)
+      return style.display !== 'none' && style.visibility !== 'hidden' && one.getClientRects().length > 0
+    })()`) as Promise<boolean>
+  const shot = async (name: string) => {
+    if (shots !== null) await page.screenshot({ path: join(shots, name) })
+  }
+  try {
+    if (shots !== null) await mkdir(shots, { recursive: true })
+    world(manyLines(80), { busy: true, since: NOW - 72_000, whose: mine })
+    await page.goto(`${origin}/?v=you`)
+    await until(`document.body.classList.contains('on-inbox')`)
+    await page.waitForTimeout(300)
+    note('phone inbox has no global composer', 'phone', !(await shown('.talk-dock')), 'Inbox')
+    note(
+      'phone bottom nav is gone',
+      'phone',
+      (await page.evaluate(`document.querySelector('body > .tabs') === null`)) as boolean,
+      'the screen links are seated in the drawer',
+    )
+    await shot('phone-inbox.png')
+
+    const logo = (await page.evaluate(`document.querySelector('.phone-brand') !== null`)) as boolean
+    note('phone logo opens a drawer', 'phone', logo, String(logo))
+    if (logo) {
+      await page.click('.phone-brand')
+      await until(`document.querySelector('.phone-drawer')?.open === true`)
+      const drawer = (await page.evaluate(`(() => {
+        const one = document.querySelector('.phone-drawer')
+        const r = one.getBoundingClientRect()
+        const machines = one.querySelector('.drawer-machines').getBoundingClientRect()
+        const nav = one.querySelector('.drawer-nav').getBoundingClientRect()
+        return { left: r.left, top: r.top, width: r.width, height: r.height,
+          machinesBottom: machines.bottom, navTop: nav.top,
+          count: one.querySelectorAll('.drawer-machine').length }
+      })()`)) as {
+        left: number
+        top: number
+        width: number
+        height: number
+        machinesBottom: number
+        navTop: number
+        count: number
+      }
+      note(
+        'phone drawer is on the left',
+        'phone',
+        drawer.left === 0 && drawer.top === 0 && drawer.width < size.width && drawer.height > 600,
+        JSON.stringify(drawer),
+      )
+      note(
+        'phone machines precede screens',
+        'phone',
+        drawer.machinesBottom <= drawer.navTop && drawer.count > 0,
+        `${drawer.count} machines, ${drawer.machinesBottom} ≤ ${drawer.navTop}`,
+      )
+      const pill = (await page.evaluate(`(() => {
+        const link = [...document.querySelectorAll('.phone-drawer .tab')]
+          .find((one) => one.textContent.includes('Inbox'))
+        const word = link.children[1].getBoundingClientRect()
+        const count = link.querySelector('.n')
+        const box = count.getBoundingClientRect()
+        const style = getComputedStyle(count)
+        return { position: style.position, radius: style.borderRadius,
+          overlap: box.left < word.right - 1, text: count.textContent,
+          labels: [...document.querySelectorAll('.phone-drawer .tab')].map((one) => one.textContent) }
+      })()`)) as {
+        position: string
+        radius: string
+        overlap: boolean
+        text: string
+        labels: string[]
+      }
+      note(
+        'phone Inbox count is a pill beside the word',
+        'phone',
+        pill.position === 'static' && !pill.overlap && Number.parseFloat(pill.radius) >= 20,
+        JSON.stringify(pill),
+      )
+      note(
+        'phone drawer holds every screen',
+        'phone',
+        ['Agents', 'Inbox', 'Tade', 'Settings'].every((word) =>
+          pill.labels.some((one) => one.includes(word)),
+        ),
+        pill.labels.join(' | '),
+      )
+      await shot('phone-drawer.png')
+      await page.click('.phone-drawer .sheet-close')
+      await until(`document.querySelector('.phone-drawer').hidden === true`)
+    }
+
+    await page.goto(origin + OPEN)
+    await ready(page)
+    await page.waitForTimeout(300)
+    note('phone Tade keeps its composer', 'phone', await shown('.talk-dock'), 'Tade')
+    note(
+      'phone Tade draws no header row',
+      'phone',
+      (await page.evaluate(`getComputedStyle(document.querySelector('.tade > .mh')).display`)) ===
+        'none',
+      'the conversation starts under the top row',
+    )
+    note(
+      'phone Tade keeps an accessible heading',
+      'phone',
+      (await page.evaluate(
+        `document.querySelector('.talk-phone-heading [aria-level="1"]')?.textContent`,
+      )) === 'orchestrator',
+      'screen-reader-only heading',
+    )
+    const stop = (await page.evaluate(`(() => {
+      const one = document.querySelector('.talk-stop')
+      const send = document.querySelector('.talk-row .send')
+        const a = one.getBoundingClientRect()
+        const b = send.getBoundingClientRect()
+      return { words: getComputedStyle(one.querySelector('.btn-words')).display,
+        label: one.getAttribute('aria-label'), width: a.width, gap: b.left - a.right }
+    })()`)) as { words: string; label: string; width: number; gap: number }
+    note(
+      'phone Stop is an icon named Stop',
+      'phone',
+      stop.words === 'none' && stop.label === 'Stop' && stop.width <= 48,
+      JSON.stringify(stop),
+    )
+    note('phone Stop and Send have a gap', 'phone', stop.gap >= 4, `${stop.gap}px`)
+    const inset = await page.evaluate(
+      `getComputedStyle(document.querySelector('.talk-dock textarea')).paddingLeft`,
+    )
+    note(
+      'phone composer inset is tight',
+      'phone',
+      Number.parseFloat(String(inset)) <= 8,
+      String(inset),
+    )
+    await shot('phone-tade.png')
+
+    const pinned = (await page.evaluate(
+      `document.querySelector('.tade .latest').hidden`,
+    )) as boolean
+    await page.evaluate(`(() => {
+      const one = document.querySelector('.talk-scroll')
+      one.scrollTop = 0
+      one.dispatchEvent(new Event('scroll'))
+    })()`)
+    await until(`!document.querySelector('.tade .latest').hidden`)
+    const newest = (await page.evaluate(`(() => {
+      const one = document.querySelector('.tade .latest')
+      const dock = document.querySelector('.talk-dock')
+      const scroll = document.querySelector('.talk-scroll')
+      const tade = document.querySelector('.tade')
+      const a = one.getBoundingClientRect()
+      const b = dock.getBoundingClientRect()
+      const c = scroll.getBoundingClientRect()
+      const d = tade.getBoundingClientRect()
+      return { position: getComputedStyle(one).position, height: a.height,
+        centre: Math.abs((a.left + a.right - d.left - d.right) / 2),
+        above: a.bottom <= b.top, noRow: Math.abs(c.bottom - b.top) <= 1 }
+    })()`)) as {
+      position: string
+      height: number
+      centre: number
+      above: boolean
+      noRow: boolean
+    }
+    note('phone Newest shows only away from the newest', 'phone', pinned, String(pinned))
+    note(
+      'phone Newest is a short centred overlay with no row',
+      'phone',
+      newest.position === 'absolute' &&
+        newest.height <= 28 &&
+        newest.centre <= 2 &&
+        newest.above &&
+        newest.noRow,
+      JSON.stringify(newest),
+    )
+    const bounds = (await page.evaluate(`(() => {
+      const out = {}
+      for (const selector of ['.talk-dock', '.talk-field', '.talk-row', '.talk-clip',
+        '.talk-dock textarea', '.talk-stop', '.talk-row .send']) {
+        const r = document.querySelector(selector).getBoundingClientRect()
+        out[selector] = { left: r.left, right: r.right, width: r.width }
+      }
+      return out
+    })()`)) as Record<string, { left: number; right: number; width: number }>
+    note(
+      'phone composer and every button stay on screen',
+      'phone',
+      Object.values(bounds).every((one) => one.left >= -1 && one.right <= size.width + 1) &&
+        bounds['.talk-field']!.width >= size.width - 48,
+      JSON.stringify(bounds),
+    )
+    await shot('phone-newest.png')
+
+    await page.fill('.talk-dock textarea', 'A line being typed must stay visible. '.repeat(20))
+    await page.setInputFiles(
+      '.talk-dock input[type=file]',
+      Array.from({ length: 8 }, (_, at) => ({
+        name: `IMG_${at}.jpg`,
+        mimeType: 'image/png',
+        buffer: PICTURE,
+      })),
+    )
+    await page.waitForSelector('.chip:nth-child(8)')
+    const scrollBefore = (await page.evaluate('scrollY')) as number
+    await page.evaluate(`(() => {
+      window.__view.height = 481
+      window.__view.offsetTop = 40
+      window.__view.dispatchEvent(new Event('resize'))
+    })()`)
+    await until(`document.documentElement.classList.contains('keyboard-up')`)
+    await page.waitForTimeout(150)
+    const keyboard = (await page.evaluate(`(() => {
+      const dock = document.querySelector('.talk-dock').getBoundingClientRect()
+      const input = document.querySelector('.talk-dock textarea')
+      const box = input.getBoundingClientRect()
+      const chips = document.querySelector('.chips')
+      return { bottom: dock.bottom, top: dock.top, expected: visualViewport.offsetTop + visualViewport.height,
+        inputTop: box.top, inputBottom: box.bottom, inputHeight: box.height,
+        inputScrolls: input.scrollHeight > input.clientHeight,
+        chipsScroll: chips.scrollHeight > chips.clientHeight,
+        chipsOverflow: getComputedStyle(chips).overflowY,
+        bodyTop: getComputedStyle(document.body).top, scrollY }
+    })()`)) as {
+      bottom: number
+      top: number
+      expected: number
+      inputTop: number
+      inputBottom: number
+      inputHeight: number
+      inputScrolls: boolean
+      chipsScroll: boolean
+      chipsOverflow: string
+      bodyTop: string
+      scrollY: number
+    }
+    note(
+      'phone keyboard docks below the viewport offset',
+      'phone',
+      Math.abs(keyboard.bottom - keyboard.expected) <= 2 && keyboard.bodyTop === '40px',
+      JSON.stringify(keyboard),
+    )
+    note(
+      'phone typed words stay visible above the keyboard',
+      'phone',
+      keyboard.inputHeight > 0 &&
+        keyboard.inputTop >= keyboard.top &&
+        keyboard.inputBottom <= keyboard.bottom + 1,
+      `${keyboard.inputTop}–${keyboard.inputBottom} in ${keyboard.top}–${keyboard.bottom}`,
+    )
+    note(
+      'phone attachments and long words scroll inside',
+      'phone',
+      keyboard.inputScrolls && keyboard.chipsScroll && keyboard.chipsOverflow === 'auto',
+      JSON.stringify(keyboard),
+    )
+    note(
+      'phone keyboard does not jump the page',
+      'phone',
+      keyboard.scrollY === scrollBefore,
+      `${scrollBefore} → ${keyboard.scrollY}`,
+    )
+    await shot('phone-keyboard.png')
+
+    await page.evaluate(`(() => {
+      window.__view.height = 440
+      window.__view.offsetTop = 96
+      window.__view.dispatchEvent(new Event('scroll'))
+    })()`)
+    await page.waitForTimeout(150)
+    const moved = (await page.evaluate(`(() => {
+      const dock = document.querySelector('.talk-dock').getBoundingClientRect()
+      return { bottom: dock.bottom, expected: visualViewport.offsetTop + visualViewport.height,
+        top: document.documentElement.style.getPropertyValue('--room-top') }
+    })()`)) as { bottom: number; expected: number; top: string }
+    note(
+      'phone viewport scroll moves the dock with it',
+      'phone',
+      Math.abs(moved.bottom - moved.expected) <= 2 && moved.top === '96px',
+      JSON.stringify(moved),
+    )
+    await shot('phone-keyboard-scrolled.png')
+  } finally {
+    await context.close()
+  }
+}
+
+/** An agent's own header and composer, at phone and laptop widths. */
+async function agentLayout(
+  made: Engine,
+  origin: string,
+  state: object,
+  laptop = false,
+): Promise<void> {
+  const size = (laptop ? SIZES[6] : SIZES[0]) as (typeof SIZES)[number]
+  const context = await contextOf(made, size, true, state)
+  if (!laptop)
+    await context.addInitScript({
+      content: `(() => {
+        class View extends EventTarget { height = ${size.height}; scale = 1; offsetTop = 0 }
+        const view = new View()
+        Object.defineProperty(window, 'visualViewport', { configurable: true, value: view })
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: ${size.height}, writable: true })
+        window.__view = view
+      })()`,
+    })
+  const page = await context.newPage()
+  const until = async (body: string) => {
+    for (let at = 0; at < 250; at += 1) {
+      if (await page.evaluate(body)) return
+      await page.waitForTimeout(20)
+    }
+    throw new Error(`the agent condition did not hold: ${body}`)
+  }
+  const shown = (selector: string) =>
+    page.evaluate(`(() => {
+      const one = document.querySelector(${JSON.stringify(selector)})
+      if (!one) return false
+      const style = getComputedStyle(one)
+      return style.display !== 'none' && style.visibility !== 'hidden' && one.getClientRects().length > 0
+    })()`) as Promise<boolean>
+  const where = laptop ? 'laptop agent' : 'phone agent'
+  try {
+    if (shots !== null) await mkdir(shots, { recursive: true })
+    world(deskLines())
+    await page.goto(`${origin}/?v=agents&j=parcel-api&t=parcel-api/refill-limiter`)
+    await until(`document.body.classList.contains('on-agent')`)
+    await page.waitForTimeout(300)
+    if (laptop) {
+      note(
+        'laptop agent keeps Stop in its header',
+        where,
+        await shown('.mh .acts .head-primary.is-stop'),
+        'unchanged',
+      )
+      note(
+        'laptop agent has no composer Stop',
+        where,
+        !(await shown('.agent-dock-stop .head-primary')),
+        'unchanged',
+      )
+      note('laptop agent hides phone vitals', where, !(await shown('.agent-vitals')), 'unchanged')
+      const inset = await page.evaluate(
+        `getComputedStyle(document.querySelector('.pane .composer textarea')).paddingLeft`,
+      )
+      note('laptop agent composer padding is unchanged', where, inset === '12px', String(inset))
+      if (shots !== null) await page.screenshot({ path: join(shots, 'laptop-agent.png') })
+      return
+    }
+
+    note(
+      'phone agent has no bottom menu',
+      where,
+      (await page.evaluate(`document.querySelector('body > .tabs') === null`)) as boolean,
+      'the drawer holds the screens',
+    )
+    note('phone agent keeps its own composer', where, await shown('.pane > .dock'), 'present')
+    const stop = (await page.evaluate(`(() => {
+      const head = document.querySelectorAll('.mh .acts .head-primary.is-stop').length
+      const one = document.querySelector('.agent-dock-stop .head-primary')
+      if (!one) return { head, missing: true }
+      const send = document.querySelector('.pane .composer .send')
+      const a = one.getBoundingClientRect()
+      const b = send.getBoundingClientRect()
+      return { head, missing: false, words: getComputedStyle(one.querySelector('.btn-words')).display,
+        label: one.getAttribute('aria-label'), width: a.width, height: a.height,
+        sendHeight: b.height, gap: b.left - a.right }
+    })()`)) as {
+      head: number
+      missing: boolean
+      words?: string
+      label?: string
+      width?: number
+      height?: number
+      sendHeight?: number
+      gap?: number
+    }
+    note(
+      'phone agent Stop moves beside Send as an icon',
+      where,
+      stop.head === 0 &&
+        !stop.missing &&
+        stop.words === 'none' &&
+        stop.label === 'Stop' &&
+        (stop.width ?? 0) <= 48 &&
+        (stop.height ?? 0) <= 48 &&
+        (stop.sendHeight ?? 0) <= 48 &&
+        (stop.gap ?? 0) >= 4,
+      JSON.stringify(stop),
+    )
+    const vitals = (await page.evaluate(`(() => {
+      const one = document.querySelector('.agent-vitals')
+      if (!one) return null
+      const style = getComputedStyle(one)
+      const title = document.querySelector('.agent-name h2').getBoundingClientRect()
+      const line = one.getBoundingClientRect()
+      return { text: one.textContent, whiteSpace: style.whiteSpace, overflow: style.overflowX,
+        scrolls: one.scrollWidth >= one.clientWidth, below: title.bottom <= line.top + 1 }
+    })()`)) as {
+      text: string
+      whiteSpace: string
+      overflow: string
+      scrolls: boolean
+      below: boolean
+    } | null
+    note(
+      'phone agent header shows model, thinking, tokens, time and cost',
+      where,
+      vitals !== null &&
+        ['opus-5-5', 'high', '4.1M tok', '$0.62'].every((word) => vitals.text.includes(word)) &&
+        /\d/.test(vitals.text),
+      vitals?.text ?? 'missing',
+    )
+    note(
+      'phone agent vitals stay on one scrolling line under the name',
+      where,
+      vitals !== null &&
+        vitals.whiteSpace === 'nowrap' &&
+        vitals.overflow === 'auto' &&
+        vitals.scrolls &&
+        vitals.below,
+      JSON.stringify(vitals),
+    )
+    const aligned = (await page.evaluate(`(() => {
+      const buttons = [...document.querySelectorAll('.agent-bar .agent-machine, .agent-bar .back, .agent-bar .mtools > .btn')]
+        .filter((one) => one.getClientRects().length > 0)
+        .map((one) => {
+          const r = one.getBoundingClientRect()
+          return { middle: (r.top + r.bottom) / 2, left: r.left, right: r.right }
+        })
+      return { buttons, width: innerWidth }
+    })()`)) as { buttons: { middle: number; left: number; right: number }[]; width: number }
+    note(
+      'phone agent header controls align and stay on screen',
+      where,
+      aligned.buttons.length >= 4 &&
+        aligned.buttons.every(
+          (one) =>
+            Math.abs(one.middle - aligned.buttons[0]!.middle) <= 2 &&
+            one.left >= 0 &&
+            one.right <= aligned.width,
+        ),
+      JSON.stringify(aligned),
+    )
+    const padding = (await page.evaluate(`(() => {
+      const input = getComputedStyle(document.querySelector('.pane .composer textarea'))
+      const about = getComputedStyle(document.querySelector('.about-body'))
+      const brief = document.querySelector('.say-you')
+      return { input: input.paddingLeft, about: about.paddingLeft,
+        brief: brief ? getComputedStyle(brief).paddingLeft : '12px' }
+    })()`)) as { input: string; about: string; brief: string }
+    note(
+      'phone agent brief and composer padding are tight',
+      where,
+      padding.input === '8px' && padding.about === '12px' && padding.brief === '12px',
+      JSON.stringify(padding),
+    )
+    if (shots !== null) await page.screenshot({ path: join(shots, 'phone-agent.png') })
+
+    await page.fill('.pane .composer textarea', 'Keep this agent message visible. '.repeat(12))
+    await page.evaluate(`(() => {
+      window.__view.height = 481
+      window.__view.offsetTop = 40
+      window.__view.dispatchEvent(new Event('resize'))
+    })()`)
+    await until(`document.documentElement.classList.contains('keyboard-up')`)
+    await page.waitForTimeout(150)
+    const keyboard = (await page.evaluate(`(() => {
+      const dock = document.querySelector('.pane > .dock').getBoundingClientRect()
+      const input = document.querySelector('.pane .composer textarea').getBoundingClientRect()
+      const stop = document.querySelector('.agent-dock-stop .head-primary').getBoundingClientRect()
+      const send = document.querySelector('.pane .composer .send').getBoundingClientRect()
+      return { bottom: dock.bottom, top: dock.top, expected: visualViewport.offsetTop + visualViewport.height,
+        inputTop: input.top, inputBottom: input.bottom, inputHeight: input.height,
+        stopHeight: stop.height, sendHeight: send.height }
+    })()`)) as {
+      bottom: number
+      top: number
+      expected: number
+      inputTop: number
+      inputBottom: number
+      inputHeight: number
+      stopHeight: number
+      sendHeight: number
+    }
+    note(
+      'phone agent composer stays above the keyboard',
+      where,
+      Math.abs(keyboard.bottom - keyboard.expected) <= 2 &&
+        keyboard.inputHeight > 0 &&
+        keyboard.inputTop >= keyboard.top &&
+        keyboard.inputBottom <= keyboard.bottom + 1 &&
+        keyboard.stopHeight <= 48 &&
+        keyboard.sendHeight <= 48,
+      JSON.stringify(keyboard),
+    )
+    if (shots !== null) await page.screenshot({ path: join(shots, 'phone-agent-keyboard.png') })
+  } finally {
+    await context.close()
+  }
+}
+
+/** The same page at a laptop width: none of the phone rules may leak into it. */
+async function laptopLayout(made: Engine, origin: string, state: object): Promise<void> {
+  const size = SIZES[6] as (typeof SIZES)[number]
+  const context = await contextOf(made, size, true, state)
+  const page = await context.newPage()
+  const shown = (selector: string) =>
+    page.evaluate(`(() => {
+      const one = document.querySelector(${JSON.stringify(selector)})
+      if (!one) return false
+      const style = getComputedStyle(one)
+      return style.display !== 'none' && style.visibility !== 'hidden' && one.getClientRects().length > 0
+    })()`) as Promise<boolean>
+  try {
+    world(deskLines(), { busy: true, since: NOW - 72_000, whose: mine })
+    await page.goto(`${origin}/?v=you`)
+    await page.waitForSelector('body.on-inbox')
+    note('laptop Inbox keeps its composer', 'laptop', await shown('.talk-dock'), 'unchanged')
+    note(
+      'laptop keeps the rail, not the phone mark',
+      'laptop',
+      (await shown('.rail')) && !(await shown('.phone-brand')),
+      'unchanged',
+    )
+    if (shots !== null) {
+      await mkdir(shots, { recursive: true })
+      await page.screenshot({ path: join(shots, 'laptop-inbox.png') })
+    }
+    await page.goto(origin + OPEN)
+    await ready(page)
+    const header = await shown('.tade > .mh')
+    const notes = await shown('.talk-beside-links')
+    const words = await page.evaluate(
+      `getComputedStyle(document.querySelector('.talk-stop .btn-words')).display`,
+    )
+    const label = await page.evaluate(
+      `document.querySelector('.talk-stop').getAttribute('aria-label')`,
+    )
+    const inset = await page.evaluate(
+      `getComputedStyle(document.querySelector('.talk-dock textarea')).paddingLeft`,
+    )
+    note('laptop Tade keeps its whole header', 'laptop', header && notes, 'Notes and Chats stay')
+    note(
+      'laptop Stop keeps its words and accessible name',
+      'laptop',
+      words !== 'none' && label === 'Stop what Tade is doing',
+      `${String(words)} · ${String(label)}`,
+    )
+    note('laptop composer padding is unchanged', 'laptop', inset === '12px', String(inset))
+    note(
+      'laptop does not mount the phone drawer',
+      'laptop',
+      (await page.evaluate(`document.querySelector('.phone-drawer')?.hidden ?? true`)) as boolean,
+      'the wide machine sheet is the one in use',
+    )
+    if (shots !== null) await page.screenshot({ path: join(shots, 'laptop-tade.png') })
   } finally {
     await context.close()
   }
@@ -413,6 +1000,22 @@ async function run(): Promise<void> {
   homeIs = home
   try {
     const state = await paired(made, origin, tickets)
+    if (process.argv.includes('--agent')) {
+      await agentLayout(made, origin, state)
+      return
+    }
+    if (process.argv.includes('--agent-laptop')) {
+      await agentLayout(made, origin, state, true)
+      return
+    }
+    if (process.argv.includes('--laptop')) {
+      await laptopLayout(made, origin, state)
+      return
+    }
+    if (process.argv.includes('--phone')) {
+      await phoneLayout(made, origin, state)
+      return
+    }
     for (const size of SIZES) {
       for (const dark of [true, false]) await looked(made, origin, state, size, dark)
     }

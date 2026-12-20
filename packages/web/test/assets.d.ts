@@ -1331,7 +1331,7 @@ declare module '*/assets/next/over.js' {
 
 declare module '*/assets/next/frame.js' {
   export function frameOf(ctx: unknown): {
-    top: { node: any; slot: any; here: any }
+    top: { node: any; slot: any; here: any; logo: any }
     foot: { node: any }
     bars: any
     tabs: { node: any }
@@ -1340,6 +1340,24 @@ declare module '*/assets/next/frame.js' {
     update(view: unknown): void
   }
   export function namedApart<T extends { key: string; name: string }>(limits: readonly T[]): T[]
+}
+
+declare module '*/assets/next/phone-drawer.js' {
+  export const DRAWER_EDGE: number
+  export const DRAWER_SWIPE: number
+  export function drawerGestures(
+    node: unknown,
+    open: () => void,
+    close: () => void,
+    edge?: unknown,
+  ): void
+  export function phoneDrawerOf(ctx: unknown): {
+    node: any
+    open(): void
+    close(): void
+    seat(tabs: unknown, phone: boolean): void
+    update(tiles: readonly unknown[]): void
+  }
 }
 
 declare module '*/assets/next/inbox.js' {
@@ -1764,6 +1782,18 @@ declare module '*/assets/next/agent-head.js' {
     right: string
   }
   export function footOf(task: any, now: number): string
+  export function phoneVitalsOf(task: any, now: number): string
+  export function mobileHeaderOf(parts: {
+    ctx: unknown
+    over: unknown
+    head: unknown
+    tabs: unknown
+    about: unknown
+    tools: unknown
+    title: unknown
+    row: () => unknown
+    now?: () => number
+  }): any
   export function shownItems(items: readonly any[]): any[]
   export function thoughtNow(events: readonly any[]): string
   export function doingOf(
@@ -1772,6 +1802,17 @@ declare module '*/assets/next/agent-head.js' {
     task: any,
     now: number,
   ): { what: string; right: string; line: string }
+}
+
+declare module '*/assets/next/agent-phone.js' {
+  export function phoneNow(): boolean
+  export function seatStop(
+    acts: unknown,
+    seat: unknown,
+    list: readonly { verb: string }[],
+    presses: readonly unknown[],
+    phone: boolean,
+  ): void
 }
 
 declare module '*/assets/next/agent-row.js' {

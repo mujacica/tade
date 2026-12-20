@@ -368,7 +368,9 @@ describe('the real folder', () => {
     // 150 KB until Away's owner-only reload, its warning and one confirmation.
     // 152 KiB until the Agents filter, row actions and removal question were
     // available on the Desk: the combined first visit measured 151.4 KiB.
-    expect(wire).toBeLessThan(152 * 1024)
+    // 156 KB until the phone's left drawer and its composer styles: the drawer
+    // module is on the first visit so the mark can open it without a wait.
+    expect(wire).toBeLessThan(156 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -482,6 +484,7 @@ describe('the real folder', () => {
     // budget is unchanged.
     // 372 KB until the same Away reload module and its client wiring.
     // 375 KiB until the Agents filter and row/cleanup controls (374.1 KiB measured).
-    expect(wire).toBeLessThan(375 * 1024)
+    // 380 KB until the phone drawer, agent header and styles.
+    expect(wire).toBeLessThan(380 * 1024)
   })
 })

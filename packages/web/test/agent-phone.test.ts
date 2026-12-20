@@ -1,0 +1,162 @@
+import { readFileSync } from 'node:fs'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { StillDocument, type StillElement } from '../scripts/still-dom.ts'
+import { mobileHeaderOf, phoneVitalsOf } from '../src/assets/next/agent-head.js'
+import { phoneNow, seatStop } from '../src/assets/next/agent-phone.js'
+
+const NOW = Date.parse('2026-12-19T09:00:00.000Z')
+const spend = { tokens: 4_078_000, usd: 0.62, usdExact: 0.62, usdEstimated: 0, usdListed: 0 }
+const task = () => ({
+  id: 'parcel-api/refill-limiter',
+  project: 'parcel-api',
+  model: 'claude-opus-5-5',
+  spend: null,
+  vitals: {
+    model: 'anthropic/claude-opus-5-5',
+    thinking: 'high',
+    worked: { ms: 874_000, unknown: false, since: NOW - 36_000 },
+    tokens: { input: 4_000_000, output: 78_000 },
+    row: { spend },
+  },
+})
+
+describe('the phone agent vitals', () => {
+  it('shows model, thinking, tokens, running time and cost in one line', () => {
+    expect(phoneVitalsOf(task(), NOW)).toBe('opus-5-5 · high · 4.1M tok · 15m 10s · $0.62')
+  })
+
+  it('leaves out money when there is none, and unknown time is a floor', () => {
+    const free = task()
+    free.vitals.row.spend = { ...spend, tokens: 0, usd: 0, usdExact: 0 }
+    Object.assign(free.vitals, { worked: { ms: 60_000, unknown: true, since: null } })
+    expect(phoneVitalsOf(free, NOW)).toBe('opus-5-5 · high · ≥1m 00s')
+    expect(phoneVitalsOf(free, NOW)).not.toContain('$')
+    Object.assign(free.vitals, { worked: null })
+    expect(phoneVitalsOf(free, NOW)).toBe('opus-5-5 · high')
+  })
+
+  it('uses the token fold when no spend row was sent', () => {
+    const bare = task()
+    Object.assign(bare.vitals, { row: null, worked: null })
+    expect(phoneVitalsOf(bare, NOW)).toBe('opus-5-5 · high · 4.1M tok')
+  })
+})
+
+const KEPT = ['document', 'matchMedia'] as const
+const was = KEPT.map((name) => [name, Reflect.get(globalThis, name)] as const)
+let document!: StillDocument
+let phone = true
+
+beforeEach(() => {
+  phone = true
+  document = new StillDocument()
+  Object.defineProperty(globalThis, 'document', {
+    value: document,
+    configurable: true,
+    writable: true,
+  })
+  Reflect.set(globalThis, 'matchMedia', (query: string) => ({
+    matches: query.includes('max-width: 720px')
+      ? phone
+      : query.includes('min-width: 721px')
+        ? !phone
+        : query.includes('pointer: coarse'),
+  }))
+})
+
+afterEach(() => {
+  for (const [name, value] of was)
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
+})
+
+describe('the phone agent header and Stop', () => {
+  it('puts the name above its vitals and opens the drawer from the mark', () => {
+    const over = document.createElement('div')
+    const head = document.createElement('header')
+    const tabs = document.createElement('nav')
+    const about = document.createElement('details')
+    const tools = document.createElement('div')
+    const title = document.createElement('h2')
+    head.append(title)
+    over.append(head, tabs)
+    let opened = 0
+    const row = { name: 'refill-limiter', task: task() }
+    const mobile = mobileHeaderOf({
+      ctx: { openSheet: () => (opened += 1) },
+      over,
+      head,
+      tabs,
+      about,
+      tools,
+      title,
+      row: () => row,
+      now: () => NOW,
+    })
+    mobile.update({ agent: true })
+    const name = title.parentNode as StillElement
+    expect(name.className).toBe('agent-name')
+    expect(name.querySelector('.agent-vitals')?.textContent).toBe(
+      'opus-5-5 · high · 4.1M tok · 15m 10s · $0.62',
+    )
+    const machine = head.querySelector('.agent-machine') as StillElement
+    expect(machine.getAttribute('aria-label')).toBe('Open machines and screens')
+    machine.click()
+    expect(opened).toBe(1)
+
+    const elsewhere = document.createElement('div')
+    elsewhere.append(title)
+    mobile.seat(false)
+    expect(title.parentNode).toBe(name)
+  })
+
+  it('moves the same Stop press to the composer on a phone and back on a laptop', () => {
+    const acts = document.createElement('div')
+    const seat = document.createElement('span')
+    const press = document.createElement('button')
+    const list = [{ verb: 'stop' }]
+    seatStop(acts, seat, list, [press], true)
+    expect(acts.children).toHaveLength(0)
+    expect(seat.children[0]).toBe(press)
+    expect(seat.hidden).toBe(false)
+    seatStop(acts, seat, list, [press], false)
+    expect(acts.children[0]).toBe(press)
+    expect(seat.children).toHaveLength(0)
+    expect(seat.hidden).toBe(true)
+    expect(phoneNow()).toBe(true)
+    phone = false
+    expect(phoneNow()).toBe(false)
+  })
+})
+
+describe('the agent phone stylesheet', () => {
+  const css = readFileSync(
+    new URL('../src/assets/next/agent-head.css', import.meta.url),
+    'utf8',
+  ).replace(/\/\*[\s\S]*?\*\//g, '')
+  const rule = (selector: string) =>
+    [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((one) => (one[1] ?? '').trim() === selector)
+      .map((one) => one[2] ?? '')
+      .join('\n')
+
+  it('keeps the vitals hidden on a laptop and scrolling on a phone', () => {
+    expect(rule('.agent-vitals')).toContain('display: none')
+    expect(rule('.agent-bar .agent-vitals')).toContain('overflow-x: auto')
+    expect(rule('.agent-bar .agent-vitals')).toContain('white-space: nowrap')
+  })
+
+  it('aligns the header controls and keeps the tabs in their own scrolling row', () => {
+    expect(rule('.agent-bar.is-compact > .mh')).toContain('align-items: center')
+    expect(rule('.agent-bar.is-compact > .mh')).toContain('flex-wrap: nowrap')
+    expect(rule('.agent-bar.is-compact > .mtabs')).toContain('overflow-x: auto')
+  })
+
+  it('puts an icon-only Stop beside Send and tightens both message boxes', () => {
+    expect(rule('.pane .composer')).toContain('align-items: flex-end')
+    expect(rule('.agent-dock-stop .btn-words')).toContain('display: none')
+    expect(rule('.agent-dock-stop + .send')).toContain('margin-left: var(--s1)')
+    expect(rule('.pane .composer textarea')).toContain('padding: var(--s1) var(--s2)')
+    expect(rule('.pane .say-you')).toContain('padding: var(--s2) var(--s3)')
+    expect(rule('.wtop .about-body')).toContain('padding: var(--s2) var(--s3)')
+  })
+})

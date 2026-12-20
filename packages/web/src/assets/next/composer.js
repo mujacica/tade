@@ -72,7 +72,19 @@ export function composerOf(ctx, on) {
     label: 'Add a picture or a file',
     does: () => picker.click(),
   })
-  const stop = button('Stop', { kind: 'talk-stop', icon: 'stop', label: 'Stop what Tade is doing' })
+  const stop = button('Stop', {
+    kind: 'talk-stop',
+    icon: 'stop',
+    label: 'Stop what Tade is doing',
+  })
+  const stopName = () =>
+    stop.setAttribute(
+      'aria-label',
+      globalThis.matchMedia?.('(max-width: 720px)').matches === true
+        ? 'Stop'
+        : 'Stop what Tade is doing',
+    )
+  stopName()
   const send = button('', { kind: 'send', icon: 'send', label: 'Send' })
   send.setAttribute('type', 'submit')
   const came = el('p', { class: 'came', attrs: { role: 'status' } })
@@ -99,25 +111,36 @@ export function composerOf(ctx, on) {
   into(field, chips, row)
   into(node, field, came, why, loose, picker)
 
+  /** The overlay above this box uses its measured height, attachments included. */
+  const dockRoom = () => {
+    const parent = node.parentNode
+    if (parent != null)
+      parent.style.setProperty('--dock-h', `${Math.ceil(node.getBoundingClientRect().height)}px`)
+  }
   const fit = () => {
     const tall = input.value !== ''
     input.style.height = ''
     if (tall) input.style.height = `${Math.min(input.scrollHeight, TALLEST)}px`
+    dockRoom()
   }
   // Hidden, as it is when a draft is put back, it has no height to read. It is read
   // once the box is on the screen, and again where the box is another width.
   let wide = 0
   let resizeDue = null
-  if (typeof ResizeObserver === 'function')
-    new ResizeObserver(() => {
+  if (typeof ResizeObserver === 'function') {
+    const observer = new ResizeObserver(() => {
       if (resizeDue !== null) return
       resizeDue = setTimeout(() => {
         resizeDue = null
-        if (row.clientWidth === wide) return
+        const moved = row.clientWidth !== wide
         wide = row.clientWidth
-        fit()
+        if (moved) fit()
+        dockRoom()
       }, RESIZE_MS)
-    }).observe(row)
+    })
+    observer.observe(row)
+    observer.observe(node)
+  }
   const settle = () => {
     const now = sendSaid(input.value, files.length)
     classOn(send, 'is-quiet', !now.goes)
@@ -221,6 +244,7 @@ export function composerOf(ctx, on) {
       },
     )
     settle()
+    dockRoom()
   }
 
   node.addEventListener('submit', (event) => {
@@ -298,10 +322,12 @@ export function composerOf(ctx, on) {
       const reason = mine ? '' : reasonFor(talk)
       field.hidden = !mine
       stop.hidden = talk?.busy !== true
+      stopName()
       // Beside Stop a phone has no room for all of it.
       input.setAttribute('placeholder', stop.hidden ? 'Ask or tell Tade' : 'Ask Tade')
       why.hidden = reason === ''
       textIn(why, reason)
+      dockRoom()
     },
   }
 }

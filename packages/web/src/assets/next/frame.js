@@ -106,13 +106,24 @@ function placeLink(ctx, klass, go) {
   return link
 }
 
-/** Along the top: the machine you are on (a phone's), the project tabs, and Find. */
+/** Along the top: the phone's drawer mark, the project tabs, and Find. */
 function topOf(ctx) {
   const node = el('header', { class: 'top' })
   const here = el('div', { class: 'top-here' })
   const brand = el('span', { class: 'brand', attrs: { 'aria-hidden': 'true' } })
   const name = el('span', { class: 'top-name' })
-  into(here, brand, name)
+  const logo = el('button', {
+    class: 'phone-brand',
+    attrs: {
+      type: 'button',
+      'aria-label': 'Open machines and screens',
+      'aria-haspopup': 'dialog',
+      'aria-controls': 'phone-drawer',
+    },
+  })
+  into(logo, el('span', { class: 'brand', attrs: { 'aria-hidden': 'true' } }))
+  logo.addEventListener('click', () => ctx.openSheet())
+  into(here, brand, name, logo)
   const slot = el('div', { class: 'top-tabs' })
   // On the Inbox, in the tabs' place: it is every project's, so none is lit.
   const inbox = el('div', { class: 'top-inbox' })
@@ -128,10 +139,17 @@ function topOf(ctx) {
     node,
     /** Where the project tabs go (`agents.js`'s `projectTabsOf`). */
     slot,
-    /** Where the phone's machine pill goes, beside the name. */
+    /** Where the wide machine pill goes, beside the name. */
     here,
+    /** The phone's drawer press; boot returns focus here when the drawer closes. */
+    logo,
     update(view) {
       textIn(name, view.machine ?? '')
+      const waiting = view.all?.need ?? 0
+      classOn(logo, 'hot', waiting > 0)
+      const said =
+        waiting > 0 ? `Open machines and screens, ${waiting} waiting` : 'Open machines and screens'
+      if (logo.getAttribute('aria-label') !== said) logo.setAttribute('aria-label', said)
     },
   }
 }

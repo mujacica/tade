@@ -26,6 +26,8 @@ const NAMED = { asked: 'You', tool: 'Step' }
 
 export function talkScreen(ctx) {
   const node = el('section', { class: 'tade', attrs: { tabindex: '-1', 'aria-label': 'Tade' } })
+  // On a phone the visible head is gone; the same heading stays for a screen reader.
+  const phoneHeading = el('div', { class: 'sr-only talk-phone-heading' })
   const head = el('header', { class: 'mh' })
   const back = button('', {
     kind: 'bare back',
@@ -176,7 +178,7 @@ export function talkScreen(ctx) {
   })
   const drop = el('p', { class: 'drop-here', text: 'Drop it to add it to your message' })
   drop.hidden = true
-  into(node, head, opening, scroll, latest, composer.node, drop)
+  into(node, phoneHeading, head, opening, scroll, latest, composer.node, drop)
 
   const drawing = () => ({
     now: view.now,
@@ -421,6 +423,8 @@ export function talkScreen(ctx) {
       node.setAttribute('role', next.on ? 'main' : 'complementary')
       // With the screen to itself the list is hidden at every width, so this is the page's heading.
       topHeading(title, next.on)
+      if (next.alone) phoneHeading.append(title)
+      else head.insertBefore(title, beside)
       beside.hidden = !next.on
       const talk = talkOf(next.store)
       const at = next.store.fresh?.at ?? ''

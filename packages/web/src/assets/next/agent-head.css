@@ -431,3 +431,189 @@
     font-size: var(--fs1);
   }
 }
+
+/* The phone agent header and composer, after the older compact strip above. */
+.agent-name {
+  display: contents;
+}
+.agent-vitals {
+  display: none;
+}
+.agent-dock-stop {
+  display: none;
+}
+@media (max-width: 720px) {
+  .agent-bar.is-compact {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    overflow: visible;
+    padding: calc(var(--s1) + var(--sat)) var(--s2) 0;
+  }
+  .agent-bar.is-compact > .mh {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--s1);
+    width: 100%;
+    min-width: 0;
+    padding: 0 0 var(--s1);
+    overflow: hidden;
+  }
+  .agent-bar.is-compact > .mh > .acts,
+  .agent-bar.is-compact > .mh > .mtools {
+    display: flex;
+    flex: none;
+  }
+  .agent-bar.is-compact .agent-machine {
+    order: -3;
+  }
+  .agent-bar.is-compact .back {
+    order: -2;
+  }
+  .agent-bar .agent-name {
+    order: 0;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: stretch;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .agent-bar .agent-vitals {
+    order: 1;
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    color: var(--dim);
+    font-size: var(--fs1);
+    line-height: 16px;
+    white-space: nowrap;
+  }
+  .agent-bar .agent-vitals::-webkit-scrollbar {
+    display: none;
+  }
+  .agent-bar .agent-vitals:empty {
+    display: none;
+  }
+  .agent-bar.is-compact .mh h2 {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    font-size: var(--fs3);
+    line-height: 20px;
+  }
+  .agent-bar.is-compact :is(.head-state, .sub, .persona-mark) {
+    display: none;
+  }
+  .agent-bar.is-compact .mruns,
+  .agent-bar.is-compact > .mtabs > .mruns {
+    display: none;
+  }
+  .agent-bar.is-compact > .mh > .mtools {
+    order: 1;
+    margin-left: 0;
+  }
+  .agent-bar.is-compact > .mh > .acts {
+    order: 2;
+  }
+  .agent-bar.is-compact .acts:empty {
+    display: none;
+  }
+  .agent-bar.is-compact :is(.agent-machine, .back, .mtools > .btn, .acts > .btn) {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+  .agent-bar.is-compact .agent-machine .btn-words {
+    display: none;
+  }
+  .agent-bar.is-compact > .mtabs {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--s1);
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    border-top: 1px solid var(--line);
+  }
+  .agent-bar.is-compact > .mtabs::-webkit-scrollbar {
+    display: none;
+  }
+  .agent-bar.is-compact .mtabs > .tree-tab {
+    order: initial;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 var(--s2);
+    font-size: var(--fs1);
+    white-space: nowrap;
+  }
+
+  .pane > .dock {
+    padding: var(--s1) var(--s3);
+  }
+  .pane .composer {
+    align-items: flex-end;
+    gap: 0;
+    padding: 2px;
+  }
+  .pane .composer textarea {
+    min-height: 44px;
+    max-height: 160px;
+    overflow-y: auto;
+    padding: var(--s1) var(--s2);
+  }
+  .agent-dock-stop:not([hidden]) {
+    display: inline-flex;
+    flex: none;
+  }
+  .agent-dock-stop .head-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+  .agent-dock-stop .head-primary .ic {
+    display: inline-flex;
+  }
+  /* biome-ignore lint/style/noDescendingSpecificity: the composer is outside the header subtree. */
+  .agent-dock-stop .btn-words {
+    display: none;
+  }
+  .agent-dock-stop + .send {
+    margin-left: var(--s1);
+  }
+  .wtop .about > summary {
+    padding: var(--s1) var(--s3);
+  }
+  .wtop .about-body {
+    gap: var(--s2);
+    padding: var(--s2) var(--s3);
+  }
+  .wtop:not(.is-line) > .about[open] > .about-body {
+    gap: var(--s2);
+    padding: var(--s2) var(--s3);
+  }
+  .pane .say-you {
+    padding: var(--s2) var(--s3);
+  }
+}

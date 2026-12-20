@@ -13,6 +13,7 @@ import { maybes, press, standing, sureOf } from './acts.js'
 import { agentHead } from './agent-head-later.js'
 import { cleanupAgents, historyOnly, paneActs } from './agent-lifecycle.js'
 import { agentMenuOf } from './agent-menu.js'
+import { phoneNow, seatStop } from './agent-phone.js'
 import { agentWork } from './agent-work.js'
 import { askFormOf, isOne, pressable } from './asking.js'
 import { NOT_KEPT } from './composer.js'
@@ -92,6 +93,7 @@ export function paneOf(ctx) {
   into(tabs, talking, terminal, changes)
   let runs = null
   let mobile = null
+  let stopSeat = null
   const runsNow = (task) => {
     // Nothing to hide and no agent open: `agent-head.js` is not read for it.
     if (task === null && runs === null) return
@@ -406,7 +408,9 @@ export function paneOf(ctx) {
     came.hidden = true
     const long = el('p', { class: 'came', attrs: { role: 'status' } })
     long.hidden = true
-    into(field, input, send)
+    stopSeat = el('span', { class: 'agent-dock-stop' })
+    stopSeat.hidden = true
+    into(field, input, stopSeat, send)
     const loosely = el('p', { class: 'quiet', text: NOT_KEPT, attrs: { role: 'status' } })
     const loose = () => {
       loosely.hidden = !boxes.isLoose(boxName(row?.key))
@@ -531,7 +535,10 @@ export function paneOf(ctx) {
 
   /** On a low screen: the name, the state and the to-do list on the line of the presses. */
   function seat() {
-    const one = row?.kind === 'task' && low?.matches === true
+    const one =
+      row?.kind === 'task' &&
+      low?.matches === true &&
+      globalThis.matchMedia?.('(min-width: 721px)').matches === true
     mobile?.seat(one)
     classOn(over, 'is-long', one && row.name.length > LONG_NAME)
     if (over.classList.contains('is-line') === one) return
@@ -541,7 +548,7 @@ export function paneOf(ctx) {
       over.prepend(about, work.todo)
       over.append(aboutBody, todoList)
     } else {
-      back.after(title)
+      if (mobile === null) back.after(title)
       headSaid.after(about)
       about.append(aboutBody)
       decide.node.after(work.todo)
@@ -581,23 +588,23 @@ export function paneOf(ctx) {
     const one = kept(all)
     const list = one === null ? [] : [one]
     more.hidden = row === null || !(menuOf(row) || line || all.length > list.length)
-    const is = `${row?.key}|${line}|${row?.task?.finished}|${list.map((one) => `${one.verb}${one.word}`).join(',')}`
+    const phone = phoneNow()
+    const is = `${row?.key}|${line}|${phone}|${row?.task?.finished}|${list.map((one) => `${one.verb}${one.word}`).join(',')}`
     // Only when they change, so one being asked twice keeps its question.
     if (is === actsAre) return
     actsAre = is
-    acts.replaceChildren(
-      ...list.map((one) =>
-        one.sure
-          ? sureButton(one.word, () => void does(one.verb, one.typed, headSaid), {
-              ...primaryOpts(one),
-              sure: sureOf(one.verb, one.word, row.task),
-            })
-          : button(one.word, {
-              ...primaryOpts(one),
-              does: () => void does(one.verb, one.typed, headSaid),
-            }),
-      ),
+    const presses = list.map((one) =>
+      one.sure
+        ? sureButton(one.word, () => void does(one.verb, one.typed, headSaid), {
+            ...primaryOpts(one),
+            sure: sureOf(one.verb, one.word, row.task),
+          })
+        : button(one.word, {
+            ...primaryOpts(one),
+            does: () => void does(one.verb, one.typed, headSaid),
+          }),
     )
+    seatStop(acts, stopSeat, list, presses, phone)
   }
   const headSaid = el('p', { class: 'came head-came', attrs: { role: 'status' } })
   headSaid.hidden = true

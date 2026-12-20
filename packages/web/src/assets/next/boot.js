@@ -47,6 +47,7 @@ import { loginScreen } from './login.js'
 import { confirmsOn } from './make.js'
 import { filterOf, findOf } from './over.js'
 import { paneOf } from './pane.js'
+import { phoneDrawerOf } from './phone-drawer.js'
 import {
   DESK,
   docOf,
@@ -196,11 +197,15 @@ const ctx = {
   /** Choose a place on the machine rail: this machine's Desk, or another's screen. */
   choose: (id) => choose(id),
   openSheet: () => {
-    sheet.open()
+    const active = narrow() ? drawer : sheet
+    active.open()
   },
   closeSheet: () => {
-    sheet.close()
-    pill.node.focus()
+    const phone = narrow()
+    const active = phone ? drawer : sheet
+    active.close()
+    const back = phone ? frame.top.logo : pill.node
+    back.focus()
   },
 }
 
@@ -278,6 +283,7 @@ const narrow = () => globalThis.matchMedia('(max-width: 720px)').matches
 const rail = railOf(ctx)
 const pill = pillOf(ctx)
 const sheet = sheetOf(ctx)
+const drawer = phoneDrawerOf(ctx)
 const placeScreen = placeScreenOf(ctx)
 /** The place on the rail that is chosen: this machine unless the address says another. */
 let chosen = HERE
@@ -455,8 +461,8 @@ function draw() {
     need: needIn('project', one.name),
   }))
   // This machine's tile counts its own: every other place's tile counts its.
-  railIn(needCount(rows), now, all.need)
   const alone = narrow()
+  railIn(needCount(rows), now, all.need)
   const sections = inbox.sections(held.store, now)
   const front = inbox.front(sections, now, alone)
   const carded = front.row !== null && !onScreen() && !onTalk()
@@ -485,6 +491,7 @@ function draw() {
     all,
     outside: all.need - counts.need,
   })
+  drawer.seat(frame.tabs.node, alone)
   list.update({
     sections,
     place,
@@ -539,6 +546,30 @@ function railIn(need, now, total) {
   const shown = railShown(places)
   const onInbox = place.view === 'you' && chosen === HERE
   const tiles = tilesOf(places, onInbox ? '' : chosen, need, now, hereAgentsOf(rows))
+  // One machine has no wide rail, but the phone's drawer still names it above the screens.
+  const drawerTiles =
+    tiles.length > 0
+      ? tiles
+      : tilesOf(
+          [
+            {
+              id: HERE,
+              name: 'This machine',
+              kind: 'this',
+              state: 'live',
+              asOf: null,
+              said: null,
+              inbox: need,
+              rev: null,
+              verbs: [],
+              projects: [],
+            },
+          ],
+          onInbox ? '' : chosen,
+          need,
+          now,
+          hereAgentsOf(rows),
+        )
   document.body.classList.toggle('has-rail', shown)
   // What waits on you on every machine, the window's tile's own face (`inboxFace`).
   const waiting = held.store.inbox?.waiting ?? null
@@ -555,6 +586,9 @@ function railIn(need, now, total) {
   // On this machine's Inbox the pill says every machine, as the Inbox is.
   pill.update(tiles, place.view === 'you' && place.task === null)
   sheet.update(tiles, face, onInbox)
+  drawer.update(drawerTiles)
+  if (narrow()) sheet.close()
+  else drawer.close()
   if (!shown) sheet.close()
   const there = chosen === HERE ? undefined : places.find((one) => one.id === chosen)
   const tile = tiles.find((one) => one.on)
@@ -852,6 +886,7 @@ function opens(devices) {
     filter.node,
     find.node,
     sheet.node,
+    drawer.node,
     frame.announce,
   )
   wireLinks()

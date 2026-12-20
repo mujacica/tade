@@ -1,0 +1,210 @@
+// The phone's left drawer: machines first, then the screen links seated here
+// from frame.js. Wider screens keep rail.js's own machine sheet.
+
+import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { button, sheetGestures } from './make.js'
+
+/** How near the left edge a finger starts a drawer swipe, and how far it travels. */
+export const DRAWER_EDGE = 24
+export const DRAWER_SWIPE = 72
+
+/** A touch on a phone, never a mouse drag or a gesture that starts in a field. */
+function finger(event) {
+  const touch =
+    event.pointerType === 'touch' ||
+    (globalThis.matchMedia?.('(pointer: coarse)')?.matches ?? false)
+  return (
+    touch &&
+    (globalThis.matchMedia?.('(max-width: 720px)')?.matches ?? true) &&
+    event.isPrimary !== false &&
+    !event.target?.closest?.('input, textarea, select, [contenteditable="true"]')
+  )
+}
+
+/**
+ * A right swipe from the left edge opens the drawer; a left swipe across it
+ * closes it. Outside press and Escape come from the shared sheet gestures.
+ */
+export function drawerGestures(node, open, close, edge = document) {
+  let held = null
+  let swallow = false
+  const reset = () => {
+    held = null
+    node.classList.remove('is-swiping')
+  }
+  const clicked = (event) => {
+    if (!swallow) return
+    event.preventDefault()
+    event.stopPropagation()
+    event.stopImmediatePropagation?.()
+    swallow = false
+  }
+  edge.addEventListener('click', clicked, true)
+  edge.addEventListener('pointerdown', (event) => {
+    if (node.open || !finger(event) || (event.clientX ?? 0) > DRAWER_EDGE) return
+    held = { id: event.pointerId ?? 1, x: event.clientX ?? 0, y: event.clientY ?? 0, opening: true }
+  })
+  node.addEventListener('pointerdown', (event) => {
+    if (!node.open || !finger(event)) return
+    held = {
+      id: event.pointerId ?? 1,
+      x: event.clientX ?? 0,
+      y: event.clientY ?? 0,
+      opening: false,
+    }
+  })
+  const moved = (event) => {
+    if (held === null || (event.pointerId ?? 1) !== held.id) return
+    const dx = (event.clientX ?? held.x) - held.x
+    const dy = (event.clientY ?? held.y) - held.y
+    if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.2) return
+    if (held.opening ? dx < 0 : dx > 0) {
+      reset()
+      return
+    }
+    held.dx = dx
+    held.active = true
+    node.classList.add('is-swiping')
+    if (!held.opening) {
+      event.preventDefault()
+      node.setPointerCapture?.(held.id)
+    }
+    if (held.opening && dx >= DRAWER_SWIPE) {
+      reset()
+      swallow = true
+      setTimeout(() => {
+        swallow = false
+      }, 0)
+      open()
+    }
+  }
+  edge.addEventListener('pointermove', moved)
+  node.addEventListener('pointermove', moved)
+  const ended = (event) => {
+    if (held === null || (event.pointerId ?? 1) !== held.id) return
+    const current = held
+    reset()
+    if (current.opening || !current.active || (current.dx ?? 0) > -DRAWER_SWIPE) return
+    swallow = true
+    setTimeout(() => {
+      swallow = false
+    }, 0)
+    close()
+  }
+  edge.addEventListener('pointerup', ended)
+  edge.addEventListener('pointercancel', reset)
+  node.addEventListener('pointerup', ended)
+  node.addEventListener('pointercancel', reset)
+}
+
+/** One machine row, drawn from the same tile projection as the wide rail. */
+function machineRow(ctx) {
+  const row = el('a', { class: 'm-row drawer-machine' })
+  const tile = el('span', { class: 'rail-tile', attrs: { 'aria-hidden': 'true' } })
+  const mono = el('span', { class: 'rail-letter' })
+  const badge = el('span', { class: 'rail-badge' })
+  into(tile, mono, badge)
+  const words = el('span', { class: 'm-words' })
+  into(words, el('b'), el('span', { class: 'sub' }))
+  into(row, tile, words)
+  row.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    ctx.closeSheet()
+    ctx.choose(row.dataset.place ?? 'here')
+  })
+  return row
+}
+
+/** The phone's modal left drawer. `seat` moves the one screen nav, not a copy. */
+export function phoneDrawerOf(ctx) {
+  const node = el('dialog', {
+    class: 'over phone-drawer',
+    attrs: { id: 'phone-drawer', 'aria-label': 'Machines and screens' },
+  })
+  const head = el('div', { class: 'drawer-head' })
+  const close = button('Close', {
+    kind: 'bare sheet-close',
+    icon: 'close',
+    label: 'Close drawer',
+    does: () => ctx.closeSheet(),
+  })
+  into(
+    head,
+    el('span', { class: 'brand', attrs: { 'aria-hidden': 'true' } }),
+    el('h2', { text: 'Machines' }),
+    close,
+  )
+  const rows = el('div', { class: 'm-rows drawer-machines' })
+  const nav = el('div', { class: 'drawer-nav' })
+  into(node, head, rows, nav)
+  node.hidden = true
+  sheetGestures(node, () => ctx.closeSheet(), { swipe: false })
+  drawerGestures(
+    node,
+    () => ctx.openSheet(),
+    () => ctx.closeSheet(),
+  )
+  nav.addEventListener('click', (event) => {
+    if (event.target?.closest?.('a') != null) ctx.closeSheet()
+  })
+  node.addEventListener('cancel', (event) => {
+    event.preventDefault()
+    ctx.closeSheet()
+  })
+  node.addEventListener('close', () => {
+    if (!node.open) node.hidden = true
+  })
+
+  return {
+    node,
+    open() {
+      node.hidden = false
+      if (!node.open) node.showModal()
+      ;(
+        node.querySelector('.m-row.on') ??
+        node.querySelector('.m-row') ??
+        node.querySelector('.tab')
+      )?.focus()
+    },
+    close() {
+      if (node.open) node.close()
+      node.hidden = true
+    },
+    /** Put the existing screen nav in the drawer on a phone, back on wide screens. */
+    seat(tabs, phone) {
+      const parent = phone ? nav : document.body
+      if (tabs.parentNode !== parent) parent.append(tabs)
+    },
+    update(tiles) {
+      keyed(
+        rows,
+        tiles,
+        (one) => one.id,
+        () => machineRow(ctx),
+        (row, one) => {
+          row.dataset.place = one.id
+          const [tile, words] = row.children
+          const [mono, badge] = tile.children
+          tile.className = `rail-tile tone-${one.tone === null ? 'off' : one.tone}${one.edge ? ` edge-${one.edge}` : ''}`
+          classOn(tile, 'on', one.on)
+          classOn(tile, 'stale', one.state === 'stale')
+          classOn(tile, 'down', one.state === 'down')
+          mono.dataset.drawn = one.mono
+          const count = one.need !== null && one.need > 0 && one.need <= 99 ? String(one.need) : ''
+          badge.dataset.drawn = count
+          badge.hidden = one.need === null || one.need <= 0
+          classOn(badge, 'is-dot', count === '' && (one.need ?? 0) > 0)
+          textIn(words.firstChild, one.name)
+          textIn(words.lastChild, one.line)
+          classOn(row, 'on', one.on)
+          if (row.getAttribute('href') !== one.href) row.setAttribute('href', one.href)
+          if (row.getAttribute('aria-label') !== one.said) row.setAttribute('aria-label', one.said)
+          if (row.title !== one.said) row.title = one.said
+          if (one.on) row.setAttribute('aria-current', 'page')
+          else row.removeAttribute('aria-current')
+        },
+      )
+    },
+  }
+}
