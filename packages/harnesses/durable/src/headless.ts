@@ -22,7 +22,7 @@ import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
 import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { BoxEnvServer } from './box-env.ts'
-import { boxedModel, boxedOf, boxedTools, lentModels } from './boxed.ts'
+import { boxedFallback, boxedModel, boxedOf, boxedTools, lentModels } from './boxed.ts'
 import { reread } from './catalog.ts'
 import { healingExtension, statusFaults } from './heal.ts'
 import { readLaunch } from './launch.ts'
@@ -192,7 +192,18 @@ function heard(call: WatchCall<unknown>): void {
  * `requestWithFallback`. A refusal on the fallback itself moves nothing.
  */
 async function refused(): Promise<void> {
-  const move = refusalMove(modelName, launch.fallback)
+  let fallback: ModelRef | null
+  try {
+    // A boxed agent's fallback is on its route's one provider, as its starting model is.
+    fallback = boxedFallback(launch.fallback, boxed?.route ?? null, models)
+  } catch (err) {
+    trouble(
+      `could not move to the fallback model ${launch.fallback ? refName(launch.fallback) : ''}`,
+      err,
+    )
+    return
+  }
+  const move = refusalMove(modelName, fallback)
   if (!move || !root) return
   const to = refName(move.to)
   try {

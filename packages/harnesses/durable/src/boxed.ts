@@ -244,6 +244,24 @@ export function boxedModel(asked: ModelRef, route: BoxedRoute, models: Models): 
   return found ? { provider, modelId: found } : null
 }
 
+/**
+ * The route's fallback model where this agent can move to it: as written off its box, and on a
+ * box mapped onto its route's one provider as its starting model is (`boxedModel`), so a refusal
+ * never configures a provider the box was not lent, and one on the fallback itself is seen as
+ * one. Null where the route names none; throws, to be said, where the box's route has nothing
+ * like it.
+ */
+export function boxedFallback(
+  fallback: ModelRef | null,
+  route: BoxedRoute | null,
+  models: Models,
+): ModelRef | null {
+  if (!fallback || !route) return fallback
+  const there = boxedModel(fallback, route, models)
+  if (!there) throw new Error(`it is not reached on the ${route} route this box was lent`)
+  return there
+}
+
 /** Whatever a file in the box says, or null where it says nothing readable. */
 async function readIn(env: ExecutionEnv, path: string, context: Context): Promise<string | null> {
   const read = await env.readTextFile(path, context)

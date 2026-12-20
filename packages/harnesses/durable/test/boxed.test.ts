@@ -8,9 +8,17 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { type FakeAnthropic, startFakeAnthropic } from '../../../../test/fixtures/fake-anthropic.ts'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { installBoxEnv } from '../src/box-env.ts'
-import { BOX_ENV, type Boxed, boxedModel, lentModels, throughEgress } from '../src/boxed.ts'
+import {
+  BOX_ENV,
+  type Boxed,
+  boxedFallback,
+  boxedModel,
+  lentModels,
+  throughEgress,
+} from '../src/boxed.ts'
 import { HostToLane, hostPaths, wireLine } from '../src/host-wire.ts'
 import { HOST_PATH, reachHost, tellHost } from '../src/lane-view.ts'
+import { refName, refusalMove } from '../src/models.ts'
 
 // A Tade Server's durable agent (`boxed.ts`): its Harness held by the agent host on the node, and
 // everything its tools do inside its box. A real host, a real box (`none`'s, which contains
@@ -174,6 +182,23 @@ describe('the model a boxed agent is lent', () => {
     expect(throughEgress('https://openrouter.ai/api/v1', 'openrouter')).toBe(
       'http://egress.tade/openrouter/api/v1',
     )
+  })
+
+  it('maps a refusal’s fallback onto the route’s provider as it maps the starting model', () => {
+    const models = lentModels({ egress: '/nowhere.sock', route: 'openrouter' })
+    const fallback = { provider: 'claude-code', modelId: 'claude-opus-5-5' }
+    const there = boxedFallback(fallback, 'openrouter', models)
+    expect(there).toEqual({ provider: 'openrouter', modelId: 'anthropic/claude-opus-5.5' })
+    // Already on it, as the box names it: a refusal there moves nothing.
+    const started = boxedModel(fallback, 'openrouter', models)
+    expect(refusalMove(started ? refName(started) : null, there)).toBeNull()
+    // Off a box, and with none named, it is as written.
+    expect(boxedFallback(fallback, null, models)).toEqual(fallback)
+    expect(boxedFallback(null, 'openrouter', models)).toBeNull()
+    // One the route has nothing like is said, never configured.
+    expect(() =>
+      boxedFallback({ provider: 'x', modelId: 'no-such-model' }, 'openrouter', models),
+    ).toThrow(/openrouter route/)
   })
 
   it('on a subscription, is its vendor’s own model by the proxy’s route for it', () => {

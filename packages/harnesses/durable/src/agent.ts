@@ -25,6 +25,7 @@ import { answerWaiting, askTool } from './ask.ts'
 import { BoxEnvServer } from './box-env.ts'
 import {
   type Boxed,
+  boxedFallback,
   boxedModel,
   boxedOf,
   boxedPromptParts,
@@ -466,7 +467,16 @@ export class Agent {
    * A refusal on the fallback itself moves nothing: no loop between two models.
    */
   private async refused(): Promise<void> {
-    const move = refusalMove(this.modelName, this.launch.fallback)
+    let fallback: ModelRef | null
+    try {
+      // A boxed agent's fallback is on its route's one provider, as its starting model is.
+      fallback = boxedFallback(this.launch.fallback, this.boxed?.route ?? null, this.models)
+    } catch (err) {
+      const named = this.launch.fallback ? refName(this.launch.fallback) : ''
+      this.trouble(`could not move to the fallback model ${named}`, err as Error)
+      return
+    }
+    const move = refusalMove(this.modelName, fallback)
     if (!move || !this.root) return
     const to = refName(move.to)
     try {
