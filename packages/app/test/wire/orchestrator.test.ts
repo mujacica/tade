@@ -222,6 +222,49 @@ describe('the window, talking to the orchestrator', () => {
     expect(said).toEqual(['Refunds has an agent on it.', 'Which opus: 4.6 or 5?'])
   })
 
+  it('says the answer of a turn that outlived the wait for it, when the turn ends', async () => {
+    const said: string[] = []
+    const speaker = await Speaker.create({
+      soundDir: tmp('tade-app-sound-'),
+      platform: 'darwin',
+      run: async ({ command, args }) => {
+        if (command === 'say') said.push(args.at(-1) ?? '')
+      },
+    })
+    const listeners: Array<(event: ThinkerEvent) => void> = []
+    let busy = true
+    await start({
+      config: ConfigSchema.parse({
+        projects: { app: { root: repo.root } },
+        surfaces: { voice: { muted: false } },
+      }),
+      speaker,
+      thinker: {
+        onEvent: (listener) => {
+          listeners.push(listener)
+          return () => {}
+        },
+        busy: () => busy,
+        // As `askFor` answers when its two minutes are up and the turn goes on.
+        ask: async () => 'Still thinking about that one.',
+      },
+    })
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    terminal.press('\x00')
+    for (const char of 'decide every proposal') terminal.press(char)
+    terminal.press('\r')
+    await until('the wait to be said', () => said.includes('Still thinking about that one.'))
+
+    // The turn goes on, and its answer comes after the wait gave up.
+    const answer = 'All ten are decided.'
+    for (const listener of listeners) listener({ type: 'message', text: answer })
+    busy = false
+    for (const listener of listeners) listener({ type: 'idle' })
+
+    await until('the late answer to be said', () => said.includes(answer))
+    expect(said).toEqual(['Still thinking about that one.', answer])
+  })
+
   it('tells the orchestrator what finished while nobody asked, with the next thing you say', async () => {
     const asked: string[] = []
     await start({

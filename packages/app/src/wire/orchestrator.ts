@@ -171,6 +171,8 @@ export class Orchestrator implements Subject {
   private spokeAt = 0
   /** This turn is being read out loud as it streams. */
   private speakingTurn = false
+  /** Waiting for its answer gave up while the turn went on: it is read out until its `idle`. */
+  private speakingLate = false
   /** Tasks being looked back at right now, so two polls cannot double up. */
   private readonly reflecting = new Set<string>()
   /** What happened that the orchestrator has not heard yet: it goes with the next thing said to it. */
@@ -283,6 +285,7 @@ export class Orchestrator implements Subject {
   /** Nothing is speaking this turn: the mute was pressed. */
   stopSpeaking(): void {
     this.speakingTurn = false
+    this.speakingLate = false
   }
 
   /**
@@ -322,6 +325,14 @@ export class Orchestrator implements Subject {
           this.deps.voice.speakChunk(event.text)
         } else if (this.speakingTurn && event.type === 'message' && event.text) {
           this.deps.voice.speakMessage(event.text)
+        }
+        if (
+          this.speakingLate &&
+          (event.type === 'idle' || event.type === 'failed' || event.type === 'exited')
+        ) {
+          this.speakingLate = false
+          this.speakingTurn = false
+          this.deps.voice.flushSpeech()
         }
         this.wire.put(
           this.deps.anchored(
@@ -574,6 +585,7 @@ export class Orchestrator implements Subject {
     )
     this.wire.draw()
     const images = files.flatMap((path) => readImage(path) ?? [])
+    this.speakingLate = false
     this.speakingTurn =
       this.wire.opts.config.surfaces.voice.speak && !this.wire.opts.config.surfaces.voice.muted
     // What happened since it last heard goes with what you said, so what
@@ -605,8 +617,16 @@ export class Orchestrator implements Subject {
       )
       return ''
     } finally {
-      this.speakingTurn = false
-      this.deps.voice.flushSpeech()
+      // Waiting gave up (`askFor`'s two minutes) while the turn goes on: what
+      // was said back is that it is still working, and the answer is still to
+      // come. Stopping here left it to arrive as text with nothing read aloud,
+      // so the turn stays spoken until its own `idle` closes it.
+      if (this.speakingTurn && this.thinker?.busy?.()) {
+        this.speakingLate = true
+      } else {
+        this.speakingTurn = false
+        this.deps.voice.flushSpeech()
+      }
     }
   }
 
