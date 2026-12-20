@@ -773,6 +773,8 @@ export const YouSchema = z.strictObject({
       model: z.string().max(120).nullable(),
     })
     .nullable(),
+  /** Whether this device is shown Reload; the act gate asks again at the press. */
+  reloadOwed: z.boolean().optional(),
 })
 export type You = z.infer<typeof YouSchema>
 

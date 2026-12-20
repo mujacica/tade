@@ -697,7 +697,7 @@ function barsNow(how, now) {
       {
         refused,
         copyHidden: copyBar.hidden(),
-        restart: restart !== null,
+        restart: restart !== null || held.store.you?.reloadOwed === true,
         hidden: restartPutAway(restart, restartHidden),
         theirs: actsOf(held.session).steer,
         restarting: restarting.standing(),

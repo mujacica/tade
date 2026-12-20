@@ -799,4 +799,6 @@ export interface SnapshotInput {
    * word already cleaned. Absent where the window hands none.
    */
   inbox?: InboxIn
+  /** Whether the window owes this device a reload; a drawing hint, re-checked at the act. */
+  reloadOwed?: boolean
 }

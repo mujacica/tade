@@ -1555,6 +1555,7 @@ export class Away implements Subject {
     const apiKeys = this.wire.live?.apiKeySpend() ?? []
     return {
       ...parts,
+      reloadOwed: this.deps.reloadOwed?.() ?? false,
       // **Raised here and nowhere else**, because whether this device may send a message is a fact
       // about *this* device and the collections are built once for everybody. `mine` arrives
       // `false` from `talkIn`, so a wiring change that forgot this line leaves every phone reading

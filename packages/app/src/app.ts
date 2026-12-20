@@ -275,6 +275,7 @@ export class App {
           copy: (text) => this.toClipboard(text),
           // A restart from the person's own phone ends what this window would.
           reloadStops: () => this.window.reloadStops(),
+          reloadOwed: () => this.updates.facts().updates?.reload === true,
           // What the extensions keep in this window's foot, for the page's foot.
           foot: () => this.extensions?.strip() ?? [],
           // The window itself, for a phone that draws its own copy of it.

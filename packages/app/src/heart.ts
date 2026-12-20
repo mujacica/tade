@@ -117,7 +117,7 @@ export type ProjectsFace = Pick<ProjectsDeps, 'rememberWindow'>
 /** The conversation's screen: where it is scrolled, what is said aloud, the line it was typed on. */
 export type OrchestratorFace = Omit<OrchestratorDeps, 'useConfig' | 'nobodyHere'>
 /** The pairing link's `Copy`, which is a clipboard; a restart's two halves; the plain screens. */
-export type AwayFace = Pick<AwayDeps, 'copy' | 'reloadStops' | 'plain' | 'foot'>
+export type AwayFace = Pick<AwayDeps, 'copy' | 'reloadStops' | 'reloadOwed' | 'plain' | 'foot'>
 
 /**
  * What the linked servers borrow of a face: its browser, for a server's
@@ -646,6 +646,7 @@ export class Heart {
       earlier: () => this.earlier.more(),
       theirs: () => this.earlier.said(),
       inbox: (known) => this.decisions.forAway(known),
+      reloadOwed: () => this.facelessUpdates().facts().updates?.reload === true,
       ...face.away,
       plain: {
         // With no screen, the Desk's Updates page is this heart's own: an

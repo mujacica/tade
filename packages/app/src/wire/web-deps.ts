@@ -19,6 +19,8 @@ export interface AwayDeps {
    * before its first look. Absent, the projection names no figures.
    */
   host?: () => Host | null
+  /** Whether the window owes a reload, from the same fold as its strip (`Updates.facts`). */
+  reloadOwed?: () => boolean
   /**
    * What the extensions keep in the window's foot (`Frame.statuses`): Jev's
    * reviews and their cost, the machine's resources. Cleaned in the projection

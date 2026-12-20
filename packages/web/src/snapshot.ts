@@ -727,6 +727,7 @@ export function snapshotOf(
     fresh: freshnessOf(input, now, budget),
     you: {
       device: reach.device,
+      ...(input.reloadOwed === true ? { reloadOwed: true } : {}),
       talk:
         input.talk === null
           ? null
