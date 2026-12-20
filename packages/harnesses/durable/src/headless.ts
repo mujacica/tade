@@ -26,7 +26,7 @@ import { boxedModel, boxedOf, boxedTools, lentModels } from './boxed.ts'
 import { reread } from './catalog.ts'
 import { healingExtension, statusFaults } from './heal.ts'
 import { readLaunch } from './launch.ts'
-import { CLAUDE_CODE, type ModelRef, refName, wanted } from './models.ts'
+import { CLAUDE_CODE, type ModelRef, refName, refusalMove, wanted } from './models.ts'
 import { loadModules, modulesExtension } from './modules.ts'
 import { skillsIn, skillsText } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
@@ -178,6 +178,33 @@ function heard(call: WatchCall<unknown>): void {
   // Keep the plan before `usage` is said: the adapter reads it on that signal.
   if (step.limits) keepLimits(step.limits)
   for (const said of step.said) say(said)
+  // A content-policy refusal answers the route's fallback model, from the
+  // next turn (`refused`); anything else said above and nothing moves.
+  if (step.refusal) void refused()
+}
+
+/**
+ * Move to the route's fallback model after a content-policy refusal, from the
+ * next turn: pi-durable fixes a request's model when it is prepared, and a
+ * refusal ends the turn instead of retrying it, so the refused request is
+ * never re-sent (`capabilities.refusalFallback: 'idle'`). The same rule as a
+ * lane's agent (`Agent.refused`, `agent.ts`), which cites Junior's
+ * `requestWithFallback`. A refusal on the fallback itself moves nothing.
+ */
+async function refused(): Promise<void> {
+  const move = refusalMove(modelName, launch.fallback)
+  if (!move || !root) return
+  const to = refName(move.to)
+  try {
+    await reach(move.to)
+    await root.configure({ model: move.to }, context)
+  } catch (err) {
+    trouble(`could not move to the fallback model ${to}`, err as Error)
+    return
+  }
+  modelName = to
+  sayStarted()
+  say({ type: 'refusal_fallback', from: move.from, to })
 }
 
 function reported(report: Report): void {

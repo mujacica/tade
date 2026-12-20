@@ -324,6 +324,19 @@ function routeRows(
       type: { kind: 'model', harness },
       live: true,
     },
+    // A second model for a content-policy refusal only, and only where the
+    // harness declares it can move (`capabilities.refusalFallback`): a row
+    // beside the model it stands in for, so it can be found and unset.
+    {
+      path: `${at}.fallback`,
+      title: `${title} fallback model`,
+      means: `the model ${whose} move to when a request is refused on content policy, from the next turn; rate limits and outages never move them, and unset means no fallback`,
+      value: route?.fallback ?? '',
+      fallback: 'no fallback',
+      type: { kind: 'model', harness },
+      live: true,
+      keywords: ['refusal', 'content policy', 'fallback'],
+    },
     {
       path: `${at}.thinking`,
       title: `${title} thinking`,
@@ -352,6 +365,16 @@ function routeRows(
       fallback: `${other.title} decides`,
       type: { kind: 'model', harness: other.id },
       live: true,
+    })
+    rows.push({
+      path: `${at}.harnesses.${other.id}.fallback`,
+      title: `${named} fallback model`,
+      means: `the model ${where} move to when a request is refused on content policy, from the next turn; unset means no fallback`,
+      value: chosen?.fallback ?? '',
+      fallback: 'no fallback',
+      type: { kind: 'model', harness: other.id },
+      live: true,
+      keywords: ['refusal', 'content policy', 'fallback'],
     })
     const levels = thinksAt(other.id)
     if (levels.length === 0) continue

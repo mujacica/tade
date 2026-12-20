@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ConfigSchema } from '../src/config.ts'
 import {
   clearedByHarness,
+  fallbackIn,
   modelChosen,
   orchestratorRoute,
   ownProviderMoved,
@@ -157,14 +158,60 @@ describe('modelChosen', () => {
   })
 })
 
+describe('fallbackIn', () => {
+  const withFallback = resolveRoute(
+    config({
+      workers: {
+        routes: {
+          default: {
+            harness: 'durable',
+            model: 'anthropic/claude-opus-5',
+            fallback: 'openrouter/anthropic/claude-haiku-4.5',
+            harnesses: { durable: { fallback: 'claude-haiku-4.5' } },
+          },
+        },
+      },
+    }),
+  )
+
+  it("is the route's own fallback in the route's own harness, spelled as a model is", () => {
+    // Left whole, as `routeIn` leaves a model: `startingModel` reads it the
+    // same way either reads the other.
+    expect(fallbackIn(withFallback, 'durable')).toEqual({
+      model: 'openrouter/anthropic/claude-haiku-4.5',
+    })
+  })
+
+  it('is a bare model name with no provider beside it, which is the harness deciding', () => {
+    const bare = resolveRoute(
+      config({ workers: { routes: { default: { fallback: 'claude-haiku-4.5' } } } }),
+    )
+    expect(fallbackIn(bare, 'durable')).toEqual({ model: 'claude-haiku-4.5' })
+  })
+
+  it('reads the route’s own row in its own harness, not the row under it', () => {
+    // One harness today, so the row under it is the same harness's: the
+    // route's own fallback wins, as `routeIn` reads its own model.
+    expect(fallbackIn(withFallback, 'durable')?.model).toBe('openrouter/anthropic/claude-haiku-4.5')
+  })
+
+  it('is undefined where the route names none, or names nothing', () => {
+    expect(fallbackIn(resolveRoute(routed), 'durable')).toBeUndefined()
+    const empty = resolveRoute(config({ workers: { routes: { default: { fallback: '  ' } } } }))
+    expect(fallbackIn(empty, 'durable')).toBeUndefined()
+  })
+})
+
 describe('clearedByHarness', () => {
-  it("clears a route's own model, provider and thinking level", () => {
+  it("clears a route's own model, provider, thinking level and fallback", () => {
     // `routeIn` reads a route's own model as its own harness's, so leaving it
-    // there would hand the harness just chosen the model of the one before it.
+    // there would hand the harness just chosen the model of the one before it;
+    // the fallback is a model name too, and just as much another harness's.
     expect(clearedByHarness('workers.routes.cheap.harness')).toEqual([
       'workers.routes.cheap.provider',
       'workers.routes.cheap.model',
       'workers.routes.cheap.thinking',
+      'workers.routes.cheap.fallback',
     ])
   })
 

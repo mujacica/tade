@@ -61,6 +61,14 @@ export const WorkerRoute = z.strictObject({
   /** How hard new agents think: the harness's own default when unset. */
   thinking: z.enum(THINKING_LEVELS).optional(),
   /**
+   * A second model, spelled as `model` is, to move to when the first refuses
+   * on content policy — and on nothing else: rate limits and outages are the
+   * account-swap work's. Unset means no fallback. Whether it can be used at
+   * all is the harness's to declare (`capabilities.refusalFallback`), and
+   * where it applies only from the next turn, that is said in its `why`.
+   */
+  fallback: z.string().optional(),
+  /**
    * What new agents start on in a harness other than the route's own. A model
    * chosen for a Claude Code agent is not one for pi's, and each harness names
    * its models its own way.
@@ -72,6 +80,7 @@ export const WorkerRoute = z.strictObject({
         provider: z.string().optional(),
         model: z.string().optional(),
         thinking: z.enum(THINKING_LEVELS).optional(),
+        fallback: z.string().optional(),
       }),
     )
     .optional(),

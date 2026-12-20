@@ -981,6 +981,29 @@ export class WorkerSupervisor {
         // could ever have cost money.
         await this.noteModel(run, state, signal.model)
         return
+      case 'refusal_fallback': {
+        // Declared, never sniffed: only a harness that says it moves on a
+        // content-policy refusal is heard. The warning names both models and
+        // the task, so a move to a second model is never silent; the refused
+        // turn stays filed under the model that refused, and the turns after
+        // it under the fallback, as the harness's own `usage` lines say.
+        const support = state?.adapter.capabilities.refusalFallback
+        if (!support || support === 'none') return
+        const from = signal.from ?? 'the model it was on'
+        // Where the move applies is the harness's declaration, not a guess:
+        // `live` re-sends the refused request, `idle` applies from the next turn.
+        const moved =
+          support === 'live'
+            ? `the request went again on ${signal.to}`
+            : `the agent moved to ${signal.to} from its next turn (a refusal ends the turn; the refused request is not re-sent)`
+        await this.log.append({
+          type: 'warning',
+          task,
+          run,
+          detail: { message: `${task}: ${from} refused on content policy, so ${moved}` },
+        })
+        return
+      }
       case 'context':
         if (task) this.noteVitals(task, signal)
         return

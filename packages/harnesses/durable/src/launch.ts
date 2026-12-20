@@ -27,6 +27,14 @@ export const DurableLaunch = z.object({
   modelGiven: z.boolean().optional(),
   /** The family that model came from, where it came from one. */
   family: z.string().nullable().default(null),
+  /**
+   * The model to move to when the one it is on refuses on content policy, and
+   * on nothing else (`WorkerSpec.fallback`). Pi Durable fixes a request's
+   * model when the request is prepared, so the move applies from the next
+   * request — after a refusal, the next turn — never to the refused request
+   * itself. Null where the route names none.
+   */
+  fallback: Ref.nullable().default(null),
   thinking: z.enum(THINKING_LEVELS).nullable().default(null),
   /** What Tade's extensions and Tade itself tell the agent, after its own instructions. */
   instructions: z.string().default(''),

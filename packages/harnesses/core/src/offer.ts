@@ -77,6 +77,8 @@ export type HarnessFeature =
   | 'queue'
   | 'abort'
   | 'model'
+  /** Moving to a route's fallback model on a content-policy refusal (`WorkerSpec.fallback`). */
+  | 'refusalFallback'
   /** Saying which models it runs at all, which is what a picker offers. */
   | 'models'
   | 'thinking'

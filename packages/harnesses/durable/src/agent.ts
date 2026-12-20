@@ -47,6 +47,7 @@ import {
   fallbackWords,
   type ModelRef,
   refName,
+  refusalMove,
   wanted,
 } from './models.ts'
 import { promptExtension, promptParts } from './prompt.ts'
@@ -441,6 +442,40 @@ export class Agent {
     }
   }
 
+  /**
+   * Move to the route's fallback model after a content-policy refusal — the
+   * only failure that moves it. Pi Durable fixes a request's model when the
+   * request is prepared, so the move applies from the next request: a refusal
+   * ends the turn rather than retrying it, and the refused request is never
+   * re-sent on the fallback (`capabilities.refusalFallback: 'idle'` and its
+   * `why`). Junior re-sends inside the turn at getsentry/junior@f6836eb
+   * `packages/junior/src/core/turn/step.ts` (`requestWithFallback`); its
+   * runtime holds the request, and pi-durable's does not, so Tade's applies
+   * from the next turn and says so.
+   *
+   * The move is said as a `refusal_fallback` signal naming both models, which
+   * Tade writes down as a warning, and as a `started` with the new model, so
+   * the turns after it are filed under the fallback's own provider and model.
+   * A refusal on the fallback itself moves nothing: no loop between two models.
+   */
+  private async refused(): Promise<void> {
+    const move = refusalMove(this.modelName, this.launch.fallback)
+    if (!move || !this.root) return
+    const to = refName(move.to)
+    try {
+      await this.reach(move.to)
+      await this.root.configure({ model: move.to }, context)
+    } catch (err) {
+      this.trouble(`could not move to the fallback model ${to}`, err as Error)
+      return
+    }
+    this.modelName = to
+    this.sayStarted()
+    this.up({ type: 'refusal_fallback', from: move.from, to })
+    this.show({ kind: 'note', text: `refused on content policy; on ${to} from the next turn` })
+    void this.sayAccount(move.to.provider)
+  }
+
   private async configure(model: ModelRef, thinking: string | null): Promise<void> {
     try {
       await this.reach(model)
@@ -485,6 +520,9 @@ export class Agent {
       this.plan = step.limits.windows
     }
     for (const said of step.said) this.say(said)
+    // A content-policy refusal answers the route's fallback model, from the
+    // next turn; anything else said above and nothing moves.
+    if (step.refusal) void this.refused()
     // Whether what Tade said is in the conversation now: told as it lands.
     void this.inbox.look()
     // The whole session's tokens, as the store keeps them.

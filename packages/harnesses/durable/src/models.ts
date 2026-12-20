@@ -233,3 +233,28 @@ export function fallbackWords(fallback: Fallback): string {
   }
   return `${from} has no sign-in here, so this conversation now runs on ${refName(fallback.to)}`
 }
+
+/**
+ * The move a content-policy refusal asks for: the route's fallback model
+ * (`DurableLaunch.fallback`), or null where nothing moves — no fallback
+ * named, or the agent already on it, because a refusal on the fallback itself
+ * never bounces an agent between two models. Pure, so a lane's agent, the
+ * headless run and the tests all ask the same question.
+ *
+ * Not `fallbackFor` above: that is about a provider with no sign-in here,
+ * decided once at a start; this is about a model that refused on content
+ * policy, decided when the refusal is heard, and only ever for that failure
+ * (`contentPolicyRefusal`, `signals.ts`). Junior's `requestWithFallback` at
+ * getsentry/junior@f6836eb `packages/junior/src/core/turn/step.ts` re-sends
+ * the refused request on the fallback; pi-durable fixes a request's model
+ * when it is prepared, so Tade's move applies from the next request — after
+ * a refusal, the next turn — and says so in `why.refusalFallback`.
+ */
+export function refusalMove(
+  current: string | null,
+  fallback: ModelRef | null,
+): { from: string | null; to: ModelRef } | null {
+  if (!fallback) return null
+  if (current === refName(fallback)) return null
+  return { from: current, to: fallback }
+}

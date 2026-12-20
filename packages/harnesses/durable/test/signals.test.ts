@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  contentPolicyRefusal,
   doingOf,
   faultOf,
   healedCode,
@@ -448,5 +449,72 @@ describe('a fault, as Pi Durable records it', () => {
         fault: { kind: 'image_unprepared', healed: false, tool: 'read' },
       },
     ])
+  })
+})
+
+describe('a content-policy refusal', () => {
+  const refused = (extra: Record<string, unknown>) =>
+    assistant('2', [], { stopReason: 'error', errorMessage: 'refused', ...extra })
+  const refusalMessage = (extra: Record<string, unknown>) =>
+    refused(extra).model[0] as Record<string, unknown>
+
+  it('is read off the provider’s own stop reason, as Junior classifies it', () => {
+    // getsentry/junior@f6836eb packages/junior/src/core/model/failure.ts:
+    // `refusal` and `sensitive` are `content_policy`, and nothing else is.
+    for (const rawStopReason of ['refusal', 'sensitive', 'content_filter', 'SAFETY']) {
+      expect(contentPolicyRefusal(refusalMessage({ rawStopReason }))).toBe(true)
+    }
+    expect(
+      contentPolicyRefusal(refusalMessage({ rawStopReason: 'incomplete.content_filter' })),
+    ).toBe(true)
+  })
+
+  it('is read off the error’s words where the refusal came back as an error response', () => {
+    for (const errorMessage of [
+      'Provider finish_reason: content_filter',
+      '{"error":{"type":"content_policy","message":"no"}}',
+      'Content-Policy violation',
+    ]) {
+      expect(contentPolicyRefusal(refusalMessage({ errorMessage }))).toBe(true)
+    }
+  })
+
+  it('is not any other failure: rate limits and outages never move an agent', () => {
+    for (const extra of [
+      { rawStopReason: 'end_turn', stopReason: 'stop' },
+      { rawStopReason: 'max_tokens', stopReason: 'length' },
+      { errorMessage: 'Provider returned an error: 429 rate limit exceeded' },
+      { errorMessage: 'overloaded: 503 service unavailable' },
+      { errorMessage: 'insufficient_quota: billing' },
+      { errorMessage: 'The model refused to complete the request', rawStopReason: 'end_turn' },
+    ]) {
+      expect(contentPolicyRefusal(refusalMessage(extra))).toBe(false)
+    }
+    // Not an error at all is not a refusal, whatever the words.
+    expect(
+      contentPolicyRefusal(
+        assistant('2', [], { stopReason: 'stop', errorMessage: 'content_filter' })
+          .model[0] as Record<string, unknown>,
+      ),
+    ).toBe(false)
+  })
+
+  it('is said on the step as `refusal`, beside the problem every error says', () => {
+    const watcher = new Watcher({ now: () => 1 })
+    watcher.step(idle([]))
+    const step = watcher.step(
+      idle([refused({ rawStopReason: 'refusal', errorMessage: 'The model refused' })]),
+    )
+    expect(step.refusal).toBe('The model refused')
+    expect(types(step.said)).toContain('problem')
+  })
+
+  it('says no refusal for a rate limit, so nothing moves', () => {
+    const watcher = new Watcher({ now: () => 1 })
+    watcher.step(idle([]))
+    const step = watcher.step(
+      idle([refused({ errorMessage: '429 rate limit exceeded', rawStopReason: 'rate_limit' })]),
+    )
+    expect(step.refusal).toBeNull()
   })
 })

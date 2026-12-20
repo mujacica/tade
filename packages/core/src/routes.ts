@@ -64,6 +64,28 @@ export function routeIn(
 }
 
 /**
+ * The fallback model a route names, in the same shape `routeIn` hands a
+ * model — the route's own when the harness is the route's, else what was
+ * chosen for that harness under it, never another harness's model. Spelled
+ * as `model` is spelled (`provider/id` or a bare name), and left whole, so a
+ * fallback goes through `startingModel` exactly as a model does.
+ *
+ * Undefined where the route names none. A fallback is a wish like a route's
+ * model: whether it is used at all is the harness's declared capability
+ * (`capabilities.refusalFallback`), not something a call site sniffs.
+ */
+export function fallbackIn(
+  route: ResolvedRoute,
+  harness: string,
+): { provider?: string; model?: string } | undefined {
+  const said =
+    harness === route.harness
+      ? route.fallback
+      : route.harnesses?.[harness as keyof NonNullable<typeof route.harnesses>]?.fallback
+  return said?.trim() ? { model: said.trim() } : undefined
+}
+
+/**
  * What choosing a harness clears, as config paths to unset.
  *
  * A model and a thinking level are chosen per harness and never handed across
@@ -89,7 +111,7 @@ export function clearedByHarness(path: string): string[] {
   const route = /^workers\.routes\.([^.]+)\.harness$/.exec(path)
   if (!route?.[1]) return []
   const at = `workers.routes.${route[1]}`
-  return [`${at}.provider`, `${at}.model`, `${at}.thinking`]
+  return [`${at}.provider`, `${at}.model`, `${at}.thinking`, `${at}.fallback`]
 }
 
 /**

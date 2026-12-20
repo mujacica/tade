@@ -47,6 +47,16 @@ export interface WorkerSpec {
    */
   prompt: string
   model?: WorkerModel
+  /**
+   * The model to move to when the one it is on refuses on content policy —
+   * and on nothing else — from its route (`WorkerRoute.fallback`). Handed
+   * only to a harness that declares it (`capabilities.refusalFallback`), and
+   * used only where that declaration says it applies: a harness whose model
+   * is fixed for a request applies it from the next turn, and says so in
+   * `why.refusalFallback`. When it fires the agent says `refusal_fallback`,
+   * so the move is written down as a warning and never happens silently.
+   */
+  fallback?: WorkerModel
   /** How hard it thinks, from its first turn: the harness's default when absent. */
   thinking?: ThinkingLevel
   /** Lane to render into, for adapters that show a UI. */
@@ -243,6 +253,22 @@ export const WorkerSignal = z.discriminatedUnion('type', [
    * so a person can go and fix it, never swallowed.
    */
   z.object({ type: z.literal('problem'), run: RunId, at: z.number(), text: z.string() }),
+  /**
+   * The model refused on content policy and the agent moved to its route's
+   * fallback (`WorkerSpec.fallback`), from the point its harness declares
+   * (`capabilities.refusalFallback`). Tade writes the warning naming both
+   * models and the task; the agent says only what moved, and never for any
+   * other failure — rate limits and outages are the account-swap work's.
+   */
+  z.object({
+    type: z.literal('refusal_fallback'),
+    run: RunId,
+    at: z.number(),
+    /** The model that refused, as the harness names it; null where it never said. */
+    from: z.string().nullable().default(null),
+    /** The fallback it moved to. */
+    to: z.string(),
+  }),
   /**
    * A harness fault outside any tool call — a provider's check before a turn that did not answer
    * — declared by the harness as `tool_result`'s `fault` is (`HARNESS_FAULTS`), and written down
@@ -485,6 +511,20 @@ export interface WorkerCapabilities {
   abort: Support
   /** Changing the model this agent runs on. */
   model: Support
+  /**
+   * Moving to a route's fallback model (`WorkerSpec.fallback`) when the one
+   * it is on refuses on content policy, and on no other failure. Absent is
+   * `none`: a route that names a fallback for a harness that declares nothing
+   * is a wish nothing reads, so Tade does not hand it one.
+   *
+   * Declared rather than sniffed (R3), and the support word says when it
+   * applies: `live` re-sends the refused request on the fallback, `idle`
+   * applies from the next turn because the harness fixes a request's model
+   * when it is prepared — pi-durable cannot switch model mid-turn, and a
+   * content-policy refusal ends the turn rather than retrying it, so the
+   * refused request is never re-sent. Where it is not `live`, `why` says so.
+   */
+  refusalFallback?: Support
   /** Changing how hard it thinks. */
   thinking: Support
   /** The levels it can be told, least to most: a level outside them is never offered. */

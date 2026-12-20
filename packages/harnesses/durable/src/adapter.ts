@@ -195,6 +195,12 @@ export class DurableAdapter implements WorkerAdapter {
     queue: 'live',
     abort: 'live',
     model: 'live',
+    // From the next turn, not mid-turn: pi-durable fixes a request's model
+    // when it is prepared, and a content-policy refusal ends the turn rather
+    // than retrying it, so the refused request is never re-sent on the
+    // fallback. The turn after it runs on the fallback, and its usage is
+    // filed under the fallback's own provider and model.
+    refusalFallback: 'idle',
     thinking: 'live',
     thinkingLevels: THINKING_LEVELS,
     rename: 'none',
@@ -234,6 +240,8 @@ export class DurableAdapter implements WorkerAdapter {
     },
     why: {
       rename: 'names a conversation by its task, and keeps that name',
+      refusalFallback:
+        'moves to the route’s fallback model from the next turn, not mid-turn: pi-durable fixes a request’s model when the request is prepared, and a content-policy refusal ends the turn instead of retrying it, so the refused request is never re-sent on the fallback',
       images: 'is shown a picture as a file it is told about, which its read tool opens',
       background:
         'runs every command to its end inside the turn, so nothing it starts is left running after it',
@@ -545,6 +553,9 @@ export class DurableAdapter implements WorkerAdapter {
       model: chosen.model,
       modelGiven: spec.model !== undefined,
       family: chosen.family,
+      // A fallback the harness was not handed is no fallback: the route's wish
+      // is read only where the capability was declared (`workbench.ts`).
+      fallback: spec.fallback ? wanted(spec.fallback, undefined).model : null,
       thinking: chosen.thinking,
       instructions: spec.extras?.instructions?.trim() ?? '',
       skills: [...(spec.extras?.skills ?? [])],
@@ -637,6 +648,7 @@ export class DurableAdapter implements WorkerAdapter {
       model: chosen.model,
       modelGiven: spec.model !== undefined,
       family: chosen.family,
+      fallback: spec.fallback ? wanted(spec.fallback, undefined).model : null,
       thinking: chosen.thinking,
       instructions: spec.extras?.instructions?.trim() ?? '',
       skills: [...(spec.extras?.skills ?? [])],

@@ -23,6 +23,7 @@ import {
   endingTold,
   expandHome,
   extensionsRoot,
+  fallbackIn,
   finishedFrom,
   GIVE_UP,
   type IntakeCandidate,
@@ -2436,6 +2437,9 @@ export class Workbench {
         ? undefined
         : ((resuming ? await this.lastModelOf(req.task, harness) : undefined) ??
           (await this.modelFor(req.task, harness, adapter))))
+    // The route's fallback model, handed over only where the harness declares
+    // it moves on a content-policy refusal; a wish nothing reads is not handed.
+    const fallback = await this.fallbackFor(req.task, harness, adapter)
     const spec = {
       run: lane as RunId,
       task: req.task,
@@ -2445,6 +2449,7 @@ export class Workbench {
       ...(called ? { called } : {}),
       ...(extras ? { extras } : {}),
       ...(model ? { model } : {}),
+      ...(fallback ? { fallback } : {}),
       ...(thinking ? { thinking } : {}),
       lane,
     }
@@ -4111,6 +4116,33 @@ export class Workbench {
       }
     }
     return model
+  }
+
+  /**
+   * The fallback model a task's route names, for a content-policy refusal and
+   * no other failure, handed to a harness only where it declares it can move
+   * (`capabilities.refusalFallback`): a route that names one for a harness
+   * that declares nothing is a wish nothing reads, so it is not handed over.
+   * Resolved as the route's model is (`startingModel`), because a provider
+   * kept beside another provider's spelling would have the harness make a
+   * model up that nobody offers. When it fires the harness says so
+   * (`refusal_fallback`), and the turns after it are filed under the fallback.
+   */
+  private async fallbackFor(
+    task: string,
+    harness: string,
+    adapter: WorkerAdapter,
+  ): Promise<WorkerModel | undefined> {
+    const support = adapter.capabilities.refusalFallback
+    if (!support || support === 'none') return undefined
+    const project = task.split('/')[0]
+    const { role } = await this.taskRoute(task)
+    const resolved = resolveRoute(this.config, { ...(project ? { project } : {}), role })
+    const at = fallbackIn(resolved, harness)
+    if (!at?.model) return undefined
+    const offered =
+      adapter.provider === null && providerInDoubt(at) ? (await modelsOffered(adapter)).models : []
+    return startingModel(at, offered).model
   }
 
   /**

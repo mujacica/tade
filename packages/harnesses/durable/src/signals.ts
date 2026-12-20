@@ -40,6 +40,13 @@ export interface Step {
   limits: PlanLimits | null
   /** What it is doing now, for its lane to draw: read off `pi.live` every view. */
   doing: Doing | null
+  /**
+   * The words of a content-policy refusal in this view's new entries, where
+   * one arrived — the signal a route's fallback model answers
+   * (`WorkerSpec.fallback`). Null for every other failure: a rate limit or an
+   * outage is not a refusal, and never moves an agent.
+   */
+  refusal: string | null
 }
 
 /** What a durable agent is doing right now, past what its entries say. */
@@ -112,6 +119,37 @@ export interface WatcherOptions {
   now: () => number
   /** How many tokens a model holds, where it is known: `context`'s percent. */
   windowOf?: (provider: string, model: string) => number | null
+}
+
+/**
+ * The provider stop reasons that mean a content-policy refusal, as pi-ai
+ * keeps them (`rawStopReason`): Anthropic's `refusal` and `sensitive`,
+ * OpenAI's `content_filter` (and the Responses API's `incomplete.content_filter`),
+ * Google's `SAFETY`. Junior classifies the same two Anthropic reasons as
+ * `content_policy` at getsentry/junior@f6836eb
+ * `packages/junior/src/core/model/failure.ts` (`REFUSAL_STOP_REASONS`).
+ */
+const REFUSAL_STOP_REASONS: ReadonlySet<string> = new Set([
+  'refusal',
+  'sensitive',
+  'content_filter',
+  'SAFETY',
+])
+
+/**
+ * Whether an assistant message that ended in `error` is a content-policy
+ * refusal — the only failure a route's fallback model answers. Read off the
+ * provider's own stop reason where pi-ai kept it, and off the error's words
+ * where the refusal came back as an error response instead (`content_policy`,
+ * `content_filter`), which is all that survives there. Anything else — a rate
+ * limit, an outage, a quota — is not a refusal and returns false.
+ */
+export function contentPolicyRefusal(message: Record<string, unknown>): boolean {
+  if (message.stopReason !== 'error') return false
+  const raw = typeof message.rawStopReason === 'string' ? message.rawStopReason : ''
+  if (REFUSAL_STOP_REASONS.has(raw) || raw.endsWith('.content_filter')) return true
+  const error = typeof message.errorMessage === 'string' ? message.errorMessage : ''
+  return /content[_-]?policy|content_filter/i.test(error)
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -259,7 +297,7 @@ export class Watcher {
   step(view: View): Step {
     const at = this.opts.now()
     const live = isObject(view.docs['pi.live']) ? view.docs['pi.live'] : {}
-    const out: Step = { said: [], sent: [], limits: null, doing: doingOf(live) }
+    const out: Step = { said: [], sent: [], limits: null, doing: doingOf(live), refusal: null }
     if (!this.started) {
       this.started = true
       for (const entry of view.entries) this.seen.add(entry.id)
@@ -432,6 +470,7 @@ export class Watcher {
     }
     if (message.stopReason === 'error' && typeof message.errorMessage === 'string') {
       out.said.push({ type: 'problem', text: message.errorMessage })
+      if (contentPolicyRefusal(message)) out.refusal = message.errorMessage
     }
     out.limits = limitsOf(message, at) ?? out.limits
   }
