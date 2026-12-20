@@ -79,7 +79,9 @@ describe('tade web', () => {
 
   beforeEach(() => {
     home = tmp('tade-cli-web-')
-    env = { TADE_HOME: home, TADE_NO_GH: '1', HOME: home }
+    // Not this machine's Tailscale: where it serves the away view, its name
+    // would take every pairing link and close the `.local` door asked about.
+    env = { TADE_HOME: home, TADE_NO_GH: '1', TADE_NO_TAILNET: '1', HOME: home }
   })
 
   it('is off before anybody turns it on, and says what would turn it on', async () => {

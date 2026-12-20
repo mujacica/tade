@@ -388,12 +388,17 @@ export interface Looked {
  * (`tailnet.ts`), or null: only looked at, never served from here — the window
  * that listens is the one that serves it, so a code this writes goes where a
  * phone can reach.
+ *
+ * `TADE_NO_TAILNET=1` does not look, as `TADE_NO_GH` does not ask GitHub: the
+ * tests spawn this binary on whatever machine runs them, and one where
+ * Tailscale serves the away view would otherwise answer with its own name.
  */
 async function tailnetHere(web: {
   enabled: boolean
   bind: string
   port: number
 }): Promise<string | null> {
+  if (process.env.TADE_NO_TAILNET === '1') return null
   if (!web.enabled || web.bind !== 'loopback') return null
   return (await tailnetFor(web.port, false)).name
 }
