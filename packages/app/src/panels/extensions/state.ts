@@ -118,6 +118,11 @@ export interface McpServerView {
   fetches: boolean
   /** The server's own name for each tool, by the name agents call it. */
   theirs: Readonly<Record<string, string>>
+  /**
+   * The tools the catalogue says only read, by the name agents call them.
+   * Shown, and only shown: no approval is skipped on it.
+   */
+  reads: readonly string[]
 }
 
 /** One of an extension's tools, as the panel says it. */
@@ -303,7 +308,7 @@ export interface McpServerShown {
   /** When anybody last asked it what it offers. */
   asked: string | null
   /** What it offered, by the name agents use, with the server's own beside it. */
-  tools: readonly { name: string; from: string; summary: string }[]
+  tools: readonly { name: string; from: string; summary: string; reads: boolean }[]
   /** What it offered that Tade will not hand on, and why. */
   dropped: readonly { name: string; why: string }[]
   /** Its command fetches code from the network every time it starts. */
@@ -655,6 +660,7 @@ export function serverFacts(
     dropped: server.dropped,
     fetches: server.fetches,
     theirs: Object.fromEntries(server.tools.map((tool) => [tool.name, tool.from])),
+    reads: server.tools.filter((tool) => tool.reads).map((tool) => tool.name),
   }
 }
 

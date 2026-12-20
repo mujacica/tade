@@ -14,8 +14,8 @@
   M │ ✗ standup                ! ▕│   says.                                                                       ▕│    
   A │                            ▕│                                                                               ▕│    
   M │▌● GitHub                   ▕│ TOOLS                                                                         ▕│    
-    │▌                           ▕│ mcp_github_issue  Read an issue                                     get_issue ▕│    
- ▾ F│ ○ release-notes            ▕│ mcp_github_search Search code                                     search_code ▕│    
+    │▌                           ▕│ mcp_github_issue  Read an issue                             reads · get_issue ▕│    
+ ▾ F│ ○ release-notes            ▕│ mcp_github_search Search code                             reads · search_code ▕│    
    ▾│                            ▕│                                                                               ▕│    
     │ · Written by Tade        1 ▕│ OPTIONS  Settings…                                                            ▕│    
     │                            ▕│ API key             tsk_0123456789                                            ▕│    

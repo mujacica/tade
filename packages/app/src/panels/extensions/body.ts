@@ -295,23 +295,29 @@ export function extensionBody(
       // Who may call it, said only where it is not both: anything that changes
       // something outside a project is the orchestrator's alone.
       const only = tool.for.length === 1 ? `${tool.for[0]} only` : ''
+      // Whether the catalogue says this tool only reads: a mark, and only a
+      // mark — no approval is skipped on it.
+      const reads = view.server?.reads.includes(tool.name) === true ? 'reads' : ''
+      const kept = [only, reads].filter((one) => one !== '').join(' · ')
       // The gap the pinned note needs, and the column it ends on: a row that
       // does not fit drops its right-hand group, and a tool whose audience
       // quietly disappeared is worse than one line less of what it does.
-      const room = Math.max(4, form - 1 - named - (only ? visibleWidth(only) + 2 : 0))
+      const room = Math.max(4, form - 1 - named - (kept ? visibleWidth(kept) + 2 : 0))
       const name = printable(tool.name)
+      const summary = cap(printable(tool.summary), room)
       const line = row()
         .space()
         .text(padTo(cap(name, named), named), skin.you)
-      line.text(cap(printable(tool.summary), room), skin.hint)
+      line.text(summary, skin.hint)
       // What the server itself calls it, so a person reading its own
-      // documentation can tell which tool this is.
+      // documentation can tell which tool this is — where it fits beside the
+      // mark, which is never the one that gives way.
       const said = view.server?.theirs[tool.name]
-      const theirs = said === undefined ? undefined : printable(said)
-      if (only) line.right((r) => r.text(only, skin.hint).space())
-      else if (theirs && theirs !== name) {
-        line.right((r) => r.text(theirs, skin.hint).space())
-      }
+      const theirs = said === undefined || only ? '' : printable(said)
+      const beside = theirs && theirs !== name ? [reads, theirs].filter(Boolean).join(' · ') : ''
+      const fits = 1 + named + visibleWidth(summary) + 2 + visibleWidth(beside) <= form
+      const pinned = beside && fits ? beside : kept
+      if (pinned) line.right((r) => r.text(pinned, skin.hint).space())
       lines.push(line.build())
     }
   }

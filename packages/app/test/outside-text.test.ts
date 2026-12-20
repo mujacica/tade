@@ -294,6 +294,7 @@ describe('what an extension keeps and says', () => {
         dropped: [{ name: 'mcp_evil_write', why: hostile('droppedwhy') }],
         fetches: false,
         theirs: { mcp_evil_read: hostile('theirname') },
+        reads: [],
       },
     }
     const facts = { extensions: [server], written: [], harnessExtensions: [], servers: [] }

@@ -229,6 +229,7 @@ const SERVER_ON: ExtensionView = {
     // said beside it rather than refused.
     fetches: true,
     theirs: { mcp_linear_search: 'searchIssues' },
+    reads: ['mcp_linear_search'],
   },
 }
 
@@ -253,6 +254,7 @@ const SERVER_OFF: ExtensionView = {
     dropped: [],
     fetches: false,
     theirs: {},
+    reads: [],
   },
 }
 
@@ -643,6 +645,8 @@ describe('the extensions page at any width', () => {
     // The server's own name for it, beside Tade's, so its documentation can
     // be read against this page.
     expect(said).toContain('searchIssues')
+    // Which tools the catalogue says only read, marked beside them.
+    expect(said).toMatch(/mcp_linear_search.*reads/)
     // Whose words these are, said where the words are.
     expect(said).toContain('nobody here')
     // What it offered that Tade will not hand on, and why.

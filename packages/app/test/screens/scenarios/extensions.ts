@@ -278,6 +278,7 @@ function extensionFacts() {
           dropped: [],
           fetches: false,
           theirs: { mcp_github_issue: 'get_issue', mcp_github_search: 'search_code' },
+          reads: ['mcp_github_issue', 'mcp_github_search'],
         },
       },
       {
