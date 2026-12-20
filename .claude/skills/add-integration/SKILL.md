@@ -130,9 +130,11 @@ Slack's own pages, which are the authority. Re-read the page before changing wha
 - **A channel shared with another organisation takes no requests** (Junior's `design/slack.md`):
   the callback's `is_ext_shared_channel`, or an author of another team, makes the envelope `shared`;
   no message there starts a turn, even a linked owner's, and no press there counts — said once in
-  words where they asked, and a press refused as every press is (`refusePress`). Whether a
-  `block_actions` payload carries the flag is `ASSUMED`, so the server also remembers the places a
-  message said were shared.
+  words where they asked, and a press refused as every press is (`refusePress`). `block_actions`
+  documents no such flag, so **a press counts only once `Integration.shared(place)` says no** —
+  Slack's `conversations.info` (`channels:read`, `groups:read`), kept a minute and forgotten on
+  `channel_shared`/`channel_unshared` — and one it could not ask about counts for nothing, an app
+  made without the scopes told to be made again from its manifest.
 - **An answered control says who chose what**: a proposal's message is edited in place
   (`Said.replaces`), its buttons gone and `<who> chose **<what>**` in their place (`choseLine`, from
   Junior's `inbox-item-card.ts`), so a press on a screen drawn before finds nothing.

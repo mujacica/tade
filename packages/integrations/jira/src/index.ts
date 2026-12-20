@@ -326,6 +326,11 @@ export class JiraIntegration implements Integration {
   async tell(): Promise<Receipt> {
     throw new Error(`jira cannot tell one person alone: ${this.capabilities.why.tell}`)
   }
+  /** Jira has no places shared with another organisation. */
+  async shared(): Promise<boolean> {
+    return false
+  }
+
   async lookup(): Promise<string | null> {
     throw new Error(`jira cannot find somebody by their address: ${this.capabilities.why.lookup}`)
   }

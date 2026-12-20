@@ -1086,34 +1086,58 @@ export class Surfaces {
       this.turn(user, integration, envelope, text, `${integration.name}:${envelope.id}`)
       return
     }
-    // A press came: this platform's buttons reach the server, so they may be offered.
-    if (envelope.kind === 'press') this.pressesSeen.add(integration.name)
-    // A press in a place shared with another organisation counts for nothing, the owner's neither.
-    if (
-      envelope.kind === 'press' &&
-      (envelope.shared || this.sharedPlaces.has(`${integration.name}:${envelope.at.place}`))
-    ) {
+    if (envelope.kind === 'press') {
+      // A press came: this platform's buttons reach the server, so they may be offered.
+      this.pressesSeen.add(integration.name)
+      // A press in a place shared with another organisation counts for nothing, the owner's neither.
+      if (envelope.shared || this.sharedPlaces.has(`${integration.name}:${envelope.at.place}`)) {
+        void this.refusePress(integration, envelope, SHARED_PRESS)
+        return
+      }
+      void this.pressWhereNotShared(integration, envelope, user)
+      return
+    }
+    if (user === null) return
+    if (task !== undefined) void this.stopTask(this.tasks.get(task)!, user, envelope.id)
+    else void this.stopTurn(user, envelope.at, envelope.id)
+  }
+
+  /**
+   * A press, once the platform said its place is not shared with another
+   * organisation (`Integration.shared`): a press need not say so itself —
+   * Slack's `block_actions` carries no `is_ext_shared_channel` — and a place
+   * remembered from a message is lost with a restart. One the platform could
+   * not say about counts for nothing, and is answered why.
+   */
+  private async pressWhereNotShared(
+    integration: Integration,
+    envelope: Extract<Envelope, { kind: 'press' }>,
+    user: string | null,
+  ): Promise<void> {
+    let shared: boolean
+    try {
+      shared = await integration.shared(envelope.at.place)
+    } catch (cause) {
+      void this.refusePress(integration, envelope, sharedUnknown(integration, cause))
+      return
+    }
+    if (shared) {
+      this.sharedPlaces.add(`${integration.name}:${envelope.at.place}`)
       void this.refusePress(integration, envelope, SHARED_PRESS)
       return
     }
     // A press on a blueprint card: only the owner's counts, and anybody else's is told so.
-    if (envelope.kind === 'press' && envelope.value.startsWith(BLUEPRINT_PRESS)) {
+    if (envelope.value.startsWith(BLUEPRINT_PRESS)) {
       void this.blueprintPress(integration, envelope, user)
       return
     }
     if (user === null) {
       // A press is never dropped in silence: whoever pressed is told why nothing happened.
-      if (envelope.kind === 'press')
-        void this.refusePress(
-          integration,
-          envelope,
-          'only the people who use this Tade Server can press its buttons, and this account is not linked to anybody here',
-        )
-      return
-    }
-    if (envelope.kind === 'stop') {
-      if (task !== undefined) void this.stopTask(this.tasks.get(task)!, user, envelope.id)
-      else void this.stopTurn(user, envelope.at, envelope.id)
+      void this.refusePress(
+        integration,
+        envelope,
+        'only the people who use this Tade Server can press its buttons, and this account is not linked to anybody here',
+      )
       return
     }
     // An answer to a proposal: a button on Slack, a reply naming an option on Linear.
@@ -2797,6 +2821,18 @@ const SHARED_SAID =
 /** Why a press in such a channel did nothing (`refusePress`). */
 const SHARED_PRESS =
   'this channel is shared with another organisation, so no press here counts, not even the owner’s'
+
+/**
+ * Why a press did nothing where the platform could not say whether its place
+ * is shared: an app made before it could ask (Slack's `missing_scope`, for
+ * `channels:read` and `groups:read`) is told to be made again from its manifest.
+ */
+function sharedUnknown(integration: Integration, cause: unknown): string {
+  const scope = cause instanceof IntegrationRefused && cause.said === 'missing_scope'
+  return scope
+    ? `${integration.name} would not say whether this channel is shared with another organisation, because the app was made without the right to ask (missing_scope): make it again from the manifest on the server’s ${integration.name} card`
+    : `${integration.name} could not say whether this channel is shared with another organisation, so no press here counts until it can (${words(cause)})`
+}
 
 /** What a proposal's own key, and its answers' keys, begin with. */
 const PROPOSED = 'propose:'

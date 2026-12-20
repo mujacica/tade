@@ -78,6 +78,10 @@ export class ScriptedIntegration implements Integration {
   ])
   /** People on it from another organisation, in a conversation shared with it (`ExternalPerson.outside`). */
   readonly outside = new Set<string>()
+  /** Places shared with another organisation, as the platform answers `shared`; one throws for a place a test put in `unsure`. */
+  readonly sharedPlaces = new Set<string>()
+  /** Places the platform cannot say about: `shared` throws for them. */
+  readonly unsure = new Set<string>()
   /** The address the platform verified for somebody, where a test gave one (`ExternalPerson.email`). */
   readonly emails = new Map<string, string>()
   /** What Tade answered each command, as only its giver sees it: by the command's id. */
@@ -368,6 +372,12 @@ export class ScriptedIntegration implements Integration {
           workspace: this.workspace,
           ...(email !== undefined ? { email } : {}),
         }
+  }
+
+  async shared(place: string): Promise<boolean> {
+    this.calls.push('shared')
+    if (this.unsure.has(place)) throw new IntegrationRefused(this.name, 'shared', 'cannot_say')
+    return this.sharedPlaces.has(place)
   }
 
   async lookup(email: string): Promise<string | null> {

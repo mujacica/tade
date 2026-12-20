@@ -356,6 +356,14 @@ export interface Integration {
    */
   lookup(email: string): Promise<string | null>
   /**
+   * Whether a place is shared with another organisation (Slack Connect), as
+   * the platform says now: what a press there is checked against before it
+   * counts, since a press need not say so itself. A platform with no such
+   * places answers false. Throws where it could not say, and the caller
+   * counts that as shared.
+   */
+  shared(place: string): Promise<boolean>
+  /**
    * Mark a person's own message (`Envelope.external`, where it was said) as
    * `to`, taking `from` off first; null puts nothing on. A mark a person
    * turned off is nothing to draw. Throws where it cannot (`capabilities.marks`).

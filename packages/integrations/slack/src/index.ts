@@ -119,6 +119,16 @@ const REACTIONS: Readonly<Record<Mark, string>> = {
   declined: 'no_entry_sign',
 }
 
+/**
+ * How long Slack's answer to whether a channel is shared is kept: a channel
+ * shared after it was asked is known by `channel_shared` where that arrives,
+ * and by asking again past this where it does not.
+ */
+export const SHARED_FOR_MS = 60_000
+
+/** The events that say a channel was shared with another organisation, or stopped being. */
+const SHARING = new Set(['channel_shared', 'channel_unshared'])
+
 /** Slack's words for a reaction already on, already off, or on a message gone: nothing to do. */
 const DONE_ALREADY = new Set(['already_reacted', 'no_reaction', 'message_not_found'])
 
@@ -161,6 +171,8 @@ export class SlackIntegration implements Integration {
   private readonly unsure = new Remembered<true>(KEYS_MOST)
   /** Each command's `response_url`, by its envelope's id, until it is answered. */
   private readonly responses = new Remembered<string>(KEYS_MOST)
+  /** Whether each channel is shared with another organisation, as Slack said, and when (`shared`). */
+  private readonly sharing = new Remembered<{ shared: boolean; at: number }>(KEYS_MOST)
 
   constructor(opts: SlackOptions) {
     if (!opts.bot.startsWith('xoxb-'))
@@ -228,6 +240,12 @@ export class SlackIntegration implements Integration {
 
   /** A payload Slack delivered, by its envelope type, read once. */
   private envelopeOf(type: string, payload: Record<string, unknown>, self: Self): Envelope | null {
+    // A channel shared or unshared: what was kept about it is asked again.
+    const event = payload.event as Record<string, unknown> | undefined
+    if (typeof event?.type === 'string' && SHARING.has(event.type)) {
+      if (typeof event.channel === 'string') this.sharing.delete(event.channel)
+      return null
+    }
     if (type === 'events_api' || payload.type === 'event_callback')
       return this.once(eventEnvelope(payload, self))
     if (type === 'interactive' || payload.type === 'block_actions')
@@ -343,6 +361,26 @@ export class SlackIntegration implements Integration {
     if (off === on) return
     if (off !== null) await this.react('reactions.remove', at.place, external, off)
     if (on !== null) await this.react('reactions.add', at.place, external, on)
+  }
+
+  /**
+   * Whether a channel is shared with another organisation (Slack Connect), as
+   * `conversations.info`'s `is_ext_shared` says (`channels:read`, `groups:read`):
+   * a press's `block_actions` documents no such flag, so this is what the
+   * server asks before a press counts. An app made before those scopes is
+   * refused `missing_scope`, thrown like any refusal. The app's own DM with
+   * somebody is never asked: nobody of another organisation is in it, and a
+   * press there by one is shared by its team (`pressEnvelope`).
+   */
+  async shared(place: string): Promise<boolean> {
+    if (place.startsWith('D')) return false
+    const kept = this.sharing.get(place)
+    if (kept && Date.now() - kept.at < SHARED_FOR_MS) return kept.shared
+    const body = await this.api.call('conversations.info', this.opts.bot, { channel: place })
+    const channel = (body.channel ?? {}) as Record<string, unknown>
+    const shared = channel.is_ext_shared === true
+    this.sharing.set(place, { shared, at: Date.now() })
+    return shared
   }
 
   /** Who has an address Slack verified (`users.lookupByEmail`, `users:read.email`); null for nobody. */

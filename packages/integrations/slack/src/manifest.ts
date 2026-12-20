@@ -9,6 +9,10 @@
 // `im:write` came after, for a proposal put to the owner in their own DM: an
 // app made before it is refused there (`missing_scope`), and the proposal is
 // said where it was asked instead, until the app is installed again with it.
+// `channels:read` and `groups:read` came after too, so a press is counted only
+// once `conversations.info` says its channel is not shared with another
+// organisation (`SlackIntegration.shared`): an app made before them is refused
+// `missing_scope`, and every press in a channel says to make it again.
 //
 // **An agent app** (`features.agent_view`, Slack's agent experience from
 // 2026-08-20; `assistant_view` goes in February 2027, and new apps may only use
@@ -40,6 +44,8 @@ export const BOT_EVENTS = [
   'message.channels',
   'message.groups',
   'agent_session_stopped',
+  'channel_shared', // a channel shared with another organisation: what `shared()` remembered is asked again
+  'channel_unshared',
 ] as const
 
 /** The bot scopes, each for what it is used for. */
@@ -51,6 +57,8 @@ export const BOT_SCOPES = [
   'im:write', // tell(): a proposal put to the owner in their DM, wherever it was asked
   'channels:history', // a thread in a channel the app is in
   'groups:history', // the same, in a private channel
+  'channels:read', // shared(): whether a channel a press came from is shared with another organisation
+  'groups:read', // the same, for a private channel
   'reactions:write', // a person's message marked as their request goes: seen, working, done…
   'users:read', // who(): the author comes from the platform (§7.2)
   'users:read.email', // who(): the address Slack verified, which a team member confirms once (§7.2)

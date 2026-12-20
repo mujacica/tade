@@ -413,6 +413,42 @@ describe('a channel shared with another organisation', () => {
   })
 })
 
+describe('a press where no message said the channel is shared', () => {
+  it('counts only once the platform says the place is not shared, and nothing where it cannot say', async () => {
+    const s = await server()
+    ownersTade(s)
+    await s.linkIdentity('u_1', 'scripted:P1')
+    const platform = new ScriptedIntegration()
+    await s.surfaces.add(platform)
+    // Nothing was heard here, and the press does not say shared: the platform does.
+    const at = { integration: 'scripted', place: 'C-connect', thread: 't1' }
+    platform.sharedPlaces.add('C-connect')
+    const asked = await platform.say(
+      at,
+      { text: 'Stop?', buttons: [{ action: 'stop', label: 'Stop', value: 'pay/fix' }] },
+      'k',
+    )
+    platform.press(asked, 'pay/fix', 'P1')
+    await until('the press answered', () => platform.shown(at).length === 2)
+    expect(platform.shown(at)[1]?.text).toContain('shared with another organisation')
+    expect(await lines(s, 'said')).toEqual([])
+    // Where the platform cannot say, the press counts for nothing either, and says why.
+    const unsure = { integration: 'scripted', place: 'C-unsure', thread: 't2' }
+    platform.unsure.add('C-unsure')
+    const there = await platform.say(
+      unsure,
+      { text: 'Stop?', buttons: [{ action: 'stop', label: 'Stop', value: 'pay/fix' }] },
+      'k2',
+    )
+    platform.press(there, 'pay/fix', 'P1')
+    await until('the press answered', () => platform.shown(unsure).length === 2)
+    expect(platform.shown(unsure)[1]?.text).toContain(
+      'could not say whether this channel is shared',
+    )
+    expect(await lines(s, 'said')).toEqual([])
+  })
+})
+
 describe('a reply in a thread Tade is not in', () => {
   it('is passed over, and why is a trace line, one a minute for however many', async () => {
     const s = await server()

@@ -95,7 +95,8 @@ export function pressEnvelope(payload: Record<string, unknown>, self: Self): Env
   if (payload.type !== 'block_actions') return null
   const user = obj(payload.user)
   const id = str(user?.id)
-  const team = str(user?.team_id) ?? str(obj(payload.team)?.id) ?? self.team
+  const ours = str(obj(payload.team)?.id) ?? self.team
+  const team = str(user?.team_id) ?? ours
   const container = obj(payload.container)
   const message = obj(payload.message)
   const channel = str(container?.channel_id) ?? str(obj(payload.channel)?.id)
@@ -115,9 +116,11 @@ export function pressEnvelope(payload: Record<string, unknown>, self: Self): Env
     action: actionOf(name),
     value,
     on,
-    // ASSUMED: that a press's payload carries the flag the events' does; the server also
-    // remembers the places a message said were shared (`Surfaces.shared`).
-    ...(payload.is_ext_shared_channel === true ? { shared: true } : {}),
+    // Somebody of another team pressing proves the channel is shared. Slack's
+    // `block_actions` documents no `is_ext_shared_channel`, so a press by
+    // somebody of this team says nothing either way: the server asks Slack
+    // (`SlackIntegration.shared`) before it counts.
+    ...(team !== ours ? { shared: true } : {}),
   }
 }
 

@@ -155,6 +155,30 @@ describe('the Slack integration', () => {
     expect(await slack.who(PERSON)).toMatchObject({ id: `${TEAM}:${PERSON}`, outside: false })
   })
 
+  it('says whether a channel is shared by asking Slack, keeps the answer until Slack says it changed, and throws where the app may not ask', async () => {
+    const fake = await fakeSlack()
+    const slack = fake.integration()
+    const connection = await slack.connect(() => {})
+    closes.push(() => connection.close())
+    const asked = () => fake.seen.filter((one) => one.method === 'conversations.info').length
+    expect(await slack.shared(CHANNEL)).toBe(false)
+    expect(await slack.shared(CHANNEL)).toBe(false)
+    expect(asked()).toBe(1)
+    // The app's own DM is never asked: nobody of another organisation is in it.
+    expect(await slack.shared(DM)).toBe(false)
+    expect(asked()).toBe(1)
+    // Shared after it was asked: `channel_shared` makes the next press ask again.
+    fake.share(CHANNEL)
+    await until('asked again', async () => (await slack.shared(CHANNEL)) === true)
+    fake.share(CHANNEL, false)
+    await until('unshared', async () => (await slack.shared(CHANNEL)) === false)
+    // An app made before `channels:read`: refused in Slack's word, never taken for not shared.
+    fake.scopeless = true
+    await expect(fake.integration().shared(CHANNEL)).rejects.toMatchObject({
+      said: 'missing_scope',
+    })
+  })
+
   it('posts once though the answer to a post was lost, finding it in the thread by its key', async () => {
     const fake = await fakeSlack()
     const slack = fake.integration()
@@ -463,6 +487,21 @@ describe('reading what Slack delivers', () => {
       self,
     )
     expect(press).toMatchObject({ action: 'stop', value: 'task', on: '5.5', at: { thread: '1.1' } })
+    // Somebody of this team says nothing about the channel; somebody of another proves it shared.
+    expect(press).not.toHaveProperty('shared')
+    expect(
+      pressEnvelope(
+        {
+          type: 'block_actions',
+          user: { id: OUTSIDER, team_id: 'T0OTHERORG' },
+          team: { id: TEAM },
+          channel: { id: CHANNEL },
+          message: { ts: '5.5' },
+          actions: [{ action_id: 'stop~0', value: 'task' }],
+        },
+        self,
+      ),
+    ).toMatchObject({ shared: true, author: { id: `T0OTHERORG:${OUTSIDER}` } })
     expect(
       pressEnvelope(
         {

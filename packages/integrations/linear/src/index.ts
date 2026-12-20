@@ -346,6 +346,11 @@ export class LinearIntegration implements Integration {
     throw new Error(`linear cannot tell one person alone: ${this.capabilities.why.tell}`)
   }
 
+  /** Linear has no places shared with another organisation. */
+  async shared(): Promise<boolean> {
+    return false
+  }
+
   async lookup(): Promise<string | null> {
     throw new Error(`linear cannot find somebody by their address: ${this.capabilities.why.lookup}`)
   }

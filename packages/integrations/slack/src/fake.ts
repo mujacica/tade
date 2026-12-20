@@ -27,7 +27,8 @@ import { SlackIntegration, type SlackOptions } from './index.ts'
 //     `X-Slack-Retry-Num` and `X-Slack-Retry-Reason`.
 //   - **Events**: `message` with `channel_type` (`im`, `channel`), `app_mention`
 //     — both for a mention in a channel, as Slack sends both where the app
-//     subscribes to both — and `agent_session_stopped` for the native Stop.
+//     subscribes to both — `agent_session_stopped` for the native Stop, and
+//     `channel_shared`/`channel_unshared` as Slack Connect comes and goes.
 //     A button press is an `interactive` envelope with a `block_actions` payload,
 //     and the slash command a `slash_commands` one; over HTTP each is a form,
 //     posted to `/interactive` and `/commands` beside the events' URL.
@@ -39,7 +40,8 @@ import { SlackIntegration, type SlackOptions } from './index.ts'
 //     `limit` and `cursor`), `conversations.history` (a conversation's own
 //     messages, not its threads' replies, newest first, paged the same),
 //     `conversations.open` (`users` → `channel.id`, the app's DM with them;
-//     `user_not_found`), `agents.sessions.setStatus` (`status` ∈
+//     `user_not_found`), `conversations.info` (`channel.is_ext_shared`;
+//     `channel_not_found`, `missing_scope` without `channels:read`), `agents.sessions.setStatus` (`status` ∈
 //     active|processing|suspended|closed; a session is `channel_id` +
 //     `thread_ts`), `reactions.add` (`already_reacted`), `reactions.remove`
 //     (`no_reaction`), `users.info` (`user_not_found`), `users.lookupByEmail`
@@ -169,6 +171,14 @@ export class FakeSlack {
   ])
   /** Methods to answer 429 the next n times, with this `Retry-After`. */
   readonly limit = new Map<string, { times: number; retryAfter: number }>()
+  /** Channels shared with another organisation (Slack Connect): `conversations.info`'s `is_ext_shared`. */
+  readonly sharedChannels = new Set<string>()
+  /**
+   * An app made before `channels:read` and `groups:read` were in the manifest:
+   * `conversations.info` is refused `missing_scope`, as Slack refuses a method
+   * the token has no scope for.
+   */
+  scopeless = false
   /** Acknowledgements to lose, as a socket that dropped them would. */
   loseAcks = 0
   /** Where envelopes go over HTTP instead of a socket, signed. */
@@ -347,6 +357,27 @@ export class FakeSlack {
     if (text.includes(`<@${BOT_USER}>`)) this.emit({ type: 'app_mention', ...event })
     this.emit({ type: 'message', channel_type: 'channel', ...event })
     return m
+  }
+
+  /**
+   * A channel is shared with another organisation, or no longer is: what
+   * `conversations.info` answers changes, and Slack sends `channel_shared`
+   * (`connected_team_id`) or `channel_unshared` (`previously_connected_team_id`).
+   */
+  share(channel: string, shared = true): void {
+    if (shared) this.sharedChannels.add(channel)
+    else this.sharedChannels.delete(channel)
+    this.emit(
+      shared
+        ? { type: 'channel_shared', connected_team_id: OTHER_TEAM, channel, event_ts: this.ts() }
+        : {
+            type: 'channel_unshared',
+            previously_connected_team_id: OTHER_TEAM,
+            channel,
+            is_ext_shared: false,
+            event_ts: this.ts(),
+          },
+    )
   }
 
   /** Somebody presses Stop on a session: `agent_session_stopped`. */
@@ -926,6 +957,22 @@ export class FakeSlack {
           })),
           has_more: more,
           response_metadata: { next_cursor: more ? String(from + limit) : '' },
+        })
+      }
+      case 'conversations.info': {
+        // Needs `channels:read` (`groups:read` for a private one); `is_ext_shared` is Slack Connect.
+        if (this.scopeless) return fail('missing_scope')
+        const channel = str('channel')
+        if (!this.messages.has(channel)) return fail('channel_not_found')
+        return answer(200, {
+          ok: true,
+          channel: {
+            id: channel,
+            is_channel: channel.startsWith('C'),
+            is_im: channel.startsWith('D'),
+            is_ext_shared: this.sharedChannels.has(channel),
+            is_shared: this.sharedChannels.has(channel),
+          },
         })
       }
       case 'conversations.open': {
