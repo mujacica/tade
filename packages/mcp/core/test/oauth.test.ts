@@ -3,12 +3,15 @@ import {
   accessToken,
   beginSignIn,
   discover,
+  exchange,
   finishSignIn,
+  forgetSignIn,
   live,
   McpError,
   type OAuthGrant,
   type OAuthStore,
   pkce,
+  register,
   renewAccess,
   type ServerDeclaration,
 } from '@tade/mcp-core'
@@ -47,8 +50,8 @@ const METADATA = {
 }
 
 /** The grant as a test keeps it: in a map, which is what a store is for. */
-function memory(): OAuthStore & { grant: OAuthGrant | null } {
-  const held = { grant: null as OAuthGrant | null }
+function memory(): OAuthStore & { grant: OAuthGrant | null; writes: number } {
+  const held = { grant: null as OAuthGrant | null, writes: 0 }
   return {
     get grant() {
       return held.grant
@@ -56,11 +59,15 @@ function memory(): OAuthStore & { grant: OAuthGrant | null } {
     set grant(value: OAuthGrant | null) {
       held.grant = value
     },
+    get writes() {
+      return held.writes
+    },
     async read() {
       return held.grant
     },
     async write(_server, grant) {
       held.grant = grant
+      held.writes += 1
     },
   }
 }
@@ -195,6 +202,59 @@ describe('discovery', () => {
     ])
   })
 
+  it('falls back past a non-document resource answer and incomplete authorization metadata', async () => {
+    const asked: string[] = []
+    const fetching: typeof fetch = async (input) => {
+      const url = String(input)
+      asked.push(url)
+      if (url === 'https://auth.invalid/.well-known/oauth-protected-resource/mcp') {
+        return Response.json(['not', 'a', 'document'])
+      }
+      if (url === 'https://auth.invalid/.well-known/oauth-authorization-server') {
+        return Response.json({
+          issuer: 'https://auth.invalid',
+          authorization_endpoint: 'https://auth.invalid/authorize',
+        })
+      }
+      if (url === 'https://auth.invalid/.well-known/openid-configuration') {
+        return Response.json(METADATA)
+      }
+      return new Response('not found', { status: 404 })
+    }
+
+    expect(await discover(SERVER, { fetch: fetching })).toEqual(METADATA)
+    expect(asked).toEqual([
+      'https://auth.invalid/.well-known/oauth-protected-resource/mcp',
+      'https://auth.invalid/.well-known/oauth-authorization-server',
+      'https://auth.invalid/.well-known/openid-configuration',
+    ])
+  })
+
+  it('refuses to guess where a server without an address signs in', async () => {
+    let asked = false
+    const fetching: typeof fetch = async () => {
+      asked = true
+      throw new Error('must not be asked')
+    }
+    await expect(discover({ ...SERVER, url: null }, { fetch: fetching })).rejects.toMatchObject({
+      trouble: 'unavailable',
+      message: 'hosted answers somewhere, and nothing says where',
+    })
+    expect(asked).toBe(false)
+  })
+
+  it('says which discovery lookup failed, rather than treating it as absent metadata', async () => {
+    const fetching: typeof fetch = async () => {
+      throw new Error('offline')
+    }
+    await expect(discover(SERVER, { fetch: fetching })).rejects.toMatchObject({
+      trouble: 'unavailable',
+      message: expect.stringContaining(
+        'could not be looked up at https://auth.invalid/.well-known/oauth-protected-resource/mcp: offline',
+      ),
+    })
+  })
+
   it('says why an address that answered was skipped, not just that it was', async () => {
     const scripted = server({ rubbish: true })
     const said = await discover(SERVER, { fetch: scripted.fetch }).catch((err: unknown) => err)
@@ -212,6 +272,83 @@ describe('discovery', () => {
   })
 })
 
+describe('registration', () => {
+  it('refuses dynamic registration where the server publishes no endpoint', async () => {
+    const fetching: typeof fetch = async () => {
+      throw new Error('must not be asked')
+    }
+    const metadata = {
+      issuer: METADATA.issuer,
+      authorization_endpoint: METADATA.authorization_endpoint,
+      token_endpoint: METADATA.token_endpoint,
+    }
+    await expect(
+      register(SERVER, metadata, 'http://127.0.0.1/cb', { fetch: fetching }),
+    ).rejects.toMatchObject({
+      trouble: 'unsupported',
+      message: expect.stringContaining('a client id has to be written down for it'),
+    })
+  })
+
+  it('says when the registration endpoint cannot be reached', async () => {
+    const fetching: typeof fetch = async () => {
+      throw new Error('offline')
+    }
+    await expect(
+      register(SERVER, METADATA, 'http://127.0.0.1/cb', { fetch: fetching }),
+    ).rejects.toMatchObject({
+      trouble: 'unavailable',
+      message: 'hosted could not be registered: offline',
+    })
+  })
+
+  it('refuses a registration the server answers no to', async () => {
+    const fetching: typeof fetch = async () =>
+      Response.json({ error: 'invalid_client_metadata' }, { status: 400 })
+    await expect(
+      register(SERVER, METADATA, 'http://127.0.0.1/cb', { fetch: fetching }),
+    ).rejects.toMatchObject({
+      trouble: 'refused',
+      message: 'hosted would not register this Tade (400)',
+    })
+  })
+})
+
+describe('a token request', () => {
+  it('uses Basic authentication for a confidential client and keeps its secret out of the form', async () => {
+    const seen: { headers: Headers; body: URLSearchParams }[] = []
+    const fetching: typeof fetch = async (_input, init) => {
+      seen.push({
+        headers: new Headers(init?.headers),
+        body: new URLSearchParams(String(init?.body ?? '')),
+      })
+      return Response.json({ access_token: 'access-1' })
+    }
+
+    const tokens = await exchange(
+      SERVER,
+      METADATA,
+      {
+        client: { client_id: 'client-1', client_secret: 'secret' },
+        code: 'code-1',
+        verifier: 'verifier-1',
+        redirectUri: 'http://127.0.0.1/cb',
+      },
+      { fetch: fetching, now },
+    )
+
+    expect(tokens.access_token).toBe('access-1')
+    expect(seen).toHaveLength(1)
+    expect(seen[0]?.headers.get('authorization')).toBe('Basic Y2xpZW50LTE6c2VjcmV0')
+    expect(seen[0]?.body.get('grant_type')).toBe('authorization_code')
+    expect(seen[0]?.body.get('code')).toBe('code-1')
+    expect(seen[0]?.body.get('code_verifier')).toBe('verifier-1')
+    expect(seen[0]?.body.get('redirect_uri')).toBe('http://127.0.0.1/cb')
+    expect(seen[0]?.body.get('client_id')).toBeNull()
+    expect(seen[0]?.body.toString()).not.toContain('secret')
+  })
+})
+
 describe('a sign-in', () => {
   it('registers a client, and hands back an address with the challenge on it', async () => {
     const scripted = server()
@@ -220,6 +357,7 @@ describe('a sign-in', () => {
       server: SERVER,
       store,
       redirectUri: 'http://127.0.0.1:4311/callback',
+      scope: 'mcp.read',
       options: { fetch: scripted.fetch, now, random },
     })
     const url = new URL(begun.url)
@@ -227,6 +365,7 @@ describe('a sign-in', () => {
     expect(url.searchParams.get('response_type')).toBe('code')
     expect(url.searchParams.get('client_id')).toBe('client-1')
     expect(url.searchParams.get('redirect_uri')).toBe('http://127.0.0.1:4311/callback')
+    expect(url.searchParams.get('scope')).toBe('mcp.read')
     expect(url.searchParams.get('state')).toBe(begun.state)
     expect(url.searchParams.get('code_challenge_method')).toBe('S256')
     expect(url.searchParams.get('code_challenge')).toBeTruthy()
@@ -310,6 +449,95 @@ describe('a sign-in', () => {
     expect((said as Error).message).toContain('no sign-in under way')
   })
 
+  it('refuses a callback whose sign-in took too long, without asking for a token', async () => {
+    const scripted = server()
+    const store = memory()
+    const begun = await beginSignIn({
+      server: SERVER,
+      store,
+      redirectUri: 'http://127.0.0.1/cb',
+      options: { fetch: scripted.fetch, now: () => NOW - 600_001, random },
+    })
+    const before = scripted.asked.length
+
+    await expect(
+      finishSignIn({
+        server: SERVER,
+        store,
+        code: 'code-1',
+        state: begun.state,
+        options: { fetch: scripted.fetch, now, random },
+      }),
+    ).rejects.toMatchObject({
+      trouble: 'refused',
+      message: "hosted's sign-in took too long: start it again",
+    })
+    expect(scripted.asked.length).toBe(before)
+    expect(store.grant?.tokens).toBeUndefined()
+  })
+
+  it('refuses a pending sign-in whose client and discovery metadata are gone', async () => {
+    const scripted = server()
+    const store = memory()
+    store.grant = {
+      pending: {
+        state: 'state',
+        verifier: 'verifier',
+        redirect_uri: 'http://127.0.0.1/cb',
+        at: NOW,
+      },
+    }
+
+    await expect(
+      finishSignIn({
+        server: SERVER,
+        store,
+        code: 'code-1',
+        state: 'state',
+        options: { fetch: scripted.fetch, now, random },
+      }),
+    ).rejects.toMatchObject({
+      trouble: 'unavailable',
+      message: "hosted's sign-in lost where it was going",
+    })
+    expect(scripted.asked).toEqual([])
+  })
+
+  it('keeps a pending sign-in after a token lookup failure, so the callback can be retried', async () => {
+    const scripted = server()
+    const store = memory()
+    const begun = await beginSignIn({
+      server: SERVER,
+      store,
+      redirectUri: 'http://127.0.0.1/cb',
+      options: { fetch: scripted.fetch, now, random },
+    })
+    scripted.challenge = challengeOf(begun.url)
+    let fail = true
+    const fetching: typeof fetch = async (input, init) => {
+      if (fail && String(input) === METADATA.token_endpoint) {
+        fail = false
+        throw new Error('offline')
+      }
+      return scripted.fetch(input, init)
+    }
+    const options = { fetch: fetching, now, random }
+
+    await expect(
+      finishSignIn({ server: SERVER, store, code: 'code-1', state: begun.state, options }),
+    ).rejects.toMatchObject({
+      trouble: 'unavailable',
+      message: 'hosted could not be asked for a token: offline',
+    })
+    expect(store.grant?.pending?.state).toBe(begun.state)
+    expect(store.grant?.tokens).toBeUndefined()
+
+    expect(
+      await finishSignIn({ server: SERVER, store, code: 'code-1', state: begun.state, options }),
+    ).toMatchObject({ access_token: 'access-1' })
+    expect(store.grant?.pending).toBeUndefined()
+  })
+
   it('refuses a code whose verifier does not match the challenge', async () => {
     const scripted = server()
     const store = memory()
@@ -331,6 +559,16 @@ describe('a sign-in', () => {
     }).catch((err: unknown) => err)
     expect((said as McpError).trouble).toBe('refused')
     expect(store.grant?.tokens).toBeUndefined()
+  })
+})
+
+describe('a live token', () => {
+  it('is present, and expires within the refresh slack rather than at the exact expiry', () => {
+    expect(live(undefined, now)).toBe(false)
+    expect(live({ access_token: '' }, now)).toBe(false)
+    expect(live({ access_token: 'access-1' }, now)).toBe(true)
+    expect(live({ access_token: 'access-1', expires_at: NOW + 60_000 }, now)).toBe(false)
+    expect(live({ access_token: 'access-1', expires_at: NOW + 60_001 }, now)).toBe(true)
   })
 })
 
@@ -359,6 +597,17 @@ describe('the token to send', () => {
     ).toBeNull()
   })
 
+  it('renews nothing where there is no grant or no usable token in it', async () => {
+    const scripted = server()
+    const store = memory()
+    const options = { fetch: scripted.fetch, now }
+    expect(await renewAccess({ server: SERVER, store, options })).toBeNull()
+
+    store.grant = { tokens: { access_token: '' } }
+    expect(await renewAccess({ server: SERVER, store, options })).toBeNull()
+    expect(scripted.asked).toEqual([])
+  })
+
   it('is the signed-in token while it is live, and asks for nothing', async () => {
     const scripted = server()
     const store = memory()
@@ -380,6 +629,35 @@ describe('the token to send', () => {
     expect(scripted.refreshes).toBe(1)
     expect(store.grant?.tokens?.access_token).toBe('access-2')
     expect(live(store.grant?.tokens, now)).toBe(true)
+  })
+
+  it('keeps the old grant after a failed refresh and lets a later call retry', async () => {
+    const scripted = server()
+    const store = memory()
+    const signedIn = await signed(scripted, store)
+    store.grant = {
+      ...store.grant,
+      tokens: { access_token: 'access-1', refresh_token: 'refresh-1', expires_at: NOW - 1000 },
+    }
+    let fail = true
+    const fetching: typeof fetch = async (input, init) => {
+      if (fail && String(input) === METADATA.token_endpoint) {
+        fail = false
+        throw new Error('offline')
+      }
+      return scripted.fetch(input, init)
+    }
+    const options = { ...signedIn, fetch: fetching }
+
+    await expect(accessToken({ server: SERVER, store, options })).rejects.toMatchObject({
+      trouble: 'unavailable',
+      message: 'hosted could not be asked to refresh: offline',
+    })
+    expect(store.grant?.tokens?.access_token).toBe('access-1')
+
+    expect(await accessToken({ server: SERVER, store, options })).toBe('access-2')
+    expect(scripted.refreshes).toBe(1)
+    expect(store.grant?.tokens?.access_token).toBe('access-2')
   })
 
   it('shares one refresh between two calls that both find it expired', async () => {
@@ -448,5 +726,35 @@ describe('the token to send', () => {
     }).catch((err: unknown) => err)
     expect((said as McpError).trouble).toBe('refused')
     expect((said as Error).message).toContain('sign in again')
+  })
+})
+
+describe('forgetting a sign-in', () => {
+  it('writes nothing where there is no grant', async () => {
+    const store = memory()
+    await forgetSignIn(SERVER, store)
+    expect(store.grant).toBeNull()
+    expect(store.writes).toBe(0)
+  })
+
+  it('removes tokens and the pending callback, but keeps the client and discovery', async () => {
+    const store = memory()
+    const client = { client_id: 'client-1', redirect_uris: ['http://127.0.0.1/cb'] }
+    store.grant = {
+      client,
+      metadata: METADATA,
+      tokens: { access_token: 'access-1', refresh_token: 'refresh-1' },
+      pending: {
+        state: 'state',
+        verifier: 'verifier',
+        redirect_uri: 'http://127.0.0.1/cb',
+        at: NOW,
+      },
+    }
+
+    await forgetSignIn(SERVER, store)
+
+    expect(store.grant).toEqual({ client, metadata: METADATA })
+    expect(store.writes).toBe(1)
   })
 })
