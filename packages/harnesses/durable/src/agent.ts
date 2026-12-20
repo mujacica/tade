@@ -39,7 +39,7 @@ import { healingExtension, statusFaults } from './heal.ts'
 import type { HostToLane } from './host-wire.ts'
 import { openingId } from './host-wire.ts'
 import { Inbox } from './inbox.ts'
-import { type DurableLaunch, readLaunch } from './launch.ts'
+import type { DurableLaunch } from './launch.ts'
 import { Link } from './link.ts'
 import {
   CLAUDE_CODE,
@@ -104,8 +104,8 @@ export interface AgentView {
 }
 
 export interface AgentOptions {
-  /** The launch file Tade wrote for it (`launch.ts`). */
-  launch: string
+  /** What Tade wrote for it (`launch.ts`). */
+  launch: DurableLaunch
   /** The folder it works in. */
   cwd: string
   /** The lane's environment: Tade's run keys, the account's folder, and the window's own. */
@@ -147,7 +147,8 @@ export class Agent {
   private models: Models
   private everything: Promise<Models> | null = null
   private calls = 0
-  private ended = false
+  private starting: Promise<void> | null = null
+  private ending: Promise<void> | null = null
   private stopStatus: (() => void) | null = null
   /** Tade's words, and a person's, held until the conversation is open and told back as they land. */
   private readonly inbox: Inbox
@@ -161,7 +162,7 @@ export class Agent {
   constructor(opts: AgentOptions) {
     this.opts = opts
     this.env = agentEnv(opts.env)
-    this.launch = readLaunch(opts.launch)
+    this.launch = opts.launch
     this.run = this.env[WORKER_ENV.run] ?? ''
     // Decided at launch and never when Tade goes: see `TADE_APPROVALS`.
     this.gated = this.env[WORKER_ENV.approvals] === 'policy'
@@ -655,10 +656,24 @@ export class Agent {
       .catch((err: Error) => this.opts.log(`its box's environment did not close: ${err.message}`))
   }
 
+  get store(): string {
+    return this.launch.store
+  }
+
+  /** While ending, the same wait for whoever needs the store next. */
+  get finishing(): Promise<void> | null {
+    return this.ending
+  }
+
   /** End it: Tade stopped it, or it could not start. */
-  async end(code: number, why: string | null): Promise<void> {
-    if (this.ended) return
-    this.ended = true
+  end(code: number, why: string | null): Promise<void> {
+    this.ending ??= this.ended(code, why)
+    return this.ending
+  }
+
+  private async ended(code: number, why: string | null): Promise<void> {
+    // If it is still opening the store, wait to close that store too. `open` reports failures.
+    if (this.starting) await Promise.allSettled([this.starting])
     // Its running commands are stopped with its turn, as a lane's were with its process.
     await this.root
       ?.abort(context)
@@ -669,10 +684,15 @@ export class Agent {
   }
 
   async open(opening: string): Promise<void> {
+    this.starting = this.opened(opening)
     try {
-      await this.opened(opening)
+      await this.starting
     } catch (err) {
       const why = `the durable harness could not start: ${(err as Error).message}`
+      if (this.ending) {
+        this.opts.log(why)
+        return
+      }
       this.settled = true
       this.view?.send({ type: 'settled' })
       this.show({ kind: 'problem', text: why })
@@ -754,7 +774,7 @@ export class Agent {
     // A storage failure ends the Harness: the agent ends with it, and a lane opened again on it
     // opens it again — commits are atomic, so the store is whole.
     void harness.closed.then((end) => {
-      if (end.kind === 'failed' && !this.ended) void this.end(1, 'its store failed')
+      if (end.kind === 'failed' && !this.ending) void this.end(1, 'its store failed')
     })
     const root = await openLaunchRoot(harness, this.launch, cwd, context)
     this.root = root
@@ -813,9 +833,11 @@ export class Agent {
     const watch = await root.watch(context)
     this.heard({ kind: 'value', value: watch.value } as never)
     watch.start(async (call) => this.heard(call as never))
+    if (this.ending) return
     // Whatever the host before this one left unfinished goes on.
     harness.resume()
     const busy = await this.opening(opening)
+    if (this.ending) return
     // What Tade or a person said while it opened goes now, after its opening, in order.
     this.inbox.open(root)
     this.sayStarted()

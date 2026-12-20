@@ -265,18 +265,21 @@ describe.each(['none', 'gvisor'])('a boxed agent on the server, in a %s box', (p
     const lane = await laptop.open(`${task}/agent`, 'take', {
       bytes: (data) => (shown += new TextDecoder().decode(data)),
     })
+    // The next task shares the stand-in model, but its latest request is not this agent's.
+    const fromBoxed = (request: Record<string, unknown>) =>
+      JSON.stringify(request.system ?? '').includes(`Your task is ${task}`)
     // What a wait on it was looking for, with what its model had been answered, so a failure
     // says what the agent did instead.
     const did = (what: string, check: () => boolean) =>
       until(what, check).catch((cause: Error) => {
         throw new Error(
-          `${cause.message}; its tools answered: ${JSON.stringify(model.answers().slice(-4))}; its lane showed: ${JSON.stringify(shown.slice(-1500))}`,
+          `${cause.message}; its tools answered: ${JSON.stringify(model.answers(fromBoxed).slice(-4))}; its lane showed: ${JSON.stringify(shown.slice(-1500))}`,
         )
       })
     /** What its tools have answered, newest last. */
     const answered = (tool: string) =>
       model
-        .answers()
+        .answers(fromBoxed)
         .filter((one) => one.tool === tool)
         .map((one) => one.text)
     const system = () => {
@@ -458,7 +461,7 @@ describe.each(['none', 'gvisor'])('a boxed agent on the server, in a %s box', (p
       answered('probe_echo').includes('probe heard again as agent'),
     )
     // What it was told before it stopped is still in its conversation, and it works where it did.
-    const again = JSON.stringify(model.requests.slice(before).at(-1)?.messages)
+    const again = JSON.stringify(model.requests.slice(before).findLast(fromBoxed)?.messages)
     expect(again).toContain('hello box')
     expect(again).toContain('probe heard from the box as agent')
   }, 240_000)

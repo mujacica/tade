@@ -10,6 +10,7 @@ import { sweepCalls } from './calls.ts'
 import { catalogFor } from './catalog.ts'
 import { type HostToLane, hostPaths, LaneToHost, wireLine } from './host-wire.ts'
 import { HOST_PATH, reachHost, tellHost } from './lane-view.ts'
+import { readLaunch } from './launch.ts'
 import { CodeWatch, codeLoads, codeStamp, HOST_CODE, LOOK_EVERY_MS } from './own-code.ts'
 
 // The agent host: one detached process per Tade home that holds every durable agent's Pi Durable
@@ -125,12 +126,25 @@ function holding(): void {
   idle = setTimeout(() => void end('nothing to hold'), IDLE_MS)
 }
 
-async function opened(socket: Socket | null, message: Open) {
+async function opened(socket: Socket | null, message: Open): Promise<Agent | null> {
+  const launch = readLaunch(message.launch)
+  let agent: Agent | undefined
+  while (true) {
+    if (ending || socket?.destroyed) return null
+    agent = agents.get(message.launch)
+    // Reattaching to the same run leaves it alone. A boxed reopen has a new run's launch
+    // file, but the same store. The old lane's exit can be reported before its agent has
+    // closed that store: opening it now would give Pi Durable two writers.
+    const closing = agent
+      ? agent.finishing
+      : [...agents.values()].find((one) => one.store === launch.store)?.end(0, null)
+    if (!closing) break
+    await closing
+  }
   opens.set(message.launch, message)
-  let agent = agents.get(message.launch)
   if (!agent) {
     agent = new Agent({
-      launch: message.launch,
+      launch,
       cwd: message.cwd,
       env: message.env,
       calls: paths.calls,

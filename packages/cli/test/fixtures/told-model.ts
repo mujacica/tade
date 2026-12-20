@@ -24,8 +24,10 @@ export interface ToldModel {
   requests: Array<Record<string, unknown>>
   /** The key each request came with (`x-api-key`), in the same order. */
   keys: Array<string | null>
-  /** Every tool's answer it has been sent so far, by the call's tool name. */
-  answers(): Array<{ tool: string; text: string; error: boolean }>
+  /** Every tool's answer in the newest request matching `pick`, by the call's tool name. */
+  answers(
+    pick: (request: Record<string, unknown>) => boolean,
+  ): Array<{ tool: string; text: string; error: boolean }>
   close(): Promise<void>
 }
 
@@ -189,8 +191,8 @@ export async function startToldModel(): Promise<ToldModel> {
     url: `http://127.0.0.1:${port}`,
     requests,
     keys,
-    answers() {
-      const newest = requests.at(-1)
+    answers(pick) {
+      const newest = requests.findLast(pick)
       const messages = (newest?.messages as Message[] | undefined) ?? []
       const names = new Map<string, string>()
       for (const one of messages.flatMap(blocksOf)) {

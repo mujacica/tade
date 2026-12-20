@@ -177,6 +177,43 @@ describe('the agent host', () => {
     expect(await dial(hostPaths(dir).socket)).not.toBeNull()
   })
 
+  it('ends the old run before opening a new launch on the same store', async () => {
+    const dir = tmp('tade-host-')
+    const paths = hostPaths(dir)
+    const cwd = tmp('tade-host-cwd-')
+    const launch = launchIn(dir, 'a')
+    const next = join(dir, 'next.launch.json')
+    writeFileSync(next, readFileSync(launch))
+    const open = {
+      type: 'open' as const,
+      launch,
+      cwd,
+      env: { PATH: process.env.PATH ?? '' },
+      opening: '',
+    }
+
+    const first = await reachHost(paths, { start: () => startHost(dir) })
+    if (!first) throw new Error('no host')
+    const heard = viewer(first)
+    tellHost(first, open)
+    await until(() => heard.some((one) => one.type === 'settled'))
+
+    // A boxed reopen has a different launch file for the same store. Put the stop and the
+    // reopen on the wire together so the old run is still closing when the new open arrives.
+    // Read both notifications on the same socket to check their order, not their timing.
+    first.write(
+      `${JSON.stringify({ type: 'end', launch })}\n${JSON.stringify({ ...open, launch: next })}\n`,
+    )
+    try {
+      await until(() => heard.filter((one) => one.type === 'settled').length === 2)
+      expect(
+        heard.filter((one) => one.type === 'replay' || one.type === 'ended').map((one) => one.type),
+      ).toEqual(['replay', 'ended', 'replay'])
+    } finally {
+      first.destroy()
+    }
+  })
+
   it('takes over a lock whose host is gone', async () => {
     const dir = tmp('tade-host-')
     const { mkdirSync } = await import('node:fs')
