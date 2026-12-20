@@ -26,6 +26,9 @@ import { terminalSplitShown, typingLane } from './split.ts'
 import { isOrchestratorTab, isTalkTab, orchestratorTabOf, talkingTo } from './talk-tab.ts'
 import { emptyTranscript, fromTurn, onATurn, type Transcript, tadeDid } from './transcript.ts'
 
+/** The plan slot's rotation: a subscription, or an API key by its provider id. */
+export type PlanSlotChoice = PlanChoice | { apiKey: string }
+
 // What the app is showing, as data.
 //
 // Everything that decides behaviour lives here and is pure: which pane has
@@ -443,8 +446,8 @@ export interface AppState {
   reordering: { project: string; task: string; to: number } | null
   /** The keyboard is on the second half of a split, not the first. */
   splitFocus: boolean
-  /** The sign-in the strip's plan bar was moved to; null draws the tightest, whichever it is. */
-  planShown: PlanChoice | null
+  /** The plan-slot entry somebody moved to; null draws the tightest plan, or the first key. */
+  planShown: PlanSlotChoice | null
 }
 
 /** Two lanes in one place: which is the second, which way it sits, and how much the first takes. */

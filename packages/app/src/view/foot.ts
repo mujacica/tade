@@ -1,14 +1,6 @@
 import { stripTerminalSequences } from '@earendil-works/pi-tui/dist/utils.js'
 import type { PlanWindow } from '@tade/core'
-import {
-  duration,
-  nextPlan,
-  planLabel,
-  planPressure,
-  planShown,
-  printable,
-  resetsIn,
-} from '@tade/core/pure'
+import { duration, planLabel, planPressure, printable, resetsIn } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
 import { type Hit, pointingIn, rowHit, sameTarget, shift, type Target } from '../hits.ts'
 import { linkedRow } from '../links.ts'
@@ -17,6 +9,7 @@ import type { HeldLines } from '../scroll.ts'
 import { BAR } from '../scrollbar.ts'
 import type { Regions } from '../selection.ts'
 import type { Look, Skin } from '../skin.ts'
+import { nextPlanSlot, planSlotShown } from '../spend.ts'
 import { type Drawn, fit, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
 import { blockAt, laneRegion, pointedIn, screenRows, scrolledBar, typingIn } from './lane.ts'
@@ -464,25 +457,23 @@ export function renderFoot(
   // How long the agents have been at it today, beside what they charged for
   // it: the two halves of the same question.
   const ran = spend?.runtime && spend.runtime.ms > 0 ? spend.runtime : null
-  // What a subscription has left, which is the only figure that means anything
-  // when nothing is priced. One account — the one somebody moved to, or the one
-  // with the fullest window anywhere, which is the one about to stop somebody
-  // working — and every window it named. Nothing at all when no harness has
-  // said: the reason is on the Spend page, and a strip is no place for a
-  // sentence.
-  const plan = planShown(frame.plan ?? [], state.planShown)
-  // The first API key here, every one on the Spend page it opens. Its Tade
-  // fold and the provider's own figure are words beside one another, never a sum.
-  const apiKey = frame.apiKeys?.[0] ?? null
+  // What a subscription has left, or the API key somebody rotated to. One
+  // account — the one somebody moved to, or the one with the fullest window
+  // anywhere, which is the one about to stop somebody working — and every window
+  // it named. Nothing at all when no harness has said: the reason is on the
+  // Spend page, and a strip is no place for a sentence.
+  const slot = planSlotShown(frame.plan ?? [], frame.apiKeys ?? [], state.planShown)
+  const plan = slot?.kind === 'plan' ? slot.plan : null
+  const apiKey = slot?.kind === 'key' ? slot.key : null
   // What today's plan turns would have cost at list price. Its own slot only
   // where there is a bill in the slot that never sheds: with no money at all
   // this *is* that slot's figure (`costToday`), and saying it twice on one row
   // is a row that looks like it is adding up to something.
   const listed = spend?.hasCost ? atList(spend) : null
   // Where pressing the name goes next, and null where there is nowhere: with
-  // one sign-in reporting anything there is nothing to move between, so the
+  // only one entry reporting anything there is nothing to move between, so the
   // name and the control are both left off rather than drawn doing nothing.
-  const along = nextPlan(frame.plan ?? [], state.planShown)
+  const along = nextPlanSlot(frame.plan ?? [], frame.apiKeys ?? [], state.planShown)
   const flip: Target = { kind: 'action', name: 'plan-next' }
   // Everything here is clickable, and says so under the pointer the way a
   // link does: lit and underlined, rather than a block of background that
@@ -513,7 +504,6 @@ export function renderFoot(
     tokens: true,
     runtime: true,
     plan: true,
-    keys: true,
     both: true,
     bars: true,
     reset: true,
@@ -531,8 +521,8 @@ export function renderFoot(
   // first thing given up: it is the default, about a feature most windows never
   // turn on, and a figure is worth more than a column saying nothing listens.
   // A device reading this machine is the other thing, and outlasts the figures.
-  // So does the updates chip, which is only ever drawn when it wants somebody,
-  // and goes just before a device reading would.
+  // The updates chip is only ever drawn when it wants somebody; extension
+  // statuses give way before it, so a reload owed is not hidden at a normal width.
   //
   // What extensions keep here goes just before the model chooser, as its own
   // step: a figure that grows a few columns — the machine's resources — must
@@ -548,12 +538,11 @@ export function renderFoot(
     'both',
     'listed',
     'thinking',
-    'updates',
     ...(on ? (['remote'] as const) : []),
     'statuses',
+    'updates',
     'model',
     'runtime',
-    'keys',
     'bars',
     'plan',
   ]
@@ -626,12 +615,11 @@ export function renderFoot(
     // same overview, where the windows are listed account by account.
     if (plan && show.plan) {
       pay(r)
-      // Whose plan, only where more than one account has one to speak of: with
-      // a single sign-in the name is noise, and with two the figure is a
-      // riddle without it. It is also the control that moves to the next of
-      // them — the name of what you are looking at is the thing to press to
-      // look at another — so both appear exactly when `nextPlan` has somewhere
-      // to go, and a person who moved stays where they moved to.
+      // Whose plan, and the control that moves through subscriptions and keys.
+      // With one entry the name is noise; with another entry the figure needs
+      // its name, and the name is what reaches the next one. Both appear exactly
+      // when `nextPlanSlot` has somewhere to go, and a person who moved stays
+      // where they moved to.
       if (along) r.text(`${planLabel(plan)} ⇄ `, lit(flip, skin.hint), flip)
       // A bar each, the way the context meter says how much of a window is
       // gone: the session first and the longer one after it, in the order the
@@ -671,16 +659,16 @@ export function renderFoot(
       }
       owe(target)
     }
-    // One line for a key actually set and used: provider, today's key-paid
-    // tokens, and cost today and over seven days. The provider's own reading
-    // stays on the page this opens, not in a second estimate segment here.
-    if (apiKey && show.keys) {
+    // A key is another entry in this same plan slot, not a second line beside
+    // it. It has no window, so its money takes the place of the plan's bars;
+    // its name is the same rotation control, and the money opens Spend. Today
+    // and the week follow the slot's existing `both` trimming, so the week goes
+    // with the second plan window before the statuses do.
+    if (apiKey && show.plan) {
       pay(r)
-      r.text(
-        `${apiKey.provider} · ${apiKey.tokens} · ${apiKey.today} today · ${apiKey.week} 7d`,
-        lit(target, skin.hint),
-        target,
-      )
+      if (along) r.text(`${apiKey.provider} ⇄ `, lit(flip, skin.hint), flip)
+      else r.text(`${apiKey.provider} `, money, target)
+      r.text(`${apiKey.today} today${show.both ? ` · ${apiKey.week} 7d` : ''}`, money, target)
       owe(target)
     }
     // What those turns would have cost at the published rate, beside the plan

@@ -32,8 +32,21 @@ const spending = {
 }
 
 const JEV = { extension: 'jev', text: 'jev 173/315 $0.47', tone: 'quiet', viewable: true } as const
+const KEY: NonNullable<Frame['apiKeys']>[number] = {
+  id: 'openrouter',
+  provider: 'OpenRouter',
+  label: 'OpenRouter key from OPENROUTER_API_KEY',
+  tokens: '100 tok',
+  today: '~$1.24',
+  week: '$3.80',
+  reported: '$12.50',
+  creditRemaining: '$46.00',
+  limit: '$50.00',
+  limitRemaining: '$20.00',
+  problem: null,
+}
 
-const drawn = (width: number, updates: Frame['updates'], skin = false) =>
+const drawn = (width: number, updates: Frame['updates'], skin = false, over: Partial<Frame> = {}) =>
   draw(state(), {
     width,
     height: 24,
@@ -44,6 +57,7 @@ const drawn = (width: number, updates: Frame['updates'], skin = false) =>
     statuses: [JEV],
     ...(updates ? { updates } : {}),
     ...(skin ? { skin: COLOUR } : {}),
+    ...over,
   })
 
 const foot = (one: { rows: string[] }) => plain(one.rows[one.rows.length - 1] ?? '')
@@ -111,6 +125,15 @@ describe('updates, in the strip', () => {
   it('draws no chip with nothing to say', () => {
     expect(foot(drawn(160, undefined))).not.toContain('update')
     expect(foot(drawn(160, { behind: 0, running: null, reload: false }))).not.toContain('update')
+  })
+
+  it('shows reload and updates beside Jev with a key set at a normal width', () => {
+    const owed = drawn(160, OWED, false, { apiKeys: [KEY] })
+    expect(foot(owed)).toContain('reload Tade')
+    expect(foot(owed)).toContain(JEV.text)
+    const behind = drawn(160, BEHIND, false, { apiKeys: [KEY] })
+    expect(foot(behind)).toContain('updates 3')
+    expect(foot(behind)).toContain(JEV.text)
   })
 
   it('outlasts the figures for room, and never costs the strip its width', () => {

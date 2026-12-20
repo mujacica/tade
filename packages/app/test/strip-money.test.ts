@@ -172,7 +172,7 @@ describe('what today cost, in the strip', () => {
     expect(narrow).not.toContain('at list')
   })
 
-  it('draws one line for a key in use: provider, tokens, and cost today and over seven days', () => {
+  it('draws a key in the plan slot when no subscription reports anything', () => {
     const footer = strip({ tokens: 100, usd: 2, hasCost: true, byTask: {} }, 240, [
       {
         id: 'openrouter',
@@ -188,7 +188,8 @@ describe('what today cost, in the strip', () => {
         problem: null,
       },
     ])
-    expect(footer).toContain('OpenRouter · 100 tok · ~$1.24 today · $3.80 7d')
+    expect(footer).toContain('OpenRouter ~$1.24 today · $3.80 7d')
+    expect(footer).not.toContain('OpenRouter · 100 tok')
     expect(footer).not.toContain('OPENROUTER_API_KEY')
     expect(footer).not.toContain('Tade ~')
     expect(footer).not.toContain('OpenRouter reported')

@@ -1,15 +1,8 @@
-import {
-  nextPlan,
-  noSpend,
-  onPlanOf,
-  planStandings,
-  pricesFrom,
-  type SpendReport,
-} from '@tade/core'
+import { noSpend, onPlanOf, planStandings, pricesFrom, type SpendReport } from '@tade/core'
 import type { Frame, TaskRun, TaskSpent } from '../frame.ts'
 import { projects } from '../model.ts'
 import { spendPanel } from '../panels/spend/state.ts'
-import { apiKeyRows, spendView } from '../spend.ts'
+import { apiKeyRows, nextPlanSlot, spendView } from '../spend.ts'
 import type { Actions, Subject, Wiring } from './context.ts'
 
 // What the agents cost, and what a subscription has used up.
@@ -150,16 +143,17 @@ export class Spend implements Subject {
         this.wire.put({ ...this.wire.state, panel: spendPanel() })
         this.wire.draw()
       },
-      // Move the strip's plan bar to the next sign-in that has something to
-      // say. What the strip shows is the one thing kept here rather than asked
-      // again each draw: the tightest account is whichever is fullest now, and
-      // a person who went to look at another one did not ask to be moved back
-      // the moment somebody else's window filled up.
+      // Move the strip's plan slot to the next subscription or API key that
+      // has something to say. What the strip shows is the one thing kept here
+      // rather than asked again each draw: the tightest account is whichever is
+      // fullest now, and a person who went to look at another one did not ask
+      // to be moved back the moment somebody else's window filled up.
       'plan-next': () => {
         const standings = planStandings(this.wire.opts.client.planUsage(), this.wire.now())
+        const keys = apiKeyRows(this.wire.live?.apiKeySpend() ?? [])
         this.wire.put({
           ...this.wire.state,
-          planShown: nextPlan(standings, this.wire.state.planShown),
+          planShown: nextPlanSlot(standings, keys, this.wire.state.planShown),
         })
         this.wire.draw()
       },

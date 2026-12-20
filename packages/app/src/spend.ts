@@ -4,7 +4,9 @@ import type {
   BudgetVerdict,
   KeySpend,
   OnPlan,
+  PlanChoice,
   PlanSource,
+  PlanStanding,
   Priced,
   PriceTable,
   Runtime,
@@ -13,6 +15,7 @@ import type {
   Spend,
   SpendReport,
   TadeEvent,
+  TightestPlan,
 } from '@tade/core'
 import {
   accountBucket,
@@ -26,6 +29,7 @@ import {
   noSpend,
   onPlanOf,
   planLabel,
+  planShown,
   planStandings,
   pricedOf,
   printable,
@@ -36,6 +40,7 @@ import {
   startOfToday,
   UNRECORDED,
 } from '@tade/core/pure'
+import type { PlanSlotChoice } from './model.ts'
 import { payerOf, providerName } from './panels/models/state.ts'
 import { tokens as tokenCount } from './view/text.ts'
 
@@ -249,6 +254,58 @@ export function apiKeyRows(rows: readonly KeySpend[]): ApiKeyRow[] {
       (a, b) =>
         Number(b.reported !== null) - Number(a.reported !== null) || a.label.localeCompare(b.label),
     )
+}
+
+/** One entry in the footer's plan slot: a subscription's windows or a key's money. */
+export type PlanSlot = { kind: 'plan'; plan: TightestPlan } | { kind: 'key'; key: ApiKeyRow }
+
+/**
+ * The plan-slot entry to draw. Subscriptions keep their existing default and
+ * fallback; keys follow them in the rotation, and the first key is the default
+ * only when no subscription has anything true to say.
+ */
+export function planSlotShown(
+  standings: readonly PlanStanding[],
+  keys: readonly ApiKeyRow[],
+  chosen: PlanSlotChoice | null,
+): PlanSlot | null {
+  if (chosen && 'apiKey' in chosen) {
+    const key = keys.find((one) => one.id === chosen.apiKey)
+    if (key) return { kind: 'key', key }
+  }
+  const planChoice = chosen && !('apiKey' in chosen) ? chosen : null
+  const plan = planShown(standings, planChoice)
+  if (plan) return { kind: 'plan', plan }
+  const key = keys[0]
+  return key ? { kind: 'key', key } : null
+}
+
+/**
+ * The next entry in the same rotation, subscriptions first and keys after
+ * them. The list is cyclic, so the last key returns to the first subscription;
+ * entries with nothing true to say are skipped just as `nextPlan` skips them.
+ */
+export function nextPlanSlot(
+  standings: readonly PlanStanding[],
+  keys: readonly ApiKeyRow[],
+  chosen: PlanSlotChoice | null,
+): PlanSlotChoice | null {
+  const plans = standings.filter((one) => planShown([one], null) !== null)
+  const entries: PlanSlotChoice[] = [
+    ...plans.map((one): PlanChoice => ({ harness: one.harness, account: one.account })),
+    ...keys.map((one) => ({ apiKey: one.id })),
+  ]
+  if (entries.length < 2) return null
+  const showing = planSlotShown(standings, keys, chosen)
+  const at =
+    showing?.kind === 'key'
+      ? plans.length + keys.findIndex((one) => one.id === showing.key.id)
+      : showing?.kind === 'plan'
+        ? plans.findIndex(
+            (one) => one.harness === showing.plan.harness && one.account === showing.plan.account,
+          )
+        : -1
+  return entries[(at + 1) % entries.length] ?? null
 }
 
 /** Tade's money with its claim marked; no reported price is a dash, never $0.00. */

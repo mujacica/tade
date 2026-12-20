@@ -5,7 +5,8 @@ import { type AppState, initialState, withProjects, withTasks } from '../src/mod
 import { COLOUR } from '../src/skin.ts'
 import { draw } from '../src/view.ts'
 
-// What a subscription has left, in the row along the bottom.
+// What a subscription has left, or an API key rotated into its slot, in the
+// row along the bottom.
 //
 // A bar each for the windows a harness reports — the session and the week —
 // drawn the way the context meter draws how much of a context is gone,
@@ -201,6 +202,20 @@ describe('what a subscription has left, in the strip', () => {
     expect(quiet).not.toContain('has not said')
   })
 
+  const key: NonNullable<Frame['apiKeys']>[number] = {
+    id: 'openrouter',
+    provider: 'OpenRouter',
+    label: 'OpenRouter key from OPENROUTER_API_KEY',
+    tokens: '100 tok',
+    today: '~$1.24',
+    week: '$3.80',
+    reported: '$12.50',
+    creditRemaining: '$46.00',
+    limit: '$50.00',
+    limitRemaining: '$20.00',
+    problem: null,
+  }
+
   /** Two sign-ins that can say, a third whose window started over, and a fourth nobody read. */
   const four = [
     standing(),
@@ -223,6 +238,19 @@ describe('what a subscription has left, in the strip', () => {
       cannotTell: 'prices every turn instead',
     }),
   ]
+
+  it('draws the selected key where the plan windows were', () => {
+    const chosen = strip({ plan: four, apiKeys: [key] }, { planShown: { apiKey: 'openrouter' } })
+    const row = plain(foot(chosen))
+    expect(row).toContain('OpenRouter ⇄ ~$1.24 today · $3.80 7d')
+    expect(row).not.toContain('5h')
+    expect(
+      chosen.hits.some((hit) => hit.target.kind === 'action' && hit.target.name === 'plan-next'),
+    ).toBe(true)
+    expect(
+      chosen.hits.some((hit) => hit.target.kind === 'action' && hit.target.name === 'spend'),
+    ).toBe(true)
+  })
 
   it('names whose plan it is only when more than one account has one', () => {
     expect(plain(foot(strip()))).not.toContain('durable 5h')

@@ -452,7 +452,8 @@ export interface Frame {
   /**
    * API keys beside the plans: Tade's spend folded from the journal and the
    * provider's own cached figure, in separate fields and never one total.
-   * The strip draws the first; the Spend page and Away's Usage list every one.
+   * The strip rotates through them in its plan slot; the Spend page and Away's
+   * Usage list every one.
    */
   apiKeys?: readonly ApiKeyRow[]
   /**
