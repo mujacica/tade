@@ -13,6 +13,7 @@ import {
   signedRev,
 } from '@tade/web'
 import type { McpServerShown } from '../panels/extensions/state.ts'
+import type { PlainFace } from './web-plain.ts'
 import { newServerPart } from './web-plain-presses.ts'
 import { type Whole, wholePart } from './web-plain-whole.ts'
 
@@ -24,6 +25,37 @@ export interface ToolsShown {
   extensions: readonly LoadedExtension[]
   servers: readonly McpServerShown[]
   written: readonly { name: string; why: string; path: string; on: boolean }[]
+}
+
+/**
+ * A page with only the presses this Tade can carry out: a control nothing
+ * could carry out is never drawn (`acted.ts` answers a crafted one
+ * `not_offered`), so a press whose door the face has not handed over — turning
+ * a tool off, showing all of one in order to turn it on, beginning a sign-in —
+ * comes off the page. A window hands over every door, and nothing comes off.
+ */
+export function offeredBy(page: PlainPage, tools: PlainFace['tools']): PlainPage {
+  const can = (verb: string): boolean => {
+    switch (verb) {
+      case 'tool':
+        return tools?.turnOff !== undefined
+      case 'enable':
+        return tools?.whole !== undefined && tools?.turnOn !== undefined
+      case 'connect':
+        return tools?.connect !== undefined
+      default:
+        return true
+    }
+  }
+  const kept = (all: readonly PlainPress[]): PlainPress[] => all.filter((one) => can(one.verb))
+  return {
+    ...page,
+    parts: page.parts.map((part) => ({
+      ...part,
+      presses: kept(part.presses),
+      rows: part.rows.map((row) => ({ ...row, presses: kept(row.presses) })),
+    })),
+  }
 }
 
 export function extensionsPage(

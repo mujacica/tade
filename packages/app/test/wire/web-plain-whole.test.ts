@@ -303,7 +303,7 @@ describe('turning one on', () => {
     await expect(enable(none.made, call('w'), FROM, said)).rejects.toBeInstanceOf(NotThere)
     const { made } = none
     made.face = () => ({})
-    await expect(enable(made, call('w'), FROM, said)).rejects.toThrow('turns none')
+    await expect(enable(made, call('w'), FROM, said)).rejects.toThrow('not offered here')
     expect([...on.done, ...none.done]).toEqual([])
   })
 })

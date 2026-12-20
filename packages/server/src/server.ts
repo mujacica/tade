@@ -25,7 +25,6 @@ import { LinkServer } from '@tade/protocol/serve'
 import { carriedOf, noReporter, type Reporter } from '@tade/telemetry'
 import {
   HookDoor,
-  NotOffered,
   pairKeyOf,
   bodyOf as refusalBody,
   type WebActing,
@@ -37,7 +36,7 @@ import type { PlaceSource } from '@tade/web/places'
 import { peerOf } from '@tade/web/proxied'
 import { type HomeLock, lockHome } from '@tade/workbench/lock'
 import { readTaskFile } from '@tade/workbench/tasks'
-import { ServerActs, type Standing } from './acting.ts'
+import { ServerActs, type Standing, signInDoor } from './acting.ts'
 import { Api, type HeldTasks } from './api.ts'
 import { AUDIT_KINDS, AUDITED, type Audited, type AuditKind, audited } from './audit.ts'
 import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
@@ -67,7 +66,6 @@ import { Hub } from './hub.ts'
 import { Lending, type NodeAsk } from './lending.ts'
 import { type Lanes, ServerBackend } from './link.ts'
 import { Looks } from './looks.ts'
-import { connectMcpSignIn, mcpSignIns } from './mcp-oauth.ts'
 import { Nodes } from './nodes.ts'
 import { ServerNotes } from './notes.ts'
 import { PREVIEW_LINES, Previews } from './previews.ts'
@@ -1099,18 +1097,9 @@ export class Server {
       // The server's own door for a tool server's browser sign-in, the one the
       // desk's Setup row presses (`mcp-oauth.ts`): begun for the asking user,
       // and refused in words while the server has no public name a callback
-      // can come back to.
-      signIn: {
-        rows: (user) => mcpSignIns({ home: this.home, user }),
-        begin: async (user, server) => {
-          const origin = this.link?.originNow ?? null
-          if (origin === null)
-            throw new NotOffered(
-              'this server has no public name a sign-in can call back to: connect from the desk’s Setup',
-            )
-          return connectMcpSignIn({ home: this.home, origin, user, server })
-        },
-      },
+      // can come back to. The same door a held Tade's Away Tool servers page
+      // begins through (`server-tade.ts`).
+      signIn: signInDoor(this.home, () => this.link?.originNow ?? null),
     })
     this.acts = acts
     const note = (

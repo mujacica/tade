@@ -208,7 +208,8 @@ async function tool(
   said: (words: string) => string,
 ): Promise<Outcome> {
   const tools = doors.face().tools
-  if (tools === undefined) throw new NotOffered('this window turns none of them on or off')
+  if (tools?.turnOff === undefined)
+    throw new NotOffered('turning a tool off from a page away is not offered here')
   const { extensions, servers, written } = await tools.shown()
   const on =
     call.kind === 'server'

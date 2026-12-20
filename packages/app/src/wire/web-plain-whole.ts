@@ -265,7 +265,8 @@ export async function enable(
   said: (words: string) => string,
 ): Promise<Outcome> {
   const tools = doors.face().tools
-  if (tools === undefined) throw new NotOffered('this window turns none of them on or off')
+  if (tools?.whole === undefined || tools.turnOn === undefined)
+    throw new NotOffered('turning a tool on from a page away is not offered here')
   const whole = await tools.whole(call.kind, call.name)
   if (whole === null) throw new NotThere(`there is no ${call.kind} called ${call.name}`)
   if (whole.done) return { did: false, rev: call.was, said: 'It is on already.' }

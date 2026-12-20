@@ -40,6 +40,7 @@ import type { Hold } from './awake.ts'
 import type { MachineNetwork } from './network.ts'
 import { Outbox } from './outbox.ts'
 import type { RecordDoor } from './record-door.ts'
+import type { PlainFace } from './web-plain.ts'
 import type { WorkDoor } from './work-door.ts'
 
 // What a subject of the window may reach, and nothing more.
@@ -393,6 +394,14 @@ export interface AppOptions {
    * window has no door for one and the press says so.
    */
   connectServer?: (name: string) => Promise<void>
+  /**
+   * What a Tade with no screen answers on the Desk's plain screens itself,
+   * handed by whoever starts it — a Tade Server's held Tade, whose Tool
+   * servers page begins a sign-in through the server's own door
+   * (`server-tade.ts`). A window answers them through its face instead
+   * (`app.ts`), which overrides these.
+   */
+  plain?: PlainFace
   /**
    * How the machine is asked whether it can reach a network at all — the one
    * thing that decides whether the watches look. The machine's own unless

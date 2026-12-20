@@ -500,6 +500,36 @@ describe('what only a window has', () => {
     expect(figma?.presses.map((press) => press.words)).not.toContain('Connect')
   })
 
+  it('draws only the presses a handed-over door can carry out, and refuses a crafted one in words', async () => {
+    const { plain, done } = face()
+    // A door with no switch and no whole of one: a Tade that answers the page
+    // itself (a server's held Tade) and begins sign-ins, nothing more.
+    const tools = plain.tools
+    if (tools === undefined) throw new Error('the face has no tools')
+    const one = await ready({
+      plain: { tools: { shown: tools.shown, connect: tools.connect } },
+    })
+    const page = await read(one, 'extensions', '?at=servers')
+    // Connect is drawn, because its door is; the switch is not, because its
+    // door was not handed over — a control nothing could carry out is never
+    // drawn.
+    const figma = rowIn(page, 'figma')
+    expect(figma.presses.map((press) => press.words)).toEqual(['Connect'])
+    expect(rowIn(page, 'linear').presses.map((press) => press.words)).toEqual([])
+    const connect = pressIn(page, 'Connect')
+    expect((await send(one, connect)).body).toMatchObject({ did: true })
+    expect(done).toEqual(['connect figma'])
+    // A crafted press at a door that was not handed over is refused in words.
+    const crafted = await send(one, {
+      verb: 'tool',
+      about: '',
+      typed: { kind: 'server', name: 'figma', on: false },
+      was: 'son',
+    })
+    expect(crafted.status).toBe(404)
+    expect(done).toEqual(['connect figma'])
+  })
+
   it('asks what is current, and runs nothing where there is no terminal', async () => {
     const { plain, done } = face()
     const one = await ready({ plain })

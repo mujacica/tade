@@ -6,7 +6,14 @@ import { readRuns } from '@tade/checks-core'
 import { ConfigSchema, recordsDir, type TaskId } from '@tade/core'
 import { ExtensionHost } from '@tade/extensions-core'
 import { makeCollector, type StatusCollector } from '@tade/status'
-import { AUTH_BYTES, appendPush, generateVapid, P256DH_BYTES, scriptedPusher } from '@tade/web'
+import {
+  AUTH_BYTES,
+  appendPush,
+  generateVapid,
+  P256DH_BYTES,
+  type PlainPage,
+  scriptedPusher,
+} from '@tade/web'
 import { BATCH_BY, EventLog, readTaskFile, Workbench } from '@tade/workbench'
 import type { BoxedAgents } from '@tade/workbench/boxed'
 import { recordConfigChanges } from '@tade/workbench/config-changes'
@@ -23,9 +30,10 @@ import {
   saidSince,
   WHILE_STARTING,
 } from '../src/heart.ts'
+import type { McpServerShown } from '../src/panels/extensions/state.ts'
 import type { Entry, ThinkerEvent } from '../src/transcript.ts'
 import type { AppOptions } from '../src/wire/context.ts'
-import { COOKIE, DEVICE, freePort, paired } from './wire/away-harness.ts'
+import { act, COOKIE, DEVICE, freePort, paired } from './wire/away-harness.ts'
 import { SPAWNING_MS, until } from './wire/harness.ts'
 
 // The part of the window that runs with no screen (`heart.ts`), on its own:
@@ -895,6 +903,111 @@ describe('the heart, with no screen', () => {
     expect(told).toHaveLength(2)
     // Running, nothing more is said as being for one that is not.
     expect(said.slice(before).filter((line) => saidLine(line).includes(NOBODY_TO_TELL))).toEqual([])
+  })
+
+  it('answers the Desk’s Tool servers page itself, and begins a sign-in through the door it is handed', async () => {
+    const port = await freePort()
+    await paired(home, port)
+    const begun: string[] = []
+    let signedIn = false
+    const figma = (): McpServerShown => ({
+      name: 'figma',
+      title: 'Figma',
+      description: 'Designs',
+      workflow: [],
+      on: true,
+      decided: true,
+      problem: null,
+      how: 'https://mcp.figma.com/mcp',
+      install: null,
+      note: null,
+      asked: null,
+      tools: [],
+      dropped: [],
+      fetches: false,
+      auth: 'oauth',
+      signedIn,
+    })
+    await alone({
+      config: ConfigSchema.parse({
+        projects: { app: { root: repo.root } },
+        surfaces: { web: { enabled: true, port, acting: true } },
+      }),
+      plain: {
+        tools: {
+          shown: async () => ({ extensions: [], servers: [figma()], written: [] }),
+          connect: async (name) => {
+            begun.push(name)
+            return `Open https://figma.example/authorize?state=abc in a browser to finish signing in to Figma`
+          },
+        },
+      },
+    })
+    // The page is this heart's own: the row is drawn, with Connect on it and
+    // no switch — the door handed over turns nothing on or off, so that press
+    // is not drawn (`offeredBy`).
+    const page = await get(port, '/api/plain/extensions?at=servers')
+    expect(page.status).toBe(200)
+    const row = (JSON.parse(page.text) as PlainPage).parts
+      .flatMap((part) => part.rows)
+      .find((each) => each.key === 'figma')
+    expect(row?.presses.map((press) => press.words)).toEqual(['Connect'])
+    const connect = row?.presses[0]
+    expect(connect).toMatchObject({ verb: 'connect', typed: { name: 'figma' }, was: 'unsigned' })
+    // The press reaches the door through the heart's own acting, and answers
+    // what the door said.
+    let n = 0
+    const key = () => `heartconnect${String(++n).padStart(4, '0')}`
+    const sent = await act(port, 'connect', {
+      machine: 'here',
+      name: 'figma',
+      was: connect?.was ?? '',
+      key: key(),
+      rev: 0,
+    })
+    expect(sent.status).toBe(200)
+    expect(sent.body).toMatchObject({ did: true })
+    expect(String(sent.body.said)).toContain('https://figma.example/authorize')
+    expect(begun).toEqual(['figma'])
+    // A screen that moved on is answered before the door is asked again.
+    const stale = await act(port, 'connect', {
+      machine: 'here',
+      name: 'figma',
+      was: 'signed',
+      key: key(),
+      rev: 0,
+    })
+    expect(stale.status).toBe(409)
+    expect(begun).toEqual(['figma'])
+    // Once a sign-in is kept, the row offers nothing to connect.
+    signedIn = true
+    const after = await get(port, '/api/plain/extensions?at=servers')
+    const kept = (JSON.parse(after.text) as PlainPage).parts
+      .flatMap((part) => part.rows)
+      .find((each) => each.key === 'figma')
+    expect(kept?.presses.map((press) => press.words)).toEqual([])
+  })
+
+  it('says the Tool servers page is off, and refuses a sign-in, when no door is handed over', async () => {
+    const port = await freePort()
+    await paired(home, port)
+    await alone({
+      config: ConfigSchema.parse({
+        projects: { app: { root: repo.root } },
+        surfaces: { web: { enabled: true, port, acting: true } },
+      }),
+    })
+    const page = await get(port, '/api/plain/extensions?at=servers')
+    expect(page.status).toBe(200)
+    expect(JSON.parse(page.text)).toMatchObject({ why: 'off' })
+    const sent = await act(port, 'connect', {
+      machine: 'here',
+      name: 'figma',
+      was: 'unsigned',
+      key: 'heartconnect0001',
+      rev: 0,
+    })
+    expect(sent.status).toBe(404)
   })
 })
 

@@ -6,6 +6,8 @@ import {
   type Arm,
   BackgroundWork,
   type Config,
+  extensionEnabled,
+  extensionsRoot,
   loadConfig,
   TASK_SOURCES,
   type TaskId,
@@ -16,15 +18,18 @@ import { confluenceExtension } from '@tade/extension-confluence'
 import { intakeExtension } from '@tade/extension-intake'
 import { notionExtension } from '@tade/extension-notion'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
+import { shownServers } from '@tade/mcp-broker'
 import {
   brokerFor,
   extensionWorkbench,
   loadExtensions,
   workbenchExtensions,
+  writtenTools,
 } from '@tade/orchestrator'
 import type { ConversationId } from '@tade/protocol/frames'
 import type { LaneDoing } from '@tade/protocol/node'
 import type { Server } from '@tade/server'
+import { signInDoor } from '@tade/server/acting'
 import type { Role } from '@tade/server/home'
 import { mcpCallbackUrl } from '@tade/server/mcp-oauth'
 import { routeFor } from '@tade/server/nodes'
@@ -528,6 +533,14 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         )
     }
     const { Heart } = await import('@tade/app/heart')
+    // The Desk's plain screens this Tade answers itself, with no screen: its
+    // Tool servers page, read off the config as the heart holds it now and
+    // the sign-in state kept for this user, and a Connect press begun through
+    // the server's own door (`mcp-oauth.ts`) — the one the desk's Setup row
+    // presses — which answers the address the person's browser is sent to,
+    // the callback coming back to the server. Turning a server on or off is
+    // not offered here: those presses are not drawn (`offeredBy`).
+    const signIn = signInDoor(home, () => server.linked?.originNow ?? null)
     const heart = await Heart.alone(
       {
         client,
@@ -541,6 +554,38 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         freshThinker: () => tools.fresh(),
         freshLook: () => tools.freshLook(),
         toldNow: () => tools.toldNow(),
+        plain: {
+          tools: {
+            shown: async () => {
+              // The config as the heart holds it now (`Settings.use` keeps
+              // `client.config` current), as the window's own page reads it.
+              const now = client.config
+              const rows = await signIn.rows(user)
+              const signIns = Object.fromEntries(
+                rows.map((one) => [one.name, one.signedIn === true]),
+              )
+              return {
+                extensions: extensions.list(),
+                servers: shownServers(brokerFor({ config: now, home, safe }).servers, {
+                  home,
+                  servers: now.mcp.servers,
+                  signIns,
+                }),
+                written: writtenTools(extensionsRoot(home, now.orchestrator.extensions)).map(
+                  (tool) => ({
+                    ...tool,
+                    on: extensionEnabled(now.extensions[tool.name], 'yours'),
+                  }),
+                ),
+              }
+            },
+            connect: async (name) => {
+              const one = (await signIn.rows(user)).find((each) => each.name === name)
+              const url = await signIn.begin(user, name)
+              return `Open ${url} in a browser to finish signing in to ${one?.title ?? name}`
+            },
+          },
+        },
       },
       said,
     )

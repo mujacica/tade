@@ -28,7 +28,7 @@ import {
 import { bodyPlace, HERE, NoSuchPlace, PLACE_ID, type PlaceSource } from '@tade/web/places'
 import type { Verb } from '@tade/web/verbs'
 import { NoTaskFile, ParkMovedOn, readTaskFile, setParked } from '@tade/workbench/tasks'
-import type { McpSignIn } from './mcp-oauth.ts'
+import { connectMcpSignIn, type McpSignIn, mcpSignIns } from './mcp-oauth.ts'
 
 // Acts on the server (design §8.4): `act(verb, target, was, key)` is the away
 // view's own vocabulary, read by its own closed table (`@tade/web`'s
@@ -73,6 +73,29 @@ export async function serverTaskRev(home: string, task: string): Promise<string 
 export interface SignInDoor {
   rows(user: string): Promise<McpSignIn[]>
   begin(user: string, server: string): Promise<string>
+}
+
+/**
+ * The server's own door for a tool server's browser sign-in, made for whoever
+ * holds the server's home: the desk's Setup row, the server's own acting while
+ * no Tade holds it, and a held Tade's Away Tool servers page all begin through
+ * it (`server.ts`, `server-tade.ts`), so one rule says where a callback comes
+ * back to. `origin` is read at each begin, because the server may not be
+ * listening yet — where it never has a public name, the begin is refused in
+ * words.
+ */
+export function signInDoor(home: string, origin: () => string | null): SignInDoor {
+  return {
+    rows: (user) => mcpSignIns({ home, user }),
+    begin: async (user, server) => {
+      const now = origin()
+      if (now === null)
+        throw new NotOffered(
+          'this server has no public name a sign-in can call back to: connect from the desk’s Setup',
+        )
+      return connectMcpSignIn({ home, origin: now, user, server })
+    },
+  }
 }
 
 class ServerActing {

@@ -46,7 +46,13 @@ import {
 } from './web-plain-rest.ts'
 import { settingRev, settingsPage } from './web-plain-settings.ts'
 import { publishAt, publishPage, type TemplateShown, templatesPage } from './web-plain-templates.ts'
-import { extensionsPage, switchAt, type ToolsShown, turnOnPage } from './web-plain-tools.ts'
+import {
+  extensionsPage,
+  offeredBy,
+  switchAt,
+  type ToolsShown,
+  turnOnPage,
+} from './web-plain-tools.ts'
 import { type UpdatesShown, updatesPage } from './web-plain-updates.ts'
 import { usageNow, usagePage } from './web-plain-usage.ts'
 import { publishWhole, type Whole } from './web-plain-whole.ts'
@@ -83,15 +89,21 @@ export interface PlainFace {
   }
   tools?: {
     shown(): Promise<ToolsShown>
-    turnOff(kind: 'extension' | 'server', name: string, by: string): Promise<string>
-    /** All of one, or null where there is none by that name. */
-    whole(kind: 'extension' | 'server', name: string): Promise<Whole | null>
-    /** Writes before it waits for anything. */
-    turnOn(kind: 'extension' | 'server', name: string, by: string): Promise<string>
     /**
-     * Begin a server's browser sign-in at the machine, and say so: the
-     * sign-in finishes when the browser comes back, not while this waits.
-     * Absent where the window has no door for one.
+     * Absent where this Tade has no door for turning one off: the press is
+     * not drawn (`offeredBy`), and a crafted call is refused in words.
+     */
+    turnOff?(kind: 'extension' | 'server', name: string, by: string): Promise<string>
+    /** All of one, or null where there is none by that name. Absent where none is shown. */
+    whole?(kind: 'extension' | 'server', name: string): Promise<Whole | null>
+    /** Writes before it waits for anything. Absent where turning one on is not offered. */
+    turnOn?(kind: 'extension' | 'server', name: string, by: string): Promise<string>
+    /**
+     * Begin a server's browser sign-in, and say what the press answers: a
+     * door at the machine opens the person's browser and answers as soon as
+     * it is begun; a server's own door answers the address their browser is
+     * sent to. The sign-in finishes when the browser comes back, not while
+     * this waits. Absent where this Tade has no door for one.
      */
     connect?(name: string): Promise<string>
   }
@@ -212,12 +224,21 @@ export function plainWired(
       const tools = of.face().tools
       if (tools === undefined) return plainNone('extensions', 'off')
       const asked = switchAt(wanted.at)
-      const whole = asked === null ? null : await tools.whole(asked.kind, asked.name)
-      if (asked !== null && whole !== null) return turnOnPage(asked, whole, wanted, of.known())
-      return extensionsPage(await tools.shown(), wanted, {
-        servers: Object.keys(wire.opts.config.mcp.servers),
-        actions: actionsPart(actionsHere(wire), names()),
-      })
+      const whole =
+        asked === null || tools.whole === undefined
+          ? null
+          : await tools.whole(asked.kind, asked.name)
+      if (asked !== null && whole !== null)
+        return offeredBy(turnOnPage(asked, whole, wanted, of.known()), tools)
+      // A control nothing could carry out is never drawn (`acted.ts`): a press
+      // whose door this Tade has not handed over comes off the page.
+      return offeredBy(
+        extensionsPage(await tools.shown(), wanted, {
+          servers: Object.keys(wire.opts.config.mcp.servers),
+          actions: actionsPart(actionsHere(wire), names()),
+        }),
+        tools,
+      )
     },
     templates: async (wanted) => {
       const name = publishAt(wanted.at)
