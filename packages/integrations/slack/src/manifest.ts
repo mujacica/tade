@@ -51,7 +51,7 @@ export const BOT_SCOPES = [
   'im:write', // tell(): a proposal put to the owner in their DM, wherever it was asked
   'channels:history', // a thread in a channel the app is in
   'groups:history', // the same, in a private channel
-  'reactions:write', // 👀 where a thread has no session
+  'reactions:write', // a person's message marked as their request goes: seen, working, done…
   'users:read', // who(): the author comes from the platform (§7.2)
   'users:read.email', // who(): the address Slack verified, which a team member confirms once (§7.2)
   'commands', // the slash command

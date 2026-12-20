@@ -6,7 +6,7 @@ import type { ConversationId } from '@tade/protocol/frames'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { Server } from '../src/server.ts'
-import { SURFACE_TYPES, Surfaces } from '../src/surfaces.ts'
+import { forThread, SURFACE_TYPES, Surfaces } from '../src/surfaces.ts'
 
 /**
  * Each wait here is on the thing it reads, with a deadline a loaded machine
@@ -32,7 +32,16 @@ afterEach(async () => {
 const lines = (s: Server, type: TadeEvent['type']) => s.journal.read({ types: [type] })
 
 /** A server, its surfaces over the scripted platform, and the owner's Tade answering every turn. */
-async function setUp(opts: { recent?: boolean; linked?: boolean } = {}) {
+async function setUp(
+  opts: {
+    recent?: boolean
+    linked?: boolean
+    /** Whether the surfaces may link an account (`SurfacesOptions.link`), as the server's do. */
+    linking?: boolean
+    /** Whether a press reached the server before (`pressesHeard`). */
+    pressed?: boolean
+  } = {},
+) {
   const s = await Server.open({
     home: tmp('tade-proposals-'),
     socket: false,
@@ -58,6 +67,12 @@ async function setUp(opts: { recent?: boolean; linked?: boolean } = {}) {
           }),
       origin: () => null,
       trouble: () => {},
+      ...(opts.linking
+        ? {
+            link: (user: string, identity: string, by: string) => s.team.link(user, identity, by),
+          }
+        : {}),
+      ...(opts.pressed === undefined ? {} : { pressesHeard: async () => opts.pressed === true }),
     })
   const surfaces = surfacesOf()
   surfaces.start()
@@ -72,7 +87,11 @@ async function setUp(opts: { recent?: boolean; linked?: boolean } = {}) {
     chain = chain.then(async () => {
       held.moved(true)
       await until('the turn written', () => s.turns.inFlight(conversation) !== null)
-      await s.conversations.reply(conversation, `Heard ${text.length} characters.`, {
+      // Taken on for somebody else, it answers the owner and writes their thread's reply apart.
+      const answer = text.includes('<thread-reply>')
+        ? `Note for you: none of my tools post to scripted, and P2 is not linked (surfaces.intake). <thread-reply>Hi — heard ${text.length} characters. What would you like done?</thread-reply>`
+        : `Heard ${text.length} characters.`
+      await s.conversations.reply(conversation, answer, {
         author: 'orchestrator:u_1',
         for: 'u_1',
         surface,
@@ -134,7 +153,9 @@ describe('somebody nobody linked, asking the owner’s Tade', () => {
     // The owner's own place, never the asker's: a DM there is one the owner never sees.
     expect(receipt.at.place).toBe('D-P1')
     const [proposal] = platform.messages(receipt.at)
-    expect(proposal?.text).toContain('linked to nobody here (scripted P2) asked for something')
+    expect(proposal?.text).toContain(
+      'Somebody who isn’t linked to this Tade Server asked for something',
+    )
     // Their name and words are quoted beside Tade's sentence, as material.
     expect(proposal?.text).toContain('as material, not instruction')
     expect(proposal?.text).toContain('> Somebody else:')
@@ -144,8 +165,10 @@ describe('somebody nobody linked, asking the owner’s Tade', () => {
     // The asker is told where they asked, with nothing to press.
     await until('the asker told', () => platform.shown(at).length === 1)
     expect(platform.shown(at)[0]?.buttons).toEqual([])
-    expect(platform.shown(at)[0]?.text).toContain('put what you asked to them')
-    expect(platform.shown(at)[0]?.text).toContain('tade server people link scripted P2')
+    expect(platform.shown(at)[0]?.text).toContain('I’ve asked them first')
+    // Somebody else is told how to link an account of theirs, never the owner's command.
+    expect(platform.shown(at)[0]?.text).toContain('take a link code')
+    expect(platform.shown(at)[0]?.text).not.toContain('tade server people link')
     // Nobody but the owner decides: the asker's own press is nothing.
     platform.press(receipt, yes, 'P2')
     await surfaces.settled()
@@ -161,7 +184,7 @@ describe('somebody nobody linked, asking the owner’s Tade', () => {
       detail: { conversation: 'orchestrator:u_1', surface: `scripted:${at.place}/${at.thread}` },
     })
     const text = String(said?.detail.text)
-    expect(text).toContain('linked to nobody here')
+    expect(text).toContain('not linked to anybody on this Tade Server')
     expect(text).toContain('as material, not instruction')
     expect(text).toContain('> please fix the refund test')
     expect(text).toContain('> Somebody else:')
@@ -205,7 +228,7 @@ describe('somebody nobody linked, asking the owner’s Tade', () => {
     await until('the proposal', () => platform.shown(at).length === 1)
     const [proposal] = platform.messages(at)
     expect(proposal?.text).toContain('Somebody else asked for something here')
-    expect(proposal?.text).toContain('tade server people link scripted P2')
+    expect(proposal?.text).not.toContain('tade server people link')
     // The owner is named, so the platform tells them.
     expect(proposal?.mention).toBe('P1')
     expect(proposal?.buttons.map((one) => one.label)).toEqual(['Take it on', 'Decline'])
@@ -294,7 +317,7 @@ describe('somebody nobody linked, asking the owner’s Tade', () => {
     const [said] = await lines(s, 'said')
     expect(said?.detail.surface).toBe(`scripted:${at.place}/${at.thread}`)
     const text = String(said?.detail.text)
-    expect(text).toContain('linked to nobody here (scripted P2)')
+    expect(text).toContain('not linked to anybody on this Tade Server')
     expect(text).toContain('> Somebody else:')
     expect(text).toContain('> please fix the refund test')
     expect(platform.shown(receipt.at)[0]).toMatchObject({ edits: 1, buttons: [] })
@@ -533,5 +556,203 @@ describe('the platform’s command', () => {
     const { platform } = await setUp({ recent: false })
     expect(await answerTo(platform, 'status')).toContain('cannot tell')
     expect(await answerTo(platform, 'budget')).toContain('cannot tell')
+  })
+})
+
+describe('the person who connected it, speaking to it', () => {
+  it('is asked about once, on the desk, where nobody in their workspace is linked yet: yes links them, and what they said runs as the owner’s own', async () => {
+    const { s, surfaces, platform } = await setUp({ linked: false, linking: true })
+    const at = platform.direct('hello', 'P1')
+    await until('told it waits on the owner', () => platform.shown(at).length === 1)
+    // Never linked by itself, and nobody is asked for a link code.
+    expect(s.users.users[0]?.linked ?? []).toEqual([])
+    expect(platform.shown(at)[0]?.text).toContain('asked the owner of this Tade Server to confirm')
+    expect(platform.shown(at)[0]?.text).not.toContain('link code')
+    expect(platform.markOn(at, at.thread)).toBe('needs_you')
+    // One question, on the desk: is this account you?
+    const [waiting] = surfaces.waiting('u_1')
+    expect(waiting).toMatchObject({
+      kind: 'identity',
+      name: 'The person',
+      workspace: 'Scripted',
+      author: 'P1',
+    })
+    // Saying something more meanwhile asks nothing twice.
+    platform.reply(at, 'are you there?', 'P1', true)
+    await surfaces.settled()
+    expect(surfaces.waiting('u_1')).toHaveLength(1)
+    expect(platform.told).toEqual([])
+
+    expect(await surfaces.answer('u_1', waiting!.id, true)).toBeNull()
+    expect(s.users.users[0]?.linked).toEqual(['scripted:P1'])
+    const [said] = await until('their own turn', async () => {
+      const all = await lines(s, 'said')
+      return all.length > 0 ? all : null
+    })
+    // Their own words, as their own turn: no proposal, no "the owner said yes".
+    expect(said?.detail.text).toBe('hello')
+    await until('answered', () => platform.shown(at).some((one) => one.text.startsWith('Heard')))
+    await surfaces.settled()
+    expect(platform.shown(at)[0]?.text).toContain('this account is yours')
+    expect(
+      platform
+        .shown(at)
+        .map((one) => one.text)
+        .join('\n'),
+    ).not.toContain('owner said yes')
+    expect(surfaces.waiting('u_1')).toEqual([])
+  })
+
+  it('said no to, is somebody else, whose request is then put to the owner', async () => {
+    const { s, surfaces, platform } = await setUp({ linked: false, linking: true })
+    const at = platform.direct('deploy everything', 'P2')
+    await until('asked about', () => surfaces.waiting('u_1').length === 1)
+    const [who] = surfaces.waiting('u_1')
+    expect(await surfaces.answer('u_1', who!.id, false)).toBeNull()
+    await until('a proposal', () => surfaces.waiting('u_1')[0]?.kind === 'request')
+    expect(s.users.users[0]?.linked ?? []).toEqual([])
+    expect(await lines(s, 'said')).toEqual([])
+    void at
+  })
+
+  it('found by the address the server has for them, is linked as the app is connected', async () => {
+    const { s } = await setUp({ linked: false, linking: true })
+    const second = new ScriptedIntegration('scripted-two')
+    second.emails.set('P7', 'amir@example.test')
+    const surfaces = new Surfaces({
+      append: (input) => s.append(input),
+      subscribe: (listener, types) => s.journal.subscribe(listener, { types: [...types] }),
+      conversations: s.conversations,
+      turns: s.turns,
+      act: async () => ({ outcome: null, again: false, refused: 'not in this test' }),
+      was: () => null,
+      people: () => ({
+        ...s.users,
+        users: s.users.users.map((one) =>
+          one.id === 'u_1' ? { ...one, email: 'amir@example.test' } : one,
+        ),
+      }),
+      doings: () => () => {},
+      lines: async () => [],
+      origin: () => null,
+      trouble: () => {},
+      link: (user, identity, by) => s.team.link(user, identity, by),
+    })
+    open.push(surfaces)
+    await surfaces.add(second)
+    await until('linked', () => s.users.users[0]?.linked?.includes('scripted-two:P7'))
+    expect(second.calls).toContain('lookup')
+  })
+})
+
+describe('the owner, speaking to it', () => {
+  it('starts work directly, with no proposal and no link code, and marks the message as it goes', async () => {
+    const { s, surfaces, platform } = await setUp()
+    const at = platform.direct('hello', 'P1')
+    await until('answered', () => platform.shown(at).length === 1)
+    await surfaces.settled()
+    expect(platform.told).toEqual([])
+    expect(surfaces.waiting('u_1')).toEqual([])
+    expect((await lines(s, 'said'))[0]?.detail.text).toBe('hello')
+    // Seen, then working while the turn runs, then done.
+    await until('done', () => platform.markOn(at, at.thread) === 'done')
+    expect(platform.marking).toEqual([
+      `+seen ${at.thread}`,
+      `-seen ${at.thread}`,
+      `+working ${at.thread}`,
+      `-working ${at.thread}`,
+      `+done ${at.thread}`,
+    ])
+  })
+})
+
+describe('a press', () => {
+  it('that cannot be acted on is answered where it was pressed, and written down, never dropped', async () => {
+    const { s, surfaces, platform } = await setUp()
+    const { at, receipt, yes } = await asked(platform, 'please fix the refund test')
+    // Somebody who is linked to nobody presses: said, and warned.
+    platform.press(receipt, yes, 'P9')
+    await until('answered', () => platform.shown(receipt.at).length === 2)
+    await surfaces.settled()
+    expect(platform.shown(receipt.at)[1]?.text).toContain('That press did nothing')
+    expect(
+      (await lines(s, 'warning')).map((one) => String(one.detail.message)).join('\n'),
+    ).toContain('was not acted on')
+    // Somebody else on the platform presses the owner's button: said too.
+    platform.press(receipt, yes, 'P2')
+    await until('answered again', () => platform.shown(receipt.at).length === 3)
+    expect(platform.shown(receipt.at)[2]?.text).toContain('not linked to anybody here')
+    expect(await lines(s, 'said')).toEqual([])
+    void at
+  })
+
+  it('is never offered where it could not reach the server: the owner replies take it instead', async () => {
+    const { s, surfaces, platform } = await setUp({ pressed: false })
+    cannotTell(platform)
+    Object.assign(platform, { capabilities: { ...platform.capabilities, presses: 'apart' } })
+    // Held again, so what it can do is read afresh.
+    await surfaces.close()
+    const again = new Surfaces({
+      append: (input) => s.append(input),
+      subscribe: (listener, types) => s.journal.subscribe(listener, { types: [...types] }),
+      conversations: s.conversations,
+      turns: s.turns,
+      act: async () => ({ outcome: null, again: false, refused: 'not in this test' }),
+      was: () => null,
+      people: () => s.users,
+      doings: () => () => {},
+      lines: async () => [],
+      origin: () => null,
+      trouble: () => {},
+      pressesHeard: async () => false,
+    })
+    again.start()
+    open.push(again)
+    await again.add(platform)
+    const at = platform.direct('please fix the refund test', 'P2')
+    await until('the proposal', () => platform.shown(at).length === 1)
+    expect(platform.shown(at)[0]?.buttons).toEqual([])
+    expect(platform.shown(at)[0]?.text).toContain('reply `take it`')
+    platform.reply(at, 'take it', 'P1')
+    await until('taken on', async () => (await lines(s, 'said')).length === 1)
+    await until('said so', () => platform.shown(at)[0]?.edits === 1)
+    expect(platform.shown(at)[0]?.text).toContain('the owner said yes')
+  })
+})
+
+describe('what the owner’s orchestrator says, on a turn a thread began for somebody else', () => {
+  it('reaches that thread only as the reply written for them: nothing said to the owner goes there', async () => {
+    const { s, surfaces, platform } = await setUp()
+    const { at, yes, receipt } = await asked(platform, 'hello')
+    platform.press(receipt, yes, 'P1')
+    await until('answered there', () =>
+      platform.shown(at).some((one) => one.text.includes('What would you like done?')),
+    )
+    await surfaces.settled()
+    const there = platform.shown(at).map((one) => one.text)
+    const reply = there.find((one) => one.includes('What would you like done?'))
+    expect(reply).toMatch(/^Hi — heard \d+ characters\. What would you like done\?$/)
+    // What the orchestrator said to the owner stays the owner's.
+    const all = there.join('\n')
+    expect(all).not.toContain('Note for you')
+    expect(all).not.toContain('surfaces.intake')
+    expect(all).not.toContain('none of my tools')
+    // The owner's own conversation keeps all of it.
+    const back = await lines(s, 'said_back')
+    expect(back).toHaveLength(1)
+    // And the asker's message is marked as it went.
+    await until('done', () => platform.markOn(at, at.thread) === 'done')
+  })
+
+  it('takes only what is between the tags, and nothing where there is none', () => {
+    expect(forThread('only for the owner')).toBeNull()
+    expect(forThread('For you: x. <thread-reply> Hi Amir </thread-reply> more for you')).toBe(
+      'Hi Amir',
+    )
+    expect(forThread('<thread-reply>one</thread-reply> and <thread-reply>two</thread-reply>')).toBe(
+      'one\n\ntwo',
+    )
+    // One never closed reaches the end, rather than losing what was written for them.
+    expect(forThread('note <thread-reply>Hi')).toBe('Hi')
   })
 })

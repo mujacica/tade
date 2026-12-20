@@ -152,6 +152,8 @@ export function testIntegration(name: string, make: () => Promise<FarEnd>): void
         tickets: caps.tickets,
         documents: caps.documents,
         identity: caps.identity !== 'none',
+        lookup: caps.lookup,
+        marks: caps.marks,
       })) {
         if (!has) expect(caps.why[what], `why it has no ${what}`).toMatch(/\S/)
       }

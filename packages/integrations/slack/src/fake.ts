@@ -41,8 +41,9 @@ import { SlackIntegration, type SlackOptions } from './index.ts'
 //     `conversations.open` (`users` → `channel.id`, the app's DM with them;
 //     `user_not_found`), `agents.sessions.setStatus` (`status` ∈
 //     active|processing|suspended|closed; a session is `channel_id` +
-//     `thread_ts`), `reactions.add` (`already_reacted`), `users.info`
-//     (`user_not_found`).
+//     `thread_ts`), `reactions.add` (`already_reacted`), `reactions.remove`
+//     (`no_reaction`), `users.info` (`user_not_found`), `users.lookupByEmail`
+//     (`users_not_found`).
 //
 // **What it cannot prove** is anything only Slack decides: that a real
 // manifest is accepted, how the agent view, the status and the Stop button are
@@ -67,6 +68,7 @@ const WRITES = new Set([
   'chat.update',
   'agents.sessions.setStatus',
   'reactions.add',
+  'reactions.remove',
 ])
 
 /**
@@ -138,7 +140,7 @@ export class FakeSlack {
   readonly envelopes: Envelope[] = []
   /** The people in the workspace, and the outsider in a shared channel. */
   readonly users = new Map<string, { name: string; team: string; email?: string }>([
-    [PERSON, { name: 'Amir', team: TEAM }],
+    [PERSON, { name: 'Amir', team: TEAM, email: 'amir@example.test' }],
     [STRANGER, { name: 'Bea', team: TEAM, email: 'bea@example.test' }],
     [OUTSIDER, { name: 'Out Sider', team: OTHER_TEAM }],
   ])
@@ -864,6 +866,21 @@ export class FakeSlack {
         if (m.reactions.includes(str('name'))) return fail('already_reacted')
         m.reactions.push(str('name'))
         return answer(200, { ok: true })
+      }
+      case 'reactions.remove': {
+        const m = this.messages.get(str('channel'))?.find((one) => one.ts === str('timestamp'))
+        if (m === undefined) return fail('message_not_found')
+        const at = m.reactions.indexOf(str('name'))
+        if (at < 0) return fail('no_reaction')
+        m.reactions.splice(at, 1)
+        return answer(200, { ok: true })
+      }
+      case 'users.lookupByEmail': {
+        // Needs `users:read.email`; nobody with that address is `users_not_found`.
+        const wanted = str('email').toLowerCase()
+        const found = [...this.users].find(([, one]) => one.email?.toLowerCase() === wanted)
+        if (!found) return fail('users_not_found')
+        return answer(200, { ok: true, user: { id: found[0], team_id: found[1].team } })
       }
       case 'users.info': {
         const user = this.users.get(str('user'))

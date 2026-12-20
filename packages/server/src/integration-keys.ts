@@ -1,7 +1,9 @@
 import { findSecret, loadConfig } from '@tade/core'
 import { JIRA_ACCOUNT } from '@tade/core/jira-account'
 import { LINEAR_AGENT } from '@tade/core/linear-agent'
+import { slackReactions } from '@tade/core/slack-reactions'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
+import type { IntegrationSettings } from './integrations.ts'
 import { INTEGRATION_ENV } from './integrations.ts'
 
 // What `integrationsFrom` is handed: the server's environment, with a
@@ -62,4 +64,19 @@ export async function integrationEnv(
     if (found) filled[one.variable] = found.value
   }
   return filled
+}
+
+/**
+ * What an integration reads from the home's config that is not a credential:
+ * Slack's reactions (`extensions.intake.slack.reactions.*`). A config that
+ * does not load gives the defaults; a reaction that is not an emoji's name is
+ * its default, and said.
+ */
+export async function integrationSettings(
+  configPath: string,
+): Promise<{ settings: IntegrationSettings; said: string[] }> {
+  const loaded = await loadConfig(configPath)
+  const intake = loaded.ok ? (loaded.config.extensions.intake ?? {}) : {}
+  const read = slackReactions(intake)
+  return { settings: { slack: { reactions: read.reactions } }, said: read.problems }
 }

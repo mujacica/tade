@@ -20,8 +20,28 @@ export function unknownSettings(
   // used to be excluded here, so that one written by hand would be reported as
   // not read — which was true while credentials lived in the keychain, and is
   // the opposite of true now.
-  const known = new Set(['enabled', ...(extension.settings ?? []).map((setting) => setting.key)])
-  return Object.keys(settings).filter((key) => !known.has(key))
+  const declared = (extension.settings ?? []).map((setting) => setting.key)
+  const known = new Set(['enabled', ...declared])
+  // A dotted key (`slack.reactions.seen`) is nested in the config as it is
+  // written (`writeSetting`), so its first part is one of them too.
+  const nested = new Set(
+    declared.filter((key) => key.includes('.')).map((key) => key.split('.')[0]),
+  )
+  return Object.keys(settings).filter((key) => !known.has(key) && !nested.has(key))
+}
+
+/**
+ * A setting's value: at its key, or for a dotted one (`slack.reactions.seen`)
+ * at the path the config nests it under, as `writeSetting` writes it.
+ */
+export function settingAt(settings: Readonly<Record<string, unknown>>, key: string): unknown {
+  if (Object.hasOwn(settings, key) || !key.includes('.')) return settings[key]
+  let here: unknown = settings
+  for (const part of key.split('.')) {
+    if (here === null || typeof here !== 'object') return undefined
+    here = (here as Record<string, unknown>)[part]
+  }
+  return here
 }
 
 /** The environment variables a declared secret is read from, in order. */
@@ -183,7 +203,7 @@ export function declaredSettings(
       key: setting.key,
       kind: setting.kind,
       means: setting.means,
-      value: written(settings[setting.key], TYPED_AS[setting.kind]),
+      value: written(settingAt(settings, setting.key), TYPED_AS[setting.kind]),
       reach: setting.reach ?? null,
     })
   }

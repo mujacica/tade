@@ -102,6 +102,8 @@ describe('the desk, where somebody else asked the owner’s Tade for something',
     expect(desk.json).toEqual([
       {
         id: expect.any(String),
+        kind: 'request',
+        workspace: null,
         integration: 'scripted',
         name: 'Somebody else',
         author: 'P2',
@@ -206,7 +208,15 @@ describe('the desk, where somebody else asked the owner’s Tade for something',
     open.push(again)
     await again.surfaces.add(platform)
     expect(again.surfaces.waiting('u_1')).toEqual([
-      { id: expect.any(String), integration: 'scripted', name: null, author: null, words: null },
+      {
+        id: expect.any(String),
+        kind: 'request',
+        workspace: null,
+        integration: 'scripted',
+        name: null,
+        author: null,
+        words: null,
+      },
     ])
   })
 
@@ -261,7 +271,15 @@ describe('the desk, where somebody else asked the owner’s Tade for something',
     expect((await heldLines(second))[1]?.detail).toMatchObject({ gave_up: true, desk: true })
     expect(platform.shown(at)).toEqual([])
     const kept = [
-      { id: `ev-${at.thread}`, integration: 'scripted', name: null, author: null, words: null },
+      {
+        id: `ev-${at.thread}`,
+        kind: 'request',
+        workspace: null,
+        integration: 'scripted',
+        name: null,
+        author: null,
+        words: null,
+      },
     ]
     expect(second.surfaces.waiting('u_1')).toEqual(kept)
     const warned = (await second.journal.read({ types: ['warning'] })).map((one) =>

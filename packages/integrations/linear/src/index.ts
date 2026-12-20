@@ -163,6 +163,9 @@ export class LinearIntegration implements Integration {
       commands: false,
       reread: false,
       tell: false,
+      lookup: false,
+      marks: false,
+      presses: 'with-messages',
       edit: false,
       idle: false,
       identity: 'none',
@@ -186,6 +189,10 @@ export class LinearIntegration implements Integration {
         commands:
           'Linear has no commands an app can take: everything said to Tade there is a mention or a delegation in an agent session',
         tell: 'Linear has no place for one person alone: an agent session is on an issue, where whoever opened it sees what is said',
+        lookup:
+          'finding a Linear user by their address is not built: the person who connected Linear is linked by a link code or by the server’s owner',
+        marks:
+          'Linear has no reactions an app sets on an agent session: how the work stands is the session’s own',
         reread:
           'a message’s id is an agent activity, a comment or the session itself by how it arrived, and reading each back — with the issue beside it — is not built against Linear’s shapes yet',
       },
@@ -337,6 +344,14 @@ export class LinearIntegration implements Integration {
 
   async tell(): Promise<Receipt> {
     throw new Error(`linear cannot tell one person alone: ${this.capabilities.why.tell}`)
+  }
+
+  async lookup(): Promise<string | null> {
+    throw new Error(`linear cannot find somebody by their address: ${this.capabilities.why.lookup}`)
+  }
+
+  async mark(): Promise<void> {
+    throw new Error(`linear cannot mark a message: ${this.capabilities.why.marks}`)
   }
 
   ask(at: ConversationRef, question: Question, key: string): Promise<Receipt> {

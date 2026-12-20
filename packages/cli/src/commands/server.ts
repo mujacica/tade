@@ -162,12 +162,18 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
         // and a task made in it is that thread's (design §8.1). One that would
         // not start is said, and the server serves the rest.
         const { integrationsFrom } = await import('@tade/server/integrations')
-        const { integrationEnv } = await import('@tade/server/integration-keys')
+        const { integrationEnv, integrationSettings } = await import(
+          '@tade/server/integration-keys'
+        )
         const { HOOK_SECRETS } = await import('@tade/core/hooks')
+        // What they read that is no credential — Slack's reactions — and what of it did not read.
+        const kept = await integrationSettings(join(home, 'config.yaml'))
         const integrations = integrationsFrom(
           await integrationEnv(join(home, 'config.yaml'), process.env),
+          {},
+          kept.settings,
         )
-        for (const said of integrations.said) io.err(said)
+        for (const said of [...kept.said, ...integrations.said]) io.err(said)
         for (const integration of integrations.made) {
           try {
             await running.surfaces.add(integration)

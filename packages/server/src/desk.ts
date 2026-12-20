@@ -293,6 +293,7 @@ export interface DeskOptions {
     | 'serves'
     | 'orchestrator'
     | 'offered'
+    | 'slackPressed'
     | 'environments'
     | 'projects'
     | 'setupAgent'

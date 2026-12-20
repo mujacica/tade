@@ -718,7 +718,7 @@ describe('Slack’s Stop on a thread with no task', () => {
     fake.dm('hi', { user: STRANGER })
     await until('the link message', () =>
       [...(fake.messages.get(fake.dmWith(STRANGER)) ?? [])].some(
-        (one) => one.user === BOT_USER && one.text.includes(`slack ${TEAM}:${STRANGER}`),
+        (one) => one.user === BOT_USER && one.text.includes('take a link code'),
       ),
     )
   })

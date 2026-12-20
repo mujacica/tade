@@ -178,7 +178,20 @@ export interface ExternalPerson {
    * was not given the right to read it.
    */
   email?: string
+  /** What the platform calls the organisation they are in (Slack's workspace), where it says. */
+  workspace?: string
 }
+
+/**
+ * What a person's own message is marked with as the work it asked for goes
+ * (Slack's reactions): seen, working, waiting on a person, done, failed, or
+ * declined. A platform that marks draws one at a time, the last taken off as
+ * the next goes on (`Integration.mark`).
+ */
+export type Mark = 'seen' | 'working' | 'needs_you' | 'done' | 'failed' | 'declined'
+
+/** Every mark, in the order a message goes through them. */
+export const MARKS: readonly Mark[] = ['seen', 'working', 'needs_you', 'done', 'failed', 'declined']
 
 /** What a delivery the door verified held. */
 export interface Read {
@@ -241,6 +254,21 @@ export interface IntegrationCapabilities {
    * somebody else asked in may be one the owner cannot see — their own DM.
    */
   tell: boolean
+  /**
+   * It can say who has an address it verified (`lookup`): how the person who
+   * connected it is found there, by the address the server has for them.
+   */
+  lookup: boolean
+  /** It can mark a person's own message as the work goes (`mark`: Slack's reactions). */
+  marks: boolean
+  /**
+   * How a press on a button reaches Tade: by the same road as the messages
+   * (`with-messages`), or by a road of its own a person must set up apart
+   * (`apart`: Slack's Interactivity URL, over HTTP). Where it is apart, a
+   * button is offered only once a press has come that way, and a reply in the
+   * thread naming it stands in for it until then.
+   */
+  presses: 'with-messages' | 'apart'
   /** How a platform person is matched to a user: a verified email, an OAuth sign-in, or not at all. */
   identity: 'email' | 'oauth' | 'none'
   /** It holds tickets work can come from. */
@@ -314,6 +342,17 @@ export interface Integration {
   status(at: ConversationRef, progress: Progress): Promise<void>
   /** Who somebody on the platform is, or null where the platform knows nobody by that id. */
   who(externalId: string): Promise<ExternalPerson | null>
+  /**
+   * Whose platform id an address the platform verified is (`ExternalAuthor.id`),
+   * or null for nobody there. Throws where it cannot (`capabilities.lookup`).
+   */
+  lookup(email: string): Promise<string | null>
+  /**
+   * Mark a person's own message (`Envelope.external`, where it was said) as
+   * `to`, taking `from` off first; null puts nothing on. A mark a person
+   * turned off is nothing to draw. Throws where it cannot (`capabilities.marks`).
+   */
+  mark(at: ConversationRef, external: string, to: Mark | null, from: Mark | null): Promise<void>
   /**
    * A person's message read again from the platform, by where it was said and
    * its id (`Envelope.external`), as it was handed on when it arrived — its

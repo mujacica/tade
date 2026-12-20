@@ -16,7 +16,14 @@ declare module '*/desk/setup-flow.js' {
     openSays?: string
     field?: { name: string; label: string; placeholder?: string; plain?: boolean }
     also?: { name: string; label: string; plain?: boolean }
+    /** Several fields at once: the Slack card's reaction for each state. */
+    fields?: { name: string; label: string; placeholder?: string; plain?: boolean }[]
+    /** Every URL to set in the service's own settings, each named by where it goes. */
+    urls?: { label: string; url: string | null }[]
+    /** What is not right yet, said under the step. */
+    warn?: string | null
   }
+  export const REACTION_SAID: Record<string, string>
   export const GROUP_SAID: Record<BoardGroup, string>
   export const NEXT_SAID: Record<BoardId, string>
   export function screenOf(asked: string | null, wizard: Wizard | null): BoardId | null

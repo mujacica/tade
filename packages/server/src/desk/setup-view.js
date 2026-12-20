@@ -994,7 +994,7 @@ export function setupScreens({
       )
     const fields = []
     const steps = appSteps(app).map((one) => {
-      const made = [one.field, one.also].filter(Boolean).map((want) => {
+      const made = [one.field, one.also, ...(one.fields ?? [])].filter(Boolean).map((want) => {
         const made = input(want.name, want.label, {
           placeholder: want.placeholder ?? '',
           secret: !want.plain,
@@ -1011,6 +1011,11 @@ export function setupScreens({
           {},
           one.say,
           one.copy ? copyLine(one.copy) : null,
+          // Every URL the app sends to, each named by where it goes in Slack's settings.
+          ...(one.urls ?? []).map((at) =>
+            h('div', { class: 'url' }, h('span', { class: 'muted' }, at.label), copyLine(at.url)),
+          ),
+          one.warn ? h('p', { class: 'told' }, one.warn) : null,
           one.open ? acts(away(one.openSays ?? `Open ${app.title} ↗`, one.open, 'bare')) : null,
           ...made,
         ),

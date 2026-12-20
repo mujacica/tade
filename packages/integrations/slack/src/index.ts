@@ -8,6 +8,7 @@ import {
   type IntegrationCapabilities,
   IntegrationRefused,
   IntegrationUnreachable,
+  type Mark,
   type Progress,
   type Question,
   type Read,
@@ -59,6 +60,12 @@ export interface SlackOptions {
   /** The waits between tries to open a socket again, for a test. */
   backoff?: readonly number[]
   /**
+   * The reaction each mark is drawn with on a person's message, by Slack's
+   * name for the emoji; null turns that one off. Unsaid, Slack's defaults
+   * (`REACTION_DEFAULTS`, the config's `extensions.intake.slack.reactions.*`).
+   */
+  reactions?: Partial<Record<Mark, string | null>>
+  /**
    * Where a slash command's `response_url` must be for Tade to answer at it:
    * Slack's own (`https://hooks.slack.com/`) unless a test points it at a
    * fake. One anywhere else is never posted to.
@@ -94,6 +101,23 @@ const SESSION: Record<Progress, string> = {
   closed: 'closed',
 }
 
+/**
+ * Slack's own names for each mark's emoji, where nobody said otherwise: the
+ * config's defaults (`REACTION_DEFAULTS` in `@tade/core/slack-reactions`),
+ * said again here because an integration reads no config.
+ */
+const REACTIONS: Readonly<Record<Mark, string>> = {
+  seen: 'eyes',
+  working: 'hourglass_flowing_sand',
+  needs_you: 'raising_hand',
+  done: 'white_check_mark',
+  failed: 'x',
+  declined: 'no_entry_sign',
+}
+
+/** Slack's words for a reaction already on, or already off: nothing to do. */
+const DONE_ALREADY = new Set(['already_reacted', 'no_reaction'])
+
 /** A set that forgets the oldest once it holds `most`. */
 class Remembered<V> {
   private readonly most: number
@@ -123,7 +147,7 @@ export class SlackIntegration implements Integration {
   readonly capabilities: IntegrationCapabilities
   readonly api: SlackApi
   private readonly opts: SlackOptions
-  private me: Promise<Self> | null = null
+  private me: Promise<Self & { workspace: string }> | null = null
   private known: Self | null = null
   private readonly seen = new Remembered<true>(SEEN_MOST)
   private readonly keys = new Remembered<Promise<Receipt>>(KEYS_MOST)
@@ -147,6 +171,11 @@ export class SlackIntegration implements Integration {
       commands: true,
       reread: true,
       tell: true,
+      lookup: true,
+      marks: true,
+      // Over HTTP a press goes to the Interactivity URL, which is set apart from
+      // the events' Request URL; over the socket it comes with everything else.
+      presses: opts.app !== undefined ? 'with-messages' : 'apart',
       edit: true,
       idle: true,
       identity: 'none',
@@ -157,7 +186,7 @@ export class SlackIntegration implements Integration {
       staleAfter: null,
       why: {
         identity:
-          'a Slack account is linked to a user on the server by its owner (`tade server people link`), never by what a message says; signing in with Slack is team mode (phase 6)',
+          'a Slack account is linked to a user on the server by whoever connects the app (found by their address, or asked once), by a link code, or by its owner (`tade server people link`), never by what a message says; signing in with Slack is team mode (phase 6)',
         tickets: 'Slack holds conversations, not tickets',
         documents: 'Slack’s messages are not read into the knowledge layer',
       },
@@ -165,11 +194,15 @@ export class SlackIntegration implements Integration {
   }
 
   /** Who Tade is in the workspace, asked once (`auth.test`). */
-  self(): Promise<Self> {
+  self(): Promise<Self & { workspace: string }> {
     this.me ??= this.api.call('auth.test', this.opts.bot).then(
       (body) => {
-        const self = { team: String(body.team_id ?? ''), user: String(body.user_id ?? '') }
-        this.known = self
+        const self = {
+          team: String(body.team_id ?? ''),
+          user: String(body.user_id ?? ''),
+          workspace: String(body.team ?? ''),
+        }
+        this.known = { team: self.team, user: self.user }
         return self
       },
       (cause: unknown) => {
@@ -261,18 +294,63 @@ export class SlackIntegration implements Integration {
     try {
       await this.status(envelope.at, 'working')
     } catch (cause) {
-      // Where Slack keeps no session for the thread, 👀 on the message says it was seen.
+      // Where Slack keeps no session for the thread, the seen reaction on the message says it was
+      // seen — where somebody turned it off, the refusal is the answer.
       if (!(cause instanceof IntegrationRefused) || envelope.kind !== 'message') throw cause
-      await this.api
-        .call('reactions.add', this.opts.bot, {
-          channel: envelope.at.place,
-          timestamp: envelope.external,
-          name: 'eyes',
-        })
-        .catch((also: unknown) => {
-          if (also instanceof IntegrationRefused && also.said === 'already_reacted') return
-          throw cause
-        })
+      const name = this.reactionOf('seen')
+      if (name === null) throw cause
+      await this.react('reactions.add', envelope.at.place, envelope.external, name).catch(() => {
+        throw cause
+      })
+    }
+  }
+
+  /** Slack's name for the emoji a mark is drawn with, or null where it is turned off. */
+  private reactionOf(mark: Mark): string | null {
+    const said = this.opts.reactions?.[mark]
+    return said === undefined ? REACTIONS[mark] : said
+  }
+
+  /** A reaction on or off a message; on twice, or off one that is not there, is done already. */
+  private async react(
+    method: 'reactions.add' | 'reactions.remove',
+    channel: string,
+    timestamp: string,
+    name: string,
+  ): Promise<void> {
+    try {
+      await this.api.call(method, this.opts.bot, { channel, timestamp, name })
+    } catch (cause) {
+      if (cause instanceof IntegrationRefused && DONE_ALREADY.has(cause.said)) return
+      throw cause
+    }
+  }
+
+  async mark(
+    at: ConversationRef,
+    external: string,
+    to: Mark | null,
+    from: Mark | null,
+  ): Promise<void> {
+    const off = from === null ? null : this.reactionOf(from)
+    const on = to === null ? null : this.reactionOf(to)
+    if (off === on) return
+    if (off !== null) await this.react('reactions.remove', at.place, external, off)
+    if (on !== null) await this.react('reactions.add', at.place, external, on)
+  }
+
+  /** Who has an address Slack verified (`users.lookupByEmail`, `users:read.email`); null for nobody. */
+  async lookup(email: string): Promise<string | null> {
+    const self = await this.self()
+    try {
+      const body = await this.api.call('users.lookupByEmail', this.opts.bot, { email })
+      const one = (body.user ?? {}) as Record<string, unknown>
+      if (typeof one.id !== 'string' || one.id === '') return null
+      const team = typeof one.team_id === 'string' ? one.team_id : self.team
+      return `${team}:${one.id}`
+    } catch (cause) {
+      if (cause instanceof IntegrationRefused && cause.said === 'users_not_found') return null
+      throw cause
     }
   }
 
@@ -515,6 +593,7 @@ export class SlackIntegration implements Integration {
       id: `${team}:${user}`,
       name,
       outside: team !== self.team || one.is_stranger === true,
+      ...(team === self.team && self.workspace !== '' ? { workspace: self.workspace } : {}),
       ...(email !== '' ? { email } : {}),
     }
   }

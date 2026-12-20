@@ -1,6 +1,7 @@
 import { GITHUB_APP, HOOK_SECRETS, HOOK_SOURCES } from '@tade/core'
 import { JIRA_ACCOUNT } from '@tade/core/jira-account'
 import { LINEAR_AGENT } from '@tade/core/linear-agent'
+import { SLACK_REACTION_SETTINGS } from '@tade/core/slack-reactions'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import type { TadeExtension } from '@tade/extensions-core'
 import { githubIssues } from './github.ts'
@@ -67,6 +68,13 @@ export const intakeExtension: TadeExtension = {
       env: [...SLACK_TOKENS.app.env],
       means: SLACK_TOKENS.app.means,
     },
+    // The reactions its Slack marks a person's message with as their request
+    // goes (`SLACK_REACTION_SETTINGS`): read by the server, by no watch here.
+    ...SLACK_REACTION_SETTINGS.map((one) => ({
+      key: one.key,
+      kind: 'string' as const,
+      means: one.means,
+    })),
     {
       key: LINEAR_KEY,
       kind: 'secret',

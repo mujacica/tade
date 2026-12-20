@@ -18,6 +18,7 @@ import type { EventInput } from '@tade/core/event-input'
 import { JIRA_ACCOUNT } from '@tade/core/jira-account'
 import { LINEAR_AGENT } from '@tade/core/linear-agent'
 import { NOTION_CONNECTION } from '@tade/core/notion-connection'
+import { REACTION_STATES, reactionKey, slackReactions } from '@tade/core/slack-reactions'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import type { Forge } from '@tade/forges-core'
 import { SIGN_IN_ACCOUNTS } from '@tade/protocol/node'
@@ -144,8 +145,18 @@ export interface SetupFacts {
   jev: boolean
   /** Which sources hold a secret their deliveries are checked against: written, or its variable. */
   hooks: Readonly<Record<HookSource, boolean>>
-  /** Which of the Slack app's tokens the server holds, written or its variable (`SLACK_TOKENS`). */
-  slack?: Readonly<{ bot: boolean; app: boolean }>
+  /**
+   * Which of the Slack app's tokens the server holds, written or its variable
+   * (`SLACK_TOKENS`); whether a button press ever came through its
+   * Interactivity URL (`pressed`, a `hook_rung` of `block_actions`); and the
+   * reaction each state is marked with (`SLACK_REACTION_SETTINGS`, null off).
+   */
+  slack?: Readonly<{
+    bot: boolean
+    app: boolean
+    pressed?: boolean
+    reactions?: Readonly<Record<string, string | null>>
+  }>
   /**
    * Which of the Linear agent app's credentials the server holds, written or
    * its variable (`LINEAR_AGENT`): its client ID itself, which is a name and
@@ -253,6 +264,22 @@ const WRITES = {
     shape: /^\S{16,256}$/,
     secret: true,
   },
+  // The reaction for each state a request is marked with (`SLACK_REACTION_SETTINGS`):
+  // a name with or without colons, a custom one too; `none` turns it off.
+  ...(Object.fromEntries(
+    REACTION_STATES.map((state) => [
+      `slack.reactions.${state}`,
+      {
+        step: 'hooks',
+        config: `extensions.intake.${reactionKey(state)}`,
+        shape: /^(:?[A-Za-z0-9_+'-]{1,99}(::skin-tone-[2-6])?:?|none)$/,
+        secret: false,
+      },
+    ]),
+  ) as Record<
+    `slack.reactions.${(typeof REACTION_STATES)[number]}`,
+    { step: 'hooks'; config: string; shape: RegExp; secret: false }
+  >),
   // What the server's Slack speaks and listens with (`integration-keys.ts`),
   // kept beside the signing secret its deliveries are checked with.
   'slack.bot': {
@@ -390,6 +417,11 @@ export interface SetupOptions {
    * to the signed-in owner alone; null where none came, or it is stale.
    */
   offered?: (source: HookSource) => string | null
+  /**
+   * Whether a press on one of Slack's buttons ever came through the door
+   * (its Interactivity URL): the Slack card says so, or says it never has.
+   */
+  slackPressed?: () => Promise<boolean>
   /** The projects' environments: their states, their proposals, and the owner's Apply. None and nothing is said of them. */
   environments?: Pick<Environments, 'stateOf' | 'proposals' | 'apply' | 'dismiss'>
   /** The projects the owner's Tade has, by name; none while it is not running. */
@@ -514,7 +546,12 @@ export class Setup {
         HookSource,
         boolean
       >,
-      slack: { bot: token(SLACK_TOKENS.bot), app: token(SLACK_TOKENS.app) },
+      slack: {
+        bot: token(SLACK_TOKENS.bot),
+        app: token(SLACK_TOKENS.app),
+        pressed: (await this.opts.slackPressed?.()) ?? false,
+        reactions: slackReactions(extensions.intake ?? {}).reactions,
+      },
       linear: {
         clientId: intake(LINEAR_AGENT.clientId),
         clientSecret: intake(LINEAR_AGENT.clientSecret) !== null,

@@ -9,6 +9,7 @@ import type { EventInput } from '@tade/core/event-input'
 import type { EventType, TadeEvent } from '@tade/core/events'
 import { HOOK_SOURCES, type HookSource } from '@tade/core/hooks'
 import { refusalOf } from '@tade/core/refused'
+import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import type { Forge } from '@tade/forges-core'
 import {
   DEFAULT_INDEX,
@@ -473,6 +474,26 @@ export class Server {
       mode: () => this.identityNow.mode,
       redeemLink: (code, identity) => this.team.redeem(code, identity),
       offerLink: (identity, email, name) => this.team.offer(identity, email, name),
+      link: (user, identity, by) => this.team.link(user, identity, by),
+      // Who kept the integration's bot token on the desk last, an owner or an admin: read from
+      // the journal's `config_changed`, never kept. A token from the environment is the owner's.
+      connectedBy: async (integration) => {
+        const token = CONNECTED_BY[integration]
+        if (!token) return null
+        const lines = await this.journal.range({
+          where: { types: ['config_changed'] },
+          order: 'desc',
+          limit: 2_000,
+        })
+        const kept = lines.find((one) => one.detail.path === token && one.detail.now !== '')
+        const by = kept?.actor ?? null
+        const person = by ? this.people.users.find((one) => one.id === by) : undefined
+        return person && (person.role === 'owner' || person.role === 'admin') ? person.id : null
+      },
+      // Whether a press on one of its buttons ever came through the door: a `hook_rung` line
+      // for an interactive payload, read back so a restart knows Slack's Interactivity URL works.
+      pressesHeard: (integration) =>
+        integration === 'slack' ? this.slackPressed() : Promise.resolve(true),
       doings: (listener) =>
         this.nodes.onTold((lane, now) => {
           if (lane.endsWith('/agent')) listener(lane.slice(0, -'/agent'.length), now)
@@ -544,6 +565,27 @@ export class Server {
   /** The users the server has; in personal mode, its owner. */
   get users(): People {
     return this.people
+  }
+
+  /**
+   * Whether a press on one of Slack's buttons ever came through the door —
+   * its Interactivity URL, `/hooks/slack/interactive` — verified: a
+   * `hook_rung` line of `block_actions`, read from the journal, so a restart
+   * still knows. Until one has, no button is offered there that a press could
+   * not bring back.
+   */
+  async slackPressed(): Promise<boolean> {
+    const lines = await this.journal.range({
+      where: { types: ['hook_rung'] },
+      order: 'desc',
+      limit: 5_000,
+    })
+    return lines.some(
+      (one) =>
+        one.detail.source === 'slack' &&
+        one.detail.verified === true &&
+        one.detail.event === 'block_actions',
+    )
   }
 
   /**
@@ -1292,6 +1334,7 @@ export class Server {
           const kept = this.offeredSecrets.get(source)
           return kept && clock() - kept.at < OFFERED_FOR_MS ? kept.token : null
         },
+        slackPressed: () => this.slackPressed(),
         // Each project's environment, its proposals and the owner's Apply (design §14.2).
         environments: this.environments,
         projects: () => Object.keys(this.projectsHeld()),
@@ -1959,6 +2002,14 @@ export class Server {
     })()
     return this.closing
   }
+}
+
+/**
+ * The config key an integration's own token is kept at by the desk: who wrote
+ * it last is who connected it (`connectedBy`).
+ */
+const CONNECTED_BY: Readonly<Record<string, string>> = {
+  slack: `extensions.intake.${SLACK_TOKENS.bot.key}`,
 }
 
 /**

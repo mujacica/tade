@@ -164,19 +164,72 @@ describe('a sign-in being finished', () => {
 })
 
 describe('an app’s steps', () => {
-  it('give Slack’s webhook where there is a name, and Socket Mode where there is none', () => {
+  it('give Slack’s three URLs and its manifest where there is a name, and Socket Mode where there is none', () => {
     const named = wizardOf({ ...FACTS, origin: 'https://next.tade.example' })
     const slack = named.apps.find((one) => one.id === 'slack')!
     const steps = appSteps(slack)
-    expect(steps[0]?.copy).toBe('https://next.tade.example/hooks/slack')
+    // The app is made from its manifest in one step, every URL set.
+    expect(steps[0]?.open).toContain('api.slack.com/apps?new_app=1&manifest_json=')
+    expect(decodeURIComponent(steps[0]?.open ?? '')).toContain(
+      'https://next.tade.example/hooks/slack/interactive',
+    )
+    // Socket Mode, said plainly: off, or an app-level token.
+    expect(steps[1]?.say).toContain(
+      'Socket Mode must be off in your Slack app, or add an app-level token',
+    )
+    expect(steps[1]?.urls).toEqual([
+      {
+        label: 'Event Subscriptions · Request URL',
+        url: 'https://next.tade.example/hooks/slack',
+      },
+      {
+        label: 'Interactivity & Shortcuts · Request URL',
+        url: 'https://next.tade.example/hooks/slack/interactive',
+      },
+      {
+        label: 'Slash command · Request URL',
+        url: 'https://next.tade.example/hooks/slack/commands',
+      },
+    ])
+    // No press has come back yet: said, so no button is trusted to.
+    expect(steps[1]?.warn).toContain('No button press has reached this server yet')
     expect(steps.map((one) => one.field?.name).filter(Boolean)).toEqual([
       'hooks.slack',
       'slack.bot',
+      'slack.app',
     ])
+    // A press came: nothing to warn of.
+    const pressed = wizardOf({
+      ...FACTS,
+      origin: 'https://next.tade.example',
+      slack: { bot: true, app: false, pressed: true },
+    }).apps.find((one) => one.id === 'slack')!
+    expect(appSteps(pressed)[1]?.warn).toBeNull()
 
     const here = appSteps(wizardOf(FACTS).apps.find((one) => one.id === 'slack')!)
-    expect(here.some((one) => one.copy)).toBe(false)
+    expect(here.some((one) => one.urls)).toBe(false)
+    expect(here[1]?.say).toContain('hears Slack over Socket Mode')
     expect(here.map((one) => one.field?.name).filter(Boolean)).toEqual(['slack.app', 'slack.bot'])
+  })
+
+  it('give Slack’s reaction for each state as a field, its value or off as the hint', () => {
+    const slack = wizardOf({
+      ...FACTS,
+      slack: {
+        bot: true,
+        app: true,
+        reactions: { seen: 'junior-thinking', working: null },
+      },
+    }).apps.find((one) => one.id === 'slack')!
+    const reactions = appSteps(slack).at(-1)!
+    expect(reactions.fields?.map((one) => [one.name, one.label, one.placeholder])).toEqual([
+      ['slack.reactions.seen', 'Seen', 'junior-thinking'],
+      ['slack.reactions.working', 'Working', 'off'],
+      ['slack.reactions.needs_you', 'Needs you', 'raising_hand'],
+      ['slack.reactions.done', 'Done', 'white_check_mark'],
+      ['slack.reactions.failed', 'Failed', 'x'],
+      ['slack.reactions.declined', 'Declined', 'no_entry_sign'],
+    ])
   })
 
   it('give Linear’s install link once its client ID is held, and Sentry’s URL to paste', () => {

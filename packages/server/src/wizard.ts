@@ -2,8 +2,10 @@ import { HOOK_SECRETS } from '@tade/core'
 import { JIRA_ACCOUNT } from '@tade/core/jira-account'
 import { LINEAR_AGENT } from '@tade/core/linear-agent'
 import { NOTION_CONNECTION } from '@tade/core/notion-connection'
+import { REACTION_DEFAULTS, REACTION_STATES } from '@tade/core/slack-reactions'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import { linearAgentInstallUrl, linearAgentMakeUrl } from '@tade/integrations-linear'
+import { manifestLink, slackManifest } from '@tade/integrations-slack'
 import type { ProjectEnvironment, SetupFacts } from './setup.ts'
 import { isQuickTunnel } from './tunnel.ts'
 
@@ -105,6 +107,17 @@ export interface WizardApp {
    * (Notion's verification token), for the person to paste back; null where nothing came.
    */
   offered: string | null
+  /**
+   * Slack's alone: every URL its app sends to (events, button presses, the
+   * slash command), each null where the server has no public name; whether a
+   * press ever reached the server; and the reaction each state is marked
+   * with, null where it is turned off.
+   */
+  slack?: {
+    urls: { events: string | null; interactive: string | null; commands: string | null }
+    pressed: boolean
+    reactions: { state: string; name: string | null; default: string }[]
+  }
 }
 
 export interface Wizard {
@@ -448,8 +461,38 @@ function appsOf(facts: SetupFacts, reachable: boolean): WizardApp[] {
       locked: null,
       url: at('slack'),
       held: { 'hooks.slack': facts.hooks.slack, 'slack.bot': slack.bot, 'slack.app': slack.app },
-      links: { apps: 'https://api.slack.com/apps' },
+      // The app made in one step from its manifest (`slackManifest`): every URL, scope and event
+      // set — over HTTP at the server's name, or over Socket Mode where it has none.
+      links: {
+        apps: 'https://api.slack.com/apps',
+        manifest: manifestLink(
+          slackManifest({
+            name: 'Tade',
+            handle: 'tade',
+            command: '/tade',
+            ...(reachable
+              ? { ingress: 'webhook' as const, origin: facts.origin }
+              : { ingress: 'socket' as const }),
+          }),
+        ),
+      },
       offered: null,
+      slack: {
+        urls: {
+          events: at('slack'),
+          interactive: reachable ? `${facts.origin}/hooks/slack/interactive` : null,
+          commands: reachable ? `${facts.origin}/hooks/slack/commands` : null,
+        },
+        pressed: slack.pressed ?? false,
+        reactions: REACTION_STATES.map((state) => ({
+          state,
+          name:
+            slack.reactions && state in slack.reactions
+              ? (slack.reactions[state] ?? null)
+              : REACTION_DEFAULTS[state],
+          default: REACTION_DEFAULTS[state],
+        })),
+      },
     },
     {
       id: 'linear',

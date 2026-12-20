@@ -133,6 +133,9 @@ export class JiraIntegration implements Integration {
       commands: false,
       reread: true,
       tell: false,
+      lookup: false,
+      marks: false,
+      presses: 'with-messages',
       identity: 'none',
       tickets: true,
       documents: false,
@@ -146,6 +149,10 @@ export class JiraIntegration implements Integration {
         commands:
           'Jira has no commands an app can take: everything said to Tade there is a comment, a mention or an assignment',
         tell: 'Jira has no place for one person alone: a comment is on an issue, where everybody who can see the issue reads it',
+        lookup:
+          'finding a Jira account by its address is not built: the account Tade comments as is the one connected',
+        marks:
+          'Tade marks no Jira comment: how the work stands is the issue’s status and the comments Tade writes',
         identity:
           'a Jira account is linked to a user on the server by its owner (`tade server people link`), never by what a comment says; signing in with Atlassian is not built',
         documents:
@@ -318,6 +325,13 @@ export class JiraIntegration implements Integration {
 
   async tell(): Promise<Receipt> {
     throw new Error(`jira cannot tell one person alone: ${this.capabilities.why.tell}`)
+  }
+  async lookup(): Promise<string | null> {
+    throw new Error(`jira cannot find somebody by their address: ${this.capabilities.why.lookup}`)
+  }
+
+  async mark(): Promise<void> {
+    throw new Error(`jira cannot mark a comment: ${this.capabilities.why.marks}`)
   }
 
   async status(at: ConversationRef, progress: Progress): Promise<void> {

@@ -7,6 +7,7 @@ import {
   type Integration,
   type IntegrationCapabilities,
   IntegrationRefused,
+  type Mark,
   type PlanStep,
   type Progress,
   type Question,
@@ -49,6 +50,9 @@ const CAPABILITIES: IntegrationCapabilities = {
   commands: true,
   reread: true,
   tell: true,
+  lookup: true,
+  marks: true,
+  presses: 'with-messages',
   edit: true,
   idle: true,
   identity: 'none',
@@ -93,6 +97,12 @@ export class ScriptedIntegration implements Integration {
   readonly told: Receipt[] = []
   /** Every call made of it, in order: a test reads what Tade asked of the platform. */
   readonly calls: string[] = []
+  /** The mark on each of the people's messages (`mark`), by `<place>/<thread>#<external>`: one at a time. */
+  readonly marked = new Map<string, Mark>()
+  /** Every mark put on or taken off, in order: `+seen m1`, `-seen m1`. */
+  readonly marking: string[] = []
+  /** What the platform calls its organisation (`ExternalPerson.workspace`). */
+  workspace = 'Scripted'
   /** Keys Tade said may be out already (`mayHaveSaid`): a scripted platform keeps them by key, so has nothing to look for. */
   readonly mayBeOut = new Set<string>()
 
@@ -355,8 +365,40 @@ export class ScriptedIntegration implements Integration {
           id: externalId,
           name,
           outside: this.outside.has(externalId),
+          workspace: this.workspace,
           ...(email !== undefined ? { email } : {}),
         }
+  }
+
+  async lookup(email: string): Promise<string | null> {
+    this.calls.push('lookup')
+    const wanted = email.toLowerCase()
+    for (const [id, address] of this.emails) if (address.toLowerCase() === wanted) return id
+    return null
+  }
+
+  async mark(
+    at: ConversationRef,
+    external: string,
+    to: Mark | null,
+    from: Mark | null,
+  ): Promise<void> {
+    // Not refused by `refuseNext`, which is about what is said: a test refusing a say means that say.
+    this.calls.push(`mark:${to ?? 'none'}`)
+    const key = `${this.ref(at)}#${external}`
+    if (from !== null && this.marked.get(key) === from) {
+      this.marked.delete(key)
+      this.marking.push(`-${from} ${external}`)
+    }
+    if (to !== null) {
+      this.marked.set(key, to)
+      this.marking.push(`+${to} ${external}`)
+    }
+  }
+
+  /** The mark on one of the people's messages now, or null. */
+  markOn(at: ConversationRef, external: string): Mark | null {
+    return this.marked.get(`${this.ref(at)}#${external}`) ?? null
   }
 
   async heard(

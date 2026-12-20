@@ -1,6 +1,6 @@
 import { JIRA_ACCOUNT } from '@tade/core/jira-account'
 import { LINEAR_AGENT } from '@tade/core/linear-agent'
-import type { Integration } from '@tade/integrations-core'
+import type { Integration, Mark } from '@tade/integrations-core'
 import { JiraIntegration } from '@tade/integrations-jira'
 import { LinearIntegration } from '@tade/integrations-linear'
 import { SlackIntegration } from '@tade/integrations-slack'
@@ -49,13 +49,25 @@ export interface Reach {
   fetch?: typeof fetch
 }
 
+/**
+ * What an integration reads from the home's config that is not a credential
+ * (`integrationSettings`): Slack's reaction for each mark, null for one off.
+ */
+export interface IntegrationSettings {
+  slack?: { reactions?: Partial<Record<Mark, string | null>> }
+}
+
 export const INTEGRATIONS: Readonly<
   Record<
     string,
-    (env: Readonly<Record<string, string | undefined>>, reach: Reach) => Integration | null
+    (
+      env: Readonly<Record<string, string | undefined>>,
+      reach: Reach,
+      settings: IntegrationSettings,
+    ) => Integration | null
   >
 > = {
-  slack: (env, reach) => {
+  slack: (env, reach, settings) => {
     const names = INTEGRATION_ENV.slack
     const bot = env[names.bot]?.trim()
     if (!bot) return null
@@ -63,6 +75,7 @@ export const INTEGRATIONS: Readonly<
     return new SlackIntegration({
       bot,
       ...(app ? { app } : {}),
+      ...(settings.slack?.reactions ? { reactions: settings.slack.reactions } : {}),
       ...(reach.fetch ? { api: { fetch: reach.fetch } } : {}),
     })
   },
@@ -105,6 +118,7 @@ export const INTEGRATIONS: Readonly<
 export function integrationsFrom(
   env: Readonly<Record<string, string | undefined>>,
   reach: Reach = {},
+  settings: IntegrationSettings = {},
 ): {
   made: Integration[]
   said: string[]
@@ -113,7 +127,7 @@ export function integrationsFrom(
   const said: string[] = []
   for (const [name, make] of Object.entries(INTEGRATIONS)) {
     try {
-      const one = make(env, reach)
+      const one = make(env, reach, settings)
       if (one) made.push(one)
     } catch (cause) {
       said.push(

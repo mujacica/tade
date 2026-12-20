@@ -489,6 +489,19 @@ describe('the wizard on the desk', () => {
       values: { 'slack.app': APP },
     })
     expect(other.status).toBe(400)
+
+    // A reaction for a state, nested as the config writes it, a custom one too; none turns one off.
+    const reacted = await person.act('/v1/setup/hooks', {
+      values: { 'slack.reactions.seen': ':junior-thinking:', 'slack.reactions.working': 'none' },
+    })
+    expect(reacted.status).toBe(200)
+    expect(configOf(home).extensions.intake.slack).toEqual({
+      reactions: { seen: ':junior-thinking:', working: 'none' },
+    })
+    expect(
+      (await person.act('/v1/setup/hooks', { values: { 'slack.reactions.done': 'two words' } }))
+        .status,
+    ).toBe(400)
   })
 
   it('keeps Linear’s agent app beside its webhook secret, and links to install it once its client ID is kept', async () => {

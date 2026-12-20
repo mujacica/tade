@@ -244,39 +244,73 @@ export function explain(why, about = {}) {
   return { said: raw.endsWith('.') ? raw : `${raw}.`, fix: null, details: null }
 }
 
+/** Each state a Slack message is marked with, as its field is labelled. */
+export const REACTION_SAID = {
+  seen: 'Seen',
+  working: 'Working',
+  needs_you: 'Needs you',
+  done: 'Done',
+  failed: 'Failed',
+  declined: 'Declined',
+}
+
 /** The numbered steps of a connection's screen, from what the server said of it (`WizardApp`). */
 export function appSteps(app) {
-  if (app.id === 'slack')
-    return app.url
+  if (app.id === 'slack') {
+    const urls = app.slack?.urls ?? { events: app.url, interactive: null, commands: null }
+    const make = {
+      say: 'Make the Slack app in one step: its scopes, events and every URL below come with it. Install it to your workspace when Slack asks.',
+      open: app.links.manifest ?? app.links.apps,
+      openSays: 'Make the app in Slack ↗',
+    }
+    const bot = {
+      say: 'Under OAuth & Permissions, copy the Bot User OAuth Token and paste it here.',
+      field: { name: 'slack.bot', label: 'Bot token', placeholder: 'xoxb-…' },
+    }
+    const reactions = {
+      say: 'The reaction on a person’s message as their request goes. A name with or without colons, a custom emoji too; none turns one off.',
+      fields: (app.slack?.reactions ?? []).map((one) => ({
+        name: `slack.reactions.${one.state}`,
+        label: REACTION_SAID[one.state] ?? one.state,
+        placeholder: one.name ?? 'off',
+        plain: true,
+      })),
+    }
+    return urls.events
       ? [
+          make,
           {
-            say: 'In your Slack app, turn on Event Subscriptions and paste this as the Request URL. Subscribe to the bot events app_mention and message.channels.',
-            copy: app.url,
-            open: app.links.apps,
+            say: 'Socket Mode must be off in your Slack app, or add an app-level token below: without one this server only hears Slack over HTTP, at these three URLs. Made from the manifest, they are set already.',
+            urls: [
+              { label: 'Event Subscriptions · Request URL', url: urls.events },
+              { label: 'Interactivity & Shortcuts · Request URL', url: urls.interactive },
+              { label: 'Slash command · Request URL', url: urls.commands },
+            ].filter((one) => one.url !== null),
+            warn: app.slack?.pressed
+              ? null
+              : 'No button press has reached this server yet, so Slack messages ask the owner to reply take it in the thread instead of offering buttons. Check the Interactivity URL above.',
           },
           {
             say: 'Under Basic Information, copy the Signing Secret and paste it here.',
             field: { name: 'hooks.slack', label: 'Signing secret' },
           },
+          bot,
           {
-            say: 'Under OAuth & Permissions, copy the Bot User OAuth Token and paste it here.',
-            field: { name: 'slack.bot', label: 'Bot token', placeholder: 'xoxb-…' },
-          },
-        ]
-      : [
-          {
-            say: 'In your Slack app, turn on Socket Mode and make an app-level token with connections:write. Paste it here.',
-            open: app.links.apps,
+            say: 'Or hear Slack over Socket Mode instead: turn it on, make an app-level token with connections:write, and paste it here.',
             field: { name: 'slack.app', label: 'App-level token', placeholder: 'xapp-…' },
           },
-          {
-            say: 'Under Event Subscriptions, subscribe to the bot events app_mention and message.channels.',
-          },
-          {
-            say: 'Under OAuth & Permissions, copy the Bot User OAuth Token and paste it here.',
-            field: { name: 'slack.bot', label: 'Bot token', placeholder: 'xoxb-…' },
-          },
+          reactions,
         ]
+      : [
+          make,
+          {
+            say: 'This server has no public name, so it hears Slack over Socket Mode: keep Socket Mode on, make an app-level token with connections:write, and paste it here.',
+            field: { name: 'slack.app', label: 'App-level token', placeholder: 'xapp-…' },
+          },
+          bot,
+          reactions,
+        ]
+  }
   if (app.id === 'linear')
     return [
       {
