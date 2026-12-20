@@ -29,5 +29,6 @@ export {
   SERVER_NAME_CAP,
   serverNameProblem,
   slugOf,
+  toolName,
 } from './naming.ts'
 export * from './port.ts'

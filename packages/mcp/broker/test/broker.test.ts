@@ -191,6 +191,74 @@ describe('what a brokered call does', () => {
       host.call('mcp_linear_createissue', {}, { caller: { kind: 'orchestrator' } }),
     ).rejects.toThrow()
   })
+
+  describe('a tool list the catalogue fills in', () => {
+    // Written in the vendor's own names, as the shipped entries are.
+    const listed = (over: Partial<CatalogueEntry> = {}): CatalogueEntry => ({
+      name: 'listed',
+      title: 'Listed',
+      description: 'A server with a published tool list.',
+      workflow: [],
+      transport: 'scripted',
+      ...over,
+    })
+    const offered = [tool('searchIssues'), tool('createIssue')]
+    const withListed = (entry: CatalogueEntry) =>
+      broke(
+        { catalogue: [...catalogue, entry], servers: { listed: { enabled: true } } },
+        { listed: offered },
+      )
+
+    it('enforces the allow-list at the moment of the call, as one a person wrote does', async () => {
+      const host = await ExtensionHost.load({
+        brokered: withListed(listed({ tools: ['searchIssues'] })).extensions,
+        config: { extensions: {}, projects: {} },
+        home: tmp('mcp-broker-'),
+        env: {},
+      })
+      expect(host.specs('agent').map((spec) => spec.name)).toEqual(['mcp_listed_searchissues'])
+      // The host refuses a tool it was not handed; the broker's own gate
+      // stands behind it for a harness that thinks it has one anyway.
+      await expect(
+        host.call('mcp_listed_createissue', {}, { caller: { kind: 'orchestrator' } }),
+      ).rejects.toThrow()
+    })
+
+    it('shows which tools only read, and changes nothing about who may call them', () => {
+      const { servers: declaredServers } = withListed(
+        listed({ tools: ['searchIssues', 'createIssue'], reads: ['searchIssues'] }),
+      )
+      const mine = declaredServers.find((one) => one.declaration.name === 'listed')
+      if (mine === undefined) throw new Error('it was declared')
+      // A cache is only read as this declaration's when its mark says so.
+      const cache = () => ({ ...offering(offered), of: declarationMark(mine.declaration) })
+      const shown = shownServers(declaredServers, { home: '/nonexistent', cache }).find(
+        (one) => one.name === 'listed',
+      )
+      expect(shown?.tools).toEqual([
+        {
+          name: 'mcp_listed_createissue',
+          from: 'createIssue',
+          summary: 'Does createIssue.',
+          reads: false,
+        },
+        {
+          name: 'mcp_listed_searchissues',
+          from: 'searchIssues',
+          summary: 'Does searchIssues.',
+          reads: true,
+        },
+      ])
+      // The same mark travels with the whole of the server, read from a device.
+      const whole = wholeServers(declaredServers, { home: '/nonexistent', cache }).find(
+        (one) => one.name === 'listed',
+      )
+      expect(whole?.offered?.tools.map((tool) => [tool.name, tool.reads])).toEqual([
+        ['mcp_listed_createissue', false],
+        ['mcp_listed_searchissues', true],
+      ])
+    })
+  })
 })
 
 describe('a server Tade has not asked what it offers', () => {
@@ -592,7 +660,7 @@ describe('a server as a page says it', () => {
     const known = whole(declarationMark(mine.declaration))
     expect(known?.on).toBe(false)
     expect(known?.offered?.tools).toEqual([
-      { name: 'mcp_mine_ping', from: 'ping', summary: 'Does ping.' },
+      { name: 'mcp_mine_ping', from: 'ping', summary: 'Does ping.', reads: false },
     ])
     // Kept from another command, or by a Tade that did not say: nobody knows.
     expect(whole('another')?.offered).toBeNull()

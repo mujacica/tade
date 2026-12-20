@@ -1,5 +1,5 @@
 import { CATALOGUE, type CatalogueEntry, catalogued } from './catalogue.ts'
-import { serverNameProblem } from './naming.ts'
+import { serverNameProblem, toolName } from './naming.ts'
 import type { AuthKind, ServerDeclaration, ServerScope } from './port.ts'
 
 // What Tade has been told about, and what is wrong with each of them.
@@ -58,6 +58,13 @@ export interface DeclaredServer {
   problem: string | null
   /** What the catalogue says is true about it that nobody would guess. */
   note: string | null
+  /**
+   * Which of its tools only read, by the name Tade gives them: the
+   * catalogue's `reads`, translated. **Shown, and only shown** — nothing
+   * skips an approval on this list, and loosening a tier on it is a decision
+   * for the person. Empty where the catalogue says nothing.
+   */
+  reads: readonly string[]
   /** Which of its keys the person wrote themselves, so the page can say so. */
   yours: readonly string[]
 }
@@ -85,7 +92,17 @@ export interface ServerWhole {
    */
   offered: {
     asked: string
-    tools: readonly { name: string; from: string; summary: string }[]
+    tools: readonly {
+      name: string
+      from: string
+      summary: string
+      /**
+       * Whether the catalogue says this tool only reads. Shown, and only
+       * shown: no approval is skipped on it, and loosening a tier on it is a
+       * decision for the person.
+       */
+      reads: boolean
+    }[]
     dropped: readonly { name: string; why: string }[]
   } | null
 }
@@ -156,7 +173,11 @@ function one(
     auth: said.auth ?? entry?.auth ?? 'none',
     authName: said.auth_name ?? entry?.authName ?? null,
     variables,
-    tools: said.tools ?? [],
+    // The catalogue's list is written in the vendor's own names, so it is
+    // translated to the names Tade gives them here — the same names
+    // `namesFor` answers once the server has been asked. A person's own
+    // `tools` wins whole, and is already in Tade's names.
+    tools: said.tools ?? (entry?.tools ?? []).map((tool) => toolName(name, tool)),
     scope: said.scope ?? entry?.scope ?? 'window',
     install: entry?.install ?? null,
   }
@@ -168,6 +189,7 @@ function one(
     from,
     problem: problemWith(declaration, entry, transports),
     note: entry?.note ?? null,
+    reads: (entry?.reads ?? []).map((tool) => toolName(name, tool)),
     yours,
   }
 }

@@ -191,11 +191,31 @@ export function namesFor(server: string, tools: readonly OfferedTool[]): NamedTo
     const slug = slugOf(offered.name)
     const seen = used.get(slug) ?? 0
     used.set(slug, seen + 1)
-    const suffixed = seen === 0 ? slug : `${slug}_${seen + 1}`
-    const name = capped(prefix, suffixed, offered.name)
+    // The first tool to take a slug is named exactly as `toolName` names it,
+    // so a list written down before the server was ever asked — the
+    // catalogue's — says the same name this answers.
+    const name =
+      seen === 0
+        ? toolName(server, offered.name)
+        : capped(prefix, `${slug}_${seen + 1}`, offered.name)
     const problem = nameProblem(name)
     return problem ? out(problem) : { offered, name, dropped: null }
   })
+}
+
+/**
+ * The name Tade gives one of a server's tools, from the server's own name for
+ * it: `search-issues` on `linear` is `mcp_linear_search_issues`.
+ *
+ * This is what `namesFor` answers for the first tool to take a slug, said on
+ * its own so a list can be written down before the server has ever been
+ * asked — which is what the catalogue's `tools` and `reads` are. Where two of
+ * a server's tools slug the same, `namesFor` suffixes the later ones (`_2`)
+ * and a written list names only the first: the rest are dropped rather than
+ * offered, which is the safe direction, and the page says which.
+ */
+export function toolName(server: string, offered: string): string {
+  return capped(prefixFor(server), slugOf(offered), offered)
 }
 
 /** The whole name, cut to the cap with a digest on the end when it does not fit. */

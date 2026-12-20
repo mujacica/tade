@@ -52,7 +52,7 @@ const server = (
   fetches: false,
   offered: {
     asked: '2026-12-01T08:00:00.000Z',
-    tools: [{ name: 'mcp_linear_search', from: 'search', summary: 'Search issues.' }],
+    tools: [{ name: 'mcp_linear_search', from: 'search', summary: 'Search issues.', reads: true }],
     dropped: [{ name: 'weird', why: 'its name is too long' }],
   },
   declaration: {
@@ -268,7 +268,7 @@ describe('turning one on', () => {
       server({
         offered: {
           asked: '2026-12-01T08:00:00.000Z',
-          tools: [{ name: 'mcp_linear_delete', from: 'delete', summary: 'Delete.' }],
+          tools: [{ name: 'mcp_linear_delete', from: 'delete', summary: 'Delete.', reads: false }],
           dropped: [],
         },
       }),

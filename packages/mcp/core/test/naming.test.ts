@@ -10,6 +10,7 @@ import {
   SERVER_NAME_CAP,
   serverNameProblem,
   slugOf,
+  toolName,
 } from '@tade/mcp-core'
 import { describe, expect, it } from 'vitest'
 
@@ -129,6 +130,24 @@ describe('the name a harness is given', () => {
     ])
     expect(dropped).toHaveLength(3)
     for (const one of dropped) expect(one.dropped).toBeTruthy()
+  })
+})
+
+describe('a name written down before the server was asked', () => {
+  it('is the name namesFor gives the first tool to take a slug', () => {
+    expect(toolName('linear', 'search-issues')).toBe('mcp_linear_search_issues')
+    expect(toolName('linear', 'searchIssues')).toBe('mcp_linear_searchissues')
+    expect(toolName('sentry-mcp', 'issue')).toBe('mcp_sentry_mcp_issue')
+    // And it is that name whatever else the server offers beside it.
+    expect(named('linear', [tool('search-issues'), tool('other')])).toContain(
+      toolName('linear', 'search-issues'),
+    )
+  })
+
+  it('cuts a name too long for a provider the same way namesFor does', () => {
+    const long = `${'a'.repeat(60)}_one`
+    expect(toolName('linear', long)).toBe(named('linear', [tool(long)])[0])
+    expect(toolName('linear', long).length).toBeLessThanOrEqual(NAME_CAP)
   })
 })
 

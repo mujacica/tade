@@ -516,6 +516,11 @@ function extensionFor(opts: {
   ): Promise<ToolAnswer> => {
     // Enforced here and not only when the list was built: whatever a harness
     // thinks it has registered, the call has to come back into the window.
+    // The allow-list below is the only thing `tools` and `reads` decide.
+    // `reads` (which tools only read) is shown on the server's page and
+    // nowhere else: no approval tier is loosened on it, here or in any
+    // harness, because that is a decision for the person and not for a list
+    // the catalogue ships.
     if (declaration.tools.length > 0 && tool.name && !declaration.tools.includes(tool.name)) {
       throw new Error(`${tool.name} is not one of the tools ${name} was turned on for`)
     }

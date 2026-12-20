@@ -85,6 +85,22 @@ describe('the catalogue', () => {
       expect(catalogued(name), name).toBeNull()
     }
   })
+
+  it('carries the tool lists the vendor published, with every read inside the allow-list', () => {
+    // A read-only mark on a tool the allow-list refuses would say one thing
+    // and enforce another.
+    for (const entry of CATALOGUE) {
+      for (const tool of entry.reads ?? []) {
+        expect(entry.tools, `${entry.name}: ${tool}`).toContain(tool)
+      }
+    }
+    // The entries whose vendor publishes a tool list carry both fields.
+    for (const name of ['github', 'sentry', 'notion', 'cloudflare']) {
+      const entry = catalogued(name)
+      expect(entry?.tools?.length, name).toBeGreaterThan(0)
+      expect(entry?.reads?.length, name).toBeGreaterThan(0)
+    }
+  })
 })
 
 describe('what a person wrote, and what the catalogue fills in', () => {
@@ -121,6 +137,52 @@ describe('what a person wrote, and what the catalogue fills in', () => {
     })
     expect(mine.from).toBe('yours')
     expect(mine.problem).toBeNull()
+  })
+
+  describe('the tool lists', () => {
+    // A catalogue entry whose vendor publishes its tools, written in the
+    // vendor's own names, as the shipped entries are.
+    const listed: CatalogueEntry = {
+      name: 'listed',
+      title: 'Listed',
+      description: 'A server with a published tool list.',
+      workflow: [],
+      transport: 'http',
+      url: 'https://example.invalid/mcp',
+      tools: ['search-issues', 'createIssue'],
+      reads: ['search-issues'],
+    }
+    const withListed = (servers: Record<string, ServerSettings> = {}) =>
+      declared({ servers, catalogue: [...catalogue, listed], transports }).find(
+        (server) => server.declaration.name === 'listed',
+      )
+
+    it('fills the allow-list in where a person wrote none, in the names Tade gives them', () => {
+      const server = withListed()
+      expect(server?.declaration.tools).toEqual([
+        'mcp_listed_search_issues',
+        'mcp_listed_createissue',
+      ])
+      expect(server?.reads).toEqual(['mcp_listed_search_issues'])
+    })
+
+    it('leaves a list a person wrote themselves alone, and still shows what reads', () => {
+      const server = withListed({ listed: { tools: ['mcp_listed_createissue'] } })
+      expect(server?.declaration.tools).toEqual(['mcp_listed_createissue'])
+      // Theirs wins whole; the catalogue's reads are shown beside it, and
+      // decide nothing about who may call what.
+      expect(server?.reads).toEqual(['mcp_listed_search_issues'])
+      expect(server?.yours).toEqual(['tools'])
+    })
+
+    it('treats a list written empty as every tool, not as the catalogue’s', () => {
+      expect(withListed({ listed: { tools: [] } })?.declaration.tools).toEqual([])
+    })
+
+    it('says nothing about reads for a server whose catalogue entry has no list', () => {
+      expect(one('linear').reads).toEqual([])
+      expect(one('linear').declaration.tools).toEqual([])
+    })
   })
 })
 

@@ -45,7 +45,17 @@ export interface ServerShown {
   /** When anybody last asked it what it offers. Null when nobody has. */
   asked: string | null
   /** What it offered, by the name agents use, with the server's own beside it. */
-  tools: readonly { name: string; from: string; summary: string }[]
+  tools: readonly {
+    name: string
+    from: string
+    summary: string
+    /**
+     * Whether the catalogue says this tool only reads. Shown, and only
+     * shown: no approval is skipped on it, and loosening a tier on it is a
+     * decision for the person.
+     */
+    reads: boolean
+  }[]
   /** What it offered that Tade will not hand on, and why. */
   dropped: readonly { name: string; why: string }[]
   /**
@@ -117,6 +127,7 @@ function one(
         name: tool.name ?? '',
         from: tool.offered.name,
         summary: tool.offered.description,
+        reads: tool.name !== null && server.reads.includes(tool.name),
       })),
     dropped: narrow
       .filter((tool) => tool.dropped !== null)
@@ -172,6 +183,7 @@ export function wholeServers(
                       name: tool.name,
                       from: tool.offered.name,
                       summary: tool.offered.description,
+                      reads: server.reads.includes(tool.name),
                     },
                   ],
             ),
