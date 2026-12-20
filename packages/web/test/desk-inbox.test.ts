@@ -2,7 +2,7 @@
 // what the machine really sends (the same world as `desk-folds.test.ts`).
 
 import { describe, expect, it } from 'vitest'
-import { emptyActs } from '../src/assets/next/empty.js'
+import { emptyActs, emptyOf } from '../src/assets/next/empty.js'
 import { everyRow, type Row } from '../src/assets/next/folds.js'
 import { namedApart } from '../src/assets/next/frame.js'
 import {
@@ -570,5 +570,33 @@ describe('the press beside a row', () => {
       'Look',
     )
     expect(rowPress(ctx, row({ key: 'w', group: 'work' }), () => {})).toBeNull()
+  })
+})
+
+describe('the Inbox with nothing in it, on a wide page', () => {
+  const nothing = {
+    alone: false,
+    screen: false,
+    talk: false,
+    read: null,
+    open: null,
+    carded: false,
+    inbox: true,
+  }
+
+  it('draws the mark alone, never an agent nobody picked and nothing to press', () => {
+    expect(emptyOf(nothing)).toEqual({ inbox: true })
+    // A machine's own empty pane has its presses under the mark; the Inbox's has none.
+    expect(emptyOf({ ...nothing, inbox: false })).toEqual({ inbox: false })
+  })
+
+  it('gives the pane to what was opened: an answered item, a card, a document, a screen', () => {
+    expect(emptyOf({ ...nothing, open: { key: 'tade/one' } })).toBeNull()
+    expect(emptyOf({ ...nothing, carded: true })).toBeNull()
+    expect(emptyOf({ ...nothing, read: { key: 'doc' } })).toBeNull()
+    expect(emptyOf({ ...nothing, screen: true })).toBeNull()
+    expect(emptyOf({ ...nothing, talk: true })).toBeNull()
+    // A phone has no pane beside the list: the list is the page.
+    expect(emptyOf({ ...nothing, alone: true })).toBeNull()
   })
 })

@@ -44,9 +44,10 @@ import { blank, type Drawn, fit, type Pointer, Row, stack } from '../ui.ts'
  * window's clock, which keeps the mark turning only while it is on screen.
  */
 export function emptyShown(state: AppState, frame: Pick<Frame, 'waiting' | 'schedules'>): boolean {
+  // The Inbox has the pane: its card, what is ticked, or the mark alone (`renderMain`).
   if (state.side === 'decisions') {
     if (state.ticked.length > 1) return false
-    if (frame.waiting?.some((one) => one.key === state.decision)) return false
+    return !frame.waiting?.some((one) => one.key === state.decision)
   }
   if (state.panes.some((p) => p.task === state.focused)) return false
   if (state.showingPlan || state.plans !== null) return false
@@ -143,8 +144,14 @@ export function renderEmpty(
   height: number,
   skin: Skin,
   pointer: Pointer,
+  /**
+   * The mark and nothing under it: the Inbox's pane with nothing chosen, where
+   * there is nothing to start or open and no agent to show.
+   */
+  bare = false,
 ): Drawn {
   const project = state.project
+  if (bare) return markAlone(frame, width, height, skin)
   const fits =
     LADDER.find((shown) => fitsWidth(shown, width) && rowsFor(shown, width) <= height) ?? LAST
 
@@ -205,5 +212,34 @@ export function renderEmpty(
       ...Array.from({ length: Math.max(0, height - room.length) }, () => ' '.repeat(width)),
     ],
     hits: drawn.hits.filter((hit) => hit.row < height),
+  }
+}
+
+/** The mark alone, the largest that fits, a little above the middle: the Inbox with nothing chosen. */
+function markAlone(
+  frame: Pick<Frame, 'now' | 'reduceMotion'>,
+  width: number,
+  height: number,
+  skin: Skin,
+): Drawn {
+  const side =
+    LADDER.find(
+      (shown) => shown.side !== 0 && fitsWidth(shown, width) && markHeight(shown.side) <= height,
+    )?.side ?? 0
+  const rows = markAt(side, frame).map((line) => {
+    const row = new Row(width, skin).text(line, skin.brand)
+    return centred(row.build(), row.used, width)
+  })
+  const above = Math.max(0, Math.floor((height - rows.length) * 0.42))
+  const out = [
+    ...Array.from({ length: above }, () => ' '.repeat(width)),
+    ...rows.map((r) => r.text),
+  ]
+  return {
+    rows: [
+      ...out.slice(0, height),
+      ...Array.from({ length: Math.max(0, height - out.length) }, () => ' '.repeat(width)),
+    ],
+    hits: [],
   }
 }

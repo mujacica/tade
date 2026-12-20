@@ -117,6 +117,17 @@ function markOf() {
   }
 }
 
+/**
+ * Whether the pane on a wide screen is the empty one, and whose: on the Inbox
+ * with nothing open, nothing on the card and no screen of its own, it is the
+ * mark alone — never an agent nobody picked, and nothing to press. `null`
+ * where something else has the pane.
+ */
+export function emptyOf({ alone, screen, talk, read, open, carded, inbox }) {
+  if (alone || screen || talk || read !== null || open !== null || carded) return null
+  return { inbox }
+}
+
 /** The pane on a wide screen when nothing is open: Tade's mark, and on a machine what starts work. */
 export function emptyScreen() {
   const node = el('main', { class: 'pane empty-pane', attrs: { tabindex: '-1' } })

@@ -1452,6 +1452,15 @@ declare module '*/assets/next/machine-screen.js' {
 
 declare module '*/assets/next/empty.js' {
   export function emptyActs(project: string | null): { start: string; open: string }
+  export function emptyOf(shown: {
+    alone: boolean
+    screen: boolean
+    talk: boolean
+    read: unknown
+    open: unknown
+    carded: boolean
+    inbox: boolean
+  }): { inbox: boolean } | null
   export const MARK_BOX: number
   export function markPixels(frame: { ms: number; rows: string[] }): boolean[][]
   export function poseAt(

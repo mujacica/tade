@@ -28,7 +28,6 @@ import { canonicalText, type Environments } from './environments.ts'
 import { type AppMade, GithubMakings } from './github-making.ts'
 import { connectMcpSignIn } from './mcp-oauth.ts'
 import { keysPath, keyVariable, readNodeKeys, writeNodeKey } from './node-keys.ts'
-import { OpenRouterMakings, OpenRouterRefused } from './openrouter-making.ts'
 import { restartSelf } from './restart.ts'
 import type { SignIns } from './sign-in.ts'
 import { SlackMakingRefused, SlackMakings } from './slack-making.ts'
@@ -406,8 +405,6 @@ export interface SetupOptions {
   link?: (user: string, identity: string, actor: string) => Promise<unknown>
   /** Slack's Web API, where a test hands the fake's (`slack-making.ts`). */
   slackApi?: string
-  /** OpenRouter's address, where a test hands a fake's (`openrouter-making.ts`). */
-  openrouterUrl?: string
   /** What signs the owner in to a subscription inside a box on this machine's node; none and the step says so. */
   signIns?: SignIns | null
   /** What the server's orchestrator runs on, or why nothing (`Lending.said`); unsaid unless given. */
@@ -466,16 +463,12 @@ export class Setup {
   private readonly makings: GithubMakings
   /** Tade's own Slack apps being made, kept in the home as GitHub's are. */
   private readonly slack: SlackMakings
-  /** OpenRouter keys being made by its OAuth (PKCE), kept the same way. */
-  private readonly openrouter: OpenRouterMakings
   private readonly restart: Restart
   /** The config as the server started with it: what differs now waits on a restart (`restartPending`). */
   private readonly atStart: unknown
   private selfRestart: Promise<(() => Promise<void>) | null> | null = null
   /** Whose press a Slack write is, while it runs: what `config_changed` names. */
   private slackUser: string | null = null
-  /** Whose press an OpenRouter connection is, while it finishes. */
-  private openrouterUser: string | null = null
   /** The quiet restart a kept error-report address waits on, until the last change settles. */
   private restartSoon: ReturnType<typeof setTimeout> | null = null
   /**
@@ -492,14 +485,6 @@ export class Setup {
     this.clock = opts.clock ?? Date.now
     this.doFetch = opts.fetch ?? globalThis.fetch.bind(globalThis)
     this.makings = new GithubMakings(opts.home, this.clock)
-    this.openrouter = new OpenRouterMakings({
-      home: opts.home,
-      origin: () => this.opts.origin(),
-      clock: this.clock,
-      ...(opts.fetch ? { fetch: opts.fetch } : {}),
-      ...(opts.openrouterUrl ? { url: opts.openrouterUrl } : {}),
-      keep: (key) => this.keepModelKey('openrouter', key, this.openrouterUser ?? 'desk'),
-    })
     this.slack = new SlackMakings({
       home: opts.home,
       origin: () => this.opts.origin(),
@@ -846,30 +831,6 @@ export class Setup {
       send(res, 200, { url: form.url, fields: form.fields, asks: form.asks })
       return true
     }
-    if (path === '/v1/setup/openrouter/start') {
-      // Connect OpenRouter with no paste: its own sign-in page, PKCE, and back here.
-      if (this.opts.nodeHome === null)
-        return deny(res, 409, 'the server knows of no node on this machine to keep a key for')
-      send(res, 201, this.openrouter.start())
-      return true
-    }
-    if (path === '/v1/setup/openrouter/finish') {
-      const state = typeof body?.state === 'string' ? body.state : ''
-      const code = typeof body?.code === 'string' ? body.code : ''
-      if (state === '' || code === '')
-        return deny(res, 400, 'OpenRouter sent nothing back to finish with: press Connect again')
-      this.openrouterUser = user
-      try {
-        send(res, 201, await this.openrouter.finish(state, code))
-        return true
-      } catch (cause) {
-        if (cause instanceof OpenRouterRefused) return deny(res, 422, cause.message)
-        throw cause
-      } finally {
-        this.openrouterUser = null
-      }
-    }
-
     if (path === '/v1/setup/slack/fix') {
       // Fix my app: Tade's own Slack app set to this server's manifest now — its
       // address, its events, Socket Mode off — with the refresh token it kept.
@@ -1049,7 +1010,8 @@ export class Setup {
         const why = await this.tried(one.tried, value)
         if (why !== null) return deny(res, 422, why)
       }
-      const before = this.keepNodeKey(nodeHome, name, value)
+      const before = readNodeKeys(keysPath(nodeHome)).has(keyVariable(name)) ? 'set' : ''
+      writeNodeKey(keysPath(nodeHome), name, value)
       await this.noted(`node.${name}`, before, 'set', user)
       send(res, 200, { kept: true, tried: one.tried !== null })
       return true
@@ -1096,27 +1058,6 @@ export class Setup {
       return true
     }
     return false
-  }
-
-  /** A model key written on this machine's node; answers whether one was there before, for its line. */
-  private keepNodeKey(nodeHome: string, name: string, value: string): string {
-    const before = readNodeKeys(keysPath(nodeHome)).has(keyVariable(name)) ? 'set' : ''
-    writeNodeKey(keysPath(nodeHome), name, value)
-    return before
-  }
-
-  /** A model key that came back from a sign-in (OpenRouter's), tried and kept as a pasted one is. */
-  private async keepModelKey(route: ModelRoute, value: string, user: string): Promise<void> {
-    const nodeHome = this.opts.nodeHome
-    if (nodeHome === null)
-      throw new OpenRouterRefused('the server knows of no node on this machine to keep a key for')
-    const one = MODEL_ROUTES[route]
-    if (one.tried !== null) {
-      const why = await this.tried(one.tried, value)
-      if (why !== null) throw new OpenRouterRefused(why)
-    }
-    const before = this.keepNodeKey(nodeHome, route, value)
-    await this.noted(`node.${route}`, before, 'set', user)
   }
 
   /**

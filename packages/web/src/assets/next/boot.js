@@ -25,7 +25,7 @@ import { agentsSideOf, agentsView, projectNow, projectTabsOf, tabsView } from '.
 import { asker, sentence, stream } from './ask.js'
 import { copyBarOf } from './copy-hidden.js'
 import { docsPaneOf } from './docs-pane.js'
-import { emptyScreen } from './empty.js'
+import { emptyOf, emptyScreen } from './empty.js'
 import {
   crossed,
   docsIn,
@@ -500,9 +500,18 @@ function draw() {
     card.update({ row: front.row, queue: front.queue, now, machine: here })
   }
   // Wide, with nothing open: the window's empty pane, never an agent nobody picked.
-  const empty = !alone && !screen && !onTalk() && read === null && open === null && card.node.hidden
+  const shownEmpty = emptyOf({
+    alone,
+    screen,
+    talk: onTalk(),
+    read,
+    open,
+    carded: !card.node.hidden,
+    inbox: place.view === 'you',
+  })
+  const empty = shownEmpty !== null
   emptyPane.node.hidden = !empty
-  if (empty) emptyPane.update({ inbox: place.view === 'you', project })
+  if (empty) emptyPane.update({ inbox: shownEmpty.inbox, project })
   else emptyPane.rest()
   pane.node.hidden = screen || onTalk() || read !== null || empty || !card.node.hidden
   if (screen) screens.update({ store: held.store, rows, place, now, alone })

@@ -2385,11 +2385,13 @@ export function agentHasKeyboard(state: AppState): boolean {
  * (`Away.decide`), so the two cannot come to disagree.
  */
 /**
- * Whether the Inbox's card (or what is ticked) is where an agent's screen
- * would be: the main pane is the Inbox's, so no lane behind it has the keys.
+ * Whether the Inbox is where an agent's screen would be — its card, what is
+ * ticked, or the mark with nothing chosen: the main pane is the Inbox's, so no
+ * lane behind it has the keys.
  */
 export function inboxInFront(state: AppState): boolean {
-  return state.side === 'decisions' && (state.ticked.length > 1 || state.decision !== null)
+  // With nothing chosen the pane is the Inbox's too: the mark, never the agent behind it.
+  return state.side === 'decisions'
 }
 
 /**

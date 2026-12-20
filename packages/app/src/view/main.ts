@@ -65,6 +65,9 @@ export function renderMain(
       const lit = state.resizing === 'next' || sameTarget(state.hover, edge)
       return renderDecision(frame, chosen, width, height, skin, pointer, nextWidth, lit)
     }
+    // Nothing chosen, or nothing waits: the Inbox's pane is the mark alone —
+    // never the agent that happened to be open before, and nothing to press.
+    return renderEmpty(state, frame, width, height, skin, pointer, true)
   }
   const pane = state.panes.find((p) => p.task === state.focused)
   if (!pane && state.showingPlan) return renderPlan(state, frame, width, height, skin, pointer)

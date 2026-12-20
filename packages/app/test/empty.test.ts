@@ -150,3 +150,32 @@ describe('what an empty project draws', () => {
     expect(rowOf(renderApp(empty(), size))).toBeGreaterThan(-1)
   })
 })
+
+describe('the Inbox with nothing in it', () => {
+  it('draws the mark alone, never the agent that was open behind it, and nothing to press', () => {
+    const open = focusTask(state(), 'checkout/refunds')
+    const inbox: AppState = { ...open, side: 'decisions', decision: null }
+    const rows = renderApp(inbox, {
+      ...frame({ width: 140, height: 34 }),
+      // What the agent's lane shows: drawn where the agent is in front, and here by nobody.
+      screen: 'THE-AGENT-SCREEN',
+      waiting: [],
+    })
+    const text = plain(rows.join('\n'))
+    expect(text).toContain('NOTHING NEEDS YOU')
+    for (const row of markRows(6).filter((one) => one.trim() !== ''))
+      expect(text).toContain(row.trim())
+    expect(text).not.toContain('THE-AGENT-SCREEN')
+    expect(text).not.toContain('+ New agent')
+    expect(text).not.toContain('Open project')
+    // The agent's own strip is not drawn over the pane either.
+    expect(text).not.toMatch(/refunds\s+agent/)
+    // Shown on the agents again, the agent is back.
+    const back = plain(
+      renderApp(open, { ...frame({ width: 140, height: 34 }), screen: 'THE-AGENT-SCREEN' }).join(
+        '\n',
+      ),
+    )
+    expect(back).toContain('THE-AGENT-SCREEN')
+  })
+})

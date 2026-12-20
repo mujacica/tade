@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type Server as HttpServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -41,13 +41,9 @@ async function desk(given: Partial<SetupOptions> = {}, config = '') {
     ...given,
   })
   const http = createServer((req, res) => {
-    void setup.route(req, res, new URL(req.url ?? '/', 'http://desk')).then(
-      (answered) => {
-        if (!answered) res.writeHead(404).end()
-      },
-      // A route that threw is answered, never left hanging: the test then says what it threw.
-      (cause: unknown) => res.writeHead(500).end(JSON.stringify({ why: String(cause) })),
-    )
+    void setup.route(req, res, new URL(req.url ?? '/', 'http://desk')).then((answered) => {
+      if (!answered) res.writeHead(404).end()
+    })
   })
   open.push(http)
   await new Promise<void>((done) => http.listen(0, '127.0.0.1', done))
@@ -254,66 +250,5 @@ describe('Add to Slack, from the desk', () => {
     } finally {
       await slack.stop()
     }
-  })
-})
-
-describe('Connect OpenRouter, with nothing pasted', () => {
-  it('opens OpenRouter with a challenge, trades the code it sends back for a key once, tries it, and keeps it on the node', async () => {
-    const { createHash } = await import('node:crypto')
-    const { keysPath, readNodeKeys } = await import('../src/node-keys.ts')
-    const asked: Array<{ url: string; body: string }> = []
-    let verifier = ''
-    const fetchFake = (async (input: string | URL, init?: RequestInit) => {
-      const url = String(input)
-      asked.push({ url, body: String(init?.body ?? '') })
-      if (url === 'https://openrouter.test/api/v1/auth/keys') {
-        const body = JSON.parse(String(init?.body)) as { code: string; code_verifier: string }
-        verifier = body.code_verifier
-        return body.code === 'or-code-1'
-          ? Response.json({ key: 'sk-or-v1-FAKEFAKEFAKEFAKEFAKEGOOD' })
-          : Response.json({ error: 'invalid code' }, { status: 400 })
-      }
-      // The key tried once before it is kept, as a pasted one is.
-      const key = new Headers(init?.headers).get('authorization')?.replace(/^Bearer /, '') ?? ''
-      return new Response('{}', { status: key.endsWith('GOOD') ? 200 : 401 })
-    }) as typeof fetch
-    const { home, lines, call } = await desk({
-      origin: () => 'https://tade.example',
-      fetch: fetchFake,
-      openrouterUrl: 'https://openrouter.test',
-    })
-    // This machine's node's home, as an installed node has it.
-    mkdirSync(join(home, 'node'), { recursive: true })
-    const started = await call('/v1/setup/openrouter/start', {})
-    expect(started.status).toBe(201)
-    const open = new URL(started.json.open)
-    expect(open.origin + open.pathname).toBe('https://openrouter.test/auth')
-    const back = new URL(open.searchParams.get('callback_url') ?? '')
-    expect(back.origin + back.pathname).toBe('https://tade.example/hooks/openrouter/oauth')
-    const state = back.searchParams.get('state') ?? ''
-
-    // A code OpenRouter does not take is said, and nothing is kept.
-    const wrong = await call('/v1/setup/openrouter/finish', { state, code: 'or-code-bad' })
-    expect(wrong).toMatchObject({
-      status: 422,
-      json: { why: expect.stringContaining('did not take the code') },
-    })
-
-    const done = await call('/v1/setup/openrouter/finish', { state, code: 'or-code-1' })
-    expect(done).toEqual({ status: 201, json: { kept: true } })
-    // The verifier is the one the challenge was made from.
-    expect(createHash('sha256').update(verifier).digest('base64url')).toBe(
-      open.searchParams.get('code_challenge'),
-    )
-    expect(readNodeKeys(keysPath(join(home, 'node'))).get('TADE_NODE_KEY_OPENROUTER')).toBe(
-      'sk-or-v1-FAKEFAKEFAKEFAKEFAKEGOOD',
-    )
-    expect(asked.some((one) => one.url === 'https://openrouter.ai/api/v1/key')).toBe(true)
-    // A reload of the return is answered as kept, and OpenRouter is not asked again.
-    const exchanges = asked.filter((one) => one.url.endsWith('/auth/keys')).length
-    expect(await call('/v1/setup/openrouter/finish', { state, code: 'or-code-1' })).toEqual(done)
-    expect(asked.filter((one) => one.url.endsWith('/auth/keys')).length).toBe(exchanges)
-    expect(JSON.stringify(lines)).not.toContain('FAKEGOOD')
-    expect(JSON.stringify(lines)).toContain('node.openrouter')
   })
 })

@@ -38,6 +38,7 @@ import {
   type AppState,
   activeTerminal,
   inboxBoxIn,
+  inboxInFront,
   inboxKeysIn,
   keyAction,
   laneThere,
@@ -431,8 +432,9 @@ export class Keyboard implements Subject {
       return { consume: true }
     // Nothing focused means the orchestrator is, and it is a thing you type
     // at: a window with no agents used to swallow every keystroke.
+    // The Inbox in front is the same: the agent behind it is nobody's to type at.
     if (
-      this.wire.state.focused === null &&
+      (this.wire.state.focused === null || inboxInFront(this.wire.state)) &&
       (printable(data) || ['up', 'ctrl+r'].includes(parseKey(data) ?? ''))
     ) {
       this.wire.put(openLine(this.wire.state))
