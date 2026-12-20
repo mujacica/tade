@@ -202,6 +202,11 @@ and that record.
   run of `paths` is in the batch tree (`runBatch` with `paths`), at HEAD and those paths as the
   checkout has them (`withPathsOf`, by git, through an index of its own): picked by them and run in
   the checkout, its tests read every other agent's half-written file and went red over them.
+  Tade's related run also checks the floors of packages whose source or tests changed. For each it
+  adds the package's own tests and tests that import its source, and measures only that package's
+  source, using CI's floor logic. If these extra tests would take most of the suite, it runs the usual
+  related tests but exits 77 on a pass, saying coverage stood aside. CI still judges whole-suite
+  coverage, the ratchet and the exclusion table.
 - **Batched, the full checks run once for every batch of commits** (`checks.full: batched`, and unset
   where the project has a `related` check — `batchedFor`, only ever in a shared checkout, where one
   full run at HEAD covers every task committed before it). The agent is told the related run is what

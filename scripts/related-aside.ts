@@ -61,8 +61,9 @@ export interface Selection {
  * Why the related tests stand aside, as the one line Tade records (`asideSaid`).
  * Null where they run.
  */
-export function standsAside(selection: Selection): string | null {
-  const judge = 'the related tests stand aside, and the full checks judge this change (pnpm check).'
+export function standsAside(selection: Selection, coverage = false): string | null {
+  const aside = coverage ? 'package coverage stands aside' : 'the related tests stand aside'
+  const judge = `${aside}, and the full checks judge this change (pnpm check).`
   if (selection.all !== undefined) {
     return `${selection.all} is something every test runs under, so every test is related: ${judge}`
   }

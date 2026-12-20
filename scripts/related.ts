@@ -1,13 +1,16 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, globSync, readFileSync } from 'node:fs'
+import { existsSync, globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import config from '../vitest.config.ts'
+import { FLOOR, packageOf } from './coverage-floors.ts'
+import { gate, packageSources, REPORT_NAME } from './coverage-report.ts'
 import { EVERYTHING, STANDS_ASIDE, standsAside, tookFrom } from './related-aside.ts'
-import { Graph, testsReaching, workspaceAt } from './related-graph.ts'
+import { Graph, workspaceAt } from './related-graph.ts'
 import { testsReading } from './related-reads.ts'
 
-// The tests a change touches, and nothing else.
+// The tests and package coverage a change touches.
 //
 //   pnpm test:related                  what is not committed here: changed, added, untracked
 //   pnpm test:related <path>…          the tests those paths touch
@@ -27,10 +30,13 @@ import { testsReading } from './related-reads.ts'
 // most ran all 11,900 tests. The graph here follows a re-export only for the
 // names asked of it, and `globalSetup` is read as what it is below.
 //
-// It is the quick look for one agent's loop, and **never** the suite: a related
-// run passing says the tests that import or read what changed passed, and
-// nothing about the rest, so it is recorded as its own check (`related`) and no
-// rollup ever counts it as `tests`. Where the
+// Coverage needs the touched package's tests, not just the tests for one
+// changed file: the floor covers every source file in that package. Tests in
+// other packages can contribute (e.g. a port's conformance tests); include
+// those the graph reaches too, but measure only the changed packages.
+//
+// It is still the quick look, **never** the suite: a related pass is recorded
+// as its own check (`related`) and no rollup ever counts it as `tests`. Where the
 // full checks are batched (`checks.full`) the window runs the suite once a
 // batch, on HEAD, and anything leaving the machine needs it green either way.
 //
@@ -92,7 +98,9 @@ function uncommitted(): string[] {
 
 /** Everything that differs from `ref`, committed or not. */
 function since(ref: string): string[] {
-  const committed = git(['diff', '--name-only', '-z', ref]).split('\0').filter(Boolean)
+  const committed = git(['diff', '--name-only', '--no-renames', '-z', ref])
+    .split('\0')
+    .filter(Boolean)
   return [...new Set([...committed, ...uncommitted()])]
 }
 
@@ -124,19 +132,49 @@ const tests = (config.test?.include ?? [])
 const setups = [config.test?.setupFiles ?? []]
   .flat()
   .map((file) => relative(ROOT, resolve(ROOT, file)))
+const packages = new Set<string>()
+const covering = new Set<string>()
 let related: readonly string[] = tests
 let found = ''
 if (all === undefined) {
+  const changed = new Set(paths)
+  // The batch's failure replay names unchanged test files: run those as
+  // before, without turning each one into a package coverage run.
+  const testOwners = Object.keys(FLOOR).filter((pkg) =>
+    paths.some((path) => path.startsWith(`${pkg}/test/`)),
+  )
+  const changedTests = named.length > 0 && !ref && testOwners.length > 0 ? uncommitted() : paths
+  for (const pkg of testOwners)
+    if (changedTests.some((path) => changed.has(path) && path.startsWith(`${pkg}/test/`)))
+      packages.add(pkg)
+  for (const path of paths) {
+    const pkg = packageOf(path)
+    if (pkg !== null) packages.add(pkg)
+  }
+  const prefixes = [...packages].map((pkg) => ({ src: `${pkg}/src/`, test: `${pkg}/test/` }))
   const graph = new Graph(workspaceAt(ROOT))
-  const importing = testsReaching(graph, tests, paths, setups)
-  const picked = new Set(importing)
-  const rest = tests.filter((test) => !picked.has(test))
+  const touches = (files: ReadonlySet<string>) => [...files].some((file) => changed.has(file))
+  const setupChanged = setups.some((file) => touches(graph.reach(file)))
+  const importing = new Set<string>()
+  for (const test of tests) {
+    const reached = graph.reach(test)
+    if (setupChanged || touches(reached)) importing.add(test)
+    if (
+      prefixes.length > 0 &&
+      (prefixes.some(({ test: prefix }) => test.startsWith(prefix)) ||
+        [...reached].some((file) => prefixes.some(({ src }) => file.startsWith(src))))
+    ) {
+      covering.add(test)
+    }
+  }
+  const rest = tests.filter((test) => !importing.has(test))
   const reading = new Set(testsReading(graph, rest, paths))
-  related = tests.filter((test) => picked.has(test) || reading.has(test))
-  found = `${importing.length} of ${tests.length} test files import what changed, and ${reading.size} more read it or its folder as text.`
+  related = tests.filter((test) => importing.has(test) || reading.has(test))
+  found = `${importing.size} of ${tests.length} test files import what changed, and ${reading.size} more read it or its folder as text.`
 }
 
-const aside = standsAside({ all, related, named: paths, tests, took: tookHere() })
+const selection = { all, related, named: paths, tests, took: tookHere() }
+const aside = standsAside(selection)
 const said = [
   aside
     ? ''
@@ -154,10 +192,44 @@ if (aside) {
   process.stdout.write(`${aside}\n`)
   process.exit(STANDS_ASIDE)
 }
-if (related.length === 0) process.exit(0)
+const expanded = [...new Set([...related, ...covering])]
+const coverageAside = standsAside({ ...selection, related: expanded }, true)
+// Keep the usual related tests even if covering a widely used package would
+// take most of the suite. Do not record that as a passed coverage check.
+const scoped = packages.size > 0 && coverageAside === null
+const selected = scoped ? expanded : related
 
 const vitest = fileURLToPath(new URL('../node_modules/vitest/vitest.mjs', import.meta.url))
-// Absolute paths, because vitest reads each as a part of a path to match.
-const run = ['run', ...related.map((test) => join(ROOT, test))]
-const suite = spawn(process.execPath, [vitest, ...run], { cwd: ROOT, stdio: 'inherit' })
-suite.on('exit', (code, signal) => process.exit(signal === null ? (code ?? 1) : 1))
+const reportDir = scoped ? mkdtempSync(join(tmpdir(), 'tade-related-coverage-')) : undefined
+try {
+  // Absolute paths, because vitest reads each as a part of a path to match.
+  const run = ['run', ...selected.map((test) => join(ROOT, test))]
+  if (reportDir) {
+    process.stdout.write(
+      `Coverage for ${[...packages].join(', ')} (${selected.length} test files).\n\n`,
+    )
+    run.push(
+      '--coverage.enabled',
+      `--coverage.reportsDirectory=${reportDir}`,
+      ...[...packages].map((pkg) => `--coverage.include=${packageSources(pkg)}`),
+    )
+    // Still account for uncovered source. Never call `vitest run` without a
+    // filter just because no test was selected.
+    if (selected.length === 0) run.push('--passWithNoTests', join(reportDir, 'no-tests'))
+  }
+  if (selected.length > 0 || reportDir) {
+    const code = await new Promise<number>((done, fail) => {
+      const suite = spawn(process.execPath, [vitest, ...run], { cwd: ROOT, stdio: 'inherit' })
+      suite.on('error', fail)
+      suite.on('close', (code) => done(code ?? 1))
+    })
+    process.exitCode =
+      code || (reportDir ? gate(ROOT, join(reportDir, REPORT_NAME), true, packages) : 0)
+  }
+  if (coverageAside && !process.exitCode) {
+    process.stdout.write(`${coverageAside}\n`)
+    process.exitCode = STANDS_ASIDE
+  }
+} finally {
+  if (reportDir) rmSync(reportDir, { recursive: true, force: true })
+}

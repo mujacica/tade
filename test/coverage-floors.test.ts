@@ -144,6 +144,16 @@ describe('the floors', () => {
     expect(problem).toContain('scripts/coverage-floors.ts')
   })
 
+  it('cannot pass a package whose report left out some of its source', () => {
+    const pkg = 'packages/mcp/core'
+    const present = `${pkg}/src/present.ts`
+    const missing = `${pkg}/src/missing.ts`
+    const read = readCoverage([at(present, 100)], new Set([present, missing]), new Set([pkg]))
+    expect(read.problems).toEqual([
+      `The coverage report does not mention ${missing}; its package's floor cannot be checked.`,
+    ])
+  })
+
   it('asks a floor to follow the coverage up once the slack is too wide', () => {
     const climbed = onTheFloor().map((file) =>
       file.path.startsWith('packages/core/')

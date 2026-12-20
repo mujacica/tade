@@ -1,8 +1,8 @@
-import { execFileSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { type FileCoverage, FLOOR, measure, readCoverage, said } from './coverage-floors.ts'
+import { gate, REPORT_NAME } from './coverage-report.ts'
 import {
   BLOBS,
   blobName,
@@ -40,51 +40,7 @@ import {
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
 /** Where the report lands. `coverage/` is already ignored. */
-const REPORT = 'coverage/coverage-final.json'
-
-/** Repo-relative paths of every `.ts` file git tracks under `packages/`. */
-function tracked(): Set<string> {
-  const out = execFileSync('git', ['ls-files', '-z', '--', 'packages'], {
-    cwd: ROOT,
-    encoding: 'utf8',
-  })
-  return new Set(out.split('\0').filter((path) => path.endsWith('.ts')))
-}
-
-/** Read the report and hold the repository to the tables. Exits 1 on a problem. */
-function gate(reportPath: string, showTable: boolean): void {
-  let raw: string
-  try {
-    raw = readFileSync(reportPath, 'utf8')
-  } catch {
-    process.stdout.write(
-      `\nNo coverage report at ${reportPath}.\n` +
-        'The suite has to run with coverage for there to be one: `pnpm coverage`.\n\n',
-    )
-    process.exit(1)
-  }
-  const report = JSON.parse(raw) as Record<string, FileCoverage>
-  const read = readCoverage(measure(report, ROOT), tracked())
-
-  if (showTable) {
-    const width = Math.max(...read.rows.map((row) => row.pkg.length))
-    process.stdout.write(`\n${'package'.padEnd(width)}   lines   floor    files\n`)
-    for (const row of read.rows)
-      process.stdout.write(
-        `${row.pkg.padEnd(width)}  ${said(row.coverage).padStart(6)}  ` +
-          `${String(FLOOR[row.pkg] ?? '—').padStart(6)}  ${String(row.files).padStart(7)}\n`,
-      )
-  }
-
-  if (read.problems.length > 0) {
-    process.stdout.write(`\n${read.problems.join('\n\n')}\n\n`)
-    process.exit(1)
-  }
-  process.stdout.write(
-    `\ncoverage: ${said(read.coverage)}% of ${read.lines.toLocaleString('en-US')} lines, ` +
-      `every floor met in ${read.rows.length} packages\n`,
-  )
-}
+const REPORT = `coverage/${REPORT_NAME}`
 
 const args = process.argv.slice(2)
 const showTable = args.includes('--table')
@@ -106,7 +62,7 @@ const given = args.indexOf('--report')
 const merging = args.indexOf('--merge')
 const shard = shardOf(process.env[SHARD_ENV])
 if (given >= 0) {
-  gate(args[given + 1] ?? REPORT, showTable)
+  process.exitCode = gate(ROOT, args[given + 1] ?? REPORT, showTable)
 } else if (merging >= 0) {
   const dir = resolve(ROOT, args[merging + 1] ?? BLOBS)
   let problem: string | null
@@ -141,7 +97,7 @@ if (given >= 0) {
       if (read) process.stdout.write(`\n${durationLines(read, ROOT).join('\n')}\n`)
       // Either saying a test failed is enough: the merge's exit, or its report.
       if (code !== 0 || read?.success === false) process.exit(code || 1)
-      gate(report, showTable)
+      process.exitCode = gate(ROOT, report, showTable)
     },
   )
 } else if (typeof shard === 'string') {
@@ -165,6 +121,6 @@ if (given >= 0) {
     // A coverage number off a suite that did not pass is a number about which
     // tests ran, so it is not reported at all: the failures above are the news.
     if (code !== 0) process.exit(code)
-    gate(report, showTable)
+    process.exitCode = gate(ROOT, report, showTable)
   })
 }

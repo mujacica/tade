@@ -558,23 +558,33 @@ function unseenProblem(file: Measured): string | null {
  * The whole gate: the rows, and every problem already saying what to do about
  * it. A coverage gate that says only that a number moved teaches nobody.
  *
- * `tracked` is what git has, and is used for one thing: telling a file that
- * moved from a file that is gone, so the two get different advice.
+ * For the whole suite, `sources` is what git tracks, used to diagnose stale
+ * exclusions. For a related run, it is the files on disk under `packages`:
+ * missing source must not quietly make a package look more covered.
  */
-export function readCoverage(measured: readonly Measured[], tracked: ReadonlySet<string>): Read {
+export function readCoverage(
+  measured: readonly Measured[],
+  sources: ReadonlySet<string>,
+  packages?: ReadonlySet<string>,
+): Read {
   const problems: string[] = []
   const by = new Map<string, Row>()
   const seen = new Set<string>()
 
+  const selected = (pkg: string | null): pkg is string =>
+    pkg !== null && (packages === undefined || packages.has(pkg))
+
   for (const file of measured) {
     seen.add(file.path)
     if (file.path in UNSEEN) {
-      const problem = unseenProblem(file)
-      if (problem !== null) problems.push(problem)
+      if (packages === undefined) {
+        const problem = unseenProblem(file)
+        if (problem !== null) problems.push(problem)
+      }
       continue
     }
     const pkg = packageOf(file.path)
-    if (pkg === null) continue
+    if (!selected(pkg)) continue
     const row = by.get(pkg) ?? { pkg, lines: 0, covered: 0, files: 0, coverage: 0 }
     row.lines += file.lines
     row.covered += file.covered
@@ -583,26 +593,33 @@ export function readCoverage(measured: readonly Measured[], tracked: ReadonlySet
   }
   for (const row of by.values()) row.coverage = pct(row.covered, row.lines)
 
-  // A file the report never mentioned is one `coverage.include` no longer
-  // reaches — a rule that quietly stopped applying, which is the thing this
-  // whole file is against. A count for a file UNSEEN does not name is the same.
-  for (const path of Object.keys(LOADED)) {
-    if (path in UNSEEN) continue
-    problems.push(
-      `LOADED counts ${path}, which UNSEEN does not name, so nothing reads the count.\n` +
-        `Delete its line from LOADED (${TABLE}), or give it its line in UNSEEN.`,
-    )
-  }
-  for (const path of Object.keys(UNSEEN)) {
-    if (seen.has(path)) continue
-    problems.push(
-      tracked.has(path)
-        ? `UNSEEN names ${path}, which the coverage report does not mention.\n` +
-            'Either `coverage.include` in vitest.config.ts no longer reaches it, or it moved.\n' +
-            `Point its line in ${TABLE} at where it went.`
-        : `UNSEEN names ${path}, which this repository does not have.\n` +
-            `Delete its line from ${TABLE}.`,
-    )
+  if (packages === undefined) {
+    // Only the whole suite can say what did not load an excluded file.
+    for (const path of Object.keys(LOADED)) {
+      if (path in UNSEEN) continue
+      problems.push(
+        `LOADED counts ${path}, which UNSEEN does not name, so nothing reads the count.\n` +
+          `Delete its line from LOADED (${TABLE}), or give it its line in UNSEEN.`,
+      )
+    }
+    for (const path of Object.keys(UNSEEN)) {
+      if (seen.has(path)) continue
+      problems.push(
+        sources.has(path)
+          ? `UNSEEN names ${path}, which the coverage report does not mention.\n` +
+              'Either `coverage.include` in vitest.config.ts no longer reaches it, or it moved.\n' +
+              `Point its line in ${TABLE} at where it went.`
+          : `UNSEEN names ${path}, which this repository does not have.\n` +
+              `Delete its line from ${TABLE}.`,
+      )
+    }
+  } else {
+    for (const path of sources) {
+      if (selected(packageOf(path)) && !seen.has(path))
+        problems.push(
+          `The coverage report does not mention ${path}; its package's floor cannot be checked.`,
+        )
+    }
   }
 
   const rows = [...by.values()].sort((a, b) => a.coverage - b.coverage)
@@ -628,7 +645,7 @@ export function readCoverage(measured: readonly Measured[], tracked: ReadonlySet
       )
       continue
     }
-    if (row.pkg in MOVES) continue
+    if (packages !== undefined || row.pkg in MOVES) continue
     if (row.coverage - floor > SLACK)
       problems.push(
         `${row.pkg} covers ${said(row.coverage)}% of its lines and its floor says ${floor} — ` +
@@ -638,7 +655,7 @@ export function readCoverage(measured: readonly Measured[], tracked: ReadonlySet
       )
   }
 
-  for (const pkg of Object.keys(FLOOR)) {
+  for (const pkg of packages ?? Object.keys(FLOOR)) {
     if (by.has(pkg)) continue
     problems.push(
       `FLOOR names ${pkg}, which has no source the coverage report reached.\n` +
