@@ -716,6 +716,106 @@ async function phoneLayout(made: Engine, origin: string, state: object): Promise
   }
 }
 
+/** The 64px cap and the keyboard dock together on a short phone. */
+async function shortLayout(made: Engine, origin: string, state: object): Promise<void> {
+  const size = SIZES[3] as (typeof SIZES)[number]
+  const context = await contextOf(made, size, true, state)
+  await context.addInitScript({
+    content: `(() => {
+      class View extends EventTarget { height = ${size.height}; scale = 1; offsetTop = 0 }
+      const view = new View()
+      Object.defineProperty(window, 'visualViewport', { configurable: true, value: view })
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: ${size.height}, writable: true })
+      window.__view = view
+    })()`,
+  })
+  const page = await context.newPage()
+  const until = async (body: string) => {
+    for (let at = 0; at < 250; at += 1) {
+      if (await page.evaluate(body)) return
+      await page.waitForTimeout(20)
+    }
+    throw new Error(`the short-screen condition did not hold: ${body}`)
+  }
+  const keyboard = async (selector: string, input: string) => {
+    await page.fill(input, 'Two lines remain visible on a short screen. '.repeat(8))
+    await page.evaluate(`(() => {
+      window.__view.height = 210
+      window.__view.offsetTop = 20
+      window.__view.dispatchEvent(new Event('resize'))
+    })()`)
+    await until(`document.documentElement.classList.contains('keyboard-up')`)
+    await page.waitForTimeout(150)
+    return (await page.evaluate(`(() => {
+      const dock = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect()
+      const field = document.querySelector(${JSON.stringify(input)})
+      const box = field.getBoundingClientRect()
+      const bottom = (selector) => document.querySelector(selector)?.getBoundingClientRect().bottom ?? null
+      const latest = document.querySelector('.work > .latest')
+      return { cap: getComputedStyle(field).maxHeight, bottom: dock.bottom, top: dock.top,
+        expected: visualViewport.offsetTop + visualViewport.height,
+        inputTop: box.top, inputBottom: box.bottom, inputHeight: box.height,
+        bodyTop: getComputedStyle(document.body).top, bodyBottom: bottom('body'),
+        paneBottom: bottom('.pane'), workBottom: bottom('.work'),
+        latestDisplay: latest ? getComputedStyle(latest).display : 'missing',
+        latestPosition: latest ? getComputedStyle(latest).position : 'missing',
+        room: document.documentElement.style.getPropertyValue('--room'),
+        roomTop: document.documentElement.style.getPropertyValue('--room-top') }
+    })()`)) as {
+      cap: string
+      bottom: number
+      top: number
+      expected: number
+      inputTop: number
+      inputBottom: number
+      inputHeight: number
+      bodyTop: string
+      bodyBottom: number | null
+      paneBottom: number | null
+      workBottom: number | null
+      latestDisplay: string
+      latestPosition: string
+      room: string
+      roomTop: string
+    }
+  }
+  const visible = (one: Awaited<ReturnType<typeof keyboard>>) =>
+    one.cap === '64px' &&
+    Math.abs(one.bottom - one.expected) <= 2 &&
+    one.inputHeight > 0 &&
+    one.inputHeight <= 64 &&
+    one.inputTop >= one.top &&
+    one.inputBottom <= one.bottom + 1
+  try {
+    world(deskLines(), { busy: true, since: NOW - 72_000, whose: mine })
+    await page.goto(origin + OPEN)
+    await ready(page)
+    const tade = await keyboard('.talk-dock', '.talk-dock textarea')
+    note(
+      'short phone Tade keeps the cap and the dock',
+      'short phone',
+      visible(tade),
+      JSON.stringify(tade),
+    )
+    if (shots !== null) {
+      await mkdir(shots, { recursive: true })
+      await page.screenshot({ path: join(shots, 'short-tade.png') })
+    }
+    await page.goto(`${origin}/?v=agents&j=parcel-api&t=parcel-api/refill-limiter`)
+    await until(`document.body.classList.contains('on-agent')`)
+    const agent = await keyboard('.pane > .dock', '.pane .composer textarea')
+    note(
+      'short phone agent keeps the cap and the dock',
+      'short phone',
+      visible(agent),
+      JSON.stringify(agent),
+    )
+    if (shots !== null) await page.screenshot({ path: join(shots, 'short-agent.png') })
+  } finally {
+    await context.close()
+  }
+}
+
 /** An agent's own header and composer, at phone and laptop widths. */
 async function agentLayout(
   made: Engine,
@@ -1000,6 +1100,10 @@ async function run(): Promise<void> {
   homeIs = home
   try {
     const state = await paired(made, origin, tickets)
+    if (process.argv.includes('--short')) {
+      await shortLayout(made, origin, state)
+      return
+    }
     if (process.argv.includes('--agent')) {
       await agentLayout(made, origin, state)
       return

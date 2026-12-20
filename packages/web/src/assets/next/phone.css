@@ -203,7 +203,7 @@
 
   /* One compact composer. Attachments and long words scroll inside the field;
      the row being typed in stays at the foot rather than scrolling away. */
-  .talk-dock {
+  .tade .talk-dock {
     display: flex;
     flex-direction: column;
     max-height: min(42dvh, calc(var(--room, 100dvh) - 120px));
@@ -311,5 +311,12 @@
 @media (max-width: 720px) and (prefers-reduced-motion: reduce) {
   .over.phone-drawer[open] {
     animation: none;
+  }
+}
+
+/* Docking changes where the box sits, not the two-line cap on a short screen. */
+@media (max-width: 720px) and (max-height: 520px) {
+  .talk-field textarea {
+    max-height: 64px;
   }
 }

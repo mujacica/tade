@@ -13,7 +13,7 @@ import { maybes, press, standing, sureOf } from './acts.js'
 import { agentHead } from './agent-head-later.js'
 import { cleanupAgents, historyOnly, paneActs } from './agent-lifecycle.js'
 import { agentMenuOf } from './agent-menu.js'
-import { phoneNow, seatStop } from './agent-phone.js'
+import { dockRoomOn, phoneNow, seatStop } from './agent-phone.js'
 import { agentWork } from './agent-work.js'
 import { askFormOf, isOne, pressable } from './asking.js'
 import { NOT_KEPT } from './composer.js'
@@ -417,6 +417,7 @@ export function paneOf(ctx) {
     }
     const foot = el('p', { class: 'dock-foot' })
     into(box, field, long, came, loosely, why, foot)
+    dockRoomOn(box)
     const draftOf = (key) => boxes.words(boxName(key))
     const fit = () => {
       // Empty, it is one line by its own rule: nothing hidden has a height to read.

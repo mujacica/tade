@@ -565,9 +565,14 @@
   }
 
   .pane > .dock {
+    display: flex;
+    flex-direction: column;
+    max-height: min(42dvh, calc(var(--room, 100dvh) - 120px));
+    overflow: hidden;
     padding: var(--s1) var(--s3);
   }
   .pane .composer {
+    flex: none;
     align-items: flex-end;
     gap: 0;
     padding: 2px;
@@ -615,5 +620,52 @@
   }
   .pane .say-you {
     padding: var(--s2) var(--s3);
+  }
+}
+
+@media (max-width: 720px) {
+  /* Newest floats over an agent's last lines too, taking no row of its own. */
+  .work > .latest {
+    position: absolute;
+    left: 50%;
+    right: auto;
+    bottom: calc(var(--dock-h, 64px) + var(--s2));
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    height: 24px;
+    min-height: 0;
+    margin: 0;
+    padding: 2px var(--s2);
+    transform: translateX(-50%);
+    border-radius: 999px;
+    font-size: var(--fs1);
+    line-height: 18px;
+    white-space: nowrap;
+  }
+  .work > .latest .ic {
+    display: none;
+  }
+  .work > .latest .btn-words::before {
+    content: "↓ ";
+  }
+  .work > .latest[hidden] {
+    /* biome-ignore lint/complexity/noImportantStyles: beat the older hidden row's !important. */
+    display: none !important;
+  }
+  .keyboard-up .pane:focus-within .work > .latest:not([hidden]) {
+    visibility: visible;
+    pointer-events: auto;
+  }
+}
+
+@media (max-width: 720px) and (max-height: 520px) {
+  .pane .composer textarea {
+    max-height: 64px;
+  }
+  .keyboard-up .agent-bar > .mtabs {
+    display: none;
   }
 }

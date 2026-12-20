@@ -393,7 +393,8 @@ describe('the real folder', () => {
     // controls add about 0.3 KB only when an agent is opened.
     // 70 KB until Settings › Set up (60abac81f): the necessary board and its
     // plain-screen wiring, read when that screen is opened.
-    expect(after).toBeLessThan(70 * 1024)
+    // 71 KB until the short-screen agent composer and Newest overlay.
+    expect(after).toBeLessThan(71 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -485,7 +486,7 @@ describe('the real folder', () => {
     // budget is unchanged.
     // 372 KB until the same Away reload module and its client wiring.
     // 375 KiB until the Agents filter and row/cleanup controls (374.1 KiB measured).
-    // 380 KB until the phone drawer, agent header and styles.
-    expect(wire).toBeLessThan(380 * 1024)
+    // 381 KB until the phone drawer, agent header and short-screen styles.
+    expect(wire).toBeLessThan(381 * 1024)
   })
 })

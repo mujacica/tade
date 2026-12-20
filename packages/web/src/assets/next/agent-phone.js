@@ -15,3 +15,14 @@ export function seatStop(acts, seat, list, presses, phone) {
   seat.replaceChildren(...stopped)
   seat.hidden = stopped.length === 0
 }
+
+/** The agent's Newest overlay is placed from the dock's measured height. */
+export function dockRoomOn(node) {
+  const measure = () => {
+    const height = Math.ceil(node.getBoundingClientRect().height)
+    if (height > 0 && node.parentNode != null)
+      node.parentNode.style.setProperty('--dock-h', `${height}px`)
+  }
+  if (typeof ResizeObserver === 'function') new ResizeObserver(measure).observe(node)
+  measure()
+}

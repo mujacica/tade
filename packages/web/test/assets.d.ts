@@ -1805,6 +1805,7 @@ declare module '*/assets/next/agent-head.js' {
 }
 
 declare module '*/assets/next/agent-phone.js' {
+  export function dockRoomOn(node: unknown): void
   export function phoneNow(): boolean
   export function seatStop(
     acts: unknown,

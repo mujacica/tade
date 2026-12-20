@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { sheetFor } from '../scripts/still-css.ts'
 import { StillDocument, type StillElement } from '../scripts/still-dom.ts'
 import { mobileHeaderOf, phoneVitalsOf } from '../src/assets/next/agent-head.js'
-import { phoneNow, seatStop } from '../src/assets/next/agent-phone.js'
+import { dockRoomOn, phoneNow, seatStop } from '../src/assets/next/agent-phone.js'
 
 const NOW = Date.parse('2026-12-19T09:00:00.000Z')
 const spend = { tokens: 4_078_000, usd: 0.62, usdExact: 0.62, usdEstimated: 0, usdListed: 0 }
@@ -42,7 +43,7 @@ describe('the phone agent vitals', () => {
   })
 })
 
-const KEPT = ['document', 'matchMedia'] as const
+const KEPT = ['document', 'matchMedia', 'ResizeObserver'] as const
 const was = KEPT.map((name) => [name, Reflect.get(globalThis, name)] as const)
 let document!: StillDocument
 let phone = true
@@ -55,6 +56,7 @@ beforeEach(() => {
     configurable: true,
     writable: true,
   })
+  Reflect.set(globalThis, 'ResizeObserver', undefined)
   Reflect.set(globalThis, 'matchMedia', (query: string) => ({
     matches: query.includes('max-width: 720px')
       ? phone
@@ -126,6 +128,15 @@ describe('the phone agent header and Stop', () => {
     phone = false
     expect(phoneNow()).toBe(false)
   })
+
+  it('measures the agent dock for the Newest overlay', () => {
+    const parent = document.createElement('main')
+    const dock = document.createElement('form')
+    parent.append(dock)
+    Object.defineProperty(dock, 'getBoundingClientRect', { value: () => ({ height: 72 }) })
+    dockRoomOn(dock)
+    expect(parent.style.getPropertyValue('--dock-h')).toBe('72px')
+  })
 })
 
 describe('the agent phone stylesheet', () => {
@@ -158,5 +169,33 @@ describe('the agent phone stylesheet', () => {
     expect(rule('.pane .composer textarea')).toContain('padding: var(--s1) var(--s2)')
     expect(rule('.pane .say-you')).toContain('padding: var(--s2) var(--s3)')
     expect(rule('.wtop .about-body')).toContain('padding: var(--s2) var(--s3)')
+  })
+
+  it('keeps the 64px cap on both composers at 594×368', () => {
+    const sheet = sheetFor(
+      { width: 594, height: 368, pointer: 'coarse', scope: 'f' },
+      new Set(['.pane', '.composer', '.talk-field', '.tade', '.keyboard-up']),
+    )
+    const last = (selector: string) => {
+      let found: string | null = null
+      for (const rule of sheet.split('}')) {
+        const at = rule.indexOf('{')
+        if (at === -1) continue
+        if (
+          !rule
+            .slice(0, at)
+            .split(',')
+            .some((one) => one.trim() === `.f ${selector}`)
+        )
+          continue
+        for (const declaration of rule.slice(at + 1).split(';')) {
+          const [name, ...value] = declaration.split(':')
+          if (name?.trim() === 'max-height') found = value.join(':').trim()
+        }
+      }
+      return found
+    }
+    expect(last('.talk-field textarea')).toBe('64px')
+    expect(last('.pane .composer textarea')).toBe('64px')
   })
 })
