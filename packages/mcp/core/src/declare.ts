@@ -24,6 +24,7 @@ export interface ServerSettings {
   header?: Readonly<Record<string, string>> | undefined
   auth?: AuthKind | undefined
   auth_name?: string | undefined
+  auth_scheme?: string | undefined
   key_env?: string | undefined
   tools?: readonly string[] | undefined
   scope?: ServerScope | undefined
@@ -172,6 +173,7 @@ function one(
     header: said.header ?? entry?.header ?? {},
     auth: said.auth ?? entry?.auth ?? 'none',
     authName: said.auth_name ?? entry?.authName ?? null,
+    authScheme: said.auth_scheme ?? entry?.authScheme ?? null,
     variables,
     // The catalogue's list is written in the vendor's own names, so it is
     // translated to the names Tade gives them here — the same names
@@ -226,6 +228,11 @@ export function problemWith(
   if ((server.auth === 'env' || server.auth === 'header') && !server.authName) {
     const where = server.auth === 'env' ? 'environment variable' : 'header'
     return `${server.name} takes its credential in an ${where}, and nothing says which: set auth_name`
+  }
+  // A browser flow is a network server's way of being signed into: a program
+  // Tade starts has no browser to send a person to.
+  if (server.auth === 'oauth' && kind?.spawns) {
+    return `${server.name} signs in through a browser, which only a server Tade reaches can do`
   }
   if (server.scope === 'project' && kind && !kind.spawns) {
     return `${server.name} is one per project, which only a server Tade starts can be`

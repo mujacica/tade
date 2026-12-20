@@ -1,8 +1,12 @@
 import {
+  accessToken,
+  beginSignIn,
   type CallContext,
   McpError,
   type McpTransport,
+  type OAuthGrant,
   type OfferedTool,
+  renewAccess,
   type ServerAbout,
   type ServerDeclaration,
   type ServerSession,
@@ -25,11 +29,15 @@ import { eventsIn, type Said } from './events.ts'
 //   deployed, and one flag away from the same code: the messages are
 //   identical and only how they travel differs.
 //
-// What this transport never does: start anything, write anything, or keep a
-// credential. The one copy it is given goes into the header `auth` names and
-// nowhere else — not into a file of its own, not into a log, not into what it
-// says came back. `ready()` answers from the declaration and the credential it
-// was handed: it never dials, because it is asked on every look at the page.
+// What this transport never does: start anything, write anything of its own,
+// or keep a credential. The one copy it is given goes into the header `auth`
+// names and nowhere else — not into a file of its own, not into a log, not
+// into what it says came back. Where `auth` is `oauth` the copy is an access
+// token somebody signed in for, and it is held by the store the context hands
+// over, never by this transport: it is read at the open and replaced when the
+// server refuses it. `ready()` answers from the declaration, the store and the
+// credential it was handed: it never dials, because it is asked on every look
+// at the page.
 
 /** How much of a body is read back when a server answers with something that is not a message. */
 const SAID_CAP = 400
@@ -59,11 +67,29 @@ export function makeHttpTransport(options: HttpTransportOptions = {}): McpTransp
       announces: legacy,
       cancel: true,
     },
-    async ready(server) {
-      return readiness(server)
+    async ready(server, ctx) {
+      const said = readiness(server, ctx)
+      if (said) return said
+      // Whether anybody has signed in is the store's answer, and reading it
+      // is a look at the filesystem or the config — never a dial. A look that
+      // failed is not a look that found nobody: it is said as that.
+      if (server.auth === 'oauth' && ctx.oauth) {
+        let kept: OAuthGrant | null = null
+        try {
+          kept = await ctx.oauth.store.read(server, ctx.oauth.user)
+        } catch (err) {
+          return `${server.name}'s sign-in could not be read: ${err instanceof Error ? err.message : String(err)}`
+        }
+        const tokens = kept?.tokens
+        // A refresh token alone is enough: the open will refresh it.
+        if (!tokens?.access_token && !tokens?.refresh_token) {
+          return `${server.name} needs you to sign in first`
+        }
+      }
+      return null
     },
     async open(server, ctx) {
-      const said = readiness(server)
+      const said = readiness(server, ctx)
       if (said) throw new McpError('unavailable', said)
       return legacy ? overStream(server, ctx, cap) : overPosts(server, ctx, cap)
     },
@@ -71,7 +97,7 @@ export function makeHttpTransport(options: HttpTransportOptions = {}): McpTransp
 }
 
 /** Whether Tade could reach it at all: the declaration, and nothing dialled. */
-function readiness(server: ServerDeclaration): string | null {
+function readiness(server: ServerDeclaration, ctx?: TransportContext): string | null {
   if (!server.url) return `${server.name} answers somewhere, and nothing says where`
   try {
     const url = new URL(server.url)
@@ -84,14 +110,26 @@ function readiness(server: ServerDeclaration): string | null {
   if ((server.auth === 'header' || server.auth === 'env') && !server.authName) {
     return `${server.name} takes its credential in a header, and nothing says which`
   }
+  if (server.auth === 'oauth' && !ctx?.oauth) {
+    return `${server.name} signs in through a browser, and nothing says where that sign-in is kept`
+  }
   return null
 }
 
 /**
  * What every request carries: what the declaration names, and the credential
  * exactly where `auth` says to put it. The one copy, and nowhere else.
+ *
+ * `oauth` is the session's OAuth half where the declaration is `oauth`: its
+ * token travels as `Bearer`, which is what an OAuth access token always is —
+ * a server that names its own scheme (`Sentry-Bearer`) is a declared `bearer`
+ * with `authScheme`, not an OAuth one.
  */
-function headersFor(server: ServerDeclaration, ctx: TransportContext): Record<string, string> {
+function headersFor(
+  server: ServerDeclaration,
+  ctx: TransportContext,
+  oauth?: OAuthSession | null,
+): Record<string, string> {
   const headers: Record<string, string> = {
     'content-type': 'application/json',
     accept: 'application/json, text/event-stream',
@@ -99,7 +137,9 @@ function headersFor(server: ServerDeclaration, ctx: TransportContext): Record<st
     ...server.header,
   }
   if (ctx.credential) {
-    if (server.auth === 'bearer') headers.authorization = `Bearer ${ctx.credential}`
+    if (server.auth === 'bearer') {
+      headers.authorization = `${server.authScheme ?? 'Bearer'} ${ctx.credential}`
+    }
     // `env` is a program's way of being given one and means nothing here, so
     // a server declared that way is read as naming a header: it is the only
     // thing `auth_name` could mean over HTTP.
@@ -107,7 +147,87 @@ function headersFor(server: ServerDeclaration, ctx: TransportContext): Record<st
       if (server.authName) headers[server.authName.toLowerCase()] = ctx.credential
     }
   }
-  return headers
+  return { ...headers, ...oauth?.header() }
+}
+
+/**
+ * The OAuth half of a session, where the declaration is `oauth`.
+ *
+ * The grant is never held here — the store is its only holder. What this
+ * holds is the access token to send now, so that a refresh can replace it
+ * between one request and the next without reopening the session.
+ */
+interface OAuthSession {
+  /** Resolve the token to send, starting a sign-in where there is none. */
+  start(): Promise<void>
+  /** The `Authorization` header for the token held now. */
+  header(): Record<string, string>
+  /**
+   * The server refused the token held: try to replace it. Answers true where
+   * there is a new one to retry with, false where the way out is signing in
+   * again.
+   */
+  renew(): Promise<boolean>
+  /** The address a browser is sent to for a sign-in, once one was started. */
+  signinUrl(): string | null
+}
+
+function oauthFor(server: ServerDeclaration, ctx: TransportContext): OAuthSession | null {
+  const reach = ctx.oauth
+  if (!reach) return null
+  const { store, user } = reach
+  const options = { fetch: ctx.fetch, now: ctx.now }
+  let current: string | null = null
+  let signin: string | null = null
+  /** Start a sign-in and keep its address, so an error can hand it to the page. */
+  const begin = async (): Promise<void> => {
+    const begun = await beginSignIn({
+      server,
+      store,
+      user,
+      redirectUri: reach.callbackUrl,
+      options,
+    })
+    signin = begun.url
+  }
+  return {
+    async start() {
+      current = await accessToken({ server, store, user, options })
+      if (current) return
+      await begin()
+      throw new McpError(
+        'unavailable',
+        `${server.name} needs you to sign in first`,
+        undefined,
+        signin ?? undefined,
+      )
+    },
+    header(): Record<string, string> {
+      return current ? { authorization: `Bearer ${current}` } : {}
+    },
+    async renew() {
+      let token: string | null = null
+      try {
+        token = await renewAccess({ server, store, user, options })
+      } catch (err) {
+        // A refresh that could not be asked is said as itself, not passed off
+        // as a token the server refused; one that had nothing to refresh with
+        // is the sign-in-again case below.
+        if (!(err instanceof McpError && err.trouble === 'refused')) throw err
+      }
+      if (token) {
+        current = token
+        return true
+      }
+      // Nothing to refresh with: start a sign-in again, so the refusal can
+      // say where to go. That it cannot be started is said as itself.
+      await begin()
+      return false
+    },
+    signinUrl() {
+      return signin
+    },
+  }
 }
 
 interface Waiting {
@@ -225,12 +345,13 @@ async function overPosts(
   const name = server.name
   const talk = conversation(name)
   const url = server.url ?? ''
+  const oauth = oauthFor(server, ctx)
   let session: string | null = null
   let closed = false
   let next = 1
 
   const post = async (message: wire.Message, signal?: AbortSignal): Promise<Response> => {
-    const headers = headersFor(server, ctx)
+    const headers = headersFor(server, ctx, oauth)
     if (session) headers['mcp-session-id'] = session
     try {
       return await ctx.fetch(url, {
@@ -271,10 +392,18 @@ async function overPosts(
     const answer = new Promise<Record<string, unknown>>((resolve, reject) => {
       talk.waiting.set(message.id, { resolve, reject })
     })
-    const response = await post(message, signal).catch((err: unknown) => {
+    let response = await post(message, signal).catch((err: unknown) => {
       talk.waiting.delete(message.id)
       throw err instanceof McpError ? departed(err) : err
     })
+    // A token the server refuses is one to replace and ask again with, once:
+    // an access token expires mid-session far more often than a session does.
+    if (response.status === 401 && oauth && (await oauth.renew())) {
+      response = await post(message, signal).catch((err: unknown) => {
+        talk.waiting.delete(message.id)
+        throw err instanceof McpError ? departed(err) : err
+      })
+    }
     // A session the server has forgotten is a session to open again, which is
     // what `gone` means to whoever is holding one.
     if (response.status === 404 && session) {
@@ -284,6 +413,14 @@ async function overPosts(
     if (!response.ok) {
       const said = await bodySaid(response)
       talk.waiting.delete(message.id)
+      if (response.status === 401 && oauth) {
+        throw new McpError(
+          'refused',
+          `${name} refused the signed-in token: sign in again`,
+          said,
+          oauth.signinUrl() ?? undefined,
+        )
+      }
       throw refusal(name, response, said)
     }
     const heard = response.headers.get('mcp-session-id')
@@ -323,6 +460,9 @@ async function overPosts(
     })
   }
 
+  // The token is resolved before the first message, so a server that wants a
+  // sign-in is said to need one before anything else is asked of it.
+  await oauth?.start()
   const hello = await Promise.race([
     ask(wire.initialize(next++)),
     deadline(name, ctx.deadlineMs),
@@ -367,7 +507,7 @@ async function overPosts(
         await ctx
           .fetch(url, {
             method: 'DELETE',
-            headers: { ...headersFor(server, ctx), 'mcp-session-id': session },
+            headers: { ...headersFor(server, ctx, oauth), 'mcp-session-id': session },
           })
           .catch(() => {})
       }
@@ -387,14 +527,18 @@ async function overStream(
   const name = server.name
   const talk = conversation(name)
   const url = server.url ?? ''
+  const oauth = oauthFor(server, ctx)
   const stop = new AbortController()
   let closed = false
   let next = 1
 
+  // The token is resolved before the stream is opened, so a server that wants
+  // a sign-in is said to need one rather than answered with a refusal.
+  await oauth?.start()
   const opened = await ctx
     .fetch(url, {
       method: 'GET',
-      headers: { ...headersFor(server, ctx), accept: 'text/event-stream' },
+      headers: { ...headersFor(server, ctx, oauth), accept: 'text/event-stream' },
       signal: stop.signal,
     })
     .catch((err: unknown) => {
@@ -442,25 +586,38 @@ async function overStream(
     const answer = new Promise<Record<string, unknown>>((resolve, reject) => {
       talk.waiting.set(message.id, { resolve, reject })
     })
-    const response = await ctx
-      .fetch(where, {
-        method: 'POST',
-        headers: headersFor(server, ctx),
-        body: JSON.stringify({ jsonrpc: '2.0', ...message }),
-        ...(signal ? { signal } : {}),
-      })
-      .catch((err: unknown) => {
-        talk.waiting.delete(message.id)
-        throw new McpError(
-          signal?.aborted ? 'refused' : 'gone',
-          signal?.aborted
-            ? `${name} was given up on`
-            : `${name} could not be reached: ${err instanceof Error ? err.message : String(err)}`,
-        )
-      })
+    const send = () =>
+      ctx
+        .fetch(where, {
+          method: 'POST',
+          headers: headersFor(server, ctx, oauth),
+          body: JSON.stringify({ jsonrpc: '2.0', ...message }),
+          ...(signal ? { signal } : {}),
+        })
+        .catch((err: unknown) => {
+          talk.waiting.delete(message.id)
+          throw new McpError(
+            signal?.aborted ? 'refused' : 'gone',
+            signal?.aborted
+              ? `${name} was given up on`
+              : `${name} could not be reached: ${err instanceof Error ? err.message : String(err)}`,
+          )
+        })
+    let response = await send()
+    if (response.status === 401 && oauth && (await oauth.renew())) {
+      response = await send()
+    }
     if (!response.ok) {
       const said = await bodySaid(response)
       talk.waiting.delete(message.id)
+      if (response.status === 401 && oauth) {
+        throw new McpError(
+          'refused',
+          `${name} refused the signed-in token: sign in again`,
+          said,
+          oauth.signinUrl() ?? undefined,
+        )
+      }
       throw refusal(name, response, said)
     }
     return answer
@@ -470,7 +627,7 @@ async function overStream(
     await ctx
       .fetch(where, {
         method: 'POST',
-        headers: headersFor(server, ctx),
+        headers: headersFor(server, ctx, oauth),
         body: JSON.stringify({ jsonrpc: '2.0', ...message }),
       })
       .catch(() => {})

@@ -37,12 +37,24 @@ export interface CachedServer {
 
 /** What a server is started or reached with, in a word that moves when any of it does. */
 export function declarationMark(server: ServerDeclaration): string {
-  const { transport, command, args, url, env, header, auth, authName, variables, scope } = server
+  const {
+    transport,
+    command,
+    args,
+    url,
+    env,
+    header,
+    auth,
+    authName,
+    authScheme,
+    variables,
+    scope,
+  } = server
   const sorted = (one: Readonly<Record<string, string>>) =>
     Object.entries(one).sort(([a], [b]) => (a < b ? -1 : 1))
   const is = [transport, command, args, url, sorted(env), sorted(header)]
   return createHash('sha256')
-    .update(JSON.stringify([...is, auth, authName, variables, scope]))
+    .update(JSON.stringify([...is, auth, authName, authScheme, variables, scope]))
     .digest('hex')
 }
 

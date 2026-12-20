@@ -17,6 +17,8 @@ below.
 | `packages/mcp/core/src/naming.ts` | pure: slugging, collisions, the length cap, the names a server may never take |
 | `packages/mcp/core/src/declare.ts` | pure: config + catalogue → declared servers, and what is wrong with each |
 | `packages/mcp/core/src/catalogue.ts` | the servers Tade knows about. Listed, off, with their own words |
+| `packages/mcp/core/src/oauth.ts` | `auth: 'oauth'`: PKCE, dynamic client registration, refresh, and the `OAuthStore` port |
+| `packages/mcp/broker/src/stores.ts` | where a sign-in is kept: `config` (config.yaml) and `file` (users/<id>/), registered in `registry.ts` |
 | `packages/mcp/core/src/cache.ts` | `<home>/mcp/<name>.json`: what a server offered, last time anybody asked |
 | `packages/mcp/core/src/conformance.ts` | `testTransport` and `brokeredConformance`: the two suites |
 | `packages/mcp/core/src/protocol.ts` | pure: what every transport says, and how to read what comes back |
@@ -158,6 +160,15 @@ not duplicate something Tade already does better through a port of its own.
 
 Named in the design and still true: no per-harness fan-out; no writing anybody else's MCP config
 (`~/.claude.json`, `~/.codex/config.toml`, `~/.pi/agent/settings.json`, a project's `.mcp.json`);
-no installing a server for somebody; no OAuth; no resources, prompts or roots; no sampling or
+no installing a server for somebody; no resources, prompts or roots; no sampling or
 elicitation (refused by not being offered, which is the only refusal that cannot be argued with);
 no tool that lets an agent or the orchestrator enable a server; and no `scope: agent`.
+
+**OAuth is built** (`auth: 'oauth'`, `packages/mcp/core/src/oauth.ts`): authorization code with
+PKCE, dynamic client registration and refresh, re-written for Tade from Junior's client. A token
+is kept where this Tade keeps every key — `config.yaml` on one person's machine, `users/<id>/` on
+a team server, through the `OAuthStore` port and its registry in the broker — and never in the
+journal, a lane's spec or telemetry. What is **not** built is the door: the press that opens the
+person's browser, the loopback listener a local Tade's callback comes back to, and the server's
+callback route with the desk's Connections row and Away's connect button. `beginSignIn` and
+`finishSignIn` are the two halves those doors call.

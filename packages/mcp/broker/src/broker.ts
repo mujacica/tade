@@ -20,6 +20,7 @@ import {
   type NamedTool,
   namesFor,
   narrowed,
+  type OAuthReach,
   readCache,
   type ServerDeclaration,
   type ServerSession,
@@ -28,7 +29,8 @@ import {
   workable,
   writeCache,
 } from '@tade/mcp-core'
-import { MCP_TRANSPORTS, makeTransport } from './registry.ts'
+import { MCP_TRANSPORTS, makeOAuthStore, makeTransport } from './registry.ts'
+import { GRANT_KEY, type MakeOAuthStore } from './stores.ts'
 
 // The broker: the one place that knows both vocabularies.
 //
@@ -121,6 +123,30 @@ export interface BrokerOptions {
   /** Said when a server could not be asked what it offers. Nothing goes wrong silently. */
   onWarning?: (message: string) => void
   now?: () => number
+  /**
+   * How a server whose sign-in is a browser flow (`auth: 'oauth'`) is
+   * reached: which store keeps the grant, who it is kept for, and the address
+   * the sign-in comes back to.
+   *
+   * On one person's Tade the store is `config` — the grant in `config.yaml`,
+   * like every key. On a team server it is `file` with a user's id, so a
+   * person's token is kept per user under `users/<id>/` and is theirs alone.
+   *
+   * Left out, an `oauth` server is still declared and listed, and says it has
+   * no sign-in door: the flow exists, and the door — the press that opens the
+   * browser and the route the callback comes back to — is whoever holds the
+   * window's to wire.
+   */
+  oauth?: {
+    /** The store's registered name. Default `config`. */
+    store?: string
+    /** Who the grant is kept for: a user's id on a team server, absent on one person's Tade. */
+    user?: string
+    /** The address the authorization server sends the person back to. */
+    callbackUrl?: string | ((server: ServerDeclaration) => string)
+    /** The stores there are. The registry unless a test says otherwise. */
+    stores?: Readonly<Record<string, MakeOAuthStore>>
+  }
 }
 
 /** What the broker was told, and what it made of it. */
@@ -233,6 +259,38 @@ export function brokered(options: BrokerOptions): Brokered {
   const on = options.safe ? [] : workable(servers)
 
   const environment = options.env ?? process.env
+  /**
+   * The sign-in reach for a server that wants one: the store the grant is
+   * kept in, who it is kept for, and the address the sign-in comes back to.
+   * Undefined where the server does not sign in through a browser, and where
+   * nobody has wired a door — which the transport says in words.
+   */
+  const store = options.oauth
+    ? makeOAuthStore(
+        options.oauth.store ?? 'config',
+        {
+          home: options.home,
+          // The settings as this broker was built with, which is how every
+          // other credential here is read: a sign-in that finished while the
+          // window was up is seen when the config is next loaded, and the door
+          // that writes it says so in a `config_changed` line.
+          ...(options.settings ? { settings: options.settings } : {}),
+          env: environment,
+        },
+        options.oauth.stores,
+      )
+    : null
+  const reachFor = (declaration: ServerDeclaration): OAuthReach | undefined => {
+    if (declaration.auth !== 'oauth' || !store) return undefined
+    const named = options.oauth?.callbackUrl
+    const callbackUrl = typeof named === 'function' ? named(declaration) : named
+    if (!callbackUrl) return undefined
+    return {
+      store,
+      ...(options.oauth?.user ? { user: options.oauth.user } : {}),
+      callbackUrl,
+    }
+  }
   // What came of the last time anybody talked to one, so the page can say it
   // was broken rather than say nothing has asked it yet, and so the light can
   // say a server that was fine has stopped answering. Remembered here and
@@ -303,6 +361,7 @@ export function brokered(options: BrokerOptions): Brokered {
       answered,
       wentWrong,
       isOff: (name) => off.has(name),
+      reach: reachFor,
     }),
   )
 
@@ -330,9 +389,16 @@ export function brokered(options: BrokerOptions): Brokered {
           const session = await sessions.of(key, () =>
             transport
               .open(declaration, {
-                ...contextFor(declaration, credentialOf(declaration, options), options.home, {
-                  env: environment,
-                }),
+                ...contextFor(
+                  declaration,
+                  credentialOf(declaration, options),
+                  options.home,
+                  {
+                    env: environment,
+                  },
+                  undefined,
+                  reachFor(declaration),
+                ),
                 ...(where ? { cwd: where } : {}),
               })
               .then((opened) => watched(declaration.name, opened)),
@@ -405,7 +471,9 @@ function isSessionOf(key: string, server: string): boolean {
  * is written under `extensions.mcp-<name>` in the config.
  */
 function credentialOf(server: ServerDeclaration, options: BrokerOptions): string | null {
-  if (server.auth === 'none') return null
+  // An `oauth` server's credential is the access token in its grant, and the
+  // store is its only holder: the transport asks the store, not this.
+  if (server.auth === 'none' || server.auth === 'oauth') return null
   return (
     findSecret({
       settings: options.settings?.[`mcp-${server.name}`],
@@ -454,6 +522,7 @@ function contextFor(
   home: string,
   ctx?: Pick<ExtensionContext, 'env'> & Partial<Pick<ExtensionContext, 'fetch' | 'now'>>,
   cwd?: string,
+  oauth?: OAuthReach,
 ): TransportContext {
   return {
     home,
@@ -465,6 +534,7 @@ function contextFor(
     now: () => ctx?.now?.() ?? Date.now(),
     deadlineMs: OPEN_MS,
     ...(cwd ? { cwd } : {}),
+    ...(oauth ? { oauth } : {}),
   }
 }
 
@@ -499,15 +569,23 @@ function extensionFor(opts: {
   wentWrong: (name: string, err: McpError) => void
   /** Whether it was turned off since the window opened, and so may not be opened again. */
   isOff: (name: string) => boolean
+  /** How a server that signs in through a browser is reached, where one is wired. */
+  reach: (declaration: ServerDeclaration) => OAuthReach | undefined
 }): TadeExtension {
   const { declaration } = opts.server
   const name = declaration.name
   const whose = WHOSE_WORDS.replace('%s', name)
   const tools = offered(opts.server, opts.cached(name))
 
-  /** The credential, found the way every extension's is: the environment first. */
+  /** The credential, found the way every extension's is: the environment first.
+   *
+   * An `oauth` server has no credential here: its access token is in the
+   * grant the store holds, and the transport asks the store for it.
+   */
   const credential = (ctx: ExtensionContext): string | null =>
-    declaration.auth === 'none' ? null : (ctx.secret(KEY)?.value ?? null)
+    declaration.auth === 'none' || declaration.auth === 'oauth'
+      ? null
+      : (ctx.secret(KEY)?.value ?? null)
 
   const call = async (
     tool: NamedTool,
@@ -564,7 +642,10 @@ function extensionFor(opts: {
     if (opts.isOff(name)) throw new Error(`${name} was turned off`)
     const transport = opts.transport()
     return transport
-      .open(declaration, contextFor(declaration, credential(ctx), opts.home, ctx, where))
+      .open(
+        declaration,
+        contextFor(declaration, credential(ctx), opts.home, ctx, where, opts.reach(declaration)),
+      )
       .then((opened) => opts.watched(name, opened))
   }
 
@@ -580,13 +661,29 @@ function extensionFor(opts: {
             {
               key: KEY,
               kind: 'secret' as const,
-              means: `The credential ${name} is reached with; whatever the environment says wins.`,
+              means:
+                declaration.auth === 'oauth'
+                  ? `The access token ${name} is reached with, written here by signing in; whatever the environment says wins.`
+                  : `The credential ${name} is reached with; whatever the environment says wins.`,
               ...(declaration.variables.length > 0 ? { env: declaration.variables } : {}),
             },
+            // The rest of an OAuth sign-in — the refresh token and the client
+            // registration — is a secret too, and kept the way keys are kept.
+            ...(declaration.auth === 'oauth'
+              ? [
+                  {
+                    key: GRANT_KEY,
+                    kind: 'secret' as const,
+                    means: `The rest of the ${name} sign-in: the refresh token and the client registration, kept beside the key.`,
+                  },
+                ]
+              : []),
           ],
         }),
     async ready(ctx: ExtensionContext) {
-      if (declaration.auth !== 'none' && !credential(ctx)) {
+      // An `oauth` server's credential is in its grant, and whether there is
+      // one is the store's answer — the transport's `ready()` gives it.
+      if (declaration.auth !== 'none' && declaration.auth !== 'oauth' && !credential(ctx)) {
         const where =
           declaration.variables.length > 0
             ? `, or set ${declaration.variables.map((one) => `$${one}`).join(' or ')}`
@@ -595,7 +692,17 @@ function extensionFor(opts: {
       }
       const said = await opts
         .transport()
-        .ready(declaration, contextFor(declaration, credential(ctx), opts.home, ctx))
+        .ready(
+          declaration,
+          contextFor(
+            declaration,
+            credential(ctx),
+            opts.home,
+            ctx,
+            undefined,
+            opts.reach(declaration),
+          ),
+        )
         .catch((err: unknown) => (err instanceof Error ? err.message : String(err)))
       if (said) return said
       // What it could be asked is one thing; what happened when somebody did

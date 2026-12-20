@@ -2,11 +2,18 @@ import {
   type MakeTransport,
   McpError,
   type McpTransport,
+  type OAuthStore,
   type TransportOptions,
 } from '@tade/mcp-core'
 import { makeHttpTransport } from '@tade/mcp-http'
 import { makeScriptedTransport } from '@tade/mcp-scripted'
 import { makeStdioTransport } from '@tade/mcp-stdio'
+import {
+  type MakeOAuthStore,
+  makeConfigOAuthStore,
+  makeFileOAuthStore,
+  type OAuthStoreOptions,
+} from './stores.ts'
 
 // The transports there are, by name: the one registry every call site goes
 // through, so adding a way of reaching a server is an implementation and a
@@ -31,6 +38,38 @@ export const MCP_TRANSPORTS: Readonly<Record<string, MakeTransport>> = {
   // that is wrong is a server that does not answer.
   sse: (options) => makeHttpTransport({ ...options, legacy: true }),
   scripted: makeScriptedTransport,
+}
+
+/**
+ * Where a person's sign-in with a server is kept, by name: the one registry
+ * for the `OAuthStore` port, which is why no call site ever `new`s a store.
+ *
+ * `config` is one person's Tade — the grant in `config.yaml`, like every key.
+ * `file` is a team server's — a person's grant under `users/<id>/`, theirs
+ * alone — and on one person's machine, with no user, a file of its own.
+ */
+export const OAUTH_STORES: Readonly<Record<string, MakeOAuthStore>> = {
+  config: makeConfigOAuthStore,
+  file: makeFileOAuthStore,
+}
+
+/**
+ * A store by name, or the reason there is none called that. The one lookup,
+ * exactly as `makeTransport` is for transports.
+ */
+export function makeOAuthStore(
+  name: string,
+  options: OAuthStoreOptions,
+  stores: Readonly<Record<string, MakeOAuthStore>> = OAUTH_STORES,
+): OAuthStore {
+  const make = stores[name]
+  if (!make) {
+    throw new McpError(
+      'unsupported',
+      `there is no sign-in store called ${name} (there is ${Object.keys(stores).join(', ')})`,
+    )
+  }
+  return make(options)
 }
 
 /**

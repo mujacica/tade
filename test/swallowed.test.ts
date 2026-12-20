@@ -312,6 +312,12 @@ const ALLOWED: Record<string, number> = {
   'packages/journal-index/sqlite/src/index.ts': 1,
   'packages/judges/jev/src/index.ts': 3,
   'packages/mcp/broker/src/broker.ts': 3,
+  // One line, kept in `parseJson`: a grant file that will not parse is no
+  // grant, because a parser of what is on disk returns null on a shape it does
+  // not know rather than throwing (`parseCache`, `eventOf`). A broken grant is
+  // a server that needs signing in again, not a window that will not open, and
+  // nobody reads the parse error that said so.
+  'packages/mcp/broker/src/stores.ts': 1,
   'packages/mcp/core/src/cache.ts': 3,
   'packages/mcp/core/src/conformance.ts': 2,
   'packages/mcp/core/src/protocol.ts': 1,

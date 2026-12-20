@@ -31,4 +31,25 @@ export {
   slugOf,
   toolName,
 } from './naming.ts'
+export {
+  accessToken,
+  authorizationUrl,
+  beginSignIn,
+  clientMetadata,
+  discover,
+  exchange,
+  finishSignIn,
+  forgetSignIn,
+  live,
+  type OAuthClient,
+  type OAuthFlowOptions,
+  type OAuthGrant,
+  type OAuthServerMetadata,
+  type OAuthStore,
+  type OAuthTokens,
+  pkce,
+  refresh,
+  register,
+  renewAccess,
+} from './oauth.ts'
 export * from './port.ts'

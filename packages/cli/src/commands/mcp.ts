@@ -4,6 +4,7 @@ import {
   defaultConfigPath,
   extensionsRoot,
   loadConfig,
+  MCP_AUTH_KINDS,
   MCP_TRANSPORT_NAMES,
   printable,
   SERVER_RUNS_AS_YOU,
@@ -108,8 +109,12 @@ export function registerMcp(program: Command, io: Io, setExit: (code: number) =>
     .option('--command <program>', 'the program Tade starts, for a stdio server')
     .option('--args <args...>', 'what that program is started with')
     .option('--url <url>', 'where an http or sse server answers')
-    .option('--auth <how>', 'none, env, bearer or header')
+    .option('--auth <how>', MCP_AUTH_KINDS.join(', '))
     .option('--auth-name <name>', 'the variable or header its credential goes in')
+    .option(
+      '--auth-scheme <word>',
+      'the word before the credential in Authorization, when it is not Bearer',
+    )
     .option('--key-env <variable>', 'the environment variable your key is already in')
     .option('--scope <scope>', 'window (the default) or project')
     .option('--about <line>', 'what you turned it on for, in a line')
@@ -124,6 +129,7 @@ export function registerMcp(program: Command, io: Io, setExit: (code: number) =>
           url?: string
           auth?: string
           authName?: string
+          authScheme?: string
           keyEnv?: string
           scope?: string
           about?: string
@@ -148,6 +154,11 @@ export function registerMcp(program: Command, io: Io, setExit: (code: number) =>
           setExit(Exit.invalidInput)
           return
         }
+        if (opts.auth && !MCP_AUTH_KINDS.includes(opts.auth as never)) {
+          io.err(`there is no auth called ${opts.auth}: ${MCP_AUTH_KINDS.join(', ')}`)
+          setExit(Exit.invalidInput)
+          return
+        }
         const written: Declared = {
           ...(transport ? { transport } : {}),
           ...(opts.command ? { command: opts.command } : {}),
@@ -155,6 +166,7 @@ export function registerMcp(program: Command, io: Io, setExit: (code: number) =>
           ...(opts.url ? { url: opts.url } : {}),
           ...(opts.auth ? { auth: opts.auth as Declared['auth'] } : {}),
           ...(opts.authName ? { auth_name: opts.authName } : {}),
+          ...(opts.authScheme ? { auth_scheme: opts.authScheme } : {}),
           ...(opts.keyEnv ? { key_env: opts.keyEnv } : {}),
           ...(opts.scope ? { scope: opts.scope as Declared['scope'] } : {}),
           ...(opts.about ? { about: opts.about } : {}),

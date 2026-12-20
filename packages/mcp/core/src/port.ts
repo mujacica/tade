@@ -16,11 +16,17 @@
 // (`capabilities`), never read off its `id`. The id is for the registry and
 // for saying which one answered.
 
+import type { OAuthStore } from './oauth.ts'
+
 /** A JSON Schema object, which is what a tool's parameters are underneath. */
 export type JsonSchema = Record<string, unknown>
 
-/** How a credential reaches a server. `none` is a server that wants none. */
-export type AuthKind = 'none' | 'env' | 'bearer' | 'header'
+/**
+ * How a credential reaches a server. `none` is a server that wants none;
+ * `oauth` is one whose only sign-in is a browser flow, where the credential
+ * is an access token somebody signed in for (see `oauth.ts`).
+ */
+export type AuthKind = 'none' | 'env' | 'bearer' | 'header' | 'oauth'
 
 /** One of it for this window, or one per project, in that project's own directory. */
 export type ServerScope = 'window' | 'project'
@@ -55,6 +61,12 @@ export interface ServerDeclaration {
   auth: AuthKind
   /** The variable or header the credential goes in, for `env` and `header`. */
   authName: string | null
+  /**
+   * The word before the credential in the `Authorization` header, for
+   * `bearer` — `Bearer` unless a server names its own (`Sentry-Bearer`).
+   * Absent means the ordinary one.
+   */
+  authScheme?: string | null
   /** The environment variables the credential is read from, in order. */
   variables: readonly string[]
   /** Offer only these of its tools, by the name Tade gives them. Empty offers all. */
@@ -130,12 +142,18 @@ export class McpError extends Error {
   readonly trouble: McpTrouble
   /** What the server itself said, unchanged, for whoever has to read it. */
   readonly said?: string
+  /**
+   * Where a person signs in, when the failure is one that signing in answers.
+   * Never a credential: it is the address a browser is sent to.
+   */
+  readonly signin?: string
 
-  constructor(trouble: McpTrouble, message: string, said?: string) {
+  constructor(trouble: McpTrouble, message: string, said?: string, signin?: string) {
     super(message)
     this.name = 'McpError'
     this.trouble = trouble
     if (said !== undefined) this.said = said
+    if (signin !== undefined) this.signin = signin
   }
 }
 
@@ -179,6 +197,20 @@ export interface ServerSession {
   close(): Promise<void>
 }
 
+/**
+ * How a server whose sign-in is a browser flow is reached, handed to the
+ * transport with the rest of its context. The store is the only holder of
+ * the grant; the callback address is where the authorization server sends
+ * the person back to, and is registered as the client's redirect URI.
+ */
+export interface OAuthReach {
+  store: OAuthStore
+  /** Who this sign-in is for: absent on one person's Tade, a user's id on a team server. */
+  user?: string
+  /** The address the sign-in comes back to. */
+  callbackUrl: string
+}
+
 /** What a transport is given to reach a server: never the window's whole environment. */
 export interface TransportContext {
   /** Tade's home, for a scratch directory of the server's own. */
@@ -194,6 +226,13 @@ export interface TransportContext {
   env: Readonly<Record<string, string>>
   /** Where a project-scoped server runs, when the call came from one. */
   cwd?: string
+  /**
+   * How a server whose sign-in is a browser flow is reached: where the grant
+   * is kept, who it is kept for, and the address the sign-in comes back to.
+   * Present exactly where the declaration's `auth` is `oauth`; a transport
+   * that is handed an `oauth` declaration without one says so in `ready()`.
+   */
+  oauth?: OAuthReach
   fetch: typeof fetch
   now(): number
   /** How long an open may take before it is abandoned. */

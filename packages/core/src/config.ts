@@ -279,6 +279,14 @@ export const ProjectConfigSchema = z.strictObject({
 export const MCP_TRANSPORT_NAMES = ['stdio', 'http', 'sse'] as const
 
 /**
+ * How a server's credential reaches it, as the schema and `tade mcp add`
+ * both read them: one list, so the CLI never offers a word the config would
+ * refuse to load. `oauth` is a hosted server whose only sign-in is a browser
+ * flow — the credential is an access token somebody signed in for.
+ */
+export const MCP_AUTH_KINDS = ['none', 'env', 'bearer', 'header', 'oauth'] as const
+
+/**
  * One MCP server, as a person declares it.
  *
  * Strict, because the schema is the only reader: a typo has to be an error at
@@ -318,11 +326,20 @@ const McpServerSchema = z.strictObject({
   header: z.record(z.string(), z.string()).optional(),
   /**
    * How its credential reaches it: as an environment variable of the program
-   * Tade starts, as `Authorization: Bearer`, or as a header you name.
+   * Tade starts, as `Authorization: Bearer`, as a header you name, or — for a
+   * hosted server — as an OAuth access token somebody signed in for in their
+   * browser (`oauth`; the sign-in is authorization code with PKCE, and the
+   * token is kept where this Tade keeps every key).
    */
-  auth: z.enum(['none', 'env', 'bearer', 'header']).optional(),
+  auth: z.enum(MCP_AUTH_KINDS).optional(),
   /** The variable or header the credential goes in, for `env` and `header`. */
   auth_name: z.string().min(1).optional(),
+  /**
+   * The word before the credential in the `Authorization` header, for
+   * `bearer`, when the vendor names its own scheme rather than `Bearer`
+   * (Sentry's hosted MCP server takes `Sentry-Bearer`). Unset means `Bearer`.
+   */
+  auth_scheme: z.string().min(1).optional(),
   /**
    * The environment variable your key is already in, when it is not the one
    * Tade looks in. Whatever is set there wins over what you pasted.

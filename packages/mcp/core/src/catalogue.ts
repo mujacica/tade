@@ -27,6 +27,9 @@ import type { AuthKind, ServerScope } from './port.ts'
 //     exactly the drift `commit_seen` exists to stop.
 //   anything whose only sign-in is a browser flow — listed with the sentence
 //     about tokens, rather than shipped as an entry that cannot work.
+//   That last reason went away when `auth: 'oauth'` landed: a server whose
+//     only sign-in is a browser flow is now an entry like any other, off
+//     until a person turns it on and signs in.
 
 /** One server Tade knows about: everything but whether somebody wants it. */
 export interface CatalogueEntry {
@@ -44,6 +47,11 @@ export interface CatalogueEntry {
   header?: Readonly<Record<string, string>>
   auth?: AuthKind
   authName?: string
+  /**
+   * The word before the credential in the `Authorization` header, when the
+   * vendor names its own scheme rather than `Bearer` (`Sentry-Bearer`).
+   */
+  authScheme?: string
   /** The environment variables its credential has always been read from, in order. */
   variables?: readonly string[]
   scope?: ServerScope
@@ -303,8 +311,16 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
     ],
     transport: 'http',
     url: 'https://mcp.sentry.dev/mcp',
-    auth: 'bearer',
-    variables: ['SENTRY_MCP_TOKEN', 'SENTRY_AUTH_TOKEN'],
+    // Sign-in is the vendor's OAuth flow in the browser, which is what
+    // https://mcp.sentry.dev and getsentry/sentry-mcp's README document for
+    // the hosted server (https://github.com/getsentry/sentry-mcp, "Remote with
+    // an Explicit Sentry Token"). `Bearer` is reserved there for MCP OAuth
+    // access tokens, so the old plain-bearer entry with SENTRY_MCP_TOKEN /
+    // SENTRY_AUTH_TOKEN was a credential the server would not take. The
+    // vendor's other way in is a Sentry user auth token as an
+    // `Authorization: Sentry-Bearer …` header — declare that yourself with
+    // `auth: bearer` and `auth_scheme: Sentry-Bearer`.
+    auth: 'oauth',
     // The tools as the vendor publishes them: getsentry/sentry-mcp's tool
     // catalog (https://github.com/getsentry/sentry-mcp, packages/mcp-core/src/tools),
     // each tool's read-only mark being its own readOnlyHint annotation (the
@@ -624,17 +640,99 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
       'Ask what a worker is doing, or what its logs said, while changing it.',
       'Read a zone’s DNS without leaving what you are doing.',
     ],
-    transport: 'sse',
-    url: 'https://observability.mcp.cloudflare.com/sse',
-    auth: 'bearer',
-    variables: ['CLOUDFLARE_API_TOKEN'],
+    transport: 'http',
+    // The /sse address answers 410 Gone: the vendor moved the server to
+    // /mcp (streamable HTTP), which wants the OAuth browser flow. See the
+    // workers-observability README
+    // (https://github.com/cloudflare/mcp-server-cloudflare,
+    // apps/workers-observability), which says the retired /sse URL returns
+    // 410 pointing at /mcp.
+    url: 'https://observability.mcp.cloudflare.com/mcp',
+    auth: 'oauth',
     // The tools as the vendor publishes them: the workers-observability
     // server's README (https://github.com/cloudflare/mcp-server-cloudflare,
-    // apps/workers-observability). Read 2026-12-20; all three only query or
-    // discover, so all three read.
+    // apps/workers-observability, "Available Tools"), re-read 2026-12-20
+    // against the /mcp server the entry now points at: the same three, and
+    // all three only query or discover, so all three read. The README also
+    // marks this server deprecated in favour of the Cloudflare API MCP
+    // server at https://mcp.cloudflare.com/mcp, which covers the whole API.
     tools: ['observability_keys', 'observability_values', 'query_worker_observability'],
     reads: ['observability_keys', 'observability_values', 'query_worker_observability'],
-    note: 'Cloudflare runs a server per product; this is the observability one.',
+    note: 'Cloudflare runs a server per product; this is the observability one, which the vendor marks deprecated in favour of its API MCP server.',
+  },
+  {
+    name: 'cloudflare-api',
+    title: 'Cloudflare API',
+    description: 'The whole Cloudflare API: workers, DNS, zones, accounts and logs.',
+    workflow: [
+      'Ask what a worker, a zone or an account is doing, without opening the dashboard.',
+      'Change a DNS record or a worker setting while working on the thing that uses it.',
+    ],
+    transport: 'http',
+    url: 'https://mcp.cloudflare.com/mcp',
+    auth: 'oauth',
+    // The vendor's own server, at the address its discovery document names:
+    // https://mcp.cloudflare.com/.well-known/oauth-authorization-server
+    // (read 2026-12-20: authorization code with PKCE, dynamic client
+    // registration at /register, and refresh tokens). No tool list is written
+    // here because none can be read without signing in; every tool it offers
+    // is offered, and `tools` narrows them.
+    note: 'Sign-in is Cloudflare’s OAuth flow in the browser. This is the server the observability entry’s vendor page points at.',
+  },
+  {
+    name: 'linear',
+    title: 'Linear',
+    description: 'Issues, projects and cycles in Linear.',
+    workflow: [
+      'Ask about an issue by its identifier and get what it actually says.',
+      'Look up what a team is working on while working on the code behind it.',
+    ],
+    transport: 'http',
+    url: 'https://mcp.linear.app/mcp',
+    auth: 'oauth',
+    // https://mcp.linear.app/.well-known/oauth-authorization-server (read
+    // 2026-12-20: authorization code with PKCE, dynamic client registration
+    // at /register, refresh tokens). No tool list is written here because
+    // none can be read without signing in.
+    note: 'Sign-in is Linear’s OAuth flow in the browser.',
+  },
+  {
+    name: 'amplitude',
+    title: 'Amplitude',
+    description: 'Product analytics: events, funnels and charts in Amplitude.',
+    workflow: [
+      'Ask what an event or a funnel actually showed, rather than what a dashboard remembers.',
+      'Check a metric against the data behind it while changing the code that emits it.',
+    ],
+    transport: 'http',
+    url: 'https://mcp.amplitude.com/mcp',
+    auth: 'oauth',
+    // https://mcp.amplitude.com/.well-known/oauth-authorization-server (read
+    // 2026-12-20: authorization code with PKCE, dynamic client registration
+    // at /register, refresh tokens; the vendor's docs are at
+    // https://docs.amplitude.com/mcp). No tool list is written here because
+    // none can be read without signing in.
+    note: 'Sign-in is Amplitude’s OAuth flow in the browser.',
+  },
+  {
+    name: 'figma',
+    title: 'Figma',
+    description: 'Files, frames and designs in Figma.',
+    workflow: [
+      'Ask what a design actually says before building the thing it describes.',
+      'Read a frame or a component while working on the code that implements it.',
+    ],
+    transport: 'http',
+    url: 'https://mcp.figma.com/mcp',
+    auth: 'oauth',
+    // https://mcp.figma.com/.well-known/oauth-authorization-server (read
+    // 2026-12-20: authorization code with PKCE and refresh tokens; the
+    // authorization server is api.figma.com, registration is at
+    // https://api.figma.com/v1/oauth/mcp/register, and it names a client
+    // secret among its token endpoint auth methods, so the registration this
+    // Tade keeps may hold one). No tool list is written here because none can
+    // be read without signing in.
+    note: 'Sign-in is Figma’s OAuth flow in the browser, against api.figma.com rather than the server’s own host.',
   },
   {
     name: 'slack',
