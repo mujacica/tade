@@ -20,7 +20,7 @@ import {
 } from '@tade/core'
 import { isCredential } from '@tade/web'
 import { parse } from 'yaml'
-import { configPathOf, saidLately, tilde, type Wiring } from './context.ts'
+import { configPathOf, saidLately, tilde, type Wiring, wordsLately } from './context.ts'
 
 // The orchestrator's settings tools, answered from this window: `tade_settings`
 // and `tade_setting_change`. Out of `settings.ts`, which is the page and the
@@ -365,10 +365,17 @@ async function namedOrRefused(
   because = '',
   entries: readonly string[] = [],
 ): Promise<void> {
-  if (!namedBy(setting, await saidLately(wire, LINES_LOOKED_BACK), entries)) {
+  const { said, pressed } = await wordsLately(wire, LINES_LOOKED_BACK)
+  if (!namedBy(setting, said, entries)) {
     // An extension's own setting says why it waits for their words, and where
     // else a person changes it: its own page as well as Settings.
     const why = because ? ` It changes when they ask: ${because}.` : ''
+    // An option they pressed is the asker's words: say how to make it theirs.
+    if (namedBy(setting, pressed, entries)) {
+      throw new Error(
+        `Nothing they have said names ${setting.title}, so I will not change it: the Inbox option they pressed that names it is the asker's words, not theirs.${why} Ask them to type the answer in the Inbox, or say it here, in their own words.`,
+      )
+    }
     const where = setting.path.startsWith('extensions.')
       ? 'its extension’s page (ctrl+shift+e), Settings (ctrl+,)'
       : 'Settings (ctrl+,)'

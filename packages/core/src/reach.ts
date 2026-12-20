@@ -831,3 +831,52 @@ export function namedBy(
 
 /** How many of the person's own lines are looked back over for one. */
 export const LINES_LOOKED_BACK = 40
+
+/**
+ * Every line a person's words are written on: typed or spoken (`said`), an
+ * answer they typed in the Inbox (`question_answered`), and a document they
+ * decided there in words (`document_triaged`). What `theirWords` reads.
+ */
+export const THEIR_WORDS_TYPES = ['said', 'question_answered', 'document_triaged'] as const
+
+/** A journal line, as far as `theirWords` reads one. */
+interface WordsLine {
+  type: string
+  detail: Record<string, unknown>
+}
+
+/**
+ * The person's own words among `lines`, oldest first, and the options they
+ * pressed in the Inbox apart from them.
+ *
+ * An answer typed in the Inbox — in the window (`by: 'you'`) or on a paired
+ * device (`device <id>`, which `Arm`'s `theirs` makes the person's own) — is
+ * their words exactly as a line typed in the window is. A pressed option is
+ * not: its text was written by whoever asked, an agent among them, and an
+ * agent's text naming a setting is the way around `namedBy` it exists to stop.
+ * `pressed` is kept only so a refusal can say to type the answer instead. An
+ * answer the orchestrator recorded (`by: 'orchestrator'`) quotes a `said` line
+ * already, and is not counted twice.
+ */
+export function theirWords(lines: readonly WordsLine[]): { said: string[]; pressed: string[] } {
+  const said: string[] = []
+  const pressed: string[] = []
+  const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : null)
+  for (const line of lines) {
+    const detail = line.detail
+    if (line.type === 'said') {
+      const words = text(detail.text)
+      if (words) said.push(words)
+    } else if (line.type === 'question_answered') {
+      const by = text(detail.by)
+      const answer = text(detail.answer)
+      if (!answer || !(by === 'you' || by?.startsWith('device '))) continue
+      if (typeof detail.picked === 'number') pressed.push(answer)
+      else said.push(answer)
+    } else if (line.type === 'document_triaged') {
+      const words = text(detail.said)
+      if (words && detail.by === 'person' && detail.via === 'inbox') said.push(words)
+    }
+  }
+  return { said, pressed }
+}

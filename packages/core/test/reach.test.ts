@@ -7,6 +7,7 @@ import {
   settingReach,
   settingsOf,
   spokenAs,
+  theirWords,
   updateNamedBy,
   wordsFor,
 } from '@tade/core'
@@ -929,5 +930,28 @@ describe('whether the person themselves named it', () => {
 
   it('is empty-handed with nothing to look at', () => {
     expect(namedBy(setting, [])).toBeNull()
+  })
+})
+
+describe('what counts as the person’s own words', () => {
+  const asked = (detail: Record<string, unknown>) => ({ type: 'question_answered', detail })
+  it('takes what they typed, here, in the Inbox or on their phone, and never what they pressed', () => {
+    const words = theirWords([
+      { type: 'said', detail: { text: 'typed in the window' } },
+      asked({ id: 'a', answer: 'typed in the Inbox', by: 'you' }),
+      asked({ id: 'b', answer: 'typed on the phone', by: 'device d1' }),
+      asked({ id: 'c', answer: 'an option the asker wrote', picked: 0, by: 'you' }),
+      // The orchestrator recording an answer quotes a `said` line already.
+      asked({ id: 'd', answer: 'answered by the orchestrator', by: 'orchestrator' }),
+      { type: 'document_triaged', detail: { by: 'person', via: 'inbox', said: 'go with B' } },
+      { type: 'document_triaged', detail: { by: 'orchestrator', said: 'quoted again' } },
+    ])
+    expect(words.said).toEqual([
+      'typed in the window',
+      'typed in the Inbox',
+      'typed on the phone',
+      'go with B',
+    ])
+    expect(words.pressed).toEqual(['an option the asker wrote'])
   })
 })

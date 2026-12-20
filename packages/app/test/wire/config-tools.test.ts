@@ -419,6 +419,45 @@ describe('the orchestrator, configuring Tade', () => {
     ])
   })
 
+  it('takes an answer they typed in the Inbox as their words, and never an option they pressed', async () => {
+    const config = await tools()
+    /** A question put to them, and their answer to it, as the Inbox writes both. */
+    const answered = async (id: string, answer: string, how: { picked?: number; by?: string }) => {
+      await client.log.append({
+        type: 'question_asked',
+        task: null,
+        detail: { id, question: 'which model for small tasks?', to: 'person', by: 'orchestrator' },
+      })
+      await client.log.append({
+        type: 'question_answered',
+        task: null,
+        detail: {
+          id,
+          answer,
+          ...('picked' in how ? { picked: how.picked } : {}),
+          by: how.by ?? 'you',
+        },
+      })
+    }
+    const words =
+      'set the mistral route model to  openrouter/mistralai/mistral-5-flash and small tasks to the mistral route'
+    const change = {
+      path: 'workers.routes.mistral.model',
+      value: 'openrouter/mistralai/mistral-5-flash',
+      said: words,
+    }
+    // Something else typed in the Inbox names nothing here.
+    await answered('q1', 'not yet, ask me tomorrow', {})
+    await expect(config.change(change)).rejects.toThrow(/Nothing they have said names/)
+    // An option is the asker's words, pressed: it names nothing, and says to type it.
+    await answered('q2', words, { picked: 0 })
+    await expect(config.change(change)).rejects.toThrow(/option they pressed.*type the answer/)
+    // Typed in the Inbox, it is theirs exactly as a line in the window is.
+    await answered('q3', words, { by: 'device d1' })
+    expect(await config.change(change)).toContain('Saved')
+    expect(client.config.workers.routes.mistral?.model).toBe('openrouter/mistralai/mistral-5-flash')
+  })
+
   it('writes the default route out before adding the first other one, so it stays the default', async () => {
     // The harness's file names no route at all, so the default is only implied.
     const config = await tools()

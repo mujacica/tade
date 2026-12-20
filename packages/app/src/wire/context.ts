@@ -11,6 +11,7 @@ import type {
   KeyReading,
   ToldPrint,
 } from '@tade/core'
+import { THEIR_WORDS_TYPES, theirWords } from '@tade/core'
 import type { ExtensionHost, ExtensionWorkbench } from '@tade/extensions-core'
 import type { HarnessModels, HistoryAsk, HistoryPage, ToolAnswer } from '@tade/harnesses-core'
 import type { ServerWhole } from '@tade/mcp-core'
@@ -495,16 +496,26 @@ export function why(err: unknown): string {
 /**
  * The last things the person themselves said, verbatim, newest among them.
  *
- * What a person typed or spoke is journalled as `said` and nothing else ever
- * writes there — so this is the one list in Tade that text an agent read can
- * never get into, which is what makes it worth checking against before acting
- * on somebody's behalf. Bounded because "they said it" has to mean lately.
+ * What a person typed or spoke is journalled as `said`, and what they typed in
+ * the Inbox as its answer (`theirWords`) — never an option they pressed, whose
+ * words are the asker's — so this is the one list in Tade that text an agent
+ * read can never get into, which is what makes it worth checking against
+ * before acting on somebody's behalf. Bounded because "they said it" has to
+ * mean lately.
  */
 export async function saidLately(wire: Wiring, most: number): Promise<string[]> {
-  const events = await wire.opts.client.events({ types: ['said'], limit: most }).catch(() => [])
-  return events.flatMap((event) =>
-    typeof event.detail.text === 'string' ? [event.detail.text] : [],
-  )
+  return (await wordsLately(wire, most)).said
+}
+
+/** `saidLately`, with the Inbox options they pressed beside it, for a refusal to name. */
+export async function wordsLately(
+  wire: Wiring,
+  most: number,
+): Promise<{ said: string[]; pressed: string[] }> {
+  const events = await wire.opts.client
+    .events({ types: [...THEIR_WORDS_TYPES], limit: most })
+    .catch(() => [])
+  return theirWords(events)
 }
 
 export interface Wiring {
