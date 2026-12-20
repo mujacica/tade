@@ -33,22 +33,29 @@ function taskFile(home: string, task: string): void {
 }
 
 /** A harness that takes away every run it is asked about, and says which it was asked. */
-function recording(): WorkerAdapter & { asked: RunId[][]; forgotten: string[] } {
+function recording(): WorkerAdapter & {
+  asked: RunId[][]
+  forgotten: string[]
+  archived: boolean[]
+} {
   const asked: RunId[][] = []
   const forgotten: string[] = []
+  const archived: boolean[] = []
   return {
     id: 'recording',
     asked,
     forgotten,
-    forgetRecord: async (task: string) => {
+    archived,
+    forgetRecord: async (task: string, how?: { archive: boolean }) => {
       forgotten.push(task)
+      archived.push(how?.archive ?? false)
       return true
     },
     forgetRuns: async (runs: readonly RunId[]) => {
       asked.push([...runs])
       return [...runs]
     },
-  } as unknown as WorkerAdapter & { asked: RunId[][]; forgotten: string[] }
+  } as unknown as WorkerAdapter & { asked: RunId[][]; forgotten: string[]; archived: boolean[] }
 }
 
 function homeWith(
@@ -96,6 +103,20 @@ describe('a run’s files', () => {
     expect(harness.asked).toEqual([['shop/gone/agent']])
     // And what was kept of its conversation, with it.
     expect(harness.forgotten).toEqual(['shop/gone'])
+  })
+
+  it('keep its conversation archived rather than deleted, as the setting says at the time', async () => {
+    const harness = recording()
+    let archive = true
+    const deps = {
+      ...homeWith([...ran('shop/one'), ...ran('shop/two')], [], [harness]),
+      archive: () => archive,
+    }
+    await settleRuns(deps, 'shop/one')
+    archive = false
+    await settleRuns(deps, 'shop/two')
+    expect(harness.forgotten).toEqual(['shop/one', 'shop/two'])
+    expect(harness.archived).toEqual([true, false])
   })
 
   it('go for the one task named, when one is', async () => {

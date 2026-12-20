@@ -20,6 +20,8 @@ export interface RunsHome {
   lanes: () => readonly LaneRecord[]
   /** Every harness's adapter: each knows only where its own runs' files are. */
   adapters: () => readonly WorkerAdapter[]
+  /** Whether a gone task's conversation is kept compressed rather than deleted (`conversations.archive`). */
+  archive?: () => boolean
 }
 
 /**
@@ -66,16 +68,19 @@ export async function settleRuns(deps: RunsHome, task?: string): Promise<RunId[]
 
 /**
  * The records Tade itself kept of those tasks' conversations, taken away with
- * them (`forgetRecord`): what a harness keeps of its own is its own, and stays.
+ * them (`forgetRecord`) — into the harness's archive where `archive` says so,
+ * for the disk sweep to let go of later: what a harness keeps of its own is
+ * its own, and stays.
  */
 async function forgetRecords(
   deps: RunsHome,
   adapter: WorkerAdapter,
   tasks: ReadonlySet<string>,
 ): Promise<void> {
+  const archive = deps.archive?.() ?? false
   for (const task of tasks) {
     try {
-      await adapter.forgetRecord(task as TaskId)
+      await adapter.forgetRecord(task as TaskId, { archive })
     } catch (cause) {
       await warn(
         deps,

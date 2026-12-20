@@ -194,7 +194,7 @@ import { runningCheckout, runningVersion } from './programs.ts'
 import { changeQueued, type HeldHow, holdQueued, type QueueChangeRequest } from './queue-changes.ts'
 import { READ_FOR_BOX, READ_FOR_BOX_TOOL } from './read-for-box.ts'
 import { type LaneRecord, LaneRegistry, type SpawnRequest } from './registry.ts'
-import { settleRuns } from './run-files.ts'
+import { settleRuns, taskGone } from './run-files.ts'
 import { type KeptSchedule, type ScheduleScope, Schedules } from './schedules.ts'
 import { type Scratch, Scratches, scratchOf, type Untold } from './scratch.ts'
 import { recordSettled, type SettledReview, settlingIn } from './settling.ts'
@@ -2264,6 +2264,7 @@ export class Workbench {
         log: this.log,
         lanes: () => this.registry.list(),
         adapters: () => Object.values(this.adapters),
+        archive: () => this.config.conversations.archive,
       },
       task,
     )
@@ -3048,11 +3049,18 @@ export class Workbench {
    * harness and the folder its lane was started with, so an agent whose
    * project has since moved to another harness is still read where it talked.
    * A task no agent ran is an empty page; a record that is there and could
-   * not be read throws, as `history` does.
+   * not be read throws, as `history` does. A removed task's lane is forgotten,
+   * so its archived conversation (`conversations.archive`) is asked of the
+   * harness its project's agents run in.
    */
   async agentHistory(task: string, ask: HistoryAsk): Promise<HistoryPage> {
     const lane = this.registry.get(`${task}/agent` as LaneId)
-    if (lane?.kind !== 'agent') return NO_HISTORY
+    if (lane?.kind !== 'agent') {
+      if (await taskGone(this.home, task)) {
+        return this.adapterFor(await this.harnessOf(task)).history(task as TaskId, '', ask)
+      }
+      return NO_HISTORY
+    }
     const harness = lane.harness ?? (await this.harnessOf(task))
     const account = await this.accountOf(task, harness)
     return this.adapterFor(harness, account).history(task as TaskId, lane.spec.cwd, ask)

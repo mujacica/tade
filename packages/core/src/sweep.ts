@@ -162,6 +162,42 @@ export function transcriptsToSettle(
   return out.sort((a, b) => a.at - b.at).map(({ task, because }) => ({ task, because }))
 }
 
+/** A removed task's conversation, kept compressed, as the rule below reads one. */
+export interface ArchivedOne {
+  path: string
+  bytes: number
+  /** When it was archived, in ms. */
+  at: number
+}
+
+/**
+ * The archived conversations to let go of, oldest first, each with why: every
+ * one archived at least `keepDays` ago, then the oldest of the rest until what
+ * is left fits in `keepBytes`. Nought is no limit, for either.
+ */
+export function archivesToPrune<T extends ArchivedOne>(
+  archived: readonly T[],
+  now: number,
+  keepDays: number,
+  keepBytes: number,
+): (T & { because: string })[] {
+  const oldest = [...archived].sort((a, b) => a.at - b.at)
+  const out: (T & { because: string })[] = []
+  let total = oldest.reduce((sum, one) => sum + one.bytes, 0)
+  for (const one of oldest) {
+    if (keepDays > 0 && now - one.at >= keepDays * DAY) {
+      out.push({ ...one, because: `it was archived ${days(now - one.at)} ago` })
+    } else if (keepBytes > 0 && total > keepBytes) {
+      out.push({
+        ...one,
+        because: `archived conversations came to ${bytesSaid(total)}, past ${bytesSaid(keepBytes)}, and it was the oldest`,
+      })
+    } else continue
+    total -= one.bytes
+  }
+  return out
+}
+
 /**
  * The tasks the journal says are finished now: whose latest word is a
  * `task_done` — not started again since, not made again, not removed (a

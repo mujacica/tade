@@ -4,6 +4,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { createGzip } from 'node:zlib'
 import {
+  archivesToPrune,
   type Config,
   DOCUMENT_EVENTS,
   documentFoldersToPrune,
@@ -56,6 +57,10 @@ import { markSwept, readTaskFile } from './tasks.ts'
 // - **Conversations of tasks removed** `disk.transcripts_days` ago, or of a
 //   closed project: compressed where they are, or deleted
 //   (`disk.transcripts`). Never the orchestrator's, never a chat's.
+// - **Archived conversations of removed tasks** (`forgetRecord` with
+//   `conversations.archive`): archived `conversations.keep_days` ago, or the
+//   oldest while all of them are over `conversations.keep_gb`
+//   (`archivesToPrune`). One `conversation_pruned` line each.
 // - **Batch trees** of closed projects, or nothing ran in for
 //   `disk.keep_days`: a clone of the project, made again by the next batch.
 // - **Saved patches** past `disk.keep_days`, or past the newest
@@ -158,6 +163,7 @@ export async function sweepDisk(
     ['scratch', () => pass.scratch(events ?? [])],
     ['documents', () => (events ? pass.documents(events) : undefined)],
     ['transcripts', () => (events ? pass.transcripts(events) : undefined)],
+    ['archived conversations', () => pass.archives()],
     ['batch', () => pass.batches()],
     ['saved', () => pass.savedPatches()],
     ['worktrees', () => pass.worktrees(events)],
@@ -352,6 +358,48 @@ class Pass {
           const freed = how === 'delete' ? await this.deleted(path) : await this.archived(path)
           if (freed > 0) this.took('transcripts', path, freed)
         }
+      }
+    }
+  }
+
+  /** Archived conversations past their age or the archive's size, oldest first. */
+  async archives(): Promise<void> {
+    const { keep_days, keep_gb } = this.deps.config().conversations
+    if (keep_days === 0 && keep_gb === 0) return
+    for (const adapter of this.deps.adapters()) {
+      if (!adapter.archived) continue
+      const roots = (adapter.records?.() ?? []).map((one) => resolve(one))
+      const archived = await adapter.archived().catch((err: unknown) => {
+        this.troubled(`${adapter.id}’s archived conversations could not be listed`, err)
+        return []
+      })
+      const prune = archivesToPrune(archived, this.now, keep_days, Math.round(keep_gb * 1024 ** 3))
+      for (const one of prune) {
+        if (this.ask.signal.aborted) return
+        if (!roots.some((root) => within(root, one.path))) {
+          this.trouble.push(`${one.path} is not in ${adapter.id}’s own folders, so it was left`)
+          continue
+        }
+        if (this.ask.apply) {
+          const gone = await rm(one.path, { force: true }).then(
+            () => true,
+            (err: unknown) => this.troubled(`${one.path} could not be deleted`, err) ?? false,
+          )
+          if (!gone) continue
+          await this.deps.log
+            .append({
+              type: 'conversation_pruned',
+              detail: {
+                harness: adapter.id,
+                path: one.path,
+                bytes: one.bytes,
+                archived: new Date(one.at).toISOString(),
+                because: one.because,
+              },
+            })
+            .catch((err: unknown) => this.troubled('the journal could not be written', err))
+        }
+        this.took('transcripts', one.path, one.bytes)
       }
     }
   }

@@ -905,6 +905,22 @@ export const ConfigSchema = z
      * nothing here.
      */
     transcripts: z.strictObject({ keep_days: z.int().positive().default(90) }).prefault({}),
+    /**
+     * What becomes of a removed task's agent conversation here. Kept, compressed
+     * in its harness's archive folder in Tade's home (`forgetRecord`), so what an
+     * agent said can still be read after its task is gone; and let go of by the
+     * disk sweep, oldest first, past `keep_days` since it was archived or while
+     * the archive is over `keep_gb`, each with a `conversation_pruned` line.
+     * Nought turns that limit off; `archive: false` deletes at removal, as
+     * before. The orchestrator's and a chat's are never a removed task's.
+     */
+    conversations: z
+      .strictObject({
+        archive: z.boolean().default(true),
+        keep_days: z.int().min(0).default(14),
+        keep_gb: z.number().min(0).default(10),
+      })
+      .prefault({}),
     /** How long a note about work that is gone is still told to anybody (`notesToRetire`). */
     notes: NotesConfigSchema,
     /**

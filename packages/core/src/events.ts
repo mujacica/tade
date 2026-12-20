@@ -84,6 +84,13 @@ export const EventType = z.enum([
    */
   'disk_swept',
   /**
+   * An archived conversation of a removed task was deleted by the disk sweep
+   * (`conversations.keep_days`, `conversations.keep_gb`): whose (`harness`),
+   * the file (`path`), its size (`bytes`), when it was archived (`archived`)
+   * and why, in words (`because`). One line per conversation.
+   */
+  'conversation_pruned',
+  /**
    * The disk Tade's home or a project is on has less free than
    * `disk.warn_below_gb` or `disk.warn_below_percent`: which (`path`), what is
    * free (`free`, `size`, bytes), the biggest of Tade's own folders on it
@@ -1087,6 +1094,13 @@ export const EventType = z.enum([
    */
   'surface_posted',
   /**
+   * Tade Server: the mark on a person's own message on a platform —
+   * `integration`, `place`, `thread`, the platform's id for the message
+   * (`external`) and the current `mark`, or null for none — so the next mark
+   * after a restart takes the last one off. **No words.**
+   */
+  'surface_marked',
+  /**
    * Tade Server: something a platform refused or could not be reached for,
    * waiting to be tried again — `integration`, `place`, `thread`, its `key`
    * and what it is: a reply (its `said_back` line's own detail), a task's
@@ -1193,6 +1207,7 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   scratch_kept: 'notable',
   // A sweep is for the record; a disk running out is somebody's to act on.
   disk_swept: 'routine',
+  conversation_pruned: 'routine',
   disk_low: 'notable',
   task_moved: 'notable',
   task_taken: 'notable',
@@ -1457,6 +1472,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   conversation_attached: 'notable',
   // Routine: a receipt, read back to find a message again.
   surface_posted: 'routine',
+  // Routine: the current mark, read back so a restart takes the old one off.
+  surface_marked: 'routine',
   // Routine: an outbox, read back at a start to say what was not said yet.
   surface_held: 'routine',
   // Notable: who may start work from a platform changed.

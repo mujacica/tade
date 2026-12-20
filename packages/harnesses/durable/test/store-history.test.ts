@@ -1,10 +1,12 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { gunzipSync } from 'node:zlib'
 import { RESULT_HEAD } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { DurableAdapter } from '../src/adapter.ts'
-import { storePath } from '../src/record.ts'
+import { archivePath, conversationKey, storePath } from '../src/record.ts'
 import {
   answerInStore,
   conversationInStore,
@@ -185,6 +187,33 @@ describe('what it spent', () => {
     })
     expect(await adapter.forgetRecord(task as never)).toBe(true)
     expect(await adapter.forgetRecord(task as never)).toBe(false)
+  })
+
+  it('is kept compressed when its task is removed with archiving on, and can still be read', async () => {
+    const runDir = tmp('tade-store-history-run-')
+    const adapter = new DurableAdapter({
+      runDir,
+      home: tmp('tade-store-history-home-'),
+      env: { PATH: tmp('tade-store-history-path-') },
+    })
+    const task = 'demo/removed'
+    const dir = tmp('tade-store-history-')
+    const one = await stored(storePath(runDir, task), dir, aTurn('c', 'Kept.'))
+    await one.turn('what did you find')
+    const before = await adapter.history(task as never, dir, { limit: 5 })
+    await one.close()
+    expect(await adapter.forgetRecord(task as never, { archive: true })).toBe(true)
+    expect(existsSync(storePath(runDir, task))).toBe(false)
+    expect(existsSync(archivePath(runDir, task))).toBe(true)
+    const [kept] = await adapter.archived()
+    expect(kept).toMatchObject({ key: conversationKey(task), path: archivePath(runDir, task) })
+    expect(
+      gunzipSync(readFileSync(archivePath(runDir, task)))
+        .subarray(0, 15)
+        .toString(),
+    ).toBe('SQLite format 3')
+    expect(before.items.length).toBeGreaterThan(0)
+    expect(await adapter.history(task as never, dir, { limit: 5 })).toEqual(before)
   })
 })
 

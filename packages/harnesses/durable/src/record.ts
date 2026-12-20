@@ -1,6 +1,12 @@
 import { createHash } from 'node:crypto'
-import { rm, stat } from 'node:fs/promises'
+import { createReadStream, createWriteStream } from 'node:fs'
+import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pipeline } from 'node:stream/promises'
+import { createGunzip, createGzip } from 'node:zlib'
+import type { ArchivedConversation } from '@tade/harnesses-core'
+import { Store } from './store-read.ts'
 
 // Where a durable agent's conversation is.
 //
@@ -12,6 +18,10 @@ import { join } from 'node:path'
 //
 // An older Tade kept one, `<key>.jsonl`, written in a record format of its own. Nothing reads it
 // now; it goes with its task like the rest (`forgetConversation`).
+//
+// A removed task's store is archived rather than deleted (`archiveConversation`): one consistent
+// copy, gzipped, in `archive/` beside the stores, so what its agent said can still be read
+// (`readableStore`). The disk sweep lets go of archives by age and total size (`archivedIn`).
 
 /** The harness's name, as tasks, routes and the journal say it. */
 export const DURABLE = 'durable'
@@ -34,6 +44,102 @@ export function recordPath(runDir: string, task: string): string {
 export function conversationFiles(runDir: string, task: string): string[] {
   const store = storePath(runDir, task)
   return [store, `${store}-wal`, `${store}-shm`, recordPath(runDir, task)]
+}
+
+/** Where a removed task's conversation is kept, compressed. */
+export function archiveDir(runDir: string): string {
+  return join(runDir, DURABLE, 'archive')
+}
+
+export function archivePath(runDir: string, task: string): string {
+  return join(archiveDir(runDir), `${conversationKey(task)}.sqlite.gz`)
+}
+
+/**
+ * Keep a task's conversation past its task: one consistent copy of its store (`VACUUM INTO`, so
+ * whatever is still in its `-wal` is in it), gzipped into the archive, and then every file of it
+ * taken away as `forgetConversation` does. Whether there was one to keep. A copy that could not be
+ * made throws with the store left where it was: nothing is deleted that was not kept.
+ */
+export async function archiveConversation(runDir: string, task: string): Promise<boolean> {
+  const store = storePath(runDir, task)
+  if (!(await exists(store))) return forgetConversation(runDir, task)
+  const to = archivePath(runDir, task)
+  await mkdir(archiveDir(runDir), { recursive: true })
+  const copy = `${to}.${process.pid}.copy`
+  const part = `${to}.${process.pid}.part`
+  try {
+    const one = new Store(store)
+    try {
+      one.db.exec(`VACUUM INTO '${copy.replaceAll("'", "''")}'`)
+    } finally {
+      one.close()
+    }
+    await pipeline(createReadStream(copy), createGzip(), createWriteStream(part))
+    await rename(part, to)
+  } finally {
+    await rm(copy, { force: true })
+    await rm(part, { force: true })
+  }
+  return forgetConversation(runDir, task)
+}
+
+/**
+ * The store a task's conversation can be read from: its own while there is one, else its archive
+ * decompressed into a temporary file (kept while the archive is unchanged, so reading it again is
+ * not decompressing it again). Null where there is neither.
+ */
+export async function readableStore(runDir: string, task: string): Promise<string | null> {
+  const store = storePath(runDir, task)
+  if (await exists(store)) return store
+  const archived = await stat(archivePath(runDir, task)).catch(missing)
+  if (archived === null) return null
+  const key = createHash('sha1').update(`${archivePath(runDir, task)}\0${archived.mtimeMs}`)
+  const open = join(tmpdir(), `tade-archived-${key.digest('hex').slice(0, 16)}.sqlite`)
+  if (await exists(open)) return open
+  const part = `${open}.${process.pid}.part`
+  try {
+    await pipeline(
+      createReadStream(archivePath(runDir, task)),
+      createGunzip(),
+      createWriteStream(part),
+    )
+    await rename(part, open)
+  } finally {
+    await rm(part, { force: true })
+  }
+  return open
+}
+
+/** Every archived conversation, by its key, with its size and when it was archived. */
+export async function archivedIn(runDir: string): Promise<ArchivedConversation[]> {
+  const dir = archiveDir(runDir)
+  const names = await readdir(dir).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === 'ENOENT') return [] as string[]
+    throw err
+  })
+  const out: ArchivedConversation[] = []
+  for (const name of names) {
+    if (!name.endsWith('.sqlite.gz')) continue
+    const there = await stat(join(dir, name)).catch(missing)
+    if (there === null) continue
+    out.push({
+      key: name.slice(0, -'.sqlite.gz'.length),
+      path: join(dir, name),
+      bytes: there.size,
+      at: there.mtimeMs,
+    })
+  }
+  return out
+}
+
+function missing(err: NodeJS.ErrnoException): null {
+  if (err.code === 'ENOENT') return null
+  throw err
+}
+
+async function exists(path: string): Promise<boolean> {
+  return (await stat(path).catch(missing)) !== null
 }
 
 /**

@@ -1045,10 +1045,17 @@ export interface WorkerAdapter {
   forgetRuns(runs: readonly RunId[]): Promise<RunId[]>
   /**
    * Take away the record **Tade itself** keeps of a task's conversation, once
-   * the task is gone. False where there is none, which is every harness that
-   * keeps its own: what a harness wrote is the harness's, and never touched.
+   * the task is gone — kept compressed in the harness's archive where `archive`
+   * is asked and it has one (`archived`), so it can still be read. False where
+   * there is none, which is every harness that keeps its own: what a harness
+   * wrote is the harness's, and never touched.
    */
-  forgetRecord(task: TaskId): Promise<boolean>
+  forgetRecord(task: TaskId, how?: { archive: boolean }): Promise<boolean>
+  /**
+   * Every conversation of a removed task this harness keeps archived, for the
+   * disk sweep to let go of by age and size. Absent where it archives none.
+   */
+  archived?(): Promise<ArchivedConversation[]>
   /**
    * The temporary folder this harness gave a task's session in `cwd`, and no
    * other session: its real path, every link above it followed, and itself a
@@ -1163,6 +1170,17 @@ export interface WorkerAdapter {
 export interface ConversationRecord {
   /** Where a task's record is on this machine for `cwd`, whether or not there is one yet. */
   recordFor(task: TaskId, cwd: string): Promise<string>
+}
+
+/** A removed task's conversation, kept compressed by its harness. */
+export interface ArchivedConversation {
+  /** Its conversation key (`conversationKey`). */
+  key: string
+  /** The file, inside the harness's own folders (`records`). */
+  path: string
+  bytes: number
+  /** When it was archived, in ms. */
+  at: number
 }
 
 /** A temporary folder a harness gave one session, as the disk sweep sees it. */

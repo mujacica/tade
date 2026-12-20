@@ -17,6 +17,7 @@ import {
 } from '@tade/core'
 import {
   type AccountStatus,
+  type ArchivedConversation,
   type ConversationRecord,
   endHeadless,
   forgetRunFiles,
@@ -29,6 +30,7 @@ import {
   type HistoryPage,
   type LaunchSpec,
   type ModelFound,
+  NO_HISTORY,
   NO_WORK,
   openingWords,
   type PermissionDecision,
@@ -74,7 +76,15 @@ import {
   wanted,
 } from './models.ts'
 import { availableModels } from './pi-models.ts'
-import { conversationKey, DURABLE, forgetConversation, storePath } from './record.ts'
+import {
+  archiveConversation,
+  archivedIn,
+  conversationKey,
+  DURABLE,
+  forgetConversation,
+  readableStore,
+  storePath,
+} from './record.ts'
 import {
   answerInStore,
   conversationInStore,
@@ -358,8 +368,10 @@ export class DurableAdapter implements WorkerAdapter {
     return spentInStore(this.storeOf(task))
   }
 
+  /** Out of its store, or out of its archive where its task was removed and it was kept. */
   async history(task: string, _cwd: string, ask: HistoryAsk): Promise<HistoryPage> {
-    return historyInStore(this.storeOf(task), ask)
+    const store = await readableStore(this.opts.runDir, task)
+    return store === null ? NO_HISTORY : historyInStore(store, ask)
   }
 
   async callAnswer(task: string, _cwd: string, call: string): Promise<ToolAnswer | null> {
@@ -505,9 +517,16 @@ export class DurableAdapter implements WorkerAdapter {
     return this.hasConversation(task, cwd)
   }
 
-  /** The store and the record, which are Tade's own and go with the task. */
-  forgetRecord(task: string): Promise<boolean> {
-    return forgetConversation(this.opts.runDir, task)
+  /** The store and the record, which are Tade's own and go with the task: archived, when asked. */
+  forgetRecord(task: string, how: { archive: boolean } = { archive: false }): Promise<boolean> {
+    return how.archive
+      ? archiveConversation(this.opts.runDir, task)
+      : forgetConversation(this.opts.runDir, task)
+  }
+
+  /** Each removed task's conversation kept in `archive/`, beside the stores. */
+  archived(): Promise<ArchivedConversation[]> {
+    return archivedIn(this.opts.runDir)
   }
 
   /** None: `why.scratch`. */

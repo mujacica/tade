@@ -193,6 +193,7 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   scratch_deleted: 'a temporary folder gone from this machine’s disk',
   scratch_kept: 'a temporary folder left on this machine’s disk',
   disk_swept: 'what was taken off this machine’s disk, at paths on it',
+  conversation_pruned: 'a conversation archived on this machine’s disk, deleted there',
   disk_low: 'this machine’s free space, and the folders on its disk',
   person_present: 'a cursor for what the person missed at this machine',
   inbox_seen: 'a cursor for what the person has looked at in this machine’s Inbox',
@@ -208,6 +209,7 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   conversation_attached:
     'a Slack thread made a server task’s, which only that server posts to and reads back',
   surface_posted: 'a receipt for what a server said on Slack, read back only by that server',
+  surface_marked: 'the current mark on a person’s message, read back only by that server',
   surface_held:
     'a reply, an end or a proposal a server has still to say on Slack, read back only by that server',
   identity_linked:

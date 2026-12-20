@@ -126,6 +126,39 @@ export function keepGroup(config: Config): SettingGroup {
         keywords: ['transcripts', 'conversations', 'keep', 'disk'],
       },
       {
+        path: 'conversations.archive',
+        title: 'Archive removed tasks’ conversations',
+        means:
+          'on: a removed task’s agent conversation is kept compressed in Tade’s home, so what it said can still be read; off: it is deleted with its task',
+        value: String(config.conversations.archive),
+        fallback: 'true',
+        type: { kind: 'flag' } as const,
+        live: true,
+        keywords: ['conversations', 'transcripts', 'archive', 'compress', 'removed', 'keep'],
+      },
+      {
+        path: 'conversations.keep_days',
+        title: 'Keep archived conversations',
+        means:
+          'days; an archived conversation of a removed task is deleted this long after it was archived, and the journal says so — 0 is no age limit',
+        value: String(config.conversations.keep_days),
+        fallback: '14 days',
+        type: { kind: 'number', unit: 'days', from: 0 } as const,
+        live: true,
+        keywords: ['conversations', 'transcripts', 'archive', 'prune', 'days', 'keep'],
+      },
+      {
+        path: 'conversations.keep_gb',
+        title: 'Archived conversations at most',
+        means:
+          'gigabytes; past it the oldest archived conversations are deleted until the archive fits, and the journal says so — 0 is no size limit',
+        value: String(config.conversations.keep_gb),
+        fallback: '10 GB',
+        type: { kind: 'number', unit: 'GB', decimals: true, from: 0 } as const,
+        live: true,
+        keywords: ['conversations', 'transcripts', 'archive', 'prune', 'size', 'disk', 'gb'],
+      },
+      {
         path: 'disk.keep_days',
         title: 'Keep batch trees, saved patches and old worktrees',
         means:
