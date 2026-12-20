@@ -15,12 +15,11 @@ import { credentials } from './pi-models.ts'
 // a catalog. So the file stood still while providers moved on: OpenRouter's Mistral 5 Flash was
 // out a day after the last refresh, and nobody could pick it.
 //
-// So Tade asks pi to refresh, through pi's own refresh (`ModelRuntime.refresh`), never by writing
-// the file itself: each signed-in provider whose catalog is older than a day — OpenRouter's an
-// hour (`HOURLY`) — when the harness starts, when its models are listed, and on a look every
-// quarter of an hour while Tade runs (the window, `tade serve`, the agent host). The age is read from the file (`checkedAt`), so the window and the host
-// looking at the same file refresh it once between them. A model asked for by a name the catalog
-// does not have makes one refresh of its own before it is refused (`UNKNOWN_AGE_MS`).
+// Tade asks Pi to refresh (`ModelRuntime.refresh`) when the harness starts or lists models, and
+// every quarter of an hour while Tade runs. Pi still owns writes and its lock, but for OpenRouter
+// Tade reads the live catalog (`openrouter-catalog.ts`), not Pi's snapshot. Age is read from the
+// shared file. A missing name gets one early refresh before it is refused, even if a recent
+// background look said the list was fresh.
 //
 // A refresh that fails keeps the catalog it had (pi publishes nothing it could not fetch) and is
 // said once until it works again. `PI_OFFLINE`, pi's own switch for "no startup network", turns
@@ -29,25 +28,18 @@ import { credentials } from './pi-models.ts'
 /** How old a provider's catalog may be before it is refreshed. */
 export const DAY_MS = 24 * 60 * 60_000
 /**
- * The providers whose catalog is refreshed once it is an hour old rather than a day. OpenRouter's
- * carries the prices pi estimates a turn at where OpenRouter's response says no cost of its own,
- * and they move within a day: on 2026-12-20 a catalog refreshed that morning still priced Mistral
- * 5 Flash at $0.105 a million input tokens when OpenRouter charged $0.084. pi refreshes
- * OpenRouter's list from OpenRouter itself whenever asked, with no interval of its own.
+ * The providers whose catalog is refreshed hourly rather than daily. OpenRouter's also carries
+ * prices Pi uses where the response says no cost of its own, and they move within a day.
  */
 export const HOURLY: ReadonlySet<string> = new Set(['openrouter'])
 /** How old an `HOURLY` provider's catalog may be. */
 export const HOUR_MS = 60 * 60_000
-/**
- * How often Tade looks at the catalog's age while it runs: well inside an hour, so an hourly
- * catalog is refreshed within a quarter of its turning an hour old rather than an hour after.
- * A look that finds nothing due reads one file.
- */
+/** How often Tade looks at the catalog's age while it runs. */
 export const CATALOG_LOOK_MS = 15 * 60_000
-/** How old a catalog may be and still refuse a model it does not have, without refreshing. */
-export const UNKNOWN_AGE_MS = 60 * 60_000
-/** How long a provider tried is not tried again, whatever came of it: a typo is not a refresh a call. */
-export const RETRY_MS = 60 * 60_000
+// Leave a poll's worth of room, so a list does not turn an hour old just after a look.
+const HOURLY_AGE_MS = HOUR_MS - CATALOG_LOOK_MS
+/** How long to back off on retries and repeated misses: a typo is not a refresh per call. */
+export const RETRY_MS = HOUR_MS
 /** How long one refresh may take, its process included. */
 export const REFRESH_MS = 60_000
 
@@ -58,8 +50,9 @@ export interface RefreshAsk {
   providers: string[]
   force: boolean
   withinMs: number
-  /** Where pi's catalog is served from, when not pi.dev: for tests. */
+  /** Catalog roots when not pi.dev and OpenRouter's public API: for tests. */
   catalogBaseUrl?: string
+  openRouterBaseUrl?: string
 }
 
 /** A refresh: what went wrong, by provider; nothing where it worked. */
@@ -76,6 +69,7 @@ export interface CatalogOptions {
   /** Whether nothing may reach the network; `PI_OFFLINE` unless said. */
   offline?: boolean
   catalogBaseUrl?: string
+  openRouterBaseUrl?: string
   onWarning?: (message: string) => void
 }
 
@@ -87,6 +81,8 @@ export class Catalog {
   private running: Promise<string[]> | null = null
   /** When each provider was last tried. */
   private readonly tried = new Map<string, number>()
+  /** Early refreshes have their own backoff, so a fresh background look does not block one. */
+  private readonly missed = new Map<string, number>()
   /** Providers whose failure was said, so it is said once until one works. */
   private readonly failing = new Set<string>()
   private timer: NodeJS.Timeout | null = null
@@ -124,23 +120,23 @@ export class Catalog {
     return out
   }
 
-  /**
-   * The signed-in providers whose catalog is older than `maxAgeMs` — or an hour, for an `HOURLY`
-   * one — and were not tried lately.
-   */
-  async due(maxAgeMs: number, only?: readonly string[]): Promise<string[]> {
+  private async due(ask: { missing?: boolean; providers?: readonly string[] }): Promise<string[]> {
     const [signedIn, checked] = await Promise.all([
       credentials(this.opts.home ?? homedir(), this.opts.env ?? process.env),
       this.checked(),
     ])
     const now = this.now()
     return Object.keys(signedIn).filter((provider) => {
-      if (only && !only.includes(provider)) return false
+      if (ask.providers && !ask.providers.includes(provider)) return false
+      if (ask.missing) {
+        const missed = this.missed.get(provider)
+        return missed === undefined || now - missed >= RETRY_MS
+      }
       const at = checked[provider] ?? null
-      const age = HOURLY.has(provider) ? Math.min(maxAgeMs, HOUR_MS) : maxAgeMs
-      if (at !== null && now - at < age) return false
+      const hourly = HOURLY.has(provider)
+      if (at !== null && now - at < (hourly ? HOURLY_AGE_MS : DAY_MS)) return false
       const tried = this.tried.get(provider)
-      return tried === undefined || now - tried >= RETRY_MS
+      return tried === undefined || now - tried >= (hourly ? HOURLY_AGE_MS : RETRY_MS)
     })
   }
 
@@ -148,26 +144,30 @@ export class Catalog {
    * Refresh every due provider (`due`), one refresh at a time: the providers that refreshed. Never
    * throws: what went wrong is said once (`onWarning`) and the catalog it had is kept.
    */
-  async freshen(
-    ask: { maxAgeMs?: number; providers?: readonly string[]; force?: boolean } = {},
-  ): Promise<string[]> {
+  async freshen(ask: { missing?: boolean; providers?: readonly string[] } = {}): Promise<string[]> {
     if (this.offline()) return []
-    // One refresh at a time; what the one before found is its own caller's to hear.
+    // If a refresh was already in flight when this name missed, use its result instead of
+    // asking the same provider twice. A refresh that finished before the miss does not count.
+    const before = ask.missing ? new Map(this.tried) : null
     while (this.running) await Promise.allSettled([this.running])
     const run = (async () => {
-      const providers = await this.due(ask.maxAgeMs ?? DAY_MS, ask.providers)
+      const providers = (await this.due(ask)).filter(
+        (provider) => !before || before.get(provider) === this.tried.get(provider),
+      )
       if (providers.length === 0) return []
       const now = this.now()
-      for (const provider of providers) this.tried.set(provider, now)
       let errors: Record<string, string>
       try {
         errors = await (this.opts.refresh ?? refreshInChild(this.opts.env ?? process.env))({
           auth: this.opts.auth ?? join(this.dir, 'auth.json'),
           models: join(this.dir, 'models.json'),
           providers,
-          force: ask.force ?? false,
+          force: ask.missing ?? false,
           withinMs: REFRESH_MS,
           ...(this.opts.catalogBaseUrl ? { catalogBaseUrl: this.opts.catalogBaseUrl } : {}),
+          ...(this.opts.openRouterBaseUrl
+            ? { openRouterBaseUrl: this.opts.openRouterBaseUrl }
+            : {}),
         })
       } catch (err) {
         // The refresh itself could not run: every provider's failure, said below as theirs.
@@ -176,6 +176,8 @@ export class Catalog {
       }
       const fresh: string[] = []
       for (const provider of providers) {
+        this.tried.set(provider, now)
+        if (ask.missing) this.missed.set(provider, now)
         const error = errors[provider]
         if (error === undefined) {
           this.failing.delete(provider)

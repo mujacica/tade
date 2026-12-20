@@ -2,11 +2,13 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
+import { ModelRuntime } from '@earendil-works/pi-coding-agent'
+import type { TaskId } from '@tade/core'
+import type { RunId } from '@tade/harnesses-core'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { DurableAdapter } from '../src/adapter.ts'
 import {
-  CATALOG_LOOK_MS,
   Catalog,
   catalogFor,
   DAY_MS,
@@ -14,7 +16,6 @@ import {
   type RefreshAsk,
   refreshInChild,
 } from '../src/catalog.ts'
-import { resolveSaid } from '../src/models.ts'
 import { availableModels } from '../src/pi-models.ts'
 
 // pi's model catalog kept fresh (`catalog.ts`): it stood still from the day it was last written
@@ -98,9 +99,9 @@ describe('keeping pi’s catalog fresh', () => {
     expect(none).toEqual([])
   })
 
-  it('refreshes OpenRouter’s catalog, which carries its prices, once it is an hour old', async () => {
-    // Two providers checked 61 minutes ago: OpenRouter's is due, Anthropic's not for a day.
-    const { home, dir } = piHome(NOW - HOUR_MS - 60_000)
+  it('refreshes OpenRouter before the next look would make it more than an hour old', async () => {
+    const checkedAt = NOW - HOUR_MS + 10 * 60_000
+    const { home, dir } = piHome(checkedAt)
     writeFileSync(
       join(dir, 'auth.json'),
       JSON.stringify({
@@ -109,7 +110,7 @@ describe('keeping pi’s catalog fresh', () => {
       }),
     )
     const store = JSON.parse(readFileSync(join(dir, 'models-store.json'), 'utf8'))
-    store.anthropic = { models: [], checkedAt: NOW - HOUR_MS - 60_000 }
+    store.anthropic = { models: [], checkedAt }
     writeFileSync(join(dir, 'models-store.json'), JSON.stringify(store))
     const asked: RefreshAsk[] = []
     const catalog = new Catalog({
@@ -121,8 +122,6 @@ describe('keeping pi’s catalog fresh', () => {
     })
     expect(await catalog.freshen()).toEqual(['openrouter'])
     expect(asked.map((one) => one.providers)).toEqual([['openrouter']])
-    // A look every quarter hour, so an hour-old price is not left for another hour.
-    expect(CATALOG_LOOK_MS).toBeLessThanOrEqual(HOUR_MS / 4)
   })
 
   it('keeps the catalog it had when a refresh fails, and says so once', async () => {
@@ -163,8 +162,8 @@ describe('keeping pi’s catalog fresh', () => {
 })
 
 describe('a model asked for by a name the catalog does not have', () => {
-  it('refreshes the stale catalog once, then finds it', async () => {
-    const { home, dir } = piHome(NOW - 3 * 60 * 60_000)
+  it('refreshes once on a miss even if the catalog was just checked', async () => {
+    const { home, dir } = piHome(NOW - 60_000)
     const asked: RefreshAsk[] = []
     // The adapter's keeper is the one for its pi folder, made here first with a fake refresh.
     catalogFor({ home, env: {}, now: () => NOW, offline: false, refresh: fakeRefresh(dir, asked) })
@@ -181,24 +180,109 @@ describe('a model asked for by a name the catalog does not have', () => {
       id: 'mistralai/mistral-5-flash',
     })
     expect(asked.map((one) => one.providers)).toEqual([['openrouter']])
+    expect(asked[0]?.force).toBe(true)
     // A name nobody offers is still refused, and does not refresh again.
     expect((await adapter.resolveModel('openrouter/surely-nobody/offers-this')).ok).toBe(false)
     expect(asked).toHaveLength(1)
   })
+
+  it('waits for a refresh already in flight rather than asking the provider twice', async () => {
+    const { home, dir } = piHome(NOW - HOUR_MS)
+    let enter = () => {}
+    let finish = () => {}
+    const entered = new Promise<void>((resolve) => {
+      enter = resolve
+    })
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    const asked: RefreshAsk[] = []
+    const catalog = new Catalog({
+      home,
+      env: {},
+      now: () => NOW,
+      offline: false,
+      refresh: async (ask) => {
+        enter()
+        await finished
+        return fakeRefresh(dir, asked)(ask)
+      },
+    })
+    const background = catalog.freshen()
+    await entered
+    const early = catalog.freshen({ missing: true, providers: ['openrouter'] })
+    finish()
+    expect(await background).toEqual(['openrouter'])
+    expect(await early).toEqual([])
+    expect(asked).toHaveLength(1)
+  })
+
+  it('freshens a configured model before the worker’s lane can start', async () => {
+    const { home, dir } = piHome(NOW - 60_000)
+    const asked: RefreshAsk[] = []
+    const keeper = catalogFor({
+      home,
+      env: {},
+      now: () => NOW,
+      offline: false,
+      refresh: fakeRefresh(dir, asked),
+    })
+    const adapter = new DurableAdapter({ runDir: tmp('tade-catalog-run-'), home, env: {} })
+    try {
+      await adapter.supervise({
+        task: 'app/small' as TaskId,
+        run: 'app/small/agent' as RunId,
+        cwd: home,
+        prompt: '',
+        model: { id: `openrouter/${FLASH.id}` },
+      })
+      expect(asked.map((one) => one.providers)).toEqual([['openrouter']])
+      expect((await availableModels(home, {})).map((one) => one.id)).toContain(
+        `openrouter/${FLASH.id}`,
+      )
+    } finally {
+      keeper.stop()
+      await adapter.detach()
+    }
+  })
 })
 
-describe('pi’s own refresh, against a remote of the test’s own', () => {
-  it('writes the new model into the store, where Tade’s lists then find it', async () => {
-    const hits: string[] = []
+describe('OpenRouter’s live catalog, against a remote of the test’s own', () => {
+  it('keeps tool models missing from the Pi snapshot or from OpenRouter’s account list', async () => {
+    const ember = {
+      id: 'meta/muse-ember-1.1',
+      name: 'Meta: Muse Ember 1.1',
+      supported_parameters: ['tools', 'reasoning'],
+      architecture: { input_modalities: ['text', 'image', 'audio'] },
+      pricing: { prompt: '0.00000007', completion: '0.00000035', input_cache_read: '0.000000002' },
+      context_length: 1048576,
+      top_provider: { max_completion_tokens: 943718 },
+    }
+    const glimmer = { ...ember, id: 'meta/muse-glimmer-1.5', name: 'Meta: Muse Glimmer 1.5' }
+    const hits: { path: string; authenticated: boolean }[] = []
     const server = createServer((req, res) => {
-      hits.push(req.url ?? '')
+      hits.push({ path: req.url ?? '', authenticated: Boolean(req.headers.authorization) })
       res.setHeader('content-type', 'application/json')
       if (req.url?.startsWith('/api/models/providers/openrouter')) {
-        res.setHeader('last-modified', new Date().toUTCString())
-        res.end(JSON.stringify({ models: [OLD, FLASH] }))
-      } else if (req.url?.startsWith('/api/v1/models/user')) {
-        // OpenRouter's own list of what the key may use.
-        res.end(JSON.stringify({ data: [{ id: OLD.id }, { id: FLASH.id }] }))
+        res.setHeader('last-modified', 'Thu, 01 Jan 2099 00:00:00 GMT')
+        // Pi has Ember, but not Glimmer. The key's listing has Glimmer, but not Ember: Pi's
+        // intersection lost both on this machine, even though the public API had both.
+        res.end(JSON.stringify({ models: [OLD, { ...FLASH, id: ember.id, name: ember.name }] }))
+      } else if (req.url === '/api/v1/models/user') {
+        res.end(
+          JSON.stringify({ data: [{ id: OLD.id }, { id: glimmer.id, context_length: 65536 }] }),
+        )
+      } else if (req.url === '/api/v1/models') {
+        res.end(
+          JSON.stringify({
+            data: [
+              ember,
+              glimmer,
+              { id: 'new/no-price-yet', supported_parameters: ['tools'] },
+              { id: 'new/no-tools', supported_parameters: ['temperature'] },
+            ],
+          }),
+        )
       } else {
         res.statusCode = 404
         res.end('{}')
@@ -219,22 +303,37 @@ describe('pi’s own refresh, against a remote of the test’s own', () => {
         env,
         offline: false,
         catalogBaseUrl: base,
+        openRouterBaseUrl: `${base}/api/v1`,
         refresh: refreshInChild(env),
       })
       expect(await catalog.freshen()).toEqual(['openrouter'])
-      expect(hits.some((one) => one.startsWith('/api/models/providers/openrouter'))).toBe(true)
-      const offered = (await availableModels(home, env)).map((one) => ({
-        provider: one.provider,
-        id: one.id.slice(one.provider.length + 1),
-        name: one.name,
-      }))
-      expect(resolveSaid('mistral 5 flash', offered)).toEqual({
-        ok: true,
-        provider: 'openrouter',
-        id: 'mistralai/mistral-5-flash',
+      const models = await availableModels(home, env)
+      expect(models.find((model) => model.id === `openrouter/${ember.id}`)).toMatchObject({
+        name: ember.name,
+        contextWindow: 1048576,
+        price: { input: 0.07, output: 0.35, cacheRead: 0.002, cacheWrite: 0 },
       })
+      expect(models.find((model) => model.id === `openrouter/${glimmer.id}`)?.contextWindow).toBe(
+        65536,
+      )
+      expect(models.map((model) => model.id)).toContain('openrouter/new/no-price-yet')
+      expect(models.map((model) => model.id)).not.toContain('openrouter/new/no-tools')
+      expect(hits).toEqual([
+        { path: '/api/v1/models', authenticated: false },
+        { path: '/api/v1/models/user', authenticated: true },
+      ])
       const store = JSON.parse(readFileSync(join(dir, 'models-store.json'), 'utf8'))
       expect(store.openrouter.checkedAt).toBeGreaterThan(NOW - DAY_MS)
+      const runtime = await ModelRuntime.create({
+        authPath: join(dir, 'auth.json'),
+        modelsPath: join(dir, 'models.json'),
+        allowModelNetwork: false,
+      })
+      expect(runtime.getModel('openrouter', ember.id)).toMatchObject({
+        reasoning: true,
+        input: ['text', 'image'],
+        maxTokens: 943718,
+      })
     } finally {
       await new Promise((resolve) => server.close(resolve))
     }
