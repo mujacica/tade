@@ -12,6 +12,7 @@ declare module '*/desk/setup-flow.js' {
   export interface AppStep {
     say: string
     copy?: string | null
+    keepOffered?: boolean
     open?: string
     openSays?: string
     field?: { name: string; label: string; placeholder?: string; plain?: boolean }

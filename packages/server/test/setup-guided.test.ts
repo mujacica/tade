@@ -494,3 +494,79 @@ describe('Connect Jira in one form', () => {
     )
   })
 })
+
+describe('the live check, the moment a connection’s keys are kept', () => {
+  it('asks Linear as the app and says the workspace, or says why Linear did not take it', async () => {
+    const { FakeLinear, CLIENT_ID, CLIENT_SECRET } = await import('@tade/integrations-linear/fake')
+    const linear = await new FakeLinear().start()
+    try {
+      const { call } = await desk({
+        origin: () => 'https://tade.example',
+        checks: {
+          linear: { graphql: `${linear.url}/graphql`, token: `${linear.url}/oauth/token` },
+        },
+      })
+      const kept = await call('/v1/setup/hooks', {
+        values: { 'linear.client_id': CLIENT_ID, 'linear.client_secret': CLIENT_SECRET },
+      })
+      expect(kept).toMatchObject({
+        status: 200,
+        json: { checked: { ok: true, said: expect.stringMatching(/^Linear took it/) } },
+      })
+      const wrong = await call('/v1/setup/hooks', {
+        values: { 'linear.client_secret': 'not-the-secret-0123456789' },
+      })
+      expect(wrong.json.checked).toMatchObject({
+        ok: false,
+        said: expect.stringMatching(/^Linear did not take it/),
+      })
+    } finally {
+      await linear.close()
+    }
+  })
+
+  it('asks Notion what is shared with the integration, and says how many pages', async () => {
+    const notion = (async (input: string | URL, init?: RequestInit) => {
+      const token = new Headers(init?.headers).get('authorization')
+      if (String(input) !== 'https://notion.test/v1/search')
+        return Response.json({}, { status: 404 })
+      return token === 'Bearer ntn_FAKEFAKEFAKEFAKEFAKEFAKE'
+        ? Response.json({ results: [{}, {}, {}], has_more: false })
+        : Response.json({ message: 'API token is invalid.' }, { status: 401 })
+    }) as typeof fetch
+    const { call } = await desk({ fetch: notion, checks: { notion: 'https://notion.test' } })
+    const kept = await call('/v1/setup/hooks', {
+      values: { 'notion.token': 'ntn_FAKEFAKEFAKEFAKEFAKEFAKE' },
+    })
+    expect(kept.json.checked).toEqual({ ok: true, said: 'Notion took it: 3 pages shared.' })
+    const wrong = await call('/v1/setup/hooks', {
+      values: { 'notion.token': 'ntn_WRONGWRONGWRONGWRONGWRONG' },
+    })
+    expect(wrong.json.checked).toEqual({
+      ok: false,
+      said: 'Notion did not take it (401): API token is invalid.',
+    })
+  })
+})
+
+describe('Notion’s verification token', () => {
+  it('is kept with one press of the owner’s once Notion sent it, and refused before', async () => {
+    let offered: string | null = null
+    const { home, call } = await desk({
+      offered: (source) => (source === 'notion' ? offered : null),
+    })
+    const before = await call('/v1/setup/notion/verified', {})
+    expect(before).toMatchObject({
+      status: 409,
+      json: { why: expect.stringContaining('press Verify') },
+    })
+    offered = 'secret_FAKEFAKEFAKEFAKEFAKEFAKE'
+    expect(await call('/v1/setup/notion/verified', {})).toEqual({
+      status: 200,
+      json: { kept: ['hooks.notion'], applies: 'now' },
+    })
+    expect(readFileSync(join(home, 'config.yaml'), 'utf8')).toContain(
+      'webhook_token: secret_FAKEFAKEFAKEFAKEFAKEFAKE',
+    )
+  })
+})

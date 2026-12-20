@@ -265,6 +265,9 @@ describe('an app’s steps', () => {
     expect(named[3]?.copy).toBeUndefined()
     const sent = notion({ origin, offered: { notion: 'secret_FAKEFAKEFAKEFAKEFAKEFAKE' } })
     expect(sent[3]?.copy).toBe('secret_FAKEFAKEFAKEFAKEFAKEFAKE')
+    // Once Notion sent it, it is kept with one press, never pasted back here.
+    expect(sent[3]).toMatchObject({ keepOffered: true })
+    expect(fields(sent)).toEqual(['notion.token'])
   })
 
   it('give Jira’s account, its token and its webhook, every one a field the desk keeps', () => {

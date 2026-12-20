@@ -31,6 +31,7 @@ import { changeOf, heldIn } from '@tade/workbench/config-changes'
 import { canonicalText, type Environments } from './environments.ts'
 import { type AppMade, GithubMakings } from './github-making.ts'
 import { connectJira, JiraRefused } from './jira-connecting.ts'
+import { type Checked, type CheckOptions, checkLinear, checkNotion } from './live-check.ts'
 import { connectMcpSignIn } from './mcp-oauth.ts'
 import { giveModelDefaults } from './model-defaults.ts'
 import { keysPath, keyVariable, readNodeKeys, writeNodeKey } from './node-keys.ts'
@@ -434,6 +435,8 @@ export interface SetupOptions {
   slackApi?: string
   /** OpenRouter's address, where a test hands a fake's (`openrouter-making.ts`). */
   openrouterUrl?: string
+  /** Where the live checks ask Linear and Notion, where a test points them at fakes (`live-check.ts`). */
+  checks?: Omit<CheckOptions, 'fetch'>
   /** Sentry's address, where a test hands a fake's or the server uses a self-hosted Sentry (`sentry-making.ts`). */
   sentryUrl?: string
   /** What runs cloudflared for the Cloudflare sign-in, where a test hands its own (`tunnel-login.ts`). */
@@ -992,6 +995,21 @@ export class Setup {
       )
     }
 
+    if (path === '/v1/setup/notion/verified') {
+      // The verification token Notion delivered, kept at the owner's press — never by its arriving,
+      // because anybody may post to the door (`offeredSecrets`). The same token goes in Notion's Verify box.
+      const offered = this.opts.offered?.('notion') ?? null
+      if (offered === null)
+        return deny(
+          res,
+          409,
+          'Notion has sent no verification token in the last hour: press Verify on its Webhooks tab first',
+        )
+      await this.keep(WRITES['hooks.notion'].config, offered, true, user)
+      send(res, 200, { kept: ['hooks.notion'], applies: 'now' })
+      return true
+    }
+
     if (path === '/v1/setup/jira/connect') {
       // The site and email typed, the token pasted: the id read, the webhook registered where it may be.
       let got: Awaited<ReturnType<typeof connectJira>>
@@ -1206,7 +1224,10 @@ export class Setup {
       // itself where it can (`settleRestart`), so nobody presses anything.
       const waits = restartPending(this.atStart, heldIn(this.configPath))
       const again = waits.length > 0 ? await this.settleRestart() : false
+      // Linear's or Notion's keys kept: asked something at once, and the answer said under the press.
+      const checked = await this.liveCheck(writes.map(([name]) => name))
       send(res, 200, {
+        ...(checked ? { checked } : {}),
         kept: writes.map(([name]) => name),
         applies:
           waits.length === 0
@@ -1269,6 +1290,47 @@ export class Setup {
 
   /** What GitHub last said of the App's installations, kept a minute (`installedNow`). */
   private installedAsked: { at: number; installed: SetupFacts['installed'] } | null = null
+
+  /**
+   * The live check for what a write kept (`live-check.ts`): Linear's app where
+   * its keys were kept, Notion's integration where its token was. Read back
+   * from the config as the integration reads it, the environment winning.
+   * Null where the write kept nothing a check is for.
+   */
+  private async liveCheck(names: readonly string[]): Promise<Checked | null> {
+    const loaded = await loadConfig(this.configPath)
+    const extensions = loaded.ok ? loaded.config.extensions : {}
+    const read = (one: { key: string; env: readonly string[] }, extension = 'intake') =>
+      findSecret({
+        settings: extensions[extension],
+        key: one.key,
+        env: process.env,
+        variables: [...one.env],
+      })?.value.trim() || null
+    const checks = {
+      ...(this.opts.fetch ? { fetch: this.opts.fetch } : {}),
+      ...(this.opts.checks ?? {}),
+    }
+    if (names.some((one) => one.startsWith('linear.'))) {
+      const token = read(LINEAR_AGENT.token)
+      const clientId = read(LINEAR_AGENT.clientId)
+      const clientSecret = read(LINEAR_AGENT.clientSecret)
+      if (token) return checkLinear({ token }, checks)
+      if (clientId && clientSecret) return checkLinear({ clientId, clientSecret }, checks)
+      return {
+        ok: false,
+        said: 'Linear is not checked until its client ID and client secret are both kept.',
+      }
+    }
+    if (names.includes('notion.token')) {
+      const token = read(
+        { key: NOTION_CONNECTION.key, env: [...NOTION_CONNECTION.env] },
+        NOTION_CONNECTION.extension,
+      )
+      return token ? checkNotion(token, checks) : null
+    }
+    return null
+  }
 
   /**
    * The scopes the manifest asks for that the bot token lacks, asked of Slack

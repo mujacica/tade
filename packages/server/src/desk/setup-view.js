@@ -252,6 +252,11 @@ export function setupScreens({
    * the one command where nothing here would.
    */
   async function keptSaid(done, key) {
+    // A live check of what was kept (Linear's app, Notion's integration): what it proved, or why not.
+    if (done?.checked)
+      return done.checked.ok
+        ? { ok: `Kept. ${done.checked.said} Nothing restarted.` }
+        : explain(done.checked.said)
     if (done?.applies === 'now') return { ok: 'Kept. In use now: nothing restarts.' }
     if (done?.applies !== 'after a quiet restart, by itself')
       return {
@@ -1464,6 +1469,23 @@ export function setupScreens({
           {},
           one.say,
           one.copy ? copyLine(one.copy) : null,
+          // A token the platform sent, kept at this press rather than pasted back (`/v1/setup/notion/verified`).
+          one.keepOffered
+            ? acts(
+                button(
+                  'Keep the token Notion sent',
+                  () =>
+                    run('notion-verified', 'Keeping it…', async () =>
+                      keptSaid(
+                        await write('hooks', '/v1/setup/notion/verified', {}),
+                        'notion-verified',
+                      ),
+                    ),
+                  'quiet',
+                ),
+              )
+            : null,
+          one.keepOffered ? answerOf('notion-verified') : null,
           // Every URL the app sends to, each named by where it goes in Slack's settings.
           ...(one.urls ?? []).map((at) =>
             h('div', { class: 'url' }, h('span', { class: 'muted' }, at.label), copyLine(at.url)),

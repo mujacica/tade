@@ -371,9 +371,9 @@ export function appSteps(app) {
             },
             app.offered
               ? {
-                  say: 'Notion sent this verification token. Paste it into Notion’s Verify box, and here.',
+                  say: 'Notion sent this verification token. Paste it into Notion’s Verify box, and keep it here with one press.',
                   copy: app.offered,
-                  field: { name: 'hooks.notion', label: 'Verification token' },
+                  keepOffered: true,
                 }
               : {
                   say: 'Notion then sends this server a verification token: it appears here. Paste it into Notion’s Verify box, and here.',
