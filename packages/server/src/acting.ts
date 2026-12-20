@@ -6,6 +6,7 @@ import type { ReadAsk, Readed, Viewed } from '@tade/protocol/place'
 import {
   AtMachine,
   boundTo,
+  type ConnectCall,
   type From,
   Moved,
   NotOffered,
@@ -16,6 +17,7 @@ import {
   OutOfScope,
   type ParkCall,
   Receipts,
+  signedRev,
   TooMuch,
   targetOf,
   taskRev,
@@ -26,6 +28,7 @@ import {
 import { bodyPlace, HERE, NoSuchPlace, PLACE_ID, type PlaceSource } from '@tade/web/places'
 import type { Verb } from '@tade/web/verbs'
 import { NoTaskFile, ParkMovedOn, readTaskFile, setParked } from '@tade/workbench/tasks'
+import type { McpSignIn } from './mcp-oauth.ts'
 
 // Acts on the server (design §8.4): `act(verb, target, was, key)` is the away
 // view's own vocabulary, read by its own closed table (`@tade/web`'s
@@ -38,15 +41,20 @@ import { NoTaskFile, ParkMovedOn, readTaskFile, setParked } from '@tade/workbenc
 // its agents, queue and checks, behind the receipts here. With
 // none holding it, what the server holds itself is what it does: it keeps task
 // files, so `park` is real, refused by `was` when the task moved on since the
-// screen showed it, and every other verb answers in a sentence rather than
-// pretending.
+// screen showed it; and it holds the door a tool server's browser sign-in
+// begins through (`mcp-oauth.ts`, the one the desk's Setup row presses), so
+// `connect` is real too, begun for the asking user. Every other verb answers
+// in a sentence rather than pretending.
 // **No verb asks for a passkey of its own** (the two doors, as the away view's):
 // a browser's session is its passkey login, local Tade's its device key, and
 // the server checks every act by who the device is (`refuses`) whatever it says.
 
-/** What a verb answers while no Tade of the asker's holds the server: only `park` is the server's own. */
+/**
+ * What a verb answers while no Tade of the asker's holds the server: only
+ * `park` and `connect` are the server's own.
+ */
 export const NOT_ON_THE_SERVER_YET =
-  'the server cannot do that yet: your Tade on it is not running, and until it is only park is done here'
+  'the server cannot do that yet: your Tade on it is not running, and until it is only park and connect are done here'
 
 /** A task's revision on the server: the away view's own rule, over what the server holds of it. */
 export async function serverTaskRev(home: string, task: string): Promise<string | null> {
@@ -55,19 +63,68 @@ export async function serverTaskRev(home: string, task: string): Promise<string 
   return taskRev({ ...noFacts(), parked: file.parked === true })
 }
 
+/**
+ * The server's own door for a tool server's browser sign-in (`mcp-oauth.ts`),
+ * the one the desk's Setup row presses: each server that is on and signs in
+ * through a browser as the asking user has it, and the address their browser
+ * is sent to when one is begun. Absent where the server begins none, and
+ * `connect` is then refused in words.
+ */
+export interface SignInDoor {
+  rows(user: string): Promise<McpSignIn[]>
+  begin(user: string, server: string): Promise<string>
+}
+
 class ServerActing {
   private readonly home: string
   private readonly append: (input: EventInput) => Promise<TadeEvent>
   private readonly user: string
+  private readonly signIn: SignInDoor | null
 
-  constructor(home: string, append: (input: EventInput) => Promise<TadeEvent>, user: string) {
+  constructor(
+    home: string,
+    append: (input: EventInput) => Promise<TadeEvent>,
+    user: string,
+    signIn: SignInDoor | null = null,
+  ) {
     this.home = home
     this.append = append
     this.user = user
+    this.signIn = signIn
   }
 
   unlocked(): boolean {
     return true
+  }
+
+  /**
+   * Begin a tool server's browser sign-in, where it is on and has none kept:
+   * the same door the desk's Setup row presses, begun for the asking user,
+   * whose browser is sent to the address it answers. Nothing of the sign-in
+   * comes here; only that it began, or why not.
+   */
+  async connect(call: ConnectCall): Promise<Outcome> {
+    const door = this.signIn
+    if (door === null)
+      throw new NotOffered('this server begins no browser sign-in: connect from the desk’s Setup')
+    const one = (await door.rows(this.user)).find((each) => each.name === call.name)
+    if (one === undefined)
+      throw new NotThere(
+        `there is no server called ${call.name} that is on and signs in through a browser`,
+      )
+    if (one.signedIn === null)
+      throw new NotOffered(
+        `your sign-in with ${one.title} could not be read: ${one.problem ?? 'no reason given'}`,
+      )
+    const now = signedRev(one.signedIn)
+    if (now !== call.was) throw new Moved(`${call.name} has changed since`, now)
+    if (one.signedIn) return { did: false, rev: now, said: 'It is connected already.' }
+    const url = await door.begin(this.user, call.name)
+    return {
+      did: true,
+      rev: now,
+      said: `Open ${url} in a browser to finish signing in to ${one.title}`,
+    }
   }
 
   async park(call: ParkCall, from: From): Promise<Outcome> {
@@ -106,7 +163,7 @@ class ServerActing {
   }
 }
 
-/** Every verb the table has, each refused in words but `park`. */
+/** Every verb the table has, each refused in words but `park` and `connect`. */
 function actingFor(acting: ServerActing): WebActing {
   return new Proxy(acting as unknown as WebActing, {
     get(target, name, receiver) {
@@ -139,17 +196,20 @@ export class ServerActs {
   private readonly append: (input: EventInput) => Promise<TadeEvent>
   private readonly receipts: Receipts
   private readonly clock: () => number
+  private readonly signIn: SignInDoor | null
 
   private constructor(
     home: string,
     append: (input: EventInput) => Promise<TadeEvent>,
     receipts: Receipts,
     clock: () => number,
+    signIn: SignInDoor | null,
   ) {
     this.home = home
     this.append = append
     this.receipts = receipts
     this.clock = clock
+    this.signIn = signIn
   }
 
   static async open(opts: {
@@ -171,10 +231,23 @@ export class ServerActs {
      * device is the server's own record of, never from what it says.
      */
     refuses?: (user: string, task: string | null) => string | null
+    /**
+     * The server's own door for a tool server's browser sign-in
+     * (`mcp-oauth.ts`), the one the desk's Setup row presses. While no Tade of
+     * the asker's holds the server, `connect` runs on it; every other verb but
+     * `park` is still refused in words.
+     */
+    signIn?: SignInDoor
   }): Promise<ServerActs> {
     const receipts = new Receipts({ home: opts.home, epoch: opts.epoch, tell: opts.tell })
     await receipts.open()
-    const acts = new ServerActs(opts.home, opts.append, receipts, opts.clock ?? Date.now)
+    const acts = new ServerActs(
+      opts.home,
+      opts.append,
+      receipts,
+      opts.clock ?? Date.now,
+      opts.signIn ?? null,
+    )
     if (opts.refuses) acts.refuses = opts.refuses
     if (opts.places) acts.places = opts.places
     return acts
@@ -476,10 +549,11 @@ export class ServerActs {
       }
     // The user's own Tade, where one holds the server: every verb, run by the
     // window's own acting half over its agents, queue and checks. Until one
-    // does, what the server itself holds (`park`), and the rest said in words.
+    // does, what the server itself holds (`park`, and a sign-in begun through
+    // its own door), and the rest said in words.
     const acting =
       this.held.get(asker.user)?.acting ??
-      actingFor(new ServerActing(this.home, this.append, asker.user))
+      actingFor(new ServerActing(this.home, this.append, asker.user, this.signIn))
     let outcome: Outcome
     try {
       outcome = await this.receipts.while(asked.key, () =>

@@ -25,6 +25,7 @@ import { LinkServer } from '@tade/protocol/serve'
 import { carriedOf, noReporter, type Reporter } from '@tade/telemetry'
 import {
   HookDoor,
+  NotOffered,
   pairKeyOf,
   bodyOf as refusalBody,
   type WebActing,
@@ -66,6 +67,7 @@ import { Hub } from './hub.ts'
 import { Lending, type NodeAsk } from './lending.ts'
 import { type Lanes, ServerBackend } from './link.ts'
 import { Looks } from './looks.ts'
+import { connectMcpSignIn, mcpSignIns } from './mcp-oauth.ts'
 import { Nodes } from './nodes.ts'
 import { ServerNotes } from './notes.ts'
 import { PREVIEW_LINES, Previews } from './previews.ts'
@@ -1094,6 +1096,21 @@ export class Server {
       clock,
       refuses: (user, task) => actRefusal(this.people, this.identityNow.mode, user, task),
       places: (user) => this.placesFor(user),
+      // The server's own door for a tool server's browser sign-in, the one the
+      // desk's Setup row presses (`mcp-oauth.ts`): begun for the asking user,
+      // and refused in words while the server has no public name a callback
+      // can come back to.
+      signIn: {
+        rows: (user) => mcpSignIns({ home: this.home, user }),
+        begin: async (user, server) => {
+          const origin = this.link?.originNow ?? null
+          if (origin === null)
+            throw new NotOffered(
+              'this server has no public name a sign-in can call back to: connect from the desk’s Setup',
+            )
+          return connectMcpSignIn({ home: this.home, origin, user, server })
+        },
+      },
     })
     this.acts = acts
     const note = (

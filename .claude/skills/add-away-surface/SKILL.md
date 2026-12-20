@@ -1136,7 +1136,9 @@ first.** What breaks quietly:
   with other words is refused), an act goes through the away view's own `verbFor`, `boundTo` and
   `Receipts`. While the user's own Tade holds the server (`ServerActs.hold`, from
   `cli/src/server-tade.ts`) every verb is its acting half's, the same as the away view's; until then
-  only `park` runs and the rest is refused in words (`NOT_ON_THE_SERVER_YET`). **A refusal the acting
+  only `park` and `connect` run — the server's own task files, and its own door for a tool server's
+  browser sign-in (`mcp-oauth.ts`, the one the desk's Setup row presses, begun for the asking user) —
+  and the rest is refused in words (`NOT_ON_THE_SERVER_YET`). **A refusal the acting
   half throws is an answer**, as `acted.ts` says it: `Moved` and `NotThere` are an outcome kept by its
   key, `NotOffered` and its kind are `refused` in their words, anything else leaves the key `unsure`.
 - **Local Tade acts on a server as the away view's verbs, never a tool call**: a note about a project

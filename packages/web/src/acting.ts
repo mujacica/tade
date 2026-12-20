@@ -536,6 +536,9 @@ export interface ConnectCall {
   name: string
 }
 
+/** Whether a tool server has a sign-in kept, in the word a Connect press's `was` carries. */
+export const signedRev = (signedIn: boolean): string => (signedIn ? 'signed' : 'unsigned')
+
 /** A draft template. What was shown of it is `was`. */
 export interface PublishCall {
   was: string

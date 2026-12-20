@@ -23,6 +23,7 @@ import {
   type OpenCall,
   type Outcome,
   type SetCall,
+  signedRev,
   type TemplateCall,
   type ToolCall,
   type UpdateCall,
@@ -42,7 +43,7 @@ import type { PlainFace } from './web-plain.ts'
 import { chatsRev, closedChatKey, foldersRev, openChatKey, otherChatKey } from './web-plain-rest.ts'
 import { settingRev } from './web-plain-settings.ts'
 import { templateRev } from './web-plain-templates.ts'
-import { onRev, signedRev } from './web-plain-tools.ts'
+import { onRev } from './web-plain-tools.ts'
 import { updatesRev } from './web-plain-updates.ts'
 import { enable, publish } from './web-plain-whole.ts'
 import { branch, retell, timer, type WorkDoors } from './web-plain-work-acts.ts'

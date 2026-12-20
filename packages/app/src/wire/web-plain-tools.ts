@@ -10,6 +10,7 @@ import {
   plainPaged,
   pressOf,
   rowOf,
+  signedRev,
 } from '@tade/web'
 import type { McpServerShown } from '../panels/extensions/state.ts'
 import { newServerPart } from './web-plain-presses.ts'
@@ -55,9 +56,6 @@ export function extensionsPage(
     ),
   }
 }
-
-/** Whether a server has a sign-in kept, in the word a Connect press is checked against. */
-export const signedRev = (signedIn: boolean): string => (signedIn ? 'signed' : 'unsigned')
 
 /**
  * Connect, on a server that is on, signs in only through a browser and has no
