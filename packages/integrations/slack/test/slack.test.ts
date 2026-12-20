@@ -23,7 +23,7 @@ import {
 } from '../src/fake.ts'
 import { SlackIntegration } from '../src/index.ts'
 import { BOT_EVENTS, manifestLink, slackManifest } from '../src/manifest.ts'
-import { blocksOf, SECTION_MOST, slackText } from '../src/text.ts'
+import { blocksOf, MESSAGE_MOST, SECTION_MOST, slackText, splitSlackText } from '../src/text.ts'
 
 const fakes: FakeSlack[] = []
 const closes: Array<() => Promise<void>> = []
@@ -419,6 +419,19 @@ describe('reading what Slack delivers', () => {
       self,
     )
     expect(outside?.author.id).toBe(`T0OTHERORG:${OUTSIDER}`)
+    // Somebody of another team speaking proves the channel is shared; so does Slack's own flag.
+    expect(outside).toMatchObject({ shared: true })
+    const ours = {
+      type: 'message',
+      channel: CHANNEL,
+      user: PERSON,
+      text: `<@${BOT_USER}> hi`,
+      ts: '2.3',
+    }
+    expect(eventEnvelope(callback(ours), self)).not.toHaveProperty('shared')
+    expect(eventEnvelope({ ...callback(ours), is_ext_shared_channel: true }, self)).toMatchObject({
+      shared: true,
+    })
     const stop = eventEnvelope(
       {
         team_id: TEAM,
@@ -472,24 +485,159 @@ describe('reading what Slack delivers', () => {
 })
 
 describe('what Tade says, as Slack draws it', () => {
-  it('turns Markdown into mrkdwn, escaping what would be a mention', () => {
+  it('turns Markdown into mrkdwn, escaping only what would be a mention', () => {
     expect(slackText('**bold** and [the PR](https://x.test/1) <@U1> & #')).toBe(
       '*bold* and <https://x.test/1|the PR> &lt;@U1&gt; &amp; #',
     )
     expect(slackText('# Heading')).toBe('*Heading*')
+    expect(slackText('## **Already bold**')).toBe('*Already bold*')
+    expect(slackText('~~gone~~, _kept_, "quoted" (and) 50%!')).toBe(
+      '~gone~, _kept_, "quoted" (and) 50%!',
+    )
+    // A link's address cannot end the link it is in.
+    expect(slackText('[x](https://x.test/a?b=1&c=<2>)')).toBe(
+      '<https://x.test/a?b=1&amp;c=%3C2%3E|x>',
+    )
   })
 
-  it('puts buttons under the words, and cuts words a section cannot hold', () => {
+  it('leaves code alone: a fenced block and an inline span keep their ** and #', () => {
+    const fenced = [
+      'Run it:',
+      '```python',
+      '# a comment',
+      'f(**kwargs)',
+      'if a < b: pass',
+      '```',
+      '**done**',
+    ]
+    expect(slackText(fenced.join('\n')).split('\n')).toEqual([
+      'Run it:',
+      '```python',
+      '# a comment',
+      'f(**kwargs)',
+      'if a &lt; b: pass',
+      '```',
+      '*done*',
+    ])
+    expect(slackText('call `f(**kw)` then **go**, see `# not a heading`')).toBe(
+      'call `f(**kw)` then *go*, see `# not a heading`',
+    )
+    expect(slackText('a ``code with ` in it`` and **b**')).toBe('a ``code with ` in it`` and *b*')
+    // A tilde fence, and one closed only by a run as long as it opened with.
+    expect(slackText('~~~\n**x**\n~~~\n**y**')).toBe('~~~\n**x**\n~~~\n*y*')
+    expect(slackText('````\n```\n**x**\n````\n**y**')).toBe('````\n```\n**x**\n````\n*y*')
+  })
+
+  it('wraps a bare Slack user id as a mention, and nothing else that has an @', () => {
+    expect(slackText('ask @U0FAKEAMIR about it')).toBe('ask <@U0FAKEAMIR> about it')
+    expect(slackText('mail a@U0FAKEAMIR, @here, @someone, `@U0FAKEAMIR`')).toBe(
+      'mail a@U0FAKEAMIR, @here, @someone, `@U0FAKEAMIR`',
+    )
+    expect(slackText('@UNOTANIDX')).toBe('@UNOTANIDX')
+  })
+
+  it('splits a long text at a newline or a space, and nothing shorter', () => {
+    expect(splitSlackText('short')).toEqual(['short'])
+    const lines = Array.from({ length: 300 }, (_, n) => `line ${n} ${'x'.repeat(20)}`)
+    const pieces = splitSlackText(lines.join('\n'))
+    expect(pieces.length).toBeGreaterThan(1)
+    for (const piece of pieces) expect(piece.length).toBeLessThanOrEqual(MESSAGE_MOST)
+    expect(pieces.join('\n')).toBe(lines.join('\n'))
+    const words = Array.from({ length: 1_000 }, () => 'word').join(' ')
+    expect(splitSlackText(words).every((one) => one.endsWith('word'))).toBe(true)
+    // One word longer than a message is cut, and nothing is lost.
+    expect(splitSlackText('y'.repeat(MESSAGE_MOST + 5)).join('')).toBe('y'.repeat(MESSAGE_MOST + 5))
+  })
+
+  it('closes a code fence at the end of a piece and opens it again at the start of the next', () => {
+    const code = Array.from({ length: 400 }, (_, n) => `  call(${n}) # ${'z'.repeat(10)}`)
+    const pieces = splitSlackText(['Here:', '```ts', ...code, '```', 'Done.'].join('\n'))
+    expect(pieces.length).toBeGreaterThan(1)
+    for (const piece of pieces) {
+      expect(piece.length).toBeLessThanOrEqual(MESSAGE_MOST)
+      // Every piece's fences come in pairs: each draws as code where it was.
+      expect(piece.split('\n').filter((one) => one.trimStart().startsWith('```'))).toHaveLength(2)
+    }
+    expect(pieces[1]?.startsWith('```ts\n')).toBe(true)
+    expect(pieces.at(-1)?.endsWith('```\nDone.')).toBe(true)
+  })
+
+  it('puts buttons under the words, in as many sections as the words need', () => {
     expect(blocksOf('x', undefined)).toBeUndefined()
-    const blocks = blocksOf('y'.repeat(SECTION_MOST + 10), [
+    const blocks = blocksOf(`${'y '.repeat(SECTION_MOST)}`.trim(), [
       { action: 'stop', label: 'Stop', value: 't', style: 'danger' },
       { action: 'open', label: 'Open in Tade', value: 'o', url: 'https://x.test' },
-    ]) as Array<{ text?: { text: string }; elements?: unknown[] }>
-    expect(blocks[0]?.text?.text).toHaveLength(SECTION_MOST)
-    expect(blocks[1]?.elements).toMatchObject([
+    ]) as Array<{ type: string; text?: { text: string }; elements?: unknown[] }>
+    const sections = blocks.filter((one) => one.type === 'section')
+    expect(sections).toHaveLength(2)
+    for (const one of sections) expect(one.text?.text.length).toBeLessThanOrEqual(SECTION_MOST)
+    expect(blocks.at(-1)?.elements).toMatchObject([
       { action_id: 'stop~0', style: 'danger' },
       { action_id: 'open~1', url: 'https://x.test' },
     ])
+    // Too long for one message and with nothing to press: still whole, in sections.
+    expect(blocksOf('w '.repeat(MESSAGE_MOST), undefined)?.length).toBe(3)
+  })
+
+  it('says a long reply as several messages in order, each once, under keys made from its own', async () => {
+    const fake = await fakeSlack()
+    const slack = fake.integration()
+    const at = { integration: 'slack', place: DM, thread: fake.dm('tell me everything').ts }
+    const long = Array.from({ length: 500 }, (_, n) => `point ${n}: ${'q'.repeat(12)}`).join('\n')
+    const receipt = await slack.say(at, { text: long }, 'long')
+    const shown = fake.shownIn(at)
+    expect(shown.length).toBeGreaterThan(1)
+    for (const one of shown) expect(one.text.length).toBeLessThanOrEqual(MESSAGE_MOST)
+    expect(shown.map((one) => one.text).join('\n')).toBe(long)
+    expect(receipt.external).toBe(shown.at(-1)?.external)
+    const keys = (fake.messages.get(DM) ?? []).flatMap((one) =>
+      one.metadata ? [one.metadata.event_payload.key] : [],
+    )
+    expect(keys).toEqual(shown.map((_, n) => `long#${n + 1}`))
+    // Said again under its key: nothing more.
+    await slack.say(at, { text: long }, 'long')
+    expect(fake.shownIn(at)).toHaveLength(shown.length)
+    // A server that started again and may have said it reads each piece back rather than say it twice.
+    const after = fake.integration()
+    after.mayHaveSaid('long')
+    await after.say(at, { text: long }, 'long')
+    expect(fake.shownIn(at)).toHaveLength(shown.length)
+  })
+
+  it('tries a long reply again without saying twice a piece Slack took', async () => {
+    const fake = await fakeSlack()
+    const slack = fake.integration()
+    const at = { integration: 'slack', place: DM, thread: fake.dm('again').ts }
+    const long = Array.from({ length: 300 }, (_, n) => `point ${n}: ${'q'.repeat(12)}`).join('\n')
+    const pieces = splitSlackText(long).length
+    expect(pieces).toBeGreaterThan(1)
+    // Slack took the first piece and its answer was lost: the whole is refused, and tried again.
+    fake.loseNextAnswer('chat.postMessage')
+    await expect(slack.say(at, { text: long }, 'k')).rejects.toBeInstanceOf(IntegrationUnreachable)
+    expect(fake.shownIn(at)).toHaveLength(1)
+    await slack.say(at, { text: long }, 'k')
+    expect(fake.shownIn(at)).toHaveLength(pieces)
+    expect(
+      fake
+        .shownIn(at)
+        .map((one) => one.text)
+        .join('\n'),
+    ).toBe(long)
+  })
+
+  it('keeps a long message with buttons one message where it is edited, its text a fit', async () => {
+    const fake = await fakeSlack()
+    const slack = fake.integration()
+    const at = { integration: 'slack', place: DM, thread: fake.dm('plan').ts }
+    const first = await slack.say(
+      at,
+      { text: 'On it.', buttons: [{ action: 'stop', label: 'Stop', value: 't' }] },
+      'p1',
+    )
+    await slack.say(at, { text: 'w '.repeat(MESSAGE_MOST), replaces: first }, 'p2')
+    const update = fake.seen.filter((one) => one.method === 'chat.update').at(-1)
+    expect(String(update?.args.text).length).toBeLessThanOrEqual(MESSAGE_MOST)
+    expect(fake.shownIn(at)).toHaveLength(1)
   })
 })
 

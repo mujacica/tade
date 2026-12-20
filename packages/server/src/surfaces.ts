@@ -474,6 +474,14 @@ export class Surfaces {
   private readonly markRefused = new Set<string>()
   /** Identities the owner said are not theirs: asked about once, then somebody else. */
   private readonly notTheirs = new Set<string>()
+  /**
+   * Places shared with another organisation, by `<integration>:<place>`, as a
+   * message there said: a press there counts for nothing though its own
+   * envelope may not say so.
+   */
+  private readonly sharedPlaces = new Set<string>()
+  /** Each platform's passed-over messages: when its last `surface_passed` line was, and how many since. */
+  private readonly passing = new Map<string, { at: number; since: number }>()
 
   constructor(opts: SurfacesOptions) {
     this.opts = opts
@@ -1041,11 +1049,22 @@ export class Surfaces {
       return
     }
     if (envelope.kind === 'message') {
+      // A place shared with another organisation takes no requests, a linked person's neither.
+      if (envelope.shared) {
+        this.sharedPlaces.add(`${integration.name}:${envelope.at.place}`)
+        if (envelope.direct || this.talking.has(surface) || task !== undefined)
+          this.tellShared(integration, envelope)
+        else this.passOver(envelope, 'it was said in a channel shared with another organisation')
+        return
+      }
       if (task !== undefined) {
         void this.onTaskThread(this.tasks.get(task)!, envelope, user)
         return
       }
-      if (!envelope.direct && !this.talking.has(surface)) return
+      if (!envelope.direct && !this.talking.has(surface)) {
+        this.passOver(envelope, 'it was not said to Tade, in a thread Tade is not in')
+        return
+      }
       // `link BCDF-GHJK`, said by the platform's own author: whatever they are linked to now.
       const code = LINK_SAID.exec(envelope.text.trim())?.[1]
       if (code !== undefined) {
@@ -1069,6 +1088,14 @@ export class Surfaces {
     }
     // A press came: this platform's buttons reach the server, so they may be offered.
     if (envelope.kind === 'press') this.pressesSeen.add(integration.name)
+    // A press in a place shared with another organisation counts for nothing, the owner's neither.
+    if (
+      envelope.kind === 'press' &&
+      (envelope.shared || this.sharedPlaces.has(`${integration.name}:${envelope.at.place}`))
+    ) {
+      void this.refusePress(integration, envelope, SHARED_PRESS)
+      return
+    }
     // A press on a blueprint card: only the owner's counts, and anybody else's is told so.
     if (envelope.kind === 'press' && envelope.value.startsWith(BLUEPRINT_PRESS)) {
       void this.blueprintPress(integration, envelope, user)
@@ -1127,6 +1154,55 @@ export class Surfaces {
         { user: this.ownerOf() },
       ),
     )
+  }
+
+  /**
+   * Somebody spoke to Tade in a place shared with another organisation: told
+   * once there why nothing starts, and nothing runs (Junior's rule,
+   * `getsentry/junior@f6836eb:design/slack.md` — no message there starts a
+   * turn, even a person in the organisation's).
+   */
+  private tellShared(integration: Integration, envelope: Extract<Envelope, { kind: 'message' }>) {
+    this.passOver(envelope, 'it was said in a channel shared with another organisation')
+    void this.queue(envelope.at, 'why nothing starts in a shared channel', () =>
+      this.say(
+        envelope.at,
+        `shared:${integration.name}:${envelope.at.place}`,
+        { text: SHARED_SAID },
+        { user: this.ownerOf() },
+      ),
+    )
+  }
+
+  /**
+   * A message heard and passed over, written down as why (`surface_passed`,
+   * `trace`): never its words or its author. Anybody in a channel causes
+   * these, so it is one line a minute per platform carrying how many
+   * (`PASSED_EVERY_MS`), as the door bounds its refusals.
+   */
+  private passOver(envelope: Extract<Envelope, { kind: 'message' }>, why: string): void {
+    const now = this.clock()
+    const kept = this.passing.get(envelope.at.integration)
+    if (kept && now - kept.at < PASSED_EVERY_MS) {
+      kept.since += 1
+      return
+    }
+    this.passing.set(envelope.at.integration, { at: now, since: 0 })
+    void this.opts
+      .append({
+        type: 'surface_passed',
+        actor: `integration:${envelope.at.integration}`,
+        detail: {
+          integration: envelope.at.integration,
+          place: envelope.at.place,
+          thread: envelope.at.thread,
+          why,
+          count: 1 + (kept?.since ?? 0),
+        },
+      })
+      .catch((cause: unknown) =>
+        this.opts.trouble(`why a message was passed over was not written down: ${words(cause)}`),
+      )
   }
 
   /**
@@ -1510,8 +1586,8 @@ export class Surfaces {
       LINK_YOURS,
     ].join('\n')
     const options = [
-      { label: 'Take it on', value: `${PROPOSAL}yes|${envelope.id}` },
-      { label: 'Decline', value: `${PROPOSAL}no|${envelope.id}` },
+      { label: TAKE_IT_ON, value: `${PROPOSAL}yes|${envelope.id}` },
+      { label: DECLINE, value: `${PROPOSAL}no|${envelope.id}` },
     ]
     await this.queue(
       envelope.at,
@@ -1789,16 +1865,21 @@ export class Surfaces {
       const told = this.posted.get(toldKey(`${PROPOSED}${id}`))
       if (proposal.receipt) {
         const receipt = proposal.receipt
+        // Its buttons become who chose what, so a screen drawn before has nothing left to press.
+        const chose = choseLine(this.nameOf(user), yes ? TAKE_IT_ON : DECLINE)
         void this.queue(receipt.at, 'what the owner decided', () =>
           this.say(
             receipt.at,
             `${PROPOSED}${id}:${yes ? 'yes' : 'no'}`,
             {
-              text: !told
-                ? decided
-                : yes
-                  ? `${proposal.name ?? 'Somebody'} asked for something, and you said yes: it is answered where they asked.`
-                  : `${proposal.name ?? 'Somebody'} asked for something, and you declined: nothing was started.`,
+              text: [
+                !told
+                  ? decided
+                  : yes
+                    ? `${proposal.name ?? 'Somebody'} asked for something, and you said yes: it is answered where they asked.`
+                    : `${proposal.name ?? 'Somebody'} asked for something, and you declined: nothing was started.`,
+                chose,
+              ].join('\n'),
               buttons: [],
               replaces: receipt,
             },
@@ -1956,6 +2037,11 @@ export class Surfaces {
         this.say(at, key, { text }, { user }),
       )
     return text
+  }
+
+  /** What a user is called on this server, for a sentence: their name, or their id where they gave none. */
+  private nameOf(user: string): string {
+    return this.opts.people().users.find((one) => one.id === user)?.name ?? user
   }
 
   /** A user's own id on a platform, where they linked one there. */
@@ -2686,6 +2772,31 @@ export function forThread(text: string): string | null {
   }
   return parts.length > 0 ? parts.join('\n\n') : null
 }
+
+/** A proposal's two options, as its buttons and the line that takes their place say them. */
+const TAKE_IT_ON = 'Take it on'
+const DECLINE = 'Decline'
+
+/**
+ * The line an answered control's buttons become: who chose which. Re-written
+ * for Tade from Junior's answered cards (`getsentry/junior@f6836eb:
+ * packages/junior/src/chat/slack/inbox-item-card.ts`), whose buttons are
+ * replaced by the answer once one is taken.
+ */
+export function choseLine(who: string, what: string): string {
+  return `${who.replace(/[_*~`\n]/g, ' ').trim()} chose **${what}**`
+}
+
+/** How often a platform's passed-over messages are written down, at most: the rest are counted. */
+export const PASSED_EVERY_MS = 60_000
+
+/** What is said, once a place, to whoever speaks to Tade in a channel shared with another organisation. */
+const SHARED_SAID =
+  'This channel is shared with another organisation, so I don’t take requests here — not even from people on this Tade Server. Ask me in a direct message or in a channel only your organisation is in.'
+
+/** Why a press in such a channel did nothing (`refusePress`). */
+const SHARED_PRESS =
+  'this channel is shared with another organisation, so no press here counts, not even the owner’s'
 
 /** What a proposal's own key, and its answers' keys, begin with. */
 const PROPOSED = 'propose:'

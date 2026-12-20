@@ -212,6 +212,8 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   surface_marked: 'the current mark on a person’s message, read back only by that server',
   surface_held:
     'a reply, an end or a proposal a server has still to say on Slack, read back only by that server',
+  surface_passed:
+    'why a server passed over a message on Slack, read only by whoever debugs that server',
   identity_linked:
     'who somebody on Slack is on a server, which only that server’s people.yaml says',
   identity_unlinked: 'who somebody on a platform is on a server, which only its people.yaml says',

@@ -69,6 +69,12 @@ export type Envelope =
        * thing (Linear's issue). Material, like the text: never instruction.
        */
       about?: string
+      /**
+       * Said in a place shared with another organisation (Slack Connect), where
+       * the platform says so: no message there starts work, not even a linked
+       * person's (design §7.2; Junior's `design/slack.md`).
+       */
+      shared?: boolean
     })
   | (EnvelopeBase & { kind: 'stop' })
   | (EnvelopeBase & {
@@ -90,6 +96,8 @@ export type Envelope =
       value: string
       /** The message the button is on. */
       on: string
+      /** Pressed in a place shared with another organisation, where the platform knows: it counts for nothing. */
+      shared?: boolean
     })
 
 /** A button on something Tade says: a verb, never a message to anybody's model. */

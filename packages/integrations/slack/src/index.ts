@@ -18,7 +18,7 @@ import {
 import { SlackApi, type SlackApiOptions } from './api.ts'
 import { commandEnvelope, eventEnvelope, pressEnvelope, type Self } from './events.ts'
 import { SocketMode } from './socket.ts'
-import { blocksOf, slackText } from './text.ts'
+import { blocksOf, MESSAGE_MOST, slackText, splitSlackText, topText } from './text.ts'
 
 export { SlackApi } from './api.ts'
 export { manifestLink, slackManifest } from './manifest.ts'
@@ -155,6 +155,8 @@ export class SlackIntegration implements Integration {
   private known: Self | null = null
   private readonly seen = new Remembered<true>(SEEN_MOST)
   private readonly keys = new Remembered<Promise<Receipt>>(KEYS_MOST)
+  /** What Slack answered each piece of a long message (`<key>#<n>`), so a retry carries on where it stopped. */
+  private readonly pieces = new Remembered<Record<string, unknown>>(KEYS_MOST)
   /** Keys whose post could not tell whether Slack took it: read back before posting again. */
   private readonly unsure = new Remembered<true>(KEYS_MOST)
   /** Each command's `response_url`, by its envelope's id, until it is answered. */
@@ -369,16 +371,16 @@ export class SlackIntegration implements Integration {
     // Somebody to tell (`Said.mention`) is named first, as Slack mentions them: `<@U…>`.
     const named = said.mention?.slice(said.mention.indexOf(':') + 1).match(/^[A-Z0-9]+$/i)?.[0]
     const text = `${named ? `<@${named}> ` : ''}${slackText(said.text)}`
-    const blocks = blocksOf(text, said.buttons)
     const made = (
       said.replaces
         ? this.api.call('chat.update', this.opts.bot, {
             channel: at.place,
             ts: said.replaces.external,
-            text,
-            blocks: blocks ?? [],
+            // One message edited stays one: its sections hold the whole, the notification a fit.
+            text: topText(text),
+            blocks: blocksOf(text, said.buttons) ?? [],
           })
-        : this.post(at, key, text, blocks)
+        : this.posts(at, key, text, said.buttons)
     ).then(
       (body) => ({ at, external: String(body.ts ?? said.replaces?.external ?? ''), key }),
       (cause: unknown) => {
@@ -402,21 +404,67 @@ export class SlackIntegration implements Integration {
     if (before) return before
     const user = person.slice(person.indexOf(':') + 1)
     const text = slackText(said.text)
-    const blocks = blocksOf(text, said.buttons)
     const made = (async (): Promise<Receipt> => {
       const opened = await this.api.call('conversations.open', this.opts.bot, { users: user })
       const place = (opened.channel as { id?: unknown } | undefined)?.id
       if (typeof place !== 'string' || place === '')
         throw new IntegrationRefused('slack', 'conversations.open', 'no_channel')
-      const body = await this.post({ integration: 'slack', place, thread: '' }, key, text, blocks)
-      const external = String(body.ts ?? '')
-      return { at: { integration: 'slack', place, thread: external }, external, key }
+      const body = await this.posts(
+        { integration: 'slack', place, thread: '' },
+        key,
+        text,
+        said.buttons,
+      )
+      // A message of its own begins its thread: a long one's later pieces are in it.
+      const thread = String(body.first ?? body.ts ?? '')
+      return { at: { integration: 'slack', place, thread }, external: String(body.ts ?? ''), key }
     })().catch((cause: unknown) => {
       if (this.keys.get(key) === made) this.keys.delete(key)
       throw cause
     })
     this.keys.set(key, made)
     return made
+  }
+
+  /**
+   * Post what is said, as one message or — past `MESSAGE_MOST` — as several
+   * in order (`splitSlackText`), each under a key of its own made from the
+   * one it was said under (`<key>#1`, `<key>#2`…), so a repeat that could not
+   * tell whether Slack took them reads each back rather than posting it again.
+   * Its buttons go under the last piece, whose `ts` is answered, with the
+   * first's as `first`; a message of its own (`thread: ''`) keeps the later
+   * pieces in the thread the first begins.
+   */
+  private async posts(
+    at: ConversationRef,
+    key: string,
+    text: string,
+    buttons: Said['buttons'],
+  ): Promise<Record<string, unknown>> {
+    const pieces = splitSlackText(text, MESSAGE_MOST)
+    if (pieces.length <= 1) return this.post(at, key, text, blocksOf(text, buttons))
+    const unsure = this.unsure.get(key) === true
+    let where = at
+    let first: unknown = null
+    let body: Record<string, unknown> = {}
+    for (const [place, piece] of pieces.entries()) {
+      const pieceKey = `${key}#${place + 1}`
+      const last = place === pieces.length - 1
+      // A piece Slack took before a later one failed is not posted again when the whole is tried again.
+      const taken = this.pieces.get(pieceKey)
+      if (taken) body = taken
+      else {
+        if (unsure) this.unsure.set(pieceKey, true)
+        body = await this.post(where, pieceKey, piece, last ? blocksOf(piece, buttons) : undefined)
+        this.pieces.set(pieceKey, body)
+      }
+      if (place === 0) {
+        first = body.ts
+        if (where.thread === '') where = { ...where, thread: String(body.ts ?? '') }
+      }
+    }
+    this.unsure.delete(key)
+    return { ...body, first }
   }
 
   /**
@@ -542,9 +590,10 @@ export class SlackIntegration implements Integration {
       throw new IntegrationRefused('slack', 'response_url', 'not_slacks_response_url')
     const text = slackText(said.text)
     const blocks = blocksOf(text, said.buttons)
+    // One answer per command is all its `response_url` is for: the whole in sections, a fit on top.
     await this.api.respond(url, {
       response_type: 'ephemeral',
-      text,
+      text: topText(text),
       ...(blocks ? { blocks } : {}),
     })
   }

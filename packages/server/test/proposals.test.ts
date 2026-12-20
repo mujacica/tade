@@ -191,6 +191,8 @@ describe('somebody nobody linked, asking the owner’s Tade', () => {
     expect(text.split('\n')[0]).not.toContain('Somebody else')
     expect(platform.shown(receipt.at)[0]).toMatchObject({ edits: 1, buttons: [] })
     expect(platform.shown(receipt.at)[0]?.text).toContain('you said yes')
+    // Its buttons became who chose what: a screen drawn before has nothing left to press.
+    expect(platform.shown(receipt.at)[0]?.text).toMatch(/\n\S.* chose \*\*Take it on\*\*$/)
     await until('the asker told it was taken on', () => platform.shown(at)[0]?.edits === 1)
     expect(platform.shown(at)[0]?.text).toContain('the owner said yes')
     // Pressed again, as a screen drawn before the edit could: decided once.
@@ -217,6 +219,8 @@ describe('somebody nobody linked, asking the owner’s Tade', () => {
     await until('declined', () => platform.shown(at)[0]?.edits === 1)
     await surfaces.settled()
     expect(platform.shown(receipt.at)[0]?.text).toContain('you declined: nothing was started')
+    expect(platform.shown(receipt.at)[0]?.text).toContain(' chose **Decline**')
+    expect(platform.shown(receipt.at)[0]?.buttons).toEqual([])
     expect(platform.shown(at)[0]?.text).toContain('declined: nothing was started')
     expect(await lines(s, 'said')).toEqual([])
   })

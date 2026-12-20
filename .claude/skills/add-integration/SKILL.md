@@ -95,6 +95,59 @@ words out; the server's surface layer decides what they are.
   to wait (`surface_held`, never the words), so a server that stops says them when it starts; a
   question is asked again as its node tells it again, and a command's answer is not kept.
 
+## Slack's rules
+
+What Slack itself decides, gathered from Junior's `slack-development` references
+(`getsentry/junior@f6836eb:.agents/skills/slack-development/references/`) and checked against
+Slack's own pages, which are the authority. Re-read the page before changing what it governs.
+
+**Output formatting** (`packages/integrations/slack/src/text.ts`):
+- Slack text is `mrkdwn`, not CommonMark: `*bold*`, `~strike~`, `<url|label>`, `<@U…>`. Escape only
+  `&`, `<` and `>` — escaping more breaks what Slack draws
+  ([formatting](https://docs.slack.dev/messaging/formatting-message-text/)).
+- **Code is left alone**: inside a fence or an inline span nothing is rewritten but those three
+  (`slackText`). A bare `@U0123ABCD` is wrapped as a mention; `@here` and an address are not.
+- A message's `text` is truncated past 4,000 characters
+  ([chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage)), and a section's
+  text holds 3,000 ([text object](https://docs.slack.dev/reference/block-kit/composition-objects/text-object/)).
+  So a longer reply is **several messages** (`splitSlackText`), cut at a newline or a space, a code
+  fence closed and opened again across the cut, each posted under `<key>#1`, `<key>#2`… so a repeat
+  reads each back rather than saying it twice. One message edited in place (`chat.update`) cannot
+  become several: its whole goes in sections, and its top-level `text` is a fit (`topText`).
+- A message with blocks keeps a meaningful top-level `text`: it is what notifications and screen
+  readers show.
+
+**Thread routing** (`events.ts`, `Surfaces.hear`):
+- A mention in a channel arrives as `app_mention` and as the channel's `message`
+  ([app_mention](https://docs.slack.dev/reference/events/app_mention/),
+  [message.channels](https://docs.slack.dev/reference/events/message.channels/)): one envelope,
+  by `<channel>/<ts>`. A DM is `message.im`, never `app_mention`
+  ([message.im](https://docs.slack.dev/reference/events/message.im)).
+- Whether a message was said to Tade is the mention entity (`<@U…>`), never a display name. A reply
+  in a thread Tade is not in, said to nobody, is passed over, and **why is written down**:
+  `surface_passed`, `trace`, no words and nobody's id, one line a minute per platform with the count
+  (`PASSED_EVERY_MS`), since anybody in a channel causes them.
+- **A channel shared with another organisation takes no requests** (Junior's `design/slack.md`):
+  the callback's `is_ext_shared_channel`, or an author of another team, makes the envelope `shared`;
+  no message there starts a turn, even a linked owner's, and no press there counts — said once in
+  words where they asked, and a press refused as every press is (`refusePress`). Whether a
+  `block_actions` payload carries the flag is `ASSUMED`, so the server also remembers the places a
+  message said were shared.
+- **An answered control says who chose what**: a proposal's message is edited in place
+  (`Said.replaces`), its buttons gone and `<who> chose **<what>**` in their place (`choseLine`, from
+  Junior's `inbox-item-card.ts`), so a press on a screen drawn before finds nothing.
+
+**Agent-thread APIs** (`SlackIntegration.status`):
+- Junior's reference is about `assistant.threads.setStatus`, `setTitle` and
+  `setSuggestedPrompts` ([setStatus](https://docs.slack.dev/reference/methods/assistant.threads.setStatus),
+  [setTitle](https://docs.slack.dev/reference/methods/assistant.threads.setTitle)); Tade is an agent
+  app and uses `agents.sessions.setStatus`, which replaced it on 2026-08-20. The rules carry: a
+  session is `channel + (thread_ts ?? ts)`; a DM's status needs an explicit `thread_ts`; Slack
+  clears the status when a reply is posted; which scope a method needs has changed before
+  ([scope change](https://docs.slack.dev/changelog/2026/03/05/set-status-scope-update/)), so read the
+  live page rather than trusting a scope written here. Building for AI apps:
+  [docs.slack.dev/ai/developing-ai-apps](https://docs.slack.dev/ai/developing-ai-apps).
+
 ## Testing
 
 **Never a real workspace, app or token** (Amir's rule, 2026-12-09): the suite runs against a fake that

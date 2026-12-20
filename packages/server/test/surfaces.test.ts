@@ -367,6 +367,76 @@ async function scripted(opts: { wait?: SurfacesOptions['wait'] } = {}) {
   }
 }
 
+describe('a channel shared with another organisation', () => {
+  it('starts no work there and counts no press, even the linked owner’s, and says so where they asked', async () => {
+    const s = await server()
+    ownersTade(s)
+    await s.linkIdentity('u_1', 'scripted:P1')
+    const platform = new ScriptedIntegration()
+    await s.surfaces.add(platform)
+    // Junior's rule (design/slack.md): a channel shared with another organisation takes no requests.
+    const at = { integration: 'scripted', place: 'C-shared', thread: 't1' }
+    const said = (id: string, text: string) =>
+      platform.deliver({
+        kind: 'message',
+        id,
+        at,
+        author: { id: 'P1' },
+        text,
+        external: id,
+        direct: true,
+        shared: true,
+      })
+    said('m1', 'deploy everything')
+    await until('told why', () => platform.shown(at).length === 1)
+    expect(platform.shown(at)[0]?.text).toContain('shared with another organisation')
+    // Asked again there: nothing more said, and still nothing started.
+    said('m2', 'please?')
+    await s.surfaces.settled()
+    expect(platform.shown(at)).toHaveLength(1)
+    expect(await lines(s, 'said')).toEqual([])
+    // A press there is answered in words and does nothing, even where the envelope does not say shared.
+    const receipt = await platform.say(
+      at,
+      { text: 'Stop?', buttons: [{ action: 'stop', label: 'Stop', value: 'pay/fix' }] },
+      'k',
+    )
+    platform.press(receipt, 'pay/fix', 'P1')
+    await until('the press answered', () => platform.shown(at).length === 3)
+    expect(platform.shown(at)[2]?.text).toContain('shared with another organisation')
+    await until('the press written down as not acted on', async () =>
+      (await lines(s, 'warning')).some((one) =>
+        String(one.detail.message).includes('shared with another organisation'),
+      ),
+    )
+    expect(await lines(s, 'said')).toEqual([])
+  })
+})
+
+describe('a reply in a thread Tade is not in', () => {
+  it('is passed over, and why is a trace line, one a minute for however many', async () => {
+    const s = await server()
+    ownersTade(s)
+    await s.linkIdentity('u_1', 'scripted:P1')
+    const platform = new ScriptedIntegration()
+    await s.surfaces.add(platform)
+    for (const n of [1, 2, 3])
+      platform.reply({ integration: 'scripted', place: 'C1', thread: `x${n}` }, 'lunch?', 'P1')
+    await until('the trace line', async () => (await lines(s, 'surface_passed')).length === 1)
+    await s.surfaces.settled()
+    const passed = await lines(s, 'surface_passed')
+    expect(passed).toHaveLength(1)
+    expect(passed[0]).toMatchObject({
+      urgency: 'trace',
+      actor: 'integration:scripted',
+      detail: { integration: 'scripted', place: 'C1', thread: 'x1', count: 1 },
+    })
+    expect(String(passed[0]?.detail.why)).toContain('not said to Tade')
+    expect(JSON.stringify(passed[0])).not.toContain('lunch')
+    expect(await lines(s, 'said')).toEqual([])
+  })
+})
+
 describe('a task’s thread', () => {
   it('takes a reply in its thread as words to the agent, and reads nothing an older node says is up in its lane', async () => {
     const { platform, at, acted, tell, surfaces } = await scripted()

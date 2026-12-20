@@ -1112,6 +1112,14 @@ export const EventType = z.enum([
    */
   'surface_held',
   /**
+   * Tade Server: a message on a platform was passed over rather than heard —
+   * `integration`, `place`, `thread`, `why` in a sentence, and `count`, how
+   * many were since the last such line (one a minute per platform, since
+   * anybody in a channel causes them). Today a reply in a thread Tade is not
+   * in, said to nobody. **No words, and nobody's id.**
+   */
+  'surface_passed',
+  /**
    * Tade Server: somebody on a platform (`integration`, `external`: their
    * platform id) is a user of the server from now on (`for`), linked by
    * whoever holds the server's machine. What their messages say never links
@@ -1476,6 +1484,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   surface_marked: 'routine',
   // Routine: an outbox, read back at a start to say what was not said yet.
   surface_held: 'routine',
+  // Trace: why a message was not heard, for whoever debugs a reply that never came; never news.
+  surface_passed: 'trace',
   // Notable: who may start work from a platform changed.
   identity_linked: 'notable',
   // Notable, every one: who may use the server changed, which an audit asks first.

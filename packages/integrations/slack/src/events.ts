@@ -75,6 +75,9 @@ export function eventEnvelope(payload: Record<string, unknown>, self: Self): Env
   // somebody else's conversation, and is never heard.
   if (!dm && !named && thread === null) return null
   const at: ConversationRef = { integration: 'slack', place: channel, thread: thread ?? ts }
+  // Slack Connect: the callback says so, and somebody of another team speaking proves it.
+  // (Junior reads the same flag: `packages/junior/src/chat/ingress/slack-payload.ts`, `slackChannelScope`.)
+  const shared = payload.is_ext_shared_channel === true || author.id.split(':')[0] !== team
   return {
     kind: 'message',
     id: `${channel}/${ts}`,
@@ -83,6 +86,7 @@ export function eventEnvelope(payload: Record<string, unknown>, self: Self): Env
     text: withoutMention(text, self),
     external: ts,
     direct: dm || named || type === 'app_mention',
+    ...(shared ? { shared: true } : {}),
   }
 }
 
@@ -111,6 +115,9 @@ export function pressEnvelope(payload: Record<string, unknown>, self: Self): Env
     action: actionOf(name),
     value,
     on,
+    // ASSUMED: that a press's payload carries the flag the events' does; the server also
+    // remembers the places a message said were shared (`Surfaces.shared`).
+    ...(payload.is_ext_shared_channel === true ? { shared: true } : {}),
   }
 }
 
