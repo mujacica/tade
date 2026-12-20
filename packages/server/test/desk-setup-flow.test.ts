@@ -7,6 +7,7 @@ import {
   explain,
   lineDiff,
   linkAnother,
+  restartSeen,
   SCREENS,
   screenAfter,
   screenOf,
@@ -422,5 +423,65 @@ describe('Server › Setup in the sidebar and Boxes & nodes', () => {
     const plain = linkAnother('http://10.0.0.4:7480')
     expect(plain.run).toBeNull()
     expect(plain.refused).toMatch(/links over https.*give the server a name first/)
+  })
+})
+
+// "Restart now", across the restart (`restartSeen`): the server asked is the
+// one the restart stops, so the page knows it happened by seeing another start
+// of it, and the gap while it is down is the restart, never "could not be read".
+describe('the desk across a restart it asked for', () => {
+  /** A clock that moves only as the page sleeps, and reads answered in turn. */
+  function across(
+    answers: Array<'down' | null | { boot?: string; restart?: { pending: string[] } }>,
+  ) {
+    let at = 0
+    let reads = 0
+    return {
+      reads: () => reads,
+      now: () => at,
+      sleep: async (ms: number) => {
+        at += ms
+      },
+      read: async () => {
+        const one = answers[Math.min(reads++, answers.length - 1)] ?? null
+        if (one === 'down') throw new Error('The server could not be reached: fetch failed')
+        return one
+      },
+    }
+  }
+
+  it('waits through the old start still answering and the server being down, then says it restarted', async () => {
+    const page = across([
+      { boot: 'a', restart: { pending: ['Slack'] } },
+      'down',
+      null,
+      { boot: 'b', restart: { pending: [] } },
+    ])
+    const seen = await restartSeen({ was: 'a', ...page })
+    expect(seen.ok).toBe('Restarted. Every change is in use.')
+    expect(seen.got.boot).toBe('b')
+    expect(page.reads()).toBe(4)
+  })
+
+  it('says what still waits where the new start has something left to restart for', async () => {
+    const page = across([{ boot: 'b', restart: { pending: ['Slack'] } }])
+    expect((await restartSeen({ was: 'a', ...page })).ok).toBe(
+      'Restarted. Still waiting on a restart: Slack.',
+    )
+  })
+
+  it('takes a server too old to say its start as back once nothing waits on a restart', async () => {
+    const page = across([{ restart: { pending: ['Slack'] } }, { restart: { pending: [] } }])
+    expect((await restartSeen({ was: null, ...page })).ok).toBe(
+      'Restarted. Every change is in use.',
+    )
+  })
+
+  it('says it did not come back, in seconds, once the wait is over', async () => {
+    const page = across(['down'])
+    await expect(restartSeen({ was: 'a', waitMs: 10_000, ...page })).rejects.toThrow(
+      'The server did not come back within 10 seconds: The server could not be reached: fetch failed',
+    )
+    expect(page.reads()).toBe(5)
   })
 })

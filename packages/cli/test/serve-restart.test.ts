@@ -53,11 +53,29 @@ describe('the unit `tade serve` runs in', () => {
 })
 
 describe('restarting it', () => {
-  it('asks systemd to restart the unit Tade wrote, without waiting on its own stop', async () => {
+  it('asks systemd to restart the unit Tade wrote from a unit of its own, outside the one it stops', async () => {
     const { run, asked } = systemctl()
     const restart = await restartAsService('tade.service', itself(run))
     await restart?.()
-    expect(asked).toEqual([['systemctl', '--user', 'restart', '--no-block', 'tade.service']])
+    expect(asked).toEqual([
+      [
+        'systemd-run',
+        '--user',
+        '--no-block',
+        '--collect',
+        '--quiet',
+        'systemctl',
+        '--user',
+        'restart',
+        'tade.service',
+      ],
+    ])
+  })
+
+  it('takes a client SIGTERMed by the restart’s own stop for the restart, not a refusal', async () => {
+    const { run } = systemctl({ code: 143 })
+    const restart = await restartAsService('tade.service', itself(run))
+    await expect(restart?.()).resolves.toBeUndefined()
   })
 
   it('offers nothing under a unit of somebody else’s, or none', async () => {

@@ -24,6 +24,18 @@ declare module '*/desk/setup-flow.js' {
   export function screenOf(asked: string | null, wizard: Wizard | null): string
   export function stepLine(wizard: Wizard, id: WizardId, also?: string | null): string
   export function waitsSaid(msLeft: number): string
+  export interface SetupRead {
+    boot?: string
+    restart?: { pending: string[] }
+  }
+  export function restartSeen<T extends SetupRead>(how: {
+    was: string | null | undefined
+    read: () => Promise<T | null>
+    sleep: (ms: number) => Promise<void>
+    now: () => number
+    waitMs?: number
+    everyMs?: number
+  }): Promise<{ ok: string; got: T }>
   export function explain(why: unknown, about?: { account?: string }): Explained
   export interface SignInStage {
     label: string

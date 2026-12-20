@@ -29,6 +29,7 @@ import {
   ENVIRONMENT_WORD,
   explain,
   linkAnother,
+  restartSeen,
   STEPS,
   screenAfter,
   screenOf,
@@ -95,6 +96,8 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
   const root = h('div', { class: 'setup-page' }, top, split)
   let data = null
   let failed = null
+  /** A restart the page asked for is under way: the server being down is that, never "could not be read". */
+  let restarting = false
   /** What each press came to, by the press: kept while its screen is open. */
   const answers = new Map()
   /** What the person picked or opened on each screen, kept as they move between them. */
@@ -124,8 +127,9 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
     } catch (error) {
       why = `${error?.message ?? error}. Press Try again.`
     }
-    if (got === null) failed = `The setup steps could not be read. ${why}`
-    else {
+    if (got === null) {
+      if (!restarting) failed = `The setup steps could not be read. ${why}`
+    } else {
       failed = null
       data = got
       count?.(setupCount(got.wizard))
@@ -257,40 +261,42 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
   }
 
   async function restartNow() {
-    await run('restart', 'Asking the server to restart…', async () => {
-      let pressed = false
-      try {
-        await write(
-          'restart',
-          '/v1/setup/restart',
-          {},
-          {
-            proved: () => {
-              pressed = true
-              answers.set('restart', { busy: 'Restarting. The desk comes back by itself.' })
-              draw()
+    // Which start of the server the press is made to: the restart is seen as another (`restartSeen`).
+    const was = data?.boot ?? null
+    restarting = true
+    try {
+      await run('restart', 'Asking the server to restart…', async () => {
+        let pressed = false
+        try {
+          await write(
+            'restart',
+            '/v1/setup/restart',
+            {},
+            {
+              proved: () => {
+                pressed = true
+                answers.set('restart', { busy: 'Restarting. The desk comes back by itself.' })
+                draw()
+              },
             },
-          },
-        )
-      } catch (error) {
-        // The server may stop before its answer is out: once the press was made, a lost answer is the restart.
-        if (!pressed || !/could not be reached|did not answer/.test(error?.message ?? ''))
-          throw error
-      }
-      // Asked again until the server answers with nothing left to restart for.
-      const until = Date.now() + RESTART_WAIT_MS
-      while (Date.now() < until) {
-        await new Promise((resolve) => setTimeout(resolve, 2_000))
-        // While it is down the server cannot be reached: that is the restart, and anything else is said.
-        const got = await read().catch((error) => {
-          if (/could not be reached/.test(error?.message ?? '')) return null
-          throw error
+          )
+        } catch (error) {
+          // The server may stop before its answer is out: once the press was made, a lost answer is the restart.
+          if (!pressed || !/could not be reached|did not answer/.test(error?.message ?? ''))
+            throw error
+        }
+        const seen = await restartSeen({
+          was,
+          read,
+          sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+          now: () => Date.now(),
+          waitMs: RESTART_WAIT_MS,
         })
-        if (got && got.restart.pending.length === 0)
-          return { ok: 'Restarted. Every change is in use.' }
-      }
-      throw new Error('The server did not come back within 90 seconds')
-    })
+        return { ok: seen.ok }
+      })
+    } finally {
+      restarting = false
+    }
   }
 
   /**

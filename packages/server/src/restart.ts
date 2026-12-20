@@ -1,4 +1,4 @@
-import { type RunResult, runProgram } from '@tade/core'
+import { type RunResult, restartUnit, runProgram } from '@tade/core'
 
 // Tade Server started again from its own desk: the guided Setup's restart bar
 // (`setup-view.js`), so a key the desk kept for Sentry, Jev or an app is read
@@ -13,9 +13,11 @@ import { type RunResult, runProgram } from '@tade/core'
 //   a test's server under the full checks in that unit would otherwise restart
 //   the real one. `SYSTEMD_EXEC_PID` where systemd set it (248 on), else the
 //   unit's `MainPID`.
-// - **`--no-block`**, because the restart stops this very process and the
-//   `systemctl` it runs with it: the job is queued and the client answers at
-//   once, so a refusal is said before the process goes.
+// - **Run outside this unit** (`restartUnit`, core's `restart-unit.ts`): a
+//   `systemctl` started here is in the cgroup the restart stops, was SIGTERMed
+//   by it, and its 143 was said as "systemd would not restart" for a restart
+//   that happened. The desk confirms by seeing the server come back with
+//   another `started` (`GET /v1/setup`), never by this call's answer.
 
 /** How long `systemctl` is given to take the job. */
 const QUEUED_MS = 10_000
@@ -47,11 +49,5 @@ export async function restartSelf(
         .run('systemctl', ['--user', 'show', '--property=MainPID', '--value', service])
         .then((shown) => shown.code === 0 && shown.stdout.trim() === String(proc.pid))
   if (!itself) return null
-  return async () => {
-    const ran = await proc.run('systemctl', ['--user', 'restart', '--no-block', service])
-    if (ran.code !== 0) {
-      const said = ran.stderr.trim().split('\n')[0] || `systemctl exited ${ran.code}`
-      throw new Error(`systemd would not restart ${service}: ${said}`)
-    }
-  }
+  return () => restartUnit(service, proc.run)
 }

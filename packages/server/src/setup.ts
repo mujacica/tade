@@ -719,6 +719,12 @@ export class Setup {
   /** The config as the server started with it: what differs now waits on a restart (`restartPending`). */
   private readonly atStart: unknown
   private selfRestart: Promise<(() => Promise<void>) | null> | null = null
+  /**
+   * Which start of the server this is, new every time it starts: the desk
+   * knows a restart it asked for happened by seeing another (`restartSeen`,
+   * `setup-flow.js`), never by the answer of a process the restart stops.
+   */
+  private readonly boot = randomBytes(9).toString('base64url')
 
   constructor(opts: SetupOptions) {
     this.opts = opts
@@ -919,6 +925,7 @@ export class Setup {
         // role that sets the server up, so a member's Inbox never offers a Setup that is not theirs.
         wizard: this.mayApply(user) ? wizardOf(facts) : null,
         mode: facts.mode,
+        boot: this.boot,
         restart: {
           pending: restartPending(this.atStart, heldIn(this.configPath)),
           can: (await this.restarter()) !== null,

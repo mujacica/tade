@@ -84,6 +84,9 @@ describe('the guided Setup’s answer', () => {
       run: 'systemctl restart x',
     })
     expect(json.githubInstall).toBeNull()
+    // Which start this is, the same on every read of it: the desk sees a restart as another (`restartSeen`).
+    expect(json.boot).toMatch(/^[\w-]{12}$/)
+    expect((await call('/v1/setup')).json.boot).toBe(json.boot)
   })
 
   it('asks how many nodes are linked, and gives the line that links this machine’s', async () => {

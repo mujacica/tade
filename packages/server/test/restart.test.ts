@@ -22,14 +22,14 @@ function stand(answers: Record<string, Partial<RunResult>> = {}) {
         stderr: '',
         timedOut: false,
         missing: false,
-        ...(answers[args[1] ?? ''] ?? {}),
+        ...(answers[command === 'systemd-run' ? 'run' : (args[1] ?? '')] ?? {}),
       }
     },
   }
 }
 
 describe('restarting the server from its desk', () => {
-  it('asks systemd for a restart that does not wait on this process, under its own unit', async () => {
+  it('asks systemd to restart it from a unit of its own, outside the one the restart stops', async () => {
     const proc = stand()
     const restart = await restartSelf(UNIT, UNIT, {
       env: { SYSTEMD_EXEC_PID: '42' },
@@ -38,7 +38,23 @@ describe('restarting the server from its desk', () => {
     })
     expect(restart).not.toBeNull()
     await restart?.()
-    expect(proc.asked).toEqual([`systemctl --user restart --no-block ${UNIT}`])
+    expect(proc.asked).toEqual([
+      `systemd-run --user --no-block --collect --quiet systemctl --user restart ${UNIT}`,
+    ])
+  })
+
+  // What the desk said on ipax for a restart that happened: the client was in
+  // the unit's cgroup, the stop SIGTERMed it, and 143 read as a refusal.
+  it('never says a client the restart’s own stop ended is a refusal', async () => {
+    for (const code of [143, 15]) {
+      const proc = stand({ run: { code, stderr: '' } })
+      const restart = await restartSelf(UNIT, UNIT, {
+        env: { SYSTEMD_EXEC_PID: '42' },
+        pid: 42,
+        run: proc.run,
+      })
+      await expect(restart?.()).resolves.toBeUndefined()
+    }
   })
 
   it('offers none outside its unit, nor to a process started inside it', async () => {
@@ -54,7 +70,7 @@ describe('restarting the server from its desk', () => {
   it('asks the unit’s main process where systemd is too old to say it, and says systemd’s refusal', async () => {
     const proc = stand({
       show: { stdout: '42\n' },
-      restart: { code: 1, stderr: 'Failed to restart: Access denied\nmore' },
+      run: { code: 1, stderr: 'Failed to restart: Access denied\nmore' },
     })
     const restart = await restartSelf(UNIT, UNIT, { env: {}, pid: 42, run: proc.run })
     await expect(restart?.()).rejects.toThrow(

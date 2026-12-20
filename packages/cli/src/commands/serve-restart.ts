@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { type RunResult, runProgram, SERVICE } from '@tade/core'
+import { type RunResult, restartUnit, runProgram, SERVICE } from '@tade/core'
 
 // `tade serve` started again from the person's own phone: the away view's
 // restart bar and `tade_reload` end in `AppOptions.reloadWindow`, which a
@@ -22,9 +22,10 @@ import { type RunResult, runProgram, SERVICE } from '@tade/core'
 // which its children inherit unchanged; on an older systemd, the unit's
 // `MainPID`. Being that process is also being the service's home.
 //
-// **`--no-block`**, because the restart stops this very process, and the
-// `systemctl` it runs with it: the job is queued in systemd and the client
-// answers at once, so what the restart did not take is said before it goes.
+// **The restart runs outside this unit** (`restartUnit`, core's
+// `restart-unit.ts`): a `systemctl` started here is in the cgroup the restart
+// stops, so it was SIGTERMed by it and its 143 read as a refusal of a restart
+// that happened.
 
 /** How long `systemctl` is given to take the job. */
 const QUEUED_MS = 10_000
@@ -93,11 +94,5 @@ export async function restartAsService(
 ): Promise<(() => Promise<void>) | undefined> {
   if (unit !== SERVICE) return undefined
   if (!(await isServiceItself(proc))) return undefined
-  return async () => {
-    const ran = await proc.run('systemctl', ['--user', 'restart', '--no-block', SERVICE])
-    if (ran.code !== 0) {
-      const said = ran.stderr.trim().split('\n')[0] || `systemctl exited ${ran.code}`
-      throw new Error(`systemd would not restart ${SERVICE}: ${said}`)
-    }
-  }
+  return () => restartUnit(SERVICE, proc.run)
 }

@@ -57,6 +57,41 @@ export function waitsSaid(msLeft) {
 }
 
 /**
+ * The desk's "Restart now", across the restart: asked every `everyMs` until
+ * the server answers as **another start** of itself (`boot`, `GET /v1/setup`)
+ * — the one thing that says it restarted, since the process asked is the one
+ * the restart stops and may never answer. While it is down, `read` throws or
+ * answers null (a proxy's 502), and that is the restart, never a failure; an
+ * answer from the same start is the old process still going. A server too old
+ * to say its start is back once nothing waits on a restart. What a read threw
+ * last is said if it never comes back. `now` and `sleep`
+ * are handed in: this file reads no clock.
+ */
+export async function restartSeen({ was, read, sleep, now, waitMs = 90_000, everyMs = 2_000 }) {
+  const until = now() + waitMs
+  /** The last thing a read threw: the restart while it is down, and said if the server never comes back. */
+  let last = null
+  while (now() < until) {
+    await sleep(everyMs)
+    let got = null
+    try {
+      got = await read()
+    } catch (error) {
+      last = error
+    }
+    if (!got) continue
+    const back = got.boot ? got.boot !== was : got.restart?.pending.length === 0
+    if (!back) continue
+    const waits = got.restart?.pending ?? []
+    return waits.length === 0
+      ? { ok: 'Restarted. Every change is in use.', got }
+      : { ok: `Restarted. Still waiting on a restart: ${waits.join(', ')}.`, got }
+  }
+  const why = last ? `: ${last?.message ?? last}` : ''
+  throw new Error(`The server did not come back within ${Math.round(waitMs / 1000)} seconds${why}`)
+}
+
+/**
  * What signs in to each account, by the account's name (`SIGN_INS`): the
  * vendor's own program, run in a box on the node, named in the words about it.
  */
