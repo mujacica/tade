@@ -1,8 +1,9 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type DraftTier, drafterFromLend } from '@tade/answers'
-import { appsKept, type Config, runProgram } from '@tade/core'
+import { appsKept, type Config, extensionEnabled, runProgram } from '@tade/core'
 import { expandHome, projectDir } from '@tade/core/home'
+import { NOTION_CONNECTION } from '@tade/core/notion-connection'
 import { findSecret } from '@tade/core/secrets'
 import { knowledgeExtension } from '@tade/extension-knowledge'
 import type { Finding, TadeExtension } from '@tade/extensions-core'
@@ -106,6 +107,29 @@ export function remoteCredentials(
 ): RemoteCredentials {
   if (!forge || !app || !forge.capabilities.apps) return {}
   return { fetch: () => forge.appFetch(repo), push: () => forge.appPush(repo) }
+}
+
+/**
+ * Whether `notion_save` could save an answer now, so *Save to Notion* is
+ * offered under one (design §5.4 step 6): Notion not turned off, and its
+ * connection's token there — the environment first, as everywhere.
+ */
+export function notionReady(
+  config: Config,
+  env: Readonly<Record<string, string | undefined>>,
+): boolean {
+  const notion = (config.extensions as Record<string, Record<string, unknown> | undefined>)[
+    NOTION_CONNECTION.extension
+  ]
+  return (
+    extensionEnabled(notion, 'built-in') &&
+    findSecret({
+      settings: notion,
+      key: NOTION_CONNECTION.key,
+      env,
+      variables: NOTION_CONNECTION.env,
+    }) !== null
+  )
 }
 
 export function serverKnowledge(opts: {
@@ -228,6 +252,7 @@ export function serverKnowledge(opts: {
       })
     },
     user: () => user,
+    notion: () => notionReady(config, env),
     readable: async (asker) => {
       if (server.team.mode !== 'team' || asker === server.owner) return null
       db ??= openKnowledgeDb(join(server.home, 'knowledge.db'))

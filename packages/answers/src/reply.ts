@@ -3,8 +3,10 @@ import { short } from './citations.ts'
 
 // What is posted where the question was asked (design §5.4 step 6): the
 // answer with its citations at a commit, the confidence, what it cost and the
-// two things somebody can do next — *Go deeper* (research) and *Correct this*
-// (their words become a note). Pure: an answer in, Markdown out.
+// three things somebody can do next — *Go deeper* (research), *Save to Notion*
+// (only where a Notion connection is set up, and only when they press it —
+// §5.5) and *Correct this* (their words become a note). Pure: an answer in,
+// Markdown out.
 //
 // **A cost is never drawn as nought when it is unknown**: a total some step
 // could not price is a floor, `≥`; one nobody priced at all is `cost unknown`.
@@ -27,6 +29,7 @@ export function readAt(heads: Readonly<Record<string, string>>): string {
 /** The actions an answer offers, by the tool each is. */
 export const ANSWER_ACTIONS = {
   deeper: { title: 'Go deeper', tool: 'tade_task_create' },
+  save: { title: 'Save to Notion', tool: 'notion_save' },
   correct: { title: 'Correct this', tool: 'knowledge_correct' },
 } as const
 
@@ -35,8 +38,14 @@ function withheldWords(n: number): string {
   return `${n === 1 ? 'One thing' : `${n} things`} you may not read on this server ${n === 1 ? 'was' : 'were'} left out.`
 }
 
+/** What else an answer may offer, as the server has it set up now. */
+export interface ReplyOffers {
+  /** Whether a Notion connection is there to save to; *Save to Notion* is offered only then. */
+  notion?: boolean
+}
+
 /** An answer as it is posted, under its id so *Correct this* can name it. */
-export function replyOf(answered: Answered, id: string): string {
+export function replyOf(answered: Answered, id: string, offers: ReplyOffers = {}): string {
   const cost = money(answered.usd, answered.whole)
   if (answered.kind === 'ask') {
     return `${answered.why}. Say if it should go on (an answer may spend $0.10 without asking; research up to $1.50). · ${cost} so far`
@@ -74,6 +83,11 @@ export function replyOf(answered: Answered, id: string): string {
   lines.push(
     `${confidence} · ${cost} · ${answered.model}${answered.escalated && answered.confidence !== 'unchecked' ? ' (re-drafted)' : ''} · answer ${id}`,
   )
-  lines.push(`[${ANSWER_ACTIONS.deeper.title}] [${ANSWER_ACTIONS.correct.title}]`)
+  const actions = [
+    ANSWER_ACTIONS.deeper,
+    ...(offers.notion ? [ANSWER_ACTIONS.save] : []),
+    ANSWER_ACTIONS.correct,
+  ]
+  lines.push(actions.map((one) => `[${one.title}]`).join(' '))
   return lines.join('\n').replace(/\n{3,}/g, '\n\n')
 }
