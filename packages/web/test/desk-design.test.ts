@@ -122,6 +122,8 @@ describe('how a pane and a list are laid out', () => {
       '.ck > .mk margin-top': [7],
       // Starts where a row's words do: past its mark's column (`.row`, 22px).
       '.grp-rest margin': [22],
+      // A tile keeps room under it for the status line below its name: one line of it.
+      '.rail-tile margin-bottom': [13],
     }
     const off: string[] = []
     for (const name of SHEETS.filter((one) => one.startsWith('next')))

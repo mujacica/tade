@@ -253,9 +253,17 @@ describe('the window, and the work waiting in it', () => {
     await until('the first frame', () => terminal.written.includes('refunds'))
     const worktree = join(repo.root, '..', 'worktrees', 'app-refunds')
     await client.startAgent({ task: 'app/refunds', cwd: worktree, prompt: '' })
+    // Its lane in front has the keyboard, tab included, so the way to the line
+    // is the one out of any lane: the leader, then escape. Tabbing raced the
+    // lane — before the window saw it tab moved focus, after it the agent got it.
+    await until(
+      'the agent in front',
+      () => screenOf(terminal.written).some((row) => row.includes('Tade · agent')),
+      SPAWNING_MS,
+    )
+    terminal.press('\x1d')
+    terminal.press('\x1b')
     // On the line, as a person gets there, and the command typed out.
-    terminal.press('\t')
-    terminal.press('\t')
     terminal.type('/new tidy receipts')
     await until('the typed line', () => terminal.written.includes('tidy receipts'))
     terminal.press('\r')
