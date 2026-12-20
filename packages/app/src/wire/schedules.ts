@@ -16,6 +16,7 @@ import {
   scheduleIdOf,
   sinceSaid,
   standingSchedules,
+  type TaskSize,
   type When,
   watchedFrom,
 } from '@tade/core'
@@ -88,6 +89,8 @@ export interface ScheduleRequest {
   most?: number
   /** Who decides whether the work it makes starts: the orchestrator unless said (`DECIDES`). */
   decides?: Decides
+  /** The size work it starts takes; none leaves routing to the project and role. */
+  size?: TaskSize
   done?: DoneRule
   missed?: 'once' | 'skip'
   by?: string
@@ -810,6 +813,7 @@ export class Schedules implements Subject {
         // it: what is right for a watch that starts agents is not what is right
         // for one that asks a question.
         most: req.most ?? offer.most ?? DEFAULT_MOST,
+        ...(req.size ? { size: req.size } : {}),
         ...(req.decides ? { decides: req.decides } : {}),
       }
       when ??= { every: offer.every }
@@ -822,6 +826,7 @@ export class Schedules implements Subject {
         kind: 'agent',
         prompt: req.agent ?? '',
         ...(req.done ? { done: req.done } : {}),
+        ...(req.size ? { size: req.size } : {}),
         ...(req.decides ? { decides: req.decides } : {}),
       }
     }
@@ -829,6 +834,11 @@ export class Schedules implements Subject {
     if (req.decides && decidesOf(does) === null) {
       throw new Error(
         'decides is about work a schedule starts, and one that asks or tells starts none',
+      )
+    }
+    if (req.size && decidesOf(does) === null) {
+      throw new Error(
+        'size is about work a schedule starts, and one that asks or tells starts none',
       )
     }
     if (does.kind !== 'watch' && !does.prompt.trim()) {

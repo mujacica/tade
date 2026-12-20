@@ -1,4 +1,4 @@
-import { DONE_RULES, type DoneRule, When } from '@tade/core'
+import { DONE_RULES, type DoneRule, TASK_SIZES, type TaskSize, When } from '@tade/core'
 import type { ToolHostOptions } from './tool-host.ts'
 
 // The `ToolHost` methods behind `tade_schedule` and `tade_proposal_decide`
@@ -47,6 +47,7 @@ export function scheduleMethods(queue: () => Queue): Record<string, Handler> {
         ...(found ? { found } : {}),
         ...(typeof p.most === 'number' ? { most: p.most } : {}),
         ...(decides ? { decides } : {}),
+        ...(p.size ? { size: taskSizeOf(p.size) } : {}),
         ...(p.done ? { done: doneRuleOf(p.done) } : {}),
         ...(missed ? { missed } : {}),
       })
@@ -69,4 +70,11 @@ export function doneRuleOf(value: unknown): DoneRule {
   const rule = DONE_RULES.find((one) => one === String(value).trim().toLowerCase())
   if (!rule) throw new Error(`${String(value)} is not a way to finish: ${DONE_RULES.join(', ')}`)
   return rule
+}
+
+/** A task size, as asked: one there is, or the reason it is not. */
+export function taskSizeOf(value: unknown): TaskSize {
+  const size = TASK_SIZES.find((one) => one === String(value).trim().toLowerCase())
+  if (!size) throw new Error(`${String(value)} is not a task size: ${TASK_SIZES.join(', ')}`)
+  return size
 }

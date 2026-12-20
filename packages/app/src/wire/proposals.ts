@@ -109,8 +109,9 @@ export async function actOnFound(
       }
       const proposed = !finding.intake && (!how.itself || agent.parked === true)
       const links = agent.links ?? finding.links ?? []
+      const size = one.does.kind === 'watch' ? one.does.size : undefined
       const { task, said, outcome } = await client.watchFound(one.id, finding, {
-        agent: { ...agent, links },
+        agent: { ...agent, links, ...(size ? { size } : {}) },
         ...(proposed ? { proposed: true } : {}),
       })
       // A request from outside comes back with a task whatever its grant

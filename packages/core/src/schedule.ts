@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { DONE_RULES } from './model.ts'
+import { TaskSize } from './task-size.ts'
 
 // Work on a clock.
 //
@@ -76,6 +77,8 @@ export const ScheduleDoes = z.discriminatedUnion('kind', [
     done: z.enum(DONE_RULES).optional(),
     model: z.object({ provider: z.string().optional(), id: z.string() }).optional(),
     thinking: z.string().optional(),
+    /** The size each run's task takes; none leaves routing to the project and role. */
+    size: TaskSize.optional(),
     /** Who decides whether each run's agent starts; the orchestrator unless said. */
     decides: z.enum(DECIDES).optional(),
   }),
@@ -101,6 +104,8 @@ export const ScheduleDoes = z.discriminatedUnion('kind', [
      * tells everything new, in one message.
      */
     most: z.number().int().positive().default(DEFAULT_MOST),
+    /** The size work started from a finding takes; none leaves routing to the project and role. */
+    size: TaskSize.optional(),
     /** Who decides whether work on what it finds starts, where it finds work; the orchestrator unless said. */
     decides: z.enum(DECIDES).optional(),
   }),

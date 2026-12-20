@@ -1,7 +1,9 @@
 import { type Config, ROUTE_ROLES, THINKING_LEVELS, type ThinkingLevel } from './config.ts'
 import { HARNESS_CHOICES } from './model.ts'
 import { ownSignInName } from './project.ts'
+import { resolveRoute } from './routes.ts'
 import type { Setting, SettingGroup } from './settings.ts'
+import { TASK_SIZES } from './task-size.ts'
 
 // What new agents start on: each route's model, thinking and harness, and what
 // they start on in each other harness under it (`routeIn`). Every one of them
@@ -36,6 +38,7 @@ export function modelsGroup(
     settings: [
       ...[main, ...others].flatMap((name) => routeRows(config, name, name === main, thinksAt)),
       ...routeChoiceRows(config),
+      ...sizeRows(config),
       ...priceRows(config),
       ...accountRows(config),
       ...swapRows(config),
@@ -185,6 +188,53 @@ function routeChoiceRows(config: Config): Setting[] {
       }),
     ),
   ]
+}
+
+/** A route as a size row shows it: its name and the model new agents start on. */
+function routeLabel(config: Config, name: string): string {
+  const route = config.workers.routes[name]
+  return `${name}${route?.model ? ` — ${shown(route)}` : ' — harness default'}`
+}
+
+/**
+ * Which route each task size runs on (`workers.sizes`), beside the role rows:
+ * always drawn, because even one route is a choice about what small work
+ * costs. The row and its list say what each size resolves to now, with the
+ * model, where the project names no route of its own.
+ */
+function sizeRows(config: Config): Setting[] {
+  const routes = Object.keys(config.workers.routes).sort()
+  return TASK_SIZES.map((size): Setting => {
+    const resolved = (role: 'act' | 'plan') =>
+      routeLabel(config, resolveRoute(config, { size, role }).name)
+    const fallback = `${resolved('act')} for changes; ${resolved('plan')} for plans and documents`
+    const chosen = config.workers.sizes[size]
+    const about: Record<string, { group: string; note: string; label: string }> = {
+      '': {
+        group: 'Size route',
+        label: `as it comes (${fallback})`,
+        note: 'the role, then the default',
+      },
+    }
+    for (const name of routes) {
+      about[name] = {
+        group: 'Routes',
+        label: routeLabel(config, name),
+        note: `${size} tasks resolve to ${routeLabel(config, name)}`,
+      }
+    }
+    return {
+      path: `workers.sizes.${size}`,
+      title: `Route for ${size} tasks`,
+      means: `which route ${size} tasks run on where their project names none, ahead of the role's route; ${chosen ? `resolves to ${routeLabel(config, chosen)}` : `unset: ${fallback}`}`,
+      value: chosen ?? '',
+      fallback,
+      type: { kind: 'choice', options: ['', ...routes], list: true, about },
+      live: true,
+      saidAs: [`route for ${size} tasks`, `${size} task route`],
+      keywords: ['task size', size, 'model'],
+    }
+  })
 }
 
 /** The four figures a price is written as, and what each is called. */

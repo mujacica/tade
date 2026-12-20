@@ -84,6 +84,44 @@ describe('resolveRoute', () => {
     expect(resolveRoute(roled, { project: 'search' }).name).toBe('cheap')
   })
 
+  it.each([
+    {
+      name: 'an explicit route beats the project, size and role',
+      query: { route: 'local', project: 'checkout', size: 'small', role: 'act' },
+      want: 'local',
+    },
+    {
+      name: 'the project route beats the size and role',
+      query: { project: 'checkout', size: 'small', role: 'act' },
+      want: 'subscription',
+    },
+    {
+      name: 'the size route beats the role',
+      query: { project: 'search', size: 'small', role: 'act' },
+      want: 'local',
+    },
+    {
+      name: 'the role route beats the default where no size is set',
+      query: { project: 'search', role: 'act' },
+      want: 'subscription',
+    },
+    {
+      name: 'the default answers where nothing narrower names a route',
+      query: { project: 'search', size: 'medium' },
+      want: 'cheap',
+    },
+  ] as const)('resolution order: $name', ({ query, want }) => {
+    const sized = config({
+      ...routed,
+      workers: {
+        ...routed.workers,
+        roles: { act: 'subscription', plan: 'local' },
+        sizes: { small: 'local' },
+      },
+    })
+    expect(resolveRoute(sized, query).name).toBe(want)
+  })
+
   it('refuses a role that names a route there is not', () => {
     const parsed = ConfigSchema.safeParse({
       workers: { routes: { cheap: {} }, default: 'cheap', roles: { act: 'gone' } },
@@ -93,6 +131,12 @@ describe('resolveRoute', () => {
     expect(ConfigSchema.safeParse({ workers: { roles: { review: 'default' } } }).success).toBe(
       false,
     )
+    const badSize = ConfigSchema.safeParse({
+      workers: { routes: { cheap: {} }, default: 'cheap', sizes: { small: 'gone' } },
+    })
+    expect(badSize.success).toBe(false)
+    expect(badSize.error?.issues[0]?.path).toEqual(['workers', 'sizes', 'small'])
+    expect(ConfigSchema.safeParse({ workers: { sizes: { tiny: 'default' } } }).success).toBe(false)
   })
 
   it('throws a named error for an unknown override', () => {

@@ -174,6 +174,7 @@ export async function makePlan(
           ...(plan.effort ? { effort: plan.effort } : {}),
           ...(agent.done ? { done: agent.done } : {}),
           ...(agent.produces ? { produces: agent.produces } : {}),
+          ...(agent.size ? { size: agent.size } : {}),
           ...(agent.follows?.length ? { follows: agent.follows } : {}),
           // Written beside the task file for its agent to read first, exactly
           // as a task made one at a time gets it. A template's plan puts what

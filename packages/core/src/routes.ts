@@ -1,4 +1,5 @@
 import type { Config, RouteRole, ThinkingLevel, WorkerRoute } from './config.ts'
+import type { TaskSize } from './task-size.ts'
 
 // Which agent, on which model, for this piece of work. Pure and table-tested:
 // the answer must be predictable before anything is spawned.
@@ -15,6 +16,8 @@ export interface RouteQuery {
   project?: string | undefined
   /** The step it is (`workers.roles`): what an agent that changes code or writes a plan runs on. */
   role?: RouteRole | undefined
+  /** The size chosen for this task (`workers.sizes`), between the project and its role. */
+  size?: TaskSize | undefined
 }
 
 export class UnknownRouteError extends Error {
@@ -27,8 +30,12 @@ export class UnknownRouteError extends Error {
 
 /**
  * Narrowest wins: an explicit override, then the project's route, then the
- * route for the step's role (`workers.roles`), then the configured default. With exactly one route defined, that one is the default
- * whatever it is called.
+ * size chosen for the task (`workers.sizes`), then the route for the step's
+ * role (`workers.roles`), then the configured default. A project named its
+ * route for all its work, so that stays ahead of a size; size is ahead of
+ * role because somebody chose it for this task, where the role is only
+ * inferred from its kind. With exactly one route defined, that one is the
+ * default whatever it is called.
  */
 export function resolveRoute(config: Config, query: RouteQuery = {}): ResolvedRoute {
   const routes = config.workers.routes
@@ -36,6 +43,7 @@ export function resolveRoute(config: Config, query: RouteQuery = {}): ResolvedRo
   const wanted =
     query.route ??
     (query.project ? config.projects[query.project]?.worker : undefined) ??
+    (query.size ? config.workers.sizes[query.size] : undefined) ??
     (query.role ? config.workers.roles[query.role] : undefined) ??
     (names.includes(config.workers.default) ? config.workers.default : (names[0] ?? ''))
 

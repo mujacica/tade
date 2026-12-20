@@ -51,6 +51,17 @@ describe('collectStatus', () => {
     expect(task(ws, 'app/fresh')?.intent_spoken).toBe('the refund flow double-charges, I think')
   })
 
+  it('carries the size its task file records into status', async () => {
+    const r = mkrepo()
+    r.addTask('small', {
+      project: 'app',
+      rawTaskYaml:
+        'id: app/small\nproject: app\nintent_spoken: "fix the typo"\ncreated: 2026-09-11T11:00:00Z\nsize: small\n',
+    })
+    const ws = await collectStatus(opts({ config: config({ app: r.root }), tadeHome: r.home }))
+    expect(task(ws, 'app/small')?.size).toBe('small')
+  })
+
   it('counts an agent Tade runs once, though its harness writes a transcript too', async () => {
     const r = mkrepo()
     const wt = r.addTask('both', { project: 'app' })

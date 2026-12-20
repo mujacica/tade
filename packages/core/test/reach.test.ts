@@ -708,7 +708,12 @@ describe('whether the person themselves named it', () => {
     const rows = settingsOf(ConfigSchema.parse(over)).flatMap((group) => group.settings)
     const named = (line: string) =>
       rows.filter((one) => namedBy(one, [line]) !== null).map((one) => one.path)
-    for (const path of ['workers.default', 'workers.roles.act', 'projects.app.worker'])
+    for (const path of [
+      'workers.default',
+      'workers.roles.act',
+      'workers.sizes.small',
+      'projects.app.worker',
+    ])
       expect(settingReach(path).reach, path).toBe('asked')
     expect(settingReach('prices.my-model.input').reach).toBe('asked')
     // A route's own name, `default` and `route` each name more than one row.
@@ -716,6 +721,7 @@ describe('whether the person themselves named it', () => {
     expect(named('make fast the default route')).toEqual(['workers.default'])
     expect(named('put the app project route on fast')).toEqual(['projects.app.worker'])
     expect(named('run the coding route on fast')).toEqual(['workers.roles.act'])
+    expect(named('put the route for small tasks on fast')).toEqual(['workers.sizes.small'])
     // A price by the model, the figure and the word together.
     expect(named('switch my-model to a new model')).toEqual([])
     const prices = (line: string) => named(line).filter((one) => one.startsWith('prices.'))

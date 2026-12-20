@@ -223,16 +223,17 @@ describe('orchestrator tools', () => {
     expect(JSON.stringify(model?.requests[1] ?? {})).toContain('told its agent something')
   }, 90_000)
 
-  it('creates a real task through the tool, with the intent kept verbatim', async () => {
+  it('creates a real task through the tool, with the intent and size kept', async () => {
     const intent = 'the refund flow double-charges when the webhook retries'
     await runWithTool({
       name: 'tade_task_create',
-      arguments: { project: 'app', name: 'refunds', intent },
+      arguments: { project: 'app', name: 'refunds', intent, size: 'small' },
     })
 
     await until(() => (model?.requests.length ?? 0) >= 2)
     const created = await taskEvents()
     expect(created?.detail.intent_spoken).toBe(intent)
+    expect(created?.detail.size).toBe('small')
     expect(created?.task).toBe('app/refunds')
   }, 90_000)
 

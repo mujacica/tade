@@ -48,7 +48,7 @@ import {
 } from './host-machine.ts'
 import { noteMethods } from './host-notes.ts'
 import { personaMethods } from './host-personas.ts'
-import { doneRuleOf, scheduleMethods } from './host-queue.ts'
+import { doneRuleOf, scheduleMethods, taskSizeOf } from './host-queue.ts'
 import { type ServersHost, serverMethods } from './host-servers.ts'
 import { templateMethods } from './host-templates.ts'
 import { type Arming, allowMethod, allowTool, waiting } from './origin.ts'
@@ -261,6 +261,7 @@ export class ToolHost {
           ...(Array.isArray(p.links) ? { links: linksOf(p.links) } : {}),
           ...(p.done ? { done: doneRuleOf(p.done) } : {}),
           ...(p.produces ? { produces: String(p.produces) } : {}),
+          ...(p.size ? { size: taskSizeOf(p.size) } : {}),
           ...(Array.isArray(p.follows) ? { follows: p.follows.map(String) } : {}),
           ...((TASK_KINDS as readonly unknown[]).includes(p.kind)
             ? { kind: p.kind as TaskKind }
@@ -810,6 +811,7 @@ function planOf(p: Record<string, unknown>): Plan {
         prompt: text(agent.prompt),
         ...(agent.done ? { done: doneRuleOf(agent.done) } : {}),
         ...(agent.produces ? { produces: text(agent.produces) } : {}),
+        ...(agent.size ? { size: taskSizeOf(agent.size) } : {}),
         after: (Array.isArray(agent.after) ? agent.after : []).map((dep) => {
           const one = (dep ?? {}) as Record<string, unknown>
           const approved = one.approved === true ? { approved: true } : {}

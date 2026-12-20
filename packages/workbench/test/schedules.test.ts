@@ -152,6 +152,26 @@ describe('schedules', () => {
     })
   })
 
+  it('gives the work it starts the size the schedule names', async () => {
+    await client.setSchedule(
+      deps({
+        does: {
+          kind: 'agent',
+          prompt: 'Update dependencies within their major versions.',
+          size: 'small',
+        },
+      }),
+      'orchestrator',
+    )
+    const now = Date.parse('2026-09-21T09:00:30Z')
+    const run = await client.fireSchedule('deps-weekly', { run: true, due: now, missed: 0 }, now)
+    expect(run.task).toBe('app/deps-weekly-0921')
+    expect(await readTaskFile(home, 'app/deps-weekly-0921')).toMatchObject({
+      size: 'small',
+      start: { prompt: 'Update dependencies within their major versions.' },
+    })
+  })
+
   it('makes the work parked and says it is proposed, where the orchestrator decides whether it starts', async () => {
     // Parked from the moment each task file exists, never a moment later.
     const parked = parkedWhenMade(client, home)

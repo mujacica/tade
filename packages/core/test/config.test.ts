@@ -36,6 +36,7 @@ describe('parseConfig', () => {
     expect(r.config.workspace.driver).toBe('pty')
     expect(r.config.workers.default).toBe('default')
     expect(r.config.workers.routes.default?.harness).toBe('durable')
+    expect(r.config.workers.sizes).toEqual({})
     expect(r.config.projects).toEqual({})
   })
 

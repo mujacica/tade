@@ -26,15 +26,16 @@ export function formatStatus(
     for (const t of p.tasks) {
       const name = t.id.slice(p.name.length + 1).padEnd(width)
       const flag = t.stalled ? ' ⚠' : ''
+      const sized = t.size ? ` · size: ${t.size}` : ''
       // Finished as the journal says, by the window's own rule (`markOf`): an
       // agent idle after tade_done is done, and one put back to work is working.
       const done = finished.get(t.id)
       if (done && markOf({ state: t.state, reason: t.reason, finished: done }) === 'done') {
         const said = done.summary ? ` · ${printable(done.summary)}` : ''
-        lines.push(`  ${name}  ${'done'.padEnd(7)}  finished${said}`)
+        lines.push(`  ${name}  ${'done'.padEnd(7)}  finished${sized}${said}`)
         continue
       }
-      lines.push(`  ${name}  ${t.state.padEnd(7)}  ${printable(t.reason)}${flag}`)
+      lines.push(`  ${name}  ${t.state.padEnd(7)}  ${printable(t.reason)}${sized}${flag}`)
       // How its worktree's setup ended, where that is something to know.
       const setup = t.setup ? setupSaid(t.setup) : null
       if (setup) lines.push(`  ${' '.repeat(width)}  ${printable(setup)}`)

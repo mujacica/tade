@@ -2,6 +2,7 @@ import { waitThereProblem } from './fleet-waits.ts'
 import type { DoneRule } from './model.ts'
 import { producesProblem } from './produces.ts'
 import { joined, type Wait } from './queue.ts'
+import type { TaskSize } from './task-size.ts'
 
 // A plan: several agents, each one repository's share of one change, and
 // whether the shape of it holds together before any of it is made.
@@ -75,6 +76,8 @@ export interface PlannedAgent {
   at?: string
   model?: string
   thinking?: string
+  /** The size chosen for this task, whose route sits between the project's and its role's. */
+  size?: TaskSize
 }
 
 export interface Plan {

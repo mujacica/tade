@@ -97,6 +97,18 @@ export const done = {
     'how this task counts as finished, which is what work waiting on it waits for. said: its agent says it has finished (the usual choice); idle: its agent ends a turn with nothing waiting on anyone, for small jobs done in one go; committed: its agent stopped with its work committed (worktree mode only); merged: its branch is merged into the base (worktree mode only); settled: the review it opened is merged or closed, where its project opens reviews — its agent holds a slot until then, so choose it only where somebody merges promptly; manual: only when someone marks it finished. Anyone can also mark any task finished by hand.',
 }
 
+/**
+ * How much work a task is, as core's `TASK_SIZES` says. Spelled out here for
+ * the same reason as `done`: pi loads this file on its own. You choose it when
+ * making the task; Tade never guesses it from the task's words.
+ */
+export const size = {
+  type: 'string',
+  enum: ['small', 'medium', 'large'],
+  description:
+    'optional task size, which chooses its route when workers.sizes names one: small is one area, a clear cause and a few files; large is cross-cutting, research or design; medium is between them. You decide it when making the task; Tade never guesses.',
+}
+
 export function queueTools(
   rpc: (method: string, params: Record<string, unknown>) => Promise<unknown>,
 ): OrchestratorTool[] {
@@ -230,6 +242,7 @@ export function queueTools(
           description:
             'who decides whether the work it makes starts. orchestrator, the default: it is made parked and put to you with what is already on anything like it. itself: it starts as soon as there is room, with nobody asked — only when the person says so. Not for an ask, or a watch that only tells you, which start nothing',
         },
+        size,
         done,
         missed: {
           type: 'string',

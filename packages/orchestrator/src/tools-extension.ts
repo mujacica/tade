@@ -11,7 +11,15 @@ import { listedTools } from './tools-listed.ts'
 import { machineTools } from './tools-machine.ts'
 import { noteTools } from './tools-notes.ts'
 import { personaTools } from './tools-personas.ts'
-import { done, PLAN_AFTER, PLAN_CONTEXT, queueTools, stringList, TOUCHES } from './tools-queue.ts'
+import {
+  done,
+  PLAN_AFTER,
+  PLAN_CONTEXT,
+  queueTools,
+  size,
+  stringList,
+  TOUCHES,
+} from './tools-queue.ts'
 import { serverTools } from './tools-servers.ts'
 import { intakeTools, templateTools } from './tools-templates.ts'
 
@@ -221,6 +229,7 @@ export function orchestratorTools(
         done,
         produces,
         follows,
+        size,
         kind: {
           type: 'string',
           // Self-contained, so `TASK_KINDS` and `TASK_KIND_MEANS` (`@tade/core`)
@@ -242,6 +251,7 @@ export function orchestratorTools(
         ...(p.done ? { done: String(p.done) } : {}),
         ...(p.produces ? { produces: String(p.produces) } : {}),
         ...(Array.isArray(p.follows) ? { follows: p.follows.map(String) } : {}),
+        ...(p.size ? { size: String(p.size) } : {}),
         ...(p.kind ? { kind: String(p.kind) } : {}),
       }),
   )
@@ -302,6 +312,7 @@ export function orchestratorTools(
               ),
               model: string('the model to start it on, only when the human named one'),
               thinking: string('how hard it thinks: minimal, low, medium, high, xhigh'),
+              size,
             },
             ['name', 'said', 'prompt'],
           ),

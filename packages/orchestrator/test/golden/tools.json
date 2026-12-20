@@ -758,6 +758,15 @@
               "thinking": {
                 "type": "string",
                 "description": "how hard it thinks: minimal, low, medium, high, xhigh"
+              },
+              "size": {
+                "type": "string",
+                "enum": [
+                  "small",
+                  "medium",
+                  "large"
+                ],
+                "description": "optional task size, which chooses its route when workers.sizes names one: small is one area, a clear cause and a few files; large is cross-cutting, research or design; medium is between them. You decide it when making the task; Tade never guesses."
               }
             },
             "required": [
@@ -1386,6 +1395,15 @@
           ],
           "description": "who decides whether the work it makes starts. orchestrator, the default: it is made parked and put to you with what is already on anything like it. itself: it starts as soon as there is room, with nobody asked — only when the person says so. Not for an ask, or a watch that only tells you, which start nothing"
         },
+        "size": {
+          "type": "string",
+          "enum": [
+            "small",
+            "medium",
+            "large"
+          ],
+          "description": "optional task size, which chooses its route when workers.sizes names one: small is one area, a clear cause and a few files; large is cross-cutting, research or design; medium is between them. You decide it when making the task; Tade never guesses."
+        },
         "done": {
           "type": "string",
           "enum": [
@@ -1665,6 +1683,15 @@
             "type": "string"
           },
           "description": "the tasks whose documents this work acts on, like app/audit-scopes, when it waits on none of them: what marks each document acted on. Name every one you queue work from; a wait on a task in after already does. Refused for a task that produced no document."
+        },
+        "size": {
+          "type": "string",
+          "enum": [
+            "small",
+            "medium",
+            "large"
+          ],
+          "description": "optional task size, which chooses its route when workers.sizes names one: small is one area, a clear cause and a few files; large is cross-cutting, research or design; medium is between them. You decide it when making the task; Tade never guesses."
         },
         "kind": {
           "type": "string",

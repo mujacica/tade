@@ -76,10 +76,12 @@ import {
   swapHomesFrom,
   swapsFrom,
   TASK_KINDS,
+  TASK_SIZES,
   type TadeEvent,
   type TaskId,
   type TaskKind,
   type TaskPersona,
+  type TaskSize,
   THINKING_LEVELS,
   type ThinkingLevel,
   taskBudgetUsd,
@@ -194,6 +196,7 @@ import { runningCheckout, runningVersion } from './programs.ts'
 import { changeQueued, type HeldHow, holdQueued, type QueueChangeRequest } from './queue-changes.ts'
 import { READ_FOR_BOX, READ_FOR_BOX_TOOL } from './read-for-box.ts'
 import { type LaneRecord, LaneRegistry, type SpawnRequest } from './registry.ts'
+import { modelOnRoute } from './route-model.ts'
 import { settleRuns, taskGone } from './run-files.ts'
 import { type KeptSchedule, type ScheduleScope, Schedules } from './schedules.ts'
 import { type Scratch, Scratches, scratchOf, type Untold } from './scratch.ts'
@@ -396,6 +399,8 @@ export interface CreateTaskRequest {
   produces?: string
   /** What kind of work it is (`TASK_KINDS`): an `operate` or `answer` task never gets an agent. */
   kind?: TaskKind
+  /** The size chosen for it, whose route sits between the project's and its role's. */
+  size?: TaskSize
   /** The persona its agent is told as, where a template's step named one; otherwise the rule picks (`personaByOrigin`). */
   persona?: TaskPersona
   /** When it starts: after other tasks, not before a time. Made now, started by the queue. */
@@ -1795,6 +1800,9 @@ export class Workbench {
     // Whatever an older Tade added to this project's ignore rules for a
     // folder that is not there any more.
     await takeBackOwnIgnore(this.log, req.project, root)
+    // Queued work keeps the model its size resolves to now, so starting it
+    // later needs nobody to choose that route again (`queuedStart`).
+    const start = await this.queuedStart(req)
     const task = await createTask({
       home: this.home,
       project: req.project,
@@ -1810,8 +1818,9 @@ export class Workbench {
       ...(done ? { done } : {}),
       ...(req.produces ? { produces: req.produces } : {}),
       ...(req.kind ? { kind: req.kind } : {}),
+      ...(req.size ? { size: req.size } : {}),
       ...(persona ? { persona } : {}),
-      ...(req.start ? { start: req.start } : {}),
+      ...(start ? { start } : {}),
       ...(req.parked ? { parked: true } : {}),
       ...(req.effort ? { effort: req.effort } : {}),
       ...(req.merges ? { merges: req.merges } : {}),
@@ -1837,15 +1846,39 @@ export class Workbench {
         ...(done ? { done } : {}),
         ...(req.produces ? { produces: req.produces } : {}),
         ...(req.kind && req.kind !== 'change' ? { kind: req.kind } : {}),
+        ...(req.size ? { size: req.size } : {}),
         ...(persona ? { persona: persona.name } : {}),
         ...(req.proposed ? { proposed: true, title: req.proposed.title } : {}),
-        ...(req.start ? waitedDetail(req.start.after) : {}),
+        ...(start ? waitedDetail(start.after) : {}),
         ...(follows.length > 0 ? { follows } : {}),
-        ...(req.start?.at ? { at: req.start.at } : {}),
+        ...(start?.at ? { at: start.at } : {}),
         ...preparedDetail(task.prepared),
       },
     })
     return task
+  }
+
+  /**
+   * The start condition queued work keeps, with the model its size resolves
+   * to written into it. An explicit model stays explicit; with none, the
+   * route is resolved now by the same order a start uses, so the queue can
+   * start the task later on that model without anybody choosing it again.
+   */
+  private async queuedStart(req: CreateTaskRequest): Promise<StartCondition | undefined> {
+    if (!req.start || !req.size || req.start.model) return req.start
+    const role: RouteRole = req.produces?.trim() || readOnly(kindOf(req.kind)) ? 'plan' : 'act'
+    const resolved = resolveRoute(this.config, { project: req.project, role, size: req.size })
+    const harness = req.harness ?? resolved.harness
+    const model = await modelOnRoute(
+      resolved,
+      harness,
+      this.adapterFor(harness),
+      this.disagreeing,
+      async (message) => {
+        await this.log.append({ type: 'warning', detail: { message } })
+      },
+    )
+    return { ...req.start, ...(model ? { model } : {}) }
   }
 
   /**
@@ -2542,8 +2575,12 @@ export class Workbench {
       return over ? { ...record, over } : record
     }
     const project = req.task.split('/')[0] ?? ''
-    const { role, kind, budget } = await this.taskRoute(req.task)
-    const route = resolveRoute(this.config, { ...(project ? { project } : {}), role })
+    const { role, size, kind, budget } = await this.taskRoute(req.task)
+    const route = resolveRoute(this.config, {
+      ...(project ? { project } : {}),
+      role,
+      ...(size ? { size } : {}),
+    })
     const adapter = this.adapterFor(harness)
     const model = req.model ?? (await this.modelFor(req.task, harness, adapter))
     // The route's fallback model, handed as a lane's is (`launchAgent`): only
@@ -3146,17 +3183,17 @@ export class Workbench {
     return support
   }
 
-  /** The harness a task's agent runs in: its own choice, else the route for its project and role. */
+  /** The harness a task's agent runs in: its own choice, else the route for its project, size and role. */
   private async harnessOf(task: string): Promise<string> {
-    const { harness, role } = await this.taskRoute(task)
+    const { harness, role, size } = await this.taskRoute(task)
     if (harness) return harness
     const project = task.split('/')[0] ?? ''
-    return resolveRoute(this.config, { project, role }).harness
+    return resolveRoute(this.config, { project, role, ...(size ? { size } : {}) }).harness
   }
 
   /**
    * What a task's file says about where its agent runs: a harness of its own,
-   * and its role (design §12.2) — `plan` for one whose work is a document
+   * its size, and its role (design §12.2) — `plan` for one whose work is a document
    * (`produces`) or reads (`research`, `investigate`), `act` for one that
    * changes code — and its kind. Unreadable is `act`, which is every task
    * before roles.
@@ -3164,6 +3201,7 @@ export class Workbench {
   private async taskRoute(task: string): Promise<{
     harness: string | null
     role: RouteRole
+    size: TaskSize | undefined
     kind: TaskKind | undefined
     budget: number | undefined
   }> {
@@ -3172,6 +3210,7 @@ export class Workbench {
         harness?: unknown
         produces?: unknown
         kind?: unknown
+        size?: unknown
         budget?: unknown
       } | null
       return {
@@ -3182,10 +3221,11 @@ export class Workbench {
         harness: typeof file?.harness === 'string' ? file.harness : null,
         // Research reads and writes a document, as a plan does.
         role: typeof file?.produces === 'string' || readOnly(kindOf(file?.kind)) ? 'plan' : 'act',
+        size: TASK_SIZES.find((one) => one === file?.size),
         kind: kindOf(file?.kind),
       }
     } catch {
-      return { harness: null, role: 'act', kind: undefined, budget: undefined }
+      return { harness: null, role: 'act', size: undefined, kind: undefined, budget: undefined }
     }
   }
 
@@ -4100,9 +4140,15 @@ export class Workbench {
   /** How hard new agents in a task's project think, when a level was chosen. */
   private async thinkingFor(task: string, harness: string): Promise<ThinkingLevel | undefined> {
     const project = task.split('/')[0]
-    const { role } = await this.taskRoute(task)
-    return routeIn(resolveRoute(this.config, { ...(project ? { project } : {}), role }), harness)
-      .thinking
+    const { role, size } = await this.taskRoute(task)
+    return routeIn(
+      resolveRoute(this.config, {
+        ...(project ? { project } : {}),
+        role,
+        ...(size ? { size } : {}),
+      }),
+      harness,
+    ).thinking
   }
 
   /**
@@ -4120,28 +4166,15 @@ export class Workbench {
     adapter: WorkerAdapter,
   ): Promise<WorkerModel | undefined> {
     const project = task.split('/')[0]
-    const { role } = await this.taskRoute(task)
-    const resolved = resolveRoute(this.config, { ...(project ? { project } : {}), role })
-    const route = routeIn(resolved, harness)
-    const offered =
-      adapter.provider === null && providerInDoubt(route)
-        ? (await modelsOffered(adapter)).models
-        : []
-    const { model, disagrees } = startingModel(route, offered)
-    if (disagrees && model) {
-      const at = `workers.routes.${resolved.name}${harness === resolved.harness ? '' : `.harnesses.${harness}`}`
-      const said = `${at}=${route.provider}/${route.model}`
-      if (!this.disagreeing.has(said)) {
-        this.disagreeing.add(said)
-        await this.log.append({
-          type: 'warning',
-          detail: {
-            message: `config.yaml: ${at}.provider is ${route.provider}, and its model ${model.id} is another provider's, so new agents start on ${model.id} rather than on a model ${route.provider} does not have. Choosing the model again in Settings › Models puts the two right.`,
-          },
-        })
-      }
-    }
-    return model
+    const { role, size } = await this.taskRoute(task)
+    const resolved = resolveRoute(this.config, {
+      ...(project ? { project } : {}),
+      role,
+      ...(size ? { size } : {}),
+    })
+    return modelOnRoute(resolved, harness, adapter, this.disagreeing, async (message) => {
+      await this.log.append({ type: 'warning', detail: { message } })
+    })
   }
 
   /**
@@ -4162,8 +4195,12 @@ export class Workbench {
     const support = adapter.capabilities.refusalFallback
     if (!support || support === 'none') return undefined
     const project = task.split('/')[0]
-    const { role } = await this.taskRoute(task)
-    const resolved = resolveRoute(this.config, { ...(project ? { project } : {}), role })
+    const { role, size } = await this.taskRoute(task)
+    const resolved = resolveRoute(this.config, {
+      ...(project ? { project } : {}),
+      role,
+      ...(size ? { size } : {}),
+    })
     const at = fallbackIn(resolved, harness)
     if (!at?.model) return undefined
     const offered =

@@ -450,12 +450,13 @@ describe('a plan that spans repositories, as it reaches the window', () => {
       effort: 'oauth-scopes',
       context: 'The scopes are listed in docs/scopes.md.',
       agents: [
-        { name: 'oauth-scopes', said: 'widen', prompt: 'widen them' },
+        { name: 'oauth-scopes', said: 'widen', prompt: 'widen them', size: 'small' },
         {
           name: 'oauth-scopes',
           project: 'cli',
           said: 'bump',
           prompt: 'bump it',
+          size: 'large',
           after: [
             { agent: 'api/oauth-scopes', why: 'scopes first' },
             // A wait for the person's approval keeps its flag; anything but
@@ -473,7 +474,9 @@ describe('a plan that spans repositories, as it reaches the window', () => {
     // — a plan that spans repositories and leans on that default is refused by
     // `checkPlan`, which is downstream of here and not what this is about.
     expect(made[0]?.agents[0]).not.toHaveProperty('project')
+    expect(made[0]?.agents[0]?.size).toBe('small')
     expect(made[0]?.agents[1]?.project).toBe('cli')
+    expect(made[0]?.agents[1]?.size).toBe('large')
     expect(made[0]?.agents[1]?.after).toEqual([
       { agent: 'api/oauth-scopes', why: 'scopes first' },
       { agent: 'api/plan', why: 'the plan, approved', approved: true },
@@ -488,6 +491,7 @@ describe('a plan that spans repositories, as it reaches the window', () => {
     expect(made[1]).not.toHaveProperty('effort')
     expect(made[1]).not.toHaveProperty('context')
     expect(made[1]).not.toHaveProperty('parked')
+    expect(made[1]?.agents[0]).not.toHaveProperty('size')
 
     // Asked for paused, carried whole; anything but `true` is not a park.
     await call(path, 'queue/plan', {

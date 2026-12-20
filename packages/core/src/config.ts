@@ -14,6 +14,7 @@ import { PrepareConfigSchema } from './prepare.ts'
 import { ModelPriceSchema } from './prices.ts'
 import { PUSH_MODES } from './project.ts'
 import { PROJECT_SYNC } from './sync.ts'
+import { TaskSize } from './task-size.ts'
 import { THINKING_LEVELS, type ThinkingLevel } from './thinking.ts'
 
 export { THINKING_LEVELS, type ThinkingLevel }
@@ -482,6 +483,13 @@ export const ConfigSchema = z
          * that changes code on `deep` unless its project names another.
          */
         roles: z.partialRecord(z.enum(ROUTE_ROLES), RouteName).default({}),
+        /**
+         * Which route a task runs on by the size whoever made it chose, between
+         * the project's own route and the role's: `small: flash` puts small,
+         * simple tasks on `flash` unless their project names another. A size
+         * is chosen for one task; a role is inferred from its kind, so size wins.
+         */
+        sizes: z.partialRecord(TaskSize, RouteName).default({}),
         /**
          * Which account new agents of each harness run as. Absent, the
          * harness's own sign-in — what you would get running it yourself.
@@ -1047,6 +1055,15 @@ export const ConfigSchema = z
         ctx.addIssue({
           code: 'custom',
           path: ['workers', 'roles', role],
+          message: `unknown route "${route}" (have: ${routes.join(', ') || 'none'})`,
+        })
+      }
+    }
+    for (const [size, route] of Object.entries(config.workers.sizes)) {
+      if (route && !routes.includes(route)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['workers', 'sizes', size],
           message: `unknown route "${route}" (have: ${routes.join(', ') || 'none'})`,
         })
       }

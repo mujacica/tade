@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { IN_LANE_KINDS } from './in-lane.ts'
 import { Setup, SetupEnded } from './prepare.ts'
+import { TaskSize } from './task-size.ts'
 
 // The object model. These schemas are the single source of truth for the shape
 // of a Task: the CLI, the RPC layer and the orchestrator's tool definitions
@@ -200,6 +201,8 @@ export const TaskFile = z.object({
    * there is never anything to keep in sync.
    */
   effort: z.string().optional(),
+  /** The size chosen when it was made, whose route sits between the project's and its role's. */
+  size: TaskSize.optional(),
   /** The harness its agent runs in, when it is not the route's. */
   harness: z.string().optional(),
   /** The account its agent runs as, when it is not its harness's usual one. */
@@ -484,6 +487,8 @@ export const Task = z.object({
   workspace: z.enum(['checkout', 'worktree']).optional(),
   /** The change it is one repository's share of, as its task file says. */
   effort: z.string().optional(),
+  /** The size chosen when it was made, as its task file says. */
+  size: TaskSize.optional(),
   /** The persona its agent is told as, by name, as its task file says (`TaskFile.persona`). */
   persona: z.string().optional(),
   /** The harness its agent runs in, where its task file names one rather than the route's. */

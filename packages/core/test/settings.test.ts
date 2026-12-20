@@ -258,6 +258,35 @@ describe('a model and a level belong to a harness', () => {
     expect(route({ provider: 'open', model: 'openrouter/x' })).toBe('open/openrouter/x')
   })
 
+  it('shows every task size row with the route and model it resolves to', () => {
+    const over = {
+      workers: {
+        default: 'cheap',
+        roles: { act: 'deep' },
+        sizes: { small: 'flash' },
+        routes: {
+          cheap: { harness: 'durable', model: 'cheap-model' },
+          deep: { harness: 'durable', model: 'deep-model' },
+          flash: { harness: 'durable', provider: 'mistral', model: 'mistral-5-flash' },
+        },
+      },
+    }
+    const small = find('workers.sizes.small', over)
+    expect(small.value).toBe('flash')
+    expect(small.means).toContain('resolves to flash — mistral/mistral-5-flash')
+    expect(small.type).toMatchObject({
+      kind: 'choice',
+      about: { flash: { label: 'flash — mistral/mistral-5-flash' } },
+    })
+    // Unset, the row says what each role falls through to rather than drawing
+    // an empty circle that looks like no answer.
+    const medium = find('workers.sizes.medium', over)
+    expect(medium.value).toBe('')
+    expect(medium.fallback).toContain('deep — deep-model for changes')
+    expect(medium.fallback).toContain('cheap — cheap-model for plans and documents')
+    expect(find('workers.sizes.large', over).path).toBe('workers.sizes.large')
+  })
+
   it('offers the levels the harness thinks at, and every level where nobody said', () => {
     const levels = { durable: ['off', 'low', 'high'] } as const
     const of = (path: string, over: Record<string, unknown>) => {

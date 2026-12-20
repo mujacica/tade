@@ -111,6 +111,58 @@ it('starts a document’s agent on the plan role’s route, and a change’s on 
   expect(adapters.durable?.on).toEqual([`${plan.id} large`, `${change.id} small`])
 })
 
+it('keeps a queued small task’s model and starts it on the small route', async () => {
+  const { client, home, adapters } = await open(
+    [
+      'workers:',
+      '  default: cheap',
+      '  roles:',
+      '    act: deep',
+      '  sizes:',
+      '    small: flash',
+      '  routes:',
+      '    cheap:',
+      '      harness: durable',
+      '      model: cheap-model',
+      '    deep:',
+      '      harness: durable',
+      '      model: deep-model',
+      '    flash:',
+      '      harness: durable',
+      '      provider: mistral',
+      '      model: mistral-5-flash',
+      'projects:',
+      '  app:',
+      '    root: ROOT',
+      '',
+    ].join('\n'),
+  )
+  const {
+    made: [task],
+  } = await client.planTasks({
+    project: 'app',
+    said: 'fix the typo',
+    agents: [
+      {
+        name: 'design',
+        said: 'fix the typo',
+        prompt: 'fix the typo',
+        after: [],
+        touches: [],
+        size: 'small',
+      },
+    ],
+  })
+  if (!task) throw new Error('the plan made nothing')
+  const file = parseYaml(readFileSync(join(home, 'projects/app/tasks/design/task.yaml'), 'utf8'))
+  expect(file.size).toBe('small')
+  // Kept with the queued work, not looked up again by somebody at start time.
+  expect(file.start.model).toEqual({ provider: 'mistral', id: 'mistral-5-flash' })
+
+  await client.startQueued({ task: task.id, worktree: task.worktree, why: 'there was room' })
+  expect(adapters.durable?.on).toEqual([`${task.id} mistral-5-flash`])
+})
+
 it('never starts an agent for an answer, and starts research on the plan role, told it changes nothing', async () => {
   const { client, adapters } = await open(
     [

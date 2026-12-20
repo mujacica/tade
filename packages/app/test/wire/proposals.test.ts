@@ -190,17 +190,22 @@ describe('the window, and what a schedule or a watch puts to the orchestrator', 
       screenOf(terminal.written).some((row) => row.includes('could not be told (pi is gone)')),
     )
     expect((await readTaskFile(home, 'app/bring-in-shed'))?.parked).toBe(true)
+    expect((await readTaskFile(home, 'app/bring-in-shed'))?.size).toBeUndefined()
     expect(client.runs()).toEqual([])
 
     // A schedule that decides itself starts what it finds the old way, as
     // soon as there is room — the person's choice, written on the schedule.
     if (schedule.does.kind !== 'watch') throw new Error('a watch')
-    await client.setSchedule({ ...schedule, does: { ...schedule.does, decides: 'itself' } }, 'you')
+    await client.setSchedule(
+      { ...schedule, does: { ...schedule.does, decides: 'itself', size: 'small' } },
+      'you',
+    )
     found.push({ key: 'yard', title: 'rain over the yard' })
     expect(await tools.change({ schedule: 'rain', change: 'start' })).toBe(
       'Rain found 1 new: queued app/bring-in-yard.',
     )
     expect((await readTaskFile(home, 'app/bring-in-yard'))?.parked).toBeFalsy()
+    expect((await readTaskFile(home, 'app/bring-in-yard'))?.size).toBe('small')
     expect((await client.events({ types: ['watch_found'] })).at(-1)?.detail).not.toHaveProperty(
       'proposed',
     )

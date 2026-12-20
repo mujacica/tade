@@ -1,4 +1,4 @@
-import type { Schedule, ScheduleDoes } from '@tade/core'
+import type { Schedule, ScheduleDoes, TaskSize } from '@tade/core'
 import { branchSlug, type TaskWorktree } from './tasks.ts'
 import type { Workbench } from './workbench.ts'
 
@@ -30,6 +30,8 @@ export interface FoundWork {
   from?: string
   /** Always put to the orchestrator, whoever the schedule says decides (`WatchAgent.parked`). */
   parked?: boolean
+  /** The size its schedule named; none leaves routing to the project and role. */
+  size?: TaskSize
 }
 
 /**
@@ -71,6 +73,7 @@ export async function makeFoundWork(
           // own wherever the project has its agents work, never wider, begun
           // where it says (`from`) or on the base like any queued work.
           ...(agent.alone ? { workspace: 'worktree' as const } : {}),
+          ...(agent.size ? { size: agent.size } : {}),
           start: { after: [], prompt: agent.prompt, touches: [], from: agent.from },
           ...(agent.parked || proposed ? { parked: true } : {}),
         })
@@ -132,6 +135,7 @@ export async function fireAgentSchedule(
         intent: schedule.said || schedule.name,
         by: `schedule:${id}`,
         ...(does.done ? { done: does.done } : {}),
+        ...(does.size ? { size: does.size } : {}),
         start: {
           after: [],
           prompt: does.prompt,
