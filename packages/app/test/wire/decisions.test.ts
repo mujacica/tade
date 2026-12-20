@@ -7,7 +7,7 @@ import { Moved, type WebActing } from '@tade/web'
 import { describe, expect, it } from 'vitest'
 import { blocked, task } from '../../../web/test/fixtures.ts'
 import { type Machines, NO_DETAIL } from '../../src/machines.ts'
-import { type AppState, initialState } from '../../src/model.ts'
+import { type AppState, initialState, withProjects, withTasks } from '../../src/model.ts'
 import { there } from '../../src/there.ts'
 import { DECISIONS_ACTIONS, waitingAnswers, wordsFor } from '../../src/view/decisions.ts'
 import type { Wiring } from '../../src/wire/context.ts'
@@ -220,12 +220,25 @@ describe('what waits on a linked machine', () => {
   })
 
   it('opens its agent there, stood beside, and is never handed to this Tade', () => {
-    const looked: string[] = []
-    const door = { look: (id: string) => looked.push(id) } as unknown as ThereDoor
+    const looked: [string, boolean | undefined][] = []
+    const door = {
+      look: (id: string, toggle: boolean | undefined) => looked.push([id, toggle]),
+    } as unknown as ThereDoor
     const w = windowWith(undefined, [], '/nowhere', { machines: vps, there: door })
+    w.set({
+      machine: 'lab',
+      elsewhere: { machine: 'lab', project: 'other', agent: 'other/old' },
+      focused: null,
+    })
     w.decisions.actions()[DECISIONS_ACTIONS.open]?.('there:vps:tade/asking')
-    expect(looked).toEqual([there('vps', 'tade/asking')])
-    expect(w.state.elsewhere).toMatchObject({ machine: 'vps', project: 'tade' })
+    expect(looked).toEqual([[there('vps', 'tade/asking'), false]])
+    expect(w.state.machine).toBe('vps')
+    expect(w.state.focused).toBeNull()
+    expect(w.state.elsewhere).toEqual({
+      machine: 'vps',
+      project: 'tade',
+      agent: 'tade/asking',
+    })
     w.set({ decision: 'there:vps:tade/asking' })
     w.decisions.actions()[DECISIONS_ACTIONS.hand]?.('')
     expect(w.noted).toEqual([])
@@ -508,6 +521,23 @@ describe('a document and the question about it', () => {
     expect(w.answered).toEqual([])
   })
 
+  it('answering moves the machine, project and agent together, behind the next card', async () => {
+    const w = windowWith([], [ready, ask])
+    w.set(
+      withTasks(withProjects(initialState(), ['sentry', 'unsampled']), [
+        { task: 'sentry/other', state: 'working' },
+        { task: 'unsampled/cheaper', state: 'blocked' },
+      ]),
+    )
+    w.set({ side: 'decisions' })
+    const item = w.decisions.waiting()[0]!
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`0 ${item.key}`)
+    expect(w.state.machine).toBeNull()
+    expect(w.state.project).toBe('unsampled')
+    expect(w.state.focused).toBe('unsampled/cheaper')
+    expect(w.state.side).toBe('decisions')
+  })
+
   it('is decided by an answer in their own words, too', async () => {
     const w = windowWith([], [ready, ask])
     const item = w.decisions.waiting()[0]!
@@ -543,14 +573,31 @@ describe('a document and the question about it', () => {
     expect(w.noted[0]).toContain('That decides the document')
   })
 
-  it('opens the line to Tade, with the item, when it is handed over', () => {
+  it('opens the line to Tade, with the item and its whole selection, when it is handed over', () => {
     const w = windowWith([], [ready, ask])
+    w.set(
+      withTasks(withProjects(initialState(), ['sentry', 'unsampled']), [
+        { task: 'sentry/other', state: 'working' },
+        { task: 'unsampled/cheaper', state: 'blocked' },
+      ]),
+    )
     const item = w.decisions.waiting()[0]!
-    w.set({ side: 'decisions', decision: item.key, panel: null })
+    w.set({
+      side: 'decisions',
+      decision: item.key,
+      panel: null,
+      machine: 'lab',
+      elsewhere: { machine: 'lab', project: 'other', agent: 'other/old' },
+      focused: null,
+    })
     w.decisions.actions()[DECISIONS_ACTIONS.hand]?.('')
     expect(w.noted[0]).toContain(`[${item.key}]`)
     expect(w.state.dictation).not.toBeNull()
     expect(w.state.bottomMode).not.toBe('min')
+    expect(w.state.machine).toBeNull()
+    expect(w.state.project).toBe('unsampled')
+    expect(w.state.focused).toBe('unsampled/cheaper')
+    expect(w.state.bottom).toBe('orchestrator')
   })
 })
 

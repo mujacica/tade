@@ -11,13 +11,12 @@ import {
 } from '../hits.ts'
 import { textOf } from '../input.ts'
 import { resolveLayout } from '../layout.ts'
-import { elsewhereOf, goElsewhere } from '../machines.ts'
+import { elsewhereOf, goElsewhere, selectAgent } from '../machines.ts'
 import {
   type AppState,
   dragAgent,
   dragFileBy,
   dropAgent,
-  focusTask,
   grabBar,
   leaveLine,
   ORCHESTRATOR_TAB,
@@ -46,7 +45,7 @@ import type { Reach } from '../scroll.ts'
 import { pointerSequence } from '../skin.ts'
 import { splitRatio } from '../split.ts'
 import { isTalkTab, showTalk } from '../talk-tab.ts'
-import { isThere } from '../there.ts'
+import { isThere, refOf } from '../there.ts'
 import { LastFrame } from '../view/last-frame.ts'
 import { notify, type Pressed, type Wiring } from './context.ts'
 import { EdgeHold } from './edge.ts'
@@ -641,12 +640,17 @@ export class Mouse {
     switch (target.kind) {
       case 'task': {
         // A row of another machine's is looked at, as one here is focused: its
-        // id says which machine (`there.ts`), and the machine's subject answers.
+        // id says which machine (`there.ts`). Pressed again where it already
+        // stands, it is let go of; from anywhere else the whole selection moves.
         if (isThere(target.task)) {
-          this.deps.run(`remote-look:${target.task}`)
+          const ref = refOf(target.task)
+          const place = elsewhereOf(this.wire.state)
+          if (place?.machine === ref.machine && place.agent === ref.id) {
+            this.deps.run(`remote-look:${target.task}`)
+          } else this.deps.run(`show-agent:${target.task}`)
           return
         }
-        this.wire.put(focusTask(this.wire.state, target.task))
+        this.deps.run(`show-agent:${target.task}`)
         const pane = this.wire.state.panes.find((p) => p.task === target.task)
         // Queued work is not started by looking at it: clicking it shows what
         // it waits on, what its agent will be told and where it came from.
@@ -666,11 +670,12 @@ export class Mouse {
           return
         }
         // The tab of the half beside it gives that half the keyboard; any other shows it in front.
-        const split = this.wire.state.splits[target.task]
+        const selected = selectAgent(this.wire.state, target.task)
+        const split = selected.splits[target.task]
         this.wire.put(
           split?.lane === target.lane
-            ? { ...focusTask(this.wire.state, target.task), keyboard: 'pane', splitFocus: true }
-            : { ...viewLane(this.wire.state, target.task, target.lane), splitFocus: false },
+            ? { ...selected, keyboard: 'pane', splitFocus: true }
+            : { ...viewLane(selected, target.task, target.lane), splitFocus: false },
         )
         break
       }
@@ -680,7 +685,7 @@ export class Mouse {
           this.deps.run(`remote-actions:${target.task}`)
           return
         }
-        this.wire.put(viewActions(this.wire.state, target.task))
+        this.wire.put(viewActions(selectAgent(this.wire.state, target.task), target.task))
         break
       case 'check':
         // Reading a failure is what the page is for: it opens there, and the

@@ -13,14 +13,8 @@ import {
   shellQuote,
   watchClipboard,
 } from '../images.ts'
-import {
-  activeTerminal,
-  focusTask,
-  leaveLine,
-  openLine,
-  removeAttachment,
-  shownName,
-} from '../model.ts'
+import { selectAgent } from '../machines.ts'
+import { activeTerminal, leaveLine, openLine, removeAttachment, shownName } from '../model.ts'
 import { imageMenuItems, type MenuItem, menuPanel } from '../panels/menu/state.ts'
 import { typingAt } from '../pasting.ts'
 import { attachedSays, orchestratorTabOf } from '../talk-tab.ts'
@@ -172,7 +166,7 @@ export class Images implements Subject {
       }
       // Pasted the way the terminal would have: the agent reads the picture
       // from its path, and you finish the sentence at its prompt.
-      this.wire.put({ ...leaveLine(focusTask(this.wire.state, id)), keyboard: 'pane' })
+      this.wire.put({ ...leaveLine(selectAgent(this.wire.state, id)), keyboard: 'pane' })
       await this.wire.opts.client
         .paste(pane.lane as LaneId, paths.join(' '))
         .catch((err) => notify(this.wire, why(err)))

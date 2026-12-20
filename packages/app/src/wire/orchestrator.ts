@@ -33,10 +33,9 @@ import {
   whereYouAre,
   withNews,
 } from '../inbox.ts'
-import type { Machines } from '../machines.ts'
+import { type Machines, selectAgent } from '../machines.ts'
 import {
   type AppState,
-  focusTask,
   notice,
   setQuestion,
   shownName,
@@ -860,7 +859,7 @@ export class Orchestrator implements Subject {
   async show(task: string): Promise<string> {
     const known = this.wire.state.panes.some((pane) => pane.task === task)
     if (!known) return `I don't have a pane for ${task}.`
-    this.wire.put(focusTask(this.wire.state, task))
+    this.wire.put(selectAgent(this.wire.state, task))
     this.wire.draw()
 
     const lane = `${task}/agent` as LaneId

@@ -15,11 +15,9 @@ import { slugify } from '@tade/voice-core'
 import { type LaneRecord, lostChats, reopenChat, type Workbench } from '@tade/workbench'
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
-import { goElsewhere } from '../machines.ts'
 import {
   type AgentPane,
   doneTasks,
-  focusTask,
   markOf,
   notice,
   openCard,
@@ -49,6 +47,7 @@ import {
   type Wiring,
   why,
 } from './context.ts'
+import { showAgent } from './opening.ts'
 import type { ThereDoor } from './server-agent.ts'
 import { type Waker, wakerOf } from './sleep.ts'
 
@@ -185,6 +184,10 @@ export class Agents implements Subject {
   actions(): Actions {
     return {
       'new-agent': () => this.newAgent(''),
+      'show-agent:': (task) => {
+        this.show(task)
+        this.wire.draw()
+      },
       'open-agent': async () => {
         // Queued work has no agent yet: starting it goes through the queue, so
         // what started it and why is written down.
@@ -225,13 +228,8 @@ export class Agents implements Subject {
         // there is stood beside and looked at, as pressing its row does.
         const door = this.deps.there()
         const next = nextWaiting(this.wire.state, door?.waiting() ?? [])
-        if (typeof next === 'string') this.wire.put(focusTask(this.wire.state, next))
-        else if (next !== null && door !== null) {
-          this.wire.put(
-            goElsewhere(this.wire.state, { machine: next.machine, project: next.project }),
-          )
-          door.look(there(next.machine, next.agent))
-        }
+        if (typeof next === 'string') this.show(next)
+        else if (next !== null) this.show(there(next.machine, next.agent))
         this.wire.draw()
       },
       ...this.toastActions(),
@@ -244,7 +242,7 @@ export class Agents implements Subject {
           this.deps.prefill('/open ')
           return
         }
-        this.wire.put(focusTask(this.wire.state, task))
+        this.show(task)
         this.wire.draw()
       },
     }
@@ -268,6 +266,7 @@ export class Agents implements Subject {
         this.wire.draw()
       },
       'toast-show:': (task) => {
+        this.show(task)
         this.wire.put(openCard(this.wire.state, task))
         this.wire.draw()
       },
@@ -363,14 +362,14 @@ export class Agents implements Subject {
     }
     switch (item) {
       case 'open': {
-        this.wire.put(focusTask(this.wire.state, task))
+        this.show(task)
         const pane = this.wire.state.panes.find((p) => p.task === task)
         // Queued work opens as what it is: a plan, not an agent. Start now starts it.
         if (pane && !pane.queued && !pane.lane) await this.openAgent()
         break
       }
       case 'start':
-        this.wire.put(focusTask(this.wire.state, task))
+        this.show(task)
         await this.openAgent()
         break
       case 'stop':
@@ -487,7 +486,8 @@ export class Agents implements Subject {
 
   /** Asked to remove it, and picked it back up instead: Start agent, which carries on its conversation. */
   private async resumeInstead(panel: ConfirmRemovePanel): Promise<void> {
-    this.wire.put(focusTask({ ...this.wire.state, panel: null }, panel.task))
+    this.wire.put({ ...this.wire.state, panel: null })
+    this.show(panel.task)
     await this.openAgent()
     this.wire.draw()
   }
@@ -673,7 +673,8 @@ export class Agents implements Subject {
       const { id, past } = await this.startTask(project, intent)
       // Yours, so past the project's max_parallel, and said when it went past.
       const ready = past ? `${id} is ready, ${past}` : `${id} is ready`
-      this.wire.put(focusTask(acknowledge(this.wire.state, ready, this.wire.now()), id))
+      this.wire.put(acknowledge(this.wire.state, ready, this.wire.now()))
+      this.show(id)
     } catch (err) {
       notify(this.wire, why(err))
     } finally {
@@ -924,6 +925,11 @@ export class Agents implements Subject {
     )
   }
 
+  /** Put an agent in front, moving its machine, project and agent together. */
+  show(task: string): void {
+    showAgent(this.wire, task, this.deps.there())
+  }
+
   /**
    * Open an agent again, past the limit where that is what it takes: a press is
    * a person asking, and `reopenLost` is an agent coming back. Whatever opens one
@@ -964,7 +970,8 @@ export class Agents implements Subject {
       const past = lane.over ? `, ${pastLimitSays(project, lane.over, 'opened')}` : ''
       const said = `${this.cameBack(task)}${past}`
       const told = acknowledge(this.wire.state, said, this.wire.now())
-      this.wire.put(focus ? focusTask(told, task) : told)
+      this.wire.put(told)
+      if (focus) this.show(task)
       this.wire.draw()
       await this.wire.live?.refresh()
     } catch (err) {

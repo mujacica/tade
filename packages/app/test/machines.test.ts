@@ -14,6 +14,7 @@ import {
   NO_DETAIL,
   type RemoteAgent,
   type RemoteProject,
+  selectAgent,
   shownThere,
   toggleClosedThere,
   unhideProjectsThere,
@@ -84,6 +85,26 @@ describe('how old a row on a server is', () => {
 })
 
 describe('standing in a project on another machine', () => {
+  it('opens an agent by moving machine, project and agent together', () => {
+    const local = withTasks(withProjects(initialState(), ['checkout', 'tade']), [
+      { task: 'checkout/refunds', state: 'working' },
+      { task: 'tade/answering', state: 'blocked' },
+    ])
+    const here = selectAgent(local, 'tade/answering')
+    expect(here.machine).toBeNull()
+    expect(here.project).toBe('tade')
+    expect(here.focused).toBe('tade/answering')
+
+    const there = selectAgent(here, 'tade/answering', 'vps')
+    expect(there.machine).toBe('vps')
+    expect(there.focused).toBeNull()
+    expect(elsewhereOf(there)).toEqual({
+      machine: 'vps',
+      project: 'tade',
+      agent: 'tade/answering',
+    })
+  })
+
   it('puts nothing of this machine in front, and keeps where you were here', () => {
     const away = goElsewhere(here(), { machine: 'vps', project: 'tade' })
     expect(elsewhereOf(away)).toEqual({ machine: 'vps', project: 'tade' })

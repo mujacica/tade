@@ -1,7 +1,7 @@
 import type { AgentMark, QueueState } from '@tade/core'
 import { whereYouWere } from './layout.ts'
 import type { MachineDetail } from './machine-there.ts'
-import { type AppState, onMachine, selectProject } from './model.ts'
+import { type AppState, focusTask, onMachine, selectProject } from './model.ts'
 
 // The linked Tade Servers' projects, as the window draws them.
 //
@@ -218,6 +218,26 @@ export function goElsewhere(state: AppState, place: Place): AppState {
     },
     place.machine,
   )
+}
+
+/**
+ * Open an agent by moving the whole selection with it: this machine or the
+ * linked one, then its project, then the agent. `task` is its id on that
+ * machine, without the row's machine prefix (`there.ts` splits that off).
+ * Every opener goes through here so none can leave the rail or project tab
+ * standing somewhere else.
+ */
+export function selectAgent(
+  state: AppState,
+  task: string,
+  machine: string | null = null,
+): AppState {
+  if (machine === null) return focusTask(state, task)
+  return goElsewhere(state, {
+    machine,
+    project: task.split('/')[0] ?? '',
+    agent: task,
+  })
 }
 
 /**

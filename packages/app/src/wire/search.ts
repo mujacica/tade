@@ -37,6 +37,7 @@ import {
   searchResults,
   TEXT_MIN,
 } from '../search.ts'
+import { there } from '../there.ts'
 import { doing } from '../view/rows.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
 
@@ -571,7 +572,7 @@ export class Search implements Subject {
         this.deps.clicked({ kind: 'task', task: arg })
         return
       case 'approve':
-        this.openCard(arg)
+        await this.openCard(arg)
         return
       case 'stop':
         await this.deps.stopAgent(arg)
@@ -586,8 +587,14 @@ export class Search implements Subject {
         return
       case 'remote': {
         // `remote:<machine>:<project>`, and `\0<agent>` after it for one of its
-        // agents, which goes to its project: a machine's name has no colon in it.
-        const [machine = '', ...project] = (arg.split('\0')[0] ?? '').split(':')
+        // agents: a machine's name has no colon in it. An agent moves the whole
+        // selection; a project alone stands in that project and no agent.
+        const [place = '', agent] = arg.split('\0')
+        const [machine = '', ...project] = place.split(':')
+        if (agent) {
+          await this.deps.run(`show-agent:${there(machine, agent)}`)
+          return
+        }
         this.deps.clicked({ kind: 'remote-project', machine, project: project.join(':') })
         return
       }
@@ -620,7 +627,8 @@ export class Search implements Subject {
    * The agent with its card in front, for a, d or a press to answer. A row is
    * one line of what may be a long command, so choosing it answers nothing.
    */
-  private openCard(task: string): void {
+  private async openCard(task: string): Promise<void> {
+    await this.deps.run(`show-agent:${task}`)
     this.wire.put(openCard(this.wire.state, task))
     this.wire.draw()
   }

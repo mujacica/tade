@@ -100,8 +100,11 @@ export interface ThereDoor {
   taskItems(id: string): readonly MenuItem[]
   /** An item of that menu, or a control on its row (`queue-start`, `remove`…), carried there. */
   fromTaskMenu(id: string, item: string): Promise<void>
-  /** Pressed: looked at, as an agent here is focused by a press. */
-  look(id: string): void
+  /**
+   * Pressed: looked at, as an agent here is focused by a press. `toggle` is
+   * false for an opener that has already moved the whole selection to it.
+   */
+  look(id: string, toggle?: boolean): void
   /** Its agents that want you, as the top row counts them: where `! N waiting` goes after those here. */
   waiting(): readonly WaitingThere[]
   /** Removed there, once asked: an error to put back in the panel, or null. */
@@ -283,13 +286,14 @@ export class ServerAgents implements Subject, ThereDoor {
     return thereItems(found.agent, found.project, found.machine)
   }
 
-  look(id: string): void {
+  look(id: string, toggle = true): void {
     const place = elsewhereOf(this.wire.state)
     const task = refOf(id).id
     if (place === null || task === '') return
     // Pressed again, it is let go of: the project there as it was, which is the
-    // only other thing that pane draws.
-    const agent = place.agent === task ? undefined : task
+    // only other thing that pane draws. An opener from elsewhere has already
+    // selected the agent, and says `toggle: false` so it is not let go at once.
+    const agent = toggle && place.agent === task ? undefined : task
     // A terminal here already that is it: its lane, live, in the pane.
     const open = agent ? attachedTo(this.wire.opts.client.lanes(), place.machine, agent) : null
     this.wire.put({

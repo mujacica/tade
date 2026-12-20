@@ -1,7 +1,6 @@
 import { matchActions, parseCommand } from '../commands.ts'
 import { sameTarget, type Target } from '../hits.ts'
-import { elsewhereOf, machineAlone } from '../machines.ts'
-import { focusTask } from '../model.ts'
+import { elsewhereOf, machineAlone, selectAgent } from '../machines.ts'
 import type { ExtensionViewPanel } from '../panels/extensions/setup.ts'
 import { type MenuSubject, menuPanel } from '../panels/menu/state.ts'
 import type { PanelOutcome } from '../panels/outcome.ts'
@@ -230,7 +229,9 @@ export class Router {
     // and its menu says which agent it is about in its title.
     const there = subject.kind === 'task' && isThere(subject.task)
     const base =
-      subject.kind === 'task' && !there ? focusTask(this.wire.state, subject.task) : this.wire.state
+      subject.kind === 'task' && !there
+        ? selectAgent(this.wire.state, subject.task)
+        : this.wire.state
     const title = menuOf(this.deps.subjects(), subject.kind)?.title(subject) ?? ''
     this.wire.put({
       ...base,

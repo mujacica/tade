@@ -40,12 +40,13 @@ import { triageDocument } from '@tade/workbench'
 import { decidePersona } from '@tade/workbench/persona-proposals'
 import { handedSays, proposalsStanding, waitingTasksOf } from '../decisions.ts'
 import type { Frame } from '../frame.ts'
-import { goElsewhere, type Machines } from '../machines.ts'
-import { type AppState, focusTask, leaveLine } from '../model.ts'
+import type { Machines } from '../machines.ts'
+import { type AppState, leaveLine } from '../model.ts'
 import { orchestratorTabOf, showTalk } from '../talk-tab.ts'
-import { isThere, refOf, waitingItemsThere } from '../there.ts'
+import { isThere, waitingItemsThere } from '../there.ts'
 import { DECISIONS_ACTIONS, waitingAnswers, wordsFor } from '../view/decisions.ts'
 import { type Actions, notify, type Subject, type Wiring, why } from './context.ts'
+import { showAgent } from './opening.ts'
 import type { ProposalRequest } from './proposals.ts'
 import type { ThereDoor } from './server-agent.ts'
 import { documentName, documentsHeld } from './web-documents.ts'
@@ -454,20 +455,10 @@ export class Decisions implements Subject {
       },
       [DECISIONS_ACTIONS.untick]: () => put({ ticked: [] }),
       [DECISIONS_ACTIONS.open]: (key) => {
-        const item = this.item(key)
-        const task = item?.task
-        if (!item || !task) return
-        // An agent on a linked machine: stood beside and looked at, as `! N waiting` goes there.
-        if (isThere(task)) {
-          const door = this.deps.there?.() ?? null
-          if (door === null) return
-          const machine = refOf(task).machine ?? ''
-          this.wire.put({
-            ...goElsewhere(this.wire.state, { machine, project: item.project }),
-            side: 'agents',
-          })
-          door.look(task)
-        } else this.wire.put({ ...focusTask(this.wire.state, task), side: 'agents' })
+        const task = this.item(key)?.task
+        if (!task) return
+        showAgent(this.wire, task, this.deps.there?.() ?? null)
+        this.wire.put({ ...this.wire.state, side: 'agents' })
         this.wire.draw()
       },
       [DECISIONS_ACTIONS.hand]: () => this.hand(),
@@ -510,6 +501,10 @@ export class Decisions implements Subject {
       }
       return
     }
+    // One item's agent goes in front behind the line to Tade, with its machine
+    // and project too. A batch has no one agent to select.
+    const task = items.length === 1 ? items[0]?.task : null
+    if (task) showAgent(this.wire, task, this.deps.there?.() ?? null)
     this.deps.note(handedSays(items))
     // Handed when the person's words go (`sent`), never at this press: a hand
     // they walk away from is nothing.
@@ -547,6 +542,11 @@ export class Decisions implements Subject {
       if (answer === undefined) continue
       try {
         said.push(await this.answer(item, n, answer))
+        // Answering a document goes to its agent. The next card stays in front;
+        // the machine, project and agent underneath it move together.
+        if (key !== '*' && item.kind === 'document' && item.task) {
+          showAgent(this.wire, item.task, this.deps.there?.() ?? null)
+        }
       } catch (err) {
         said.push(`${item.task ?? item.key}: ${why(err)}`)
       }
@@ -719,6 +719,7 @@ export class Decisions implements Subject {
     }
     if (wordsFor(key) === 'hand') {
       if (isThere(item.task ?? '')) return
+      if (item.task) showAgent(this.wire, item.task, this.deps.there?.() ?? null)
       this.deps.note(handedSays([item]))
       // Said at once as the person's own line (`wordsFor`), which is `sent`.
       this.handing = { keys: [item.key], at: this.wire.now() }
@@ -739,6 +740,9 @@ export class Decisions implements Subject {
               await this.settleDocument(item, words),
             )
           : await this.decideDocument(item, 'answer', words)
+      if (item.kind === 'document' && item.task) {
+        showAgent(this.wire, item.task, this.deps.there?.() ?? null)
+      }
       this.wire.put({
         ...this.wire.state,
         inboxWords: withoutWords(this.wire.state, key),

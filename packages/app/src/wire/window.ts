@@ -12,13 +12,12 @@ import {
   whereYouWere,
   worthKeeping,
 } from '../layout.ts'
-import { type Machines, withoutHidden } from '../machines.ts'
+import { type Machines, selectAgent, withoutHidden } from '../machines.ts'
 import {
   type AgentMark,
   type AppState,
   conversing,
   FOLDED_AT_START,
-  focusTask,
   laneWithKeyboard,
   markOf,
   ORCHESTRATOR_TAB,
@@ -394,7 +393,7 @@ export class Window implements Subject {
    */
   restoreFocus(): void {
     if (this.restored || !this.kept?.focused) return
-    this.wire.put(focusTask(this.wire.state, this.kept.focused))
+    this.wire.put(selectAgent(this.wire.state, this.kept.focused))
     this.restored = this.wire.state.panes.length > 0
   }
 

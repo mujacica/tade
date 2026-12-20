@@ -13,7 +13,8 @@ import {
 import { cannot } from '../faces.ts'
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
-import { atOffset, focusTask, shownName, toggleFolder, viewLane } from '../model.ts'
+import { selectAgent } from '../machines.ts'
+import { atOffset, shownName, toggleFolder, viewLane } from '../model.ts'
 import { type DiffPanel, diffPanel } from '../panels/diff/state.ts'
 import { diffBody } from '../panels/diff/view.ts'
 import {
@@ -796,7 +797,7 @@ export class Files implements Subject {
    */
   async askAbout(task: string, path: string): Promise<void> {
     const pane = this.wire.state.panes.find((p) => p.task === task)
-    this.wire.put({ ...focusTask(this.wire.state, task), panel: null })
+    this.wire.put({ ...selectAgent(this.wire.state, task), panel: null })
     if (!pane?.lane) {
       notify(this.wire, `open ${task}'s agent first, then ask`)
       return

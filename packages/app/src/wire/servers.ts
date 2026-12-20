@@ -15,6 +15,7 @@ import {
   type Machines,
   type Place,
   type RemoteScreen,
+  selectAgent,
   standOn,
   toggleClosedThere,
   unhideProjectsThere,
@@ -663,7 +664,11 @@ export function serversFor(
   return new Servers({
     ...(news ? { news } : {}),
     go: (place) => {
-      wire.put(goElsewhere(wire.state, place))
+      wire.put(
+        place.agent
+          ? selectAgent(wire.state, place.agent, place.machine)
+          : goElsewhere(wire.state, place),
+      )
       wire.draw()
     },
     talk: (machine) => {
