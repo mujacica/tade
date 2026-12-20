@@ -14,6 +14,7 @@ import {
   pieceOf,
   tipsOf,
 } from '@tade/core/git-bundle'
+import { providerName } from '@tade/core/providers'
 import { PtyDriver } from '@tade/drivers-pty'
 import {
   allowFor,
@@ -147,9 +148,9 @@ export const LENT_TASK = FIRST_CONVERSATION
 
 /** Each route a node may lend, as the key the owner keeps for it is called in Setup › Models. */
 const LENT_TITLES: Readonly<Record<'anthropic' | 'openrouter' | 'openai', string>> = {
-  anthropic: 'Anthropic API key',
-  openrouter: 'OpenRouter key',
-  openai: 'OpenAI API key',
+  anthropic: `${providerName('anthropic')} API key`,
+  openrouter: `${providerName('openrouter')} key`,
+  openai: `${providerName('openai')} API key`,
 }
 
 export interface NodeOptions {
