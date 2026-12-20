@@ -35,6 +35,7 @@ import { giveModelDefaults } from './model-defaults.ts'
 import { keysPath, keyVariable, readNodeKeys, writeNodeKey } from './node-keys.ts'
 import { OpenRouterMakings, OpenRouterRefused } from './openrouter-making.ts'
 import { restartSelf } from './restart.ts'
+import { makeSentryIntegration, SentryRefused } from './sentry-making.ts'
 import type { SignIns } from './sign-in.ts'
 import { SlackMakingRefused, SlackMakings } from './slack-making.ts'
 import { keepTunnel, makeTunnel, readTunnel, TunnelRefused } from './tunnel.ts'
@@ -432,6 +433,8 @@ export interface SetupOptions {
   slackApi?: string
   /** OpenRouter's address, where a test hands a fake's (`openrouter-making.ts`). */
   openrouterUrl?: string
+  /** Sentry's address, where a test hands a fake's or the server uses a self-hosted Sentry (`sentry-making.ts`). */
+  sentryUrl?: string
   /** What runs cloudflared for the Cloudflare sign-in, where a test hands its own (`tunnel-login.ts`). */
   cloudflared?: Run
   /** What signs the owner in to a subscription inside a box on this machine's node; none and the step says so. */
@@ -986,6 +989,32 @@ export class Setup {
           ? `${answer.why}: make the app again`
           : `${answer.why} — GitHub App ${kept.slug ?? kept.id} is kept already, so nothing more is needed`,
       )
+    }
+
+    if (path === '/v1/setup/sentry/make') {
+      // One organisation token, used once: the server makes its own integration and keeps what it hands back.
+      const org = typeof body?.org === 'string' ? body.org.trim().toLowerCase() : ''
+      const token = typeof body?.token === 'string' ? body.token.trim() : ''
+      let made: Awaited<ReturnType<typeof makeSentryIntegration>>
+      try {
+        made = await makeSentryIntegration(
+          {
+            origin: () => this.opts.origin(),
+            ...(this.opts.fetch ? { fetch: this.opts.fetch } : {}),
+            ...(this.opts.sentryUrl ? { url: this.opts.sentryUrl } : {}),
+          },
+          org,
+          token,
+        )
+      } catch (err) {
+        if (err instanceof SentryRefused) return deny(res, 422, err.message)
+        throw err
+      }
+      await this.keep(WRITES['hooks.sentry'].config, made.clientSecret, true, user)
+      await this.keep(WRITES['sentry.token'].config, made.token, true, user)
+      await this.keep(WRITES['sentry.org'].config, made.org, false, user)
+      send(res, 201, { slug: made.slug, org: made.org })
+      return true
     }
 
     if (path === '/v1/setup/address/login') {

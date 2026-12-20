@@ -383,3 +383,62 @@ describe('the GitHub App on the board', () => {
     expect(asked).toBe(1)
   })
 })
+
+describe('Connect Sentry with one organisation token', () => {
+  it('makes this server’s own integration, keeps its secret and its token through the one write path, and never the org token', async () => {
+    const ORG_TOKEN = 'sntrys_FAKEorgFAKEorgFAKEorgFAKE0123'
+    const asked: Array<{ url: string; body: string; auth: string | null }> = []
+    const sentry = (async (input: string | URL, init?: RequestInit) => {
+      const url = String(input)
+      asked.push({
+        url,
+        body: String(init?.body ?? ''),
+        auth: new Headers(init?.headers).get('authorization'),
+      })
+      if (new Headers(init?.headers).get('authorization') !== `Bearer ${ORG_TOKEN}`)
+        return Response.json({ detail: 'Invalid token' }, { status: 401 })
+      if (url === 'https://sentry.test/api/0/sentry-apps/' && init?.method === 'POST')
+        return Response.json(
+          { slug: 'tade-tade-example', clientSecret: 'f'.repeat(64) },
+          { status: 201 },
+        )
+      if (url === 'https://sentry.test/api/0/sentry-apps/tade-tade-example/api-tokens/')
+        return Response.json([{ token: 'sntrys_FAKEintegrationFAKEintegration01' }])
+      return Response.json({ detail: 'Not found' }, { status: 404 })
+    }) as typeof fetch
+    const { home, lines, call } = await desk({
+      origin: () => 'https://tade.example',
+      fetch: sentry,
+      sentryUrl: 'https://sentry.test',
+    })
+    const wrong = await call('/v1/setup/sentry/make', {
+      org: 'acme',
+      token: 'sntrys_FAKEwrongFAKEwrongFAKEwrong0',
+    })
+    expect(wrong).toMatchObject({
+      status: 422,
+      json: { why: expect.stringContaining('needs org:write') },
+    })
+    const made = await call('/v1/setup/sentry/make', { org: 'Acme', token: ORG_TOKEN })
+    expect(made).toEqual({ status: 201, json: { slug: 'tade-tade-example', org: 'acme' } })
+    const sent = JSON.parse(asked.find((one) => one.url.endsWith('/sentry-apps/'))?.body ?? '{}')
+    expect(sent).toMatchObject({
+      organization: 'acme',
+      isInternal: true,
+      webhookUrl: 'https://tade.example/hooks/sentry',
+      events: ['issue'],
+    })
+    const config = readFileSync(join(home, 'config.yaml'), 'utf8')
+    expect(config).toContain(`client_secret: ${'f'.repeat(64)}`)
+    expect(config).toContain('token: sntrys_FAKEintegrationFAKEintegration01')
+    expect(config).toContain('org: acme')
+    // The organisation's own token is used once, and kept nowhere.
+    expect(config).not.toContain(ORG_TOKEN)
+    expect(JSON.stringify(lines)).not.toContain('FAKE')
+    expect(lines.map((one) => one.detail?.path)).toEqual([
+      'extensions.sentry.client_secret',
+      'extensions.sentry.token',
+      'extensions.sentry.org',
+    ])
+  })
+})

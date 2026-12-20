@@ -1284,6 +1284,49 @@ export function setupScreens({
     )
   }
 
+  /**
+   * Sentry with one paste (`sentry-making.ts`): an organisation token with
+   * org:write, used once, and the server makes its own integration — its
+   * webhook here, issue events, the scopes the Sentry tools read with — and
+   * keeps what Sentry hands back. Above the steps by hand, which stay.
+   */
+  function sentryOnce(app) {
+    if (!app.url || app.locked) return null
+    const org = input('sentry.make.org', 'Organisation slug', {
+      placeholder: 'acme',
+      secret: false,
+    })
+    const token = input('sentry.make.token', 'Organisation auth token', { placeholder: 'sntrys_…' })
+    return h(
+      'div',
+      { class: 'app-open', 'data-sentry': 'once' },
+      h(
+        'p',
+        {},
+        'Make an organisation auth token with org:write and paste it here, once. The server makes its own integration in Sentry and keeps its secrets; the token is not kept.',
+      ),
+      acts(away('Make a token ↗', 'https://sentry.io/settings/auth-tokens/', 'bare')),
+      org.row,
+      token.row,
+      acts(
+        button(
+          app.done ? 'Make it again' : 'Connect Sentry',
+          () =>
+            run('sentry-make', 'Making Tade’s integration in Sentry…', async () => {
+              const made = await write('hooks', '/v1/setup/sentry/make', {
+                org: org.field.value.trim(),
+                token: token.field.value.trim(),
+              })
+              return { ok: `Sentry is connected: ${made.slug} in ${made.org}. Nothing restarted.` }
+            }),
+          app.done ? 'quiet' : 'primary',
+        ),
+      ),
+      answerOf('sentry-make'),
+      h('div', { class: 'sec-h' }, 'Or by hand'),
+    )
+  }
+
   function connection(id) {
     const app = data.wizard.apps.find((one) => one.id === id)
     const row = data.wizard.rows.find((one) => one.id === id)
@@ -1292,6 +1335,7 @@ export function setupScreens({
       headOf(id, CONNECTION_SAID[id] ?? app.title, null),
       id === 'slack' ? slackMissing(app) : null,
       id === 'slack' ? addToSlack(app) : null,
+      id === 'sentry' ? sentryOnce(app) : null,
       appOpen(app),
       keysHeld(row),
     )

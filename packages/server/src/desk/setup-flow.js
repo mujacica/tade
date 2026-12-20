@@ -340,7 +340,7 @@ export function appSteps(app) {
   if (app.id === 'sentry')
     return [
       {
-        say: 'In Sentry, make an Internal Integration, and paste this as its Webhook URL.',
+        say: 'By hand instead: in Sentry, make an Internal Integration, and paste this as its Webhook URL.',
         copy: app.url,
         open: app.links.integrations,
       },
