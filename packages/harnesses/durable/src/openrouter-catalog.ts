@@ -4,12 +4,14 @@ import {
   isModelType,
   type Model,
   type Provider,
+  type ThinkingLevelMap,
 } from '@earendil-works/pi-ai'
 import {
   openrouterProvider,
   personalizeOpenRouterCatalog,
 } from '@earendil-works/pi-ai/providers/openrouter'
 import { openRouterCost } from '@earendil-works/pi-ai/providers/openrouter-api'
+import { THINKING_LEVELS } from '@tade/core'
 import { z } from 'zod'
 
 const BASE_URL = 'https://openrouter.ai/api/v1'
@@ -38,6 +40,10 @@ const row = z.object({
   id: z.string().min(1),
   name: z.string().optional().catch(undefined),
   supported_parameters: z.array(z.string()),
+  reasoning: z
+    .object({ supported_efforts: z.array(z.string()).optional().catch(undefined) })
+    .optional()
+    .catch(undefined),
   architecture: z
     .object({ input_modalities: z.array(z.string()) })
     .optional()
@@ -49,6 +55,21 @@ const row = z.object({
     .optional()
     .catch(undefined),
 })
+
+/** Map OpenRouter's `reasoning.supported_efforts` to Pi's `ThinkingLevelMap`. */
+function effortMap(efforts: readonly string[] | undefined): ThinkingLevelMap | undefined {
+  if (!efforts || efforts.length === 0) return undefined
+  const set = new Set(efforts.map((one) => one.toLowerCase()))
+  const map: ThinkingLevelMap = {}
+  for (const level of THINKING_LEVELS) {
+    if (level === 'off') {
+      map.off = set.has('none') ? 'none' : set.has('off') ? 'off' : null
+    } else {
+      map[level] = set.has(level) ? level : null
+    }
+  }
+  return map
+}
 
 /** Read chat models from the live source. The rest of Pi's OpenRouter provider is unchanged. */
 export function liveOpenRouter(restored: () => void, baseUrl = BASE_URL): Provider {
@@ -84,6 +105,8 @@ export function liveOpenRouter(restored: () => void, baseUrl = BASE_URL): Provid
           entry.context_length ??
           previous?.contextWindow ??
           4096
+        const thinkingLevelMap =
+          effortMap(entry.reasoning?.supported_efforts) ?? previous?.thinkingLevelMap
         live.set(entry.id, {
           ...previous,
           id: entry.id,
@@ -92,10 +115,13 @@ export function liveOpenRouter(restored: () => void, baseUrl = BASE_URL): Provid
           api: previous?.api ?? 'openai-completions',
           provider: 'openrouter',
           baseUrl: BASE_URL,
-          reasoning: entry.supported_parameters.some(
-            (name) =>
-              name === 'reasoning' || name === 'reasoning_effort' || name === 'include_reasoning',
-          ),
+          reasoning:
+            (entry.reasoning?.supported_efforts?.length ?? 0) > 0 ||
+            entry.supported_parameters.some(
+              (name) =>
+                name === 'reasoning' || name === 'reasoning_effort' || name === 'include_reasoning',
+            ),
+          ...(thinkingLevelMap ? { thinkingLevelMap } : {}),
           input: entry.architecture?.input_modalities.includes('image')
             ? ['text', 'image']
             : ['text'],

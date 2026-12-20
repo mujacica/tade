@@ -10,7 +10,14 @@ import {
 } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { type Document, isScalar, parseDocument, parse as parseYaml, YAMLParseError } from 'yaml'
+import {
+  type Document,
+  isMap,
+  isScalar,
+  parseDocument,
+  parse as parseYaml,
+  YAMLParseError,
+} from 'yaml'
 import type { z } from 'zod'
 import { awayProblems } from './away.ts'
 import { type Config, ConfigSchema } from './config.ts'
@@ -155,6 +162,13 @@ export function writeSetting(
   // A plain `Document`, not a parsed one, so a `null` file's contents can be replaced by a mapping.
   const doc: Document = parseDocument(text)
   const at = key.split('.')
+  // `workers.sizes.<size>` may be written as a bare string (`small: openrouter/…`)
+  // in an existing file. Writing one of its fields (`thinking`, `provider`,
+  // `account`, `model`) promotes that string to `{ model: … }` in place so no
+  // existing choice is lost; deleting `model` off a bare string deletes the size.
+  const sizeField = at.length === 4 && at[0] === 'workers' && at[1] === 'sizes'
+  const sizeParent = sizeField ? at.slice(0, 3) : null
+  const existingSize = sizeParent ? doc.getIn(sizeParent, true) : undefined
   // Taking away what is not there is nothing to do: `deleteIn` throws on a
   // path whose parents are missing, which made `tade accounts use claude-code`
   // fail on a machine that never chose another account for it.
@@ -163,8 +177,17 @@ export function writeSetting(
   // file holding `null` is one no later `setIn` can set into ("Expected a YAML
   // collection") — what unsetting a key on a home with no config left behind.
   if (value === undefined || value === '') {
-    if (!doc.hasIn(at)) return
-    doc.deleteIn(at)
+    if (sizeParent && isScalar(existingSize) && typeof existingSize.value === 'string') {
+      if (at[3] !== 'model') return
+      doc.deleteIn(sizeParent)
+    } else {
+      if (!doc.hasIn(at)) return
+      doc.deleteIn(at)
+      if (sizeParent) {
+        const left = doc.getIn(sizeParent, true)
+        if (isMap(left) && left.items.length === 0) doc.deleteIn(sizeParent)
+      }
+    }
   } else {
     // A file that is only `null` (or a comment and `null`), as that wrote,
     // is an empty mapping to set into.
@@ -172,6 +195,9 @@ export function writeSetting(
       const empty = doc.createNode({})
       empty.commentBefore = doc.contents.commentBefore
       doc.contents = empty
+    }
+    if (sizeParent && isScalar(existingSize) && typeof existingSize.value === 'string') {
+      doc.setIn(sizeParent, doc.createNode({ model: existingSize.value }))
     }
     doc.setIn(at, typeof value === 'object' ? doc.createNode(value) : value)
   }

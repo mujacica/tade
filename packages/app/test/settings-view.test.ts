@@ -466,9 +466,18 @@ describe('the list a setting drops', () => {
       'workers.routes.default.model',
       'workers.routes.default.fallback',
       'workers.routes.default.thinking',
-      'workers.sizes.small',
-      'workers.sizes.medium',
-      'workers.sizes.large',
+      'workers.sizes.small.model',
+      'workers.sizes.small.thinking',
+      'workers.sizes.small.provider',
+      'workers.sizes.small.account',
+      'workers.sizes.medium.model',
+      'workers.sizes.medium.thinking',
+      'workers.sizes.medium.provider',
+      'workers.sizes.medium.account',
+      'workers.sizes.large.model',
+      'workers.sizes.large.thinking',
+      'workers.sizes.large.provider',
+      'workers.sizes.large.account',
       // No harness row: there is one, and nobody chooses it.
       // Moving work off a plan running low, drawn before there is a second account.
       'workers.swap.enabled',
@@ -479,6 +488,10 @@ describe('the list a setting drops', () => {
     expect(offered('models', 'workers.routes.default.model', 2)).toEqual([
       'anthropic/claude-opus-5',
     ])
+    // Each size's model, thinking and account rows drop the same pickers.
+    expect(offered('models', 'workers.sizes.small.model', 3)).toEqual(['anthropic/claude-opus-5'])
+    expect(offered('models', 'workers.sizes.small.thinking', 4)).toEqual(['', ...DURABLE])
+    expect(offered('models', 'workers.sizes.small.account', 6)).toEqual(['', 'default'])
   })
 })
 

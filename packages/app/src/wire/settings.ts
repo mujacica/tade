@@ -20,6 +20,7 @@ import {
   parseSetting,
   providerBeside,
   refusedSays,
+  resolveRoute,
   type SettingGroup,
   secretPath,
   settingsOf,
@@ -86,6 +87,12 @@ export interface SettingsDeps {
    * is what "the model dropdown offers pi, claude, codex" was.
    */
   refreshModels(): Promise<void>
+  /**
+   * Supported thinking levels per model id (`provider/id`), from the catalogs
+   * already asked of the harnesses, so Settings limits thinking pickers and
+   * refuses unsupported levels.
+   */
+  modelLevels?(): Readonly<Record<string, readonly ThinkingLevel[]>>
   /** Read what is installed on this machine, for the Updates page. */
   lookAtWhatIsInstalled(): void
   /** Tell the orchestrator how hard to think; the reason back, if it could not be told. */
@@ -136,6 +143,8 @@ export class Settings implements Subject {
   /** A fold under way, so a slow disk never stacks beats; and what last stopped one (`fold`). */
   private folding: Promise<void> | null = null
   private foldTrouble: string | null = null
+  /** Model thinking levels learned lazily on write when no live `Routes` catalog was supplied. */
+  private learnedLevels: Record<string, readonly ThinkingLevel[]> = {}
 
   constructor(wire: Wiring, deps: SettingsDeps) {
     this.wire = wire
@@ -342,6 +351,7 @@ export class Settings implements Subject {
       levels,
       this.wire.opts.keptBy ?? null,
       this.wire.opts.client.boxes,
+      this.modelLevels(),
     )
     // Intake's group only where something here reads a source: a loaded watch
     // that declares one (`WatchOffer.intake`). A Tade Server's held Tade
@@ -669,6 +679,36 @@ export class Settings implements Subject {
     this.wire.draw()
   }
 
+  /** Model thinking levels from `Routes` (or learned lazily on write), or undefined when none are known. */
+  private modelLevels(): Readonly<Record<string, readonly ThinkingLevel[]>> | undefined {
+    const live = this.deps.modelLevels?.() ?? {}
+    const merged = { ...this.learnedLevels, ...live }
+    return Object.keys(merged).length > 0 ? merged : undefined
+  }
+
+  /**
+   * Ensure catalog thinking levels are loaded before validating a `.thinking`
+   * write, even before the window's background model refresh finishes (or on a
+   * server without `Routes`).
+   */
+  private async ensureModelLevels(path: string): Promise<void> {
+    if (this.modelLevels() !== undefined) return
+    const config = this.wire.opts.config
+    const harness =
+      path === 'orchestrator.thinking' ? config.orchestrator.harness : resolveRoute(config).harness
+    const ask = this.wire.opts.models ?? ((id: string) => this.wire.opts.client.harnessModels(id))
+    let offered: Awaited<ReturnType<typeof ask>>
+    try {
+      offered = await ask(harness)
+    } catch (err) {
+      this.said(`Could not read ${harness}’s model catalog to check thinking levels: ${why(err)}`)
+      return
+    }
+    for (const model of offered.models) {
+      if (model.thinkingLevels) this.learnedLevels[model.id] = model.thinkingLevels
+    }
+  }
+
   /**
    * The one path a setting is written by: write it, read the config back, use
    * what loaded, and say what it means for it to have applied.
@@ -682,6 +722,9 @@ export class Settings implements Subject {
    * change from away.
    */
   async write(path: string, value: string, by = 'window', said = ''): Promise<string> {
+    if (path.endsWith('.thinking') && value.trim() !== '') {
+      await this.ensureModelLevels(path)
+    }
     const groups = this.reachable()
     const rows = groups.flatMap((group) => group.settings)
     const setting = rows.find((one) => one.path === path)
@@ -911,8 +954,9 @@ function takingSays(taking: Taking): string {
  */
 const SWITCH = /^(?:extensions|mcp)(?:\.|$)/
 
-/** Which account a harness's new agents run as: the machine's, or one project's. */
-const ACCOUNT_ROW = /^(?:workers|projects\.[^.]+)\.accounts\.[^.]+$/
+/** Which account a harness's new agents run as: the machine's, a project's, or a task size's. */
+const ACCOUNT_ROW =
+  /^(?:(?:workers|projects\.[^.]+)\.accounts\.[^.]+|workers\.sizes\.(?:small|medium|large)\.account)$/
 
 /** Which account the orchestrator runs as: a row of its own, and a button on the Accounts page. */
 const OWN_ACCOUNT = 'orchestrator.account'

@@ -739,6 +739,12 @@ export interface HarnessModel {
   price?: ModelPrice
   /** How many tokens it can hold, where the harness says. */
   contextWindow?: number
+  /**
+   * Thinking levels this model supports, least to most, from its catalog
+   * entry. Absent where the catalog does not say, in which case the harness's
+   * own `capabilities.thinkingLevels` stand.
+   */
+  thinkingLevels?: readonly ThinkingLevel[]
 }
 
 /**

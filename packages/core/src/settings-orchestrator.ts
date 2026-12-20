@@ -2,6 +2,7 @@ import type { Config, ThinkingLevel } from './config.ts'
 import { HARNESS_CHOICES } from './model.ts'
 import { PERSONALITIES, PERSONALITY_ABOUT } from './personality.ts'
 import { orchestratorAccount, ownSignInName } from './project.ts'
+import { catalogModelLevels } from './routes.ts'
 import type { Setting, SettingGroup } from './settings.ts'
 import { accountsAbout, ownSignInSaid } from './settings-models.ts'
 
@@ -13,7 +14,17 @@ import { accountsAbout, ownSignInSaid } from './settings-models.ts'
 const YOU_FILE_SAID = '~/.tade/personality/you.json'
 
 /** `levels` is what its harness can be told to think at, least to most. */
-export function orchestratorGroup(config: Config, levels: readonly ThinkingLevel[]): SettingGroup {
+export function orchestratorGroup(
+  config: Config,
+  levels: readonly ThinkingLevel[],
+  modelLevels?: Readonly<Record<string, readonly ThinkingLevel[]>>,
+): SettingGroup {
+  const catalog = catalogModelLevels(
+    config.orchestrator.model,
+    config.orchestrator.provider,
+    modelLevels,
+  )
+  const supported = catalog?.levels ?? levels
   return {
     id: 'orchestrator',
     title: 'Orchestrator',
@@ -40,8 +51,21 @@ export function orchestratorGroup(config: Config, levels: readonly ThinkingLevel
         means: 'how hard it thinks before it answers; it moves from its next reply',
         value: config.orchestrator.thinking ?? '',
         fallback: 'the harness decides',
-        type: { kind: 'choice', options: [...levels] },
+        type: {
+          kind: 'choice',
+          options: [...supported],
+          ...(catalog ? { only: catalog.id } : {}),
+        },
         live: true,
+      },
+      {
+        path: 'orchestrator.provider',
+        title: 'Provider',
+        means: 'the provider everything said to the orchestrator is sent to, beside its model',
+        value: config.orchestrator.provider ?? '',
+        fallback: 'the model names it',
+        type: { kind: 'text', placeholder: 'anthropic' },
+        live: false,
       },
       ...accountRow(config),
       {

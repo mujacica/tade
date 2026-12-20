@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { ConfigSchema } from '../src/config.ts'
+import { accountFor, sizeAccount } from '../src/project.ts'
 import {
+  catalogModelLevels,
   clearedByHarness,
   fallbackIn,
+  levelsForModel,
   modelChosen,
   orchestratorRoute,
   ownProviderMoved,
@@ -211,6 +214,133 @@ describe('resolveRoute', () => {
       model: 'claude-opus-5',
     })
     expect(resolveRoute(sized, { size: 'medium' }).model).toBe('deepseek/deepseek-v3')
+  })
+
+  it('resolves per-size model, thinking, provider and account with fallbacks, keeping large on the Anthropic sign-in', () => {
+    const sized = config({
+      accounts: { work: { harness: 'durable' } },
+      workers: {
+        accounts: { durable: 'work' },
+        routes: {
+          default: {
+            harness: 'durable',
+            model: 'claude-code/claude-opus-5-5',
+            thinking: 'high',
+          },
+          plan: {
+            harness: 'durable',
+            model: 'claude-code/claude-sonnet-5',
+          },
+        },
+        roles: { plan: 'plan' },
+        sizes: {
+          small: {
+            model: 'openrouter/openai/gpt-6.2-sol',
+            thinking: 'medium',
+            provider: 'openrouter',
+            account: 'default',
+          },
+          medium: 'openrouter/google/gemini-4-neon',
+          // large unset: falls back to default route (Opus 5.5, high) and harness account
+        },
+      },
+    })
+    // All four fields set on small: OpenRouter model/provider, medium thinking, own sign-in.
+    const small = resolveRoute(sized, { size: 'small', role: 'act' })
+    expect(small).toMatchObject({
+      name: 'default',
+      model: 'openrouter/openai/gpt-6.2-sol',
+      provider: 'openrouter',
+      thinking: 'medium',
+      account: 'default',
+    })
+    expect(accountFor(sized, null, 'durable', small.account)).toBeNull()
+    expect(sizeAccount(sized, 'small', 'durable')).toBeNull()
+    // String form on medium: provider comes from model name (unset), thinking falls back
+    // to default route's high even when role route sets none, account falls back to harness row.
+    const medium = resolveRoute(sized, { size: 'medium', role: 'plan' })
+    expect(medium).toMatchObject({
+      name: 'plan',
+      model: 'openrouter/google/gemini-4-neon',
+      thinking: 'high',
+    })
+    expect(medium.provider).toBeUndefined()
+    expect(medium.account).toBeUndefined()
+    expect(accountFor(sized, null, 'durable', medium.account)).toBe('work')
+    expect(sizeAccount(sized, 'medium', 'durable')).toBeUndefined()
+    // Unset large: stays on the default route (Opus 5.5, high) and harness account.
+    const large = resolveRoute(sized, { size: 'large', role: 'act' })
+    expect(large).toMatchObject({
+      name: 'default',
+      model: 'claude-code/claude-opus-5-5',
+      thinking: 'high',
+    })
+    expect(large.account).toBeUndefined()
+    // Size with only thinking and account set keeps the default route's model (Anthropic Opus).
+    const largeTuned = config({
+      accounts: { work: { harness: 'durable' } },
+      workers: {
+        routes: {
+          default: {
+            harness: 'durable',
+            model: 'claude-code/claude-opus-5-5',
+            thinking: 'high',
+          },
+        },
+        sizes: {
+          small: 'openrouter/openai/gpt-6.2-sol',
+          large: { thinking: 'xhigh', account: 'work' },
+        },
+      },
+    })
+    const smallOpenRouter = resolveRoute(largeTuned, { size: 'small' })
+    const largeAnthropic = resolveRoute(largeTuned, { size: 'large' })
+    expect(smallOpenRouter).toMatchObject({
+      model: 'openrouter/openai/gpt-6.2-sol',
+      thinking: 'high',
+    })
+    expect(largeAnthropic).toMatchObject({
+      model: 'claude-code/claude-opus-5-5',
+      thinking: 'xhigh',
+      account: 'work',
+    })
+    expect(accountFor(largeTuned, null, 'durable', largeAnthropic.account)).toBe('work')
+    expect(accountFor(largeTuned, null, 'durable', smallOpenRouter.account)).toBeNull()
+  })
+
+  it('clears a disagreeing provider beside a size’s model, and reads catalog thinking levels per model', () => {
+    const withProvider = config({
+      workers: {
+        sizes: { small: { model: 'openai/gpt-6.2-sol', provider: 'openrouter' } },
+      },
+    })
+    expect(
+      providerBeside(withProvider, 'workers.sizes.small.model', 'anthropic/claude-opus-5-5'),
+    ).toEqual({ path: 'workers.sizes.small.provider', provider: 'openrouter' })
+    expect(
+      providerBeside(withProvider, 'workers.sizes.small.model', 'openrouter/google/gemini-4-neon'),
+    ).toBeNull()
+    const catalog = {
+      'openrouter/google/gemini-4-neon': ['low', 'medium', 'high', 'xhigh'] as const,
+      'claude-code/claude-opus-5-5': ['low', 'medium', 'high', 'xhigh', 'max'] as const,
+    }
+    expect(levelsForModel('openrouter/google/gemini-4-neon', undefined, ['high'], catalog)).toEqual(
+      ['low', 'medium', 'high', 'xhigh'],
+    )
+    expect(levelsForModel('google/gemini-4-neon', 'openrouter', ['high'], catalog)).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+    ])
+    expect(catalogModelLevels('claude-opus-5-5', undefined, catalog)).toEqual({
+      id: 'claude-code/claude-opus-5-5',
+      levels: ['low', 'medium', 'high', 'xhigh', 'max'],
+    })
+    expect(levelsForModel('unknown/model', undefined, ['off', 'high'], catalog)).toEqual([
+      'off',
+      'high',
+    ])
   })
 
   it('throws a named error for an unknown override', () => {

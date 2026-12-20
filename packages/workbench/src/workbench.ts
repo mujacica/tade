@@ -1892,7 +1892,7 @@ export class Workbench {
    * start the task later on that model without anybody choosing it again.
    */
   private async queuedStart(req: CreateTaskRequest): Promise<StartCondition | undefined> {
-    if (!req.start || !req.size || req.start.model) return req.start
+    if (!req.start || !req.size) return req.start
     const role = roleOfTask(req.produces, kindOf(req.kind))
     const source = sourceOf({ via: req.via, by: req.by })
     const resolved = resolveRoute(this.config, {
@@ -1902,16 +1902,23 @@ export class Workbench {
       ...(source ? { source } : {}),
     })
     const harness = req.harness ?? resolved.harness
-    const model = await modelOnRoute(
-      resolved,
-      harness,
-      this.adapterFor(harness),
-      this.disagreeing,
-      async (message) => {
-        await this.log.append({ type: 'warning', detail: { message } })
-      },
-    )
-    return { ...req.start, ...(model ? { model } : {}) }
+    const model = req.start.model
+      ? req.start.model
+      : await modelOnRoute(
+          resolved,
+          harness,
+          this.adapterFor(harness),
+          this.disagreeing,
+          async (message) => {
+            await this.log.append({ type: 'warning', detail: { message } })
+          },
+        )
+    const thinking = req.start.thinking ?? routeIn(resolved, harness).thinking
+    return {
+      ...req.start,
+      ...(model ? { model } : {}),
+      ...(thinking ? { thinking } : {}),
+    }
   }
 
   /**
@@ -3111,15 +3118,34 @@ export class Workbench {
     const ran = this.registry.get(`${task}/agent` as LaneId)
     const usable =
       ran?.harness === harness && (!ran.account || isAccountOf(this.config, ran.account, harness))
-    const last = usable ? ran.account : this.accountUsing(harness, task.split('/')[0] ?? null)
+    const project = task.split('/')[0] ?? null
+    const sized = usable ? undefined : await this.sizeAccountOf(task)
+    const last = usable ? ran.account : this.accountUsing(harness, project, sized)
     if ((usable && ran.alive) || this.otherSignIns(harness, last).length === 0) return last
     const kept = await this.keptOn(task, cwd ?? ran?.spec.cwd ?? '', harness, last)
     return kept ? kept.account : last
   }
 
+  /** The account chosen by a task's size (`workers.sizes.<size>.account`), when size wins in `resolveRoute`. */
+  private async sizeAccountOf(task: string): Promise<string | undefined> {
+    const project = task.split('/')[0]
+    const { role, size, source } = await this.taskRoute(task)
+    if (!size) return undefined
+    return resolveRoute(this.config, {
+      ...(project ? { project } : {}),
+      role,
+      size,
+      ...(source ? { source } : {}),
+    }).account
+  }
+
   /** The account a harness's new agents run as in a project, or on the machine where there is none. */
-  private accountUsing(harness: string, project: string | null = null): string | undefined {
-    return accountFor(this.config, project, harness) ?? undefined
+  private accountUsing(
+    harness: string,
+    project: string | null = null,
+    sizeAccountChosen?: string,
+  ): string | undefined {
+    return accountFor(this.config, project, harness, sizeAccountChosen) ?? undefined
   }
 
   private async taskAccount(task: string): Promise<string | null> {
@@ -3389,6 +3415,11 @@ export class Workbench {
     for (const [project, said] of Object.entries(this.config.projects)) {
       if (said.accounts?.[account.harness] === name)
         await this.writeConfig(`projects.${project}.accounts.${account.harness}`, undefined)
+    }
+    // And every task size that named it: each goes back to the harness's account row.
+    for (const [size, entry] of Object.entries(this.config.workers.sizes)) {
+      if (entry?.account === name)
+        await this.writeConfig(`workers.sizes.${size}.account`, undefined)
     }
     await this.writeConfig(`accounts.${name}`, undefined, false, by)
     delete this.adapters[adapterKey(account.harness, name)]

@@ -9,6 +9,7 @@ import {
   resolveRoute,
   signsInAs,
   THINKING_LEVELS,
+  type ThinkingLevel,
 } from '@tade/core'
 import type { HarnessModels } from '@tade/harnesses-core'
 import { taskFilePath } from '@tade/workbench'
@@ -433,6 +434,21 @@ export class Routes implements Subject {
     return this.picker?.models ?? []
   }
 
+  /**
+   * Supported thinking levels per model id (`provider/id`), from the catalogs
+   * already asked of the harnesses, so Settings limits each model's thinking
+   * picker to what that model actually supports.
+   */
+  modelLevels(): Record<string, readonly ThinkingLevel[]> {
+    const out: Record<string, readonly ThinkingLevel[]> = {}
+    for (const offered of this.offered.values()) {
+      for (const model of offered.models) {
+        if (model.thinkingLevels) out[model.id] = model.thinkingLevels
+      }
+    }
+    return out
+  }
+
   /** What this agent's harness lets a person ask of it, or nothing when it is not known yet. */
   offersFor(task: string): AgentOffers | null {
     return this.offersByTask.get(task) ?? null
@@ -460,9 +476,12 @@ export class Routes implements Subject {
    * nobody opens is one nobody needed. Never waited on: it is drawn.
    */
   private learnListed(path: string): void {
+    const size = /^workers\.sizes\.(?:small|medium|large)\.model$/.exec(path)
     const row = /^workers\.routes\.([a-z0-9-]+)\.(?:harnesses\.([a-z0-9-]+)\.)?model$/.exec(path)
-    if (!row?.[1]) return
-    const harness = row[2] ?? this.wire.opts.config.workers.routes[row[1]]?.harness ?? 'durable'
+    if (!size && !row?.[1]) return
+    const harness = size
+      ? resolveRoute(this.wire.opts.config).harness
+      : (row?.[2] ?? this.wire.opts.config.workers.routes[row?.[1] ?? '']?.harness ?? 'durable')
     if (this.offered.has(harness) || this.listing.has(harness)) return
     this.listing.add(harness)
     void this.learnModels(harness).then(() => {

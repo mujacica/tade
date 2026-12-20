@@ -14,12 +14,32 @@ import { FakeAdapter } from './workers-harness.ts'
 
 /** A fake whose lane has something alive in it, so a start is a start, and what each started on. */
 class Standing extends FakeAdapter {
+  readonly accountName: string | undefined
   readonly launched: string[] = []
   /** Each start's task and the model its route gave it, `-` for none. */
   readonly on: string[] = []
+  /** Full launch details per start: task, model, provider, thinking, account. */
+  readonly runs: {
+    task: string
+    model: string | undefined
+    provider: string | undefined
+    thinking: string | undefined
+    account: string | undefined
+  }[] = []
+  constructor(accountName?: string) {
+    super()
+    this.accountName = accountName
+  }
   override launchSpec(spec: WorkerSpec) {
     this.launched.push(spec.task)
     this.on.push(`${spec.task} ${spec.model?.id ?? '-'}`)
+    this.runs.push({
+      task: spec.task,
+      model: spec.model?.id,
+      provider: spec.model?.provider,
+      thinking: spec.thinking,
+      account: this.accountName,
+    })
     return {
       command: process.execPath,
       args: ['-e', 'setInterval(() => {}, 60_000)', spec.run],
@@ -31,7 +51,14 @@ class Standing extends FakeAdapter {
 const opened: Workbench[] = []
 afterEach(async () => {
   for (const one of opened.splice(0)) {
-    for (const task of ['app/design', 'app/build']) await one.stopAgent(task).catch(() => {})
+    for (const task of [
+      'app/design',
+      'app/build',
+      'app/small-task',
+      'app/med-task',
+      'app/big-task',
+    ])
+      await one.stopAgent(task).catch(() => {})
     await one.close()
   }
 })
@@ -46,7 +73,14 @@ async function open(config: string) {
     home,
     harnessHome: tmp('tade-kinds-own-'),
     harnesses: {
-      durable: () => (adapters.durable ??= new Standing()),
+      durable: (opts) => {
+        const key = opts.account ? `durable:${opts.account.name}` : 'durable'
+        const existing = adapters[key]
+        if (existing) return existing
+        const created = new Standing(opts.account?.name)
+        adapters[key] = created
+        return created
+      },
     },
   })
   opened.push(client)
@@ -291,4 +325,87 @@ it('starts research on its own roleâ€™s route, and what Slack started on Slackâ€
     readFileSync(join(home, 'projects/app/tasks/from-slack/task.yaml'), 'utf8'),
   )
   expect(file).toMatchObject({ by: 'orchestrator', via: 'slack' })
+})
+
+it('starts each task size with its own model, thinking, provider and account while large stays on the Anthropic sign-in', async () => {
+  const { client, adapters } = await open(
+    [
+      'accounts:',
+      '  work:',
+      '    harness: durable',
+      'workers:',
+      '  routes:',
+      '    default:',
+      '      harness: durable',
+      '      model: claude-code/claude-opus-5-5',
+      '      thinking: high',
+      '  sizes:',
+      '    small:',
+      '      model: openrouter/openai/gpt-6.2-sol',
+      '      thinking: medium',
+      '      provider: openrouter',
+      '      account: work',
+      '    medium: openrouter/google/gemini-4-neon',
+      'projects:',
+      '  app:',
+      '    root: ROOT',
+      '',
+    ].join('\n'),
+  )
+  const small = await client.createTask({
+    project: 'app',
+    slug: 'small-task',
+    intent: 'small fix',
+    size: 'small',
+  })
+  const medium = await client.createTask({
+    project: 'app',
+    slug: 'med-task',
+    intent: 'medium feature',
+    size: 'medium',
+  })
+  const large = await client.createTask({
+    project: 'app',
+    slug: 'big-task',
+    intent: 'large architecture change',
+    size: 'large',
+  })
+  await client.startAgent({ task: small.id, cwd: small.worktree, prompt: 'do small' })
+  await client.startAgent({ task: medium.id, cwd: medium.worktree, prompt: 'do medium' })
+  await client.startAgent({ task: large.id, cwd: large.worktree, prompt: 'do large' })
+
+  // Small ran on OpenRouter with medium thinking on the `work` account.
+  expect(adapters['durable:work']?.runs).toEqual([
+    {
+      task: small.id,
+      model: 'openrouter/openai/gpt-6.2-sol',
+      provider: 'openrouter',
+      thinking: 'medium',
+      account: 'work',
+    },
+  ])
+  // Medium ran on OpenRouter with default route's high thinking on the own sign-in,
+  // and unset large stayed on Opus 5.5 at high on the own Anthropic sign-in.
+  expect(adapters.durable?.runs).toEqual([
+    {
+      task: medium.id,
+      model: 'openrouter/google/gemini-4-neon',
+      provider: undefined,
+      thinking: 'high',
+      account: undefined,
+    },
+    {
+      task: large.id,
+      model: 'claude-code/claude-opus-5-5',
+      provider: undefined,
+      thinking: 'high',
+      account: undefined,
+    },
+  ])
+
+  // Removing `work` clears `workers.sizes.small.account` so the config stays valid.
+  await client.stopAgent(small.id)
+  await client.removeAccount('work')
+  expect(client.config.workers.sizes.small?.account).toBeUndefined()
+  expect(client.config.workers.sizes.small?.model).toBe('openrouter/openai/gpt-6.2-sol')
 })

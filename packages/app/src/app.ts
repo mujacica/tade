@@ -235,6 +235,7 @@ export class App {
         settings: {
           loadAccounts: () => void this.machine.loadAccountViews(),
           refreshModels: () => this.routes.refreshModels(),
+          modelLevels: () => this.routes?.modelLevels() ?? {},
           lookAtWhatIsInstalled: () => void this.updates.lookAtWhatIsInstalled(),
           setupChanged: () => this.extensions.forgetSetup(),
           openSetup: (extension) => this.extensions.openSetup(extension),

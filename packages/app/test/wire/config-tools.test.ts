@@ -473,12 +473,67 @@ describe('the orchestrator, configuring Tade', () => {
         said: words,
       }),
     ).toContain('Saved')
-    expect(client.config.workers.sizes.small).toBe('openrouter/mistralai/mistral-5-flash')
+    expect(client.config.workers.sizes.small).toEqual({
+      model: 'openrouter/mistralai/mistral-5-flash',
+    })
     expect(Object.keys(client.config.workers.routes)).not.toContain('mistral')
-    // It runs on the default route, with the model in place of the route's own.
-    expect(await config.settings('small tasks')).toContain(
+    // It runs on the default route, with the model in place of the route's own,
+    // and tade_settings lists all four rows for small tasks.
+    const listed = await config.settings('small tasks')
+    expect(listed).toContain(
       'openrouter/mistralai/mistral-5-flash on the default route for changes',
     )
+    expect(listed).toContain('workers.sizes.small.model')
+    expect(listed).toContain('workers.sizes.small.thinking')
+    expect(listed).toContain('workers.sizes.small.provider')
+    expect(listed).toContain('workers.sizes.small.account')
+  })
+
+  it('refuses a thinking level the size’s model does not support, saying which levels it has', async () => {
+    const file = join(home, 'config.yaml')
+    writeSetting(file, 'workers.sizes.medium', 'openrouter/google/gemini-4-neon')
+    const app = await start({
+      config: ConfigSchema.parse({
+        projects: { app: { root: repo.root } },
+        workers: {
+          routes: { default: { harness: 'durable', thinking: 'high' } },
+          sizes: { medium: 'openrouter/google/gemini-4-neon' },
+        },
+      }),
+      models: async (harness) => ({
+        harness,
+        models: [
+          {
+            id: 'openrouter/google/gemini-4-neon',
+            provider: 'openrouter',
+            name: 'Gemini 4 Neon',
+            thinkingLevels: ['low', 'medium', 'high', 'xhigh'],
+          },
+        ],
+        why: null,
+      }),
+    })
+    await until('the first frame', () => terminal.written.includes('Settings'))
+    const config = app.configTools()
+    const said = 'set thinking for medium tasks to max'
+    await theySaid(said)
+    await expect(
+      config.change({ path: 'workers.sizes.medium.thinking', value: 'max', said }),
+    ).rejects.toThrow(
+      'openrouter/google/gemini-4-neon does not support "max" (has: low, medium, high, xhigh)',
+    )
+    // A level the model supports succeeds and promotes the bare string without dropping the model.
+    expect(
+      await config.change({
+        path: 'workers.sizes.medium.thinking',
+        value: 'xhigh',
+        said: 'set thinking for medium tasks to xhigh',
+      }),
+    ).toContain('Saved')
+    expect(client.config.workers.sizes.medium).toEqual({
+      model: 'openrouter/google/gemini-4-neon',
+      thinking: 'xhigh',
+    })
   })
 
   it('writes the default route out before adding the first other one, so it stays the default', async () => {

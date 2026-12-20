@@ -484,7 +484,8 @@ export function setupScreens({
    * through the same one write. Read when Models is opened; a row's answer is
    * said under it.
    */
-  const ROUTE_ROW = /^(?:orchestrator\.model$|workers\.(?:roles|sizes|sources)\.)/
+  const ROUTE_ROW =
+    /^(?:orchestrator\.(?:model|thinking|provider|account)$|workers\.(?:roles|sizes|sources)\.)/
   let routeRows = null
   let routeRowsSaid = null
   async function readRouteRows() {
@@ -534,16 +535,29 @@ export function setupScreens({
         : null,
       ...part(
         'Kind of work',
-        (path) => path === 'orchestrator.model' || path.startsWith('workers.roles.'),
+        (path) => path.startsWith('orchestrator.') || path.startsWith('workers.roles.'),
       ),
       ...part('Size', (path) => path.startsWith('workers.sizes.')),
       ...part('Where it came from', (path) => path.startsWith('workers.sources.')),
     )
   }
 
+  function routeRowLabel(row) {
+    if (row.path === 'orchestrator.model') return 'talking to Tade'
+    if (row.path.startsWith('orchestrator.')) return `talking to Tade · ${row.title.toLowerCase()}`
+    return row.title.replace(/^Route for /, '').replace(/^Model for /, '')
+  }
+
   function routeRow(row) {
     const key = `route-${row.path}`
     const options = row.type.kind === 'choice' ? row.type.options : null
+    const save = (value) => {
+      void run(key, 'Saving…', async () => {
+        const told = await rows.write(row.path, value)
+        routeRows = null
+        return { ok: told }
+      })
+    }
     const field = options
       ? h(
           'select',
@@ -551,14 +565,7 @@ export function setupScreens({
             'aria-label': row.title,
             'data-route-row': row.path,
             disabled: routeRowsSaid !== null,
-            onchange: (event) => {
-              const value = event.target.value
-              void run(key, 'Saving…', async () => {
-                const told = await rows.write(row.path, value)
-                routeRows = null
-                return { ok: told }
-              })
-            },
+            onchange: (event) => save(event.target.value),
           },
           ...options.map((one) =>
             h(
@@ -572,23 +579,22 @@ export function setupScreens({
             ),
           ),
         )
-      : // A model typed rather than chosen (a size, Tade's own): said here, changed in All settings.
-        h(
-          'span',
-          { class: 'muted' },
-          row.value || (row.fallback ? `unset (${row.fallback})` : 'unset'),
-        )
+      : h('input', {
+          type: 'text',
+          'aria-label': row.title,
+          'data-route-row': row.path,
+          value: row.value,
+          placeholder: row.fallback || row.type.placeholder || 'unset',
+          disabled: routeRowsSaid !== null,
+          autocomplete: 'off',
+          spellcheck: 'false',
+          onchange: (event) => save(event.target.value.trim()),
+        })
     return h(
       'div',
       { class: 'row flat route-row' },
       h('span', { class: 'g' }, ''),
-      h(
-        'span',
-        { class: 'title' },
-        row.path === 'orchestrator.model'
-          ? 'talking to Tade'
-          : row.title.replace(/^Route for /, '').replace(/^Model for /, ''),
-      ),
+      h('span', { class: 'title' }, routeRowLabel(row)),
       h('span', { class: 'acts go' }, field),
       answerOf(key),
     )

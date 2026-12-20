@@ -50,6 +50,12 @@ export type SettingKind =
       list?: boolean
       /** For a list: the heading each option sits under, and a note beside it. */
       about?: Readonly<Record<string, { group: string; note: string; label?: string }>>
+      /**
+       * What limits the options — e.g. a model id whose catalog entry supports
+       * only these thinking levels. When set, any non-empty value outside
+       * `options` is refused by `parseSetting`, naming this and the options it has.
+       */
+      only?: string
     }
   | {
       kind: 'text'
@@ -204,6 +210,8 @@ export function settingsOf(
   keptBy: string | null = null,
   /** Whether every agent here starts in a box (a Tade Server's held Tade), on a branch of its own. */
   boxed = false,
+  /** Supported thinking levels per model id (`provider/id`), from the harness's model catalog. */
+  modelLevels?: Readonly<Record<string, readonly ThinkingLevel[]>>,
 ): SettingGroup[] {
   const voice = config.surfaces.voice
   // `…/ggml-base.en.bin` is the base.en model: the name people know it by.
@@ -551,8 +559,8 @@ export function settingsOf(
         },
       ],
     },
-    modelsGroup(config, thinksAt),
-    orchestratorGroup(config, thinksAt(thinkerHarness)),
+    modelsGroup(config, thinksAt, modelLevels),
+    orchestratorGroup(config, thinksAt(thinkerHarness), modelLevels),
     queueGroup(config),
     {
       id: 'checks',
@@ -1125,6 +1133,10 @@ export function wantedInstead(setting: Setting): string {
  */
 export function refusedSays(setting: Setting, said: string): string {
   const type = setting.type
+  if (type.kind === 'choice' && type.only !== undefined) {
+    const has = type.options.filter((one) => one !== '')
+    return `${setting.title}: ${type.only} does not support "${said.trim()}" (has: ${has.join(', ') || 'none'}).`
+  }
   const read = type.kind === 'text' && type.pairs ? readPairs(said) : null
   return read && 'problem' in read
     ? `${setting.title}: ${read.problem}.`
@@ -1196,9 +1208,14 @@ export function applySetting(
   const last = parts.pop()
   if (!last) return
   let here = config
-  for (const part of parts) {
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]!
     const next = here[part]
-    if (typeof next !== 'object' || next === null) here[part] = {}
+    if (typeof next === 'string' && i === 2 && parts[0] === 'workers' && parts[1] === 'sizes') {
+      here[part] = { model: next }
+    } else if (typeof next !== 'object' || next === null) {
+      here[part] = {}
+    }
     here = here[part] as Record<string, unknown>
   }
   if (value === undefined || value === '') delete here[last]
@@ -1219,6 +1236,9 @@ export function parseSetting(setting: Setting, said: string): SettingValue {
   const text = said.trim()
   if (text === '') return undefined
   switch (setting.type.kind) {
+    case 'choice':
+      if (setting.type.only !== undefined && !setting.type.options.includes(text)) return undefined
+      return text
     case 'flag':
       return /^(y|yes|true|on)$/i.test(text)
     case 'number':

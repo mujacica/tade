@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { THINKING_LEVELS, type ThinkingLevel } from '@tade/core'
 import type { ModelPrice } from '@tade/harnesses-core'
 import { agentDir } from './agent-dir.ts'
 
@@ -26,6 +27,33 @@ export interface AvailableModel {
   price?: ModelPrice
   /** How many tokens it can hold, where the catalog says. */
   contextWindow?: number
+  /** Thinking levels this model supports, least to most, from its catalog entry. */
+  thinkingLevels?: readonly ThinkingLevel[]
+}
+
+/**
+ * The thinking levels a catalog entry supports, least to most, matching pi-ai's
+ * `getSupportedThinkingLevels`: non-reasoning models support only `off`; for
+ * reasoning models a `null` entry in `thinkingLevelMap` marks a level
+ * unsupported, and `xhigh` / `max` require an explicit non-null entry.
+ * Returns `undefined` when the entry does not declare `reasoning` at all.
+ */
+export function supportedThinkingLevels(model: {
+  reasoning?: unknown
+  thinkingLevelMap?: unknown
+}): ThinkingLevel[] | undefined {
+  if (typeof model.reasoning !== 'boolean') return undefined
+  if (!model.reasoning) return ['off']
+  const map =
+    model.thinkingLevelMap && typeof model.thinkingLevelMap === 'object'
+      ? (model.thinkingLevelMap as Partial<Record<ThinkingLevel, string | null | undefined>>)
+      : undefined
+  return THINKING_LEVELS.filter((level) => {
+    const mapped = map?.[level]
+    if (mapped === null) return false
+    if (level === 'xhigh' || level === 'max') return mapped !== undefined
+    return true
+  })
 }
 
 export type { ModelPrice }
@@ -63,18 +91,22 @@ export async function availableModels(
     for (const model of models) {
       const id = (model as { id?: unknown })?.id
       if (typeof id !== 'string' || id === '') continue
-      const { name, cost, contextWindow } = model as {
+      const { name, cost, contextWindow, reasoning, thinkingLevelMap } = model as {
         name?: unknown
         cost?: Record<string, unknown>
         contextWindow?: unknown
+        reasoning?: unknown
+        thinkingLevelMap?: unknown
       }
       const price = priceOf(cost)
+      const thinkingLevels = supportedThinkingLevels({ reasoning, thinkingLevelMap })
       out.push({
         id: `${provider}/${id}`,
         provider,
         name: typeof name === 'string' ? name : id,
         ...(price ? { price } : {}),
         ...(typeof contextWindow === 'number' && contextWindow > 0 ? { contextWindow } : {}),
+        ...(thinkingLevels ? { thinkingLevels } : {}),
       })
     }
   }

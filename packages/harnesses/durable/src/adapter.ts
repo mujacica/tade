@@ -77,7 +77,7 @@ import {
   SUBSCRIPTIONS,
   wanted,
 } from './models.ts'
-import { availableModels } from './pi-models.ts'
+import { availableModels, supportedThinkingLevels } from './pi-models.ts'
 import {
   archiveConversation,
   archivedIn,
@@ -410,32 +410,51 @@ export class DurableAdapter implements WorkerAdapter {
   }
 
   private async offeredModels(): Promise<HarnessModel[]> {
-    const families: HarnessModel[] = Object.entries(FAMILIES).map(([name, family]) => ({
-      id: `family/${name}`,
-      provider: 'family',
-      name: `${name}: ${family.about}`,
-    }))
     const { getBuiltinModels } = await import('@earendil-works/pi-ai/providers/all')
-    const claude = getBuiltinModels('anthropic' as never)
+    const claude: HarnessModel[] = getBuiltinModels('anthropic' as never)
       .filter((model) => model.id.startsWith('claude-'))
-      .map((model) => ({
-        id: `${CLAUDE_CODE}/${model.id}`,
-        provider: CLAUDE_CODE,
-        name: `${model.name} on a Claude Code plan`,
+      .map((model) => {
+        const thinkingLevels = supportedThinkingLevels(model)
+        return {
+          id: `${CLAUDE_CODE}/${model.id}`,
+          provider: CLAUDE_CODE,
+          name: `${model.name} on a Claude Code plan`,
+          contextWindow: model.contextWindow,
+          ...(thinkingLevels ? { thinkingLevels } : {}),
+        }
+      })
+    const codex: HarnessModel[] = getBuiltinModels(OPENAI_CODEX as never).map((model) => {
+      const thinkingLevels = supportedThinkingLevels(model)
+      return {
+        id: `${OPENAI_CODEX}/${model.id}`,
+        provider: OPENAI_CODEX,
+        name: `${model.name} on a ChatGPT plan`,
         contextWindow: model.contextWindow,
-      }))
-    const codex = getBuiltinModels(OPENAI_CODEX as never).map((model) => ({
-      id: `${OPENAI_CODEX}/${model.id}`,
-      provider: OPENAI_CODEX,
-      name: `${model.name} on a ChatGPT plan`,
-      contextWindow: model.contextWindow,
-    }))
-    const offered = [...families, ...claude, ...codex]
-    const ids = new Set(offered.map((one) => one.id))
+        ...(thinkingLevels ? { thinkingLevels } : {}),
+      }
+    })
+    const direct = [...claude, ...codex]
+    const ids = new Set(direct.map((one) => one.id))
     const configured = (
       await availableModels(this.opts.home ?? homedir(), this.opts.env ?? process.env)
     ).filter((one) => !ids.has(one.id))
-    return [...offered, ...configured].map((one) => ({
+    const allDirect = [...direct, ...configured]
+    const levelsById = new Map(
+      allDirect
+        .filter((one) => one.thinkingLevels)
+        .map((one) => [one.id, one.thinkingLevels] as const),
+    )
+    const families: HarnessModel[] = Object.entries(FAMILIES).map(([name, family]) => {
+      const target = family.model ?? FAMILIES.default?.model
+      const thinkingLevels = target ? levelsById.get(target) : undefined
+      return {
+        id: `family/${name}`,
+        provider: 'family',
+        name: `${name}: ${family.about}`,
+        ...(thinkingLevels ? { thinkingLevels } : {}),
+      }
+    })
+    return [...families, ...allDirect].map((one) => ({
       ...one,
       subscription: SUBSCRIPTIONS.has(one.provider),
     }))

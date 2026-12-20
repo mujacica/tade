@@ -160,6 +160,10 @@ const ASKED: readonly (readonly [string | RegExp, string])[] = [
     'a route’s provider is where an agent’s work is sent',
   ],
   [
+    /^workers\.sizes\.(?:small|medium|large)\.provider$/,
+    'a size’s provider is where those tasks’ work is sent',
+  ],
+  [
     'extensions',
     'an extension is code your agents call: whether it runs, which key it reads, where it sends things and what it lets an agent do',
   ],

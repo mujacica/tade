@@ -15,6 +15,12 @@ import type { TaskSource } from './task-source.ts'
 export interface ResolvedRoute extends WorkerRoute {
   /** Route name, for status output and events. */
   name: string
+  /**
+   * Account chosen by the task's size (`workers.sizes.<size>.account`), when
+   * set (`default` for the harness's own sign-in, or an added account name).
+   * Unset falls back to the project's / machine's account row (`accountFor`).
+   */
+  account?: string
 }
 
 export interface RouteQuery {
@@ -56,25 +62,36 @@ export class UnknownRouteError extends Error {
 export function resolveRoute(config: Config, query: RouteQuery = {}): ResolvedRoute {
   const routes = config.workers.routes
   const names = Object.keys(routes)
+  const defaultRouteName = names.includes(config.workers.default)
+    ? config.workers.default
+    : (names[0] ?? '')
   const above =
     query.route ??
     (query.project ? config.projects[query.project]?.worker : undefined) ??
     (query.source ? config.workers.sources[query.source] : undefined)
   const sized = above === undefined && query.size ? config.workers.sizes[query.size] : undefined
-  const model = sized === undefined ? undefined : sizeModel(config, sized)
-  const wanted =
-    above ??
-    (model === undefined ? sized : undefined) ??
-    roleRoute(config, query.role) ??
-    (names.includes(config.workers.default) ? config.workers.default : (names[0] ?? ''))
+  const sizeModelId = sized?.model === undefined ? undefined : sizeModel(config, sized.model)
+  const sizeRouteName =
+    sized?.model !== undefined && sizeModelId === undefined ? sized.model : undefined
+  const wanted = above ?? sizeRouteName ?? roleRoute(config, query.role) ?? defaultRouteName
 
   const route = routes[wanted]
   if (!route) throw new UnknownRouteError(wanted, names)
-  if (model === undefined) return { ...route, name: wanted }
-  // Spelled whole (`openrouter/mistralai/…`) as a model row writes one, so the
-  // route's kept provider is not handed beside it: pi would read the two as one.
-  const { provider: _kept, ...rest } = route
-  return { ...rest, model, name: wanted }
+  if (sized === undefined) return { ...route, name: wanted }
+  // When a size names a model spelled whole (`openrouter/mistralai/…`), the
+  // base route's kept provider is dropped unless the size sets its own: pi
+  // would read a disagreeing kept provider and model as one.
+  const { provider: routeProvider, ...rest } = route
+  const provider = sized.provider ?? (sizeModelId !== undefined ? undefined : routeProvider)
+  const thinking = sized.thinking ?? route.thinking ?? routes[defaultRouteName]?.thinking
+  return {
+    ...rest,
+    ...(provider !== undefined ? { provider } : {}),
+    ...(sizeModelId !== undefined ? { model: sizeModelId } : {}),
+    ...(thinking !== undefined ? { thinking } : {}),
+    ...(sized.account !== undefined ? { account: sized.account } : {}),
+    name: wanted,
+  }
 }
 
 /**
@@ -224,6 +241,14 @@ export function providerBeside(
   path: string,
   value: string,
 ): { path: string; provider: string } | null {
+  const size = /^workers\.sizes\.(small|medium|large)\.model$/.exec(path)
+  if (size?.[1]) {
+    const provider = config.workers.sizes[size[1] as TaskSize]?.provider
+    if (!provider) return null
+    const [first = '', ...rest] = value.trim().split('/')
+    if (rest.length === 0 || first.toLowerCase() === provider.toLowerCase()) return null
+    return { path: `workers.sizes.${size[1]}.provider`, provider }
+  }
   const row = /^(workers\.routes\.([a-z0-9-]+)(?:\.harnesses\.([a-z0-9-]+))?)\.model$/.exec(path)
   if (!row?.[1] || !row[2] || !Object.hasOwn(config.workers.routes, row[2])) return null
   const route = config.workers.routes[row[2]]
@@ -308,4 +333,47 @@ export function orchestratorRoute(config: Config): ResolvedRoute {
     ...(model ? { model } : {}),
     ...(thinking ? { thinking } : {}),
   }
+}
+
+/**
+ * Find a model's entry in `modelLevels` (catalog thinking levels, keyed by
+ * `provider/id`), matching `provider/model`, `model` directly, or a `/<model>`
+ * suffix for a bare model name. Returns the matched key and its levels, or
+ * null where the model is unset or not in the catalog.
+ */
+export function catalogModelLevels(
+  model: string | undefined,
+  provider: string | undefined,
+  modelLevels?: Readonly<Record<string, readonly ThinkingLevel[]>>,
+): { id: string; levels: readonly ThinkingLevel[] } | null {
+  if (!model || !modelLevels) return null
+  const full = provider && !model.startsWith(`${provider}/`) ? `${provider}/${model}` : model
+  if (Object.hasOwn(modelLevels, full)) {
+    const levels = modelLevels[full]
+    if (levels) return { id: full, levels }
+  }
+  if (Object.hasOwn(modelLevels, model)) {
+    const levels = modelLevels[model]
+    if (levels) return { id: model, levels }
+  }
+  if (!full.includes('/')) {
+    const suffix = `/${full}`
+    for (const [id, levels] of Object.entries(modelLevels)) {
+      if (id.endsWith(suffix)) return { id, levels }
+    }
+  }
+  return null
+}
+
+/**
+ * The thinking levels a model supports, from its catalog entry where known,
+ * else the harness's own declared `harnessLevels`.
+ */
+export function levelsForModel(
+  model: string | undefined,
+  provider: string | undefined,
+  harnessLevels: readonly ThinkingLevel[],
+  modelLevels?: Readonly<Record<string, readonly ThinkingLevel[]>>,
+): readonly ThinkingLevel[] {
+  return catalogModelLevels(model, provider, modelLevels)?.levels ?? harnessLevels
 }

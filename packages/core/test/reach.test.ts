@@ -712,19 +712,32 @@ describe('whether the person themselves named it', () => {
     for (const path of [
       'workers.default',
       'workers.roles.act',
-      'workers.sizes.small',
+      'workers.sizes.small.model',
+      'workers.sizes.small.thinking',
+      'workers.sizes.small.provider',
+      'workers.sizes.small.account',
       'projects.app.worker',
     ])
       expect(settingReach(path).reach, path).toBe('asked')
+    expect(settingReach('workers.sizes.small.provider').because).toContain('where those tasks')
     expect(settingReach('prices.my-model.input').reach).toBe('asked')
     // A route's own name, `default` and `route` each name more than one row.
     expect(named('how is the fast route doing?')).toEqual([])
     expect(named('make fast the default route')).toEqual(['workers.default'])
     expect(named('put the app project route on fast')).toEqual(['projects.app.worker'])
     expect(named('run the coding route on fast')).toEqual(['workers.roles.act'])
-    expect(named('put the route for small tasks on fast')).toEqual(['workers.sizes.small'])
-    expect(named('put small tasks on the mistral 5 flash model')).toEqual(['workers.sizes.small'])
-    expect(named('set the model for small tasks to flash')).toEqual(['workers.sizes.small'])
+    expect(named('put the route for small tasks on fast')).toEqual(['workers.sizes.small.model'])
+    expect(named('put small tasks on the mistral 5 flash model')).toEqual([
+      'workers.sizes.small.model',
+    ])
+    expect(named('set the model for small tasks to flash')).toEqual(['workers.sizes.small.model'])
+    expect(named('set thinking for small tasks to medium')).toEqual([
+      'workers.sizes.small.thinking',
+    ])
+    expect(named('set provider for small tasks to openrouter')).toEqual([
+      'workers.sizes.small.provider',
+    ])
+    expect(named('set account for small tasks to work')).toEqual(['workers.sizes.small.account'])
     // A price by the model, the figure and the word together.
     expect(named('switch my-model to a new model')).toEqual([])
     const prices = (line: string) => named(line).filter((one) => one.startsWith('prices.'))

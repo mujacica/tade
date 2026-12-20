@@ -1003,6 +1003,70 @@ describe('accounts', () => {
     )
     expect(!gone.ok && gone.issues[0]?.message).toContain('(have: sentry)')
   })
+
+  it('accepts workers.sizes as a model/route string or an object, validates its fields, and promotes on writeSetting', async () => {
+    const str = parseConfig(
+      'workers:\n  sizes:\n    small: openrouter/openai/gpt-6.2-sol\n    medium: flash\n  routes:\n    default: {}\n    flash: {}\n',
+    )
+    expect(str.ok).toBe(true)
+    if (str.ok) {
+      expect(str.config.workers.sizes.small).toEqual({ model: 'openrouter/openai/gpt-6.2-sol' })
+      expect(str.config.workers.sizes.medium).toEqual({ model: 'flash' })
+      expect(str.config.workers.sizes.large).toBeUndefined()
+    }
+    const obj = parseConfig(
+      [
+        'accounts:',
+        '  work:',
+        '    harness: durable',
+        'workers:',
+        '  sizes:',
+        '    small:',
+        '      model: openrouter/openai/gpt-6.2-sol',
+        '      thinking: medium',
+        '      provider: openrouter',
+        '      account: work',
+        '    large:',
+        '      account: default',
+      ].join('\n'),
+    )
+    expect(obj.ok).toBe(true)
+    if (obj.ok) {
+      expect(obj.config.workers.sizes.small).toEqual({
+        model: 'openrouter/openai/gpt-6.2-sol',
+        thinking: 'medium',
+        provider: 'openrouter',
+        account: 'work',
+      })
+      expect(obj.config.workers.sizes.large).toEqual({ account: 'default' })
+    }
+    const badThinking = parseConfig('workers:\n  sizes:\n    small:\n      thinking: turbo\n')
+    expect(!badThinking.ok && badThinking.issues[0]?.path).toBe('workers.sizes.small.thinking')
+    const badAccount = parseConfig('workers:\n  sizes:\n    small:\n      account: missing\n')
+    expect(!badAccount.ok && badAccount.issues[0]?.path).toBe('workers.sizes.small.account')
+    // writeSetting promotes a bare string entry in place without dropping its model,
+    // and deletes the whole size block when its last key is cleared.
+    const dir = await mkdtemp(join(tmpdir(), 'tade-size-write-'))
+    const file = join(dir, 'config.yaml')
+    await writeFile(
+      file,
+      '# keep my comment\nworkers:\n  sizes:\n    small: openrouter/openai/gpt-6.2-sol\n',
+    )
+    writeSetting(file, 'workers.sizes.small.thinking', 'low')
+    const promoted = parseConfig(await readFile(file, 'utf8'))
+    expect(promoted.ok).toBe(true)
+    if (promoted.ok) {
+      expect(promoted.config.workers.sizes.small).toEqual({
+        model: 'openrouter/openai/gpt-6.2-sol',
+        thinking: 'low',
+      })
+    }
+    expect(await readFile(file, 'utf8')).toContain('# keep my comment')
+    writeSetting(file, 'workers.sizes.small.thinking', '')
+    writeSetting(file, 'workers.sizes.small.model', '')
+    const cleared = parseConfig(await readFile(file, 'utf8'))
+    expect(cleared.ok && cleared.config.workers.sizes.small).toBeUndefined()
+  })
 })
 
 describe('a harness, a driver or a key that is gone', () => {

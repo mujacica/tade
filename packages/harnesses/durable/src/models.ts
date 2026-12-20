@@ -187,7 +187,9 @@ export function wanted(
     const runs = familyRuns(family)
     return { model: runs.model, thinking: thinking ?? runs.thinking, family }
   }
-  const ref = model.provider ? { provider: model.provider, modelId: model.id } : refOf(model.id)
+  const prefix = model.provider ? `${model.provider}/` : ''
+  const id = prefix && model.id.startsWith(prefix) ? model.id.slice(prefix.length) : model.id
+  const ref = model.provider ? { provider: model.provider, modelId: id } : refOf(model.id)
   return { model: ref, thinking: thinking ?? null, family: null }
 }
 

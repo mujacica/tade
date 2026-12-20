@@ -203,12 +203,13 @@ function extensionRows(names: readonly string[], config: Config): Setting[] {
 }
 
 /**
- * Where each route sends its agents' work, and the orchestrator its own
- * conversation: a provider, beside the model it is chosen with. Empty takes
- * it away, and the model names its own.
+ * Where each route sends its agents' work: a provider, beside the model it is
+ * chosen with. Empty takes it away, and the model names its own.
+ * (`orchestrator.provider` and `workers.sizes.<size>.provider` live in their
+ * own groups so they are visible in Settings and the Models screen.)
  */
 function providerRows(config: Config): Setting[] {
-  const routes = Object.entries(config.workers.routes).flatMap(([name, route]): Setting[] => [
+  return Object.entries(config.workers.routes).flatMap(([name, route]): Setting[] => [
     {
       path: `workers.routes.${name}.provider`,
       title: `${name} route provider`,
@@ -219,18 +220,6 @@ function providerRows(config: Config): Setting[] {
       live: true,
     },
   ])
-  return [
-    ...routes,
-    {
-      path: 'orchestrator.provider',
-      title: 'Provider',
-      means: 'the provider everything said to the orchestrator is sent to, beside its model',
-      value: config.orchestrator.provider ?? '',
-      fallback: 'the model names it',
-      type: { kind: 'text', placeholder: 'anthropic' },
-      live: false,
-    },
-  ]
 }
 
 /** What approvals let through, and where speech is sent to be written down. */

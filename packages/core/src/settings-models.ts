@@ -1,5 +1,6 @@
 import {
   type Config,
+  OWN_SIGN_IN,
   ROLE_FALLS_BACK,
   ROUTE_ROLES,
   type RouteRole,
@@ -7,8 +8,8 @@ import {
   type ThinkingLevel,
 } from './config.ts'
 import { HARNESS_CHOICES } from './model.ts'
-import { ownSignInName } from './project.ts'
-import { resolveRoute, roleRoute, sizeModel } from './routes.ts'
+import { accountFor, ownSignInName, signsInAs } from './project.ts'
+import { catalogModelLevels, modelChosen, resolveRoute, roleRoute, sizeModel } from './routes.ts'
 import type { Setting, SettingGroup } from './settings.ts'
 import { TASK_SIZES } from './task-size.ts'
 import { TASK_SOURCES, type TaskSource } from './task-source.ts'
@@ -33,6 +34,7 @@ import { TASK_SOURCES, type TaskSource } from './task-source.ts'
 export function modelsGroup(
   config: Config,
   thinksAt: (harness: string) => readonly ThinkingLevel[],
+  modelLevels?: Readonly<Record<string, readonly ThinkingLevel[]>>,
 ): SettingGroup {
   const main = config.workers.default
   const others = Object.keys(config.workers.routes)
@@ -44,9 +46,11 @@ export function modelsGroup(
     about:
       'What new agents start on, unless a project says otherwise. Switching one agent changes that agent alone. A route that is not here yet is added by setting its model — workers.routes.<name>.model — and a project’s Route names it.',
     settings: [
-      ...[main, ...others].flatMap((name) => routeRows(config, name, name === main, thinksAt)),
+      ...[main, ...others].flatMap((name) =>
+        routeRows(config, name, name === main, thinksAt, modelLevels),
+      ),
       ...routeChoiceRows(config),
-      ...sizeRows(config),
+      ...sizeRows(config, thinksAt, modelLevels),
       ...priceRows(config),
       ...accountRows(config),
       ...swapRows(config),
@@ -258,55 +262,157 @@ function sizeLabel(
   role: 'act' | 'plan',
 ): string {
   const resolved = resolveRoute(config, { size, role })
-  if (sizeModel(config, config.workers.sizes[size] ?? '') === undefined) {
+  const model = config.workers.sizes[size]?.model
+  if (!model || sizeModel(config, model) === undefined) {
     return routeLabel(config, resolved.name)
   }
-  return `${resolved.model} on the ${resolved.name} route`
+  return `${shown(resolved)} on the ${resolved.name} route`
 }
 
 /**
- * What each task size runs on (`workers.sizes`), beside the role rows: a model,
- * from the same picker as a route's model, put on the route the task would run
- * on without it. A size that names a route still reads, and is shown as that
- * route; the picker offers models. Always drawn, because even one route is a
- * choice about what small work costs.
+ * What each task size runs on (`workers.sizes`), beside the role rows: each
+ * size has the same four rows as the orchestrator — its model, thinking level
+ * (limited to what the chosen model supports from its catalog entry), provider
+ * and account (sign-in). A size that names a route still reads and is shown as
+ * that route; unset fields fall back to the default route's thinking, the
+ * model's provider and the harness's account row.
  */
-function sizeRows(config: Config): Setting[] {
-  // The models offered are those of the harness the default route runs in:
-  // a size's model goes on that route, or on a role's, and is never handed
-  // across harnesses (`routeIn`).
-  const harness = resolveRoute(config).harness
-  return TASK_SIZES.map((size): Setting => {
+function sizeRows(
+  config: Config,
+  thinksAt: (harness: string) => readonly ThinkingLevel[],
+  modelLevels?: Readonly<Record<string, readonly ThinkingLevel[]>>,
+): Setting[] {
+  const defaultRoute =
+    config.workers.routes[config.workers.default] ?? Object.values(config.workers.routes)[0]
+  const defaultThinking = defaultRoute?.thinking
+  const thinkingFallback = defaultThinking ?? 'the harness decides'
+  return TASK_SIZES.flatMap((size): Setting[] => {
     const chosen = config.workers.sizes[size]
+    const resolved = resolveRoute(config, { size })
+    const harness = resolved.harness
+    const section = `${size.charAt(0).toUpperCase()}${size.slice(1)} tasks`
     const unset = { ...config, workers: { ...config.workers, sizes: {} } }
     const fell = (role: 'act' | 'plan') =>
       routeLabel(unset, resolveRoute(unset, { size, role }).name)
     const fallback = `${fell('act')} for changes; ${fell('plan')} for plans and documents`
-    const now = chosen
+    const now = chosen?.model
       ? `${sizeLabel(config, size, 'act')} for changes; ${sizeLabel(config, size, 'plan')} for plans and documents`
       : `unset: ${fallback}`
-    return {
-      path: `workers.sizes.${size}`,
-      title: `Model for ${size} tasks`,
-      means: `the model ${size} tasks start on where their project names no route, ahead of the role's route; a route's name here runs them on that route instead; ${now}`,
-      value: chosen ?? '',
-      fallback,
-      type: { kind: 'model', harness },
-      live: true,
-      saidAs: [
-        `model for ${size} tasks`,
-        `${size} task model`,
-        `${size} tasks model`,
-        `route for ${size} tasks`,
-        `${size} task route`,
-      ],
-      // "small tasks to the mistral route", "small tasks on mistral 5 flash".
-      saidTogether: [
-        [`${size} tasks`, 'model'],
-        [`${size} tasks`, 'route'],
-      ],
-      keywords: ['task size', size, 'model', 'route'],
+    const catalog = catalogModelLevels(resolved.model, resolved.provider, modelLevels)
+    const supported = catalog?.levels ?? thinksAt(harness)
+    const thinkingAbout: Record<string, { group: string; note: string; label: string }> = {
+      '': {
+        group: 'Thinking',
+        note: '',
+        label: defaultThinking ? `as default route (${defaultThinking})` : 'as default route',
+      },
     }
+    for (const level of supported) {
+      thinkingAbout[level] = { group: 'Thinking', note: '', label: level }
+    }
+    const fromModel = chosen?.model ? modelChosen(chosen.model).provider : undefined
+    const providerFallback = fromModel ? `${fromModel} (from model)` : 'the model names it'
+    const signs = signsInAs(harness)
+    const accountNames = Object.keys(config.accounts).filter(
+      (name) => config.accounts[name]?.harness === signs,
+    )
+    const own = ownSignInSaid(ownSignInName(config, harness))
+    const machineAccount = accountFor(config, null, harness) ?? own
+    return [
+      {
+        path: `workers.sizes.${size}.model`,
+        title: `Model for ${size} tasks`,
+        section,
+        means: `the model ${size} tasks start on where their project names no route, ahead of the role's route; a route's name here runs them on that route instead; ${now}`,
+        value: shown(chosen),
+        fallback,
+        type: { kind: 'model', harness },
+        live: true,
+        saidAs: [
+          `model for ${size} tasks`,
+          `${size} task model`,
+          `${size} tasks model`,
+          `route for ${size} tasks`,
+          `${size} task route`,
+        ],
+        // "small tasks to the mistral route", "small tasks on mistral 5 flash".
+        saidTogether: [
+          [`${size} tasks`, 'model'],
+          [`${size} tasks`, 'route'],
+        ],
+        keywords: ['task size', size, 'model', 'route'],
+      },
+      {
+        path: `workers.sizes.${size}.thinking`,
+        title: `Thinking for ${size} tasks`,
+        section,
+        means: `how hard ${size} tasks think; empty falls back to the default route’s thinking (${thinkingFallback})`,
+        value: chosen?.thinking ?? '',
+        fallback: thinkingFallback,
+        type: {
+          kind: 'choice',
+          options: ['', ...supported],
+          list: true,
+          about: thinkingAbout,
+          ...(catalog ? { only: catalog.id } : {}),
+        },
+        live: true,
+        saidAs: [`thinking for ${size} tasks`, `${size} task thinking`, `${size} tasks thinking`],
+        saidTogether: [
+          [`${size} tasks`, 'thinking'],
+          [`${size} task`, 'thinking'],
+        ],
+        keywords: ['task size', size, 'thinking', 'reasoning', 'effort'],
+      },
+      {
+        path: `workers.sizes.${size}.provider`,
+        title: `Provider for ${size} tasks`,
+        section,
+        means: `the provider ${size} tasks’ work is sent to, beside their model; empty lets the model name its own`,
+        value: chosen?.provider ?? '',
+        fallback: providerFallback,
+        type: { kind: 'text', placeholder: 'openrouter' },
+        live: true,
+        saidAs: [`provider for ${size} tasks`, `${size} task provider`, `${size} tasks provider`],
+        saidTogether: [
+          [`${size} tasks`, 'provider'],
+          [`${size} task`, 'provider'],
+        ],
+        keywords: ['task size', size, 'provider'],
+      },
+      {
+        path: `workers.sizes.${size}.account`,
+        title: `Account for ${size} tasks`,
+        section,
+        means: `which of your sign-ins ${size} tasks run as; empty uses the harness’s account row (${machineAccount})`,
+        value: chosen?.account ?? '',
+        fallback: machineAccount,
+        type: {
+          kind: 'choice',
+          options: ['', OWN_SIGN_IN, ...accountNames],
+          list: true,
+          about: accountsAbout(accountNames, {
+            '': `as agents do (${machineAccount})`,
+            [OWN_SIGN_IN]: own,
+          }),
+        },
+        live: true,
+        saidAs: [
+          `account for ${size} tasks`,
+          `${size} task account`,
+          `${size} tasks account`,
+          `${size} task sign-in`,
+          `${size} tasks sign-in`,
+        ],
+        saidTogether: [
+          [`${size} tasks`, 'account'],
+          [`${size} task`, 'account'],
+          [`${size} tasks`, 'sign-in'],
+          [`${size} task`, 'sign-in'],
+        ],
+        keywords: ['task size', size, 'account', 'sign-in', 'subscription'],
+      },
+    ]
   })
 }
 
@@ -426,6 +532,7 @@ function routeRows(
   name: string,
   main: boolean,
   thinksAt: (harness: string) => readonly ThinkingLevel[],
+  modelLevels?: Readonly<Record<string, readonly ThinkingLevel[]>>,
 ): Setting[] {
   const route = config.workers.routes[name]
   const harness = route?.harness ?? 'durable'
@@ -437,6 +544,8 @@ function routeRows(
   const whose = main
     ? 'new agents'
     : `new agents in ${users.join(', ') || 'a project that names it'}`
+  const catalog = catalogModelLevels(route?.model, route?.provider, modelLevels)
+  const supported = catalog?.levels ?? thinksAt(harness)
   const rows: Setting[] = [
     {
       path: `${at}.model`,
@@ -466,7 +575,11 @@ function routeRows(
       means: `how hard ${whose} think; each agent can be changed from its pane`,
       value: route?.thinking ?? '',
       fallback: 'the harness decides',
-      type: { kind: 'choice', options: [...thinksAt(harness)] },
+      type: {
+        kind: 'choice',
+        options: [...supported],
+        ...(catalog ? { only: catalog.id } : {}),
+      },
       live: true,
     },
     // No harness row: there is one, Tade's own, and which it is is nobody's to

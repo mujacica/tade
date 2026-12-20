@@ -227,9 +227,24 @@ describe('Setup › Models', async () => {
       'what Slack starts',
     ])
       expect(said).toContain(row)
-    // Each is a choice among the routes, the one chosen selected.
+    // Each is a choice among the routes, the one chosen selected, and each size
+    // and the orchestrator expose their model, thinking, provider and account rows.
     expect(models?.body).toMatch(/data-route-row="workers\.roles\.answer"/)
     expect(models?.body).toMatch(/<option value="sonnet" selected/)
+    for (const row of [
+      'orchestrator.model',
+      'orchestrator.thinking',
+      'orchestrator.provider',
+      'workers.sizes.small.model',
+      'workers.sizes.small.thinking',
+      'workers.sizes.small.provider',
+      'workers.sizes.small.account',
+      'workers.sizes.medium.model',
+      'workers.sizes.large.model',
+      'workers.sizes.large.thinking',
+      'workers.sizes.large.account',
+    ])
+      expect(models?.body, row).toContain(`data-route-row="${row}"`)
   })
 })
 

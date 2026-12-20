@@ -1,5 +1,6 @@
 import { signsInAs } from './borrows.ts'
 import { type AgentWorkspace, type Config, type HarnessId, OWN_SIGN_IN } from './config.ts'
+import type { TaskSize } from './task-size.ts'
 
 export { signsInAs }
 
@@ -52,11 +53,32 @@ export function closeWhenDoneFor(config: Config, project: string | null): boolea
  * agent already working runs as — its task and its lane say that, and it
  * stays on it when somebody changes this underneath it.
  */
-export function accountFor(config: Config, project: string | null, harness: string): string | null {
+export function accountFor(
+  config: Config,
+  project: string | null,
+  harness: string,
+  sizeAccountChosen?: string,
+): string | null {
   const signs = signsInAs(harness)
   const own = project ? config.projects[project]?.accounts?.[signs as HarnessId] : undefined
-  const chosen = own ?? config.workers.accounts[signs as HarnessId]
+  const chosen = own ?? sizeAccountChosen ?? config.workers.accounts[signs as HarnessId]
   if (!chosen || isOwnSignIn(config, signs, chosen)) return null
+  return isAccountOf(config, chosen, harness) ? chosen : null
+}
+
+/**
+ * The account configured on one task size (`workers.sizes.<size>.account`), or
+ * null for the harness's own sign-in; undefined when the size sets no account
+ * of its own (so callers fall back to `accountFor`).
+ */
+export function sizeAccount(
+  config: Config,
+  size: TaskSize,
+  harness: string,
+): string | null | undefined {
+  const chosen = config.workers.sizes[size]?.account
+  if (chosen === undefined) return undefined
+  if (isOwnSignIn(config, signsInAs(harness), chosen)) return null
   return isAccountOf(config, chosen, harness) ? chosen : null
 }
 

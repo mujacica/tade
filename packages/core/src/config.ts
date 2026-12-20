@@ -136,6 +136,34 @@ export type Account = z.infer<typeof Account>
 export const OWN_SIGN_IN = 'default'
 const ProjectAccount = z.union([z.literal(OWN_SIGN_IN), AccountName])
 
+/**
+ * What a task of one size runs on, in object form: a model (or route name),
+ * optional provider, optional thinking level, and optional account (sign-in) —
+ * the same four fields the orchestrator has. A bare string under
+ * `workers.sizes.<size>` is still accepted and read as `{ model: that }`.
+ */
+export const SizeConfig = z.strictObject({
+  /** Model id (may be `provider/id`), or a route name in `workers.routes`. */
+  model: z.string().trim().min(1).optional(),
+  /** Harness provider name, e.g. `anthropic`, `openrouter`, `ollama`. */
+  provider: z.string().trim().min(1).optional(),
+  /** How hard tasks of this size think; unset falls back to the resolved route's thinking. */
+  thinking: z.enum(THINKING_LEVELS).optional(),
+  /**
+   * Which of the harness's sign-ins tasks of this size run as: an account by
+   * name, or `default` for the harness's own sign-in. Unset falls back to the
+   * project's / machine's account row (`accountFor`).
+   */
+  account: ProjectAccount.optional(),
+})
+export type SizeConfig = z.infer<typeof SizeConfig>
+
+/** A size entry in `workers.sizes`: a bare model/route string, or a `SizeConfig` object. */
+export const SizeEntry = z.preprocess(
+  (value) => (typeof value === 'string' ? { model: value } : value),
+  SizeConfig,
+)
+
 /** Where agents do their work. */
 export const AGENT_WORKSPACES = ['checkout', 'worktree'] as const
 export type AgentWorkspace = (typeof AGENT_WORKSPACES)[number]
@@ -499,11 +527,12 @@ export const ConfigSchema = z
         /**
          * What a task runs on by the size whoever made it chose, between the
          * project's own route and the role's: a model, spelled as a route's
-         * model is (`small: openrouter/mistralai/mistral-5-flash`), or a
-         * route's name (`small: flash`), which wins where it is one. A size is
-         * chosen for one task; a role is inferred from its kind, so size wins.
+         * model is (`small: openrouter/mistralai/mistral-5-flash`), a route's
+         * name (`small: flash`), which wins where it is one, or an object with
+         * `model`, `thinking`, `provider` and `account`. A size is chosen for
+         * one task; a role is inferred from its kind, so size wins.
          */
-        sizes: z.partialRecord(TaskSize, z.string().trim().min(1)).default({}),
+        sizes: z.partialRecord(TaskSize, SizeEntry).default({}),
         /**
          * Which route work runs on by where it came from: `slack: sonnet` puts
          * whatever Slack started on `sonnet`, whatever its kind. Between the
@@ -1081,6 +1110,19 @@ export const ConfigSchema = z
     }
     // A size names a route or a model (`sizeModel`): anything that is no
     // route's name is a model, which only the harness can say is unknown.
+    // Its account, when set, must be an account of the size's route's harness.
+    for (const [size, entry] of Object.entries(config.workers.sizes)) {
+      if (!entry?.account) continue
+      const routeName =
+        entry.model && routes.includes(entry.model) ? entry.model : config.workers.default
+      const harness =
+        config.workers.routes[routeName]?.harness ??
+        Object.values(config.workers.routes)[0]?.harness ??
+        'durable'
+      const message = accountIssue(harness, entry.account)
+      if (message)
+        ctx.addIssue({ code: 'custom', path: ['workers', 'sizes', size, 'account'], message })
+    }
     for (const [name, project] of Object.entries(config.projects)) {
       if (project.worker && !routes.includes(project.worker)) {
         ctx.addIssue({

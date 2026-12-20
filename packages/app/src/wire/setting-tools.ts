@@ -166,7 +166,9 @@ export async function askedSetting(
 ): Promise<string> {
   const entry = mapEntry(page.rows(), req.path.trim(), req.value)
   if (entry !== null) return askedSetting(wire, page, { ...req, ...entry })
-  const path = req.path.trim()
+  const rawPath = req.path.trim()
+  // Shorthand `workers.sizes.<size>` still targets that size's model row.
+  const path = /^workers\.sizes\.(small|medium|large)$/.test(rawPath) ? `${rawPath}.model` : rawPath
   // A route or an account not written yet is added by the row it would have,
   // held to the same reach and words (`rowToAdd`, `accountToAdd`).
   const setting =

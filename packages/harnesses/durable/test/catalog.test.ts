@@ -253,6 +253,7 @@ describe('OpenRouter’s live catalog, against a remote of the test’s own', ()
       id: 'meta/muse-ember-1.1',
       name: 'Meta: Muse Ember 1.1',
       supported_parameters: ['tools', 'reasoning'],
+      reasoning: { supported_efforts: ['low', 'medium', 'high', 'xhigh'] },
       architecture: { input_modalities: ['text', 'image', 'audio'] },
       pricing: { prompt: '0.00000007', completion: '0.00000035', input_cache_read: '0.000000002' },
       context_length: 1048576,
@@ -312,7 +313,11 @@ describe('OpenRouter’s live catalog, against a remote of the test’s own', ()
         name: ember.name,
         contextWindow: 1048576,
         price: { input: 0.07, output: 0.35, cacheRead: 0.002, cacheWrite: 0 },
+        thinkingLevels: ['low', 'medium', 'high', 'xhigh'],
       })
+      expect(
+        models.find((model) => model.id === 'openrouter/new/no-price-yet')?.thinkingLevels,
+      ).toEqual(['off'])
       expect(models.find((model) => model.id === `openrouter/${glimmer.id}`)?.contextWindow).toBe(
         65536,
       )

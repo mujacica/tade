@@ -258,34 +258,103 @@ describe('a model and a level belong to a harness', () => {
     expect(route({ provider: 'open', model: 'openrouter/x' })).toBe('open/openrouter/x')
   })
 
-  it('offers a model for every task size, and says what each resolves to', () => {
+  it('offers model, thinking, provider and account for every task size, and says what each resolves to', () => {
     const over = {
+      accounts: { work: { harness: 'durable' } },
       workers: {
         default: 'cheap',
         roles: { act: 'deep' },
-        sizes: { small: 'flash', large: 'openrouter/mistralai/mistral-5-flash' },
+        sizes: {
+          small: 'flash',
+          large: {
+            model: 'openrouter/mistralai/mistral-5-flash',
+            thinking: 'low',
+            provider: 'openrouter',
+            account: 'work',
+          },
+        },
         routes: {
-          cheap: { harness: 'durable', model: 'cheap-model' },
+          cheap: { harness: 'durable', model: 'cheap-model', thinking: 'high' },
           deep: { harness: 'durable', model: 'deep-model' },
           flash: { harness: 'durable', provider: 'mistral', model: 'mistral-5-flash' },
         },
       },
     }
     // A route's name, as an older config wrote it, still reads and is shown.
-    const small = find('workers.sizes.small', over)
+    const small = find('workers.sizes.small.model', over)
     expect(small.value).toBe('flash')
     expect(small.means).toContain('flash — mistral/mistral-5-flash for changes')
     // The picker is the model picker a route's model has.
     expect(small.type).toEqual({ kind: 'model', harness: 'durable' })
-    const large = find('workers.sizes.large', over)
+    const large = find('workers.sizes.large.model', over)
     expect(large.value).toBe('openrouter/mistralai/mistral-5-flash')
     expect(large.means).toContain('openrouter/mistralai/mistral-5-flash on the deep route')
-    // Unset, the row says what each role falls through to rather than drawing
-    // an empty field that looks like no answer.
-    const medium = find('workers.sizes.medium', over)
+    expect(find('workers.sizes.large.thinking', over).value).toBe('low')
+    expect(find('workers.sizes.large.provider', over).value).toBe('openrouter')
+    expect(find('workers.sizes.large.account', over).value).toBe('work')
+    // Unset, each row falls back to the default route's thinking, the model's provider, and the harness account row.
+    const medium = find('workers.sizes.medium.model', over)
     expect(medium.value).toBe('')
     expect(medium.fallback).toContain('deep — deep-model for changes')
     expect(medium.fallback).toContain('cheap — cheap-model for plans and documents')
+    expect(find('workers.sizes.medium.thinking', over).fallback).toBe('high')
+    expect(find('workers.sizes.medium.provider', over).fallback).toBe('the model names it')
+    expect(find('workers.sizes.medium.account', over).type).toMatchObject({
+      kind: 'choice',
+      options: ['', 'default', 'work'],
+    })
+  })
+
+  it('limits thinking options to what the chosen model supports and refuses unsupported levels naming what it has', () => {
+    const over = {
+      workers: {
+        routes: {
+          default: { harness: 'durable', model: 'claude-code/claude-opus-5-5', thinking: 'high' },
+        },
+        sizes: {
+          medium: 'openrouter/google/gemini-4-neon',
+        },
+      },
+      orchestrator: { harness: 'durable', model: 'claude-code/claude-opus-5-5' },
+    }
+    const modelLevels = {
+      'openrouter/google/gemini-4-neon': ['low', 'medium', 'high', 'xhigh'] as const,
+      'claude-code/claude-opus-5-5': ['low', 'medium', 'high', 'xhigh', 'max'] as const,
+    }
+    const groups = settingsOf(config(over), [], {}, null, false, modelLevels)
+    const row = (path: string) => {
+      const found = groups.flatMap((g) => g.settings).find((one) => one.path === path)
+      if (!found) throw new Error(`no row ${path}`)
+      return found
+    }
+    const mediumThinking = row('workers.sizes.medium.thinking')
+    expect(mediumThinking.type).toMatchObject({
+      kind: 'choice',
+      options: ['', 'low', 'medium', 'high', 'xhigh'],
+      only: 'openrouter/google/gemini-4-neon',
+    })
+    // Supported level is accepted; unsupported level is refused naming the model and what it has.
+    expect(parseSetting(mediumThinking, 'high')).toBe('high')
+    expect(parseSetting(mediumThinking, 'max')).toBeUndefined()
+    expect(refusedSays(mediumThinking, 'max')).toBe(
+      'Thinking for medium tasks: openrouter/google/gemini-4-neon does not support "max" (has: low, medium, high, xhigh).',
+    )
+    // Large (unset) inherits Opus 5.5 from the default route, which has no `off`.
+    const largeThinking = row('workers.sizes.large.thinking')
+    expect(largeThinking.type).toMatchObject({
+      options: ['', 'low', 'medium', 'high', 'xhigh', 'max'],
+      only: 'claude-code/claude-opus-5-5',
+    })
+    expect(parseSetting(largeThinking, 'off')).toBeUndefined()
+    expect(refusedSays(largeThinking, 'off')).toContain('low, medium, high, xhigh, max')
+    // Orchestrator's thinking is limited the same way.
+    const ownThinking = row('orchestrator.thinking')
+    expect(ownThinking.type).toMatchObject({
+      options: ['low', 'medium', 'high', 'xhigh', 'max'],
+      only: 'claude-code/claude-opus-5-5',
+    })
+    expect(parseSetting(ownThinking, 'minimal')).toBeUndefined()
+    expect(refusedSays(ownThinking, 'minimal')).toContain('low, medium, high, xhigh, max')
   })
 
   it('offers the levels the harness thinks at, and every level where nobody said', () => {
