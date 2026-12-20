@@ -53,6 +53,7 @@ interface Engine {
 
 interface Context {
   newPage: () => Promise<Page>
+  addInitScript: (script: string) => Promise<void>
   clock: { setFixedTime: (time: number) => Promise<void> }
   close: () => Promise<void>
 }
@@ -72,6 +73,13 @@ interface Page {
 
 const PLAYWRIGHT = 'playwright'
 
+/**
+ * The browser's platform, pinned to the one the picture is drawn on: the still
+ * has none, so the page there writes Ctrl K for Find (`frame.js`'s
+ * `FIND_KEY`), and Chromium on a Mac would write ⌘K and differ on every screen.
+ */
+export const PLATFORM = "Object.defineProperty(Navigator.prototype, 'platform', { get: () => '' })"
+
 /** The attributes that are where a thing is drawn, which a document with no layout cannot know. */
 const GEOMETRY = /\s(?:d|cx|cy|r|x|y|x1|x2|y1|y2|width|height|viewBox|points|transform)="[^"]*"/g
 
@@ -84,8 +92,22 @@ export function partedAt(picture: string, page: string): string | null {
   return `picture: …${picture.slice(from, at + 80)}…\n  page:    …${page.slice(from, at + 80)}…`
 }
 
+/**
+ * Every `class` attribute with its names in one order. Which order a page's
+ * classes are in is how many times it redrew them — the rail takes a tile's
+ * `mood-` and `edge-` off and puts them back after `on` — and means nothing.
+ */
+export function classesSorted(document: string): string {
+  return document.replace(
+    / class="([^"]*)"/g,
+    (_, names: string) => ` class="${names.split(/\s+/).filter(Boolean).sort().join(' ')}"`,
+  )
+}
+
 /** One screen, judged: the picture's document against the one Chromium built. */
-export function judged(at: string, picture: string, page: string): StillCheck {
+export function judged(at: string, drawn: string, built: string): StillCheck {
+  const picture = classesSorted(drawn)
+  const page = classesSorted(built)
   const parted = partedAt(picture, page)
   if (parted === null) return { at, verdict: 'same', said: 'the document Chromium built' }
   const shapes = partedAt(picture.replace(GEOMETRY, ''), page.replace(GEOMETRY, ''))
@@ -159,6 +181,7 @@ export async function stillsInBrowser(
       })
       try {
         await context.clock.setFixedTime(world.now)
+        await context.addInitScript(PLATFORM)
         const page = await context.newPage()
         await page.goto(`${origin}/pair#t=${tickets.mint(`${origin}/pair`, Date.now()).value}`)
         await page.waitForSelector('#label', { timeout: 10_000 })
