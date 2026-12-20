@@ -181,6 +181,7 @@ export async function makePlan(
           // puts a brief its agents share here, said once rather than in
           // every prompt.
           ...(context ? { context } : {}),
+          ...(plan.parked ? { parked: true } : {}),
           start: {
             after: check.waitsOn.get(agentId(plan, agent)) ?? [],
             prompt: agent.prompt,

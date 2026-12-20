@@ -276,6 +276,11 @@ export function orchestratorTools(
           'what to call this one change, lowercase with dashes, when the whole plan is one change across repositories or one of several streams in a repository',
         ),
         context: string(PLAN_CONTEXT),
+        parked: {
+          type: 'boolean',
+          description:
+            'make every task parked, so none starts until somebody picks it up (tade_queue_change start): for work asked for paused. Never pause the queue around a plan instead',
+        },
         agents: {
           type: 'array',
           description: 'one entry per agent, in any order',

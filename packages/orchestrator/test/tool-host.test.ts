@@ -487,6 +487,23 @@ describe('a plan that spans repositories, as it reaches the window', () => {
     })
     expect(made[1]).not.toHaveProperty('effort')
     expect(made[1]).not.toHaveProperty('context')
+    expect(made[1]).not.toHaveProperty('parked')
+
+    // Asked for paused, carried whole; anything but `true` is not a park.
+    await call(path, 'queue/plan', {
+      project: 'api',
+      said: 'queue it paused',
+      parked: true,
+      agents: [{ name: 'b', said: 'b', prompt: 'b' }],
+    })
+    expect(made[2]?.parked).toBe(true)
+    await call(path, 'queue/plan', {
+      project: 'api',
+      said: 'not really',
+      parked: 'yes',
+      agents: [{ name: 'c', said: 'c', prompt: 'c' }],
+    })
+    expect(made[3]).not.toHaveProperty('parked')
   })
 })
 

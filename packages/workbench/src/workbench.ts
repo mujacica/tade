@@ -1848,7 +1848,7 @@ export class Workbench {
     /** Work the projects already have, so the plan is checked against it too. */
     busy: readonly PlanBusy[] = [],
   ): Promise<PlanMade> {
-    return makePlan(
+    const made = await makePlan(
       {
         config: this.config,
         events: (filter) => this.log.read(filter),
@@ -1863,6 +1863,10 @@ export class Workbench {
       by,
       busy,
     )
+    // Made parked, so no queue pass finds one ready; parked again through the
+    // one door that writes a park, for its journal line, as `found.ts` does.
+    if (plan.parked) for (const task of made.made) await this.parkTask(task.id, true, { by })
+    return made
   }
 
   /**

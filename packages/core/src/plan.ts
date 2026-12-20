@@ -96,6 +96,14 @@ export interface Plan {
    * 2026-10-13 they each ended in `PAGE_BRIEF` instead (`placeholdersIn`).
    */
   context?: string
+  /**
+   * Every task it makes is made parked, in the same write that makes it, so
+   * no queue pass ever finds one ready: work asked for paused. Without it, on
+   * 20 Dec the orchestrator paused the whole queue around a plan, resumed it,
+   * and the four agents that waited on nothing started before it could park
+   * them one by one.
+   */
+  parked?: boolean
   agents: PlannedAgent[]
 }
 

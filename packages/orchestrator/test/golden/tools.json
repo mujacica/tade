@@ -665,6 +665,10 @@
           "type": "string",
           "description": "what every agent in the plan should know before it starts, in markdown, said once rather than in each prompt: a brief they share, what you found, where to look, what done looks like. Written beside each agent’s task file in Tade’s home, and every agent is told where; each prompt then says only what is its own. Say what the work is, never how an agent is to work: where it works, when it commits and whether finished work is pushed are the project’s own settings, already in what each agent is told"
         },
+        "parked": {
+          "type": "boolean",
+          "description": "make every task parked, so none starts until somebody picks it up (tade_queue_change start): for work asked for paused. Never pause the queue around a plan instead"
+        },
         "agents": {
           "type": "array",
           "description": "one entry per agent, in any order",

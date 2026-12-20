@@ -800,6 +800,7 @@ function planOf(p: Record<string, unknown>): Plan {
     said: text(p.said),
     ...(p.effort ? { effort: text(p.effort) } : {}),
     ...(p.context ? { context: text(p.context) } : {}),
+    ...(p.parked === true ? { parked: true } : {}),
     agents: p.agents.map((raw) => {
       const agent = (raw ?? {}) as Record<string, unknown>
       return {

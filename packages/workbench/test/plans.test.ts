@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { documentsOf } from '../src/documents.ts'
 import { makePlan } from '../src/plans.ts'
-import { taskContextPath } from '../src/tasks.ts'
+import { readTaskFile, taskContextPath } from '../src/tasks.ts'
 import { Workbench } from '../src/workbench.ts'
 import { FakeAdapter } from './workers-harness.ts'
 
@@ -250,6 +250,26 @@ describe('making a plan', () => {
     const read = (id: string) => readFileSync(taskContextPath(home, id), 'utf8')
     expect(read('app/page-inbox')).toBe(`${brief}\n`)
     expect(read('app/page-runs')).toBe(`${brief}\n\nA run is an effort.\n`)
+  })
+
+  // On 2026-12-20 eight tasks asked for paused were planned, the queue was
+  // paused around them and resumed, and the four that waited on nothing started
+  // before the orchestrator could park them one by one.
+  it('makes every task parked when the plan says so, and says who parked each', async () => {
+    const { made } = await client.planTasks(
+      { project: 'app', said: 'queue these paused', parked: true, agents: [agent('held-one')] },
+      'orchestrator',
+    )
+    const [task] = made
+    expect((await readTaskFile(home, task?.id ?? ''))?.parked).toBe(true)
+    const parks = await client.events({ types: ['state_change'], task: 'app/held-one' })
+    expect(parks.map((event) => event.detail)).toEqual([{ state: 'parked', by: 'orchestrator' }])
+    const { made: plain } = await client.planTasks({
+      project: 'app',
+      said: 'and this one now',
+      agents: [agent('not-held')],
+    })
+    expect((await readTaskFile(home, plain[0]?.id ?? ''))?.parked).toBe(false)
   })
 
   describe('when making stops after every check has passed', () => {
