@@ -236,19 +236,18 @@ describe('full-text search', () => {
     const db = index()
     const shared = note('the ledger is the source of truth', null, 'cli', 1)
     const mine = note('my ledger shortcut', null, 'cli', 2)
-    const gone = {
-      ...note('old ledger fact', null, 'cli', 3),
-      retired: { by: 'cli', at: 'x', because: 'wrong' },
-    }
-    expect(indexNotes(db, [shared, gone], 5)).toEqual({ put: 1, removed: 0 })
+    const gone = note('old ledger fact', null, 'cli', 3)
+    // A retired note is removed from the notes (`memory.jsonl` folds `retire`
+    // as a removal), so the index is only ever handed the ones that stand.
+    expect(indexNotes(db, [shared, gone], 4)).toEqual({ put: 2, removed: 0 })
+    expect(indexNotes(db, [shared], 5)).toEqual({ put: 1, removed: 1 })
     indexNotes(db, [mine], 5, 'u_amir')
     expect(search(db, 'ledger', { as: 'u_amir' })).toHaveLength(2)
     expect(search(db, 'ledger', { as: 'u_other' })).toHaveLength(1)
     expect(search(db, 'ledger')).toHaveLength(1)
     expect(search(db, 'old')).toEqual([])
     // Retiring one takes it out of the index on the next pass.
-    const retired = { ...shared, retired: { by: 'cli', at: 'y', because: 'z' } }
-    expect(indexNotes(db, [retired], 6)).toEqual({ put: 0, removed: 1 })
+    expect(indexNotes(db, [], 6)).toEqual({ put: 0, removed: 1 })
     expect(search(db, 'truth')).toEqual([])
     expect(search(db, 'shortcut', { as: 'u_amir' })).toHaveLength(1)
   })
