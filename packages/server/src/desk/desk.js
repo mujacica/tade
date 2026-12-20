@@ -1368,9 +1368,41 @@ async function slackBack() {
   return onSlack({ allowed: done.json })
 }
 
+/**
+ * Where OpenRouter sends the browser back (`/hooks/openrouter/oauth`): its code
+ * and the word this server sent, finished by the signed-in desk, then Setup's
+ * Models screen says what came of it. A reload is answered as kept.
+ */
+async function openrouterBack() {
+  const query = new URLSearchParams(location.search)
+  const onModels = (openrouter) => {
+    history.replaceState(null, '', '/?v=setup&s=models')
+    return deskPage('setup', null, { openrouter })
+  }
+  const me = await held('get')
+  if (!me) return signInPage('Sign in to finish connecting OpenRouter.', openrouterBack)
+  const token = await sessionOf(me)
+  if (token === null)
+    return signInPage('Sign in again to finish connecting OpenRouter.', openrouterBack)
+  let done
+  try {
+    done = await post(
+      '/v1/setup/openrouter/finish',
+      { code: query.get('code'), state: query.get('state') },
+      token,
+    )
+  } catch (error) {
+    return onModels({ failed: `The server could not be reached: ${error.message}` })
+  }
+  return done.status === 201
+    ? onModels({ kept: true })
+    : onModels({ failed: done.json?.why ?? `the server answered ${done.status}` })
+}
+
 const page = location.pathname
 if (page === '/setup/github/made' || page === '/setup/github/installed') void githubBack()
 else if (page === '/hooks/slack/oauth') void slackBack()
+else if (page === '/hooks/openrouter/oauth') void openrouterBack()
 else if (page === '/setup') void setupPage()
 else if (page === '/link') void linkPage()
 else if (page === '/join') {

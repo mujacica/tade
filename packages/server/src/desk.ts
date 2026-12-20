@@ -298,6 +298,7 @@ export interface DeskOptions {
     | 'slackPressed'
     | 'link'
     | 'slackApi'
+    | 'openrouterUrl'
     | 'environments'
     | 'projects'
     | 'setupAgent'
@@ -872,6 +873,8 @@ export class Desk {
       path === '/setup/github/installed' ||
       // Where Slack sends the browser back after Allow (`slack-making.ts`): the desk finishes it.
       path === '/hooks/slack/oauth' ||
+      // Where OpenRouter sends the browser back with the code its key is traded for.
+      path === '/hooks/openrouter/oauth' ||
       path === '/devices' ||
       // Taking an invitation up, a person's own page, and who uses the server.
       path === '/join' ||

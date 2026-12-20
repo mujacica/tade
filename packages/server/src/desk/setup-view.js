@@ -611,6 +611,24 @@ export function setupScreens({
             'A token made with claude setup-token on your own computer. It isn’t tried from here.',
           )
         : null,
+      // OpenRouter signs in on its own page and hands the key back: nothing to paste.
+      route.route === 'openrouter' && !kept
+        ? h(
+            'div',
+            { class: 'app-open', 'data-openrouter': '' },
+            acts(
+              button('Connect OpenRouter ↗', () =>
+                run('openrouter', 'Opening OpenRouter…', async () => {
+                  const started = await write('models', '/v1/setup/openrouter/start', {})
+                  location.assign(started.open)
+                  return { busy: 'Opening OpenRouter…' }
+                }),
+              ),
+            ),
+            answerOf('openrouter'),
+            h('div', { class: 'sec-h' }, 'Or paste a key'),
+          )
+        : null,
       kept ? null : key.row,
       kept
         ? acts(
@@ -1471,6 +1489,16 @@ export function setupScreens({
       returned = said
       if (said.failed) answers.set('github-back', explain(said.failed))
       if (said.slack?.failed) answers.set('slack-back', explain(said.slack.failed))
+      // Back from OpenRouter: on Models' key screen, with what came of it under Connect.
+      if (said.openrouter) {
+        picked.models = 'key'
+        picked.route = 'openrouter'
+        if (said.openrouter.failed) answers.set('openrouter', explain(said.openrouter.failed))
+        else
+          answers.set('key', {
+            ok: 'OpenRouter is connected: its key is kept. Nothing was pasted.',
+          })
+      }
     },
     /** The page left Setup: a sign-in's countdown stops. */
     close() {
