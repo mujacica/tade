@@ -440,6 +440,9 @@ function restartHere(): Restart {
   return restartHow(unit, unit === SERVER_UNIT_NAME ? userInfo().username : '')
 }
 
+/** How long after the last change a quiet restart waits, so a row kept field by field is one restart. */
+const RESTART_SETTLE_MS = 3_000
+
 export class Setup {
   private readonly opts: SetupOptions
   private readonly clock: () => number
@@ -450,6 +453,8 @@ export class Setup {
   /** The config as the server started with it: what differs now waits on a restart (`restartPending`). */
   private readonly atStart: unknown
   private selfRestart: Promise<(() => Promise<void>) | null> | null = null
+  /** The quiet restart a kept error-report address waits on, until the last change settles. */
+  private restartSoon: ReturnType<typeof setTimeout> | null = null
   /**
    * Which start of the server this is, new every time it starts: the desk
    * knows a restart it asked for happened by seeing another (`restartSeen`,
@@ -662,6 +667,8 @@ export class Setup {
         wizard: this.mayApply(user) ? wizardOf(facts) : null,
         mode: facts.mode,
         boot: this.boot,
+        // What only a restart applies (the error-report address), and whether the
+        // server does it by itself: the Error reports row says it, never a bar.
         restart: {
           pending: restartPending(this.atStart, heldIn(this.configPath)),
           can: (await this.restarter()) !== null,
@@ -740,26 +747,6 @@ export class Setup {
       } catch (err) {
         return deny(res, 409, err instanceof Error ? err.message : String(err))
       }
-      return true
-    }
-
-    if (path === '/v1/setup/restart') {
-      // The owner's own act, from their signed-in desk: the server
-      // asks the unit it runs in to start it again (`restart.ts`), and says
-      // the command instead where nothing here would.
-      const restart = await this.restarter()
-      if (restart === null)
-        return deny(
-          res,
-          409,
-          [this.restart.says, this.restart.run].filter((one) => one !== null).join(' '),
-        )
-      try {
-        await restart()
-      } catch (err) {
-        return deny(res, 502, err instanceof Error ? err.message : String(err))
-      }
-      send(res, 202, { restarting: true })
       return true
     }
 
@@ -956,16 +943,49 @@ export class Setup {
         const trimmed = (value as string).trim()
         await this.keep(write.config, trimmed === '' ? undefined : trimmed, write.secret, user)
       }
-      // The extensions read their keys as the server's Tade opens, so a key
-      // kept here is used from the next start, and the answer says how to get one.
+      // Used at once: a webhook's secret at its next delivery, an extension's
+      // key at its next call, an integration made again in place. Only where
+      // its error reports go waits on a start, and the server starts again by
+      // itself where it can (`settleRestart`), so nobody presses anything.
+      const waits = restartPending(this.atStart, heldIn(this.configPath))
+      const again = waits.length > 0 ? await this.settleRestart() : false
       send(res, 200, {
         kept: writes.map(([name]) => name),
-        applies: 'the next time the server starts',
-        restart: this.restart,
+        applies:
+          waits.length === 0
+            ? 'now'
+            : again
+              ? 'after a quiet restart, by itself'
+              : 'the next time the server starts',
+        ...(waits.length > 0 && !again ? { restart: this.restart } : {}),
       })
       return true
     }
     return false
+  }
+
+  /**
+   * Start the server again by itself a few seconds after the last change that
+   * waits on one, so several kept in a row are one restart. True where it will;
+   * false where nothing here would (`restartSelf`), and the answer says the command.
+   */
+  private async settleRestart(): Promise<boolean> {
+    const restart = await this.restarter()
+    if (restart === null) return false
+    if (this.restartSoon) clearTimeout(this.restartSoon)
+    this.restartSoon = setTimeout(() => {
+      this.restartSoon = null
+      void restart().catch((cause: unknown) =>
+        this.opts.append({
+          type: 'warning',
+          detail: {
+            message: `The server could not start itself again for its error reports: ${cause instanceof Error ? cause.message : String(cause)}`,
+          },
+        }),
+      )
+    }, RESTART_SETTLE_MS)
+    this.restartSoon.unref?.()
+    return true
   }
 
   /** One write through the one write path, checked, and written down without a credential's value. */

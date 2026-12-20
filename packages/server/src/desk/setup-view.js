@@ -17,8 +17,9 @@
 // on each screen. **The answer is drawn under the button that caused it** —
 // what came of it, or in red what happened, what to do, and the program's own
 // words under Details — and stays with that screen until it is pressed again.
-// **Every "applies after a restart" is one bar** across the top of Setup, with
-// the one button or the one command that does it.
+// **Nothing asks for a restart**: a kept key is used at once (`setup.ts`), and
+// the one thing that waits on a start — where error reports go — is said on
+// its own row, the server starting again by itself (`keptSaid`).
 //
 // Every write is an act of the signed-in session (`write`, `setup.ts`): the
 // passkey was the login, so a press says what it is doing at once, then what
@@ -44,7 +45,7 @@ const MARK = { done: '✓', todo: '○', failed: '!', locked: '–' }
 const TONE = { done: 'done', todo: 'idle', failed: 'fail', locked: 'idle' }
 const STATE = { done: 'works', todo: 'not yet', failed: 'stopped', locked: 'waiting' }
 
-/** How long the page waits for the server to come back after a restart, asking every two seconds. */
+/** How long a quiet restart is waited for, asking every two seconds, before the page says it did not come back. */
 const RESTART_WAIT_MS = 90_000
 
 const CARDS = [
@@ -101,15 +102,13 @@ export function setupScreens({
   count,
   settings,
 }) {
-  /** Every "applies after a restart", in one bar across the top of Setup. */
-  const top = h('div', { class: 'setup-top' })
   const list = h('section', { class: 'list', 'aria-label': 'Setup' })
   const pane = h('div', { class: 'pane' })
   const split = h('div', { class: 'split setup' }, list, pane)
-  const root = h('div', { class: 'setup-page' }, top, split)
+  const root = h('div', { class: 'setup-page' }, split)
   let data = null
   let failed = null
-  /** A restart the page asked for is under way: the server being down is that, never "could not be read". */
+  /** A quiet restart the server is making by itself: it being down is that, never "could not be read". */
   let restarting = false
   /** What each press came to, by the press: kept while its screen is open. */
   const answers = new Map()
@@ -245,71 +244,36 @@ export function setupScreens({
   const done = (text = 'Done', kind = 'primary') => button(text, () => to(null), kind)
   const back = (text, onclick) => button(text, onclick, 'bare')
 
-  function restartBar() {
-    const restart = data.restart
-    if (!restart || restart.pending.length === 0) return null
-    const n = restart.pending.length
-    const what = `${n} ${n === 1 ? 'change applies' : 'changes apply'} after a restart: ${restart.pending.join(', ')}.`
-    return h(
-      'div',
-      { class: 'restart', role: 'status' },
-      h('span', { class: 'what' }, what),
-      restart.can
-        ? h(
-            'span',
-            { class: 'restart-do' },
-            button('Restart now', restartNow, 'primary small'),
-            h('span', { class: 'muted' }, 'takes a few seconds · your agents keep working'),
-          )
-        : restart.run
-          ? h(
-              'span',
-              { class: 'restart-do' },
-              h('span', {}, 'Run this on the server:'),
-              copyLine(restart.run),
-            )
-          : h('span', { class: 'muted' }, ...withCode(restart.says)),
-      answerOf('restart'),
-    )
-  }
-
-  async function restartNow() {
-    // Which start of the server the press is made to: the restart is seen as another (`restartSeen`).
+  /**
+   * What a kept key came to, in a line under Keep: in use now, or — for where
+   * error reports go, the one thing only a start applies — the server starting
+   * again by itself, waited for and said back ("Restarted · back ✓ 09:42"), or
+   * the one command where nothing here would.
+   */
+  async function keptSaid(done, key) {
+    if (done?.applies === 'now') return { ok: 'Kept. In use now: nothing restarts.' }
+    if (done?.applies !== 'after a quiet restart, by itself')
+      return {
+        ok: 'Kept.',
+        more: [done?.restart?.says, done?.restart?.run].filter(Boolean).join(' ') || null,
+      }
     const was = data?.boot ?? null
+    answers.set(key, { busy: 'Kept. Restarting by itself to use it…' })
     restarting = true
+    draw()
     try {
-      await run('restart', 'Asking the server to restart…', async () => {
-        let pressed = false
-        try {
-          await write(
-            'restart',
-            '/v1/setup/restart',
-            {},
-            {
-              proved: () => {
-                pressed = true
-                answers.set('restart', { busy: 'Restarting. The desk comes back by itself.' })
-                draw()
-              },
-            },
-          )
-        } catch (error) {
-          // The server may stop before its answer is out: once the press was made, a lost answer is the restart.
-          if (!pressed || !/could not be reached|did not answer/.test(error?.message ?? ''))
-            throw error
-        }
-        const seen = await restartSeen({
-          was,
-          read,
-          sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-          now: () => Date.now(),
-          waitMs: RESTART_WAIT_MS,
-        })
-        return { ok: seen.ok }
+      await restartSeen({
+        was,
+        read,
+        sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        now: () => Date.now(),
+        waitMs: RESTART_WAIT_MS,
       })
     } finally {
       restarting = false
     }
+    const at = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    return { ok: `Kept. Restarted · back ✓ ${at}` }
   }
 
   /**
@@ -1036,8 +1000,7 @@ export function setupScreens({
             )
             if (Object.keys(values).length === 0)
               throw new Error('Nothing to keep: paste at least one of them first')
-            await write('hooks', '/v1/setup/hooks', { values })
-            return { ok: 'Kept.', more: 'It applies after a restart: see the bar at the top.' }
+            return keptSaid(await write('hooks', '/v1/setup/hooks', { values }), key)
           }),
         ),
       ),
@@ -1122,11 +1085,10 @@ export function setupScreens({
                     )
                     if (Object.keys(values).length === 0)
                       throw new Error('Nothing to keep: paste it first')
-                    await write(one.step, `/v1/setup/${one.step}`, { values })
-                    return {
-                      ok: 'Kept.',
-                      more: 'It applies after a restart: see the bar at the top.',
-                    }
+                    return keptSaid(
+                      await write(one.step, `/v1/setup/${one.step}`, { values }),
+                      `extra-${one.id}`,
+                    )
                   }),
                 one.on(x) ? 'quiet' : 'primary',
               ),
@@ -1311,7 +1273,6 @@ export function setupScreens({
 
   function draw() {
     if (data === null) {
-      fill(top)
       split.classList.remove('picked')
       fill(
         list,
@@ -1328,7 +1289,6 @@ export function setupScreens({
     }
     if (data.wizard === null) {
       // The server gives its wizard only to whoever sets it up (`setup.ts`): anybody else reached here by its address.
-      fill(top)
       split.classList.remove('picked')
       fill(
         list,
@@ -1343,7 +1303,6 @@ export function setupScreens({
       return
     }
     const open = screen()
-    fill(top, restartBar())
     drawList(open)
     fill(pane, open !== null ? SCREEN_OF[open]() : overview())
     // On a phone a row's screen opens over the board, with Back.

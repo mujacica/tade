@@ -462,7 +462,8 @@ describe('the wizard on the desk', () => {
       values: { 'slack.bot': BOT, 'slack.app': APP },
     })
     expect(kept.status).toBe(200)
-    expect(kept.json.applies).toBe('the next time the server starts')
+    // A key the server speaks to Slack with is used at once: Slack is made again in place.
+    expect(kept.json.applies).toBe('now')
     expect(configOf(home).extensions.intake).toEqual({
       slack_token: BOT,
       slack_app_token: APP,

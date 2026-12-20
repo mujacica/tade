@@ -186,6 +186,17 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
             io.err(`${integration.name} was not started: ${why(err)}`)
           }
         }
+        // And made again in place whenever their keys change, by the desk's Setup or
+        // anybody's one write path: a key kept is a key used, with nothing restarted.
+        const { followIntegrationKeys } = await import('@tade/server/integrations-live')
+        const unfollowKeys = followIntegrationKeys({
+          configPath: join(home, 'config.yaml'),
+          env: process.env,
+          holder: running.surfaces,
+          subscribe: (listener) =>
+            running.journal.subscribe(listener, { types: ['config_changed'] }),
+          said: (text) => io.err(text),
+        })
         const notify = notifier(told, (message) => io.err(message))
         let stop: () => void = () => {}
         const stopped = new Promise<void>((resolve) => {
@@ -219,6 +230,7 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
           await stopped
         } finally {
           unlisten()
+          unfollowKeys()
           stopReporting()
           await notify.stopping()
           for (const left of (await tades

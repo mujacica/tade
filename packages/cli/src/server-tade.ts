@@ -649,6 +649,25 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     const owner = user === server.owner
     const hooks = owner ? heart.away.serverHooks() : null
     const unrung = hooks ? server.holdHooks(hooks) : () => {}
+    // A key the desk's Setup kept is written straight to the config and said as
+    // `config_changed`: the owner's Tade takes it at once — its doorbell's
+    // secrets, its extensions' keys (`ctx.secret` reads the config now) — so
+    // keeping a key never asks for a restart (`server-setup-simple.md` §3).
+    const untaken = owner
+      ? server.journal.subscribe(
+          (event) => {
+            if ((event.detail as { by?: unknown } | undefined)?.by !== 'desk') return
+            void heart
+              .takeConfig()
+              .catch((cause: unknown) =>
+                heart.orchestrator.note(
+                  `A key kept on the desk is not taken here yet: ${String(cause)}`,
+                ),
+              )
+          },
+          { types: ['config_changed'] },
+        )
+      : () => {}
     // A task's pull request, off the forge, for the surfaces to link where it
     // was asked for (§8.2): Slack's plan, Linear's session.
     // A request from outside, approved, refused or tried again at the machine
@@ -758,6 +777,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unglanced()
         unpeeked()
         unrung()
+        untaken()
         unreviewed()
         unintaken()
         untasked()

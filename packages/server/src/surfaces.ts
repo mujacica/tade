@@ -723,6 +723,30 @@ export class Surfaces {
   }
 
   /**
+   * Hold another of an integration in place of the one of that name, or none:
+   * its keys were changed on the desk, so nothing restarts for them
+   * (`server-setup-simple.md` §3). The old connection is closed first, so two
+   * sockets never hear the same workspace, and what it still had to say waits
+   * in `held` for the new one (`sayHeld`), as it does across a restart.
+   */
+  async replace(name: string, integration: Integration | null): Promise<void> {
+    const connection = this.connections.get(name)
+    this.connections.delete(name)
+    this.integrations.delete(name)
+    this.pressesSeen.delete(name)
+    if (connection)
+      await connection
+        .close()
+        .catch((cause: unknown) => this.opts.trouble(`${name} would not close: ${words(cause)}`))
+    if (integration) await this.add(integration)
+  }
+
+  /** Which integrations are held now, by name. */
+  holding(): string[] {
+    return [...this.integrations.keys()]
+  }
+
+  /**
    * What a server that stopped had still to say on an integration just held —
    * a reply, a task's end, a proposal for the owner — said first.
    */

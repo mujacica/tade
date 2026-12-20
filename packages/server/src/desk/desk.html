@@ -387,14 +387,13 @@ details[open] > summary { margin-bottom: var(--s2); }
 .card.shown .row:hover { background: none; }
 .card.shown video, .card.shown img { max-width: 100%; border-radius: var(--r); }
 
-/* Server › Setup (`setup-view.js`): the checklist is the list column, a row a
-   step, and the step chosen is the pane — one column, one amber button, the
-   answer to a press drawn under it. Every "applies after a restart" is one bar
-   across the top of both. On a phone a step opens over the list, with Back. */
+/* Server › Setup (`setup-view.js`): the board is the list column, a row a
+   thing, and the row chosen is the pane — one column, one amber button, the
+   answer to a press drawn under it. Nothing asks for a restart. On a phone a
+   row opens over the board, with Back. */
 main:has(> .setup-page) { overflow: hidden; }
-.setup-page { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; min-height: 0; }
-.setup-top:empty { display: none; }
-.setup-page > .split { grid-row: 2; }
+.setup-page { display: grid; grid-template-rows: minmax(0, 1fr); height: 100%; min-height: 0; }
+.setup-page > .split { grid-row: 1; }
 .setup .pane-title { display: grid; min-width: 0; }
 .setup .pane-title h2 { font-size: 19px; }
 .setup .pane-head .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -480,11 +479,6 @@ details.finished[open] > summary { margin-bottom: 0; }
 pre.diff .add { color: var(--st-done); }
 pre.diff .del { color: var(--st-fail); }
 pre.diff .same { color: var(--dim); }
-.restart { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); padding: calc(var(--s2) + var(--sat)) var(--s5) var(--s2); background: var(--mark); border-bottom: 1px solid var(--line); }
-.restart .what { font-weight: 600; }
-.restart-do { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
-.restart-do .copy { margin: 0; }
-.restart .told { flex-basis: 100%; }
 .card > h2 + p.muted { margin: var(--s1) 0 var(--s3); max-width: 640px; }
 
 /* ── a phone: a top bar with the server's name, one column at a time, the tab bar at the foot ── */

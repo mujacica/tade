@@ -1,8 +1,8 @@
 import { type RunResult, restartUnit, runProgram } from '@tade/core'
 
-// Tade Server started again from its own desk: the guided Setup's restart bar
-// (`setup-view.js`), so a key the desk kept for Sentry, Jev or an app is read
-// (`restartPending`, `wizard.ts`). The same rule `tade serve` restarts itself
+// Tade Server started again by itself, quietly, a few seconds after where its
+// error reports go was kept on the desk (`settleRestart`, `setup.ts`): the one
+// key only a start applies (`restartPending`, `wizard.ts`). The same rule `tade serve` restarts itself
 // by (`cli/src/commands/serve-restart.ts`), for the server's own unit:
 //
 // - **Only under the unit the install wrote** (`SERVER_UNIT_NAME`), read out

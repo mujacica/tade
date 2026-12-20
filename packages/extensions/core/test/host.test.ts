@@ -5,7 +5,7 @@ import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { extensionConformance } from '../src/conformance.ts'
 import { folderFiles } from '../src/folders.ts'
 import { ExtensionHost, type ExtensionRun } from '../src/host.ts'
-import type { TadeExtension } from '../src/port.ts'
+import type { ExtensionContext, TadeExtension } from '../src/port.ts'
 import { object, string } from '../src/schema.ts'
 import { mapFrom, mapRows, settingFrom } from '../src/settings.ts'
 import { shapeProblem } from '../src/shape.ts'
@@ -965,6 +965,27 @@ describe('a key an extension asks for', () => {
       env: { WEATHER_API_KEY: 'from-the-shell' },
     })
     expect(shadowed.secretBeatenBy('weather', 'key')).toBe('$WEATHER_API_KEY')
+  })
+
+  it('is read from the config as it is now, by a context taken before the key was kept', async () => {
+    // What a watch or a long-lived client keeps: the context it was handed when it loaded.
+    let held: ExtensionContext | null = null
+    const loaded = await host(
+      { city: 'Vienna' },
+      withKey({
+        ready: (ctx) => {
+          held ??= ctx
+          return null
+        },
+      }),
+      { env: {} },
+    )
+    expect(held!.secret('key')).toBeNull()
+    await loaded.reconfigure({ weather: { city: 'Vienna', key: 'wk_kept_on_the_desk' } })
+    // No restart and no reload: the same context reads the newer value on its next call.
+    expect(held!.secret('key')?.value).toBe('wk_kept_on_the_desk')
+    await loaded.reconfigure({ weather: { city: 'Vienna' } })
+    expect(held!.secret('key')).toBeNull()
   })
 
   it('is listed for whoever draws a field for it, as what it is', async () => {

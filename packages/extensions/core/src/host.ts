@@ -1499,12 +1499,17 @@ export class ExtensionHost {
           )
         }
         // The environment first, then the setting itself: one rule, in one
-        // place, so nothing here can disagree with what Settings draws.
+        // place, so nothing here can disagree with what Settings draws. The
+        // setting as the config has it *now* (`reconfigure` keeps it), never
+        // as it was when the extension loaded: a key kept on the desk or the
+        // Settings page is used on the next call, with nothing started again.
+        // This is no hot reload — no code loads, the same function reads a
+        // newer value — as `apps()` beside it already does.
         return findSecret({
-          settings,
+          settings: opts.config.extensions[name] ?? settings,
           key,
           env: opts.env ?? process.env,
-          variables: variablesFor(found, settings),
+          variables: variablesFor(found, opts.config.extensions[name] ?? settings),
         })
       },
       // Asked of the config at every read, like the projects: an app connected

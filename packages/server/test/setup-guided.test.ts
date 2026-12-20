@@ -3,7 +3,7 @@ import { createServer, type Server as HttpServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import type { EventInput } from '@tade/core/events'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { Setup, type SetupOptions } from '../src/setup.ts'
 
@@ -137,37 +137,62 @@ describe('the guided Setup’s answer', () => {
   })
 })
 
-describe('restarting from the desk', () => {
-  it('asks the unit, at the owner’s press', async () => {
+describe('a key kept, used without a restart', () => {
+  it('is in use at once for everything but where error reports go', async () => {
     let asked = 0
     const { call } = await desk({
       restartSelf: async () => async () => {
         asked++
       },
     })
-    expect((await call('/v1/setup')).json.restart.can).toBe(true)
+    for (const [step, values] of [
+      ['jev', { 'jev.key': 'FAKE-typesafe-key-123' }],
+      ['hooks', { 'hooks.slack': '8f742231b10e8888abcd99eeeeee85a5' }],
+      ['hooks', { 'slack.bot': 'xoxb-1111-2222-FAKEFAKEFAKE' }],
+      ['sentry', { 'sentry.token': 'sntrys_FAKEFAKEFAKEFAKEFAKE' }],
+    ] as const) {
+      const kept = await call(`/v1/setup/${step}`, { values })
+      expect(kept).toMatchObject({ status: 200, json: { applies: 'now' } })
+      expect(kept.json.restart).toBeUndefined()
+    }
+    expect((await call('/v1/setup')).json.restart.pending).toEqual([])
     expect(asked).toBe(0)
-    const done = await call('/v1/setup/restart', {})
-    expect(done).toEqual({ status: 202, json: { restarting: true } })
-    expect(asked).toBe(1)
+    // There is no press to restart the server from the desk any more.
+    await expect(call('/v1/setup/restart', {})).rejects.toThrow()
+    expect(asked).toBe(0)
   })
 
-  it('says the command where nothing here would restart it, and systemd’s words where it refused', async () => {
-    const none = await desk({ restartSelf: async () => null })
-    expect(await none.call('/v1/setup/restart', {})).toEqual({
-      status: 409,
-      json: {
-        why: 'To use it now, start the server again, as root on its machine: systemctl restart x',
-      },
+  it('starts itself again, quietly and once, a few seconds after where error reports go is kept', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      let asked = 0
+      const { call } = await desk({
+        restartSelf: async () => async () => {
+          asked++
+        },
+      })
+      const once = await call('/v1/setup/sentry', {
+        values: { 'sentry.dsn': 'https://FAKE@sentry.example/1' },
+      })
+      expect(once.json.applies).toBe('after a quiet restart, by itself')
+      // Kept again before it settles: still one restart.
+      await call('/v1/setup/sentry', { values: { 'sentry.dsn': 'https://FAKE@sentry.example/2' } })
+      expect(asked).toBe(0)
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(asked).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says the command where nothing here would start it again', async () => {
+    const { call } = await desk({ restartSelf: async () => null })
+    const kept = await call('/v1/setup/sentry', {
+      values: { 'sentry.dsn': 'https://FAKE@sentry.example/1' },
     })
-    const refused = await desk({
-      restartSelf: async () => async () => {
-        throw new Error('systemd would not restart tade-server.service: Access denied')
-      },
-    })
-    expect(await refused.call('/v1/setup/restart', {})).toEqual({
-      status: 502,
-      json: { why: 'systemd would not restart tade-server.service: Access denied' },
+    expect(kept.json).toMatchObject({
+      applies: 'the next time the server starts',
+      restart: { run: 'systemctl restart x' },
     })
   })
 })

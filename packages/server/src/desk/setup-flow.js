@@ -43,7 +43,7 @@ export function waitsSaid(msLeft) {
 }
 
 /**
- * The desk's "Restart now", across the restart: asked every `everyMs` until
+ * A quiet restart the server made by itself (`keptSaid`), across it: asked every `everyMs` until
  * the server answers as **another start** of itself (`boot`, `GET /v1/setup`)
  * — the one thing that says it restarted, since the process asked is the one
  * the restart stops and may never answer. While it is down, `read` throws or

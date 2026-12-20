@@ -104,6 +104,18 @@ describe('a delivery, in this window', () => {
     // The secret is the intake extension's key, read as every key is.
     expect(hooks.secret('github')).toBe('shh')
     expect(hooks.secret('linear')).toBeNull()
+    // And read again at every delivery: a secret kept after the doorbell was
+    // handed over counts at the next one, with nothing started again.
+    let now = config
+    const live = hooksFor(wire, () => now, schedules)
+    expect(live.secret('linear')).toBeNull()
+    now = ConfigSchema.parse({
+      ...config,
+      extensions: {
+        intake: { ...config.extensions.intake, linear_webhook_secret: 'kept-on-the-desk' },
+      },
+    })
+    expect(live.secret('linear')).toBe('kept-on-the-desk')
 
     // Which schedules: the repository's own, for a kind it rings for; the
     // channel it was turned on with; nothing for anywhere or anything else.

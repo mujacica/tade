@@ -591,45 +591,19 @@ const hostOf = (origin: string): string => new URL(origin).host
 
 /**
  * The config paths the server reads only as it starts, by what a person calls
- * them: what the desk keeps for Sentry, Jev and the apps. A GitHub App, a model
- * key and a tunnel are used without one.
+ * them: the one left is where its own error reports go, which the reporter is
+ * made with (`server-setup-simple.md` §3). Every other key the desk keeps is
+ * used without one:
+ *
+ * - a webhook's secret is read at every delivery (`HookDoor`, the owner's
+ *   Tade's doorbell, which takes the config as Setup writes it);
+ * - an extension's key is asked of the config at every call (`ctx.secret`);
+ * - Slack, Linear and Jira are made again in place (`integrations-live.ts`).
+ *
+ * `test/wizard.test.ts` holds each of those to applying without a restart.
  */
 export const APPLIES_ON_RESTART: ReadonlyArray<{ title: string; paths: readonly string[] }> = [
   { title: 'Error reports', paths: ['telemetry.dsn'] },
-  { title: 'Sentry for agents', paths: ['extensions.sentry.token', 'extensions.sentry.org'] },
-  { title: 'Second opinions', paths: ['extensions.jev.key'] },
-  { title: 'Sentry webhook', paths: [`extensions.sentry.${HOOK_SECRETS.sentry.key}`] },
-  {
-    title: 'Slack',
-    paths: [
-      `extensions.intake.${HOOK_SECRETS.slack.key}`,
-      `extensions.intake.${SLACK_TOKENS.bot.key}`,
-      `extensions.intake.${SLACK_TOKENS.app.key}`,
-    ],
-  },
-  {
-    title: 'Linear',
-    paths: [
-      `extensions.intake.${HOOK_SECRETS.linear.key}`,
-      `extensions.intake.${LINEAR_AGENT.clientId.key}`,
-      `extensions.intake.${LINEAR_AGENT.clientSecret.key}`,
-      `extensions.intake.${LINEAR_AGENT.token.key}`,
-    ],
-  },
-  {
-    title: 'Notion',
-    paths: [
-      `extensions.${HOOK_SECRETS.notion.extension}.${HOOK_SECRETS.notion.key}`,
-      `extensions.${NOTION_CONNECTION.extension}.${NOTION_CONNECTION.key}`,
-    ],
-  },
-  {
-    title: 'Jira',
-    paths: [
-      `extensions.intake.${HOOK_SECRETS.jira.key}`,
-      ...Object.values(JIRA_ACCOUNT).map((one) => `extensions.intake.${one.key}`),
-    ],
-  },
 ]
 
 /** What changed between the config the server started with and the config now, that only a restart applies. Pure. */

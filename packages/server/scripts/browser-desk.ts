@@ -25,15 +25,16 @@ import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 // under its row, and a project's queue in order with Close confirmed in the
 // sheet; something said to Tade and read back
 // over `tade/1`; a device's code approved at `/link`, that device revoked
-// under Devices after the confirm sheet; and the guided Setup walked
+// under Devices after the confirm sheet; and Setup's board walked
 // (`setup-view.js`) — Node (the line that links one, and a look saying why none is), Models (a key refused and explained, then kept, then a
 // subscription signed in to in a box after a refusal), GitHub (an App made
-// through GitHub's two return pages, each landing back on step 3, and a return
-// that comes twice answered as made with GitHub asked once), Address (the
-// tunnel form and Cloudflare's refusal), Apps (Slack over Socket Mode, the
-// apps that need a name locked), Extras, the restart bar, the checklist with
-// the node first, and the Inbox saying a node holds Setup up and its "Finish
-// setup" opening the next step; then Settings (`settings-view.js`) — read off
+// through GitHub's two return pages, each landing back on its screen, and a
+// return that comes twice answered as made with GitHub asked once), Address
+// (the tunnel form and Cloudflare's refusal), Slack over Socket Mode with its
+// keys said set (Linear locked without a name), Second opinions and Error
+// reports with nothing asking for a restart, the board with the node first,
+// and the Inbox's one row saying a node holds Setup up and opening the board;
+// then All settings at the board's foot (`settings-view.js`) — read off
 // config.yaml with nothing writable while the server's own Tade is not
 // running, found by a word, no key's value on the page — and, once a Tade
 // holds it, `boxes.allow` changed and read back. Every write is checked to
@@ -683,7 +684,6 @@ const SCREENS: readonly Screen[] = [
   { view: 'agents', heading: 'main h1:has-text("Agents"):visible' },
   { view: 'projects', heading: 'main h1:has-text("Projects"):visible' },
   { view: 'history', heading: 'main h1:has-text("History"):visible' },
-  { view: 'settings', heading: 'main h2:has-text("Settings"):visible' },
   { view: 'setup', heading: 'main h1:has-text("Setup"):visible, main [data-screen] h2:visible' },
   { view: 'people', heading: 'main h1:has-text("People"):visible' },
   { view: 'intake', heading: 'main h1:has-text("Intake"):visible' },
@@ -835,11 +835,11 @@ async function main(): Promise<void> {
     await step('setup', async () => {
       await page.goto((await readFile(setupPath(home), 'utf8')).trim())
       await page.click('text=Make my passkey')
-      // Signed in by the same press, and straight onto Setup's welcome: no second sign-in.
+      // Signed in by the same press, and straight onto Setup's board: no second sign-in, no walk.
       await linked()
-      await shows('Let’s set it up')
-      if (SHOTS) await pictures(page, 'setup-welcome')
-      return 'the owner’s passkey made with the setup link, this browser signed in by it, and Setup’s welcome open'
+      await page.waitForSelector('[data-screen="board"]', { timeout: WAIT })
+      if (SHOTS) await pictures(page, 'setup-board')
+      return 'the owner’s passkey made with the setup link, this browser signed in by it, and Setup’s board open'
     })
 
     await step('comes back', async () => {
@@ -1097,18 +1097,38 @@ async function main(): Promise<void> {
       await page.goto(`${origin}/`)
       await linked()
       await page.click('button[data-view="setup"]')
-      await screen('welcome')
+      await screen('board')
       const drawn = (await page.textContent('main')) ?? ''
-      for (const title of ['Node', 'Models', 'GitHub', 'Address', 'Apps', 'Extras'])
-        if (!drawn.includes(title)) throw new Error(`${title} is not on the welcome`)
-      if (!drawn.includes('Only the first two are needed'))
-        throw new Error('the welcome does not say which steps are needed')
-      await page.click('[data-screen="welcome"] >> button:has-text("Start")')
-      return 'the welcome lists six steps and which are needed'
+      for (const title of [
+        'Needed',
+        'Connections',
+        'Extras',
+        'Node',
+        'Models',
+        'GitHub',
+        'Address',
+        'Slack',
+        'All settings',
+      ])
+        if (!drawn.includes(title)) throw new Error(`${title} is not on the board`)
+      // One amber press on the board: the next thing to do, and only that.
+      const main = await page.evaluate<number>(
+        "document.querySelectorAll('.list .board-row button.primary').length",
+      )
+      if (main !== 1) throw new Error(`the board has ${main} amber presses`)
+      // Settings is not a row of the sidebar: it is the foot of the board.
+      if (
+        await page.evaluate<boolean>(
+          'document.querySelector(\'button[data-view="settings"]\') !== null',
+        )
+      )
+        throw new Error('Settings is in the sidebar')
+      return 'the board lists every row in its group, one amber press, and All settings at its foot'
     })
 
     await step('setup node', async () => {
-      // No node links in this run, so the step says how to link one, and a look says why not.
+      // No node links in this run, so its screen says how to link one, and a look says why not.
+      await page.click('[data-step="node"] >> button:has-text("Set up")')
       await page.waitForSelector('h2:has-text("Where will your agents run?")', { timeout: WAIT })
       await page.waitForSelector('[data-step="node"][aria-current="true"]', { timeout: WAIT })
       if (!page.url().includes('s=node')) throw new Error(`the address says ${page.url()}`)
@@ -1120,12 +1140,12 @@ async function main(): Promise<void> {
         timeout: WAIT,
       })
       if (SHOTS) await pictures(page, 'setup-node')
-      await page.click('[data-screen="node"] >> button:has-text("Skip for now")')
+      await page.click('[data-step="models"] >> button:has-text("Set up")')
       await page.waitForSelector('h2:has-text("How should your agents think?")', { timeout: WAIT })
       await page.waitForSelector('[data-step="models"][aria-current="true"]', { timeout: WAIT })
       if (!page.url().includes('s=models')) throw new Error(`the address says ${page.url()}`)
       if (SHOTS) await pictures(page, 'setup-models')
-      return 'Start opens Node, with the line that links one and why none is; Skip opens Models, its place in the address'
+      return 'Node opens with the line that links one and why none is; Models opens from its row, its place in the address'
     })
 
     await step('a key refused', async () => {
@@ -1210,7 +1230,7 @@ async function main(): Promise<void> {
     })
 
     await step('github made', async () => {
-      await page.click('button:has-text("Continue")')
+      await page.click('[data-step="github"] >> button:has-text("Connect")')
       await page.waitForSelector('h2:has-text("Let Tade read and push your code")', {
         timeout: WAIT,
       })
@@ -1226,7 +1246,7 @@ async function main(): Promise<void> {
       if (!written.includes('4242') || !written.includes('tade-next'))
         throw new Error('the App is not in config.yaml')
       if (SHOTS) await pictures(page, 'setup-github-made')
-      return 'GitHub sent the browser back to /setup/github/made, the App was kept, and step 3 says what is next'
+      return 'GitHub sent the browser back to /setup/github/made, the App was kept, and its screen says what is next'
     })
 
     await step('github installed', async () => {
@@ -1235,7 +1255,7 @@ async function main(): Promise<void> {
         timeout: WAIT,
       })
       await page.waitForSelector('[data-step="github"][data-state="done"]', { timeout: WAIT })
-      return 'installing sent the browser to /setup/github/installed, back on step 3, done'
+      return 'installing sent the browser to /setup/github/installed, back on GitHub’s screen, done'
     })
 
     await step('github again', async () => {
@@ -1264,74 +1284,78 @@ async function main(): Promise<void> {
       )
       if (SHOTS) await pictures(page, 'setup-address')
       await page.click('[data-card="here"]')
-      await page.click('[data-screen="address"] >> button:has-text("Continue")')
-      await screen('apps')
+      await page.click('[data-screen="address"] >> button:has-text("Done")')
+      await screen('board')
       return 'a name asked for with the token’s two permissions listed, Cloudflare’s refusal said under its button, then kept on this machine'
     })
 
-    await step('apps', async () => {
-      // No public name: only Slack, which Socket Mode hears without one, can be set up.
-      await page.waitForSelector('[data-app="linear"]:has-text("Needs a name first")', {
-        timeout: WAIT,
-      })
-      await page.click('[data-app="slack"]')
-      await page.waitForSelector('text=turn on Socket Mode', { timeout: WAIT })
+    await step('slack', async () => {
+      // No public name: Linear waits on one and says so on its row; Slack, heard over Socket Mode, does not.
+      await page.waitForSelector(
+        '[data-step="linear"][data-state="locked"]:has-text("Needs a name first")',
+        {
+          timeout: WAIT,
+        },
+      )
+      await page.click('[data-step="slack"] >> button:has-text("Connect")')
+      await screen('slack')
+      await page.waitForSelector('[data-screen="slack"] input[name="slack.app"]', { timeout: WAIT })
       await page.fill('input[name="slack.app"]', 'xapp-1-FAKE-0123456789')
       await page.fill('input[name="slack.bot"]', 'xoxb-FAKE-0123456789')
       await once(
-        () => page.click('[data-screen="apps"] >> button:has-text("Keep")'),
-        () => page.waitForSelector('[data-screen="apps"] .told.is-good', { timeout: WAIT }),
+        () => page.click('[data-screen="slack"] >> button:has-text("Keep")'),
+        () =>
+          page.waitForSelector('[data-screen="slack"] .told.is-good:has-text("nothing restarts")', {
+            timeout: WAIT,
+          }),
       )
-      await page.waitForSelector('.restart:has-text("Slack")', { timeout: WAIT })
       if (!(await config()).includes('xapp-1-FAKE'))
         throw new Error('the token is not in config.yaml')
-      if (SHOTS) await pictures(page, 'setup-apps')
-      return 'the apps that need a name locked and said why, Slack kept over Socket Mode, and the restart bar says it waits on one'
+      // Its keys are said on its own screen, set or not set, never their values.
+      await page.waitForSelector('[data-keys="slack"] dd:has-text("set")', { timeout: WAIT })
+      if ((await page.textContent('main'))?.includes('xoxb-FAKE'))
+        throw new Error('a key’s value is on the page')
+      if (SHOTS) await pictures(page, 'setup-slack')
+      return 'Linear locked and said why, Slack kept over Socket Mode with nothing to restart, and its keys said set'
     })
 
     await step('extras', async () => {
-      await page.click('[data-screen="apps"] >> button:has-text("Continue")')
-      await screen('extras')
-      await page.click('[data-extra="jev"] >> .extra-head')
+      await page.click('[data-step="jev"] >> button:has-text("Set up")')
+      await screen('jev')
       await page.fill('input[name="jev.key"]', 'FAKE-jev-key-0123456789')
       await once(
         () => page.click('[data-extra="jev"] >> button:has-text("Keep")'),
         () => page.waitForSelector('[data-extra="jev"] .told.is-good', { timeout: WAIT }),
       )
-      await page.click('[data-extra="errors"] >> .extra-head')
+      await page.click('[data-step="errors"] >> button:has-text("Set up")')
+      await screen('errors')
       await page.fill('input[name="sentry.dsn"]', 'https://FAKE@sentry.example/1')
       await once(
         () => page.click('[data-extra="errors"] >> button:has-text("Keep")'),
-        () => page.waitForSelector('[data-extra="errors"] .told.is-good', { timeout: WAIT }),
+        // Not under the install's unit here, so the answer says the one command that starts it again.
+        () =>
+          page.waitForSelector('[data-extra="errors"] .told.is-good:has-text("Kept.")', {
+            timeout: WAIT,
+          }),
       )
-      // One bar for everything a restart applies, with how to do it here.
-      await page.waitForSelector(
-        '.restart:has-text("3 changes apply after a restart: Error reports, Second opinions, Slack.")',
-        { timeout: WAIT },
-      )
+      // No bar and no button: nothing on Setup asks for a restart.
+      if ((await page.textContent('main'))?.includes('Restart now'))
+        throw new Error('Setup asks for a restart')
       const written = await config()
       if (!written.includes('FAKE-jev-key') || !written.includes('FAKE@sentry.example'))
         throw new Error('the Jev key and the DSN are not in config.yaml')
       if (SHOTS) await pictures(page, 'setup-extras')
-      return 'Jev and the DSN each kept with one press, and one bar names all three that wait on a restart'
+      return 'Jev and the DSN each kept with one press on their own rows, and nothing asks for a restart'
     })
 
-    await step('done', async () => {
-      await page.click('[data-screen="extras"] >> button:has-text("Finish")')
-      await screen('done')
-      // A model kept and no node linked: the checklist says the node holds it up, and how to link one.
-      await page.waitForSelector(
-        '[data-screen="done"] p:has-text("Nothing runs here until a node is linked")',
-        {
-          timeout: WAIT,
-        },
-      )
-      await page.waitForSelector('[data-step="node"][data-state="todo"]:has-text("Needed")', {
+    await step('the board', async () => {
+      await page.click('[data-screen="errors"] >> button:has-text("Done")')
+      await screen('board')
+      // A model kept and no node linked: the board says the node holds it up.
+      await page.waitForSelector('.pane-head h2:has-text("Link a node first")', {
         timeout: WAIT,
       })
-      await page.waitForSelector('[data-step="node"] .copy code:has-text("tade node link")', {
-        timeout: WAIT,
-      })
+      await page.waitForSelector('[data-step="node"][data-state="todo"]', { timeout: WAIT })
       await page.waitForSelector(
         '[data-step="models"]:has-text("Claude subscription · OpenRouter key")',
         { timeout: WAIT },
@@ -1340,30 +1364,22 @@ async function main(): Promise<void> {
         timeout: WAIT,
       })
       if (SHOTS) await pictures(page, 'setup-done')
-      await page.click('[data-step="address"] button.title')
-      await screen('address')
-      // Setup's row opens on the checklist once any step is done.
-      await page.click('button[data-view="inbox"]')
-      await page.click('button[data-view="setup"]')
-      await screen('done')
-      return 'the checklist says what each step needs, holds and wants next, the node first, and Setup opens on it from now on'
+      return 'the board says what each row holds, the node first, and what holds the server up'
     })
 
     await step('finish setup', async () => {
       await page.click('button[data-view="inbox"]')
-      // No node linked, so not ready: the Inbox says the node comes first, and opens the checklist.
+      // No node linked, so not ready: one row on the Inbox, which opens the board.
       await page.waitForSelector('[data-finish]:has-text("Set up your server")', {
         timeout: WAIT,
       })
       await page.waitForSelector(
         '[data-finish]:has-text("Nothing runs here until a node is linked")',
-        {
-          timeout: WAIT,
-        },
+        { timeout: WAIT },
       )
-      await page.click('[data-finish] >> button:has-text("Start setup")')
-      await screen('done')
-      return 'the Inbox says a node is what holds Setup up, and opens the checklist'
+      await page.click('[data-finish] button.title')
+      await screen('board')
+      return 'the Inbox has one row saying a node holds Setup up, and it opens the board'
     })
 
     // --- Settings: the server's own config, through its Tade's one write ---
@@ -1374,8 +1390,9 @@ async function main(): Promise<void> {
     await step('settings, read off the file', async () => {
       await page.goto(`${origin}/`)
       await linked()
-      await page.click('button[data-view="settings"]')
-      await page.waitForSelector('.settings h2:has-text("Settings")', { timeout: WAIT })
+      await page.click('button[data-view="setup"]')
+      await page.click('[data-all-settings]')
+      await page.waitForSelector('.settings h2:has-text("All settings")', { timeout: WAIT })
       // No Tade of the owner's holds the server yet: read, and said why nothing can be changed.
       await shows('its settings are read off config.yaml and nothing can be changed')
       await page.waitForSelector('details.group summary:has-text("Agents")', { timeout: WAIT })
@@ -1434,9 +1451,9 @@ async function main(): Promise<void> {
           if (request.method() === 'GET' && new URL(request.url()).pathname === '/v1/settings')
             reads += 1
         })
-        await page.click('button[data-view="settings"]')
+        await page.click('[data-all-settings]').catch(() => {})
         if ((await page.inputValue(boxesAllow)) !== 'github.com:443 registry.npmjs.org:443')
-          throw new Error('pressing the Settings tab while it was open wiped what was typed')
+          throw new Error('opening All settings while it was open wiped what was typed')
         // Nor does a word typed to find: the row is drawn again with what was typed in it.
         await page.fill('input[aria-label="Find a setting"]', 'boxes')
         await page.waitForSelector(boxesAllow, { timeout: WAIT })

@@ -248,33 +248,26 @@ describe('the guided Setup', () => {
 })
 
 describe('what waits on a restart', () => {
-  it('is what changed since the server started, by name, and nothing a key put back undoes', () => {
+  it('is only where error reports go: every other key the desk keeps is used at once', () => {
     const atStart = { telemetry: { dsn: '' }, extensions: { jev: { key: 'old-key-0123456789' } } }
     expect(restartPending(atStart, atStart)).toEqual([])
     expect(
       restartPending(atStart, {
         telemetry: { dsn: 'https://FAKE@sentry.example/1' },
         extensions: {
-          jev: { key: 'old-key-0123456789' },
-          intake: { slack_token: 'xoxb-FAKE' },
+          jev: { key: 'new-key-0123456789' },
+          sentry: { token: 'sntrys_FAKE', client_secret: 'f'.repeat(64) },
+          intake: {
+            slack_token: 'xoxb-FAKE',
+            slack_signing_secret: 'f'.repeat(32),
+            linear_agent_client_id: 'FAKE',
+            jira_site: 'https://acme.atlassian.net',
+          },
+          notion: { token: 'ntn_FAKEFAKEFAKEFAKEFAKEFAKE' },
         },
       }),
-    ).toEqual(['Error reports', 'Slack'])
-    // A config with nothing in it, as a fresh home has, against one key kept.
-    expect(restartPending({}, { extensions: { jev: { key: 'new-key-0123456789' } } })).toEqual([
-      'Second opinions',
-    ])
-    // What Notion's and Jira's tiles keep waits on a restart too, as their Keep says.
-    expect(
-      restartPending(
-        {},
-        {
-          extensions: {
-            notion: { token: 'ntn_FAKEFAKEFAKEFAKEFAKEFAKE' },
-            intake: { jira_site: 'https://acme.atlassian.net' },
-          },
-        },
-      ),
-    ).toEqual(['Notion', 'Jira'])
+    ).toEqual(['Error reports'])
+    // Taken back, there is nothing to restart for.
+    expect(restartPending({}, { telemetry: { dsn: '' } })).toEqual([])
   })
 })
