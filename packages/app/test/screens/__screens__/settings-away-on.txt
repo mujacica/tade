@@ -7,33 +7,33 @@
     │                            ▕│▌                          on: listening while this window is open, with the   █│    
    ⠋│  Models                    ▕│▌                          code to pair shown here                             █│    
     │                            ▕│▌                                                                              █│    
-    │  Orchestrator              ▕│ ● On — this Mac and your tailnet reach it                           port 7654 █│    
+    │  Task size bumps           ▕│ ● On — this Mac and your tailnet reach it                           port 7654 █│    
  ▸ S│                            ▕│                                                                               █│    
- ▸ A│  Queue                     ▕│ THIS LAPTOP                                                                   █│    
+ ▸ A│  Orchestrator              ▕│ THIS LAPTOP                                                                   █│    
  ▾ C│                            ▕│ http://localhost:7654                                            Open   Copy  █│    
-  M │  Checks                    ▕│ No pairing or passkey needed on this Mac.                                     █│    
+  M │  Queue                     ▕│ No pairing or passkey needed on this Mac.                                     █│    
   A │                            ▕│ Also http://127.0.0.1:7654                                                    █│    
-  M │  Voice                     ▕│                                                                               █│    
+  M │  Checks                    ▕│                                                                               █│    
     │                            ▕│ PHONE & OTHER DEVICES                                                         █│    
- ▾ F│  Window                    ▕│ https://studio.yak-bebop.ts.net                                               █│    
+ ▾ F│  Voice                     ▕│ https://studio.yak-bebop.ts.net                                               █│    
    ▾│                            ▕│ Tailscale · pairing and a passkey are required                                █│    
-    │▌ Away view                 ▕│ PAIR A DEVICE                                                       New code  █│    
-    │▌                           ▕│                                                                               █│    
-   ▸│  Intake                    ▕│                                                                               █│    
-    │                            ▕│      █▀▀▀▀▀█ ▄█▀█▀▄▀  ██ ▄▄█   █▀▀▀▀▀█                                        █│    
-    │  Projects              ● 1 ▕│      █ ███ █ █ ▄  ▄▄▄▀▄▀ ▀█▄▄█ █ ███ █                                        █│    
+    │  Window                    ▕│ PAIR A DEVICE                                                       New code  █│    
+    │                            ▕│                                                                               █│    
+   ▸│▌ Away view                 ▕│                                                                               █│    
+    │▌                           ▕│      █▀▀▀▀▀█ ▄█▀█▀▄▀  ██ ▄▄█   █▀▀▀▀▀█                                        █│    
+    │  Intake                    ▕│      █ ███ █ █ ▄  ▄▄▄▀▄▀ ▀█▄▄█ █ ███ █                                        █│    
     │                            ▕│      █ ▀▀▀ █  ▄    █ ▀▄█▀▄▄█▀▄ █ ▀▀▀ █                                        █│    
- ▸ N│  Journal                   ▕│      ▀▀▀▀▀▀▀ █ ▀▄█ █ █ █ ▀ █▄▀ ▀▀▀▀▀▀▀                                        █│    
+ ▸ N│  Projects              ● 1 ▕│      ▀▀▀▀▀▀▀ █ ▀▄█ █ █ █ ▀ █▄▀ ▀▀▀▀▀▀▀                                        █│    
  ▾ G│                            ▕│      ▀▄▄ ▄▄▀ █▄▀▄██▀▄ █▄▄  ▄█▀▀▀ ▄██▀                                         █│    
-   r│  Telemetry                 ▕│      █▀█▀█▀▀█▄▀▀▄█  █▄  ▄ ▀▄ ▀█▀▄█▄█▀                                         █│    
+   r│  Journal                   ▕│      █▀█▀█▀▀█▄▀▀▄█  █▄  ▄ ▀▄ ▀█▀▄█▄█▀                                         █│    
    b│                            ▕│      ▀█  █ ▀▀▀▄▀▄▀▀▀ ██ ▀▄▄ ▀▀▄▀   ▄██                                        █│    
-   f│  Shortcuts                 ▕│      ▀ █▀ ▀▀▄▄▀▄ █  ▀ ▀ ▄█ █▄▀█▀█▄██▀▄                                        █│    
+   f│  Telemetry                 ▕│      ▀ █▀ ▀▀▄▄▀▄ █  ▀ ▀ ▄█ █▄▀█▀█▄██▀▄                                        █│    
    w│                            ▕│      ▄ ▄▄▀▀▀▄█▀▀▀▀  █ ▀ █▄ █▄▀█▄▀▀▄▄▄█                                        █│    
-   p│  Accounts              ● 1 ▕│        ▀ ▀▀▀█▀ ▄ ▄ ██ ▀█▀▄ ▀▀ █▀▀▄██▄█                                        █│    
+   p│  Shortcuts                 ▕│        ▀ ▀▀▀█▀ ▄ ▄ ██ ▀█▀▄ ▀▀ █▀▀▄██▄█                                        █│    
     │                            ▕│      █ ▀▄▄█▀█ ▀▄ ▀ ▄█▀▀ █ █▀▄ █ ▄█▀ ▀▀                                        █│    
-    │  Updates                   ▕│      █  ██▄▀▀▀▄▄█▀▄▀▀▄ █▄█▀▄▄▄▄▄ ▀██▀▄                                        █│    
+    │  Accounts              ● 1 ▕│      █  ██▄▀▀▀▄▄█▀▄▀▀▄ █▄█▀▄▄▄▄▄ ▀██▀▄                                        █│    
     │                            ▕│      ▀▀▀▀  ▀▀▄▄ ▄▀█▄█▄ ██▀▄ ██▀▀▀█ ▄ ▄                                        █│    
-    │                            ▕│      █▀▀▀▀▀█  ▀▄ ▀ █▀ ▀▄▄█▀▄██ ▀ █▄█ ▄                                        █│    
+    │  Updates                   ▕│      █▀▀▀▀▀█  ▀▄ ▀ █▀ ▀▄▄█▀▄██ ▀ █▄█ ▄                                        █│    
     │                            ▕│      █ ███ █  █▄███▀█▀▄ █▀ ▀ ██▀██▀▄█▄                                        █│    
     │                            ▕│      █ ▀▀▀ █  █▄█▄  █▀ ▄█▄▀█▄▀  ██▀▄▀▀                                        █│    
     │                            ▕│      ▀▀▀▀▀▀▀ ▀ ▀▀  ▀▀▀▀    ▀ ▀  ▀   ▀                                         █│    

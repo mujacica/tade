@@ -26,11 +26,13 @@ import {
   type WebRestarting,
 } from '@tade/web'
 import { type ChatSessions, chatCwd, chatSessions, chatsFrom, documentsOf } from '@tade/workbench'
+import { BUMP_GROUP } from '../bump-history.ts'
 import { projects } from '../model.ts'
 import { expand, listFolders, readRecents, recentProjects } from '../projects.ts'
 import { scheduleViews } from '../queue.ts'
 import { wasHushed } from '../schedules-view.ts'
 import { startSizes } from '../start-size.ts'
+import { readBumps } from './bump-history.ts'
 import { tilde, type Wiring } from './context.ts'
 import { evaluationsNow } from './evaluations.ts'
 import { sizesForSchedule } from './schedule-size.ts'
@@ -199,7 +201,11 @@ export function plainWired(
     )
 
   const pages: Record<PlainName, (wanted: PlainWanted) => Promise<PlainPage> | PlainPage> = {
-    settings: (wanted) => settingsPage(of.settings.reachable(), wanted),
+    settings: async (wanted) => {
+      const history =
+        wanted.at === BUMP_GROUP && wanted.find.trim() === '' ? await readBumps(wire) : undefined
+      return settingsPage(of.settings.reachable(), wanted, history)
+    },
     usage: (wanted) =>
       usagePage(wanted, (window, by) => usageNow(wire, window, by), wire.opts.config.workers.swap),
     start: (wanted) =>

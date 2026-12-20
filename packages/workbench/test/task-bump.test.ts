@@ -120,8 +120,15 @@ describe('task size changes', () => {
     expect(
       (await log.read({ task, types: ['task_bumped'] })).map((line) => line.detail),
     ).toMatchObject([
-      { from: 'small', to: 'medium', detector: 'manual', undo: false },
-      { from: 'medium', to: 'small', undo: true },
+      {
+        from: 'small',
+        to: 'medium',
+        detector: 'manual',
+        from_model: 'faux/a',
+        model: 'faux/b',
+        undo: false,
+      },
+      { from: 'medium', to: 'small', from_model: 'faux/b', model: 'faux/a', undo: true },
     ])
   })
 

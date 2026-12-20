@@ -153,13 +153,14 @@ export const REELS: readonly Reel[] = [
     title: 'tade — extensions, models and search',
     about:
       'Extensions and MCP servers, each with its tools and what it needs; the model picker, ' +
-      'saying what pays for each model; Accounts, with how much of a plan is used; and ctrl+k ' +
-      'search over agents, files and lines in every worktree.',
+      'saying what pays for each model; Accounts, with how much of a plan is used; task size ' +
+      'bump detectors with editable thresholds; and ctrl+k search over every worktree.',
     frames: [
       { scenario: 'extensions', hold: 4 },
       { scenario: 'mcp-servers', hold: 4 },
       { scenario: 'choosing-a-model', hold: 4 },
       { scenario: 'settings-accounts', hold: 4 },
+      { scenario: 'settings-task-size-bumps', hold: 4 },
       { scenario: 'searching', hold: 4 },
     ],
   },

@@ -7,25 +7,25 @@
     │                            █│ Accept work from outside       ────████ on                                    █│    
    ⠋│  Models                    █│                                                                               █│    
     │                            █│ Connect GitHub                                                Open     Copy   █│    
-    │  Orchestrator              █│   http://localhost:7654/connect                                               █│    
+    │  Task size bumps           █│   http://localhost:7654/connect                                               █│    
  ▸ S│                            █│   here, or from another machine through `ssh -L 7654:localhost:7654`          █│    
- ▸ A│  Queue                     █│                                                                               █│    
+ ▸ A│  Orchestrator              █│                                                                               █│    
  ▾ C│                            █│▌Accept requests                ────████ on                                    █│    
-  M │  Checks                    █│▌                               on: requests github hands over may become work █│    
+  M │  Queue                     █│▌                               on: requests github hands over may become work █│    
   A │                            █│▌                               in the projects below; off: they are read and… █│    
-  M │  Voice                     █│▌                                                                              █│    
+  M │  Checks                    █│▌                                                                              █│    
     │                            █│ Projects it may make work in    checkout                                      █│    
- ▾ F│  Window                    █│                                                                               █│    
+ ▾ F│  Voice                     █│                                                                               █│    
    ▾│                            █│ Whose requests count            kim                                           █│    
-    │  Away view                 █│                                                                               █│    
+    │  Window                    █│                                                                               █│    
     │                            █│ What an accepted request does    ◉ propose     ○ queue                        █│    
-   ▸│▌ Intake                    █│                                                                               █│    
-    │▌                           █│ Template                        github-bug                                    █│    
-━   │  Projects              ● 1 █│                                                                               █│   ━
-    │                            ▕│ Which document it fills         the obvious one                               ▕│    
-    │  Journal                   ▕│                                                                               ▕│   ▕
+   ▸│  Away view                 █│                                                                               █│    
+    │                            █│ Template                        github-bug                                    █│    
+━   │▌ Intake                    ▕│                                                                               █│   ━
+    │▌                           ▕│ Which document it fills         the obvious one                               ▕│    
+    │  Projects              ● 1 ▕│                                                                               ▕│   ▕
     │                            ▕│ Say a status back              ████──── off                                   ▕│   ▕
-    │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
+    │  Journal                   ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

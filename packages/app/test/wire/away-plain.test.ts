@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Setting, SettingGroup } from '@tade/core'
 import type { PlainPage, PlainPress } from '@tade/web'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PlainFace } from '../../src/wire/web-plain.ts'
 import { plainActing } from '../../src/wire/web-plain-acts.ts'
 import { settingsPage } from '../../src/wire/web-plain-settings.ts'
@@ -102,6 +102,63 @@ describe('settings from a page', () => {
       by: expect.stringMatching(/^device /),
     })
     expect((await settingIn(one, 'agents.instructions')).said).toBe('be brief')
+  })
+
+  it('shows detector controls and recorded bumps together, and saves as the paired device', async () => {
+    const one = await ready()
+    await one.client.log.append({
+      type: 'task_bumped',
+      task: 'app/retry-slow-request',
+      detail: { detector: 'repeated_failure', from_model: 'demo/small', model: 'demo/medium' },
+    })
+    await one.client.log.append({
+      type: 'task_bump_held',
+      task: 'app/looping',
+      detail: { detector: 'jev_circles', reason: 'not sent to Away' },
+    })
+    const page = () => read(one, 'settings', '?at=task-bumps')
+    const shown = await page()
+    expect(shown.tabs).toContainEqual({ at: 'task-bumps', words: 'Task size bumps', on: true })
+    expect(rowIn(shown, 'workers.bump.jev_circles')).toMatchObject({
+      said: 'On',
+      long: expect.stringContaining('a judge alone cannot move an agent'),
+      facts: expect.arrayContaining([
+        { name: 'Recorded fires · last 7 days', words: '1', tone: '' },
+      ]),
+    })
+    expect(rowIn(shown, 'workers.bump.jev_confirmed').said).toBe('Off')
+    expect(shown.parts.at(-1)).toMatchObject({
+      rows: [
+        {
+          name: 'app/retry-slow-request',
+          said: expect.stringMatching(/ UTC$/),
+          long: 'demo/small → demo/medium',
+          facts: [{ name: 'Detector', words: 'Repeated failure', tone: '' }],
+        },
+      ],
+    })
+    expect(JSON.stringify(shown)).not.toContain('not sent to Away')
+    const [toggle] = rowIn(shown, 'workers.bump.enabled').presses
+    const [threshold] = rowIn(shown, 'workers.bump.window_minutes').presses
+    if (!toggle || !threshold) throw new Error('bump settings are not editable')
+    expect(await send(one, toggle)).toMatchObject({ status: 200, body: { did: true } })
+    expect(await send(one, threshold, { value: '61' })).toMatchObject({ body: { did: false } })
+    expect(await send(one, threshold, { value: '20' })).toMatchObject({
+      status: 200,
+      body: { did: true },
+    })
+    const after = await page()
+    expect(rowIn(after, 'workers.bump.enabled').said).toBe('Off')
+    expect(rowIn(after, 'workers.bump.window_minutes').said).toBe('20 min')
+    await vi.waitFor(async () => {
+      const changes = await one.client.events({ types: ['config_changed'] })
+      expect(changes.map((line) => line.detail)).toContainEqual(
+        expect.objectContaining({
+          path: 'workers.bump.window_minutes',
+          by: expect.stringMatching(/^device /),
+        }),
+      )
+    })
   })
 
   it('refuse what was changed since the screen was drawn', async () => {

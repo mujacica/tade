@@ -19,7 +19,7 @@ export const SECTIONS = [
   {
     key: 'agents',
     word: 'Agents and models',
-    groups: ['agents', 'models', 'orchestrator'],
+    groups: ['agents', 'models', 'task-bumps', 'orchestrator'],
     screens: ['accounts', 'templates', 'evaluations', 'finished'],
   },
   {
@@ -46,6 +46,7 @@ export const SECTIONS = [
 export const GROUP_SAYS = {
   agents: 'Where they work, what they commit and push, approvals',
   models: 'Which model new agents start on',
+  'task-bumps': 'When running agents move up a size, and which detectors fired',
   orchestrator: 'The one you talk to: its model and account',
   queue: 'How many run at once, and when queued work starts',
   checks: 'Which checks run, and when',

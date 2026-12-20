@@ -7,25 +7,25 @@
     │                            █│▌                ✓ hold works here                                             ▕│    
    ⠋│  Models                    █│▌                                                                              ▕│    
     │                            █│ Mode              ◉ Hold to talk     ○ Press to start, press to stop          ▕│    
-    │  Orchestrator              █│                                                                               ▕│    
+    │  Task size bumps           █│                                                                               ▕│    
  ▸ S│                            █│ Speech to text   whisper · base.en · on this machine  ▾          ↻ on restart ▕│    
- ▸ A│  Queue                     █│                                                                               ▕│    
+ ▸ A│  Orchestrator              █│                                                                               ▕│    
  ▾ C│                            █│ Language         the engine guesses                              ↻ on restart ▕│    
-  M │  Checks                    █│                                                                               ▕│    
+  M │  Queue                     █│                                                                               ▕│    
   A │                            █│ Whisper model    base.en                                         ↻ on restart ▕│    
-  M │▌ Voice                     █│                                                                               ▕│    
-    │▌                           █│ Microphone       MacBook Pro Microphone                          ↻ on restart ▕│    
- ▾ F│  Window                    █│                 ▁▁▁▁▁▁▁▁▁▁▁▁▁▁    Test                                        ▕│    
-   ▾│                            █│                                                                               ▕│    
-    │  Away view                 █│ Muted           ────████ on                                                   ▕│    
+  M │  Checks                    █│                                                                               ▕│    
+    │                            █│ Microphone       MacBook Pro Microphone                          ↻ on restart ▕│    
+ ▾ F│▌ Voice                     █│                 ▁▁▁▁▁▁▁▁▁▁▁▁▁▁    Test                                        ▕│    
+   ▾│▌                           █│                                                                               ▕│    
+    │  Window                    █│ Muted           ────████ on                                                   ▕│    
     │                            █│                                                                               ▕│    
-   ▸│  Intake                    █│ Spoken replies  ────████ on                                                   ▕│    
+   ▸│  Away view                 █│ Spoken replies  ────████ on                                                   ▕│    
     │                            █│                                                                               ▕│    
-━   │  Projects              ● 1 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│   ━
+━   │  Intake                    ▕│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│   ━
     │                            ▕│                                                                               ▕│    
-    │  Journal                   ▕│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│   ▕
+    │  Projects              ● 1 ▕│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│   ▕
     │                            ▕│                                                                               ▕│   ▕
-    │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
+    │  Journal                   ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

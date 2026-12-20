@@ -1,5 +1,4 @@
 import { ORG_MONTH_USD, PERSON_DAY_USD } from './boxes.ts'
-import { BUMP_SETTINGS } from './bump-config.ts'
 import {
   CLOSE_WHEN_DONE_MEANS,
   CLOSE_WHEN_DONE_SAID,
@@ -17,6 +16,7 @@ import { machineNameByDefault } from './machine-name.ts'
 import { PUSH_BY_DEFAULT, PUSH_MODES, pushDefault } from './project.ts'
 import { KEYS_AND_AGENTS, SEEN_BY_AGENTS } from './secrets.ts'
 import { awayGroup } from './settings-away.ts'
+import { bumpGroup } from './settings-bump.ts'
 import { withDecimals } from './settings-decimals.ts'
 import { intakeGroup } from './settings-intake.ts'
 import { keepGroup } from './settings-keep.ts'
@@ -558,20 +558,10 @@ export function settingsOf(
           live: true,
           keywords: ['budget', 'tokens', 'cap', 'plan', 'subscription', 'machine', 'overnight'],
         },
-        ...Object.entries(BUMP_SETTINGS).map(
-          ([key, row]): Setting => ({
-            path: `workers.bump.${key}`,
-            title: row[1],
-            means: row[1],
-            value: String(config.workers.bump[key as keyof typeof BUMP_SETTINGS]),
-            fallback: String(row[0]),
-            type: row.length === 2 ? { kind: 'flag' } : { kind: 'number', from: row[2] },
-            live: true,
-          }),
-        ),
       ],
     },
     modelsGroup(config, thinksAt, modelLevels),
+    bumpGroup(config.workers.bump),
     orchestratorGroup(config, thinksAt(thinkerHarness), modelLevels),
     queueGroup(config),
     {

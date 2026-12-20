@@ -1,0 +1,34 @@
+ ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
+    │  search settings            │ Task size bumps                                                                │────
+ ▌ !│                             │                                                                                │    
+ ▌  │  Agents             bypass █│▌Automatic bumps          ────████ on                                          █│    
+    │                            █│▌                         Automatically move eligible agents up one configured █│    
+   ⠋│  Models                    █│▌                         task size                                            █│    
+    │                            █│▌                                                                              █│    
+    │▌ Task size bumps           █│ Recorded fires · last 7 days                                                  █│    
+ ▸ S│▌                           █│ Repeated failure         ────████ on                                          █│    
+ ▸ A│  Orchestrator              █│   1 · Detect repeated failures of the same tool and problem                   █│    
+ ▾ C│                            █│                                                                               █│    
+  M │  Queue                     █│ Failures to match          ‹   3   ›                                          █│    
+  A │                            █│                                                                               █│    
+  M │  Checks                    █│ Shared evidence window     ‹   15   ›    min                                  █│    
+    │                            █│                                                                               ▕│    
+ ▾ F│  Voice                     █│ Failed correction        ────████ on                                          ▕│    
+   ▾│                            █│   0 · Detect the same failure on a new attempt after a delivered correction   ▕│    
+    │  Window                    █│                                                                               ▕│    
+    │                            █│ Same check failing       ────████ on                                          ▕│    
+   ▸│  Away view                 █│   0 · Detect repeated failures of an attributable required check              ▕│    
+    │                            █│                                                                               ▕│    
+━   │  Intake                    ▕│ Check failures in a row    ‹   3   ›                                          ▕│   ━
+    │                            ▕│                                                                               ▕│    
+    │  Projects              ● 1 ▕│ Jev circles              ────████ on                                          ▕│   ▕
+    │                            ▕│   2 · Surface Jev circles notices for a decision; a judge alone cannot move   ▕│   ▕
+    │  Journal                   ▕│ ● Saved as you change it.                                                      │   ▕
+    │                            ▕│                                                   Open config.yaml     Done    │   ▕
+ ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Extensions     Settings     Mute     Keep awake                    claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 

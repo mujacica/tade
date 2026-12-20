@@ -7,25 +7,25 @@
     │                            █│                                                                               █│    
    ⠋│  Models                    █│▌Needed before                     push                                 ▾      █│    
     │                            █│▌                                 when a push or commit needs a green run      █│    
-    │  Orchestrator              █│▌                                 behind it — held only under approvals.mode … █│    
+    │  Task size bumps           █│▌                                 behind it — held only under approvals.mode … █│    
  ▸ S│                            █│▌                                                                              █│    
- ▸ A│  Queue                     █│ Full run                                                                      █│    
+ ▸ A│  Orchestrator              █│ Full run                                                                      █│    
  ▾ C│                            █│     ◉ as it comes (batched where the project has test:related)                █│    
-  M │  Checks                    █│     ○ per-task                                                                █│    
+  M │  Queue                     █│     ○ per-task                                                                █│    
   A │                            █│     ○ batched                                                                 █│    
-  M │  Voice                     █│                                                                               █│    
+  M │  Checks                    █│                                                                               █│    
     │                            █│ Push to talk                        ctrl   +   space       Change…            █│    
- ▾ F│  Window                    █│                                                                               █│    
+ ▾ F│  Voice                     █│                                                                               █│    
    ▾│                            █│ Notification signing key          generated when it is first needed           █│    
-    │  Away view                 █│                                                                               ▕│    
+    │  Window                    █│                                                                               ▕│    
     │                            █│ A PAIRED DEVICE MAY                                                           ▕│    
-   ▸│  Intake                    █│ Act                              ────████ on                                  ▕│    
+   ▸│  Away view                 █│ Act                              ────████ on                                  ▕│    
     │                            █│                                                                               ▕│    
-━   │  Projects              ● 1 █│ Get notifications                ────████ on                                  ▕│   ━
+━   │  Intake                    ▕│ Get notifications                ────████ on                                  ▕│   ━
     │                            ▕│                                                                               ▕│    
-    │  Journal                   ▕│ Get work names in them           ────████ on                                  ▕│   ▕
+    │  Projects              ● 1 ▕│ Get work names in them           ────████ on                                  ▕│   ▕
     │                            ▕│                                                                               ▕│   ▕
-    │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
+    │  Journal                   ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -2,6 +2,7 @@ import { visibleWidth } from '@earendil-works/pi-tui/dist/utils.js'
 import type { Setting, SettingGroup } from '@tade/core'
 import type { SuggestedSetting } from '@tade/core/model-suggestions'
 import { KEYS_AND_AGENTS, printable, settingLabel, windowUsed } from '@tade/core/pure'
+import { BUMP_COUNT_WINDOW, BUMP_GROUP, bumpDetector } from '../../bump-history.ts'
 import { type Hit, sameTarget, type Target } from '../../hits.ts'
 import { blank, box, NO_POINTER, type Pointer, Row } from '../../ui.ts'
 import { awayLines } from '../away/view.ts'
@@ -20,6 +21,7 @@ import {
   tabRow,
 } from '../frame.ts'
 import { accountActions } from './accounts.ts'
+import { bumpLines } from './bumps.ts'
 import { connectLines, connectsHere } from './connect.ts'
 import {
   badgeFor,
@@ -218,12 +220,14 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
       : panel.category === UPDATES
         ? 'Updates'
         : (group?.title ?? '')
-  const formHead: Line[] = [
-    new Row(form, skin)
-      .space()
-      .text(cap(title, form - 2), skin.brand)
-      .build(),
-  ]
+  const isBumps = panel.category === BUMP_GROUP && !panel.search
+  const heading = new Row(form, skin, pointer).space().text(cap(title, form - 2), skin.brand)
+  if (panel.category === 'models' && !panel.search && form >= 29) {
+    heading.right((r) =>
+      r.button('Task size bumps', { kind: 'control', id: `category:${BUMP_GROUP}` }).space(),
+    )
+  }
+  const formHead: Line[] = [heading.build()]
   // A page that is one of many — Projects, Intake — is one at a time, and which
   // one is a row of them above the form: the shape the projects along the top
   // of the window have, and in the head rather than in the body so that it is
@@ -419,9 +423,21 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
     // A heading where the kind of row changes — the away view's capabilities,
     // under what they are of — and nothing where it does not: a page is a
     // heading and then controls, and a second heading is only for a second kind.
-    if (setting.section !== undefined && setting.section !== rows[at - 1]?.section) {
-      const heading = cap(setting.section.toUpperCase(), form - 2)
-      body.push(new Row(form, skin).space().text(heading, skin.label).build())
+    const detector = isBumps ? bumpDetector(setting) : null
+    if (isBumps && detector && rows[at - 1]?.section === undefined) {
+      body.push(
+        new Row(form, skin)
+          .space()
+          .text(cap(BUMP_COUNT_WINDOW, form - 2), skin.label)
+          .build(),
+      )
+    } else if (
+      !isBumps &&
+      setting.section !== undefined &&
+      setting.section !== rows[at - 1]?.section
+    ) {
+      const section = cap(setting.section.toUpperCase(), form - 2)
+      body.push(new Row(form, skin).space().text(section, skin.label).build())
     }
     const focused = panel.focus === 'form' && at === panel.row
     // The focused row's control is drawn as though pointed at, so the keyboard
@@ -543,18 +559,26 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
     // setting means: on a page of options and values, the one you cannot read
     // is worth more than the sentence you have already read.
     const wide = valueTooWide(setting, panel, beside ? room : Math.max(4, form - 4))
-    if (!listOpen && (focused || (talkKey && panel.search === ''))) {
+    if (!listOpen && (focused || detector !== null || (talkKey && panel.search === ''))) {
+      const history = ctx.bumpHistory
+      const fires =
+        history && history !== 'unavailable' && detector ? (history.counts[detector] ?? 0) : '—'
+      const description = setting.short ?? setting.means
       const note = talkKey
         ? ctx.releases
           ? { mark: '✓', text: 'hold works here', tone: skin.done }
           : { mark: '▲', text: 'no key releases here — talking toggles', tone: skin.waiting }
         : wide
           ? { mark: '', text: wide, tone: skin.hint }
-          : { mark: '', text: setting.short ?? setting.means, tone: skin.hint }
+          : {
+              mark: '',
+              text: detector ? `${fires} · ${description}` : description,
+              tone: skin.hint,
+            }
       // Said under the control where that leaves it room to be read, and
       // under the name where it does not.
       const aligned = 1 + layout.label + GAP
-      const indent = !layout.stacked && form - aligned >= 32 ? aligned : 3
+      const indent = !detector && !layout.stacked && form - aligned >= 32 ? aligned : 3
       const room = form - indent - 1 - (note.mark ? 2 : 0)
       // A sentence is cut at two lines. A value takes the lines it takes,
       // because a value cut short is the thing this is here to stop — eight
@@ -607,6 +631,8 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
       body.push(...connectLines(ctx.connect, chosen, ctx, form), blank(form))
     }
   })
+
+  if (isBumps) body.push(...bumpLines(ctx, form, rows))
 
   // ── the foot of the form ──
   const foot = new Row(form, skin, pointer).space()

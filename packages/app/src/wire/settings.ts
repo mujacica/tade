@@ -31,6 +31,7 @@ import {
 import type { SuggestedSetting } from '@tade/core/model-suggestions'
 import { isCredential } from '@tade/web'
 import { CREDENTIAL, foldConfigChanges } from '@tade/workbench/config-changes'
+import { BUMP_GROUP } from '../bump-history.ts'
 import type { Frame } from '../frame.ts'
 import { checkTalkKey } from '../keys.ts'
 import { withTranscript } from '../model.ts'
@@ -47,6 +48,7 @@ import {
 import { keysPanel } from '../panels/small/state.ts'
 import { writeSetting } from '../settings.ts'
 import { tadeDid } from '../transcript.ts'
+import { shownBumps } from './bump-history.ts'
 import { recordChange } from './config-written.ts'
 import {
   type Actions,
@@ -178,6 +180,9 @@ export class Settings implements Subject {
       releases: this.deps.releases(),
       budgetWarnings: 0,
       domain: this.domainShown(panel, settings),
+      ...(panel.category === BUMP_GROUP && !panel.search
+        ? { bumpHistory: shownBumps(this.wire) }
+        : {}),
     }
   }
 

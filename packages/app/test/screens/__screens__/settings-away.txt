@@ -7,25 +7,25 @@
     │                            █│▌                          on: listening while this window is open, with the   █│    
    ⠋│  Models                    █│▌                          code to pair shown here                             █│    
     │                            █│▌                                                                              █│    
-    │  Orchestrator              █│ Who can reach it            ◉ loopback     ○ lan                              █│    
+    │  Task size bumps           █│ Who can reach it            ◉ loopback     ○ lan                              █│    
  ▸ S│                            █│                                                                               █│    
- ▸ A│  Queue                     █│ On your home network      ────████ on                                         █│    
+ ▸ A│  Orchestrator              █│ On your home network      ────████ on                                         █│    
  ▾ C│                            █│                                                                               █│    
-  M │  Checks                    █│ Port                        ‹   7654   ›                                      █│    
+  M │  Queue                     █│ Port                        ‹   7654   ›                                      █│    
   A │                            █│                                                                               █│    
-  M │  Voice                     █│ Trusted hostnames          none                                               █│    
+  M │  Checks                    █│ Trusted hostnames          none                                               █│    
     │                            █│                                                                               █│    
- ▾ F│  Window                    █│ Public name                none                                               █│    
+ ▾ F│  Voice                     █│ Public name                none                                               █│    
    ▾│                            █│                                                                               █│    
-    │▌ Away view                 █│ Passkey before acting       ‹   12   ›    hours                               █│    
-    │▌                           █│                                                                               █│    
-   ▸│  Intake                    █│ Notification signing key   generated when it is first needed                  ▕│    
-    │                            █│                                                                               ▕│    
-━   │  Projects              ● 1 █│ A PAIRED DEVICE MAY                                                           ▕│   ━
+    │  Window                    █│ Passkey before acting       ‹   12   ›    hours                               █│    
+    │                            █│                                                                               █│    
+   ▸│▌ Away view                 █│ Notification signing key   generated when it is first needed                  ▕│    
+    │▌                           █│                                                                               ▕│    
+━   │  Intake                    ▕│ A PAIRED DEVICE MAY                                                           ▕│   ━
     │                            ▕│ Act                       ────████ on                                         ▕│    
-    │  Journal                   ▕│                                                                               ▕│   ▕
+    │  Projects              ● 1 ▕│                                                                               ▕│   ▕
     │                            ▕│ Talk to Tade              ────████ on                                         ▕│   ▕
-    │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
+    │  Journal                   ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

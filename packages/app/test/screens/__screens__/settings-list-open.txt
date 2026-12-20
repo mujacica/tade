@@ -7,25 +7,25 @@
     │                            █│                 ✓ hold works here                                             ▕│    
    ⠋│  Models                    █│                                                                               ▕│    
     │                            █│ Mode              ◉ Hold to talk     ○ Press to start, press to stop          ▕│    
-    │  Orchestrator              █│                                                                               ▕│    
+    │  Task size bumps           █│                                                                               ▕│    
  ▸ S│                            █│▌Speech to text   whisper · base.en · on this machine  ▾          ↻ on restart ▕│    
- ▸ A│  Queue                     █│▌                ╭─  ───────────────────────────────────── ▴ ─╮                ▕│    
+ ▸ A│  Orchestrator              █│▌                ╭─  ───────────────────────────────────── ▴ ─╮                ▕│    
  ▾ C│                            █│ Language        │  ▏                                         │   ↻ on restart ▕│    
-  M │  Checks                    █│                 │ ON THIS MACHINE            private, no key │                ▕│    
+  M │  Queue                     █│                 │ ON THIS MACHINE            private, no key │                ▕│    
   A │                            █│ Whisper model   │▌ whisper · base.en · on this machine     ✓ │   ↻ on restart ▕│    
-  M │▌ Voice                     █│                 │ IN THE CLOUD                   needs a key │                ▕│    
-    │▌                           █│ Microphone      │  OpenAI · whisper-1                        │   ↻ on restart ▕│    
- ▾ F│  Window                    █│                 │  Groq · whisper-large-v3                   │                ▕│    
-   ▾│                            █│                 ╰────────────────────────────────────────────╯                ▕│    
-    │  Away view                 █│ Muted           ────████ on                                                   ▕│    
+  M │  Checks                    █│                 │ IN THE CLOUD                   needs a key │                ▕│    
+    │                            █│ Microphone      │  OpenAI · whisper-1                        │   ↻ on restart ▕│    
+ ▾ F│▌ Voice                     █│                 │  Groq · whisper-large-v3                   │                ▕│    
+   ▾│▌                           █│                 ╰────────────────────────────────────────────╯                ▕│    
+    │  Window                    █│ Muted           ────████ on                                                   ▕│    
     │                            █│                                                                               ▕│    
-   ▸│  Intake                    █│ Spoken replies  ────████ on                                                   ▕│    
+   ▸│  Away view                 █│ Spoken replies  ────████ on                                                   ▕│    
     │                            █│                                                                               ▕│    
-━   │  Projects              ● 1 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│   ━
+━   │  Intake                    ▕│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│   ━
     │                            ▕│                                                                               ▕│    
-    │  Journal                   ▕│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│   ▕
+    │  Projects              ● 1 ▕│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│   ▕
     │                            ▕│                                                                               ▕│   ▕
-    │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
+    │  Journal                   ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

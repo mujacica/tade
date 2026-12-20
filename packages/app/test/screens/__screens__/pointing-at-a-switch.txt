@@ -3,9 +3,9 @@
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  search settings            │ Telemetry                                                                      │────
  ▌ !│                             │                                                                                │    
- ▌  │  Agents             bypass █│▌Send to                     $TADE_TELEMETRY_DSN, or nothing i…   ↻ on restart █│    
-    │                            █│▌                           a Sentry DSN of yours, from that project’s Client  █│    
-   ⠋│  Models                    █│▌                           Keys; it is an ingest endpoint, not a key          █│    
+ ▌  │  Models                    ▕│▌Send to                     $TADE_TELEMETRY_DSN, or nothing i…   ↻ on restart █│    
+    │                            ▕│▌                           a Sentry DSN of yours, from that project’s Client  █│    
+   ⠋│  Task size bumps           █│▌                           Keys; it is an ingest endpoint, not a key          █│    
     │                            █│▌                                                                              █│    
     │  Orchestrator              █│ Reporter                     ◉ sentry     ○ none                 ↻ on restart █│    
  ▸ S│                            █│                                                                               █│    
@@ -22,7 +22,7 @@
    ▸│  Intake                    █│ Which Tade this is          laptop                               ↻ on restart ▕│    
     │                            █│                                                                               ▕│    
 ━   │  Projects              ● 1 █│ Read Sentry back           ────████ on                           ↻ on restart ▕│   ━
-    │                            ▕│                                                                               ▕│    
+    │                            █│                                                                               ▕│    
     │  Journal                   ▕│ Sentry organization         $SENTRY_ORG, or sentry-cli’s default              ▕│   ▕
     │                            ▕│                                                                               ▕│   ▕
     │▌ Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕

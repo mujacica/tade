@@ -13,6 +13,18 @@ import {
   pressOf,
   rowOf,
 } from '@tade/web'
+import {
+  BUMP_COUNT_WINDOW,
+  BUMP_GROUP,
+  BUMP_HISTORY_EMPTY,
+  BUMP_HISTORY_TITLE,
+  BUMP_HISTORY_UNAVAILABLE,
+  type BumpHistory,
+  bumpDetector,
+  bumpDetectorName,
+  bumpModels,
+  bumpTime,
+} from '../bump-history.ts'
 
 // Every setting, for a page: what each is now, what it is when nothing is set,
 // and the press that changes it. The rows are the Settings page's own
@@ -36,7 +48,7 @@ export function settingRev(group: Pick<SettingGroup, 'id'>, one: Setting): strin
 export function settingsPage(
   groups: readonly SettingGroup[],
   wanted: PlainWanted,
-  names: (scope: string) => string = (scope) => scope,
+  history?: BumpHistory | 'unavailable',
 ): PlainPage {
   const find = wanted.find.trim().toLowerCase()
   const first = groups[0]
@@ -64,9 +76,27 @@ export function settingsPage(
   }
   const parts = [...sections].map(([title, all]) =>
     partOf(title, title, {
-      rows: all.map(({ group, one }) => settingRow(group, one, find !== '')),
+      rows: all.map(({ group, one }) => {
+        const row = settingRow(group, one, find !== '')
+        const detector = at === BUMP_GROUP ? bumpDetector(one) : null
+        if (!detector) return row
+        return {
+          ...row,
+          name: 'Enabled',
+          facts: [
+            {
+              name: BUMP_COUNT_WINDOW,
+              words:
+                history && history !== 'unavailable' ? String(history.counts[detector] ?? 0) : '—',
+              tone: '',
+            },
+            ...row.facts,
+          ],
+        }
+      }),
     }),
   )
+  if (at === BUMP_GROUP) parts.push(bumpPart(open.settings, history))
   const scopes = find === '' ? (open.scoped?.scopes ?? []) : []
   const on = scopes.find((one) => one.id === scope) ?? scopes[0]
   return {
@@ -75,7 +105,7 @@ export function settingsPage(
     tabs: groups.map((one) => ({ at: one.id, words: one.title, on: one.id === at })),
     by: scopes.map((one) => ({
       at: `${open.id}/${one.id}`,
-      words: names(one.title),
+      words: one.title,
       on: one.id === on?.id,
     })),
     said: find === '' ? open.about : '',
@@ -86,6 +116,25 @@ export function settingsPage(
       wanted.from,
     ),
   }
+}
+
+function bumpPart(settings: readonly Setting[], history: BumpHistory | 'unavailable' | undefined) {
+  const rows = history && history !== 'unavailable' ? history.recent : []
+  return partOf('bump-history', BUMP_HISTORY_TITLE, {
+    said:
+      !history || history === 'unavailable'
+        ? BUMP_HISTORY_UNAVAILABLE
+        : rows.length === 0
+          ? BUMP_HISTORY_EMPTY
+          : '',
+    rows: rows.map((row) =>
+      rowOf(`bump:${row.seq}`, row.task, {
+        said: bumpTime(row.at),
+        long: bumpModels(row),
+        facts: [{ name: 'Detector', words: bumpDetectorName(settings, row.detector), tone: '' }],
+      }),
+    ),
+  })
 }
 
 const says = (group: SettingGroup, one: Setting): string =>

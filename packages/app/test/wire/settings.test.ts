@@ -57,6 +57,59 @@ describe('the window, and its settings', () => {
     expect(terminal.written).toContain('Models')
   })
 
+  it('opens size bumps from Models, edits them in place, and scrolls to recent model moves', async () => {
+    terminal.resize(138, 38)
+    await client.log.append({
+      type: 'task_bumped',
+      task: 'app/retry-slow-request',
+      detail: { detector: 'repeated_failure', from_model: 'demo/small', model: 'demo/medium' },
+    })
+    await start()
+    await until('the first frame', () => terminal.written.includes('Settings'))
+    const settings = find('Settings ')
+    click(settings.col + 1, settings.row)
+    await until('the settings', () => terminal.written.includes('Where agents work'))
+    const models = find('Models')
+    click(models.col + 1, models.row)
+    await until('the Models shortcut', () =>
+      screenOf(terminal.written).some(
+        (line) => line.includes('Models') && line.lastIndexOf('Task size bumps') > 70,
+      ),
+    )
+    const lines = screenOf(terminal.written)
+    const row = lines.findIndex(
+      (line) => line.includes('Models') && line.lastIndexOf('Task size bumps') > 70,
+    )
+    click((lines[row]?.lastIndexOf('Task size bumps') ?? -1) + 1, row)
+    await until('the detectors and their counts', () =>
+      shown(terminal).includes('1 · Detect repeated failures'),
+    )
+    terminal.press('\r')
+    await until('bumps off', () => !client.config.workers.bump.enabled)
+    terminal.press('\x1b[B')
+    terminal.press('\r')
+    await until('detector off', () => !client.config.workers.bump.repeated_failure)
+    terminal.press('\x1b[B')
+    terminal.press('\r')
+    terminal.press('\x15')
+    terminal.press('7')
+    terminal.press('\r')
+    await until('threshold saved', () => client.config.workers.bump.repeats === 7)
+    expect(await loadConfig(join(home, 'config.yaml'))).toMatchObject({
+      ok: true,
+      config: { workers: { bump: { repeats: 7 } } },
+    })
+    await until('the window recorded the change', async () =>
+      (await client.events({ types: ['config_changed'] })).some(
+        (line) => line.detail.path === 'workers.bump.repeats' && line.detail.by === 'window',
+      ),
+    )
+    for (let i = 0; i < 6; i++) terminal.press('\x1b[6~')
+    await until('the recent move', () => shown(terminal).includes('demo/small → demo/medium'))
+    expect(shown(terminal)).toContain('app/retry-slow-request')
+    expect(shown(terminal)).toMatch(/Repeated failure · .* UTC/)
+  })
+
   it('saves where agents work so the workbench starts the next one there', async () => {
     await start()
     await until('the first frame', () => terminal.written.includes('Settings'))

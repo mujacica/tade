@@ -465,6 +465,7 @@ export class TaskBumps {
         refs: back ? [] : move.evidence.refs,
         ...(!back && move.evidence.counts ? { counts: move.evidence.counts } : {}),
         by: back || move.evidence.detector === 'manual' ? 'orchestrator' : 'policy',
+        from_model: back ? move.model : move.before,
         model: back ? move.before : move.model,
         thinking: back ? move.beforeThinking : move.thinking,
         account: move.account,

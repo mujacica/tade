@@ -1,5 +1,6 @@
 import type { SettingGroup } from '@tade/core'
 import type { JudgeReplayFact } from '@tade/extensions-core'
+import type { BumpHistory } from '../bump-history.ts'
 import type { LineComment } from '../comments.ts'
 import type { ParsedDiff } from '../diff.ts'
 import type { EvalsView } from '../evaluations.ts'
@@ -120,6 +121,8 @@ export interface PanelContext {
   choices: readonly Choice[]
   /** Every setting, grouped, as it is now. */
   settings: readonly SettingGroup[]
+  /** Recorded task size bumps and detector fires; absent until the journal answers. */
+  bumpHistory?: BumpHistory | 'unavailable' | null
   /** Every account agents can run as, each harness's own sign-in first. */
   accounts: readonly AccountShown[]
   /**

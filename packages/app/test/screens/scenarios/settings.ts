@@ -1,7 +1,7 @@
 import { ConfigSchema, settingsOf } from '@tade/core'
 import { settingsPanel } from '../../../src/panels/settings/state.ts'
 import { awayFixture } from './away.ts'
-import { base, frame, type Scenario, utcDate } from './fixtures.ts'
+import { base, frame, NOW, type Scenario, utcDate } from './fixtures.ts'
 
 // Settings: the categories down the side, one of them open beside them, and
 // what the page does as the window narrows.
@@ -204,7 +204,36 @@ function awayOn() {
   return { ...fixture, devices: fixture.devices.slice(0, 1) }
 }
 
+const bumpFacts = {
+  ...settingsFacts(),
+  bumpHistory: {
+    counts: { repeated_failure: 1, jev_circles: 2 },
+    recent: [
+      {
+        seq: 20,
+        task: 'checkout/retry-stripe',
+        detector: 'repeated_failure',
+        at: NOW - 26 * 60_000,
+        fromModel: 'openrouter/mistral-small',
+        toModel: 'openrouter/sol',
+      },
+    ],
+  },
+}
+
 export const SETTINGS_SCREENS: Scenario[] = [
+  {
+    name: 'settings-task-size-bumps',
+    about: 'Automatic task size bumps: detector switches, editable thresholds and recorded fires.',
+    state: { ...base(), panel: settingsPanel('task-bumps') },
+    frame: frame({ panel: bumpFacts }),
+  },
+  {
+    name: 'settings-task-size-bump-history',
+    about: 'Recent task size bumps: the task, both models, the detector and when it happened.',
+    state: { ...base(), panel: { ...settingsPanel('task-bumps'), scroll: 100, following: false } },
+    frame: frame({ panel: bumpFacts }),
+  },
   {
     name: 'settings',
     about: 'Settings over the window: categories down the side, real controls on the right.',

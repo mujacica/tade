@@ -7,25 +7,25 @@
     │                            █│ Where the repository is   ~/src/search                           ↻ on restart █│    
    ⠋│  Models                    █│                                                                               █│    
     │                            █│ Shown as                  search                                              █│    
-    │  Orchestrator              █│                                                                               █│    
+    │  Task size bumps           █│                                                                               █│    
  ▸ S│                            █│ Brief                     none                                   ↻ on restart █│    
- ▸ A│  Queue                     █│                                                                               █│    
+ ▸ A│  Orchestrator              █│                                                                               █│    
  ▾ C│                            █│ Where agents work                                                             █│    
-  M │  Checks                    █│     ◉ as all projects do (checkout)                                           █│    
+  M │  Queue                     █│     ◉ as all projects do (checkout)                                           █│    
   A │                            █│     ○ checkout                                                                █│    
-  M │  Voice                     █│     ○ worktree                                                                █│    
+  M │  Checks                    █│     ○ worktree                                                                █│    
     │                            █│                                                                               ▕│    
- ▾ F│  Window                    █│▌What is pushed            never                                ▾              ▕│    
+ ▾ F│  Voice                     █│▌What is pushed            never                                ▾              ▕│    
    ▾│                            █│▌                         never: nothing of search reaches its remote; branch: ▕│    
-    │  Away view                 █│▌                         agents push the branch they are on; branch-and-revi… ▕│    
+    │  Window                    █│▌                         agents push the branch they are on; branch-and-revi… ▕│    
     │                            █│▌                                                                              ▕│    
-   ▸│  Intake                    █│ Worktree setup            what the project says                               ▕│    
+   ▸│  Away view                 █│ Worktree setup            what the project says                               ▕│    
     │                            █│                                                                               ▕│    
-━   │▌ Projects              ● 1 █│ Setup deadline             ‹   10   ›    minutes                              ▕│   ━
-    │▌                           ▕│                                                                               ▕│    
-    │  Journal                   ▕│ Agents at once             ‹   as many as are started   ›                     ▕│   ▕
-    │                            ▕│                                                                               ▕│   ▕
-    │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
+━   │  Intake                    ▕│ Setup deadline             ‹   10   ›    minutes                              ▕│   ━
+    │                            ▕│                                                                               ▕│    
+    │▌ Projects              ● 1 ▕│ Agents at once             ‹   as many as are started   ›                     ▕│   ▕
+    │▌                           ▕│                                                                               ▕│   ▕
+    │  Journal                   ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

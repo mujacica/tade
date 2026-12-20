@@ -7,7 +7,7 @@
    │                  ▕│                                                   █│   
    │  Window          ▕│▌Reporter                                        ↻ █│   
    │                  ▕│▌    ◉ sentry                                      █│   
-   │  Away view       █│▌    ○ none                                        ▕│╮  
+   │  Away view       ▕│▌    ○ none                                        ▕│╮  
  ▸ │                  █│▌  sentry sends through Sentry’s own SDK, imported ▕││  
  ▸ │  Intake          █│▌  only when there is a DSN; none sends nothing    ▕││  
  ▾ │                  █│▌                                                  ▕│╯  
