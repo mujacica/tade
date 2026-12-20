@@ -51,7 +51,9 @@ const SAID_MOST = 300
  * what it sends, `ended` why it closed. A string is why it was not opened —
  * nothing listens there, the box would not run the dialer, or it took past
  * `ms`. Closing the side ends the dialer, and with it the connection;
- * pausing it holds back what the port sends until it is resumed.
+ * pausing it holds back what the port sends until it is resumed, and what is
+ * written to it is `sent` once the dialer's pipe has taken it — later, where
+ * the port reads slower than it is written to.
  */
 export function reachIn(
   box: Sandbox,
@@ -72,6 +74,8 @@ export function reachIn(
     let connected = false
     let settled = false
     let said = ''
+    // Whoever waits on what was written to go on: told when the dialer's pipe drains.
+    const draining: (() => void)[] = []
     const settle = (answer: NodeTerminal | string) => {
       if (settled) return
       settled = true
@@ -87,6 +91,12 @@ export function reachIn(
       // does its read of the connection — the port's server is held back by TCP.
       pause: () => child.stdout.pause(),
       resume: () => child.stdout.resume(),
+      // Its pipe full, the dialer reads no faster than the port does, so a
+      // writer told to wait holds an upload back as far as the browser.
+      sent: (done) => {
+        if (!child.stdin.writableNeedDrain) return done()
+        draining.push(done)
+      },
       close: () => {
         if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM')
       },
@@ -96,6 +106,9 @@ export function reachIn(
       settle(`nothing answered on port ${port} in ${box.info.id} within ${Math.round(ms / 1000)}s`)
     }, ms)
     child.stdin.on('error', () => {})
+    child.stdin.on('drain', () => {
+      for (const done of draining.splice(0)) done()
+    })
     child.stderr.on('data', (chunk: Buffer) => {
       if (said.length < SAID_MOST) said += chunk.toString('utf8')
     })

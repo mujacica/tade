@@ -150,6 +150,56 @@ describe('reaching a port inside a box', () => {
     }
   })
 
+  it('says what was written has gone on only once a port that stopped reading takes it', async () => {
+    const total = 32 * 1024 * 1024
+    let taken = 0
+    let reading: (() => void) | null = null
+    const slow = createTcp((socket) => {
+      // Reads nothing until told to: what is written in fills every buffer on the way.
+      socket.pause()
+      socket.on('data', (data) => (taken += data.length))
+      reading = () => socket.resume()
+    })
+    await new Promise<void>((resolve) => slow.listen(0, '127.0.0.1', resolve))
+    try {
+      const box = await aBox('reach-6')
+      const side = (await reachIn(
+        box,
+        (slow.address() as AddressInfo).port,
+        () => {},
+        () => {},
+      )) as NodeTerminal
+      let gone = false
+      side.write(new Uint8Array(total))
+      side.sent?.(() => (gone = true))
+      await expect.poll(() => reading !== null, { timeout: 10_000 }).toBe(true)
+      // Not gone on across a whole other connection into the box made and
+      // answered: the port has taken none of it, so the dialer cannot either.
+      let other: string | null = null
+      const asked = (await reachIn(
+        box,
+        port,
+        () => {},
+        (why) => (other = why),
+      )) as NodeTerminal
+      asked.write(
+        new TextEncoder().encode('GET / HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n'),
+      )
+      await expect.poll(() => other, { timeout: 10_000 }).toBe('the connection closed')
+      expect(gone).toBe(false)
+      expect(taken).toBe(0)
+      ;(reading as unknown as () => void)()
+      await expect.poll(() => gone, { timeout: 30_000 }).toBe(true)
+      // And at once where nothing is waiting to be taken.
+      let again = false
+      side.sent?.(() => (again = true))
+      expect(again).toBe(true)
+      side.close()
+    } finally {
+      await new Promise((resolve) => slow.close(resolve))
+    }
+  })
+
   it('says nothing listens, in words, rather than opening', async () => {
     const box = await aBox('reach-3')
     const nothing = await freePort()

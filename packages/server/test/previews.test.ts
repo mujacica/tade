@@ -321,6 +321,30 @@ describe('a connection into a box', () => {
     stream.destroy()
   })
 
+  it('takes no more from the browser until the side has sent on what it was written', async () => {
+    const waiting: (() => void)[] = []
+    const written: number[] = []
+    const stream = new ReachedSocket()
+    stream.carried({
+      write: (data) => written.push(data.length),
+      resize: () => {},
+      close: () => {},
+      sent: (done) => void waiting.push(done),
+    })
+    let done = false
+    stream.write(Buffer.alloc(100), () => (done = true))
+    // A second write waits behind the first, unwritten, as a socket's would.
+    stream.write(Buffer.alloc(50))
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(written).toEqual([100])
+    expect(done).toBe(false)
+    waiting.shift()?.()
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(done).toBe(true)
+    expect(written).toEqual([100, 50])
+    stream.destroy()
+  })
+
   it('carries a side that cannot hold back as it is', () => {
     const stream = new ReachedSocket()
     stream.carried({ write: () => {}, resize: () => {}, close: () => {} })

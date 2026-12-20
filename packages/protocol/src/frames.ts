@@ -212,6 +212,12 @@ export const CAPABILITIES = [
    * device's `read` of a place on its rail down to it.
    */
   'reads',
+  /**
+   * It takes a node's `pause` and `resume` on a channel the node carries, and
+   * holds back what it writes there meanwhile — so a node sends them only to
+   * a server that says so, since one that does not know them ends the socket.
+   */
+  'holds',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 
@@ -468,6 +474,15 @@ export const ClientFrame = z.discriminatedUnion('t', [
     body: z.string().max(READ_MOST).nullable(),
     refused: z.string().min(1).max(300).nullable(),
   }),
+  /**
+   * Send nothing more on this channel until `resume`: what the node carries
+   * it to takes it slower than the server sends — a preview's upload into a
+   * box's port — and what the node is sent meanwhile it holds in memory.
+   * Sent only to a server whose welcome says `holds`.
+   */
+  z.strictObject({ t: z.literal('pause'), channel: z.int().min(1).max(255) }),
+  /** Send on this channel again, after `pause`. */
+  z.strictObject({ t: z.literal('resume'), channel: z.int().min(1).max(255) }),
 ])
 export type ClientFrame = z.infer<typeof ClientFrame>
 

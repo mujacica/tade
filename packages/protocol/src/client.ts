@@ -186,6 +186,13 @@ export interface NodeTerminal {
    */
   pause?(): void
   resume?(): void
+  /**
+   * Call `done` once what was written has gone on and more may be: at once
+   * where nothing holds it, later where what it is written into takes it
+   * slower than the server sends. Until then the server is told to `pause`
+   * the channel. Absent where nothing can be held back.
+   */
+  sent?(done: () => void): void
 }
 
 /**
@@ -1323,9 +1330,25 @@ export class LinkClient {
       return
     }
     said = true
+    // Writes not yet gone on, and whether the server was told to hold back for them.
+    let unsent = 0
+    let holding = false
     this.carried.set(channel, {
       write: (bytes) => {
-        if (writes) side.write(bytes)
+        if (!writes) return
+        side.write(bytes)
+        // Only a server that says it holds is told to: one that does not ends the socket on `pause`.
+        if (!side.sent || this.welcomed?.caps.holds !== true) return
+        unsent++
+        side.sent(() => {
+          unsent--
+          if (unsent > 0 || !holding) return
+          holding = false
+          if (this.socket === socket && open_) this.raw({ t: 'resume', channel })
+        })
+        if (unsent === 0 || holding) return
+        holding = true
+        this.raw({ t: 'pause', channel })
       },
       resize: (cols, rows) => side.resize(cols, rows),
       close: () => {

@@ -1887,6 +1887,50 @@ export function clientConformance(name: string, make: ClientMaker): void {
       ).toBe('nothing listens on port 9 in demo-x')
     })
 
+    it('as a node, has the server hold back what it writes to a port that takes it slower', async () => {
+      const got: number[] = []
+      const waiting: (() => void)[] = []
+      let send: ((data: Uint8Array) => void) | null = null
+      const { device } = await linked({
+        ask: async () => ({ boxes: [] }),
+        attach: async () => 'no lanes here',
+        reach: async (_box, _port, bytes) => {
+          send = bytes
+          return {
+            write: (data) => got.push(data.length),
+            resize: () => {},
+            close: () => {},
+            // The port has taken nothing yet: whatever was written waits.
+            sent: (done) => void waiting.push(done),
+          }
+        },
+      })
+      const session = server.backend.nodes.get(device)
+      if (!session) throw new Error('the server holds no node for the device')
+      let back = 0
+      const side = await session.reach(
+        'demo-x',
+        5173,
+        (data) => (back += data.length),
+        () => {},
+      )
+      if (typeof side === 'string') throw new Error(side)
+      side.write(new Uint8Array(1_000))
+      await until(() => got.length === 1 && waiting.length === 1, 'the upload at the node')
+      // Anything the node sends after its `pause` arrives after it.
+      ;(send as unknown as (data: Uint8Array) => void)(new Uint8Array(1))
+      await until(() => back === 1, 'a byte sent after the pause')
+      let gone = false
+      side.sent?.(() => (gone = true))
+      ;(send as unknown as (data: Uint8Array) => void)(new Uint8Array(1))
+      await until(() => back === 2, 'another byte, a round trip later')
+      expect(gone).toBe(false)
+      // The port took it: the node says go on, and the server's writer is let go.
+      for (const done of waiting.splice(0)) done()
+      await until(() => gone, 'the write let go once the node said resume')
+      side.close()
+    })
+
     it('as a node, gives its own journal and hears what the server took', async () => {
       await linked({ ask: async () => ({ boxes: [] }), attach: async () => 'no lanes here' })
       // `linked` links every device as `client`: a node's name is its label.
