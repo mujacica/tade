@@ -15,14 +15,14 @@ import { NotionDocuments, notionId } from '@tade/integrations-notion'
 import {
   copiesOf,
   copyOf,
-  type Database,
+  copySaid,
   fetchedSaid,
-  knowledgeDbPath,
   markChanged,
-  openKnowledgeDb,
+  oneLookAtATime,
   reconciledAt,
   search,
   syncDocuments,
+  withKnowledgeDb,
 } from '@tade/knowledge'
 
 // Notion in the knowledge layer (Tade Server design §5.5): the pages and
@@ -86,46 +86,8 @@ function needsToken(): string {
   return `Notion needs an internal connection's token: set $${NOTION_CONNECTION.env[0]}, or paste it in the server's Setup (webhooks › Notion)`
 }
 
-/**
- * One look at a time per home: the watch stands in every project, and two
- * looks at once would fetch the same pages twice and write one database from
- * two places.
- */
-const queues = new Map<string, Promise<unknown>>()
-function oneAtATime<T>(home: string, work: () => Promise<T>): Promise<T> {
-  const before = queues.get(home) ?? Promise.resolve()
-  const after = before.then(work, work)
-  // The next look waits for this one whichever way it ends; how it ended is
-  // this caller's to hear, through `after`, and the queue keeps it as a value.
-  queues.set(
-    home,
-    after.then(
-      () => null,
-      (ended: unknown) => ended,
-    ),
-  )
-  return after
-}
-
-/** `knowledge.db`, opened for one piece of work and closed after it. */
-async function withDb<T>(
-  ctx: ExtensionContext,
-  work: (db: Database) => Promise<T> | T,
-): Promise<T> {
-  const db = openKnowledgeDb(knowledgeDbPath(ctx.home))
-  try {
-    return await work(db)
-  } finally {
-    db.close()
-  }
-}
-
-/** A copy's times, as an answer says them. */
-function when(copy: { fetched: number; edited: number | null }, now: number): string {
-  const edited =
-    copy.edited === null ? '' : `, edited ${new Date(copy.edited).toISOString().slice(0, 16)}Z`
-  return `${fetchedSaid(copy.fetched, now)}${edited}`
-}
+/** One look at a time per home, Notion's own queue (`oneLookAtATime`). */
+const oneAtATime = oneLookAtATime()
 
 export const notionExtension: TadeExtension = {
   name: 'notion',
@@ -198,7 +160,7 @@ export const notionExtension: TadeExtension = {
         oneAtATime(ctx.home, async () => {
           const notion = source(ctx)
           const rang = ctx.rang ?? []
-          const report = await withDb(ctx, async (db) => {
+          const report = await withKnowledgeDb(ctx.home, async (db) => {
             const now = ctx.now()
             const fresh = rang.filter((id) => {
               const copy = copyOf(db, notion.name, id)
@@ -255,7 +217,7 @@ export const notionExtension: TadeExtension = {
       ),
       for: ['orchestrator', 'agent'],
       run: (input, ctx) =>
-        withDb(ctx, (db) => {
+        withKnowledgeDb(ctx.home, (db) => {
           const limit = Math.min(Math.max(Number(input.limit) || 10, 1), 50)
           const hits = search(db, String(input.query), { kinds: ['document'], limit: limit * 2 })
             .filter((hit) => hit.key.startsWith('doc:notion:'))
@@ -274,7 +236,7 @@ export const notionExtension: TadeExtension = {
           }
           const lines = hits.map(
             (hit) =>
-              `- **${hit.title}** (${when(hit, now)}) ${hit.url ?? ''}\n  id \`${hit.key.slice('doc:notion:'.length)}\` · ${hit.snippet.replace(/\s+/g, ' ')}`,
+              `- **${hit.title}** (${copySaid(hit, now)}) ${hit.url ?? ''}\n  id \`${hit.key.slice('doc:notion:'.length)}\` · ${hit.snippet.replace(/\s+/g, ' ')}`,
           )
           return {
             text: `${MATERIAL}\n\n${lines.join('\n')}\n\n${kept}`,
@@ -304,7 +266,7 @@ export const notionExtension: TadeExtension = {
         if (input.fresh === true) {
           const notion = source(ctx)
           await oneAtATime(ctx.home, () =>
-            withDb(ctx, async (db) => {
+            withKnowledgeDb(ctx.home, async (db) => {
               markChanged(db, notion.name, [id], ctx.now())
               const report = await syncDocuments(db, notion, { now: ctx.now, most: 1 })
               if (report.failed.length > 0)
@@ -314,7 +276,7 @@ export const notionExtension: TadeExtension = {
             }),
           )
         }
-        return withDb(ctx, (db) => {
+        return withKnowledgeDb(ctx.home, (db) => {
           const copy = copyOf(db, 'notion', id)
           if (copy === null) {
             throw new Error(
@@ -324,7 +286,7 @@ export const notionExtension: TadeExtension = {
           const now = ctx.now()
           const partial = copy.partial ? `\n\n_Not all of it could be read: ${copy.partial}._` : ''
           return {
-            text: `${MATERIAL}\n\n# ${copy.title}\n\n${when(copy, now)} · ${copy.url ?? ''}\n\n${copy.body}${partial}`,
+            text: `${MATERIAL}\n\n# ${copy.title}\n\n${copySaid(copy, now)} · ${copy.url ?? ''}\n\n${copy.body}${partial}`,
             said: `${copy.title}, ${fetchedSaid(copy.fetched, now)}`,
             ...(copy.url ? { links: [{ title: copy.title, url: copy.url }] } : {}),
             data: { ...copy, body: undefined },
@@ -371,7 +333,7 @@ export const notionExtension: TadeExtension = {
           throw err
         }
         // Read back by the next look, so it is found like any other page.
-        await withDb(ctx, (db) => markChanged(db, notion.name, [saved.id], ctx.now()))
+        await withKnowledgeDb(ctx.home, (db) => markChanged(db, notion.name, [saved.id], ctx.now()))
         return {
           text: `Saved to Notion as “${title}”: ${saved.url}`,
           links: [{ title, url: saved.url }],
@@ -387,7 +349,7 @@ export const notionExtension: TadeExtension = {
   brief: async (ctx) =>
     token(ctx) === null
       ? []
-      : withDb(ctx, (db) => {
+      : withKnowledgeDb(ctx.home, (db) => {
           const at = reconciledAt(db, 'notion')
           const now = ctx.now()
           // Said only when the copies have fallen behind: two missed reconciles.

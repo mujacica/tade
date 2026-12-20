@@ -1,5 +1,5 @@
 import type { DocRef, DocumentSource, FetchedDoc } from '@tade/integrations-core'
-import type { Database } from './db.ts'
+import { type Database, knowledgeDbPath, openKnowledgeDb } from './db.ts'
 import { formatSource, type Page, type Source } from './pages.ts'
 import { putDoc, removeDoc } from './search.ts'
 
@@ -312,4 +312,48 @@ export function fetchedSaid(fetched: number, now: number): string {
   const day = new Date(fetched)
   const month = day.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })
   return `fetched ${day.getUTCDate()} ${month}${day.getUTCFullYear() === new Date(now).getUTCFullYear() ? '' : ` ${day.getUTCFullYear()}`}`
+}
+
+/** A copy's times, as an answer says them: when it was fetched, and when it was edited where it came from. */
+export function copySaid(copy: { fetched: number; edited: number | null }, now: number): string {
+  const edited =
+    copy.edited === null ? '' : `, edited ${new Date(copy.edited).toISOString().slice(0, 16)}Z`
+  return `${fetchedSaid(copy.fetched, now)}${edited}`
+}
+
+/** `knowledge.db` under `home`, opened for one piece of work and closed after it. */
+export async function withKnowledgeDb<T>(
+  home: string,
+  work: (db: Database) => Promise<T> | T,
+): Promise<T> {
+  const db = openKnowledgeDb(knowledgeDbPath(home))
+  try {
+    return await work(db)
+  } finally {
+    db.close()
+  }
+}
+
+/**
+ * One look at a time per home, for one source: its watch stands in every
+ * project, and two looks at once would fetch the same pages twice and write
+ * one database from two places. Each source makes its own, so one source's
+ * long look never holds up another's.
+ */
+export function oneLookAtATime(): <T>(home: string, work: () => Promise<T>) => Promise<T> {
+  const queues = new Map<string, Promise<unknown>>()
+  return <T>(home: string, work: () => Promise<T>): Promise<T> => {
+    const before = queues.get(home) ?? Promise.resolve()
+    const after = before.then(work, work)
+    // The next look waits for this one whichever way it ends; how it ended is
+    // this caller's to hear, through `after`, and the queue keeps it as a value.
+    queues.set(
+      home,
+      after.then(
+        () => null,
+        (ended: unknown) => ended,
+      ),
+    )
+    return after
+  }
 }
