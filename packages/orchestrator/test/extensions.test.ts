@@ -13,6 +13,7 @@ import {
   extensionWorkbench,
   loadExtensions,
   oneExtensionsFolder,
+  orchestratorExtensions,
   workbenchExtensions,
   writtenTools,
 } from '../src/extensions.ts'
@@ -360,5 +361,63 @@ describe('setting Sentry up', () => {
     }
     // And turning the extension itself off, which is a setting like any other.
     expect(shown).toContain('extensions.sentry.enabled')
+  })
+})
+
+describe('skills for brokered servers', () => {
+  it('adds the Sentry skill to both audiences while ready, without moving older skills to the orchestrator', async () => {
+    const home = tmp('wx-mcp-skills-')
+    const root = tmp('wx-mcp-skills-builtin-')
+    mkdirSync(join(root, 'skills', 'existing'), { recursive: true })
+    writeFileSync(
+      join(root, 'skills', 'existing', 'SKILL.md'),
+      '---\nname: existing\ndescription: An older agent skill.\n---\n',
+    )
+    const host = await ExtensionHost.load({
+      builtin: [
+        {
+          name: 'existing',
+          title: 'Existing',
+          description: 'An older extension.',
+          root,
+          harness: { durable: { skills: ['skills/existing'] } },
+        },
+      ],
+      brokered: [
+        {
+          name: 'mcp-sentry',
+          title: 'Sentry (MCP)',
+          description: 'Sentry through a brokered server.',
+          tools: [
+            {
+              name: 'mcp_sentry_whoami',
+              description: 'Who is connected.',
+              parameters: { type: 'object', properties: {} },
+              for: ['agent', 'orchestrator'],
+              run: async () => ({ text: 'ok' }),
+            },
+          ],
+        },
+      ],
+      config: { extensions: {}, projects: {} },
+      home,
+    })
+    const agentExtras = () =>
+      workbenchExtensions(host, home, () => null).extras({
+        project: 'shop',
+        task: 'shop/test',
+        cwd: home,
+        harness: 'durable',
+      })
+    const folder = (path: string) => path.split('/').at(-1)
+
+    expect(orchestratorExtensions(host, home, 'durable').extras.skills?.map(folder)).toEqual([
+      'sentry',
+    ])
+    expect(agentExtras()?.skills?.map(folder)).toEqual(['existing', 'sentry'])
+
+    host.useServers({ sentry: { enabled: false } })
+    expect(orchestratorExtensions(host, home, 'durable').extras.skills).toBeUndefined()
+    expect(agentExtras()?.skills?.map(folder)).toEqual(['existing'])
   })
 })

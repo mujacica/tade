@@ -208,6 +208,15 @@ const lines: string[] = [
   '[sentry-mcp](https://github.com/getsentry/sentry-mcp) and [CLI](https://github.com/getsentry/cli) do;',
   'they were read as a reference, and no code was copied from them.',
   '',
+  '## Borrowed work',
+  '',
+  '| Work | Used for | Licence |',
+  '|---|---|---|',
+  '| [Junior](https://github.com/getsentry/junior) at `f6836eb` | Cloudflare, Sentry and Linear skill know-how in `@tade/extension-mcp-skills`, rewritten for Tade’s brokered tools | Apache-2.0 |',
+  '',
+  'Every borrowed Markdown file carries its Apache-2.0 header, a line saying it was changed for',
+  'Tade, and the Junior path it came from. Junior’s code was read at the pinned commit and never run.',
+  '',
   '## Type',
   '',
   'Drawn by the Desk, the page at `/next`, and served by Tade itself so nothing is loaded from',
@@ -231,6 +240,19 @@ const lines: string[] = [
 for (const one of TYPE) {
   lines.push(`### ${one.name}`, '', 'Licence: OFL-1.1', '', '```', licence(one.file), '```', '')
 }
+
+lines.push(
+  '### Junior',
+  '',
+  'Licence: Apache-2.0',
+  '',
+  'Source: https://github.com/getsentry/junior at `f6836eb`',
+  '',
+  '```',
+  licence('junior-apache-2.0.txt'),
+  '```',
+  '',
+)
 
 writeFileSync(join(root, NOTICES), `${lines.join('\n')}\n`)
 console.log(`${NOTICES}: ${page.count} packages`)

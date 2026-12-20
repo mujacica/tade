@@ -25,6 +25,7 @@ import {
 import { checksExtension } from '@tade/extension-checks'
 import { depsExtension } from '@tade/extension-deps'
 import { jevExtension } from '@tade/extension-jev'
+import { mcpSkillPaths } from '@tade/extension-mcp-skills'
 import { machineWatch, resourcesExtension } from '@tade/extension-resources'
 import { reviewExtension } from '@tade/extension-review'
 import { sentryExtension } from '@tade/extension-sentry'
@@ -344,6 +345,15 @@ export function writeToolList(host: ExtensionHost, audience: Audience, home: str
   return path
 }
 
+/** Tade's skills for servers ready now, beside any skills an agent already had. */
+function skillsFor(
+  host: ExtensionHost,
+  harness: string,
+  inherited: readonly string[] = [],
+): string[] {
+  return [...new Set([...inherited, ...mcpSkillPaths(host.list(), harness)])]
+}
+
 /** What the orchestrator gets from the extensions: a paragraph about them, and their tools. */
 export function orchestratorExtensions(
   host: ExtensionHost,
@@ -351,10 +361,12 @@ export function orchestratorExtensions(
   harness: string,
 ): { prompt: string; extras: WorkerExtras } {
   const pieces = host.harness(harness)
+  const skills = skillsFor(host, harness)
   return {
     prompt: host.orchestratorPrompt(),
     extras: {
       tools: writeToolList(host, 'orchestrator', home),
+      ...(skills.length > 0 ? { skills } : {}),
       ...(pieces.extensions.length > 0 ? { extensions: pieces.extensions } : {}),
     },
   }
@@ -449,11 +461,12 @@ export function workbenchExtensions(
       // since the window opened is what the next agent gets.
       const tools = writeToolList(host, 'agent', home)
       const pieces = host.harness(harness)
+      const skills = skillsFor(host, harness, pieces.skills)
       const instructions = host.agentPrompt({ name: project, root: cwd }, { boxed: !!boxed })
       return {
         tools,
         ...(instructions ? { instructions } : {}),
-        ...(pieces.skills.length > 0 ? { skills: pieces.skills } : {}),
+        ...(skills.length > 0 ? { skills } : {}),
         ...(pieces.extensions.length > 0 ? { extensions: pieces.extensions } : {}),
       }
     },

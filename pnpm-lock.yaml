@@ -596,6 +596,16 @@ importers:
         specifier: workspace:*
         version: link:../../workbench
 
+  packages/extensions/mcp-skills:
+    dependencies:
+      '@tade/extensions-core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@tade/mcp-core':
+        specifier: workspace:*
+        version: link:../../mcp/core
+
   packages/extensions/notion:
     dependencies:
       '@tade/core':
@@ -1019,6 +1029,9 @@ importers:
       '@tade/extension-jev':
         specifier: workspace:*
         version: link:../extensions/jev
+      '@tade/extension-mcp-skills':
+        specifier: workspace:*
+        version: link:../extensions/mcp-skills
       '@tade/extension-resources':
         specifier: workspace:*
         version: link:../extensions/resources

@@ -217,6 +217,9 @@ export const FLOOR: Record<string, number> = {
   'packages/drivers/pty': 94,
   'packages/extensions/core': 93,
   'packages/extensions/resources': 93,
+  // The small server-skill registry: its tests drive ready, off, the wrong
+  // source and the wrong harness, and read every shipped skill file.
+  'packages/extensions/mcp-skills': 98,
   'packages/extensions/jev': 94,
   // 94 -> 98 when 385daffd's tests of what Jev does took it from 93.9 to 99.5
   // and left the floor behind: 5.5 points of slack against the ratchet's 4.

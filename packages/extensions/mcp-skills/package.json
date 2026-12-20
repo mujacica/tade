@@ -1,0 +1,16 @@
+{
+  "name": "@tade/extension-mcp-skills",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@tade/extensions-core": "workspace:*"
+  },
+  "devDependencies": {
+    "@tade/mcp-core": "workspace:*"
+  }
+}
