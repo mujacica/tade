@@ -24,12 +24,21 @@ const was = {
 let doc: StillDocument
 let keyboard = true
 let frames: (() => void)[] = []
+let fakeTimers = false
 /** Every frame asked for, and the ones those ask for. */
 const framed = () => {
-  for (let n = 0; n < 20 && frames.length > 0; n += 1) {
-    const now = frames
-    frames = []
-    for (const run of now) run()
+  const drain = () => {
+    for (let n = 0; n < 20 && frames.length > 0; n += 1) {
+      const now = frames
+      frames = []
+      for (const run of now) run()
+    }
+  }
+  if (fakeTimers) vi.runAllTimers()
+  drain()
+  if (fakeTimers) {
+    vi.runAllTimers()
+    drain()
   }
 }
 
@@ -340,6 +349,7 @@ describe('the box', () => {
   })
 
   it('has the height of a draft put back while it was hidden, once it is on the screen', () => {
+    vi.useFakeTimers()
     let seen: (() => void) | null = null
     const had = Reflect.get(globalThis, 'ResizeObserver')
     class Watching {
@@ -362,15 +372,19 @@ describe('the box', () => {
       wide(340)
       tall(96)
       seen!()
+      vi.runAllTimers()
       expect(high()).toBe('96px')
       // The same width again is its own new height, and nothing to read.
       tall(48)
       seen!()
+      vi.runAllTimers()
       expect(high()).toBe('96px')
       wide(700)
       seen!()
+      vi.runAllTimers()
       expect(high()).toBe('48px')
     } finally {
+      vi.useRealTimers()
       Reflect.set(globalThis, 'ResizeObserver', had)
     }
   })
@@ -465,6 +479,15 @@ describe('the box', () => {
 })
 
 describe('the list that keeps only what is near the screen', () => {
+  beforeEach(() => {
+    fakeTimers = true
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    fakeTimers = false
+    vi.useRealTimers()
+  })
+
   const ROW = 50
   const ROOM = 400
 

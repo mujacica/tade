@@ -184,6 +184,7 @@ export const AWAY_MODULES = new Set([
   'next/docs.js',
   'next/folds.js',
   'next/in-time.js',
+  'next/inbox.js',
   'next/make.js',
   'next/outbox.js',
   'next/over.js',

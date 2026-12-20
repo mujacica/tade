@@ -17,7 +17,7 @@ export function agentMenuOf(ctx, on) {
   const head = el('div', { class: 'over-head' })
   const title = el('h2')
   const back = button('Back', { does: () => void list() })
-  const close = button('Close', { does: () => node.close() })
+  const close = button('Close', { kind: 'sheet-close', does: () => node.close() })
   into(head, title, back, close)
   const body = el('div', { class: 'over-body' })
   const came = el('p', { class: 'came wmenu-came', attrs: { role: 'status' } })

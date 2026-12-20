@@ -1260,6 +1260,7 @@ declare module '*/assets/next/restart-hidden.js' {
 
 declare module '*/assets/next/over.js' {
   export const FIND_PAGE: number
+  export function dialogOf(klass: string, label: string, opts?: { swipe?: boolean }): any
   export interface Found {
     name: string
     said: string
@@ -2234,6 +2235,14 @@ declare module '*/assets/full-grid.js' {
 
 declare module '*/assets/next/rail.js' {
   export const HERE: 'here'
+  export function sheetFace(ctx: unknown): ReturnType<typeof inboxFace>
+  export function sheetOnInbox(ctx: unknown): boolean
+  export function sheetOf(ctx: unknown): {
+    node: any
+    open(): void
+    close(): void
+    update(tiles: unknown, face?: unknown, onInbox?: boolean): void
+  }
   /** A rail's place, as `PlaceRowSchema` sends one. */
   export interface PlaceAgentRow {
     task: string
@@ -2420,6 +2429,12 @@ declare module '*/assets/next/rail.js' {
 declare module '*/assets/next/make.js' {
   export const MARK_GLYPHS: Record<string, string>
   export const KEEP_IT: string
+  export const SHEET_SWIPE: number
+  export function sheetGestures(
+    node: any,
+    close: () => void,
+    opts?: { swipe?: boolean; outside?: any; handle?: any },
+  ): { close: () => void }
   export function confirmsOn(name: string): void
   export function sureQuestion(words: string, sure: string | undefined): string
   export function sureMain(words: string, on?: string): string

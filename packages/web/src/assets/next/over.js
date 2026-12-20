@@ -5,17 +5,15 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
 import { docPath } from './docs.js'
 import { askInTime } from './in-time.js'
-import { button, kbd } from './make.js'
+import { button, kbd, sheetGestures } from './make.js'
 import { docIdOf, HOME, toggled } from './place.js'
 import { plainPath } from './plain.js'
 import { whereOn } from './rail.js'
 
-/** A dialog closed by Escape, by its own press, or by a press outside it. */
-export function dialogOf(klass, label) {
+/** A dialog with the same outside, Escape and phone-swipe behaviour as every sheet. */
+export function dialogOf(klass, label, opts = {}) {
   const node = el('dialog', { class: `over ${klass}`, attrs: { 'aria-label': label } })
-  node.addEventListener('click', (event) => {
-    if (event.target === node) node.close()
-  })
+  sheetGestures(node, () => node.close(), opts)
   return node
 }
 
@@ -26,7 +24,7 @@ export function dialogOf(klass, label) {
 export function filterOf(ctx) {
   const node = dialogOf('filter', 'Filter by project')
   const head = el('div', { class: 'over-head' })
-  const close = button('Done', { kind: 'main', does: () => node.close() })
+  const close = button('Done', { kind: 'main sheet-close', does: () => node.close() })
   const all = button('Show all', {
     does: () => ctx.filter({ projects: [] }),
   })
@@ -221,7 +219,8 @@ export function documentsFound(page) {
  * in the conversations is behind one row of its own.
  */
 export function findOf(ctx) {
-  const node = dialogOf('find', 'Find')
+  // Find is a full-screen page on a phone, not a bottom sheet: its Close stays.
+  const node = dialogOf('find', 'Find', { swipe: false })
   const line = el('div', { class: 'find-line' })
   const input = el('input', {
     class: 'find-in',

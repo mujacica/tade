@@ -569,3 +569,56 @@ body:not(.on-talk) .tade .ti-line {
   text-align: left;
   justify-items: start;
 }
+
+/* A phone's keyboard leaves one flex column, not overlays. The stronger nav
+   selector is needed beside body.on-screen .tabs in work.css. Newest takes its
+   own row above the composer; the composer scrolls inside a bounded dock. */
+@media (max-width: 720px) {
+  .keyboard-up body .tabs {
+    display: none;
+  }
+  .tade,
+  .pane {
+    overflow: hidden;
+  }
+  .talk-scroll,
+  .work-scroll {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  .tade > .latest,
+  .work > .latest {
+    position: static;
+    align-self: flex-end;
+    flex: none;
+    margin: 0 var(--s4) var(--s1);
+  }
+  .tade > .latest[hidden],
+  .work > .latest[hidden] {
+    display: flex !important;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .keyboard-up .tade:focus-within > .latest,
+  .keyboard-up .pane:focus-within .work > .latest {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .tade .talk-dock,
+  .pane > .dock {
+    max-height: min(42dvh, calc(var(--room, 100dvh) - 180px));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  .talk-row,
+  .composer {
+    gap: 0;
+  }
+  .talk-field textarea,
+  .composer textarea {
+    padding-left: 0;
+    padding-right: var(--s1);
+    text-align: left;
+  }
+}

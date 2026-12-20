@@ -250,3 +250,184 @@
     display: none;
   }
 }
+
+/* The agent-only phone strip is lazy with this sheet, not part of the first
+   page's wire budget. The machine press is in the strip; no scroll handler
+   moves the old top bar or lays the page out again. */
+@media (max-width: 720px) {
+  body.on-agent .top {
+    display: none;
+  }
+  .agent-bar.is-compact {
+    display: flex;
+    flex: none;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: var(--s1);
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: var(--s1) var(--s2);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+  }
+  .agent-bar.is-compact::-webkit-scrollbar {
+    display: none;
+  }
+  body.on-agent .agent-bar.is-compact {
+    padding-top: calc(var(--s1) + var(--sat));
+  }
+  .agent-bar.is-compact > .mh,
+  .agent-bar.is-compact > .mtabs,
+  .agent-bar.is-compact > .mtabs > .mruns,
+  .agent-bar.is-compact > .mh > .acts,
+  .agent-bar.is-compact > .mh > .mtools {
+    display: contents;
+  }
+  .agent-bar.is-compact > .mh[hidden],
+  .agent-bar.is-compact > .mtabs[hidden],
+  .agent-bar.is-compact > .mtabs > .mruns[hidden] {
+    display: none;
+  }
+  .agent-bar.is-compact .agent-machine {
+    order: -2;
+    display: inline-flex;
+    flex: none;
+    gap: var(--s1);
+    min-height: 44px;
+    padding: 0 var(--s1);
+    font-size: var(--fs1);
+  }
+  .agent-bar.is-compact .agent-machine .brand {
+    width: 18px;
+    height: 18px;
+  }
+  .agent-bar.is-compact .back {
+    order: -1;
+    flex: none;
+  }
+  .agent-bar.is-compact .mh h2 {
+    order: 0;
+    flex: 0 1 132px;
+    min-width: 72px;
+    max-width: 132px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow-wrap: normal;
+    font-size: var(--fs2);
+    line-height: 20px;
+  }
+  .agent-bar.is-compact .head-state {
+    order: 1;
+    flex: none;
+    min-height: 28px;
+    padding: 0 var(--s1);
+    font-size: var(--fs1);
+  }
+  .agent-bar.is-compact .sub {
+    order: 2;
+    flex: none;
+    margin: 0;
+    font-size: var(--fs1);
+    white-space: nowrap;
+  }
+  .agent-bar.is-compact .persona-mark {
+    display: none;
+  }
+  .agent-bar.is-compact .acts > .btn {
+    order: 3;
+    flex: none;
+  }
+  .agent-bar.is-compact .mtools > .btn {
+    order: 4;
+    flex: none;
+  }
+  .agent-bar.is-compact .head-primary {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 var(--s2);
+    justify-content: center;
+  }
+  .agent-bar.is-compact .head-primary.is-stop .ic {
+    display: inline-flex;
+  }
+  .agent-bar.is-compact .head-primary.is-stop .btn-words {
+    display: none;
+  }
+  .agent-bar.is-compact .head-primary:not(.is-stop) .btn-words,
+  .agent-bar.is-compact .mtools > .btn {
+    font-size: var(--fs1);
+  }
+  .agent-bar.is-compact .about-toggle {
+    display: inline-flex;
+    min-width: 44px;
+    justify-content: center;
+  }
+  .agent-bar.is-compact .about-toggle.is-open .ic {
+    transform: rotate(180deg);
+  }
+  .agent-bar.is-compact .mtabs > .tree-tab {
+    order: 5;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 var(--s2);
+    border-bottom-width: 2px;
+    font-size: var(--fs1);
+    white-space: nowrap;
+  }
+  .agent-bar.is-compact .mruns > :is(.run-pick, .ctx, .macct) {
+    order: 6;
+    flex: none;
+  }
+  .wtop:not(.is-line) > .about {
+    display: none;
+  }
+  .wtop:not(.is-line) > .about[open] {
+    display: block;
+    flex: none;
+  }
+  .wtop:not(.is-line) > .about[hidden] {
+    display: none;
+  }
+  .wtop:not(.is-line) > .about[open] > summary {
+    display: none;
+  }
+  .wtop:not(.is-line) > .about[open] > .about-body {
+    max-height: 30dvh;
+    padding: var(--s2) var(--s4);
+  }
+  .wtop:not(.is-line) > .head-came {
+    padding: var(--s1) var(--s4);
+    font-size: var(--fs1);
+  }
+}
+
+/* This sheet arrives after agent.css, so the phone strip's vitals rules live
+   here too: the base .mruns display must not put a second flex row back. */
+@media (max-width: 720px) {
+  .agent-bar.is-compact .mruns {
+    display: contents;
+  }
+  .agent-bar.is-compact .mruns[hidden] {
+    display: none;
+  }
+  .agent-bar.is-compact .mruns .run-pick {
+    min-height: 44px;
+    padding: 0 var(--s2);
+    font: var(--fs1) / 1 var(--mono);
+  }
+  .agent-bar.is-compact .ctx-meter {
+    display: none;
+  }
+  .agent-bar.is-compact .macct {
+    padding: 0 var(--s2);
+    border-left: 0;
+    font-size: var(--fs1);
+  }
+}

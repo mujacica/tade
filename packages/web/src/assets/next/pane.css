@@ -560,6 +560,15 @@
   .dock {
     padding-bottom: var(--s3);
   }
+  .scroll {
+    padding: var(--s3) var(--s4) var(--s5);
+  }
+  .decide {
+    padding: var(--s3) var(--s4);
+  }
+  .dock {
+    padding: var(--s1) var(--s4) var(--s2);
+  }
 }
 @media (max-height: 520px) {
   .mh {
@@ -611,6 +620,11 @@
     align-items: center;
     min-height: 44px;
     min-width: 44px;
+  }
+}
+@media (max-width: 720px) and (pointer: coarse) {
+  .composer textarea {
+    padding: var(--s2) var(--s3);
   }
 }
 .keyboard-up .dock {

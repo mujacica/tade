@@ -19,6 +19,8 @@ const OVER = 700
 const FOOT = 30
 /** How long after a person's own move a scroll is still theirs. */
 const THEIRS_MS = 1_500
+/** How long a scroll is allowed to settle before the list is measured again. */
+const SCROLL_MS = 24
 
 /** The top of every item, and the whole height after the last. */
 export function spansOf(heights) {
@@ -79,6 +81,7 @@ export function vlistOf(opts) {
   let lastAll = 0
   let lastRoom = 0
   let due = 0
+  let scrollDue = null
   let width = 0
 
   for (const kind of ['wheel', 'touchstart', 'touchmove', 'pointerdown', 'keydown']) {
@@ -90,9 +93,20 @@ export function vlistOf(opts) {
       { passive: true },
     )
   }
-  scroll.addEventListener(
-    'scroll',
-    () => {
+  // The listener only schedules a trailing settle. Measurement, pinning and
+  // read-back all wait until the finger has stopped, never run per scroll frame.
+  scroll.addEventListener('scroll', later, { passive: true })
+  // A picture that loaded, a fold that opened, the window or the keyboard.
+  const sizes = globalThis.ResizeObserver === undefined ? null : new ResizeObserver(() => later())
+  sizes?.observe(scroll)
+
+  /** How much there is under the screen, in pixels. */
+  const below = () => scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight
+
+  function later() {
+    if (scrollDue !== null) clearTimeout(scrollDue)
+    scrollDue = setTimeout(() => {
+      scrollDue = null
       const top = scroll.scrollTop
       const was = pinned
       const byHand =
@@ -102,18 +116,15 @@ export function vlistOf(opts) {
       else if (top > lastTop && below() < FOOT && opts.follows?.() !== false) pinned = true
       lastTop = top
       if (was !== pinned) opts.moved?.()
-      soon()
-    },
-    { passive: true },
-  )
-  // A picture that loaded, a fold that opened, the window or the keyboard.
-  const sizes = globalThis.ResizeObserver === undefined ? null : new ResizeObserver(() => soon())
-  sizes?.observe(scroll)
-
-  /** How much there is under the screen, in pixels. */
-  const below = () => scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight
+      paint()
+    }, SCROLL_MS)
+  }
 
   function soon() {
+    if (scrollDue !== null) {
+      later()
+      return
+    }
     if (due !== 0) return
     due = requestAnimationFrame(() => {
       due = 0

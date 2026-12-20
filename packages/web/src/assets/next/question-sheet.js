@@ -22,7 +22,7 @@ export function questionSheetOf(send) {
   const came = el('p', { class: 'came', attrs: { role: 'status' } })
   came.hidden = true
   const go = button('Send', { kind: 'main' })
-  const close = button('Close', { kind: 'quiet', does: () => node.close() })
+  const close = button('Close', { kind: 'quiet sheet-close', does: () => node.close() })
   const acts = into(el('div', { class: 'confirm-acts' }), go, close)
   into(node, into(el('div', { class: 'over-body question-body' }), asked, picks, box, came, acts))
   let open = null

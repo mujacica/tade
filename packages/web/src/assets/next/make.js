@@ -69,6 +69,108 @@ export function button(words, opts = {}) {
 /** A key, drawn as one. */
 export const kbd = (key) => el('kbd', { text: key, attrs: { 'aria-hidden': 'true' } })
 
+/** How far a finger travels down before a sheet closes. */
+export const SHEET_SWIPE = 72
+
+/** Outside press, Escape and a phone's downward swipe all close through `close`. */
+export function sheetGestures(node, close, opts = {}) {
+  const swipe = opts.swipe !== false
+  const outside = opts.outside ?? null
+  const handle = opts.handle ?? node
+  let held = null
+  let swallow = false
+  if (swipe) handle.setAttribute('data-sheet-gesture', '')
+  const reset = () => {
+    held = null
+    handle.classList.remove('is-swiping')
+  }
+  const shut = () => {
+    reset()
+    close()
+  }
+  // Capture also swallows the click at the end of a swipe, before it reaches a row.
+  node.addEventListener(
+    'click',
+    (event) => {
+      if (swallow) {
+        event.preventDefault()
+        event.stopPropagation()
+        event.stopImmediatePropagation?.()
+        swallow = false
+        return
+      }
+      if (event.target === node || (outside !== null && event.target === outside)) shut()
+    },
+    true,
+  )
+  node.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return
+    event.preventDefault()
+    shut()
+  })
+  if (!swipe) return { close: shut }
+
+  const scrolled = (target) => {
+    let at = target
+    while (at !== null && at !== undefined && at !== node) {
+      if ((at.scrollTop ?? 0) > 0) return true
+      at = at.parentNode
+    }
+    return target === node && (node.scrollTop ?? 0) > 0
+  }
+  node.addEventListener('pointerdown', (event) => {
+    if (
+      (globalThis.matchMedia?.('(max-width: 720px)')?.matches ?? true) === false ||
+      (event.button ?? 0) !== 0 ||
+      event.isPrimary === false ||
+      held !== null ||
+      event.target?.closest?.('input, textarea, select, [contenteditable="true"]')
+    )
+      return
+    held = {
+      id: event.pointerId ?? 1,
+      x: event.clientX ?? 0,
+      y: event.clientY ?? 0,
+      dx: 0,
+      dy: 0,
+      active: false,
+    }
+  })
+  node.addEventListener('pointermove', (event) => {
+    if (held === null || (event.pointerId ?? 1) !== held.id) return
+    const dx = (event.clientX ?? held.x) - held.x
+    const dy = (event.clientY ?? held.y) - held.y
+    held.dx = dx
+    held.dy = dy
+    if (!held.active) {
+      if (dy < 8 || Math.abs(dy) < Math.abs(dx) * 1.2) return
+      if (scrolled(event.target)) {
+        reset()
+        return
+      }
+      held.active = true
+      handle.classList.add('is-swiping')
+      node.setPointerCapture?.(held.id)
+    }
+    if (held.active) event.preventDefault()
+  })
+  node.addEventListener('pointerup', (event) => {
+    if (held === null || (event.pointerId ?? 1) !== held.id) return
+    const current = held
+    const dx = (event.clientX ?? current.x + current.dx) - current.x
+    const dy = Math.max(current.dy, (event.clientY ?? current.y + current.dy) - current.y)
+    reset()
+    if (!current.active) return
+    swallow = true
+    globalThis.setTimeout(() => {
+      swallow = false
+    }, 0)
+    if (dy >= SHEET_SWIPE && dy > Math.abs(dx) * 1.2) close()
+  })
+  node.addEventListener('pointercancel', reset)
+  return { close: shut }
+}
+
 /** The machine a final press acts on, as its confirm says it: set once the snapshot names it. */
 let machine = ''
 
@@ -151,9 +253,7 @@ function confirmOf(from, words, does, opts) {
     what,
     into(el('div', { class: 'confirm-acts' }), yes, no),
   )
-  sheet.addEventListener('click', (event) => {
-    if (event.target === sheet) sheet.close()
-  })
+  sheetGestures(sheet, () => sheet.close())
   // Its key pressed again (`m` on a merge): the page takes no key under a modal, so the confirm does.
   sheet.addEventListener('keydown', (event) => {
     if (opts.again === undefined || event.ctrlKey || event.metaKey || event.altKey) return

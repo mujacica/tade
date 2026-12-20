@@ -292,3 +292,36 @@
     animation: none;
   }
 }
+
+/* One sheet behaviour (`sheetGestures` in make.js): a grip and a downward
+   swipe on a phone, an outside press and Escape at every width. Close stays
+   on a desk and on Find, which is a full-screen page rather than a sheet. */
+[data-sheet-gesture]::before {
+  content: none;
+}
+@media (max-width: 720px) {
+  .signin .sheet-close,
+  .over:not(.find) .sheet-close {
+    display: none;
+  }
+  [data-sheet-gesture]::before {
+    content: "";
+    display: block;
+    flex: none;
+    width: 36px;
+    height: 4px;
+    margin: var(--s2) auto 0;
+    border-radius: 2px;
+    background: var(--line2);
+    touch-action: none;
+  }
+  [data-sheet-gesture] > .over-head,
+  [data-sheet-gesture] > h2,
+  [data-sheet-gesture] .amenu-top {
+    touch-action: none;
+  }
+  [data-sheet-gesture].is-swiping {
+    cursor: grabbing;
+    user-select: none;
+  }
+}

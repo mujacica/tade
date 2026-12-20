@@ -660,7 +660,7 @@ body.held .pane .scroll {
   .top {
     flex-wrap: nowrap;
     gap: var(--s2);
-    padding: calc(var(--s2) + var(--sat)) var(--s3) var(--s2);
+    padding: calc(var(--s1) + var(--sat)) var(--s3) var(--s1);
   }
   /* The machine first, whole: the tabs keep the rest of the row and scroll. */
   .top-here {
@@ -718,18 +718,19 @@ body.held .pane .scroll {
   }
   .tab {
     position: relative;
-    min-height: 52px;
+    min-height: 44px;
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
     align-items: center;
     justify-content: center;
-    gap: 2px;
+    gap: var(--s1);
+    padding: 0 var(--s1);
     font-size: var(--fs1);
     color: var(--dim);
   }
   .tab .ic {
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
   }
   .tab.on {
     color: var(--st-work);

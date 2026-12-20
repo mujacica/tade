@@ -357,7 +357,10 @@ describe('the real folder', () => {
     // choices, a swipe left on a row, what followed an answer, and boot.js's
     // Inbox moved into `inbox-held.js` (`inbox-card.js`, `list.js`, `keys.js`,
     // `inbox.js`, `inbox.css`): about 2.5 KB, 144 KB then.
-    expect(wire).toBeLessThan(145 * 1024)
+    // 146 KB until the phone sheets and keyboard (2026-12-20, asked for by the
+    // person): the shared gesture and keyboard fixes cost about 0.6 KB on the
+    // first visit after the compact header moved into the lazy agent head.
+    expect(wire).toBeLessThan(146 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -375,7 +378,9 @@ describe('the real folder', () => {
     // its lane's words, what it is doing and the line under its box, read when an
     // agent is first opened so the first visit stays under its bound
     // (`agent-head.js`, `agent-head.css`): about 5 KB, 65.2 KB then.
-    expect(after).toBeLessThan(67 * 1024)
+    // 68 KB until the compact phone header (above): its Machines and About
+    // controls add about 0.3 KB only when an agent is opened.
+    expect(after).toBeLessThan(68 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -457,6 +462,9 @@ describe('the real folder', () => {
     // `@tade/core`'s `rail-said.ts` (`rail-said.js`, its comments left in the
     // core file), asked for by the person: about 2.8 KB, 357.9 KB then. 359 KB
     // until the Inbox decided by keys and left for later (above): about 2.7 KB.
-    expect(wire).toBeLessThan(362 * 1024)
+    // 365 KB until the phone sheets and keyboard (above): the gesture recognizer,
+    // compact header and trailing scroll/viewport settling cost about 2.3 KB,
+    // asked for by the person; the header itself is read only with an agent.
+    expect(wire).toBeLessThan(365 * 1024)
   })
 })

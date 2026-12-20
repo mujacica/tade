@@ -125,7 +125,7 @@ function projectMenuOf(onlyThis) {
   const node = dialogOf('wmenu', 'More about this project')
   const head = el('div', { class: 'over-head' })
   const title = el('h2')
-  into(head, title, button('Close', { does: () => node.close() }))
+  into(head, title, button('Close', { kind: 'sheet-close', does: () => node.close() }))
   const only = button('Only this project', {
     kind: 'wide',
     does() {

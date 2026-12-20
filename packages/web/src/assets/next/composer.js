@@ -19,6 +19,8 @@ export const WORDS_MOST = 4_000
 
 /** The longest the box grows before it scrolls, in pixels. */
 const TALLEST = 200
+/** How long a width change is allowed to settle before the box is measured. */
+const RESIZE_MS = 40
 
 /** Said under the box where the browser keeps nothing. */
 export const NOT_KEPT = 'This browser is not keeping this. Closing the page loses it.'
@@ -105,11 +107,16 @@ export function composerOf(ctx, on) {
   // Hidden, as it is when a draft is put back, it has no height to read. It is read
   // once the box is on the screen, and again where the box is another width.
   let wide = 0
+  let resizeDue = null
   if (typeof ResizeObserver === 'function')
     new ResizeObserver(() => {
-      if (row.clientWidth === wide) return
-      wide = row.clientWidth
-      fit()
+      if (resizeDue !== null) return
+      resizeDue = setTimeout(() => {
+        resizeDue = null
+        if (row.clientWidth === wide) return
+        wide = row.clientWidth
+        fit()
+      }, RESIZE_MS)
     }).observe(row)
   const settle = () => {
     const now = sendSaid(input.value, files.length)

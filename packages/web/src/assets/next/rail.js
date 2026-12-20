@@ -19,7 +19,8 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { inboxCounts, inboxParts, machineCounts, machineParts, railText } from '../rail-said.js'
 import { deliver } from './acts.js'
 import { groupOf, MARK_WORDS } from './folds.js'
-import { button, markIn, markOf, sureButton } from './make.js'
+import { inboxGroupOf, needCount, thereRows } from './inbox.js'
+import { button, markIn, markOf, sheetGestures, sureButton } from './make.js'
 import { agoSaid } from './words.js'
 
 /** This machine's id on the rail: `places.ts`' `HERE`. */
@@ -609,30 +610,94 @@ export function pillOf(ctx) {
   }
 }
 
-/** The phone's sheet of machines: the rail's list, one row each. */
+/**
+ * The Inbox face the sheet draws, from the same rows and waiting fold as the
+ * rail. Keeping the projection here means the sheet has no second count rule
+ * and needs no extra wiring in the page's boot module.
+ */
+export function sheetFace(ctx) {
+  const store = ctx.store?.() ?? {}
+  const places = placesIn(store.places)
+  const rows = [...(ctx.rows?.() ?? []), ...thereRows(places, (key) => key, monogramOf)]
+  const total = needCount(rows)
+  const waiting = Array.isArray(store.inbox?.waiting) ? store.inbox.waiting : null
+  const people = (waiting ?? []).filter((one) => one.owner === 'person')
+  const unseen =
+    waiting === null
+      ? total
+      : people.filter((one) => !one.seen).length + Math.max(0, total - people.length)
+  const tade = (waiting ?? []).filter((one) => one.owner === 'orchestrator').length
+  const groups = rows.map((row) => ({ group: inboxGroupOf(row) })).filter((one) => one.group)
+  return inboxFace({ total, unseen: Math.min(total, unseen), tade }, groups)
+}
+
+/** Whether the sheet's Inbox row is the screen already on show. */
+export function sheetOnInbox(ctx) {
+  const places = placesIn(ctx.store?.()?.places)
+  return (
+    ctx.place?.().view === 'you' && chosenOf(globalThis.location?.search ?? '', places) === HERE
+  )
+}
+
+/** The phone's sheet: the Inbox first, then the rail's machines, one row each. */
 export function sheetOf(ctx) {
-  const node = el('div', {
-    class: 'sheet places-sheet',
-    attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Machines' },
+  const node = el('dialog', {
+    class: 'over places-sheet',
+    attrs: { 'aria-label': 'Machines' },
   })
   const head = el('h2', { text: 'Machines' })
+  const inboxRow = el('a', { class: 'm-row inbox-row', attrs: { href: '/' } })
+  const inboxTile = el('span', { class: 'rail-tile rail-inbox', attrs: { 'aria-hidden': 'true' } })
+  const inboxCount = el('span', { class: 'rail-letter' })
+  const inboxStatus = el('span', { class: 'rail-status' })
+  into(inboxTile, el('span', { class: 'rail-tip', text: 'Inbox' }), ' ', inboxCount, inboxStatus)
+  const inboxWords = el('span', { class: 'm-words' })
+  into(inboxWords, el('b', { text: 'Inbox' }), el('span', { class: 'sub' }))
+  into(inboxRow, inboxTile, inboxWords)
   const rows = el('div', { class: 'm-rows' })
-  const shut = button('Close', { kind: 'bare', does: () => ctx.closeSheet() })
-  into(node, head, rows, shut)
+  into(node, head, inboxRow, rows)
   node.hidden = true
-  node.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') ctx.closeSheet()
+  inboxRow.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    ctx.closeSheet()
+    ctx.inbox()
   })
+  sheetGestures(node, () => ctx.closeSheet())
+  node.addEventListener('close', () => {
+    if (!node.open) node.hidden = true
+  })
+
+  function inboxIn(face, on) {
+    inboxRow.hidden = face === null
+    if (face === null) return
+    drawnIn(inboxCount, face.label)
+    statusIn(inboxStatus, face.tip ?? '', face.tipTone ?? null)
+    for (const one of [...inboxTile.classList])
+      if (one.startsWith('mood-') || one.startsWith('edge-')) inboxTile.classList.remove(one)
+    inboxTile.classList.add(`mood-${face.mood}`)
+    if (face.edge) inboxTile.classList.add(`edge-${face.edge}`)
+    textIn(inboxWords.lastChild, face.line)
+    classOn(inboxRow, 'on', on)
+    if (inboxRow.getAttribute('aria-label') !== face.said)
+      inboxRow.setAttribute('aria-label', face.said)
+    if (inboxRow.title !== face.said) inboxRow.title = face.said
+    if (on) inboxRow.setAttribute('aria-current', 'page')
+    else inboxRow.removeAttribute('aria-current')
+  }
+
   return {
     node,
     open() {
       node.hidden = false
-      ;(rows.querySelector('.m-row.on') ?? rows.querySelector('.m-row'))?.focus()
+      if (!node.open) node.showModal()
+      ;(node.querySelector('.m-row.on') ?? rows.querySelector('.m-row'))?.focus()
     },
     close() {
+      if (node.open) node.close()
       node.hidden = true
     },
-    update(tilesNow) {
+    update(tilesNow, face = undefined, onInbox = undefined) {
       keyed(
         rows,
         tilesNow,
@@ -666,6 +731,10 @@ export function sheetOf(ctx) {
           if (one.on) row.setAttribute('aria-current', 'page')
           else row.removeAttribute('aria-current')
         },
+      )
+      inboxIn(
+        face === undefined ? sheetFace(ctx) : face,
+        onInbox === undefined ? sheetOnInbox(ctx) : onInbox,
       )
     },
   }

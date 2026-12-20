@@ -54,26 +54,36 @@
   display: grid;
   place-items: center;
 }
-.places-sheet {
+.over.places-sheet {
   position: fixed;
-  inset: auto 0 0 0;
+  inset: auto 0 0;
   z-index: 20;
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--s2);
+  width: 100vw;
+  max-width: none;
   max-height: 80dvh;
+  margin: 0;
   overflow: auto;
   padding: var(--s4) var(--s4) calc(var(--s5) + var(--sab));
   background: var(--bg);
-  border-top: 1px solid var(--line2);
+  border-width: 1px 0 0;
   border-radius: 18px 18px 0 0;
   box-shadow: 0 -8px 24px var(--shade);
 }
-.places-sheet[hidden] {
+.over.places-sheet::backdrop {
+  background: var(--veil);
+}
+.over.places-sheet[hidden] {
   display: none;
 }
 .places-sheet h2 {
   margin: 0;
   font-size: var(--fs4);
+}
+.inbox-row {
+  margin-bottom: var(--s2);
 }
 .m-rows {
   display: grid;

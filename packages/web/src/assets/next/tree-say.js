@@ -53,7 +53,7 @@ export function sayOf(ctx, again) {
   const node = dialogOf('wline say', 'Write a comment')
   const head = el('div', { class: 'over-head' })
   const title = el('h2')
-  into(head, title, button('Close', { does: () => node.close() }))
+  into(head, title, button('Close', { kind: 'sheet-close', does: () => node.close() }))
   const body = el('div', { class: 'wline-in' })
   into(node, head, body)
   /** What was written and where it got to, by what it is about, while this page is open. */

@@ -16,6 +16,7 @@
 import { afterAnswer } from './acts.js'
 import { el, into, textIn } from './dom.js'
 import { icon } from './icons.js'
+import { sheetGestures } from './next/make.js'
 import { answerIn } from './ui.js'
 
 export const SIGN_IN_PATH = '/api/orchestrator/sign-in'
@@ -70,7 +71,7 @@ export function signInSheet(ctx, later = setTimeout, unlater = clearTimeout) {
     attrs: { id: 'signin-head' },
   })
   const close = el('button', {
-    class: 'tap icon',
+    class: 'tap icon sheet-close',
     attrs: { type: 'button', 'aria-label': 'Close' },
   })
   into(close, icon('close'))
@@ -172,6 +173,8 @@ export function signInSheet(ctx, later = setTimeout, unlater = clearTimeout) {
     opener = null
   }
 
+  sheetGestures(node, shut, { outside: scrim, handle: box })
+
   form.addEventListener('submit', (event) => {
     event.preventDefault()
     const text = input.value.trim()
@@ -181,12 +184,6 @@ export function signInSheet(ctx, later = setTimeout, unlater = clearTimeout) {
   })
   end.addEventListener('click', () => void post({ do: 'cancel' }))
   close.addEventListener('click', shut)
-  scrim.addEventListener('click', shut)
-  node.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return
-    event.preventDefault()
-    shut()
-  })
 
   return {
     node,

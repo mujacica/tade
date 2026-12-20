@@ -20,30 +20,52 @@
 /** How much of the window the visual viewport must have lost to be a keyboard rather than a toolbar. */
 const KEYBOARD_PX = 120
 
+/** How long a viewport change is allowed to settle before the room is fitted. */
+const FIT_MS = 40
+
 /** The shell fitted to the room above the keyboard, now and whenever that changes. */
 export function roomOn(root = document.documentElement) {
   const view = globalThis.visualViewport
   if (view === undefined || view === null) return
   /** Whether the keys were up at the last look, or null before one. */
   let was = null
+  let due = null
+  let room = ''
+  let keys = ''
   const fit = () => {
+    due = null
     const zoomed = view.scale > 1.01
-    const up = !zoomed && globalThis.innerHeight - view.height > KEYBOARD_PX
-    root.classList.toggle('keyboard-up', up)
-    // Said once a change, for what lays itself out again around the keys (`talkPart`).
-    if (was !== null && was !== up) globalThis.dispatchEvent?.(new Event('tade:room'))
+    const coarse = globalThis.matchMedia?.('(pointer: coarse)')?.matches ?? true
+    const up = coarse && !zoomed && globalThis.innerHeight - view.height > KEYBOARD_PX
+    const changed = was !== up
+    if (changed) {
+      root.classList.toggle('keyboard-up', up)
+      // Said once a change, for what lays itself out again around the keys (`talkPart`).
+      if (was !== null) globalThis.dispatchEvent?.(new Event('tade:room'))
+    }
     was = up
     if (!up) {
-      root.style.removeProperty('--room')
-      root.style.removeProperty('--keys')
+      if (room !== '') root.style.removeProperty('--room')
+      if (keys !== '') root.style.removeProperty('--keys')
+      room = ''
+      keys = ''
       return
     }
-    root.style.setProperty('--room', `${Math.round(view.height)}px`)
-    root.style.setProperty('--keys', `${Math.round(globalThis.innerHeight - view.height)}px`)
-    // Undo the slide: the box is in the room now, so nothing needs moving.
-    if (globalThis.scrollY !== 0 || view.offsetTop !== 0) globalThis.scrollTo(0, 0)
+    const nextRoom = `${Math.round(view.height)}px`
+    const nextKeys = `${Math.round(globalThis.innerHeight - view.height)}px`
+    if (nextRoom !== room) root.style.setProperty('--room', nextRoom)
+    if (nextKeys !== keys) root.style.setProperty('--keys', nextKeys)
+    room = nextRoom
+    keys = nextKeys
+    // Undo Safari's slide once, when the keyboard opens. A viewport scroll after
+    // that is the reader's, and must not be pulled back or laid out again.
+    if (changed && (globalThis.scrollY !== 0 || view.offsetTop !== 0)) globalThis.scrollTo(0, 0)
   }
-  view.addEventListener('resize', fit)
-  view.addEventListener('scroll', fit)
+  const later = () => {
+    if (due !== null) return
+    due = setTimeout(fit, FIT_MS)
+  }
+  view.addEventListener('resize', later, { passive: true })
+  view.addEventListener('scroll', later, { passive: true })
   fit()
 }

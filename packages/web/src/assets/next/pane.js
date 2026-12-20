@@ -90,6 +90,7 @@ export function paneOf(ctx) {
   const timeline = el('a', { class: 'tree-tab to-timeline', text: 'Timeline' })
   into(tabs, talking, terminal, changes)
   let runs = null
+  let mobile = null
   const runsNow = (task) => {
     // Nothing to hide and no agent open: `agent-head.js` is not read for it.
     if (task === null && runs === null) return
@@ -97,6 +98,8 @@ export function paneOf(ctx) {
       if (view !== null) pane.update(view)
     })
     if (made === null) return
+    if (mobile === null)
+      mobile = made.mobileHeaderOf({ ctx, over, head, tabs, about, tools, title, row: () => row })
     if (runs === null) {
       runs = made.runsOf({
         model: () => menu.open(row, ownActs(), 'model'),
@@ -127,7 +130,6 @@ export function paneOf(ctx) {
   const who = el('p', { class: 'about-who' })
   into(aboutBody, who)
   into(about, into(aboutLine, icon('chevron'), aboutName), aboutBody)
-
   const state = el('p', { class: 'state' })
   const facts = el('div', { class: 'facts' })
   const asked = foldable('asked')
@@ -527,6 +529,7 @@ export function paneOf(ctx) {
   /** On a low screen: the name, the state and the to-do list on the line of the presses. */
   function seat() {
     const one = row?.kind === 'task' && low?.matches === true
+    mobile?.seat(one)
     classOn(over, 'is-long', one && row.name.length > LONG_NAME)
     if (over.classList.contains('is-line') === one) return
     classOn(over, 'is-line', one)
@@ -564,6 +567,12 @@ export function paneOf(ctx) {
     ]
   }
 
+  const primaryOpts = (one) => ({
+    kind: `head-primary${one.verb === 'stop' ? ' is-stop' : ''}`,
+    icon: one.verb === 'stop' ? 'stop' : undefined,
+    label: one.word,
+  })
+
   function actsIn() {
     const all = row === null ? [] : listed()
     const line = over.classList.contains('is-line')
@@ -578,9 +587,13 @@ export function paneOf(ctx) {
       ...list.map((one) =>
         one.sure
           ? sureButton(one.word, () => void does(one.verb, one.typed, headSaid), {
+              ...primaryOpts(one),
               sure: sureOf(one.verb, one.word, row.task),
             })
-          : button(one.word, { does: () => void does(one.verb, one.typed, headSaid) }),
+          : button(one.word, {
+              ...primaryOpts(one),
+              does: () => void does(one.verb, one.typed, headSaid),
+            }),
       ),
     )
   }
@@ -674,6 +687,7 @@ export function paneOf(ctx) {
       row = next.row
       const key = row?.key ?? null
       const agent = row?.kind === 'task'
+      mobile?.update({ agent })
       head.hidden = row === null
       about.hidden = !agent
       work.node.hidden = !agent
@@ -739,6 +753,7 @@ export function paneOf(ctx) {
     },
     /** The pane is not on the screen: nothing is followed. */
     rest: () => {
+      mobile?.rest()
       if (view !== null) work.update({ ...view, row: row?.kind === 'task' ? row : null }, false)
     },
     /** The keys the pane answers. */

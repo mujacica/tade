@@ -124,7 +124,7 @@ function lineDialog(ctx) {
   const node = dialogOf('wline', 'Say something about this line')
   const head = el('div', { class: 'over-head' })
   const title = el('h2')
-  const close = button('Close', { does: () => node.close() })
+  const close = button('Close', { kind: 'sheet-close', does: () => node.close() })
   into(head, title, close)
   const form = el('form', { class: 'wline-in' })
   const where = el('code', { class: 'wline-at' })

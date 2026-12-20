@@ -42,7 +42,7 @@ export function editorOf(ctx) {
   const node = dialogOf('wline wedit', 'Edit a file')
   const head = el('div', { class: 'over-head' })
   const title = el('h2')
-  into(head, title, button('Close', { does: () => node.close() }))
+  into(head, title, button('Close', { kind: 'sheet-close', does: () => node.close() }))
   const body = el('div', { class: 'wline-in' })
   const where = el('p', { class: 'quiet wline-at' })
   const why = el('p', { attrs: { role: 'status' } })

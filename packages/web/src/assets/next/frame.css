@@ -683,3 +683,11 @@ body.on-inbox .grip-side {
     animation: none;
   }
 }
+
+/* The visual viewport, not the keyboard-covered layout viewport, bounds the
+   phone's shell. The composer and conversation then share that room in flow. */
+.keyboard-up body {
+  height: var(--room);
+  max-height: var(--room);
+  min-height: 0;
+}

@@ -536,10 +536,11 @@ function railIn(need, now, total) {
   const tade = (waiting ?? []).filter((one) => one.owner === 'orchestrator').length
   // What is in it, by kind, as the window's tile says it: every machine's rows (`inboxGroupOf`).
   const groups = inbox.groups()
-  rail.update(tiles, inboxFace({ total, unseen: Math.min(total, unseen), tade }, groups), onInbox)
+  const face = inboxFace({ total, unseen: Math.min(total, unseen), tade }, groups)
+  rail.update(tiles, face, onInbox)
   // On this machine's Inbox the pill says every machine, as the Inbox is.
   pill.update(tiles, place.view === 'you' && place.task === null)
-  sheet.update(tiles)
+  sheet.update(tiles, face, onInbox)
   if (!shown) sheet.close()
   const there = chosen === HERE ? undefined : places.find((one) => one.id === chosen)
   const tile = tiles.find((one) => one.on)

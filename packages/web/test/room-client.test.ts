@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { roomOn } from '../src/assets/room.js'
 
 // The shell fitted to the room the keyboard leaves (`room.js`), held without a
@@ -13,7 +13,10 @@ const KEPT = {
   scrollTo: Object.getOwnPropertyDescriptor(globalThis, 'scrollTo'),
 }
 
+beforeEach(() => vi.useFakeTimers())
+
 afterEach(() => {
+  vi.useRealTimers()
   for (const [name, kept] of Object.entries(KEPT)) {
     if (kept === undefined) Reflect.deleteProperty(globalThis, name)
     else Object.defineProperty(globalThis, name, kept)
@@ -52,6 +55,7 @@ function phone(tall: number) {
   const shows = (shown: number, over: Partial<{ offsetTop: number; scale: number }> = {}) => {
     Object.assign(view, { height: shown, offsetTop: 0, scale: 1, ...over })
     view.dispatchEvent(new Event('resize'))
+    vi.runAllTimers()
   }
   return { root, classes, props, shows, scrolled }
 }

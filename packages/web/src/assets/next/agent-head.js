@@ -375,3 +375,50 @@ function blockIn(node, part, view) {
   classOn(node, 'is-failed', call.outcome === 'failed')
   stepIn(step, call, view)
 }
+
+/** The phone's compact header, loaded with the rest of an agent's head. */
+export function mobileHeaderOf({ ctx, over, head, tabs, about, tools, title, row }) {
+  const aboutToggle = button('', {
+    kind: 'bare about-toggle',
+    icon: 'chevron',
+    label: 'About this agent',
+    does: () => {
+      about.open = !about.open
+    },
+  })
+  aboutToggle.setAttribute('aria-expanded', 'false')
+  into(tools, aboutToggle)
+  about.addEventListener('toggle', () => {
+    aboutToggle.setAttribute('aria-expanded', String(about.open))
+    classOn(aboutToggle, 'is-open', about.open)
+  })
+  const machine = button('Machines', {
+    kind: 'bare agent-machine',
+    label: 'Machines: choose a machine or open the Inbox',
+    does: () => {
+      const places = ctx.store?.().places ?? []
+      if (places.length > 1) ctx.openSheet()
+      else ctx.inbox()
+    },
+  })
+  machine.prepend(el('span', { class: 'brand', attrs: { 'aria-hidden': 'true' } }))
+  head.prepend(machine)
+  const bar = el('div', { class: 'agent-bar is-compact' })
+  over.prepend(bar)
+  into(bar, head, tabs)
+  return {
+    aboutToggle,
+    seat(low) {
+      classOn(bar, 'is-compact', !low)
+    },
+    update({ agent }) {
+      document.body.classList.toggle('on-agent', agent)
+      aboutToggle.hidden = !agent
+      const name = row()?.name ?? ''
+      if (title.title !== name) title.title = name
+    },
+    rest() {
+      document.body.classList.remove('on-agent')
+    },
+  }
+}

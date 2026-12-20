@@ -297,6 +297,113 @@ const LOOKS = [
   { name: 'talk-off', lines: () => deskLines(), mine: false },
 ] as const
 
+/** The keyboard and a photo at a phone's width: no overlay, and Newest above the box. */
+async function keyboard(
+  made: Engine,
+  origin: string,
+  state: object,
+  size: (typeof SIZES)[number] = SIZES[0] as (typeof SIZES)[number],
+  dark = true,
+): Promise<void> {
+  const context = await contextOf(made, size, dark, state)
+  await context.addInitScript({
+    content: `(() => {
+      class View extends EventTarget { height = ${size.height}; scale = 1; offsetTop = 0 }
+      const view = new View()
+      Object.defineProperty(window, 'visualViewport', { configurable: true, value: view })
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: ${size.height}, writable: true })
+      Object.defineProperty(window.screen, 'height', { configurable: true, value: ${size.height} })
+      window.__view = view
+    })()`,
+  })
+  const page = await context.newPage()
+  const until = async (body: string) => {
+    for (let at = 0; at < 250; at += 1) {
+      if (await page.evaluate(body)) return
+      await page.waitForTimeout(20)
+    }
+    throw new Error(`the phone condition did not hold: ${body}`)
+  }
+  const box = async (selector: string) =>
+    (await page.evaluate(`(() => {
+      const one = document.querySelector(${JSON.stringify(selector)})
+      if (!one) return null
+      const r = one.getBoundingClientRect()
+      const s = getComputedStyle(one)
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right,
+        display: s.display, position: s.position, paddingLeft: s.paddingLeft }
+    })()`)) as {
+      top: number
+      bottom: number
+      left: number
+      right: number
+      display: string
+      position: string
+      paddingLeft: string
+    } | null
+  try {
+    world(deskLines())
+    await page.goto(origin + OPEN)
+    await ready(page)
+    await page.evaluate(
+      `(() => { window.__view.height = ${Math.round(size.height * 0.57)}; window.__view.dispatchEvent(new Event('resize')) })()`,
+    )
+    await until(`document.documentElement.classList.contains('keyboard-up')`)
+    await page.fill(
+      '.talk-dock textarea',
+      'opening box to type causes buttons to overlap. And newest is overlapping plus adding photo makes it even worse',
+    )
+    await page.setInputFiles('.talk-dock input[type=file]', [
+      { name: 'IMG_7534.jpg', mimeType: 'image/png', buffer: PICTURE },
+    ])
+    await page.waitForSelector('.chip')
+    await until(`getComputedStyle(document.querySelector('.tade .latest')).visibility === 'hidden'`)
+    const room = (await page.evaluate('visualViewport.height')) as number
+    const dock = await box('.talk-dock')
+    const scroll = await box('.talk-scroll')
+    const input = await box('.talk-dock textarea')
+    note(
+      'keyboard nav',
+      'phone',
+      (await page.evaluate(`getComputedStyle(document.querySelector('.tabs')).display`)) === 'none',
+      'the bottom nav is hidden',
+    )
+    note(
+      'keyboard dock',
+      'phone',
+      dock !== null && dock.bottom <= room + 1,
+      `${dock?.bottom} ≤ ${room}`,
+    )
+    note(
+      'keyboard room',
+      'phone',
+      scroll !== null && scroll.bottom > scroll.top,
+      `${scroll?.top}–${scroll?.bottom} of conversation`,
+    )
+    note('keyboard inset', 'phone', input?.paddingLeft === '0px', input?.paddingLeft ?? 'missing')
+    if (shots !== null) await page.screenshot({ path: join(shots, 'keyboard-focus.png') })
+
+    await page.evaluate(`(() => { document.activeElement?.blur() })()`)
+    await page.mouse.move(200, 200)
+    await page.mouse.wheel(0, -1_000)
+    await until(`!document.querySelector('.tade .latest').hidden`)
+    const latest = await box('.tade .latest')
+    const above = await box('.talk-dock')
+    note(
+      'keyboard newest',
+      'phone',
+      latest !== null &&
+        above !== null &&
+        latest.bottom <= above.top &&
+        latest.position === 'static',
+      `${latest?.top}–${latest?.bottom}, composer at ${above?.top}`,
+    )
+    if (shots !== null) await page.screenshot({ path: join(shots, 'keyboard-newest.png') })
+  } finally {
+    await context.close()
+  }
+}
+
 async function run(): Promise<void> {
   const made = await engine()
   if (made === null) return
@@ -316,6 +423,7 @@ async function run(): Promise<void> {
     await sent(made, origin, state)
     for (const at of [0, 3, 6]) await closed(made, origin, state, at)
     await pictured(made, origin, state)
+    await keyboard(made, origin, state)
     await wide(made, origin, state)
     await timed(made, origin, state)
     // The last: it signs the device out.
