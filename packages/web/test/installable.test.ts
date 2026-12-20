@@ -370,7 +370,8 @@ describe('the real folder', () => {
     // available on the Desk: the combined first visit measured 151.4 KiB.
     // 156 KB until the phone's left drawer and its composer styles: the drawer
     // module is on the first visit so the mark can open it without a wait.
-    expect(wire).toBeLessThan(156 * 1024)
+    // The foldable layout adds about 1.1 KiB, putting the first visit at 156.2 KiB.
+    expect(wire).toBeLessThan(157 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until

@@ -1,0 +1,166 @@
+/* A continuous inner screen splits without a hinge. */
+/* biome-ignore lint/correctness/noUnknownMediaFeatureName: CSS Viewport Segments and legacy Duo. */
+@media (pointer: coarse) and (min-width: 640px) and (max-width: 720px) and (min-height: 540px),
+  (horizontal-viewport-segments: 2), (spanning: single-fold-vertical) {
+  :root {
+    --split-left: env(viewport-segment-right 0 0, env(fold-left, 42vw));
+    --split-right: env(viewport-segment-left 1 0, calc(var(--split-left) + env(fold-width, 0px)));
+  }
+  body:has(> .top) {
+    grid-template-columns:
+      minmax(0, calc(var(--split-left) - var(--sal)))
+      minmax(0, calc(var(--split-right) - var(--split-left)))
+      minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "top . bars"
+      "side . main"
+      "side . orch"
+      "foot . .";
+  }
+  body:has(> .top) > .tade {
+    grid-area: orch;
+  }
+  body.on-talk > .tade {
+    grid-area: main;
+  }
+  body:has(> .top) > .top {
+    display: flex;
+  }
+  @media (max-width: 720px) {
+    body.pushed > .top > .top-tabs {
+      display: block;
+    }
+  }
+  body:has(> .top) > :is(.rail, .grip) {
+    display: none;
+  }
+  /* The wide frame uses the pill in place of its rail. */
+  @media (min-width: 721px) {
+    body.has-rail .top-here {
+      display: flex;
+    }
+    body.has-rail .top-here > .machine-pill:not([hidden]) {
+      display: inline-flex;
+    }
+  }
+  body:has(> .top) > :is(.list, .side) {
+    grid-area: side;
+    min-width: 0;
+  }
+  body.on-inbox:not(.on-screen) > .list {
+    display: flex;
+  }
+  body:not(.on-inbox, .on-screen) > .side {
+    display: block;
+  }
+  body.on-talk > .side {
+    /* biome-ignore lint/complexity/noImportantStyles: overrides talk.css. */
+    display: block !important;
+  }
+  /* Both panes clear the bottom inset. */
+  body:has(> .top) {
+    padding-block-end: var(--sab);
+  }
+  body > .footbar {
+    padding-bottom: 0;
+    min-height: 34px;
+  }
+  body > .tabs {
+    grid-area: foot;
+    padding-bottom: 0;
+  }
+}
+
+/* Keep dialogs off the hinge. */
+/* biome-ignore lint/correctness/noUnknownMediaFeatureName: CSS Viewport Segments and legacy Duo. */
+@media (horizontal-viewport-segments: 2), (spanning: single-fold-vertical) {
+  body:has(> .top) > .over:not(.phone-drawer) {
+    --sal: 0px;
+    position: fixed;
+    inset: var(--sat) var(--sar) var(--sab) var(--split-right);
+    width: auto;
+    max-width: none;
+    height: fit-content;
+    max-height: calc(var(--room, 100dvh) - var(--sat) - var(--sab));
+    margin: auto 0;
+  }
+  body:has(> .top) > .phone-drawer {
+    max-width: var(--split-left);
+  }
+  body > .outside {
+    margin-inline-start: max(0px, calc(var(--split-right) - var(--sal)));
+  }
+}
+
+/* The keyboard can cover the entire bottom segment. */
+/* biome-ignore lint/correctness/noUnknownMediaFeatureName: CSS Viewport Segments and legacy Duo. */
+@media (vertical-viewport-segments: 2), (spanning: single-fold-horizontal) {
+  :root:not(.keyboard-up) {
+    --split-top: env(viewport-segment-bottom 0 0, env(fold-top, 50vh));
+    --split-bottom: env(viewport-segment-top 0 1, calc(var(--split-top) + env(fold-height, 0px)));
+  }
+  :root:not(.keyboard-up) body > .outside {
+    height: max(0px, calc(var(--split-top) - var(--sat)));
+  }
+  :root:not(.keyboard-up) body:has(> .top) {
+    --detail-height: max(0px, calc(100dvh - var(--split-bottom) - var(--sab)));
+    --split-orch: 0px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows:
+      auto auto minmax(0, 1fr) auto
+      minmax(0, calc(var(--split-bottom) - var(--split-top)))
+      minmax(0, calc(var(--detail-height) - var(--split-orch))) var(--split-orch);
+    grid-template-areas: "top" "bars" "side" "foot" "." "main" "orch";
+    padding-bottom: var(--sab);
+  }
+  @media (min-width: 721px) {
+    :root:not(.keyboard-up) body:not(.on-talk):has(> .top) {
+      --split-orch: min(110px, calc(var(--detail-height) / 3));
+    }
+    :root:not(.keyboard-up) body.has-rail .top-here {
+      display: flex;
+    }
+    :root:not(.keyboard-up) body.has-rail .top-here > .machine-pill:not([hidden]) {
+      display: inline-flex;
+    }
+  }
+  :root:not(.keyboard-up) body:has(> .top) > .top {
+    display: flex;
+  }
+  :root:not(.keyboard-up) body:has(> .top) > :is(.rail, .grip) {
+    display: none;
+  }
+  :root:not(.keyboard-up) body:has(> .top) > :is(.side, .list) {
+    grid-area: side;
+  }
+  :root:not(.keyboard-up) body > .footbar {
+    min-height: 34px;
+    padding-bottom: 0;
+  }
+  :root:not(.keyboard-up) body > .tabs {
+    grid-area: foot;
+    padding-bottom: 0;
+  }
+  :root:not(.keyboard-up) body.on-inbox:not(.on-screen) > .list {
+    display: flex;
+  }
+  :root:not(.keyboard-up) body:not(.on-inbox, .on-screen) > .side {
+    display: block;
+  }
+  :root:not(.keyboard-up) body.on-talk > .side {
+    /* biome-ignore lint/complexity/noImportantStyles: overrides talk.css. */
+    display: block !important;
+  }
+  :root:not(.keyboard-up) body:has(> .top) > .tade {
+    grid-area: orch;
+  }
+  :root:not(.keyboard-up) body.on-talk > .tade {
+    grid-area: main;
+  }
+  :root:not(.keyboard-up) body:has(> .top) > .over {
+    max-height: calc(var(--split-top) - var(--sat));
+    inset-block: var(--sat) auto;
+    margin-block: 0;
+  }
+}

@@ -225,6 +225,10 @@ export function mediaAt(prelude: string, size: Size): boolean | null {
       else if (name === 'pointer') truth = truth === false ? false : truth && value === size.pointer
       else if (name === 'hover')
         truth = truth === false ? false : truth && (value === 'hover') === (size.pointer === 'fine')
+      // The pictured viewport is one continuous rectangle, not a spanned device.
+      else if (name === 'horizontal-viewport-segments' || name === 'vertical-viewport-segments')
+        truth = truth === false ? false : value === '1'
+      else if (name === 'spanning') truth = truth === false ? false : value === 'none'
       // The pictures are of a page in a browser's tab, never of the installed one.
       else if (name === 'display-mode')
         truth = truth === false ? false : truth && value === 'browser'

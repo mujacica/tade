@@ -149,6 +149,15 @@ describe("the page's stylesheets, pinned to one size", () => {
     expect(() => mediaAt('(aspect-ratio: 16/9)', desk)).toThrow(/cannot answer/)
   })
 
+  it('does not apply hinge styling to pictures of a continuous screen', () => {
+    expect(
+      mediaAt('(horizontal-viewport-segments: 2), (spanning: single-fold-vertical)', desk),
+    ).toBe(false)
+    expect(
+      mediaAt('(vertical-viewport-segments: 2), (spanning: single-fold-horizontal)', phone),
+    ).toBe(false)
+  })
+
   it('pins the viewport, renames the root, scopes every rule and leaves out what moves', () => {
     const sheet = sheetFor(desk, new Set(['.side', '.row', '.spin']))
     expect(sheet).toContain('.still-html.still-desk{')

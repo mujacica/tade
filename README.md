@@ -72,7 +72,12 @@ the agents spent — never graded by the agent that did it, and never remembered
 
 - **Away, on your phone.** The same work in a browser, laid out as the window is: on this laptop at
   its localhost address with no pairing, and on a phone at the Tailscale https name after pairing and
-  a passkey — the window's Away panel shows both side by side.
+  a passkey — the window's Away panel shows both side by side. In iOS Safari, choose
+  **Share → Add to Home Screen**; in Android Chrome, choose **Install app** or
+  **Add to Home screen** from the menu. Open the installed app and pair it if asked. Turn on Inbox
+  notifications for that device in **Settings → Devices**. The app can open offline, but live work
+  and new notifications need the Tade host running. On browsers that report a spanned foldable
+  display, the list and conversation stay on opposite sides of the hinge.
 - **Tade Server.** Your own machine in the cloud running agents for you, behind your passkey: its
   Inbox, its agents, requests from GitHub, Linear or Slack, and the laptops linked to it.
 
