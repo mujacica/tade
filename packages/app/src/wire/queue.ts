@@ -19,7 +19,6 @@ import {
   queueStateOf,
   readyToStart,
   type StartCondition,
-  type StartSays,
   startFrom,
   TaskSize,
   type Wait,
@@ -67,7 +66,7 @@ import { Forecast } from './forecast.ts'
 import { type Tellable, tellOrKeep } from './handed.ts'
 import { adviceOnHeld, adviceOnPlan, joinAdvice, startAdvice } from './plan-advice.ts'
 import { decideProposal, type ProposalRequest } from './proposals.ts'
-import { intakeSays, plansFor, probingNow } from './queue-holds.ts'
+import { intakeStarting, probingNow } from './queue-holds.ts'
 // Type-only, so it is erased and no module edge exists between the two
 // subjects: the queue's tools answer for schedules as well, and this is the
 // shape of what `queue_schedule` takes. What it *does* is the schedules'.
@@ -426,18 +425,10 @@ export class Queue implements Subject {
       if (parked) continue
       const item = onFile ? { ...seen, start: onFile } : seen
       if (onFile && queueStateOf(item, facts).kind !== 'ready') continue
-      // Scheduled credentials are checked inside startQueued, where the launch
-      // model and account have already been selected for this very start.
       const outside = intakeOf(intake, task)
-      const says: StartSays | null = outside
-        ? await intakeSays(
-            this.wire,
-            outside,
-            task,
-            await plansFor(this.wire, task, probing),
-            probing,
-          )
-        : null
+      const { says, verified } = outside
+        ? await intakeStarting(this.wire, outside, task, worktree, probing)
+        : { says: null, verified: null }
       if (says?.kind === 'waits') {
         // Not a hold: nobody has to answer it, and the next look decides again.
         if (this.waitSaid.get(task) !== says.because) {
@@ -463,6 +454,7 @@ export class Queue implements Subject {
           task,
           worktree,
           why: because,
+          ...(verified ? { verified } : {}),
           from: startFrom(
             item.start.after,
             live.upstream,

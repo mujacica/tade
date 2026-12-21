@@ -5,6 +5,7 @@ import {
   intakeFrom,
   type PlanChoice,
   type PlanStanding,
+  planTooTight,
   queueStateOf,
   readyToStart,
   type Schedule,
@@ -516,11 +517,13 @@ describe('whether an intake start still stands', () => {
     return intakeStands({
       config: client.config,
       item,
-      task: 'app/linear-req-1',
-      plans: over.plans ?? [],
-      // The sign-in the start would run as, which is what the stand-in plans below are.
-      spends: over.spends ?? { harness: 'claude-code', account: null },
-      probing: over.probing ?? null,
+      plan: () =>
+        planTooTight(
+          over.plans ?? [],
+          over.spends ?? { harness: 'claude-code', account: null },
+          'outside',
+          over.probing ?? null,
+        ),
       recheck: over.recheck ?? (async () => ({ still: true })),
     })
   }

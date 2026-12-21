@@ -138,10 +138,7 @@ describe('a tracker’s request, through the queue, with no tracker', () => {
     return intakeStands({
       config: client.config,
       item,
-      task: 'app/linear-eng-412',
-      plans: [],
-      spends: { harness: 'pi', account: null },
-      probing: null,
+      plan: () => null,
       recheck: over.recheck ?? (async () => ({ still: true })),
     })
   }

@@ -46,8 +46,16 @@ describe('API-key provider readings', () => {
         )
       }) satisfies typeof fetch,
     })
-    expect(await openRouterStart(key, root, 'vendor/model', look(3))).toEqual({ kind: 'ready' })
+    expect(await openRouterStart(key, root, 'vendor/model', look(3))).toEqual({
+      kind: 'ready',
+      apiKey: true,
+    })
     expect(await openRouterStart(key, root, 'vendor/model', look(3, 200, 403))).toEqual({
+      kind: 'ready',
+      apiKey: true,
+      unknownQuota: true,
+    })
+    expect(await openRouterStart(key, root, 'vendor/model', look(3, 503))).toEqual({
       kind: 'ready',
       unknownQuota: true,
     })

@@ -2,41 +2,29 @@ import {
   type IntakeItem,
   intakeOf,
   type PlanChoice,
-  type PlanStanding,
+  type PlanSource,
   planStandings,
   planTooTight,
   type StartSays,
 } from '@tade/core'
 import { inTime } from '@tade/web'
 import { intakeStands } from '@tade/workbench'
+import type { CheckedLaunch } from '@tade/workbench/scheduled-route'
 import type { Wiring } from './context.ts'
 
 // What holds queued work at the moment it would start, beyond what the queue's
-// own rule reads: the plan, grant and source for work from outside. Scheduled
-// work checks credentials inside the start door, once its launch is resolved.
+// own rule reads: the credential, plan, grant and source for work from outside.
 
 /** How long a sign-in that can be asked for its plan has, before a start is let through to find out. */
 export const ASK_PLANS_MS = 10_000
 
-/**
- * The sign-in a start of this task would run as: the harness its route
- * resolves to, or the one its task file names, and the account it runs as
- * there. The workbench's own answer (`agentHarness`), which is the question
- * the start itself asks, so the plan read is the plan spent. Null where it
- * could not say — the start asks again, fails on the same answer, and says why.
- */
-export async function spentBy(wire: Wiring, task: string): Promise<PlanChoice | null> {
+/** The existing plan choice where the launcher cannot verify what pays. */
+async function spentBy(wire: Wiring, task: string): Promise<PlanChoice | null> {
   const known = await wire.opts.client.agentHarness(task).catch((err: unknown) => {
     wire.note(err)
     return null
   })
   return known ? { harness: known.harness, account: known.account } : null
-}
-
-/** What one start would spend, and every sign-in's plan as it stands at that start. */
-export interface Spending {
-  spends: PlanChoice | null
-  plans: readonly PlanStanding[]
 }
 
 /**
@@ -64,63 +52,81 @@ export function probingNow(
  * the plan unknown, and the start goes as the rule says. No other sign-in is
  * asked: the rule reads only this one, so its answer could change nothing.
  */
-export async function plansFor(
+async function planFor(
   wire: Wiring,
-  task: string,
+  spends: PlanChoice | null,
   probing: string | null,
-): Promise<Spending> {
-  const spends = await spentBy(wire, task)
-  const sources = wire.opts.client.planUsage()
-  const plans = planStandings(sources, wire.now())
-  if (!spends || planTooTight(plans, spends, 'outside', probing)?.kind !== 'probe') {
-    return { spends, plans }
+  confirmedPlan: boolean,
+): Promise<StartSays | null> {
+  if (!spends) return null
+  const client = wire.opts.client
+  const decide = (sources: readonly PlanSource[]) => {
+    const chosen = sources.filter(
+      (one) => one.harness === spends.harness && one.account === spends.account,
+    )
+    // A confirmed subscription can be on Durable's mixed-use sign-in row.
+    const plans = confirmedPlan ? chosen.map((one) => ({ ...one, pays: 'plan' as const })) : chosen
+    return planTooTight(planStandings(plans, wire.now()), spends, 'outside', probing)
   }
+  const sources = client.planUsage(spends)
+  const says = decide(sources)
+  if (says?.kind !== 'probe') return says
   // Let through means this sign-in is on a plan nobody can see yet.
   const spent = sources.find(
     (one) => one.harness === spends.harness && one.account === spends.account,
   )
-  if (spent?.can !== 'anytime') return { spends, plans }
-  const ask = wire.opts.client.askPlans(ASK_PLANS_MS, spends).catch((err: unknown) => {
+  if (spent?.can !== 'anytime') return says
+  const ask = client.askPlans(ASK_PLANS_MS, spends).catch((err: unknown) => {
     wire.note(err)
     return null
   })
   const asked = await inTime(ask, ASK_PLANS_MS + 1_000, null)
-  return { spends, plans: planStandings(asked ?? wire.opts.client.planUsage(), wire.now()) }
+  return decide(asked ?? client.planUsage(spends))
 }
 
-/**
- * Why an intake-originated start does not go ahead now, waits, or why it went —
- * and for anything else, null without asking anybody anything.
- *
- * The rule is `intakeStands`'; what is here is the three things only the
- * window has: the config as it stands, the plan standings it already folds for
- * the strip, and the extension host that can ask a watch about its source.
- * A source whose watch is gone — the extension turned off, the schedule
- * removed — holds, because a request nobody can check is a request nobody has
- * confirmed still stands.
- */
-export async function intakeSays(
+/** Check the grant, the launch's spending, and the source, in that order. */
+export async function intakeStarting(
   wire: Wiring,
-  one: IntakeItem | null,
+  one: IntakeItem,
   task: string,
-  spending: Spending,
+  cwd: string,
   probing: string | null,
-): Promise<StartSays | null> {
-  if (!one) return null
+): Promise<{ says: StartSays | null; verified: CheckedLaunch | null }> {
   const host = wire.opts.extensions
   const schedule = wire.opts.client.schedules().find((kept) => kept.id === one.schedule)
   const input = schedule?.does.kind === 'watch' ? schedule.does.input : {}
-  return intakeStands({
+  let verified: CheckedLaunch | null = null
+  const says = await intakeStands({
     config: wire.opts.config,
     item: one,
-    task,
-    plans: spending.plans,
-    spends: spending.spends,
-    probing,
+    plan: async () => {
+      let found: CheckedLaunch | null
+      try {
+        found = await wire.opts.client.queuedCredential(task, cwd)
+      } catch (err) {
+        // An adapter error can carry credentials; say which check failed, not its raw text.
+        const timedOut = err instanceof Error && err.name === 'TimeoutError'
+        return {
+          kind: 'held',
+          because: `could not check the credential for the launch route${timedOut ? ' before the deadline' : ''}`,
+        }
+      }
+      const check = found?.check
+      if (check?.kind === 'blocked') return { kind: 'held', because: check.because }
+      if (check?.kind === 'ready' && check.apiKey) {
+        verified = found
+        return null
+      }
+      const confirmedPlan = check?.kind === 'account-plan'
+      if (confirmedPlan) verified = found
+      const spends = found?.choice ?? (await spentBy(wire, task))
+      return planFor(wire, spends, probing, confirmedPlan)
+    },
     recheck: async (key) => {
       if (!host) throw new Error('this window runs no extensions')
       if (!one.watch) throw new Error('nothing says which watch found it')
       return host.recheck(one.watch, { project: one.project, input, key })
     },
   })
+  return { says, verified }
 }

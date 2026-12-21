@@ -1,5 +1,6 @@
 import { type Config, ConfigSchema, type PlanSource } from '@tade/core'
-import { ExtensionHost } from '@tade/extensions-core'
+import { ExtensionHost, type Recheck } from '@tade/extensions-core'
+import type { StartCredential, WorkerModel, WorkerSpec } from '@tade/harnesses-core'
 import type { Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
 import type { AppState } from '../../src/model.ts'
@@ -54,7 +55,7 @@ describe('work from outside on a plan nobody can see yet', () => {
   let asked: number
 
   /** The source, which says every request still stands. */
-  const host = () =>
+  const host = (recheck: (key: string) => Promise<Recheck> = async () => ({ still: true })) =>
     ExtensionHost.load({
       builtin: [
         {
@@ -70,7 +71,7 @@ describe('work from outside on a plan nobody can see yet', () => {
               intake: 'linear',
               check: async () => ({ found: [] }),
               agent: (finding) => ({ title: finding.title, prompt: 'A request came in.' }),
-              recheck: async () => ({ still: true }),
+              recheck: ({ key }) => recheck(key),
             },
           ],
         },
@@ -247,6 +248,145 @@ describe('work from outside on a plan nobody can see yet', () => {
     expect(await startedWhy(two)).not.toContain('let through')
     // Codex could be asked, and its answer would change nothing about these starts.
     expect(asked).toBe(0)
+  })
+
+  function routes() {
+    const config = ConfigSchema.parse({
+      ...configFor(repo.root),
+      accounts: { personal: { harness: 'durable', kind: 'subscription' } },
+      workers: {
+        accounts: { durable: 'personal' },
+        routes: {
+          default: {
+            harness: 'durable',
+            model: 'claude-code/claude-opus-5-5',
+            fallback: 'claude-code/claude-sonnet',
+          },
+        },
+        sizes: { small: { model: 'openrouter/vendor/small' } },
+      },
+    })
+    client.config = config
+    const label = { harness: 'durable', account: 'personal' }
+    plan = [{ ...seen(99), ...label }]
+    client.planUsage = () => plan
+    const checked: WorkerModel[] = []
+    const launched: WorkerSpec[] = []
+    let key: StartCredential = { kind: 'ready', apiKey: true }
+    const adapter = client['adapterFor'](label.harness, label.account)
+    adapter.startCredential = async (model) => {
+      checked.push(model)
+      return model.provider === 'claude-code' ? { kind: 'account-plan' } : key
+    }
+    adapter.launchSpec = (spec) => {
+      launched.push(spec)
+      return { command: '/bin/sh', args: ['-c', 'exit 0', spec.run], env: {} }
+    }
+    const deliverKey = async (id: string) => {
+      const task = await delivered(id)
+      await client.changeQueued({ task, change: 'start', size: 'small', by: 'you' })
+      return task
+    }
+    return {
+      config,
+      checked,
+      launched,
+      deliverKey,
+      credential: (answer: StartCredential) => (key = answer),
+    }
+  }
+
+  const heldBecause = async (task: string) =>
+    String((await client.events({ types: ['queue_held'], task }))[0]?.detail.because ?? '')
+
+  it('uses the verified payment route, not the shared label, and still rechecks the source', async () => {
+    const { config, checked, launched, deliverKey, credential } = routes()
+    const keyed = await deliverKey('req-key')
+    const subscription = await delivered('req-subscription')
+    const withdrawn = await deliverKey('req-withdrawn')
+    const extensions = await host(async (key) =>
+      key.includes('req-withdrawn')
+        ? { still: false, because: 'the requester withdrew it' }
+        : { still: true },
+    )
+    await start({ config, extensions })
+    await until('every route was decided', async () =>
+      Boolean(
+        (await heldBecause(subscription)) &&
+          (await heldBecause(withdrawn)) &&
+          ((await started(keyed)) || (await heldBecause(keyed))),
+      ),
+    )
+    expect(await heldBecause(keyed)).toBe('')
+    expect(await started(keyed)).toBe(true)
+    expect(await startedWhy(keyed)).not.toContain('let through')
+    expect(await heldBecause(subscription)).toContain('@personal has used 99%')
+    expect(await started(subscription)).toBe(false)
+    expect(await heldBecause(withdrawn)).toBe('the requester withdrew it')
+    expect(launched).toHaveLength(1)
+    expect(launched[0]).toMatchObject({ task: keyed, strictRoute: true })
+    expect(launched[0]?.fallback).toBeUndefined()
+    expect(checked).toContainEqual({ provider: 'openrouter', id: 'vendor/small' })
+    expect(checked).toContainEqual({ provider: 'claude-code', id: 'claude-opus-5-5' })
+
+    credential({ kind: 'ready', apiKey: true, unknownQuota: true })
+    const unknownQuota = await deliverKey('req-unknown-quota')
+    await until('confirmed key started even without a quota reading', () => started(unknownQuota))
+    expect(await startedWhy(unknownQuota)).toContain('quota is unknown')
+
+    credential({ kind: 'ready', unknownQuota: true })
+    const unidentified = await deliverKey('req-unidentified')
+    await until('unidentified route held', async () => Boolean(await heldBecause(unidentified)))
+    expect(await heldBecause(unidentified)).toContain('@personal has used 99%')
+    expect(await started(unidentified)).toBe(false)
+  })
+
+  it('does not launch a model that replaced the verified key route during the source check', async () => {
+    const { config, launched, deliverKey } = routes()
+    const task = await deliverKey('req-key')
+    const extensions = await host(async () => {
+      // Simulate a person changing the queued task's saved size while the
+      // source is being checked. The new model spends the near-full plan.
+      await client.changeQueued({ task, change: 'start', size: 'large', by: 'you' })
+      return { still: true }
+    })
+    await start({ config, extensions })
+    await until('the changed route held', async () => Boolean(await heldBecause(task)))
+    expect(await heldBecause(task)).toBe(
+      'the launch route changed after its credential was checked',
+    )
+    expect(await started(task)).toBe(false)
+    expect(launched).toEqual([])
+  })
+
+  it('holds before checking even a key route if the grant was revoked', async () => {
+    const { config, checked, launched, deliverKey } = routes()
+    const task = await deliverKey('req-key')
+    config.surfaces.intake.sources.linear.from = []
+    const rechecked: string[] = []
+    const extensions = await host(async (key) => {
+      rechecked.push(key)
+      return { still: true }
+    })
+    await start({ config, extensions })
+    await until('the revoked grant held', async () => Boolean(await heldBecause(task)))
+    expect(await heldBecause(task)).toContain('from no longer lists @kim')
+    expect(checked).toEqual([])
+    expect(rechecked).toEqual([])
+    expect(launched).toEqual([])
+  })
+
+  it('still holds a confirmed key start to its project budget', async () => {
+    const { config, launched, deliverKey } = routes()
+    const task = await deliverKey('req-key')
+    const app = config.projects.app
+    if (!app) throw new Error('fixture has no project')
+    app.budget = { tokens_per_day: 100 }
+    await client.log.append({ type: 'usage', task: 'app/refunds', detail: { tokens: 120 } })
+    await start({ config, extensions: await host() })
+    await until('the budget held the start', async () => Boolean(await heldBecause(task)))
+    expect(await heldBecause(task)).toContain('app has spent its budget for today')
+    expect(launched).toEqual([])
   })
 
   it('asks a harness that can be asked before letting anything through, and goes by its answer', async () => {

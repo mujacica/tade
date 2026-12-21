@@ -126,9 +126,14 @@ export async function openRouterStart(
     return { kind: 'blocked', because: 'the OpenRouter credit balance is exhausted' }
   }
   const keyKnown = left !== null || data?.limit === null
-  return keyKnown && (paidOnly ? total !== null && used !== null : data?.is_free_tier === true)
-    ? { kind: 'ready' }
-    : { kind: 'ready', unknownQuota: true }
+  return {
+    kind: 'ready',
+    // Only a recognised reply from the key endpoint confirms the credential.
+    ...(keyKnown ? { apiKey: true } : {}),
+    ...(keyKnown && (paidOnly ? total !== null && used !== null : data?.is_free_tier === true)
+      ? {}
+      : { unknownQuota: true }),
+  }
 }
 
 /** OpenRouter's key and credits endpoints, each allowed to answer without the other. */

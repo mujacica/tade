@@ -26,9 +26,6 @@ import {
   intakeSuffix,
   intakeSummary,
   machineLabel,
-  type PlanChoice,
-  type PlanStanding,
-  planTooTight,
   readPublished,
   type StartSays,
   sayingSays,
@@ -722,7 +719,7 @@ export async function sayBackAbout(
  *    a permission granted once in the past.
  * 2. **The plan.** `planTooTight` holds a start that would spend what is left
  *    of a subscription window on somebody else's request — the window of the
- *    sign-in this start would run as (`spends`), and no other. Where nobody can
+ *    credential this start would use, and no other. Where nobody can
  *    say how full that window is, it lets one request through to make it known
  *    and any other waits for that one, because unknown is not zero — and a wait
  *    is answered before the source is asked, since it would only be asked again.
@@ -734,13 +731,8 @@ export async function sayBackAbout(
 export async function intakeStands(req: {
   config: Config
   item: IntakeItem
-  task: string
-  /** Every account's plan standing, as the window already folds them. */
-  plans: readonly PlanStanding[]
-  /** The sign-in this start would run as, or null where nobody could say (`planTooTight`). */
-  spends: PlanChoice | null
-  /** Another request from outside running now, where one is (`planTooTight`'s `probing`). */
-  probing: string | null
+  /** The plan's answer for this launch; only asked after the grant stands. */
+  plan: () => StartSays | null | Promise<StartSays | null>
   /** The host's door to that watch's `recheck`. Throwing is a hold. */
   recheck: (key: string) => Promise<{ still: boolean; because?: string }>
 }): Promise<StartSays | null> {
@@ -756,7 +748,7 @@ export async function intakeStands(req: {
   if (req.item.requester && !grant.from.includes(req.item.requester)) {
     return held(`${grant.path}.from no longer lists @${req.item.requester}`)
   }
-  const plan = planTooTight(req.plans, req.spends, 'outside', req.probing)
+  const plan = await req.plan()
   if (plan && plan.kind !== 'probe') return plan
   const key = intakeKey({
     source,

@@ -35,7 +35,7 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
 | `packages/app/src/live.ts` | `QUEUE_READS`: what the rules read, from the whole journal; `lookAtTrees` at the moment of starting |
 | `packages/app/src/app.ts` | the passes: `advanceQueue`, `runSchedules`, `fire`, `lookWith`, and `queueTools` for the orchestrator |
 | `packages/app/src/wire/schedules.ts` | the one door: `Schedules.set`, `turnWatch`, `writeStanding`, and `where` |
-| `packages/app/src/wire/queue-holds.ts`, `packages/workbench/src/scheduled-route.ts` | intake's grant and plan (`intakeSays`, `plansFor`, `probingNow`); a scheduled start's selected credential and its limits (`scheduledRoute`) |
+| `packages/app/src/wire/queue-holds.ts`, `packages/workbench/src/scheduled-route.ts` | intake's grant and plan (`intakeStarting`, `planFor`, `probingNow`); the selected credential (`checkLaunch`) and a scheduled start's limits (`scheduledRoute`) |
 | `packages/app/src/wire/watch-tools.ts` | the orchestrator's `tade_watches` and `tade_watch_change`, held to `WATCH_REACH` (`mayWatch`) |
 | `packages/app/src/wire/watch-where.ts` | a watch whose project is not open is skipped, not looked with: `notLooking` |
 | `packages/app/src/wire/proposals.ts` | what a look's findings become, and a decision carried out: `actOnFound`, `offerProposals`, `putToOrchestrator`, `workNow`, `decideProposal` |
@@ -383,12 +383,15 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   does not fall back to a different provider. **Unknown quota is said, not a hold or headroom**:
   a subscription may only say as it runs, or the provider may not expose the API key's balance.
   The size on a schedule is for future tasks; a retry reads the task's own size as written by its
-  picker. For outside work **an unknown plan lets one
+  picker. Intake checks the grant before looking up the credential, and still checks the source
+  before starting. Only a verified API key skips a same-label subscription window. A box's node
+  chooses its own credential, so a host credential is not proof for a box; unverified routes
+  retain the existing plan rule. For outside work **an unknown plan lets one
   start through at a time** (`StartSays`: `probe`, saying in `queue_started`'s `why` that is why it
   went; any other `waits` for it, `probingNow`) — it held every one, which on a restarted VPS whose only
   work comes from outside was nothing ever starting; a wait is not a hold, needs no answer, and is said
   once (`waitSaid`), and once the plan is known the ordinary rule decides. A harness that can be asked
-  without running anything (`anytime`, `askLimits`) is asked first, with a deadline (`plansFor`,
+  without running anything (`anytime`, `askLimits`) is asked first, with a deadline (`planFor`,
   `ASK_PLANS_MS`), and its answer preferred — that sign-in alone, since no other's answer could
   change this start. And the hold is told with **its own answer**
   (`HoldTold.plan`, `ANSWERS.plan`), never "start it anyway" — a start while the window is that full is

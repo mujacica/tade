@@ -938,7 +938,8 @@ export interface LaunchSpec {
 
 export type StartCredential =
   | { kind: 'account-plan' }
-  | { kind: 'ready'; unknownQuota?: true }
+  // Readiness alone does not identify payment. A verified key can still have unknown quota.
+  | { kind: 'ready'; unknownQuota?: true; apiKey?: true }
   | { kind: 'blocked'; because: string }
 
 export interface WorkerAdapter {

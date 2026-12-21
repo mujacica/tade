@@ -204,7 +204,13 @@ import { READ_FOR_BOX, READ_FOR_BOX_TOOL } from './read-for-box.ts'
 import { type LaneRecord, LaneRegistry, type SpawnRequest } from './registry.ts'
 import { modelOnRoute } from './route-model.ts'
 import { settleRuns, taskGone } from './run-files.ts'
-import { scheduledRoute } from './scheduled-route.ts'
+import {
+  type CheckedLaunch,
+  checkLaunch,
+  launchSelection,
+  ScheduledRouteHold,
+  scheduledRoute,
+} from './scheduled-route.ts'
 import { type KeptSchedule, type ScheduleScope, Schedules } from './schedules.ts'
 import { type Scratch, Scratches, scratchOf, type Untold } from './scratch.ts'
 import { recordSettled, type SettledReview, settlingIn } from './settling.ts'
@@ -1994,6 +2000,29 @@ export class Workbench {
     return made
   }
 
+  /** Check the credential the local launch would use, without preparing or starting the work. */
+  async queuedCredential(task: string, cwd: string): Promise<CheckedLaunch | null> {
+    // A box picks its credential on its node. The master's key or account
+    // settings are not evidence that the node will use an API key.
+    if (this.boxed) return null
+    const file = await readTaskFile(this.home, task)
+    if (!file?.start || file.parked) return null
+    const req = { task: task as TaskId, cwd }
+    const { harness, account, adapter } = await this.launchSignIn(req)
+    if (!adapter.startCredential) return null
+    const resuming = (await this.keptOn(task, cwd, harness, account)) !== null
+    // Where the harness keeps its model, the journal's last model is not
+    // proof of the credential a saved conversation will use.
+    if (resuming && adapter.capabilities.resumeKeeps) return null
+    const model = await this.launchModel(
+      { ...req, ...(!resuming && file.start.model ? { model: file.start.model } : {}) },
+      harness,
+      adapter,
+      resuming,
+    )
+    return checkLaunch(adapter, model, cwd, { harness, account: account ?? null })
+  }
+
   /**
    * Start queued work: from where it should begin, on what it was planned to
    * run on, told what it was planned to be told. Said in the journal, so what
@@ -2010,6 +2039,8 @@ export class Workbench {
     /** What it begins on top of, in a worktree: what it waited on, or the base. */
     from?: readonly string[]
     why: string
+    /** The route an intake start was checked against, if it could be verified. */
+    verified?: CheckedLaunch
   }): Promise<LaneRecord & { over?: PastLimit; routeNote?: string }> {
     const file = await readTaskFile(this.home, req.task)
     if (!file?.start || file.parked) throw notStartable(req.task, file)
@@ -2028,7 +2059,11 @@ export class Workbench {
     // (`readyToStart`); one the queue made by its own rule never does.
     const changed = await this.log.read({ types: ['queue_changed'], task: req.task })
     const pastLimit = choicesFor(req.task, changed).past
-    let routeNote: string | null = null
+    const checked = req.verified
+    let routeNote =
+      checked?.check.kind === 'ready' && checked.check.unknownQuota
+        ? `${checked.selected.provider}/${checked.selected.id}: quota is unknown for the selected credential`
+        : null
     const scheduled = taskOrigin(file.by).kind === 'schedule'
     const lane = await this.startAgent(
       {
@@ -2041,11 +2076,10 @@ export class Workbench {
           ? { thinking: start.thinking }
           : {}),
       },
-      scheduled
-        ? (note) => {
-            routeNote = note
-          }
-        : undefined,
+      {
+        ...(scheduled ? { scheduled: (note) => (routeNote = note) } : {}),
+        ...(req.verified ? { verified: req.verified } : {}),
+      },
     )
     await this.log.append({
       type: 'queue_started',
@@ -2480,7 +2514,7 @@ export class Workbench {
    */
   async startAgent(
     req: StartRunRequest,
-    scheduled?: (note: string | null) => void,
+    checks: { scheduled?: (note: string | null) => void; verified?: CheckedLaunch } = {},
   ): Promise<LaneRecord & { over?: PastLimit }> {
     // One start of a task's agent at a time. Between the "already running"
     // check and the spawn are seconds of asking harnesses and the journal, and
@@ -2491,7 +2525,7 @@ export class Workbench {
       if (req.prompt !== '') await this.stopUntold(req.task)
       const over = await this.guardParallel(req.task, req.pastLimit === true)
       try {
-        return await this.launchAgent(req, over, scheduled)
+        return await this.launchAgent(req, over, checks)
       } finally {
         this.pastGuard.delete(req.task)
       }
@@ -2523,11 +2557,41 @@ export class Workbench {
     await this.stopAgent(task)
   }
 
+  /** The adapter the launch and its credential check use, including a standing account swap. */
+  private async launchSignIn(req: Pick<StartRunRequest, 'task' | 'cwd' | 'account' | 'harness'>) {
+    const harness = req.harness ?? (await this.harnessOf(req.task))
+    const named = req.account ? signInChosen(this.config, harness, req.account) : null
+    const meant = req.account
+      ? (named ?? undefined)
+      : await this.accountOf(req.task, harness, req.cwd)
+    const account = req.account ? meant : this.swappedFor(harness, meant)
+    return { harness, meant, account, adapter: this.adapterFor(harness, account) }
+  }
+
+  private async launchModel(
+    req: Pick<StartRunRequest, 'task' | 'model'>,
+    harness: string,
+    adapter: WorkerAdapter,
+    resuming: boolean,
+  ): Promise<WorkerModel | undefined> {
+    // A saved conversation either keeps its model or is told what it last ran on.
+    return (
+      req.model ??
+      (resuming && adapter.capabilities.resumeKeeps
+        ? undefined
+        : ((resuming ? await this.lastModelOf(req.task, harness) : undefined) ??
+          (await this.modelFor(req.task, harness, adapter))))
+    )
+  }
+
   /** `startAgent` once the limit has answered. */
   private async launchAgent(
     req: StartRunRequest,
     over: PastLimit | null,
-    scheduled?: (note: string | null) => void,
+    {
+      scheduled,
+      verified,
+    }: { scheduled?: (note: string | null) => void; verified?: CheckedLaunch },
   ): Promise<LaneRecord & { over?: PastLimit }> {
     await guardBudget(this, req.task, Date.now())
     // Operate and answer tasks are done on the master — by the verbs, or from
@@ -2544,22 +2608,16 @@ export class Workbench {
       throw new Error(
         `${req.task} is a question answered from what Tade knows (knowledge_ask), which no agent starts for; make a research task to have an agent read for it`,
       )
-    if (this.boxed) return this.launchBoxed(this.boxed, req, over)
+    if (this.boxed) {
+      if (verified) throw new ScheduledRouteHold('the verified credential is not on this node')
+      return this.launchBoxed(this.boxed, req, over)
+    }
     const lane = `${req.task}/agent` as LaneId
     if (this.registry.get(lane)?.alive) {
       // Two agents in one worktree is two agents editing the same files.
       throw new Error(`${req.task} already has an agent running: steer it or stop it first`)
     }
-    const harness = req.harness ?? (await this.harnessOf(req.task))
-    // A name the own sign-in was given is the own sign-in (`signInChosen`).
-    const named = req.account ? signInChosen(this.config, harness, req.account) : null
-    // One nobody chose for this start goes where a plan that ran low sent its
-    // sign-in's work (`workers.swap`); its conversation is carried there below.
-    const meant = req.account
-      ? (named ?? undefined)
-      : await this.accountOf(req.task, harness, req.cwd)
-    const account = req.account ? meant : this.swappedFor(harness, meant)
-    const adapter = this.adapterFor(harness, account)
+    const { harness, meant, account, adapter } = await this.launchSignIn(req)
     const resuming = await this.bringConversation(req, harness, account)
     const extras = withTade(
       req.extras ??
@@ -2581,19 +2639,28 @@ export class Workbench {
     // not is told again what it last ran on, as the journal heard it.
     const keeps = resuming && adapter.capabilities.resumeKeeps
     const thinking = req.thinking ?? (keeps ? undefined : await this.thinkingFor(req.task, harness))
-    const model =
-      req.model ??
-      (keeps
-        ? undefined
-        : ((resuming ? await this.lastModelOf(req.task, harness) : undefined) ??
-          (await this.modelFor(req.task, harness, adapter))))
+    const model = await this.launchModel(req, harness, adapter, resuming)
+    const choice = { harness, account: account ?? null }
+    if (verified) {
+      // The source can take time to ask. Do not start on a route other than
+      // the one whose payment was used to decide the intake hold.
+      const selected = launchSelection(adapter, model)
+      if (
+        keeps ||
+        choice.harness !== verified.choice.harness ||
+        choice.account !== verified.choice.account ||
+        selected?.provider !== verified.selected.provider ||
+        selected?.id !== verified.selected.id
+      ) {
+        throw new ScheduledRouteHold('the launch route changed after its credential was checked')
+      }
+    }
     if (scheduled) {
-      const choice = { harness, account: account ?? null }
       scheduled(
         await scheduledRoute(
           adapter,
           keeps && !model ? await this.lastModelOf(req.task, harness) : model,
-          Boolean(keeps),
+          keeps,
           req.cwd,
           choice,
           () => this.planUsage(choice),
@@ -2614,8 +2681,12 @@ export class Workbench {
       ...(called ? { called } : {}),
       ...(extras ? { extras } : {}),
       ...(model ? { model } : {}),
-      ...(scheduled && adapter.startCredential ? { strictRoute: true } : {}),
-      ...(fallback ? { fallback } : {}),
+      ...(verified || (scheduled && adapter.startCredential) ? { strictRoute: true } : {}),
+      // A checked intake route cannot switch to another provider after a refusal.
+      ...(fallback &&
+      (!verified || launchSelection(adapter, fallback)?.provider === verified.selected.provider)
+        ? { fallback }
+        : {}),
       ...(thinking ? { thinking } : {}),
       lane,
     }
