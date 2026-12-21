@@ -264,8 +264,9 @@ export const ProjectConfigSchema = z.strictObject({
    * whose agents work on one thing at a time wants `checkout`; two unrelated
    * efforts in one repository want a `worktree` each — and on a machine with
    * both, both are true at once, which is why the answer is a project's and
-   * not the machine's. Unset is the machine's answer, so a config written
-   * before this key existed means exactly what it meant.
+   * not the machine's. A worktree's lanes get a stable `PORT` of their own;
+   * agents sharing a checkout get no per-task `PORT`. Unset is the machine's
+   * answer, so a config written before this key existed means exactly what it meant.
    */
   workspace: z.enum(AGENT_WORKSPACES).optional(),
   /** What reaches this project's remote, over `agents.push`; resolved by `pushFor`, which says where it cannot hold. */
@@ -791,8 +792,9 @@ export const ConfigSchema = z
       .strictObject({
         /**
          * `checkout`: every agent works in the project's own checkout, on the
-         * branch it is on, at the same time. `worktree`: each gets a git
-         * worktree of its own, and a branch named for its work.
+         * branch it is on, at the same time, with no per-task `PORT`.
+         * `worktree`: each gets a git worktree and branch of its own, and its
+         * lanes share a stable `PORT` picked for that task.
          *
          * The answer for a project that has not given its own
          * (`projects.<name>.workspace`), which is what `workspaceFor` reads.

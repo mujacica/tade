@@ -8,6 +8,11 @@ describe('devServerPorts', () => {
     ])
   })
 
+  it('names the task’s own PORT first when it is listening', () => {
+    expect(devServerPorts([3000, 8080, 5173, 3000], 5173)).toEqual([5173, 3000, 8080])
+    expect(devServerPorts([3000, 8080], 5173)).toEqual([3000, 8080])
+  })
+
   it('leaves out the system’s ports and the ones an OS hands out', () => {
     expect(devServerPorts([22, 80, 443, 1023, 32_768, 49_152, 60_185, 65_535])).toEqual([])
     expect(devServerPorts([1024, 32_767])).toEqual([1024, 32_767])

@@ -46,13 +46,16 @@ const NOT_A_PAGE: ReadonlySet<number> = new Set([
   27019, // MongoDB
 ])
 
-/** Of these ports, the ones a dev server is likely serving a page on: sorted, each once. */
-export function devServerPorts(ports: readonly number[]): number[] {
+/**
+ * Of these ports, the ones a dev server is likely serving a page on: each once,
+ * sorted, except that the task's own `PORT` is named first when it is listening.
+ */
+export function devServerPorts(ports: readonly number[], own?: number): number[] {
   const kept = ports.filter(
     (port) =>
       Number.isInteger(port) && port >= LOWEST && port < HANDED_OUT && !NOT_A_PAGE.has(port),
   )
-  return [...new Set(kept)].sort((a, b) => a - b)
+  return [...new Set(kept)].sort((a, b) => (a === own ? 0 : 1) - (b === own ? 0 : 1) || a - b)
 }
 
 /** Where a browser on this machine opens the page a dev server on `port` serves. */

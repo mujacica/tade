@@ -1,6 +1,6 @@
 import { renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ConfigSchema, type Task, type Workspace } from '@tade/core'
+import { ConfigSchema, type LaneId, type Task, type Workspace } from '@tade/core'
 import {
   git,
   gitLoad,
@@ -179,6 +179,26 @@ describe('snapshotsFrom', () => {
       'checkout/alpha',
       'checkout/zebra',
     ])
+  })
+
+  it('names the task’s own PORT before its other dev servers', () => {
+    const served: Task = {
+      ...task('checkout/refunds', 'working'),
+      port: 5173,
+      lanes: [
+        {
+          id: 'checkout/refunds/agent' as LaneId,
+          kind: 'agent',
+          alive: true,
+          pid: 1,
+          lastOutputAt: null,
+          attach: '',
+          ports: [3000, 5173, 8080],
+        },
+      ],
+    }
+    const [snapshot] = snapshotsFrom(workspace([served]), [], [])
+    expect(snapshot?.servers).toEqual([5173, 3000, 8080])
   })
 
   it('has nothing to show when there is nothing', () => {

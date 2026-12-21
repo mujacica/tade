@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import {
   type Config,
@@ -19,13 +19,18 @@ import {
   type TaskSource,
   taskDir,
   taskDocumentsDir,
+  type WorktreePort,
 } from '@tade/core'
 import { readTaskFileAt } from '@tade/core/task-file-read'
 import { git, parseStatusV2, resolveBase } from '@tade/status'
 import { parse as parseYaml, stringify } from 'yaml'
 import type { EventStore } from './events.ts'
+import { ensureWorktreePort, withWorktreePort } from './ports.ts'
 import { type Prepared, prepareWorktree } from './prepare.ts'
 import { inScope, type ScheduleScope } from './schedules.ts'
+import { aloneOn, rewriteTaskFile, updateTaskFile } from './task-file-write.ts'
+
+export { aloneOn, rewriteTaskFile } from './task-file-write.ts'
 
 // Task lifecycle: where the work happens, and the sentence you said when you
 // started. A task works either in the project's own checkout, beside other
@@ -188,31 +193,37 @@ export async function createTask(opts: CreateTaskOptions): Promise<TaskWorktree>
   const baseSha = await git(opts.root, ['rev-parse', `${baseRef}^{commit}`])
   if (!baseSha.ok) throw new Error(`cannot resolve ${baseRef} in ${opts.root}`)
   const base = baseSha.stdout.trim()
+  // The lock starts before the tree exists and ends after its file names the
+  // port, so the next creator never looks between those two and misses it.
+  return withWorktreePort(opts.home, id, async (port) => {
+    const worktree = join(opts.worktreeRoot, `${opts.project}-${opts.slug}`)
+    await mkdir(opts.worktreeRoot, { recursive: true })
+    const added = await git(
+      opts.root,
+      branch
+        ? ['worktree', 'add', '-b', branch, worktree, baseRef]
+        : ['worktree', 'add', '--detach', worktree, baseRef],
+      30_000,
+    )
+    if (!added.ok) throw new Error(`git worktree add failed: ${firstLine(added.stderr)}`)
+    const prepared = {
+      ...(await prepareWorktree({ root: opts.root, worktree, configured: opts.prepare })),
+      port,
+    }
 
-  const worktree = join(opts.worktreeRoot, `${opts.project}-${opts.slug}`)
-  await mkdir(opts.worktreeRoot, { recursive: true })
-  const added = await git(
-    opts.root,
-    branch
-      ? ['worktree', 'add', '-b', branch, worktree, baseRef]
-      : ['worktree', 'add', '--detach', worktree, baseRef],
-    30_000,
-  )
-  if (!added.ok) throw new Error(`git worktree add failed: ${firstLine(added.stderr)}`)
-  const prepared = await prepareWorktree({ root: opts.root, worktree, configured: opts.prepare })
-
-  const task: TaskWorktree = {
-    id,
-    project: opts.project,
-    branch,
-    worktree,
-    base,
-    baseRef,
-    workspace: 'worktree',
-    prepared,
-  }
-  await writeOwnFiles(opts, task, prepared.setup)
-  return task
+    const task: TaskWorktree = {
+      id,
+      project: opts.project,
+      branch,
+      worktree,
+      base,
+      baseRef,
+      workspace: 'worktree',
+      prepared,
+    }
+    await writeOwnFiles(opts, task, prepared.setup)
+    return task
+  })
 }
 
 /**
@@ -246,6 +257,7 @@ async function writeOwnFiles(
       harness: opts.harness,
       for: opts.for,
       setup,
+      port: task.prepared?.port,
     },
   )
   const context = contextDocument(opts.context ?? '', opts.links ?? [])
@@ -330,6 +342,7 @@ async function writeTaskFile(
     | 'for'
   > & {
     setup?: Setup | null | undefined
+    port?: WorktreePort | undefined
   },
 ): Promise<void> {
   await mkdir(join(path, '..'), { recursive: true })
@@ -344,6 +357,7 @@ async function writeTaskFile(
       base: task.base,
       parked: kept.parked === true,
       ...(task.workspace === 'checkout' ? { workspace: 'checkout' } : {}),
+      ...(kept.port !== undefined ? { port: kept.port } : {}),
       ...(kept.effort ? { effort: kept.effort } : {}),
       ...(kept.merges ? { merges: kept.merges } : {}),
       ...(kept.harness ? { harness: kept.harness } : {}),
@@ -574,6 +588,9 @@ export async function readTaskFile(home: string, id: string): Promise<TaskFile |
 }
 
 export interface WorktreeAgainOptions {
+  home: string
+  /** The task whose file keeps its stable port. */
+  task: string
   root: string
   /** The branch its work is on. */
   branch: string
@@ -628,7 +645,13 @@ export async function worktreeAgain(opts: WorktreeAgainOptions): Promise<Worktre
     worktree: opts.worktree,
     configured: opts.prepare,
   })
-  return { made: true, worktree: opts.worktree, from, prepared }
+  const port = await ensureWorktreePort(opts.home, opts.task)
+  return {
+    made: true,
+    worktree: opts.worktree,
+    from,
+    prepared: { ...prepared, ...(port !== null ? { port } : {}) },
+  }
 }
 
 /**
@@ -676,6 +699,8 @@ export async function worktreesAgain(tade: {
       const branch = named.get(id) ?? `${TASK_BRANCH_PREFIX}${slug}`
       if (!branch.startsWith(TASK_BRANCH_PREFIX) || branch.includes('..')) continue
       const again = await worktreeAgain({
+        home: tade.home,
+        task: id,
         root,
         branch,
         worktree: join(tade.home, 'worktrees', `${project}-${slug}`),
@@ -744,6 +769,7 @@ export async function worktreeBack(
     )
   }
   await prepareWorktree({ root, worktree: cwd, configured: configured.prepare })
+  await ensureWorktreePort(home, id)
   await updateTaskFile(taskFilePath(home, id), (task) => {
     delete task.swept
   })
@@ -915,69 +941,6 @@ async function beginBranchAt(
 
 /** Tade's own commits, never the person's: they only put starting points together. */
 const AS_TADE = ['-c', 'user.name=Tade', '-c', 'user.email=tade@localhost']
-
-/**
- * What is being written to each task file, so two writes are not one.
- *
- * **A read-modify-write of a whole YAML file is not one operation**, and two
- * of them in flight at once is the second one writing a document built from
- * the world before the first — which loses a field with no conflict, no error
- * and nothing in the journal saying so. The window is single-threaded and
- * holds the home lock, so serialising here is enough to make the read and the
- * write of one file one act.
- *
- * **What it is not**: a lock against another process. Nothing stops a second
- * program from writing a task file, and nothing here pretends to — what makes
- * that safe in practice is that the window is the lock holder, and what makes
- * it *visible* is that a park says what state it expected and is refused when
- * the file disagrees (`setParked`).
- *
- * Keyed by path and dropped as soon as nothing is queued on it, so the map is
- * bounded by what is in flight rather than by how many tasks have ever been
- * written.
- */
-const writing = new Map<string, Promise<unknown>>()
-
-/** One thing at a time, per file. */
-export function aloneOn<T>(path: string, work: () => Promise<T>): Promise<T> {
-  const before = writing.get(path) ?? Promise.resolve()
-  // `then(work, work)` so that one caller's failure is not every later
-  // caller's: a queue that stopped at the first rejection would turn one bad
-  // write into a task file nothing could change again.
-  const mine = before.then(work, work)
-  const held = mine.then(
-    () => undefined,
-    () => undefined,
-  )
-  writing.set(path, held)
-  void held.then(() => {
-    if (writing.get(path) === held) writing.delete(path)
-  })
-  return mine
-}
-
-/**
- * Write a task file whole: aside, then moved over it. Only writes are under
- * `aloneOn`, so a read can land in the middle of one — and a file read while
- * it was being rewritten in place read as empty, which is no task at all.
- */
-export async function rewriteTaskFile(path: string, file: unknown): Promise<void> {
-  const aside = `${path}.${process.pid}-${++rewrites}.tmp`
-  await writeFile(aside, stringify(file))
-  await rename(aside, path)
-}
-let rewrites = 0
-
-async function updateTaskFile(
-  path: string,
-  change: (file: Record<string, unknown>) => void,
-): Promise<void> {
-  await aloneOn(path, async () => {
-    const file = (parseYaml(await readFile(path, 'utf8')) ?? {}) as Record<string, unknown>
-    change(file)
-    await rewriteTaskFile(path, file)
-  })
-}
 
 /** Keep the size on the task before its first launch. A chosen size replaces a queued model/thinking snapshot. */
 export async function setTaskStartSize(home: string, task: string, size: TaskSize): Promise<void> {

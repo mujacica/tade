@@ -153,10 +153,14 @@ describe('nothing of the machine crosses the boundary', () => {
     expect(row?.lanes).toBe(1)
   })
 
-  it('carries the ports its dev servers serve a page on, and never an address', () => {
-    const lanes = task().lanes.map((lane) => ({ ...lane, ports: [5432, 5173, 61_000] }))
-    const row = taskIn(task({ lanes }), nothingKnown(), 0)
-    expect(row.servers).toEqual([5173])
+  it('carries the ports its dev servers serve a page on, its own PORT first', () => {
+    const lanes = task().lanes.map((lane) => ({
+      ...lane,
+      ports: [5432, 5173, 3000, 61_000],
+    }))
+    const row = taskIn(task({ lanes, port: 5173 }), nothingKnown(), 0)
+    expect(row.servers).toEqual([5173, 3000])
+    expect(taskIn(task({ lanes }), nothingKnown(), 0).servers).toEqual([3000, 5173])
     expect(taskIn(task(), nothingKnown(), 0).servers).toEqual([])
   })
 

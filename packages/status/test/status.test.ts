@@ -62,6 +62,23 @@ describe('collectStatus', () => {
     expect(task(ws, 'app/small')?.size).toBe('small')
   })
 
+  it('carries a worktree’s stable PORT, and never one for a shared checkout', async () => {
+    const r = mkrepo()
+    r.addTask('served', {
+      project: 'app',
+      rawTaskYaml:
+        'id: app/served\nproject: app\nintent_spoken: ""\ncreated: 2026-09-11T11:00:00Z\nport: 23000\n',
+    })
+    mkdirSync(join(r.home, 'projects', 'app', 'tasks', 'shared'), { recursive: true })
+    writeFileSync(
+      join(r.home, 'projects', 'app', 'tasks', 'shared', 'task.yaml'),
+      'id: app/shared\nproject: app\nintent_spoken: ""\ncreated: 2026-09-11T11:00:00Z\nworkspace: checkout\nport: 23001\n',
+    )
+    const ws = await collectStatus(opts({ config: config({ app: r.root }), tadeHome: r.home }))
+    expect(task(ws, 'app/served')?.port).toBe(23000)
+    expect(task(ws, 'app/shared')?.port).toBeUndefined()
+  })
+
   it('counts an agent Tade runs once, though its harness writes a transcript too', async () => {
     const r = mkrepo()
     const wt = r.addTask('both', { project: 'app' })

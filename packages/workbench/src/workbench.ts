@@ -189,6 +189,7 @@ import { type RetireRequest, retireNote, settleNotes } from './notes.ts'
 import { notStartable, type ParkedBy, park } from './parked.ts'
 import { personaFor } from './persona-for.ts'
 import { makePlan, type PlanMade } from './plans.ts'
+import { worktreePortEnv } from './ports.ts'
 import {
   BOX_SETUP_LOG,
   boxSetupLine,
@@ -1596,8 +1597,12 @@ export class Workbench {
   // these exist so callers say `tade.capture(lane)` rather than reaching
   // through two objects to get there.
 
-  spawn(req: SpawnRequest): Promise<LaneRecord> {
-    return this.registry.spawn(req)
+  async spawn(req: SpawnRequest): Promise<LaneRecord> {
+    const port = await worktreePortEnv(this.home, req.task)
+    return this.registry.spawn({
+      ...req,
+      ...(Object.keys(port).length > 0 ? { env: { ...req.env, ...port } } : {}),
+    })
   }
 
   /** Start a lane again from its stored spec, after it went away. */
@@ -2682,6 +2687,7 @@ export class Workbench {
     // The route's fallback model, handed over only where the harness declares
     // it moves on a content-policy refusal; a wish nothing reads is not handed.
     const fallback = await this.fallbackFor(req.task, harness, adapter)
+    const port = await worktreePortEnv(this.home, req.task)
     const spec = {
       run: lane as RunId,
       task: req.task,
@@ -2698,6 +2704,7 @@ export class Workbench {
         ? { fallback }
         : {}),
       ...(thinking ? { thinking } : {}),
+      ...(Object.keys(port).length > 0 ? { env: port } : {}),
       lane,
     }
     // Listen before launching: the channel has to exist for the agent's very
@@ -2727,7 +2734,8 @@ export class Workbench {
         ...(launch.opening ? { opening: launch.opening } : {}),
         // A new agent in a new worktree: its setup first, in this lane (`prepare.ts`).
         ...(await setupBefore(this.home, this.config, req.task, !resuming && req.prompt !== '')),
-        env: launch.env,
+        // The task's assignment wins over an inherited or harness-set PORT.
+        env: { ...launch.env, ...port },
         title: req.task,
         harness,
         giveWay: this.config.agents.give_way,

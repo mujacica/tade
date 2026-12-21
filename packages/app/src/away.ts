@@ -394,7 +394,10 @@ export function taskIn(task: Task, extra: TaskExtra, pending: number): TaskIn {
     // `task.agents` is the field that carries all three.
     agents: task.agents.length,
     lanes: task.lanes.length,
-    servers: devServerPorts(task.lanes.flatMap((lane) => lane.ports ?? [])),
+    servers: devServerPorts(
+      task.lanes.flatMap((lane) => lane.ports ?? []),
+      task.port,
+    ),
     question: extra.question,
     approval: extra.approval,
     finished: extra.finished,

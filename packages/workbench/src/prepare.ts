@@ -18,6 +18,7 @@ import {
   TaskFile,
   taskDir,
   WORKTREE_INCLUDE,
+  type WorktreePort,
 } from '@tade/core'
 import { git } from '@tade/status'
 import { parse as parseYaml } from 'yaml'
@@ -41,6 +42,9 @@ export interface Prepared {
   /** The ignored files brought across, relative to the worktree. */
   files: string[]
   setup: Setup | null
+  /** The stable `PORT` its task's lanes get, when the task was made with one. */
+  port?: WorktreePort | undefined
+
   /** What could not be read or brought, each in a sentence. Never thrown. */
   said: string[]
 }
@@ -316,6 +320,7 @@ export function preparedDetail(prepared: Prepared | undefined): Record<string, u
   return {
     ...(prepared.files.length > 0 ? { brought: prepared.files } : {}),
     ...(prepared.setup ? { setup: prepared.setup.command, setup_from: prepared.setup.from } : {}),
+    ...(prepared.port !== undefined ? { port: prepared.port } : {}),
     ...(prepared.said.length > 0 ? { prepare_said: prepared.said } : {}),
   }
 }

@@ -49,6 +49,10 @@ export const LaneId = z
   .regex(/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9-]*$/)
 export type LaneId = z.infer<typeof LaneId>
 
+/** The stable `PORT` a prepared worktree's lanes share, never a shared checkout's. */
+export const WorktreePort = z.number().int().min(1024).max(32_767)
+export type WorktreePort = z.infer<typeof WorktreePort>
+
 /**
  * How a task counts as finished, which is what work waiting on it waits for.
  * Chosen when the task is made, by whoever knows the work; anyone can mark a
@@ -195,6 +199,8 @@ export const TaskFile = z.object({
   links: z.array(z.object({ title: z.string(), url: z.string() })).default([]),
   /** Where the agent works: the project's own checkout, or a worktree of its own. */
   workspace: z.enum(['checkout', 'worktree']).optional(),
+  /** The stable `PORT` its lanes get; present only for a prepared worktree. */
+  port: WorktreePort.optional(),
   /**
    * The change this task is one repository's share of, by its slug. An effort
    * is nothing but the fold of the task files that name it — no table, no
@@ -519,6 +525,8 @@ export const Task = z.object({
   links: z.array(z.object({ title: z.string(), url: z.string() })).optional(),
   /** Where it works: the checkout, shared with other agents, or a worktree of its own. */
   workspace: z.enum(['checkout', 'worktree']).optional(),
+  /** The stable `PORT` its lanes got, as its task file says; never a shared checkout's. */
+  port: WorktreePort.optional(),
   /** The change it is one repository's share of, as its task file says. */
   effort: z.string().optional(),
   /** The effective size, as its task file says. */

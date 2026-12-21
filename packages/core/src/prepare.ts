@@ -9,7 +9,10 @@ import { z } from 'zod'
 // it, which is the setup complaint everybody who runs agents in worktrees
 // makes. So a worktree is *prepared*: the ignored files the project lists are
 // brought across from its checkout, and its setup command is shown and run in
-// the agent's own lane, with a deadline, before the agent starts.
+// the agent's own lane, with a deadline, before the agent starts. Its lanes also
+// get a stable `PORT` of their own, picked free when the task is made and kept
+// in its task file. A shared checkout gets no per-task `PORT`: its agents share
+// one tree and whatever dev-server port that tree uses.
 //
 // Read the way the checks are read (`@tade/checks-core`'s `readChecks`): only
 // what a file states about itself, and what cannot be placed is **named** in

@@ -81,7 +81,11 @@ export function snapshotsFrom(
         ) ?? lanes.find((record) => record.task === task.id && record.alive)
       const done = finished.get(task.id)
       // What its lanes listen on that is likely a page, where a look said: a link to its dev server.
-      const servers = devServerPorts(task.lanes.flatMap((one) => one.ports ?? []))
+      // Its own PORT leads, so the page Tade assigned is the first one named.
+      const servers = devServerPorts(
+        task.lanes.flatMap((one) => one.ports ?? []),
+        task.port,
+      )
       // What it would collide with, as the look forecast it: a mark on both sides.
       const conflicts = conflictsOn(task.id, project.conflicts)
       snapshots.push({
