@@ -530,6 +530,64 @@ describe('an answer typed in an agent’s own lane', () => {
     expect(askedIn(lines)[0]?.answered).toMatchObject({ answer: 'B', by: 'orchestrator' })
     expect(answeredFrom(lines).map((one) => one.answer)).toEqual(['B'])
   })
+
+  it('answers the orchestrator’s question about that task’s document, not another task’s', () => {
+    const ready = (task: string, minute: number) =>
+      event('document_ready', task, { produces: 'p/plan.md', waits: true }, minute)
+    const orchestratorAsks = (id: string, minute: number, task: string) =>
+      event(
+        'question_asked',
+        null,
+        {
+          id,
+          question: `question ${id}`,
+          to: 'person',
+          by: 'orchestrator',
+          about: `doc:${task}:p/plan.md`,
+        },
+        minute,
+      )
+    const lines = [
+      ready('tade/spike', 1),
+      ready('tade/other', 2),
+      orchestratorAsks('q1', 3, 'tade/spike'),
+      orchestratorAsks('q2', 4, 'tade/other'),
+      typed(5),
+    ]
+    const [first, second] = askedIn(lines)
+    expect(first?.answered).toMatchObject({ answer: 'go with A', by: 'person' })
+    expect(second?.answered).toBeNull()
+    expect(documentsIn(lines).find((one) => one.task === 'tade/spike')?.triaged).toMatchObject({
+      by: 'person',
+      decided: 'go with A',
+    })
+    expect(answeredFrom(lines)[0]).toMatchObject({
+      key: 'asked:q1',
+      answer: 'go with A',
+      by: 'person',
+    })
+    expect(fold(lines).map((one) => one.key)).toEqual(['doc:tade/other:p/plan.md'])
+  })
+
+  it('answers a question about that agent’s own question, whoever put it', () => {
+    const about = event(
+      'question_asked',
+      null,
+      {
+        id: 'q2',
+        question: 'question q2',
+        to: 'person',
+        by: 'orchestrator',
+        about: 'asked:q1',
+      },
+      2,
+    )
+    const lines = [agentAsks('q1', 1), about, typed(3)]
+    const [first, second] = askedIn(lines)
+    expect(second?.answered).toMatchObject({ answer: 'go with A', by: 'person' })
+    expect(first?.answered).toBeNull()
+    expect(answeredFrom(lines)[0]).toMatchObject({ key: 'asked:q2', by: 'person' })
+  })
 })
 
 describe('what a question is about', () => {

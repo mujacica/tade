@@ -269,19 +269,29 @@ export function askedIn(events: readonly TadeEvent[]): Asked[] {
 
 /**
  * The question an answer typed in an agent's own lane answers
- * (`person_answered`): the newest one that agent put with `tade_ask` and
- * nobody has answered. The person reads its last question and answers it
- * there, so the newest is the one in front of them; an older one still open
- * stays open, rather than being closed by words that were never about it.
+ * (`person_answered`): the newest open one about that task, whoever put it —
+ * its agent's own, one about its document, or one passed on from its agent.
+ * The person reads its last question and answers it there, so the newest is
+ * the one in front of them; an older one still open stays open, rather than
+ * being closed by words that were never about it.
  */
-function laneAnswered<T extends Pick<Asked, 'task' | 'by' | 'answered'>>(
+function laneAnswered<T extends Pick<Asked, 'id' | 'task' | 'about' | 'answered'>>(
   asked: Iterable<T>,
   event: TadeEvent,
 ): T | undefined {
   if (!event.task || !text(event.detail.words)) return undefined
-  return [...asked]
-    .reverse()
-    .find((one) => one.task === event.task && one.by === 'agent' && one.answered === null)
+  const all = [...asked]
+  const taskOf = (one: T): string | null => {
+    const named = one.about?.trim() ?? ''
+    const doc = /^(?:doc|document):([^:]+)(?::.*)?$/.exec(named)
+    if (doc) return doc[1] ?? null
+    if (named.startsWith('asked:')) {
+      const id = named.slice('asked:'.length)
+      return all.find((each) => each.id === id)?.task ?? null
+    }
+    return one.task
+  }
+  return all.reverse().find((one) => one.answered === null && taskOf(one) === event.task)
 }
 
 /**
