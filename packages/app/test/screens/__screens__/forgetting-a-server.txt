@@ -1,18 +1,18 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ●   ×  ≡     +                 ! 2  ⠋ 3   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-   ✓  │ ▾ AGENTS  2                         +    █│ checkout › refunds    agent    actions     +              claude-opus-5 ▾     high ▾   ctx ██░░░░ 41%   ×   
-  ▀▀▀ │                                          █│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-──────│   ! stripe-v15                880k tok   █│                                                                                                             
-▌  M  │     wants you to approve npm …  30m 00s  █│                                                                                                             
-▘ ▀▀▀ │                                          █│                                                                                                             
-▌  V  │ ▌ ⠋ refunds                   460k tok   █│                                                                                                             
+  ▄▄▄ │ ▾ AGENTS  2                         +    █│ checkout › refunds    agent    actions     +              claude-opus-5 ▾     high ▾   ctx ██░░░░ 41%   ×   
+   ✓  │                                          █│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▀▀▀ │   ! stripe-v15                880k tok   █│                                                                                                             
+──────│     wants you to approve npm …  30m 00s  █│                                                                                                             
+▖ ▄▄▄ │                                          █│                                                                                                             
+▌  M  │ ▌ ⠋ refunds                   460k tok   █│                                                                                                             
 ▘ ▀▀▀ │ ▌   working              4m 12s · $0.62╭─ Forget vps? ──────────────────────────────────────────── esc ─╮                                               
-   L  │                                        │                                                                │                                               
-  ▀▀▀ │ ▸ SMART QUEUE          nothing is queue│ This machine stops reading vps and asks it to let this machine │                                               
-      │ ▸ AUTOMATIONS         nothing on a cloc│ go.                                                            │                                               
-      ┃ ▾ CHANGES  3                     vs mai│ Nothing on vps is deleted. Linking again takes its desk and    │                                               
-      │  M package.json                    +2 −│ your passkey.                                                  │                                               
-      │  A src/webhooks.test.ts              +4│                                                                │                                               
+▖ ▄▄▄ │                                        │                                                                │                                               
+▌  V  │ ▸ SMART QUEUE          nothing is queue│ This machine stops reading vps and asks it to let this machine │                                               
+▘ ▀▀▀ │ ▸ AUTOMATIONS         nothing on a cloc│ go.                                                            │                                               
+  ▄▄▄ ┃ ▾ CHANGES  3                     vs mai│ Nothing on vps is deleted. Linking again takes its desk and    │                                               
+   L  │  M package.json                    +2 −│ your passkey.                                                  │                                               
+  ▀▀▀ │  A src/webhooks.test.ts              +4│                                                                │                                               
       │  M src/webhooks.ts                +12 −│                                           Keep it     Forget   │                                               
       │                                        ╰────────────────────────────────────────────────────────────────╯                                               
       │ ▾ FILES                                  ▕│  ● Upgrading stripe to v15. The webhook signature API changed,                                              

@@ -158,16 +158,16 @@ export interface Skin {
    */
   tile(text: string, tone: number | null): string
   /**
-   * The status row's upper half of that box, drawn with half blocks in the
-   * tile's tone so the box ends half a row in and stays square around the
-   * letter. Plain, blank columns: the brackets already say which machine it is.
+   * The top and bottom caps of that box, drawn with half blocks in the tile's
+   * tone so the box extends equally above and below the letter. Plain, blank
+   * columns: the brackets already say which machine it is.
    */
   tileHalf(text: string, tone: number | null): string
   /**
    * The edge down a tile's left: one cell, a bar in the mark's own tone — the
    * most severe of what is on that machine (`MARK_TONES`) — and `dim` the same
    * hue a step down, which is how working breathes. `glyph` is `▌` on a whole
-   * row and `▘` on the box's upper half row.
+   * row, `▖` on the top cap and `▘` on the bottom cap.
    */
   railEdge(tone: 'waiting' | 'bad' | 'busy' | 'done', dim?: boolean, glyph?: string): string
   /** A field's body, already padded to its width by the caller. */

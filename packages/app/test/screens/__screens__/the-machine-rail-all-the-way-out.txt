@@ -1,18 +1,18 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ●   ×  ≡     +                 ! 2  ⠋ 3   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-   ✓  Inbox               │ ▾ AGENTS  2                         +    █│ checkout › refunds    agent    actions     +         claude-opus-5 ▾     high ▾     ×   
-  ▀▀▀ clear               │                                          █│─────────────────────────────────────────────────────────────────────────────────────────
-──────────────────────────│   ! stripe-v15                880k tok   █│                                                                                         
-▌  M  this Mac            │     wants you to approve npm …  30m 00s  █│                                                                                         
-▘ ▀▀▀ 1 run · 1 waiting   │                                          █│                                                                                         
-▌  V  vps                 │ ▌ ⠋ refunds                   460k tok   █│                                                                                         
-▘ ▀▀▀ 2 run · 1 waiting   │ ▌   working              4m 12s · $0.62  █│                                                                                         
-   L  lab                 │                                          █│                                                                                         
-  ▀▀▀ idle                │ ▸ SMART QUEUE          nothing is queued █│                                                                                         
-                          │ ▸ AUTOMATIONS         nothing on a clock █│                                                                                         
-                          ┃ ▾ CHANGES  3                     vs main █│                                                                                         
-                          │  M package.json                    +2 −1 █│                                                                                         
-                          │  A src/webhooks.test.ts              +48 █│                                                                                         
+  ▄▄▄                     │ ▾ AGENTS  2                         +    █│ checkout › refunds    agent    actions     +         claude-opus-5 ▾     high ▾     ×   
+   ✓  Inbox               │                                          █│─────────────────────────────────────────────────────────────────────────────────────────
+  ▀▀▀ clear               │   ! stripe-v15                880k tok   █│                                                                                         
+──────────────────────────│     wants you to approve npm …  30m 00s  █│                                                                                         
+▖ ▄▄▄                     │                                          █│                                                                                         
+▌  M  this Mac            │ ▌ ⠋ refunds                   460k tok   █│                                                                                         
+▘ ▀▀▀ 1 run · 1 waiting   │ ▌   working              4m 12s · $0.62  █│                                                                                         
+▖ ▄▄▄                     │                                          █│                                                                                         
+▌  V  vps                 │ ▸ SMART QUEUE          nothing is queued █│                                                                                         
+▘ ▀▀▀ 2 run · 1 waiting   │ ▸ AUTOMATIONS         nothing on a clock █│                                                                                         
+  ▄▄▄                     ┃ ▾ CHANGES  3                     vs main █│                                                                                         
+   L  lab                 │  M package.json                    +2 −1 █│                                                                                         
+  ▀▀▀ idle                │  A src/webhooks.test.ts              +48 █│                                                                                         
                           │  M src/webhooks.ts                +12 −4 █│                                                                                         
                           │                                          ▕│                                                                                         
                           │ ▾ FILES                                  ▕│  ● Upgrading stripe to v15. The webhook signature API changed,                          

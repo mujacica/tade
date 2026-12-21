@@ -108,12 +108,12 @@ describe('how a pane and a list are laid out', () => {
     expect(ruled('next/work.css', '.in-work .grp-rows > li')).toContain('border-bottom')
   })
 
-  it('keeps the rail tiles short, close together and their letters centred', () => {
+  it('keeps the rail boxes compact and centred, with air between tiles', () => {
     const tile = ruled('next/frame.css', '.rail-tile')
     expect(tile).toContain('width: 32px')
     expect(tile).toContain('height: 32px')
     expect(tile).toContain('place-items: center')
-    expect(ruled('next/frame.css', '.rail-tiles')).toContain('gap: var(--s2)')
+    expect(ruled('next/frame.css', '.rail-tiles')).toContain('gap: var(--s3)')
   })
 
   it('rings a selected rail tile without moving the tile or its labels', () => {

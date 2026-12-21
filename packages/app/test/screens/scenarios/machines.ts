@@ -400,7 +400,7 @@ export const MACHINE_SCREENS: Scenario[] = [
       'projects, each saying what its tab says, and choosing one stands in it.',
     state: {
       ...onThisMac(),
-      panel: menuPanel({ kind: 'machine', machine: 'vps' }, 'vps', { row: 5, col: 2 }),
+      panel: menuPanel({ kind: 'machine', machine: 'vps' }, 'vps', { row: 10, col: 3 }),
     },
     frame: wide({
       machines: machines(vps(), lab),

@@ -1,15 +1,15 @@
  ▄▀   T A D E      checkout ! ✕ ⠋ ◌3 ‖   ×  ≡     +    ! 1  ⠋ 1      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-   ✓  │ ▾ AGENTS  2                         +    █│ checkout › New …  …               Run now     ‖ Pause     ≡     ×   
-  ▀▀▀ │                                          █│─────────────────────────────────────────────────────────────────────
-──────│   ✕ fix-charge                           █│                                                                     
-▌  M  │     tests failed twice                   █│  Every hour, it looks with sentry.new-errors, and starts work on    
-▘ ▀▀▀ │                                          █│  what it finds.                                                     
-   V  │   ⠋ bump-mailer                          █│                                                                     
-  ▀▀▀ │     working                              █│  NEXT       Mon 14 Sep 10:00 · Mon 14 Sep 11:00 · Mon 14 Sep 12:…   
-      │                                          █│  IF MISSED  runs once when Tade opens                               
-      │ ▾ SMART QUEUE  5                   plan  █│  AT MOST    2 agents a look                                         
-      │   all   next                             █│  RUNS ON    vps                                                     
+  ▄▄▄ │ ▾ AGENTS  2                         +    █│ checkout › New …  …               Run now     ‖ Pause     ≡     ×   
+   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
+  ▀▀▀ │   ✕ fix-charge                           █│                                                                     
+──────│     tests failed twice                   █│  Every hour, it looks with sentry.new-errors, and starts work on    
+▖ ▄▄▄ │                                          █│  what it finds.                                                     
+▌  M  │   ⠋ bump-mailer                          █│                                                                     
+▘ ▀▀▀ │     working                              █│  NEXT       Mon 14 Sep 10:00 · Mon 14 Sep 11:00 · Mon 14 Sep 12:…   
+  ▄▄▄ │                                          █│  IF MISSED  runs once when Tade opens                               
+   V  │ ▾ SMART QUEUE  5                   plan  █│  AT MOST    2 agents a look                                         
+  ▀▀▀ │   all   next                             █│  RUNS ON    vps                                                     
       │                                          █│             vps looks with it on the same repository (checkout      
       │   ◌ docs-typos                    next   █│             there), so this machine does not                        
       │     ◆ waiting for room                   █│  FROM       sentry · turned on by you                               

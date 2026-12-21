@@ -1103,19 +1103,19 @@ one in the lower pane. It is the only other machine the window draws; no Tade li
   start `railWidth + 1` in; the bottom panel and the buttons are the whole width (`Layout.stripWidth`),
   and the orchestrator's editor wraps at that width (`Keyboard.lineWidth`) — wrapped wider than it is
   drawn, its last characters were off the right edge (`typed-line-width.test.ts`).
-  **A tile never moves and is three rows** (`TILE`): column 0 its edge, a gap, a box `TILE.box` wide
-  with the letter (or the Inbox's count) in the middle row (`skin.tile`, `[M]` plain), `TILE.after`
-  of room before the divider. **The edge is the most severe of what is there** (`edgeOf`: waiting,
-  red, working, settled, in the marks' tones, `skin.railEdge`), steady but for working, which breathes
+  **A tile never moves**: column 0 its edge, a gap, a box `TILE.box` wide with the letter (or the
+  Inbox's count) in a full cell (`skin.tile`, `[M]` plain) between two half-row caps. The unused halves
+  separate the two-row boxes without spacer rows. **The edge is the most severe of what is there**
+  (`edgeOf`: waiting, red, working, settled, in the marks' tones, `skin.railEdge`), steady but for working, which breathes
   on the spinner's clock (`breathesOut`); the agents' own glyphs are never drawn here. **The Inbox
   is the one tile that pulses, and only briefly**: when something starts waiting on you, and more
   softly every few minutes it goes unseen — `@tade/core`'s `inboxAttention`, stepped once a look
   (`Decisions.attend`), the same step the away view and the desk run (`assets/inbox-attention.js`,
   held to core by `inbox-attention-copy.test.ts`); never for Tade's, for what was seen, or while the
   Inbox is open. An arrival rings too (`inboxRing`), at `surfaces.window.inbox_attention` `full`. **The tile
-  shown is open, never barred**: on the selected ground, which its rows of the divider take too
-  (`openRows`, `view.ts`). Widening draws names and a line from `RAIL.named` and counted marks from
-  `RAIL.counted` (`railWidthOf` snaps below `named`). A click stands on a machine (`standOn`, the
+  shown is open, never barred**: its name and status rows are on selected ground, leaving the top
+  cap row and the divider clear. Widening draws names and a line from `RAIL.named` and counted marks
+  from `RAIL.counted` (`railWidthOf` snaps below `named`). A click stands on a machine (`standOn`, the
   servers' `stand:`, which leaves the Inbox) or opens the Inbox (`INBOX_TILE`); a right-click is a
   machine's menu, the edge drags (`sizes.railWidth`), the leader then `0` folds or opens it, a digit
   after the leader a machine by its place. More tiles than rows and it scrolls like every list

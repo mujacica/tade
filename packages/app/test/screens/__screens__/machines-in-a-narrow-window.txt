@@ -1,18 +1,18 @@
  ▄▀   T A D E       vps    tade !⠋◌    web ✓   ≡    ! 2  in 2 projects      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-   ✓  │ ▾ AGENTS                            +    ▕│                                                 
-  ▀▀▀ │                                          ▕│                                                 
-──────│   none yet — + starts one                ▕│                        ██████                   
-▌  M  │                                          ▕│                        ██████                   
-▘ ▀▀▀ │ ▸ SMART QUEUE          nothing is queued ▕│                        ██████                   
-▌  V  │ ▸ AUTOMATIONS         nothing on a clock ▕│                  ██████                         
+  ▄▄▄ │ ▾ AGENTS                            +    ▕│                                                 
+   ✓  │                                          ▕│                                                 
+  ▀▀▀ │   none yet — + starts one                ▕│                        ██████                   
+──────│                                          ▕│                        ██████                   
+▖ ▄▄▄ │ ▸ SMART QUEUE          nothing is queued ▕│                        ██████                   
+▌  M  │ ▸ AUTOMATIONS         nothing on a clock ▕│                  ██████                         
 ▘ ▀▀▀ │ ▾ CHANGES                                ▕│                  ██████                         
-   L  ┃   no checkout here                       ▕│                  ██████                         
-  ▀▀▀ │                                          ▕│                                                 
-      │ ▾ FILES                                  ▕│                                                 
-      │   …                                      ▕│                                                 
-      │                                          ▕│          + New agent      Open project          
-      │ ▸ NOTES                             +    ▕│                                                 
+▖ ▄▄▄ ┃   no checkout here                       ▕│                  ██████                         
+▌  V  │                                          ▕│                                                 
+▘ ▀▀▀ │ ▾ FILES                                  ▕│                                                 
+  ▄▄▄ │   …                                      ▕│                                                 
+   L  │                                          ▕│          + New agent      Open project          
+  ▀▀▀ │ ▸ NOTES                             +    ▕│                                                 
       │ ▾ GIT                                    ▕│                     in web                      
       │   —                                      ▕│                                                 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

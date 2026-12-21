@@ -1,18 +1,18 @@
  ▄▀   T A D E    Inbox  every project         ! 2  ⠋ 3   in 2 projects      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▌  5  │ INBOX  5 ●2       this Mac · 1 elsewhere ▕│                                                 
-▘ ▀▀▀ │──────────────────────────────────────────▕│  tade › intake-webhooks          2 of 5   ‹  ›  
-──────│ ▾ NEEDS YOU  2                           ▕│  ? asks you · waiting 14m                       
-▌  M  │                                          ▕│                                                 
-▘ ▀▀▀ │  ●! stripe-v15                      2m   ▕│   Register the webhook on acme/checkout now,    
-▌  V  │     checkout                             ▕│   or wait for the doorbell? Registering now     
+▖ ▄▄▄ │ INBOX  5 ●2       this Mac · 1 elsewhere ▕│                                                 
+▌  5  │──────────────────────────────────────────▕│  tade › intake-webhooks          2 of 5   ‹  ›  
+▘ ▀▀▀ │ ▾ NEEDS YOU  2                           ▕│  ? asks you · waiting 14m                       
+──────│                                          ▕│                                                 
+▖ ▄▄▄ │  ●! stripe-v15                      2m   ▕│   Register the webhook on acme/checkout now,    
+▌  M  │     checkout                             ▕│   or wait for the doorbell? Registering now     
 ▘ ▀▀▀ │                                          ▕│   means a test delivery reaches the watch       
-   L  │ ▌●? Register the webhook on acme/… 14m   ▕│   today; waiting keeps the repository           
-  ▀▀▀ │ ▌   tade › intake-webhooks               ▕│   untouched until the doorbell lands.           
-      │                                          ▕│                                                 
-      │ ▾ DOCUMENTS TO DECIDE  1                 ▕│   1   Register it now    ★ recommended          
-      │                                          ▕│                                                 
-      │   ¶ rankings-audit                  1h   ▕│   2   Wait for the doorbell                     
+▖ ▄▄▄ │ ▌●? Register the webhook on acme/… 14m   ▕│   today; waiting keeps the repository           
+▌  V  │ ▌   tade › intake-webhooks               ▕│   untouched until the doorbell lands.           
+▘ ▀▀▀ │                                          ▕│                                                 
+  ▄▄▄ │ ▾ DOCUMENTS TO DECIDE  1                 ▕│   1   Register it now    ★ recommended          
+   L  │                                          ▕│                                                 
+  ▀▀▀ │   ¶ rankings-audit                  1h   ▕│   2   Wait for the doorbell                     
       ┃     search                               ▕│                                                 
       │                                          ▕│   ───────────────────────────────────────────   
       │ ▾ PROPOSALS AND REQUESTS  1              ▕│     Answer in your own words…                   

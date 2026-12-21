@@ -162,15 +162,13 @@ body.on-inbox .grip-side {
 .rail-brand {
   margin-bottom: var(--s2);
 }
-/* A machine's tile is the box and its name under it, with a little room before
-   the next: stacked edge to edge, the names read as one column of words and a
-   press near one landed on its neighbour (the window's rail likewise keeps no
-   empty row between machines, `view/rail.ts`). */
+/* Leave air after the status and before the next tile's selection ring,
+   without making the letter boxes any bigger. */
 .rail-tiles {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--s2);
+  gap: var(--s3);
   width: 100%;
 }
 .rail-rule {
