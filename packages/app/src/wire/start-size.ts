@@ -1,7 +1,8 @@
 import { type Config, roleOfTask, sourceOf, type TaskSize } from '@tade/core'
 import { readTaskFile } from '@tade/workbench/tasks'
 import { type MenuSubject, menuPanel } from '../panels/menu/state.ts'
-import { type StartSizeChoice, sizeLabel, startSizes } from '../start-size.ts'
+import { type StartSizeChoice, sizeLabel } from '../start-size.ts'
+import { startSizes } from '../start-size-route.ts'
 import type { Wiring } from './context.ts'
 
 export async function taskStartSizes(wire: Wiring, task: string) {

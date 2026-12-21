@@ -1,5 +1,6 @@
 import { type Queued, roleOfTask, sourceOf, type Task, taskOrigin } from '@tade/core'
-import { type ModelPreview, plannedSizeLabel, previewLabel } from './start-size.ts'
+import { type ModelPreview, plannedSizeLabel } from './start-size.ts'
+import { previewLabel } from './start-size-route.ts'
 
 export interface QueuedWithRoute extends Queued {
   planned?: string

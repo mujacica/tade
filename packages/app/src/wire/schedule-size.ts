@@ -7,7 +7,7 @@ import {
   type TaskSize,
 } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
-import { previewLabel } from '../start-size.ts'
+import { previewLabel } from '../start-size-route.ts'
 
 function scheduleRoute(one: Schedule, size: TaskSize | undefined): RouteQuery {
   return { project: one.project, role: 'act', source: sourceOf({ by: `schedule:${one.id}` }), size }

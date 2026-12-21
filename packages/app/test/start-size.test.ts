@@ -1,6 +1,6 @@
 import { ConfigSchema } from '@tade/core'
 import { describe, expect, it } from 'vitest'
-import { startSizes } from '../src/start-size.ts'
+import { startSizes } from '../src/start-size-route.ts'
 
 const config = ConfigSchema.parse({
   workers: {
