@@ -1,7 +1,7 @@
 import { orchestratorAccount, ownSignInName } from '@tade/core'
 import type { AccountView } from '@tade/workbench'
 import type { Frame } from '../frame.ts'
-import type { PayRead } from '../panels/models/state.ts'
+import { type PayRead, payerOf, payFactsOf } from '../panels/models/state.ts'
 import { accountActions } from '../panels/settings/accounts.ts'
 import { ACCOUNTS, settingsPanel } from '../panels/settings/state.ts'
 import { promptPanel } from '../panels/small/state.ts'
@@ -244,10 +244,24 @@ export class Machine implements Subject {
    * not news — and nothing while none have been read yet, because "not signed
    * in" and "nobody has looked" are two answers and only one of them is worth
    * a person's attention.
+   *
+   * Said by `payerOf`, as the model picker says it, for the sign-in the thing
+   * runs as (`runsAs`: its harness's sign-in and account). A provider a plan
+   * pays for — `claude-code` — is paid by *that* sign-in, which no key and no
+   * harness's declared provider stands for: Pi Durable declares none, so
+   * asking `paidBy` labelled an orchestrator answering on a live Claude
+   * subscription "not signed in". Only a sign-in that said it is signed out is
+   * a problem; one not read yet is nobody having looked.
    */
-  credentialProblem(provider: string | null): string | null {
+  credentialProblem(
+    provider: string | null,
+    runsAs?: { harness: string; account: string | null },
+  ): string | null {
     if (!provider || this.paid === null) return null
-    return this.paidBy(provider) ? null : 'not signed in'
+    if (this.paidBy(provider)) return null
+    if (!runsAs) return 'not signed in'
+    const facts = payFactsOf(this.payRead(), provider, runsAs.harness, runsAs.account)
+    return payerOf({ provider }, facts)?.usable === false ? 'not signed in' : null
   }
 
   /**

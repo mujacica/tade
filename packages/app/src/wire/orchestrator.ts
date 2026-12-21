@@ -8,10 +8,12 @@ import {
   type LaneId,
   type LastWords,
   needsReflection,
+  orchestratorAccount,
   ownSignInName,
   PICKED_BY_HARNESS,
   parseUtterance,
   reflectionPrompt,
+  signsInAs,
   THINKING_LEVELS,
   type ThinkingLevel,
   toolSaid,
@@ -114,8 +116,13 @@ export interface OrchestratorDeps {
   /**
    * What is wrong with how the provider paying for it is paid, or null where
    * nothing is — which is the usual answer, and the strip draws nothing for it.
+   * `runsAs` is the sign-in it runs as, which is what pays for a provider a
+   * subscription pays for.
    */
-  credentialProblem(provider: string | null): string | null
+  credentialProblem(
+    provider: string | null,
+    runsAs?: { harness: string; account: string | null },
+  ): string | null
   /** Other machines this window links to, as each last said: said with every message (`machinesTold`). */
   machines?: () => Machines | undefined
   /** The conversation just moved: what a page drawing it as it is written is told by. */
@@ -832,11 +839,15 @@ export class Orchestrator implements Subject {
       })
   }
   account(): NonNullable<Frame['orchestratorAccount']> {
-    const { provider, model } = this.wire.opts.config.orchestrator
+    const config = this.wire.opts.config
+    const { provider, model } = config.orchestrator
     const paying = provider ?? (model?.includes('/') ? (model.split('/')[0] ?? null) : null)
     return {
       provider: paying,
-      problem: this.deps.credentialProblem(paying),
+      problem: this.deps.credentialProblem(paying, {
+        harness: signsInAs(config.orchestrator.harness),
+        account: orchestratorAccount(config),
+      }),
     }
   }
 

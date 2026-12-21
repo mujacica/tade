@@ -35,7 +35,13 @@ function wiring(
     terminal?: { id: string } | Error
     credentials?: Record<string, 'signed-in' | 'api-key' | 'env-key'>
     /** The accounts each harness reports, with the provider each declares. */
-    accounts?: { harness: string; provider: string | null; signedIn: boolean; ownName?: string }[]
+    accounts?: {
+      harness: string
+      provider: string | null
+      signedIn: boolean
+      ownName?: string
+      name?: string
+    }[]
     fails?: string
   } = {},
 ) {
@@ -62,7 +68,7 @@ function wiring(
       return (over.accounts ?? [{ harness: 'durable', provider: null, signedIn: false }]).map(
         (one) => ({
           harness: one.harness,
-          name: null,
+          name: one.name ?? null,
           provider: one.provider,
           ownName: one.ownName ?? null,
           status: { signedIn: one.signedIn, who: null, plan: null, problem: null },
@@ -251,6 +257,35 @@ describe('who Tade runs as', () => {
     // And a key still wins where there is one: that is the order the harness
     // itself asks in.
     expect(subject.paidBy('openrouter')).toBe('env-key')
+  })
+
+  it('never calls a subscription the orchestrator is answering on "not signed in"', async () => {
+    // The orchestrator on `claude-code/claude-opus-5-5`, as the account
+    // `personal`: a Claude subscription Claude Code is signed in to. No key is
+    // for `claude-code`, and Pi Durable declares no provider, so asking only
+    // the keys and the declared providers drew it red while it answered fine.
+    const world = wiring({
+      credentials: { anthropic: 'signed-in', openrouter: 'env-key' },
+      accounts: [
+        { harness: 'durable', provider: null, signedIn: false },
+        { harness: 'durable', name: 'personal', provider: null, signedIn: true },
+      ],
+    })
+    const subject = machine(world)
+    await subject.loadAccounts()
+    const personal = { harness: 'durable', account: 'personal' }
+    expect(subject.credentialProblem('claude-code', personal)).toBeNull()
+    // It is the sign-in it runs as that says: the own sign-in here is signed out.
+    expect(subject.credentialProblem('claude-code', { harness: 'durable', account: null })).toBe(
+      'not signed in',
+    )
+    // A sign-in nobody has read is nobody having looked, never "not signed in".
+    expect(
+      subject.credentialProblem('claude-code', { harness: 'durable', account: 'work' }),
+    ).toBeNull()
+    // And a provider a key pays for still needs one.
+    expect(subject.credentialProblem('mistral', personal)).toBe('not signed in')
+    expect(subject.credentialProblem('openrouter', personal)).toBeNull()
   })
 
   it('keeps what it read when the credentials cannot be read again, and says so', async () => {

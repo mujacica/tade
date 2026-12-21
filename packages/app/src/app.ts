@@ -268,7 +268,7 @@ export class App {
             flushSpeech: () => this.voice.flushSpeech(),
           },
           remember: (said, at) => this.keyboard.remember(said, at),
-          credentialProblem: (provider) => this.machine.credentialProblem(provider),
+          credentialProblem: (provider, runsAs) => this.machine.credentialProblem(provider, runsAs),
           machines: () => this.servers.machines(),
         },
         away: {
