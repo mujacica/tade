@@ -1,3 +1,10 @@
+/* Words in either conversation, even without an agent pane open. */
+.say-you,
+.ui-call-text pre,
+.wrong p {
+  overflow-wrap: anywhere;
+}
+
 /* The conversation with Tade: the orchestrator's strip along the bottom, as
    the window's — always there, its height dragged by its top edge — and on
    its own screen the strip grown over the pane. One node either way. */

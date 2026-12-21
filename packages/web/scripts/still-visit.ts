@@ -35,12 +35,17 @@ async function visited(world: World, visit: Visit): Promise<Still[]> {
   const page = staged(world, device, visit, reading)
   const doc = page.doc
   page.go(visit.paths[0] ?? '/')
-  // Its sheet is the picture's already (`sheetsLinked`): linked here, so it is not asked for.
-  const sheet = doc.createElement('link')
-  sheet.setAttribute('class', 'agent-head-sheet')
-  sheet.setAttribute('rel', 'stylesheet')
-  sheet.setAttribute('href', '/assets/next/agent-head.css')
-  doc.head.append(sheet)
+  // The picture already has these sheets (`sheetsLinked`); no browser will fire a load.
+  for (const [name, file] of [
+    ['agent-pane-sheet', 'agent.css'],
+    ['agent-head-sheet', 'agent-head.css'],
+  ] as const) {
+    const sheet = doc.createElement('link')
+    sheet.setAttribute('class', name)
+    sheet.setAttribute('rel', 'stylesheet')
+    sheet.setAttribute('href', `/assets/next/${file}`)
+    doc.head.append(sheet)
+  }
   await ((await import(AGENT_HEAD.href)) as { agentHeadRead(): Promise<unknown> }).agentHeadRead()
   await import(BOOT.href)
   await page.settle()

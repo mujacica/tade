@@ -1,3 +1,11 @@
+/* A question, in an agent's pane or on a document. */
+.asked-of {
+  flex: 0 1 auto;
+  min-height: 60px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
 /* The reading pane: an agent, whole. */
 .pane {
   /* The content column, which the title starts over: the pane's whole width,

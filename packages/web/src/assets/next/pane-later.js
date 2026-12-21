@@ -1,6 +1,34 @@
 // The Inbox does not need the reading pane until someone opens a row or its menu.
 import { el, into, textIn } from '../dom.js'
+import { ANSWER_MS } from './in-time.js'
 import { button, topHeading } from './make.js'
+
+/** Neither the pane nor its action list needs to be painted before its sheet. */
+function paneStyle() {
+  if (document.querySelector('.agent-pane-sheet')) return Promise.resolve()
+  return new Promise((done, refuse) => {
+    const link = el('link', {
+      class: 'agent-pane-sheet',
+      attrs: { rel: 'stylesheet', href: '/assets/next/agent.css' },
+    })
+    const failed = () => {
+      clearTimeout(timer)
+      link.remove()
+      refuse(new Error('no stylesheet came'))
+    }
+    const timer = setTimeout(failed, ANSWER_MS)
+    link.addEventListener('error', failed, { once: true })
+    link.addEventListener(
+      'load',
+      () => {
+        clearTimeout(timer)
+        done()
+      },
+      { once: true },
+    )
+    document.head.append(link)
+  })
+}
 
 export function paneFrame(ctx) {
   const node = el('main', { class: 'pane', attrs: { id: 'pane', tabindex: '-1' } })
@@ -40,8 +68,8 @@ export function paneLater(ctx) {
     if (reading !== null) return reading
     failed = false
     if (view?.row) waiting()
-    reading = import('./pane.js')
-      .then(({ paneOf }) => paneOf(ctx, frame))
+    reading = Promise.all([import('./pane.js'), paneStyle()])
+      .then(([{ paneOf }]) => paneOf(ctx, frame))
       .then(
         (made) => {
           pane = made
@@ -106,6 +134,7 @@ export function paneLater(ctx) {
     },
     put: (key, words) => use((made) => made.put(key, words)),
     cleanup: (rows) => use((made) => made.cleanup(rows)),
-    rowMenu: (row, href) => use((made) => made.rowMenu(row, href)),
+    rowMenu: (row, href, from, edge) => use((made) => made.rowMenu(row, href, from, edge)),
+    rowQuick: (row, action, from) => use((made) => made.rowQuick(row, action, from)),
   }
 }

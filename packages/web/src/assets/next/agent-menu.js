@@ -1,31 +1,49 @@
-// The rest of what can be done about an agent: the window's own menu for its
-// row (`agent-menu.ts`), asked for when it is opened and drawn as it came. What
-// the machine turns off says why, and nothing is offered that it did not.
+// The machine's own actions, asked for at the press. The row shortcuts and
+// dropdown share `run` and the Remove panel, and echo the revision shown.
 
 import { el, into, textIn } from '../dom.js'
-import { press, sureOf } from './acts.js'
+import { press, standing, sureOf } from './acts.js'
+import { actionList } from './agent-action-list.js'
 import { removeQuestion } from './agent-lifecycle.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
 import { askInTime, readSaid } from './in-time.js'
-import { button, sureButton } from './make.js'
+import { button, confirmAct } from './make.js'
 import { dialogOf } from './over.js'
 import { HOME, pathOf, treePlace } from './place.js'
 
-/** `on`: `done(said, verb, row)` once something was done. */
+// The groups, ordered inside each as the machine gave them. An unknown item
+// stays in Settings (or last if it is destructive), never disappears.
+const STYLE = {
+  open: [1, 'forward'],
+  start: [0, 'play'],
+  stop: [0, 'stop'],
+  done: [0, 'check'],
+  park: [0, 'pause'],
+  queue: [0, 'queue'],
+  changes: [1, 'diff'],
+  files: [1, 'file'],
+  'copy-branch': [1, 'copy'],
+  rename: [2, 'edit'],
+  model: [2, 'settings'],
+  thinking: [2, 'thought'],
+  account: [2, 'person'],
+  remove: [3, 'close'],
+}
+
+/** `on`: `report(said, verb, row, ok)` once the machine answers. */
 export function agentMenuOf(ctx, on) {
-  const node = dialogOf('wmenu', 'More about this agent')
+  const dropdown = actionList()
+  const node = dialogOf('wmenu', 'Agent action')
   const head = el('div', { class: 'over-head' })
   const title = el('h2')
-  const back = button('Back', { does: () => void list() })
-  const close = button('Close', { kind: 'sheet-close', does: () => node.close() })
-  into(head, title, back, close)
+  const close = button('Close', { does: () => node.close() })
+  into(head, title, close)
   const body = el('div', { class: 'over-body' })
   const came = el('p', { class: 'came wmenu-came', attrs: { role: 'status' } })
   into(node, head, body, came)
-  let row = null
-  let own = []
-  let href = null
-  let reading = 0
+  let reading = null
+  let detail = null
+  const sending = new Set()
 
   const say = (words, bad = false) => {
     textIn(came, words)
@@ -33,201 +51,173 @@ export function agentMenuOf(ctx, on) {
     came.classList.toggle('is-bad', bad)
   }
 
-  async function does(verb, typed, where) {
-    say('Sending…')
-    for (const one of where) one.disabled = true
-    const of = row
-    const got = await press(ctx, of, verb, typed)
-    if (got.handed !== undefined) handedFrom(of.key, got.handed)
-    for (const one of where) one.disabled = false
-    if (row === of && node.open) {
-      say(got.said, !got.ok)
-      if (got.ok) node.close()
-    }
-    if (got.ok) on.done(got.said, verb, of)
-  }
-
-  let wanted = null
-
-  async function list() {
-    back.hidden = true
-    textIn(title, row.name)
-    const read = ++reading
-    const head = own.map(ownOf)
-    body.replaceChildren(...head)
-    say('')
-    into(body, el('p', { class: 'quiet wmenu-line', text: 'Asking the machine…' }))
-    const path = row.id.split('/').map(encodeURIComponent).join('/')
-    const got = await askInTime(ctx.ask, `/api/agent/${path}/menu`)
-    if (read !== reading || !node.open) return
-    if (got.status !== 200 || got.body === null) {
-      body.replaceChildren(
-        ...head,
-        el('p', { class: 'quiet wmenu-line', text: readSaid(got, ctx.sentence) }),
-        button('Try again', { does: () => void list() }),
-      )
-      return
-    }
-    // The header is already on its page; the sidebar row isn't.
-    const items = got.body.items.filter(
-      ({ act }) => href !== null || act.kind !== 'page' || act.does !== 'open',
-    )
-    const at = wanted === null ? undefined : items.find((one) => one.id === wanted)
-    wanted = null
-    if (at !== undefined && at.act.kind === 'choose' && at.off === null) {
-      choosing(at)
-      return
-    }
-    // Prefer the terminal's own Mark finished to the generic header button
-    // when the machine supplies it. Older menus can still fall back to it.
-    const nativeDone = items.some((one) => one.id === 'mark-done' && one.off === null)
-    const controls = nativeDone ? own.filter((one) => one.verb !== 'done') : own
-    if (items.length === 0)
-      body.replaceChildren(
-        ...head,
-        el('p', {
-          class: 'quiet wmenu-line',
-          text: `${got.body.why ?? 'There is nothing to do here'}.`,
-        }),
-      )
-    else
-      body.replaceChildren(
-        ...controls.map(ownOf),
-        ...items.filter((one) => isNew(one, controls)).map(itemOf),
-      )
-  }
-
-  /** What the line over the work had no room for, done as it is done there. */
-  function ownOf(one) {
-    const line = el('div', { class: 'wmenu-item' })
-    if (one.href !== undefined)
-      return into(line, el('a', { class: 'btn wide', text: one.word, attrs: { href: one.href } }))
-    if (one.does !== undefined)
-      return into(
-        line,
-        button(one.word, {
-          kind: 'wide',
-          does() {
-            node.close()
-            one.does()
-          },
-        }),
-      )
-    const go = () => void does(one.verb, one.typed, [made])
-    const made = one.sure
-      ? sureButton(one.word, go, { kind: 'wide', sure: sureOf(one.verb, one.word, row.task) })
-      : button(one.word, { kind: 'wide', does: go })
-    return into(line, made)
-  }
-  /** Not one of those already: each queue change is a different press. */
-  const isNew = ({ act }, controls) =>
-    act.does === 'changes'
-      ? !controls.some((one) => one.word === 'Changes')
-      : !controls.some(
-          (one) =>
-            one.verb !== undefined &&
-            one.verb === act.verb &&
-            (act.verb !== 'queue' || one.typed?.change === act.with?.change),
-        )
-
-  function itemOf(item) {
-    const line = el('div', { class: item.divider ? 'wmenu-item is-first' : 'wmenu-item' })
-    const { act } = item
-    // What stays at the machine and Tade can do, asked of Tade in words.
-    if (act.kind === 'here' && act.asks === true && handing()) return askedOf(item, line)
-    const off = item.off ?? (act.kind === 'here' ? 'only at the machine' : null)
-    const thing = thingOf(item)
-    if (thing.tagName === 'BUTTON') thing.disabled = off !== null
-    into(line, off !== null && thing.tagName === 'A' ? button(item.label, { kind: 'wide' }) : thing)
-    if (off !== null && thing.tagName === 'A') line.firstElementChild.disabled = true
-    const said = [off, item.note].filter((one) => one !== null && one !== '').join('. ')
-    if (said !== '') into(line, el('p', { class: 'quiet', text: said }))
-    return line
-  }
-
-  /** One the window keeps for itself, pressed as a message to Tade. */
-  function askedOf(item, line) {
-    const of = row
-    const made = button(`Ask Tade: ${item.label}`, {
-      kind: 'wide',
-      does() {
-        const want = wantSaid('item', { label: item.label }, { task: of.id })
-        const got = handTo(handSaid({ project: of.project, want }))
-        handedFrom(of.key, got.key)
+  async function send(row, verb, typed, where = []) {
+    const key = `${row.key}:${verb}`
+    if (sending.has(key)) return
+    sending.add(key)
+    try {
+      const own = detail
+      if (where.length > 0) say('Sending…')
+      for (const one of where) one.disabled = true
+      const got = await press(ctx, row, verb, typed)
+      if (got.handed !== undefined) handedFrom(row.key, got.handed)
+      if (where.length > 0 && detail === own && node.open) {
         say(got.said, !got.ok)
-        if (got.ok) on.done(got.said, 'item', of)
-        node.close()
-      },
-    })
-    const why = item.off ?? 'only at the machine'
-    const said = `${why[0].toUpperCase()}${why.slice(1)}, so this asks Tade to do it.`
-    into(line, made, el('p', { class: 'quiet', text: said }))
-    return line
-  }
-
-  function thingOf(item) {
-    const { act } = item
-    const kind = item.danger ? 'wide is-danger' : 'wide'
-    switch (act.kind) {
-      case 'verb': {
-        if (act.verb === 'remove') {
-          if (item.remove !== undefined || row.queued) {
-            return button(item.label, { kind, does: () => removing(item) })
-          }
-          // Older machines do not send the terminal's Remove panel yet.
-          const made = sureButton(item.label, () => void does('remove', {}, [made]), {
-            kind,
-            sure: sureOf('remove', item.label, row.task),
-          })
-          return made
-        }
-        const made = button(item.label, {
-          kind,
-          does: () => void does(act.verb, act.with ?? {}, [made]),
-        })
-        return made
+        if (got.ok) node.close()
+        else return
       }
-      case 'type':
-        return button(item.label, { kind, does: () => typing(item) })
-      case 'choose':
-        return button(item.label, { kind, does: () => choosing(item) })
-      case 'page': {
-        if (act.does === 'copy-branch') {
-          return button(item.label, {
-            kind,
-            does: () => void copied(row.task?.branch ?? ''),
-          })
-        }
-        const link = el('a', {
-          class: `btn ${kind}`,
-          text: item.label,
-          attrs: {
-            href:
-              act.does === 'open'
-                ? href
-                : pathOf(
-                    treePlace(
-                      HOME,
-                      { project: row.project, of: row.id },
-                      act.does === 'files' ? 'files' : 'changes',
-                    ),
-                  ),
-          },
-        })
-        link.addEventListener('click', () => node.close())
-        return link
-      }
-      default:
-        return button(item.label, { kind })
+      if (got.said) on.report(got.said, verb, row, got.ok)
+    } finally {
+      sending.delete(key)
+      for (const one of where) one.disabled = false
     }
   }
 
-  function removing(item) {
-    back.hidden = false
-    textIn(title, `Remove ${row.name}?`)
+  function run(row, verb, word, typed = {}, sure = ['stop', 'done', 'remove'].includes(verb)) {
+    const go = () => void send(row, verb, typed)
+    if (sure) confirmAct(word, go, { sure: sureOf(verb, word, row.task) })
+    else go()
+  }
+
+  function read(row) {
+    const path = row.id.split('/').map(encodeURIComponent).join('/')
+    return askInTime(ctx.ask, `/api/agent/${path}/menu`)
+  }
+
+  /** Not one of those already: each queue change is a different press. */
+  const repeats = ({ act }, one) =>
+    (act.does === 'changes' && one.word === 'Changes') ||
+    (one.verb !== undefined &&
+      one.verb === act.verb &&
+      (act.verb !== 'queue' || one.typed?.change === act.with?.change))
+
+  async function list(opened) {
+    const { row, own, href, at, from } = opened
+    const got = await read(row)
+    if (reading !== opened || dropdown.anchor !== from) return
+    const groups = [[], [], [], []]
+    const ok = got.status === 200 && got.body !== null
+    // The header is already on its page; the sidebar row isn't.
+    const items = ok
+      ? got.body.items.filter(
+          ({ act }) => href !== null || act.kind !== 'page' || act.does !== 'open',
+        )
+      : []
+    const wanted = items.find(
+      (one) => one.id === at && one.act.kind === 'choose' && one.off === null,
+    )
+    if (wanted) {
+      dropdown.close()
+      choosing(row, wanted)
+      return
+    }
+    for (const item of items) {
+      const { act } = item
+      const [group, glyph] = STYLE[act.verb ?? act.does] ?? [2, 'settings']
+      groups[item.danger ? 3 : group].push(itemOf(row, item, href, glyph))
+    }
+    for (const one of own) {
+      if (items.some((item) => repeats(item, one))) continue
+      const [group, glyph] = STYLE[one.verb] ?? [1, one.href ? 'forward' : 'search']
+      groups[group].push({
+        label: one.word,
+        glyph,
+        href: one.href,
+        pick:
+          one.does ??
+          (one.href ? undefined : () => run(row, one.verb, one.word, one.typed, one.sure)),
+      })
+    }
+    const why = ok
+      ? items.length === 0
+        ? (got.body.why ?? 'There is nothing more to do here.')
+        : ''
+      : readSaid(got, ctx.sentence)
+    if (!ok)
+      groups[1].push({ label: 'Try again', glyph: 'forward', pick: () => open(row, from, opened) })
+    dropdown.draw(
+      groups.filter((group) => group.length > 0),
+      why,
+    )
+  }
+
+  function itemOf(row, item, href, glyph) {
+    const { act, label, danger } = item
+    const shortModel = (row.task?.vitals?.model || row.task?.model)?.split('/').at(-1)
+    const value =
+      (act.verb === 'model' ? shortModel : null) ||
+      (act.kind === 'choose' ? act.choices.find((one) => one.current)?.label : null) ||
+      item.note
+    const line = { label, glyph, danger, value, off: item.off }
+    switch (act.kind) {
+      case 'verb':
+        return {
+          ...line,
+          pick: () =>
+            act.verb === 'remove' ? removing(row, item) : run(row, act.verb, label, act.with),
+        }
+      case 'type':
+        return { ...line, pick: () => typing(row, item) }
+      case 'choose':
+        return { ...line, pick: () => choosing(row, item) }
+      case 'page':
+        return act.does === 'copy-branch'
+          ? { ...line, pick: () => void copied(row.task?.branch ?? '') }
+          : {
+              ...line,
+              href:
+                act.does === 'open'
+                  ? href
+                  : pathOf(
+                      treePlace(
+                        HOME,
+                        { project: row.project, of: row.id },
+                        act.does === 'files' ? 'files' : 'changes',
+                      ),
+                    ),
+            }
+      default:
+        if (act.asks !== true || !handing())
+          return { ...line, off: item.off ?? 'only at the machine' }
+        return {
+          ...line,
+          label: `Ask Tade: ${label}`,
+          glyph: 'talk',
+          off: null,
+          pick() {
+            const want = wantSaid('item', { label }, { task: row.id })
+            const got = handTo(handSaid({ project: row.project, want }))
+            handedFrom(row.key, got.key)
+            on.report(got.said, 'item', row, got.ok)
+          },
+        }
+    }
+  }
+
+  function openedFor(row, words) {
+    detail = { row }
+    textIn(title, words)
+    node.setAttribute('aria-label', words)
     say('')
-    const { cancel, nodes } = removeQuestion(ctx, row, item, () => node.close(), does)
+    if (!node.isConnected) document.body.append(node)
+    if (!node.open) node.showModal()
+  }
+
+  function removing(row, item) {
+    if (item.remove === undefined && !row.queued) {
+      // Older machines do not send the terminal's Remove panel yet.
+      run(row, 'remove', item.label)
+      return
+    }
+    const { cancel, nodes } = removeQuestion(
+      ctx,
+      row,
+      item,
+      () => node.close(),
+      (verb, typed, where) => send(row, verb, typed, where),
+    )
     body.replaceChildren(...nodes)
+    openedFor(row, `Remove ${row.name}?`)
     cancel.focus()
   }
 
@@ -235,21 +225,14 @@ export function agentMenuOf(ctx, on) {
   async function copied(branch) {
     try {
       await navigator.clipboard.writeText(branch)
-      say('Copied.')
+      ctx.announce('Copied.')
     } catch (refused) {
-      say(`This browser did not let it be copied: ${refused.message}. It is ${branch}.`, true)
+      ctx.announce(`This browser did not let it be copied: ${refused.message}. It is ${branch}.`)
     }
   }
 
-  /**
-   * One act whose body carries what is typed: one line as `title`, or several
-   * (`lines`) as `words`, beside the fields the item carries (`with`).
-   */
-  function typing(item) {
+  function typing(row, item) {
     const { act } = item
-    back.hidden = false
-    textIn(title, item.label)
-    say('')
     const form = el('form', { class: act.lines ? 'wmenu-type is-lines' : 'wmenu-type' })
     const input = act.lines
       ? el('textarea', { class: 'find-in', attrs: { rows: '5', 'aria-label': item.label } })
@@ -265,69 +248,85 @@ export function agentMenuOf(ctx, on) {
       const text = act.lines ? input.value : input.value.trim()
       if (text.trim() === '' && act.empty !== true) return
       const typed = act.lines ? { words: text } : { title: text }
-      void does(act.verb, { ...(act.with ?? {}), ...typed }, [save])
+      void send(row, act.verb, { ...(act.with ?? {}), ...typed }, [save])
     })
     body.replaceChildren(into(form, input, save))
+    openedFor(row, item.label)
     input.focus()
     input.select()
   }
 
-  /** One act that carries the choice that was pressed. */
-  function choosing(item) {
-    back.hidden = false
-    textIn(title, item.label)
-    say('')
+  function choosing(row, item) {
     const { choices, why } = item.act
     if (choices.length === 0) {
       body.replaceChildren(
         el('p', { class: 'quiet wmenu-line', text: `${why ?? 'Its harness offers none'}.` }),
       )
-      return
+    } else {
+      // What pays for each provider's models is said once, above its choices.
+      let group = null
+      body.replaceChildren(
+        ...choices.flatMap((one) => {
+          const heading =
+            one.group !== undefined && one.group !== group
+              ? [el('h3', { class: 'wmenu-group', text: one.group })]
+              : []
+          if (one.group !== undefined) group = one.group
+          const line = el('div', { class: 'wmenu-item' })
+          const made = button(one.label, {
+            kind: one.current ? 'wide is-on' : 'wide',
+            icon: one.current ? 'check' : undefined,
+            does: () => void send(row, item.act.verb, { choice: one.id, label: one.label }, [made]),
+          })
+          if (one.current) made.setAttribute('aria-current', 'true')
+          made.disabled = one.off !== null
+          const said = [one.current ? 'The one it is on' : null, one.off, one.note]
+            .filter(Boolean)
+            .join('. ')
+          into(line, made)
+          if (said !== '') into(line, el('p', { class: 'quiet', text: said }))
+          return [...heading, line]
+        }),
+      )
     }
-    // A list with headings (what pays for each provider's models) says each
-    // once, above the choices under it, rather than on every row.
-    let group = null
-    body.replaceChildren(
-      ...choices.flatMap((one) => {
-        const heading =
-          one.group !== undefined && one.group !== group
-            ? [el('h3', { class: 'wmenu-group', text: one.group })]
-            : []
-        if (one.group !== undefined) group = one.group
-        const line = el('div', { class: 'wmenu-item' })
-        const made = button(one.label, {
-          kind: one.current ? 'wide is-on' : 'wide',
-          icon: one.current ? 'check' : undefined,
-          does: () => void does(item.act.verb, { choice: one.id, label: one.label }, [made]),
-        })
-        if (one.current) made.setAttribute('aria-current', 'true')
-        made.disabled = one.off !== null
-        const said = [one.current ? 'The one it is on' : null, one.off, one.note]
-          .filter((part) => part !== null && part !== '')
-          .join('. ')
-        into(line, made)
-        if (said !== '') into(line, el('p', { class: 'quiet', text: said }))
-        return [...heading, line]
-      }),
-    )
+    openedFor(row, item.label)
+  }
+
+  function open(row, from, { own = [], at = null, href = null, edge } = {}) {
+    if (row && dropdown.open(from, row.name, edge)) {
+      reading = { row, own, at, href, from, edge }
+      void list(reading)
+    }
   }
 
   return {
-    node,
-    /** `at`: an item to open onto, `model` or `thinking`. */
-    open(next, acts = [], at = null, from = null) {
-      row = next
-      own = acts
-      wanted = at
-      href = from
-      // A row may open the menu while the conversation pane is hidden.
-      if (from !== null && node.parentNode !== document.body) document.body.append(node)
-      if (!node.open) node.showModal()
-      void list()
+    open,
+    async quick(row, action, from) {
+      dropdown.close(false)
+      if (standing(row, action.verb, ctx.session()).kind !== 'yes') return
+      if (action.verb !== 'remove') {
+        run(row, action.verb, action.word)
+        return
+      }
+      const got = await read(row)
+      if (!from.isConnected) return
+      if (got.status !== 200 || got.body === null) {
+        ctx.announce(readSaid(got, ctx.sentence))
+        return
+      }
+      const item = got.body.items.find(
+        (one) => one.act.kind === 'verb' && one.act.verb === 'remove',
+      )
+      if (item?.off === null && !dropdown.anchor && !node.open) removing(row, item)
+      else if (!item || item.off)
+        ctx.announce(item?.off ?? got.body.why ?? 'It cannot be removed here.')
     },
-    /** Keep the revision shown when the menu opened, including across a confirmation. */
     update(next) {
-      if (node.open && href === null && next?.key !== row.key) node.close()
+      if (
+        dropdown.anchor &&
+        (!dropdown.anchor.isConnected || (reading.href === null && next?.key !== reading.row.key))
+      )
+        dropdown.close(false)
     },
   }
 }

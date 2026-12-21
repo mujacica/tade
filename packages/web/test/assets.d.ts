@@ -1612,8 +1612,28 @@ declare module '*/assets/next/pane.js' {
     put(key: string, words: string): void
     search(): void
     menu(): void
+    rowMenu(row: unknown, href: string, from: unknown, edge?: 'first' | 'last'): void
+    rowQuick(row: unknown, action: { verb: string; word: string }, from: unknown): void
   }
   export function factsOf(row: unknown, now: number): { key: string; said: string; href?: string }[]
+}
+
+declare module '*/assets/next/agent-action-list.js' {
+  export function positionOf(
+    anchor: { top: number; bottom: number; right: number },
+    width: number,
+    height: number,
+    viewport: { width: number; height: number },
+  ): { left: number; top: number; maxHeight: number }
+}
+
+declare module '*/assets/next/agent-row-actions.js' {
+  export function rowActions(
+    item: unknown,
+    ctx: unknown,
+    pane: unknown,
+    quick: boolean,
+  ): { node: any; update(one: unknown): void }
 }
 
 declare module '*/assets/next/acts.js' {

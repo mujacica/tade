@@ -132,10 +132,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   padding: var(--s2) var(--s5);
   text-align: center;
 }
-.say-you,
-.ui-call-text pre,
 .todo-words,
-.wrong p,
 .ask,
 .helper {
   overflow-wrap: anywhere;
@@ -220,12 +217,6 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 .ask li span {
   color: var(--dim);
   white-space: pre-wrap;
-}
-.asked-of {
-  flex: 0 1 auto;
-  min-height: 60px;
-  overflow: auto;
-  overscroll-behavior: contain;
 }
 .decide .in > .asked-of {
   flex: 0 1 auto;
@@ -356,29 +347,112 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   justify-items: start;
 }
 
-/* Its menu. */
-.wmenu-item {
-  padding: var(--s1) var(--s4);
-  display: grid;
-  gap: 2px;
+/* The same dense action rows, anchored at a desk and at the foot on a phone. */
+.agent-actions {
+  position: fixed;
+  inset: auto;
+  z-index: 20;
+  margin: 0;
+  width: min(320px, calc(100vw - 16px));
+  max-width: none;
+  padding: var(--s1);
+  border: 1px solid var(--line2);
+  border-radius: var(--r2);
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 8px 28px var(--shade);
+  overflow: auto;
+  overscroll-behavior: contain;
 }
-.wmenu-item.is-first {
+.agent-actions::backdrop {
+  background: var(--veil);
+}
+.action-head {
+  display: none;
+}
+.action-status {
+  padding: var(--s2);
+  color: var(--dim);
+  font-size: var(--fs2);
+}
+.action-group + .action-group {
   border-top: 1px solid var(--line);
   margin-top: var(--s1);
-  padding-top: var(--s3);
+  padding-top: var(--s1);
 }
-.btn.wide {
+.action-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
   width: 100%;
-  min-height: 44px;
-  white-space: normal;
+  min-height: 30px;
+  padding: var(--s1) var(--s2);
+  border-radius: var(--r);
   text-align: left;
+  font-size: var(--fs2);
 }
-.btn.is-danger {
+.action-row:is(:hover, :focus-visible) {
+  background: var(--hover);
+  outline-offset: -2px;
+}
+.action-row[aria-disabled="true"] {
+  color: var(--dim);
+  cursor: default;
+}
+.action-row.is-danger:not([aria-disabled="true"]) {
   color: var(--st-fail);
 }
-.btn.is-danger:disabled {
-  color: var(--faint);
+.action-label,
+.action-value,
+.action-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
+.action-value {
+  margin-left: auto;
+  max-width: 48%;
+  color: var(--dim);
+  font: var(--fs1) var(--mono);
+}
+.agent-actions.is-sheet {
+  inset: auto 0 0;
+  width: 100%;
+  max-height: min(75dvh, calc(100dvh - var(--sat) - 8px));
+  border-width: 1px 0 0;
+  border-radius: 16px 16px 0 0;
+  padding: 0 calc(var(--s2) + var(--sar)) calc(var(--s2) + var(--sab)) calc(var(--s2) + var(--sal));
+  overflow: hidden;
+}
+.agent-actions.is-sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+/* Keep the safe-area padding below the scroller, even for the longest list. */
+.is-sheet [role="menu"] {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+}
+.is-sheet .action-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: var(--s2) 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 650;
+}
+.action-head .btn {
+  min-width: 44px;
+  justify-content: center;
+}
+@media (pointer: coarse) {
+  .action-row {
+    min-height: 44px;
+  }
+}
+
+/* The follow-up dialogs for an action that needs words or a choice. */
 .wmenu-group {
   margin: var(--s3) var(--s4) 0;
   font-size: var(--fs2);

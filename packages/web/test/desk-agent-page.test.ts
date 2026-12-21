@@ -348,6 +348,7 @@ function pane(
   const asked: { method: string; path: string; body: Record<string, unknown> | undefined }[] = []
   let answer: { status: number; body: unknown } = { status: 200, body: { ok: true, said: 'done' } }
   let first = () => {}
+  const announced: string[] = []
   const work = deskWorkOf((task, thread) =>
     thread !== null ? deskHelper() : (records[task] ?? null),
   )
@@ -388,7 +389,7 @@ function pane(
     store: () => store,
     revOf: () => 7,
     sentence: () => 'It said no',
-    announce: () => {},
+    announce: (words: string) => announced.push(words),
     back: () => {},
   }
   const it = paneOf(ctx)
@@ -406,6 +407,7 @@ function pane(
     it,
     node,
     asked,
+    announced,
     input,
     answered: (next: typeof answer) => {
       answer = next
@@ -1073,30 +1075,30 @@ describe('its menu', () => {
   async function menu(body: unknown = { items: MENU, why: null }) {
     const page = pane({ [WORKING]: deskWork() }, (path) => (path.endsWith('/menu') ? body : null))
     await page.open('refill-limiter')
-    const dialog = page.node.querySelector('.wmenu') as StillElement & {
-      open: boolean
-      close(): void
-    }
-    Object.assign(dialog, {
-      open: false,
-      showModal: () => (dialog.open = true),
-      close: () => (dialog.open = false),
-    })
     page.it.menu()
     await settled()
+    const dialog = doc.querySelector('.agent-actions[open]') as StillElement
+    const followup = () => doc.querySelector('.wmenu[open]') as StillElement
     const pick = async (words: string) => {
-      click(found(dialog, words))
+      const press = doc
+        .querySelectorAll('dialog[open] button')
+        .find(
+          (one) => (one.querySelector('.action-label')?.textContent ?? one.textContent) === words,
+        )
+      if (!press) throw new Error(`No ${words} in the open menu or follow-up`)
+      press.click()
       await settled()
     }
-    return { page, dialog, pick }
+    return { page, dialog, followup, pick }
   }
 
   it('is the machine’s own, with what is off and why', async () => {
     const { dialog, page } = await menu()
     expect(page.asked.at(-1)?.path).toBe('/api/agent/parcel-api/refill-limiter/menu')
-    const off = dialog.querySelectorAll('button').filter((one) => one.disabled === true)
-    expect(off.map((one) => one.textContent)).toEqual(['Changes', 'Start', 'Edit'])
-    expect(dialog.textContent).toContain('it is running. n')
+    const off = dialog.querySelectorAll('[aria-disabled="true"] .action-label')
+    expect(off.map((one) => one.textContent)).toEqual(['Start', 'Changes', 'Edit'])
+    expect(dialog.textContent).toContain('n · it is running')
+    expect(dialog.querySelectorAll('.action-value').map((one) => one.textContent)).toContain('high')
     expect(dialog.textContent).toContain('only at the machine')
     // Opening it is this page, so nothing here does that.
     expect(dialog.textContent).not.toContain('whole screen')
@@ -1172,7 +1174,7 @@ describe('its menu', () => {
   })
 
   const items = (dialog: StillElement) =>
-    dialog.querySelectorAll('.wmenu-item').map((one) => one.firstElementChild?.textContent)
+    dialog.querySelectorAll('.action-label').map((one) => one.textContent)
   const onHead = (node: StillElement) =>
     node.querySelectorAll('.acts > *').map((one) => one.textContent)
   const onDock = (node: StillElement) =>
@@ -1188,7 +1190,7 @@ describe('its menu', () => {
     expect(onDock(upright.page.node)).toEqual(['Stop'])
     // Named and grouped as the window's pane names its tabs.
     expect(tabsOf(upright.page.node)).toEqual(['agent', 'shell', 'actions'])
-    expect(items(upright.dialog).slice(0, 4)).toEqual(['Timeline', 'Done', 'Set aside', 'Changes'])
+    expect(items(upright.dialog).slice(0, 4)).toEqual(['Start', 'Done', 'Set aside', 'Changes'])
     expect(items(upright.dialog)).not.toContain('Stop')
   })
 
@@ -1207,23 +1209,17 @@ describe('its menu', () => {
     })
     expect(onHead(page.node)).toEqual([])
     expect(onDock(page.node)).toEqual(['Stop'])
-    expect([...items(dialog)].slice(0, 5)).toEqual([
-      'shell',
-      'actions',
-      'Timeline',
-      'Done',
-      'Set aside',
-    ])
+    expect(items(dialog).slice(0, 4)).toEqual(['Start', 'Mark finished', 'Set aside', 'Changes'])
     expect(items(dialog).filter((one) => one === 'Changes')).toHaveLength(1)
-    expect(items(dialog)).not.toContain('Mark finished')
+    expect(items(dialog)).not.toContain('Done')
     expect(items(dialog)).toContain('Remove agent')
     const link = dialog.querySelectorAll('a').find((one) => one.textContent === 'shell')
     expect(link?.getAttribute('href')).toContain('v=terminals')
-    await pick('Done')
+    await pick('Mark finished')
     expect(page.posts()).toEqual([])
     // Its confirm asks once more, and its own press does it.
-    expect(dialog.textContent).toContain('Done?')
-    await pick('Yes, done')
+    expect(doc.querySelector('.confirm[open]')?.textContent).toContain('Mark finished?')
+    await pick('Yes, mark finished')
     expect(page.posts().at(-1)?.path).toBe('/api/act/done')
     expect([dialog.open, page.saidIn('.head-came')]).toEqual([false, 'done'])
   })
@@ -1231,8 +1227,8 @@ describe('its menu', () => {
   it('has them where the machine’s own is not answered', async () => {
     low = true
     const none = await menu({ items: [], why: 'the machine took too long' })
-    expect(items(none.dialog)).toEqual(['shell', 'actions', 'Timeline', 'Done', 'Set aside'])
-    expect(none.dialog.textContent).toContain('the machine took too long.')
+    expect(items(none.dialog)).toEqual(['Done', 'Set aside', 'shell', 'actions', 'Timeline'])
+    expect(none.dialog.textContent).toContain('the machine took too long')
     low = false
   })
 
@@ -1253,12 +1249,13 @@ describe('its menu', () => {
     const short = await menu()
     expect(items(short.dialog)).not.toContain('Search this conversation')
     expect(short.page.node.querySelector('.is-long')).toBe(null)
+    short.page.it.menu() // dismiss before opening the other fixture
     const { page, dialog, pick } = await menu()
     await page.open('refill-limiter', {
       name: 'the-duo-s-small-screen-on-its-side-gives-the-heading',
     })
     expect(page.node.querySelector('.wtop.is-line.is-long')).not.toBe(null)
-    dialog.close()
+    page.it.menu() // close the list that was read for its earlier header
     page.it.menu()
     await settled()
     expect(page.node.querySelector('.wfind')?.hidden).toBe(true)
@@ -1329,22 +1326,24 @@ describe('its menu', () => {
   })
 
   it('renames, and picks a level, and closes when it is done', async () => {
-    const { dialog, page, pick } = await menu()
+    const { followup, page, pick } = await menu()
     await pick('Rename')
-    const input = dialog.querySelector('input') as StillElement
+    const rename = followup()
+    const input = rename.querySelector('input') as StillElement
     expect(input.value).toBe('old')
     input.value = ' new name '
-    dialog.querySelector('form')?.dispatchEvent(new StillEvent('submit'))
+    rename.querySelector('form')?.dispatchEvent(new StillEvent('submit'))
     await settled()
     expect(page.posts().at(-1)).toMatchObject({
       path: '/api/act/rename',
       body: { title: 'new name' },
     })
-    expect(dialog.open).toBe(false)
+    expect(rename.open).toBe(false)
     expect(page.saidIn('.head-came')).toBe('done')
     page.it.menu()
     await settled()
     await pick('Thinking')
+    const dialog = followup()
     const max = found(dialog, 'max')
     expect(max?.disabled).toBe(true)
     page.answered({ status: 409, body: { error: 'gone', said: 'It said no' } })
@@ -1355,9 +1354,11 @@ describe('its menu', () => {
       true,
       expect.stringContaining('It said no'),
     ])
-    await pick('Back')
+    await pick('Close')
+    page.it.menu()
+    await settled()
     await pick('Account')
-    expect(dialog.textContent).toContain('It has one.')
+    expect(followup().textContent).toContain('It has one.')
   })
 
   it('asks once more before it closes an agent for good, saying it is not finished', async () => {
@@ -1370,7 +1371,7 @@ describe('its menu', () => {
 
   it('says why there is none, and is closed with its agent', async () => {
     const { dialog, page } = await menu({ items: [], why: 'the machine took too long' })
-    expect(dialog.textContent).toContain('the machine took too long.')
+    expect(dialog.textContent).toContain('the machine took too long')
     await page.open('camera-crash')
     expect(dialog.open).toBe(false)
   })
@@ -1386,13 +1387,15 @@ describe('its menu', () => {
         },
       },
     })
-    const { dialog, pick } = await menu()
+    const { page, pick } = await menu()
     await pick('Copy branch')
     expect(written).toHaveLength(1)
-    expect(dialog.querySelector('.wmenu-came')?.textContent).toBe('Copied.')
+    expect(page.announced.at(-1)).toBe('Copied.')
     lets = false
+    page.it.menu()
+    await settled()
     await pick('Copy branch')
-    expect(dialog.querySelector('.wmenu-came')?.textContent).toContain('did not let it be copied')
+    expect(page.announced.at(-1)).toContain('did not let it be copied')
     vi.unstubAllGlobals()
   })
 })

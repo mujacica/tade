@@ -42,8 +42,8 @@ export function sheetsLinked(): string[] {
   const linked = [...shell.matchAll(/<link rel="stylesheet" href="\/assets\/([^"]+)"/g)].map(
     (one) => one[1] ?? '',
   )
-  // And what an agent is drawn with, linked once one is opened (`agent-head.js`).
-  return [...linked, 'next/agent-head.css']
+  // The reading pane's and its agent's sheets when they are opened.
+  return [...linked, 'next/agent.css', 'next/agent-head.css']
 }
 
 /**

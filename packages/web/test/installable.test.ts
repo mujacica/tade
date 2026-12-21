@@ -249,6 +249,7 @@ describe('the real folder', () => {
     )
     const later = new Set(desk.filter((name) => !first.has(name) && name !== 'next/pair.js'))
     expect([...later].sort()).toEqual([
+      'next/agent-action-list.js',
       'next/agent-feed.js',
       'next/agent-find.js',
       'next/agent-head-later.js',
@@ -299,8 +300,7 @@ describe('the real folder', () => {
         const one = beside(name, file)
         expect(first.has(one) || called.has(one), `${name} waits for ${one}`).toBe(true)
       }
-    // A stylesheet the page does not link is read with the module that puts it
-    // in (`agent-head-later.js`'s `agent-head.css`): later, as that module is.
+    // An agent's styles come with its reading pane and header, not the Inbox.
     const linked = new Set(
       [...textOf('next/index.html').matchAll(/href="\/assets\/(next\/[\w-]+\.css)"/g)].map(
         (found) => found[1] ?? '',
@@ -309,7 +309,7 @@ describe('the real folder', () => {
     const unlinked = (name: string) =>
       name.endsWith('.css') && !linked.has(name) && !/pair\./.test(name)
     expect([...assets.keys()].filter((name) => name.startsWith('next/') && unlinked(name))).toEqual(
-      ['next/agent-head.css'],
+      ['next/agent-head.css', 'next/agent.css'],
     )
     let wire = 0
     let after = 0
@@ -410,7 +410,8 @@ describe('the real folder', () => {
     // plain-screen wiring, read when that screen is opened.
     // 71 KB until the short-screen agent composer and Newest overlay. The
     // reading pane and its agent work move about 28 KB here from the first visit.
-    expect(after).toBeLessThan(99 * 1024)
+    // The action list and the pane's sheet are also read on demand (102.9 KiB in all).
+    expect(after).toBeLessThan(104 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -505,6 +506,8 @@ describe('the real folder', () => {
     // 381 KiB until the phone drawer, agent header and short-screen styles.
     // 382 KiB with the on-demand Start size picker (about 381.2 KiB measured).
     // 383 KiB with the loading and retry controls for the reading pane.
-    expect(wire).toBeLessThan(383 * 1024)
+    // 387 KiB with agent row shortcuts and the anchored menu/sheet. This is
+    // the installed shell; the first visit still has the same ceiling above.
+    expect(wire).toBeLessThan(387 * 1024)
   })
 })

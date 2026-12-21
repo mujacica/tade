@@ -70,8 +70,34 @@
   min-width: 0;
 }
 .side-head-act,
-.side-row-more {
+.side-row-acts {
   flex: none;
+}
+.side-row-acts,
+.side-quick {
+  display: flex;
+  align-items: center;
+}
+.side-row-acts .btn {
+  padding-inline: 0;
+  justify-content: center;
+  width: 28px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .side-quick {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .side-row:is(:hover, :focus-within) .side-quick {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+@media (pointer: coarse) {
+  .side-row-acts .btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 .side-head-act[aria-pressed="true"] {
   color: var(--amber);

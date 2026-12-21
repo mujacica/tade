@@ -14,6 +14,7 @@ import { agentHead } from './agent-head-later.js'
 import { cleanupAgents, historyOnly, paneActs } from './agent-lifecycle.js'
 import { agentMenuOf } from './agent-menu.js'
 import { dockRoomOn, phoneNow, seatStop } from './agent-phone.js'
+import { menuTrigger } from './agent-row-actions.js'
 import { agentWork } from './agent-work.js'
 import { askFormOf, isOne, pressable } from './asking.js'
 import { NOT_KEPT } from './composer.js'
@@ -75,12 +76,10 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     label: 'Search this conversation',
     does: () => work.search(),
   })
-  const more = button('', {
-    kind: 'bare',
-    icon: 'more',
-    label: 'More about this agent',
-    does: () => menu.open(row, ownActs()),
-  })
+  const more = menuTrigger(
+    button('', { kind: 'bare', icon: 'more', label: 'More about this agent' }),
+    (from, edge) => menu.open(row, from, { own: ownActs(), edge }),
+  )
   // Tabs as the window's (`laneLabels`); its Timeline is in its menu.
   const tabs = el('nav', { class: 'tree-nav mtabs', attrs: { 'aria-label': 'This agent' } })
   const talking = el('span', {
@@ -106,8 +105,8 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       mobile = made.mobileHeaderOf({ ctx, over, head, tabs, about, tools, title, row: () => row })
     if (runs === null) {
       runs = made.runsOf({
-        model: () => menu.open(row, ownActs(), 'model'),
-        thinking: () => menu.open(row, ownActs(), 'thinking'),
+        model: (from) => menu.open(row, from, { own: ownActs(), at: 'model' }),
+        thinking: (from) => menu.open(row, from, { own: ownActs(), at: 'thinking' }),
       })
       tabs.append(runs.node)
     }
@@ -145,16 +144,16 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
   })
   const work = agentWork(ctx, { changed: () => row !== null && aroundIn() })
   const menu = agentMenuOf(ctx, {
-    done(said, verb, of) {
-      if (row?.key === of.key && !node.hidden) saidIn(headSaid, said, true)
+    report(said, verb, of, ok) {
+      if (row?.key === of.key && !node.hidden) saidIn(headSaid, said, ok)
       else ctx.announce(said)
-      if (verb === 'remove') boxes.forget(boxName(of.key))
+      if (ok && verb === 'remove') boxes.forget(boxName(of.key))
     },
   })
   const decide = decideOf()
   const dock = dockOf()
   const over = into(el('div', { class: 'wtop' }), head, about)
-  into(node, over, scroll, work.node, decide.node, work.todo, dock.node, none, menu.node)
+  into(node, over, scroll, work.node, decide.node, work.todo, dock.node, none)
   const todoList = work.todo.lastElementChild
   const low = globalThis.matchMedia?.(LOW)
   low?.addEventListener?.('change', () => {
@@ -759,9 +758,10 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     put: (key, words) => dock.put(key, words),
     search: () => work.search(),
     cleanup: (rows) => cleanupAgents(ctx, rows, (key) => boxes.forget(boxName(key))),
-    rowMenu: (one, href) => menu.open(one, [], null, href),
+    rowMenu: (one, href, from, edge) => menu.open(one, from, { href, edge }),
+    rowQuick: (one, action, from) => void menu.quick(one, action, from),
     menu: () => {
-      if (row !== null && !more.hidden) menu.open(row, ownActs())
+      if (row !== null && !more.hidden) menu.open(row, more, { own: ownActs() })
     },
   }
   return pane

@@ -254,8 +254,22 @@
   gap: var(--s2);
 }
 .btn.wide {
+  width: 100%;
   justify-content: center;
   min-height: var(--tap);
+  white-space: normal;
+  text-align: left;
+}
+.btn.is-danger {
+  color: var(--st-fail);
+}
+.btn.is-danger:disabled {
+  color: var(--faint);
+}
+.wmenu-item {
+  padding: var(--s1) var(--s4);
+  display: grid;
+  gap: 2px;
 }
 @keyframes drawer-in {
   from {

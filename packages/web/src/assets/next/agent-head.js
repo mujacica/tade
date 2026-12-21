@@ -205,12 +205,12 @@ function lastLine(words) {
 export function runsOf(on) {
   const node = el('div', { class: 'mruns' })
   const pick = (title, does) => {
-    const press = button('', { kind: 'bare run-pick', does })
+    const press = button('', { kind: 'bare run-pick', does: () => does(press) })
     press.setAttribute('title', title)
     return press
   }
-  const model = pick('Switch its model', () => on.model())
-  const thinking = pick('How hard it thinks', () => on.thinking())
+  const model = pick('Switch its model', on.model)
+  const thinking = pick('How hard it thinks', on.thinking)
   const context = el('span', { class: 'ctx' })
   into(
     context,

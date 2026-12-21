@@ -132,6 +132,7 @@ const MENU: MenuItemIn[] = [
   item('open', 'Open', { kind: 'page', does: 'open' }),
   item('stop', 'Stop agent', { kind: 'verb', verb: 'stop' }),
   item('done', 'Mark finished', { kind: 'verb', verb: 'done' }),
+  item('changes', 'Show changes', { kind: 'page', does: 'changes' }, { note: '57 files' }),
   item('rename', 'Rename', { kind: 'type', verb: 'rename', value: 'refill limiter' }),
   item('model', 'Model', {
     kind: 'choose',
@@ -251,6 +252,8 @@ const LONG: DeskEvent[] = [
   },
 ]
 
+const menusOnly = process.argv.includes('--menus-only')
+
 const LOOKS: {
   name: string
   path: string
@@ -316,7 +319,7 @@ const LOOKS: {
     path: WORKING,
     does: async (page) => {
       await page.keyboard.press('m')
-      await page.waitForTimeout(400)
+      await page.waitForSelector('.agent-actions .action-row')
     },
   },
   {
@@ -324,11 +327,8 @@ const LOOKS: {
     path: WORKING,
     does: async (page) => {
       await page.keyboard.press('m')
-      await page.waitForTimeout(400)
-      await page.evaluate(
-        `[...document.querySelectorAll('.wmenu .btn')].find((one) => one.textContent === 'Model').click()`,
-      )
-      await page.waitForTimeout(200)
+      await page.click('.agent-actions .action-label:text-is("Model")')
+      await page.waitForSelector('.wmenu[open]')
     },
   },
   {
@@ -407,6 +407,7 @@ async function looked(
     if (one.type?.() === 'error') noise.push(one.text?.() ?? '')
   })
   for (const look of LOOKS) {
+    if (menusOnly && !['agent-menu', 'agent-model'].includes(look.name)) continue
     const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
     try {
       world()
@@ -423,6 +424,25 @@ async function looked(
         note('half', where, high >= size.height / 2, `its work is ${high} of ${size.height}px`)
       }
       await look.does?.(page)
+      if (look.name === 'agent-menu') {
+        const measured = (await page.evaluate(`(() => {
+          const menu = document.querySelector('.agent-actions[open]');
+          const from = document.querySelector('[aria-expanded="true"][aria-haspopup="menu"]');
+          const a = menu.getBoundingClientRect();
+          const b = from.getBoundingClientRect();
+          const inside = a.left >= 0 && a.top >= 0 && a.right <= innerWidth && a.bottom <= innerHeight;
+          const sheet = menu.matches(':modal');
+          const near = Math.min(Math.abs(a.top - b.bottom), Math.abs(a.bottom - b.top)) <= 5;
+          return { inside, sheet, near, atFoot: Math.abs(a.bottom - innerHeight) <= 1 };
+        })()`)) as { inside: boolean; sheet: boolean; near: boolean; atFoot: boolean }
+        const phone = size.width <= 720
+        note(
+          'fits',
+          where,
+          measured.inside && measured.sheet === phone && (phone ? measured.atFoot : measured.near),
+          JSON.stringify(measured),
+        )
+      }
       if (look.name === 'agent-asks') {
         const whole = Number(await page.evaluate(WHOLE))
         note('answers', where, whole >= 2, `${whole} answers whole`)
@@ -779,10 +799,12 @@ async function sent(made: Engine, origin: string, state: object): Promise<void> 
   // The menu: a model, a name, and one that asks again.
   await page.keyboard.press('m')
   await page.waitForTimeout(400)
-  const pick = (words: string) =>
-    page.evaluate(
-      `[...document.querySelectorAll('.wmenu .btn')].find((one) => one.textContent === ${JSON.stringify(words)}).click()`,
+  const pick = (words: string) => {
+    const label = JSON.stringify(words)
+    return page.click(
+      `.agent-actions .action-label:text-is(${label}), .wmenu[open] .btn:text-is(${label})`,
     )
+  }
   await pick('Thinking')
   await page.waitForTimeout(150)
   await pick('low')
@@ -1014,6 +1036,7 @@ async function run(): Promise<void> {
     const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : SIZES
     for (const size of only)
       for (const dark of [true, false]) await looked(made, origin, state, size, dark)
+    if (menusOnly) return
     await written(made, origin, state)
     await swiped(made, origin, state)
     await readBack(made, origin, state)

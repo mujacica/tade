@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import type { MenuItemIn } from '../src/agent-menu.ts'
+import { positionOf } from '../src/assets/next/agent-action-list.js'
 import { agentHeadRead } from '../src/assets/next/agent-head-later.js'
+import { rowActions } from '../src/assets/next/agent-row-actions.js'
 import { everyRow } from '../src/assets/next/folds.js'
 import { paneOf } from '../src/assets/next/pane.js'
 import { HOME } from '../src/assets/next/place.js'
@@ -33,6 +35,7 @@ const verb = (id: string, label: string, act: MenuItemIn['act']): MenuItemIn => 
 })
 const removal: MenuItemIn = {
   ...verb('remove', 'Remove agent…', { kind: 'verb', verb: 'remove' }),
+  danger: true,
   remove: {
     lines: [
       'Nothing has said it is finished.',
@@ -47,11 +50,20 @@ const removal: MenuItemIn = {
 
 afterEach(() => vi.unstubAllGlobals())
 
-function face(items: MenuItemIn[]) {
+const key = (node: StillElement, name: string) =>
+  node.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: name, target: node }))
+
+function face(items: MenuItemIn[], phone = false) {
   const doc = new StillDocument()
   const make = doc.createElement.bind(doc)
   doc.createElement = (tag) =>
-    Object.assign(make(tag), { getBoundingClientRect: () => ({ height: 40 }) })
+    Object.assign(make(tag), {
+      getBoundingClientRect: () => ({ height: 40, top: 50, bottom: 90, right: 620 }),
+    })
+  Object.defineProperties(doc.documentElement, {
+    clientWidth: { value: 640 },
+    clientHeight: { value: 480 },
+  })
   const frames: (() => void)[] = []
   vi.stubGlobal('document', doc)
   vi.stubGlobal('addEventListener', () => {})
@@ -63,7 +75,7 @@ function face(items: MenuItemIn[]) {
     },
   )
   vi.stubGlobal('requestAnimationFrame', (run: () => void) => frames.push(run))
-  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: phone && query.includes('720px') }))
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} })
   const sent: { path: string; body: Record<string, unknown> }[] = []
   const record = deskWorkOf(() => deskWork())
@@ -104,7 +116,6 @@ function face(items: MenuItemIn[]) {
   Object.defineProperty(scroll, 'scrollHeight', { value: 600 })
   const list = node.querySelector('.tlist') as StillElement
   Object.defineProperty(list, 'clientWidth', { value: 700 })
-  const dialog = node.querySelector('.wmenu') as StillElement
   const settle = async () => {
     for (let n = 0; n < 40; n++) {
       await Promise.resolve()
@@ -112,9 +123,29 @@ function face(items: MenuItemIn[]) {
     }
   }
   return {
+    doc,
     node,
-    dialog,
+    get dialog() {
+      return doc.querySelector('.wmenu[open]') as StillElement
+    },
+    get dropdown() {
+      return doc.querySelector('.agent-actions[open]') as StillElement
+    },
     sent,
+    settle,
+    row(task = source.task, session: object | null = device) {
+      const one = {
+        row: { ...source, task },
+        name: source.name,
+        href: '/?t=parcel-api/refill-limiter',
+      }
+      const item = Object.assign(doc.createElement('li'), { tadeRow: one })
+      const actions = rowActions(item, { session: () => session }, it, true)
+      item.append(actions.node)
+      doc.body.append(item)
+      actions.update(one)
+      return item
+    },
     async open(row: Record<string, unknown>) {
       it.update({ row, now: NOW, none: '' })
       await settle()
@@ -124,9 +155,13 @@ function face(items: MenuItemIn[]) {
       await settle()
     },
     async pick(label: string) {
-      const button = dialog.querySelectorAll('button').find((one) => one.textContent === label)
-      if (!button) throw new Error(`no ${label} in ${dialog.textContent}`)
-      button.dispatchEvent(new StillEvent('click'))
+      const button = doc
+        .querySelectorAll('dialog[open] button')
+        .find(
+          (one) => (one.querySelector('.action-label')?.textContent ?? one.textContent) === label,
+        )
+      if (!button) throw new Error(`no ${label} in the open actions`)
+      button.click()
       await settle()
     },
   }
@@ -178,9 +213,118 @@ describe('Away agent actions', () => {
     await page.open(source)
     await page.menu()
     await page.pick('Mark finished')
+    expect(page.dropdown).toBeNull()
+    expect(page.sent).toEqual([])
+    await page.pick('Yes, mark finished')
     expect(page.sent.map((one) => one.path)).toEqual(['/api/act/done'])
     await page.menu()
     await page.pick('Stop agent')
+    expect(page.sent).toHaveLength(1)
+    await page.pick('Yes, stop agent')
     expect(page.sent.map((one) => one.path)).toEqual(['/api/act/done', '/api/act/stop'])
+  })
+
+  it('draws the one permitted shortcut for each state, and shares the same act doors', async () => {
+    const page = face([removal])
+    for (const [mark, lane, action, label] of [
+      ['working', 'running', 'stop', 'Stop agent'],
+      ['stopped', 'stopped', 'start', 'Resume agent'],
+      ['stopped', 'none', 'start', 'Start agent'],
+      ['idle', 'running', 'done', 'Mark finished'],
+      ['done', 'stopped', 'remove', 'Close agent'],
+    ] as const) {
+      const task = { ...source.task, mark, lane, can: [{ verb: action, how: 'now' as const }] }
+      const row = page.row(task)
+      expect(row.querySelector('.side-row-quick')?.getAttribute('aria-label')).toBe(
+        `${label}: ${source.name}`,
+      )
+      expect(page.row(task, { ...device, clear: true }).querySelector('.side-row-quick')).toBeNull()
+      if (action === 'start' && lane === 'none') continue // First start has its own size flow.
+      row.querySelector('.side-row-quick')?.click()
+      await page.settle()
+      if (action === 'stop' || action === 'done') {
+        expect(page.sent.some((one) => one.path === `/api/act/${action}`)).toBe(false)
+        await page.pick(`Yes, ${label.toLowerCase()}`)
+      } else if (action === 'remove') {
+        expect(page.sent.some((one) => one.path.endsWith('/remove'))).toBe(false)
+        expect(page.dialog.textContent).toContain('the checkout and the conversation stay.')
+        await page.pick('Remove anyway')
+      }
+      expect(page.sent.at(-1)).toMatchObject({
+        path: `/api/act/${action}`,
+        body: { was: task.rev },
+      })
+    }
+  })
+
+  it('opens from a row with the arrow keys, wraps across sections, and dismisses without acting', async () => {
+    const page = face([
+      { ...verb('start', 'Start agent', { kind: 'verb', verb: 'start' }), off: 'running' },
+      { ...verb('changes', 'Show changes', { kind: 'page', does: 'changes' }), note: '57 files' },
+      removal,
+    ])
+    const button = page.row().querySelector('.side-row-more') as StillElement
+    key(button, 'ArrowUp')
+    await page.settle()
+    const menu = page.dropdown
+    expect(menu.hasAttribute('data-still-modal')).toBe(false)
+    const rows = menu.querySelectorAll('[role="menuitem"]')
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'Start agentrunning',
+      'Show changes57 files',
+      'Remove agent…',
+    ])
+    expect(page.doc.activeElement).toBe(rows[2])
+    key(menu, 'ArrowDown')
+    expect(page.doc.activeElement).toBe(rows[0])
+    expect(rows[0]?.getAttribute('aria-disabled')).toBe('true')
+    rows[0]?.click()
+    expect(menu.open).toBe(true)
+    key(menu, 'ArrowDown')
+    expect(page.doc.activeElement).toBe(rows[1])
+    expect(key(menu, 'Escape')).toBe(false)
+    expect(menu.open).toBe(false)
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(page.doc.activeElement).toBe(button)
+    button.click()
+    await page.settle()
+    page.doc.body.click()
+    expect(menu.open).toBe(false)
+    button.click()
+    await page.settle()
+    menu.querySelector('a')?.click()
+    expect(menu.open).toBe(false)
+    expect(page.sent).toEqual([])
+  })
+
+  it('uses the same dense rows inside a phone sheet and closes from its backdrop', async () => {
+    const page = face([removal], true)
+    page.row().querySelector('.side-row-more')?.click()
+    await page.settle()
+    const sheet = page.dropdown
+    expect(sheet.classList.contains('is-sheet')).toBe(true)
+    expect(sheet.hasAttribute('data-still-modal')).toBe(true)
+    expect(sheet.querySelector('.action-label')?.textContent).toBe('Remove agent…')
+    sheet.dispatchEvent(Object.assign(new StillEvent('click'), { target: sheet, clientY: 10 }))
+    expect(sheet.open).toBe(false)
+  })
+
+  it('aligns to the trigger and flips or clamps at the viewport edges', () => {
+    const screen = { width: 640, height: 480 }
+    expect(positionOf({ top: 30, bottom: 60, right: 100 }, 320, 200, screen)).toEqual({
+      left: 8,
+      top: 64,
+      maxHeight: 408,
+    })
+    expect(positionOf({ top: 400, bottom: 435, right: 649 }, 320, 200, screen)).toEqual({
+      left: 312,
+      top: 196,
+      maxHeight: 388,
+    })
+    expect(positionOf({ top: 270, bottom: 300, right: 500 }, 320, 400, screen)).toEqual({
+      left: 180,
+      top: 8,
+      maxHeight: 258,
+    })
   })
 })

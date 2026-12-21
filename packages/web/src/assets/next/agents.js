@@ -8,6 +8,7 @@ import { agentCost, agentTokens, workedElapsed } from '../figures.js'
 import { icon } from '../icons.js'
 import { standing } from './acts.js'
 import { finishedAgent, hidesFinished, keepFinishedFilter, showsAgent } from './agent-lifecycle.js'
+import { rowActions } from './agent-row-actions.js'
 import { sorted } from './folds.js'
 import { button, markIn, markOf } from './make.js'
 import { HOME, pathOf, treePlace } from './place.js'
@@ -318,19 +319,15 @@ export function agentsSideOf(ctx, pane) {
   const empty = el('p', { class: 'sb-none side-empty', text: 'No project is open here.' })
   into(node, head, agents.node, queue.node, clocks.node, work.node, empty)
 
-  function actionsFor(item) {
+  function actionsFor(item, quick = false) {
     item.classList.add('side-row')
-    return button('', {
-      kind: 'bare side-row-more',
-      icon: 'more',
-      does: () => pane?.rowMenu(item.tadeRow.row, item.tadeRow.href),
-    })
+    item.tadeActions = rowActions(item, ctx, pane, quick)
+    return item.tadeActions.node
   }
 
   function actionsIn(item, one) {
     item.tadeRow = one
-    item.lastChild.hidden = one.row.task === null
-    item.lastChild.setAttribute('aria-label', `More about ${one.name}`)
+    item.tadeActions.update(one)
   }
 
   function drawAgents(at, rows) {
@@ -346,7 +343,7 @@ export function agentsSideOf(ctx, pane) {
         const what = el('span', { class: 'ag-s' })
         into(what, el('span', { class: 'ag-w' }), el('span', { class: 'ag-r' }))
         into(link, markOf('off'), top, what)
-        return into(item, link, actionsFor(item))
+        return into(item, link, actionsFor(item, true))
       },
       (item, one) => {
         const link = item.firstChild
