@@ -1,3 +1,4 @@
+import { menuHere } from '../src/agent-menu.ts'
 import { type Device, listing } from '../src/devices.ts'
 import { keepingOf } from '../src/installable.ts'
 import { passkeyStanding } from '../src/passkeys.ts'
@@ -142,6 +143,8 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
   const door = doorOf(device)
   const doc = new StillDocument()
   doc.measured = visit.measured ?? {}
+  doc.bounds = visit.bounds ?? {}
+  doc.wide = visit.width
   doc.tall = visit.height
   const sprite = doc.createElementNS(SVG, 'svg')
   sprite.setAttribute('class', 'sprite')
@@ -172,6 +175,14 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
         ),
       )
     if (url.pathname === '/api/snapshot') return answered(200, reading.snapshot())
+    const menu = /^\/api\/agent\/([^/]+)\/([^/]+)\/menu$/.exec(url.pathname)
+    if (menu !== null)
+      return menuHere(
+        { project: decodeURIComponent(menu[1] ?? ''), task: decodeURIComponent(menu[2] ?? '') },
+        reachOf(device),
+        { acting: true },
+        { readingFor: () => reading, ...(world.menus === undefined ? {} : { menus: world.menus }) },
+      ).then((body) => answered(200, body))
     const work = /^\/api\/agent\/([^/]+)\/([^/]+)\/work$/.exec(url.pathname)
     if (work !== null)
       return answered(

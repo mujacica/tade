@@ -68,11 +68,12 @@ the agents spent — never graded by the agent that did it, and never remembered
 
 ## Away and Tade Server
 
-![Tade's page on a laptop and then a phone, in dark and then light, laid out as the window is](https://raw.githubusercontent.com/mujacica/tade/main/images/away-page.svg)
+![Away on a laptop and a phone: a command approval, docked replies, the machines and screens drawer, agent row shortcuts and dropdown, and the task size picker](https://raw.githubusercontent.com/mujacica/tade/main/images/away-page.svg)
 
-- **Away, on your phone.** The same work in a browser, laid out as the window is: on this laptop at
-  its localhost address with no pairing, and on a phone at the Tailscale https name after pairing and
-  a passkey — the window's Away panel shows both side by side. In iOS Safari, choose
+- **Away, on your phone.** The same work in a browser, with a drawer for machines and screens and
+  a reply box docked below the conversation. On this laptop, open the localhost address without
+  pairing. On a phone, use the Tailscale HTTPS name after pairing and a passkey. The window's Away
+  panel shows both addresses. In iOS Safari, choose
   **Share → Add to Home Screen**; in Android Chrome, choose **Install app** or
   **Add to Home screen** from the menu. Open the installed app and pair it if asked. Turn on Inbox
   notifications for that device in **Settings → Devices**. The app can open offline, but live work
@@ -83,7 +84,7 @@ the agents spent — never graded by the agent that did it, and never remembered
 
 <img alt="The AWAY VIEW panel: this laptop at its localhost address and port with Open and Copy and no pairing or passkey, and phones at the Tailscale HTTPS name with a pairing QR code and passkey" src="https://raw.githubusercontent.com/mujacica/tade/main/images/away-machines.svg" width="49%"> <img alt="Spend: every agent with its model, tokens, runtime and cost, each subscription's window, and each project against its budget" src="https://raw.githubusercontent.com/mujacica/tade/main/images/spend.svg" width="49%">
 
-![Tade Server's desk on a laptop and a phone, in dark and then light: its Inbox, a linked Mac Studio's agents with Allow and Deny, Intake, and the conversation with Tade](https://raw.githubusercontent.com/mujacica/tade/main/images/server-desk.svg)
+![Tade Server's desk in dark and light: its Inbox, a linked Mac Studio's agents with Allow and Deny, Intake checks, and the phone's conversation with Tade and reply box](https://raw.githubusercontent.com/mujacica/tade/main/images/server-desk.svg)
 
 ## Checks and reviews
 
@@ -109,7 +110,7 @@ the agents spent — never graded by the agent that did it, and never remembered
 
 ## Integrations, models and extensions
 
-![Extensions and MCP servers, the model picker, Accounts, and search over every worktree](https://raw.githubusercontent.com/mujacica/tade/main/images/extensions.svg)
+![Extensions and MCP servers, the model picker, Accounts, task size bump settings, and search over every worktree](https://raw.githubusercontent.com/mujacica/tade/main/images/extensions.svg)
 
 - **Models and accounts.** Claude on your Claude Code plan, GPT on a ChatGPT login, anything else on
   a key — and more than one account, chosen per project.

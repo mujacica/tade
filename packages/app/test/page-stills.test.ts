@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { type Still, stillsOf } from '../../web/scripts/still.ts'
 import { pageReel } from '../scripts/page-svg.ts'
 import {
+  awayPictureVisits,
   CONFIRM_PAGE,
   FIND_PAGE,
   LOGIN_PAGE,
@@ -28,6 +29,39 @@ const modals = (still: Still | undefined) =>
   )
 
 const PAGES: readonly PageStill[] = [MACHINES_PAGE, FIND_PAGE, CONFIRM_PAGE, LOGIN_PAGE]
+
+describe('the Away reel', async () => {
+  const dark = awayPictureVisits('dark')
+  const light = awayPictureVisits('light')
+  const [list, approval, drawer, desk, size] = await stillsOf(PAGE_REEL.world, [
+    ...dark.phones,
+    light.desk,
+    light.phones[0]!,
+  ])
+
+  it('shows row shortcuts, the docked reply box, and the open machines drawer on phones', () => {
+    expect(list?.body).toContain('aria-label="Stop agent: Ledger endpoints"')
+    expect(list?.body).toContain('aria-label="Close agent: Ledger tables for refunds"')
+    expect(approval?.body).toMatch(/<textarea[^>]*placeholder="Or say what to do instead"/)
+    const [open] = modals(drawer)
+    expect(open).toMatch(/^<dialog class="over phone-drawer"/)
+    expect(open).toContain('Mac Studio')
+    expect(open).toContain('build-box')
+    expect(open).toContain('drawer-nav')
+  })
+
+  it('shows the anchored dropdown on the desk and the size choices after Start now on a phone', () => {
+    const menu = desk?.body.match(/<dialog class="agent-actions"[^>]*>[\s\S]*?<\/dialog>/)?.[0]
+    expect(menu).toMatch(/open="" style="left: [\d.]+px; top: [\d.]+px;/)
+    expect(menu).not.toContain('data-still-modal')
+    expect(menu).toContain('Start now')
+    const [picker] = modals(size)
+    expect(picker).toContain('Start on which size?')
+    expect(picker).toContain('Small · claude-haiku-4-5')
+    expect(picker).toMatch(/aria-current="true"><span class="btn-words">Medium · claude-sonnet-5/)
+    expect(picker).toContain('Large · claude-opus-5')
+  })
+})
 
 describe("the away page's named stills", async () => {
   const [machines, find, confirm, login, phoneThere] = await stillsOf(PAGE_REEL.world, [

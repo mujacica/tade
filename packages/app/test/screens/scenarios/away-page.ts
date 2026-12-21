@@ -21,6 +21,8 @@ import type {
 import { HERE, noWork, workOut } from '@tade/web'
 import type { World } from '../../../../web/scripts/still.ts'
 import { ableOn } from '../../../src/away.ts'
+import { awayMenuOf } from '../../../src/away-menu.ts'
+import { queueMenuItems } from '../../../src/panels/menu/state.ts'
 import { NOW } from './fixtures.ts'
 
 // The world the README's pictures of the away view are drawn against.
@@ -988,10 +990,41 @@ function input(reach: Reach): SnapshotInput {
   }
 }
 
+// This task has never started, so the machine also offers its configured size routes.
+const REFUND_FLOW_MENU = awayMenuOf(queueMenuItems({ state: { kind: 'waiting' } }), {
+  title: 'Refund flow on the ledger',
+  offers: null,
+  models: null,
+  running: false,
+  thinking: null,
+  levels: [],
+  accounts: null,
+  budgetUsd: null,
+  queued: {
+    was: 'refund-flow-1',
+    prompt: 'Wire refunds into the order page.',
+    waits: ['checkout/ledger-api'],
+  },
+}).map((item) =>
+  item.id !== 'queue-start'
+    ? item
+    : {
+        ...item,
+        startSizes: [
+          { id: 'small', label: 'Small', note: 'claude-haiku-4-5', current: false, off: null },
+          { id: 'medium', label: 'Medium', note: 'claude-sonnet-5', current: true, off: null },
+          { id: 'large', label: 'Large', note: 'claude-opus-5', current: false, off: null },
+        ],
+      },
+)
+
 export const PAGE_WORLD: World = {
   now: NOW,
   devices: [DESK, PHONE, AWAY_PHONE],
   input,
   agent: (id) => (id === 'checkout/stripe-v15' ? STRIPE : null),
   work: (id) => (id === 'checkout/stripe-v15' ? STRIPE_WORK : null),
+  menus: {
+    menu: async (id) => (id === 'checkout/refund-flow' ? { items: REFUND_FLOW_MENU } : null),
+  },
 }

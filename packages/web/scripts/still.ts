@@ -1,10 +1,12 @@
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import type { AgentIn } from '../src/agent.ts'
+import type { WebMenus } from '../src/agent-menu.ts'
 import type { Device } from '../src/devices.ts'
 import type { SnapshotInput } from '../src/input.ts'
 import type { Reach } from '../src/reach.ts'
 import type { WorkPageOut } from '../src/work.ts'
+import type { Bounds } from './still-dom.ts'
 
 // The away view, run with no browser: the page's own `boot.js`, routed to each
 // screen a picture wants, over the projection of a made-up world — and what it
@@ -49,6 +51,8 @@ export interface Visit {
    * page that ask how much room they have (`StillDocument.measured`).
    */
   measured?: Readonly<Record<string, number>>
+  /** Browser measurements for floating controls that must be placed at an anchor. */
+  bounds?: Readonly<Record<string, Bounds>>
   paths: readonly string[]
   /**
    * What a person does on the screen before it is taken, in order: press the
@@ -81,6 +85,7 @@ export interface World {
   agent: (task: string) => AgentIn | null
   /** The newest page of one agent's own words, where the world has any. */
   work?: (task: string) => WorkPageOut | null
+  menus?: WebMenus
 }
 
 /** What one screen looked like: the frame's two outer elements' classes, and its body. */

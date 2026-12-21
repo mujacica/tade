@@ -212,8 +212,8 @@ export const LOGOS = [
 ] as const
 
 /**
- * The Desk, as the README shows it: on a laptop, and then on a phone — the
- * list, one agent open, and the conversation with Tade.
+ * Away, as the README shows it: on a laptop, and then on a phone — the
+ * agents, one agent open, and the navigation and actions around them.
  *
  * Every frame is a path the Desk routes, on a device of `PAGE_WORLD`'s, at the
  * size it is drawn.
@@ -221,11 +221,10 @@ export const LOGOS = [
 export const PAGE_REEL = {
   file: 'away-page.svg',
   about:
-    'Tade’s page on a laptop and then a phone, laid out as the window is: the rail with the ' +
-    'Inbox and this Mac and the Tade Server it links to, the projects as tabs, checkout’s ' +
-    'agents, queue and work down the side, the agent waiting on `npm i stripe@15` open with ' +
-    'Allow and Deny, the orchestrator along the bottom and the plan windows in the foot bar; on ' +
-    'the phone the agents, that agent and the Inbox, side by side. Each in dark, then in light.',
+    'Away on a laptop: an agent asking to run npm i stripe@15, the orchestrator along the ' +
+    'bottom, and a queued agent’s action dropdown in light mode. On a phone: agent rows with ' +
+    'quick actions, the docked reply composer, the machines and screens drawer, and the size ' +
+    'picker for starting a queued agent.',
   width: 1280,
   height: 800,
   /** Where a phone would type it, which is where `tade web` says it listens. */
@@ -248,10 +247,48 @@ export const PAGE_REEL = {
     width: 360,
     height: 744,
     pointer: 'coarse',
-    paths: ['/?v=agents&j=checkout', '/?t=checkout/stripe-v15', '/?v=you'],
+    paths: ['/?v=agents&j=checkout', '/?t=checkout/stripe-v15', '/?v=you'] as const,
   } satisfies Visit,
   phoneHold: 6,
 } as const
+
+const REFUND_FLOW_ACTIONS = 'More about Refund flow on the ledger'
+
+/** The light views trade a repeat for the dropdown and the size picker it opens. */
+export function awayPictureVisits(theme: 'dark' | 'light'): { desk: Visit; phones: Visit[] } {
+  const { desk, phone } = PAGE_REEL
+  const [agents, approval, inbox] = phone.paths
+  const onPhone = { ...phone, theme }
+  return {
+    desk:
+      theme === 'dark'
+        ? { ...desk, theme }
+        : {
+            ...desk,
+            theme,
+            presses: [REFUND_FLOW_ACTIONS],
+            bounds: {
+              // The anchor's desk position and the menu's width in Chromium at 1280 × 800.
+              '[aria-label="More about Refund flow on the ledger"]': {
+                x: 307,
+                y: 451.6875,
+                width: 28,
+                height: 36,
+              },
+              '.agent-actions': { x: 15, y: 140.6875, width: 320, height: 307, scrollHeight: 305 },
+            },
+          },
+    phones: [
+      {
+        ...onPhone,
+        paths: [agents],
+        ...(theme === 'light' ? { presses: [REFUND_FLOW_ACTIONS, 'Start now'] } : {}),
+      },
+      { ...onPhone, paths: [approval] },
+      { ...onPhone, paths: [inbox], presses: ['Open machines and screens, 4 waiting'] },
+    ],
+  }
+}
 
 /**
  * One screen of the away page a picture may be of that only a press, another
@@ -270,8 +307,8 @@ export interface PageStill {
 export const MACHINES_PAGE = {
   about:
     'Tade’s page on a laptop with build-box chosen on the machine rail: the Tade Server this Mac ' +
-    'links to, up, with its own projects — the 4.2 release notes waiting on you, a flaky login ' +
-    'test being found, the nightly dependency bump finished — each with Set aside and Stop.',
+    'links to, with its own projects — the 4.2 release notes waiting on you, a flaky login ' +
+    'test being investigated and the nightly dependency bump finished.',
   at: PAGE_REEL.at,
   world: PAGE_REEL.world,
   visit: { ...PAGE_REEL.desk, paths: ['/?m=build-box'] },
@@ -329,12 +366,10 @@ export const LOGIN_PAGE = {
 export const SERVER_REEL = {
   file: 'server-desk.svg',
   about:
-    'Tade Server’s desk at build-box on a laptop and then a phone: the Inbox — the 4.2 release ' +
-    'notes asking which changelog to start from, and a GitHub issue waiting to be approved — with ' +
-    'the machine rail holding build-box and the Mac Studio linked to it; the Mac Studio chosen, its ' +
-    'own agents with Allow, Deny and Stop relayed down to it; Intake with the request and every ' +
-    'check it must pass; and on the phone the Inbox, the Mac Studio and the conversation with Tade. ' +
-    'Each in dark, then in light.',
+    'Tade Server’s desk at build-box: its Inbox with release notes and a GitHub request waiting ' +
+    'for approval, a linked Mac Studio’s agents with Allow, Deny and Stop, and the Intake ' +
+    'request’s checks. On a phone: the Inbox, the linked Mac Studio and the conversation with ' +
+    'Tade and its reply box. Dark and light views.',
   width: 1280,
   height: 800,
   /** The server's own name: what the desk heads itself with. */
@@ -449,7 +484,7 @@ export const PICTURES: readonly Picture[] = [
   {
     file: 'agents.svg',
     scenario: 'every-kind-of-agent',
-    crop: { top: 2, width: 29, height: 21 },
+    crop: { top: 2, width: 42, height: 21 },
     about:
       'Agents down the side, one of each kind: working, idle, waiting for approval, failed, ' +
       'finished, queued and paused.',
@@ -470,8 +505,8 @@ export const PICTURES: readonly Picture[] = [
     crop: 'panel',
     about:
       'The AWAY VIEW panel with two ways in: this laptop at its localhost address with no ' +
-      'pairing or passkey, and phones at the Tailscale HTTPS name with a QR code, pairing link ' +
-      'and passkey, above the devices paired here.',
+      'pairing or passkey, and phones at the Tailscale HTTPS name with a pairing QR code and ' +
+      'a passkey required.',
   },
 ]
 
@@ -536,24 +571,31 @@ async function pageFrames(
   reel: typeof PAGE_REEL | typeof SERVER_REEL,
   theme: 'dark' | 'light',
 ): Promise<{ desk: PageFrame[]; phone: PageFrame }> {
-  const stills = await stillsOf(reel.world, [
-    { ...reel.desk, theme },
-    { ...reel.phone, theme },
-  ])
-  const desk = stills.slice(0, reel.desk.paths.length)
-  const phone = stills.slice(reel.desk.paths.length)
+  const away = reel === PAGE_REEL
+  const visits = away
+    ? awayPictureVisits(theme)
+    : { desk: { ...reel.desk, theme }, phones: [{ ...reel.phone, theme }] }
+  const stills = await stillsOf(reel.world, [visits.desk, ...visits.phones])
+  const desk = stills.slice(0, visits.desk.paths.length)
+  const phone = stills.slice(visits.desk.paths.length)
+  const deskTitles = away
+    ? [theme === 'dark' ? 'Agent approval and the orchestrator' : 'Actions for a queued agent']
+    : ['Inbox', 'Linked Mac Studio', 'Intake']
+  const phoneTitle = away
+    ? `${theme === 'dark' ? 'Agent quick actions' : 'Task size picker'} · reply composer · machines and screens`
+    : 'Inbox · linked Mac Studio · conversation with Tade'
   return {
-    desk: desk.map((still) => ({
+    desk: desk.map((still, i) => ({
       stills: [still],
       hold: reel.deskHold,
-      caption: `${reel.at}${still.path} · ${theme}`,
-      about: `${still.path} on a laptop, ${theme}`,
+      caption: `${reel.at} · ${deskTitles[i]} · ${theme}`,
+      about: `${deskTitles[i]} on a laptop, ${theme}`,
     })),
     phone: {
       stills: phone,
       hold: reel.phoneHold,
-      caption: `${reel.at} on a phone · ${theme}`,
-      about: `${reel.phone.paths.join(', ')} on a phone, ${theme}`,
+      caption: `${reel.at} · ${phoneTitle} · ${theme}`,
+      about: `${phoneTitle} on a phone, ${theme}`,
     },
   }
 }
@@ -561,13 +603,10 @@ async function pageFrames(
 /**
  * A page's reel: the page run over its world, a frame a screen on a laptop,
  * then the phones — in dark, then again in light. The page follows the
- * device's system (`desk.css`), so the README shows both: the same screens,
- * the second time on a system set to light.
+ * device's system (`desk.css`), so the README shows both: dark first, then
+ * light, with room for other actions rather than repeating every screen.
  */
-async function drawPage(
-  reel: typeof PAGE_REEL | typeof SERVER_REEL,
-  label: string,
-): Promise<Drawn> {
+async function drawPage(reel: typeof PAGE_REEL | typeof SERVER_REEL): Promise<Drawn> {
   const frames: PageFrame[] = []
   for (const theme of ['dark', 'light'] as const) {
     const { desk, phone } = await pageFrames(reel, theme)
@@ -575,7 +614,7 @@ async function drawPage(
   }
   return {
     file: reel.file,
-    svg: pageReel(frames, { width: reel.width, height: reel.height, label }),
+    svg: pageReel(frames, { width: reel.width, height: reel.height, label: reel.about }),
   }
 }
 
@@ -651,13 +690,7 @@ export async function drawPictures(): Promise<Drawn[]> {
       ),
     })
   }
-  drawn.push(
-    ...(await Promise.all([
-      drawHero(),
-      drawPage(PAGE_REEL, 'Tade’s away view'),
-      drawPage(SERVER_REEL, 'Tade Server’s desk'),
-    ])),
-  )
+  drawn.push(...(await Promise.all([drawHero(), drawPage(PAGE_REEL), drawPage(SERVER_REEL)])))
   return drawn
 }
 

@@ -9,7 +9,7 @@ import { SCENARIOS } from '../test/screens/scenarios.ts'
 import { ansiToHtml } from './ansi-html.ts'
 import { cropGrid, shot } from './ansi-svg.ts'
 import { capture, TAKES, unchanged, unreadable } from './capture.ts'
-import { drawPictures, PAGE_REEL, panelBox, writePictures } from './pictures.ts'
+import { awayPictureVisits, drawPictures, PAGE_REEL, panelBox, writePictures } from './pictures.ts'
 
 // A page of every protected screen, in colour, for a person to look at, the
 // pictures the README is made of, and a photograph of the running window.
@@ -82,7 +82,11 @@ if (page >= 0) {
   const next = args[page + 1]
   const dir = resolve(next && !next.startsWith('--') ? next : join(process.cwd(), 'tade-page'))
   const picture = (await drawPictures()).find((one) => one.file === PAGE_REEL.file)?.svg
-  const checks = await stillsInBrowser(PAGE_REEL.world, [PAGE_REEL.desk, PAGE_REEL.phone], {
+  const visits = (['dark', 'light'] as const).flatMap((theme) => {
+    const { desk, phones } = awayPictureVisits(theme)
+    return [desk, ...phones]
+  })
+  const checks = await stillsInBrowser(PAGE_REEL.world, visits, {
     dir,
     ...(picture === undefined ? {} : { picture }),
   })

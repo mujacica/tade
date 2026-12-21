@@ -5,6 +5,9 @@ import { projector } from '../src/reading.ts'
 import { webServer } from '../src/server.ts'
 import { OFF } from '../src/surface.ts'
 import { Tickets } from '../src/tickets.ts'
+import { noPiece, noWork } from '../src/work.ts'
+import { noFound } from '../src/work-find.ts'
+import { actingStub } from '../test/harness.ts'
 import { until } from './browser-until.ts'
 import { type Still, stillsOf, type Visit, type WorldAt, worldAt } from './still.ts'
 import { xhtmlOf } from './still-xhtml.ts'
@@ -55,6 +58,7 @@ interface Context {
   newPage: () => Promise<Page>
   addInitScript: (script: string) => Promise<void>
   clock: { setFixedTime: (time: number) => Promise<void> }
+  storageState: () => Promise<object>
   close: () => Promise<void>
 }
 
@@ -62,6 +66,14 @@ interface Page {
   goto: (url: string, opts?: object) => Promise<unknown>
   fill: (selector: string, value: string) => Promise<void>
   click: (selector: string) => Promise<void>
+  getByRole: (
+    role: 'button' | 'menuitem',
+    opts: { name: string; exact: boolean },
+  ) => {
+    click: () => Promise<void>
+    or: (other: ReturnType<Page['getByRole']>) => ReturnType<Page['getByRole']>
+  }
+  keyboard: { insertText: (words: string) => Promise<void> }
   waitForURL: (url: string, opts?: object) => Promise<void>
   waitForSelector: (selector: string, opts?: object) => Promise<unknown>
   evaluate: (body: string) => Promise<unknown>
@@ -175,8 +187,33 @@ export async function stillsInBrowser(
   const tickets = new Tickets()
   const server = webServer({
     home,
-    surface: { ...OFF, enabled: true, port: 0 },
+    surface: { ...OFF, enabled: true, port: 0, acting: true },
+    acting: actingStub(),
     readingFor: (reach) => projector(world.input(reach), world.now, { agent: world.agent }),
+    ...(world.work === undefined
+      ? {}
+      : {
+          work: {
+            page: async (task) => JSON.stringify(world.work?.(task) ?? noWork('none')),
+            piece: async () => JSON.stringify(noPiece('off')),
+            find: async () => JSON.stringify(noFound('off')),
+            // A still has no new work to send. Hold the stream until the page goes away.
+            follow: (_task, _thread, cursor, signal) =>
+              new Promise((resolve) => {
+                const gone = () =>
+                  resolve({
+                    json: null,
+                    reset: false,
+                    record: cursor?.record ?? '',
+                    next: cursor?.after ?? 0,
+                    why: null,
+                  })
+                if (signal.aborted) gone()
+                else signal.addEventListener('abort', gone, { once: true })
+              }),
+          },
+        }),
+    ...(world.menus === undefined ? {} : { menus: world.menus }),
     tickets,
     // The keypress at the machine, answered yes: every paired device is the
     // person's own, so there is nothing else to answer.
@@ -186,6 +223,7 @@ export async function stillsInBrowser(
   const origin = `http://${bound.find((one) => one.startsWith('127.0.0.1')) ?? bound[0]}`
   if (opts.dir !== undefined) await mkdir(opts.dir, { recursive: true })
   const checks: StillCheck[] = []
+  const paired = new Map<string, object>()
   let n = 0
   try {
     for (const visit of visits) {
@@ -199,16 +237,21 @@ export async function stillsInBrowser(
         isMobile: coarse,
         timezoneId: 'UTC',
         locale: 'en-US',
+        colorScheme: visit.theme ?? 'dark',
+        storageState: paired.get(visit.device),
       })
       try {
         await context.clock.setFixedTime(world.now)
         await context.addInitScript(PLATFORM)
         const page = await context.newPage()
-        await page.goto(`${origin}/pair#t=${tickets.mint(`${origin}/pair`, Date.now()).value}`)
-        await page.waitForSelector('#label', { timeout: 10_000 })
-        await page.fill('#label', device.label)
-        await page.click('button.pair-press')
-        await page.waitForURL(`${origin}/`, { timeout: 15_000 })
+        if (!paired.has(visit.device)) {
+          await page.goto(`${origin}/pair#t=${tickets.mint(`${origin}/pair`, Date.now()).value}`)
+          await page.waitForSelector('#label', { timeout: 10_000 })
+          await page.fill('#label', device.label)
+          await page.click('button.pair-press')
+          await page.waitForURL(`${origin}/`, { timeout: 15_000 })
+          paired.set(visit.device, await context.storageState())
+        }
         for (const [at, path] of visit.paths.entries()) {
           if (at === 0) await page.goto(`${origin}${path}`)
           else
@@ -219,6 +262,12 @@ export async function stillsInBrowser(
             page,
             "document.querySelector('.side') !== null && document.querySelector('.row') !== null",
           )
+          for (const press of visit.presses ?? []) {
+            if (typeof press === 'string') {
+              const name = { name: press, exact: true }
+              await page.getByRole('button', name).or(page.getByRole('menuitem', name)).click()
+            } else await page.keyboard.insertText(press.type)
+          }
           const built = await settled(page)
           const still = stills[n] as Still
           const check = judged(`${visit.device} ${path}`, still.body, built)
@@ -230,6 +279,16 @@ export async function stillsInBrowser(
               `${JSON.stringify(asked)}.map((one) => one + ' ' + (document.querySelector(one)?.clientWidth ?? 'absent'))`,
             )
             check.said += `\n  Chromium measures ${(here as string[]).join(', ')}`
+          }
+          const anchors = Object.keys(visit.bounds ?? {})
+          if (anchors.length > 0) {
+            const measured = await page.evaluate(
+              `${JSON.stringify(anchors)}.map((selector) => {
+                const node = document.querySelector(selector)
+                return { selector, bounds: node?.getBoundingClientRect().toJSON(), scrollHeight: node?.scrollHeight }
+              })`,
+            )
+            check.said += `\n  Chromium bounds ${JSON.stringify(measured)}`
           }
           checks.push(check)
           if (opts.dir !== undefined)
@@ -281,7 +340,7 @@ async function photographed(made: Engine, picture: string, dir: string): Promise
     for (let at = 0; at < frames; at++) {
       const one = picture.replace(
         '<style><![CDATA[',
-        `<style><![CDATA[#f${at}{opacity:1!important;animation:none!important}.f:not(#f${at}){display:none}`,
+        `<style><![CDATA[#f${at},#f${at} .still-html{opacity:1!important;animation:none!important}.f:not(#f${at}){display:none}`,
       )
       const data = Buffer.from(one).toString('base64')
       await page.setContent(

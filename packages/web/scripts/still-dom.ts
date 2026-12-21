@@ -309,6 +309,16 @@ const VOID = new Set([
 /** `data-some-thing` for `dataset.someThing`. */
 const dataName = (key: string) => `data-${key.replace(/[A-Z]/g, (up) => `-${up.toLowerCase()}`)}`
 
+export interface Bounds {
+  x: number
+  y: number
+  width: number
+  height: number
+  scrollHeight?: number
+}
+
+const NO_BOUNDS: Bounds = { x: 0, y: 0, width: 0, height: 0 }
+
 export class StillElement extends StillNode {
   override readonly nodeType = 1
   readonly localName: string
@@ -324,13 +334,19 @@ export class StillElement extends StillNode {
   scrollTop = 0
   scrollLeft = 0
   /** No layout, so every measurement is the one an element nothing laid out answers. */
-  readonly offsetWidth = 0
+  get offsetWidth(): number {
+    return this.bounds().width
+  }
+
   readonly offsetHeight = 0
   readonly offsetTop = 0
   readonly offsetLeft = 0
   readonly offsetParent = null
   readonly scrollWidth = 0
-  readonly scrollHeight = 0
+
+  get scrollHeight(): number {
+    return this.bounds().scrollHeight ?? 0
+  }
 
   /** The window's height, which is the most any part of the page has. */
   get clientHeight(): number {
@@ -344,7 +360,7 @@ export class StillElement extends StillNode {
   get clientWidth(): number {
     for (const [selector, width] of Object.entries(this.ownerDocument.measured))
       if (this.matches(selector)) return width
-    return 0
+    return this === this.ownerDocument.documentElement ? this.ownerDocument.wide : 0
   }
 
   constructor(doc: StillDocument, localName: string, namespaceURI: string) {
@@ -716,8 +732,15 @@ export class StillElement extends StillNode {
     this.removeAttribute('data-still-modal')
   }
 
+  private bounds(): Bounds {
+    for (const [selector, bounds] of Object.entries(this.ownerDocument.bounds))
+      if (this.matches(selector)) return bounds
+    return NO_BOUNDS
+  }
+
   getBoundingClientRect() {
-    return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }
+    const { x, y, width, height } = this.bounds()
+    return { x, y, width, height, top: y, left: x, right: x + width, bottom: y + height }
   }
 
   getAnimations(): never[] {
@@ -742,6 +765,8 @@ export class StillDocument extends Listening {
    * measure by `browser-stills.ts`.
    */
   measured: Readonly<Record<string, number>> = {}
+  bounds: Readonly<Record<string, Bounds>> = {}
+  wide = 0
   /** How tall the window is: the room every list that draws only what fits is taken to have. */
   tall = 0
   title = ''
