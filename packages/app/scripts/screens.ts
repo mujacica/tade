@@ -1,3 +1,5 @@
+// First: the scenario modules draw lane times while they load.
+import './goldens-clock.ts'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
