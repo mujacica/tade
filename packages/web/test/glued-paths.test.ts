@@ -36,9 +36,13 @@ describe.each(cleaners)('a path glued to other text, through %s', (_, clean) => 
     expect(clean('see profile://host/a/b')).toBe('see profile://host/a/b')
   })
 
-  it('leaves an API route in a sentence about it whole', () => {
+  it('takes out a path under a root nobody listed', () => {
+    expect(clean('read /srv2/private/key')).toBe(`read ${ELIDED}`)
+  })
+
+  it('fails closed on an API route with the same shape as a machine path', () => {
     const said = 'Use `/organizations/{org}/sessions-v2/` for the session list.'
-    expect(clean(said)).toBe(said)
+    expect(clean(said)).toBe(`Use \`${ELIDED}\` for the session list.`)
   })
 
   it('leaves a URL, a relative path and a comment marker where they are', () => {
@@ -54,9 +58,10 @@ describe('where in a word the path is', () => {
     expect(pathIn('key:/tmp/b')).toEqual({ from: 4, to: 10 })
   })
 
-  it('is nowhere in a route somebody wrote about, under no root of a machine', () => {
-    expect(pathIn('`/organizations/{org}/sessions-v2/`')).toBeNull()
-    expect(pathIn('/api/v1/users')).toBeNull()
+  it('is found under an unlisted root, and fails closed on a route of the same shape', () => {
+    expect(pathIn('/srv2/private/key')).toEqual({ from: 0, to: 17 })
+    expect(pathIn('`/organizations/{org}/sessions-v2/`')).not.toBeNull()
+    expect(pathIn('/api/v1/users')).not.toBeNull()
     expect(pathIn('/USERS/someone/x')).toEqual({ from: 0, to: 16 })
     expect(pathIn('\\Users\\someone')).toEqual({ from: 0, to: 14 })
   })
