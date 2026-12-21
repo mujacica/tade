@@ -46,7 +46,8 @@ class RouteAdapter extends FakeAdapter {
 
   override launchSpec(spec: WorkerSpec) {
     // An inert local lane: no Pi, Claude, credential files, or provider requests.
-    return { command: '/bin/sh', args: ['-c', 'exit 0', spec.run], env: {} }
+    const code = this.launchModel(spec.model)?.id === 'vendor/small' ? 23 : 0
+    return { command: '/bin/sh', args: ['-c', `exit ${code}`, spec.run], env: {} }
   }
 }
 
@@ -129,7 +130,7 @@ it('starts scheduled small and medium API routes without reading the personal Cl
     expect(client.runs()).toEqual([])
     await until(async () => (await client.events({ types: ['run_exited'] })).length === 2)
     expect(await client.events({ types: ['run_exited'] })).toMatchObject([
-      { task: small, detail: { code: 0 } },
+      { task: small, detail: { code: 23 } },
       { task: medium, detail: { code: 0 } },
     ])
 
@@ -152,6 +153,55 @@ it('starts scheduled small and medium API routes without reading the personal Cl
       (await client.events({ task: inherited, types: ['queue_started'] }))[0]?.detail.why,
     ).toContain('openrouter/vendor/medium: quota is unknown')
     expect(personal.planReads).toBe(1)
+  } finally {
+    await client.close()
+  }
+})
+
+it('refuses an intake launch whose model changed on the same provider since its payment was checked', async () => {
+  const repo = mkrepo()
+  const adapter = new RouteAdapter()
+  writeFileSync(
+    join(repo.home, 'config.yaml'),
+    stringify({
+      projects: { app: { root: repo.root, workspace: 'checkout' } },
+      workers: { sizes: { medium: 'openrouter/vendor/medium' } },
+    }),
+  )
+  const client = await Workbench.open({
+    home: repo.home,
+    harnesses: { durable: () => adapter },
+  })
+  try {
+    const { id: task, worktree } = await client.createTask({
+      project: 'app',
+      root: repo.root,
+      workspace: 'checkout',
+      slug: 'request',
+      by: 'intake:linear',
+      intent: 'Inspect the work',
+      start: {
+        after: [],
+        touches: [],
+        prompt: 'Inspect the work',
+        model: { id: 'openrouter/vendor/small' },
+      },
+    })
+    const verified = await client.queuedCredential(task, worktree)
+    expect(verified?.selected).toEqual({ provider: 'openrouter', id: 'vendor/small' })
+    if (!verified) throw new Error('fixture failed to verify the original credential')
+    await client.changeQueued({
+      task,
+      change: 'start',
+      size: 'medium',
+      by: 'you',
+    })
+    await expect(
+      client.startQueued({ task, worktree, why: 'intake ready', verified }),
+    ).rejects.toThrow('the launch route changed after its credential was checked')
+    expect(adapter.checked).toEqual([{ provider: 'openrouter', id: 'vendor/small' }])
+    expect(await client.events({ task, types: ['run_started', 'queue_started'] })).toEqual([])
+    expect(client.lanes()).toEqual([])
   } finally {
     await client.close()
   }

@@ -130,6 +130,16 @@ describe('a change reaches the tests that can see it', () => {
     )
   })
 
+  it('does not make every test related to an agent host it only looks for at teardown', () => {
+    const graph = new Graph(workspaceAt(fileURLToPath(new URL('..', import.meta.url))))
+    const host = 'packages/harnesses/durable/test/host.test.ts'
+    const unrelated = 'packages/core/test/prices.test.ts'
+    const setups = ['test/own-hosts.ts']
+    const source = 'packages/harnesses/durable/src/host.ts'
+    expect(testsReaching(graph, [host, unrelated], [source], setups)).toEqual([host])
+    expect(testsReaching(graph, [host, unrelated], setups, setups)).toEqual([host, unrelated])
+  })
+
   it('in this repository: a test taking one name from `@tade/core` reaches the file behind it, and not all of core', () => {
     const graph = new Graph(workspaceAt(fileURLToPath(new URL('..', import.meta.url))))
     // `domain.test.ts` takes `domainSays` from `@tade/core`, whose barrel

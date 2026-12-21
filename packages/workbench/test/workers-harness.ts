@@ -31,7 +31,7 @@ import { WorkerSupervisor, type WorkerSupervisorOptions } from '../src/workers.t
 // every signal is delivered on demand.
 
 export class FakeAdapter implements WorkerAdapter {
-  readonly id = 'fake'
+  readonly id: string = 'fake'
   /** It routes, like pi: what a run was reached through is the route's to say. */
   readonly provider = null
   readonly capabilities: WorkerCapabilities = {

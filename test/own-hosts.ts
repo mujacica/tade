@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { realpathSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import { resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { afterAll } from 'vitest'
 import { madeByThisProcess } from './own-tmp.ts'
@@ -20,9 +20,12 @@ import { madeByThisProcess } from './own-tmp.ts'
 //
 // Loaded by every test file (`setupFiles` in `vitest.config.ts`), after `made-here.ts`.
 
-/** The agent host's program, as a lane starts it: `lane-view.ts`'s `HOST_PATH`. */
-export const HOST_PROGRAM = fileURLToPath(
-  new URL('../packages/harnesses/durable/src/host.ts', import.meta.url),
+// This path is only compared against process arguments, never launched or read here.
+// Reserve `new URL(…ts, import.meta.url)` for real launches: the related graph
+// follows those, turning a change to the host into a change to every test's setup.
+export const HOST_PROGRAM = resolve(
+  import.meta.dirname,
+  '../packages/harnesses/durable/src/host.ts',
 )
 
 /** How long a host has to close its agents on SIGTERM before it is killed. */

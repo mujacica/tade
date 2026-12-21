@@ -75,6 +75,35 @@ describe('API-key provider readings', () => {
       }),
     ).toEqual({ kind: 'ready', unknownQuota: true })
   })
+  it('blocks an exhausted paid balance, not a free model or free-tier key', async () => {
+    const fetchFor =
+      (free: boolean): typeof fetch =>
+      async (url) =>
+        Response.json({
+          data: String(url).endsWith('/key')
+            ? { limit: null, is_free_tier: free }
+            : { total_credits: 20, total_usage: 20 },
+        })
+    // Anthropic Messages uses /api as its base; quota endpoints still live under /api/v1.
+    const base = 'https://openrouter.ai/api'
+    const key = 'fake-openrouter-key'
+    expect(await openRouterStart(key, base, 'vendor/paid', { fetch: fetchFor(false) })).toEqual({
+      kind: 'blocked',
+      because: 'the OpenRouter credit balance is exhausted',
+    })
+    expect(
+      await openRouterStart(key, base, 'vendor/model:free', { fetch: fetchFor(false) }),
+    ).toEqual({
+      kind: 'ready',
+      apiKey: true,
+      unknownQuota: true,
+    })
+    expect(await openRouterStart(key, base, 'openrouter/free', { fetch: fetchFor(true) })).toEqual({
+      kind: 'ready',
+      apiKey: true,
+    })
+  })
+
   it('reads OpenRouter’s key and credits endpoints, and names every key without showing one', async () => {
     const secret = 'or-secret-never-draw-this'
     const hits: string[] = []
