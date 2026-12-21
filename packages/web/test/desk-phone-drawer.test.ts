@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { composerOf } from '../src/assets/next/composer.js'
-import { frameOf } from '../src/assets/next/frame.js'
+import { ASIDE_PX, asideOf, frameOf } from '../src/assets/next/frame.js'
 import { DRAWER_SWIPE, phoneDrawerOf } from '../src/assets/next/phone-drawer.js'
 import { HOME } from '../src/assets/next/place.js'
 import { HERE, tilesOf } from '../src/assets/next/rail.js'
@@ -110,8 +110,12 @@ function made() {
   document.body.append(frame.top.node, drawer.node)
   frame.update(view())
   drawer.update(tilesOf(places(), HERE, 2, NOW, []))
-  drawer.seat(frame.tabs.node, true)
+  drawer.screens(frame.drawerTabs.node)
+  const projects = document.createElement('nav')
+  projects.className = 'ptabs'
+  drawer.seat(projects, true, frame.top.slot)
   return {
+    projects,
     frame,
     drawer,
     opened: () => opened,
@@ -133,25 +137,34 @@ describe('the phone drawer', () => {
     expect(at.drawer.node.open).toBe(true)
   })
 
-  it('puts machines above the one Agents, Inbox, Tade and Settings nav', () => {
+  it('puts machines, then the projects, above the Agents, Inbox, Tade and Settings nav', () => {
     const at = made()
     const node = at.drawer.node as StillElement
     expect(node.querySelectorAll('.drawer-machine')).toHaveLength(2)
-    expect(node.querySelector('.drawer-nav .tabs')).toBe(at.frame.tabs.node)
+    expect(node.querySelector('.drawer-nav .tabs')).toBe(at.frame.drawerTabs.node)
+    expect(node.querySelector('.drawer-projects .ptabs')).toBe(at.projects)
     expect(node.children.map((one: StillElement) => one.className)).toEqual([
       'drawer-head',
       'm-rows drawer-machines',
+      'drawer-projects',
       'drawer-nav',
     ])
-    const links = (at.frame.tabs.node as StillElement).querySelectorAll('a.tab')
+    const links = (at.frame.drawerTabs.node as StillElement).querySelectorAll('a.tab')
     expect(links.map((one) => one.textContent)).toEqual(['Agents', 'Inbox3', 'Tade', 'Settings'])
     expect(links[1]?.querySelector('.n')?.textContent).toBe('3')
+  })
+
+  it('keeps Inbox, Agents and Tade along the bottom as well', () => {
+    const at = made()
+    const links = (at.frame.tabs.node as StillElement).querySelectorAll('a.tab')
+    expect(links.map((one) => one.textContent)).toEqual(['Agents', 'Inbox3', 'Tade'])
+    expect(at.frame.tabs.node).not.toBe(at.frame.drawerTabs.node)
   })
 
   it('closes after a screen or machine is chosen', () => {
     const at = made()
     at.drawer.open()
-    ;(at.frame.tabs.node.querySelectorAll('a.tab')[1] as StillElement).click()
+    ;(at.frame.drawerTabs.node.querySelectorAll('a.tab')[1] as StillElement).click()
     expect(at.screened()).toBe('you')
     expect(at.closed()).toBe(1)
     expect(at.drawer.node.hidden).toBe(true)
@@ -223,12 +236,12 @@ describe('the phone drawer', () => {
     expect(at.drawer.node.open).toBe(false)
   })
 
-  it('puts the nav back on the document above the phone breakpoint', () => {
+  it('puts the project tabs back along the top above the phone breakpoint', () => {
     const at = made()
     phone = false
-    at.drawer.seat(at.frame.tabs.node, false)
-    expect(at.frame.tabs.node.parentNode).toBe(document.body)
-    expect(at.drawer.node.querySelector('.tabs')).toBeNull()
+    at.drawer.seat(at.projects, false, at.frame.top.slot)
+    expect(at.projects.parentNode).toBe(at.frame.top.slot)
+    expect(at.drawer.node.querySelector('.ptabs')).toBeNull()
   })
 })
 
@@ -254,13 +267,22 @@ describe('the phone composer rules', () => {
     expect(rule('body.on-talk > .tade')).toContain('display: flex')
   })
 
+  it('leaves the machine pill and the project tabs out of the phone header', () => {
+    const top = rule(
+      '.top-here > .brand,\n  .top-here > .top-name,\n  .top-here > .machine-pill,\n  .top > .top-tabs,\n  .top > .top-inbox',
+    )
+    expect(top).toContain('display: none')
+  })
+
   it('draws no second header on the phone Tade page', () => {
     expect(rule('body.on-talk > .tade > .mh')).toContain('display: none')
   })
 
   it('tightens the typing box and keeps its contents scrolling inside it', () => {
     expect(rule('.talk-field')).toContain('padding: 2px')
-    expect(rule('.talk-field textarea')).toContain('padding: var(--s1) var(--s2)')
+    // One line centred in the buttons' 44px row: (44 − one line) / 2 above and below.
+    expect(rule('.talk-field textarea')).toContain('padding: calc((44px - 1.45em) / 2) var(--s2)')
+    expect(rule('.talk-field textarea')).toContain('line-height: 1.45')
     expect(rule('.talk-field textarea')).toContain('overflow-y: auto')
     expect(rule('.talk-field .chips')).toContain('overflow-y: auto')
   })
@@ -287,5 +309,22 @@ describe('the phone composer rules', () => {
 
   it('follows the visual viewport offset as well as its height', () => {
     expect(rule('.keyboard-up body')).toContain('top: var(--room-top, 0px)')
+  })
+})
+
+describe('a strip down the right the screen links may stand in', () => {
+  it('is a right inset wider than the left by enough to hold them', () => {
+    expect(asideOf({ left: 0, right: 0 })).toBe(0)
+    // A phone on its side: both insets alike, so neither is a strip.
+    expect(asideOf({ left: 47, right: 47 })).toBe(0)
+    expect(asideOf({ left: 0, right: ASIDE_PX - 1 })).toBe(0)
+    expect(asideOf({ left: 0, right: 70 })).toBe(70)
+  })
+
+  it('is a narrow second segment beside the page, never a fold’s other half', () => {
+    const page = { left: 0, top: 0, width: 360 }
+    expect(asideOf({ segments: [page, { left: 360, top: 0, width: 72 }] })).toBe(72)
+    expect(asideOf({ segments: [page, { left: 380, top: 0, width: 360 }] })).toBe(0)
+    expect(asideOf({ segments: [page, { left: 0, top: 400, width: 72 }] })).toBe(0)
   })
 })

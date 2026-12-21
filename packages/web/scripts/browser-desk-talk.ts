@@ -365,8 +365,8 @@ async function keyboard(
     note(
       'keyboard nav',
       'phone',
-      (await page.evaluate(`document.querySelector('body > .tabs') === null`)) as boolean,
-      'the screen links are in the closed drawer',
+      !(await page.evaluate(`document.querySelector('body > .tabs')?.checkVisibility() ?? false`)),
+      'the bottom bar steps aside for the keys',
     )
     note(
       'keyboard dock',
@@ -443,12 +443,21 @@ async function phoneLayout(made: Engine, origin: string, state: object): Promise
     await until(`document.body.classList.contains('on-inbox')`)
     await page.waitForTimeout(300)
     note('phone inbox has no global composer', 'phone', !(await shown('.talk-dock')), 'Inbox')
+    const bar = (await page.evaluate(`(() => {
+      const one = document.querySelector('body > .tabs')
+      const r = one?.getBoundingClientRect()
+      return { words: [...(one?.querySelectorAll('a.tab') ?? [])].map((a) => a.textContent),
+        bottom: r?.bottom ?? 0, shown: one?.checkVisibility() ?? false,
+        top: document.querySelector('.top-tabs')?.checkVisibility() ?? true,
+        pill: document.querySelector('.machine-pill')?.checkVisibility() ?? false }
+    })()`)) as { words: string[]; bottom: number; shown: boolean; top: boolean; pill: boolean }
     note(
-      'phone bottom nav is gone',
+      'phone bottom bar',
       'phone',
-      (await page.evaluate(`document.querySelector('body > .tabs') === null`)) as boolean,
-      'the screen links are seated in the drawer',
+      bar.shown && bar.words.join('|') === 'Agents|Inbox|Tade' && bar.bottom >= size.height - 1,
+      `${bar.words.join(', ')} ending at ${bar.bottom} of ${size.height}`,
     )
+    note('phone header', 'phone', !bar.top && !bar.pill, `tabs ${bar.top}, pill ${bar.pill}`)
     await shot('phone-inbox.png')
 
     const logo = (await page.evaluate(`document.querySelector('.phone-brand') !== null`)) as boolean
@@ -880,10 +889,12 @@ async function agentLayout(
     }
 
     note(
-      'phone agent has no bottom menu',
+      'phone agent keeps the bottom bar',
       where,
-      (await page.evaluate(`document.querySelector('body > .tabs') === null`)) as boolean,
-      'the drawer holds the screens',
+      (await page.evaluate(
+        `document.querySelector('body > .tabs')?.checkVisibility() ?? false`,
+      )) as boolean,
+      'Agents, Inbox and Tade along the bottom',
     )
     note('phone agent keeps its own composer', where, await shown('.pane > .dock'), 'present')
     const stop = (await page.evaluate(`(() => {
@@ -1061,7 +1072,7 @@ async function laptopLayout(made: Engine, origin: string, state: object): Promis
     await page.goto(origin + OPEN)
     await ready(page)
     const header = await shown('.tade > .mh')
-    const notes = await shown('.talk-beside-links')
+    const notes = !(await shown('.tade > .mh a'))
     const words = await page.evaluate(
       `getComputedStyle(document.querySelector('.talk-stop .btn-words')).display`,
     )
@@ -1071,7 +1082,7 @@ async function laptopLayout(made: Engine, origin: string, state: object): Promis
     const inset = await page.evaluate(
       `getComputedStyle(document.querySelector('.talk-dock textarea')).paddingLeft`,
     )
-    note('laptop Tade keeps its whole header', 'laptop', header && notes, 'Notes and Chats stay')
+    note('laptop Tade header is its name alone', 'laptop', header && notes, 'no Notes or Chats')
     note(
       'laptop Stop keeps its words and accessible name',
       'laptop',
@@ -1120,6 +1131,10 @@ async function run(): Promise<void> {
       await phoneLayout(made, origin, state)
       return
     }
+    if (process.argv.includes('--turned')) {
+      await turned(made, origin, state)
+      return
+    }
     for (const size of SIZES) {
       for (const dark of [true, false]) await looked(made, origin, state, size, dark)
     }
@@ -1131,6 +1146,7 @@ async function run(): Promise<void> {
     for (const at of [0, 3, 6]) await closed(made, origin, state, at)
     await pictured(made, origin, state)
     await keyboard(made, origin, state)
+    await turned(made, origin, state)
     await wide(made, origin, state)
     await timed(made, origin, state)
     // The last: it signs the device out.
@@ -1268,6 +1284,90 @@ async function signedOut(made: Engine, origin: string, state: object): Promise<v
   await page.evaluate(`localStorage.setItem('tade.next.unsent', 'left')`)
   note('signed out', 'pairing opened after', (await kept()) === 'nothing', await kept())
   await context.close()
+}
+
+/**
+ * One tablet both ways up, on Tade's page: upright it is one pane with the
+ * bottom bar, on its side the sidebar beside the conversation; a home-screen
+ * app to the very foot; and a strip down the right (a Duo's) holding the
+ * screens instead of the bottom row, clear of the device's top.
+ */
+type Rect = { top: number; bottom: number; left: number; right: number }
+
+async function turned(made: Engine, origin: string, state: object): Promise<void> {
+  const ways = [
+    { name: 'tablet-up', width: 700, height: 1000, insets: [24, 0, 20, 0], split: false },
+    { name: 'tablet-side', width: 1000, height: 700, insets: [0, 0, 20, 0], split: true },
+    { name: 'phone-standalone', width: 390, height: 844, insets: [59, 0, 34, 0], split: false },
+    { name: 'duo-strip', width: 466, height: 678, insets: [59, 80, 34, 0], split: false },
+  ] as const
+  for (const way of ways) {
+    const size = { ...way, touch: true } as unknown as (typeof SIZES)[number]
+    const context = await contextOf(made, size, true, state)
+    const page = await context.newPage()
+    try {
+      await page.goto(origin + OPEN)
+      await ready(page)
+      await page.waitForTimeout(300)
+      const seen = (await page.evaluate(`(() => {
+        const box = (q) => { const one = document.querySelector(q); return one?.checkVisibility() ? one.getBoundingClientRect() : null }
+        const bar = box('body > .tabs')
+        const code = [...document.querySelectorAll('.tade .ui-md code')].map((one) => one.textContent)
+        return { side: box('.side') !== null, tade: box('.tade'), bar, body: document.body.getBoundingClientRect().bottom,
+          aside: document.documentElement.classList.contains('has-aside'),
+          top: box('.top-tabs') !== null, pill: box('.machine-pill') !== null,
+          links: document.querySelectorAll('.tade > .mh a').length,
+          title: parseFloat(getComputedStyle(document.querySelector('.tade .mh h2') ?? document.body).fontSize),
+          code }
+      })()`)) as {
+        side: boolean
+        tade: Rect | null
+        bar: Rect | null
+        body: number
+        aside: boolean
+        top: boolean
+        pill: boolean
+        links: number
+        title: number
+      }
+      note(`${way.name} panes`, way.name, seen.side === way.split, `sidebar ${seen.side}`)
+      if (way.split) {
+        note(`${way.name} no bar`, way.name, seen.bar === null, 'the foot bar instead')
+      } else if (way.name === 'duo-strip') {
+        note(
+          'duo strip holds the screens',
+          way.name,
+          seen.aside &&
+            seen.bar !== null &&
+            seen.bar.left >= way.width - way.insets[1] - 1 &&
+            seen.bar.top > way.insets[0] + 80,
+          `${seen.bar?.left}–${seen.bar?.right}, from ${seen.bar?.top}`,
+        )
+      } else {
+        note(
+          `${way.name} bar at the foot`,
+          way.name,
+          seen.bar !== null && seen.bar.bottom >= way.height - 1 && seen.body >= way.height - 1,
+          `bar ends at ${seen.bar?.bottom}, page at ${seen.body} of ${way.height}`,
+        )
+        note(
+          `${way.name} header`,
+          way.name,
+          !seen.top && !seen.pill,
+          `tabs ${seen.top}, pill ${seen.pill}`,
+        )
+      }
+      note(
+        `${way.name} title`,
+        way.name,
+        seen.links === 0 && seen.title <= 15,
+        `${seen.links} links, ${seen.title}px`,
+      )
+      if (shots !== null) await page.screenshot({ path: join(shots, `${way.name}.png`) })
+    } finally {
+      await context.close()
+    }
+  }
 }
 
 const OPEN = '/?v=tade'

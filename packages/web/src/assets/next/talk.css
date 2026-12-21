@@ -40,24 +40,37 @@
   body.on-talk .grip-orch {
     display: none !important;
   }
+  /* A touch screen on its side keeps the sidebar beside the conversation. */
+  @media (pointer: coarse) and (orientation: landscape) {
+    body.on-talk:not(.on-inbox) {
+      grid-template-columns: var(--w-rail) var(--w-side) minmax(0, 1fr);
+    }
+    body.on-talk:not(.on-inbox) .tade {
+      grid-column: 3 / -1;
+    }
+    body.on-talk:not(.on-inbox) .side {
+      display: block !important;
+      grid-row: 3 / 5;
+    }
+  }
+  @media (pointer: coarse) and (orientation: landscape) and (max-width: 1100px) {
+    body.on-talk:not(.on-inbox) {
+      grid-template-columns: 0 var(--w-side) minmax(0, 1fr);
+    }
+  }
   body.on-talk .tade .mh {
     min-height: 52px;
     border-bottom: 1px solid var(--line);
   }
+  /* The sidebar's project name's size (`.side-title`). */
   body.on-talk .tade .mh h2 {
-    font-size: var(--fs4);
+    font-size: var(--fs3);
+    font-weight: 650;
   }
 }
 .tade:focus,
 .tade:focus-visible {
   outline: 0;
-}
-.talk-beside-links {
-  display: flex;
-  gap: var(--s1);
-}
-.talk-beside-links[hidden] {
-  display: none;
 }
 .talk-scroll {
   padding: 0 var(--s5);

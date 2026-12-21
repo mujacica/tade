@@ -691,3 +691,12 @@ body.on-inbox .grip-side {
   max-height: var(--room);
   min-height: 0;
 }
+/* What `aside.js` reads the safe area's side insets through. */
+.aside-probe {
+  position: fixed;
+  visibility: hidden;
+  pointer-events: none;
+  width: 0;
+  height: 0;
+  padding: 0 var(--sar) 0 var(--sal);
+}

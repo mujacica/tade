@@ -22,6 +22,7 @@ import { emptyStore, projectsOf, talkOf } from '../store.js'
 import { typing } from '../switch.js'
 import { forgetUnsent } from '../unsent.js'
 import { agentsSideOf, agentsView, projectNow, projectTabsOf, tabsView } from './agents.js'
+import { asideOn } from './aside.js'
 import { asker, sentence, stream } from './ask.js'
 import { copyBarOf } from './copy-hidden.js'
 import { docsPaneOf } from './docs-pane.js'
@@ -280,7 +281,7 @@ frame.list.append(list.node)
 const narrow = () => globalThis.matchMedia('(max-width: 720px)').matches
 // The horizontal split in segments.css keeps the list's heading beside the pane's.
 const split = globalThis.matchMedia(
-  '(pointer: coarse) and (min-width: 640px) and (max-width: 720px) and (min-height: 540px), (horizontal-viewport-segments: 2), (spanning: single-fold-vertical)',
+  '(pointer: coarse) and (orientation: landscape) and (min-width: 640px) and (max-width: 720px) and (min-height: 540px), (horizontal-viewport-segments: 2), (spanning: single-fold-vertical)',
 )
 
 /** The machine rail (`rail.js`): drawn only where there is more than one place. */
@@ -288,6 +289,7 @@ const rail = railOf(ctx)
 const pill = pillOf(ctx)
 const sheet = sheetOf(ctx)
 const drawer = phoneDrawerOf(ctx)
+drawer.screens(frame.drawerTabs.node)
 const placeScreen = placeScreenOf(ctx)
 /** The place on the rail that is chosen: this machine unless the address says another. */
 let chosen = HERE
@@ -495,7 +497,7 @@ function draw() {
     all,
     outside: all.need - counts.need,
   })
-  drawer.seat(frame.tabs.node, alone)
+  drawer.seat(projectTabs.node, alone, frame.top.slot)
   list.update({
     sections,
     place,
@@ -897,6 +899,7 @@ function opens(devices) {
   wireLinks()
   wireKeys(ctx, { moving, pane, docs, screens, talk, card, onTalk, onScreen })
   roomOn()
+  asideOn()
   globalThis.matchMedia('(max-width: 720px)').addEventListener('change', paint)
   split.addEventListener('change', paint)
   setInterval(paint, 5_000)

@@ -5,19 +5,19 @@
 }
 
 @media (max-width: 720px) {
-  /* With its tabs inside the drawer, the frame itself keeps the home indicator clear. */
-  body {
+  /* The bottom bar clears the home indicator itself; with no bar, the frame does. */
+  .has-aside body {
     padding-bottom: var(--sab);
   }
   .keyboard-up body {
     padding-bottom: 0;
   }
-  /* The mark opens the drawer. The old machine pill and the bottom nav stay
-     out of the top and bottom rows; the project tabs keep the rest of the top. */
+  /* The mark opens the drawer, which has the machines and projects: the top says neither. */
   .top-here > .brand,
   .top-here > .top-name,
   .top-here > .machine-pill,
-  body > .tabs {
+  .top > .top-tabs,
+  .top > .top-inbox {
     display: none;
   }
   .phone-brand {
@@ -105,6 +105,28 @@
   .drawer-machines {
     padding-top: var(--s3);
   }
+  /* The top's project tabs, one under another. */
+  .drawer-projects {
+    margin-top: var(--s3);
+    padding-top: var(--s3);
+    border-top: 1px solid var(--line);
+  }
+  .drawer-projects:empty {
+    display: none;
+  }
+  .phone-drawer .ptabs-row {
+    flex-direction: column;
+    overflow: visible;
+  }
+  .phone-drawer .ptab {
+    width: 100%;
+    height: auto;
+    min-height: 48px;
+    background: none;
+  }
+  .phone-drawer .ptab.on {
+    background: var(--sel);
+  }
   .phone-drawer .drawer-machine {
     display: grid;
     grid-template-columns: 44px minmax(0, 1fr);
@@ -136,8 +158,8 @@
     font-size: var(--fs2);
   }
 
-  /* The old bottom tabs are these rows now. The count is in the row's own
-     last column, a pill beside Inbox rather than a badge over its word. */
+  /* The bottom bar's screens again, and Settings, as rows. The count is in the
+     row's own last column, a pill beside Inbox rather than a badge over its word. */
   .drawer-nav {
     margin-top: var(--s4);
   }
@@ -237,11 +259,13 @@
     width: 100%;
     min-width: 0;
   }
+  /* One line centred in its buttons' 44px row, the same padding as it grows. */
   .talk-field textarea {
     min-height: 44px;
     max-height: 160px;
     overflow-y: auto;
-    padding: var(--s1) var(--s2);
+    padding: calc((44px - 1.45em) / 2) var(--s2);
+    line-height: 1.45;
   }
   .talk-dock > :is(.came, .quiet) {
     flex: none;

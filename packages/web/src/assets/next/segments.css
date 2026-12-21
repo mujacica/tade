@@ -1,6 +1,9 @@
-/* A continuous inner screen splits without a hinge. */
+/* A continuous inner screen splits without a hinge — on its side only: upright,
+   640–720px is one pane, as a phone is, with the sidebar in the drawer. */
 /* biome-ignore lint/correctness/noUnknownMediaFeatureName: CSS Viewport Segments and legacy Duo. */
-@media (pointer: coarse) and (min-width: 640px) and (max-width: 720px) and (min-height: 540px),
+@media (pointer: coarse) and (orientation: landscape) and (min-width: 640px) and (
+    max-width: 720px
+  ) and (min-height: 540px),
   (horizontal-viewport-segments: 2), (spanning: single-fold-vertical) {
   :root {
     --split-left: env(viewport-segment-right 0 0, env(fold-left, 42vw));

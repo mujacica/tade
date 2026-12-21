@@ -36,6 +36,11 @@ describe.each(cleaners)('a path glued to other text, through %s', (_, clean) => 
     expect(clean('see profile://host/a/b')).toBe('see profile://host/a/b')
   })
 
+  it('leaves an API route in a sentence about it whole', () => {
+    const said = 'Use `/organizations/{org}/sessions-v2/` for the session list.'
+    expect(clean(said)).toBe(said)
+  })
+
   it('leaves a URL, a relative path and a comment marker where they are', () => {
     const kept = 'see https://example.invalid/a/b and/or src/a/b.ts, x(a/b/c) // done'
     expect(clean(kept)).toBe(kept)
@@ -44,9 +49,16 @@ describe.each(cleaners)('a path glued to other text, through %s', (_, clean) => 
 
 describe('where in a word the path is', () => {
   it('is from the first opening it follows to the word’s closing punctuation', () => {
-    expect(pathIn("readFile('/a/b')")).toEqual({ from: 10, to: 14 })
+    expect(pathIn("readFile('/tmp/b')")).toEqual({ from: 10, to: 16 })
     expect(pathIn('x:/a/b')).toEqual({ from: 0, to: 6 })
-    expect(pathIn('key:/a/b')).toEqual({ from: 4, to: 8 })
+    expect(pathIn('key:/tmp/b')).toEqual({ from: 4, to: 10 })
+  })
+
+  it('is nowhere in a route somebody wrote about, under no root of a machine', () => {
+    expect(pathIn('`/organizations/{org}/sessions-v2/`')).toBeNull()
+    expect(pathIn('/api/v1/users')).toBeNull()
+    expect(pathIn('/USERS/someone/x')).toEqual({ from: 0, to: 16 })
+    expect(pathIn('\\Users\\someone')).toEqual({ from: 0, to: 14 })
   })
 
   it('is nowhere when the only slashes are separators or a scheme', () => {

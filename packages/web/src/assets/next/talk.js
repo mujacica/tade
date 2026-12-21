@@ -12,7 +12,6 @@ import { composerOf } from './composer.js'
 import { handsTo } from './hand.js'
 import { button, topHeading } from './make.js'
 import { outboxOf } from './outbox.js'
-import { HOME, pathOf } from './place.js'
 import { itemsOf, wordsOf } from './talk-items.js'
 import { linesOf } from './talk-lines.js'
 import { rowsOf } from './talk-row.js'
@@ -38,18 +37,8 @@ export function talkScreen(ctx) {
   // Named as the window's tab over its strip names it, and no more: the window
   // says its model in the foot, beside its other figures, never over the words.
   const title = el('h2', { text: 'orchestrator' })
-  // What Tade was told to remember and its other chats, beside the conversation
-  // they belong to rather than only in Find.
-  const beside = el('nav', { class: 'talk-beside-links', attrs: { 'aria-label': 'With Tade' } })
-  for (const view of ['notes', 'chats'])
-    beside.append(
-      el('a', {
-        class: 'btn',
-        text: view === 'notes' ? 'Notes' : 'Chats',
-        attrs: { href: pathOf({ ...HOME, view }) },
-      }),
-    )
-  into(head, back, title, beside)
+  // Notes and the other chats are the sidebar's Work links and Find's, never buttons over the words.
+  into(head, back, title)
   const scroll = el('div', {
     class: 'scroll talk-scroll',
     attrs: { tabindex: '0', role: 'region', 'aria-label': 'The conversation with Tade' },
@@ -424,8 +413,7 @@ export function talkScreen(ctx) {
       // With the screen to itself the list is hidden at every width, so this is the page's heading.
       topHeading(title, next.on)
       if (next.alone) phoneHeading.append(title)
-      else head.insertBefore(title, beside)
-      beside.hidden = !next.on
+      else if (title.parentNode !== head) head.append(title)
       const talk = talkOf(next.store)
       const at = next.store.fresh?.at ?? ''
       if (at !== heard.at) heard = { at, machine: Date.parse(at) || next.now, here: Date.now() }

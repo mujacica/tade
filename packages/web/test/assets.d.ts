@@ -1335,11 +1335,18 @@ declare module '*/assets/next/frame.js' {
     foot: { node: any }
     bars: any
     tabs: { node: any }
+    drawerTabs: { node: any }
     list: any
     announce: any
     update(view: unknown): void
   }
   export function namedApart<T extends { key: string; name: string }>(limits: readonly T[]): T[]
+  export const ASIDE_PX: number
+  export function asideOf(at?: {
+    left?: number
+    right?: number
+    segments?: readonly { left: number; top: number; width: number }[]
+  }): number
 }
 
 declare module '*/assets/next/phone-drawer.js' {
@@ -1355,7 +1362,8 @@ declare module '*/assets/next/phone-drawer.js' {
     node: any
     open(): void
     close(): void
-    seat(tabs: unknown, phone: boolean): void
+    screens(tabs: unknown): void
+    seat(tabs: unknown, phone: boolean, home: unknown): void
     update(tiles: readonly unknown[]): void
   }
 }

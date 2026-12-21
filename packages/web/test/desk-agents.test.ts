@@ -112,6 +112,7 @@ describe('the side', () => {
       'commits',
       'overview',
       'notes',
+      'chats',
     ])
     expect(agentsView(store, rows, null, HOME, NOW)).toBeNull()
   })

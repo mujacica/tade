@@ -293,8 +293,9 @@ const SEPARATOR = /[/\\]/
  * in a repository.
  *
  * `~/x` and `C:\x` say so in their first character. A word starting with `/`
- * needs a second separator, so that `/` on its own — and the `/` somebody
- * wrote between two words — is left where it is. Read without slicing and
+ * needs one of a machine's own roots after it (`ROOTS`) and a second
+ * separator, so that `/` on its own, the `/` somebody wrote between two words
+ * and a URL's route (`/api/v1/x`) are left where they are. Read without slicing and
  * stopping as soon as it can say, because `pathIn` asks it at every opening
  * inside a word, and a minified line is one word.
  */
@@ -311,9 +312,79 @@ function absolute(word: string, from: number, to: number): boolean {
     return true
   }
   if (!SEPARATOR.test(first)) return false
-  // Separators and nothing else name nowhere: `//` is a comment on an agent's
-  // screen and a rule in somebody's sentence, and taking it out says nothing
-  // was there when something was.
+  // A backslash first is Windows' (`\\host\share`, `\Users\x`): always somewhere on a machine.
+  // After `file:` it is a machine's whatever its root (`fileScheme`).
+  if (first === '\\' || (from > 0 && fileScheme(word, from - 1)))
+    return twoSeparators(word, from, to)
+  // A slash first is a machine's only under one of its own roots. Anything else
+  // that starts with one — `/organizations/{org}/sessions-v2/`, `/api/v1/x`,
+  // `/v=agents` — is a route somebody wrote about, and taking it out of a
+  // sentence about an API left "… for the session list" on the page.
+  return ROOTS.has(rootOf(word, from + 1, to)) && twoSeparators(word, from, to)
+}
+
+/**
+ * The top directories a Unix-like machine keeps its files under, lowercased:
+ * macOS's, Linux's (the FHS, Nix, containers' `/workspace`), and WSL's `/mnt`.
+ * A path under one of these is the machine's; one under any other root is
+ * taken for a URL's route. The direction this is wrong in is a path under a
+ * root nobody listed (`/srv2/x`), which is why the list is generous.
+ */
+const ROOTS = new Set([
+  'users',
+  'home',
+  'root',
+  'tmp',
+  'var',
+  'private',
+  'etc',
+  'opt',
+  'usr',
+  'volumes',
+  'mnt',
+  'media',
+  'srv',
+  'library',
+  'system',
+  'applications',
+  'cores',
+  'nix',
+  'run',
+  'proc',
+  'sys',
+  'dev',
+  'bin',
+  'sbin',
+  'lib',
+  'lib32',
+  'lib64',
+  'boot',
+  'snap',
+  'net',
+  'network',
+  'afs',
+  'data',
+  'scratch',
+  'workspace',
+  'workspaces',
+  'github',
+  'builds',
+])
+
+/** The first name under a leading slash, lowercased; never read past the longest root. */
+function rootOf(word: string, from: number, to: number): string {
+  let end = from
+  while (end < to && end - from <= 12 && !SEPARATOR.test(word[end] ?? '')) end += 1
+  return word.slice(from, end).toLowerCase()
+}
+
+/**
+ * Whether there are two separators and something else in `word[from, to)`.
+ * Separators and nothing else name nowhere: `//` is a comment on an agent's
+ * screen and a rule in somebody's sentence, and taking it out says nothing was
+ * there when something was.
+ */
+function twoSeparators(word: string, from: number, to: number): boolean {
   let separators = 0
   let other = false
   for (let at = from; at < to; at += 1) {

@@ -18,8 +18,10 @@ export const FIND_KEY = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ??
   : 'Ctrl K'
 
 /**
- * The phone's tabs: the agents, the Inbox, the conversation with Tade, and
+ * The phone's screens: the agents, the Inbox, the conversation with Tade, and
  * Settings — Usage is one of its screens. `also` are the views each is lit on.
+ * The drawer has all four; the bar along the bottom (or down a Duo's right
+ * strip) the first three, which are where a phone goes most.
  */
 const TABS = [
   { key: 'agents', word: 'Agents', icon: 'queue', also: ['project'] },
@@ -37,7 +39,11 @@ const PAGES = [
 
 export function frameOf(ctx) {
   const top = topOf(ctx)
-  const tabs = tabsOf(ctx)
+  const tabs = tabsOf(
+    ctx,
+    TABS.filter((tab) => tab.key !== 'settings'),
+  )
+  const drawerTabs = tabsOf(ctx, TABS)
   const foot = footOf()
   const bars = el('div', { class: 'bars', attrs: { role: 'status' } })
   const list = el('section', { class: 'list', attrs: { 'aria-label': 'Inbox' } })
@@ -67,6 +73,7 @@ export function frameOf(ctx) {
   return {
     top,
     tabs,
+    drawerTabs,
     foot,
     bars,
     list,
@@ -89,6 +96,7 @@ export function frameOf(ctx) {
       by.setAttribute('aria-pressed', place.byProject ? 'true' : 'false')
       top.update(view)
       tabs.update(view)
+      drawerTabs.update(view)
       foot.update(view)
       barsIn(bars, view.bars)
     },
@@ -154,10 +162,10 @@ function topOf(ctx) {
   }
 }
 
-/** The phone's tabs along the bottom. */
-function tabsOf(ctx) {
+/** One set of the phone's screen links: the bar along the bottom, or the drawer's. */
+function tabsOf(ctx, shown) {
   const node = el('nav', { class: 'tabs', attrs: { 'aria-label': 'Screens' } })
-  const links = TABS.map((tab) => {
+  const links = shown.map((tab) => {
     const link = placeLink(ctx, 'tab', () => ctx.screen(tab.key))
     into(link, icon(tab.icon), el('span', { text: tab.word }), el('span', { class: 'n' }))
     return link
@@ -166,7 +174,7 @@ function tabsOf(ctx) {
   return {
     node,
     update(view) {
-      for (const [at, tab] of TABS.entries()) {
+      for (const [at, tab] of shown.entries()) {
         const link = links[at]
         const now = view.place.view
         const on =
@@ -184,6 +192,24 @@ function tabsOf(ctx) {
       }
     },
   }
+}
+
+/** The least width a right-hand strip needs to hold the screen links. */
+export const ASIDE_PX = 56
+
+/**
+ * How wide a strip down the right the screen links may stand in, else 0: a
+ * right inset well past the left one (a phone on its side has both alike), or
+ * a narrow second segment beside the page (a fold's halves are both wide).
+ */
+export function asideOf({ left = 0, right = 0, segments = [] } = {}) {
+  if (right >= ASIDE_PX && right - left >= ASIDE_PX / 2) return Math.round(right)
+  if (segments.length === 2) {
+    const [one, two] = segments
+    const beside = Math.abs(one.top - two.top) < 1 && two.left > one.left
+    if (beside && two.width >= ASIDE_PX && two.width * 3 < one.width) return Math.round(two.width)
+  }
+  return 0
 }
 
 /**

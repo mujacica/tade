@@ -1,5 +1,6 @@
-// The phone's left drawer: machines first, then the screen links seated here
-// from frame.js. Wider screens keep rail.js's own machine sheet.
+// The phone's left drawer: machines, then the projects the wide top has as
+// tabs, then the screens — the bottom bar's and Settings (`frame.js`). Wider
+// screens keep rail.js's own machine sheet.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { button, sheetGestures } from './make.js'
@@ -136,8 +137,9 @@ export function phoneDrawerOf(ctx) {
     close,
   )
   const rows = el('div', { class: 'm-rows drawer-machines' })
+  const projects = el('div', { class: 'drawer-projects' })
   const nav = el('div', { class: 'drawer-nav' })
-  into(node, head, rows, nav)
+  into(node, head, rows, projects, nav)
   node.hidden = true
   sheetGestures(node, () => ctx.closeSheet(), { swipe: false })
   drawerGestures(
@@ -145,9 +147,10 @@ export function phoneDrawerOf(ctx) {
     () => ctx.openSheet(),
     () => ctx.closeSheet(),
   )
-  nav.addEventListener('click', (event) => {
-    if (event.target?.closest?.('a') != null) ctx.closeSheet()
-  })
+  for (const part of [projects, nav])
+    part.addEventListener('click', (event) => {
+      if (event.target?.closest?.('a') != null) ctx.closeSheet()
+    })
   node.addEventListener('cancel', (event) => {
     event.preventDefault()
     ctx.closeSheet()
@@ -171,9 +174,13 @@ export function phoneDrawerOf(ctx) {
       if (node.open) node.close()
       node.hidden = true
     },
-    /** Put the existing screen nav in the drawer on a phone, back on wide screens. */
-    seat(tabs, phone) {
-      const parent = phone ? nav : document.body
+    /** The drawer's own screen links: always here, as the bottom bar is always on the page. */
+    screens(tabs) {
+      if (tabs.parentNode !== nav) nav.append(tabs)
+    },
+    /** The project tabs in the drawer on a phone, back in the top's `home` on wide screens. */
+    seat(tabs, phone, home) {
+      const parent = phone ? projects : home
       if (tabs.parentNode !== parent) parent.append(tabs)
     },
     update(tiles) {

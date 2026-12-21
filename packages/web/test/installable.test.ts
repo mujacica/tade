@@ -386,7 +386,10 @@ describe('the real folder', () => {
     // The foldable layout adds about 1.1 KiB, putting the first visit at 156.2 KiB.
     // The reading pane and its agent work now load only on the first open or
     // row action. Move their allowance to `after`, not into the first visit.
-    expect(wire).toBeLessThan(130 * 1024)
+    // 130 KiB until the phone's bottom bar came back beside its drawer, the
+    // drawer took the project tabs, and a Duo's strip and the home-screen app's
+    // full height were laid out (asked for by the person): 130.1 KiB measured.
+    expect(wire).toBeLessThan(131 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -508,6 +511,8 @@ describe('the real folder', () => {
     // 383 KiB with the loading and retry controls for the reading pane.
     // 387 KiB with agent row shortcuts and the anchored menu/sheet. This is
     // the installed shell; the first visit still has the same ceiling above.
-    expect(wire).toBeLessThan(387 * 1024)
+    // 388 KiB with the bottom bar back, the drawer's projects and the Duo strip
+    // (`aside.js`): 387.4 KiB measured.
+    expect(wire).toBeLessThan(388 * 1024)
   })
 })

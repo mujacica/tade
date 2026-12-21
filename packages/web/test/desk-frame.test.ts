@@ -140,16 +140,11 @@ describe('the top heading, on a phone and beside the list', () => {
     expect(at(false, true)).toEqual([])
   })
 
-  it('has Notes and Chats beside the conversation, where it is the screen', () => {
+  it('draws nothing beside its heading: Notes and Chats are the sidebar’s Work links', () => {
     const talk = talkScreen(ctx)
     talk.update({ store, rows, now: NOW, on: true, alone: false })
-    const links = (talk.node as StillElement).querySelectorAll('.talk-beside-links a')
-    expect(links.map((one) => [one.textContent, one.getAttribute('href')])).toEqual([
-      ['Notes', '/?v=notes'],
-      ['Chats', '/?v=chats'],
-    ])
-    talk.update({ store, rows, now: NOW, on: false, alone: false })
-    expect((talk.node.querySelector('.talk-beside-links') as StillElement).hidden).toBe(true)
+    expect((talk.node as StillElement).querySelectorAll('.mh a')).toHaveLength(0)
+    expect(talk.node.querySelector('.talk-beside-links')).toBeNull()
   })
 
   it('says Tade may have stopped where what came back was not its own answer', async () => {

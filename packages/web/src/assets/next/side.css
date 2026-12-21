@@ -755,7 +755,7 @@ body.held .pane .scroll {
   .tabs {
     grid-area: tabs;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     border-top: 1px solid var(--line);
     background: var(--rail);
     padding: 0 var(--sar) var(--sab) var(--sal);
@@ -781,9 +781,6 @@ body.held .pane .scroll {
     color: var(--st-work);
   }
   .tab .n {
-    position: absolute;
-    top: 5px;
-    left: calc(50% + 6px);
     min-width: 16px;
     padding: 0 var(--s1);
     border-radius: 8px;
@@ -794,6 +791,27 @@ body.held .pane .scroll {
   }
   .tab .n:empty {
     display: none;
+  }
+  /* A right-hand strip of its own (`asideOf`): the screens stand down it from
+     the foot, clear of what the device keeps at its top. */
+  :root.has-aside body > .tabs {
+    position: fixed;
+    right: 0;
+    bottom: var(--sab);
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2);
+    width: var(--aside, 64px);
+    margin: 0;
+    padding: 0 0 var(--s2);
+    border: 0;
+    background: none;
+  }
+  :root.has-aside body > .tabs .tab {
+    flex-direction: column;
+    gap: 2px;
+    min-height: 56px;
   }
   /* Something new waits on you: the Inbox tab's count lifts as it arrives, then settles. */
   .inbox-arrived .tab.hot .n {
@@ -890,7 +908,8 @@ body.held .pane .scroll {
 .keyboard-up body {
   height: var(--room);
 }
-.keyboard-up .tabs {
+.keyboard-up .tabs,
+.keyboard-up.has-aside body > .tabs {
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {
