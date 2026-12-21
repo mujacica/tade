@@ -86,6 +86,23 @@ describe('quitting', () => {
     })
   })
 
+  it.skipIf(!process.execve || process.platform === 'win32')(
+    'replaces the window only after it releases its PTYs',
+    async () => {
+      const ready = await run('reload-ready', () => false)
+      expect(ready.said).toEqual(['reloaded with 0 extra masters'])
+      expect(ready.code).toBe(0)
+
+      const late = await run('reload-late', () => false)
+      expect(late.said).toEqual([
+        'closed without waiting for the workbench, which did not finish closing in time',
+        'Tade did not reload because the workbench did not close cleanly. Run `tade` again.',
+      ])
+      expect(late.code).toBe(0)
+    },
+    ROOM_MS * 2,
+  )
+
   it('closes on the first signal and ends at once on the second', async () => {
     const ran = await run('signals', (said) => said.includes('ready'))
     ran.signal('SIGINT')

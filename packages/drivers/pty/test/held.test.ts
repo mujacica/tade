@@ -87,6 +87,28 @@ describe('the pseudo-terminals the driver holds', () => {
     expect(masters()).toBe(before)
   })
 
+  it('does not spawn a new master while detaching, or close another driver’s lane', async () => {
+    opened()
+    const other = new PtyDriver()
+    const before = masters()
+    const id = 'held/detaching' as LaneId
+    const otherId = 'held/other' as LaneId
+    try {
+      await other.open({ id: otherId, ...sh('exec sleep 5') })
+      await driver.open({ id, ...sh('exec sleep 5') })
+      const detached = driver.detach()
+      // open() used to slip past shutdown's snapshot of lane ids, then lose
+      // its record when shutdown cleared the map. Bound that child even on failure.
+      const late = driver.open({ id: 'held/late' as LaneId, ...sh('exec sleep 1') })
+      await expect(late).rejects.toThrow(/shut down/)
+      await detached
+      expect(masters()).toBe(before + 1)
+      expect((await other.get(otherId))?.alive).toBe(true)
+    } finally {
+      await other.shutdown()
+    }
+  })
+
   it('says nothing over lanes that come and go', async () => {
     opened()
     for (let i = 0; i < 8; i++) {
@@ -103,7 +125,7 @@ describe('the pseudo-terminals the driver holds', () => {
 
     await driver.open({ id: 'held/first' as LaneId, ...sh('sleep 30') })
     expect(troubles).toHaveLength(1)
-    expect(troubles[0]?.message).toContain(`${LEAK_SAID_AT} are held by nothing it runs`)
+    expect(troubles[0]?.message).toContain(`${LEAK_SAID_AT} do not match any lane`)
     expect(troubles[0]?.message).toContain('posix_spawnp failed.')
 
     // Still leaking, and already said: not said again for every lane after it.
@@ -117,6 +139,8 @@ describe('the pseudo-terminals the driver holds', () => {
     for (let i = 0; i < LEAK_SAID_AT; i++) leaked.push(openSync('/dev/ptmx', 'r+'))
     await driver.open({ id: 'held/fourth' as LaneId, ...sh('sleep 30') })
     expect(troubles).toHaveLength(2)
+    await driver.shutdown()
+    expect(leaked.every((fd) => mastersOpen()?.has(fd))).toBe(true)
   })
 })
 
@@ -126,12 +150,8 @@ describe('what is said about a count', () => {
     expect(leakIn(4 + LEAK_SAID_AT - 1, 4)).toBeNull()
   })
 
-  it('is nothing where the count could not be taken', () => {
-    expect(leakIn(null, 0)).toBeNull()
-  })
-
-  it('names how many are held and by how many lanes', () => {
-    expect(leakIn(334, 12)).toContain('holds 334 pseudo-terminals and is running 12 lanes, so 322')
+  it('names how many are held and how many it could not match', () => {
+    expect(leakIn(334, 12)).toContain('holds 334 pseudo-terminal masters; 322 do not match')
   })
 })
 

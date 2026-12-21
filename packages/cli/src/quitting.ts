@@ -1,4 +1,5 @@
 import { type Closing, closeBy, type Unclosed } from '@tade/core'
+import { startAgain } from './reloading.ts'
 
 // What happens between the window closing and the shell prompt coming back.
 //
@@ -62,6 +63,23 @@ export async function closeAll(
   late.push(...(await closeBy([quitting.last], now() + LAST_MS, now)))
   late.push(...(await meanwhile))
   return late
+}
+
+/** Finish a window with a bounded close, even when a reload was requested. */
+export async function finishWindow(
+  quitting: Quitting,
+  opts: { reload: boolean; earlier?: readonly Unclosed[]; say: (line: string) => void },
+): Promise<void> {
+  const late = await closeAll(quitting)
+  for (const line of leftBehind([...(opts.earlier ?? []), ...late])) opts.say(line)
+  if (opts.reload) {
+    // execve can inherit the master's descriptor without the driver that
+    // owned it. Only a successful workbench close makes an in-place reload
+    // safe; an ordinary exit gives any remaining descriptors back to the OS.
+    if (!late.some((one) => one.name === quitting.last.name)) startAgain()
+    opts.say('Tade did not reload because the workbench did not close cleanly. Run `tade` again.')
+  }
+  endSoon()
 }
 
 /**

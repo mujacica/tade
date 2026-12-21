@@ -3,13 +3,11 @@ import { fstatSync, readdirSync, statSync } from 'node:fs'
 // How many pseudo-terminals this process holds, and whether that is more than
 // the lanes it is running account for.
 //
-// Every lane holds one master from the moment it is spawned until its end has
-// been read or it was closed, and nothing else in the window opens one. So a
-// count above the lanes is a leak, and a leak only grows when a lane is
-// spawned: that is when it is looked for, and nothing runs on a timer for it.
-// The machine's are shared by everything on it (511 on macOS,
-// `kern.tty.ptmx_max`), and once they are gone every new lane, every test run
-// and every terminal window on the machine fails with `posix_spawnp failed.`
+// /dev/fd lists only this process's descriptors, not other terminals' or
+// agents' descriptors. It includes masters inherited across exec, though:
+// TADE-1P/1N were views left behind by an in-place reload that outpaced
+// shutdown. An unmatched descriptor is evidence of a possible leak, not
+// permission to close it. The system-wide PTY pool is shared by all terminals.
 
 /** The code a failed system call threw with, where it was one. */
 export const codeOf = (error: unknown): string | undefined =>
@@ -71,12 +69,13 @@ export function mastersHeld(platform: string = process.platform): number | null 
 export const LEAK_SAID_AT = 3
 
 /** What to say about a count, or null when there is nothing to say. */
-export function leakIn(held: number | null, lanes: number): string | null {
-  if (held === null || held - lanes < LEAK_SAID_AT) return null
+export function leakIn(held: number, matched: number): string | null {
+  const unmatched = held - matched
+  if (unmatched < LEAK_SAID_AT) return null
   return (
-    `This window holds ${held} pseudo-terminals and is running ${lanes} lanes, so ` +
-    `${held - lanes} are held by nothing it runs. They are the machine's, shared ` +
-    'with every terminal on it, and once they run out every new lane fails with ' +
-    '"posix_spawnp failed." Closing Tade and opening it again gives them back.'
+    `This Tade process holds ${held} pseudo-terminal masters; ${unmatched} do not match any ` +
+    'lane it owns. This can happen when descriptors survive an in-place reload. ' +
+    'They may exhaust the shared PTY pool ("posix_spawnp failed."). Fully quit Tade and ' +
+    'start it again, rather than reloading in place, to release this process’s descriptors.'
   )
 }

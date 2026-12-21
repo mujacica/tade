@@ -1,6 +1,5 @@
 import type { Config } from '@tade/core'
 import type { WorkspaceDriver } from '@tade/drivers-core'
-import type { Reporter } from '@tade/telemetry'
 import type { EventStore } from './events.ts'
 import { drivers, type MakeDriver } from './registry.ts'
 
@@ -47,16 +46,9 @@ export async function chooseDriver(opts: {
   }
 }
 
-/**
- * Where a driver says what went wrong that it carried on through: into the
- * journal, which is where somebody reads it, and to the reporter, which is
- * where it is counted. The driver carried on, and what it carried on with is
- * less than it had — a pane drawn afresh from its replay looks like nothing
- * happened at all.
- */
-export function troubleSaid(log: EventStore, report?: Reporter): (problem: Error) => void {
+/** The journal warning is already reported by its subscriber. Do not send a second issue. */
+export function troubleSaid(log: EventStore): (problem: Error) => void {
   return (problem) => {
     log.append({ type: 'warning', detail: { message: problem.message } }).catch(() => {})
-    report?.trouble({ error: problem, where: 'the workspace driver', level: 'error' })
   }
 }

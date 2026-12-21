@@ -30,7 +30,7 @@ import {
   type WorkspaceDriver,
   wheelBytes,
 } from '@tade/drivers-core'
-import { codeOf, leakIn, mastersHeld } from './held.ts'
+import { codeOf, leakIn, mastersOpen } from './held.ts'
 import { helperAt, helperProblem } from './helper.ts'
 import { leftIn } from './left.ts'
 import { type Frame, type Order, type Report, WATCH_MS } from './protocol.ts'
@@ -57,9 +57,8 @@ const HOLDING = new Set<IPty>()
 
 /**
  * What node-pty's terminals have and its types do not say: the master's
- * descriptor (on Unix), `destroy`, which lets the master go at once, `close`,
- * said once it has let the master go by itself, and the stream it reads the
- * master with (on Unix).
+ * descriptor (on Unix), `destroy`, which starts closing it, `close`, said
+ * when the terminal stops reading, and the stream that owns the master.
  */
 type Pty = IPty & {
   fd?: number
@@ -172,11 +171,11 @@ interface Lane {
   waiting: Set<Waiting>
   /** What was typed into the lane and not yet all written: settled, never rejected (`put`). */
   writing: Promise<void>
-  /**
-   * node-pty has closed the master by itself: once nothing in the lane holds
-   * its terminal, which is usually its end and may be long before it.
-   */
+  /** node-pty stopped reading: no further writes can go to the master. */
   letGo: boolean
+  /** Settled when the stream that owns the descriptor has closed. */
+  masterClosed: Promise<void>
+  closing: Promise<void> | null
 }
 
 const DEFAULTS = {
@@ -226,6 +225,7 @@ export class PtyDriver implements WorkspaceDriver {
   }
 
   private readonly lanes = new Map<string, Lane>()
+  private stopping: Promise<void> | null = null
   /** Whether a leak has been said and not yet seen to end, so it is said once. */
   private leakSaid = false
   /** The lanes that still have a screen, by the key the emulators know them by. */
@@ -269,6 +269,7 @@ export class PtyDriver implements WorkspaceDriver {
   }
 
   async open(spec: LaneSpec): Promise<LaneHandle> {
+    if (this.stopping) throw new Error('the PTY driver is shutting down or already shut down')
     // An id is taken while something runs under it, and free again once that
     // ended or was closed: an agent started again is the same lane.
     const previous = this.lanes.get(spec.id)
@@ -297,7 +298,7 @@ export class PtyDriver implements WorkspaceDriver {
             env,
           }),
         (made) => (made as Pty).fd,
-        (problem) => this.opts.trouble?.(problem),
+        (problem) => safely(() => this.opts.trouble?.(problem)),
       )
     } catch (error) {
       // `available()` says this too, and nothing is obliged to have asked it.
@@ -305,8 +306,16 @@ export class PtyDriver implements WorkspaceDriver {
       if (problem === null) throw error
       throw new Error(problem, { cause: error })
     }
+    const { fd, _socket: socket } = pty as Pty
     HOLDING.add(pty)
-    this.lookForLeak()
+    const masterClosed = new Promise<void>((resolve) => {
+      const giveBack = () => {
+        HOLDING.delete(pty)
+        resolve()
+      }
+      if (socket) socket.once('close', giveBack)
+      else (pty as Pty).on('close', giveBack)
+    })
     const lane: Lane = {
       handle: {
         id: spec.id,
@@ -342,6 +351,8 @@ export class PtyDriver implements WorkspaceDriver {
       waiting: new Set(),
       writing: Promise.resolve(),
       letGo: false,
+      masterClosed,
+      closing: null,
     }
     // Only once the new one is running: a launch that fails leaves the old
     // screen where it was, to be read.
@@ -393,9 +404,9 @@ export class PtyDriver implements WorkspaceDriver {
     // On Linux a program that prints and ends at once can lose what it printed
     // last, so the rest is read here, ahead of node-pty letting the master go
     // at the end (`left.ts` says why).
-    const { fd, _socket: socket } = pty as Pty
     if (fd !== undefined) {
       socket?.prependListener('end', () => {
+        if (lane.closed || lane.letGo) return
         const rest = leftIn(fd, spec.id, (trouble) => safely(() => this.opts.trouble?.(trouble)))
         if (rest) took(rest)
       })
@@ -404,9 +415,6 @@ export class PtyDriver implements WorkspaceDriver {
       lane.letGo = true
     })
     pty.onExit(({ exitCode, signal }) => {
-      // node-pty says a lane ended only once it has read the end of it and
-      // let the master go.
-      HOLDING.delete(pty)
       lane.handle.alive = false
       lane.handle.exitCode = exitCode
       const event = { code: exitCode, signal: signal ?? null }
@@ -416,6 +424,7 @@ export class PtyDriver implements WorkspaceDriver {
       // — the run of an agent stopped by closing its lane — is told it ended.
       lane.exits.clear()
     })
+    safely(() => this.lookForLeak())
     return { ...lane.handle }
   }
 
@@ -620,32 +629,31 @@ export class PtyDriver implements WorkspaceDriver {
 
   async close(id: LaneId): Promise<void> {
     const lane = this.lanes.get(id)
-    if (!lane || lane.closed) return
+    if (lane) await this.closeLane(lane)
+  }
+
+  private closeLane(lane: Lane): Promise<void> {
+    lane.closing ??= this.giveBack(lane)
+    return lane.closing
+  }
+
+  private async giveBack(lane: Lane): Promise<void> {
     lane.closed = true
     lane.handle.alive = false
-    // Not under a write still in flight (`put`).
+    // Not under a write still in flight (`put`). Closing the stream, rather
+    // than just signalling the child, gives back the master even when the
+    // child ignores the hangup. Wait for the stream's close, not the child's exit.
     await lane.writing
-    // Lets the master go before this returns and then hangs the program up,
-    // where `kill()` hung it up and left the master open until it went: a
-    // program that ignores the hangup kept the machine's pty for as long as
-    // it ran.
-    try {
-      ;(lane.pty as Pty).destroy()
-    } catch {
-      // already gone
-    }
-    HOLDING.delete(lane.pty)
+    if (HOLDING.has(lane.pty)) (lane.pty as Pty).destroy()
+    await lane.masterClosed
     this.release(lane)
   }
 
-  /**
-   * Say once, through `trouble`, when this process holds more ptys than the
-   * lanes it runs: after a spawn, the one moment a leak can grow (`held.ts`).
-   */
+  /** Report unmatched descriptors, never use a process-wide scan to close any. */
   private lookForLeak(): void {
-    let held: number | null
+    let open: Set<number> | null
     try {
-      held = mastersHeld()
+      open = mastersOpen()
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error)
       this.opts.trouble?.(
@@ -655,7 +663,13 @@ export class PtyDriver implements WorkspaceDriver {
       )
       return
     }
-    const said = leakIn(held, HOLDING.size)
+    if (open === null) return
+    const held = open.size
+    for (const pty of HOLDING) {
+      const { fd } = pty as Pty
+      if (fd !== undefined) open.delete(fd)
+    }
+    const said = leakIn(held, held - open.size)
     if (said === null) {
       this.leakSaid = false
       return
@@ -697,10 +711,21 @@ export class PtyDriver implements WorkspaceDriver {
     await this.shutdown()
   }
 
-  async shutdown(): Promise<void> {
-    for (const id of [...this.lanes.keys()]) await this.close(id as LaneId)
+  shutdown(): Promise<void> {
+    this.stopping ??= this.closeAll()
+    return this.stopping
+  }
+
+  private async closeAll(): Promise<void> {
+    // By instance, not id: a close in flight may already have a replacement
+    // under its id. Each owns its own stream, and all must finish before exec.
+    const closed = await Promise.allSettled(
+      [...this.keyed.values()].map((lane) => this.closeLane(lane)),
+    )
     this.lanes.clear()
     this.thread.end()
+    const failed = closed.find((one) => one.status === 'rejected')
+    if (failed) throw failed.reason
   }
 
   /**

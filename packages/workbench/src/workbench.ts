@@ -714,7 +714,7 @@ export class Workbench {
         wanted: opts.driver ?? config.workspace.driver,
         config,
         home: opts.home,
-        trouble: troubleSaid(log, opts.report),
+        trouble: troubleSaid(log),
       })
       if (warning) await log.append({ type: 'warning', detail: { message: warning } })
       const lanes = join(opts.home, 'lanes.json')

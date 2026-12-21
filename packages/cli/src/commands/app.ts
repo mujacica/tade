@@ -44,9 +44,8 @@ import { configExit, Exit, type Io } from '../io.ts'
 import { linkedServers } from '../linked-servers.ts'
 import { handOverOpening, unsayOpening } from '../opening.ts'
 import { orchestrating } from '../orchestrating.ts'
-import { closeAll, endSoon, hangingUp, leftBehind, onSignals } from '../quitting.ts'
+import { finishWindow, hangingUp, onSignals } from '../quitting.ts'
 import { callAnswers, recordAt, recordSearch } from '../record-search.ts'
-import { startAgain } from '../reloading.ts'
 import { reporterLater, reportJournal } from '../telemetry.ts'
 import { serverHomeRefused } from '../with-workbench.ts'
 import { gather, serverDeclared } from './setup-facts.ts'
@@ -477,8 +476,8 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
         // than each waiting on the one before (`quitting.ts`). An orchestrator
         // still starting is stopped under its start (`orchestrating.ts`).
         stopReporting()
-        late.push(
-          ...(await closeAll({
+        await finishWindow(
+          {
             together: [
               ...thinking.closes(),
               // Whoever started a server ends it: a window that closed is a
@@ -496,15 +495,9 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
             last: { name: 'the workbench', close: () => client.close() },
             // What is queued has a moment to be sent, and never more than that.
             meanwhile: [{ name: 'the reporter', close: () => report.close() }],
-          })),
+          },
+          { reload: shouldReload, earlier: late, say: (line) => io.err(line) },
         )
-        for (const line of leftBehind(late)) io.err(line)
-        // In this process, so the terminal stays the window's (`reloading.ts`).
-        if (shouldReload) startAgain()
-        // Whatever still holds the process open now — a child somebody let go
-        // of without ending, a socket a reporter left — is not a reason to keep
-        // the terminal: everything has had its chance to close.
-        endSoon()
       }
     })
 }

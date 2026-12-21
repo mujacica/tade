@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process'
 import { appendFileSync, rmSync } from 'node:fs'
+import type { LaneId } from '@tade/core'
 import { endsQuietly } from '../../src/pipe.ts'
-import { closeAll, endSoon, hangingUp, onSignals } from '../../src/quitting.ts'
+import { closeAll, endSoon, finishWindow, hangingUp, onSignals } from '../../src/quitting.ts'
 
 // A process quitting the way `tade app` quits, with the piece that hung on a
 // real home hung here on purpose. Run by `quitting.test.ts`, which times it
@@ -40,6 +41,34 @@ if (process.argv[2] === 'idle') {
     meanwhile: [{ name: 'the reporter', close: never }],
   })
   say(`late ${late.map((one) => one.name).join(',')}`)
+}
+
+if (process.argv[2]?.startsWith('reload-')) {
+  const { mastersHeld, PtyDriver } = await import('../../../drivers/pty/src/index.ts')
+  const before = process.env.TADE_TEST_RELOAD_MASTERS
+  if (before !== undefined) {
+    say(`reloaded with ${Number(mastersHeld()) - Number(before)} extra masters`)
+  } else {
+    const driver = new PtyDriver()
+    process.env.TADE_TEST_RELOAD_MASTERS = String(mastersHeld())
+    await driver.open({
+      id: 'test/reload' as LaneId,
+      command: '/bin/sh',
+      args: ['-c', 'exec sleep 5'],
+      cwd: process.cwd(),
+    })
+    await finishWindow(
+      {
+        together: [],
+        last: {
+          name: 'the workbench',
+          close: process.argv[2] === 'reload-late' ? never : () => driver.detach(),
+        },
+        meanwhile: [],
+      },
+      { reload: true, say },
+    )
+  }
 }
 
 if (process.argv[2] === 'signals') {

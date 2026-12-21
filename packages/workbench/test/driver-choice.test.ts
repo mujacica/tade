@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { ConfigSchema, type LaneId } from '@tade/core'
 import { PtyDriver } from '@tade/drivers-pty'
-import { noReporter, type Trouble } from '@tade/telemetry'
+import { noReporter, saw, type Trouble } from '@tade/telemetry'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { chooseDriver, troubleSaid } from '../src/driver-choice.ts'
@@ -156,25 +156,31 @@ describe('choosing a driver', () => {
     expect(await kept()).toBeGreaterThanOrEqual(300)
   }, 30_000)
 
-  // And what it says reaches the two places it has to: the journal, which is
-  // where somebody reads what went wrong, and the reporter, where it is counted.
-  it('puts what a driver says in the journal and in front of the reporter', async () => {
+  it('journals driver trouble and reports that same warning once', async () => {
     const log = await EventLog.open({ path: join(tmp('tade-driver-trouble-'), 'events.jsonl') })
     try {
       const reported: Trouble[] = []
-      const say = troubleSaid(log, {
+      const reporter = {
         ...noReporter(),
-        trouble: (one) => void reported.push(one),
-      })
-      const problem = new Error('the terminal emulators failed (it stopped answering)')
-      say(problem)
+        on: true,
+        trouble: (one: Trouble) => void reported.push(one),
+      }
+      const unsubscribe = log.subscribe((event) => saw(reporter, event, home))
+      const problem = new Error('This Tade process holds 48 PTY masters, 47 unmatched')
+      troubleSaid(log)(problem)
       await expect
-        .poll(async () => (await log.read({ types: ['warning'] })).map((e) => e.detail))
-        .toEqual([{ message: problem.message }])
-      expect(reported).toEqual([{ error: problem, where: 'the workspace driver', level: 'error' }])
+        .poll(() => reported)
+        .toEqual([
+          expect.objectContaining({ error: problem.message, where: 'tade', level: 'warning' }),
+        ])
+      expect((await log.read({ types: ['warning'] })).map((e) => e.detail)).toEqual([
+        { message: problem.message },
+      ])
       // With nowhere to report to, the journal still hears it.
+      unsubscribe()
       troubleSaid(log)(new Error('again'))
       await expect.poll(async () => (await log.read({ types: ['warning'] })).length).toBe(2)
+      expect(reported).toHaveLength(1)
     } finally {
       await log.close()
     }

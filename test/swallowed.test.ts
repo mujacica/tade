@@ -230,7 +230,7 @@ const ALLOWED: Record<string, number> = {
   'packages/drivers/core/src/waiting.ts': 1,
   'packages/drivers/pty/src/emulator.ts': 1,
   'packages/drivers/pty/src/helper.ts': 2,
-  'packages/drivers/pty/src/index.ts': 2,
+  'packages/drivers/pty/src/index.ts': 1,
   'packages/extensions/checks/src/extension.ts': 1,
   'packages/extensions/core/src/conformance.ts': 2,
   // Two more: a folder that cannot be read whole is not shown whole, and the page says so.
