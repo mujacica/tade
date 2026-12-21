@@ -278,6 +278,10 @@ list.node.append(allDocs, allSettings)
 frame.list.append(list.node)
 
 const narrow = () => globalThis.matchMedia('(max-width: 720px)').matches
+// The horizontal split in segments.css keeps the list's heading beside the pane's.
+const split = globalThis.matchMedia(
+  '(pointer: coarse) and (min-width: 640px) and (max-width: 720px) and (min-height: 540px), (horizontal-viewport-segments: 2), (spanning: single-fold-vertical)',
+)
 
 /** The machine rail (`rail.js`): drawn only where there is more than one place. */
 const rail = railOf(ctx)
@@ -526,7 +530,8 @@ function draw() {
   pane.node.hidden = screen || onTalk() || read !== null || empty || !card.node.hidden
   if (screen) screens.update({ store: held.store, rows, place, now, alone })
   else screens.rest()
-  if (!screen && !pane.node.hidden) pane.update({ row: open, now, none: noPaneSaid(), alone })
+  if (!screen && !pane.node.hidden)
+    pane.update({ row: open, now, none: noPaneSaid(), alone: alone && !split.matches })
   if (pane.node.hidden) pane.rest()
   docs.update({ row: held.store.had ? read : null, rows, place, now, alone })
   talk.update({ store: held.store, rows, now, on: onTalk(), alone })
@@ -893,6 +898,7 @@ function opens(devices) {
   wireKeys(ctx, { moving, pane, docs, screens, talk, card, onTalk, onScreen })
   roomOn()
   globalThis.matchMedia('(max-width: 720px)').addEventListener('change', paint)
+  split.addEventListener('change', paint)
   setInterval(paint, 5_000)
   // One clock for every agent row, never one per row. Moments cross on the row;
   // a tick only repaints while a working run is open and the stream is live.

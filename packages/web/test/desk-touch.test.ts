@@ -21,10 +21,14 @@ const TOUCH = [
 const HAS = new Set([
   '.ptab',
   '.grp-fold',
+  '.row',
   '.find-press',
   '.fb-b',
   '.fb-money',
   '.card-step',
+  '.side-head-act',
+  '.side-row-more',
+  '.keyboard-up',
   '.tade',
   '.top',
   '.pushed',
@@ -71,12 +75,21 @@ describe('a touch screen', () => {
         Math.max(px(lastOf(sheet, selector, 'height')), px(lastOf(sheet, selector, 'min-height')))
       expect(tall('.ptab')).toBeGreaterThanOrEqual(44)
       expect(tall('.grp-fold')).toBeGreaterThanOrEqual(44)
+      expect(tall('.row')).toBeGreaterThanOrEqual(44)
       expect(tall('.find-press')).toBeGreaterThanOrEqual(44)
       expect(tall('.fb-b')).toBeGreaterThanOrEqual(44)
       expect(tall('.fb-money')).toBeGreaterThanOrEqual(44)
       expect(px(lastOf(sheet, '.card-step', 'min-width'))).toBeGreaterThanOrEqual(44)
+      expect(px(lastOf(sheet, '.side-head-act', 'min-width'))).toBeGreaterThanOrEqual(44)
+      expect(px(lastOf(sheet, '.side-row-more', 'min-width'))).toBeGreaterThanOrEqual(44)
     })
   }
+
+  it('keeps the home indicator clear without the bottom tabs, unless the keyboard is up', () => {
+    const sheet = sheetFor({ width: 390, height: 844, pointer: 'coarse', scope: 'f' }, HAS)
+    expect(lastOf(sheet, '.still-body', 'padding-bottom')).toBe('var(--sab)')
+    expect(lastOf(sheet, '.keyboard-up .still-body', 'padding-bottom')).toBe('0')
+  })
 
   it('on its side, inside an agent, gives it the top bar and the strip', () => {
     const sheet = sheetFor({ width: 844, height: 390, pointer: 'coarse', scope: 'f' }, HAS)

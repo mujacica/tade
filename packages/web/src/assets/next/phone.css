@@ -5,6 +5,13 @@
 }
 
 @media (max-width: 720px) {
+  /* With its tabs inside the drawer, the frame itself keeps the home indicator clear. */
+  body {
+    padding-bottom: var(--sab);
+  }
+  .keyboard-up body {
+    padding-bottom: 0;
+  }
   /* The mark opens the drawer. The old machine pill and the bottom nav stay
      out of the top and bottom rows; the project tabs keep the rest of the top. */
   .top-here > .brand,

@@ -641,6 +641,8 @@ body.on-inbox .grip-side {
   }
 }
 @container (max-width: 900px) {
+  /* If only billed was known, shedding it must not leave an empty link. */
+  .fb-money:has(> .fb-list[hidden]),
   .fb-billed,
   .fb-machine {
     display: none;

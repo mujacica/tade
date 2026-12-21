@@ -840,6 +840,7 @@ body.held .pane .scroll {
   .pick-press,
   .tools .by,
   .clear,
+  .row,
   .ag,
   .qi,
   .wl,
@@ -849,6 +850,10 @@ body.held .pane .scroll {
   .clear {
     min-width: 44px;
     justify-content: center;
+  }
+  .side-head-act,
+  .side-row-more {
+    min-width: 44px;
   }
   .side-add {
     width: 44px;
