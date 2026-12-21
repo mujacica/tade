@@ -40,6 +40,22 @@ describe('a model said the way people say it', () => {
     })
   })
 
+  it('does not substitute an alias or another provider for a pinned OpenRouter ID', () => {
+    const id = 'anthropic/claude-opus-5.5'
+    const alias = {
+      provider: 'openrouter',
+      id: '~anthropic/claude-opus-latest',
+      name: 'Anthropic: Claude Opus 5.5 (Latest)',
+    }
+    const nearby = [...OFFERED, alias, { ...alias, provider: 'gateway', id }]
+    expect(resolveSaid(`openrouter/${id}`, nearby).ok).toBe(false)
+    expect(resolveSaid(`openrouter/${id}`, [...nearby, { ...alias, id }])).toEqual({
+      ok: true,
+      provider: 'openrouter',
+      id,
+    })
+  })
+
   it('prefers a plan to a key for the same model', () => {
     expect(resolveSaid('opus 5.5', OFFERED)).toEqual({
       ok: true,

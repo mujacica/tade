@@ -11,6 +11,7 @@ import {
   personalizeOpenRouterCatalog,
 } from '@earendil-works/pi-ai/providers/openrouter'
 import { openRouterCost } from '@earendil-works/pi-ai/providers/openrouter-api'
+import type { ModelRuntime } from '@earendil-works/pi-coding-agent'
 import { THINKING_LEVELS } from '@tade/core'
 import { z } from 'zod'
 
@@ -71,15 +72,45 @@ function effortMap(efforts: readonly string[] | undefined): ThinkingLevelMap | u
   return map
 }
 
-/** Read chat models from the live source. The rest of Pi's OpenRouter provider is unchanged. */
-export function liveOpenRouter(restored: () => void, baseUrl = BASE_URL): Provider {
+// The Anthropic SDK adds /v1/messages itself; Completions adds /chat/completions.
+// Older Tade catalogs saved the Completions base even for Anthropic Messages models.
+function chatBase(model: Pick<Model<Api>, 'api' | 'baseUrl'>): string {
+  return model.api === 'anthropic-messages' && model.baseUrl === BASE_URL
+    ? 'https://openrouter.ai/api'
+    : model.baseUrl
+}
+
+/** Read live chat metadata without changing the request protocol Pi uses for a known model. */
+function liveOpenRouter(restored: () => void, baseUrl = BASE_URL): Provider {
   const base = openrouterProvider()
   const builtins = base.getAllModels?.() ?? base.getModels()
+  let cached: readonly AnyModel[] = []
+  const getAllModels = () => (cached.length > 0 ? cached : builtins)
   return {
     ...base,
+    getAllModels,
+    getModels: () => getAllModels().filter((model) => isModelType(model, 'chat')),
     async refreshModels(context) {
       if (!context.allowNetwork) {
-        restored()
+        // Repair old rows in memory, including offline. Pi still applies models.json on top.
+        const models = (context.stored?.models ?? []).filter((one) => one.provider === base.id)
+        const legacyImages = !models.some((one) => one.api === 'openrouter-chat-images')
+        if (
+          await context.publish({
+            update: () => {
+              cached = models.map((one) => {
+                if (isModelType(one, 'chat')) return { ...one, baseUrl: chatBase(one) }
+                // Keep Pi's migration for its old image catalog, too.
+                if (legacyImages && one.api === 'openrouter-images') {
+                  return { ...one, api: 'openrouter-chat-images' }
+                }
+                return one
+              })
+            },
+          })
+        ) {
+          restored()
+        }
         return
       }
       // Public catalog: never send credentials. In Pi's refresh, /models/user then takes an
@@ -114,7 +145,7 @@ export function liveOpenRouter(restored: () => void, baseUrl = BASE_URL): Provid
           type: 'chat',
           api: previous?.api ?? 'openai-completions',
           provider: 'openrouter',
-          baseUrl: BASE_URL,
+          baseUrl: previous ? chatBase(previous) : BASE_URL,
           reasoning:
             (entry.reasoning?.supported_efforts?.length ?? 0) > 0 ||
             entry.supported_parameters.some(
@@ -139,9 +170,32 @@ export function liveOpenRouter(restored: () => void, baseUrl = BASE_URL): Provid
       for (const model of await personalizeOpenRouterCatalog([...live.values()], context)) {
         live.set(model.id, model)
       }
+      const models = [...live.values(), ...other.values()]
       await context.publish({
-        persist: { models: [...live.values(), ...other.values()], checkedAt: Date.now() },
+        persist: { models, checkedAt: Date.now() },
+        update: () => {
+          cached = models
+        },
       })
     },
+  }
+}
+
+/** Registration starts a cache-only refresh. Wait for its publication before using the catalog. */
+export async function registerOpenRouter(
+  runtime: Pick<ModelRuntime, 'registerNativeProvider'>,
+  signal = AbortSignal.timeout(30_000),
+  baseUrl?: string,
+): Promise<void> {
+  signal.throwIfAborted()
+  let abort = () => {}
+  try {
+    await new Promise<void>((resolve, reject) => {
+      abort = () => reject(new Error('OpenRouter’s cached model list did not load in time'))
+      signal.addEventListener('abort', abort, { once: true })
+      runtime.registerNativeProvider(liveOpenRouter(resolve, baseUrl))
+    })
+  } finally {
+    signal.removeEventListener('abort', abort)
   }
 }

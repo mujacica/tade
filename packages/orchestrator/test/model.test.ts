@@ -4,10 +4,8 @@ import { modelNamed, startingModel } from '../src/model.ts'
 // Which model the orchestrator starts on, and what a name it cannot place
 // comes to.
 //
-// The whole of this is "never a refusal", and a refusal is exactly what cannot
-// be tested by starting one: a window that will not open has nothing to assert
-// against. So the rule is pure and this is the test of it; `orchestrator.test.ts`
-// is where a real one starts.
+// Check the start policy without opening a window; `orchestrator.test.ts`
+// is where a real harness starts.
 
 describe('the model a route names', () => {
   it('is the provider and the id together, or the id alone where there is no provider', () => {
@@ -56,6 +54,17 @@ describe('what the orchestrator starts on', () => {
     expect(starting.warning).toContain('"pi"')
     expect(starting.warning).toContain('could be claude-opus-5')
     expect(starting.warning).toContain('Settings')
+  })
+
+  it('does not start a default or resume a previous subscription when OpenRouter cannot place the model', () => {
+    expect(() =>
+      startingModel(
+        undefined,
+        'openrouter/anthropic/claude-opus-5.5',
+        { ok: false, reason: 'that exact model is not in the local OpenRouter catalog' },
+        'durable',
+      ),
+    ).toThrow(/openrouter\/anthropic\/claude-opus-5\.5.*Settings › Orchestrator/)
   })
 
   it('says nothing at all where no model was named: that is the harness deciding', () => {

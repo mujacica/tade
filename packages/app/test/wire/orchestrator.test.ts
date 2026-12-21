@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ConfigSchema } from '@tade/core'
+import { ConfigSchema, loadConfig } from '@tade/core'
 import { ScriptedRecorder, ScriptedTranscriber } from '@tade/voice-stt'
 import { Speaker } from '@tade/voice-tts'
 import type { Workbench } from '@tade/workbench'
@@ -461,7 +461,11 @@ describe('the window, talking to the orchestrator', () => {
 
   it("shows the orchestrator's model in the status bar, and switches it from there", async () => {
     terminal.columns = 140
+    let restartedWith: Awaited<ReturnType<typeof loadConfig>> | null = null
     await start({
+      restartThinker: async () => {
+        restartedWith = await loadConfig(join(home, 'config.yaml'))
+      },
       config: ConfigSchema.parse({
         projects: { app: { root: repo.root } },
         orchestrator: { provider: 'openrouter', model: 'anthropic/claude-opus-5' },
@@ -474,10 +478,15 @@ describe('the window, talking to the orchestrator', () => {
             provider: 'openrouter',
             name: 'Claude Opus 5',
           },
-          ...Array.from({ length: 40 }, (_, i) => ({
-            id: `openrouter/vendor/model-${i}`,
+          {
+            id: 'openrouter/~anthropic/claude-opus-latest',
             provider: 'openrouter',
-            name: `Model ${i}`,
+            name: 'Claude Opus Latest',
+          },
+          ...Array.from({ length: 40 }, (_, i) => ({
+            id: i === 35 ? 'openrouter/anthropic/claude-opus-5.5' : `openrouter/vendor/model-${i}`,
+            provider: 'openrouter',
+            name: i === 35 ? 'Claude Opus 5.5' : `Model ${i}`,
           })),
         ],
         why: null,
@@ -498,18 +507,23 @@ describe('the window, talking to the orchestrator', () => {
     const list = find('model-3 ')
     for (let i = 0; i < 40; i++) terminal.press(`\x1b[<65;${list.col + 1};${list.row + 1}M`)
     await until('scrolled down the list', () =>
-      screenOf(terminal.written).some((row) => row.includes('model-35')),
+      screenOf(terminal.written).some((row) => row.includes('claude-opus-5.5 ')),
     )
     // Chosen: kept for the next start, and written down as a change. What it
     // was is what the file said, and this window was handed its config
     // without one written.
-    const chosen = find('model-35 ')
+    const chosen = find('claude-opus-5.5 ')
     click(chosen.col + 1, chosen.row)
     await until('the lines', async () => (await changes()).length === 2)
     expect(await changes()).toEqual([
       { path: 'orchestrator.provider', was: '', now: 'openrouter', by: 'window' },
-      { path: 'orchestrator.model', was: '', now: 'vendor/model-35', by: 'window' },
+      { path: 'orchestrator.model', was: '', now: 'anthropic/claude-opus-5.5', by: 'window' },
     ])
+    await until('the restart read the saved config', () => restartedWith !== null)
+    expect(restartedWith).toMatchObject({
+      ok: true,
+      config: { orchestrator: { provider: 'openrouter', model: 'anthropic/claude-opus-5.5' } },
+    })
   })
 
   it('writes down the model it settles on, and the one it moves itself to, as whose each is', async () => {

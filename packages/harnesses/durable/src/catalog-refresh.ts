@@ -1,6 +1,6 @@
 import { ModelRuntime } from '@earendil-works/pi-coding-agent'
 import type { RefreshAsk } from './catalog.ts'
-import { liveOpenRouter } from './openrouter-catalog.ts'
+import { registerOpenRouter } from './openrouter-catalog.ts'
 
 // pi's own catalog refresh, run in a process of its own (`catalog.ts`):
 //
@@ -21,12 +21,7 @@ const runtime = await ModelRuntime.create({
 })
 const signal = AbortSignal.timeout(ask.withinMs)
 if (ask.providers.includes('openrouter')) {
-  // Registration starts a cache-only refresh. Wait for its OpenRouter hook before asking for
-  // the network: Pi cancels a provider's previous refresh when the next one starts.
-  await new Promise<void>((resolve, reject) => {
-    signal.addEventListener('abort', () => reject(signal.reason), { once: true })
-    runtime.registerNativeProvider(liveOpenRouter(resolve, ask.openRouterBaseUrl))
-  })
+  await registerOpenRouter(runtime, signal, ask.openRouterBaseUrl)
 }
 const result = await runtime.refresh({
   providers: ask.providers,

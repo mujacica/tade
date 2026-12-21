@@ -15,6 +15,7 @@ import {
   HOUR_MS,
   type RefreshAsk,
   refreshInChild,
+  reread,
 } from '../src/catalog.ts'
 import { availableModels } from '../src/pi-models.ts'
 
@@ -260,6 +261,7 @@ describe('OpenRouter’s live catalog, against a remote of the test’s own', ()
       top_provider: { max_completion_tokens: 943718 },
     }
     const glimmer = { ...ember, id: 'meta/muse-glimmer-1.5', name: 'Meta: Muse Glimmer 1.5' }
+    const opus = ['anthropic/claude-opus-5.5', '~anthropic/claude-opus-latest']
     const hits: { path: string; authenticated: boolean }[] = []
     const server = createServer((req, res) => {
       hits.push({ path: req.url ?? '', authenticated: Boolean(req.headers.authorization) })
@@ -279,6 +281,7 @@ describe('OpenRouter’s live catalog, against a remote of the test’s own', ()
             data: [
               ember,
               glimmer,
+              ...opus.map((id) => ({ id, supported_parameters: ['tools'] })),
               { id: 'new/no-price-yet', supported_parameters: ['tools'] },
               { id: 'new/no-tools', supported_parameters: ['temperature'] },
             ],
@@ -329,12 +332,30 @@ describe('OpenRouter’s live catalog, against a remote of the test’s own', ()
       ])
       const store = JSON.parse(readFileSync(join(dir, 'models-store.json'), 'utf8'))
       expect(store.openrouter.checkedAt).toBeGreaterThan(NOW - DAY_MS)
+      for (const id of opus) {
+        expect(store.openrouter.models).toContainEqual(
+          expect.objectContaining({
+            id,
+            api: 'anthropic-messages',
+            baseUrl: 'https://openrouter.ai/api',
+          }),
+        )
+      }
+      expect(store.openrouter.models).toContainEqual(
+        expect.objectContaining({
+          id: ember.id,
+          api: 'openai-completions',
+          baseUrl: FLASH.baseUrl,
+        }),
+      )
       const runtime = await ModelRuntime.create({
         authPath: join(dir, 'auth.json'),
         modelsPath: join(dir, 'models.json'),
         allowModelNetwork: false,
       })
+      expect(await reread(runtime, { provider: 'openrouter', modelId: ember.id })).toBe(true)
       expect(runtime.getModel('openrouter', ember.id)).toMatchObject({
+        baseUrl: `${base}/api/v1`,
         reasoning: true,
         input: ['text', 'image'],
         maxTokens: 943718,

@@ -103,6 +103,10 @@ export function resolveSaid(
   if (ref) {
     const found = offered.find((one) => one.provider === ref.provider && one.id === ref.modelId)
     if (found || offered.length === 0) return { ok: true, provider: ref.provider, id: ref.modelId }
+    // An OpenRouter ID is exact, including its vendor prefix, version and any route suffix.
+    if (ref.provider === 'openrouter') {
+      return { ok: false, reason: 'that exact model is not in the local OpenRouter catalog' }
+    }
     // A provider's name in front of a model that is not there by that name — `anthropic/opus`,
     // which a config written for Claude Code says and is read as durable's (`gone.ts`) — is the
     // model it names, wherever it is signed in; a plan only ever stands in for a plan, as in

@@ -1,8 +1,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type Arm, ConfigSchema, LOCAL } from '@tade/core'
+import { pathToFileURL } from 'node:url'
+import { type Arm, ConfigSchema, LOCAL, loadConfig } from '@tade/core'
 import { Workbench } from '@tade/workbench'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { startFakeAnthropic } from '../../../test/fixtures/fake-anthropic.ts'
 import { type FakeModel, startFakeModel } from '../../../test/fixtures/fake-model.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { Orchestrator, type OrchestratorEvent } from '../src/orchestrator.ts'
@@ -220,6 +222,91 @@ describe('the orchestrator on Pi Durable', () => {
     await chat.askFor('and now', 60_000)
     expect(told((model?.requests.length ?? 1) - 1)).toContain('and now')
   }, 180_000)
+
+  it('resumes on the exact saved OpenRouter Opus version, through the Messages endpoint', async () => {
+    const api = await startFakeAnthropic({ finalText: 'Noted.' })
+    try {
+      const dir = tmp('tade-openrouter-pi-')
+      const runDir = tmp('tade-durable-run-')
+      const intercept = join(dir, 'fetch.mjs')
+      // Redirect only OpenRouter's origin, not its protocol path. The fake accepts /v1/messages
+      // (under OpenRouter's /api prefix), not the old cache's /v1/v1/messages.
+      writeFileSync(
+        intercept,
+        `const fetch = globalThis.fetch;
+         globalThis.fetch = (input, init) => {
+           const url = new URL(input instanceof Request ? input.url : input);
+           if (url.origin !== 'https://openrouter.ai' || !url.pathname.startsWith('/api/')) {
+             throw new Error('unexpected request outside OpenRouter');
+           }
+           return fetch(new URL(url.pathname.slice(4) + url.search, ${JSON.stringify(api.url)}), init);
+         };`,
+      )
+      const alias = '~anthropic/claude-opus-latest'
+      const pinned = 'anthropic/claude-opus-5.5'
+      writeFileSync(
+        join(dir, 'auth.json'),
+        JSON.stringify({ openrouter: { type: 'api_key', key: 'fake-key' } }),
+      )
+      writeFileSync(
+        join(dir, 'models-store.json'),
+        JSON.stringify({
+          openrouter: {
+            checkedAt: Date.now(),
+            models: [alias, pinned].map((id) => ({
+              id,
+              name: id,
+              provider: 'openrouter',
+              api: 'anthropic-messages',
+              baseUrl: id === pinned ? 'https://openrouter.ai/api/v1' : 'https://openrouter.ai/api',
+              reasoning: false,
+              input: ['text'],
+              cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+              contextWindow: 128000,
+              maxTokens: 4096,
+            })),
+          },
+        }),
+      )
+      const launch = async (id: string) => {
+        const file = join(home, 'config.yaml')
+        writeFileSync(
+          file,
+          `orchestrator:\n  provider: openrouter\n  model: ${JSON.stringify(id)}\n`,
+        )
+        const loaded = await loadConfig(file)
+        if (!loaded.ok) throw new Error('test config did not load')
+        orchestrator = await Orchestrator.start({
+          home,
+          runDir,
+          cwd: repo.root,
+          socket: tools.path,
+          config: loaded.config,
+          env: {
+            PATH: process.env.PATH,
+            HOME: home,
+            PI_OFFLINE: '1',
+            PI_CODING_AGENT_DIR: dir,
+            NODE_OPTIONS: `--import=${pathToFileURL(intercept).href}`,
+          },
+        })
+        return orchestrator
+      }
+      const first = await launch(alias)
+      expect(await first.askFor('The release is on the 14th.', 60_000)).toBe('Noted.')
+      await first.stop()
+
+      const resumed = await launch(pinned)
+      expect(await resumed.model()).toEqual({ provider: 'openrouter', id: pinned })
+      expect(await resumed.askFor('When is the release?', 60_000)).toBe('Noted.')
+      expect(api.requests.map((request) => request.model)).toEqual([alias, pinned])
+      expect(JSON.stringify(api.requests.at(-1)?.messages)).toContain('The release is on the 14th.')
+    } finally {
+      await orchestrator?.stop()
+      orchestrator = null
+      await api.close()
+    }
+  }, 120_000)
 
   it('picks its conversation back up when it is started again, killed mid-turn or not', async () => {
     const runDir = tmp('tade-durable-run-')

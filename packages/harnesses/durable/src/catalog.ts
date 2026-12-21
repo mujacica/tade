@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import type { ModelRuntime } from '@earendil-works/pi-coding-agent'
 import { lastingNode } from '@tade/core'
 import { agentDir } from './agent-dir.ts'
 import { credentials } from './pi-models.ts'
@@ -275,18 +276,33 @@ export function refreshInChild(env: NodeJS.ProcessEnv): Refresher {
     })
 }
 
+const openRouterReady = new WeakMap<object, Promise<void>>()
+
 /**
- * A runtime that does not have `model` reads pi's catalog off disk again — the keeper may have
- * refreshed it since this process loaded it — and never the network: an agent's model is never
- * held back by a catalog. Answers whether it has the model now.
+ * Prepare the requested provider and read pi's catalog off disk again if `model` is missing —
+ * the keeper may have refreshed it since this process loaded it. Never asks the network.
  */
 export async function reread(
-  runtime: {
-    getModel(provider: string, id: string): unknown
-    refresh(options: { providers?: readonly string[]; allowNetwork?: boolean }): Promise<unknown>
-  },
+  runtime: Pick<ModelRuntime, 'getModel' | 'refresh'> &
+    Partial<Pick<ModelRuntime, 'registerNativeProvider'>>,
   model: { provider: string; modelId: string },
 ): Promise<boolean> {
+  const registerNativeProvider = runtime.registerNativeProvider?.bind(runtime)
+  if (model.provider === 'openrouter' && registerNativeProvider) {
+    // Use our catalog reader before the first request, even on a cache hit: a hit can have the
+    // old Messages base URL. Other providers need neither this import nor this cache-only refresh.
+    let ready = openRouterReady.get(runtime)
+    if (!ready) {
+      ready = import('./openrouter-catalog.ts')
+        .then(({ registerOpenRouter }) => registerOpenRouter({ registerNativeProvider }))
+        .catch((err: unknown) => {
+          openRouterReady.delete(runtime)
+          throw err
+        })
+      openRouterReady.set(runtime, ready)
+    }
+    await ready
+  }
   if (runtime.getModel(model.provider, model.modelId)) return true
   // A read that failed leaves the catalog as it was, and the model unfound is said where it is used.
   await Promise.allSettled([runtime.refresh({ providers: [model.provider], allowNetwork: false })])
