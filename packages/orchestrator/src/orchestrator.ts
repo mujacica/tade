@@ -847,9 +847,9 @@ export class Orchestrator {
         task: session,
         cwd,
         prompt: '',
-        // A route's model is for a new conversation. Coming back, only a model
-        // handed for this start replaces the one a keeping session has.
-        ...(model && (!going || !adapter.capabilities.resumeKeeps || opts.model) ? { model } : {}),
+        // The orchestrator's model setting is for this conversation, not a default
+        // for new agents. Pass it on resume too, so a restart takes the saved choice.
+        ...(model ? { model } : {}),
         // How hard it thinks, from its first turn: chosen like an agent's, and
         // the harness's own default when nobody has.
         ...(route?.thinking ? { thinking: route.thinking } : {}),

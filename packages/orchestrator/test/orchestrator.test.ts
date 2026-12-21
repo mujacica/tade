@@ -28,7 +28,11 @@ function agentDir(url: string): string {
           baseUrl: url,
           api: 'openai-completions',
           apiKey: 'test-key',
-          models: [{ id: 'fake', contextWindow: 128000, maxTokens: 4096 }],
+          models: ['fake', 'fake-next'].map((id) => ({
+            id,
+            contextWindow: 128000,
+            maxTokens: 4096,
+          })),
         },
       },
     }),
@@ -219,20 +223,36 @@ describe('Orchestrator', () => {
     expect(carried).toContain('and now?')
   }, 90_000)
 
-  it('comes back to the same conversation when Tade is closed and opened again', async () => {
-    // The whole of remembering where it left off: one session id, kept for
-    // ever, so the second start is a continuation and not an introduction.
-    const runDir = tmp('tade-chat-run-')
-    const first = await start({ finalText: 'Noted.' }, { runDir })
-    expect(await first.askFor('the release is on the 14th', 30_000)).toBe('Noted.')
-    await first.stop()
-    await model?.close()
+  it.each([
+    { configured: undefined, expected: 'fake' },
+    { configured: 'fake-next', expected: 'fake-next' },
+  ])(
+    'comes back to the same conversation on $expected with model setting $configured',
+    async ({ configured, expected }) => {
+      const runDir = tmp('tade-chat-run-')
+      const first = await start({ finalText: 'Noted.' }, { runDir })
+      expect(await first.askFor('the release is on the 14th', 30_000)).toBe('Noted.')
+      await first.stop()
+      await model?.close()
 
-    const again = await start({ finalText: 'The 14th.' }, { runDir })
-    expect(await again.askFor('when is the release?', 30_000)).toBe('The 14th.')
-    // Not a summary of what was said: what was said.
-    expect(told()).toContain('the release is on the 14th')
-  }, 90_000)
+      // The window restarts it with the saved config, not a per-start model override.
+      const again = await start(
+        { finalText: 'The 14th.' },
+        {
+          runDir,
+          model: undefined,
+          config: ConfigSchema.parse({
+            orchestrator: configured ? { provider: 'tade-test', model: configured } : {},
+          }),
+        },
+      )
+      expect(await again.askFor('when is the release?', 30_000)).toBe('The 14th.')
+      expect(model?.requests[0]).toMatchObject({ model: expected })
+      // Not a summary of what was said: what was said.
+      expect(told()).toContain('the release is on the 14th')
+    },
+    90_000,
+  )
 
   it('opens knowing where things stood, from the journal', async () => {
     // The conversation comes back on its own; the world it was about does not.
