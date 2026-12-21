@@ -1,4 +1,5 @@
 import { type Closing, closeBy, type Unclosed } from '@tade/core'
+import { mastersHeld } from '@tade/workbench/driver-choice'
 import { startAgain } from './reloading.ts'
 
 // What happens between the window closing and the shell prompt coming back.
@@ -73,13 +74,30 @@ export async function finishWindow(
   const late = await closeAll(quitting)
   for (const line of leftBehind([...(opts.earlier ?? []), ...late])) opts.say(line)
   if (opts.reload) {
-    // execve can inherit the master's descriptor without the driver that
-    // owned it. Only a successful workbench close makes an in-place reload
-    // safe; an ordinary exit gives any remaining descriptors back to the OS.
-    if (!late.some((one) => one.name === quitting.last.name)) startAgain()
-    opts.say('Tade did not reload because the workbench did not close cleanly. Run `tade` again.')
+    const problem = late.some((one) => one.name === quitting.last.name)
+      ? 'the workbench did not close cleanly'
+      : mastersLeft()
+    if (problem === null) startAgain()
+    opts.say(`Tade did not reload because ${problem}. Run \`tade\` again.`)
   }
   endSoon()
+}
+
+/**
+ * A clean workbench close releases its own lanes, not masters already orphaned
+ * by an earlier image (TADE-1Q). Check immediately before exec. Never close
+ * a descriptor by guess: an ordinary exit gives any leftovers back to the OS.
+ */
+function mastersLeft(): string | null {
+  const unknown = 'it could not verify that all pseudo-terminal masters were released'
+  try {
+    const held = mastersHeld()
+    if (held === null) return unknown
+    if (held === 0) return null
+    return `it still holds ${held} pseudo-terminal ${held === 1 ? 'master' : 'masters'}`
+  } catch (err) {
+    return `${unknown}: ${err instanceof Error ? err.message : String(err)}`
+  }
 }
 
 /**

@@ -3,6 +3,9 @@ import type { WorkspaceDriver } from '@tade/drivers-core'
 import type { EventStore } from './events.ts'
 import { drivers, type MakeDriver } from './registry.ts'
 
+// What a window about to exec can still hold even after its own driver has closed.
+export { mastersHeld } from '@tade/drivers-pty'
+
 /**
  * The driver lanes will live in.
  *

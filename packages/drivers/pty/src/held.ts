@@ -74,8 +74,7 @@ export function leakIn(held: number, matched: number): string | null {
   if (unmatched < LEAK_SAID_AT) return null
   return (
     `This Tade process holds ${held} pseudo-terminal masters; ${unmatched} do not match any ` +
-    'lane it owns. This can happen when descriptors survive an in-place reload. ' +
-    'They may exhaust the shared PTY pool ("posix_spawnp failed."). Fully quit Tade and ' +
-    'start it again, rather than reloading in place, to release this process’s descriptors.'
+    'lane it owns. Untracked masters can exhaust the shared PTY pool ("posix_spawnp failed."). ' +
+    'Quit Tade completely and start it again to release them.'
   )
 }

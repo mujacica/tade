@@ -21,13 +21,16 @@ describe('the pseudo-terminals the window holds', () => {
   let repo: ReturnType<typeof mkrepo>
   let client: Workbench
   let somewhere: string
+  let home: string
+  let sessionsRoot: string
 
   beforeEach(async () => {
     repo = mkrepo()
-    const home = tmp('tade-ptys-')
+    home = tmp('tade-ptys-')
+    sessionsRoot = tmp('tade-ptys-sessions-')
     somewhere = tmp('tade-ptys-cwd-')
     writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
-    client = await Workbench.open({ home, sessionsRoot: tmp('tade-ptys-sessions-') })
+    client = await Workbench.open({ home, sessionsRoot })
   })
 
   afterEach(async () => {
@@ -90,6 +93,35 @@ describe('the pseudo-terminals the window holds', () => {
     expect(mastersHeld()).toBe(before! + 1)
     await client.stopAgent(task)
     expect(mastersHeld()).toBe(before)
+  }, 60_000)
+
+  it('accounts for every master when a fresh workbench reattaches the agents left running', async () => {
+    const before = mastersHeld()
+    const lanes = [await agent('one'), await agent('two'), await agent('three')]
+    await client.close()
+    expect(mastersHeld()).toBe(before)
+
+    client = await Workbench.open({ home, sessionsRoot })
+    const lost = lanes.map(({ lane }) => client.lane(lane)!)
+    expect(lost).toEqual(lanes.map(() => expect.objectContaining({ alive: false, lost: true })))
+    // The window's startup path opens these concurrently and says nothing to them.
+    const back = await Promise.all(
+      lost.map(({ task, spec }) =>
+        client.reopenAgent({ task: task as TaskId, cwd: spec.cwd, pastLimit: true }),
+      ),
+    )
+    expect(back.map(({ alive, id }) => ({ alive, id }))).toEqual(
+      lanes.map(({ lane }) => ({ alive: true, id: lane })),
+    )
+    expect(mastersHeld()).toBe(before! + lanes.length)
+    const warnings = await client.events({ types: ['warning'] })
+    expect(warnings).not.toContainEqual(
+      expect.objectContaining({
+        detail: expect.objectContaining({
+          message: expect.stringContaining('pseudo-terminal masters'),
+        }),
+      }),
+    )
   }, 60_000)
 
   it('holds one for an agent opened again after it ended by itself, and none once stopped', async () => {

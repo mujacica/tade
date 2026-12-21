@@ -90,7 +90,7 @@ describe('quitting', () => {
     'replaces the window only after it releases its PTYs',
     async () => {
       const ready = await run('reload-ready', () => false)
-      expect(ready.said).toEqual(['reloaded with 0 extra masters'])
+      expect(ready.said).toEqual(['reloaded with 0 masters'])
       expect(ready.code).toBe(0)
 
       const late = await run('reload-late', () => false)
@@ -99,6 +99,18 @@ describe('quitting', () => {
         'Tade did not reload because the workbench did not close cleanly. Run `tade` again.',
       ])
       expect(late.code).toBe(0)
+    },
+    ROOM_MS * 2,
+  )
+
+  it.skipIf(!process.execve || process.platform === 'win32')(
+    'exits rather than inheriting a master that a clean workbench close cannot release',
+    async () => {
+      const ran = await run('reload-orphan', () => false)
+      expect(ran.said).toEqual([
+        'Tade did not reload because it still holds 1 pseudo-terminal master. Run `tade` again.',
+      ])
+      expect(ran.code).toBe(0)
     },
     ROOM_MS * 2,
   )

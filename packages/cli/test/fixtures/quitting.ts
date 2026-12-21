@@ -45,12 +45,16 @@ if (process.argv[2] === 'idle') {
 
 if (process.argv[2]?.startsWith('reload-')) {
   const { mastersHeld, PtyDriver } = await import('../../../drivers/pty/src/index.ts')
-  const before = process.env.TADE_TEST_RELOAD_MASTERS
-  if (before !== undefined) {
-    say(`reloaded with ${Number(mastersHeld()) - Number(before)} extra masters`)
+  if (process.env.TADE_TEST_RELOADING === '1') {
+    say(`reloaded with ${mastersHeld()} masters`)
   } else {
     const driver = new PtyDriver()
-    process.env.TADE_TEST_RELOAD_MASTERS = String(mastersHeld())
+    process.env.TADE_TEST_RELOADING = '1'
+    if (process.argv[2] === 'reload-orphan') {
+      // A real node-pty master this driver never owned, as left by an earlier image.
+      const { spawn: inTerminal } = await import('@lydell/node-pty')
+      inTerminal('/bin/sh', ['-c', 'exec sleep 5'], {})
+    }
     await driver.open({
       id: 'test/reload' as LaneId,
       command: '/bin/sh',

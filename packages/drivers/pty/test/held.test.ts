@@ -127,6 +127,9 @@ describe('the pseudo-terminals the driver holds', () => {
     expect(troubles).toHaveLength(1)
     expect(troubles[0]?.message).toContain(`${LEAK_SAID_AT} do not match any lane`)
     expect(troubles[0]?.message).toContain('posix_spawnp failed.')
+    // These orphans were opened in this process, not left by a reload.
+    expect(troubles[0]?.message).toContain('Quit Tade completely')
+    expect(troubles[0]?.message).not.toContain('reload')
 
     // Still leaking, and already said: not said again for every lane after it.
     await driver.open({ id: 'held/second' as LaneId, ...sh('sleep 30') })
