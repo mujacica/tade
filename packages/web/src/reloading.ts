@@ -2,31 +2,32 @@ import { type FSWatcher, watch } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// Live reload, for whoever is working on the away view itself.
+// Live reload, for a Tade running from its repository.
 //
 // **Only where Tade runs from its repository**, and that is read rather than
 // configured: the published tarball renames every `.ts` to `.js` when it is
 // staged (`cut-a-release`), so a module of this package whose own URL ends in
 // `.ts` is the repository's copy, run by Node from source — `pnpm tade app`
-// — and nothing else is.
+// — and nothing else is. There is no switch for it: the person asked to see
+// a change to the away view on their phone without restarting Tade.
 //
-// **And only when asked for, in the environment that started the window**
-// (`TADE_LIVE_RELOAD=1`, `liveReloadAsked`). Running from the repository is
-// not the same as working on the page: the person's own window runs from the
-// checkout agents are editing, and reloading on every save there put their
-// half-done `assets/` on the person's phone — a screen from one agent's edit
-// asking a menu another had not finished. Off, the page is what was on disk
-// when the listener first read it, until the window starts again. An
-// environment variable and not a config key, because it is for the session in
-// front of whoever set it, never a thing the window should come back with.
+// **A half-saved folder is never served.** Agents edit the checkout the window
+// runs from, so the folder is read again only once it has been quiet for
+// `QUIET_MS`, and a read that fails or comes back without a page or the
+// worker keeps the shell that was served (`Files.refresh`). What used to keep
+// an agent's half-done files off the phone was an opt-in; a two-second quiet
+// and a shell that must be whole are what does it now.
 //
 // Asked for by the window's own listener (`liveReload`) and by nothing else,
 // so a test or the browser harness never has a page reloaded under it.
 //
-// When the folder the listener serves changes on disk, the listener drops what
-// it read and every open page is told (`Streams.reloadAll`); the page reloads
-// itself unless somebody has typed something into it (`boot.js`). A save is
-// often several writes, so a burst is one reload, a beat after the last.
+// When the folder has settled, the listener reads it again — a new set of
+// etags and so a new `/sw.js` — and every open page is told
+// (`Streams.reloadAll`). The page asks its worker for the new shell and takes
+// it unless somebody has typed something or has a menu open
+// (`install.js`'s `shellSwap`); then it is a bar. The watch is **recursive**:
+// almost every file is under `assets/next/`, and a plain `fs.watch` on macOS
+// hears nothing below the folder it was handed.
 //
 // **What is never reloaded is the server.** Node loads a module once, so the
 // route table and every handler are the ones read at start, and a page that
@@ -41,28 +42,28 @@ export function fromSource(url: string = import.meta.url): boolean {
   return url.endsWith('.ts')
 }
 
-/** What turns live reload on, set to `1` where the window is started. */
-export const LIVE_RELOAD_ENV = 'TADE_LIVE_RELOAD'
-
 /**
- * Whether this listener live-reloads: the repository's copy, and asked to.
- * The environment is handed in by the window (`web-halves.ts`), because
- * nothing in this package reads one (`separation.test.ts`).
+ * Whether this listener live-reloads: the repository's copy, and nothing else.
+ * Asked by the window (`web-halves.ts`), never by a test's listener.
  */
-export function liveReloadAsked(
-  env: Readonly<Record<string, string | undefined>>,
-  url: string = import.meta.url,
-): boolean {
-  return fromSource(url) && env[LIVE_RELOAD_ENV] === '1'
+export function liveReloads(url: string = import.meta.url): boolean {
+  return fromSource(url)
 }
 
 /** How long after the last write in a burst the pages are told. */
 export const SETTLE_MS = 150
 
+/**
+ * How long the page's own folder must be quiet before it is read again: long
+ * enough that an agent's edit of several files is one read of all of them,
+ * short enough that a save is on the phone before somebody reaches for it.
+ */
+export const QUIET_MS = 2_000
+
 /** What hears a folder change: `fs.watch`, or a test's stand-in for it. */
 export type Watch = (
   dir: string,
-  options: { persistent: false },
+  options: { persistent: false; recursive: true },
   heard: (event: string, file: string | null) => void,
 ) => FSWatcher
 
@@ -94,7 +95,8 @@ export function isServerCode(file: string | null): boolean {
  * changed is not ours to pace: on a loaded Mac with fseventsd at full CPU, a
  * plain `fs.watch` written to every 200 ms heard nothing in ten tries of 6–16 s.
  *
- * `only` narrows it to the files that count, by the name the OS gave.
+ * `only` narrows it to the files that count, by the name the OS gave — a
+ * path from `dir`, because the watch reaches every folder below it.
  */
 export function watchFolder(
   dir: string,
@@ -106,7 +108,7 @@ export function watchFolder(
   let watcher: FSWatcher | null = null
   let pending: ReturnType<typeof setTimeout> | null = null
   try {
-    watcher = on(dir, { persistent: false }, (_event, file) => {
+    watcher = on(dir, { persistent: false, recursive: true }, (_event, file) => {
       if (!only(file)) return
       if (pending !== null) clearTimeout(pending)
       pending = setTimeout(() => {
@@ -123,4 +125,34 @@ export function watchFolder(
     if (pending !== null) clearTimeout(pending)
     watcher?.close()
   }
+}
+
+/** What `followAssets` reads again: the listener's files (`files.ts`). */
+export interface Refreshing {
+  refresh(): Promise<boolean>
+}
+
+/**
+ * Read the page's folder again once it has been quiet, and tell `took` when a
+ * whole shell was read — never for one that was kept. A read that failed is
+ * `failed`'s to say, and the shell that was served stays.
+ */
+export function followAssets(
+  dir: string,
+  files: Refreshing,
+  took: () => void,
+  failed: (error: unknown) => void,
+  settle = QUIET_MS,
+  on: Watch = watch,
+): () => void {
+  return watchFolder(
+    dir,
+    () => {
+      void files.refresh().then((read) => {
+        if (read) took()
+      }, failed)
+    },
+    settle,
+    on,
+  )
 }

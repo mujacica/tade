@@ -407,10 +407,13 @@ declare module '*/assets/install.js' {
   export const CACHE_PREFIX: string
   export const NOT_SECURE: string
   export function installable(): boolean
+  export const LOOK_EVERY_MS: number
   export function startInstall(
     shell: { install?: boolean; keepsView?: boolean } | null,
     told: (what: 'update' | 'gone') => void,
+    quiet?: () => boolean,
   ): Promise<'on' | 'off' | 'insecure' | 'untrusted' | 'cannot'>
+  export function shellChanged(quiet: () => boolean): Promise<'asked' | 'reload' | 'held'>
   export function refusedFor(err: unknown, protocol: string | undefined): 'untrusted' | 'cannot'
   export function takeUpdate(): Promise<void>
   export function forget(): Promise<void>

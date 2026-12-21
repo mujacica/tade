@@ -9,7 +9,7 @@ import { attentionAfter, countShown, notify } from '../attention.js'
 import { answersWith } from '../conversation.js'
 import { el, textIn } from '../dom.js'
 import { shortClockOf } from '../figures.js'
-import { forget, startInstall, takeUpdate } from '../install.js'
+import { forget, shellChanged, startInstall, takeUpdate } from '../install.js'
 import { connectionOf, outsideOf, standingOf } from '../live.js'
 import { countsOf, forgetView, readView, saveView } from '../offline.js'
 import { mustLogIn, passkeys } from '../passkey.js'
@@ -19,7 +19,7 @@ import { roomOn } from '../room.js'
 import { barsFor, endingBar } from '../shell.js'
 import { shellBars } from '../shell-bars.js'
 import { emptyStore, projectsOf, talkOf } from '../store.js'
-import { typing } from '../switch.js'
+import { untouched } from '../switch.js'
 import { forgetUnsent } from '../unsent.js'
 import { agentsSideOf, agentsView, projectNow, projectTabsOf, tabsView } from './agents.js'
 import { asideOn } from './aside.js'
@@ -784,10 +784,13 @@ const link = stream(held.store, ask, {
   signedOut: () => void signedOut(),
   devices: stillIn,
   reload: () => {
-    // Never over something half written: the bar asks instead.
-    if (!typing()) location.reload()
-    else changed = true
-    paint()
+    // The worker is asked for the new shell and swaps it in where the page is
+    // quiet; with none, a reload — never over something half written: the bar asks instead.
+    void shellChanged(untouched).then((how) => {
+      if (how === 'reload') location.reload()
+      else if (how === 'held') changed = true
+      paint()
+    })
   },
   restart: (version) => {
     restart = version
@@ -825,10 +828,14 @@ function answered(mine) {
 /** Register or refresh the page's copy, and clear a kept view nobody may keep; a refusal said only where one is offered. */
 async function installed() {
   if (held.shell !== null && held.shell.keepsView !== true) await forgetView()
-  const how = await startInstall(held.shell, (what) => {
-    newer = what === 'update'
-    if (held.session !== null) paint()
-  })
+  const how = await startInstall(
+    held.shell,
+    (what) => {
+      newer = what === 'update'
+      if (held.session !== null) paint()
+    },
+    untouched,
+  )
   const offered = held.shell?.install === true
   refused = offered && ['insecure', 'untrusted', 'cannot'].includes(how) ? how : null
   if (refused !== null && held.session !== null) paint()

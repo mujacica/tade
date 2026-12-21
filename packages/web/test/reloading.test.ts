@@ -6,10 +6,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Streams } from '../src/peers.ts'
 import { projector } from '../src/reading.ts'
 import {
+  followAssets,
   fromSource,
   isServerCode,
-  LIVE_RELOAD_ENV,
-  liveReloadAsked,
+  liveReloads,
+  QUIET_MS,
   serverDir,
   type Watch,
   watchFolder,
@@ -29,18 +30,15 @@ describe('whether this is the repository’s copy', () => {
   })
 })
 
-describe('whether live reload was asked for', () => {
-  const repo = 'file:///Users/me/tade/packages/web/src/reloading.ts'
-  it('is off from the repository unless the window was started asking for it', () => {
-    // The person's own window runs from the checkout agents are editing, so
-    // running from source alone must not put their half-done files on a phone.
-    expect(liveReloadAsked({}, repo)).toBe(false)
-    expect(liveReloadAsked({ [LIVE_RELOAD_ENV]: '0' }, repo)).toBe(false)
-    expect(liveReloadAsked({ [LIVE_RELOAD_ENV]: '1' }, repo)).toBe(true)
-  })
-  it('is never on in an installed Tade, asked or not', () => {
-    const installed = 'file:///opt/node_modules/tade-sh/packages/web/src/reloading.js'
-    expect(liveReloadAsked({ [LIVE_RELOAD_ENV]: '1' }, installed)).toBe(false)
+describe('whether the listener live-reloads', () => {
+  // Asked for by the person: an away change on the phone without restarting
+  // Tade. What keeps an agent's half-saved edit off the phone is the quiet
+  // and the whole shell below, not a switch somebody has to remember.
+  it('is the repository’s copy, and never an installed Tade', () => {
+    expect(liveReloads('file:///Users/me/tade/packages/web/src/reloading.ts')).toBe(true)
+    expect(liveReloads('file:///opt/node_modules/tade-sh/packages/web/src/reloading.js')).toBe(
+      false,
+    )
   })
 })
 
@@ -57,7 +55,12 @@ describe('watching the folder', () => {
       heard: (_event?: string, _file?: string | null) => {},
     }
     const on: Watch = (dir, options, heard) => {
-      Object.assign(was, { dir, persistent: options.persistent, heard })
+      Object.assign(was, {
+        dir,
+        persistent: options.persistent,
+        recursive: options.recursive,
+        heard,
+      })
       return {
         on: () => {},
         close: () => {
@@ -77,7 +80,8 @@ describe('watching the folder', () => {
     const { was, on } = standIn()
     let said = 0
     const stop = watchFolder('/served', () => (said += 1), 400, on)
-    expect(was).toMatchObject({ dir: '/served', persistent: false })
+    // Recursive: on macOS a plain watch hears nothing under `assets/next/`.
+    expect(was).toMatchObject({ dir: '/served', persistent: false, recursive: true })
     // Three writes, each inside the settle of the one before.
     was.heard()
     vi.advanceTimersByTime(300)
@@ -147,6 +151,84 @@ describe('watching the folder', () => {
     await new Promise((done) => setTimeout(done, 150))
     expect(said).toBe(0)
     expect(() => watchFolder(join(dir, 'not-here'), () => {})()).not.toThrow()
+  })
+})
+
+describe('following the page’s folder', () => {
+  function standIn() {
+    const was: { heard: (event: string, file: string | null) => void } = { heard: () => {} }
+    const on: Watch = (_dir, _options, heard) => {
+      was.heard = heard
+      return { on: () => {}, close: () => {} } as unknown as FSWatcher
+    }
+    return { was, on }
+  }
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('reads it again only once it has been quiet, so an edit of several files is one read', async () => {
+    vi.useFakeTimers()
+    const { was, on } = standIn()
+    let reads = 0
+    let told = 0
+    const stop = followAssets(
+      '/served',
+      {
+        refresh: async () => {
+          reads += 1
+          return true
+        },
+      },
+      () => (told += 1),
+      () => {},
+      QUIET_MS,
+      on,
+    )
+    // An agent saving three files, each well inside the quiet of the last.
+    was.heard('change', 'next/aside.js')
+    vi.advanceTimersByTime(QUIET_MS - 500)
+    was.heard('change', 'next/frame.css')
+    vi.advanceTimersByTime(QUIET_MS - 500)
+    was.heard('change', 'next/frame.js')
+    vi.advanceTimersByTime(QUIET_MS - 1)
+    expect(reads).toBe(0)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(reads).toBe(1)
+    expect(told).toBe(1)
+    stop()
+  })
+
+  it('tells no page about a read that was not taken', async () => {
+    vi.useFakeTimers()
+    const { was, on } = standIn()
+    let told = 0
+    const failed: unknown[] = []
+    let fail = false
+    followAssets(
+      '/served',
+      {
+        refresh: async () => {
+          if (fail) throw new Error('busy')
+          return false
+        },
+      },
+      () => (told += 1),
+      (error) => failed.push(error),
+      10,
+      on,
+    )
+    was.heard('change', 'next/boot.js')
+    await vi.advanceTimersByTimeAsync(10)
+    expect(told).toBe(0)
+    expect(failed).toEqual([])
+    // A read that threw is said, never passed off as nothing changed.
+    fail = true
+    was.heard('change', 'next/boot.js')
+    await vi.advanceTimersByTimeAsync(10)
+    expect(told).toBe(0)
+    expect(failed).toHaveLength(1)
   })
 })
 

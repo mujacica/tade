@@ -1,6 +1,7 @@
 // Installing the shell, updating it, and taking it off again — the page's half
 // of `sw.js`. A secure origin is the browser's rule (`OFFLINE_NEEDS_HTTPS`);
-// the page never reloads itself; signing out clears what is reachable and
+// a new shell is taken by itself only where nothing is typed and no menu is
+// open, and is otherwise a bar; signing out clears what is reachable and
 // `INSTALLED_IS_NOT_REVOCABLE` says what is not (add-away-surface).
 
 /** Every name this origin keeps of ours starts so: `installable.ts`'s (`test/offline.test.ts`). */
@@ -62,12 +63,20 @@ async function registered() {
   }
 }
 
+/** How often an open page asks whether its shell is still the machine's. */
+export const LOOK_EVERY_MS = 60_000
+
 /**
  * Register, or bring an existing registration up to date — always, which is
  * how an *off* reaches a phone; a new one only where the setting is on.
  * Answers `on`, `off`, `insecure`, `untrusted` or `cannot`; `told` hears `update` and `gone`.
+ *
+ * `quiet` says whether the page may be swapped under whoever is looking at it
+ * (`switch.js`'s `untouched`): a new shell is then taken at once, and otherwise
+ * it is the bar. Asked again on every look, so a page that was typed into is
+ * swapped once what was typed is sent.
  */
-export async function startInstall(shell, told) {
+export async function startInstall(shell, told, quiet = () => false) {
   // `insecure` a person can fix, where it is served from; `cannot` they cannot.
   if (self.isSecureContext !== true) return 'insecure'
   if (!installable()) return 'cannot'
@@ -82,9 +91,7 @@ export async function startInstall(shell, told) {
     }
   } else {
     // Not awaited: the page has a snapshot to ask for.
-    reg.update().catch(() => {
-      // Not worth a word: the page already says the machine is not answering.
-    })
+    askAgain(reg)
   }
   // The uninstalling worker says so, or a *new version* bar would stay up for it.
   navigator.serviceWorker.addEventListener('message', (event) => {
@@ -92,8 +99,74 @@ export async function startInstall(shell, told) {
       told('gone')
     }
   })
-  watch(reg, told)
+  watch(reg, told, quiet)
+  keepUp(reg, told, quiet)
   return shell !== null && shell.install === true ? 'on' : 'off'
+}
+
+/**
+ * Ask for the machine's worker again — on a timer, and whenever the page is
+ * looked at again — because a browser asks only on a navigation, and a
+ * home-screen app is seldom navigated. A shell that waits is taken here once
+ * the page is quiet.
+ */
+let keeping = false
+
+function keepUp(reg, told, quiet) {
+  // Once a page: `startInstall` is asked again when an unreached page opens.
+  if (keeping) return
+  keeping = true
+  const look = () => {
+    askAgain(reg)
+    pending(reg, told, quiet)
+  }
+  setInterval(look, LOOK_EVERY_MS)
+  globalThis.document?.addEventListener('visibilitychange', () => {
+    if (globalThis.document.visibilityState === 'visible') look()
+  })
+}
+
+/**
+ * The page's own files changed on the machine (the stream's `reload`).
+ * With a worker, it is asked for the new shell and `watch` takes it from
+ * there: answers `asked`. Without one a reload is all there is: `reload`
+ * where the page is quiet, `held` where it is not and a bar should ask.
+ */
+export async function shellChanged(quiet) {
+  const reg = await registered()
+  if (reg !== null && navigator.serviceWorker.controller !== null) {
+    askAgain(reg)
+    return 'asked'
+  }
+  return quiet() ? 'reload' : 'held'
+}
+
+/** Ask the machine for its worker, not awaited. */
+function askAgain(reg) {
+  reg.update().catch(() => {
+    // Not worth a word: the page already says the machine is not answering,
+    // and the next look asks again.
+  })
+}
+
+/** A shell waiting behind the one in charge: taken where the page is quiet, else the bar. */
+function pending(reg, told, quiet) {
+  const waiting = reg.waiting ?? null
+  if (waiting === null || navigator.serviceWorker.controller === null) return
+  if (quiet()) swap(waiting)
+  else told('update')
+}
+
+let swapping = false
+
+/** Tell a waiting worker to take over, and reload once it has — never before, which would land on the old shell. */
+function swap(waiting) {
+  if (swapping) return
+  swapping = true
+  navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), {
+    once: true,
+  })
+  waiting.postMessage({ tade: 'update' })
 }
 
 /**
@@ -108,26 +181,26 @@ export function refusedFor(err, protocol) {
   return protocol === 'https:' && err?.name === 'SecurityError' ? 'untrusted' : 'cannot'
 }
 
-/** A new shell waiting, said only where one is already in control: a first install replaces nothing. */
-function watch(reg, told) {
-  if (reg.waiting !== null && navigator.serviceWorker.controller !== null) told('update')
+/**
+ * A new shell waiting, taken or said only where one is already in control: a
+ * first install replaces nothing. A page that has just opened is quiet, so a
+ * reload or a reopen is the new shell.
+ */
+function watch(reg, told, quiet) {
+  pending(reg, told, quiet)
   reg.addEventListener('updatefound', () => {
     const coming = reg.installing
     if (coming === null) return
     coming.addEventListener('statechange', () => {
-      if (coming.state === 'installed' && navigator.serviceWorker.controller !== null) {
-        told('update')
-      }
+      if (coming.state === 'installed') pending(reg, told, quiet)
     })
   })
 }
 
 /**
- * Take the update, which is the one thing that reloads this page.
- *
- * Pressed, never automatic. The worker is told to stop waiting and the reload
- * waits for it to be in charge — reloading first would land back on the old
- * shell and look like a button that does nothing.
+ * Take the update, pressed on the bar — the way a page that was typed into
+ * takes one. The worker is told to stop waiting and the reload waits for it
+ * to be in charge (`swap`).
  */
 export async function takeUpdate() {
   const reg = await registered()
@@ -136,10 +209,7 @@ export async function takeUpdate() {
     location.reload()
     return
   }
-  navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), {
-    once: true,
-  })
-  waiting.postMessage({ tade: 'update' })
+  swap(waiting)
 }
 
 /** Everything this device keeps, gone — from the page, each half tried on its own. */

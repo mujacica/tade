@@ -61,7 +61,7 @@ import { type Sink, Streams } from './peers.ts'
 import { isPlain, plainNone, plainWanted } from './plain.ts'
 import { carryPush } from './pushed.ts'
 import { Receipts } from './receipts.ts'
-import { isServerCode, SETTLE_MS, serverDir, watchFolder } from './reloading.ts'
+import { followAssets, isServerCode, SETTLE_MS, serverDir, watchFolder } from './reloading.ts'
 import { askingOf, goneSignal, header, pathOf, queryOf, readBody, wentAway } from './request.ts'
 import { restartHere } from './restarted.ts'
 import { type Route, routeFor, routesFor } from './routes.ts'
@@ -1159,17 +1159,23 @@ export function webServer(opts: ServerOptions): WebServer {
         up.network === null || tls === null || network === null
           ? null
           : { fingerprint: tls.fingerprint, page: caUrlOf(up.network) }
-      // **Live reload, from the repository and asked for** (`reloading.ts`):
-      // the folder changed on disk, so what was read is dropped and every
-      // open page is told. An installed Tade is never this, and neither is a
-      // window from the shared checkout nobody set `TADE_LIVE_RELOAD` for.
+      // **Live reload, from the repository** (`reloading.ts`): once the
+      // folder has been quiet a moment it is read again — a whole shell or
+      // nothing — so `/sw.js` carries the new version and every open page is
+      // told. An installed Tade is never this.
       // Its own code is watched too, because that is never reloaded: once it
       // changed, every page is told Tade has to be restarted to serve it.
       if (opts.liveReload === true && bound.length > 0) {
-        const pages = watchFolder(assetsDir(), () => {
-          files.reset()
-          streams.reloadAll()
-        })
+        const pages = followAssets(
+          assetsDir(),
+          files,
+          () => streams.reloadAll(),
+          (error) =>
+            warn(
+              `the away view could not read its files again, so it serves the ones it had — ${String(error).slice(0, 200)}`,
+              assetsDir(),
+            ),
+        )
         const code = watchFolder(
           serverDir(),
           () => streams.restartAll(),

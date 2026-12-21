@@ -1,9 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { promisify } from 'node:util'
 import { brotliCompress, constants, gzip } from 'node:zlib'
-import { type Asset, assetFor, matchesEtag, readAssets } from './assets.ts'
+import { type Asset, assetFor, matchesEtag, readAssets, WORKER_FILE } from './assets.ts'
 import { headersFor } from './headers.ts'
-import { type Served, servedWorker } from './installable.ts'
+import { PAGES, type Served, servedWorker } from './installable.ts'
 import { header } from './request.ts'
 
 // The two answers that are a file: one out of the folder, and one with a line
@@ -11,10 +11,10 @@ import { header } from './request.ts'
 //
 // **Out of `server.ts` because it is a different subject**, and because the
 // two pieces of state it needs were two `let`s in a nine-hundred-line closure:
-// the asset map, read once, and the worker, built once. Both are fixed for the
-// life of a listener — the folder is read at `listen` and the setting is read
-// with the route table — so building either per request would be a handler
-// doing work, and the window draws on this thread.
+// the asset map, read once, and the worker, built once. Both are fixed until
+// the folder is read again — at `listen`, and from the repository once a
+// change to it has settled (`refresh`, `reloading.ts`) — so building either
+// per request would be a handler doing work, and the window draws on this thread.
 //
 // **Neither answers a refusal.** They answer `true` for *I wrote a response*
 // and `false` for *there is no such file*, and the listener turns the second
@@ -35,8 +35,24 @@ export interface Files {
   worker(req: IncomingMessage, res: ServerResponse): Promise<boolean>
   /** Every file, read once and shared: `listen` asks, so no first request waits for the folder. */
   read(): Promise<ReadonlyMap<string, Asset>>
-  /** Forget what was read, so the next request reads the folder again (`reloading.ts`). */
+  /** Forget what was read, so the next request reads the folder again. */
   reset(): void
+  /**
+   * Read the folder again and serve it from now on, but only a **whole**
+   * shell: one with no page or no worker in it keeps what was served, and so
+   * does a read that throws, which rejects (`reloading.ts`). True where the
+   * new read was taken.
+   */
+  refresh(): Promise<boolean>
+}
+
+/**
+ * Whether a read of the folder is a shell worth serving: both documents and
+ * the worker are in it. An agent half way through moving a file is a folder
+ * without one of them for a moment, and a phone handed that keeps it.
+ */
+export function wholeShell(assets: ReadonlyMap<string, Asset>): boolean {
+  return assets.has(WORKER_FILE) && Object.values(PAGES).every((name) => assets.has(name))
 }
 
 /**
@@ -71,6 +87,16 @@ export function filesFor(opts: { serving: boolean; reading?: typeof readAssets }
       assets = null
       worker = null
       packed = packing()
+    },
+    async refresh() {
+      // A read that throws is the caller's to say (`followAssets`); what was
+      // served stays, because nothing here is replaced until the read is whole.
+      const fresh = await reading()
+      if (!wholeShell(fresh)) return false
+      assets = Promise.resolve(fresh)
+      worker = null
+      packed = packing()
+      return true
     },
     async asset(req, res, path, hears = false) {
       // Taken before the read: one a `reset` overtook is compressed for this
@@ -115,8 +141,8 @@ export function filesFor(opts: { serving: boolean; reading?: typeof readAssets }
     async worker(req, res) {
       const from = read()
       const all = await from
-      // Made once and kept: the files and the setting are both fixed for the
-      // life of a listener. Still null afterwards is a folder with no worker
+      // Made once and kept until the folder is read again: the files and the
+      // setting decide it, and neither moves in between. Still null afterwards is a folder with no worker
       // in it — a broken install, answered like any other file that is not
       // there.
       //

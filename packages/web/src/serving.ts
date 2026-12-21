@@ -118,11 +118,11 @@ export interface ServerOptions {
    */
   readingFor: (reach: Reach) => WebReading
   /**
-   * Watch the page's own files and tell open pages when they change
-   * (`reloading.ts`). The window's own listener asks for it; a test or the
-   * browser harness does not, so a file somebody else saves mid-run reloads
-   * nothing under them. The window asks only from the repository, and only
-   * where `TADE_LIVE_RELOAD=1` started it (`liveReloadAsked`).
+   * Watch the page's own files, read them again once they settle and tell
+   * open pages (`reloading.ts`). The window's own listener asks for it; a
+   * test or the browser harness does not, so a file somebody else saves
+   * mid-run reloads nothing under them. The window asks only from the
+   * repository (`liveReloads`).
    */
   liveReload?: boolean
   /**
