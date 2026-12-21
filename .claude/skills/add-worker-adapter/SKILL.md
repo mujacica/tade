@@ -20,8 +20,9 @@ contract it explains is the same. Read "pi", "Claude Code" or "Codex" below as h
 you will find. What is still true of them:
 
 - **An old record still reads.** A journal line naming one is a run of that harness (`runFactsOf`),
-  and a sign-in, plan reading or account an older Tade filed as `claude-code` is durable's
-  (`signsInAs`, `core/src/borrows.ts`); a config naming one reads as `durable` and says so (`gone.ts`).
+  a lane or task file naming one reads as durable where that state is loaded (`harnessNow`), and a
+  sign-in, plan reading or account an older Tade filed as `claude-code` is durable's (`signsInAs`,
+  `core/src/borrows.ts`); a config naming one reads as `durable` and says so (`gone.ts`).
 - **Claude is reached through the Claude Code a person is signed in to** (`pi-claude-code`,
   vendored), so durable's accounts are Claude Code's folders (`claude-sign-in.ts`); every other
   provider is signed in pi's way (`pi-models.ts`, `~/.pi/agent`).

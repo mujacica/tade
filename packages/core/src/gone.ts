@@ -129,6 +129,11 @@ export const ONE_HARNESS =
 /** The harnesses there were, beside the one there is. */
 const GONE_HARNESSES = ['pi', 'claude-code', 'codex', 'acp', 'grok', 'opencode'] as const
 
+/** A harness named in persisted state reads as the one there is now; an unknown name stays unknown. */
+export function harnessNow(harness: string): string {
+  return GONE_HARNESSES.some((one) => one === harness) ? 'durable' : harness
+}
+
 /**
  * What became of tmux as a place for lanes: an agent is not in a lane any more, only viewed
  * through one, and it works on when Tade closes in its agent host. A lane is Tade's own terminal.

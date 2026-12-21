@@ -26,6 +26,7 @@ import {
   fallbackIn,
   finishedFrom,
   GIVE_UP,
+  harnessNow,
   type IntakeCandidate,
   isAccountOf,
   type LaneId,
@@ -3422,7 +3423,8 @@ export class Workbench {
   /** The harness a task's agent runs in: its own choice, else the route for its project, size and role. */
   private async harnessOf(task: string): Promise<string> {
     const { harness, role, size, source } = await this.taskRoute(task)
-    if (harness) return harness
+    // A task file outlives the harness it named, as a lane record does.
+    if (harness) return harnessNow(harness)
     const project = task.split('/')[0] ?? ''
     return resolveRoute(this.config, {
       project,

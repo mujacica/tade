@@ -127,7 +127,7 @@ describe('the lane registry, across a restart', () => {
       expect(back.lost).toBeUndefined()
     })
 
-    it('keeps the harness an agent was started in, through closing and putting it back', async () => {
+    it('reads a retired harness as durable through closing and putting the lane back', async () => {
       const first = await session(new PtyDriver({ scrollback: 200 }))
       taskFile('app/claude')
       await first.spawn({
@@ -142,9 +142,9 @@ describe('the lane registry, across a restart', () => {
       await first.detach()
 
       const second = await session(new PtyDriver({ scrollback: 200 }))
-      expect(second.get('app/claude/agent' as LaneId)?.harness).toBe('claude-code')
+      expect(second.get('app/claude/agent' as LaneId)?.harness).toBe('durable')
       const back = await second.relaunch('app/claude/agent' as LaneId)
-      expect(back.harness).toBe('claude-code')
+      expect(back.harness).toBe('durable')
     })
 
     it('says why it is gone, in terms of what the driver can do', async () => {

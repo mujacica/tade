@@ -6,6 +6,7 @@ import {
   type Config,
   type GivesWay,
   givesWay,
+  harnessNow,
   type LaneId,
   LaneKind,
   lastingNode,
@@ -245,7 +246,11 @@ export class LaneRegistry {
   private async reconcile(): Promise<void> {
     const reachable = await this.reachable()
     const parsed = LaneFile.safeParse(await readJson(this.path))
-    for (const lane of parsed.success ? parsed.data.lanes : []) {
+    for (const stored of parsed.success ? parsed.data.lanes : []) {
+      // A lane file outlives the harness that wrote it. Heal a retired name as
+      // config does, so every later stop or reopen asks the adapter there is;
+      // the save below writes it back. Journal history keeps its own name.
+      const lane = stored.harness ? { ...stored, harness: harnessNow(stored.harness) } : stored
       const handle = reachable.get(lane.id)
       reachable.delete(lane.id)
       if (!handle && forgettable(this.home, lane)) continue
