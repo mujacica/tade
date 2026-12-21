@@ -457,6 +457,92 @@ describe('a linked server in the project list', () => {
     await until(said('its tab along the top'), () => /next\]\s*\[ shop/.test(top()), 20_000)
   }
 
+  it.each([
+    { queued: false, sized: true },
+    { queued: true, sized: true },
+    { queued: true, sized: false },
+  ])(
+    'starts linked work from its menu (queued=$queued, sizes=$sized)',
+    async ({ queued, sized }) => {
+      const task = 'shop/first-run'
+      const servers = source([
+        {
+          ...NEXT,
+          lines: [
+            {
+              seq: 1,
+              ts: at(1),
+              type: 'task_created',
+              task,
+              detail: {},
+              now: { task: 'r1', project: 'p1' },
+            },
+          ],
+          standing: new Map([
+            [
+              'shop',
+              {
+                queued: queued
+                  ? [{ task, told: 'refunds', cut: 0, after: [], parked: true, rev: 'w1' }]
+                  : [],
+                queuedMore: 0,
+                schedules: [],
+                schedulesMore: 0,
+                checks: null,
+                checksSaid: null,
+                ...(sized
+                  ? {
+                      startSizes: [
+                        {
+                          task,
+                          current: 'small',
+                          choices: [
+                            { size: 'small', model: 'server-flash' },
+                            { size: 'medium', model: 'server-sol' },
+                            { size: 'large', model: 'server-opus' },
+                          ],
+                        },
+                      ],
+                    }
+                  : {}),
+              },
+            ],
+          ]),
+        },
+      ])
+      await wired.start({ linkedServers: servers })
+      await standOnNext()
+      await until(said('the work on the server'), () => wired.sidebar().includes('first-run'))
+      menuOf('first-run')
+      const label = queued ? 'Start now' : 'Start agent'
+      await until(said('the Start menu'), () => rows().some((row) => row.includes(label)))
+      const start = wired.find(label)
+      wired.click(start.col + 1, start.row)
+      if (sized) {
+        await until(said('the remote models in the picker'), () =>
+          rows().some((row) => row.includes('Large · server-opus')),
+        )
+        expect(servers.asked).toEqual([])
+        // Enter picks the server's current size, not the laptop's default.
+        terminal.press('\r')
+      }
+      await until(said('Start asked of the server'), () => servers.asked.length > 0)
+      expect(servers.asked).toEqual([
+        {
+          verb: queued ? 'queue' : 'start',
+          body: {
+            task,
+            was: 'r1',
+            rev: 1,
+            key: expect.any(String),
+            ...(queued ? { change: 'start' } : {}),
+            ...(sized ? { size: 'small' } : {}),
+          },
+        },
+      ])
+    },
+  )
+
   /** Press a tab on the lower pane's row of tabs. */
   function tab(label: string): void {
     const lines = rows()

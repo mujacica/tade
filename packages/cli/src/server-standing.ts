@@ -1,6 +1,7 @@
+import { sizesForTask } from '@tade/app/wire/start-size'
 import type { StandingDoors } from '@tade/app/wire/web'
 import { queuedRev, timerRev } from '@tade/app/wire/web-plain-work'
-import type { QueueState } from '@tade/core'
+import { agentStarted, type Config, type QueueState, type TadeEvent } from '@tade/core'
 import { MAX_FRAME } from '@tade/protocol/frames'
 import {
   BECAUSE_MOST,
@@ -8,9 +9,14 @@ import {
   type ProjectStanding,
   type QueuedState,
   SCHEDULE_TOLD_MOST,
+  START_MODEL_MOST,
+  START_SIZE_TASKS_MOST,
+  type TaskStartSizes,
   TOLD_MOST,
 } from '@tade/protocol/standing'
+import { cleanText } from '@tade/web'
 import { clockRev } from '@tade/web/desk'
+import type { TaskRow } from '@tade/web/protocol'
 import { type ChecksPage, TREE_WHYS } from '@tade/web/trees'
 
 // Where one project stands past its tasks, as a Tade Server's own Tade says it
@@ -32,11 +38,15 @@ export const noProject = (project: string): string =>
 export async function standingOf(
   doors: StandingDoors,
   project: string,
+  sizesOf?: () => Promise<TaskStartSizes[]>,
 ): Promise<ProjectStanding | string> {
   if (!doors.projects().includes(project)) return noProject(project)
   const views = new Map(doors.views().map((one) => [one.id, one]))
   const states = doors.queueStates()
-  const page = await doors.checks(project).catch((err: unknown) => err)
+  const [page, startSizes] = await Promise.all([
+    doors.checks(project).catch((err: unknown) => err),
+    sizesOf?.(),
+  ])
   const checks = page instanceof Error || typeof page !== 'object' ? null : (page as ChecksPage)
   const standing: ProjectStanding = {
     project,
@@ -99,8 +109,39 @@ export async function standingOf(
             rev: checks.rev,
           },
     checksSaid: checksSaid(page),
+    ...(startSizes?.length ? { startSizes } : {}),
   }
   return fitStanding(standing, ROOM)
+}
+
+/** First starts only: reopening keeps the conversation and model it already has. */
+export async function startSizesOf(
+  project: string,
+  tasks: readonly TaskRow[],
+  events: readonly TadeEvent[],
+  home: string,
+  config: Config,
+): Promise<TaskStartSizes[]> {
+  const started = new Set(events.filter(agentStarted).map((one) => one.task))
+  const eligible = tasks
+    .filter(
+      (one) =>
+        one.project === project && !one.finished && one.lane === 'none' && !started.has(one.id),
+    )
+    .slice(0, START_SIZE_TASKS_MOST)
+  return Promise.all(
+    eligible.map(async ({ id: task }) => {
+      const { current, choices } = await sizesForTask(home, config, task)
+      return {
+        task,
+        current,
+        choices: choices.map(({ size, model }) => ({
+          size,
+          model: cleanText(model, []).text.slice(0, START_MODEL_MOST),
+        })),
+      }
+    }),
+  )
 }
 
 /** Why there are no checks to draw, in words; null where there are. */

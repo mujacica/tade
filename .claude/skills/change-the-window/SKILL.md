@@ -1152,7 +1152,10 @@ one in the lower pane. It is the only other machine the window draws; no Tade li
   the page to press it on and waits up to `PRESS_MS`; this window holds no passkey. **"Nothing was
   done" is said only where nothing can have been asked** (a server not linked now); one that did not
   answer in time may have done it, and is said to. Where the server has said no `was`, every verb is
-  off with why.
+  off with why. First-start size choices come from the server's `look` (`ProjectStanding.startSizes`,
+  sent only to a client that says `startSizes` in its hello). The same picker uses the server's
+  model labels and current size; selection adds only `size` to `start` or `queue` / `start`.
+  Without choices, Start asks the server directly, as before.
 - **With a server linked, the `+` asks where first** (`wire/new-where.ts`, the `new-where` menu):
   this machine's row first, so enter does what the `+` did before there was a server (`newAgent`),
   then a row per project on each server, and one that takes nothing now off with why. A server's

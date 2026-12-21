@@ -435,6 +435,16 @@ export async function pressThere(ctx, place, task, verb) {
     return `${place?.name ?? 'That machine'} no longer lists ${task}.`
   const body = bodyThere(verb, place, agent, keyOf())
   if (body === null) return `${place.name} has not said enough about ${task} to act on it yet.`
+  if (verb === 'start' && place.kind === 'server') {
+    if (agent.startSizes) {
+      const { sizeForThere } = await import('./start-size.js')
+      const picked = await sizeForThere(agent.startSizes)
+      if (picked.cancelled) return ''
+      if (picked.size) body.size = picked.size
+    }
+    if (agent.queued && agent.can.includes('queue'))
+      return (await deliver(ctx, 'queue', { ...body, change: 'start' })).said
+  }
   return (await deliver(ctx, verb, body)).said
 }
 

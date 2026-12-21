@@ -16,6 +16,19 @@ export async function sizeForStart(ctx, row, queued) {
   return pick(item.startSizes)
 }
 
+/** No choices from a linked server means Start as before, without a dialog. */
+export function sizeForThere(offer) {
+  if (!offer?.choices.length) return {}
+  return pick(
+    offer.choices.map(({ size, model }) => ({
+      id: size,
+      label: size[0].toUpperCase() + size.slice(1),
+      note: model,
+      current: size === offer.current,
+    })),
+  )
+}
+
 function pick(choices) {
   const title = 'Start on which size?'
   const node = dialogOf('wmenu', title)

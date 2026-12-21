@@ -87,6 +87,7 @@ function agentOf(agent: Machine['projects'][number]['agents'][number]): PlaceAge
     rev: agent.rev,
     queued: agent.queued,
     parked: agent.parked,
+    ...(agent.startSizes === undefined ? {} : { startSizes: agent.startSizes }),
     can: agent.can,
     cannot: agent.cannot,
   }

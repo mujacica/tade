@@ -37,6 +37,33 @@ async function acts(
 }
 
 describe('what a device may ask the server to do', () => {
+  it('passes the chosen first-start size to the same acting half as Away', async () => {
+    const { acts: server } = await acts()
+    const started: Parameters<WebActing['start']>[0][] = []
+    const acting = {} as WebActing
+    acting.start = async (call) => {
+      started.push(call)
+      return { did: true, rev: 'r2', said: 'started' }
+    }
+    server.hold(me.user, acting)
+    const body = { task: 'pay/fix', was: 'r1', key: key(), rev: 0 }
+    expect(await server.act(me, 'start', { ...body, size: 'giant' })).toMatchObject({
+      refused: 'malformed',
+    })
+    expect(await server.act(me, 'start', { ...body, size: 'small' })).toMatchObject({
+      refused: null,
+      outcome: { did: true },
+    })
+    expect(await server.act(me, 'start', { ...body, key: key() })).toMatchObject({
+      refused: null,
+      outcome: { did: true },
+    })
+    expect(started).toEqual([
+      { task: body.task, was: body.was, size: 'small' },
+      { task: body.task, was: body.was },
+    ])
+  })
+
   it('parks a task once, says so in the journal, and refuses a screen that is out of date', async () => {
     const { home, acts: server, lines } = await acts()
     const was = (await serverTaskRev(home, 'pay/fix'))!

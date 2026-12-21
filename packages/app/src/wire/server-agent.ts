@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import type { TaskSize } from '@tade/core'
 import { attachedFrom, attachedTo } from '@tade/workbench/attached'
 import type { Frame } from '../frame.ts'
 import { schedulesOf } from '../machine-there.ts'
@@ -42,6 +43,7 @@ import {
 } from './context.ts'
 import type { ServerPress } from './server-acts.ts'
 import { ServerTerminals } from './server-terminals.ts'
+import { askStartSize } from './start-size.ts'
 
 // An agent on a linked Tade Server, opened from this window: looked at, typed
 // into, told something, and stopped, parked or started — every one of them
@@ -99,7 +101,7 @@ export interface ThereDoor {
   /** Its menu: an agent's or queued work's, as here (`thereItems`). */
   taskItems(id: string): readonly MenuItem[]
   /** An item of that menu, or a control on its row (`queue-start`, `remove`…), carried there. */
-  fromTaskMenu(id: string, item: string): Promise<void>
+  fromTaskMenu(id: string, item: string, size?: TaskSize): Promise<void>
   /**
    * Pressed: looked at, as an agent here is focused by a press. `toggle` is
    * false for an opener that has already moved the whole selection to it.
@@ -400,7 +402,7 @@ export class ServerAgents implements Subject, ThereDoor {
     this.wire.draw()
   }
 
-  async fromTaskMenu(id: string, item: string): Promise<void> {
+  async fromTaskMenu(id: string, item: string, size?: TaskSize): Promise<void> {
     const found = this.found(id)
     if (found?.agent == null) return this.say(`${refOf(id).id} is not there any more`)
     const { machine, agent } = found
@@ -414,7 +416,20 @@ export class ServerAgents implements Subject, ThereDoor {
         if (elsewhereOf(this.wire.state)?.agent !== agent.id) this.look(id)
         return
       case 'start':
-        return this.on(id, 'start', {})
+      case 'queue-start': {
+        const offer = agent.startSizes
+        if (size === undefined && offer !== undefined) {
+          askStartSize(this.wire, { for: 'agent', id }, offer.choices, offer.current)
+          return
+        }
+        if (size !== undefined && !offer?.choices.some((one) => one.size === size)) {
+          return this.say(`${name} on ${machine.name} no longer offers that start`)
+        }
+        return this.on(id, agent.queued ? 'queue' : 'start', {
+          ...(agent.queued ? { change: 'start' } : {}),
+          ...(size === undefined ? {} : { size }),
+        })
+      }
       case 'stop':
         return this.on(id, 'stop', { confirm: true })
       case 'mark-done':

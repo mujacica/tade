@@ -1,7 +1,8 @@
-import type { AgentMark, QueueState } from '@tade/core'
+import type { AgentMark, QueueState, TaskSize } from '@tade/core'
 import { whereYouWere } from './layout.ts'
 import type { MachineDetail } from './machine-there.ts'
 import { type AppState, focusTask, onMachine, selectProject } from './model.ts'
+import type { StartSizeChoice } from './start-size.ts'
 
 // The linked Tade Servers' projects, as the window draws them.
 //
@@ -56,6 +57,8 @@ export interface RemoteAgent {
   rev: string | null
   /** Whether somebody set it aside there. */
   parked: boolean
+  /** First-start choices resolved on that server; absent when it did not offer them. */
+  startSizes?: { current: TaskSize; choices: readonly StartSizeChoice[] }
   /**
    * What it runs on, as that machine's lines said: the harness its box was
    * started with, and the model its newest call went to. Absent where nothing
@@ -339,7 +342,7 @@ export function ageThere(agent: RemoteAgent, machine: Machine, now: number): num
  * the server said, and an age would make the list a question of the clock.
  */
 export function listedThere(agent: RemoteAgent): boolean {
-  if (agent.queued || agent.parked) return true
+  if (agent.queued || agent.parked || agent.startSizes !== undefined) return true
   return (
     agent.mark === 'parked' ||
     agent.mark === 'working' ||

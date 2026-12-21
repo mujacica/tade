@@ -177,6 +177,8 @@ export const CAPABILITIES = [
   'turns',
   /** It says where a project's queued work, schedules and checks stand (`look`). */
   'looks',
+  /** The client reads first-start size choices in a `looked` frame. */
+  'startSizes',
   /** It says what waits on the person and how each project's queue stands (`glance`). */
   'glances',
   /** It moves a session's end on an open socket (`renew`), rather than ending the socket with it. */

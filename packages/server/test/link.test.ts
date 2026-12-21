@@ -4,7 +4,7 @@ import { connect } from 'node:net'
 import { join } from 'node:path'
 import { taskDir } from '@tade/core/home'
 import { LinkClient, LOGIN_LAPSED, SESSION_REFUSED } from '@tade/protocol/client'
-import { serverConformance } from '@tade/protocol/conformance'
+import { serverConformance, startSizesFor } from '@tade/protocol/conformance'
 import { sessionProof } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce, waitToBeLinked } from '@tade/protocol/linking'
@@ -221,6 +221,7 @@ serverConformance('Tade Server', async () => {
               schedulesMore: 0,
               checks: null,
               checksSaid: 'its checks could not be read there',
+              startSizes: [startSizesFor('pay/next')],
             },
       )
       return 'pay'

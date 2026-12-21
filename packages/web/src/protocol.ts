@@ -1,4 +1,4 @@
-import { AGENT_MARKS, DONE_RULES, ReviewState, TaskState } from '@tade/core'
+import { AGENT_MARKS, DONE_RULES, ReviewState, TaskSize, TaskState } from '@tade/core'
 import { z } from 'zod'
 import { AGENT_LANES, HOWS } from './acting.ts'
 import { API_KEYS_MOST, ApiKeyRowSchema } from './api-keys.ts'
@@ -845,6 +845,12 @@ export const PlaceAgentRowSchema = z.strictObject({
   rev: z.string().max(64).nullable(),
   queued: z.boolean(),
   parked: z.boolean(),
+  startSizes: z
+    .strictObject({
+      current: TaskSize,
+      choices: z.array(z.strictObject({ size: TaskSize, model: z.string().max(200) })).length(3),
+    })
+    .optional(),
   ...PlaceVerbs,
 })
 export type PlaceAgentRow = z.infer<typeof PlaceAgentRowSchema>

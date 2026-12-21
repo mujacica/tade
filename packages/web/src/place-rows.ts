@@ -54,6 +54,17 @@ function agentRow(agent: PlaceAgent): PlaceAgentRow {
     rev: cutOr(agent.rev, 64),
     queued: agent.queued,
     parked: agent.parked,
+    ...(agent.startSizes === undefined
+      ? {}
+      : {
+          startSizes: {
+            current: agent.startSizes.current,
+            choices: agent.startSizes.choices.map(({ size, model }) => ({
+              size,
+              model: model.slice(0, 200),
+            })),
+          },
+        }),
     can: verbs(agent.can),
     cannot: refusals(agent.cannot),
   }

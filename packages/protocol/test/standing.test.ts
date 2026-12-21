@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { startSizesFor } from '../src/conformance.ts'
 import {
   fitStanding,
   ProjectStanding,
@@ -30,6 +31,15 @@ const standing = (schedules: ScheduleNow[]): ProjectStanding => ({
   schedulesMore: 0,
   checks: null,
   checksSaid: null,
+})
+
+it('leaves out extra size choices before shortening or dropping other standing rows', () => {
+  const base = standing([schedule('a', { prompt: 'Read the logs.' })])
+  const first = { ...base, startSizes: [startSizesFor('tade/first')] }
+  const both = { ...first, startSizes: [...first.startSizes, startSizesFor('tade/second')] }
+  const most = new TextEncoder().encode(JSON.stringify(first)).length
+  expect(ProjectStanding.parse(fitStanding(both, most))).toEqual(first)
+  expect(fitStanding(both, most - 1)).toEqual(base)
 })
 
 describe('a schedule in a look', () => {

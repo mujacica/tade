@@ -1,4 +1,4 @@
-import type { AgentMark } from '@tade/core'
+import type { AgentMark, TaskSize } from '@tade/core'
 import type { From, Outcome } from './acting.ts'
 import type { HereView } from './viewed.ts'
 
@@ -61,6 +61,11 @@ export interface PlaceAgent {
   /** It is queued work there, waiting to start. */
   queued: boolean
   parked: boolean
+  /** The choices for starting on that machine, when it sent them. */
+  startSizes?: {
+    current: TaskSize
+    choices: readonly { size: TaskSize; model: string }[]
+  }
   /** The verbs the place may be asked of it now. */
   can: readonly string[]
   /** The ones it may not, each with why, as text. */

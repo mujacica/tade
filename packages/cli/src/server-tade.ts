@@ -51,7 +51,7 @@ import { heldIntake } from './server-intake.ts'
 import { serverKnowledge } from './server-knowledge.ts'
 import { peeker } from './server-peek.ts'
 import { reviewOfTask } from './server-reviews.ts'
-import { standingOf } from './server-standing.ts'
+import { standingOf, startSizesOf } from './server-standing.ts'
 
 // Your Tade, on a server (design §4): today's whole Tade with no screen — the
 // heart (`@tade/app/heart`) over a workbench, the orchestrator and its tools —
@@ -714,7 +714,17 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // And where each project stands past its tasks — its queued work, schedules
     // and checks, each with the `was` those verbs compare — asked by `look`.
     const standing = heart.away.standingDoors()
-    const unlooked = server.looks.hold(user, (project) => standingOf(standing, project))
+    const unlooked = server.looks.hold(user, (project) =>
+      standingOf(standing, project, () =>
+        startSizesOf(
+          project,
+          heart.away.own()?.tasks ?? [],
+          heart.live?.queueFacts().events ?? [],
+          home,
+          heart.wire.opts.config,
+        ),
+      ),
+    )
     // And what waits on the person and how each queue stands — the Desk's
     // "For you" and a project's queue — off the away view's own projection.
     const unglanced = server.glances.hold(user, async () => glanceOf(heart.away.own()))

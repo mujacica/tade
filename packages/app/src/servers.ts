@@ -1,5 +1,5 @@
 import type { AgentMark, QueueState, TadeEvent } from '@tade/core'
-import { printable, printableLines, refusalOf, refusedReason } from '@tade/core/pure'
+import { agentStarted, printable, printableLines, refusalOf, refusedReason } from '@tade/core/pure'
 import type { PlaceReadAsk } from '@tade/web/places'
 import type { HereReport } from '@tade/web/reported'
 import type { HereView } from '@tade/web/viewed'
@@ -141,6 +141,7 @@ export interface ServerFold {
 
 /** One project's standing, as a server's `look` answers it. */
 export interface StandingHeld {
+  startSizes?: readonly (NonNullable<RemoteAgent['startSizes']> & { task: string })[]
   queued: readonly {
     task: string
     told: string
@@ -506,6 +507,8 @@ const WENT_THROUGH: ReadonlySet<string> = new Set(['usage', 'egress_mended'])
 export interface TaskSeen {
   id: string
   mark: AgentMark
+  /** A start already streamed takes precedence over a look that offered to start it. */
+  started: boolean
   /** Why it is drawn so, where its mark alone does not say it (`REASON_OF`): null where it does. */
   why: string | null
   /** Its model calls were refused for want of a credential, and nothing has gone through since. */
@@ -540,6 +543,10 @@ export function serverMachine(held: ServerHeld): Machine {
         ? standing.get(project)?.queued.find((one) => one.task === task.id)
         : undefined
     const startAt = waiting?.at === undefined ? Number.NaN : Date.parse(waiting.at)
+    const sizes =
+      task.started || task.mark === 'done'
+        ? undefined
+        : standing.get(project)?.startSizes?.find((one) => one.task === task.id)
     agents.push({
       id: task.id,
       name: text(name, NAME_MOST),
@@ -565,6 +572,17 @@ export function serverMachine(held: ServerHeld): Machine {
       movedAt: task.movedAt,
       rev,
       parked: waiting?.parked ?? false,
+      ...(sizes === undefined
+        ? {}
+        : {
+            startSizes: {
+              current: sizes.current,
+              choices: sizes.choices.map(({ size, model }) => ({
+                size,
+                model: text(model, SAID_MOST),
+              })),
+            },
+          }),
       ...(task.harness === null && task.model === null && task.context === null
         ? {}
         : { runsOn: runsOnOf(task) }),
@@ -647,6 +665,7 @@ export function foldLines(into: ServerFold, lines: Iterable<ServerLine>): Server
     const seen = tasks.get(line.task) ?? {
       id: line.task,
       mark: 'stopped' as AgentMark,
+      started: false,
       why: null,
       refused: false,
       title: null,
@@ -660,6 +679,7 @@ export function foldLines(into: ServerFold, lines: Iterable<ServerLine>): Server
     tasks.set(line.task, {
       ...seen,
       ...markFrom(line, seen),
+      started: seen.started || agentStarted(line),
       title: title === '' ? seen.title : title,
       movedAt: Number.isFinite(at) ? at : seen.movedAt,
       rev: line.now === undefined ? seen.rev : revOf(line.now.task),

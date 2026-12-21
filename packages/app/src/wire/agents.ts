@@ -299,7 +299,10 @@ export class Agents implements Subject {
         title: () => 'Start on which size?',
         items: sizeItems,
         choose: async ({ task }, item) => {
-          await this.openAgent(task, true, TaskSize.parse(item))
+          const size = TaskSize.parse(item)
+          const door = this.doorFor(task)
+          if (door) return door.fromTaskMenu(task, 'start', size)
+          await this.openAgent(task, true, size)
         },
       },
       task: {

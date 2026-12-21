@@ -124,6 +124,20 @@ export const ChecksNow = z.strictObject({
 })
 export type ChecksNow = z.infer<typeof ChecksNow>
 
+/** First-start choices are extra to the standing; they never displace a queued row. */
+export const START_SIZE_TASKS_MOST = 64
+export const START_MODEL_MOST = 200
+const Size = z.enum(['small', 'medium', 'large'])
+const TaskStartSizes = z.strictObject({
+  task: z.string().min(3).max(300),
+  current: Size,
+  choices: z
+    .array(z.strictObject({ size: Size, model: z.string().max(START_MODEL_MOST) }))
+    .length(3)
+    .refine((choices) => new Set(choices.map((one) => one.size)).size === 3),
+})
+export type TaskStartSizes = z.infer<typeof TaskStartSizes>
+
 /** Everything a look says of one project. */
 export const ProjectStanding = z.strictObject({
   project: ProjectName,
@@ -135,6 +149,8 @@ export const ProjectStanding = z.strictObject({
   /** Null where they could not be read now, with why. */
   checks: ChecksNow.nullable(),
   checksSaid: z.string().max(300).nullable(),
+  /** Only for tasks that have never started, and clients whose hello says `startSizes`. */
+  startSizes: z.array(TaskStartSizes).max(START_SIZE_TASKS_MOST).optional(),
 })
 export type ProjectStanding = z.infer<typeof ProjectStanding>
 
@@ -143,8 +159,9 @@ export type ProjectStanding = z.infer<typeof ProjectStanding>
  * the last rows of the longer list, each counted — never more than it says.
  */
 export function fitStanding(standing: ProjectStanding, most: number): ProjectStanding {
+  const { startSizes, ...base } = standing
   let out: ProjectStanding = {
-    ...standing,
+    ...base,
     queued: standing.queued.slice(0, 64),
     queuedMore: standing.queuedMore + Math.max(0, standing.queued.length - 64),
     schedules: standing.schedules.slice(0, 64),
@@ -175,5 +192,14 @@ export function fitStanding(standing: ProjectStanding, most: number): ProjectSta
         ? { ...out, queued: out.queued.slice(0, -1), queuedMore: out.queuedMore + 1 }
         : { ...out, schedules: out.schedules.slice(0, -1), schedulesMore: out.schedulesMore + 1 }
   }
-  return out
+  if (!startSizes?.length) return out
+  const choices: TaskStartSizes[] = []
+  const encoder = new TextEncoder()
+  let bytes = size({ ...out, startSizes: [] })
+  for (const one of startSizes.slice(0, START_SIZE_TASKS_MOST)) {
+    bytes += encoder.encode(JSON.stringify(one)).length + (choices.length ? 1 : 0)
+    if (bytes > most) break
+    choices.push(one)
+  }
+  return choices.length === 0 ? out : { ...out, startSizes: choices }
 }

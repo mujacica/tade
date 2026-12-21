@@ -10,6 +10,7 @@ import {
 } from './client.ts'
 import {
   BYE_CODE,
+  type Capability,
   type ClientFrame,
   type Cursor,
   type DeviceKind,
@@ -36,6 +37,7 @@ import {
 } from './place.ts'
 import { SCRIPTED_LANE, ScriptedServer } from './scripted.ts'
 import type { NodeSession } from './serve.ts'
+import type { TaskStartSizes } from './standing.ts'
 
 // `tade/1`'s two conformance suites (design §8.4): **every server against a
 // scripted client, and every client against a scripted server**, so the two
@@ -298,10 +300,11 @@ async function sessionOf(server: ServerUnderTest, device: Held): Promise<string>
 async function welcomed(
   server: ServerUnderTest,
   token: string,
+  caps: Partial<Record<Capability, boolean>> = { streams: true },
 ): Promise<{ raw: Raw; welcome: Extract<ServerFrame, { t: 'welcome' }> }> {
   const raw = new Raw(server.url)
   await raw.opened()
-  raw.send({ t: 'hello', v: PROTOCOL, session: token, caps: { streams: true }, why: {} })
+  raw.send({ t: 'hello', v: PROTOCOL, session: token, caps, why: {} })
   return { raw, welcome: await raw.next('welcome') }
 }
 
@@ -317,6 +320,16 @@ async function backlog(raw: Raw, sub: string): Promise<{ items: Item[]; caught: 
   raw.frames.splice(0, at + 1, ...kept)
   return { items, caught: caught.at }
 }
+
+export const startSizesFor = (task: string): TaskStartSizes => ({
+  task,
+  current: 'large',
+  choices: [
+    { size: 'small', model: 'server-flash' },
+    { size: 'medium', model: 'server-sol' },
+    { size: 'large', model: 'server-opus' },
+  ],
+})
 
 const key = () => Math.random().toString(36).slice(2).padEnd(12, 'x')
 
@@ -440,8 +453,8 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
   describe(`tade/1 server conformance: ${name}`, () => {
     let server: ServerUnderTest
     const sockets: Raw[] = []
-    const socket = async (token: string) => {
-      const got = await welcomed(server, token)
+    const socket = async (token: string, caps?: Partial<Record<Capability, boolean>>) => {
+      const got = await welcomed(server, token, caps)
       sockets.push(got.raw)
       return got
     }
@@ -750,6 +763,13 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(looked.standing.queued.length + looked.standing.schedules.length).toBeGreaterThan(0)
       raw.send({ t: 'look', id: 'l3', project: 'no-such-project' })
       expect((await raw.next('refused', (frame) => frame.id === 'l3')).why).toBeTruthy()
+      // Only clients that can parse the new field get it on the same frame.
+      expect(looked.standing).not.toHaveProperty('startSizes')
+      const modern = await socket(await sessionOf(server, device), { startSizes: true })
+      modern.raw.send({ t: 'look', id: 'l4', project })
+      expect((await modern.raw.next('looked')).standing.startSizes).toEqual([
+        startSizesFor(`${project}/next`),
+      ])
     })
 
     it('says what waits on you, each task with the revision its verbs echo', async () => {
@@ -1692,6 +1712,11 @@ export function clientConformance(name: string, make: ClientMaker): void {
       expect(await client.look('demo')).toMatchObject({
         queued: [{ task: 'demo/next', rev: 'w1' }],
       })
+      const before = await client.look('demo')
+      expect(before).not.toHaveProperty('startSizes')
+      const sizes = startSizesFor('demo/next')
+      server.backend.standings.set('demo', { ...before, startSizes: [sizes] })
+      expect((await client.look('demo')).startSizes).toEqual([sizes])
       await expect(client.look('elsewhere')).rejects.toThrow(/no project/)
     })
 

@@ -991,6 +991,7 @@ export class LinkServer {
           tells: frame.caps.tells === true,
           views: frame.caps.views === true,
           reads: frame.caps.reads === true,
+          startSizes: frame.caps.startSizes === true,
         })
       }
       if (frame.t === 'hello') return peer.bye('malformed')
@@ -1047,6 +1048,8 @@ class Peer {
   private offersViews = false
   /** Whether this socket's hello said it answers a read of its own halves (`reads`). */
   private offersReads = false
+  /** Older clients read size choices on a strict `looked` frame as malformed. */
+  private readsStartSizes = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
   private readonly relaying = new Map<
     string,
@@ -1132,7 +1135,13 @@ class Peer {
   welcome(
     device: Device,
     until: number,
-    offers: { place: boolean; tells: boolean; views: boolean; reads?: boolean } = {
+    offers: {
+      place: boolean
+      tells: boolean
+      views: boolean
+      reads?: boolean
+      startSizes?: boolean
+    } = {
       place: false,
       tells: false,
       views: false,
@@ -1143,6 +1152,7 @@ class Peer {
     this.offersTells = offers.tells
     this.offersViews = offers.views
     this.offersReads = offers.reads === true
+    this.readsStartSizes = offers.startSizes === true
     const caps = this.backend.capabilities
     this.expireAt(until)
     this.out({
@@ -1547,7 +1557,12 @@ class Peer {
         const looked = await this.backend.look(this.asker, frame.project)
         if (typeof looked === 'string')
           return this.out({ t: 'refused', id: frame.id, why: looked.slice(0, 300) || 'not said' })
-        return this.out({ t: 'looked', id: frame.id, standing: looked })
+        const { startSizes: _sizes, ...legacy } = looked
+        return this.out({
+          t: 'looked',
+          id: frame.id,
+          standing: this.readsStartSizes ? looked : legacy,
+        })
       }
       case 'glance': {
         if (!this.backend.capabilities.glances || !this.backend.glance)

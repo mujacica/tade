@@ -1,6 +1,11 @@
 import { expect, it } from 'vitest'
 import { proofOf } from '../src/client.ts'
-import { clientConformance, makeLinkClient, serverConformance } from '../src/conformance.ts'
+import {
+  clientConformance,
+  makeLinkClient,
+  serverConformance,
+  startSizesFor,
+} from '../src/conformance.ts'
 import { sessionProof } from '../src/frames.ts'
 import { makeDeviceKey } from '../src/keys.ts'
 import { askToLink, pollOnce } from '../src/linking.ts'
@@ -118,6 +123,7 @@ serverConformance('scripted', async () => {
         schedulesMore: 0,
         checks: null,
         checksSaid: null,
+        startSizes: [startSizesFor('demo/next')],
       })
       return 'demo'
     },

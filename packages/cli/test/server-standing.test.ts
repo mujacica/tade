@@ -61,6 +61,11 @@ it('says where a project stands on the server, and local Tade acts on each with 
       'projects:',
       `  ${PROJECT}:`,
       `    root: ${repo.root}`,
+      'workers:',
+      '  sizes:',
+      '    small: openrouter/google/flash',
+      '    medium: openai/sol',
+      '    large: anthropic/opus',
       'orchestrator:',
       `  model: ${STAND_IN.provider}/${STAND_IN.model}`,
       '',
@@ -105,6 +110,7 @@ it('says where a project stands on the server, and local Tade acts on each with 
     project: PROJECT,
     slug: 'later',
     intent: 'later',
+    size: 'small',
     start: { after: [], prompt: 'Look at the refunds.', touches: [], at: '2030-01-02T09:00:00Z' },
     parked: true,
   })
@@ -133,6 +139,17 @@ it('says where a project stands on the server, and local Tade acts on each with 
   const first = await look('the queued work and the schedule', (one) =>
     one.queued.some((each) => each.task === `${PROJECT}/later`),
   )
+  expect(first.startSizes).toEqual([
+    {
+      task: `${PROJECT}/later`,
+      current: 'small',
+      choices: [
+        { size: 'small', model: 'openrouter/google/flash' },
+        { size: 'medium', model: 'openai/sol' },
+        { size: 'large', model: 'anthropic/opus' },
+      ],
+    },
+  ])
   expect(first.queued).toEqual([
     {
       task: `${PROJECT}/later`,
@@ -213,4 +230,17 @@ it('says where a project stands on the server, and local Tade acts on each with 
     })
     expect(stale.outcome?.did ?? false).toBe(false)
   }
+
+  const task = (await local.glance()).tasks.find((row) => row.task === queued.task)!
+  expect(
+    await local.act('queue', {
+      task: queued.task,
+      was: task.rev,
+      key: key(),
+      rev: 0,
+      change: 'start',
+      size: 'large',
+    }),
+  ).toMatchObject({ refused: null, outcome: { did: true } })
+  expect(await readTaskFile(home, queued.task)).toMatchObject({ size: 'large', parked: false })
 })
