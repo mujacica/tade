@@ -35,7 +35,7 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
 | `packages/app/src/live.ts` | `QUEUE_READS`: what the rules read, from the whole journal; `lookAtTrees` at the moment of starting |
 | `packages/app/src/app.ts` | the passes: `advanceQueue`, `runSchedules`, `fire`, `lookWith`, and `queueTools` for the orchestrator |
 | `packages/app/src/wire/schedules.ts` | the one door: `Schedules.set`, `turnWatch`, `writeStanding`, and `where` |
-| `packages/app/src/wire/queue-holds.ts` | what holds work as it starts besides the rule: `planHold`, `intakeSays`, `plansFor` (asking first), `probingNow` |
+| `packages/app/src/wire/queue-holds.ts`, `packages/workbench/src/scheduled-route.ts` | intake's grant and plan (`intakeSays`, `plansFor`, `probingNow`); a scheduled start's selected credential and its limits (`scheduledRoute`) |
 | `packages/app/src/wire/watch-tools.ts` | the orchestrator's `tade_watches` and `tade_watch_change`, held to `WATCH_REACH` (`mayWatch`) |
 | `packages/app/src/wire/watch-where.ts` | a watch whose project is not open is skipped, not looked with: `notLooking` |
 | `packages/app/src/wire/proposals.ts` | what a look's findings become, and a decision carried out: `actOnFound`, `offerProposals`, `putToOrchestrator`, `workNow`, `decideProposal` |
@@ -376,15 +376,14 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   asked at the moment of starting like the trees and through the one hold path: a request from outside
   always (`intakeStands`), and work a schedule or a watch made — `by: schedule:<id>` in its task file,
   carried on `Queued.by` and never looked up in a journal fold that forgets — where
-  `queue.hold_scheduled` says so, on by default (`planHold`, `wire/queue-holds.ts`). It is what stops a
-  night of watches on a box with nobody there from spending the morning's window. **It reads one
-  plan: the sign-in that start would run as** (`spentBy`, the workbench's own `agentHarness`, which
-  is the question the start asks) — read across every sign-in, a sign-in every machine lists but
-  a box never runs on kept it one request at a time for good, and one plan's window nearly full
-  held work bound for another. Each difference is
-  argued where it is written. For scheduled work **an unknown plan does not hold**, because a
-  subscription's harness only says how full a plan is as its agents run, so holding on unknown would
-  hold the one start that could make it known, for good. For outside work **an unknown plan lets one
+  `queue.hold_scheduled` says so, on by default. The scheduled start checks the credential in the
+  launch door, after the task file's size and the actual model and account are selected. Only a
+  subscription that pays for that provider reads a plan: an OpenRouter key can share the Claude
+  account label but never its window. Known missing or rejected auth holds, and a scheduled launch
+  does not fall back to a different provider. **Unknown quota is said, not a hold or headroom**:
+  a subscription may only say as it runs, or the provider may not expose the API key's balance.
+  The size on a schedule is for future tasks; a retry reads the task's own size as written by its
+  picker. For outside work **an unknown plan lets one
   start through at a time** (`StartSays`: `probe`, saying in `queue_started`'s `why` that is why it
   went; any other `waits` for it, `probingNow`) — it held every one, which on a restarted VPS whose only
   work comes from outside was nothing ever starting; a wait is not a hold, needs no answer, and is said

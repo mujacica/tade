@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
-import { readApiKeySpend } from '../src/api-key-spend.ts'
+import { openRouterStart, readApiKeySpend } from '../src/api-key-spend.ts'
 
 // OpenRouter's own figures, read from a fake of its two endpoints. The key is
 // seen by that server in the Authorization header and nowhere in what comes back.
@@ -26,6 +26,47 @@ async function fake(
 }
 
 describe('API-key provider readings', () => {
+  it('checks the actual OpenRouter key without asserting quota the provider did not report', async () => {
+    const key = 'selected-key-not-for-display'
+    const root = 'https://openrouter.ai/api/v1'
+    const look = (left: number, keyStatus = 200, creditsStatus = 200) => ({
+      fetch: (async (url, init) => {
+        expect(init?.headers).toMatchObject({ authorization: `Bearer ${key}` })
+        expect(init?.redirect).toBe('error')
+        if (url === `${root}/key`) {
+          return Response.json(
+            { data: { limit: 10, limit_remaining: left, is_free_tier: false } },
+            { status: keyStatus },
+          )
+        }
+        expect(url).toBe(`${root}/credits`)
+        return Response.json(
+          { data: { total_credits: 20, total_usage: 5 } },
+          { status: creditsStatus },
+        )
+      }) satisfies typeof fetch,
+    })
+    expect(await openRouterStart(key, root, 'vendor/model', look(3))).toEqual({ kind: 'ready' })
+    expect(await openRouterStart(key, root, 'vendor/model', look(3, 200, 403))).toEqual({
+      kind: 'ready',
+      unknownQuota: true,
+    })
+    expect(await openRouterStart(key, root, 'vendor/model', look(0))).toMatchObject({
+      kind: 'blocked',
+      because: expect.stringContaining('limit is exhausted'),
+    })
+    expect(await openRouterStart(key, root, 'vendor/model', look(3, 401))).toMatchObject({
+      kind: 'blocked',
+      because: expect.stringContaining('rejected the selected API credential'),
+    })
+    expect(
+      await openRouterStart(key, 'https://example.invalid', 'vendor/model', {
+        fetch: async () => {
+          throw new Error('must not probe an unrelated endpoint')
+        },
+      }),
+    ).toEqual({ kind: 'ready', unknownQuota: true })
+  })
   it('reads OpenRouter’s key and credits endpoints, and names every key without showing one', async () => {
     const secret = 'or-secret-never-draw-this'
     const hits: string[] = []

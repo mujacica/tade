@@ -118,6 +118,7 @@ export function queueView(host, rows, now) {
   const running = host.desk?.running ?? null
   const room = host.desk === null ? null : limit === null ? LAST : Math.max(0, limit - running)
   const about = { paused, room, limit, running, now }
+  const planned = new Map((said?.planned ?? []).map((one) => [one.task, one.route?.words]))
   const items = list.map((row, at) => ({
     key: row.key,
     row,
@@ -125,7 +126,7 @@ export function queueView(host, rows, now) {
     next: paused === null && ready[0] === row,
     you: (row.queued.state.approval ?? []).length > 0,
     docs: docsFor(row, rows),
-    why: whySaid(row, { ...about, turn: ready.indexOf(row) }),
+    why: parts([whySaid(row, { ...about, turn: ready.indexOf(row) }), planned.get(row.id) ?? '']),
   }))
   const view = {
     key: host.key,
@@ -139,7 +140,7 @@ export function queueView(host, rows, now) {
       n: null,
       next: false,
       you: row.queued.state.kind === 'held',
-      why: whySaid(row, about),
+      why: parts([whySaid(row, about), planned.get(row.id) ?? '']),
     })),
     lead: leadSaid(items, held, about),
     // Whether anything in it waits on other work: the picture of what waits on
@@ -398,7 +399,7 @@ export function clocksOf(host, now) {
     name: one.name?.words ?? one.id,
     paused: one.paused,
     bad: !one.paused && one.last?.failed === true,
-    said: parts([one.when, one.does]),
+    said: parts([one.when, one.does, one.planned?.words ?? '']),
     when: one.paused
       ? one.turned === null
         ? 'Paused'

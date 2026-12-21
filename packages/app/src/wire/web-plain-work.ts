@@ -11,7 +11,7 @@ import {
   rowOf,
 } from '@tade/web'
 import type { ScheduleView } from '../model.ts'
-import type { StartSizeChoice } from '../start-size.ts'
+import { plannedSizeLabel, type StartSizeChoice } from '../start-size.ts'
 import type { AgentBranch } from './web-agent-branch.ts'
 import { hushPress, newSchedulePart } from './web-plain-presses.ts'
 import { pushRev, troubleOf } from './web-presses.ts'
@@ -40,6 +40,7 @@ export interface QueuedShown {
   project: string
   parked: boolean
   start: StartCondition
+  planned?: string
 }
 
 export const queuedRev = (start: StartCondition): string =>
@@ -65,9 +66,12 @@ export function queuedPage(
             return rowOf(one.task, one.task, {
               said: one.parked ? 'Parked' : 'Queued',
               tone: 'quiet',
-              facts:
-                one.start.after.length === 0
-                  ? [{ name: 'Waits for', words: 'nothing', tone: '' }]
+              facts: [
+                ...(one.planned
+                  ? [{ name: 'Planned route', words: one.planned, tone: '' as const }]
+                  : []),
+                ...(one.start.after.length === 0
+                  ? [{ name: 'Waits for', words: 'nothing', tone: '' as const }]
                   : one.start.after.map((wait) => ({
                       name: 'Waits for',
                       words: [
@@ -76,7 +80,8 @@ export function queuedPage(
                         ...(wait.why === '' ? [] : [`(${wait.why})`]),
                       ].join(' '),
                       tone: '' as const,
-                    })),
+                    }))),
+              ],
               long: one.start.prompt,
               presses: [
                 pressOf('retell', 'Change what it is told', was, {
@@ -196,7 +201,8 @@ function scheduleRow(
       { name: 'Does', words: one.does, tone: '' },
       ...(one.size === undefined
         ? []
-        : [{ name: 'Size', words: one.size ?? 'Route default', tone: '' as const }]),
+        : [{ name: 'Size', words: plannedSizeLabel(one.size), tone: '' as const }]),
+      ...(one.model ? [{ name: 'Model', words: one.model, tone: '' as const }] : []),
       ...(trouble === null || hushed
         ? []
         : [{ name: 'Cannot look', words: trouble, tone: 'warn' as const }]),

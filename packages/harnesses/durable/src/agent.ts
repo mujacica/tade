@@ -899,12 +899,16 @@ export class Agent {
           .checkAuth(provider, { signal: AbortSignal.timeout(LOGIN_CHECK_MS) })
           .then((found) => found === undefined)
           .catch((err: Error) => {
+            if (this.launch.strictRoute)
+              throw new Error(`could not verify the credential for ${provider}`)
             // A check that could not answer keeps the model, as Ultimate does: said, not acted on.
             this.opts.log(`could not check the sign-in for ${provider}: ${err.message}`)
             return false
           })
       : false
     if (model && missing) {
+      if (this.launch.strictRoute)
+        throw new Error(`${provider} has no credential for the selected route`)
       this.models = await this.allModels()
       const available = (await this.models.getAvailable()).map((one) => ({
         provider: one.provider,

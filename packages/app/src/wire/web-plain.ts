@@ -35,7 +35,7 @@ import { startSizes } from '../start-size.ts'
 import { readBumps } from './bump-history.ts'
 import { tilde, type Wiring } from './context.ts'
 import { evaluationsNow } from './evaluations.ts'
-import { sizesForSchedule } from './schedule-size.ts'
+import { scheduleModel, sizesForSchedule } from './schedule-size.ts'
 import type { Settings } from './settings.ts'
 import { type AgentFolder, agentBranches } from './web-agent-branch.ts'
 import { type PlainDoors, plainActing } from './web-plain-acts.ts'
@@ -162,16 +162,13 @@ export function plainWired(
   // An instant, never a wall clock: this machine may be in another zone than the
   // device reading it, which says it on its own clock (`figures.js` `momentsIn`).
   const when = (at: number): string => new Date(at).toISOString()
-  const schedules = () => scheduleViews(client.schedules(), wire.live ?? null, wire.now())
+  const schedules = () =>
+    scheduleViews(client.schedules(), wire.live ?? null, wire.now(), (one) =>
+      scheduleModel(client, one),
+    )
   const work: WorkDoors = {
     config: () => wire.opts.config,
-    queued: () =>
-      (wire.live?.queued ?? []).map(({ task, project, parked, start }) => ({
-        task,
-        project,
-        parked,
-        start,
-      })),
+    queued: () => wire.live?.queued ?? [],
     schedules,
     agentsIn: (project) =>
       client
@@ -228,7 +225,7 @@ export function plainWired(
           const trouble = troubleOf(one)
           return trouble !== null && wasHushed(wire.state, one.id, trouble)
         },
-        (one) => sizesForSchedule(wire.opts.config, one),
+        (one) => sizesForSchedule(client, one.id),
       ),
     branches: async (wanted) => {
       const at = about(wanted.at)

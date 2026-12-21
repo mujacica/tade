@@ -26,6 +26,7 @@ import {
   waitsElsewhere,
 } from '@tade/core'
 import { type HandedOn, handOnWaits, readTaskFile } from '@tade/workbench'
+import { ScheduledRouteHold } from '@tade/workbench/scheduled-route'
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
 import { type ScheduleView, showPlan, showQueue, withTranscript } from '../model.ts'
@@ -66,7 +67,7 @@ import { Forecast } from './forecast.ts'
 import { type Tellable, tellOrKeep } from './handed.ts'
 import { adviceOnHeld, adviceOnPlan, joinAdvice, startAdvice } from './plan-advice.ts'
 import { decideProposal, type ProposalRequest } from './proposals.ts'
-import { intakeSays, planHold, plansFor, probingNow } from './queue-holds.ts'
+import { intakeSays, plansFor, probingNow } from './queue-holds.ts'
 // Type-only, so it is erased and no module edge exists between the two
 // subjects: the queue's tools answer for schedules as well, and this is the
 // shape of what `queue_schedule` takes. What it *does* is the schedules'.
@@ -425,21 +426,18 @@ export class Queue implements Subject {
       if (parked) continue
       const item = onFile ? { ...seen, start: onFile } : seen
       if (onFile && queueStateOf(item, facts).kind !== 'ready') continue
-      // And what a schedule or a watch made, asked about the plan at the same
-      // moment for the same reason (`planHold`).
+      // Scheduled credentials are checked inside startQueued, where the launch
+      // model and account have already been selected for this very start.
       const outside = intakeOf(intake, task)
-      const plan = outside ? null : await planHold(this.wire, item)
-      const says: StartSays | null = plan
-        ? { kind: 'held', because: plan }
-        : outside
-          ? await intakeSays(
-              this.wire,
-              outside,
-              task,
-              await plansFor(this.wire, task, probing),
-              probing,
-            )
-          : null
+      const says: StartSays | null = outside
+        ? await intakeSays(
+            this.wire,
+            outside,
+            task,
+            await plansFor(this.wire, task, probing),
+            probing,
+          )
+        : null
       if (says?.kind === 'waits') {
         // Not a hold: nobody has to answer it, and the next look decides again.
         if (this.waitSaid.get(task) !== says.because) {
@@ -450,17 +448,8 @@ export class Queue implements Subject {
         continue
       }
       this.waitSaid.delete(task)
-      const hold = says?.kind === 'held' ? says.because : null
-      if (hold) {
-        // Through the one hold path there is, so what the window draws, what
-        // the orchestrator is told and what `queueStateOf` reads are one fact.
-        if (!holdSaid(task, { because: hold }, facts.events)) {
-          await this.wire.opts.client.holdQueued(task, hold, { start: 'failed' }).catch(() => {})
-          this.said(`${task} is held: ${hold}`)
-          const told = { holds: this.wire.opts.config.queue.holds }
-          const held = { because: hold, ...(plan ? { plan: true } : {}) }
-          this.tellHeld(task, heldMessage(task, held, told))
-        }
+      if (says?.kind === 'held') {
+        await this.holdStart(task, says.because, false, facts.events)
         continue
       }
       // A removal or a rewrite may have begun while we asked about this start.
@@ -489,8 +478,9 @@ export class Queue implements Subject {
         // A person's start past the limit says so, beside the journal's `over`.
         const past = lane.over ? pastLimitSays(item.project, lane.over) : null
         if (past) this.pastSaid.set(task, `${task} ${past}`)
-        this.deps.orchestrator().note(`started ${task}: ${because}${past ? `; ${past}` : ''}`)
-        this.said(`started ${task}: ${because}${past ? `; ${past}` : ''}`)
+        const answer = [because, lane.routeNote, past].filter(Boolean).join('; ')
+        this.deps.orchestrator().note(`started ${task}: ${answer}`)
+        this.said(`started ${task}: ${answer}`)
       } catch (err) {
         this.starting.delete(task)
         // Parked since this pass looked — a watch, a template or intake parks
@@ -499,6 +489,10 @@ export class Queue implements Subject {
         // `start: failed` hold written for it outlives the park, so the work
         // stayed held after it was decided and picked up.
         if ((await readTaskFile(this.wire.opts.home, task))?.parked) continue
+        if (err instanceof ScheduledRouteHold) {
+          await this.holdStart(task, err.message, err.plan, facts.events)
+          continue
+        }
         // Refused for want of a node — the server's node was between links,
         // a reinstall restarting it — is no failed start: the `nowhere` hold
         // has it while none is linked, and the next look starts it once one
@@ -1145,6 +1139,25 @@ export class Queue implements Subject {
         done(await this.tools().change({ task, change: 'retell', prompt: text, by: 'you' }))
       },
     }
+  }
+
+  /** A preflight refusal is one fact for the queue, the transcript and the orchestrator. */
+  private async holdStart(
+    task: string,
+    because: string,
+    plan: boolean,
+    events: Parameters<typeof holdSaid>[2],
+  ): Promise<void> {
+    if (holdSaid(task, { because }, events)) return
+    try {
+      await this.wire.opts.client.holdQueued(task, because, { start: 'failed' })
+    } catch (err) {
+      this.wire.note(err)
+      return
+    }
+    this.said(`${task} is held: ${because}`)
+    const told = { holds: this.wire.opts.config.queue.holds }
+    this.tellHeld(task, heldMessage(task, { because, plan }, told))
   }
 
   /**

@@ -89,6 +89,7 @@ import {
   readableStore,
   storePath,
 } from './record.ts'
+import { askStartCredential } from './start-credential.ts'
 import {
   answerInStore,
   conversationInStore,
@@ -504,6 +505,32 @@ export class DurableAdapter implements WorkerAdapter {
     catalog.start()
   }
 
+  launchModel(model: WorkerModel | undefined): WorkerModel | undefined {
+    const ref = wanted(model, undefined).model
+    return ref ? { provider: ref.provider, id: ref.modelId } : undefined
+  }
+
+  startCredential(model: WorkerModel, cwd: string) {
+    const ref = wanted(model, undefined).model
+    if (!ref) throw new Error('the launch model does not name a provider')
+    const env = this.opts.env ?? process.env
+    const account = this.opts.account
+    const dir = account?.kind === 'subscription' ? account.dir : env.CLAUDE_CONFIG_DIR
+    return askStartCredential(
+      ref,
+      this.opts.auth,
+      env,
+      {
+        ...(dir ? { CLAUDE_CONFIG_DIR: dir } : {}),
+        ...(env.PI_CLAUDE_CODE_COMMAND
+          ? { PI_CLAUDE_CODE_COMMAND: env.PI_CLAUDE_CODE_COMMAND }
+          : {}),
+        PI_CLAUDE_CODE_CWD: cwd,
+      },
+      cwd,
+    )
+  }
+
   /** Who the Claude Code account it runs as is signed in as: Claude Code's own answer. */
   account(): Promise<AccountStatus> {
     return this.claude.status()
@@ -607,6 +634,7 @@ export class DurableAdapter implements WorkerAdapter {
       limits: this.limitsFile(),
       model: chosen.model,
       modelGiven: spec.model !== undefined,
+      strictRoute: spec.strictRoute,
       family: chosen.family,
       // A fallback the harness was not handed is no fallback: the route's wish
       // is read only where the capability was declared (`workbench.ts`).

@@ -42,6 +42,7 @@ export interface ClockIn {
   /** When it runs and what it does, in Tade's words. */
   when: string
   does: string
+  planned?: string
   paused: boolean
   /** Who last paused or resumed it, in Tade's words, and when; null where nobody has. */
   turned: { by: string; at: number } | null
@@ -68,6 +69,7 @@ export interface DeskIn {
     paused: { by: string; at: number; everywhere: boolean } | null
     /** How many times the whole of it was paused or resumed (`queueRev`). */
     changes: number
+    planned?: readonly { task: string; route: string }[]
   }
   clocks: readonly ClockIn[]
   /** The documents of its work nobody has decided about, newest first. */
@@ -80,6 +82,7 @@ const ClockOutSchema = z.strictObject({
   kind: z.enum(['schedule', 'watch']),
   when: z.string(),
   does: z.string(),
+  planned: SaidSchema.nullable().optional(),
   paused: z.boolean(),
   turned: z.strictObject({ by: z.string(), at: z.string() }).nullable(),
   /** What pausing or resuming it must still find true. Opaque, like a task's. */
@@ -108,6 +111,7 @@ export const DeskOutSchema = z.strictObject({
     paused: z.strictObject({ by: z.string(), at: z.string(), everywhere: z.boolean() }).nullable(),
     /** What pausing or resuming the whole of it must still find true. */
     rev: z.string(),
+    planned: z.array(z.strictObject({ task: z.string(), route: SaidSchema.nullable() })).optional(),
   }),
   clocks: z.array(ClockOutSchema),
   /** The documents that wait on the person. Absent is an older Tade: unknown, never none. */
@@ -157,6 +161,14 @@ export function deskRow(desk: DeskIn, budget: Budget, spend: (spent: Spend) => S
               everywhere: desk.queue.paused.everywhere,
             },
       rev: queueRev({ paused: desk.queue.paused !== null, changes: desk.queue.changes }),
+      ...(desk.queue.planned?.length
+        ? {
+            planned: desk.queue.planned.map((one) => ({
+              task: one.task,
+              route: textOf(one.route, budget.text),
+            })),
+          }
+        : {}),
     },
     clocks: desk.clocks.map((one) => ({
       id: one.id,
@@ -164,6 +176,7 @@ export function deskRow(desk: DeskIn, budget: Budget, spend: (spent: Spend) => S
       kind: one.kind,
       when: one.when,
       does: one.does,
+      ...(one.planned ? { planned: textOf(one.planned, budget.text) } : {}),
       paused: one.paused,
       turned: one.turned === null ? null : { by: one.turned.by, at: ISO(one.turned.at) },
       rev: clockRev({ paused: one.paused, times: one.times }),

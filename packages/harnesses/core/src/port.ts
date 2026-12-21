@@ -47,6 +47,8 @@ export interface WorkerSpec {
    */
   prompt: string
   model?: WorkerModel
+  /** A scheduled launch must not substitute another provider for the checked route. */
+  strictRoute?: boolean
   /**
    * The model to move to when the one it is on refuses on content policy —
    * and on nothing else — from its route (`WorkerRoute.fallback`). Handed
@@ -934,9 +936,18 @@ export interface LaunchSpec {
   opening?: string[]
 }
 
+export type StartCredential =
+  | { kind: 'account-plan' }
+  | { kind: 'ready'; unknownQuota?: true }
+  | { kind: 'blocked'; because: string }
+
 export interface WorkerAdapter {
   readonly id: string
   readonly capabilities: WorkerCapabilities
+  /** Resolve a model (including the harness default and aliases) without checking auth. */
+  launchModel?(model: WorkerModel | undefined): WorkerModel | undefined
+  /** Check just the selected launch credential, without running a turn. */
+  startCredential?(model: WorkerModel, cwd: string): Promise<StartCredential>
   /**
    * The provider this harness reaches its models through, where reaching one
    * is a fact about the harness rather than a choice anybody makes. Null where

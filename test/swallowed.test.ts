@@ -170,7 +170,7 @@ const ALLOWED: Record<string, number> = {
   'packages/app/src/wire/outbox.ts': 2,
   'packages/app/src/wire/projects.ts': 1,
   'packages/app/src/wire/proposals.ts': 3,
-  'packages/app/src/wire/queue.ts': 7,
+  'packages/app/src/wire/queue.ts': 6,
   'packages/app/src/wire/routes.ts': 5,
   'packages/app/src/wire/schedules.ts': 2,
   'packages/app/src/wire/search.ts': 3,

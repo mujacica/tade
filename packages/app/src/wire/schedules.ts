@@ -48,7 +48,7 @@ import { Kept } from './kept.ts'
 import { offerModelAdvice } from './model-inbox.ts'
 import { mayRun, type Network, networkOf, wasOffline } from './network.ts'
 import { actOnFound, offerRun } from './proposals.ts'
-import { setScheduleSize, sizesForSchedule } from './schedule-size.ts'
+import { scheduleModel, setScheduleSize, sizesForSchedule } from './schedule-size.ts'
 import type { ThereDoor } from './server-agent.ts'
 import { askStartSize, sizeItems } from './start-size.ts'
 import { Wakes } from './wakes.ts'
@@ -243,8 +243,10 @@ export class Schedules implements Subject {
     const now = this.wire.now()
     const live = this.wire.live
     const due = (all: readonly ScheduleView[]) => all.some((one) => now >= (one.next[0] ?? now + 1))
-    const made = () => scheduleViews(this.wire.opts.client.schedules(), live, now)
-    return this.shown.of([live, live?.revision], made, due)
+    const client = this.wire.opts.client
+    const made = () =>
+      scheduleViews(client.schedules(), live, now, (one) => scheduleModel(client, one))
+    return this.shown.of([live, live?.revision, this.wire.opts.config], made, due)
   }
 
   /** A schedule here, or one on another machine as this machine's are shown (`there.ts`). */
@@ -272,7 +274,7 @@ export class Schedules implements Subject {
         askStartSize(
           this.wire,
           { for: 'schedule', id },
-          sizesForSchedule(this.wire.opts.config, one),
+          sizesForSchedule(this.wire.opts.client, one.id),
           one.size ?? 'medium',
         )
       } else if (change === 'rename') {

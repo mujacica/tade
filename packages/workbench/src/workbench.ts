@@ -55,6 +55,7 @@ import {
   providerInDoubt,
   pushFor,
   REFUSAL_ENDS,
+  type RouteQuery,
   type RouteRole,
   recordsDir,
   refusalOf,
@@ -88,6 +89,7 @@ import {
   THINKING_LEVELS,
   type ThinkingLevel,
   taskBudgetUsd,
+  taskOrigin,
   type Unsubscribe,
   workspaceFor,
 } from '@tade/core'
@@ -202,6 +204,7 @@ import { READ_FOR_BOX, READ_FOR_BOX_TOOL } from './read-for-box.ts'
 import { type LaneRecord, LaneRegistry, type SpawnRequest } from './registry.ts'
 import { modelOnRoute } from './route-model.ts'
 import { settleRuns, taskGone } from './run-files.ts'
+import { scheduledRoute } from './scheduled-route.ts'
 import { type KeptSchedule, type ScheduleScope, Schedules } from './schedules.ts'
 import { type Scratch, Scratches, scratchOf, type Untold } from './scratch.ts'
 import { recordSettled, type SettledReview, settlingIn } from './settling.ts'
@@ -1325,8 +1328,9 @@ export class Workbench {
   }
 
   /** Every sign-in's plan as its harness last said (`planSources`), or once asked (`askPlans`). */
-  planUsage(): PlanSource[] {
+  planUsage(only?: PlanChoice): PlanSource[] {
     return planSources(this.config, {
+      only,
       adapterFor: this.adapterFor.bind(this),
       identity: (harness, name) => this.identities.get(`${harness}\u0000${name ?? ''}`) ?? null,
       remembered: (harness, name) => this.plansSaid.get(planKey(harness, name)) ?? null,
@@ -2006,7 +2010,7 @@ export class Workbench {
     /** What it begins on top of, in a worktree: what it waited on, or the base. */
     from?: readonly string[]
     why: string
-  }): Promise<LaneRecord & { over?: PastLimit }> {
+  }): Promise<LaneRecord & { over?: PastLimit; routeNote?: string }> {
     const file = await readTaskFile(this.home, req.task)
     if (!file?.start || file.parked) throw notStartable(req.task, file)
     if (file.workspace !== 'checkout' && req.from && req.from.length > 0) {
@@ -2024,28 +2028,35 @@ export class Workbench {
     // (`readyToStart`); one the queue made by its own rule never does.
     const changed = await this.log.read({ types: ['queue_changed'], task: req.task })
     const pastLimit = choicesFor(req.task, changed).past
-    const lane = told
-      ? await this.reopenAgent({ task: req.task as TaskId, cwd: req.worktree, pastLimit })
-      : await this.startAgent({
-          task: req.task as TaskId,
-          cwd: req.worktree,
-          prompt: start.prompt,
-          pastLimit,
-          ...(start.model ? { model: start.model } : {}),
-          ...(start.thinking && isThinkingLevel(start.thinking)
-            ? { thinking: start.thinking }
-            : {}),
-        })
+    let routeNote: string | null = null
+    const scheduled = taskOrigin(file.by).kind === 'schedule'
+    const lane = await this.startAgent(
+      {
+        task: req.task as TaskId,
+        cwd: req.worktree,
+        prompt: told ? '' : start.prompt,
+        pastLimit,
+        ...(!told && start.model ? { model: start.model } : {}),
+        ...(!told && start.thinking && isThinkingLevel(start.thinking)
+          ? { thinking: start.thinking }
+          : {}),
+      },
+      scheduled
+        ? (note) => {
+            routeNote = note
+          }
+        : undefined,
+    )
     await this.log.append({
       type: 'queue_started',
       task: req.task,
       detail: {
-        why: req.why,
+        why: routeNote ? `${req.why} — ${routeNote}` : req.why,
         after: start.after.map((dep) => dep.task),
         ...(told ? { reopened: true } : {}),
       },
     })
-    return lane
+    return routeNote ? { ...lane, routeNote } : lane
   }
 
   /**
@@ -2467,7 +2478,10 @@ export class Workbench {
    * `prompt` is the opening instruction, which is said once. Coming back to
    * an agent is `reopenAgent`, which says nothing.
    */
-  async startAgent(req: StartRunRequest): Promise<LaneRecord & { over?: PastLimit }> {
+  async startAgent(
+    req: StartRunRequest,
+    scheduled?: (note: string | null) => void,
+  ): Promise<LaneRecord & { over?: PastLimit }> {
     // One start of a task's agent at a time. Between the "already running"
     // check and the spawn are seconds of asking harnesses and the journal, and
     // on 2026-11-23 a click opening a task the orchestrator had just made got
@@ -2477,7 +2491,7 @@ export class Workbench {
       if (req.prompt !== '') await this.stopUntold(req.task)
       const over = await this.guardParallel(req.task, req.pastLimit === true)
       try {
-        return await this.launchAgent(req, over)
+        return await this.launchAgent(req, over, scheduled)
       } finally {
         this.pastGuard.delete(req.task)
       }
@@ -2513,6 +2527,7 @@ export class Workbench {
   private async launchAgent(
     req: StartRunRequest,
     over: PastLimit | null,
+    scheduled?: (note: string | null) => void,
   ): Promise<LaneRecord & { over?: PastLimit }> {
     await guardBudget(this, req.task, Date.now())
     // Operate and answer tasks are done on the master — by the verbs, or from
@@ -2572,6 +2587,21 @@ export class Workbench {
         ? undefined
         : ((resuming ? await this.lastModelOf(req.task, harness) : undefined) ??
           (await this.modelFor(req.task, harness, adapter))))
+    if (scheduled) {
+      const choice = { harness, account: account ?? null }
+      scheduled(
+        await scheduledRoute(
+          adapter,
+          keeps && !model ? await this.lastModelOf(req.task, harness) : model,
+          Boolean(keeps),
+          req.cwd,
+          choice,
+          () => this.planUsage(choice),
+          this.config.queue.hold_scheduled,
+          Date.now,
+        ),
+      )
+    }
     // The route's fallback model, handed over only where the harness declares
     // it moves on a content-policy refusal; a wish nothing reads is not handed.
     const fallback = await this.fallbackFor(req.task, harness, adapter)
@@ -2584,6 +2614,7 @@ export class Workbench {
       ...(called ? { called } : {}),
       ...(extras ? { extras } : {}),
       ...(model ? { model } : {}),
+      ...(scheduled && adapter.startCredential ? { strictRoute: true } : {}),
       ...(fallback ? { fallback } : {}),
       ...(thinking ? { thinking } : {}),
       lane,
@@ -3293,6 +3324,19 @@ export class Workbench {
     const said = offer(adapter.capabilities, feature, support)
     if (!said.shown) throw new Error(`${adapter.id} ${said.note}`)
     return support
+  }
+
+  /** A planned new agent's model, before checking its credentials or launching anything. */
+  plannedAgentModel(
+    query: RouteQuery,
+    harness?: string,
+    model?: WorkerModel,
+  ): WorkerModel | undefined {
+    const route = resolveRoute(this.config, query)
+    const id = harness ?? route.harness
+    const adapter = this.adapterFor(id)
+    const chosen = model ?? startingModel(routeIn(route, id), []).model
+    return adapter.launchModel ? adapter.launchModel(chosen) : chosen
   }
 
   /** The harness a task's agent runs in: its own choice, else the route for its project, size and role. */

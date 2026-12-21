@@ -346,7 +346,15 @@ it('changes only a schedule’s future task size from Away', async () => {
     },
     'you',
   )
-  const change = pressIn(await read(one, 'schedules'), 'Change size')
+  const scheduled = await read(one, 'schedules')
+  const row = rowIn(scheduled, 'check-outbox')
+  expect(row.facts).toEqual(
+    expect.arrayContaining([
+      { name: 'Size', words: 'Small', tone: '' },
+      { name: 'Model', words: 'claude-code/claude-opus-5-5', tone: '' },
+    ]),
+  )
+  const change = pressIn(scheduled, 'Change size')
   expect(change.asks.find((ask) => ask.name === 'size')?.value).toBe('small')
   const answer = await send(one, change, { size: 'large' })
   expect(answer.body).toMatchObject({ did: true })

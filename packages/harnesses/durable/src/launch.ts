@@ -25,6 +25,7 @@ export const DurableLaunch = z.object({
    * New launches always say; an old file is read by `modelGivenOf` in `resume.ts`.
    */
   modelGiven: z.boolean().optional(),
+  strictRoute: z.boolean().optional(),
   /** The family that model came from, where it came from one. */
   family: z.string().nullable().default(null),
   /**

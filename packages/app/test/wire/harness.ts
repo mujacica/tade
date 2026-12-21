@@ -251,7 +251,8 @@ export const HARNESSES: Readonly<Record<string, (opts: HarnessOptions) => Worker
       (opts: HarnessOptions) => {
         const adapter = make(opts)
         if (opts.account?.kind !== 'api-key') adapter.account = async () => SIGNED_OUT
-        return adapter
+        // Real schedule preflight would read the machine's sign-ins or key balance.
+        return Object.assign(adapter, { startCredential: undefined })
       },
     ]),
   )

@@ -83,6 +83,7 @@ import { LOOKS_AT, lookIn } from './look-soon.ts'
 import type { QueuedView, TaskSnapshot } from './model.ts'
 import { notesShown } from './notes-shown.ts'
 import { branchOf } from './projects.ts'
+import { type QueuedWithRoute, queuedRoute } from './queued-route.ts'
 import { snapshotsFrom, tabsFrom } from './reality.ts'
 import { SCHEDULE_LINES, ScheduleFold, type ScheduleRuns } from './schedule-fold.ts'
 import { lookAtWork } from './work-look.ts'
@@ -369,7 +370,7 @@ export class Live {
   /** Every check overruled, from the whole journal: an override outlives the last 500 lines. */
   private overrides: TadeEvent[] = []
   /** Queued work, and what it waits on, as the last refresh saw. */
-  private queue: Queued[] = []
+  private queue: QueuedWithRoute[] = []
   private states = new Map<string, { state: TaskState; reason: string }>()
   private upstreams = new Map<string, Upstream>()
   /** What each project's tree said the last time work was about to start in it. */
@@ -521,7 +522,7 @@ export class Live {
   }
 
   /** Work made and waiting to start, oldest first, as the last look saw it. */
-  get queued(): readonly Queued[] {
+  get queued(): readonly QueuedWithRoute[] {
     return this.queue
   }
 
@@ -1360,12 +1361,16 @@ export class Live {
           if (task.start && !this.started.has(task.id) && !this.finished.has(task.id)) {
             // `parked` comes from the task file rather than from `state`,
             // which a merge is ahead of: the queue's rule needs the told fact.
+            const planned = queuedRoute(task, (...args) =>
+              this.opts.client.plannedAgentModel(...args),
+            )
             this.queue.push({
               task: task.id,
               project: project.name,
               parked: task.parked === true,
               start: task.start,
               ...(task.by ? { by: task.by } : {}),
+              ...(planned ? { planned } : {}),
             })
           }
           const rule = task.done
@@ -1397,6 +1402,7 @@ export class Live {
           touches: item.start.touches,
           at: Number.isFinite(at) ? at : null,
           ...(why ? { placed: why } : {}),
+          ...(item.planned ? { planned: item.planned } : {}),
         })
       }
       // News is a look that says something the last did not. One that found

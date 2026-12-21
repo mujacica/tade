@@ -6,10 +6,12 @@ import {
   type TadeEvent,
   type Workspace,
 } from '@tade/core'
-import type { DeskIn } from '@tade/web'
+import { cleanText, type DeskIn } from '@tade/web'
 import { desksIn } from '../away-desk.ts'
 import { type ScheduleJournal, scheduleViews } from '../queue.ts'
+import type { QueuedWithRoute } from '../queued-route.ts'
 import type { Wiring } from './context.ts'
+import { scheduleModel } from './schedule-size.ts'
 import { documentIn, documentsHeld } from './web-documents.ts'
 
 // What the window holds that the Desk's project screen and Queue draw, read on
@@ -28,6 +30,7 @@ export const WEEK_FOLD_MS = 60_000
 
 /** What this reads of `Live`. */
 export interface DeskRead extends ScheduleJournal {
+  readonly queued?: readonly QueuedWithRoute[]
   queueFacts(): QueueFacts
   spendToday(): { byTask: Record<string, Spend>; byProject?: Record<string, Spend> } | null
   /** Every `usage` line the journal holds, merged, and how many there were. */
@@ -52,8 +55,13 @@ export function desksHeld(
 ): ReadonlyMap<string, DeskIn> {
   const now = wire.now()
   let keys: readonly string[] | null = null
+  const safe = (text: string) => {
+    keys ??= known()
+    return cleanText(text, keys).text
+  }
   const facts = live.queueFacts()
-  const schedules = wire.opts.client.schedules()
+  const client = wire.opts.client
+  const schedules = client.schedules()
   const turned = new Map(schedules.map((one) => [one.id, one.turned]))
   const limits = new Map<string, number>()
   for (const [name, settings] of Object.entries(wire.opts.config.projects)) {
@@ -72,7 +80,14 @@ export function desksHeld(
       keys ??= known()
       return documentIn(wire.opts.home, one, keys)
     },
-    clocks: scheduleViews(schedules, live, now).map((view) => {
+    queued:
+      live.queued
+        ?.filter((one) => one.planned)
+        .map((one) => ({ ...one, planned: safe(one.planned ?? '') })) ?? [],
+    clocks: scheduleViews(schedules, live, now, (one) => {
+      const model = scheduleModel(client, one)
+      return model === undefined ? undefined : safe(model)
+    }).map((view) => {
       const one = turned.get(view.id)
       return one === undefined ? view : { ...view, turned: one }
     }),

@@ -5,17 +5,15 @@ import {
   type PlanStanding,
   planStandings,
   planTooTight,
-  type Queued,
   type StartSays,
-  taskOrigin,
 } from '@tade/core'
 import { inTime } from '@tade/web'
 import { intakeStands } from '@tade/workbench'
 import type { Wiring } from './context.ts'
 
 // What holds queued work at the moment it would start, beyond what the queue's
-// own rule reads: the plan, for work nobody here asked for, and the grant and
-// the source, for work from outside. Asked by the queue's pass (`queue.ts`).
+// own rule reads: the plan, grant and source for work from outside. Scheduled
+// work checks credentials inside the start door, once its launch is resolved.
 
 /** How long a sign-in that can be asked for its plan has, before a start is let through to find out. */
 export const ASK_PLANS_MS = 10_000
@@ -39,21 +37,6 @@ export async function spentBy(wire: Wiring, task: string): Promise<PlanChoice | 
 export interface Spending {
   spends: PlanChoice | null
   plans: readonly PlanStanding[]
-}
-
-/**
- * Why queued work a schedule or a watch made does not start now, or null:
- * the plan window of the sign-in it would run as is nearly full and
- * `queue.hold_scheduled` is on (`planTooTight`'s rule, which argues both).
- * Read from the config and the plan standings as they are at this start, like
- * the trees.
- */
-export async function planHold(wire: Wiring, item: Queued): Promise<string | null> {
-  if (!wire.opts.config.queue.hold_scheduled) return null
-  if (taskOrigin(item.by).kind !== 'schedule') return null
-  const standings = planStandings(wire.opts.client.planUsage(), wire.now())
-  const spends = await spentBy(wire, item.task)
-  return planTooTight(standings, spends, 'scheduled', null)?.because ?? null
 }
 
 /**

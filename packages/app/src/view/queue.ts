@@ -425,12 +425,16 @@ export function queueRow(
   // work is *for*, which neither its name nor what it waits on says.
   const told = firstLine(pane.queued.prompt)
   const rows = [tabbed(width, skin, band, first, target), tabbed(width, skin, band, said, target)]
-  if (told !== '') {
+  const planned = pane.queued.planned
+  if (planned || told !== '') {
     const laidTold = new Row(Math.max(edge, canvas), skin, pointer).space()
     if (stems.bars) laidTold.text(stems.bars, skin.chrome, target)
     laidTold.space(Math.max(1, shift + 3 - laidTold.used))
     laidTold.text(
-      shortened(`“${told}”`, Math.max(1, laidTold.width - laidTold.used - 1)),
+      shortened(
+        planned ? printable(planned) : `“${told}”`,
+        Math.max(1, laidTold.width - laidTold.used - 1),
+      ),
       skin.faded,
       target,
     )
@@ -726,6 +730,13 @@ export function renderQueued(
       case 'paused':
         line((r) => r.text('‖', skin.faded).space().text(said('Paused.')))
         break
+    }
+    if (queued.planned) {
+      const planned = queued.planned
+      rows.push(blank(width))
+      for (const text of wrapWords(printable(planned), Math.max(10, width - 6))) {
+        line((r) => r.text(text, skin.hint))
+      }
     }
     // Sent here from the machine it was asked on, and why: the card is where
     // somebody looking at this queue finds out why it is here at all.

@@ -12,6 +12,8 @@ import {
 } from '@tade/core'
 import type { ClockIn, DeskBranchIn, DeskIn, DocumentIn } from '@tade/web'
 import type { ScheduleView } from './model.ts'
+import type { QueuedWithRoute } from './queued-route.ts'
+import { plannedSizeLabel } from './start-size.ts'
 
 // What the Desk draws of each project past its tasks, out of what the window
 // already holds: its last look's git, the journal's folds, the kept spend.
@@ -33,6 +35,7 @@ export interface DeskHeld {
   week: Readonly<Record<string, Spend>> | null
   /** The whole journal's queue lines. */
   events: readonly TadeEvent[]
+  queued?: readonly QueuedWithRoute[]
   clocks: readonly (ScheduleView & { turned?: { by: string; at: string; times: number } })[]
   /** Every document the journal says its work produced, and one as its row says it. */
   documents: readonly Document[]
@@ -54,6 +57,13 @@ export function desksIn(held: DeskHeld): Map<string, DeskIn> {
     list.push({ task, at, by: doneBy(one.by) })
     done.set(project, list)
   }
+  const planned = new Map<string, { task: string; route: string }[]>()
+  for (const one of held.queued ?? []) {
+    if (!one.planned) continue
+    const list = planned.get(one.project) ?? []
+    list.push({ task: one.task, route: one.planned })
+    planned.set(one.project, list)
+  }
   const out = new Map<string, DeskIn>()
   for (const { name, tasks } of held.projects) {
     const whole = wholeQueue(held.events, name)
@@ -74,6 +84,7 @@ export function desksIn(held: DeskHeld): Map<string, DeskIn> {
                 everywhere: whole.paused.everywhere,
               },
         changes: whole.changes,
+        planned: planned.get(name) ?? [],
       },
       clocks: held.clocks.filter((one) => one.project === name).map(clockIn),
       documents: documents.get(name) ?? [],
@@ -119,6 +130,11 @@ function clockIn(one: DeskHeld['clocks'][number]): ClockIn {
     kind: one.kind === 'watch' ? 'watch' : 'schedule',
     when: one.when,
     does: one.does,
+    ...(one.size === undefined
+      ? {}
+      : {
+          planned: [plannedSizeLabel(one.size), one.model].filter(Boolean).join(' · '),
+        }),
     paused: one.paused,
     turned: one.turned ? { by: bySaid(one.turned.by), at: Date.parse(one.turned.at) } : null,
     times: one.turned?.times ?? 0,

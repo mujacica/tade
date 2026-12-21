@@ -144,6 +144,7 @@ export function planSources(
   config: Config,
   opts: {
     adapterFor: (harness: string, name: string | null) => WorkerAdapter
+    only?: PlanChoice | undefined
     /** Whose subscription each sign-in is, as it last said (`identityOf`), where it has been asked. */
     identity?: (harness: string, name: string | null) => string | null
     /**
@@ -162,7 +163,12 @@ export function planSources(
     borrowing?: (harness: string, name: string | null) => readonly WorkerAdapter[]
   },
 ): PlanSource[] {
-  return signIns(config).map(({ harness, name }) => {
+  const all = signIns(config)
+  const only = opts.only
+  const chosen = only
+    ? all.filter(({ harness, name }) => harness === only.harness && name === only.account)
+    : all
+  return chosen.map(({ harness, name }) => {
     const adapter = opts.adapterFor(harness, name)
     const can = adapter.capabilities.spend.limits
     const said =

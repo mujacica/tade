@@ -6,6 +6,7 @@ import { type AppState, glyph, projects, type ScheduleView, shownName } from '..
 import { scheduleMakes, schedulesEmptyMeans, schedulesEmptySays } from '../queue.ts'
 import { wasHushed } from '../schedules-view.ts'
 import type { Band, Skin } from '../skin.ts'
+import { plannedSizeLabel } from '../start-size.ts'
 import { blank, type Drawn, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
 import {
@@ -237,7 +238,7 @@ export function scheduleRow(
   // it is the one of the two that spends money while you are asleep.
   const makes = scheduleMakes(one)
   const rule = new Row(edge, skin, pointer).space(3)
-  const cadence = [how.project, one.size, one.when].filter(Boolean).join(' · ')
+  const cadence = [how.project, one.when].filter(Boolean).join(' · ')
   rule.text(
     shortened(cadence, cadenceRoom(one, width)),
     one.paused ? skin.faded : skin.hint,
@@ -253,6 +254,16 @@ export function scheduleRow(
     tabbed(width, skin, band, inner.build(), target),
     tabbed(width, skin, band, rule.build(), target),
   ]
+  if (one.size !== undefined) {
+    const planned = new Row(edge, skin, pointer).space(3)
+    const label = [plannedSizeLabel(one.size), one.model].filter(Boolean).join(' · ')
+    planned.text(
+      shortened(printable(label), Math.max(1, planned.width - planned.used - 1)),
+      skin.hint,
+      target,
+    )
+    rows.push(tabbed(width, skin, band, planned.build(), target))
+  }
   const look = one.paused ? undefined : one.watch?.looks[0]
   if (how.trouble) {
     for (const said of troubleRows(edge, skin, pointer, one, how.trouble, frame, target, hush)) {
@@ -406,12 +417,13 @@ export function renderSchedule(
         r
           .text('SIZE'.padEnd(10), skin.label)
           .space()
-          .button(one.size ?? 'route default', {
+          .button(plannedSizeLabel(one.size ?? null), {
             kind: 'action',
             name: `schedule-size:${one.id}`,
           }),
       )
     }
+    if (one.model) fact('MODEL', one.model)
     fact(
       'NEXT',
       one.paused

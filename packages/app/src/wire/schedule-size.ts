@@ -1,11 +1,47 @@
-import { type Config, decidesOf, type Schedule, sourceOf, type TaskSize } from '@tade/core'
+import {
+  decidesOf,
+  type RouteQuery,
+  type Schedule,
+  sourceOf,
+  TASK_SIZES,
+  type TaskSize,
+} from '@tade/core'
 import type { Workbench } from '@tade/workbench'
+import { previewLabel } from '../start-size.ts'
 
-import { startSizes } from '../start-size.ts'
+function scheduleRoute(one: Schedule, size: TaskSize | undefined): RouteQuery {
+  return { project: one.project, role: 'act', source: sourceOf({ by: `schedule:${one.id}` }), size }
+}
 
-export function sizesForSchedule(config: Config, one: Pick<Schedule, 'id' | 'project'>) {
-  const source = sourceOf({ by: `schedule:${one.id}` })
-  return startSizes(config, { project: one.project, role: 'act', ...(source ? { source } : {}) })
+function scheduleOverride(one: Schedule) {
+  return one.does.kind === 'agent' ? one.does.model : undefined
+}
+
+export function scheduleModel(client: Pick<Workbench, 'plannedAgentModel'>, one: Schedule) {
+  if (one.does.kind === 'ask' || decidesOf(one.does) === null) return undefined
+  return previewLabel(
+    (...args) => client.plannedAgentModel(...args),
+    scheduleRoute(one, one.does.size),
+    undefined,
+    scheduleOverride(one),
+  )
+}
+
+export function sizesForSchedule(
+  client: Pick<Workbench, 'schedules' | 'plannedAgentModel'>,
+  id: string,
+) {
+  const one = client.schedules().find((each) => each.id === id)
+  if (!one) return []
+  return TASK_SIZES.map((size) => ({
+    size,
+    model: previewLabel(
+      (...args) => client.plannedAgentModel(...args),
+      scheduleRoute(one, size),
+      undefined,
+      scheduleOverride(one),
+    ),
+  }))
 }
 
 /** Only rules that make agents have a size. Keep their clock, identity and pause. */

@@ -92,6 +92,19 @@ const why = (view: QueueView, name: string) =>
   [...view.items, ...view.aside].find((one) => one.row.name === name)?.why
 
 describe('a project’s queue', () => {
+  it('shows the task’s planned route and the schedule’s own route separately', () => {
+    const { host, view } = only([ready('daily-1')], {
+      queue: {
+        paused: null,
+        changes: 0,
+        planned: [{ task: 'app/daily-1', route: 'Small · openrouter/vendor/small' }],
+      },
+      clocks: [clock({ planned: 'Route default · claude-code/claude-opus-5-5' })],
+    })
+    expect(why(view, 'daily-1')).toBe('Starts in a moment, Small · openrouter/vendor/small')
+    expect(clocksOf(host, NOW)[0]?.said).toContain('Route default · claude-code/claude-opus-5-5')
+  })
+
   it('is in the order it starts, whatever order it came in, with what starts next marked', () => {
     const { view } = only([
       ready('second', { place: 1 }),

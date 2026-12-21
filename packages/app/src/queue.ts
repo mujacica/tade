@@ -157,6 +157,7 @@ export function scheduleViews(
   schedules: readonly (Schedule & { paused: boolean })[],
   journal: ScheduleJournal | null,
   now: number,
+  model?: (one: Schedule) => string | undefined,
 ): ScheduleView[] {
   return schedules.map((one) =>
     scheduleView(
@@ -164,6 +165,7 @@ export function scheduleViews(
       journal?.runsOf(one.id) ?? NEVER_RAN,
       now,
       one.does.kind === 'watch' ? journal?.watchedOf(one.id) : undefined,
+      model?.(one),
     ),
   )
 }
@@ -174,6 +176,7 @@ export function scheduleView(
   { ran, runs }: ScheduleRuns,
   now: number,
   watched?: Watched,
+  model?: string,
 ): ScheduleView {
   const last = runs.at(-1)?.due ?? null
   const created = Date.parse(schedule.created)
@@ -197,6 +200,7 @@ export function scheduleView(
     said: schedule.said,
     kind: does.kind,
     ...(does.kind !== 'ask' && decidesOf(does) !== null ? { size: does.size ?? null } : {}),
+    ...(model === undefined ? {} : { model }),
     // Whose call starting its work is, in the sentence, because that is the
     // difference between an agent at 3am and a question at 3am (`decidesOf`).
     does:

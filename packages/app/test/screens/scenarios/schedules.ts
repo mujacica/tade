@@ -198,7 +198,10 @@ export const SCHEDULE_SCREENS: Scenario[] = [
       height: 44,
       clock: utcClock,
       date: utcDate,
-      schedules: [...queueSchedules, { ...sentryWatch, size: 'small' }],
+      schedules: [
+        ...queueSchedules,
+        { ...sentryWatch, size: 'small', model: 'openrouter/openai/gpt-5-mini' },
+      ],
     }),
   },
   {

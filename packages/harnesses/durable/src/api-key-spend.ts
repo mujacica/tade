@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { KeyReading } from '@tade/core'
+import type { StartCredential } from '@tade/harnesses-core'
 import { agentDir } from './agent-dir.ts'
 import { credentials, keyVariables } from './pi-models.ts'
 
@@ -93,6 +94,43 @@ async function openRouterKey(
   return key ? { key, baseUrl: OPENROUTER } : null
 }
 
+/** Check a key already resolved by the request's runtime, never a different saved key. */
+export async function openRouterStart(
+  key: string,
+  modelBase: string | undefined,
+  model: string,
+  opts: ApiKeySpendOptions = {},
+): Promise<StartCredential> {
+  // A model configured on another endpoint is not an OpenRouter credential we
+  // may send to OpenRouter. Nor do we send a key to a redirect target.
+  const base = modelBase?.replace(/\/+$/, '')
+  if (base !== OPENROUTER && base !== 'https://openrouter.ai/api')
+    return { kind: 'ready', unknownQuota: true }
+  const fetch = opts.fetch ?? globalThis.fetch
+  const read = (path: string) =>
+    endpoint(fetch, OPENROUTER, path, key, `OpenRouter ${path}`, opts.timeoutMs ?? READ_MS)
+  const [own, balance] = await Promise.all([read('/key'), read('/credits')])
+  if (own.status === 401 || own.status === 403) {
+    return { kind: 'blocked', because: 'OpenRouter rejected the selected API credential' }
+  }
+  const data = dataOf(own.body)
+  const left = numberOf(data, 'limit_remaining')
+  if (left === 0) return { kind: 'blocked', because: 'the OpenRouter API key limit is exhausted' }
+  const credits = dataOf(balance.body)
+  const total = numberOf(credits, 'total_credits')
+  const used = numberOf(credits, 'total_usage')
+  // Free models and free-tier keys need not have a positive paid balance.
+  const paidOnly =
+    data?.is_free_tier === false && !model.endsWith(':free') && model !== 'openrouter/free'
+  if (paidOnly && total !== null && used !== null && total <= used) {
+    return { kind: 'blocked', because: 'the OpenRouter credit balance is exhausted' }
+  }
+  const keyKnown = left !== null || data?.limit === null
+  return keyKnown && (paidOnly ? total !== null && used !== null : data?.is_free_tier === true)
+    ? { kind: 'ready' }
+    : { kind: 'ready', unknownQuota: true }
+}
+
 /** OpenRouter's key and credits endpoints, each allowed to answer without the other. */
 async function openRouterFigures(
   key: string,
@@ -144,6 +182,7 @@ async function openRouterFigures(
 interface EndpointAnswer {
   body: unknown | null
   problem: string | null
+  status?: number
 }
 
 async function endpoint(
@@ -158,8 +197,11 @@ async function endpoint(
     const answer = await doFetch(`${baseUrl.replace(/\/+$/, '')}${path}`, {
       headers: { accept: 'application/json', authorization: `Bearer ${key}` },
       signal: AbortSignal.timeout(timeoutMs),
+      redirect: 'error',
     })
-    if (!answer.ok) return { body: null, problem: `${name} answered ${answer.status}` }
+    if (!answer.ok) {
+      return { body: null, problem: `${name} answered ${answer.status}`, status: answer.status }
+    }
     try {
       return { body: await answer.json(), problem: null }
     } catch (err) {

@@ -115,6 +115,8 @@ export interface QueuedView {
   at: number | null
   /** Why it waits on this machine rather than the one it was asked on (`task_taken`'s `placed`). */
   placed?: string
+  /** Planned size and model for work made by a schedule. */
+  planned?: string
 }
 
 /** A schedule, as the SMART QUEUE shows it. */
@@ -127,6 +129,8 @@ export interface ScheduleView {
   kind: 'agent' | 'ask' | 'watch'
   /** Size for future agents; null uses the route default, absent never makes agents. */
   size?: TaskSize | null
+  /** The model on that route, before checking the selected credential. */
+  model?: string
   /** What it does each time, in words. */
   does: string
   /** What its agent is told, or the orchestrator asked. */

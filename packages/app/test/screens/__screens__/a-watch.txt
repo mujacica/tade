@@ -6,23 +6,23 @@
      tests failed twice                   █│  Every hour, it looks with sentry.new-errors, and starts work on what      
                                           █│  it finds.                                                                 
    ⠋ bump-mailer                          █│                                                                            
-     working                              █│  SIZE         small                                                        
-                                          █│  NEXT       Mon 14 Sep 10:00 · Mon 14 Sep 11:00 · Mon 14 Sep 12:00         
-   ⠋ fix-checkout-3e                      █│  IF MISSED  runs once when Tade opens                                      
-     working                              █│  AT MOST    2 agents a look                                                
-                                          █│  FROM       sentry · turned on by you                                      
- ▾ SMART QUEUE  5                   plan  █│                                                                            
-   all   next                             █│  FOUND                                                                     
-                                          █│  Mon 14 Sep 09:00  could not start · CHECKOUT-3F: Error: card_declined i…  
-   ◌ docs-typos                    next   █│                    Sentry answered 502: Bad Gateway                        
-     ◆ waiting for room                   █│  Mon 14 Sep 09:00  ⠋ fix-checkout-3e · CHECKOUT-3E: TypeError: Cannot re…  
-     “Fix the typos in docs/.”            █│  Sun 13 Sep 16:00  fix-checkout-3a · CHECKOUT-3A: RangeError: Invalid cu…  
-                                          █│                                                                            
-   ◷ release-notes                18:00   █│  LOOKS                                                                     
-     ❯ waits for its time                 █│  Mon 14 Sep 09:00  found 3, 3 new, 1 waits for the next look               
-     “Draft the release notes from wha…   █│  Mon 14 Sep 08:00  found 1, nothing new                                    
-                                          ▕│  Mon 14 Sep 07:00  could not look: Sentry is rate limiting these request…  
- ▾ AUTOMATIONS  4                         ▕│                                                                            
+     working                              █│  SIZE         Small                                                        
+                                          █│  MODEL      openrouter/openai/gpt-5-mini                                   
+   ⠋ fix-checkout-3e                      █│  NEXT       Mon 14 Sep 10:00 · Mon 14 Sep 11:00 · Mon 14 Sep 12:00         
+     working                              █│  IF MISSED  runs once when Tade opens                                      
+                                          █│  AT MOST    2 agents a look                                                
+ ▾ SMART QUEUE  5                   plan  █│  FROM       sentry · turned on by you                                      
+   all   next                             █│                                                                            
+                                          █│  FOUND                                                                     
+   ◌ docs-typos                    next   █│  Mon 14 Sep 09:00  could not start · CHECKOUT-3F: Error: card_declined i…  
+     ◆ waiting for room                   █│                    Sentry answered 502: Bad Gateway                        
+     “Fix the typos in docs/.”            █│  Mon 14 Sep 09:00  ⠋ fix-checkout-3e · CHECKOUT-3E: TypeError: Cannot re…  
+                                          █│  Sun 13 Sep 16:00  fix-checkout-3a · CHECKOUT-3A: RangeError: Invalid cu…  
+   ◷ release-notes                18:00   █│                                                                            
+     ❯ waits for its time                 █│  LOOKS                                                                     
+     “Draft the release notes from wha…   █│  Mon 14 Sep 09:00  found 3, 3 new, 1 waits for the next look               
+                                          ▕│  Mon 14 Sep 08:00  found 1, nothing new                                    
+ ▾ AUTOMATIONS  4                         ▕│  Mon 14 Sep 07:00  could not look: Sentry is rate limiting these request…  
                                           ▕│                                                                            
    ↻ morning brief                08:45   ▕│                                                                            
      every weekday at 08:45       tells   ▕│                                                                            
