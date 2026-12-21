@@ -920,6 +920,8 @@ export const LaneDoing = z.strictObject({
         status: z.enum(['ok', 'error', 'aborted']),
         /** Whether the turn wrote a file or got a failed call through; absent where not seen whole. */
         moved: z.boolean().optional(),
+        /** A stop, infrastructure failure or checks queue wait; only sent with `turnExternal`. */
+        external: z.boolean().optional(),
       }),
     )
     .max(12),

@@ -115,6 +115,7 @@ describe('the tools the orchestrator has', () => {
       'tade_settings',
       'tade_status',
       'tade_steer',
+      'tade_task_bump',
       'tade_task_create',
       'tade_template_dry_run',
       'tade_template_use',

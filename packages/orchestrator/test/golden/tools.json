@@ -961,6 +961,15 @@
           "type": "string",
           "description": "why, in a sentence: the record of what was decided"
         },
+        "size": {
+          "type": "string",
+          "enum": [
+            "small",
+            "medium",
+            "large"
+          ],
+          "description": "For start or after: pass the size the person named (hard means large). Otherwise keep the proposal’s size."
+        },
         "on": {
           "type": "string",
           "description": "for after, the task it waits on; for steer, the task whose agent is told — like tade/check-ubuntu-latest-failing-on-main"
@@ -1081,6 +1090,15 @@
         "task": {
           "type": "string",
           "description": "the queued task, like checkout/add-refunds; start, wait, after, retell and remove need it"
+        },
+        "size": {
+          "type": "string",
+          "enum": [
+            "small",
+            "medium",
+            "large"
+          ],
+          "description": "For starting a queued task: pass the size the person named (hard means large). Otherwise keep the task’s size."
         },
         "schedule": {
           "type": "string",
@@ -1264,6 +1282,15 @@
         "prompt": {
           "type": "string",
           "description": "what to tell the agent first"
+        },
+        "size": {
+          "type": "string",
+          "enum": [
+            "small",
+            "medium",
+            "large"
+          ],
+          "description": "The size the person named for a first start (hard means large). Pass it instead of a model; omit for a resume."
         },
         "model": {
           "type": "string",
@@ -1619,6 +1646,36 @@
         "message"
       ],
       "additionalProperties": false
+    }
+  },
+  {
+    "name": "tade_task_bump",
+    "description": "Move one running local agent up one configured task size (small → medium → large), or undo its one bump. Give a sentence explaining why. Use it for a real scope correction, not a queue wait, a provider refusal, shared files, or on a judge probability alone. The workbench waits for an idle conversation and refuses an unavailable or unauthorized route; a held result has not changed size. Undo does not restore the right to bump again.",
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "task",
+        "action",
+        "reason"
+      ],
+      "properties": {
+        "task": {
+          "type": "string",
+          "description": "exact task id, as tade_status lists it"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "bump",
+            "undo"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "description": "one sentence saying why"
+        }
+      }
     }
   },
   {

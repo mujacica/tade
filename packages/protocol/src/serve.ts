@@ -1174,6 +1174,7 @@ class Peer {
         peeks: caps.peeks === true && this.backend.peek !== undefined,
         renew: true,
         background: true,
+        turnExternal: true,
         hub: this.isPlace,
         tells: this.relaysTells,
         views: this.relaysViews,

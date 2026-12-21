@@ -187,6 +187,8 @@ export const CAPABILITIES = [
   'peeks',
   /** It takes what a node's agent left running past its turn on a `doing` (`LaneDoing.background`). */
   'background',
+  /** It takes the `external` flag on a node's turn endings in `doing`. */
+  'turnExternal',
   /**
    * The Server as hub (`place.ts`): a local Tade that says it in its hello
    * reports itself up and runs the verbs relayed down to it; a server that

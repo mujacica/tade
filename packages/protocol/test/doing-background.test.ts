@@ -123,3 +123,25 @@ it('tells an older server the lane without it, and keeps its socket', async () =
   await until(() => backend.doings.get(LANE)?.turn === 'running', 'the lane told again')
   expect(sockets).toHaveLength(1)
 })
+
+it.each([true, false])(
+  'keeps the lane linked after an external turn (supported: %s)',
+  async (supported) => {
+    const { up, sockets } = await linkedNode((frame) => {
+      if (supported || frame.t !== 'welcome') return frame
+      const caps = { ...frame.caps }
+      delete caps.turnExternal
+      return { ...frame, caps }
+    })
+    const end = { at: 3, status: 'aborted' as const }
+    up.doing(LANE, { ...now, ends: [...now.ends, { ...end, external: true }] })
+    await until(() => backend.doings.has(LANE), 'the aborted turn reported')
+    expect(backend.doings.get(LANE)).toEqual({
+      ...now,
+      ends: [...now.ends, supported ? { ...end, external: true } : end],
+    })
+    up.doing(LANE, { ...now, turn: 'running' })
+    await until(() => backend.doings.get(LANE)?.turn === 'running', 'the next turn reported')
+    expect(sockets).toHaveLength(1)
+  },
+)

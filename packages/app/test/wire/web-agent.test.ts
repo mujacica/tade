@@ -13,10 +13,10 @@ const TASK = 'app/one'
 const DEVICE = { how: 'remote' as const, device: '00112233445566aa' }
 
 /** A window holding one task, its lane as `lane` says, and doors that write down every call. */
-function windowOf(lane: 'none' | 'running' | 'stopped', starts = 1) {
+function windowOf(lane: 'none' | 'running' | 'stopped', starts = 1, queue = '') {
   const calls: { door: string; args: unknown[] }[] = []
   let alive = lane === 'running'
-  const facts: TaskFacts = { ...noFacts(), lane, starts, agents: lane === 'none' ? 0 : 1 }
+  const facts: TaskFacts = { ...noFacts(), lane, starts, queue, agents: lane === 'none' ? 0 : 1 }
   const door =
     (name: string, answer: unknown) =>
     (...args: unknown[]) => {
@@ -24,7 +24,7 @@ function windowOf(lane: 'none' | 'running' | 'stopped', starts = 1) {
       return Promise.resolve(answer)
     }
   const menus: AgentMenuDoors = {
-    remove: door('remove', undefined) as AgentMenuDoors['remove'],
+    remove: door('remove', 'Removed.') as AgentMenuDoors['remove'],
     rename: door('rename', 'the migration') as AgentMenuDoors['rename'],
     model: door('model', 'anthropic/claude-opus-5') as AgentMenuDoors['model'],
     thinking: door('thinking', 'high') as AgentMenuDoors['thinking'],
@@ -62,7 +62,6 @@ describe('each verb of an agent’s menu, at the window', () => {
       ['thinking', { level: 'high' }, ['high']],
       ['account', { account: 'work' }, ['work']],
       ['budget', {}, []],
-      ['remove', { confirm: true }, []],
     ] as const
     for (const [verb, call, args] of cases) {
       const made = windowOf('running')
@@ -74,6 +73,28 @@ describe('each verb of an agent’s menu, at the window', () => {
         { door: verb, args: [TASK, ...args, 'device 00112233445566aa'] },
       ])
     }
+  })
+
+  it.each([false, true])(
+    'removes through the right door (queued: %s) and reports the task gone',
+    async (queued) => {
+      const made = queued ? windowOf('none', 0, 'ready') : windowOf('running')
+      await expect(
+        made.acting.remove({ task: TASK, was: made.was, confirm: true }, DEVICE),
+      ).resolves.toEqual({ did: true, rev: 'gone', said: 'Removed.' })
+      expect(made.calls).toEqual([
+        { door: 'remove', args: [TASK, 'device 00112233445566aa', queued] },
+      ])
+    },
+  )
+
+  it('refuses to remove on the previous revision and reports the current one', async () => {
+    const before = windowOf('stopped')
+    const made = windowOf('running', 2)
+    await expect(
+      made.acting.remove({ task: TASK, was: before.was, confirm: true }, DEVICE),
+    ).rejects.toMatchObject({ name: 'Moved', rev: made.was })
+    expect(made.calls).toEqual([])
   })
 
   it('starts one that never ran, and one that stopped, saying nothing to either', async () => {

@@ -152,12 +152,13 @@ describe('an agent an extension starts', () => {
     expect(existsSync(join(repo.root, 'bumped.txt'))).toBe(false)
   }, 60_000)
 
-  it('ships the checks, dependencies, Jev, reviews, Sentry and resources, and loads yours beside them', async () => {
+  it('ships the built-in extensions and says which still need setup', async () => {
     // Intake is a Tade Server's (design §16): no local Tade loads it.
     expect(BUILTIN_EXTENSIONS.map((one) => one.name)).toEqual([
       'checks',
       'deps',
       'jev',
+      'models',
       'review',
       'sentry',
       'resources',
@@ -174,6 +175,7 @@ describe('an agent an extension starts', () => {
       ['checks', 'ready'],
       ['deps', 'ready'],
       ['jev', 'needs setup'],
+      ['models', 'ready'],
       // No `gh` and no token in this environment: it says what to do and
       // stops nothing else.
       ['review', 'needs setup'],
@@ -214,6 +216,7 @@ describe('an agent an extension starts', () => {
       'jev.circles': 'machine',
       'jev.mistakes': 'machine',
       'jev.verdicts': 'machine',
+      'models.better-model': 'machine',
       'review.branch-checks': 'repository',
       'review.checks-failed': 'repository',
       'review.conflicts': 'repository',
