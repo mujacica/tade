@@ -73,6 +73,8 @@ const LOOKS = [
   { name: 'settings', path: '/?v=settings', waits: '.theme-presses' },
 ] as const
 
+const FIRST_START = 'harbor-web/empty-cart'
+
 /** What the page asked of the window, as it asked it. */
 const asked: { verb: string; task: string; [field: string]: unknown }[] = []
 const did = (verb: string, call: { task?: string; was: string }): Promise<Outcome> => {
@@ -311,6 +313,28 @@ async function serve(home: string) {
     home,
     surface: { ...OFF, enabled: true, port: 0, acting: true, talking: true, installing: false },
     acting,
+    menus: {
+      menu: async (task) => ({
+        items:
+          task === FIRST_START
+            ? [
+                {
+                  id: 'queue-start',
+                  label: 'Start now',
+                  off: null,
+                  note: null,
+                  divider: false,
+                  danger: false,
+                  act: { kind: 'verb', verb: 'queue', with: { change: 'start' } },
+                  startSizes: [
+                    { id: 'small', label: 'Small', note: 'Flash', current: true, off: null },
+                    { id: 'medium', label: 'Medium', note: 'Sol', current: false, off: null },
+                  ],
+                },
+              ]
+            : [],
+      }),
+    },
     readingFor: (reach: Reach) => {
       const made =
         held.get(reach.device) ?? projector(worldIn(reach), NOW, { agent: () => deskAgent() })
@@ -855,8 +879,7 @@ async function queuePressed(page: Page, origin: string): Promise<void> {
   note('focus stays on its row', 'desk', focused === 'empty-cart', String(focused))
   await page.keyboard.press('h')
   await said('hold by key', () => last()?.verb === 'queue' && last()?.change === 'pause')
-  await page.keyboard.press('s')
-  await said('start by key', () => last()?.change === 'start')
+  await startByKey(page)
   await page.dragAndDrop('.qr:nth-child(3)', '.qr:nth-child(1)', {
     targetPosition: { x: 60, y: 4 },
   })
@@ -918,6 +941,39 @@ async function queuePressed(page: Page, origin: string): Promise<void> {
   await page.keyboard.type('pause harbor')
   await page.keyboard.press('Enter')
   await said('pause from Find', () => last()?.verb === 'queues' && last()?.project === 'harbor-web')
+}
+
+/** Starting for the first time asks for a size; the preceding Hold is not a Start. */
+async function startByKey(page: Page): Promise<void> {
+  const before = asked.length
+  const sheet = 'dialog.wmenu[open]'
+  const receipt = '.queue-part .came:not(.is-bad):has-text("empty-cart queue: done")'
+  const timeout = 4_000
+  try {
+    await page.keyboard.press('s')
+    await page.waitForSelector(`${sheet} button[aria-current="true"]:focus`, { timeout })
+    note('start waits for size', 'desk', asked.length === before, `${asked.length - before} sent`)
+    await page.keyboard.press('Tab')
+    await page.waitForSelector(`${sheet} button:focus:has-text("Medium · Sol")`, { timeout })
+    await page.keyboard.press('Enter')
+    await page.waitForSelector(sheet, { state: 'hidden', timeout })
+    await page.waitForSelector(receipt, { timeout })
+    const fresh = asked.slice(before)
+    const [sent] = fresh
+    note(
+      'start by key',
+      'desk',
+      fresh.length === 1 &&
+        sent?.verb === 'queue' &&
+        sent.task === FIRST_START &&
+        sent.change === 'start' &&
+        sent.size === 'medium',
+      JSON.stringify(fresh),
+    )
+  } catch (problem) {
+    note('start by key', 'desk', false, said(problem))
+    await page.keyboard.press('Escape')
+  }
 }
 
 /** What a paint and a key cost here, in a browser four times slower than this one. */
