@@ -3,7 +3,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
-import { devServerPorts, projectDir, TaskFile, taskDir, WorktreePort } from '@tade/core'
+import { devServerPorts, projectDir, TaskFile, taskDir } from '@tade/core'
 import { parse as parseYaml, YAMLParseError } from 'yaml'
 import { aloneOn, rewriteTaskFile } from './task-file-write.ts'
 
@@ -38,8 +38,9 @@ export async function withWorktreePort<T>(
   work: (port: number) => Promise<T>,
 ): Promise<T> {
   return aloneOn(portLock(home), async () => {
-    const existing = await readTask(taskFile(home, task))
-    const kept = keptPort(existing)
+    const path = taskFile(home, task)
+    const existing = await readTask(path)
+    const kept = keptPort(existing, path)
     if (kept === 'checkout') {
       throw new Error(`${task} is a shared checkout, which gets no worktree PORT`)
     }
@@ -56,17 +57,16 @@ export async function ensureWorktreePort(home: string, task: string): Promise<nu
   return aloneOn(portLock(home), async () => {
     const path = taskFile(home, task)
     const existing = await readTask(path)
-    const kept = keptPort(existing)
+    const kept = keptPort(existing, path)
     if (kept === 'checkout' || kept === undefined) return null
     if (typeof kept === 'number') return kept
     // Re-read under the file's own write lock: another update may have landed
     // while the port was being allocated, and its fields must not be lost.
     return aloneOn(path, async () => {
       const current = await readTask(path)
-      const already = keptPort(current)
+      const already = keptPort(current, path)
       if (already === 'checkout' || already === undefined) return null
       if (typeof already === 'number') return already
-      if (!TaskFile.safeParse(current).success) return null
       const port = await allocate(home, task)
       await rewriteTaskFile(path, { ...(current as Record<string, unknown>), port })
       return port
@@ -88,10 +88,13 @@ function taskFile(home: string, task: string): string {
   return join(taskDir(home, task), 'task.yaml')
 }
 
-/** What a file says: unreadable, shared, an old worktree unassigned, or its kept port. */
-function keptPort(file: unknown): number | 'checkout' | 'unassigned' | undefined {
+/** What a file says: absent, shared, an old worktree unassigned, or its kept port. */
+function keptPort(file: unknown, path: string): number | 'checkout' | 'unassigned' | undefined {
+  if (file === undefined) return undefined
   const parsed = TaskFile.safeParse(file)
-  if (!parsed.success) return undefined
+  if (!parsed.success) {
+    throw new Error(`${path} is not a readable task file: ${parsed.error.message}`)
+  }
   if (parsed.data.workspace === 'checkout') return 'checkout'
   return parsed.data.port ?? 'unassigned'
 }
@@ -114,12 +117,13 @@ async function assignedPorts(home: string, except: string): Promise<Set<number>>
   const taken = new Set<number>()
   for (const project of await folders(join(home, 'projects'))) {
     for (const folder of await folders(join(projectDir(home, project), 'tasks'))) {
-      const file = await readTask(join(projectDir(home, project), 'tasks', folder, 'task.yaml'))
-      if (!file || typeof file !== 'object' || Array.isArray(file)) continue
-      const id = 'id' in file && typeof file.id === 'string' ? file.id : `${project}/${folder}`
-      if (id === except) continue
-      const port = WorktreePort.safeParse('port' in file ? file.port : undefined)
-      if (port.success) taken.add(port.data)
+      const path = join(projectDir(home, project), 'tasks', folder, 'task.yaml')
+      const file = await readTask(path)
+      if (file === undefined) continue
+      const kept = keptPort(file, path)
+      if (typeof kept !== 'number') continue
+      const id = (file as { id?: unknown }).id
+      if ((typeof id === 'string' ? id : `${project}/${folder}`) !== except) taken.add(kept)
     }
   }
   return taken
@@ -137,20 +141,21 @@ async function folders(path: string): Promise<string[]> {
   }
 }
 
-/** YAML at a path; absent or malformed is null, but a failed read is not hidden. */
+/** YAML at a path; absent is undefined, and a malformed file says where and why. */
 async function readTask(path: string): Promise<unknown> {
   let text: string
   try {
     text = await readFile(path, 'utf8')
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined
     throw err
   }
   try {
     return parseYaml(text)
   } catch (error) {
-    // A malformed task file is no readable task; an unexpected failure is not hidden.
-    if (error instanceof YAMLParseError) return null
+    if (error instanceof YAMLParseError) {
+      throw new Error(`${path} is not readable YAML: ${error.message}`)
+    }
     throw error
   }
 }
@@ -162,8 +167,13 @@ async function readTask(path: string): Promise<unknown> {
  */
 async function isFree(port: number): Promise<boolean> {
   const specific = new Set(['127.0.0.1', '::1'])
-  for (const rows of Object.values(networkInterfaces())) {
-    for (const row of rows ?? []) specific.add(row.address)
+  for (const [name, rows] of Object.entries(networkInterfaces())) {
+    for (const row of rows ?? []) {
+      // A link-local IPv6 address needs its interface's name, not its numeric
+      // scope id, in the host Node binds (macOS refuses the numeric form).
+      const scoped = row.family === 'IPv6' && row.scopeid > 0
+      specific.add(scoped ? `${row.address}%${name}` : row.address)
+    }
   }
   // Different specific addresses can be probed together. Each answer comes
   // only after its socket closed, so the wildcard probes below meet no probe
@@ -177,14 +187,23 @@ async function isFree(port: number): Promise<boolean> {
 
 async function canBind(port: number, host: string, ipv6Only: boolean): Promise<boolean> {
   const server = createServer()
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     server.once('error', (error: NodeJS.ErrnoException) => {
-      // No IPv6 stack means no IPv6 listener to collide with; every other
-      // failure keeps the number unassigned rather than guessed free.
-      const noStack = ['EAFNOSUPPORT', 'EADDRNOTAVAIL', 'EPROTONOSUPPORT'].includes(
-        error.code ?? '',
-      )
-      resolve(ipv6Only && noStack)
+      if (error.code === 'EADDRINUSE') {
+        resolve(false)
+        return
+      }
+      const code = error.code ?? ''
+      const noStack =
+        ipv6Only &&
+        (['EAFNOSUPPORT', 'EPROTONOSUPPORT'].includes(code) ||
+          (host === '::' && code === 'EADDRNOTAVAIL'))
+      if (noStack) {
+        resolve(true)
+        return
+      }
+      // A failed look is not an occupied port: say what could not be asked.
+      reject(new Error(`could not probe port ${port} on ${host}: ${error.message}`))
     })
     server.listen({ port, host, ipv6Only, reusePort: false, exclusive: true }, () =>
       server.close(() => resolve(true)),

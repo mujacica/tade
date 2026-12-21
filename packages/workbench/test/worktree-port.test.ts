@@ -97,6 +97,19 @@ describe('a worktree’s PORT', () => {
     expect(fileOf(repo.home, task.id).port).toBe(Number(first.PORT))
   })
 
+  it('fails on an unreadable task file rather than dropping its reservation', async () => {
+    const repo = mkrepo()
+    const task = await made(repo, 'broken')
+    const path = join(taskDir(repo.home, task.id), 'task.yaml')
+    writeFileSync(path, 'port: [broken\n')
+    await expect(worktreePortEnv(repo.home, task.id)).rejects.toThrow(/task\.yaml.*YAML/)
+    // Allocation reads every other task too: an unreadable reservation is not skipped.
+    await expect(made(repo, 'other')).rejects.toThrow(/task\.yaml.*YAML/)
+
+    writeFileSync(path, 'null\n')
+    await expect(worktreePortEnv(repo.home, task.id)).rejects.toThrow(/readable task file/)
+  })
+
   it('gives a shared checkout no port and no PORT', async () => {
     const repo = mkrepo()
     const task = await made(repo, 'shared', 'checkout')
