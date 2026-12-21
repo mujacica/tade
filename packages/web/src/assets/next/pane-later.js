@@ -1,0 +1,111 @@
+// The Inbox does not need the reading pane until someone opens a row or its menu.
+import { el, into, textIn } from '../dom.js'
+import { button, topHeading } from './make.js'
+
+export function paneFrame(ctx) {
+  const node = el('main', { class: 'pane', attrs: { id: 'pane', tabindex: '-1' } })
+  const empty = el('p', { class: 'empty pane-empty' })
+  // On a phone, nothing else on this screen leads back to the list.
+  const back = button('Back to the list', { kind: 'pane-back', icon: 'back', does: ctx.back })
+  const none = into(el('div', { class: 'pane-none' }), empty, back)
+  return {
+    node: into(node, none),
+    none,
+    show({ row, none: said, alone }) {
+      none.hidden = row !== null
+      back.hidden = said === ''
+      textIn(empty, said)
+      const heading = alone && row === null && said !== ''
+      if (heading) empty.setAttribute('role', 'heading')
+      else empty.removeAttribute('role')
+      topHeading(empty, heading)
+    },
+  }
+}
+
+/** Build the full pane once, in the same node, on the first real use. */
+export function paneLater(ctx) {
+  const frame = paneFrame(ctx)
+  const { node, none } = frame
+  const retry = button('Try again', { does: () => void load() })
+  retry.hidden = true
+  none.append(retry)
+  let pane = null
+  let reading = null
+  let failed = false
+  let view = null
+
+  function load() {
+    if (pane !== null) return Promise.resolve(pane)
+    if (reading !== null) return reading
+    failed = false
+    if (view?.row) waiting()
+    reading = import('./pane.js')
+      .then(({ paneOf }) => paneOf(ctx, frame))
+      .then(
+        (made) => {
+          pane = made
+          retry.remove()
+          ctx.paint()
+          return made
+        },
+        (err) => {
+          failed = true
+          ctx.announce(`The reading pane could not open (${err?.message ?? err}).`)
+          if (view?.row) waiting()
+          return null
+        },
+      )
+      .finally(() => {
+        reading = null
+      })
+    return reading
+  }
+
+  function use(action) {
+    if (pane !== null) action(pane)
+    else void load().then((made) => made !== null && action(made))
+  }
+
+  function waiting() {
+    const said = failed ? 'The reading pane could not open.' : 'Opening…'
+    frame.show({ ...view, row: null, none: said })
+    retry.hidden = !failed
+  }
+
+  return {
+    node,
+    update(next) {
+      if (view?.row?.key !== next.row?.key) failed = false
+      view = next
+      if (pane !== null) pane.update(next)
+      else if (next.row === null) {
+        retry.hidden = true
+        frame.show(next)
+      } else {
+        waiting()
+        if (!failed) void load()
+      }
+    },
+    rest() {
+      view = null
+      pane?.rest()
+    },
+    allow: () => pane?.allow(),
+    deny: () => pane?.deny(),
+    search: () => pane?.search(),
+    menu: () => pane?.menu(),
+    type() {
+      if (pane !== null) pane.type()
+      else if (reading !== null) {
+        const key = view?.row?.key
+        void reading.then((made) => {
+          if (view?.row?.key === key && !node.hidden) made?.type()
+        })
+      }
+    },
+    put: (key, words) => use((made) => made.put(key, words)),
+    cleanup: (rows) => use((made) => made.cleanup(rows)),
+    rowMenu: (row, href) => use((made) => made.rowMenu(row, href)),
+  }
+}

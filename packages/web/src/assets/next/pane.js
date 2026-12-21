@@ -21,6 +21,7 @@ import { GROUPS, MARK_WORDS } from './folds.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
 import { handButtonOf, handLineOf } from './hand-line.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
+import { paneFrame } from './pane-later.js'
 import { HOME, pathOf, shellPlace, timelinePlace, treePlace } from './place.js'
 import { boxesOf, boxName } from './unsent.js'
 import { agoSaid, STEER_MOST } from './words.js'
@@ -51,8 +52,8 @@ export function steerSaid(words) {
   return { goes: words.trim() !== '', said: '' }
 }
 
-export function paneOf(ctx) {
-  const node = el('main', { class: 'pane', attrs: { id: 'pane', tabindex: '-1' } })
+export function paneOf(ctx, frame = paneFrame(ctx)) {
+  const { node, none } = frame
   const head = el('header', { class: 'mh' })
   const back = button('', {
     kind: 'bare back',
@@ -152,15 +153,6 @@ export function paneOf(ctx) {
   })
   const decide = decideOf()
   const dock = dockOf()
-  const empty = el('p', { class: 'empty pane-empty' })
-  // Where what was asked for is gone, the way back is a press under it: on a
-  // phone nothing else on the screen leads anywhere.
-  const emptyBack = button('Back to the list', {
-    kind: 'pane-back',
-    icon: 'back',
-    does: () => ctx.back(),
-  })
-  const none = into(el('div', { class: 'pane-none' }), empty, emptyBack)
   const over = into(el('div', { class: 'wtop' }), head, about)
   into(node, over, scroll, work.node, decide.node, work.todo, dock.node, none, menu.node)
   const todoList = work.todo.lastElementChild
@@ -702,14 +694,8 @@ export function paneOf(ctx) {
       about.hidden = !agent
       work.node.hidden = !agent
       scroll.hidden = row === null || agent
-      none.hidden = row !== null
-      emptyBack.hidden = next.none === ''
-      textIn(empty, next.none)
+      frame.show(next)
       topHeading(title, next.alone)
-      // Nothing to title the page by but that it is not here.
-      if (next.alone && row === null && next.none !== '') empty.setAttribute('role', 'heading')
-      else empty.removeAttribute('role')
-      topHeading(empty, next.alone && row === null && next.none !== '')
       if (key !== was) {
         headSaid.hidden = true
         about.open = false

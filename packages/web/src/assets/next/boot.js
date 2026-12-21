@@ -46,7 +46,7 @@ import { listOf } from './list.js'
 import { loginScreen } from './login.js'
 import { confirmsOn } from './make.js'
 import { filterOf, findOf } from './over.js'
-import { paneOf } from './pane.js'
+import { paneLater } from './pane-later.js'
 import { phoneDrawerOf } from './phone-drawer.js'
 import {
   DESK,
@@ -222,7 +222,7 @@ const proving = passkeys({
 const restarting = restarter(ctx, () => paint())
 const frame = frameOf(ctx)
 const list = listOf(ctx, { card: true })
-const pane = paneOf(ctx)
+const pane = paneLater(ctx)
 /** The Inbox: its rows, the card in front and the question sheet (`inbox-held.js`). */
 const inbox = inboxHeldOf(ctx, {
   place: () => place,

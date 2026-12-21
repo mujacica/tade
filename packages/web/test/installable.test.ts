@@ -249,9 +249,20 @@ describe('the real folder', () => {
     )
     const later = new Set(desk.filter((name) => !first.has(name) && name !== 'next/pair.js'))
     expect([...later].sort()).toEqual([
+      'next/agent-feed.js',
+      'next/agent-find.js',
+      'next/agent-head-later.js',
       'next/agent-head.js',
+      'next/agent-held.js',
+      'next/agent-items.js',
+      'next/agent-menu.js',
+      'next/agent-phone.js',
+      'next/agent-row.js',
+      'next/agent-work.js',
+      'next/asking.js',
       'next/findable.js',
       'next/machine-screen.js',
+      'next/pane.js',
       'next/plain-own.js',
       'next/plain-screen.js',
       'next/project-screen.js',
@@ -373,7 +384,9 @@ describe('the real folder', () => {
     // 156 KB until the phone's left drawer and its composer styles: the drawer
     // module is on the first visit so the mark can open it without a wait.
     // The foldable layout adds about 1.1 KiB, putting the first visit at 156.2 KiB.
-    expect(wire).toBeLessThan(157 * 1024)
+    // The reading pane and its agent work now load only on the first open or
+    // row action. Move their allowance to `after`, not into the first visit.
+    expect(wire).toBeLessThan(130 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -395,8 +408,9 @@ describe('the real folder', () => {
     // controls add about 0.3 KB only when an agent is opened.
     // 70 KB until Settings › Set up (60abac81f): the necessary board and its
     // plain-screen wiring, read when that screen is opened.
-    // 71 KB until the short-screen agent composer and Newest overlay.
-    expect(after).toBeLessThan(71 * 1024)
+    // 71 KB until the short-screen agent composer and Newest overlay. The
+    // reading pane and its agent work move about 28 KB here from the first visit.
+    expect(after).toBeLessThan(99 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -490,6 +504,7 @@ describe('the real folder', () => {
     // 375 KiB until the Agents filter and row/cleanup controls (374.1 KiB measured).
     // 381 KiB until the phone drawer, agent header and short-screen styles.
     // 382 KiB with the on-demand Start size picker (about 381.2 KiB measured).
-    expect(wire).toBeLessThan(382 * 1024)
+    // 383 KiB with the loading and retry controls for the reading pane.
+    expect(wire).toBeLessThan(383 * 1024)
   })
 })

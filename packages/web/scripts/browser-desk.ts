@@ -335,6 +335,8 @@ async function run(): Promise<void> {
   try {
     const state = await paired(made, origin, tickets)
 
+    // The first-visit budget can be checked without visiting every layout.
+    if (process.argv.includes('--weight-only')) return await timed(made, origin, state)
     const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : SIZES
     for (const size of only) {
       for (const dark of size.touch && size.name !== 'phone' && size.name !== 'duo-large'
@@ -966,6 +968,8 @@ async function timed(made: Engine, origin: string, state: object): Promise<void>
     // each token's second shade and Settings' choice of theme (`theme.js`), about
     // 0.9 KB, 227.5 KB then. It stood at 238 on 2026-12-20 only because a pane with
     // nothing open read `agent-head.js` and its sheet (`desk-pane-later.test.ts`): 228 KB.
+    // It reached 254 KiB after more Away features shipped. Deferring the reading
+    // pane and the agent work it draws brought it back under this same limit.
     Number(bytes) < 229 * 1024,
     `${Math.round(Number(bytes) / 1024)} KB of files`,
   )
