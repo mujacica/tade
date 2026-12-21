@@ -8,7 +8,7 @@ import { mkrepo } from '../../../test/fixtures/mkrepo.ts'
 import { ScheduledRouteHold } from '../src/scheduled-route.ts'
 import { readTaskFile } from '../src/tasks.ts'
 import { Workbench } from '../src/workbench.ts'
-import { FakeAdapter } from './workers-harness.ts'
+import { FakeAdapter, until } from './workers-harness.ts'
 
 class RouteAdapter extends FakeAdapter {
   override readonly capabilities = {
@@ -79,6 +79,16 @@ it('starts scheduled small and medium API routes without reading the personal Cl
     harnesses: { durable: (opts) => (opts.account?.name === 'personal' ? personal : own) },
   })
   try {
+    // Let the real PTY exit before the lane-open write returns, so the
+    // supervisor has to pick up an exit the registry has already seen.
+    const append = client.log.append.bind(client.log)
+    client.log.append = async (input) => {
+      const line = await append(input)
+      if (line.type === 'lane_opened') {
+        await until(() => client.lanes().some((lane) => lane.id === line.lane && !lane.alive))
+      }
+      return line
+    }
     const schedule: Schedule = {
       id: 'daily',
       name: 'Daily',
@@ -116,6 +126,12 @@ it('starts scheduled small and medium API routes without reading the personal Cl
     ])
     expect(personal.planReads + own.planReads).toBe(0)
     expect(await client.events({ types: ['queue_started'] })).toHaveLength(2)
+    expect(client.runs()).toEqual([])
+    await until(async () => (await client.events({ types: ['run_exited'] })).length === 2)
+    expect(await client.events({ types: ['run_exited'] })).toMatchObject([
+      { task: small, detail: { code: 0 } },
+      { task: medium, detail: { code: 0 } },
+    ])
 
     await expect(start(inherited)).rejects.toThrow(/@personal has used 99% of its 7d window/)
     expect(personal.planReads).toBe(1)

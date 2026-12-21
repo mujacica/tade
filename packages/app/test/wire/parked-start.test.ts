@@ -100,8 +100,10 @@ describe('parked work in the window', () => {
     await until('the watch row', () => terminal.written.includes('jev.mistakes'))
     const watch = find('jev.mistakes')
     click(watch.col + 1, watch.row)
-    await until('the watch’s size', () => terminal.written.includes('route default'))
-    const size = find('route default')
+    await until('the watch’s size', () =>
+      screenOf(terminal.written).some((row) => row.includes('[ Route default ]')),
+    )
+    const size = find('[ Route default ]')
     click(size.col + 1, size.row)
     await until('the size picker', () => terminal.written.includes('Size for future runs'))
     terminal.press('\r')

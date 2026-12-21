@@ -1,7 +1,8 @@
 import { ConfigSchema, type PlanSource } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
-import { type Repo, SPAWNING_MS, until, windowUnderTest } from './harness.ts'
+import type { AppOptions } from '../../src/app.ts'
+import { SPAWNING_MS, until, windowUnderTest } from './harness.ts'
 
 // Work a schedule or a watch made, on a plan window that is nearly gone: held
 // at the moment it would start where `queue.hold_scheduled` says so, through
@@ -10,7 +11,7 @@ import { type Repo, SPAWNING_MS, until, windowUnderTest } from './harness.ts'
 
 /** A sign-in on a plan whose session window has been seen 95% used. */
 const nearlyFull = (): PlanSource => ({
-  harness: 'claude-code',
+  harness: 'durable',
   account: null,
   can: 'while-working',
   pays: 'plan',
@@ -23,23 +24,25 @@ const nearlyFull = (): PlanSource => ({
 
 describe('scheduled work on a full plan', () => {
   let client: Workbench
-  let repo: Repo
-  const { start } = windowUnderTest((wired) => {
-    client = wired.client
-    repo = wired.repo
-    runsOn('claude-code')
+  const { start: openWindow } = windowUnderTest(({ client: workbench, repo }) => {
+    client = workbench
+    client.config = ConfigSchema.parse({
+      projects: { app: { root: repo.root } },
+      workers: {
+        routes: { default: { harness: 'durable', model: 'claude-code/claude-opus-5-5' } },
+      },
+    })
+    const adapter = client['adapterFor']('durable')
+    // Exercise scheduled preflight and plan matching, without asking Claude
+    // about a real sign-in or starting a model if the launch is allowed.
+    adapter.startCredential = async (model) =>
+      model.provider === 'claude-code'
+        ? { kind: 'account-plan' }
+        : { kind: 'blocked', because: 'the fixture only has a Claude Code subscription' }
+    adapter.launchSpec = () => ({ command: '/bin/cat', args: [], env: {} })
   })
 
-  /**
-   * Has the hold read the work as running on `harness`'s own sign-in. The
-   * agents a test starts are pi's, the one harness every machine running the
-   * suite has, so the sign-in a start would spend is stood in for, as the plan
-   * beside it is.
-   */
-  function runsOn(harness: string): void {
-    const asked = Object.getPrototypeOf(client).agentHarness.bind(client)
-    client.agentHarness = async (task) => ({ ...(await asked(task)), harness, account: null })
-  }
+  const start = (over: Partial<AppOptions> = {}) => openWindow({ ...over, config: client.config })
 
   /** A watch, and one finding of it made into queued work — not proposed, so the rule is what starts it. */
   async function found(): Promise<string> {
@@ -80,6 +83,7 @@ describe('scheduled work on a full plan', () => {
       SPAWNING_MS,
     )
     expect(client.runs().some((run) => run.task === task)).toBe(false)
+    expect(await client.events({ types: ['run_started'], task })).toEqual([])
     await until('the orchestrator told', () => told.some((text) => text.includes(task)))
     const said = told.find((text) => text.includes(task)) ?? ''
     // The answer a plan hold has, never "start it anyway", which would only hold it again.
@@ -133,13 +137,9 @@ describe('scheduled work on a full plan', () => {
 
   it('starts it as ever where the setting is off', async () => {
     client.planUsage = () => [nearlyFull()]
+    client.config.queue.hold_scheduled = false
     const task = await found()
-    await start({
-      config: ConfigSchema.parse({
-        projects: { app: { root: repo.root } },
-        queue: { hold_scheduled: false },
-      }),
-    })
+    await start()
     await until('started', () => client.runs().some((run) => run.task === task), SPAWNING_MS)
     expect(await client.events({ types: ['queue_held'], task })).toEqual([])
   })

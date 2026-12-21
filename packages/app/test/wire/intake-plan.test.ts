@@ -2,6 +2,7 @@ import { type Config, ConfigSchema, type PlanSource } from '@tade/core'
 import { ExtensionHost, type Recheck } from '@tade/extensions-core'
 import type { StartCredential, WorkerModel, WorkerSpec } from '@tade/harnesses-core'
 import type { Workbench } from '@tade/workbench'
+import { setTaskStartSize } from '@tade/workbench/tasks'
 import { describe, expect, it } from 'vitest'
 import type { AppState } from '../../src/model.ts'
 import { type Repo, SPAWNING_MS, until, windowUnderTest } from './harness.ts'
@@ -280,11 +281,15 @@ describe('work from outside on a plan nobody can see yet', () => {
     }
     adapter.launchSpec = (spec) => {
       launched.push(spec)
-      return { command: '/bin/sh', args: ['-c', 'exit 0', spec.run], env: {} }
+      return { command: '/bin/cat', args: [], env: {} }
     }
     const deliverKey = async (id: string) => {
+      // After the window is open, do not let a queue pass see the new request
+      // on its default route before the fixture writes the intended size.
+      await client.changeQueued({ project: 'app', change: 'pause', by: 'you' })
       const task = await delivered(id)
-      await client.changeQueued({ task, change: 'start', size: 'small', by: 'you' })
+      await setTaskStartSize(repo.home, task, 'small')
+      await client.changeQueued({ project: 'app', change: 'resume', by: 'you' })
       return task
     }
     return {
@@ -335,8 +340,13 @@ describe('work from outside on a plan nobody can see yet', () => {
     expect(await startedWhy(unknownQuota)).toContain('quota is unknown')
 
     credential({ kind: 'ready', unknownQuota: true })
+    const checkedBefore = checked.length
     const unidentified = await deliverKey('req-unidentified')
     await until('unidentified route held', async () => Boolean(await heldBecause(unidentified)))
+    expect(checked.slice(checkedBefore)).toContainEqual({
+      provider: 'openrouter',
+      id: 'vendor/small',
+    })
     expect(await heldBecause(unidentified)).toContain('@personal has used 99%')
     expect(await started(unidentified)).toBe(false)
   })

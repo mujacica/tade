@@ -44,6 +44,9 @@ function windowWith(task: Partial<TaskSnapshot>, workspace: 'checkout' | 'worktr
     runs: () => [],
     lane: () => null,
     lanes: () => [],
+    // No live lane, but its original start is still in the journal.
+    events: async () => [{ type: 'run_started', task: TASK }],
+    resumeOf: () => ({ shown: true }),
   }
   const live = {
     factsOf: () => ({ project: 'app', branch: 'tade/refunds', ahead: 0, workspace, links: [] }),
@@ -131,6 +134,7 @@ describe('the × beside an agent', () => {
       ['confirm-remove']?.(answered.panel as ConfirmRemovePanel, answered.choice)
     expect(asked).toEqual([`reopen ${TASK}`])
     expect(state().panel).toBeNull()
+    expect(state().notice).toContain(`opened ${TASK} where it left off`)
   })
 
   it('marks it finished when that is the answer, and keeps it', async () => {

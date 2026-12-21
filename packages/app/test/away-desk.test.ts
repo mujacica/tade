@@ -128,6 +128,7 @@ describe('a project’s facts', () => {
     expect(made?.queue).toEqual({
       paused: { by: 'you, from another device', at: NOW, everywhere: false },
       changes: 1,
+      planned: [],
     })
     expect(made?.clocks).toMatchObject([
       { kind: 'schedule', next: NOW + 1, last: { at: NOW - 5, failed: false }, times: 0 },

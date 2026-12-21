@@ -1013,9 +1013,18 @@ export class Workbench {
     // said after the lane was closed for a restart under the same id — moving
     // an agent to another account — is not the new run's (`RunState.start`).
     const start = this.workers.startOf(lane as unknown as RunId) ?? undefined
+    const ended = (code: number | null) =>
+      void this.workers.gone(lane as unknown as RunId, code, start)
+    // A short-lived agent can exit while spawn is still saving its lane.
+    // Use the exit the registry saw instead of subscribing to a dead lane.
+    const record = this.registry.get(lane)
+    if (record && !record.alive) {
+      ended(record.exitCode)
+      return
+    }
     const stop = this.registry.onExit(lane, ({ code }) => {
       stop()
-      void this.workers.gone(lane as unknown as RunId, code, start)
+      ended(code)
     })
   }
 

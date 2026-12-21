@@ -264,7 +264,11 @@ describe('WorkerSupervisor', () => {
       adapter.emit('r1', { type: 'tool_call', callId: 'c2', tool: 'bash', input: { command: 'x' } })
       adapter.emit('r1', { type: 'tool_result', callId: 'c2', ok: false, summary: 'exit 1' })
       await until(async () => (await logged(log, 'harness_fault')).length > 0)
-      await until(() => supervisor.doingByTask()[0]?.did.length === 2)
+      await until(() => supervisor.doingByTask()[0]?.did.some((call) => call.ok === false) === true)
+      // The harness fault is recorded, but is not counted as the agent's own doing.
+      expect(supervisor.doingByTask()[0]?.did).toEqual([
+        { at: expect.any(Number), tool: 'bash', about: 'x', ok: false },
+      ])
       const lines = await logged(log, 'harness_fault')
       expect(lines).toHaveLength(1)
       expect(lines[0]?.task).toBe('app/refunds')
