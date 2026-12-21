@@ -27,7 +27,11 @@ const SOURCE: WorkSource = {
   everyMs: 500,
   can: { messages: null } as WorkSource['can'],
 }
-const cleaning = { known: [KEY], places: { work: null, tade: null, home: null } }
+const cleaning = {
+  known: [KEY],
+  places: { work: null, tade: null, home: null },
+  roots: new Set(['users', 'home', 'tmp', 'srv2']),
+}
 
 const READER: WorkReader = {
   read(line) {
@@ -269,6 +273,7 @@ describe('the window’s half', () => {
       source: async () => SOURCE,
       known: () => [KEY],
       places: () => cleaning.places,
+      roots: cleaning.roots,
       trouble: (task, err) => troubles.push(`${task}: ${err.message}`),
       ...over,
     })

@@ -4,6 +4,7 @@ import { crc32, deflateSync } from 'node:zlib'
 import type { Outcome, WebActing } from '../src/acting.ts'
 import type { MenuItemIn } from '../src/agent-menu.ts'
 import { devicesPath } from '../src/devices.ts'
+import { FALLBACK_ROOTS } from '../src/fields.ts'
 import { Streams } from '../src/peers.ts'
 import type { Reach } from '../src/reach.ts'
 import { projector } from '../src/reading.ts'
@@ -191,6 +192,7 @@ async function serve(home: string) {
   )
   const server = webServer({
     home,
+    roots: FALLBACK_ROOTS,
     surface: { ...OFF, enabled: true, port: 0, acting: true, talking: true, installing: false },
     acting,
     streams,

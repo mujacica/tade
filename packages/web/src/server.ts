@@ -30,6 +30,7 @@ import {
 } from './documents.ts'
 import { chatHere } from './earlier.ts'
 import { bodyOf, type Refusal, refuse, refuseUnread } from './errors.ts'
+import { usePathRoots } from './fields.ts'
 import { filesFor } from './files.ts'
 import { findHere, placeHere } from './finding.ts'
 import {
@@ -49,6 +50,7 @@ import { headersFor } from './headers.ts'
 import { keepingOf } from './installable.ts'
 import { listenAll, listenPublic } from './listeners.ts'
 import { carryLooking } from './looking.ts'
+import { machineRoots } from './machine-roots.ts'
 import { caUrlOf } from './network-listener.ts'
 import { NETWORK_TLS_DIR, networkTls } from './network-tls.ts'
 import { carryPairing } from './paired.ts'
@@ -154,6 +156,12 @@ export function webServer(opts: ServerOptions): WebServer {
   const warn = (message: string, where: string) =>
     tell({ type: 'warning', detail: { message, where } })
 
+  usePathRoots(
+    opts.roots ??
+      machineRoots((error) =>
+        warn(`could not read the machine's top-level folders: ${String(error)}`, 'machine-roots'),
+      ),
+  )
   const epoch = randomUUID()
   const streams = opts.streams ?? new Streams()
   streams.use(epoch)

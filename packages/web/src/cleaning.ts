@@ -11,6 +11,7 @@ import {
   type TurnMade,
   turnSize,
 } from './conversation.ts'
+import { pathRoots, pathRootsVersion } from './fields.ts'
 import type { Call } from './protocol.ts'
 import { cleanText } from './screen.ts'
 
@@ -83,13 +84,14 @@ export async function turnsAway(
     length += size
   }
   if (long.length === 0) return
+  const rootsVersion = pathRootsVersion()
   const made = await onThread<TurnMade[]>(
     { turns: long, known: [...known], places },
     length,
     `${megabytes(length)} of a conversation`,
     opts,
   )
-  madeAhead(long, made, known, places)
+  madeAhead(long, made, known, places, rootsVersion)
 }
 
 /**
@@ -139,7 +141,10 @@ function onThread<T>(job: object, length: number, size: string, opts: Thread): P
       void worker.terminate()
       then()
     }
-    const worker = new Worker(opts.entry ?? THREAD, { name: 'tade cleaning', workerData: job })
+    const worker = new Worker(opts.entry ?? THREAD, {
+      name: 'tade cleaning',
+      workerData: { ...job, roots: [...pathRoots()] },
+    })
     // Never a reason for the process to stay: the request waiting on it is.
     worker.unref()
     const timer = setTimeout(

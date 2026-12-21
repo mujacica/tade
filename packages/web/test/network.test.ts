@@ -4,6 +4,7 @@ import { request as tlsRequest } from 'node:https'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { derOf } from '../src/certificates.ts'
+import { FALLBACK_ROOTS } from '../src/fields.ts'
 import { allowed, hostAllowed } from '../src/guard.ts'
 import { CA_PAGE, CA_PATH } from '../src/network-listener.ts'
 import { NETWORK_TLS_DIR } from '../src/network-tls.ts'
@@ -63,6 +64,7 @@ async function onTheHomeNetwork(
   const tickets = new Tickets()
   const server = webServer({
     home,
+    roots: FALLBACK_ROOTS,
     surface: { ...BASE, network: { name: NAME, port: 0 }, passkeyMs: 12 * 3_600_000, ...over },
     readingFor: reading,
     tickets,

@@ -5,6 +5,7 @@ import {
   PROTOCOL_VERSION,
   type SentPictureWanted,
   shortLine,
+  usePathRoots,
   WORK_FOUND,
   type WorkBatch,
   type WorkCleaning,
@@ -81,6 +82,9 @@ export async function runWorkJob(
   reading: WorkReading,
   stopped: () => boolean,
 ): Promise<WorkAnswer> {
+  if (job.kind !== 'picture' && job.cleaning.roots !== undefined) {
+    usePathRoots(job.cleaning.roots)
+  }
   const adapter = reading.adapter(job.source)
   if (job.kind === 'page') return pageOf(job, adapter, reading)
   if (job.kind === 'piece') return JSON.stringify(await pieceOf(job, adapter, reading))

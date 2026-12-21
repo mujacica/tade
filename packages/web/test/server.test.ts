@@ -4,6 +4,7 @@ import { join, relative } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { callKey } from '../src/answered.ts'
 import type { WebEarlier } from '../src/earlier.ts'
+import { FALLBACK_ROOTS } from '../src/fields.ts'
 import {
   FIND_WORDS,
   type FindAsk,
@@ -47,6 +48,7 @@ describe('nothing listens unless it is turned on', () => {
     const home = await homeFor('off')
     const server = webServer({
       home,
+      roots: FALLBACK_ROOTS,
       surface: {
         enabled: false,
         bind: 'loopback',
@@ -85,6 +87,7 @@ describe('nothing listens unless it is turned on', () => {
     const told: Told[] = []
     const second = webServer({
       home,
+      roots: FALLBACK_ROOTS,
       surface: { ...BASE, port },
       readingFor: reading,
       tickets: new Tickets(),
@@ -903,6 +906,7 @@ describe('a lan bind', () => {
     const tickets = new Tickets()
     const server = webServer({
       home,
+      roots: FALLBACK_ROOTS,
       surface: { ...BASE, bind: 'lan', trustedHosts: [], ...over },
       readingFor: reading,
       tickets,

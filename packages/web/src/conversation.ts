@@ -1,6 +1,7 @@
 import { clippedPreview, failurePreview, resultLine } from '@tade/core/pure'
 import { callKey } from './answered.ts'
 import { commandOut, type Places } from './command.ts'
+import { pathRootsVersion } from './fields.ts'
 import type { Call, Said, TurnRow } from './protocol.ts'
 import { cleanText } from './screen.ts'
 
@@ -167,7 +168,13 @@ export function previewOf(
 /** Each line's preview, and what it was made from: made again only when one of those moves. */
 const previews = new Map<
   string,
-  { result: string | null; outcome: string; known: readonly string[]; said: string | null }
+  {
+    result: string | null
+    outcome: string
+    known: readonly string[]
+    rootsVersion: number
+    said: string | null
+  }
 >()
 
 /** `previewOf` for one line of the conversation, kept as `callFor` keeps its call. */
@@ -183,6 +190,7 @@ export function previewFor(
     was !== undefined &&
     was.result === result &&
     was.outcome === outcome &&
+    was.rootsVersion === pathRootsVersion() &&
     sameKeys(was.known, known)
   ) {
     previews.delete(id)
@@ -191,7 +199,7 @@ export function previewFor(
   }
   const said = previewOf(tool, outcome, result, known)
   previews.delete(id)
-  previews.set(id, { result, outcome, known, said })
+  previews.set(id, { result, outcome, known, rootsVersion: pathRootsVersion(), said })
   if (previews.size > KEPT_CALLS) {
     const oldest = previews.keys().next().value
     if (oldest !== undefined) previews.delete(oldest)
@@ -217,6 +225,8 @@ export interface CallWaiting {
   call: string | null
   known: readonly string[]
   places: Places
+  /** The machine-root read this cleaning belongs to. */
+  rootsVersion: number
   made: Call | null
 }
 
@@ -257,6 +267,7 @@ export function callFor(
     was.input === input &&
     (was.result === result || callKey(call) !== null) &&
     was.call === call &&
+    was.rootsVersion === pathRootsVersion() &&
     sameKeys(was.known, known) &&
     samePlaces(was.places, places)
   ) {
@@ -271,7 +282,15 @@ export function callFor(
       return was.made
     }
   }
-  const one: CallWaiting = { input, result, call, known, places, made: null }
+  const one: CallWaiting = {
+    input,
+    result,
+    call,
+    known,
+    places,
+    rootsVersion: pathRootsVersion(),
+    made: null,
+  }
   kept.delete(id)
   kept.set(id, one)
   if (kept.size > KEPT_CALLS) {
@@ -414,15 +433,23 @@ export function turnSize(one: TurnIn): number {
  * so a key added in Settings is cleaned again; a long turn is put here off this
  * thread before it is held (`turnsAway`), and so is never made here at all.
  */
-const madeOf = new WeakMap<TurnIn, { known: readonly string[]; places: Places; made: TurnMade }>()
+const madeOf = new WeakMap<
+  TurnIn,
+  { known: readonly string[]; places: Places; rootsVersion: number; made: TurnMade }
+>()
 
 function turnFor(one: TurnIn, known: readonly string[], places: Places): TurnMade {
   const was = madeOf.get(one)
-  if (was !== undefined && sameKeys(was.known, known) && samePlaces(was.places, places)) {
+  if (
+    was !== undefined &&
+    was.rootsVersion === pathRootsVersion() &&
+    sameKeys(was.known, known) &&
+    samePlaces(was.places, places)
+  ) {
     return was.made
   }
   const made = turnOf(one, known, places)
-  madeOf.set(one, { known, places, made })
+  madeOf.set(one, { known, places, rootsVersion: pathRootsVersion(), made })
   return made
 }
 
@@ -432,10 +459,11 @@ export function madeAhead(
   made: readonly TurnMade[],
   known: readonly string[],
   places: Places,
+  rootsVersion = pathRootsVersion(),
 ): void {
   turns.forEach((one, at) => {
     const it = made[at]
-    if (it !== undefined) madeOf.set(one, { known, places, made: it })
+    if (it !== undefined) madeOf.set(one, { known, places, rootsVersion, made: it })
   })
 }
 

@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type Asked, waitingItems } from '@tade/core/pure'
 import type { Outcome, WebActing } from '../src/acting.ts'
+import { FALLBACK_ROOTS } from '../src/fields.ts'
 import { footOut } from '../src/foot.ts'
 import type { TaskIn } from '../src/input.ts'
 import { HERE, type Place } from '../src/places.ts'
@@ -311,6 +312,7 @@ async function serve(home: string) {
   const held = new Map<string, ReturnType<typeof projector>>()
   const server = webServer({
     home,
+    roots: FALLBACK_ROOTS,
     surface: { ...OFF, enabled: true, port: 0, acting: true, talking: true, installing: false },
     acting,
     menus: {

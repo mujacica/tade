@@ -2,6 +2,7 @@ import { type CallKind, callWords, kindOf } from '@tade/core/call-words'
 import { callKey } from './answered.ts'
 import { commandOut, type Places } from './command.ts'
 import { briefOut, inputText } from './conversation.ts'
+import { type MachineRoots, pathRootsVersion } from './fields.ts'
 import { PROTOCOL_VERSION } from './protocol.ts'
 import { cleanText } from './screen.ts'
 
@@ -183,6 +184,8 @@ export type WorkOut = {
 export interface WorkCleaning {
   known: readonly string[]
   places: Places
+  /** The machine-root read to clean with on a worker thread. */
+  roots?: MachineRoots
 }
 
 /** A helper whose own work can be read, as it crosses. */
@@ -529,7 +532,7 @@ export function workFitting(
   let size = 0
   const order = from === 'newest' ? events.toReversed() : events
   for (const one of order) {
-    const key = `${of} ${one.n}`
+    const key = `${of} ${one.n} ${pathRootsVersion()}`
     let text = held.get(key)
     if (text === undefined) {
       const { out, read } = made(one, cleaning)

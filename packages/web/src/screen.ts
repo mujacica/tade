@@ -1,5 +1,5 @@
 import { isText } from '@tade/core'
-import { ELIDED, pathIn } from './fields.ts'
+import { ELIDED, type MachineRoots, pathIn, pathRoots } from './fields.ts'
 
 // One agent's screen, as it may leave the machine.
 //
@@ -159,6 +159,7 @@ export function cleanScreen(
   text: string,
   known: readonly string[],
   budget: ScreenBudget = SCREEN,
+  roots: MachineRoots = pathRoots(),
 ): Cleaned {
   const all = text
     .replace(/\r\n?/g, '\n')
@@ -186,7 +187,7 @@ export function cleanScreen(
       mask.set(marks.subarray(from, from + size), to)
       to += size
     }
-    markPaths(flat, mask)
+    markPaths(flat, mask, roots)
     taken += runs(mask)
     let offset = 0
     for (const at of segment) {
@@ -270,7 +271,11 @@ export function screenWithoutCredentials(
  * caller's (`textOf`), after this, so a key is never cut in half and half let
  * through.
  */
-export function cleanText(text: string, known: readonly string[]): { text: string; taken: number } {
+export function cleanText(
+  text: string,
+  known: readonly string[],
+  roots: MachineRoots = pathRoots(),
+): { text: string; taken: number } {
   const rows = text
     .replace(/\r\n?/g, '\n')
     .split('\n')
@@ -281,7 +286,7 @@ export function cleanText(text: string, known: readonly string[]): { text: strin
   const mask = new Uint8Array(flat.length)
   markKnown(flat, keysOf(known), mask)
   markShapes(flat, mask)
-  markPaths(flat, mask)
+  markPaths(flat, mask, roots)
   return { text: masked(flat, mask, 0), taken: countRuns(blocked) + runs(mask) }
 }
 
@@ -824,9 +829,9 @@ function markShapes(
   }
 }
 
-function markPaths(flat: string, mask: Uint8Array): void {
+function markPaths(flat: string, mask: Uint8Array, roots: MachineRoots): void {
   for (const word of flat.matchAll(/\S+/g)) {
-    const at = pathIn(word[0])
+    const at = pathIn(word[0], roots)
     if (at !== null) mask.fill(1, word.index + at.from, word.index + at.to)
   }
 }

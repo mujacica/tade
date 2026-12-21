@@ -8,10 +8,12 @@ import {
   chatRows,
   type FoundPage,
   type FoundRow,
+  type MachineRoots,
   NO_PLACE,
   NOT_FOUND,
   type Places,
   PROTOCOL_VERSION,
+  usePathRoots,
   withCalls,
 } from '@tade/web'
 import { chatLines } from '../away.ts'
@@ -49,6 +51,7 @@ export type ReadRecord = (ask: HistoryAsk) => Promise<HistoryPage>
 interface Cleaning {
   known: readonly string[]
   places: Places
+  roots?: MachineRoots
 }
 
 /** What every job on the record itself needs. */
@@ -75,6 +78,7 @@ export async function runRecordJob(
   read: ReadRecord,
   stopped: () => boolean,
 ): Promise<RecordAnswer> {
+  if (job.kind !== 'history' && job.roots !== undefined) usePathRoots(job.roots)
   if (job.kind === 'history') return read(job.ask)
   if (job.kind === 'held') return foundHeld(job)
   if (job.kind === 'find') return foundIn(job, read, stopped)

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { noFacts, type TaskFacts, type WebActing } from '../src/acting.ts'
 import { appendDevice, FOR_AN_OLDER_WINDOW } from '../src/devices.ts'
+import { FALLBACK_ROOTS } from '../src/fields.ts'
 import type { Streams } from '../src/peers.ts'
 import type { Reach } from '../src/reach.ts'
 import { type Projector, projector, type WebReading } from '../src/reading.ts'
@@ -230,6 +231,8 @@ export async function start(
     trees?: ServerOptions['trees']
     plain?: ServerOptions['plain']
     home?: string
+    /** The machine folders to clean with, rather than the test machine's own. */
+    roots?: ServerOptions['roots']
     /** Where the public listener's socket goes, for a test that sets a public name. */
     publicSocket?: string
     /** The server's clock, for a test that has to move it: a passkey's hours, a pairing's minutes. */
@@ -280,6 +283,7 @@ export async function start(
   one.server = webServer({
     home,
     surface: { ...BASE, ...over },
+    roots: opts.roots ?? FALLBACK_ROOTS,
     readingFor: reading,
     tickets,
     tell: (line) => told.push(line),

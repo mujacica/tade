@@ -272,7 +272,7 @@ export function wouldOf(would: WouldIn, budget: Budget): Would {
     grant: [...would.grant],
     limits: [...would.limits],
     // A problem may carry an error the window caught, path and all.
-    problems: would.problems.map(withoutPaths),
+    problems: would.problems.map((problem) => withoutPaths(problem)),
     warnings: [...would.warnings],
   }
 }

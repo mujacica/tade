@@ -7,6 +7,7 @@ import {
   NO_PLACE,
   NOT_FOUND,
   type Places,
+  pathRoots,
   type WebFinding,
 } from '@tade/web'
 import { chatLines } from '../away.ts'
@@ -59,7 +60,7 @@ export function findingFor(one: Finding): WebFinding {
       return instead('unread')
     }
   }
-  const cleaning = () => ({ known: [...one.known()], places: one.places })
+  const cleaning = () => ({ known: [...one.known()], places: one.places, roots: pathRoots() })
   const onRecord = async () => ({
     ...cleaning(),
     first: one.transcript().entries[0]?.at ?? null,

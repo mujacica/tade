@@ -1,8 +1,10 @@
 import {
+  type MachineRoots,
   noFound,
   noPiece,
   noWork,
   type Places,
+  pathRoots,
   type WebWorkFinding,
   type WorkBatch,
   type WorkCleaning,
@@ -24,6 +26,8 @@ export interface AgentsWork {
   source(task: string): Promise<WorkSource | null>
   known(): readonly string[]
   places(task: string): Places
+  /** The machine folders to clean with; the server's read unless a test injects them. */
+  roots?: MachineRoots
   /** A record that could not be read, said at the machine. */
   trouble(task: string, err: Error): void
 }
@@ -39,7 +43,11 @@ export function workFor(one: AgentsWork): WebWorkFinding {
     try {
       const source = await one.source(task)
       if (source === null) return instead('none')
-      const cleaning = { known: [...one.known()], places: one.places(task) }
+      const cleaning = {
+        known: [...one.known()],
+        places: one.places(task),
+        roots: one.roots ?? pathRoots(),
+      }
       return (await one.door.ask(job({ source, cleaning }), signal)) as T
     } catch (err) {
       if (err instanceof WorkBusy) return instead('busy')

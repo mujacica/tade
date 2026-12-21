@@ -1,5 +1,5 @@
 import type { ChatPage, ChatPlace } from '@tade/web'
-import { PROTOCOL_VERSION } from '@tade/web'
+import { PROTOCOL_VERSION, pathRoots } from '@tade/web'
 import type { RecordJob } from './record.ts'
 import { type Finding, recordStart } from './web-finding.ts'
 
@@ -35,7 +35,7 @@ export function pagesBack(
   return async (before, signal) => {
     const off: ChatPage = { ...page([], false), why: 'off' }
     try {
-      const cleaning = { known: [...one.known()], places: one.places }
+      const cleaning = { known: [...one.known()], places: one.places, roots: pathRoots() }
       const theirs = [...(await one.theirs())]
       for (let look = 0; look < LOOKS; look += 1) {
         if (!one.on()) return off

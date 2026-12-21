@@ -218,13 +218,79 @@ export const ELIDED = '…'
  * (`tasks/x/task.yaml`, `src/a.ts`) are kept: they name nothing of the machine
  * and they are most of what a warning is for.
  */
-export function withoutPaths(said: string): string {
-  return said.replace(/\S+/g, (word) => elide(word) ?? word)
+export function withoutPaths(said: string, roots: MachineRoots = pathRoots()): string {
+  return said.replace(/\S+/g, (word) => elide(word, roots) ?? word)
+}
+
+/** The machine's top-level folder names, lowercased. */
+export type MachineRoots = ReadonlySet<string>
+
+/** The generous list used when the machine's own folders cannot be read. */
+export const FALLBACK_ROOTS: MachineRoots = new Set([
+  'users',
+  'home',
+  'root',
+  'tmp',
+  'var',
+  'private',
+  'etc',
+  'opt',
+  'usr',
+  'volumes',
+  'mnt',
+  'media',
+  'srv',
+  'library',
+  'system',
+  'applications',
+  'cores',
+  'nix',
+  'run',
+  'proc',
+  'sys',
+  'dev',
+  'bin',
+  'sbin',
+  'lib',
+  'lib32',
+  'lib64',
+  'boot',
+  'snap',
+  'net',
+  'network',
+  'afs',
+  'data',
+  'scratch',
+  'workspace',
+  'workspaces',
+  'github',
+  'builds',
+])
+
+let currentRoots = FALLBACK_ROOTS
+let rootsVersion = 0
+
+/** The roots this process cleans with, read once when its server starts. */
+export function pathRoots(): MachineRoots {
+  return currentRoots
+}
+
+/** What cleaned-text caches key by, so a different machine read cleans again. */
+export function pathRootsVersion(): number {
+  return rootsVersion
+}
+
+/** Set the roots for this process; an unchanged set does not invalidate caches. */
+export function usePathRoots(roots: MachineRoots): void {
+  const next = new Set([...roots].map((root) => root.toLowerCase()))
+  if (next.size === currentRoots.size && [...next].every((root) => currentRoots.has(root))) return
+  currentRoots = next
+  rootsVersion += 1
 }
 
 /** One word as it goes out, or null where it was not a path at all. */
-function elide(word: string): string | null {
-  const at = pathIn(word)
+function elide(word: string, roots: MachineRoots): string | null {
+  const at = pathIn(word, roots)
   if (at === null) return null
   return `${word.slice(0, at.from)}${ELIDED}${word.slice(at.to)}`
 }
@@ -248,7 +314,10 @@ function elide(word: string): string | null {
  * `//` is a URL's scheme rather than a field's end, so `https://x/a/b` stays —
  * except `file://`, whose URL is a machine path (`fileScheme`).
  */
-export function pathIn(word: string): { from: number; to: number } | null {
+export function pathIn(
+  word: string,
+  roots: MachineRoots = pathRoots(),
+): { from: number; to: number } | null {
   const head = /^[([<"'`«]*/.exec(word)?.[0] ?? ''
   // Walked back from the end: a pattern for it starts again at every comma in a
   // word, and a minified line is one word.
@@ -256,7 +325,7 @@ export function pathIn(word: string): { from: number; to: number } | null {
   while (to > 0 && CLOSES.has(word[to - 1] ?? '')) to -= 1
   for (let from = head.length; from < to; from += 1) {
     if (from > head.length && !opensAt(word, from)) continue
-    if (absolute(word, from, to)) return { from, to }
+    if (absolute(word, from, to, roots)) return { from, to }
   }
   return null
 }
@@ -292,13 +361,14 @@ const SEPARATOR = /[/\\]/
  * Whether `word[from, to)` names somewhere on a machine rather than somewhere
  * in a repository.
  *
- * `~/x` and `C:\x` say so in their first character. A word starting with a
- * separator needs a second one, so that `/` on its own, the `/` somebody wrote
- * between two words and a URL's scheme are left where they are. Read without
- * slicing and stopping as soon as it can say, because `pathIn` asks it at every
- * opening inside a word, and a minified line is one word.
+ * `~/x` and `C:\x` say so in their first character. A word starting with `/`
+ * needs one of the machine's own top-level folders after it (`roots`) and a
+ * second separator, so that `/` on its own, the `/` somebody wrote between two
+ * words and a URL's route are left where they are. Read without slicing and
+ * stopping as soon as it can say, because `pathIn` asks it at every opening
+ * inside a word, and a minified line is one word.
  */
-function absolute(word: string, from: number, to: number): boolean {
+function absolute(word: string, from: number, to: number, roots: MachineRoots): boolean {
   const first = word[from] ?? ''
   const second = word[from + 1] ?? ''
   if (from + 1 < to && first === '~' && SEPARATOR.test(second)) return true
@@ -311,10 +381,21 @@ function absolute(word: string, from: number, to: number): boolean {
     return true
   }
   if (!SEPARATOR.test(first)) return false
-  // No root allow-list: `/srv2/x` and `/api/v1/x` have the same shape, and
-  // keeping the route whole would let the machine path through. A lexical rule
-  // fails closed, so a route may be elided rather than a path leave the machine.
-  return twoSeparators(word, from, to)
+  // A backslash first is Windows' (`\\host\share`, `\Users\x`): always somewhere on a machine.
+  // After `file:` it is a machine's whatever its root (`fileScheme`).
+  if (first === '\\' || (from > 0 && fileScheme(word, from - 1)))
+    return twoSeparators(word, from, to)
+  // A slash first is a machine's only under a folder actually at its top.
+  // `/srv2/x` is hidden where `/srv2` exists; `/api/v1/x` stays a route where
+  // no `/api` folder does. The reader, not this rule, chooses the fallback.
+  return roots.has(rootOf(word, from + 1, to)) && twoSeparators(word, from, to)
+}
+
+/** The first name under a leading slash, lowercased. */
+function rootOf(word: string, from: number, to: number): string {
+  let end = from
+  while (end < to && !SEPARATOR.test(word[end] ?? '')) end += 1
+  return word.slice(from, end).toLowerCase()
 }
 
 /**

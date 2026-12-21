@@ -692,7 +692,10 @@ reading less: **the boundary is the scrubbing**, which holds for every device wh
   file is nobody paired): the door answers `unread`, never `no_session`, streams end with nothing
   said (`endQuietly`), and what the window acts on is `trusted` or `mustKnow` (`wire/web.ts`).
 - **What leaves is cleaned at the boundary** (`cleanScreen`): every machine path by `withoutPaths`'
-  rule, every key Tade knows of by value (`knownKeys`: the config's, their variables, and every
+  rule. A leading slash is a path only under a top-level folder read from `/` once when `webServer`
+  is made (`machine-roots.ts`); tests inject the set, Windows drives need no read, and a failed read
+  is warned about and uses `FALLBACK_ROOTS`. Worker jobs carry the same set. Every key Tade knows of
+  by value (`knownKeys`: the config's, their variables, and every
   variable of the window's environment named like a credential — the environment agents inherit),
   anything shaped like a credential, a private key's whole block, and every character that reorders
   or hides text. **Rows that fill the screen's width are joined first**, because a terminal wraps a

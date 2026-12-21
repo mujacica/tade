@@ -1,6 +1,7 @@
 import { performance } from 'node:perf_hooks'
 import { describe, expect, it } from 'vitest'
 import { chatWords, finished } from '../src/chat-words.ts'
+import { pathRoots, usePathRoots } from '../src/fields.ts'
 import { chatRows, snapshotOf } from '../src/snapshot.ts'
 import { HELD_KEY, input, NOW, PRIVATE, talk } from './fixtures.ts'
 
@@ -50,6 +51,19 @@ describe('the words of one line', () => {
     const before = chatWords(`a ${word} b`, [])
     expect(chatWords(`a ${word} b`, [word])).not.toContain(word)
     expect(chatWords(`a ${word} b`, [])).toBe(before)
+  })
+
+  it('are cleaned again when the machine roots change', () => {
+    const before = pathRoots()
+    const said = 'read /srv2/private/key and /api/v1/users'
+    try {
+      usePathRoots(new Set(['users']))
+      expect(chatWords(said, [])).toBe(said)
+      usePathRoots(new Set(['srv2']))
+      expect(chatWords(said, [])).toBe('read … and /api/v1/users')
+    } finally {
+      usePathRoots(before)
+    }
   })
 
   it('hold the last word back while they are being written, so half a key never goes', () => {

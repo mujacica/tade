@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import type { WebAsking } from '../src/asking.ts'
 import { devicesPath } from '../src/devices.ts'
+import { FALLBACK_ROOTS } from '../src/fields.ts'
 import { NO_PLACE, NOT_FOUND, type WebFinding } from '../src/finding.ts'
 import type { ChatIn, TalkIn } from '../src/input.ts'
 import { Parts } from '../src/parts.ts'
@@ -216,6 +217,7 @@ async function serve(home: string) {
   const tickets = new Tickets()
   const server = webServer({
     home,
+    roots: FALLBACK_ROOTS,
     surface: { ...OFF, enabled: true, port: 0, acting: true, talking: true, installing: false },
     asking,
     streams,

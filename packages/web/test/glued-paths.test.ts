@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { ELIDED, pathIn, withoutPaths } from '../src/fields.ts'
-import { cleanScreen, cleanText } from '../src/screen.ts'
+import { cleanScreen, cleanText, SCREEN } from '../src/screen.ts'
 
 // A machine path glued to the text around it — a call's arguments, a flag, a
 // JSON field — is still a machine path, and the away view's claim is that it
 // adds none of its own. Asked of `withoutPaths` and of both of the screen's
 // cleaners, because they are one rule (`pathIn`) and a page reaches all three.
 
+const ROOTS = new Set(['users', 'home', 'tmp', 'srv2'])
+
 const cleaners: [string, (said: string) => string][] = [
-  ['withoutPaths', withoutPaths],
-  ['cleanText', (said) => cleanText(said, []).text],
-  ['cleanScreen', (said) => cleanScreen(said, []).lines.join('\n')],
+  ['withoutPaths', (said) => withoutPaths(said, ROOTS)],
+  ['cleanText', (said) => cleanText(said, [], ROOTS).text],
+  ['cleanScreen', (said) => cleanScreen(said, [], SCREEN, ROOTS).lines.join('\n')],
 ]
 
 describe.each(cleaners)('a path glued to other text, through %s', (_, clean) => {
@@ -36,13 +38,14 @@ describe.each(cleaners)('a path glued to other text, through %s', (_, clean) => 
     expect(clean('see profile://host/a/b')).toBe('see profile://host/a/b')
   })
 
-  it('takes out a path under a root nobody listed', () => {
+  it('takes out a path under a root that exists but was not in the old list', () => {
     expect(clean('read /srv2/private/key')).toBe(`read ${ELIDED}`)
   })
 
-  it('fails closed on an API route with the same shape as a machine path', () => {
+  it('leaves an API route whose first segment is not a machine folder', () => {
     const said = 'Use `/organizations/{org}/sessions-v2/` for the session list.'
-    expect(clean(said)).toBe(`Use \`${ELIDED}\` for the session list.`)
+    expect(clean(said)).toBe(said)
+    expect(clean('see /api/v1/users')).toBe('see /api/v1/users')
   })
 
   it('leaves a URL, a relative path and a comment marker where they are', () => {
@@ -53,23 +56,23 @@ describe.each(cleaners)('a path glued to other text, through %s', (_, clean) => 
 
 describe('where in a word the path is', () => {
   it('is from the first opening it follows to the word’s closing punctuation', () => {
-    expect(pathIn("readFile('/tmp/b')")).toEqual({ from: 10, to: 16 })
-    expect(pathIn('x:/a/b')).toEqual({ from: 0, to: 6 })
-    expect(pathIn('key:/tmp/b')).toEqual({ from: 4, to: 10 })
+    expect(pathIn("readFile('/tmp/b')", ROOTS)).toEqual({ from: 10, to: 16 })
+    expect(pathIn('x:/a/b', ROOTS)).toEqual({ from: 0, to: 6 })
+    expect(pathIn('key:/tmp/b', ROOTS)).toEqual({ from: 4, to: 10 })
   })
 
-  it('is found under an unlisted root, and fails closed on a route of the same shape', () => {
-    expect(pathIn('/srv2/private/key')).toEqual({ from: 0, to: 17 })
-    expect(pathIn('`/organizations/{org}/sessions-v2/`')).not.toBeNull()
-    expect(pathIn('/api/v1/users')).not.toBeNull()
-    expect(pathIn('/USERS/someone/x')).toEqual({ from: 0, to: 16 })
-    expect(pathIn('\\Users\\someone')).toEqual({ from: 0, to: 14 })
+  it('uses the injected roots for an unlisted folder and a route', () => {
+    expect(pathIn('/srv2/private/key', ROOTS)).toEqual({ from: 0, to: 17 })
+    expect(pathIn('`/organizations/{org}/sessions-v2/`', ROOTS)).toBeNull()
+    expect(pathIn('/api/v1/users', ROOTS)).toBeNull()
+    expect(pathIn('/USERS/someone/x', ROOTS)).toEqual({ from: 0, to: 16 })
+    expect(pathIn('\\Users\\someone', ROOTS)).toEqual({ from: 0, to: 14 })
   })
 
   it('is nowhere when the only slashes are separators or a scheme', () => {
-    expect(pathIn('a=//')).toBeNull()
-    expect(pathIn('http://host/a/b')).toBeNull()
-    expect(pathIn('f(x)/y')).toBeNull()
+    expect(pathIn('a=//', ROOTS)).toBeNull()
+    expect(pathIn('http://host/a/b', ROOTS)).toBeNull()
+    expect(pathIn('f(x)/y', ROOTS)).toBeNull()
   })
 
   it('reads a minified line as fast as a short one', () => {
@@ -77,7 +80,7 @@ describe('where in a word the path is', () => {
     // every one of them answers at once.
     const long = `${'a,'.repeat(200_000)}x`
     const started = performance.now()
-    expect(pathIn(long)).toBeNull()
+    expect(pathIn(long, ROOTS)).toBeNull()
     expect(performance.now() - started).toBeLessThan(2_000)
   })
 })

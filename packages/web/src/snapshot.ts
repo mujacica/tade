@@ -593,8 +593,8 @@ function freshnessOf(input: SnapshotInput, now: number, budget: Budget): Freshne
  */
 export function warningsIn(warnings: readonly string[], budget: Budget = BUDGET): string[] {
   const most = Math.max(1, budget.warnings)
-  if (warnings.length <= most) return warnings.map(withoutPaths)
-  const kept = warnings.slice(0, most - 1).map(withoutPaths)
+  if (warnings.length <= most) return warnings.map((warning) => withoutPaths(warning))
+  const kept = warnings.slice(0, most - 1).map((warning) => withoutPaths(warning))
   kept.push(`and ${warnings.length - (most - 1)} more things could not be read`)
   return kept
 }

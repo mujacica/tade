@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { FALLBACK_ROOTS } from '../src/fields.ts'
 import { projector } from '../src/reading.ts'
 import { webServer } from '../src/server.ts'
 import { OFF } from '../src/surface.ts'
@@ -187,6 +188,7 @@ export async function stillsInBrowser(
   const tickets = new Tickets()
   const server = webServer({
     home,
+    roots: FALLBACK_ROOTS,
     surface: { ...OFF, enabled: true, port: 0, acting: true },
     acting: actingStub(),
     readingFor: (reach) => projector(world.input(reach), world.now, { agent: world.agent }),

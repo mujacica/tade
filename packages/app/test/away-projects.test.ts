@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { ConfigSchema } from '@tade/core'
 import { collectStatus } from '@tade/status'
 import {
+  FALLBACK_ROOTS,
   type Projector,
   projector,
   type Reach,
@@ -177,6 +178,7 @@ async function serving(world: Awaited<ReturnType<typeof twoProjects>>) {
   let epoch = ''
   const server = webServer({
     home: world.home,
+    roots: FALLBACK_ROOTS,
     surface: SURFACE,
     readingFor: (reach) => readingFor(world.world, held, () => epoch)(reach),
     tickets,

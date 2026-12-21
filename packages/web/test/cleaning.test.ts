@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cleanAway, cleanDeadline, OFF_THREAD_FROM, turnsAway } from '../src/cleaning.ts'
 import { NOWHERE, type TurnIn, turnsOf } from '../src/conversation.ts'
+import { pathRoots, usePathRoots } from '../src/fields.ts'
 import { cleanText } from '../src/screen.ts'
 import { HELD_KEY } from './fixtures.ts'
 
@@ -35,6 +36,22 @@ describe("cleaning one call's whole answer", () => {
     expect(got.out.text).not.toContain(HELD_KEY)
     expect(got.out.text).not.toContain('/Users/someone')
     expect(got.out.text).not.toContain('abcdefgh12345678')
+  })
+
+  it('uses the server’s roots on the thread, and keeps a route whose folder is absent', async () => {
+    const before = pathRoots()
+    const roots = new Set(['srv2'])
+    const line = '/srv2/private/key /api/v1/users\n'
+    const text = line.repeat(Math.ceil(OFF_THREAD_FROM / line.length) + 1)
+    try {
+      usePathRoots(roots)
+      const got = await cleanAway(text, [])
+      expect(got).toEqual(cleanText(text, [], roots))
+      expect(got.text).not.toContain('/srv2/private/key')
+      expect(got.text).toContain('/api/v1/users')
+    } finally {
+      usePathRoots(before)
+    }
   })
 
   it('cleans a short one where it is asked, without starting anything', async () => {

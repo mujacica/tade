@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { appendDevice, readDevices, writeDevices } from '../src/devices.ts'
+import { FALLBACK_ROOTS } from '../src/fields.ts'
 import { CSRF_HEADER, labelOf } from '../src/request.ts'
 import { type Confirmed, webServer } from '../src/server.ts'
 import { COOKIE, HOST_COOKIE, SESSION_MS } from '../src/sessions.ts'
@@ -308,6 +309,7 @@ describe('a session over time', () => {
     // A second server over the same home: a new process, nothing kept.
     const again = webServer({
       home: one.home,
+      roots: FALLBACK_ROOTS,
       surface: BASE,
       readingFor: reading,
       tickets: new Tickets(),

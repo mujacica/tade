@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { WebActing } from '../src/acting.ts'
 import type { WebAsking } from '../src/asking.ts'
+import { FALLBACK_ROOTS } from '../src/fields.ts'
 import { Streams } from '../src/peers.ts'
 import type { Reach } from '../src/reach.ts'
 import { projector } from '../src/reading.ts'
@@ -196,6 +197,7 @@ async function serve(home: string) {
   const tickets = new Tickets()
   const server = webServer({
     home,
+    roots: FALLBACK_ROOTS,
     surface: { ...OFF, enabled: true, port: 0, acting: true, talking: true, installing: false },
     acting,
     asking,

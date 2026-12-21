@@ -1,4 +1,4 @@
-import { withoutPaths } from './fields.ts'
+import { pathRootsVersion, withoutPaths } from './fields.ts'
 import { withoutCredentials } from './screen.ts'
 
 // The words of one line of the conversation with Tade, as a page is sent them.
@@ -19,6 +19,7 @@ import { withoutCredentials } from './screen.ts'
 const KEPT = 2_000
 
 let keys = ''
+let rootsVersion = pathRootsVersion()
 const made = new Map<string, string>()
 
 /**
@@ -32,8 +33,10 @@ const made = new Map<string, string>()
 export function chatWords(text: string, known: readonly string[], writing = false): string {
   if (writing) return cleaned(finished(text), known)
   const now = known.join('\n')
-  if (now !== keys) {
+  const version = pathRootsVersion()
+  if (now !== keys || version !== rootsVersion) {
     keys = now
+    rootsVersion = version
     made.clear()
   }
   const held = made.get(text)

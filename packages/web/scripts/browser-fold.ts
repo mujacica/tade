@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { FALLBACK_ROOTS } from '../src/fields.ts'
 import { projector } from '../src/reading.ts'
 import { webServer } from '../src/server.ts'
 import { OFF } from '../src/surface.ts'
@@ -35,6 +36,7 @@ async function run() {
   const tickets = new Tickets()
   const server = webServer({
     home,
+    roots: FALLBACK_ROOTS,
     surface: { ...OFF, enabled: true, port: 0, installing: true },
     readingFor: () => projector(deskInput({ talk: deskTalk() }), NOW, { agent: () => deskAgent() }),
     tickets,

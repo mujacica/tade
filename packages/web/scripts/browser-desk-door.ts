@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { type AddressInfo, connect, type Socket } from 'node:net'
 import { join } from 'node:path'
+import { FALLBACK_ROOTS } from '../src/fields.ts'
 import { projector } from '../src/reading.ts'
 import { webServer } from '../src/server.ts'
 import { OFF } from '../src/surface.ts'
@@ -42,6 +43,7 @@ async function serve(home: string) {
   const read = projector(deskInput({}), NOW)
   const server = webServer({
     home,
+    roots: FALLBACK_ROOTS,
     surface: { ...OFF, enabled: true, port: 0, installing: true, keepsView: true },
     readingFor: () => read,
     tickets,
@@ -336,6 +338,7 @@ async function homeNetwork(made: Engine): Promise<void> {
     let askedAnybody = 0
     const server = webServer({
       home,
+      roots: FALLBACK_ROOTS,
       surface: {
         ...OFF,
         enabled: true,

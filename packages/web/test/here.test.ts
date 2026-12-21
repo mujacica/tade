@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { StillDocument } from '../scripts/still-dom.ts'
 import { inHere, startPairing } from '../src/assets/next/pair.js'
 import { refusedBy, UNTRUSTED } from '../src/assets/passkey.js'
+import { FALLBACK_ROOTS } from '../src/fields.ts'
 import { type Asking, allowed, type Guarding, ownDoor } from '../src/guard.ts'
 import { NETWORK_TLS_DIR } from '../src/network-tls.ts'
 import { routeFor, routesFor } from '../src/routes.ts'
@@ -157,6 +158,7 @@ async function homeNetwork(interfaces: ServerOptions['interfaces']) {
   const asked: unknown[] = []
   const server = webServer({
     home,
+    roots: FALLBACK_ROOTS,
     surface: { ...BASE, network: { name: NAME, port: 0 }, passkeyMs: 12 * 3_600_000 },
     readingFor: reading,
     tickets: new Tickets(),
@@ -262,6 +264,7 @@ describe('a browser on this machine at its own address on a lan bind', () => {
     let machine: Record<string, { address: string; internal: boolean }[]> = MACHINE
     const server = webServer({
       home: await homeFor('lan-here'),
+      roots: FALLBACK_ROOTS,
       surface: { ...BASE, bind: 'lan', trustedHosts: [], passkeyMs: 12 * 3_600_000 },
       readingFor: reading,
       tickets: new Tickets(),

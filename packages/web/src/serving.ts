@@ -10,6 +10,7 @@ import type { WebAway } from './away-there.ts'
 import type { WebConnecting } from './connected.ts'
 import type { WebDocuments } from './documents.ts'
 import type { WebEarlier } from './earlier.ts'
+import type { MachineRoots } from './fields.ts'
 import type { WebFinding } from './finding.ts'
 import type { WebSaidPicture } from './handed.ts'
 import type { Streams } from './peers.ts'
@@ -103,6 +104,11 @@ export interface ServerOptions {
   /** Where `web-devices.jsonl` lives. Tade's home, never a project. */
   home: string
   surface: Surface
+  /**
+   * The top-level folders whose leading-slash words are machine paths. Read
+   * once when the server is made unless a test injects its own set.
+   */
+  roots?: MachineRoots
   /**
    * The projection for one device.
    *
