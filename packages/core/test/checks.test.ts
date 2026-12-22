@@ -29,7 +29,7 @@ const event = (over: Partial<TadeEvent> & { ts: string }): TadeEvent => ({
 describe('when a project\u2019s checks run', () => {
   it('is the global rule, with the project\u2019s own answer over it', () => {
     const config = ConfigSchema.parse({
-      checks: { before: 'push', on_red: 'tell', only: ['types'], parallel: 4, keep: 50, ci: false },
+      checks: { before: 'push', on_red: 'tell', only: ['types'], parallel: 4, ci: false },
       projects: {
         shop: { root: '/src/shop', checks: { before: 'off' } },
         api: { root: '/src/api' },

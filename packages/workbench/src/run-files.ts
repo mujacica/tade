@@ -20,7 +20,7 @@ export interface RunsHome {
   lanes: () => readonly LaneRecord[]
   /** Every harness's adapter: each knows only where its own runs' files are. */
   adapters: () => readonly WorkerAdapter[]
-  /** Whether a gone task's conversation is kept compressed rather than deleted (`conversations.archive`). */
+  /** Whether a gone task's conversation is kept compressed rather than deleted (`conversations.keep`). */
   archive?: () => boolean
 }
 

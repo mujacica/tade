@@ -146,7 +146,6 @@ export const SHARED_TITLES = {
   'checks.full': 'Full run',
   'checks.ci': 'Show what CI says',
   'checks.only': 'Only these checks',
-  'checks.keep': 'Runs kept',
   'checks.parallel': 'Checks at once',
 } as const
 
@@ -197,7 +196,6 @@ export const ADVANCED: readonly string[] = [
   'checks.full',
   'checks.parallel',
   'checks.ci',
-  'checks.keep',
   'surfaces.voice.stt.language',
   'surfaces.voice.stt.model',
   'surfaces.window.sidebar_width',
@@ -210,15 +208,12 @@ export const ADVANCED: readonly string[] = [
   'projects.*.checks.full',
   'projects.*.checks.ci',
   'projects.*.checks.parallel',
-  'projects.*.checks.keep',
   'journal.max_mb',
   'notes.keep_days',
   'disk.keep_days',
   'disk.keep_saved',
   'drivers.pty.scrollback',
   'telemetry.traces',
-  'telemetry.driver',
-  'telemetry.environment',
 ]
 
 /**

@@ -109,7 +109,12 @@ function world(
   const events: TadeEvent[] = []
   const settings = ConfigSchema.parse({
     projects: { shop: { root: repo.root } },
-    disk: { transcripts: opts.transcripts ?? 'archive' },
+    conversations: {
+      keep:
+        opts.transcripts === undefined || opts.transcripts === 'archive'
+          ? '14 days, 10 GB'
+          : opts.transcripts,
+    },
   })
   const deps: SweepDeps = {
     home,

@@ -90,14 +90,14 @@ export const EventType = z.enum([
   'disk_swept',
   /**
    * An archived conversation of a removed task was deleted by the disk sweep
-   * (`conversations.keep_days`, `conversations.keep_gb`): whose (`harness`),
+   * (`conversations.keep`'s days and gigabytes): whose (`harness`),
    * the file (`path`), its size (`bytes`), when it was archived (`archived`)
    * and why, in words (`because`). One line per conversation.
    */
   'conversation_pruned',
   /**
    * The disk Tade's home or a project is on has less free than
-   * `disk.warn_below_gb` or `disk.warn_below_percent`: which (`path`), what is
+   * `disk.warn_below_gb`, or than 5% of it: which (`path`), what is
    * free (`free`, `size`, bytes), the biggest of Tade's own folders on it
    * (`top`), and what the sweep could still take (`could`). Written once
    * when it drops below and again only after it has recovered.

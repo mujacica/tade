@@ -6,13 +6,13 @@
  ▌ │  Voice         ▕│ Send to                   ↻ █│ook
    │                ▕│    $TADE_TELEMETRY_DSN, o…  █│ook
    │  Window        ▕│                             ▕│rip
-   │                ▕│▌Reporter                  ↻ ▕│   
-   │  Away view     ▕│▌    ◉ sentry                ▕│   
- ▸ │                █│▌    ○ none                  ▕│   
- ▸ │  Projects  ● 1 █│▌  sentry sends through      ▕│   
- ▾ │                █│▌  Sentry’s own SDK, import… ▕│   
-━  │  Journal       █│▌                            ▕│  ━
-   │                █│ Crashes and warnings      ↻ ▕│   
+   │                ▕│▌Crashes and warnings      ↻ ▕│   
+   │  Away view     ▕│▌  ────████ on               ▕│   
+ ▸ │                █│▌  Tade’s crashes and        ▕│   
+ ▸ │  Projects  ● 1 █│▌  warnings as issues, with… ▕│   
+ ▾ │                █│▌                            ▕│   
+━  │  Journal       █│ What happened around th…  ↻ ▕│  ━
+   │                █│   ────████ on               ▕│   
    │▌ Telemetry     ▕│ ● Saved as you change it.    │  ▕
    │▌               ▕│                      Done    │  ▕
  ❯ ╰────────────────────────────────────────────────╯d ▕

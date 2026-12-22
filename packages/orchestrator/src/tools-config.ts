@@ -209,7 +209,7 @@ export function configTools(
       {
         project: string('the project name, as configured'),
         setting: string(
-          'which of its settings: brief, title, workspace, push, worker, max_parallel, test_command, budget.usd_per_day, budget.tokens_per_day, checks.before, checks.on_red, checks.parallel, checks.full, checks.ci, checks.only, checks.keep, or checks.run_here.<check>',
+          'which of its settings: brief, title, workspace, push, worker, max_parallel, test_command, budget.usd_per_day, budget.tokens_per_day, checks.before, checks.on_red, checks.parallel, checks.full, checks.ci, checks.only, or checks.run_here.<check>',
         ),
         value: string('what to set it to; empty puts it back to its default'),
         said,

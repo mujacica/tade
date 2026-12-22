@@ -137,8 +137,9 @@ somebody's text. If it should also split a metric, that is a second decision: ad
 only if its values are a closed set, and never because it was already in `KEPT`.
 
 **Another reporter.** Put it in `packages/telemetry/src/<name>.ts`, register it in `REPORTERS` (in
-`open.ts`), pass `reporterConformance('<name>', …)` in the package's test, and add its name to the
-`telemetry.driver` enum in the config schema.
+`open.ts`), and pass `reporterConformance('<name>', …)` in the package's test. Nothing chooses
+between reporters today: `telemetry.driver` is gone (`NO_REPORTER_TO_CHOOSE`, `gone.ts`) and
+`openReporter` opens `sentry`, so a second one brings that choice back as a key, out of `GONE`.
 
 **Timing something new.** Take a `Reporter` where the work happens and name the span for what a
 person would call it. For anything a model does, use `agents.ts` rather than writing `gen_ai`

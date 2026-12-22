@@ -321,7 +321,7 @@ describe('the settings form at any width', () => {
       'telemetry',
       { width: 120, height: 30 },
       panelFor('telemetry', {
-        editing: { path: 'telemetry.environment', text: 'a-very-long-environment-name' },
+        editing: { path: 'extensions.sentry.org', text: 'a-very-long-environment-name' },
       }),
     )
     expect(plainRows(drawn).join('\n')).toContain('a-very-long-environment-name')
@@ -397,7 +397,7 @@ describe('what the pointer says in settings', () => {
   it('makes the whole of a setting its row, so clicking beside it still lands on it', () => {
     const drawn = drawnAt('telemetry')
     const rows = plainRows(drawn)
-    const row = rows.findIndex((line) => line.includes('Which Tade this is'))
+    const row = rows.findIndex((line) => line.includes('Send to'))
     const width = visibleWidth(rows[0] ?? '')
     const wide = drawn.hits.filter(
       (hit) =>

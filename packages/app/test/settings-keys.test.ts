@@ -96,7 +96,7 @@ describe('pasting into a settings field', () => {
   })
 
   it('adds a paste to what is already typed rather than replacing it', () => {
-    const panel = after(editing('telemetry.environment', 'my-'), undefined, asPaste('laptop'))
+    const panel = after(editing('extensions.sentry.org', 'my-'), undefined, asPaste('laptop'))
     expect(panel.editing?.text).toBe('my-laptop')
   })
 
@@ -107,16 +107,16 @@ describe('pasting into a settings field', () => {
   })
 
   it('keeps enter, backspace and escape doing what they did', () => {
-    const kept = settingsKey(editing('telemetry.environment', ' box '), 'enter', '\r', inputs)
-    expect(kept).toMatchObject({ submit: true, choice: writeOf('telemetry.environment', 'box') })
-    expect(after(editing('telemetry.environment', 'box'), 'backspace', '\x7f').editing?.text).toBe(
+    const kept = settingsKey(editing('extensions.sentry.org', ' box '), 'enter', '\r', inputs)
+    expect(kept).toMatchObject({ submit: true, choice: writeOf('extensions.sentry.org', 'box') })
+    expect(after(editing('extensions.sentry.org', 'box'), 'backspace', '\x7f').editing?.text).toBe(
       'bo',
     )
-    expect(after(editing('telemetry.environment', 'box'), 'escape', '\x1b').editing).toBeNull()
+    expect(after(editing('extensions.sentry.org', 'box'), 'escape', '\x1b').editing).toBeNull()
   })
 
   it('leaves a key the field has no meaning for alone', () => {
-    const panel = after(editing('telemetry.environment', 'box'), 'f5', '\x1b[15~')
+    const panel = after(editing('extensions.sentry.org', 'box'), 'f5', '\x1b[15~')
     expect(panel.editing?.text).toBe('box')
   })
 })
@@ -142,7 +142,7 @@ describe('leaving a settings field', () => {
   })
 
   it('saves it when the click lands on another setting', () => {
-    const out = clicked(editing('telemetry.dsn', DSN), 'edit:telemetry.environment')
+    const out = clicked(editing('telemetry.dsn', DSN), 'edit:extensions.sentry.org')
     expect(acts(out)).toEqual([writeOf('telemetry.dsn', DSN)])
     const panel = out.panel?.kind === 'settings' ? out.panel : null
     expect(panel?.editing).toBeNull()
@@ -169,8 +169,8 @@ describe('leaving a settings field', () => {
     // Sitting on a field and clicking off it is not a save: a live setting
     // would be applied again, and an extension handed its config again, for a
     // value nobody touched.
-    const was = settingAt('telemetry.environment')?.value ?? ''
-    const out = clicked(editing('telemetry.environment', was), 'done')
+    const was = settingAt('extensions.sentry.org')?.value ?? ''
+    const out = clicked(editing('extensions.sentry.org', was), 'done')
     expect(out.submit).toBe(false)
     expect(out.panel).toBeNull()
   })
@@ -216,19 +216,19 @@ describe('copying a setting', () => {
     const groups = settingsOf(
       ConfigSchema.parse({
         projects: { checkout: { root: '~/src/checkout' } },
-        telemetry: { environment: 'laptop' },
+        extensions: { sentry: { org: 'laptop' } },
       }),
       [CLIENT_KEY],
     )
     for (const key of KEYS) {
-      const out = settingsKey(on('telemetry.environment'), key, '', { ...inputs, settings: groups })
-      expect(out).toMatchObject({ submit: true, choice: 'copy:telemetry.environment' })
+      const out = settingsKey(on('extensions.sentry.org'), key, '', { ...inputs, settings: groups })
+      expect(out).toMatchObject({ submit: true, choice: 'copy:extensions.sentry.org' })
     }
   })
 
   it('asks for what is typed into it while it is open for editing', () => {
-    const out = settingsKey(editing('telemetry.environment', 'box'), 'ctrl+shift+c', '', inputs)
-    expect(out).toMatchObject({ submit: true, choice: 'copy:telemetry.environment' })
+    const out = settingsKey(editing('extensions.sentry.org', 'box'), 'ctrl+shift+c', '', inputs)
+    expect(out).toMatchObject({ submit: true, choice: 'copy:extensions.sentry.org' })
   })
 
   it('copies a credential, which is a line in a file you can already open', () => {
@@ -256,12 +256,12 @@ describe('copying a setting', () => {
   })
 
   it('says a setting is not set rather than copying nothing', () => {
-    const out = settingsKey(on('telemetry.environment'), 'ctrl+shift+c', '', {
+    const out = settingsKey(on('extensions.sentry.org'), 'ctrl+shift+c', '', {
       ...inputs,
       settings: settingsOf(
         ConfigSchema.parse({
           projects: { checkout: { root: '~/src/checkout' } },
-          telemetry: { environment: '' },
+          extensions: { sentry: { org: '' } },
         }),
         [CLIENT_KEY],
       ),

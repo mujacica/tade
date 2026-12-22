@@ -109,7 +109,6 @@ describe('what a chat is told', () => {
         run_here: {},
         parallel: 1,
         suites: 1,
-        keep: 20,
         ci: true,
       },
       hold: true,

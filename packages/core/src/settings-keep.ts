@@ -1,4 +1,5 @@
 import type { Config } from './config.ts'
+import { CONVERSATIONS_KEPT_BY_DEFAULT } from './conversations-kept.ts'
 import type { SettingGroup } from './settings.ts'
 
 // What Tade keeps and when it lets go of it: the journal's ceiling and how
@@ -85,78 +86,43 @@ export function keepGroup(config: Config): SettingGroup {
         path: 'disk.warn_below_gb',
         title: 'Warn when free space is below',
         means:
-          'gigabytes; when the disk under Tade’s home or a project has less free, the orchestrator is told what is taking it and what Tade could clean itself',
+          'gigabytes; when the disk under Tade’s home or a project has less free, or less than 5% of it, the orchestrator is told what is taking it and what Tade could clean itself',
         value: String(config.disk.warn_below_gb),
         fallback: '50 GB',
         type: { kind: 'number', unit: 'GB', decimals: true } as const,
         live: true,
-        keywords: ['disk', 'space', 'free', 'full', 'storage', 'warn'],
+        keywords: ['disk', 'space', 'free', 'full', 'storage', 'warn', 'percent'],
       },
       {
-        path: 'disk.warn_below_percent',
-        title: 'Warn when free share is below',
-        means:
-          'percent of the disk; the same warning, for a disk small enough that the gigabytes would never say it',
-        value: String(config.disk.warn_below_percent),
-        fallback: '5%',
-        type: { kind: 'number', unit: '%', decimals: true } as const,
-        live: true,
-        keywords: ['disk', 'space', 'free', 'full', 'percent'],
-      },
-      {
-        path: 'disk.transcripts',
+        path: 'conversations.keep',
+        saidAs: [
+          'conversations of removed tasks',
+          'keep conversations',
+          'conversation retention',
+          'archived conversations',
+        ],
         title: 'Conversations of removed tasks',
         means:
-          'archive compresses the conversation of a task removed a while ago, or of a closed project, where it is; delete takes it away; keep leaves it — the orchestrator’s and a chat’s are never touched',
-        value: config.disk.transcripts,
-        fallback: 'archive',
-        type: { kind: 'choice', options: ['archive', 'delete', 'keep'] } as const,
+          'how long a removed task’s agent conversation is kept compressed in Tade’s home, and how much of them at most, as 14 days, 10 GB (either alone, or 0 for no limit); the oldest go first past either, and the journal says so — or delete to take one away with its task, or keep to keep every one; the orchestrator’s and a chat’s are never touched',
+        value: config.conversations.keep,
+        fallback: CONVERSATIONS_KEPT_BY_DEFAULT,
+        type: { kind: 'text', placeholder: CONVERSATIONS_KEPT_BY_DEFAULT } as const,
         live: true,
-        keywords: ['transcripts', 'conversations', 'sessions', 'archive', 'compress', 'disk'],
-      },
-      {
-        path: 'disk.transcripts_days',
-        title: 'Keep conversations of removed tasks',
-        means:
-          'days after its task was removed, or its project closed, before a conversation is archived or deleted',
-        value: String(config.disk.transcripts_days),
-        fallback: '30 days',
-        type: { kind: 'number', unit: 'days' } as const,
-        live: true,
-        keywords: ['transcripts', 'conversations', 'keep', 'disk'],
-      },
-      {
-        path: 'conversations.archive',
-        title: 'Archive removed tasks’ conversations',
-        means:
-          'on: a removed task’s agent conversation is kept compressed in Tade’s home, so what it said can still be read; off: it is deleted with its task',
-        value: String(config.conversations.archive),
-        fallback: 'true',
-        type: { kind: 'flag' } as const,
-        live: true,
-        keywords: ['conversations', 'transcripts', 'archive', 'compress', 'removed', 'keep'],
-      },
-      {
-        path: 'conversations.keep_days',
-        title: 'Keep archived conversations',
-        means:
-          'days; an archived conversation of a removed task is deleted this long after it was archived, and the journal says so — 0 is no age limit',
-        value: String(config.conversations.keep_days),
-        fallback: '14 days',
-        type: { kind: 'number', unit: 'days', from: 0 } as const,
-        live: true,
-        keywords: ['conversations', 'transcripts', 'archive', 'prune', 'days', 'keep'],
-      },
-      {
-        path: 'conversations.keep_gb',
-        title: 'Archived conversations at most',
-        means:
-          'gigabytes; past it the oldest archived conversations are deleted until the archive fits, and the journal says so — 0 is no size limit',
-        value: String(config.conversations.keep_gb),
-        fallback: '10 GB',
-        type: { kind: 'number', unit: 'GB', decimals: true, from: 0 } as const,
-        live: true,
-        keywords: ['conversations', 'transcripts', 'archive', 'prune', 'size', 'disk', 'gb'],
+        keywords: [
+          'transcripts',
+          'conversations',
+          'sessions',
+          'archive',
+          'compress',
+          'prune',
+          'removed',
+          'days',
+          'gb',
+          'size',
+          'disk',
+          'keep',
+          'delete',
+        ],
       },
       {
         path: 'disk.keep_days',

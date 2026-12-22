@@ -18,7 +18,7 @@ afterEach(async () => {
   for (const one of opened.splice(0)) await one.close().catch(() => {})
 })
 
-async function world(disk: { warn_below_percent?: number; warn_below_gb?: number }) {
+async function world(disk: { warn_below_gb: number }, lowShare = 0) {
   const repo = mkrepo()
   const config = ConfigSchema.parse({ projects: { shop: { root: repo.root } }, disk })
   writeFileSync(join(repo.home, 'config.yaml'), `projects:\n  shop:\n    root: ${repo.root}\n`)
@@ -38,13 +38,17 @@ async function world(disk: { warn_below_percent?: number; warn_below_gb?: number
     now: () => now,
     draw: () => {},
   } as unknown as Wiring
-  const watch = new DiskWatch(wire, () => ({
-    started: true,
-    tell: async (text: string) => {
-      told.push(text)
-    },
-    note: () => {},
-  }))
+  const watch = new DiskWatch(
+    wire,
+    () => ({
+      started: true,
+      tell: async (text: string) => {
+        told.push(text)
+      },
+      note: () => {},
+    }),
+    lowShare,
+  )
   const lines = async (type: TadeEvent['type']) => client.events({ types: [type] })
   return {
     repo,
@@ -59,7 +63,7 @@ async function world(disk: { warn_below_percent?: number; warn_below_gb?: number
 
 describe('the disk watch', () => {
   it('tells the orchestrator once when the disk is low, with what is biggest and whose', async () => {
-    const w = await world({ warn_below_percent: 100 })
+    const w = await world({ warn_below_gb: 1e9 })
     // A batch tree of a project that was closed: the sweep's to take.
     const batch = join(w.repo.home, 'projects', 'gone', 'batch')
     mkdirSync(join(batch, '.git'), { recursive: true })
@@ -78,15 +82,21 @@ describe('the disk watch', () => {
     expect(w.told).toHaveLength(1)
   })
 
+  it('counts a disk low by its share too, where the gigabytes would never say it', async () => {
+    const w = await world({ warn_below_gb: 0.000001 }, 1)
+    await w.watch.look()
+    expect(w.told).toHaveLength(1)
+  })
+
   it('says nothing about a disk with room', async () => {
-    const w = await world({ warn_below_gb: 0.000001, warn_below_percent: 0.000001 })
+    const w = await world({ warn_below_gb: 0.000001 })
     await w.watch.look()
     expect(w.told).toEqual([])
     expect(await w.lines('disk_low')).toEqual([])
   })
 
   it('sweeps as the window opens and every few hours, and only looks between', async () => {
-    const w = await world({ warn_below_gb: 0.000001, warn_below_percent: 0.000001 })
+    const w = await world({ warn_below_gb: 0.000001 })
     const old = (name: string) => {
       const dir = join(w.repo.home, 'projects', 'shop', 'saved', name)
       mkdirSync(dir, { recursive: true })

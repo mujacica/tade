@@ -5,15 +5,15 @@
  ▌ │                   │                                                    │new
  ▌ │  Checks          ▕│ Send to                  $TADE_TELEMETRY_DSN…   ↻ █│   
    │                  ▕│                                                   █│   
-   │  Voice           ▕│▌Reporter                                        ↻ █│   
-   │                  ▕│▌    ◉ sentry                                      █│   
-   │  Window          ▕│▌    ○ none                                        ▕│╮  
- ▸ │                  █│▌  sentry sends through Sentry’s own SDK, imported ▕││  
- ▸ │  Away view       █│▌  only when there is a DSN; none sends nothing    ▕││  
- ▾ │                  █│▌                                                  ▕│╯  
-  M│  Projects    ● 1 █│ Crashes and warnings    ────████ on             ↻ ▕│   
+   │  Voice           ▕│▌Crashes and warnings    ────████ on             ↻ █│   
+   │                  ▕│▌  Tade’s crashes and warnings as issues, with     █│   
+   │  Window          ▕│▌  source lines from its files, never yours        █│╮  
+ ▸ │                  █│▌                                                  ▕││  
+ ▸ │  Away view       █│ What happened around …  ────████ on             ↻ ▕││  
+ ▾ │                  █│                                                   ▕│╯  
+  M│  Projects    ● 1 █│ Numbers                 ────████ on             ↻ ▕│   
 ━  │                  █│                                                   ▕│  ━
-   │  Journal         █│ What happened around …  ────████ on             ↻ ▕│   
+   │  Journal         █│ What agents do          ────████ on             ↻ ▕│   
    │                  █│                                                   ▕│  ▕
    │▌ Telemetry       ▕│ ● Saved as you change it.                          │  ▕
    │▌                 ▕│                       Open config.yaml     Done    │  ▕

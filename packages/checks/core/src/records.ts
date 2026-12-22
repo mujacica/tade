@@ -34,7 +34,10 @@ import { FAILING_KEPT } from './tail.ts'
 // owns the process; a window that died leaves no file claiming something was
 // running, because there was never one.
 
-/** How many finished runs a directory keeps a record of, unless the config says otherwise. */
+/**
+ * How many finished runs a directory keeps a record of. It was `checks.keep`, which nobody had a
+ * reason to tune (`RUNS_KEPT_IS_FIXED`, `@tade/core`'s `gone.ts`); a huge monorepo raises it here.
+ */
 export const DEFAULT_KEEP = 200
 
 /** How much of a run's output is kept. A tail, never the whole log. */

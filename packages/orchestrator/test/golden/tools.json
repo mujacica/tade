@@ -831,7 +831,7 @@
         },
         "setting": {
           "type": "string",
-          "description": "which of its settings: brief, title, workspace, push, worker, max_parallel, test_command, budget.usd_per_day, budget.tokens_per_day, checks.before, checks.on_red, checks.parallel, checks.full, checks.ci, checks.only, checks.keep, or checks.run_here.<check>"
+          "description": "which of its settings: brief, title, workspace, push, worker, max_parallel, test_command, budget.usd_per_day, budget.tokens_per_day, checks.before, checks.on_red, checks.parallel, checks.full, checks.ci, checks.only, or checks.run_here.<check>"
         },
         "value": {
           "type": "string",

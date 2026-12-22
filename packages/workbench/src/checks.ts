@@ -311,7 +311,6 @@ export async function runProjectChecks(opts: {
     commit: opts.commit,
     by: opts.by,
     home: opts.home,
-    keep: rule.keep,
     waitMs: opts.waitMs ?? 0,
     // The machine's answer and never a project's: a bound each project set for
     // itself would be one per project, which is the bug this is.

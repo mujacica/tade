@@ -13,7 +13,6 @@ REPORTERS.none = async () => noReporter()
 
 /** What the config says about reporting, as a reporter is opened from it. */
 export interface TelemetryConfig {
-  driver: string
   dsn?: string | undefined
   errors: boolean
   logs: boolean
@@ -22,12 +21,13 @@ export interface TelemetryConfig {
   traces: number
   /** Time what agents do, as the work of a model: turns, tool calls, tokens. */
   agents: boolean
-  environment?: string | undefined
 }
 
 /** What a reporter needs that the config does not say. */
 export interface TelemetryHere {
   release: string
+  /** Which Tade this is, in Sentry's environment filter: this machine's name (`machine.name`). */
+  environment?: string
   /** The person's home, replaced with `~` in everything sent. */
   home: string
   /** Every credential held now, taken out of everything sent exactly (`heldIn`). */
@@ -40,6 +40,14 @@ export interface TelemetryHere {
 }
 
 /**
+ * Whether anything is asked for at all: every switch off sends nothing, as
+ * `telemetry.driver: none` did, which a file that said it is read as (`gone.ts`).
+ */
+function asked(config: TelemetryConfig): boolean {
+  return config.errors || config.logs || config.metrics || config.agents || config.traces > 0
+}
+
+/**
  * The reporter this Tade runs with. Nothing is sent unless somewhere to send
  * it was set, so the answer is `none` until someone asks for more — and a
  * reporter that cannot be opened is never the reason Tade does not open.
@@ -49,12 +57,12 @@ export async function openReporter(
   here: TelemetryHere,
 ): Promise<Reporter> {
   const dsn = (config.dsn ?? '').trim()
-  const make = REPORTERS[config.driver]
-  if (!dsn || !make) return noReporter()
+  const make = REPORTERS.sentry
+  if (!dsn || !make || !asked(config)) return noReporter()
   const options: ReporterOptions = {
     dsn,
     release: here.release,
-    environment: config.environment ?? 'laptop',
+    environment: here.environment ?? 'laptop',
     errors: config.errors,
     logs: config.logs,
     metrics: config.metrics,
@@ -72,11 +80,11 @@ export async function openReporter(
 /**
  * The same reporter, usable at once and opened only when `open` is called —
  * which the window does once it has drawn (`later.ts`). Whether it is `on` is
- * the same question `openReporter` asks, answered now: a DSN, and a reporter
- * by that name.
+ * the same question `openReporter` asks, answered now: a DSN, Sentry's
+ * reporter registered, and something asked of it.
  */
 export function openReporterLater(config: TelemetryConfig, here: TelemetryHere): Later {
-  const on = (config.dsn ?? '').trim() !== '' && REPORTERS[config.driver] !== undefined
+  const on = (config.dsn ?? '').trim() !== '' && REPORTERS.sentry !== undefined && asked(config)
   return later(() => openReporter(config, here), { on, ...(here.now ? { now: here.now } : {}) })
 }
 

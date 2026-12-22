@@ -178,16 +178,20 @@ describe('what actually reaches the wire', () => {
     const sent: unknown[] = []
     reporter = await openReporter(
       {
-        driver: 'sentry',
         dsn: DSN,
         errors: true,
         logs: true,
         metrics: true,
         traces: 1,
         agents: true,
-        environment: 'test',
       },
-      { release: 'tade@9.9.9', home: HOME, root: ROOT, sink: (one) => sent.push(one) },
+      {
+        release: 'tade@9.9.9',
+        environment: 'test',
+        home: HOME,
+        root: ROOT,
+        sink: (one) => sent.push(one),
+      },
     )
     for (const type of EventType.options) {
       saw(reporter, event({ type, detail: hostile() }), HOME)
@@ -240,17 +244,16 @@ describe('what actually reaches the wire', () => {
     const sent: unknown[] = []
     reporter = await openReporter(
       {
-        driver: 'sentry',
         dsn: DSN,
         errors: true,
         logs: true,
         metrics: true,
         traces: 1,
         agents: true,
-        environment: 'test',
       },
       {
         release: 'tade@9.9.9',
+        environment: 'test',
         home: HOME,
         root: ROOT,
         held: () => held,
@@ -279,17 +282,16 @@ describe('what actually reaches the wire', () => {
     const sent: unknown[] = []
     reporter = await openReporter(
       {
-        driver: 'sentry',
         dsn: DSN,
         errors: true,
         logs: true,
         metrics: true,
         traces: 1,
         agents: true,
-        environment: 'test',
       },
       {
         release: 'tade@9.9.9',
+        environment: 'test',
         home: HOME,
         root: ROOT,
         held: () => {

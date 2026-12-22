@@ -341,17 +341,6 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
           scope: name,
         },
         {
-          path: `projects.${name}.checks.keep`,
-          title: SHARED_TITLES['checks.keep'],
-          means: `how many finished runs of ${name}'s checks a worktree keeps a record of`,
-          value: project.checks?.keep === undefined ? '' : String(project.checks.keep),
-          fallback: String(config.checks.keep),
-          type: { kind: 'number' } as const,
-          live: true,
-          keywords: ['runs kept', 'check history'],
-          scope: name,
-        },
-        {
           path: `projects.${name}.checks.parallel`,
           title: SHARED_TITLES['checks.parallel'],
           means: `how many of ${name}'s checks may run at once here`,

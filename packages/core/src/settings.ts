@@ -704,15 +704,6 @@ export function settingsOf(
           live: true,
         },
         {
-          path: 'checks.keep',
-          title: SHARED_TITLES['checks.keep'],
-          means: 'how many finished runs a worktree keeps a record of',
-          value: String(config.checks.keep),
-          fallback: '200',
-          type: { kind: 'number' },
-          live: true,
-        },
-        {
           path: 'checks.ci',
           title: SHARED_TITLES['checks.ci'],
           means: 'put the review\u2019s own checks beside the local run; nothing without a forge',
@@ -897,18 +888,6 @@ export function settingsOf(
           keywords: ['sentry', 'dsn', 'telemetry'],
         },
         {
-          path: 'telemetry.driver',
-          saidAs: ['telemetry reporter', 'sentry reporter', 'reporting to sentry'],
-          title: 'Reporter',
-          means:
-            'sentry sends through Sentry’s own SDK, imported only when there is a DSN; none sends nothing',
-          value: config.telemetry.driver,
-          fallback: 'sentry',
-          type: { kind: 'choice', options: ['sentry', 'none'] },
-          live: false,
-          keywords: ['sentry', 'telemetry', 'off'],
-        },
-        {
           path: 'telemetry.errors',
           title: 'Crashes and warnings',
           means:
@@ -970,16 +949,6 @@ export function settingsOf(
           type: { kind: 'number', fraction: true, unit: 'of what Tade does' },
           live: false,
           keywords: ['sentry', 'telemetry', 'sampling'],
-        },
-        {
-          path: 'telemetry.environment',
-          title: 'Which Tade this is',
-          means: 'the environment an issue is filed under: laptop, ci, the name of a machine',
-          value: config.telemetry.environment,
-          fallback: 'laptop',
-          type: { kind: 'text', placeholder: 'laptop' },
-          live: false,
-          keywords: ['sentry', 'telemetry'],
         },
         {
           path: 'extensions.sentry.enabled',

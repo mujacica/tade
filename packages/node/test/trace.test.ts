@@ -100,16 +100,19 @@ it('is one trace from the server’s start through the node’s box and launch t
   const sent: unknown[] = []
   const reporter: Reporter = await openReporter(
     {
-      driver: 'sentry',
       dsn: DSN,
       errors: true,
       logs: false,
       metrics: false,
       traces: 1,
       agents: false,
-      environment: 'test',
     },
-    { release: 'tade@9.9.9', home: dir, sink: (envelope) => sent.push(envelope) },
+    {
+      release: 'tade@9.9.9',
+      environment: 'test',
+      home: dir,
+      sink: (envelope) => sent.push(envelope),
+    },
   )
   const relayPort = await freePort()
   const node = await NodeAgent.open({

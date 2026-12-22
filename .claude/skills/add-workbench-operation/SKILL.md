@@ -119,8 +119,8 @@ in step.
   in it (`heldAmong`, one `ps` and one `lsof`; a look that fails takes none), unfinished work saved
   first; big non-text files of a documents folder whose every document `documentsToCompact` would take
   or was deleted that long ago, keeping text and the picture the text names (`pruneOf`); conversations
-  (`conversationFiles`, only under `records()`) of tasks removed `disk.transcripts_days` ago or of
-  closed projects, gzipped in place or deleted (`disk.transcripts`), **never `CONVERSATION_NAME` or a
+  (`conversationFiles`, only under `records()`) of tasks removed `CONVERSATIONS_SETTLE_DAYS` ago or of
+  closed projects, gzipped in place or deleted (`conversations.keep`), **never `CONVERSATION_NAME` or a
   chat**; batch trees of closed projects or idle `disk.keep_days`; saved patches past that or past
   `disk.keep_saved`, never one under a day; `<home>/worktrees` entries of an open project whose task
   file is gone, saved then `git worktree remove`d, the branch kept; and a **finished** task's

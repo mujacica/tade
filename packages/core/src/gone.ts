@@ -9,6 +9,8 @@
 // out of it, and a line about each. No filesystem, no clock — the file itself
 // is never touched, because the file is the person's to edit.
 
+import { conversationsKeptSaid } from './conversations-kept.ts'
+
 /**
  * The short of it, for the one line a whole list of servers gets: `and
  * nothing here holds it`. A clause of the sentence below, and never a second
@@ -150,6 +152,48 @@ export const NOTHING_TO_ADOPT =
   'every agent is Tade’s own, so there are no sessions started elsewhere to adopt'
 
 /**
+ * What became of `checks.keep`, machine-wide and a project's: how many finished
+ * runs a worktree keeps a record of. Nobody had a reason to tune it, so it is
+ * the constant it always defaulted to (`DEFAULT_KEEP`, `@tade/checks-core`).
+ */
+export const RUNS_KEPT_IS_FIXED =
+  'a worktree keeps the last 200 check runs, which is no longer a setting'
+
+/**
+ * What became of `telemetry.environment`, which Tade's issues were filed under
+ * in Sentry: it is what this machine is called, `machine.name`, which is
+ * already a setting and already safe to send.
+ */
+export const ENVIRONMENT_IS_MACHINE_NAME =
+  'Sentry files this machine’s issues under machine.name, its name everywhere else'
+
+/**
+ * What became of `telemetry.driver`: `none` was the same as no DSN, and the
+ * DSN row already says empty sends nothing. A file that said `none` is read as
+ * every switch under telemetry off, so somebody who said send nothing still
+ * sends nothing with `$TADE_TELEMETRY_DSN` set.
+ */
+export const NO_REPORTER_TO_CHOOSE =
+  'there is one reporter, and an empty telemetry.dsn sends nothing'
+
+/**
+ * What became of `disk.warn_below_percent`: the warning is one row, the
+ * gigabytes, and the share is a constant under it for a disk small enough that
+ * the gigabytes never say it (`LOW_SHARE`, the window's `wire/disk.ts`).
+ */
+export const LOW_DISK_IS_ONE_ROW =
+  'the disk warning is disk.warn_below_gb, or 5% of the disk where that is more'
+
+/**
+ * What became of the five keys about a removed task's conversation
+ * (`disk.transcripts`, `disk.transcripts_days`, `conversations.archive`,
+ * `conversations.keep_days`, `conversations.keep_gb`): one row,
+ * `conversations.keep` (`conversations-kept.ts`).
+ */
+export const CONVERSATIONS_KEPT =
+  'how long a removed task’s conversation is kept is one setting now, conversations.keep'
+
+/**
  * Watches Tade used to offer and does not any more, and what to say about
  * each: a schedule written for one — by hand, or as a standing watch — is
  * skipped rather than failing every look for ever, and said once.
@@ -203,6 +247,12 @@ const GONE: readonly (readonly [pattern: string, said: string])[] = [
   ['remotes', MACHINE_LINKS_GONE],
   ['extensions.sentry.seer', SEER_IS_SENTRYS],
   ['workspace.adopt', NOTHING_TO_ADOPT],
+  ['checks.keep', RUNS_KEPT_IS_FIXED],
+  ['projects.*.checks.keep', RUNS_KEPT_IS_FIXED],
+  ['telemetry.environment', ENVIRONMENT_IS_MACHINE_NAME],
+  ['disk.warn_below_percent', LOW_DISK_IS_ONE_ROW],
+  ['disk.transcripts', CONVERSATIONS_KEPT],
+  ['disk.transcripts_days', CONVERSATIONS_KEPT],
 ]
 
 /**
@@ -280,6 +330,7 @@ export function dropGone(raw: unknown): string[] {
   }))
   const warnings: string[] = []
   renameGone(raw, warnings)
+  foldGone(raw, warnings)
   const walk = (node: unknown, at: readonly string[]): void => {
     if (typeof node !== 'object' || node === null || Array.isArray(node)) return
     const fields = node as Record<string, unknown>
@@ -363,4 +414,63 @@ function renameGone(raw: unknown, warnings: string[]): void {
       }
     }
   }
+}
+
+/** The object at `at` in `raw`, or null where there is none. */
+function objectAt(raw: unknown, at: string): Record<string, unknown> | null {
+  const node = reached(raw, at.split('.'))[0]?.node
+  return node ?? null
+}
+
+/**
+ * Keys whose answer is now another key's, read into it and said: what the old
+ * keys meant is kept, and the new key, where it is written too, stands.
+ *
+ * - `telemetry.driver`: gone, and `none` read as every switch under telemetry
+ *   off, so it goes on sending nothing whatever the environment holds.
+ * - `conversations.archive`, `keep_days`, `keep_gb`: read as
+ *   `conversations.keep` — `delete` where nothing was archived, else the days
+ *   and gigabytes, `keep` where both were nought.
+ */
+function foldGone(raw: unknown, warnings: string[]): void {
+  const telemetry = objectAt(raw, 'telemetry')
+  if (telemetry && 'driver' in telemetry) {
+    const driver = telemetry.driver
+    delete telemetry.driver
+    if (driver === 'none') {
+      Object.assign(telemetry, { errors: false, logs: false, metrics: false, agents: false })
+      telemetry.traces = 0
+      warnings.push(
+        `telemetry.driver: none is read as every switch under telemetry off: ${NO_REPORTER_TO_CHOOSE}`,
+      )
+    } else {
+      warnings.push(`telemetry.driver is ignored: ${NO_REPORTER_TO_CHOOSE}`)
+    }
+  }
+  const conversations = objectAt(raw, 'conversations')
+  const old = ['archive', 'keep_days', 'keep_gb'].filter(
+    (key) => conversations && key in conversations,
+  )
+  if (!conversations || old.length === 0) return
+  const { archive, keep_days: days, keep_gb: gb } = conversations
+  for (const key of old) delete conversations[key]
+  const named = old.map((key) => `conversations.${key}`).join(', ')
+  if ('keep' in conversations) {
+    warnings.push(
+      `${named} ${old.length > 1 ? 'are' : 'is'} ignored: conversations.keep is there too. ${CONVERSATIONS_KEPT}`,
+    )
+    return
+  }
+  const kept =
+    archive === false
+      ? 'delete'
+      : conversationsKeptSaid({
+          how: 'archive',
+          days: typeof days === 'number' && days >= 0 ? Math.round(days) : 14,
+          gb: typeof gb === 'number' && gb >= 0 ? gb : 10,
+        })
+  conversations.keep = kept
+  warnings.push(
+    `${named} ${old.length > 1 ? 'are' : 'is'} read as conversations.keep: ${kept}: ${CONVERSATIONS_KEPT}`,
+  )
 }

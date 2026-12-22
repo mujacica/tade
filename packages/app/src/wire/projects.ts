@@ -137,7 +137,6 @@ const CONFIGURABLE = [
   'checks.full',
   'checks.ci',
   'checks.only',
-  'checks.keep',
 ] as const
 
 /** Whether one of those, or an override for a named check, which is any id. */

@@ -417,13 +417,11 @@ describe('telemetry', () => {
     // and one it reads but never shows is a switch nobody can find.
     expect(group().settings.map((setting) => setting.path)).toEqual([
       'telemetry.dsn',
-      'telemetry.driver',
       'telemetry.errors',
       'telemetry.logs',
       'telemetry.metrics',
       'telemetry.agents',
       'telemetry.traces',
-      'telemetry.environment',
       'extensions.sentry.enabled',
       'extensions.sentry.org',
       'extensions.sentry.projects',

@@ -166,15 +166,18 @@ describe('a reporter opened after the window draws', () => {
 
 describe('the window’s reporter, opened late', () => {
   const config = {
-    driver: 'sentry',
     errors: true,
     logs: true,
     metrics: true,
     traces: 1,
     agents: true,
-    environment: 'test',
   }
-  const here = { release: 'tade@9.9.9', home: '/Users/someone', sink: () => {} }
+  const here = {
+    release: 'tade@9.9.9',
+    environment: 'test',
+    home: '/Users/someone',
+    sink: () => {},
+  }
 
   it('is off without a DSN, and loads nothing to be off', async () => {
     const { reporter } = openReporterLater({ ...config, dsn: ' ' }, here)

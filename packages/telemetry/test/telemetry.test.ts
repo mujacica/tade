@@ -330,17 +330,21 @@ describe('sending', () => {
   const open = async (over: Record<string, unknown> = {}, sink?: (e: unknown) => void) => {
     reporter = await openReporter(
       {
-        driver: 'sentry',
         dsn: DSN,
         errors: true,
         logs: true,
         metrics: true,
         traces: 1,
         agents: true,
-        environment: 'test',
         ...over,
       },
-      { release: 'tade@9.9.9', home: HOME, root: ROOT, ...(sink ? { sink } : {}) },
+      {
+        release: 'tade@9.9.9',
+        environment: 'test',
+        home: HOME,
+        root: ROOT,
+        ...(sink ? { sink } : {}),
+      },
     )
     return reporter
   }
@@ -602,17 +606,17 @@ describe('sending', () => {
 
   it('is off unless it is told where to send', async () => {
     const off = {
-      driver: 'sentry',
       errors: true,
       logs: true,
       metrics: true,
       traces: 1,
       agents: true,
     }
-    const here = { release: 'tade@9.9.9', home: HOME }
+    const here = { release: 'tade@9.9.9', environment: 'test', home: HOME }
     expect((await openReporter({ ...off, dsn: '' }, here)).on).toBe(false)
     expect((await openReporter({ ...off, dsn: 'nonsense' }, here)).on).toBe(false)
-    expect((await openReporter({ ...off, driver: 'none', dsn: DSN }, here)).on).toBe(false)
+    const nothing = { errors: false, logs: false, metrics: false, agents: false, traces: 0 }
+    expect((await openReporter({ ...off, ...nothing, dsn: DSN }, here)).on).toBe(false)
   })
 })
 

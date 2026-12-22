@@ -4,6 +4,11 @@ import { BackupConfigSchema } from './backup.ts'
 import { BoxesConfigSchema } from './boxes.ts'
 import { BudgetSchema } from './budget.ts'
 import { BumpConfig } from './bump-config.ts'
+import {
+  CONVERSATIONS_KEPT_BY_DEFAULT,
+  CONVERSATIONS_KEPT_SAID,
+  conversationsKept,
+} from './conversations-kept.ts'
 import { GIVE_WAY_DEFAULT, GIVE_WAY_MAX } from './give-way.ts'
 import { expandHome } from './home.ts'
 import { INBOX_ATTENTION } from './inbox-attention.ts'
@@ -227,8 +232,6 @@ export const ChecksConfigSchema = z.strictObject({
    * machine's, so no project answers it (`ProjectConfigSchema.checks`).
    */
   suites: z.int().positive().default(1),
-  /** How many finished runs a worktree keeps a record of. */
-  keep: z.int().positive().default(200),
   /** Show what CI says about the same commit beside the local run. Inert without a forge. */
   ci: z.boolean().default(true),
 })
@@ -243,7 +246,6 @@ const ProjectChecksConfigSchema = ChecksConfigSchema.omit({ suites: true }).exte
   only: ChecksConfigSchema.shape.only.unwrap().optional(),
   run_here: ChecksConfigSchema.shape.run_here.unwrap().optional(),
   parallel: ChecksConfigSchema.shape.parallel.unwrap().optional(),
-  keep: ChecksConfigSchema.shape.keep.unwrap().optional(),
   ci: ChecksConfigSchema.shape.ci.unwrap().optional(),
 })
 
@@ -877,11 +879,10 @@ export const ConfigSchema = z
      */
     telemetry: z
       .strictObject({
-        /** Which reporter: `sentry`, or `none` to send nothing whatever else says. */
-        driver: z.enum(['sentry', 'none']).default('sentry'),
         /**
          * The Sentry project to send to, as a DSN. Empty — the default — sends
-         * nothing at all, and `$TADE_TELEMETRY_DSN` is what is used then: this
+         * nothing at all (it is the one switch: there is no reporter to choose),
+         * and `$TADE_TELEMETRY_DSN` is what is used then: this
          * is the setting, the variable is the fallback under it, so a DSN
          * typed into Settings is never a setting Tade accepts and ignores.
          *
@@ -910,8 +911,7 @@ export const ConfigSchema = z
          * monitoring from.
          */
         agents: z.boolean().default(true),
-        /** Which Tade this is, in Sentry's environment filter. */
-        environment: z.string().default('laptop'),
+        // Which Tade this is, in Sentry's environment filter, is `machine.name`.
       })
       .prefault({}),
     /**
@@ -957,18 +957,11 @@ export const ConfigSchema = z
      */
     disk: z
       .strictObject({
-        /** Say so when the disk under Tade's home or a project has less free than this. */
-        warn_below_gb: z.number().positive().default(50),
-        /** …or less than this share of it free, whichever comes first. */
-        warn_below_percent: z.number().positive().max(100).default(5),
         /**
-         * What becomes of the conversation of a task removed this long ago, or
-         * of a project that was closed: `archive` compresses it where it is,
-         * `delete` takes it away, `keep` leaves it. The orchestrator's own
-         * conversation, and a chat's, are never either.
+         * Say so when the disk under Tade's home or a project has less free
+         * than this, or than 5% of it where that is more (`LOW_SHARE`).
          */
-        transcripts: z.enum(['archive', 'delete', 'keep']).default('archive'),
-        transcripts_days: z.int().positive().default(30),
+        warn_below_gb: z.number().positive().default(50),
         /**
          * How long a batch tree nothing ran in, a removed task's worktree and
          * the patches saved off a removed agent are kept.
@@ -988,19 +981,25 @@ export const ConfigSchema = z
      */
     transcripts: z.strictObject({ keep_days: z.int().positive().default(90) }).prefault({}),
     /**
-     * What becomes of a removed task's agent conversation here. Kept, compressed
-     * in its harness's archive folder in Tade's home (`forgetRecord`), so what an
-     * agent said can still be read after its task is gone; and let go of by the
-     * disk sweep, oldest first, past `keep_days` since it was archived or while
-     * the archive is over `keep_gb`, each with a `conversation_pruned` line.
-     * Nought turns that limit off; `archive: false` deletes at removal, as
-     * before. The orchestrator's and a chat's are never a removed task's.
+     * What becomes of a removed task's agent conversation here, as one answer
+     * (`conversationsKept`): `30 days, 10 GB` keeps it compressed in its
+     * harness's archive folder in Tade's home (`forgetRecord`), so what an
+     * agent said can still be read after its task is gone, and the disk sweep
+     * lets go of it past those days since it was archived, or oldest first
+     * while the archive is over those gigabytes, each with a
+     * `conversation_pruned` line; either may be left out. `delete` takes it
+     * away with its task; `keep` keeps every one. The orchestrator's and a
+     * chat's are never a removed task's. It was five keys
+     * (`CONVERSATIONS_KEPT`, `gone.ts`).
      */
     conversations: z
       .strictObject({
-        archive: z.boolean().default(true),
-        keep_days: z.int().min(0).default(14),
-        keep_gb: z.number().min(0).default(10),
+        keep: z
+          .string()
+          .default(CONVERSATIONS_KEPT_BY_DEFAULT)
+          .refine((said) => conversationsKept(said) !== null, {
+            message: CONVERSATIONS_KEPT_SAID,
+          }),
       })
       .prefault({}),
     /** How long a note about work that is gone is still told to anybody (`notesToRetire`). */

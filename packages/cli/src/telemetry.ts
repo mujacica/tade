@@ -5,6 +5,7 @@ import {
   type Config,
   defaultConfigPath,
   loadConfig,
+  machineLabel,
   planStandings,
   RUNTIME_EVENTS,
   runtimeFrom,
@@ -88,6 +89,8 @@ function here(
 ) {
   return {
     release: `tade@${version()}`,
+    // Which Tade this is in Sentry's filter: what this machine is called, never its host name.
+    environment: machineLabel(config.machine.name),
     // Paths are scrubbed against the person's own home, so nothing says who they are.
     home: homedir(),
     // And every key it holds, exactly: a pattern cannot find a VAPID key, a

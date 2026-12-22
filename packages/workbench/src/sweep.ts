@@ -5,7 +5,11 @@ import { pipeline } from 'node:stream/promises'
 import { createGzip } from 'node:zlib'
 import {
   archivesToPrune,
+  CONVERSATIONS_KEPT_BY_DEFAULT,
+  CONVERSATIONS_SETTLE_DAYS,
   type Config,
+  conversationsKept,
+  conversationsKeptOf,
   DOCUMENT_EVENTS,
   documentFoldersToPrune,
   documentsIn,
@@ -54,13 +58,14 @@ import { markSwept, readTaskFile } from './tasks.ts'
 //   patches first, as at removal.
 // - **Pictures and films in decided documents**, keeping the text and one
 //   picture (`documentFoldersToPrune`, `pruneOf`).
-// - **Conversations of tasks removed** `disk.transcripts_days` ago, or of a
-//   closed project: compressed where they are, or deleted
-//   (`disk.transcripts`). Never the orchestrator's, never a chat's.
-// - **Archived conversations of removed tasks** (`forgetRecord` with
-//   `conversations.archive`): archived `conversations.keep_days` ago, or the
-//   oldest while all of them are over `conversations.keep_gb`
-//   (`archivesToPrune`). One `conversation_pruned` line each.
+// - **Conversations of tasks removed** `CONVERSATIONS_SETTLE_DAYS` ago, or of
+//   a closed project: compressed where they are, or deleted where
+//   `conversations.keep` says `delete`, and left where it says `keep`. Never
+//   the orchestrator's, never a chat's.
+// - **Archived conversations of removed tasks** (`forgetRecord`, unless
+//   `conversations.keep` says `delete`): archived its days ago, or the oldest
+//   while all of them are over its gigabytes (`archivesToPrune`). One
+//   `conversation_pruned` line each. The two were five keys; one answer now.
 // - **Batch trees** of closed projects, or nothing ran in for
 //   `disk.keep_days`: a clone of the project, made again by the next batch.
 // - **Saved patches** past `disk.keep_days`, or past the newest
@@ -335,12 +340,12 @@ class Pass {
 
   async transcripts(events: readonly TadeEvent[]): Promise<void> {
     const config = this.deps.config()
-    const how = config.disk.transcripts
+    const how = conversationsKeptOf(config).how
     if (how === 'keep') return
     const settle = transcriptsToSettle(
       events,
       this.now,
-      config.disk.transcripts_days * DAY,
+      CONVERSATIONS_SETTLE_DAYS * DAY,
       Object.keys(config.projects),
     )
     const live = this.liveTasks()
@@ -364,7 +369,12 @@ class Pass {
 
   /** Archived conversations past their age or the archive's size, oldest first. */
   async archives(): Promise<void> {
-    const { keep_days, keep_gb } = this.deps.config().conversations
+    const said = conversationsKeptOf(this.deps.config())
+    if (said.how === 'keep') return
+    // Under `delete` nothing new is archived, and what was archived before goes by the default.
+    const kept = said.how === 'archive' ? said : conversationsKept(CONVERSATIONS_KEPT_BY_DEFAULT)
+    if (kept?.how !== 'archive') return
+    const { days: keep_days, gb: keep_gb } = kept
     if (keep_days === 0 && keep_gb === 0) return
     for (const adapter of this.deps.adapters()) {
       if (!adapter.archived) continue

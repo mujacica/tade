@@ -16,6 +16,7 @@ import {
   ConfigSchema,
   choicesFor,
   composeAgentPrompt,
+  conversationsKeptOf,
   cutShortTold,
   type DoneRule,
   type EventFilter,
@@ -2564,7 +2565,7 @@ export class Workbench {
         log: this.log,
         lanes: () => this.registry.list(),
         adapters: () => Object.values(this.adapters),
-        archive: () => this.config.conversations.archive,
+        archive: () => conversationsKeptOf(this.config).how !== 'delete',
       },
       task,
     )
@@ -3476,7 +3477,7 @@ export class Workbench {
    * project has since moved to another harness is still read where it talked.
    * A task no agent ran is an empty page; a record that is there and could
    * not be read throws, as `history` does. A removed task's lane is forgotten,
-   * so its archived conversation (`conversations.archive`) is asked of the
+   * so its archived conversation (`conversations.keep`) is asked of the
    * harness its project's agents run in.
    */
   async agentHistory(task: string, ask: HistoryAsk): Promise<HistoryPage> {

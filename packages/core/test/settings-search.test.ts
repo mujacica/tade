@@ -39,8 +39,7 @@ describe('the rows it finds', () => {
   it('answers a question no row says every word of', () => {
     const found = paths('how long are conversations kept')
     // Every word of it was needed before, and no row says "how" or "are".
-    expect(found.slice(0, 2).sort()).toEqual(['conversations.keep_days', 'disk.transcripts_days'])
-    expect(found).toContain('disk.transcripts')
+    expect(found[0]).toBe('conversations.keep')
   })
 
   it('finds a row by what it is set to', () => {

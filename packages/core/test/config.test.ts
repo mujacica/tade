@@ -12,6 +12,7 @@ import {
   unknownSays,
   writeSetting,
 } from '../src/config-file.ts'
+import { conversationsKept } from '../src/conversations-kept.ts'
 import { LANES_ARE_TADES, NOTHING_TO_ADOPT, ONE_HARNESS } from '../src/gone.ts'
 import { GIVE_WAY_DEFAULT } from '../src/priority.ts'
 import {
@@ -146,6 +147,77 @@ projects:
     expect(r.warnings.join('\n')).toContain('projects.demo.checks.from_ci is ignored')
     expect(r.warnings.join('\n')).toContain('read from its CI workflows and its commit hook')
     expect('from_ci' in r.config.checks).toBe(false)
+  })
+
+  it('reads the ten settings folded away, and says what each is now', () => {
+    // Nobody changed any of them in three months, and each is a constant, a
+    // row there already is, or one row of five (`settings-redesign.md` §3).
+    // An old file still loads, keeps what it meant, and is told.
+    const r = parseConfig(
+      [
+        'checks:',
+        '  keep: 50',
+        'telemetry:',
+        '  driver: sentry',
+        '  environment: ci',
+        'disk:',
+        '  warn_below_percent: 10',
+        '  transcripts: delete',
+        '  transcripts_days: 7',
+        'conversations:',
+        '  archive: true',
+        '  keep_days: 0',
+        '  keep_gb: 2',
+        'projects:',
+        '  demo:',
+        '    root: /tmp/demo',
+        '    checks:',
+        '      keep: 9',
+        '',
+      ].join('\n'),
+    )
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const said = r.warnings.join('\n')
+    for (const key of [
+      'checks.keep',
+      'projects.demo.checks.keep',
+      'telemetry.environment',
+      'telemetry.driver',
+      'disk.warn_below_percent',
+      'disk.transcripts',
+      'disk.transcripts_days',
+    ]) {
+      expect(said).toContain(`${key} is ignored`)
+    }
+    expect(said).toContain('machine.name')
+    expect(said).toContain(
+      'conversations.archive, conversations.keep_days, conversations.keep_gb are read as conversations.keep: 2 GB',
+    )
+    expect(r.config.conversations).toEqual({ keep: '2 GB' })
+    expect('keep' in r.config.checks).toBe(false)
+    expect(r.config.projects.demo?.checks).toEqual({})
+  })
+
+  it('reads an archive turned off as delete, and a reporter of none as nothing sent', () => {
+    const r = parseConfig(
+      'telemetry:\n  driver: none\n  dsn: https://k@o1.ingest.sentry.io/1\nconversations:\n  archive: false\n',
+    )
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.config.conversations.keep).toBe('delete')
+    expect(r.config.telemetry).toMatchObject({
+      errors: false,
+      logs: false,
+      metrics: false,
+      agents: false,
+      traces: 0,
+    })
+    expect(r.warnings.join('\n')).toContain('telemetry.driver: none is read as every switch')
+    // Both written, the new key stands.
+    const both = parseConfig('conversations:\n  keep: keep\n  keep_days: 3\n')
+    expect(both.ok && both.config.conversations.keep).toBe('keep')
+    expect(both.ok && both.warnings.join('\n')).toContain('conversations.keep is there too')
   })
 
   it('ignores a user for agents, at either level, and says they run as you', () => {
@@ -620,26 +692,25 @@ describe('how long decided documents are kept', () => {
 })
 
 describe('what the disk sweep takes, and when the disk is said to be low', () => {
-  it('warns under 50 GB or 5% free, archives conversations after thirty days, keeps the rest thirty', () => {
+  it('warns under 50 GB, keeps conversations 14 days and 10 GB, keeps the rest thirty', () => {
     const r = parseConfig('')
-    expect(r.ok && r.config.disk).toEqual({
-      warn_below_gb: 50,
-      warn_below_percent: 5,
-      transcripts: 'archive',
-      transcripts_days: 30,
-      keep_days: 30,
-      keep_saved: 20,
-    })
+    expect(r.ok && r.config.disk).toEqual({ warn_below_gb: 50, keep_days: 30, keep_saved: 20 })
+    expect(r.ok && r.config.conversations).toEqual({ keep: '14 days, 10 GB' })
   })
 
-  it('takes delete or keep for conversations, and refuses anything else', () => {
-    const r = parseConfig('disk:\n  transcripts: delete\n  warn_below_gb: 12.5\n')
-    expect(r.ok && r.config.disk.transcripts).toBe('delete')
+  it('takes days and gigabytes, delete or keep for conversations, and refuses anything else', () => {
+    const r = parseConfig('conversations:\n  keep: delete\ndisk:\n  warn_below_gb: 12.5\n')
+    expect(r.ok && r.config.conversations.keep).toBe('delete')
     expect(r.ok && r.config.disk.warn_below_gb).toBe(12.5)
-    const bad = parseConfig('disk:\n  transcripts: shred\n')
-    expect(!bad.ok && bad.issues[0]?.path).toBe('disk.transcripts')
-    const over = parseConfig('disk:\n  warn_below_percent: 101\n')
-    expect(!over.ok && over.issues[0]?.path).toBe('disk.warn_below_percent')
+    expect(conversationsKept('30 days, 2.5 GB')).toEqual({ how: 'archive', days: 30, gb: 2.5 })
+    expect(conversationsKept('7 days')).toEqual({ how: 'archive', days: 7, gb: 0 })
+    expect(conversationsKept('5gb')).toEqual({ how: 'archive', days: 0, gb: 5 })
+    expect(conversationsKept('Keep')).toEqual({ how: 'keep' })
+    for (const said of ['shred', '', '1.5 days', '3 days, 4 days', '3 weeks']) {
+      expect(conversationsKept(said)).toBeNull()
+    }
+    const bad = parseConfig('conversations:\n  keep: shred\n')
+    expect(!bad.ok && bad.issues[0]?.path).toBe('conversations.keep')
   })
 })
 

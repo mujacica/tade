@@ -1,14 +1,20 @@
 import { existsSync, mkdirSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { archivesToPrune, ConfigSchema, type EventInput, type TadeEvent } from '@tade/core'
+import {
+  archivesToPrune,
+  ConfigSchema,
+  conversationsKeptOf,
+  type EventInput,
+  type TadeEvent,
+} from '@tade/core'
 import type { ArchivedConversation, WorkerAdapter } from '@tade/harnesses-core'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { type SweepDeps, sweepDisk } from '../src/sweep.ts'
 
 // Archived conversations of removed tasks are let go of by the disk sweep,
-// oldest first: past `conversations.keep_days`, or while all of them are over
-// `conversations.keep_gb`. Each one deleted is a `conversation_pruned` line.
+// oldest first: past `conversations.keep`'s days, or while all of them are over
+// its gigabytes. Each one deleted is a `conversation_pruned` line.
 
 const DAY = 86_400_000
 const MB = 1024 ** 2
@@ -27,12 +33,17 @@ function archiving(dir: string): WorkerAdapter {
   } as unknown as WorkerAdapter
 }
 
-function world(conversations: Record<string, unknown>) {
+/** `conversations.keep` as the two numbers it says. */
+const keeping = ({ keep_days, keep_gb }: { keep_days: number; keep_gb: number }) => ({
+  keep: `${keep_days} days, ${keep_gb} GB`,
+})
+
+function world(conversations: { keep_days: number; keep_gb: number }) {
   const home = tmp('tade-archives-home-')
   const dir = join(tmp('tade-archives-runs-'), 'archive')
   mkdirSync(dir, { recursive: true })
   const events: TadeEvent[] = []
-  let config = ConfigSchema.parse({ conversations })
+  let config = ConfigSchema.parse({ conversations: keeping(conversations) })
   const deps: SweepDeps = {
     home,
     config: () => config,
@@ -58,8 +69,8 @@ function world(conversations: Record<string, unknown>) {
   return {
     events,
     archived,
-    set: (next: Record<string, unknown>) => {
-      config = ConfigSchema.parse({ conversations: next })
+    set: (next: { keep_days: number; keep_gb: number }) => {
+      config = ConfigSchema.parse({ conversations: keeping(next) })
     },
     sweep: () => sweepDisk(deps, { apply: true, signal: new AbortController().signal }),
     pruned: () => events.filter((one) => one.type === 'conversation_pruned'),
@@ -68,10 +79,10 @@ function world(conversations: Record<string, unknown>) {
 
 describe('archived conversations of removed tasks', () => {
   it('are kept 14 days and 10 GB unless somebody says otherwise, and archived by default', () => {
-    expect(ConfigSchema.parse({}).conversations).toEqual({
-      archive: true,
-      keep_days: 14,
-      keep_gb: 10,
+    expect(conversationsKeptOf(ConfigSchema.parse({}))).toEqual({
+      how: 'archive',
+      days: 14,
+      gb: 10,
     })
   })
 

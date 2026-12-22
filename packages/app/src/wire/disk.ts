@@ -21,7 +21,7 @@ import { type Tellable, tellOrKeep } from './handed.ts'
 //
 // **The watch** looks at the free space under Tade's home and every project's
 // checkout every `DISK_LOOK_MS` — one `statfs` each, nothing walked — and when
-// one has less free than `disk.warn_below_gb` or `disk.warn_below_percent`,
+// one has less free than `disk.warn_below_gb`, or than `LOW_SHARE` of it,
 // tells the orchestrator once: what is free, the biggest of Tade's folders on
 // it, and what the sweep could still take against what needs a person. It is
 // told again only after that disk has come back over (`RECOVERED`), so a disk
@@ -35,6 +35,11 @@ import { type Tellable, tellOrKeep } from './handed.ts'
 export const SWEEP_EVERY_MS = 6 * 3_600_000
 /** How often the free space is looked at. */
 export const DISK_LOOK_MS = 10 * 60_000
+/**
+ * …or less than this share of the disk free, where that is more: a disk small enough that the
+ * gigabytes never say it. It was `disk.warn_below_percent` (`LOW_DISK_IS_ONE_ROW`, `gone.ts`).
+ */
+export const LOW_SHARE = 0.05
 /** A disk told about is told again only once its free space is this much over the line. */
 const RECOVERED = 1.2
 /** Measuring the biggest folders, at most: a walk of a home of tens of gigabytes. */
@@ -58,9 +63,13 @@ export class DiskWatch {
   /** Why the last look could not be had, said once. */
   private trouble: string | null = null
 
-  constructor(wire: Wiring, orchestrator: () => Tellable) {
+  /** `LOW_SHARE`, but for a test, which cannot know how full the disk it runs on is. */
+  private readonly lowShare: number
+
+  constructor(wire: Wiring, orchestrator: () => Tellable, lowShare = LOW_SHARE) {
     this.wire = wire
     this.orchestrator = orchestrator
+    this.lowShare = lowShare
   }
 
   /** The beat: sweep or look where one is due. Returns at once; one thing at a time. */
@@ -118,10 +127,7 @@ export class DiskWatch {
       const fs = await statfs(path)
       const free = fs.bavail * fs.bsize
       const size = fs.blocks * fs.bsize
-      const line = Math.max(
-        config.disk.warn_below_gb * 1e9,
-        (size * config.disk.warn_below_percent) / 100,
-      )
+      const line = Math.max(config.disk.warn_below_gb * 1e9, size * this.lowShare)
       if (free >= line * RECOVERED) this.told.delete(dev)
       if (free >= line || this.told.has(dev)) continue
       this.told.add(dev)

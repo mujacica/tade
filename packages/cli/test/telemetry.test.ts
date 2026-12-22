@@ -43,7 +43,9 @@ const config = (telemetry: Record<string, unknown>) =>
 
 it('sends nothing at all until somewhere to send it is set', async () => {
   expect((await reporterFor(config({}))).on).toBe(false)
-  expect((await reporterFor(config({ dsn: DSN, driver: 'none' }))).on).toBe(false)
+  // Every switch off is what an old `telemetry.driver: none` is read as (`gone.ts`).
+  const off = { errors: false, logs: false, metrics: false, agents: false, traces: 0 }
+  expect((await reporterFor(config({ dsn: DSN, ...off }))).on).toBe(false)
   const on = await reporterFor(config({ dsn: DSN }), { sink: () => {} })
   expect(on.on).toBe(true)
   await on.close()
