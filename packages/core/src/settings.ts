@@ -18,6 +18,7 @@ import { KEYS_AND_AGENTS, SEEN_BY_AGENTS } from './secrets.ts'
 import { awayGroup } from './settings-away.ts'
 import { bumpGroup } from './settings-bump.ts'
 import { withDecimals } from './settings-decimals.ts'
+import { drawnHere, marked, SHARED_TITLES } from './settings-groups.ts'
 import { intakeGroup } from './settings-intake.ts'
 import { keepGroup } from './settings-keep.ts'
 import { modelsGroup } from './settings-models.ts'
@@ -156,6 +157,18 @@ export interface Setting {
    * three rows called `Brief` are three rows nobody can tell apart.
    */
   scope?: string
+  /**
+   * Behind its group's one fold, `Advanced · n`: never changed in three months
+   * and rarely worth reading past (`ADVANCED`). Search still finds it.
+   */
+  advanced?: boolean
+  /**
+   * Guards what agents may do or what leaves the machine, so its state is on
+   * its group's summary card whatever else is folded (`SAFETY`).
+   */
+  safety?: boolean
+  /** Read only by a Tade Server, so drawn only on one (`drawnHere`). */
+  serverOnly?: boolean
 }
 
 /** A credential something asked for, as Settings offers a field for it. */
@@ -211,7 +224,11 @@ export function settingsOf(
   levels: Readonly<Record<string, readonly ThinkingLevel[]>> = {},
   /** What keeps this window open where something does (`keptByService`): said where it matters. */
   keptBy: string | null = null,
-  /** Whether every agent here starts in a box (a Tade Server's held Tade), on a branch of its own. */
+  /**
+   * Whether every agent here starts in a box (a Tade Server's held Tade), on a
+   * branch of its own — which is also whether this is a server, and so whether
+   * the rows only a server reads are drawn (`drawnHere`).
+   */
   boxed = false,
   /** Supported thinking levels per model id (`provider/id`), from the harness's model catalog. */
   modelLevels?: Readonly<Record<string, readonly ThinkingLevel[]>>,
@@ -233,7 +250,7 @@ export function settingsOf(
   const sentry: Readonly<Record<string, unknown>> = config.extensions.sentry ?? {}
   const sentryText = (key: string): string =>
     typeof sentry[key] === 'string' ? (sentry[key] as string) : ''
-  return withDecimals([
+  const groups = withDecimals([
     {
       id: 'agents',
       title: 'Agents',
@@ -244,7 +261,7 @@ export function settingsOf(
         {
           path: 'agents.workspace',
           saidAs: ['where agents work'],
-          title: 'Where agents work',
+          title: SHARED_TITLES['agents.workspace'],
           means: 'checkout: all in the project’s own checkout at once; worktree: one each',
           value: config.agents.workspace,
           fallback: 'checkout',
@@ -276,7 +293,7 @@ export function settingsOf(
           // back to that after somebody has chosen a mode.
           path: 'agents.push',
           saidAs: ['what agents push', 'agents push', 'push mode', 'branch-and-review'],
-          title: 'What agents push',
+          title: SHARED_TITLES['agents.push'],
           means: `never: nothing leaves the machine; branch: the branch they are on; branch-and-review: their own branch, with a review opened on it. Unset follows where agents work — ${PUSH_BY_DEFAULT}`,
           value: config.agents.push ?? '',
           // The resolved word rather than the rule, because this is read in a
@@ -319,7 +336,11 @@ export function settingsOf(
           short: 'tunnels every box may open, as github.com:443; a running box keeps its own',
           value: config.boxes.allow.join(' '),
           fallback: 'none',
-          type: { kind: 'text', placeholder: 'github.com:443 registry.npmjs.org:443', list: true },
+          type: {
+            kind: 'text',
+            placeholder: 'github.com:443 registry.npmjs.org:443',
+            list: true,
+          },
           live: true,
           keywords: ['box', 'boxes', 'egress', 'proxy', 'tunnel', 'allowlist', 'github', 'npm'],
         },
@@ -450,7 +471,7 @@ export function settingsOf(
         {
           path: 'agents.close_when_done',
           saidAs: CLOSE_WHEN_DONE_SAID,
-          title: 'Close agents when done',
+          title: SHARED_TITLES['agents.close_when_done'],
           means: CLOSE_WHEN_DONE_MEANS,
           short:
             'a finished agent closes once its turn ends and the orchestrator is told; its work stays',
@@ -498,7 +519,11 @@ export function settingsOf(
           // and the wrong one for an agent you are waiting on. From nought,
           // which is off, and is written as a 0 like any other answer:
           // refused as a value, off was unreachable.
-          type: { kind: 'number', unit: `steps below the window, up to ${GIVE_WAY_MAX}`, from: 0 },
+          type: {
+            kind: 'number',
+            unit: `steps below the window, up to ${GIVE_WAY_MAX}`,
+            from: 0,
+          },
           live: true,
           // The panel finds it by the symptom people complain about; it is
           // named only by what says this setting (`saidAs`), never by `slow`.
@@ -557,7 +582,7 @@ export function settingsOf(
           // each start (`budget.ts`). Empty until somebody writes an amount.
           path: 'budget.usd_per_day',
           saidAs: ['machine budget', 'dollars a day', 'budget for this machine'],
-          title: 'Budget a day, this machine',
+          title: SHARED_TITLES['budget.usd_per_day'],
           means:
             'dollars a day across every project, the orchestrator included; agents are warned at 80% and refused past it',
           value: config.budget.usd_per_day === undefined ? '' : String(config.budget.usd_per_day),
@@ -569,7 +594,7 @@ export function settingsOf(
         {
           path: 'budget.tokens_per_day',
           saidAs: ['tokens a day', 'token cap', 'daily tokens'],
-          title: 'Tokens a day, this machine',
+          title: SHARED_TITLES['budget.tokens_per_day'],
           means:
             'tokens a day across every project — the cap that holds on a plan, where nobody is billed; warned at 80%, refused past it',
           value:
@@ -599,7 +624,7 @@ export function settingsOf(
             'needed before a commit',
             'checks.before',
           ],
-          title: 'Needed before',
+          title: SHARED_TITLES['checks.before'],
           // Honest about what it can hold where somebody chooses it: a setting
           // that reads like a promise Tade does not keep is worse than none.
           means:
@@ -612,7 +637,7 @@ export function settingsOf(
         {
           path: 'checks.full',
           saidAs: ['full run rule', 'batch the full run'],
-          title: 'Full run',
+          title: SHARED_TITLES['checks.full'],
           means:
             'every agent, or the window once a batch on HEAD (none while checks.before is off); a push needs a green full run',
           value: config.checks.full ?? '',
@@ -622,7 +647,7 @@ export function settingsOf(
         },
         {
           path: 'checks.on_red',
-          title: 'When one is red',
+          title: SHARED_TITLES['checks.on_red'],
           means: 'hold and hand back what failed, tell the person, or only write it down',
           value: config.checks.on_red,
           fallback: 'hold',
@@ -632,7 +657,7 @@ export function settingsOf(
         {
           path: 'checks.parallel',
           saidAs: ['checks at once', 'parallel checks', 'checks in parallel'],
-          title: 'At once',
+          title: SHARED_TITLES['checks.parallel'],
           means:
             'how many of one run\u2019s checks may go side by side; one that needs the machine to itself still goes alone',
           value: String(config.checks.parallel),
@@ -664,7 +689,7 @@ export function settingsOf(
         },
         {
           path: 'checks.only',
-          title: 'Only these checks',
+          title: SHARED_TITLES['checks.only'],
           means:
             'run only these check ids in every project; everything a project defines when empty',
           value: config.checks.only.join(' '),
@@ -674,7 +699,7 @@ export function settingsOf(
         },
         {
           path: 'checks.keep',
-          title: 'Runs kept',
+          title: SHARED_TITLES['checks.keep'],
           means: 'how many finished runs a worktree keeps a record of',
           value: String(config.checks.keep),
           fallback: '200',
@@ -683,7 +708,7 @@ export function settingsOf(
         },
         {
           path: 'checks.ci',
-          title: 'Show what CI says',
+          title: SHARED_TITLES['checks.ci'],
           means: 'put the review\u2019s own checks beside the local run; nothing without a forge',
           value: String(config.checks.ci),
           fallback: 'true',
@@ -696,16 +721,9 @@ export function settingsOf(
       id: 'voice',
       title: 'Voice',
       about: 'How you talk to Tade, and how it talks back.',
+      // The key you hold to talk is one of Tade's keys, and is set with them
+      // under Shortcuts: it was a row here too, one setting drawn twice.
       settings: [
-        {
-          path: 'surfaces.voice.talk.key',
-          title: 'Push to talk',
-          means: 'the key you hold to talk; never one that types a character',
-          value: voice.talk.key,
-          fallback: 'ctrl+space',
-          type: { kind: 'key' },
-          live: true,
-        },
         {
           path: 'surfaces.voice.talk.mode',
           saidAs: ['talk mode', 'push to talk mode'],
@@ -732,7 +750,11 @@ export function settingsOf(
                 note: 'private, no key',
                 label: `whisper · ${whisperModel} · on this machine`,
               },
-              openai: { group: 'In the cloud', note: 'needs a key', label: 'OpenAI · whisper-1' },
+              openai: {
+                group: 'In the cloud',
+                note: 'needs a key',
+                label: 'OpenAI · whisper-1',
+              },
               groq: {
                 group: 'In the cloud',
                 note: 'needs a key',
@@ -1129,6 +1151,7 @@ export function settingsOf(
       ],
     },
   ])
+  return drawnHere(marked(groups), boxed)
 }
 
 /** What names a key's row: the key or shortcut for what it does, never what it does alone. */

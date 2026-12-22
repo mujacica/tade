@@ -22,6 +22,7 @@ import {
   workspaceFor,
 } from './project.ts'
 import type { Setting, SettingGroup } from './settings.ts'
+import { SHARED_TITLES } from './settings-groups.ts'
 import { accountSaidAs, accountsAbout, ownSignInSaid } from './settings-models.ts'
 import { PROJECT_SYNC, SYNC_BY_DEFAULT, SYNC_MEANS } from './sync.ts'
 
@@ -113,7 +114,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
           // already exist keep the answer they were made with.
           path: `projects.${name}.workspace`,
           saidAs: ['where agents work', `${name} workspace`],
-          title: 'Where agents work',
+          title: SHARED_TITLES['agents.workspace'],
           means: `checkout: all of ${name}'s agents in its own checkout at once; worktree: one each`,
           value: project.workspace ?? '',
           fallback: config.agents.workspace,
@@ -131,7 +132,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
           // on, `tade_settings` where the orchestrator reads the same row, and
           // `tade config --check` for a file written by hand.
           path: `projects.${name}.push`,
-          title: 'What is pushed',
+          title: SHARED_TITLES['agents.push'],
           means:
             pushFor(config, name, worksIn(name)).problem ??
             `never: nothing of ${name} reaches its remote; branch: agents push the branch they are on; branch-and-review: each pushes its own branch and opens a review on it, ${boxed ? 'which every agent here has in its box' : 'which needs a worktree each'}`,
@@ -212,7 +213,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
           // and a switch has no way back to that once somebody has pressed it.
           path: `projects.${name}.close_when_done`,
           saidAs: CLOSE_WHEN_DONE_SAID,
-          title: 'Close agents when done',
+          title: SHARED_TITLES['agents.close_when_done'],
           means: `on: ${name}'s finished agents close by themselves; off: they stay open; unset follows the Agents setting. ${CLOSE_WHEN_DONE_MEANS}`,
           short: `on or off for ${name}'s finished agents; unset follows the Agents setting`,
           value: project.close_when_done ?? '',
@@ -254,7 +255,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
           // the config the window last handed it (`guardBudget`).
           path: `projects.${name}.budget.usd_per_day`,
           saidAs: ['dollars a day', `${name} budget`, 'project budget'],
-          title: 'Budget a day',
+          title: SHARED_TITLES['budget.usd_per_day'],
           means: 'dollars a day; agents are warned at 80% and refused past it',
           value:
             project.budget?.usd_per_day === undefined ? '' : String(project.budget.usd_per_day),
@@ -270,7 +271,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
         // keep.
         {
           path: `projects.${name}.checks.before`,
-          title: 'Checks needed before',
+          title: SHARED_TITLES['checks.before'],
           means: `when Tade runs ${name}'s checks unasked, whatever the rule above says; holding a push still needs approvals.mode policy`,
           value: project.checks?.before ?? '',
           fallback: config.checks.before,
@@ -281,7 +282,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
         },
         {
           path: `projects.${name}.checks.on_red`,
-          title: 'When a check is red',
+          title: SHARED_TITLES['checks.on_red'],
           means: `what a failed required check does in ${name}`,
           value: project.checks?.on_red ?? '',
           fallback: config.checks.on_red,
@@ -292,7 +293,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
         },
         {
           path: `projects.${name}.budget.tokens_per_day`,
-          title: 'Tokens a day',
+          title: SHARED_TITLES['budget.tokens_per_day'],
           means: `tokens a day across ${name}'s agents — the cap that holds on a plan, where nobody is billed; warned at 80%, refused past it`,
           value:
             project.budget?.tokens_per_day === undefined
@@ -308,7 +309,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
         {
           path: `projects.${name}.checks.full`,
           saidAs: [`${name} full run`, 'full run rule'],
-          title: 'Full run',
+          title: SHARED_TITLES['checks.full'],
           means: `who runs ${name}'s full checks: every agent, or the window once a batch on HEAD`,
           value: project.checks?.full ?? '',
           fallback: config.checks.full ?? 'batched where the project has test:related',
@@ -319,7 +320,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
         },
         {
           path: `projects.${name}.checks.ci`,
-          title: 'Show what CI says',
+          title: SHARED_TITLES['checks.ci'],
           means: `put the review's own checks beside ${name}'s local run; nothing without a forge`,
           value: project.checks?.ci === undefined ? '' : String(project.checks.ci),
           fallback: String(config.checks.ci),
@@ -330,7 +331,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
         },
         {
           path: `projects.${name}.checks.only`,
-          title: 'Only these checks',
+          title: SHARED_TITLES['checks.only'],
           means: `run only these of ${name}'s check ids; everything it defines when empty`,
           value: (project.checks?.only ?? []).join(' '),
           fallback: config.checks.only.join(' ') || 'every check',
@@ -341,7 +342,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
         },
         {
           path: `projects.${name}.checks.keep`,
-          title: 'Runs kept',
+          title: SHARED_TITLES['checks.keep'],
           means: `how many finished runs of ${name}'s checks a worktree keeps a record of`,
           value: project.checks?.keep === undefined ? '' : String(project.checks.keep),
           fallback: String(config.checks.keep),
@@ -352,7 +353,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
         },
         {
           path: `projects.${name}.checks.parallel`,
-          title: 'Checks at once',
+          title: SHARED_TITLES['checks.parallel'],
           means: `how many of ${name}'s checks may run at once here`,
           value: project.checks?.parallel === undefined ? '' : String(project.checks.parallel),
           fallback: String(config.checks.parallel),

@@ -1528,7 +1528,7 @@ async function main(): Promise<void> {
       const configPath = join(home, 'config.yaml')
       const first = await loadConfig(configPath)
       if (!first.ok) throw new Error(`config.yaml would not load: ${first.issues[0]?.message}`)
-      let rows = settingsOf(first.config)
+      let rows = settingsOf(first.config, [], {}, null, true)
       const written: string[] = []
       const unheld = server.holdSettings(server.owner, {
         rows: () => rows,
@@ -1540,7 +1540,7 @@ async function main(): Promise<void> {
           writeSetting(configPath, path, typed)
           const loaded = await loadConfig(configPath)
           if (!loaded.ok) throw new Error(loaded.issues[0]?.message ?? 'it is not a config')
-          rows = settingsOf(loaded.config)
+          rows = settingsOf(loaded.config, [], {}, null, true)
           written.push(`${path} by ${by}`)
           return 'Saved. A box takes it as it starts.'
         },

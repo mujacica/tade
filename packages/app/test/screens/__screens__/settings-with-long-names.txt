@@ -3,26 +3,26 @@
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  search settings            │ Telemetry                                                                      │────
  ▌ !│                             │                                                                                │    
- ▌  │  Models                    ▕│ Send to                     $TADE_TELEMETRY_DSN, or nothing i…   ↻ on restart █│    
-    │                            ▕│                                                                               █│    
-   ⠋│  Task size bumps           █│ Reporter                     ◉ sentry     ○ none                 ↻ on restart █│    
+ ▌  │  Agents             bypass █│ Send to                     $TADE_TELEMETRY_DSN, or nothing i…   ↻ on restart █│    
     │                            █│                                                                               █│    
-    │  Orchestrator              █│▌Crashes and warnings       ────████ on                           ↻ on restart █│    
+   ⠋│  Models                    █│ Reporter                     ◉ sentry     ○ none                 ↻ on restart █│    
+    │                            █│                                                                               █│    
+    │  Task size bumps           █│▌Crashes and warnings       ────████ on                           ↻ on restart █│    
  ▸ S│                            █│▌                           Tade’s crashes and warnings as issues, with source █│    
- ▸ A│  Queue                     █│▌                           lines from its files, never yours                  █│    
+ ▸ A│  Orchestrator              █│▌                           lines from its files, never yours                  █│    
  ▾ C│                            █│▌                                                                              █│    
-  M │  Checks                    █│ What happened around them  ────████ on                           ↻ on restart █│    
+  M │  Queue                     █│ What happened around them  ────████ on                           ↻ on restart █│    
   A │                            █│                                                                               █│    
-  M │  Voice                     █│ Numbers                    ────████ on                           ↻ on restart █│    
+  M │  Checks                    █│ Numbers                    ────████ on                           ↻ on restart █│    
     │                            █│                                                                               █│    
- ▾ F│  Window                    █│ What agents do             ────████ on                           ↻ on restart █│    
+ ▾ F│  Voice                     █│ What agents do             ────████ on                           ↻ on restart █│    
    ▾│                            █│                                                                               █│    
-    │  Away view                 █│ How much of Tade is timed    ‹   0.1   ›                         ↻ on restart █│    
+    │  Window                    █│ How much of Tade is timed    ‹   0.1   ›                         ↻ on restart █│    
     │                            █│                                                                               ▕│    
-   ▸│  Intake                    █│ Which Tade this is          laptop                               ↻ on restart ▕│    
+   ▸│  Away view                 █│ Which Tade this is          laptop                               ↻ on restart ▕│    
     │                            █│                                                                               ▕│    
 ━   │  Projects              ● 1 █│ Read Sentry back           ────████ on                           ↻ on restart ▕│   ━
-    │                            █│                                                                               ▕│    
+    │                            ▕│                                                                               ▕│    
     │  Journal                   ▕│ Sentry organization         $SENTRY_ORG, or sentry-cli’s default              ▕│   ▕
     │                            ▕│                                                                               ▕│   ▕
     │▌ Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕

@@ -21,11 +21,11 @@
     │                            █│ Same check failing       ────████ on                                          ▕│    
    ▸│  Away view                 █│   0 · Detect repeated failures of an attributable required check              ▕│    
     │                            █│                                                                               ▕│    
-━   │  Intake                    ▕│ Check failures in a row    ‹   3   ›                                          ▕│   ━
+━   │  Projects              ● 1 █│ Check failures in a row    ‹   3   ›                                          ▕│   ━
     │                            ▕│                                                                               ▕│    
-    │  Projects              ● 1 ▕│ Jev circles              ────████ on                                          ▕│   ▕
+    │  Journal                   ▕│ Jev circles              ────████ on                                          ▕│   ▕
     │                            ▕│   2 · Surface Jev circles notices for a decision; a judge alone cannot move   ▕│   ▕
-    │  Journal                   ▕│ ● Saved as you change it.                                                      │   ▕
+    │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

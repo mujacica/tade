@@ -559,7 +559,8 @@ describe('a template filled from a request', () => {
 
 describe('the shape of the settings', () => {
   const paths = (): string[] =>
-    settingsOf(ConfigSchema.parse({}))
+    // A server's rows: intake is drawn only where a server reads it.
+    settingsOf(ConfigSchema.parse({}), [], {}, null, true)
       .flatMap((group) => group.settings)
       .map((setting) => setting.path)
       .filter((path) => path.startsWith('surfaces.intake'))

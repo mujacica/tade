@@ -21,11 +21,11 @@
     │                            █│                                                                               █│    
    ▸│▌ Away view                 █│ Notification signing key   generated when it is first needed                  ▕│    
     │▌                           █│                                                                               ▕│    
-━   │  Intake                    ▕│ A PAIRED DEVICE MAY                                                           ▕│   ━
+━   │  Projects              ● 1 █│ A PAIRED DEVICE MAY                                                           ▕│   ━
     │                            ▕│ Act                       ────████ on                                         ▕│    
-    │  Projects              ● 1 ▕│                                                                               ▕│   ▕
+    │  Journal                   ▕│                                                                               ▕│   ▕
     │                            ▕│ Talk to Tade              ────████ on                                         ▕│   ▕
-    │  Journal                   ▕│ ● Saved as you change it.                                                      │   ▕
+    │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

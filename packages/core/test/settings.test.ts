@@ -22,8 +22,9 @@ import { DEVICE_MAY } from '../src/settings-away.ts'
 // does to the file they wrote by hand.
 
 const config = (over: Record<string, unknown> = {}) => ConfigSchema.parse(over)
+// A server's rows, so the ones only a server draws are found too (`drawnHere`).
 const find = (path: string, over: Record<string, unknown> = {}) => {
-  const found = settingsOf(config(over))
+  const found = settingsOf(config(over), [], {}, null, true)
     .flatMap((group) => group.settings)
     .find((setting) => setting.path === path)
   if (!found) throw new Error(`no setting called ${path}`)
@@ -981,7 +982,8 @@ describe('the Intake page', () => {
     // Held because "with no listener and no inbound port" outlived the
     // doorbell: a signed delivery to a Tade Server rings its door, so the page
     // that turns intake on must say so — and that it is the server's.
-    const about = settingsOf(config()).find((group) => group.id === 'intake')?.about ?? ''
+    const about =
+      settingsOf(config(), [], {}, null, true).find((group) => group.id === 'intake')?.about ?? ''
     expect(about).toContain('on a clock')
     expect(about).toContain('Tade Server')
     expect(about).toContain('webhook')

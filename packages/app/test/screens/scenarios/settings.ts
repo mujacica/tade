@@ -173,7 +173,12 @@ const UPDATES_SHOWN = {
   ],
 }
 
-function settingsFacts(intake: Record<string, unknown> = {}, web: Record<string, unknown> = {}) {
+/** `server`: drawn on a Tade Server, where the rows only a server reads are (`drawnHere`). */
+function settingsFacts(
+  intake: Record<string, unknown> = {},
+  web: Record<string, unknown> = {},
+  server = false,
+) {
   const config = ConfigSchema.parse({
     projects: {
       checkout: { root: '~/src/checkout', budget: { usd_per_day: 5 } },
@@ -190,7 +195,7 @@ function settingsFacts(intake: Record<string, unknown> = {}, web: Record<string,
     },
   })
   return {
-    settings: settingsOf(config),
+    settings: settingsOf(config, [], {}, null, server),
     accounts: ACCOUNTS_SHOWN,
     configPath: '~/.tade/config.yaml',
     releases: true,
@@ -261,17 +266,21 @@ export const SETTINGS_SCREENS: Scenario[] = [
     state: { ...base(), panel: { ...settingsPanel('intake', '', 'github'), row: 1 } },
     frame: frame({
       panel: {
-        ...settingsFacts({
-          enabled: true,
-          sources: {
-            github: {
-              accept: true,
-              projects: ['checkout'],
-              from: ['kim'],
-              template: 'github-bug',
+        ...settingsFacts(
+          {
+            enabled: true,
+            sources: {
+              github: {
+                accept: true,
+                projects: ['checkout'],
+                from: ['kim'],
+                template: 'github-bug',
+              },
             },
           },
-        }),
+          {},
+          true,
+        ),
         // Where the guided pages that connect it are, under the switch.
         connect: {
           url: 'http://localhost:7654/connect',
@@ -386,7 +395,8 @@ export const SETTINGS_SCREENS: Scenario[] = [
     state: {
       ...base(),
       panel: {
-        ...settingsPanel('voice'),
+        // Under Shortcuts, with Tade's other keys: the one row it is.
+        ...settingsPanel('shortcuts'),
         capture: { path: 'surfaces.voice.talk.key', key: 'ctrl+r' },
       },
     },

@@ -90,7 +90,8 @@ async function deskOf() {
   const written: Array<{ path: string; value: string; by: string }> = []
   const first = await loadConfig(configPath)
   if (!first.ok) throw new Error('the test’s config would not load')
-  let rows = settingsOf(first.config)
+  // A server's rows: its own (`boxes.allow`) are drawn only on one.
+  let rows = settingsOf(first.config, [], {}, null, true)
   const hold = (suggestions?: ModelSuggestions) =>
     s.holdSettings('u_1', {
       rows: () => rows,
@@ -108,7 +109,7 @@ async function deskOf() {
         writeSetting(configPath, path, typed)
         const loaded = await loadConfig(configPath)
         if (!loaded.ok) throw new Error(loaded.issues[0]!.message)
-        rows = settingsOf(loaded.config)
+        rows = settingsOf(loaded.config, [], {}, null, true)
         written.push({ path, value, by })
         return 'Saved. It applies now.'
       },

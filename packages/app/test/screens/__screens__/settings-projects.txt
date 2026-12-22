@@ -15,17 +15,17 @@
   A │                            █│     ○ checkout                                                                █│    
   M │  Checks                    █│     ○ worktree                                                                █│    
     │                            █│                                                                               ▕│    
- ▾ F│  Voice                     █│▌What is pushed            never                                ▾              ▕│    
+ ▾ F│  Voice                     █│▌What agents push          never                                ▾              ▕│    
    ▾│                            █│▌                         never: nothing of search reaches its remote; branch: ▕│    
     │  Window                    █│▌                         agents push the branch they are on; branch-and-revi… ▕│    
     │                            █│▌                                                                              ▕│    
    ▸│  Away view                 █│ Worktree setup            what the project says                               ▕│    
     │                            █│                                                                               ▕│    
-━   │  Intake                    ▕│ Setup deadline             ‹   10   ›    minutes                              ▕│   ━
-    │                            ▕│                                                                               ▕│    
-    │▌ Projects              ● 1 ▕│ Agents at once             ‹   as many as are started   ›                     ▕│   ▕
-    │▌                           ▕│                                                                               ▕│   ▕
-    │  Journal                   ▕│ ● Saved as you change it.                                                      │   ▕
+━   │▌ Projects              ● 1 █│ Setup deadline             ‹   10   ›    minutes                              ▕│   ━
+    │▌                           ▕│                                                                               ▕│    
+    │  Journal                   ▕│ Agents at once             ‹   as many as are started   ›                     ▕│   ▕
+    │                            ▕│                                                                               ▕│   ▕
+    │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -5,7 +5,7 @@
  ▌ !│                             │                                                                                │    
  ▌  │  Agents             bypass █│ What agents push                  never                                ▾      █│    
     │                            █│                                                                               █│    
-   ⠋│  Models                    █│▌Needed before                     push                                 ▾      █│    
+   ⠋│  Models                    █│▌Checks needed before              push                                 ▾      █│    
     │                            █│▌                                 when a push or commit needs a green run      █│    
     │  Task size bumps           █│▌                                 behind it — held only under approvals.mode … █│    
  ▸ S│                            █│▌                                                                              █│    
@@ -14,18 +14,18 @@
   M │  Queue                     █│     ○ per-task                                                                █│    
   A │                            █│     ○ batched                                                                 █│    
   M │  Checks                    █│                                                                               █│    
-    │                            █│ Push to talk                        ctrl   +   space       Change…            █│    
+    │                            █│ Notification signing key          generated when it is first needed           █│    
  ▾ F│  Voice                     █│                                                                               █│    
-   ▾│                            █│ Notification signing key          generated when it is first needed           █│    
-    │  Window                    █│                                                                               ▕│    
-    │                            █│ A PAIRED DEVICE MAY                                                           ▕│    
-   ▸│  Away view                 █│ Act                              ────████ on                                  ▕│    
+   ▾│                            █│ A PAIRED DEVICE MAY                                                           █│    
+    │  Window                    █│ Act                              ────████ on                                  ▕│    
     │                            █│                                                                               ▕│    
-━   │  Intake                    ▕│ Get notifications                ────████ on                                  ▕│   ━
+   ▸│  Away view                 █│ Get notifications                ────████ on                                  ▕│    
+    │                            █│                                                                               ▕│    
+━   │  Projects              ● 1 █│ Get work names in them           ────████ on                                  ▕│   ━
     │                            ▕│                                                                               ▕│    
-    │  Projects              ● 1 ▕│ Get work names in them           ────████ on                                  ▕│   ▕
+    │  Journal                   ▕│ checkout — What agents push       never                                ▾      ▕│   ▕
     │                            ▕│                                                                               ▕│   ▕
-    │  Journal                   ▕│ ● Saved as you change it.                                                      │   ▕
+    │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

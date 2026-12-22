@@ -21,11 +21,11 @@
     │                            █│ Minimum active time        ‹   15   ›    min                                  █│    
    ▸│  Away view                 █│                                                                               █│    
     │                            █│ Recent bumps                                                                  █│    
-━   │  Intake                    ▕│ checkout/retry-stripe                                                         █│   ━
+━   │  Projects              ● 1 █│ checkout/retry-stripe                                                         █│   ━
     │                            ▕│ openrouter/mistral-small → openrouter/sol                                     █│    
-    │  Projects              ● 1 ▕│ Repeated failure · 2026-09-13 13:34 UTC                                       █│   ▕
+    │  Journal                   ▕│ Repeated failure · 2026-09-13 13:34 UTC                                       █│   ▕
     │                            ▕│                                                                               █│   ▕
-    │  Journal                   ▕│ ● Saved as you change it.                                                      │   ▕
+    │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

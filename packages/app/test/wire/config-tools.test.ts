@@ -1058,7 +1058,9 @@ describe('the orchestrator, configuring Tade', () => {
 
   it('stamps a source from the template the person named, and changes who may file work only on theirs', async () => {
     // Intake's settings are offered only where a loaded watch reads a source
-    // (`Settings.rows`), as on a Tade that loads intake's own extension.
+    // (`Settings.rows`), as on a Tade that loads intake's own extension — a
+    // server's held Tade, whose agents are in boxes, where a server's rows are drawn.
+    Object.defineProperty(client, 'boxes', { get: () => true })
     const config = await tools({
       extensions: await ExtensionHost.load({
         builtin: [

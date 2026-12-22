@@ -1,32 +1,32 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  search settings            │ Voice                                                                          │────
+    │  search settings            │ Shortcuts                                                                      │────
  ▌ !│                             │                                                                                │    
- ▌  │  Agents             byp╭─ Push to talk ─────────────────────────────────────── esc ─╮                       ▕│    
+ ▌  │  Models                ╭─ Push to talk ─────────────────────────────────────── esc ─╮ange…                  █│    
+    │                        │                                                            │                       █│    
+   ⠋│  Task size bumps       │            Press the keys you want to hold to talk.        │                       █│    
+    │                        │                                                            │          ▾            █│    
+    │  Orchestrator          │                        ctrl   +   r                        │                       █│    
+ ▸ S│                        │                                                            │          ▾            █│    
+ ▸ A│  Queue                 │ ▲ Pi and most shells search history with ctrl+r.           │                       █│    
+ ▾ C│                        │   While Tade holds it, your agents never see it.           │…                      █│    
+  M │  Checks                │                                                            │                       █│    
+  A │                        │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │…                      █│    
+  M │  Voice                 │ Not a key that types a character.                          │                       █│    
     │                        │                                                            │                       ▕│    
-   ⠋│  Models                │            Press the keys you want to hold to talk.        │                       ▕│    
-    │                        │                                                            │press to stop          ▕│    
-    │  Task size bumps       │                        ctrl   +   r                        │                       ▕│    
- ▸ S│                        │                                                            │          ↻ on restart ▕│    
- ▸ A│  Orchestrator          │ ▲ Pi and most shells search history with ctrl+r.           │                       ▕│    
- ▾ C│                        │   While Tade holds it, your agents never see it.           │          ↻ on restart ▕│    
-  M │  Queue                 │                                                            │                       ▕│    
-  A │                        │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │          ↻ on restart ▕│    
-  M │  Checks                │ Not a key that types a character.                          │                       ▕│    
-    │                        │                                                            │          ↻ on restart ▕│    
- ▾ F│▌ Voice                 │                        Try another     Use ctrl+r anyway   │                       ▕│    
-   ▾│▌                       ╰────────────────────────────────────────────────────────────╯                       ▕│    
-    │  Window                    █│ Muted           ────████ on                                                   ▕│    
-    │                            █│                                                                               ▕│    
-   ▸│  Away view                 █│ Spoken replies  ────████ on                                                   ▕│    
-    │                            █│                                                                               ▕│    
-━   │  Intake                    ▕│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│   ━
-    │                            ▕│                                                                               ▕│    
-    │  Projects              ● 1 ▕│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│   ▕
-    │                            ▕│                                                                               ▕│   ▕
-    │  Journal                   ▕│ ● Saved as you change it.                                                      │   ▕
-    │                            ▕│                                                   Open config.yaml     Done    │   ▕
+ ▾ F│  Window                │                        Try another     Use ctrl+r anyway   │                       ▕│    
+   ▾│                        ╰────────────────────────────────────────────────────────────╯nge…                   ▕│    
+    │  Away view                 █│                                                                               ▕│    
+    │                            █│ Talk to Tade                  ctrl   +   /       Change…                      ▕│    
+   ▸│  Projects              ● 1 █│                                                                               ▕│    
+    │                            █│ Next waiting agent            ctrl   +   q       Change…                      ▕│    
+━   │  Journal                   █│                                                                               ▕│   ━
+    │                            █│ New agent                     ctrl   +   n       Change…                      ▕│    
+    │  Telemetry                 █│                                                                               ▕│   ▕
+    │                            ▕│ New terminal                  ctrl   +   t       Change…                      ▕│   ▕
+    │▌ Shortcuts                 ▕│ ● Saved as you change it.                                                      │   ▕
+    │▌                           ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                  type, or hold    ctrl   +   space   

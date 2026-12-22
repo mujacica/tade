@@ -3,19 +3,19 @@
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  search settings            │ Accounts                                                                       │────
  ▌ !│                             │                                                                                │    
- ▌  │  Orchestrator              ▕│ Your sign-ins                                                                 ▕│    
+ ▌  │  Task size bumps           ▕│ Your sign-ins                                                                 ▕│    
     │                            ▕│ ▸ its own sign-in       ● you@example.com · max · 34% of 5h · 3 agents        ▕│    
-   ⠋│  Queue                     ▕│     Sign in again…     Sign out     Name it…                                  ▕│    
-    │                            ▕│   work                  ○ not signed in yet                                   ▕│    
-    │  Checks                    ▕│                         new agents in infra                                   ▕│    
+   ⠋│  Orchestrator              ▕│     Sign in again…     Sign out     Name it…                                  ▕│    
+    │                            █│   work                  ○ not signed in yet                                   ▕│    
+    │  Queue                     █│                         new agents in infra                                   ▕│    
  ▸ S│                            █│     Sign in…     Use for new agents     Remove                                ▕│    
- ▸ A│  Voice                     █│                                                                               ▕│    
+ ▸ A│  Checks                    █│                                                                               ▕│    
  ▾ C│                            █│     Add an account…     Add an API-key account…                               ▕│    
-  M │  Window                    █│                                                                               ▕│    
+  M │  Voice                     █│                                                                               ▕│    
   A │                            █│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕│    
-  M │  Away view                 █│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕│    
+  M │  Window                    █│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕│    
     │                            █│ them. To keep one out of the file, export its variable instead, which wins    ▕│    
- ▾ F│  Intake                    █│ and is never written down, or leave this unset.                               ▕│    
+ ▾ F│  Away view                 █│ and is never written down, or leave this unset.                               ▕│    
    ▾│                            █│                                                                               ▕│    
     │  Projects              ● 1 █│                                                                               ▕│    
     │                            █│                                                                               ▕│    
@@ -25,7 +25,7 @@
     │                            █│                                                                               ▕│    
     │  Shortcuts                 █│                                                                               ▕│   ▕
     │                            █│                                                                               ▕│   ▕
-    │▌ Accounts              ● 1 █│ ● Saved as you change it.                                                      │   ▕
+    │▌ Accounts              ● 1 ▕│ ● Saved as you change it.                                                      │   ▕
     │▌                           ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -115,7 +115,8 @@ describe('the Intake page, which is one source at a time', () => {
   // It was thirty-three switches on one page, each with its source's name in
   // its title. The Projects page had already answered that shape, so Intake is
   // the same selector over the same rows: a source, then that source's own.
-  const groups = settingsOf(config)
+  // A server's page: intake is drawn only where a server reads it.
+  const groups = settingsOf(config, [], {}, null, true)
   const INTAKE = 'intake'
   const inputs = { settings: groups }
 
@@ -124,7 +125,7 @@ describe('the Intake page, which is one source at a time', () => {
       { id: 'github', title: 'GitHub' },
       { id: 'linear', title: 'Linear' },
     ])
-    const drawn = drawnAt(INTAKE, {}, panelFor(INTAKE, { scope: 'github' }))
+    const drawn = drawnAt(INTAKE, inputs, panelFor(INTAKE, { scope: 'github' }))
     const ids = drawn.hits
       .map((hit) => (hit.target.kind === 'control' ? hit.target.id : ''))
       .filter((id) => id.startsWith('scope:'))
@@ -158,13 +159,15 @@ describe('the Intake page, which is one source at a time', () => {
   })
 
   it('names each setting and never the source, which the selector says once', () => {
-    const here = plainRows(drawnAt(INTAKE, {}, panelFor(INTAKE, { scope: 'github' }))).join('\n')
+    const here = plainRows(drawnAt(INTAKE, inputs, panelFor(INTAKE, { scope: 'github' }))).join(
+      '\n',
+    )
     expect(here).toContain('Accept requests')
     expect(here).toContain('Whose requests count')
     expect(here).not.toContain('Accept from github')
     expect(here).not.toContain('github — Accept requests')
     // A search crosses sources, so there each row says whose it is.
-    const found = plainRows(drawnAt(INTAKE, {}, panelFor(INTAKE, { search: 'whose requests' })))
+    const found = plainRows(drawnAt(INTAKE, inputs, panelFor(INTAKE, { search: 'whose requests' })))
     expect(found.join('\n')).toContain('github — Whose requests count')
     expect(found.join('\n')).toContain('linear — Whose requests count')
   })

@@ -436,6 +436,11 @@ describe('the shape of the rule', () => {
         projects: { app: { root: '/src/app' } },
         extensions: { sentry: {} },
       }),
+      [],
+      {},
+      null,
+      // A server's, so its own rows are drawn and sorted with the rest.
+      true,
     )
     const byTier: Record<string, string[]> = { open: [], asked: [], never: [] }
     for (const group of groups) {
@@ -474,7 +479,10 @@ describe('the shape of the rule', () => {
 })
 
 describe('what the person’s own words reach under intake and the away view', () => {
-  const rows = settingsOf(ConfigSchema.parse({})).flatMap((group) => group.settings)
+  // A server's rows, which is where intake is drawn.
+  const rows = settingsOf(ConfigSchema.parse({}), [], {}, null, true).flatMap(
+    (group) => group.settings,
+  )
   const row = (path: string) => {
     const found = rows.find((one) => one.path === path)
     if (!found) throw new Error(`no row for ${path}`)

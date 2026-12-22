@@ -90,7 +90,8 @@ function askedRows(): Setting[] {
     projects: { app: { root: '/src/app' } },
     mcp: { servers: { linear: { url: 'https://mcp.linear.app/mcp' } } },
   })
-  return [...settingsOf(config), openedGroup(config, ['sentry'])]
+  // A server's, so the rows only a server draws are audited too.
+  return [...settingsOf(config, [], {}, null, true), openedGroup(config, ['sentry'])]
     .flatMap((group) => group.settings)
     .filter((row) => settingReach(row.path).reach === 'asked')
 }

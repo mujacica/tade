@@ -616,7 +616,7 @@ describe('Intake at a real server’s desk', () => {
     })
     const first = await loadConfig(configPath)
     if (!first.ok) throw new Error('the test’s config would not load')
-    let rows = settingsOf(first.config)
+    let rows = settingsOf(first.config, [], {}, null, true)
     const written: Array<{ path: string; value: string; by: string }> = []
     s.holdSettings('u_1', {
       rows: () => rows,
@@ -625,7 +625,7 @@ describe('Intake at a real server’s desk', () => {
         writeSetting(configPath, path, parseSetting(one, value))
         const loaded = await loadConfig(configPath)
         if (!loaded.ok) throw new Error(loaded.issues[0]!.message)
-        rows = settingsOf(loaded.config)
+        rows = settingsOf(loaded.config, [], {}, null, true)
         written.push({ path, value, by })
         return 'Saved. It applies now.'
       },
