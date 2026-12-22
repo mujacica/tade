@@ -90,7 +90,7 @@
   overflow-wrap: anywhere;
 }
 .banner-head b {
-  color: var(--amber);
+  color: var(--st-work);
   font-weight: 600;
 }
 .banner-head span,

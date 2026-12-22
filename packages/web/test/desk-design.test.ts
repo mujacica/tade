@@ -329,6 +329,18 @@ describe('the state colours', () => {
           ).toBeGreaterThanOrEqual(4.5)
   })
 
+  it('read the agent banner’s name at 4.5:1 on every ground, in both themes', () => {
+    const rule = read('next/agent-head.css').match(/\.banner-head b\s*\{([^}]*)\}/)?.[1] ?? ''
+    const name = rule.match(/(?:^|;)\s*color:\s*var\((--[\w-]+)\)/)?.[1]
+    if (name === undefined) throw new Error('the agent banner’s name has no colour token')
+    for (const [theme, at] of THEMES)
+      for (const ground of GROUNDS)
+        expect(
+          contrast(shades(name)[at], shades(ground)[at]),
+          `${name} on ${ground}, ${theme}`,
+        ).toBeGreaterThanOrEqual(4.5)
+  })
+
   it('draw every edge of a button or a box at 3:1, in both themes', () => {
     // WCAG's for a control's boundary. Today's dark was 1.67:1, and boxes vanished.
     for (const [theme, at] of THEMES)
