@@ -66,7 +66,7 @@ describe('the away view’s work view on the desk', () => {
       expect(style).not.toMatch(/@font-face|^:root|^body \{|^html \{/m)
       expect(page).toMatch(
         new RegExp(
-          `<link (class="agent-head-sheet" )?rel="stylesheet" href="/desk/away/next/${one}">`,
+          `<link (class="(agent-head|picture-view)-sheet" )?rel="stylesheet" href="/desk/away/next/${one}">`,
         ),
       )
     }

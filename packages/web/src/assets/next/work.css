@@ -392,9 +392,6 @@
   body.on-screen .list {
     display: none;
   }
-  body.on-screen .tabs {
-    display: grid;
-  }
   .screen:not(.project-screen) .mh {
     row-gap: var(--s2);
     padding: var(--s3) var(--s4);

@@ -5,9 +5,10 @@
   overflow-wrap: anywhere;
 }
 
-/* The conversation with Tade: the orchestrator's strip along the bottom, as
-   the window's — always there, its height dragged by its top edge — and on
-   its own screen the strip grown over the pane. One node either way. */
+/* The conversation with Tade: on a desk, the orchestrator's strip along the
+   bottom, as the window's — its height dragged by its top edge — and on its own
+   screen the strip grown over the pane; on a touch screen or a narrow window,
+   only its own page (`side.css`). One node either way. */
 .tade {
   display: flex;
   flex-direction: column;
@@ -40,24 +41,8 @@
   body.on-talk .grip-orch {
     display: none !important;
   }
-  /* A touch screen on its side keeps the sidebar beside the conversation. */
-  @media (pointer: coarse) and (orientation: landscape) {
-    body.on-talk:not(.on-inbox) {
-      grid-template-columns: var(--w-rail) var(--w-side) minmax(0, 1fr);
-    }
-    body.on-talk:not(.on-inbox) .tade {
-      grid-column: 3 / -1;
-    }
-    body.on-talk:not(.on-inbox) .side {
-      display: block !important;
-      grid-row: 3 / 5;
-    }
-  }
-  @media (pointer: coarse) and (orientation: landscape) and (max-width: 1100px) {
-    body.on-talk:not(.on-inbox) {
-      grid-template-columns: 0 var(--w-side) minmax(0, 1fr);
-    }
-  }
+  /* Tade's own page is the whole of the content, at every size and either way
+     up: never a sidebar beside it (`side.css`'s compact rules). */
   body.on-talk .tade .mh {
     min-height: 52px;
     border-bottom: 1px solid var(--line);
@@ -512,7 +497,6 @@
 @media (pointer: coarse) {
   .talk-field textarea {
     font-size: var(--field);
-    min-height: 44px;
   }
   .ref {
     min-height: 46px;
@@ -590,13 +574,10 @@ body:not(.on-talk) .tade .ti-line {
   justify-items: start;
 }
 
-/* A phone's keyboard leaves one flex column, not overlays. The stronger nav
-   selector is needed beside body.on-screen .tabs in work.css. Newest takes its
-   own row above the composer; the composer scrolls inside a bounded dock. */
+/* A phone's keyboard leaves one flex column, not overlays: the rail down the
+   right stays beside it. Newest takes its own row above the composer; the
+   composer scrolls inside a bounded dock. */
 @media (max-width: 720px) {
-  .keyboard-up body .tabs {
-    display: none;
-  }
   .tade,
   .pane {
     overflow: hidden;
@@ -637,7 +618,7 @@ body:not(.on-talk) .tade .ti-line {
   }
   .talk-field textarea,
   .composer textarea {
-    padding-left: 0;
+    padding-left: var(--s2);
     padding-right: var(--s1);
     text-align: left;
   }

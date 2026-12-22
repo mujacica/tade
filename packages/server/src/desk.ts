@@ -189,6 +189,8 @@ export const AWAY_MODULES = new Set([
   'next/make.js',
   'next/outbox.js',
   'next/over.js',
+  'next/picture-open.js',
+  'next/picture-view.js',
   'next/place.js',
   'next/plain.js',
   'next/rail.js',
@@ -216,6 +218,7 @@ export const AWAY_STYLES = new Set([
   'talk.css',
   'agent.css',
   'agent-head.css',
+  'picture-view.css',
 ])
 
 /** Where the away view's own files are, under `@tade/web`. */

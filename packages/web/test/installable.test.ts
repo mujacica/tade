@@ -264,6 +264,8 @@ describe('the real folder', () => {
       'next/findable.js',
       'next/machine-screen.js',
       'next/pane.js',
+      // Only loaded when a picture is opened whole.
+      'next/picture-view.js',
       'next/plain-own.js',
       'next/plain-screen.js',
       'next/project-screen.js',
@@ -309,7 +311,7 @@ describe('the real folder', () => {
     const unlinked = (name: string) =>
       name.endsWith('.css') && !linked.has(name) && !/pair\./.test(name)
     expect([...assets.keys()].filter((name) => name.startsWith('next/') && unlinked(name))).toEqual(
-      ['next/agent-head.css', 'next/agent.css'],
+      ['next/agent-head.css', 'next/agent.css', 'next/picture-view.css'],
     )
     let wire = 0
     let after = 0
@@ -389,7 +391,12 @@ describe('the real folder', () => {
     // 130 KiB until the phone's bottom bar came back beside its drawer, the
     // drawer took the project tabs, and a Duo's strip and the home-screen app's
     // full height were laid out (asked for by the person): 130.1 KiB measured.
-    expect(wire).toBeLessThan(131 * 1024)
+    // 131 KiB until the one navigation model (2026-12-22, asked for by the
+    // person): the three screens down the right at every size, Agents going back
+    // where it was left (`agents-at.js`), the window's project order, the layout
+    // following every turn of the screen (`aside.js`) and one composer rule.
+    // 131.3 KiB measured; the picture viewer is read on its first press.
+    expect(wire).toBeLessThan(132 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -414,7 +421,9 @@ describe('the real folder', () => {
     // 71 KB until the short-screen agent composer and Newest overlay. The
     // reading pane and its agent work move about 28 KB here from the first visit.
     // The action list and the pane's sheet are also read on demand (102.9 KiB in all).
-    expect(after).toBeLessThan(104 * 1024)
+    // 104 KiB until the picture viewer, read when a picture is first opened
+    // (`picture-view.js`, `.css`, about 1.7 KiB): 104.2 KiB measured.
+    expect(after).toBeLessThan(105 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -513,6 +522,8 @@ describe('the real folder', () => {
     // the installed shell; the first visit still has the same ceiling above.
     // 388 KiB with the bottom bar back, the drawer's projects and the Duo strip
     // (`aside.js`): 387.4 KiB measured.
-    expect(wire).toBeLessThan(388 * 1024)
+    // 391 KiB with the one navigation model and the picture viewer read on its
+    // first press (`picture-view.js`, `.css`): 390.4 KiB measured.
+    expect(wire).toBeLessThan(391 * 1024)
   })
 })

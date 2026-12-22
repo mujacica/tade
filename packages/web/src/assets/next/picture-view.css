@@ -1,0 +1,51 @@
+/* A picture opened whole (`picture-view.js`): a dark ground at every edge, the
+   picture fitted inside the safe areas, and its close press where a thumb finds
+   it, clear of the notch, the island and the home indicator. Pinch zooms it. */
+.picture-view {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: calc(var(--sat) + var(--s6) + var(--s5)) calc(var(--sar) + var(--s3))
+    calc(var(--sab) + var(--s3)) calc(var(--sal) + var(--s3));
+  border: 0;
+  background: var(--view-ground);
+  color: var(--view-ink);
+  touch-action: pinch-zoom;
+  overscroll-behavior: contain;
+}
+.picture-view[open] {
+  display: grid;
+  place-items: center;
+}
+.picture-view::backdrop {
+  background: var(--view-ground);
+}
+.picture-whole {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: var(--r);
+  touch-action: pinch-zoom;
+  transition: transform 0.12s var(--ease);
+}
+.picture-close {
+  position: absolute;
+  top: calc(var(--sat) + var(--s2));
+  right: calc(var(--sar) + var(--s2));
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--view-press);
+  color: var(--view-ink);
+}
+.picture-close:hover {
+  background: var(--view-press-on);
+}

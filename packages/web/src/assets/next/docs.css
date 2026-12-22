@@ -34,6 +34,10 @@
 .doc-picture {
   display: block;
 }
+.doc-picture-open {
+  display: block;
+  cursor: zoom-in;
+}
 .doc-picture img {
   display: block;
   max-width: 100%;
@@ -82,9 +86,6 @@
 }
 .decide .btn:disabled {
   opacity: 0.5;
-}
-.doc-decide .composer textarea {
-  min-height: 38px;
 }
 .doc-asked {
   white-space: pre-wrap;
@@ -201,6 +202,8 @@ fieldset.ask + fieldset.ask {
   .opt-other,
   .doc-decide .composer textarea {
     font-size: var(--field);
+  }
+  .opt-other {
     min-height: 44px;
   }
 }

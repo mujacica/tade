@@ -206,13 +206,11 @@ describe('the Inbox’s count', () => {
     expect(tab.classList.contains('hot')).toBe(true)
   })
 
-  it('says the plan windows and the day in one line, never a nought', () => {
+  it('says the plan windows and the day in one line, never a nought, and has no buttons', () => {
     const foot = inbox(0).foot.node as StillElement
     expect(foot.textContent).not.toContain('$0.00')
-    expect(foot.querySelectorAll('a.fb-b').map((one) => one.textContent)).toEqual([
-      'Extensions',
-      'Settings',
-      'Usage',
-    ])
+    // Settings is the drawer's, the screens the rail's: the foot is figures alone.
+    expect(foot.querySelectorAll('a.fb-b, button')).toHaveLength(0)
+    expect(foot.textContent).not.toMatch(/Extensions|Settings|Usage/)
   })
 })

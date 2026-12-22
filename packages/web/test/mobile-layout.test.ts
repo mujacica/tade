@@ -77,7 +77,6 @@ describe('phone space at iPhone and Android widths', () => {
     expect(sheet).toContain('.f .agent-bar.is-compact .mtabs > .tree-tab')
     expect(sheet).toContain('.f .agent-bar.is-compact .mruns')
     expect(sheet).toContain('.f [data-sheet-gesture]::before')
-    expect(sheet).toContain('.f .keyboard-up .still-body .tabs')
     expect(sheet).toContain('.tade > .latest')
     expect(sheet).toContain('max-height: min(')
     expect(sheet).toContain('-webkit-overflow-scrolling: touch')

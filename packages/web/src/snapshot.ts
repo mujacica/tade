@@ -850,6 +850,7 @@ function projectRow(
     },
     checks: project.open ? checkTreesOf(trees, project.name) : null,
     desk: project.desk ? deskRow(project.desk, budget, spendOf) : null,
+    ...(project.order === undefined ? {} : { order: project.order }),
   }
 }
 

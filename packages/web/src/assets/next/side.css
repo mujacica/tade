@@ -648,53 +648,104 @@ body.held .pane .scroll {
   color: var(--dim);
 }
 
-/* A narrow window: the rail goes, and the Inbox and the sidebar each take the
-   width beside the pane, which the orchestrator's strip still runs under. */
-@media (max-width: 1100px) and (min-width: 721px) {
+/* The machine rail is a column of its own only on a wide window with another
+   machine to choose; everywhere else the machine is the pill at the top's left. */
+@media (max-width: 1100px) {
   body {
-    grid-template-columns: 0 var(--w-side) minmax(0, 1fr);
-  }
-  body.on-inbox {
-    grid-template-columns: 0 var(--w-list) minmax(0, 1fr);
-  }
-  body.on-screen {
-    grid-template-columns: 0 0 minmax(0, 1fr);
+    --w-rail: 0px;
   }
   .rail,
   .grip-rail {
     display: none;
   }
-  .top-here {
-    display: flex;
-    align-items: center;
-    gap: var(--s2);
-    flex: none;
-  }
-  .top-name {
-    display: none;
-  }
-  .grip-side,
-  .grip-list {
-    margin-left: calc(0px - var(--w-rail));
-  }
+}
+body:not(.has-rail) {
+  --w-rail: 0px;
+}
+body:not(.has-rail) :is(.rail, .grip-rail) {
+  display: none;
 }
 
-/* A phone: the same parts, stacked. The machine and the project tabs one row
-   along the top, the tabs scrolling sideways past it; one screen at a time —
-   the agents (home), an agent, the Inbox, Tade, Settings — the strip's line
-   pinned over four tabs. */
+/* Compact: a touch screen at any width, or a window no wider than 1100px. The
+   orchestrator is never a strip under the work: Tade is its own page, and the
+   Inbox is the whole width too — what is opened from it is pushed over it, as
+   on a phone. Agents stays the split: the project's agents beside the one open.
+   The same rules whether the page opened this way or turned into it: nothing
+   here is read once (`boot.js` repaints on the same query's change). */
+@media (min-width: 721px) and (max-width: 1100px), (min-width: 721px) and (pointer: coarse) {
+  body,
+  body:not(.on-talk) {
+    grid-template-rows: var(--h-top) auto minmax(0, 1fr) 0 var(--h-foot);
+  }
+  body:not(.on-talk) > .tade,
+  .grip-orch {
+    display: none;
+  }
+  body.on-inbox:not(.pushed) > .list {
+    grid-column: 2 / -1;
+    border-right: 0;
+  }
+  body.on-inbox:not(.pushed) :is(.pane, .card-pane, .empty-pane, .grip-list) {
+    display: none;
+  }
+  body.on-inbox.pushed > .list,
+  body.on-inbox.pushed .grip-list {
+    display: none;
+  }
+  body.on-inbox.pushed :is(.pane, .card-pane) {
+    grid-column: 2 / -1;
+  }
+  /* Pushed over the Inbox, the way back to it is the head's own. */
+  body.on-inbox.pushed :is(.mh .back, .pane-back) {
+    display: inline-flex;
+    min-width: 44px;
+    justify-content: center;
+  }
+}
+/* Nothing waits and nothing is open: the Inbox's list has the room, never a
+   pane holding Tade's mark beside it. */
+body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > .list {
+  grid-column: 2 / -1;
+  border-right: 0;
+}
+body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .grip-list) {
+  display: none;
+}
+/* Along the top, at every size: Tade's mark, which opens the drawer (machines,
+   projects, the screens and Settings), and where there is more than one
+   machine and no rail, the machine's pill. */
+.top-here {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex: none;
+}
+.top-here > .brand,
+.top-name,
+.rail-brand,
+.rail-inbox,
+.rail-rule {
+  display: none;
+}
+
+/* A phone: the same parts, stacked. Tade's mark, the machine and the project
+   tabs one row along the top, the tabs scrolling sideways past it; one screen
+   at a time — the agents (home), an agent, the Inbox, Tade, Settings — and the
+   three screens down the right, icons alone, as narrow as a thumb. */
 @media (max-width: 720px) {
+  body {
+    --w-nav: 52px;
+  }
   body,
   body.on-inbox,
   body.on-screen {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
     grid-template-areas:
       "top"
       "bars"
       "main"
-      "orch"
-      "tabs";
+      "orch";
   }
   .rail,
   .grip,
@@ -707,23 +758,18 @@ body.held .pane .scroll {
     gap: var(--s2);
     padding: calc(var(--s1) + var(--sat)) var(--s3) var(--s1);
   }
-  /* The machine first, whole: the tabs keep the rest of the row and scroll. */
+  /* The mark and the machine first, whole: the tabs keep the rest of the row and scroll. */
   .top-here {
-    display: flex;
-    align-items: center;
-    gap: var(--s2);
     min-height: 44px;
-    flex: none;
     font-weight: 650;
   }
   .top-here .machine-pill {
-    max-width: 45vw;
+    max-width: 40vw;
   }
   .top-tabs {
     flex: 1 1 auto;
   }
-  /* The pill names the machine where there is one; inside an agent, its own head says where. */
-  body.has-rail .top-name,
+  /* Inside an agent, its own head says where. */
   body.pushed .top-tabs {
     display: none;
   }
@@ -734,7 +780,7 @@ body.held .pane .scroll {
   .ptab.on {
     background: var(--sel);
   }
-  /* One screen at a time, in the main place: what the tab or the address chose. */
+  /* One screen at a time, in the main place: what the rail or the address chose. */
   .side,
   .list {
     grid-area: main;
@@ -752,70 +798,28 @@ body.held .pane .scroll {
   body.on-talk .tade {
     grid-area: main;
   }
-  .tabs {
-    grid-area: tabs;
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    border-top: 1px solid var(--line);
-    background: var(--rail);
-    padding: 0 var(--sar) var(--sab) var(--sal);
-    margin: 0 calc(0px - var(--sar)) 0 calc(0px - var(--sal));
+  /* Narrow, the rail's words go: its icons and the Inbox's count say it. */
+  body > .tabs {
+    padding-left: 2px;
+    padding-right: 2px;
   }
-  .tab {
-    position: relative;
-    min-height: 44px;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
-    gap: var(--s1);
-    padding: 0 var(--s1);
-    font-size: var(--fs1);
-    color: var(--dim);
+  body > .tabs .tab {
+    min-height: 52px;
   }
-  .tab .ic {
-    width: 18px;
-    height: 18px;
+  body > .tabs .tab > span:not(.n) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
-  .tab.on {
-    color: var(--st-work);
-  }
-  .tab .n {
-    min-width: 16px;
-    padding: 0 var(--s1);
-    border-radius: 8px;
-    background: var(--need-fill);
-    color: var(--main-ink);
-    font: 700 var(--fs1) / 16px var(--ui);
-    text-align: center;
-  }
-  .tab .n:empty {
-    display: none;
-  }
-  /* A right-hand strip of its own (`asideOf`): the screens stand down it from
-     the foot, clear of what the device keeps at its top. */
-  :root.has-aside body > .tabs {
-    position: fixed;
-    right: 0;
-    bottom: var(--sab);
-    z-index: 5;
-    display: flex;
-    flex-direction: column;
-    gap: var(--s2);
-    width: var(--aside, 64px);
-    margin: 0;
-    padding: 0 0 var(--s2);
-    border: 0;
-    background: none;
-  }
-  :root.has-aside body > .tabs .tab {
-    flex-direction: column;
-    gap: 2px;
-    min-height: 56px;
-  }
-  /* Something new waits on you: the Inbox tab's count lifts as it arrives, then settles. */
-  .inbox-arrived .tab.hot .n {
-    animation: lifted 0.6s var(--ease) 2;
+  :root.has-aside body > .tabs .tab > span:not(.n) {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
   }
   .row {
     padding: var(--s3) var(--s4) var(--s3) calc(var(--s4) - 3px);
@@ -848,13 +852,8 @@ body.held .pane .scroll {
     padding-top: calc(var(--s1) + var(--sat));
     padding-bottom: var(--s1);
   }
-  .tab {
+  body > .tabs .tab {
     min-height: 44px;
-    flex-direction: row;
-    gap: var(--s2);
-  }
-  .tab .n {
-    position: static;
   }
 }
 /* A thumb's size on a touch screen, at every width (`browser-desk.ts` presses them all). */
@@ -873,7 +872,6 @@ body.held .pane .scroll {
   .grp-fold {
     min-height: 44px;
   }
-  .fb-b,
   .fb-money,
   .fb-x,
   .fb-machine {
@@ -908,10 +906,6 @@ body.held .pane .scroll {
 .keyboard-up body {
   height: var(--room);
 }
-.keyboard-up .tabs,
-.keyboard-up.has-aside body > .tabs {
-  display: none;
-}
 @media (prefers-reduced-motion: reduce) {
   .rail-tile.edge-work::before {
     animation: none;
@@ -921,10 +915,5 @@ body.held .pane .scroll {
 @keyframes lifted {
   50% {
     transform: scale(1.35);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .inbox-arrived .tab.hot .n {
-    animation: none;
   }
 }

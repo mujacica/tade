@@ -451,6 +451,10 @@ export function mobileHeaderOf({
     seat(low) {
       classOn(bar, 'is-compact', !low)
       if (!low && title.parentNode !== name) name.prepend(title)
+      // Built while the line held the title, the name went with it: back beside
+      // the way back, so the head reads the same however the page came to it.
+      const back = [...head.children].find((one) => one.classList.contains('back')) ?? null
+      if (!low && back !== null && name.previousSibling !== back) back.after(name)
     },
     update({ agent }) {
       document.body.classList.toggle('on-agent', agent)

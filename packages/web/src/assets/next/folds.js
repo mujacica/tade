@@ -262,9 +262,12 @@ export function projectsIn(store, rows) {
     if (row.group === 'work') held.work += 1
     if (row.group === 'queue') held.queue += 1
   }
+  // The window's own order of its tabs (`projectsOf`), then any project only rows name, by name.
+  const placed = projectsOf(store).map((row) => row.name)
+  const at = (name) => (placed.includes(name) ? placed.indexOf(name) : placed.length)
   return [...counts]
     .map(([name, held]) => ({ name, ...held }))
-    .sort((a, b) => byText(a.name, b.name))
+    .sort((a, b) => at(a.name) - at(b.name) || byText(a.name, b.name))
 }
 
 /** The machine answering this page, with how it is in a few words. */

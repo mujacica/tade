@@ -1,6 +1,8 @@
-// A strip down the right the screen links may stand in (`asideOf`), from what
-// the browser says — its safe-area insets and its viewport segments — never
-// which device it is.
+// The screen as it is now. A strip down the right the screens' rail may stand
+// in (`asideOf`), from what the browser says — its safe-area insets and its
+// viewport segments — never which device it is; and a paint whenever any of
+// what the stylesheets lay the page out by changes (`LAYOUT_QUERIES`), so a page
+// turned into a shape is drawn exactly as one that opened in it.
 
 import { asideOf } from './frame.js'
 
@@ -13,8 +15,30 @@ function insetsOf(probe) {
   }
 }
 
-/** `has-aside` and `--aside` on the root, now and whenever the screen changes. */
-export function asideOn(root = document.documentElement) {
+/** A fold's two halves side by side, as `segments.css` asks it. */
+export const SPLIT = '(horizontal-viewport-segments: 2), (spanning: single-fold-vertical)'
+
+/** The queries the stylesheets lay the page out by: a paint follows each one's change. */
+export const LAYOUT_QUERIES = [
+  '(max-width: 720px)',
+  '(max-width: 1100px)',
+  '(max-height: 520px)',
+  '(pointer: coarse)',
+  '(orientation: landscape)',
+  SPLIT,
+]
+
+/** Paint again whenever the screen's shape changes: any of the queries, its size, its turn. */
+export function layoutOn(paint) {
+  for (const query of LAYOUT_QUERIES)
+    globalThis.matchMedia?.(query)?.addEventListener?.('change', paint)
+  globalThis.addEventListener('resize', paint, { passive: true })
+  globalThis.addEventListener('orientationchange', paint, { passive: true })
+  asideOn(document.documentElement, paint)
+}
+
+/** `has-aside` and `--aside` on the root, now and whenever the screen changes; `changed` hears each change. */
+export function asideOn(root = document.documentElement, changed = () => {}) {
   if (typeof getComputedStyle !== 'function') return
   const probe = document.createElement('div')
   probe.className = 'aside-probe'
@@ -29,8 +53,10 @@ export function asideOn(root = document.documentElement) {
     root.classList.toggle('has-aside', width > 0)
     if (width > 0) root.style.setProperty('--aside', `${width}px`)
     else root.style.removeProperty('--aside')
+    changed()
   }
   globalThis.addEventListener('resize', fit, { passive: true })
   globalThis.addEventListener('orientationchange', fit, { passive: true })
+  globalThis.visualViewport?.addEventListener?.('resize', fit, { passive: true })
   fit()
 }

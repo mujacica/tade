@@ -132,6 +132,40 @@ describe('a line of the conversation', () => {
     expect(node.querySelector('.pic')?.textContent).toBe('a.png: no longer kept')
   })
 
+  it('opens a picture whole over the page, and never takes the page to its address', async () => {
+    const { node } = one([
+      said('asked', 1, 'Look', {
+        from: 'you',
+        files: [{ id: '1-1-0', name: 'a.png', picture: true }],
+      }),
+    ])
+    const link = node.querySelector('a.pic') as StillElement
+    // No new tab: a home-screen app has no Back to come home with.
+    expect(link.getAttribute('target')).toBeNull()
+    const press = Object.assign(new StillEvent('click'), { target: link })
+    link.dispatchEvent(press)
+    expect(press.defaultPrevented).toBe(true)
+    // Read on the first press (`picture-open.js`), its sheet linked and waited for.
+    await vi.waitUntil(() => doc.querySelector('link.picture-view-sheet') !== null)
+    ;(doc.querySelector('link.picture-view-sheet') as StillElement).dispatchEvent(
+      new StillEvent('load'),
+    )
+    await vi.waitUntil(() => doc.querySelector('dialog.picture-view') !== null)
+    const shown = doc.querySelector('dialog.picture-view') as StillElement
+    expect(shown.open).toBe(true)
+    expect(shown.querySelector('.picture-whole')?.getAttribute('src')).toBe('/api/talk/file/1-1-0')
+    expect(shown.querySelector('.picture-close')?.getAttribute('aria-label')).toBe(
+      'Close the picture',
+    )
+    ;(shown.querySelector('.picture-close') as StillElement).click()
+    expect(shown.open).toBe(false)
+    // A new tab, asked for with a key held, still gets the picture itself.
+    const held = new StillEvent('click')
+    Object.defineProperty(held, 'metaKey', { value: true })
+    link.dispatchEvent(held)
+    expect(held.defaultPrevented).toBe(false)
+  })
+
   it('that answers is markdown, and nothing in it is ever markup', () => {
     const { node } = one([said('reply', 1, 'It is **done**. <script>alert(1)</script>')])
     expect(node.querySelector('strong')?.textContent).toBe('done')

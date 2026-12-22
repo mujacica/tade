@@ -347,6 +347,35 @@ describe('the whole thing is what the wire accepts', () => {
     expect(() => SnapshotSchema.parse(built)).not.toThrow()
   })
 
+  it('carries where each project’s tab is in the window’s own row, and nothing for one it has no tab for', () => {
+    const two = world()
+    const both = {
+      ...two,
+      projects: [...two.projects, { ...two.projects[0], name: 'blog', tasks: [] }],
+    } as Workspace
+    const placed = collections({ world: both, projectOrder: ['blog', 'shop'] })
+    expect(placed.projects.map((one) => [one.name, one.order])).toEqual([
+      ['shop', 1],
+      ['blog', 0],
+    ])
+    const built = snapshotOf(
+      {
+        ...placed,
+        reach: { device: 'dev_1' },
+        lifetime: { epoch: 'e', rev: 1, openedAt: 0 },
+        talk: null,
+      },
+      Date.parse('2026-10-08T14:30:00.000Z'),
+    )
+    expect(() => SnapshotSchema.parse(built)).not.toThrow()
+    // The wire keeps its rows by id; where a tab goes is the row's own `order`.
+    expect(built.projects.map((one) => [one.name, one.order])).toEqual([
+      ['blog', 0],
+      ['shop', 1],
+    ])
+    expect(collections({ projectOrder: [] }).projects[0]).not.toHaveProperty('order')
+  })
+
   it('hands over what the judges said, and null where no judge reads anything', () => {
     // Null is *not read*, which is never *no findings*.
     expect(collections().findings).toBeNull()

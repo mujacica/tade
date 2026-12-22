@@ -250,7 +250,7 @@
   align-items: center;
   flex-wrap: wrap;
 }
-/* Never the phone's bottom band: the tabs or the foot bar under it keep that. */
+/* Never the phone's bottom band: the frame's padding or the foot bar under it keep that. */
 .dock {
   flex: none;
   padding: var(--s3) var(--s5) var(--s4);
@@ -275,16 +275,29 @@
 .composer:focus-within {
   border-color: var(--ink);
 }
+/* **Every box with presses beside it is this one rule** — Tade's, an agent's,
+   the Inbox's answer, a document's, the queue's: one line is the presses' own
+   height (`--box-row`, a thumb's on a touch screen) with its words and its
+   placeholder centred in it, and as it grows the same padding holds above and
+   below, so its first line never jumps. The presses sit at the foot as it grows. */
+.composer {
+  --box-row: 36px;
+}
 .composer textarea {
   flex: 1;
   min-width: 0;
   border: 0;
   background: none;
   resize: none;
-  padding: var(--s2) var(--s3);
+  padding: calc((var(--box-row) - 1.45em) / 2) var(--s3);
   outline: 0;
+  min-height: var(--box-row);
   max-height: 180px;
   line-height: 1.45;
+}
+.composer > .btn,
+.composer .talk-row > .btn {
+  min-height: var(--box-row);
 }
 .composer textarea::placeholder {
   color: var(--faint);
@@ -610,9 +623,8 @@
   .find-in {
     font-size: var(--field);
   }
-  .composer textarea {
-    min-height: 44px;
-    padding-top: var(--s3);
+  .composer {
+    --box-row: 44px;
   }
   .ui-call-press,
   .steps summary {
@@ -628,11 +640,6 @@
     align-items: center;
     min-height: 44px;
     min-width: 44px;
-  }
-}
-@media (max-width: 720px) and (pointer: coarse) {
-  .composer textarea {
-    padding: var(--s2) var(--s3);
   }
 }
 .keyboard-up .dock {

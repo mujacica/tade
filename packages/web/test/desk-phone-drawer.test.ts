@@ -137,7 +137,7 @@ describe('the phone drawer', () => {
     expect(at.drawer.node.open).toBe(true)
   })
 
-  it('puts machines, then the projects, above the Agents, Inbox, Tade and Settings nav', () => {
+  it('puts machines, then the projects, above the Inbox, Agents, Tade and Settings nav', () => {
     const at = made()
     const node = at.drawer.node as StillElement
     expect(node.querySelectorAll('.drawer-machine')).toHaveLength(2)
@@ -150,21 +150,31 @@ describe('the phone drawer', () => {
       'drawer-nav',
     ])
     const links = (at.frame.drawerTabs.node as StillElement).querySelectorAll('a.tab')
-    expect(links.map((one) => one.textContent)).toEqual(['Agents', 'Inbox3', 'Tade', 'Settings'])
-    expect(links[1]?.querySelector('.n')?.textContent).toBe('3')
+    expect(links.map((one) => one.textContent)).toEqual(['Inbox3', 'Agents', 'Tade', 'Settings'])
+    expect(links[0]?.querySelector('.n')?.textContent).toBe('3')
   })
 
-  it('keeps Inbox, Agents and Tade along the bottom as well', () => {
+  it('keeps exactly Inbox, Agents and Tade on the rail down the right as well', () => {
     const at = made()
     const links = (at.frame.tabs.node as StillElement).querySelectorAll('a.tab')
-    expect(links.map((one) => one.textContent)).toEqual(['Agents', 'Inbox3', 'Tade'])
+    expect(links.map((one) => one.textContent)).toEqual(['Inbox3', 'Agents', 'Tade'])
     expect(at.frame.tabs.node).not.toBe(at.frame.drawerTabs.node)
+  })
+
+  it('sends Agents back where the agents were left, and the rest to their own screens', () => {
+    const at = made()
+    const left = '/?v=agents&j=parcel-api&t=parcel-api/refill-limiter'
+    at.frame.update({ ...view(), agentsAt: left })
+    const links = (at.frame.tabs.node as StillElement).querySelectorAll('a.tab')
+    expect(links.map((one) => one.getAttribute('href'))).toEqual(['/', left, '/?v=tade'])
+    at.frame.update({ ...view(), agentsAt: null })
+    expect(links[1]?.getAttribute('href')).toBe('/?v=agents')
   })
 
   it('closes after a screen or machine is chosen', () => {
     const at = made()
     at.drawer.open()
-    ;(at.frame.drawerTabs.node.querySelectorAll('a.tab')[1] as StillElement).click()
+    ;(at.frame.drawerTabs.node.querySelectorAll('a.tab')[0] as StillElement).click()
     expect(at.screened()).toBe('you')
     expect(at.closed()).toBe(1)
     expect(at.drawer.node.hidden).toBe(true)
@@ -267,22 +277,15 @@ describe('the phone composer rules', () => {
     expect(rule('body.on-talk > .tade')).toContain('display: flex')
   })
 
-  it('leaves the machine pill and the project tabs out of the phone header', () => {
-    const top = rule(
-      '.top-here > .brand,\n  .top-here > .top-name,\n  .top-here > .machine-pill,\n  .top > .top-tabs,\n  .top > .top-inbox',
-    )
-    expect(top).toContain('display: none')
-  })
-
   it('draws no second header on the phone Tade page', () => {
     expect(rule('body.on-talk > .tade > .mh')).toContain('display: none')
   })
 
   it('tightens the typing box and keeps its contents scrolling inside it', () => {
     expect(rule('.talk-field')).toContain('padding: 2px')
-    // One line centred in the buttons' 44px row: (44 − one line) / 2 above and below.
-    expect(rule('.talk-field textarea')).toContain('padding: calc((44px - 1.45em) / 2) var(--s2)')
-    expect(rule('.talk-field textarea')).toContain('line-height: 1.45')
+    // Centred by `.composer`'s one rule (`pane.css`), never a second one here.
+    expect(rule('.talk-field textarea')).not.toContain('padding:')
+    expect(rule('.talk-field textarea')).not.toContain('min-height')
     expect(rule('.talk-field textarea')).toContain('overflow-y: auto')
     expect(rule('.talk-field .chips')).toContain('overflow-y: auto')
   })

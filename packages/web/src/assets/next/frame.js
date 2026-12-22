@@ -2,8 +2,8 @@
 // (`rail.js`), the project tabs along the top with Find, the agents sidebar
 // (`agents.js`), the pane, the orchestrator's strip (`talk.js`) and the foot
 // bar under it — the buttons that are not about an agent, the plan windows
-// with the least room, and what today came to. On a phone the same parts are
-// stacked, and the foot's pages are the tabs along the bottom.
+// with the least room, and what today came to — and the three screens down
+// the right (`tabsOf`), at every size. On a phone the same parts are stacked.
 // Built once and patched, never rebuilt.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
@@ -18,24 +18,25 @@ export const FIND_KEY = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ??
   : 'Ctrl K'
 
 /**
- * The phone's screens: the agents, the Inbox, the conversation with Tade, and
+ * The screens: the Inbox, the agents, the conversation with Tade, and
  * Settings — Usage is one of its screens. `also` are the views each is lit on.
- * The drawer has all four; the bar along the bottom (or down a Duo's right
- * strip) the first three, which are where a phone goes most.
+ * The rail down the right has the first three at every size, and stands in a
+ * Duo's right strip where there is one (`asideOf`); the drawer has all four.
  */
 const TABS = [
-  { key: 'agents', word: 'Agents', icon: 'queue', also: ['project'] },
   { key: 'you', word: 'Inbox', icon: 'inbox', count: true },
+  {
+    key: 'agents',
+    word: 'Agents',
+    icon: 'queue',
+    also: ['project', 'terminals', 'timeline', 'changes', 'commits', 'checks', 'reviews', 'files'],
+  },
   { key: 'tade', word: 'Tade', icon: 'talk' },
   { key: 'settings', word: 'Settings', icon: 'more', plain: true },
 ]
 
-/** The foot bar's pages, as the window's foot has them: a press each, and nothing about an agent. */
-const PAGES = [
-  { key: 'extensions', word: 'Extensions' },
-  { key: 'settings', word: 'Settings' },
-  { key: 'usage', word: 'Usage' },
-]
+/** The rail's three, in the order they stand down the right. */
+export const RAIL_SCREENS = TABS.filter((tab) => tab.key !== 'settings').map((tab) => tab.key)
 
 export function frameOf(ctx) {
   const top = topOf(ctx)
@@ -162,7 +163,10 @@ function topOf(ctx) {
   }
 }
 
-/** One set of the phone's screen links: the bar along the bottom, or the drawer's. */
+/**
+ * One set of the screen links: the rail down the right, or the drawer's. The
+ * Agents link goes back where the agents were last left (`view.agentsAt`).
+ */
 function tabsOf(ctx, shown) {
   const node = el('nav', { class: 'tabs', attrs: { 'aria-label': 'Screens' } })
   const links = shown.map((tab) => {
@@ -187,14 +191,17 @@ function tabsOf(ctx, shown) {
         const n = tab.count === true ? view.all.need : 0
         classOn(link, 'hot', tab.count === true && n > 0)
         textIn(link.lastChild, n > 0 ? String(n) : '')
-        const href = pathOf({ ...HOME, view: tab.key, project: view.place.project })
+        const href =
+          tab.key === 'agents' && view.agentsAt
+            ? view.agentsAt
+            : pathOf({ ...HOME, view: tab.key, project: view.place.project })
         if (link.getAttribute('href') !== href) link.setAttribute('href', href)
       }
     },
   }
 }
 
-/** The least width a right-hand strip needs to hold the screen links. */
+/** The least width a right-hand strip needs to hold the screens' rail. */
 export const ASIDE_PX = 56
 
 /**
@@ -213,22 +220,14 @@ export function asideOf({ left = 0, right = 0, segments = [] } = {}) {
 }
 
 /**
- * The foot bar: one line, as the window's foot is — its pages, the plan
- * windows with the least room and when each starts again, today `≈ at list`
- * and billed, and whether this page is live. What does not fit is given up
- * from the middle (`frame.css`), never wrapped onto a second line.
+ * The foot bar: one line of figures — the plan windows with the least room and
+ * when each starts again, what the extensions keep there, today `≈ at list`
+ * and billed, and whether this page is live. No buttons: the screens are the
+ * rail's, Settings the drawer's. What does not fit is given up from the middle
+ * (`frame.css`), never wrapped onto a second line.
  */
 function footOf() {
   const node = el('footer', { class: 'footbar' })
-  const pages = el('div', { class: 'fb-pages' })
-  for (const page of PAGES)
-    pages.append(
-      el('a', {
-        class: 'fb-b',
-        text: page.word,
-        attrs: { href: pathOf({ ...HOME, view: page.key }) },
-      }),
-    )
   const meters = el('div', { class: 'fb-meters' })
   // What the extensions keep there, Jev's among them, then the machine's own figures.
   const extensions = el('div', { class: 'fb-ext' })
@@ -242,12 +241,10 @@ function footOf() {
   const billed = el('span', { class: 'fb-billed' })
   into(money, list, billed)
   const live = el('span', { class: 'fb-live' })
-  into(node, pages, meters, grow, extensions, machine, money, live)
+  into(node, meters, grow, extensions, machine, money, live)
   return {
     node,
     update(view) {
-      const on = view.place.view
-      for (const [at, page] of PAGES.entries()) classOn(pages.children[at], 'on', on === page.key)
       keyed(
         meters,
         meteredOf(view.limits, view.now),

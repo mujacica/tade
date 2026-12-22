@@ -177,10 +177,20 @@ export function rowsOf(store, collection) {
 
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 
-/** The projects on Tade's list: a closed one is a row the window keeps, never one drawn. */
+/**
+ * The projects on Tade's list, in the order the window draws its tabs (`order`)
+ * and by name after every one it places: a closed one is a row the window
+ * keeps, never one drawn.
+ */
 export function projectsOf(store) {
-  return rowsOf(store, 'projects').filter((row) => row.open !== false)
+  return rowsOf(store, 'projects')
+    .filter((row) => row.open !== false)
+    .map((row, at) => ({ row, at }))
+    .sort((a, b) => placeOf(a.row) - placeOf(b.row) || a.at - b.at)
+    .map((one) => one.row)
 }
+
+const placeOf = (row) => (Number.isInteger(row.order) ? row.order : Number.MAX_SAFE_INTEGER)
 
 /** Queued work, newest-written preference first and then by task id. */
 export function queueIn(store, project) {

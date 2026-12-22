@@ -23,7 +23,6 @@ const HAS = new Set([
   '.grp-fold',
   '.row',
   '.find-press',
-  '.fb-b',
   '.fb-money',
   '.card-step',
   '.side-head-act',
@@ -47,6 +46,15 @@ const HAS = new Set([
   '.screen-pane',
   '.terminals-screen',
   '.term',
+  '.tabs',
+  '.tab',
+  '.on-inbox',
+  '.list',
+  '.side',
+  '.on-agents',
+  '.composer',
+  '.footbar',
+  '.has-aside',
 ])
 
 /** The last value a property is given for one selector, in the order the sheet has it. */
@@ -77,7 +85,6 @@ describe('a touch screen', () => {
       expect(tall('.grp-fold')).toBeGreaterThanOrEqual(44)
       expect(tall('.row')).toBeGreaterThanOrEqual(44)
       expect(tall('.find-press')).toBeGreaterThanOrEqual(44)
-      expect(tall('.fb-b')).toBeGreaterThanOrEqual(44)
       expect(tall('.fb-money')).toBeGreaterThanOrEqual(44)
       expect(px(lastOf(sheet, '.card-step', 'min-width'))).toBeGreaterThanOrEqual(44)
       expect(px(lastOf(sheet, '.side-head-act', 'min-width'))).toBeGreaterThanOrEqual(44)
@@ -135,6 +142,68 @@ describe('a touch screen', () => {
   it('takes the band under it into the foot bar, never under it', () => {
     const sheet = sheetFor({ width: 951, height: 669, pointer: 'coarse', scope: 'f' }, HAS)
     expect(lastOf(sheet, '.still-body', '--h-foot')).toContain('var(--sab)')
+  })
+})
+
+// The redesign: one model at every size. The three screens down the right and
+// never along the bottom; the orchestrator and the Inbox whole pages on a touch
+// screen; the agents split beside the one open. Each read the way the pictures
+// read them, so a size is drawn the same whether the page opened in it or turned
+// into it: there is nothing here but the size.
+describe('one navigation model', () => {
+  const ALL = [
+    ...TOUCH,
+    { name: 'tablet-up', width: 820, height: 1180 },
+    { name: 'tablet-side', width: 1180, height: 820 },
+  ] as const
+
+  for (const size of ALL) {
+    const sheet = sheetFor({ ...size, pointer: 'coarse', scope: 'f' }, HAS)
+    it(`stands the screens down the right, never along the bottom: ${size.name}`, () => {
+      expect(lastOf(sheet, '.still-body > .tabs', 'position')).toBe('absolute')
+      expect(lastOf(sheet, '.still-body > .tabs', 'flex-direction')).toBe('column')
+      expect(lastOf(sheet, '.still-body > .tabs', 'top')).toBe('0')
+      expect(lastOf(sheet, '.still-body > .tabs', 'bottom')).toBe('0')
+      expect(lastOf(sheet, '.still-body', 'padding-right')).toContain('var(--w-nav)')
+      expect(sheet).not.toContain('grid-area: tabs')
+    })
+
+    it(`gives Tade and the Inbox the whole page on a touch screen: ${size.name}`, () => {
+      if (size.width > 720) {
+        expect(lastOf(sheet, '.still-body:not(.on-talk) > .tade', 'display')).toBe('none')
+        expect(lastOf(sheet, '.still-body.on-inbox:not(.pushed) > .list', 'grid-column')).toBe(
+          '2 / -1',
+        )
+      } else {
+        expect(lastOf(sheet, '.list', 'grid-area')).toBe('main')
+      }
+    })
+  }
+
+  it('keeps the orchestrator’s strip under the agents on a wide desk, as the window has it', () => {
+    const desk = sheetFor({ width: 1440, height: 900, pointer: 'fine', scope: 'f' }, HAS)
+    expect(lastOf(desk, '.still-body:not(.on-talk) > .tade', 'display')).toBeNull()
+  })
+
+  it('stands the screens in a Duo’s strip at its foot, taking no width from the page', () => {
+    const sheet = sheetFor({ width: 466, height: 678, pointer: 'coarse', scope: 'f' }, HAS)
+    expect(sheet).toContain('.still-html.f.has-aside .still-body{--w-nav: 0px}')
+    expect(sheet).toMatch(/\.has-aside \.still-body > \.tabs\{[^}]*justify-content: flex-end/)
+  })
+
+  it('centres every box’s one line against its presses, in one rule for all of them', () => {
+    for (const [width, pointer, row] of [
+      [390, 'coarse', '44px'],
+      [820, 'coarse', '44px'],
+      [1440, 'fine', '36px'],
+    ] as const) {
+      const sheet = sheetFor({ width, height: 900, pointer, scope: 'f' }, HAS)
+      expect(lastOf(sheet, '.composer', '--box-row')).toBe(row)
+      expect(lastOf(sheet, '.composer textarea', 'min-height')).toBe('var(--box-row)')
+      expect(lastOf(sheet, '.composer textarea', 'padding')).toBe(
+        'calc((var(--box-row) - 1.45em) / 2) var(--s3)',
+      )
+    }
   })
 })
 

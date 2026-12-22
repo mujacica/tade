@@ -456,6 +456,8 @@ export interface ProjectIn {
    * not read, which is not none; an open project's are its tasks.
    */
   queued?: number
+  /** Where its tab is in the window's own row, from 0. Metadata. Absent: after every one placed. */
+  order?: number
 }
 
 /** The facts a project's revision is built from, out of its projected row: `factsOf`'s rule. */

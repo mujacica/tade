@@ -45,6 +45,11 @@
   /* A pairing QR is read by a camera, so its modules stay black on white in either theme. */
   --qr-ink: #000;
   --qr-paper: #fff;
+  /* A picture opened whole is on a dark ground in either theme, as photographs are. */
+  --view-ground: #000000f0;
+  --view-ink: #fff;
+  --view-press: #ffffff29;
+  --view-press-on: #ffffff47;
   --side: light-dark(#f2f3f5, #121315);
   --ink: light-dark(#17181c, #ececef);
   --dim: light-dark(#4f525b, #a9abb3);

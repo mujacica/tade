@@ -47,6 +47,7 @@ import { type RunTask, runsIn } from '../away-factory.ts'
 import { projectLines } from '../away-lifecycle.ts'
 import { sinceOf } from '../away-since.ts'
 import type { ActionsView, NoteShown } from '../frame.ts'
+import { projects } from '../model.ts'
 import type { Transcript } from '../transcript.ts'
 import type { Wiring } from './context.ts'
 import { heldFindings } from './findings.ts'
@@ -243,6 +244,7 @@ export function partsFrom(
       findings: heldFindings(wire),
       desks: desksHeld(wire, live, world, () => knownHere(wire, wire.opts.config)),
       merges: mergesIn(wire.opts.config),
+      projectOrder: projects(wire.state),
     },
     world,
     (task) => steeringFor(wire.opts.client, task),
@@ -500,6 +502,7 @@ export function beatParts(
     findings: live.findings ? live.findings.map(findingIn) : null,
     desks: live.desks ?? new Map(),
     merges: live.merges ?? false,
+    projectOrder: live.projectOrder ?? [],
   }
 }
 
@@ -598,6 +601,8 @@ export interface Beatable {
   desks?: ReadonlyMap<string, DeskIn>
   /** Whether a review may be merged at all (`mergesIn`). */
   merges?: boolean
+  /** The project tabs in the window's own order (`projects`): the page draws them so. */
+  projectOrder?: readonly string[]
 }
 
 /**

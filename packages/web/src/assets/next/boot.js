@@ -22,7 +22,8 @@ import { emptyStore, projectsOf, talkOf } from '../store.js'
 import { untouched } from '../switch.js'
 import { forgetUnsent } from '../unsent.js'
 import { agentsSideOf, agentsView, projectNow, projectTabsOf, tabsView } from './agents.js'
-import { asideOn } from './aside.js'
+import { agentsAtHeld } from './agents-at.js'
+import { layoutOn, SPLIT } from './aside.js'
 import { asker, sentence, stream } from './ask.js'
 import { copyBarOf } from './copy-hidden.js'
 import { docsPaneOf } from './docs-pane.js'
@@ -48,7 +49,7 @@ import { loginScreen } from './login.js'
 import { confirmsOn } from './make.js'
 import { filterOf, findOf } from './over.js'
 import { paneLater } from './pane-later.js'
-import { phoneDrawerOf } from './phone-drawer.js'
+import { phoneDrawerOf, sheetsOf } from './phone-drawer.js'
 import {
   DESK,
   docOf,
@@ -90,6 +91,8 @@ import { unreached } from './unreached.js'
 /** Everything this page holds. */
 const held = { session: null, shell: null, store: emptyStore(), unproven: () => void freshen() }
 let place = placeAt(location.pathname, location.search)
+/** Where the agents were last left on this device: Agents goes back there (`agents-at.js`). */
+const agentsAt = agentsAtHeld()
 // An old address is this page's own from here on: another page's, or the Queue
 // screen's that went (`queueIs`), which a project's overview or the Projects took.
 const oldAddress =
@@ -137,7 +140,10 @@ const ctx = {
   go: (next, how) => go(next, how),
   filter: (part) => go({ ...place, ...part, task: null }, 'replace'),
   byProject: () => go({ ...place, byProject: !place.byProject }, 'replace'),
-  screen: (view) => go({ ...place, view, task: null, item: null }, 'push'),
+  screen: (view) => {
+    const next = { ...place, view, task: null, item: null }
+    go(view === 'agents' ? agentsAt.back(next) : next, 'push')
+  },
   /** The Inbox's tile on the rail: every machine's Inbox, on this machine's page. */
   inbox: () => go({ ...HOME, projects: place.projects, byProject: place.byProject }, 'push'),
   back: () => {
@@ -197,17 +203,10 @@ const ctx = {
   },
   /** Choose a place on the machine rail: this machine's Desk, or another's screen. */
   choose: (id) => choose(id),
-  openSheet: () => {
-    const active = narrow() ? drawer : sheet
-    active.open()
-  },
-  closeSheet: () => {
-    const phone = narrow()
-    const active = phone ? drawer : sheet
-    active.close()
-    const back = phone ? frame.top.logo : pill.node
-    back.focus()
-  },
+  /** Tade's mark opens the drawer at every size; the machine pill, the machines' own sheet. */
+  openSheet: () => sheets.open(drawer),
+  openMachines: () => sheets.open(sheet),
+  closeSheet: () => sheets.close(),
 }
 
 /** Reviews that wait for the person and are nobody's task here. */
@@ -279,16 +278,16 @@ list.node.append(allDocs, allSettings)
 frame.list.append(list.node)
 
 const narrow = () => globalThis.matchMedia('(max-width: 720px)').matches
-// The horizontal split in segments.css keeps the list's heading beside the pane's.
-const split = globalThis.matchMedia(
-  '(pointer: coarse) and (orientation: landscape) and (min-width: 640px) and (max-width: 720px) and (min-height: 540px), (horizontal-viewport-segments: 2), (spanning: single-fold-vertical)',
-)
+/** A fold's two halves side by side (`segments.css`), never a Duo's strip: the list's heading stays beside the pane's. */
+const split = () =>
+  globalThis.matchMedia(SPLIT).matches && !document.documentElement.classList.contains('has-aside')
 
 /** The machine rail (`rail.js`): drawn only where there is more than one place. */
 const rail = railOf(ctx)
 const pill = pillOf(ctx)
 const sheet = sheetOf(ctx)
 const drawer = phoneDrawerOf(ctx)
+const sheets = sheetsOf([drawer, frame.top.logo], [sheet, pill.node])
 drawer.screens(frame.drawerTabs.node)
 const placeScreen = placeScreenOf(ctx)
 /** The place on the rail that is chosen: this machine unless the address says another. */
@@ -496,6 +495,7 @@ function draw() {
     host: held.store.host,
     all,
     outside: all.need - counts.need,
+    agentsAt: agentsAt.at(chosen === HERE),
   })
   drawer.seat(projectTabs.node, alone, frame.top.slot)
   list.update({
@@ -533,11 +533,12 @@ function draw() {
   if (screen) screens.update({ store: held.store, rows, place, now, alone })
   else screens.rest()
   if (!screen && !pane.node.hidden)
-    pane.update({ row: open, now, none: noPaneSaid(), alone: alone && !split.matches })
+    pane.update({ row: open, now, none: noPaneSaid(), alone: alone && !split() })
   if (pane.node.hidden) pane.rest()
   docs.update({ row: held.store.had ? read : null, rows, place, now, alone })
   talk.update({ store: held.store, rows, now, on: onTalk(), alone })
   titleIn()
+  agentsAt.seen(place, chosen === HERE)
   // The Inbox in front of somebody is looked at, as the window's is (`inbox_seen`).
   if (place.view === 'you' && held.store.had && document.visibilityState === 'visible') inbox.look()
   keep(now)
@@ -594,8 +595,6 @@ function railIn(need, now, total) {
   pill.update(tiles, place.view === 'you' && place.task === null)
   sheet.update(tiles, face, onInbox)
   drawer.update(drawerTiles)
-  if (narrow()) sheet.close()
-  else drawer.close()
   if (!shown) sheet.close()
   const there = chosen === HERE ? undefined : places.find((one) => one.id === chosen)
   const tile = tiles.find((one) => one.on)
@@ -906,9 +905,8 @@ function opens(devices) {
   wireLinks()
   wireKeys(ctx, { moving, pane, docs, screens, talk, card, onTalk, onScreen })
   roomOn()
-  asideOn()
-  globalThis.matchMedia('(max-width: 720px)').addEventListener('change', paint)
-  split.addEventListener('change', paint)
+  // What is drawn is the screen as it is now, never as the page opened (`aside.js`).
+  layoutOn(paint)
   setInterval(paint, 5_000)
   // One clock for every agent row, never one per row. Moments cross on the row;
   // a tick only repaints while a working run is open and the stream is live.

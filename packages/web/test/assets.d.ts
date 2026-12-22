@@ -1344,12 +1344,35 @@ declare module '*/assets/next/frame.js' {
     update(view: unknown): void
   }
   export function namedApart<T extends { key: string; name: string }>(limits: readonly T[]): T[]
+  export const RAIL_SCREENS: readonly string[]
   export const ASIDE_PX: number
   export function asideOf(at?: {
     left?: number
     right?: number
     segments?: readonly { left: number; top: number; width: number }[]
   }): number
+}
+
+declare module '*/assets/next/agents-at.js' {
+  export function agentsAtOf(place: unknown): string | null
+  export function agentsAtIn(kept: unknown): string | null
+  export function agentsAtKept(): string | null
+  export function agentsAtKeep(place: unknown, was: string | null): string | null
+  export function agentsAtHeld(): {
+    at(here?: boolean): string | null
+    seen(place: unknown, here?: boolean): void
+    back(fallback: unknown): any
+  }
+}
+
+declare module '*/assets/next/picture-view.js' {
+  export const SWIPE_CLOSES: number
+  export function swipeCloses(drag: { down: number; across: number; fingers: number }): boolean
+  export function showPicture(src: string, name?: string, from?: unknown): Promise<void>
+}
+
+declare module '*/assets/next/picture-open.js' {
+  export function opensPicture(link: unknown, name?: () => string): void
 }
 
 declare module '*/assets/next/phone-drawer.js' {

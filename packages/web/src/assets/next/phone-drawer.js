@@ -1,6 +1,6 @@
-// The phone's left drawer: machines, then the projects the wide top has as
-// tabs, then the screens — the bottom bar's and Settings (`frame.js`). Wider
-// screens keep rail.js's own machine sheet.
+// The drawer Tade's mark opens, at every size: machines, then the projects
+// (a phone's top has no room for their tabs), then the screens — the rail's
+// three and Settings (`frame.js`). The machine pill opens rail.js's own sheet.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { button, sheetGestures } from './make.js'
@@ -8,6 +8,24 @@ import { button, sheetGestures } from './make.js'
 /** How near the left edge a finger starts a drawer swipe, and how far it travels. */
 export const DRAWER_EDGE = 24
 export const DRAWER_SWIPE = 72
+
+/**
+ * The drawer and the machines' sheet, one open at a time: each `[sheet, press]`
+ * is what opens and the press focus goes back to when it closes.
+ */
+export function sheetsOf(...pairs) {
+  return {
+    open(one) {
+      for (const [other] of pairs) if (other !== one) other.close()
+      one.open()
+    },
+    close() {
+      const [drawn, back] = pairs.find(([one]) => one.node.open) ?? pairs[0]
+      drawn.close()
+      if (back.isConnected && back.checkVisibility?.() !== false) back.focus()
+    },
+  }
+}
 
 /** A touch on a phone, never a mouse drag or a gesture that starts in a field. */
 function finger(event) {
@@ -174,7 +192,7 @@ export function phoneDrawerOf(ctx) {
       if (node.open) node.close()
       node.hidden = true
     },
-    /** The drawer's own screen links: always here, as the bottom bar is always on the page. */
+    /** The drawer's own screen links: always here, as the rail is always on the page. */
     screens(tabs) {
       if (tabs.parentNode !== nav) nav.append(tabs)
     },

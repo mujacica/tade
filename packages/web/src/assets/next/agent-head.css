@@ -577,11 +577,12 @@
     gap: 0;
     padding: 2px;
   }
+  /* Centred by `.composer`'s one rule (`pane.css`); here only its sides and its cap. */
   .pane .composer textarea {
-    min-height: 44px;
     max-height: 160px;
     overflow-y: auto;
-    padding: var(--s1) var(--s2);
+    padding-left: var(--s2);
+    padding-right: var(--s2);
   }
   .agent-dock-stop:not([hidden]) {
     display: inline-flex;

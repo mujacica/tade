@@ -20,6 +20,7 @@ import {
 } from '../talk-words.js'
 import { button, foldable, markIn, markOf, sureButton } from './make.js'
 import { lostSaid } from './outbox.js'
+import { opensPicture } from './picture-open.js'
 import { HOME, pathOf } from './place.js'
 import { daySaid, detailOf, fromSaid, refsIn } from './talk-items.js'
 
@@ -149,7 +150,7 @@ function youIn(node, item, view) {
   node.lastChild.tadeBubble.say(line.text?.words ?? '')
 }
 
-/** Pictures drawn and files named. A picture opens whole in a tab of its own; `gone` is said where it cannot be. */
+/** Pictures drawn and files named. A picture opens whole over the page (`picture-view.js`); `gone` is said where it cannot be. */
 export function filesIn(node, files) {
   node.hidden = files.length === 0
   keyed(
@@ -166,8 +167,9 @@ export function filesIn(node, files) {
 function pictureOf(one) {
   const holder = el(one.link ? 'a' : 'span', {
     class: 'pic',
-    attrs: one.link ? { href: one.src, target: '_blank', rel: 'noreferrer' } : {},
+    attrs: one.link ? { href: one.src, rel: 'noreferrer' } : {},
   })
+  if (one.link) opensPicture(holder, () => one.name)
   const picture = el('img', { attrs: { alt: one.name, src: one.src } })
   picture.addEventListener('error', () => {
     const said = one.gone ?? `${one.name}: no longer kept`

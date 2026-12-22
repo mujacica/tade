@@ -397,6 +397,12 @@ export const ProjectRowSchema = z.strictObject({
    * closed project, or where the window has not looked yet.
    */
   desk: DeskOutSchema.nullable().optional(),
+  /**
+   * Where its tab is in the window's own row, from 0: the order the person put
+   * the tabs in (`tade_project_reorder`), else the config's. Absent from an
+   * older Tade, and for a project the window has no tab for.
+   */
+  order: z.int().nonnegative().optional(),
 })
 export type ProjectRow = z.infer<typeof ProjectRowSchema>
 

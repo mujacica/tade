@@ -603,7 +603,7 @@ export function pillOf(ctx) {
   // A space between the name and its count, so its words read `laptop 9` as its
   // name says them, and never `laptop9` (WCAG 2.5.3). The gap is the pill's own.
   into(node, mono, name, ' ', elsewhere)
-  node.addEventListener('click', () => ctx.openSheet())
+  node.addEventListener('click', () => (ctx.openMachines ?? ctx.openSheet)())
   return {
     node,
     /** `inbox`: this machine's Inbox is what is shown, so the pill says every machine. */

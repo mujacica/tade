@@ -393,6 +393,9 @@ const ALLOWED: Record<string, number> = {
   'packages/web/src/assets/next/theme.js': 2,
   // A browser that keeps nothing: the answer says so, and closing the page asks first.
   'packages/web/src/assets/next/unsent.js': 2,
+  // A browser that keeps nothing: Agents opens on the first project, and where the
+  // agents were left holds until the page closes — an address, nothing of anybody's work.
+  'packages/web/src/assets/next/agents-at.js': 2,
   'packages/web/src/assets/offline.js': 3,
   // Two of these are still the finding on tade/away-push-notifications:
   // `pushState` and the `registered()` it reads both turn a browser that would

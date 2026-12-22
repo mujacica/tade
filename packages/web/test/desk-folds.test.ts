@@ -21,7 +21,7 @@ import { findIn } from '../src/assets/next/over.js'
 import { factsOf, STEER_MOST, steerSaid } from '../src/assets/next/pane.js'
 import { HOME } from '../src/assets/next/place.js'
 import { agentDoing, agoSaid, untilSaid } from '../src/assets/next/words.js'
-import { applySnapshot, emptyStore } from '../src/assets/store.js'
+import { applySnapshot, emptyStore, projectsOf } from '../src/assets/store.js'
 import type { SnapshotInput } from '../src/input.ts'
 import { projector } from '../src/reading.ts'
 import { deskInput } from './desk-world.ts'
@@ -148,6 +148,26 @@ describe('the sidebar', () => {
       queue: 3,
     })
     expect(list.find((one) => one.name === 'kestrel-etl')).toBeDefined()
+  })
+
+  it('lists the projects in the window’s own tab order, never by name', () => {
+    const order = ['lumen-cli', 'parcel-api', 'atlas-docs']
+    const input = deskInput({ reach: reach() })
+    const placed = storeOf({
+      projects: input.projects.map((one) =>
+        order.includes(one.name) ? { ...one, order: order.indexOf(one.name) } : one,
+      ),
+    })
+    const tabs = projectsOf(placed).map((one) => one.name)
+    expect(tabs.slice(0, 3)).toEqual(order)
+    // Every one the window does not place comes after, in the order they came.
+    const rest = input.projects.map((one) => one.name).filter((name) => !order.includes(name))
+    expect(tabs.slice(3)).toEqual([...rest].sort())
+    expect(
+      projectsIn(placed, everyRow(placed))
+        .map((one) => one.name)
+        .slice(0, 3),
+    ).toEqual(order)
   })
 
   it('says how the machine is, and nothing of any other', () => {

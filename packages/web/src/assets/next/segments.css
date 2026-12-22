@@ -1,15 +1,13 @@
-/* A continuous inner screen splits without a hinge — on its side only: upright,
-   640–720px is one pane, as a phone is, with the sidebar in the drawer. */
+/* A fold's two halves side by side: the list on one, the pane on the other, the
+   hinge between. Never where the second segment is a strip down the right
+   (`aside.js`): that holds the screens' rail, and the page is one. */
 /* biome-ignore lint/correctness/noUnknownMediaFeatureName: CSS Viewport Segments and legacy Duo. */
-@media (pointer: coarse) and (orientation: landscape) and (min-width: 640px) and (
-    max-width: 720px
-  ) and (min-height: 540px),
-  (horizontal-viewport-segments: 2), (spanning: single-fold-vertical) {
+@media (horizontal-viewport-segments: 2), (spanning: single-fold-vertical) {
   :root {
     --split-left: env(viewport-segment-right 0 0, env(fold-left, 42vw));
     --split-right: env(viewport-segment-left 1 0, calc(var(--split-left) + env(fold-width, 0px)));
   }
-  body:has(> .top) {
+  :root:not(.has-aside) body:has(> .top) {
     grid-template-columns:
       minmax(0, calc(var(--split-left) - var(--sal)))
       minmax(0, calc(var(--split-right) - var(--split-left)))
@@ -21,57 +19,53 @@
       "side . orch"
       "foot . .";
   }
-  body:has(> .top) > .tade {
+  :root:not(.has-aside) body:has(> .top) > .tade {
     grid-area: orch;
   }
-  body.on-talk > .tade {
+  :root:not(.has-aside) body.on-talk > .tade {
     grid-area: main;
   }
-  body:has(> .top) > .top {
+  :root:not(.has-aside) body:has(> .top) > .top {
     display: flex;
   }
   @media (max-width: 720px) {
-    body.pushed > .top > .top-tabs {
+    :root:not(.has-aside) body.pushed > .top > .top-tabs {
       display: block;
     }
   }
-  body:has(> .top) > :is(.rail, .grip) {
+  :root:not(.has-aside) body:has(> .top) > :is(.rail, .grip) {
     display: none;
   }
   /* The wide frame uses the pill in place of its rail. */
   @media (min-width: 721px) {
-    body.has-rail .top-here {
+    :root:not(.has-aside) body.has-rail .top-here {
       display: flex;
     }
-    body.has-rail .top-here > .machine-pill:not([hidden]) {
+    :root:not(.has-aside) body.has-rail .top-here > .machine-pill:not([hidden]) {
       display: inline-flex;
     }
   }
-  body:has(> .top) > :is(.list, .side) {
+  :root:not(.has-aside) body:has(> .top) > :is(.list, .side) {
     grid-area: side;
     min-width: 0;
   }
-  body.on-inbox:not(.on-screen) > .list {
+  :root:not(.has-aside) body.on-inbox:not(.on-screen) > .list {
     display: flex;
   }
-  body:not(.on-inbox, .on-screen) > .side {
+  :root:not(.has-aside) body:not(.on-inbox, .on-screen) > .side {
     display: block;
   }
-  body.on-talk > .side {
+  :root:not(.has-aside) body.on-talk > .side {
     /* biome-ignore lint/complexity/noImportantStyles: overrides talk.css. */
     display: block !important;
   }
   /* Both panes clear the bottom inset. */
-  body:has(> .top) {
+  :root:not(.has-aside) body:has(> .top) {
     padding-block-end: var(--sab);
   }
   body > .footbar {
     padding-bottom: 0;
     min-height: 34px;
-  }
-  body > .tabs {
-    grid-area: foot;
-    padding-bottom: 0;
   }
 }
 
@@ -139,10 +133,6 @@
   }
   :root:not(.keyboard-up) body > .footbar {
     min-height: 34px;
-    padding-bottom: 0;
-  }
-  :root:not(.keyboard-up) body > .tabs {
-    grid-area: foot;
     padding-bottom: 0;
   }
   :root:not(.keyboard-up) body.on-inbox:not(.on-screen) > .list {

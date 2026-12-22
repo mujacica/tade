@@ -325,6 +325,15 @@ export function projectIn(
 }
 
 /**
+ * Where a project's tab is in the window's own row (`order`), so a device
+ * draws its tabs as the window does; none where the window has no tab for it.
+ */
+export function placedIn(project: ProjectIn, order: readonly string[]): ProjectIn {
+  const at = order.indexOf(project.name)
+  return at === -1 ? project : { ...project, order: at }
+}
+
+/**
  * One task, field by field.
  *
  * The two that are not a straight copy are worth the words.
@@ -590,6 +599,8 @@ export interface AwayParts {
   desks?: ReadonlyMap<string, DeskIn>
   /** Whether the person's merge setting lets anything merge (`extensions.review.merge`). */
   merges?: boolean
+  /** The project tabs in the window's own order (`model.ts`'s `projects`). */
+  projectOrder?: readonly string[]
 }
 
 /** Every collection one projection is built from, as one value. */
@@ -663,7 +674,7 @@ export function awayCollections(parts: AwayParts): AwayCollections {
         ),
       ),
       ...closedIn(parts.projectLines, open, parts.closedQueued),
-    ],
+    ].map((project) => placedIn(project, parts.projectOrder ?? [])),
     tasks,
     queue: queueIn(parts.queued, parts.queueFacts, parts.order),
     findings: parts.findings,

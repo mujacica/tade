@@ -101,8 +101,13 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       if (view !== null) pane.update(view)
     })
     if (made === null) return
-    if (mobile === null)
+    if (mobile === null) {
       mobile = made.mobileHeaderOf({ ctx, over, head, tabs, about, tools, title, row: () => row })
+      // Said now, not at the next paint: a page opened on an agent and one turned
+      // into it are drawn the same (`on-agent`), whichever came first.
+      mobile.update({ agent: row?.kind === 'task' && !row.queued })
+      seat()
+    }
     if (runs === null) {
       runs = made.runsOf({
         model: (from) => menu.open(row, from, { own: ownActs(), at: 'model' }),
@@ -531,21 +536,27 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       row?.kind === 'task' &&
       low?.matches === true &&
       globalThis.matchMedia?.('(min-width: 721px)').matches === true
-    mobile?.seat(one)
     classOn(over, 'is-long', one && row.name.length > LONG_NAME)
-    if (over.classList.contains('is-line') === one) return
+    // **Where each part stands is said again on every call**, never only on a
+    // change: the head may be read after the line was laid out (`agent-head.js`),
+    // and a page turned into this shape is drawn as one that opened in it.
     classOn(over, 'is-line', one)
     if (one) {
-      aboutName.prepend(title)
-      over.prepend(about, work.todo)
-      over.append(aboutBody, todoList)
+      if (title.parentNode !== aboutName) aboutName.prepend(title)
+      if (over.firstChild !== about) over.prepend(about, work.todo)
+      if (aboutBody.parentNode !== over) over.append(aboutBody, todoList)
     } else {
-      if (mobile === null) back.after(title)
-      headSaid.after(about)
-      about.append(aboutBody)
-      decide.node.after(work.todo)
-      work.todo.append(todoList)
+      if (title.parentNode === aboutName && mobile === null) back.after(title)
+      // Off the line, its fold goes back under the head, where it first stood.
+      if (over.firstChild === about) {
+        headSaid.after(about)
+        decide.node.after(work.todo)
+      }
+      if (aboutBody.parentNode !== about) about.append(aboutBody)
+      if (todoList.parentNode !== work.todo) work.todo.append(todoList)
     }
+    // Its own head takes the title back off the line, so after the line moved.
+    mobile?.seat(one)
   }
 
   /** What can be done to it. Closing one for good is in the machine's menu, where there is one. */

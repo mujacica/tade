@@ -10,6 +10,7 @@ import { nameOf } from './folds.js'
 import { handedFrom } from './hand.js'
 import { handLineOf } from './hand-line.js'
 import { button, foldable, sureButton, topHeading } from './make.js'
+import { opensPicture } from './picture-open.js'
 import { HOME, pathOf } from './place.js'
 import { whySaid } from './words.js'
 import { hostsOf, parts } from './work.js'
@@ -139,8 +140,12 @@ export function docsPaneOf(ctx) {
         textIn(line, `Picture: ${words}. ${why[0].toUpperCase()}${why.slice(1)}.`)
         return
       }
-      const img = el('img', { attrs: { alt: words, src: `data:${got.type};base64,${got.data}` } })
-      box.replaceChildren(img)
+      const shown = `data:${got.type};base64,${got.data}`
+      const img = el('img', { attrs: { alt: words, src: shown } })
+      // Opened whole over the page, never as a page of its own.
+      const whole = el('a', { class: 'doc-picture-open', attrs: { href: shown } })
+      opensPicture(whole, () => words)
+      box.replaceChildren(into(whole, img))
     }
     if (globalThis.IntersectionObserver === undefined) {
       void load()
