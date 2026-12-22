@@ -1,4 +1,4 @@
-import { ConfigSchema, settingsOf } from '@tade/core'
+import { ConfigSchema, machineNameByDefault, type SettingGroup, settingsOf } from '@tade/core'
 import { settingsPanel } from '../../../src/panels/settings/state.ts'
 import { awayFixture } from './away.ts'
 import { base, frame, NOW, type Scenario, utcDate } from './fixtures.ts'
@@ -173,6 +173,31 @@ const UPDATES_SHOWN = {
   ],
 }
 
+/**
+ * The rows as a Mac reads them, wherever the goldens are drawn: an unnamed
+ * machine is called for its kind (`machineNameByDefault`), which is `laptop`
+ * on a Mac and `server` on the Linux CI runs on — so the drawing would
+ * otherwise depend on the machine it was drawn on.
+ */
+function onTheLaptop(groups: SettingGroup[]): SettingGroup[] {
+  const laptop = machineNameByDefault('darwin')
+  return groups.map((group) => ({
+    ...group,
+    settings: group.settings.map((setting) =>
+      setting.path !== 'machine.name'
+        ? setting
+        : {
+            ...setting,
+            fallback: laptop,
+            type:
+              setting.type.kind === 'text'
+                ? { ...setting.type, placeholder: laptop }
+                : setting.type,
+          },
+    ),
+  }))
+}
+
 /** `server`: drawn on a Tade Server, where the rows only a server reads are (`drawnHere`). */
 function settingsFacts(
   intake: Record<string, unknown> = {},
@@ -196,7 +221,7 @@ function settingsFacts(
     },
   })
   return {
-    settings: settingsOf(config, [], {}, null, server),
+    settings: onTheLaptop(settingsOf(config, [], {}, null, server)),
     accounts: ACCOUNTS_SHOWN,
     configPath: '~/.tade/config.yaml',
     releases: true,

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { composerOf } from '../src/assets/next/composer.js'
 import { ASIDE_PX, asideOf, frameOf } from '../src/assets/next/frame.js'
-import { DRAWER_SWIPE, phoneDrawerOf } from '../src/assets/next/phone-drawer.js'
+import { DRAWER_SWIPE, MORE, phoneDrawerOf } from '../src/assets/next/phone-drawer.js'
 import { HOME } from '../src/assets/next/place.js'
 import { HERE, tilesOf } from '../src/assets/next/rail.js'
 import { NOW } from './fixtures.ts'
@@ -137,7 +137,7 @@ describe('the phone drawer', () => {
     expect(at.drawer.node.open).toBe(true)
   })
 
-  it('puts machines, then the projects, above the Inbox, Agents, Tade and Settings nav', () => {
+  it('puts machines, then the projects, above the Inbox, Agents, Tade and Settings nav, then the screens that are not settings', () => {
     const at = made()
     const node = at.drawer.node as StillElement
     expect(node.querySelectorAll('.drawer-machine')).toHaveLength(2)
@@ -148,7 +148,9 @@ describe('the phone drawer', () => {
       'm-rows drawer-machines',
       'drawer-projects',
       'drawer-nav',
+      'drawer-more',
     ])
+    expect(node.querySelectorAll('.drawer-more a')).toHaveLength(MORE.length)
     const links = (at.frame.drawerTabs.node as StillElement).querySelectorAll('a.tab')
     expect(links.map((one) => one.textContent)).toEqual(['Inbox3', 'Agents', 'Tade', 'Settings'])
     expect(links[0]?.querySelector('.n')?.textContent).toBe('3')
