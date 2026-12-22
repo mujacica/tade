@@ -12,6 +12,7 @@ import {
   type AppState,
   focusTask,
   initialState,
+  pageOf,
   withProjects,
   withTasks,
   withTerminals,
@@ -474,6 +475,45 @@ export const MACHINE_SCREENS: Scenario[] = [
                     'The ranking cache keeps serving expired results.\nFix expiry in place, or rebuild the index nightly.\nRecommend nightly rebuilds: they leave the live cache alone.',
                 },
                 ['Fix cache expiry', 'Rebuild nightly'],
+              ),
+            }
+          : one,
+      ),
+    }),
+  },
+  {
+    name: 'a-long-inbox-card-scrolled-to-its-last-answer',
+    about:
+      'A question whose summary is longer than the pane: the card scrolls like every other page, ' +
+      'with a bar beside it, and the wheel, page down or the arrows read on to its last answer.',
+    state: (() => {
+      const state = { ...inInbox(onThisMac()), decision: 'doc:search/rankings-audit:/r/audit.md' }
+      // Further than it goes: held at its end, as the wheel leaves it.
+      return { ...state, page: { of: pageOf(state), offset: 999 } }
+    })(),
+    frame: wide({
+      machines: machines(vps(), lab),
+      waiting: INBOX.map((one) =>
+        one.kind === 'document'
+          ? {
+              ...one,
+              says: 'Which settings redesign: tidy only, five plain groups, or Tade as the front door?',
+              group: 'asks',
+              asked: 'settings-decision',
+              options: ['A, tidy only', 'B, and remove the ten keys', 'C, Tade as the front door'],
+              recommended: 1,
+              brief: decisionBrief(
+                {
+                  documentSummary: [
+                    '148 of 168 machine-wide settings were never changed.',
+                    'Settings are duplicated across pages under different names.',
+                    'A: tidy only. Remove the duplicates and add an Advanced fold.',
+                    'B: A plus five groups shared by the window, Away and the server.',
+                    'C: B, opened by an Ask Tade line. It costs a model turn.',
+                    'Mock-ups for all three are in mockups/index.html.',
+                  ].join('\n'),
+                },
+                ['A, tidy only', 'B, and remove the ten keys', 'C, Tade as the front door'],
               ),
             }
           : one,

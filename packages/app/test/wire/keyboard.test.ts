@@ -655,4 +655,50 @@ process.stdin.on('data', (bytes) => {
     expect(got[0]).toMatchObject({ until: null })
     await until('the Later group', () => shown('LATER'))
   })
+
+  it('reads on down a card longer than its pane with page down and the arrows, and a digit still picks', async () => {
+    terminal.rows = 24
+    // A question that wraps to more rows than the pane has: its answers are
+    // under the fold until the card is scrolled.
+    const long = Array.from({ length: 24 }, (_, i) => `clause-${i} of a long question`).join(' ')
+    await client.log.append({
+      type: 'question_asked',
+      detail: { id: 'q1', question: long, options: ['first-answer', 'last-answer'], to: 'person' },
+    })
+    await start()
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    // The card's side of the screen only: the list down the left titles the item by its words too.
+    const shown = (text: string) =>
+      Array.from(screenOf(terminal.written), (row) => (row ?? '').split('│').at(-1) ?? '').some(
+        (row) => row.includes(text),
+      )
+    terminal.press('\x00')
+    await until('the line', () => terminal.written.includes('◉'))
+    terminal.press('\x00')
+    for (const char of '/decisions') terminal.press(char)
+    terminal.press('\r')
+    await until('the card', () => shown('clause-0 of'))
+    terminal.press('\x1b')
+    expect(shown('last-answer')).toBe(false)
+    // Page down reads on to the answers; up an arrow at a time goes back.
+    for (const _ of Array(4)) terminal.press('\x1b[6~')
+    await until('its last answer', () => shown('last-answer') && !shown('clause-0 of'))
+    terminal.press('\x1b[5~')
+    terminal.press('\x1b[5~')
+    for (const _ of Array(30)) terminal.press('\x1b[A')
+    await until('back at its top', () => shown('clause-0 of'))
+    // Down an arrow at a time reaches the answers too, and stays on this card.
+    for (const _ of Array(40)) terminal.press('\x1b[B')
+    await until('the answers again', () => shown('last-answer'))
+    // A digit picks while it is scrolled.
+    terminal.press('2')
+    let said: unknown[] = []
+    await until('the answer written', () => {
+      void client.events({ types: ['question_answered'], limit: 10 }).then((now) => {
+        said = now.map((one) => one.detail.answer)
+      })
+      return said.length > 0
+    })
+    expect(said).toEqual(['last-answer'])
+  })
 })

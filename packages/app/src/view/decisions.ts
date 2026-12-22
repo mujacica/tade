@@ -18,13 +18,13 @@ import type { Frame } from '../frame.ts'
 import { type Hit, pointingIn, sameTarget, shift, type Target } from '../hits.ts'
 import { INBOX_KEYS } from '../keys.ts'
 import { DEFAULTS } from '../layout.ts'
-import type { AppState } from '../model.ts'
+import { type AppState, initialState } from '../model.ts'
 import type { Band, Look, Skin } from '../skin.ts'
 import { refOf } from '../there.ts'
 import { blank, type Drawn, fit, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
 import { countedThere } from './machine-view.ts'
-import { type ListItem, type Section, TAB_EDGES, tabbed, tabList } from './rows.ts'
+import { type ListItem, paged, type Section, TAB_EDGES, tabbed, tabList } from './rows.ts'
 import { shortened, wrapWords } from './text.ts'
 
 // DECISIONS: what waits on somebody, down the side in place of the agents, and
@@ -641,21 +641,44 @@ export function renderDecision(
   nextWidth: number = DEFAULTS.sidebarWidth,
   /** Its divider is being dragged or pointed at. */
   lit = false,
+  /** Where the card was scrolled to (`page`, kept per card by `pageOf`). */
+  state: AppState = initialState(),
 ): Drawn {
   const items = frame.waiting ?? []
   const next = after(items, item)
   const columns = decisionColumns(width, nextWidth)
   const card = columns.drawn
   const beside = columns.next
-  const rows = cardRows(frame, item, card, skin, pointer).map((row) => padTo(row, columns.card))
+  // A card longer than its pane scrolls, with a bar beside it, as every
+  // other page where an agent's screen would be does (`paged`): a long
+  // summary once pushed the answers off the bottom with no way to reach them.
+  // Laid a column narrower only where the card fills its column, so the bar
+  // never covers what it says.
+  const laid = (w: number) => cardRows(frame, item, Math.min(card, w), skin, pointer)
   if (beside === 0) {
-    if (next.length > 0) {
-      rows.push(blank(card), { text: skin.chrome('─'.repeat(card)), hits: [] })
-      rows.push(...nextRows(next, card, skin, pointer, frame.now ?? 0, 2))
+    const lay = (w: number) => {
+      const rows = laid(w).map((row) => padTo(row, w))
+      if (next.length > 0) {
+        const under = Math.min(card, w)
+        rows.push(blank(w), padTo({ text: skin.chrome('─'.repeat(under)), hits: [] }, w))
+        rows.push(
+          ...nextRows(next, under, skin, pointer, frame.now ?? 0, 2).map((r) => padTo(r, w)),
+        )
+      }
+      return rows
     }
+    const rows = paged(lay, height, width, 'page', state, skin)
     while (rows.length < height) rows.push(blank(width))
     return stack(rows.slice(0, height).map((row) => padTo(row, width)))
   }
+  const rows = paged(
+    (w) => laid(w).map((row) => padTo(row, w)),
+    height,
+    columns.card,
+    'page',
+    state,
+    skin,
+  )
   const side = [
     blank(beside),
     blank(beside),
@@ -1086,6 +1109,27 @@ export function renderTicked(
   skin: Skin,
   pointer: Pointer,
 ): Drawn {
+  // Scrolled rather than cut, like the card: twenty ticked is more than a pane.
+  const rows = paged(
+    (w) => tickedRows(frame, state, w, skin, pointer),
+    height,
+    width,
+    'page',
+    state,
+    skin,
+  )
+  while (rows.length < height) rows.push(blank(width))
+  return stack(rows.slice(0, height))
+}
+
+/** The ticked pane's rows, `width` wide. */
+function tickedRows(
+  frame: Frame,
+  state: AppState,
+  width: number,
+  skin: Skin,
+  pointer: Pointer,
+): { text: string; hits: Hit[] }[] {
   const items = (frame.waiting ?? []).filter((one) => state.ticked.includes(one.key))
   const rows: { text: string; hits: Hit[] }[] = []
   const untick: Target = { kind: 'action', name: DECISIONS_ACTIONS.untick }
@@ -1117,6 +1161,5 @@ export function renderTicked(
   }
   shared.button(`Hand all ${items.length} to Tade`, hand, 'primary')
   rows.push(shared.build())
-  while (rows.length < height) rows.push(blank(width))
-  return stack(rows.slice(0, height))
+  return rows
 }

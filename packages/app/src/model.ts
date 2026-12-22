@@ -1576,6 +1576,8 @@ export function pageOf(state: AppState): string {
     state.showingPlan,
     state.plans,
     state.schedule,
+    // The Inbox's card is a page of its own: another card starts at its top.
+    state.side === 'decisions' ? [state.decision, state.ticked.length > 1] : null,
   ])
 }
 

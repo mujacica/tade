@@ -484,6 +484,14 @@ export class Keyboard implements Subject {
       if (/^[1-9]$/.test(pressed)) run(`${DECISIONS_ACTIONS.laterFor}${pressed} ${card}`)
       return
     }
+    // A card longer than its pane reads on with page up and down, and with
+    // the arrows a row at a time; j and k still step through the Inbox, and
+    // the arrows do too where the card fits and there is nothing to read on.
+    if (pressed === 'pageUp' || pressed === 'pageDown') {
+      this.page(pressed === 'pageUp' ? -1 : 1)
+      return
+    }
+    if ((pressed === 'up' || pressed === 'down') && this.page(pressed === 'up' ? -1 : 1, 1)) return
     const what = inboxKeyOf(pressed)
     const action: Record<string, string> = {
       pick: `${DECISIONS_ACTIONS.digit}${pressed} ${card}`,
@@ -751,12 +759,13 @@ export class Keyboard implements Subject {
    * where the page ends. A command on an approval's card that does not fit is
    * one too. Whether there was a page to move.
    */
-  private page(way: 1 | -1): boolean {
+  private page(way: 1 | -1, rows?: number): boolean {
     const card = scrollable(this.deps.reach('card'))
     const area = card ? 'card' : 'page'
     const reach = this.deps.reach(area)
     if (!scrollable(reach)) return false
-    const moved = scrollBy(this.wire.state, area, way * Math.max(1, reach.shown - 1), reach)
+    const by = rows ?? Math.max(1, reach.shown - 1)
+    const moved = scrollBy(this.wire.state, area, way * by, reach)
     if (moved === this.wire.state) return true
     this.wire.put(moved)
     this.wire.draw()

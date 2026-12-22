@@ -1,26 +1,26 @@
  ▄▀   T A D E    Inbox  every project                          ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ INBOX  5 ●2       this Mac · 1 elsewhere █│                                                                 │                                           
-▌  5  │──────────────────────────────────────────█│  search › rankings-audit                         3 of 5   ‹  ›  │                                           
-▘ ▀▀▀ │ ▾ NEEDS YOU  2                           █│  ¶ a document to read and decide · waiting 1h                   │  UP NEXT  2                               
-──────│                                          █│                                                                 │                                           
-▖ ▄▄▄ │  ●! stripe-v15                      2m   █│   The ranking cache never expires: fix it in place, or          │  ◇ ledger-retry                        3h 
-▌  M  │     checkout                             █│   rebuild the index nightly?                                    │    checkout                               
-▘ ▀▀▀ │                                          █│                                                                 │    Leftover: a refund retried after a t…  
-▖ ▄▄▄ │  ●? Register the webhook on acme/… 14m   █│   Recommendation: Rebuild the index nightly.                    │                                           
-▌  V  │     tade › intake-webhooks               █│   Accept approves and starts work waiting for approval;         │  ✗ refunds                            25m 
-▘ ▀▀▀ │                                          █│   Reject records nothing follows.                               │    checkout                               
-  ▄▄▄ ┃ ▾ DOCUMENTS TO DECIDE  1                 █│                                                                 │    tests failed at 4f2a91c: refunds.tes…  
-   L  │                                          █│   ¶ audit.md  read it                                           │                                           
-  ▀▀▀ │ ▌ ¶ rankings-audit                  1h   █│                                                                 │                                           
-      │ ▌   search                               █│   1   Accept     2   Reject                                     │                                           
-      │                                          █│                                                                 │                                           
-      │ ▾ PROPOSALS AND REQUESTS  1              █│   ───────────────────────────────────────────────────────────   │                                           
-      │                                          █│     Answer in your own words…                                   │                                           
-      │   ◇ ledger-retry                    3h   ▕│   ───────────────────────────────────────────────────────────   │                                           
-      │     checkout                             ▕│                                                                 │                                           
-      │                                          ▕│    Read it    Open agent    Hand to Tade    Later               │                                           
-      │ ▾ RED CHECKS  1                          ▕│                                                                 │                                           
+▖ ▄▄▄ │ INBOX  5 ●2       this Mac · 1 elsewhere █│                                                                █│                                           
+▌  5  │──────────────────────────────────────────█│  search › rankings-audit                        3 of 5   ‹  ›  █│                                           
+▘ ▀▀▀ │ ▾ NEEDS YOU  2                           █│  ¶ a document to read and decide · waiting 1h                  █│  UP NEXT  2                               
+──────│                                          █│                                                                █│                                           
+▖ ▄▄▄ │  ●! stripe-v15                      2m   █│   The ranking cache never expires: fix it in place, or         █│  ◇ ledger-retry                        3h 
+▌  M  │     checkout                             █│   rebuild the index nightly?                                   █│    checkout                               
+▘ ▀▀▀ │                                          █│                                                                █│    Leftover: a refund retried after a t…  
+▖ ▄▄▄ │  ●? Register the webhook on acme/… 14m   █│   Recommendation: Rebuild the index nightly.                   █│                                           
+▌  V  │     tade › intake-webhooks               █│   Accept approves and starts work waiting for approval;        █│  ✗ refunds                            25m 
+▘ ▀▀▀ │                                          █│   Reject records nothing follows.                              █│    checkout                               
+  ▄▄▄ ┃ ▾ DOCUMENTS TO DECIDE  1                 █│                                                                █│    tests failed at 4f2a91c: refunds.tes…  
+   L  │                                          █│   ¶ audit.md  read it                                          █│                                           
+  ▀▀▀ │ ▌ ¶ rankings-audit                  1h   █│                                                                █│                                           
+      │ ▌   search                               █│   1   Accept     2   Reject                                    █│                                           
+      │                                          █│                                                                █│                                           
+      │ ▾ PROPOSALS AND REQUESTS  1              █│   ──────────────────────────────────────────────────────────   █│                                           
+      │                                          █│     Answer in your own words…                                  █│                                           
+      │   ◇ ledger-retry                    3h   ▕│   ──────────────────────────────────────────────────────────   █│                                           
+      │     checkout                             ▕│                                                                ▕│                                           
+      │                                          ▕│    Read it    Open agent    Hand to Tade    Later              ▕│                                           
+      │ ▾ RED CHECKS  1                          ▕│                                                                ▕│                                           
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

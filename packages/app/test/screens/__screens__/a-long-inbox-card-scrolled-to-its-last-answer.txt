@@ -1,0 +1,34 @@
+ ▄▀   T A D E    Inbox  every project                          ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+▖ ▄▄▄ │ INBOX  5 ●2       this Mac · 1 elsewhere █│   Mock-ups for all three are in mockups/index.html.            ▕│                                           
+▌  5  │──────────────────────────────────────────█│   Each option below is recorded as your answer and carried     ▕│                                           
+▘ ▀▀▀ │ ▾ NEEDS YOU  3                           █│   out by Tade.                                                 ▕│  UP NEXT  2                               
+──────│                                          █│                                                                ▕│                                           
+▖ ▄▄▄ │  ●! stripe-v15                      2m   █│   ¶ audit.md  read it                                          ▕│  ◇ ledger-retry                        3h 
+▌  M  │     checkout                             █│                                                                ▕│    checkout                               
+▘ ▀▀▀ │                                          █│   1   A, tidy only                                             ▕│    Leftover: a refund retried after a t…  
+▖ ▄▄▄ │  ●? Register the webhook on acme/… 14m   █│                                                                ▕│                                           
+▌  V  │     tade › intake-webhooks               █│   2   B, and remove the ten keys    ★ recommended              ▕│  ✗ refunds                            25m 
+▘ ▀▀▀ │                                          █│                                                                █│    checkout                               
+  ▄▄▄ ┃ ▌ ¶ Which settings redesign: tidy … 1h   █│   3   C, Tade as the front door                                █│    tests failed at 4f2a91c: refunds.tes…  
+   L  │ ▌   search › rankings-audit              █│                                                                █│                                           
+  ▀▀▀ │                                          █│   ──────────────────────────────────────────────────────────   █│                                           
+      │ ▾ PROPOSALS AND REQUESTS  1              █│     Answer in your own words…                                  █│                                           
+      │                                          █│   ──────────────────────────────────────────────────────────   █│                                           
+      │   ◇ ledger-retry                    3h   █│                                                                █│                                           
+      │     checkout                             █│    Read it    Open agent    Hand to Tade    Later              █│                                           
+      │                                          █│                                                                █│                                           
+      │ ▾ RED CHECKS  1                          ▕│   1–3 pick · y recommended · j/k next · l later                █│                                           
+      │                                          ▕│   t hand to Tade · o open · x tick · type to answer            █│                                           
+      │   ✗ refunds                        25m   ▕│                                                                █│                                           
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                                                                
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                                                          type, or hold    ctrl   +   space   
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Extensions     Settings     Mute     Keep awake       away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

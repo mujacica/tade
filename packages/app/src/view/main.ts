@@ -63,7 +63,7 @@ export function renderMain(
     if (chosen) {
       const edge = { kind: 'divider', edge: 'next' } as const
       const lit = state.resizing === 'next' || sameTarget(state.hover, edge)
-      return renderDecision(frame, chosen, width, height, skin, pointer, nextWidth, lit)
+      return renderDecision(frame, chosen, width, height, skin, pointer, nextWidth, lit, state)
     }
     // Nothing chosen, or nothing waits: the Inbox's pane is the mark alone —
     // never the agent that happened to be open before, and nothing to press.
