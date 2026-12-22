@@ -624,7 +624,15 @@ devices are phones and browsers, and the one way to another Tade is a Tade Serve
 - **Nothing reloads a page somebody is typing in.** The serving worker never calls `skipWaiting`
   on install; the page tells a waiting one to take over only where it is `untouched` — on opening,
   on a look, on a `reload` frame — and otherwise it is a bar with a button, and the swap happens on
-  a press (`test/shell-follow-client.test.ts`). The
+  a press (`test/shell-follow-client.test.ts`). **A page knows it is behind** without a watch:
+  `/api/devices` names the shell served now (`Keeping.version`), the worker names the one it
+  served the page from while it still holds that copy (`servedVersion`), and the page compares
+  them at opening and after every reconnection — which is what a reload of Tade is (`behind`).
+  Quiet, it refreshes; otherwise it is *Away has a new version* with Refresh, its own bar, apart
+  from the restart bar (Tade's code). Refresh drops the shell's copies (never the view, never the
+  registration, which holds notifications), so a stuck worker cannot keep a home-screen app old;
+  a worker told to take over that does not within 4 s is treated the same way. The restart bar's
+  × is kept per version, or for a `reloadOwed` with none, per run (the snapshot's `epoch`). The
   *uninstalling* worker does skip, and it is not an exception: it serves nothing and claims
   nothing, so there is no swap — made to wait it would sit behind that button for as long as a tab
   stayed open, and the removal would never happen.

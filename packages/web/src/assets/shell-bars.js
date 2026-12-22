@@ -40,19 +40,14 @@ export function shellBars(standing, does) {
       press: { said: 'Reload', does: does.reload },
     })
   }
-  // **A bar with a button and never a reload.** The page may be holding a note
-  // somebody typed on a train, and there is no version of *we reloaded and
-  // lost it* worth a fresher stylesheet — so the worker waits (`sw.js` never
-  // calls `skipWaiting` on install), this says so, and the swap happens on a
-  // press. The second line is the half people need before they dare press it.
+  // This page, not Tade: a quiet page takes it itself (`boot.js`'s `behind`).
   if (standing.newer) {
     said.push({
       key: 'update',
       tone: 'is-stale',
       glyph: '↑',
-      lead: 'A new version of this page is ready.',
-      under: 'Nothing reloads until you tap. Anything you have typed stays where it is.',
-      press: { said: 'Reload', does: does.update },
+      lead: 'Away has a new version.',
+      press: { said: 'Refresh', does: does.update },
     })
   }
   return said

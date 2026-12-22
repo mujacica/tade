@@ -67,7 +67,17 @@ describe('the shell’s own bars', () => {
     const [changed] = shellBars({ ...NONE, changed: true }, DOES)
     const [update] = shellBars({ ...NONE, newer: true }, DOES)
     expect(changed?.press?.said).toBe('Reload')
-    expect(update?.press?.said).toBe('Reload')
+    expect(update?.press?.said).toBe('Refresh')
+  })
+
+  it('says a new Away apart from Tade’s own code, each with its own press', () => {
+    const [restart, update] = shellBars({ ...NONE, restart: true, theirs: true, newer: true }, DOES)
+    expect(restart?.lead).toBe('Tade’s code changed since it started.')
+    expect(restart?.press?.does).toBe(DOES.restart)
+    expect(update?.lead).toBe('Away has a new version.')
+    expect(update?.press?.does).toBe(DOES.update)
+    // The page's own bar waits for its press; only the restart bar is news to put away.
+    expect(update?.shut).toBeUndefined()
   })
 })
 
@@ -97,6 +107,13 @@ describe('the restart bar', () => {
     expect(restartPutAway('0.6.0', null)).toBe(false)
     expect(restartPutAway('0.6.0', '0.6.0')).toBe(true)
     expect(restartPutAway('0.7.0', '0.6.0')).toBe(false)
+  })
+
+  it('stays put away for the run a reload is owed in, and comes back once Tade starts again', () => {
+    // A reload owed names no version: its × is kept for the snapshot's epoch,
+    // which is what put it away on the phone that pressed it (`boot.js`'s `restartKey`).
+    expect(restartPutAway('e1', 'e1')).toBe(true)
+    expect(restartPutAway('e2', 'e1')).toBe(false)
   })
 
   it('reads the version a restart frame names, and none from one that names none', () => {

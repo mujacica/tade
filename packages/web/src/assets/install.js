@@ -149,24 +149,59 @@ function askAgain(reg) {
   })
 }
 
-/** A shell waiting behind the one in charge: taken where the page is quiet, else the bar. */
-function pending(reg, told, quiet) {
-  const waiting = reg.waiting ?? null
-  if (waiting === null || navigator.serviceWorker.controller === null) return
-  if (quiet()) swap(waiting)
-  else told('update')
+/**
+ * A shell waiting behind the one in charge: taken where the page is quiet, or
+ * came from the machine rather than that one's copy (a refresh), else the bar.
+ */
+async function pending(reg, told, quiet) {
+  const waiting = navigator.serviceWorker.controller && reg.waiting
+  if (waiting) quiet() || !(await servedVersion()) ? swap(waiting) : told('update')
 }
 
 let swapping = false
 
-/** Tell a waiting worker to take over, and reload once it has — never before, which would land on the old shell. */
+/** A waiting worker takes over, then a reload; too slow, without the copies. */
 function swap(waiting) {
   if (swapping) return
   swapping = true
-  navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), {
-    once: true,
-  })
+  navigator.serviceWorker.addEventListener('controllerchange', () => location.reload())
+  setTimeout(refreshShell, 4e3)
   waiting.postMessage({ tade: 'update' })
+}
+
+/**
+ * Come up to the machine's shell: the copies dropped (never the view) and the
+ * page reloaded from the machine, where a waiting worker is taken (`pending`).
+ */
+export async function refreshShell() {
+  for (const name of installable() ? await caches.keys() : [])
+    if (name.startsWith(`${CACHE_PREFIX}shell-`)) await caches.delete(name)
+  location.reload()
+}
+
+/** The shell this page's worker served while it holds that copy, else falsy. */
+export function servedVersion() {
+  const controller = navigator.serviceWorker?.controller
+  return new Promise((resolve) => {
+    setTimeout(resolve, 1e3)
+    if (!controller) return
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = (event) => resolve(event.data)
+    controller.postMessage({ tade: 'version' }, [port2])
+  })
+}
+
+let loadedFrom = null
+
+/**
+ * The machine names the shell it serves (`/api/devices`): a newer one than
+ * this page came from is taken where the page is `quiet`, else `told`, for the
+ * bar. What a home-screen app, seldom navigated, needs after Tade reloads. No
+ * loop: a refreshed page came from the machine, its copy gone.
+ */
+export async function behind(serving, quiet, told) {
+  loadedFrom ||= (await servedVersion()) || serving
+  if (serving !== loadedFrom) quiet() ? refreshShell() : told()
 }
 
 /**
@@ -195,21 +230,6 @@ function watch(reg, told, quiet) {
       if (coming.state === 'installed') pending(reg, told, quiet)
     })
   })
-}
-
-/**
- * Take the update, pressed on the bar — the way a page that was typed into
- * takes one. The worker is told to stop waiting and the reload waits for it
- * to be in charge (`swap`).
- */
-export async function takeUpdate() {
-  const reg = await registered()
-  const waiting = reg?.waiting ?? null
-  if (waiting === null) {
-    location.reload()
-    return
-  }
-  swap(waiting)
 }
 
 /** Everything this device keeps, gone — from the page, each half tried on its own. */

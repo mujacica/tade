@@ -93,6 +93,9 @@ class FakeCaches {
   async delete(name: string): Promise<boolean> {
     return this.all.delete(name)
   }
+  async match(url: string, opts: { cacheName: string }): Promise<string | undefined> {
+    return this.all.get(opts.cacheName)?.held.get(url)
+  }
 }
 
 interface Scope {
@@ -179,7 +182,7 @@ function run(shell: Shell, caches: FakeCaches, offline = false) {
     pages,
     install: () => fire('install', {}),
     activate: () => fire('activate', {}),
-    message: (data: unknown) => fire('message', { data }),
+    message: (data: unknown, ports: unknown[] = []) => fire('message', { data, ports }),
     /** A notification arrived. `data` is the payload, as a browser hands it. */
     push: (payload: unknown, over: { broken?: boolean; none?: boolean } = {}) =>
       fire('push', {
@@ -407,6 +410,23 @@ describe('upgrading, rolling back, and being turned off', () => {
     expect(worker.state.skipped).toBe(0)
     await worker.message({ tade: 'update' })
     expect(worker.state.skipped).toBe(1)
+  })
+
+  it('names the shell it serves to a page that asks, while it still holds that copy', async () => {
+    // How a page knows it is behind the machine (`install.js`'s `servedVersion`),
+    // and that a page loaded after its copy was dropped came from the machine.
+    const { shell, caches } = machineServing(SECOND)
+    const worker = run(shell, caches)
+    await worker.install()
+    const told: unknown[] = []
+    const port = { postMessage: (said: unknown) => told.push(said) }
+    await worker.message({ tade: 'version' }, [port])
+    await vi.waitFor(() => expect(told).toEqual([shell.version]))
+    await caches.delete(shell.cache)
+    await worker.message({ tade: 'version' }, [port])
+    await vi.waitFor(() => expect(told).toHaveLength(2))
+    expect(told[1]).toBeFalsy()
+    expect(worker.state.skipped).toBe(0)
   })
 
   it('takes the place of the old site at once, so the next opening is the Desk', async () => {

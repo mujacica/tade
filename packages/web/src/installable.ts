@@ -245,6 +245,12 @@ export interface Keeping {
    * (`pushing.ts` has the argument).
    */
   notifying: Notifying
+  /**
+   * The version of the shell this machine serves now (`shellOf`): what a page
+   * compares with the one it was loaded from, to know it is behind and come
+   * up to it (`install.js`'s `servedVersion`). A hash, never a name.
+   */
+  version?: string
 }
 
 /** What a surface means for a page, which is three facts and no settings. */

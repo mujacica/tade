@@ -550,6 +550,8 @@ describe('what a device is told about keeping anything', () => {
       install: true,
       keepsView: true,
       notifying: { offered: false, key: '' },
+      // The shell it serves, so a page loaded from an older one knows it is behind.
+      version: expect.stringMatching(/^[\w-]{16}$/),
     })
   })
 
@@ -561,6 +563,8 @@ describe('what a device is told about keeping anything', () => {
       install: false,
       keepsView: false,
       notifying: { offered: false, key: '' },
+      // The shell it serves, so a page loaded from an older one knows it is behind.
+      version: expect.stringMatching(/^[\w-]{16}$/),
     })
   })
 })

@@ -415,7 +415,13 @@ declare module '*/assets/install.js' {
   ): Promise<'on' | 'off' | 'insecure' | 'untrusted' | 'cannot'>
   export function shellChanged(quiet: () => boolean): Promise<'asked' | 'reload' | 'held'>
   export function refusedFor(err: unknown, protocol: string | undefined): 'untrusted' | 'cannot'
-  export function takeUpdate(): Promise<void>
+  export function refreshShell(): Promise<void>
+  export function behind(
+    serving: string | undefined,
+    quiet: () => boolean,
+    told: () => void,
+  ): Promise<void>
+  export function servedVersion(): Promise<string | false | null | undefined>
   export function forget(): Promise<void>
 }
 

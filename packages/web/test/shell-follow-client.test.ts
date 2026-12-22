@@ -22,8 +22,20 @@ function browser(waiting: boolean) {
     },
     addEventListener: () => {},
   }
+  // The worker in charge: it names the shell it served this page from (`servedVersion`).
+  const controller = {
+    postMessage: (_: unknown, [port]: [{ postMessage: (one: unknown) => void }]) =>
+      port.postMessage('served'),
+  }
+  vi.stubGlobal(
+    'MessageChannel',
+    class {
+      port1: { onmessage?: (event: { data: unknown }) => void } = {}
+      port2 = { postMessage: (data: unknown) => this.port1.onmessage?.({ data }) }
+    },
+  )
   const serviceWorker = {
-    controller: {},
+    controller,
     getRegistration: async () => reg,
     addEventListener: (name: string, on: Listener) => {
       heard.set(name, [...(heard.get(name) ?? []), on])
@@ -132,5 +144,87 @@ describe('the page’s files changed on the machine', () => {
     const { shellChanged } = await page()
     expect(await shellChanged(() => true)).toBe('reload')
     expect(await shellChanged(() => false)).toBe('held')
+  })
+})
+
+/** A device's caches, as many as `refreshShell` and `servedVersion` use. */
+function cachesOf(names: string[]) {
+  const held = new Set(names)
+  const store = {
+    keys: async () => [...held],
+    match: async (_: string, { cacheName }: { cacheName: string }) =>
+      held.has(cacheName) ? {} : undefined,
+    delete: async (name: string) => held.delete(name),
+  }
+  vi.stubGlobal('caches', store)
+  return held
+}
+
+describe('a page behind the machine’s Away', () => {
+  it('drops the stale copy and reloads from the machine where no worker waits', async () => {
+    const there = browser(false)
+    const held = cachesOf(['tade-shell-old', 'tade-view'])
+    const { refreshShell } = await page()
+    await refreshShell()
+    // The kept view and the worker stay: only the shell's copies go.
+    expect([...held]).toEqual(['tade-view'])
+    expect(there.reloads()).toBe(1)
+  })
+
+  it('never waits for ever on a worker that does not take over (a home-screen app)', async () => {
+    vi.useFakeTimers()
+    const there = browser(true)
+    const held = cachesOf(['tade-shell-old'])
+    const { startInstall } = await page()
+    await startInstall(
+      { install: true },
+      () => {},
+      () => true,
+    )
+    expect(there.said).toEqual([{ tade: 'update' }])
+    expect(there.reloads()).toBe(0)
+    await vi.advanceTimersByTimeAsync(5_000)
+    // Its copy dropped, the reload is the machine's.
+    expect([...held]).toEqual([])
+    expect(there.reloads()).toBe(1)
+  })
+
+  it('asks its worker which shell served it, and says none where nobody answers', async () => {
+    browser(false)
+    const { servedVersion } = await page()
+    expect(await servedVersion()).toBe('served')
+    // A worker from before it could answer: nothing, after a moment.
+    vi.stubGlobal('navigator', { serviceWorker: { controller: { postMessage: () => {} } } })
+    vi.useFakeTimers()
+    const none = servedVersion()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(await none).toBeFalsy()
+  })
+
+  it('takes a newer Away by itself where the page is quiet, and says so where it is not', async () => {
+    const there = browser(false)
+    cachesOf(['tade-shell-old'])
+    const { behind } = await page()
+    const told: string[] = []
+    // The shell its worker served it from: nothing behind while the machine names it.
+    await behind(
+      'served',
+      () => false,
+      () => told.push('newer'),
+    )
+    expect(told).toEqual([])
+    await behind(
+      'v2',
+      () => false,
+      () => told.push('newer'),
+    )
+    expect(told).toEqual(['newer'])
+    expect(there.reloads()).toBe(0)
+    await behind(
+      'v2',
+      () => true,
+      () => told.push('newer'),
+    )
+    await vi.waitFor(() => expect(there.reloads()).toBe(1))
   })
 })

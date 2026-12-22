@@ -565,7 +565,10 @@ export function webServer(opts: ServerOptions): WebServer {
             // page that asked before that happened and cached *no key* would
             // never draw the control again. Never allowed to throw a request
             // over — the safe answer is that nothing is offered.
-            keepingOf(opts.surface, asked(opts.vapid, '')),
+            // With the version of the shell served now, so a page loaded from an
+            // older one — a home-screen app's copy across a reload of Tade —
+            // knows it is behind (`install.js`'s `servedVersion`).
+            { ...keepingOf(opts.surface, asked(opts.vapid, '')), version: await files.version() },
             passkeyStanding(device, verdict.origin, opts.surface, now()),
           ),
         )

@@ -3,7 +3,7 @@ import { promisify } from 'node:util'
 import { brotliCompress, constants, gzip } from 'node:zlib'
 import { type Asset, assetFor, matchesEtag, readAssets, WORKER_FILE } from './assets.ts'
 import { headersFor } from './headers.ts'
-import { PAGES, type Served, servedWorker } from './installable.ts'
+import { PAGES, type Served, servedWorker, shellOf } from './installable.ts'
 import { header } from './request.ts'
 
 // The two answers that are a file: one out of the folder, and one with a line
@@ -35,6 +35,11 @@ export interface Files {
   worker(req: IncomingMessage, res: ServerResponse): Promise<boolean>
   /** Every file, read once and shared: `listen` asks, so no first request waits for the folder. */
   read(): Promise<ReadonlyMap<string, Asset>>
+  /**
+   * The version of the shell these files are (`shellOf`), whatever the setting:
+   * what a page compares with the one it was served, to know it is behind.
+   */
+  version(): Promise<string>
   /** Forget what was read, so the next request reads the folder again. */
   reset(): void
   /**
@@ -71,6 +76,7 @@ export function filesFor(opts: { serving: boolean; reading?: typeof readAssets }
   let assets: Promise<ReadonlyMap<string, Asset>> | null = null
   let packed = packing()
   let worker: Served | null = null
+  let version: { of: ReadonlyMap<string, Asset>; is: string } | null = null
   function read(): Promise<ReadonlyMap<string, Asset>> {
     if (assets !== null) return assets
     const made: Promise<ReadonlyMap<string, Asset>> = reading().catch((error: unknown) => {
@@ -83,6 +89,12 @@ export function filesFor(opts: { serving: boolean; reading?: typeof readAssets }
   }
   return {
     read,
+    async version() {
+      const all = await read()
+      // Hashed once per read of the folder: the files decide it, and nothing else.
+      if (version?.of !== all) version = { of: all, is: shellOf(all, { serving: true }).version }
+      return version.is
+    },
     reset() {
       assets = null
       worker = null

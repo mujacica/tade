@@ -9,7 +9,7 @@ import { attentionAfter, countShown, notify } from '../attention.js'
 import { answersWith } from '../conversation.js'
 import { el, textIn } from '../dom.js'
 import { shortClockOf } from '../figures.js'
-import { forget, shellChanged, startInstall, takeUpdate } from '../install.js'
+import { behind, forget, refreshShell, shellChanged, startInstall } from '../install.js'
 import { connectionOf, outsideOf, standingOf } from '../live.js'
 import { countsOf, forgetView, readView, saveView } from '../offline.js'
 import { mustLogIn, passkeys } from '../passkey.js'
@@ -704,8 +704,8 @@ function barsNow(how, now) {
       {
         refused,
         copyHidden: copyBar.hidden(),
-        restart: restart !== null || held.store.you?.reloadOwed === true,
-        hidden: restartPutAway(restart, restartHidden),
+        restart: restartKey() != null,
+        hidden: restartPutAway(restartKey(), restartHidden),
         theirs: actsOf(held.session).steer,
         restarting: restarting.standing(),
         changed,
@@ -713,13 +713,13 @@ function barsNow(how, now) {
       },
       {
         reload: () => location.reload(),
-        update: () => void takeUpdate(),
+        update: () => void refreshShell(),
         trust: copyBar.trust,
         hideCopy: copyBar.hideCopy,
         restart: () => void offerReload(restarting, ctx, paint),
         hide: () => {
-          restartHidden = restart
-          if (restart) keepRestartHidden(restart)
+          restartHidden = restartKey()
+          keepRestartHidden(restartHidden)
           if (!restarting.going()) restarting.back()
           paint()
         },
@@ -739,8 +739,11 @@ function barsNow(how, now) {
 function tookDevices(body) {
   held.session = body.you
   held.shell = body.shell ?? null
+  void behind(held.shell?.version, untouched, told)
 }
 
+// The restart bar's × is kept for its version, else this run's owed reload.
+const restartKey = () => restart ?? (held.store.you?.reloadOwed && held.store.fresh?.epoch)
 /** Where this device stands, on the Desk: a login that ran out is the login screen again. */
 function stillIn(body) {
   tookDevices(body)
@@ -769,12 +772,13 @@ const link = stream(held.store, ask, {
     broke = said
   },
   back: () => {
-    // A Tade back says again for itself whether a newer one is on disk; what
-    // the bar was put away for stays put away.
+    // A Tade back says again whether a newer one is on disk, and perhaps serves
+    // a new Away (`behind`); what the bar was put away for stays put away.
     restart = null
     if (restartHidden === '') restartHidden = restartHiddenKept()
     restarting.back()
     talk.back()
+    void freshen()
   },
   ending: () => {
     if (!restarting.going()) return false
@@ -826,16 +830,15 @@ function answered(mine) {
 }
 
 /** Register or refresh the page's copy, and clear a kept view nobody may keep; a refusal said only where one is offered. */
+// A newer shell (`update`), or none: the bar, drawn where the page is open.
+function told(what = 'update') {
+  newer = what === 'update'
+  if (held.session !== null) paint()
+}
+
 async function installed() {
   if (held.shell !== null && held.shell.keepsView !== true) await forgetView()
-  const how = await startInstall(
-    held.shell,
-    (what) => {
-      newer = what === 'update'
-      if (held.session !== null) paint()
-    },
-    untouched,
-  )
+  const how = await startInstall(held.shell, told, untouched)
   const offered = held.shell?.install === true
   refused = offered && ['insecure', 'untrusted', 'cannot'].includes(how) ? how : null
   if (refused !== null && held.session !== null) paint()
