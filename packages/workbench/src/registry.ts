@@ -81,6 +81,12 @@ export type MakeDriver = (
  * of activity are unchanged.
  */
 export const DEFAULT_OUTPUT_SAMPLE_MS = 30_000
+/**
+ * Why an agent's lane is gone when its agent is not: the lane was a view that ended with the window,
+ * and the agent works on in its host. On 22 December a reload wrote "lanes do not outlive Tade" for
+ * every agent while all of them were still working there, which read as the reload killing them.
+ */
+export const HELD_ON = 'gone: only its view, which ended with the window; its agent works on'
 
 /** The least time between two times a lane's driver is told it was used here (`used`). */
 export const USED_MS = 1_000
@@ -183,6 +189,11 @@ export interface LaneRegistryOptions {
   path: string
   /** How often per lane output is summarised into the event log. */
   outputSampleMs?: number
+  /**
+   * The runs the harnesses keep working whether or not a lane is open on them (`held`), asked when
+   * a lane is gone on open: null where none could say. An agent's lane may be only a view of it.
+   */
+  held?: () => Promise<ReadonlySet<string> | null>
 }
 
 export class LaneRegistry {
@@ -196,6 +207,7 @@ export class LaneRegistry {
   private readonly home: string
   private readonly path: string
   private readonly outputSampleMs: number
+  private readonly held: (() => Promise<ReadonlySet<string> | null>) | undefined
   private saving: Promise<unknown> = Promise.resolve()
   /** Whether this window has already said that nothing here can give way. */
   private saidNoNice = false
@@ -206,6 +218,7 @@ export class LaneRegistry {
     this.home = opts.home
     this.path = opts.path
     this.outputSampleMs = opts.outputSampleMs ?? DEFAULT_OUTPUT_SAMPLE_MS
+    this.held = opts.held
   }
 
   static async open(opts: LaneRegistryOptions): Promise<LaneRegistry> {
@@ -246,6 +259,19 @@ export class LaneRegistry {
   private async reconcile(): Promise<void> {
     const reachable = await this.reachable()
     const parsed = LaneFile.safeParse(await readJson(this.path))
+    // Asked once, and only when a lane went with the window: what its harness still holds.
+    let held: Promise<ReadonlySet<string> | null> | null = null
+    const heldNow = () => {
+      held ??= (this.held?.() ?? Promise.resolve(null)).catch(async (err: Error) => {
+        // Said, and every lane gone is then said as the driver has it: nothing taken for held.
+        await this.log.append({
+          type: 'warning',
+          detail: { message: `could not ask which agents their host still holds: ${err.message}` },
+        })
+        return null
+      })
+      return held
+    }
     for (const stored of parsed.success ? parsed.data.lanes : []) {
       // A lane file outlives the harness that wrote it. Heal a retired name as
       // config does, so every later stop or reopen asks the adapter there is;
@@ -277,7 +303,13 @@ export class LaneRegistry {
           type: 'lane_exited',
           lane: lane.id,
           task: lane.task,
-          detail: { reason: this.lostReason(), pid: lane.pid },
+          detail: {
+            reason:
+              lane.kind === 'agent' && (await heldNow())?.has(lane.id)
+                ? HELD_ON
+                : this.lostReason(),
+            pid: lane.pid,
+          },
         })
       }
     }

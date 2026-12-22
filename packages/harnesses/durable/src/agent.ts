@@ -6,9 +6,11 @@ import type { Models } from '@earendil-works/pi-ai'
 import { createModels } from '@earendil-works/pi-ai/models'
 import {
   type Conversation,
+  ConversationBusy,
   createRegistry,
   defineExtension,
   Harness,
+  LiveDoc,
   type Report,
   type TaskId,
   type WatchCall,
@@ -945,5 +947,42 @@ export class Agent {
     this.sayStarted()
     // Never `idle` with its first instruction about to start a turn.
     if (!busy) this.up({ type: this.watcher.working ? 'turn_started' : 'idle' })
+    if (!busy) void this.carryOn(harness, root, model)
+  }
+
+  /**
+   * Carry on the run the host before this one left cut off, whatever its route. A run resumed
+   * where its provider had not loaded yet ends `no_model`, and one cut off past its retries ends
+   * `interrupted`: neither is anything the work or a person said, and on 22 December four agents on
+   * OpenRouter sat idle after a host handover until somebody typed "Continue" — Claude Code's
+   * provider is there from the first instant, so the Claude ones never met it. Once, at the first
+   * idle after opening, with the model reached again; a run that ended any other way — stopped by
+   * a person, refused by its provider, a crash loop — is left as it ended.
+   */
+  private async carryOn(harness: Harness, root: Conversation, model: ModelRef | null) {
+    try {
+      await root.waitForIdle(context)
+      if (this.ending) return
+      const failure = (await harness.snapshot(LiveDoc, root.id, context))?.runFailure
+      if (!model || !failure || !CARRIED_ON.has(failure.reason)) return
+      await this.reach(model)
+      if (!this.models.getModel(model.provider, model.modelId)) {
+        this.show({
+          kind: 'problem',
+          text: `its run was cut off and ${refName(model)} is not available here, so it waits`,
+        })
+        return
+      }
+      if (this.ending) return
+      this.show({ kind: 'note', text: 'carrying on where its run was cut off' })
+      await root.submit({ type: 'continue' }, context)
+    } catch (err) {
+      // Busy again — somebody said something first — is carrying on already.
+      if (err instanceof ConversationBusy || this.ending) return
+      this.trouble('could not carry on where its run was cut off', err as Error)
+    }
   }
 }
+
+/** How a cut-off run may have ended that says nothing about its work: what `carryOn` goes on from. */
+const CARRIED_ON: ReadonlySet<string> = new Set(['no_model', 'interrupted'])

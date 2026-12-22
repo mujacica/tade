@@ -7,7 +7,7 @@ import { PtyDriver } from '@tade/drivers-pty'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { EventLog } from '../src/events.ts'
-import { LaneRegistry } from '../src/registry.ts'
+import { HELD_ON, LaneRegistry } from '../src/registry.ts'
 
 // Closing Tade and opening it again, which is the ordinary thing that happens
 // to it. Whether the agents are still there afterwards is the difference
@@ -155,6 +155,36 @@ describe('the lane registry, across a restart', () => {
 
       const exits = (await log.read({ limit: 100 })).filter((e) => e.type === 'lane_exited')
       expect(String(exits.at(-1)?.detail?.reason)).toContain('do not outlive Tade')
+    })
+
+    it('says an agent works on when only its view went with the window, and its host still holds it', async () => {
+      // 22 December: a reload wrote "lanes do not outlive Tade" for twenty agents while every one
+      // of them was working in its agent host, a lane being only a view of one.
+      const first = await session(new PtyDriver({ scrollback: 200 }))
+      await lane(first, 'app/refunds/agent')
+      await lane(first, 'app/search/agent')
+      await first.detach()
+      let asked = 0
+      const second = await LaneRegistry.open({
+        driver: new PtyDriver({ scrollback: 200 }),
+        log,
+        home,
+        path,
+        held: async () => {
+          asked++
+          return new Set(['app/refunds/agent'])
+        },
+      })
+      open.push(second)
+
+      const exits = (await log.read({ limit: 100 })).filter((e) => e.type === 'lane_exited')
+      const reason = (lane: string) => String(exits.find((e) => e.lane === lane)?.detail?.reason)
+      expect(reason('app/refunds/agent')).toBe(HELD_ON)
+      // One its host does not hold is gone as the driver says, and the host is asked once.
+      expect(reason('app/search/agent')).toContain('do not outlive Tade')
+      expect(asked).toBe(1)
+      // Still marked lost, so the window opens a view on it again (`reopenLost`).
+      expect(second.get('app/refunds/agent' as LaneId)?.lost).toBe(true)
     })
 
     it('forgets a dead lane once its task is gone, and keeps one whose task is still there', async () => {

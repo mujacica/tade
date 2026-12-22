@@ -193,7 +193,13 @@ import { finishedAlready } from './done-once.ts'
 import { chooseDriver, troubleSaid } from './driver-choice.ts'
 import { EventLog, type EventStore } from './events.ts'
 import { type FoundWork, fireAgentSchedule, makeFoundWork } from './found.ts'
-import { accountKey, adapterKey, HARNESS_ADAPTERS, type HarnessOptions } from './harnesses.ts'
+import {
+  accountKey,
+  adapterKey,
+  HARNESS_ADAPTERS,
+  type HarnessOptions,
+  heldByHarnesses,
+} from './harnesses.ts'
 import { takeBackOwnIgnore } from './ignore.ts'
 import { type Taken, takeIntake } from './intake.ts'
 import { type HomeLock, lockHome } from './lock.ts'
@@ -768,7 +774,6 @@ export class Workbench {
       })
       if (warning) await log.append({ type: 'warning', detail: { message: warning } })
       const lanes = join(opts.home, 'lanes.json')
-      const registry = await LaneRegistry.open({ driver, log, home: opts.home, path: lanes })
       if (!loaded.ok) {
         await log.append({
           type: 'warning',
@@ -806,6 +811,15 @@ export class Workbench {
       const adapters: Record<string, WorkerAdapter> = Object.fromEntries(
         Object.entries(harnesses).map(([id, make]) => [id, make(harnessOptions)]),
       )
+      // Opened once the harnesses are here, since an agent's lane may be only a view of it: what
+      // they still hold is asked, so a lane gone with the window is not said to be its agent gone.
+      const registry = await LaneRegistry.open({
+        driver,
+        log,
+        home: opts.home,
+        path: lanes,
+        held: () => heldByHarnesses(Object.values(adapters)),
+      })
       const defaultHarness = config.workers.routes[config.workers.default]?.harness ?? 'durable'
       const fallback = adapters[defaultHarness] ?? adapters.pi
       if (!fallback) throw new Error(`no harness called ${defaultHarness}`)

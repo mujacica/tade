@@ -62,6 +62,20 @@ export function accountKey(name: string): string {
   return `accounts.${name}.key`
 }
 
+/**
+ * The runs every harness that holds its agents itself (`held`) says it holds: null where none
+ * could say, so nothing is taken for held that was never asked.
+ */
+export async function heldByHarnesses(
+  adapters: readonly WorkerAdapter[],
+): Promise<ReadonlySet<string> | null> {
+  const asked = await Promise.all(
+    adapters.map((adapter) => adapter.held?.() ?? Promise.resolve(null)),
+  )
+  const runs = asked.filter((one): one is string[] => one !== null)
+  return runs.length > 0 ? new Set(runs.flat()) : null
+}
+
 export const HARNESS_ADAPTERS: Readonly<Record<string, (opts: HarnessOptions) => WorkerAdapter>> = {
   durable: (opts) => new DurableAdapter(opts),
 }
