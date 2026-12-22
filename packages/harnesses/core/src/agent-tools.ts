@@ -123,6 +123,33 @@ export const WAIT_TOOL = {
   },
 } as const
 
+/**
+ * How an agent finds what it, or another agent in its project, said and did before: what they
+ * were told, said, thought, ran and asked, out of each one's own record — never what a command
+ * printed. Answered by the window (`@tade/workbench`'s `said.ts`), limited to its own project.
+ */
+export const SEARCH_SAID_TOOL = {
+  name: 'tade_search_said',
+  description:
+    "Find what agents in your project said and did before — what each was told, said, thought, ran and asked — by words in it, newest first: what was tried last time, what an agent decided about something, which command it ran. Never what a command printed. Reads the agents' own records, so it finds what is gone from your own conversation too.",
+  parameters: {
+    type: 'object',
+    properties: {
+      text: {
+        type: 'string',
+        description: 'The words to look for: every one of them is in what is found, any case.',
+      },
+      task: {
+        type: 'string',
+        description: 'Only this agent: its task, as project/name or the name alone.',
+      },
+      limit: { type: 'number', description: 'How many to find, 20 unless said, 50 at most.' },
+    },
+    required: ['text'],
+    additionalProperties: false,
+  },
+} as const
+
 /** The tool an agent reports with before it finishes. */
 export const LEFTOVERS_TOOL = {
   name: 'tade_leftovers',

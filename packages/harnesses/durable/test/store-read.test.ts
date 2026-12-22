@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { answerSaid } from '../src/ask.ts'
 import { keptLimits, limitsIn, newer } from '../src/limits.ts'
-import { entryItems, liveEvents, PER, SCHEMA, workInStore } from '../src/store-read.ts'
+import { entryItems, findInStore, liveEvents, PER, SCHEMA, workInStore } from '../src/store-read.ts'
 import { aQuestion, aTurn, type Stored, stored, until } from './stored.ts'
 
 // A durable agent's work, read out of its Pi Durable store beside the Harness that writes it: what
@@ -187,6 +187,62 @@ describe('a durable agent’s work, out of its store', () => {
     const copy = join(tmp('tade-store-read-'), 'copy.sqlite')
     copyFileSync(path, copy)
     expect(all(copy, 100).events).toEqual(events)
+  })
+})
+
+describe('finding what it said and did', () => {
+  it('finds what it was told, thought, called and said by every word, newest first', async () => {
+    const { path } = await storeWith(3)
+    const { events } = all(path, 100)
+    const found = findInStore(path, { words: ['C1'], limit: 20 })
+    // Its thought and its call, and never the result that printed `c1`.
+    expect(found.map((one) => one.kind)).toEqual(['call', 'thought'])
+    for (const one of found) expect(events).toContainEqual(one)
+    const replies = findInStore(path, { words: ['answer', '.'], limit: 20 })
+    expect(replies.map((one) => (one.kind === 'reply' ? one.text : one.kind))).toEqual([
+      'Answer 2.',
+      'Answer 1.',
+      'Answer 0.',
+    ])
+    expect(findInStore(path, { words: ['question', '2'], limit: 20 })).toHaveLength(1)
+    expect(findInStore(path, { words: ['answer', 'nowhere'], limit: 20 })).toEqual([])
+  })
+
+  it('never finds what a command printed, however plainly it says the words', async () => {
+    const { path } = await storeWith(1)
+    const { events } = all(path, 100)
+    expect(events.some((one) => one.kind === 'result' && one.text.includes('c0'))).toBe(true)
+    expect(findInStore(path, { words: ['c0'], limit: 20 }).map((one) => one.kind)).not.toContain(
+      'result',
+    )
+  })
+
+  it('stops at its limit and carries on before a number', async () => {
+    const { path } = await storeWith(3)
+    const first = findInStore(path, { words: ['answer'], limit: 1 })
+    expect(first).toHaveLength(1)
+    const rest = findInStore(path, { words: ['answer'], limit: 20, before: first[0]?.n ?? 0 })
+    expect(rest.map((one) => (one.kind === 'reply' ? one.text : one.kind))).toEqual([
+      'Answer 1.',
+      'Answer 0.',
+    ])
+  })
+
+  it('finds a question it asked and what it was answered', async () => {
+    const dir = tmp('tade-store-find-')
+    const path = join(dir, 'agent.sqlite')
+    const one = await stored(path, dir, aQuestion('q1', 'Going with A.'))
+    open.push(one)
+    await one.asked('ask me', 'A')
+    const kinds = findInStore(path, { words: ['a or b'], limit: 20 }).map((event) => event.kind)
+    expect(kinds).toContain('question')
+  })
+
+  it('is nothing for a store that is not there, or no words at all', async () => {
+    expect(findInStore(join(tmp('tade-none-'), 'x.sqlite'), { words: ['a'], limit: 5 })).toEqual([])
+    const { path } = await storeWith(1)
+    expect(findInStore(path, { words: [], limit: 5 })).toEqual([])
+    expect(findInStore(path, { words: [' '], limit: 5 })).toEqual([])
   })
 })
 

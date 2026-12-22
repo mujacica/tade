@@ -128,6 +128,10 @@ export class FakeAdapter implements WorkerAdapter {
     return NO_WORK
   }
 
+  async findWork() {
+    return []
+  }
+
   async workThreads() {
     return []
   }

@@ -170,6 +170,25 @@ export interface RowSummaryView {
   links?: readonly { title: string; url: string }[]
 }
 
+/**
+ * One thing an agent said or did, with what came either side of it, as the panel a search result
+ * opens draws it (`panels/said`): each event already cleaned and made words on the thread that
+ * read it, and which of them was found.
+ */
+export interface SaidView {
+  /** Whose words: the agent's name, and its project. */
+  agent: string
+  project: string
+  events: readonly {
+    /** What it was, in a word: `told`, `said`, `thought`, `ran`, `got back`, `asked`. */
+    as: string
+    at: string | null
+    text: string
+  }[]
+  /** Which of them is the one found; null where it is no longer in the record. */
+  found: number | null
+}
+
 /** A commit on the branch, as the ACTIONS tab draws it. */
 export interface CommitView {
   sha: string
@@ -575,6 +594,7 @@ export interface Frame {
       | 'payers'
       | 'chats'
       | 'waits'
+      | 'saidView'
       | 'written'
       | 'setup'
       | 'extensionView'

@@ -212,6 +212,7 @@ import { READ_FOR_BOX, READ_FOR_BOX_TOOL } from './read-for-box.ts'
 import { type LaneRecord, LaneRegistry, type SpawnRequest } from './registry.ts'
 import { modelOnRoute } from './route-model.ts'
 import { settleRuns, taskGone } from './run-files.ts'
+import type { SaidSearch } from './said.ts'
 import {
   type CheckedLaunch,
   checkLaunch,
@@ -567,6 +568,11 @@ export class Workbench {
   private readonly boxed: BoxedAgents | null
   /** Where the orchestrator's turn was heard, asked when it makes a task (`held.via`). */
   private readonly heardVia: (() => TaskSource | null) | null
+  /**
+   * Searching what agents said and did, which the window answers on the thread it reads agents'
+   * records on (`useSaid`): what an agent's `tade_search_said` asks. Null until a window gives it.
+   */
+  said: SaidSearch | null = null
   /** The tasks whose agents this workbench started in a box, until they end or it stops them. */
   private readonly inBoxes = new Map<string, WorkerHandle>()
   /** The boxed tasks `stopAgent` is stopping: their agents' end is the stop's, not their own. */
@@ -796,7 +802,11 @@ export class Workbench {
           void takeTitle(opts.home, task, title, named).catch(() => {})
         },
         // A tool an agent calls runs in this process: Tade's own, or an extension's.
-        onExtensionCall: (call) => answerAgentTool({ ...opts, log, tasks: () => workbench }, call),
+        onExtensionCall: (call) =>
+          answerAgentTool(
+            { ...opts, log, tasks: () => workbench, said: () => workbench.said },
+            call,
+          ),
         onBoundary: (task) => workbench.bumps.consider(task),
         // And so does a second reading of what it is about to run. Left out
         // where there are no extensions, which is the gate Tade has on its own.
@@ -826,7 +836,11 @@ export class Workbench {
         ...(opts.held?.user ? { scope: opts.held.user } : {}),
         ...(opts.held?.via ? { heardVia: opts.held.via } : {}),
         // The same answer for an agent in a box, whose call comes over its node's link.
-        answerTool: (call) => answerAgentTool({ ...opts, log, tasks: () => workbench }, call),
+        answerTool: (call) =>
+          answerAgentTool(
+            { ...opts, log, tasks: () => workbench, said: () => workbench.said },
+            call,
+          ),
       })
       await log.append({
         type: 'tade_opened',
@@ -4555,6 +4569,11 @@ export class Workbench {
    * that run is on that task's lane (`Nodes.call`), which holds past a restart
    * of this Tade, as the agent does. Its text, or a throw the agent reads.
    */
+  /** The window's search of what agents said and did, for an agent's `tade_search_said`. */
+  useSaid(search: SaidSearch | null): void {
+    this.said = search
+  }
+
   answerAgentTool(call: ExtensionCall): Promise<string> {
     if (!this.answerTool) return Promise.reject(new Error('Tade runs no tools for agents here'))
     return this.answerTool(call)

@@ -34,7 +34,7 @@ serveWork(parentPort, ${make})
   doors.push(door)
   return door
 }
-const job = (over: Record<string, unknown> = {}): WorkJob =>
+const job = (over: Record<string, unknown> = {}): Extract<WorkJob, { kind: 'page' }> =>
   ({
     source: {
       harness: 'pi',
@@ -48,7 +48,7 @@ const job = (over: Record<string, unknown> = {}): WorkJob =>
     kind: 'page',
     wanted: { thread: null, record: null, before: null, after: null, limit: 5 },
     ...over,
-  }) as unknown as WorkJob
+  }) as unknown as Extract<WorkJob, { kind: 'page' }>
 const follow = (waitMs: number) =>
   job({ kind: 'follow', thread: null, cursor: { record: 'R', after: 0 }, waitMs })
 const never = new AbortController().signal

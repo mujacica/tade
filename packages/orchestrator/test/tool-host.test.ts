@@ -255,6 +255,60 @@ describe('where one task works', () => {
   })
 })
 
+describe('what agents said and did, for the orchestrator', () => {
+  let host: ToolHost | null = null
+  let client: Workbench | null = null
+
+  afterEach(async () => {
+    await host?.close()
+    await client?.close().catch(() => {})
+    host = null
+    client = null
+  })
+
+  it('is searched through the window, across any project or one, and said a line each', async () => {
+    const repo = mkrepo()
+    const home = tmp('tade-said-')
+    writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
+    const tade = await Workbench.open({ home, sessionsRoot: tmp('tade-sessions-') })
+    client = tade
+    const path = join(tmp('tade-tools-'), 'tools.sock')
+    host = await ToolHost.listen({ tade, path })
+    const search = async (params: Record<string, unknown>) => call(path, 'said/search', params)
+
+    // No window has given it a way to read agents' records: said, not answered with nothing.
+    expect((await search({ text: 'refresh token' })).error?.message).toContain('cannot search them')
+
+    const asked: unknown[] = []
+    tade.useSaid(async (ask) => {
+      asked.push(ask)
+      return {
+        found: [
+          {
+            task: 'app/refunds',
+            n: 4097,
+            at: '2026-12-15T10:20:00.000Z',
+            kind: 'call',
+            tool: 'bash',
+            said: 'bash rg refresh_token',
+          },
+        ],
+        unread: [],
+        searched: 3,
+      }
+    })
+    const all = await search({ text: 'Refresh token', limit: 5 })
+    expect(all.result).toContain('app/refunds · 2026-12-15 10:20 · it ran bash (#4097)')
+    expect(all.result).toContain('What commands printed is never searched.')
+    expect(asked[0]).toEqual({ words: ['refresh', 'token'], project: null, task: null, limit: 5 })
+    await search({ text: 'token', project: 'app', task: 'app/refunds' })
+    expect(asked[1]).toMatchObject({ project: 'app', task: 'app/refunds', limit: 20 })
+    expect((await search({ text: 'token', project: 'nope' })).error?.message).toContain(
+      'no project',
+    )
+  })
+})
+
 describe('writing a note down', () => {
   let host: ToolHost | null = null
 

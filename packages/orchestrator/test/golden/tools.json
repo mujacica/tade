@@ -1465,6 +1465,35 @@
     }
   },
   {
+    "name": "tade_search_said",
+    "description": "Find what agents said and did — what each was told, said, thought, ran and asked — by words in it, newest first, out of each agent's own record: what was tried last time, what an agent decided about something, which command it ran. Never what a command printed: for that, tade_terminal_search or tade_logs. Use it rather than guessing when somebody asks what an agent said.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "the words to look for: every one of them is in what is found, any case"
+        },
+        "project": {
+          "type": "string",
+          "description": "project name, as configured, when it is not obvious"
+        },
+        "task": {
+          "type": "string",
+          "description": "only this agent, as project/name"
+        },
+        "limit": {
+          "type": "number",
+          "description": "how many to find, 20 unless said, 50 at most"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "tade_server_act",
     "description": "Do something to the work on a linked server, as the person’s window would: `steer` says `words` to a running agent there; `start` starts a task’s agent there (where it left off if it ran); `stop` stops it; `park` sets it aside and `unpark` picks it back up; `add` puts `words` in a project’s queue there, which starts an agent on them by that server’s own queue rule — the way to start new work on a server. Name the agent by `task` (its id there) or, for `add`, the `project`. The server decides: a verb it says the agent may not be asked now is refused with its reason, and the answer is the server’s own sentence. Refused unless they asked for this in their own words — pass their sentence in `said`. Never for work on this machine: that is tade_steer, tade_run_start and the rest.",
     "parameters": {

@@ -662,6 +662,21 @@ export function orchestratorTools(
   )
 
   tool(
+    'tade_search_said',
+    "Find what agents said and did — what each was told, said, thought, ran and asked — by words in it, newest first, out of each agent's own record: what was tried last time, what an agent decided about something, which command it ran. Never what a command printed: for that, tade_terminal_search or tade_logs. Use it rather than guessing when somebody asks what an agent said.",
+    object(
+      {
+        text: string('the words to look for: every one of them is in what is found, any case'),
+        project: inProject,
+        task: string('only this agent, as project/name'),
+        limit: { type: 'number', description: 'how many to find, 20 unless said, 50 at most' },
+      },
+      ['text'],
+    ),
+    (p) => rpc('said/search', p),
+  )
+
+  tool(
     'tade_terminal_rename',
     'Rename a terminal, so it can be found by what it is for: "tests", "server".',
     object({ terminal, name: string('its new name'), project: inProject }, ['name']),

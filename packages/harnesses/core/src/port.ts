@@ -16,7 +16,7 @@ import type { ToolAnswer } from './answer.ts'
 import type { HistoryAsk, HistoryPage } from './history.ts'
 import type { HarnessFeature, ImageSupport, Support } from './offer.ts'
 import type { HarnessSession } from './sessions.ts'
-import type { WorkAsk, WorkPage, WorkSupport, WorkThread } from './work.ts'
+import type { WorkAsk, WorkEvent, WorkFind, WorkPage, WorkSupport, WorkThread } from './work.ts'
 
 export * from './offer.ts'
 export * from './sessions.ts'
@@ -1019,6 +1019,13 @@ export interface WorkerAdapter {
    * and could not be read throws.
    */
   work(task: TaskId, cwd: string, ask: WorkAsk): Promise<WorkPage>
+  /**
+   * The events of the same record that have every word asked for in what was
+   * said or done (`foundBy`), newest first and at most `limit`, numbered as
+   * `work` numbers them: never what a command printed (`FOUND_KINDS`). Read
+   * bounded, never whole. No record is none; one that could not be read throws.
+   */
+  findWork(task: TaskId, cwd: string, ask: WorkFind): Promise<WorkEvent[]>
   /**
    * The helpers a task's agent started whose own work can be read, newest
    * first and at most `THREADS_LISTED`: each is a `thread` for `work`. None

@@ -48,6 +48,7 @@ import {
   type ToolAnswer,
   WORKER_ENV,
   type WorkAsk,
+  type WorkEvent,
   type WorkerAdapter,
   type WorkerCapabilities,
   type WorkerCommand,
@@ -59,6 +60,7 @@ import {
   type WorkerSignal,
   type WorkerSignalListener,
   type WorkerSpec,
+  type WorkFind,
   type WorkPage,
   type WorkThread,
 } from '@tade/harnesses-core'
@@ -98,7 +100,7 @@ import {
   sessionInStore,
   spentInStore,
 } from './store-history.ts'
-import { workInStore } from './store-read.ts'
+import { findInStore, workInStore } from './store-read.ts'
 import { HeadlessOut, lineOf } from './wire.ts'
 
 // Drives an agent on Pi Durable (`@earendil-works/pi-durable`): Earendil's durable harness, where
@@ -391,6 +393,12 @@ export class DurableAdapter implements WorkerAdapter {
   async work(task: string, _cwd: string, ask: WorkAsk): Promise<WorkPage> {
     if ((ask.thread ?? null) !== null) return NO_WORK
     return workInStore(this.storeOf(task), ask)
+  }
+
+  /** Out of its store, or its archive where its task was removed: what was said and done there. */
+  async findWork(task: string, _cwd: string, ask: WorkFind): Promise<WorkEvent[]> {
+    const store = await readableStore(this.opts.runDir, task)
+    return store === null ? [] : findInStore(store, ask)
   }
 
   /** None: `why['work.helpers']`. */

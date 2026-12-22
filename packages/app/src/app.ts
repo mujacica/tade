@@ -345,6 +345,7 @@ export class App {
       run: (action) => this.router.run(action),
       machines: () => this.servers.machines(),
       plans: () => this.plans.rows(),
+      said: () => this.heart.saidReading,
     })
     this.window = new Window(this.wire, {
       setTitle: (title) => this.terminal.setTitle(title),

@@ -5,6 +5,7 @@ import { readExecutiveSummary } from './document-summary.ts'
 import { LEFTOVERS, reportLeftovers } from './leftovers.ts'
 import { answeredByAgent, PERSON_ANSWERED } from './person-answered.ts'
 import { READ_FOR_BOX, readForBox } from './read-for-box.ts'
+import { agentSearchesSaid, SAID, type SaidSearch } from './said.ts'
 import {
   PREVIEW_FROM_BOX,
   previewFromBox,
@@ -59,6 +60,8 @@ export async function answerAgentTool(
     extensions?: { call(call: ExtensionCall & { project: string }): Promise<string> } | undefined
     /** The workbench, once it is made: what makes a leftover into parked work. */
     tasks?: () => Pick<Workbench, 'createTask' | 'parkTask' | 'log'>
+    /** The window's search of what agents said and did (`said.ts`), once a window gives one. */
+    said?: () => SaidSearch | null
     /** Whatever holds the boxes, where agents work in them: what previews and keeps what they show. */
     held?: { agents?: Pick<BoxedAgents, 'preview' | 'unpreview' | 'keep'> }
   },
@@ -78,6 +81,8 @@ export async function answerAgentTool(
   if (call.tool === ASK) return askedByAgent(deps.log, call)
   // What it waits for instead of polling, woken by the window (`wait.ts`).
   if (call.tool === WAIT) return agentWaits(deps, call)
+  // What agents in its project said and did, searched by the window (`said.ts`).
+  if (call.tool === SAID) return agentSearchesSaid(deps.said?.() ?? null, call)
   if (call.tool === LEFTOVERS) {
     if (!deps.tasks) throw new Error('Tade cannot make work here, so it cannot take a report')
     return reportLeftovers(deps.tasks(), call)

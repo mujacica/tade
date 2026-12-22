@@ -1,4 +1,4 @@
-import type { WorkAsk, WorkPage, WorkThread } from '@tade/harnesses-core'
+import type { WorkAsk, WorkEvent, WorkFind, WorkPage, WorkThread } from '@tade/harnesses-core'
 import {
   noFound,
   noPiece,
@@ -14,6 +14,7 @@ import {
   type WorkFound,
   type WorkFoundOut,
   type WorkKept,
+  type WorkOut,
   type WorkPageOut,
   type WorkPieceOut,
   type WorkTextWanted,
@@ -21,10 +22,11 @@ import {
   type WorkWanted,
   workFitting,
   workFound,
+  workOut,
   workPiece,
   workText,
 } from '@tade/web'
-import type { WorkSource } from '@tade/workbench'
+import type { SaidAnswer, SaidFound, WorkSource } from '@tade/workbench'
 
 // Reading agents' own words and work, for pages on paired devices.
 //
@@ -40,6 +42,8 @@ import type { WorkSource } from '@tade/workbench'
 export interface WorkAdapter {
   work(task: string, cwd: string, ask: WorkAsk): Promise<WorkPage>
   workThreads(task: string, cwd: string): Promise<WorkThread[]>
+  /** What was said and done with these words (`WorkerAdapter.findWork`); absent, it cannot say. */
+  findWork?(task: string, cwd: string, ask: WorkFind): Promise<WorkEvent[]>
 }
 
 interface OnWork {
@@ -59,8 +63,22 @@ type FollowJob = OnWork & {
 /** Where one picture of one message is, as the record says it: for the window alone, which asks more of it. */
 type PictureJob = { kind: 'picture'; source: WorkSource; wanted: SentPictureWanted }
 
+/**
+ * What several agents said and did with some words, across their records (`said.ts`): never what a
+ * command printed. Each source is cleaned by its own places.
+ */
+type SaidJob = {
+  kind: 'said'
+  sources: readonly OnWork[]
+  words: readonly string[]
+  limit: number
+}
+
+/** One event of an agent's record with what came either side of it, cleaned: a search's line read in place. */
+type AroundJob = OnWork & { kind: 'around'; n: number; limit: number }
+
 /** One thing asked of the thread. */
-export type WorkJob = PageJob | PieceJob | FindJob | FollowJob | PictureJob
+export type WorkJob = PageJob | PieceJob | FindJob | FollowJob | PictureJob | SaidJob | AroundJob
 /** JSON for a page, a piece or a picture's path; a batch for what came after a number. */
 export type WorkAnswer = string | WorkBatch
 
@@ -82,6 +100,7 @@ export async function runWorkJob(
   reading: WorkReading,
   stopped: () => boolean,
 ): Promise<WorkAnswer> {
+  if (job.kind === 'said') return JSON.stringify(await saidIn(job, reading, stopped))
   if (job.kind !== 'picture' && job.cleaning.roots !== undefined) {
     usePathRoots(job.cleaning.roots)
   }
@@ -90,6 +109,7 @@ export async function runWorkJob(
   if (job.kind === 'piece') return JSON.stringify(await pieceOf(job, adapter, reading))
   if (job.kind === 'picture') return JSON.stringify(await pictureOf(job, adapter))
   if (job.kind === 'find') return JSON.stringify(await foundIn(job, adapter, reading, stopped))
+  if (job.kind === 'around') return JSON.stringify(await aroundOf(job, adapter))
   return followed(job, adapter, reading, stopped)
 }
 
@@ -266,4 +286,69 @@ async function followed(
     // Nothing yet, or more of what is nothing: the other asks have their turn either way.
     await reading.wait(page.more ? 0 : source.everyMs)
   }
+}
+
+/** What a search across agents found, newest first, and the agents whose record could not be read. */
+export type SaidOut = Pick<SaidAnswer, 'found' | 'unread'>
+
+/**
+ * Each agent's record searched for the words (`findWork`), each event cleaned and held to the
+ * words again after cleaning (`workFound`), so nothing a cleaning takes out is what was found.
+ */
+async function saidIn(
+  job: SaidJob,
+  reading: WorkReading,
+  stopped: () => boolean,
+): Promise<SaidOut> {
+  const found: SaidFound[] = []
+  const unread: SaidOut['unread'] = []
+  for (const { source, cleaning } of job.sources) {
+    if (stopped()) break
+    if (cleaning.roots !== undefined) usePathRoots(cleaning.roots)
+    const adapter = reading.adapter(source)
+    if (!adapter.findWork) {
+      unread.push({ task: source.task, why: `${source.harness} cannot be searched` })
+      continue
+    }
+    try {
+      const events = await adapter.findWork(source.task, source.cwd, {
+        words: job.words,
+        limit: job.limit,
+      })
+      for (const one of events) {
+        const hit = workFound(one, job.words, cleaning)
+        if (hit !== null) found.push({ ...hit, task: source.task })
+      }
+    } catch (err) {
+      unread.push({ task: source.task, why: err instanceof Error ? err.message : String(err) })
+    }
+    // The other asks have their turn between two records.
+    await reading.wait(0)
+  }
+  found.sort((a, b) => (b.at ?? '').localeCompare(a.at ?? '') || b.n - a.n)
+  return { found: found.slice(0, job.limit), unread }
+}
+
+/** One event and what came either side of it, cleaned, oldest first; `at` is where it is among them. */
+export interface AroundOut {
+  events: WorkOut[]
+  at: number | null
+}
+
+/**
+ * The events before one number, then from just after them on — so the event itself is the first of
+ * the second page whatever kind of place its number is — each cleaned as a page's are.
+ */
+async function aroundOf(job: AroundJob, adapter: WorkAdapter): Promise<AroundOut> {
+  const { source, cleaning, n, limit } = job
+  const earlier = await adapter.work(source.task, source.cwd, { before: n, limit })
+  const from = earlier.events.at(-1)?.n ?? -1
+  const later = await adapter.work(source.task, source.cwd, {
+    record: earlier.record,
+    after: from,
+    limit: limit + 1,
+  })
+  const events = [...earlier.events, ...later.events].map((one) => workOut(one, cleaning))
+  const at = events.findIndex((one) => one.n === n)
+  return { events, at: at < 0 ? null : at }
 }

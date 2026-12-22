@@ -270,6 +270,8 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   tade_notes: { kind: 'local', because: READS_WIDE },
   tade_terminal_read: { kind: 'local', because: READS_WIDE },
   tade_terminal_search: { kind: 'local', because: READS_WIDE },
+  // What every agent said and did, out of their records: wider than any device's own view.
+  tade_search_said: { kind: 'local', because: READS_WIDE },
   tade_terminal_list: { kind: 'local', because: READS_WIDE },
   tade_chat_list: { kind: 'local', because: READS_WIDE },
   tade_run_list: { kind: 'local', because: READS_WIDE },
@@ -469,6 +471,7 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   'terminal/run': never(EXECUTES),
   'terminal/read': never(READS_WIDE),
   'terminal/search': never(READS_WIDE),
+  'said/search': never(READS_WIDE),
   'lane/write': never(EXECUTES),
 }
 

@@ -19,7 +19,16 @@ import {
   WorkerNotFoundError,
   type WorkerSpec,
 } from './port.ts'
-import { isThread, NO_WORK, WORK_CAN, type WorkCan, type WorkEvent, type WorkPage } from './work.ts'
+import {
+  FOUND_KINDS,
+  foundBy,
+  isThread,
+  NO_WORK,
+  WORK_CAN,
+  type WorkCan,
+  type WorkEvent,
+  type WorkPage,
+} from './work.ts'
 
 // The shared suite every WorkerAdapter must pass, pi included.
 //
@@ -631,6 +640,38 @@ export function testHarness(name: string, options: HarnessConformanceOptions): v
         ]) {
           expect(await one.work(told.task, told.cwd, { limit: 5, ...ask })).toMatchObject(refused)
         }
+      })
+
+      it('finds what was said and done by its words, newest first, and never what a call printed', async () => {
+        const told = await spec()
+        await options.worked(told.task, told.cwd)
+        const one = await adapter()
+        const { events } = await all(one, told.task, told.cwd, 100)
+        // Every word of something it said, taken from what the record holds.
+        const said = events.find((event) => event.kind === 'reply' || event.kind === 'sent')
+        if (!said || (said.kind !== 'reply' && said.kind !== 'sent')) return
+        const words = said.text.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 2)
+        const found = await one.findWork(told.task, told.cwd, { words, limit: 50 })
+        expect(found.length).toBeGreaterThan(0)
+        expect(found.map((event) => event.n)).toContain(said.n)
+        // The same events `work` numbers, each holding the words, and none an answer printed.
+        for (const event of found) {
+          expect(events).toContainEqual(event)
+          expect(foundBy(event, words)).toBe(true)
+          expect(FOUND_KINDS.has(event.kind)).toBe(true)
+        }
+        const numbers = found.map((event) => event.n)
+        expect(numbers).toEqual([...numbers].sort((a, b) => b - a))
+        // Bounded by what was asked, and carried on from a number.
+        expect(await one.findWork(told.task, told.cwd, { words, limit: 1 })).toHaveLength(1)
+        const last = numbers.at(-1) ?? 0
+        const older = await one.findWork(told.task, told.cwd, { words, limit: 50, before: last })
+        expect(older.every((event) => event.n < last)).toBe(true)
+        expect(
+          await one.findWork(told.task, told.cwd, { words: ['zzqx-never-said'], limit: 5 }),
+        ).toEqual([])
+        const fresh = await spec()
+        expect(await one.findWork(fresh.task, fresh.cwd, { words, limit: 5 })).toEqual([])
       })
 
       it('reads the work of each helper it lists, and of nothing else by that name', async () => {

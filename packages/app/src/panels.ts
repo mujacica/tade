@@ -38,6 +38,7 @@ import { type MenuItem, type MenuPanel, menuClick, menuKey } from './panels/menu
 import { type ModelChoice, type ModelPanel, modelClick, modelKey } from './panels/models/state.ts'
 import { close, type PanelOutcome, stay } from './panels/outcome.ts'
 import { type OpenProjectPanel, type OpenRow, openClick, openKey } from './panels/project/state.ts'
+import { type SaidPanel, saidClick, saidKey } from './panels/said/state.ts'
 import { type SearchPanel, searchClick, searchKey } from './panels/search/state.ts'
 import type { AccountAction } from './panels/settings/accounts.ts'
 import {
@@ -127,6 +128,7 @@ export type Panel =
   | WorkflowPanel
   | ChatsPanel
   | WaitsPanel
+  | SaidPanel
 
 /** What the panel needs to know that it does not hold: the settings themselves, and lists. */
 export interface PanelInputs {
@@ -246,6 +248,7 @@ export function panelKey(
   }
   if (panel.kind === 'extensions') return extensionsKey(panel, key, data, inputs)
   if (panel.kind === 'row-summary') return rowSummaryKey(panel, key)
+  if (panel.kind === 'said') return saidKey(panel, key)
   if (panel.kind === 'workflow') {
     return workflowKey(panel, key, data, {
       fields: inputs.workflowFields ?? [],
@@ -305,6 +308,7 @@ export function panelClick(panel: Panel, control: string, inputs: PanelInputs = 
   if (panel.kind === 'extension-setup') return setupClick(panel, control, inputs.setupFields ?? [])
   if (panel.kind === 'extensions') return extensionsClick(panel, control, inputs)
   if (panel.kind === 'row-summary') return rowSummaryClick(panel, control)
+  if (panel.kind === 'said') return saidClick(panel, control)
   if (panel.kind === 'workflow') {
     return workflowClick(panel, control, {
       fields: inputs.workflowFields ?? [],

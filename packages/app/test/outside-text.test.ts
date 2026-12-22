@@ -12,9 +12,11 @@ import {
 } from '../src/model.ts'
 import { extensionViewPanel } from '../src/panels/extensions/setup.ts'
 import { extensionsPanel } from '../src/panels/extensions/state.ts'
+import { saidPanel } from '../src/panels/said/state.ts'
 import { notePanel } from '../src/panels/small/state.ts'
 import { rowSummaryPanel } from '../src/panels/summary/state.ts'
 import { waitsPanel } from '../src/panels/waits/state.ts'
+import { panelClick, panelKey } from '../src/panels.ts'
 import { type ServerHeld, serverMachine, serverScreen } from '../src/servers.ts'
 import { windowTitle } from '../src/title.ts'
 import {
@@ -420,6 +422,38 @@ describe('an agent on a linked server, opened here', () => {
     // Drawn as an agent here is: its screen is where its lane would be.
     expectOnlyText(see(looking, { machines, remoteScreen }), 'doortitle', 'screenrow')
     expectOnlyText(see(looking, { machines }), 'watchname')
+  })
+})
+
+describe('what an agent said, found by search and read in place', () => {
+  it('draws whose it is, what each event was and its words as text, the one found lit', () => {
+    const saidView = {
+      agent: hostile('refunds'),
+      project: 'shop',
+      events: [
+        { as: 'told', at: '2026-12-15 10:19', text: hostile('Look at the token') },
+        { as: 'said', at: '2026-12-15 10:20', text: hostile('The token expires') },
+      ],
+      found: 1,
+    }
+    expectOnlyText(
+      see(
+        { ...base(), panel: { ...saidPanel('shop/refunds', 4097, 'token'), busy: false } },
+        { panel: { saidView } },
+      ),
+      'refunds',
+      'Look at the',
+      'expires',
+    )
+  })
+
+  it('reads with the arrows, goes to the agent on enter and closes on escape', () => {
+    const panel = saidPanel('shop/refunds', 4097, 'token')
+    expect(panelKey(panel, 'enter', '')).toMatchObject({ submit: true, choice: 'agent' })
+    expect(panelKey(panel, 'escape', '')).toMatchObject({ panel: null })
+    expect(panelKey(panel, 'down', '')).toMatchObject({ scroll: 1, panel: { following: false } })
+    expect(panelClick(panel, 'agent')).toMatchObject({ submit: true, choice: 'agent' })
+    expect(panelClick(panel, 'close')).toMatchObject({ panel: null })
   })
 })
 

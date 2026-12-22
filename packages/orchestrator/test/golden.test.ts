@@ -107,6 +107,7 @@ describe('the tools the orchestrator has', () => {
       'tade_run_start',
       'tade_run_stop',
       'tade_schedule',
+      'tade_search_said',
       'tade_server_act',
       'tade_server_read',
       'tade_server_say',

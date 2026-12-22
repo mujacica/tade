@@ -4,7 +4,7 @@ import type { BumpHistory } from '../bump-history.ts'
 import type { LineComment } from '../comments.ts'
 import type { ParsedDiff } from '../diff.ts'
 import type { EvalsView } from '../evaluations.ts'
-import type { Change, RowSummaryView, Spend, WorkflowView } from '../frame.ts'
+import type { Change, RowSummaryView, SaidView, Spend, WorkflowView } from '../frame.ts'
 import type { ScrollArea } from '../hits.ts'
 import type { Machines } from '../machines.ts'
 import type { AgentPane } from '../model.ts'
@@ -32,6 +32,7 @@ import type { ModelChoice, Payer } from './models/state.ts'
 import { models } from './models/view.ts'
 import type { OpenRowView } from './project/state.ts'
 import { openProject } from './project/view.ts'
+import { saidRead } from './said/view.ts'
 import { search } from './search/view.ts'
 import type { AccountShown } from './settings/accounts.ts'
 import type { ConnectView } from './settings/connect.ts'
@@ -256,6 +257,8 @@ export interface PanelContext {
   chats?: ChatsView | null
   /** What queued work could wait on, for the waits panel; null where nothing is open on it. */
   waits?: WaitsView | null
+  /** What an agent said or did, read in place, for the panel a search result opens; null while it is read. */
+  saidView?: SaidView | null
   /**
    * What the away view is: what is listening, the code, who is asking, and
    * every paired device. Null where the window was built without one, which
@@ -332,6 +335,8 @@ export function drawPanel(panel: Panel, ctx: PanelContext): PanelDrawing {
       return { panel: chats(panel, ctx), popups: [] }
     case 'waits':
       return { panel: waits(panel, ctx), popups: [] }
+    case 'said':
+      return { panel: saidRead(panel, ctx), popups: [] }
     case 'evaluations':
       return { panel: evaluations(panel, ctx), popups: [] }
   }

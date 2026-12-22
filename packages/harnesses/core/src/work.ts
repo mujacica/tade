@@ -156,6 +156,77 @@ export interface WorkPage {
   more: boolean
 }
 
+/**
+ * What a search through one agent's words and work asks (`WorkerAdapter.findWork`): events with
+ * every word in what was said or done, newest first.
+ */
+export interface WorkFind {
+  /** Every one of these, any case, is in an event that is found. */
+  words: readonly string[]
+  /** How many events at most. */
+  limit: number
+  /** Only events before this number; absent or null is from the newest. */
+  before?: number | null
+}
+
+/**
+ * The kinds a search through what an agent said and did looks in: what it was told, what it
+ * said and thought, what it reached for, and what it asked and was answered. **Never `result`**:
+ * what a command printed is long, and it is where secrets turn up.
+ */
+export const FOUND_KINDS: ReadonlySet<WorkEvent['kind']> = new Set([
+  'sent',
+  'reply',
+  'thought',
+  'call',
+  'question',
+  'answered',
+])
+
+/** The words of one event a search looks through, or null for a kind it never looks in. */
+export function foundText(event: WorkItem): string | null {
+  if (!FOUND_KINDS.has(event.kind)) return null
+  switch (event.kind) {
+    case 'sent':
+    case 'reply':
+    case 'thought':
+      return event.text
+    case 'call':
+      return [event.tool, ...shortStrings(event.input)].join(' ')
+    case 'question':
+      return [
+        event.plan ?? '',
+        ...event.asks.flatMap((ask) => [ask.ask, ...ask.options.map((one) => one.label)]),
+      ].join('\n')
+    case 'answered':
+      return [...event.answers.flatMap((one) => [one.ask, one.answer]), event.text].join('\n')
+    default:
+      return null
+  }
+}
+
+/**
+ * How long a value of a call's input may be and still be searched: a command, a path, a pattern,
+ * a question. A file's whole contents (`write`) or an edit's text is what the agent wrote into its
+ * work, which is the work's to find, and too long to say in a line.
+ */
+const SHORT = 400
+
+/** The short strings in a call's input, at its top level: what the call was. */
+function shortStrings(input: unknown): string[] {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return []
+  return Object.values(input).filter(
+    (value): value is string => typeof value === 'string' && value.length <= SHORT,
+  )
+}
+
+/** Whether an event has every word, any case, in what a search looks through. */
+export function foundBy(event: WorkItem, words: readonly string[]): boolean {
+  const text = foundText(event)?.toLowerCase()
+  if (!text) return false
+  return words.every((word) => text.includes(word.toLowerCase()))
+}
+
 export const NO_WORK: WorkPage = {
   record: '',
   reset: false,

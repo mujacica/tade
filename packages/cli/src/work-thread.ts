@@ -11,6 +11,7 @@ if (parentPort !== null) {
     return {
       work: (task, cwd, ask) => adapter.work(task as never, cwd, ask),
       workThreads: (task, cwd) => adapter.workThreads(task as never, cwd),
+      findWork: (task, cwd, ask) => adapter.findWork(task as never, cwd, ask),
     }
   })
 }

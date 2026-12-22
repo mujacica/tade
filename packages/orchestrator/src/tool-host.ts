@@ -32,6 +32,8 @@ import {
   openChat,
   readTaskFile,
   reopenClosedChat,
+  saidAsked,
+  saidText,
   taskContextPath,
   theirLine,
   toldAnything,
@@ -682,6 +684,20 @@ export class ToolHost {
       'terminal/read': (p) =>
         tade.readTerminal(said(p), Number(p.lines) > 0 ? Number(p.lines) : 200, project(p)),
       'terminal/search': (p) => tade.searchTerminal(said(p), String(p.text), project(p)),
+      // What agents said and did, searched by the window on the thread it reads their records
+      // on (`@tade/workbench`'s `said.ts`): any project's, never what a command printed.
+      'said/search': async (p) => {
+        if (!tade.said)
+          throw new Error('Tade cannot read agents’ records here, so it cannot search them')
+        const { words, limit } = saidAsked(p)
+        const named = typeof p.project === 'string' ? p.project.trim() : ''
+        if (named && !tade.config.projects[named]) {
+          throw new Error(`there is no project called ${named}`)
+        }
+        const task = typeof p.task === 'string' && p.task.trim() ? p.task.trim() : null
+        const answer = await tade.said({ words, project: named || null, task, limit })
+        return saidText(answer, words)
+      },
       'lane/write': async (p) => {
         await tade.write(String(p.lane) as LaneId, String(p.data))
         return { ok: true }

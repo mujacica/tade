@@ -4,10 +4,12 @@ import { createRequire } from 'node:module'
 import type { DatabaseSync } from 'node:sqlite'
 import { apply, type Op } from '@earendil-works/chord/delta'
 import {
+  foundBy,
   NO_WORK,
   type WorkAsk,
   type WorkAsked,
   type WorkEvent,
+  type WorkFind,
   type WorkItem,
   type WorkPage,
 } from '@tade/harnesses-core'
@@ -327,6 +329,54 @@ export function workInStore(path: string, ask: WorkAsk, now = Date.now()): WorkP
     path,
     () => gone(ask),
     (store) => pageOf(store, ask, now),
+  )
+}
+
+/** How many entries one search reads at most: a store is a few thousand, a long one tens. */
+const SEARCHED = 20_000
+
+/**
+ * The events of a store that have every word asked for in what was said or done, newest first
+ * (`foundBy`): never what a command printed. SQLite picks out the entries holding the words and
+ * leaves the results out, so a store's megabytes of output are never parsed; only the few rows it
+ * hands back are read, and each is held to the same rule `work` numbers it by.
+ */
+export function findInStore(path: string, ask: WorkFind): WorkEvent[] {
+  const words = ask.words.map((one) => one.trim().toLowerCase()).filter((one) => one !== '')
+  if (words.length === 0 || ask.limit <= 0) return []
+  return withStore(
+    path,
+    () => [],
+    (store) => {
+      const before =
+        ask.before === null || ask.before === undefined
+          ? Number.MAX_SAFE_INTEGER
+          : Math.floor(ask.before / PER) + 1
+      const has = words.map(() => 'instr(lower(record), ?) > 0').join(' AND ')
+      const rows = store.db
+        .prepare(
+          // The words first, which is cheap, and only then the kind, which parses the row: what
+          // a call answered is left out unless it is the answer to a question (`answered`).
+          `SELECT id, record FROM entries WHERE conversation_id = ? AND id < ? AND ${has}
+           AND (json_extract(record, '$.kind') <> 'pi.tool-result'
+             OR json_extract(record, '$.model[0].toolName') = ?)
+           ORDER BY id DESC LIMIT ?`,
+        )
+        .all(ROOT, before, ...words, ASK, SEARCHED) as unknown as Row[]
+      const found: WorkEvent[] = []
+      for (const row of rows) {
+        const events = eventsOf(row).filter(
+          (one) =>
+            (ask.before === null || ask.before === undefined || one.n < ask.before) &&
+            foundBy(one, words),
+        )
+        for (const one of events.reverse()) {
+          found.push(one)
+          if (found.length >= ask.limit) return found
+        }
+      }
+      return found
+    },
   )
 }
 

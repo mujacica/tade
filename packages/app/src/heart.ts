@@ -61,6 +61,7 @@ import { hereName, placeSourceFor } from './wire/places.ts'
 import { type ProjectSync, projectSyncFor } from './wire/project-sync.ts'
 import { Projects, type ProjectsDeps, type ProjectTools } from './wire/projects.ts'
 import { Queue, type QueueTools } from './wire/queue.ts'
+import { type SaidReading, saidThrough } from './wire/said.ts'
 import { Schedules, type WatchTools } from './wire/schedules.ts'
 import { type ServerTools, serverTools } from './wire/server-tools.ts'
 import { type Servers, serversFor } from './wire/servers.ts'
@@ -442,6 +443,11 @@ export class Heart {
   readonly turnsEnded: TurnsEnded
   /** Agents that wait instead of polling, woken when what they wait for happens (`tade_wait`). */
   readonly waits: AgentWaitsWire
+  /**
+   * What agents said and did, searched on the thread their records are read on (`wire/said.ts`):
+   * `ctrl+k`, an agent's `tade_search_said` and the orchestrator's. Null with no such thread.
+   */
+  readonly saidReading: SaidReading | null
   /** Work moved off a plan running low, and back (`workers.swap`, `swaps.ts`). */
   readonly swaps: AccountSwaps
   /** What agents that are done left on the disk, swept; and the disk, watched. */
@@ -584,6 +590,9 @@ export class Heart {
     this.stalls = new Stalls(this.wire, { comingBack: () => this.agents.comingBack() })
     this.turnsEnded = new TurnsEnded(this.wire, () => this.told)
     this.waits = new AgentWaitsWire(this.wire)
+    this.saidReading = saidThrough(this.wire, opts.work)
+    // The workbench answers agents' tools and the orchestrator's: it searches through this.
+    opts.client.useSaid?.(this.saidReading?.search ?? null)
     this.swaps = new AccountSwaps(this.wire, () => this.orchestrator.followSwap())
     this.disk = new DiskWatch(this.wire, () => this.told)
     this.faults = new Faults(this.wire, () => this.told)

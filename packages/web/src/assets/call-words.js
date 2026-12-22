@@ -100,6 +100,15 @@ const TOOLS = {
     const w = short(str(i.what) || str(i.for), 60)
     return words('Wait', w, `Waited for ${w}`, `Waiting for ${w}`)
   },
+  tade_search_said: (i) => {
+    const t = short(str(i.text), 60)
+    return words(
+      'Search',
+      t,
+      `Searched what agents said for ${t}`,
+      `Searching what agents said for ${t}`,
+    )
+  },
   tade_document_ready: (i) => {
     const a = short(str(i.ask), 60)
     return words('Document', a, `Handed over the document: ${a}`, `Handing over the document: ${a}`)

@@ -29,6 +29,7 @@ export type SearchKind =
   | 'document'
   | 'file'
   | 'match'
+  | 'said'
   | 'terminal'
   | 'action'
   | 'project'
@@ -79,6 +80,7 @@ export const GROUPS: readonly { kind: SearchKind; title: string }[] = [
   { kind: 'document', title: 'DOCUMENTS' },
   { kind: 'file', title: 'FILES' },
   { kind: 'match', title: 'IN FILES' },
+  { kind: 'said', title: 'AGENTS SAID' },
   { kind: 'terminal', title: 'IN TERMINALS' },
   { kind: 'action', title: 'ACTIONS' },
   { kind: 'project', title: 'PROJECTS' },
@@ -209,6 +211,11 @@ export interface SearchSources {
   documents?: readonly SearchDocument[]
   /** Lines found inside files for the text being searched, once git has answered. */
   matches: readonly Match[]
+  /**
+   * What agents said and did with the words being searched for, once their records have answered
+   * (`wire/said.ts`), newest first and already cleaned: never what a command printed.
+   */
+  said?: readonly SaidRow[]
   /** What each terminal has printed, as plain text, for finding lines in. */
   terminals?: readonly { id: string; name: string; project: string; text: string }[]
   /**
@@ -596,6 +603,7 @@ const SHOWN: Record<SearchKind, number> = {
   document: 12,
   file: 12,
   match: 12,
+  said: 8,
   terminal: 8,
   action: 5,
   project: 4,
@@ -614,9 +622,9 @@ export function searchResults(raw: string, sources: SearchSources): SearchEntry[
   const wanted = (kind: SearchKind): boolean => {
     switch (query.scope) {
       case 'agents':
-        return kind === 'agent' || kind === 'approval'
+        return kind === 'agent' || kind === 'approval' || kind === 'said'
       case 'text':
-        return kind === 'match' || kind === 'terminal'
+        return kind === 'match' || kind === 'terminal' || kind === 'said'
       case 'actions':
         return kind === 'action' || kind === 'setting' || kind === 'project' || kind === 'meant'
       default:
@@ -660,6 +668,15 @@ export function searchResults(raw: string, sources: SearchSources): SearchEntry[
     if (group.kind === 'terminal') {
       if (query.text.length >= TEXT_MIN) {
         out.push(...terminalResults(query.text, sources.terminals ?? [], limit('terminal')))
+      }
+      continue
+    }
+    if (group.kind === 'said') {
+      // Never fuzzy-matched: the records were asked for every word, and these are what had them.
+      if (query.text.length >= TEXT_MIN) {
+        out.push(
+          ...(sources.said ?? []).slice(0, limit('said')).map((row) => saidEntry(row, query.text)),
+        )
       }
       continue
     }
@@ -923,6 +940,67 @@ function terminalResults(
     }
   }
   return out.slice(0, limit)
+}
+
+// ── What agents said and did ────────────────────────────────────────────────
+//
+// What an agent was told, said, thought, ran and asked, out of its own record: "what did the
+// agent say about the refresh token last week". Found on the thread agents' records are read on,
+// every word in one event, and cleaned there as everything sent out is — and **never what a
+// command printed**, which is long and where secrets turn up. Choosing one reads it in place, with
+// what came either side of it.
+
+/** One thing an agent said or did that has the words, as the records answered it. */
+export interface SaidRow {
+  task: string
+  /** Its number in its agent's record: what reading it in place asks for. */
+  n: number
+  at: string | null
+  /** `sent`, `reply`, `thought`, `call`, `question` or `answered`. */
+  kind: string
+  tool: string | null
+  /** The words around what was looked for, on one line. */
+  said: string
+}
+
+/** How each kind reads at the right of its row. */
+const SAID_AS: Record<string, string> = {
+  sent: 'told',
+  reply: 'said',
+  thought: 'thought',
+  call: 'ran',
+  question: 'asked',
+  answered: 'answered',
+}
+
+/** A row for one thing an agent said or did: whose, what kind, when, and the words around it. */
+export function saidEntry(row: SaidRow, text: string): SearchEntry {
+  const name = row.task.split('/').slice(1).join('/') || row.task
+  const as = SAID_AS[row.kind] ?? row.kind
+  const when = row.at ? row.at.slice(0, 16).replace('T', ' ') : null
+  return {
+    id: saidId(row.task, row.n),
+    kind: 'said',
+    label: name,
+    detail: row.task.split('/')[0] ?? '',
+    note: [row.kind === 'call' && row.tool ? `ran ${row.tool}` : as, when]
+      .filter(Boolean)
+      .join(' · '),
+    mark: '“',
+    preview: row.said,
+    complete: `#${text}`,
+  }
+}
+
+/** What reading one agent's event in place is called, for the app to take apart again. */
+export function saidId(task: string, n: number): string {
+  return ['said', task, String(n)].join('\0')
+}
+
+export function parseSaidId(id: string): { task: string; n: number } | null {
+  const [verb, task, n] = id.split('\0')
+  if (verb !== 'said' || !task || n === undefined || !/^\d+$/.test(n)) return null
+  return { task, n: Number(n) }
 }
 
 /** What opening a file at a place is called, for the app to take apart again. */

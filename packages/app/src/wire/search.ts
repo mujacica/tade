@@ -8,15 +8,17 @@ import {
   type SettingGroup,
   settingLabel,
 } from '@tade/core'
+import type { WorkOut } from '@tade/web'
 import { inTime } from '@tade/web'
-import { documentsOf } from '@tade/workbench'
+import { documentsOf, saidWords } from '@tade/workbench'
 import { grep, listDocuments, listFiles, type Match, type SearchRoot } from '../finder.ts'
-import type { Frame } from '../frame.ts'
+import type { Frame, SaidView } from '../frame.ts'
 import { happeningIn, happeningOn } from '../happening.ts'
 import type { Target } from '../hits.ts'
 import type { Machines } from '../machines.ts'
 import { askedAbout, shortlist, worthAsking } from '../meant.ts'
 import { glyph, MARK_TONES, markGlyph, markOf, openCard, projects } from '../model.ts'
+import { saidPanel } from '../panels/said/state.ts'
 import { searchPanel } from '../panels/search/state.ts'
 import { keysPanel } from '../panels/small/state.ts'
 import { type PlanRow, standingOf } from '../plans.ts'
@@ -27,8 +29,10 @@ import {
   type PathLook,
   parseOpenId,
   parseQuery,
+  parseSaidId,
   pathTyped,
   planEntries,
+  type SaidRow,
   type SearchDocument,
   type SearchEntry,
   type SearchFile,
@@ -40,6 +44,7 @@ import {
 import { there } from '../there.ts'
 import { doing } from '../view/rows.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
+import type { SaidReading } from './said.ts'
 
 // Search matches letters, and asking is what happens when they are not enough.
 //
@@ -80,6 +85,12 @@ const DOCUMENTS_MS = 5_000
 
 /** How long after the last keystroke the files are looked inside. */
 const GREP_AFTER_MS = 150
+
+/** How long after the last keystroke agents' records are looked in: each look reads every one. */
+const SAID_AFTER_MS = 300
+
+/** How many of what agents said one look brings back. */
+const SAID_FOUND = 30
 
 /** How long after the last keystroke a sentence is put to anybody. */
 const ASK_AFTER_MS = 250
@@ -122,6 +133,8 @@ export interface SearchDeps {
   machines(): Machines
   /** Every plan, as the Plans screen folds them (`Plans.rows`), or null before the first look. */
   plans(): readonly PlanRow[] | null
+  /** What agents said and did, read on the thread their records are read on; null with none. */
+  said?(): SaidReading | null
 }
 
 export class Search implements Subject {
@@ -133,6 +146,12 @@ export class Search implements Subject {
   private grepped: { text: string; matches: Match[] } = { text: '', matches: [] }
   private grepping: string | null = null
   private grepTimer: NodeJS.Timeout | null = null
+  /** What agents said and did with the text being searched for, and which text it was. */
+  private saidFound: { text: string; rows: SaidRow[] } = { text: '', rows: [] }
+  private saying: string | null = null
+  private sayTimer: NodeJS.Timeout | null = null
+  /** The event a search result opened, read in place with what came either side of it. */
+  private saidShown: { task: string; n: number; view: SaidView } | null = null
   /**
    * What somebody made of the last sentence typed into search, and which
    * sentence it was about: shown only while that sentence is still in the box,
@@ -174,7 +193,12 @@ export class Search implements Subject {
 
   /** What the box shows for what is typed in it, and whether files are still being read. */
   panel(): Frame['panel'] {
-    if (this.wire.state.panel?.kind !== 'search') return {}
+    const open = this.wire.state.panel
+    if (open?.kind === 'said') {
+      const shown = this.saidShown
+      return { saidView: shown?.task === open.task && shown.n === open.n ? shown.view : null }
+    }
+    if (open?.kind !== 'search') return {}
     return { entries: this.entries(), searching: this.searching }
   }
 
@@ -187,7 +211,15 @@ export class Search implements Subject {
   }
 
   submits(): Submits {
-    return { search: (_panel, choice) => this.from(choice ?? '') }
+    return {
+      search: (_panel, choice) => this.from(choice ?? ''),
+      said: (panel) => {
+        if (panel.kind !== 'said') return
+        this.wire.put({ ...this.wire.state, panel: null })
+        this.deps.clicked({ kind: 'task', task: panel.task })
+        this.wire.draw()
+      },
+    }
   }
 
   /**
@@ -196,13 +228,14 @@ export class Search implements Subject {
    */
   opened(): void {
     this.lookInFiles()
+    this.lookInWhatWasSaid()
     this.lookAtPath()
     this.askWhatIsMeant()
   }
 
   /** Whether a look inside files is going, for the panel to say so. */
   get searching(): boolean {
-    return this.grepping !== null || this.listing
+    return this.grepping !== null || this.saying !== null || this.listing
   }
 
   /** Open search, listing the files it looks through again when that list is old. */
@@ -242,8 +275,11 @@ export class Search implements Subject {
     if (panel?.kind !== 'search') return []
     const text = parseQuery(panel.query).text
     const matches = this.grepped.text === text ? this.grepped.matches : []
+    const said = this.saidFound.text === text ? this.saidFound.rows : []
     const key = [
       panel.query,
+      this.saidFound.text,
+      said.length,
       this.looked ? `${this.looked.path}\u0001${this.looked.is}` : '',
       this.meant?.said === panel.query ? this.meant.entries.length : -1,
       this.files?.at ?? 0,
@@ -269,6 +305,7 @@ export class Search implements Subject {
           files: this.files?.files ?? [],
           documents: this.documents?.all ?? [],
           matches,
+          said,
           terminals: this.terminalTexts,
           // Core's own reading of what `~` means, so the box and a project
           // root in the config cannot disagree about where home is.
@@ -441,6 +478,85 @@ export class Search implements Subject {
   }
 
   /**
+   * Look in what agents said and did for what is typed, a moment after typing stops: on the
+   * thread their records are read on, every record each time, so never per keystroke. Every word
+   * is in what is found, and never what a command printed (`@tade/workbench`'s `said.ts`).
+   */
+  lookInWhatWasSaid(): void {
+    const panel = this.wire.state.panel
+    if (panel?.kind !== 'search') return
+    const reading = this.deps.said?.() ?? null
+    if (!reading) return
+    const query = parseQuery(panel.query)
+    const text = query.text
+    if (query.scope === 'actions' || text.length < TEXT_MIN || query.line) return
+    if (looksLikePath(panel.query)) return
+    if (text === this.saidFound.text || text === this.saying) return
+    if (this.sayTimer) clearTimeout(this.sayTimer)
+    this.sayTimer = setTimeout(() => {
+      this.saying = text
+      this.wire.draw()
+      reading
+        .search({ words: saidWords(text), project: null, limit: SAID_FOUND })
+        .then(
+          (answer) => {
+            if (this.saying !== text) return
+            this.saidFound = { text, rows: answer.found }
+            for (const one of answer.unread) {
+              notify(this.wire, `Search could not read what ${one.task} said: ${one.why}`)
+            }
+          },
+          (err: unknown) => {
+            // Never the reason search shows nothing: it shows what it always did.
+            if (this.saying === text)
+              notify(this.wire, `Search could not read what agents said: ${why(err)}`)
+          },
+        )
+        .finally(() => {
+          if (this.saying !== text) return
+          this.saying = null
+          this.results = null
+          this.wire.draw()
+        })
+    }, SAID_AFTER_MS)
+  }
+
+  /**
+   * One thing an agent said or did, read in place: the panel opens at once saying it is reading,
+   * and the event with what came either side of it is asked of the records' thread.
+   */
+  private async openSaid(task: string, n: number, query: string): Promise<void> {
+    this.saidShown = null
+    this.wire.put({ ...this.wire.state, panel: saidPanel(task, n, query) })
+    this.wire.draw()
+    const settle = (problem: string | null) => {
+      const open = this.wire.state.panel
+      if (open?.kind !== 'said' || open.task !== task || open.n !== n) return
+      this.wire.put({ ...this.wire.state, panel: { ...open, busy: false, problem } })
+      this.wire.draw()
+    }
+    const reading = this.deps.said?.() ?? null
+    if (!reading) return settle('Agents’ records cannot be read here.')
+    try {
+      const around = await reading.around(task, n)
+      const name = task.split('/').slice(1).join('/') || task
+      this.saidShown = {
+        task,
+        n,
+        view: {
+          agent: name,
+          project: task.split('/')[0] ?? '',
+          events: around.events.map(saidEvent),
+          found: around.at,
+        },
+      }
+      settle(null)
+    } catch (err) {
+      settle(why(err))
+    }
+  }
+
+  /**
    * Look at the path in the box: is it there, is it a file, can it be read.
    *
    * A `stat` and an `access`, and not a byte of the file. A path somebody
@@ -557,6 +673,13 @@ export class Search implements Subject {
     const place = parseOpenId(id)
     if (place) {
       this.deps.openFile(place.path, place.line)
+      return
+    }
+    const said = parseSaidId(id)
+    if (said) {
+      const open = this.wire.state.panel
+      const query = open?.kind === 'search' ? parseQuery(open.query).text : ''
+      await this.openSaid(said.task, said.n, query)
       return
     }
     if (id.startsWith('terminal\0')) {
@@ -867,5 +990,41 @@ async function look(path: string): Promise<PathLook> {
     if (code === 'ENOENT' || code === 'ENOTDIR') return 'missing'
     if (code === 'EACCES' || code === 'EPERM') return 'unreadable'
     return 'unknown'
+  }
+}
+
+/** One event as the panel says it: what it was in a word, when, and its words. */
+function saidEvent(event: WorkOut): SaidView['events'][number] {
+  const at = event.at ? event.at.slice(0, 16).replace('T', ' ') : null
+  const words = (text: { words: string; more: number } | null | undefined) =>
+    text ? (text.more > 0 ? `${text.words}…` : text.words) : ''
+  switch (event.kind) {
+    case 'sent':
+      return { as: 'told', at, text: words(event.text) }
+    case 'reply':
+      return { as: 'said', at, text: words(event.text) }
+    case 'thought':
+      return { as: 'thought', at, text: words(event.text) }
+    case 'call':
+      return { as: 'ran', at, text: event.brief ? `${event.tool}: ${event.brief}` : event.tool }
+    case 'result':
+      // What a command printed is never shown here either: that it answered, and whether it worked.
+      return {
+        as: 'got back',
+        at,
+        text: event.ok === false ? 'it failed' : event.ok === true ? 'it worked' : 'an answer',
+      }
+    case 'question':
+      return { as: 'asked', at, text: event.asks.map((one) => words(one.ask)).join('\n') }
+    case 'answered':
+      return {
+        as: 'answered',
+        at,
+        text: event.answers.map((one) => words(one.answer)).join('\n') || words(event.text),
+      }
+    case 'turn':
+      return { as: 'turn', at, text: event.state }
+    default:
+      return { as: event.kind, at, text: '' }
   }
 }

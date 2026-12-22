@@ -283,6 +283,7 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     ...(extra.payers ? { payers: extra.payers } : {}),
     chats: extra.chats ?? null,
     waits: extra.waits ?? null,
+    saidView: extra.saidView ?? null,
     written: extra.written ?? [],
     setup: extra.setup ?? null,
     extensionView: extra.extensionView ?? null,

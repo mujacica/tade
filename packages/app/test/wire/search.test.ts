@@ -193,6 +193,90 @@ describe('the window, finding things', () => {
     await until('the line inside the file', () => terminal.written.includes('ledger.ts:1'))
   })
 
+  it('finds what an agent said, never a command’s output, and reads it in place', async () => {
+    // The thread agents' records are read on, answering as the real one does (`work.ts`): what
+    // `refunds` said, and the event with what came either side of it.
+    const asked: string[] = []
+    const work = {
+      ask: async (job: { kind: string; words?: readonly string[] }) => {
+        asked.push(job.kind)
+        asking = false
+        if (job.kind === 'said') {
+          expect(job.words).toEqual(['lighthouse'])
+          return JSON.stringify({
+            found: [
+              {
+                task: 'app/refunds',
+                n: 8193,
+                at: '2026-12-15T10:20:00.000Z',
+                kind: 'reply',
+                tool: null,
+                said: 'The lighthouse keeps the refund idempotent.',
+              },
+            ],
+            unread: [],
+          })
+        }
+        const text = (words: string) => ({ words, more: 0, text: 0 })
+        return JSON.stringify({
+          events: [
+            {
+              n: 8192,
+              at: null,
+              taken: 0,
+              kind: 'sent',
+              text: text('why twice?'),
+              images: [],
+              pictures: [],
+            },
+            {
+              n: 8193,
+              at: null,
+              taken: 0,
+              kind: 'reply',
+              message: null,
+              part: null,
+              text: text('The lighthouse keeps the refund idempotent.'),
+            },
+          ],
+          at: 1,
+        })
+      },
+    }
+    // The agent's lane, as the registry keeps one: only `said.ts` is handed it.
+    const lanes = client.lanes.bind(client)
+    const agent = {
+      id: 'app/refunds/agent',
+      task: 'app/refunds',
+      kind: 'agent',
+      spec: { cwd: repo.root, command: 'true', args: [] },
+      pid: null,
+      startedAt: 1,
+      title: 'refunds',
+      alive: false,
+      exitCode: 0,
+      lastOutputAt: null,
+    }
+    let asking = false
+    client.lanes = ((task?: string) =>
+      asking ? [...lanes(task), agent] : lanes(task)) as typeof client.lanes
+    client.agentWork = async (task: string) =>
+      ({ harness: 'durable', task, cwd: repo.root, options: {}, everyMs: 500, can: {} }) as never
+    await start({ work: work as never })
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    const shown = () => screenOf(terminal.written).slice(0, terminal.rows).join('\n')
+    terminal.press('\x0b')
+    await until('search', () => shown().includes('Search'))
+    asking = true
+    for (const char of '#lighthouse') terminal.press(char)
+    await until('what it said', () => shown().includes('AGENTS SAID'))
+    expect(shown()).toContain('keeps the refund idempotent')
+    terminal.press('\r')
+    await until('read in place', () => shown().includes('Go to the agent'))
+    await until('with what came before it', () => shown().includes('why twice?'))
+    expect(asked).toEqual(['said', 'around'])
+  })
+
   it('looks in a shared checkout once, however many agents work in it', async () => {
     // Two agents beside the project in its own checkout, so the project and
     // each of them name one folder: three places that are one. Written rather

@@ -11,8 +11,11 @@ import {
   type PathLook,
   parseOpenId,
   parseQuery,
+  parseSaidId,
   pathTyped,
+  type SaidRow,
   type SearchEntry,
+  saidId,
   searchDocuments,
   searchFile,
   searchResults,
@@ -175,6 +178,43 @@ describe('lines in terminals', () => {
     ])
     // The id says which match, counting back from the newest, for the find box to open on.
     expect(found[1]?.id.split('\0')).toEqual(['terminal', 'app/terminals/1', 'error', '1'])
+  })
+})
+
+describe('what agents said and did', () => {
+  const said: SaidRow[] = [
+    {
+      task: 'shop/refunds',
+      n: 8193,
+      at: '2026-12-15T10:20:00.000Z',
+      kind: 'reply',
+      tool: null,
+      said: 'The refresh token expires hourly.',
+    },
+    { task: 'shop/cart', n: 12, at: null, kind: 'call', tool: 'bash', said: 'bash rg refresh' },
+  ]
+  const sources = { entries, files: [], matches: [], said }
+
+  it('is a group of its own, each row whose, what it was and when, with the words around it', () => {
+    const found = searchResults('refresh', sources).filter((entry) => entry.kind === 'said')
+    expect(found.map((entry) => [entry.label, entry.detail, entry.note, entry.preview])).toEqual([
+      ['refunds', 'shop', 'said · 2026-12-15 10:20', 'The refresh token expires hourly.'],
+      ['cart', 'shop', 'ran bash', 'bash rg refresh'],
+    ])
+    expect(GROUPS.find((group) => group.kind === 'said')?.title).toBe('AGENTS SAID')
+    // Choosing one reads it in place: whose record, and which event in it.
+    expect(parseSaidId(found[0]?.id ?? '')).toEqual({ task: 'shop/refunds', n: 8193 })
+    expect(parseSaidId(saidId('a/b', 3))).toEqual({ task: 'a/b', n: 3 })
+    expect(parseSaidId(openId('/x', null, null))).toBeNull()
+  })
+
+  it('is in the agents and the text scopes, never in actions, and needs three letters', () => {
+    const kinds = (query: string) =>
+      searchResults(query, sources).filter((entry) => entry.kind === 'said').length
+    expect(kinds('@refresh')).toBe(2)
+    expect(kinds('#refresh')).toBe(2)
+    expect(kinds('>refresh')).toBe(0)
+    expect(kinds('re')).toBe(0)
   })
 })
 
