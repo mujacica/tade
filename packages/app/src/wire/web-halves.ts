@@ -8,7 +8,7 @@ import type {
   WebMenus,
   WebPushing,
 } from '@tade/web'
-import { liveReloads, NotOffered, surfaceOf } from '@tade/web'
+import { NotOffered, surfaceOf } from '@tade/web'
 import type { Workbench } from '@tade/workbench'
 import type { AgentMenuDoors } from './agent-doors.ts'
 import { type ActingDeps, webActing } from './web-acting.ts'
@@ -83,10 +83,12 @@ export interface Halving {
 /** Which halves this surface hands over, and nothing about what they do. */
 export function halvesFor(surface: Surface, deps: Halving): Partial<ServerOptions> {
   return {
-    // The window's own listener asks for its pages to follow their files
-    // once they settle — only from the repository (`reloading.ts`); a test's
-    // listener never asks.
-    liveReload: liveReloads(),
+    // **Never following its files while it runs.** Watching the checkout 27
+    // agents edit read the shell again — and packed every asset again — at
+    // every quiet moment, and told every page to reload, which pinned the
+    // window at 80–400% CPU (22 Dec). The pages are read at `listen`, so a
+    // reload of Tade is what brings a new Away, and nothing else does.
+    liveReload: false,
     // **Handed over only where the setting says so**, so with acting off
     // there is no `WebActing` and no acting route — a crafted call meets the
     // same `404` as a path nobody built. `unlocked()` is read again at every
