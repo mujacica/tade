@@ -164,11 +164,12 @@ export class Spend implements Subject {
       // fullest now, and a person who went to look at another one did not ask
       // to be moved back the moment somebody else's window filled up.
       'plan-next': () => {
-        const standings = planStandings(this.wire.opts.client.planUsage(), this.wire.now())
+        const now = this.wire.now()
+        const standings = planStandings(this.wire.opts.client.planUsage(), now)
         const keys = apiKeyRows(this.wire.live?.apiKeySpend() ?? [])
         this.wire.put({
           ...this.wire.state,
-          planShown: nextPlanSlot(standings, keys, this.wire.state.planShown),
+          planShown: nextPlanSlot(standings, keys, this.wire.state.planShown, now),
         })
         this.wire.draw()
       },

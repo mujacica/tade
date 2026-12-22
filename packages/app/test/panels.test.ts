@@ -144,7 +144,7 @@ describe('the Spend panel', () => {
           },
         },
       ]).plan
-      expect(row?.label).toBe('your own sign-in')
+      expect(row?.label).toBe('default')
       expect(row?.cannotTell).toBeNull()
       expect(row?.windows).toEqual([
         { label: '5h', used: 78, resetsIn: 2 * HOUR },
@@ -176,7 +176,7 @@ describe('the Spend panel', () => {
         { harness: 'codex', account: 'work', can: 'none', pays: 'plan', why: 'none', said: null },
         { harness: 'codex', account: null, can: 'none', pays: 'plan', why: 'none', said: null },
       ]).plan
-      expect(rows.map((row) => row.label)).toEqual(['@work', 'your own sign-in'])
+      expect(rows.map((row) => row.label)).toEqual(['@work', 'default'])
     })
 
     it('lists every sign-in there is, and never draws a window that has gone as a share', () => {
@@ -218,12 +218,7 @@ describe('the Spend panel', () => {
       // whose window started over: 41% belonged to a window that is gone, so
       // the row says it cannot tell rather than drawing a figure that is wrong
       // and looks exactly like one that is right.
-      expect(rows.map((row) => row.label)).toEqual([
-        'your own sign-in',
-        '@work',
-        '@reviews',
-        'your own sign-in',
-      ])
+      expect(rows.map((row) => row.label)).toEqual(['default', '@work', '@reviews', 'default'])
       expect(rows.slice(2).map((row) => row.windows)).toEqual([[], []])
       expect(rows[2]?.cannotTell).toContain('started over')
       expect(JSON.stringify(rows)).not.toContain('41')
@@ -1524,7 +1519,7 @@ describe('the Accounts page', () => {
     // Still the own sign-in underneath: choosing it moves the agent there.
     expect(items[0]?.id).toBe('')
     // Unnamed, it is said for what it is.
-    expect(accountMenuItems(accounts, 'durable', '')[0]?.label).toBe('● its own sign-in')
+    expect(accountMenuItems(accounts, 'durable', '')[0]?.label).toBe('● default')
   })
 
   it('offers a durable agent the accounts of its own sign-in, and none of another harness', () => {

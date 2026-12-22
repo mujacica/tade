@@ -7,10 +7,12 @@ import {
   type PlanSource,
   planKey,
   planLabel,
+  planName,
   planPeaksFrom,
   planPressure,
   planReport,
   planShown,
+  planStale,
   planStandings,
   plansSaidFrom,
   planTooTight,
@@ -221,6 +223,10 @@ describe('the one plan worth a line', () => {
 describe('whose plan it is', () => {
   it('names the account only where there is one', () => {
     expect(planLabel({ harness: 'claude-code', account: null })).toBe('your own sign-in')
+    // Where there is room for a word: `default`, the word the config means it by.
+    expect(planName({ account: null })).toBe('default')
+    expect(planName({ account: null, ownName: 'sentry' })).toBe('@sentry')
+    expect(planName({ account: 'work' })).toBe('@work')
     expect(planLabel({ harness: 'codex', account: 'work' })).toBe('@work')
     // Never the harness: there is one, and which it is is Tade's business.
     expect(planLabel({ harness: 'durable', account: 'work' })).not.toContain('durable')
@@ -290,6 +296,40 @@ describe('moving between the sign-ins', () => {
     // Two of them can say, so the third press is back where it began — and the
     // ones that cannot say are never stopped on.
     expect(nextPlan(standings, second)).toEqual(first)
+  })
+
+  it('never prefers a stale reading for being the highest, and says the account in use first', () => {
+    const DAY = 24 * HOUR
+    const old = source({
+      said: { at: NOW - 4 * DAY, windows: [{ label: '7d', used: 99, resetsAt: NOW + DAY }] },
+    })
+    const idle = source({
+      account: 'spare',
+      said: { at: NOW - 60_000, windows: [{ label: '5h', used: 70, resetsAt: NOW + HOUR }] },
+    })
+    const used = source({
+      account: 'personal',
+      uses: { newAgents: true, projects: [] },
+      said: { at: NOW - 60_000, windows: [{ label: '5h', used: 20, resetsAt: NOW + HOUR }] },
+    })
+    expect(planStale(NOW - 4 * DAY, NOW)).toBe(true)
+    expect(planStale(NOW - 60_000, NOW)).toBe(false)
+    // Without a clock, the tightest, as ever.
+    expect(planShown(planStandings([old, idle, used], NOW), null)?.tightest.used).toBe(99)
+    // With one: the fresh sign-in something runs as, then the tightest fresh one.
+    expect(planShown(planStandings([old, idle, used], NOW), null, NOW)?.account).toBe('personal')
+    expect(planShown(planStandings([old, idle], NOW), null, NOW)?.account).toBe('spare')
+    // Nothing fresh: the newest, never the fullest.
+    const older = source({
+      account: 'spare',
+      said: { at: NOW - DAY, windows: [{ label: '7d', used: 5, resetsAt: NOW + DAY }] },
+    })
+    expect(planShown(planStandings([old, older], NOW), null, NOW)?.account).toBe('spare')
+    // Somebody's choice still stands, stale or not.
+    expect(
+      planShown(planStandings([old, used], NOW), { harness: 'claude-code', account: null }, NOW)
+        ?.tightest.used,
+    ).toBe(99)
   })
 
   it('has nowhere to go when fewer than two sign-ins can say anything', () => {

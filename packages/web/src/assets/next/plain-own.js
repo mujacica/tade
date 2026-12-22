@@ -105,7 +105,7 @@ export function accountsPage(answer) {
 }
 
 function accountRow(one, call) {
-  const name = one.name ?? one.ownName ?? 'Its own sign-in'
+  const name = one.name ?? one.ownName ?? 'Default'
   return row(`${one.harness}:${one.name ?? ''}`, name, {
     said: one.problem !== null ? 'Not working' : one.signedIn ? 'Signed in' : 'Not signed in',
     tone: one.problem !== null ? 'bad' : one.signedIn ? '' : 'warn',

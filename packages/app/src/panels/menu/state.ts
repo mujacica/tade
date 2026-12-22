@@ -1,4 +1,4 @@
-import { signsInAs, THINKING_LEVELS, windowUsed } from '@tade/core/pure'
+import { OWN_SIGN_IN_SHORT, signsInAs, THINKING_LEVELS, windowUsed } from '@tade/core/pure'
 import type { WorkerCapabilities } from '@tade/harnesses-core'
 import { type Offer, offer } from '@tade/harnesses-core/offer'
 import type { StartSizeChoice } from '../../start-size.ts'
@@ -661,7 +661,7 @@ export function accountMenuItems(
       const id = one.name ?? ''
       return {
         id,
-        label: `${id === current ? '● ' : '  '}${one.name ?? one.ownName ?? 'its own sign-in'}`,
+        label: `${id === current ? '● ' : '  '}${one.name ?? one.ownName ?? OWN_SIGN_IN_SHORT}`,
         ...(id === current
           ? { note: 'now' }
           : one.status.signedIn

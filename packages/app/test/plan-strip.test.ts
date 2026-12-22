@@ -160,7 +160,7 @@ describe('what a subscription has left, in the strip', () => {
     const text = plain(
       foot(strip({ width: 180, plan: [standing({ remembered: true, at: NOW - 3 * HOUR })] })),
     )
-    expect(text).toContain('5h █████░ ≥78% ↻ 2h 0m · 7d █░░░░░ ≥21% ↻ 1d 16h · 3h 0m ago')
+    expect(text).toContain('5h █████░ ≥78% ↻ 2h 0m · 7d █░░░░░ ≥21% ↻ 1d 16h · 3h ago')
     // A reading a harness holds now is drawn as it always was: no mark, no age.
     const held = plain(foot(strip({ width: 180 })))
     expect(held).toContain('78% ↻ 2h 0m · 7d')
@@ -280,7 +280,7 @@ describe('what a subscription has left, in the strip', () => {
     const row = plain(foot(chosen))
     // Not the tightest any more: 91% is somebody else's, and a person who went
     // to look at this one did not ask to be moved back.
-    expect(row).toContain('your own sign-in ⇄ 5h █████░ 78%')
+    expect(row).toContain('default ⇄ 5h █████░ 78%')
     expect(row).not.toContain('91%')
   })
 

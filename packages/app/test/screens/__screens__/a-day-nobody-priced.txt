@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                  type, or hold    ctrl   +   space   
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake                   @personal ⇄ 7d ██████ 93% │ 2h 5m │ $0.00 billed ▾ 
+   Extensions     Settings     Mute     Keep awake         claude-opus-5 ▾ │ @personal ⇄ 7d ██████ 93% │ $0.00 billed ▾ 

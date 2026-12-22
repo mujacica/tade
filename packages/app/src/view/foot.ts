@@ -1,6 +1,14 @@
 import { stripTerminalSequences } from '@earendil-works/pi-tui/dist/utils.js'
 import type { PlanWindow } from '@tade/core'
-import { duration, MONEY_MARK, planLabel, planPressure, printable, resetsIn } from '@tade/core/pure'
+import {
+  duration,
+  MONEY_MARK,
+  planName,
+  planPressure,
+  planStale,
+  printable,
+  resetsIn,
+} from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
 import { type Hit, pointingIn, rowHit, sameTarget, shift, type Target } from '../hits.ts'
 import { linkedRow } from '../links.ts'
@@ -462,7 +470,7 @@ export function renderFoot(
   // anywhere, which is the one about to stop somebody working — and every window
   // it named. Nothing at all when no harness has said: the reason is on the
   // Spend page, and a strip is no place for a sentence.
-  const slot = planSlotShown(frame.plan ?? [], frame.apiKeys ?? [], state.planShown)
+  const slot = planSlotShown(frame.plan ?? [], frame.apiKeys ?? [], state.planShown, frame.now)
   const plan = slot?.kind === 'plan' ? slot.plan : null
   const apiKey = slot?.kind === 'key' ? slot.key : null
   // Every turn at list, subscriptions included, beside what keys were billed.
@@ -471,7 +479,7 @@ export function renderFoot(
   // Where pressing the name goes next, and null where there is nowhere: with
   // only one entry reporting anything there is nothing to move between, so the
   // name and the control are both left off rather than drawn doing nothing.
-  const along = nextPlanSlot(frame.plan ?? [], frame.apiKeys ?? [], state.planShown)
+  const along = nextPlanSlot(frame.plan ?? [], frame.apiKeys ?? [], state.planShown, frame.now)
   const flip: Target = { kind: 'action', name: 'plan-next' }
   // Everything here is clickable, and says so under the pointer the way a
   // link does: lit and underlined, rather than a block of background that
@@ -496,6 +504,8 @@ export function renderFoot(
   // last of all: a percent with no bar is still the figure.
   const full = {
     statuses: true,
+    rest: true,
+    name: true,
     model: true,
     account: true,
     thinking: true,
@@ -522,10 +532,23 @@ export function renderFoot(
   // The updates chip is only ever drawn when it wants somebody; extension
   // statuses give way before it, so a reload owed is not hidden at a normal width.
   //
-  // What extensions keep here goes just before the model chooser, as its own
-  // step: a figure that grows a few columns — the machine's resources — must
-  // not take the one control said nowhere else down with it, and the figure is
-  // said again in its extension's own view.
+  // What extensions keep here goes just before the updates chip and the model
+  // chooser, as its own step: a figure that grows a few columns — the machine's
+  // resources — must not take the one control said nowhere else down with it.
+  // But it outlasts every plain figure and every trimming of the plan: the
+  // runtime and the plan's bars are on the page the strip opens, and Jev and
+  // the machine are said nowhere else in the window. They were shed before the
+  // runtime and the bars, so a plan slot with a long name and a days-old
+  // reading beside them was enough to take both off at 255 columns.
+  //
+  // Shed in two steps, so a normal terminal keeps one: every status but the
+  // first (`rest`) goes before the updates chip and the model chooser — the
+  // machine's resources, a figure that grows, never takes the chooser down with
+  // it — and the first outlasts both: at 120 columns there is room for the
+  // first status or the chooser beside a plan and the bill, and the statuses
+  // are what was asked for there, again and again. The plan's name and its `⇄`
+  // (`name`) go before any of them — the same rotation is a click away on the
+  // Spend page, and the name is the widest part of a slot whose figure stays.
   const away = awaySaid(frame)
   const on = away?.on === true
   const shed: Array<keyof typeof full> = [
@@ -537,11 +560,13 @@ export function renderFoot(
     'listed',
     'thinking',
     ...(on ? (['remote'] as const) : []),
-    'statuses',
-    'updates',
-    'model',
     'runtime',
     'bars',
+    'name',
+    'rest',
+    'updates',
+    'model',
+    'statuses',
     'plan',
   ]
   // Each try is the one before it with one more thing given up, so the order
@@ -552,7 +577,7 @@ export function renderFoot(
     const { owe, pay, owing } = seams(skin)
     // What extensions keep here — what Tade is using — clicked for their view.
     if (show.statuses) {
-      for (const one of frame.statuses ?? []) {
+      for (const one of (frame.statuses ?? []).slice(0, show.rest ? undefined : 1)) {
         const view: Target = { kind: 'action', name: `extension-view:${one.extension}` }
         const tone =
           one.tone === 'bad' ? skin.bad : one.tone === 'warning' ? skin.waiting : skin.hint
@@ -618,12 +643,13 @@ export function renderFoot(
       // its name, and the name is what reaches the next one. Both appear exactly
       // when `nextPlanSlot` has somewhere to go, and a person who moved stays
       // where they moved to.
-      if (along) r.text(`${planLabel(plan)} ⇄ `, lit(flip, skin.hint), flip)
+      if (along && show.name) r.text(`${planName(plan)} ⇄ `, lit(flip, skin.hint), flip)
       // A bar each, the way the context meter says how much of a window is
       // gone: the session first and the longer one after it, in the order the
       // harness named them. Short of room it is the fullest alone — the one
       // about to stop somebody working.
       const windows = show.both ? plan.windows : [plan.tightest]
+      const old = frame.now !== undefined && planStale(plan.at, frame.now)
       windows.forEach((window, at) => {
         if (at > 0) r.text(' · ', skin.chrome, target)
         const used = Math.round(window.used)
@@ -637,7 +663,9 @@ export function renderFoot(
         if (show.bars) r.meter(share(window), PLAN_CELLS, lit(target, tone), target).space()
         // A remembered reading is what was used when it was said, and nothing
         // has said anything since: at least that much, never a fresh figure.
-        r.text(`${plan.remembered ? '≥' : ''}${used}%`, lit(target, tone), target)
+        // An old one is quiet rather than alarming: it is not about to stop
+        // anybody, and its age beside it says so.
+        r.text(`${plan.remembered ? '≥' : ''}${used}%`, lit(target, old ? skin.hint : tone), target)
         // Without a clock there is no "in two hours" to say, only the share.
         const left = frame.now === undefined ? null : resetsIn(window, frame.now)
         if (left !== null && show.reset) r.text(` ↻ ${duration(left)}`, money, target)
@@ -650,10 +678,12 @@ export function renderFoot(
           r.text(`${reset.label} reset`, money, target)
         }
       }
-      // When a remembered reading was said, beside the figures it is about: a
-      // trimming like when each window comes back, and said again on the page.
-      if (plan.remembered && show.reset && frame.now !== undefined) {
-        r.text(` · ${duration(Math.max(0, frame.now - plan.at))} ago`, money, target)
+      // How old the reading is, where it is old (`planStale`) — compact, and
+      // never a trimming: a days-old 99% without its age reads as a plan about
+      // to run out. A remembered one that is not yet stale says it as a
+      // trimming, like when each window comes back.
+      if (frame.now !== undefined && (old || (plan.remembered && show.reset))) {
+        r.text(` · ${agoSaid(frame.now - plan.at)}`, money, target)
       }
       owe(target)
     }
@@ -664,7 +694,7 @@ export function renderFoot(
     // with the second plan window before the statuses do.
     if (apiKey && show.plan) {
       pay(r)
-      if (along) r.text(`${apiKey.provider} ⇄ `, lit(flip, skin.hint), flip)
+      if (along && show.name) r.text(`${apiKey.provider} ⇄ `, lit(flip, skin.hint), flip)
       else r.text(`${apiKey.provider} `, money, target)
       r.text(`${apiKey.today} today${show.both ? ` · ${apiKey.week} 7d` : ''}`, money, target)
       owe(target)
@@ -699,12 +729,22 @@ export function renderFoot(
     // of the edge, whichever part it ends on.
     if (owing()) r.space()
   }
-  const fits = tries.find((show) => {
+  const fitting = (show: typeof full) => {
     const probe = new Row(width, skin)
     status(show)(probe)
     return row.used + 1 + probe.used <= width
-  })
-  row.right(status(fits ?? tries[tries.length - 1] ?? full))
+  }
+  // The first try that fits, then the parts given up only to make room for the
+  // statuses put back wherever they still fit: once the statuses have gone too
+  // — or there were none — the runtime, the plan's bars and its name were given
+  // up for nothing. Only those three; every other part keeps the order above.
+  let fits = tries.find(fitting) ?? tries[tries.length - 1] ?? full
+  for (const what of ['name', 'bars', 'runtime'] as const) {
+    if (fits[what]) continue
+    const back = { ...fits, [what]: true }
+    if (fitting(back)) fits = back
+  }
+  row.right(status(fits))
   return stack([{ text: ruled(frame.flash ?? null, width, skin), hits: [] }, row.build()])
 }
 
@@ -729,6 +769,14 @@ function ruled(flash: string | null, width: number, skin: Skin): string {
   const said = shortened(printable(flash), width - widthOf(lead) - 2)
   const rest = Math.max(0, width - widthOf(lead) - widthOf(said))
   return `${skin.chrome(lead)}${skin.flash(said)}${skin.chrome(` ${'─'.repeat(Math.max(0, rest - 1))}`)}`
+}
+
+/** How long ago, in its largest unit alone: `40m ago`, `5h ago`, `4d ago`. */
+export function agoSaid(ms: number): string {
+  const minutes = Math.floor(Math.max(0, ms) / 60_000)
+  if (minutes < 60) return `${minutes}m ago`
+  const hours = Math.floor(minutes / 60)
+  return hours < 24 ? `${hours}h ago` : `${Math.floor(hours / 24)}d ago`
 }
 
 /**

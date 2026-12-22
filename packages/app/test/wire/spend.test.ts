@@ -63,12 +63,12 @@ describe('the window, and which plan the strip shows', () => {
     terminal.written = ''
     click(name.col, name.row)
     await until('the other sign-in', () =>
-      screenOf(terminal.written).some((row) => row.includes('your own sign-in ⇄')),
+      screenOf(terminal.written).some((row) => row.includes('default ⇄')),
     )
     expect(screenOf(terminal.written).at(-1)).toContain('41%')
 
     // And round again: the one that cannot say is never stopped on.
-    const back = find('your own sign-in ⇄')
+    const back = find('default ⇄')
     terminal.written = ''
     click(back.col, back.row)
     await until('back to the tightest', () =>

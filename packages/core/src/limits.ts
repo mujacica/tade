@@ -305,8 +305,8 @@ export function resetsIn(window: PlanWindow, now: number): number | null {
 /**
  * Who an account is, as a line about it is labelled: `@work` — and the own
  * sign-in by the name somebody gave it, `@sentry`, or `your own sign-in` where
- * nobody did. Never the harness: there is one, and it is Tade's business, not
- * the person's (`harness` is carried for the callers that compare by it).
+ * nobody did — in a sentence; where there is room for a word, `planName`.
+ * Never the harness: there is one, and it is Tade's business, not the person's (`harness` is carried for the callers that compare by it).
  */
 export function planLabel(of: {
   harness: string
@@ -317,8 +317,37 @@ export function planLabel(of: {
   return name ? `@${name}` : OWN_SIGN_IN_SAID
 }
 
-/** The own sign-in, where nobody gave it a name: how every surface labels it. */
+/** The own sign-in, where nobody gave it a name: how a sentence about it names it. */
 export const OWN_SIGN_IN_SAID = 'your own sign-in'
+
+/**
+ * A sign-in where it is named in a short space — the strip, the Spend page's
+ * rows, Away's plan list, the account picker: `@work`, `@sentry`, or `default`
+ * for the own one nobody named. `default` because it is the word
+ * `tade accounts use default` and the config already mean it by, and because
+ * `your own sign-in` took the strip's room and read as a sentence there.
+ */
+export function planName(of: { account: string | null; ownName?: string | null }): string {
+  const name = of.account ?? of.ownName
+  return name ? `@${name}` : OWN_SIGN_IN_SHORT
+}
+
+/** The own sign-in, unnamed, where it is named in a short space (`planName`). */
+export const OWN_SIGN_IN_SHORT = 'default'
+
+/**
+ * How old a reading may be before a surface with room for one stops preferring
+ * it. Readings arrive as turns end, so an account nobody has used for a while
+ * keeps its last figure — four days later, a `99%` that outshone the account
+ * actually in use and took the strip's room with it. Past this, a reading is
+ * only shown when nothing fresher can be, and then says how old it is.
+ */
+export const PLAN_STALE_MS = 6 * 3_600_000
+
+/** Whether a reading said at `at` is too old to be preferred (`PLAN_STALE_MS`). */
+export function planStale(at: number, now: number): boolean {
+  return now - at >= PLAN_STALE_MS
+}
 
 /**
  * One sign-in: a harness, and the account in it — null for its own. What a
@@ -337,20 +366,37 @@ function isChosen(standing: PlanStanding, chosen: PlanChoice): boolean {
 
 /**
  * The account a surface with room for one is showing: the one somebody moved
- * to, while it still has something true to say, and the tightest otherwise.
+ * to, while it still has something true to say, and otherwise the tightest of
+ * the freshest that can say.
  *
  * Falling back is the whole of it. A chosen sign-in whose every window has
- * started over has nothing true to draw, and the tightest is the answer that
- * cannot be a stale figure — so a choice heals itself rather than pinning a
- * surface to an account that has gone quiet. The default is the tightest
- * because it is the one about to stop somebody working.
+ * started over has nothing true to draw, so a choice heals itself rather than
+ * pinning a surface to an account that has gone quiet. Unchosen, it is the
+ * tightest because that is the one about to stop somebody working — but only
+ * among readings that are fresh (`planStale`), and among those the sign-ins
+ * something runs as first: a days-old figure is not about to stop anybody, and
+ * its being the highest number is no reason to show it. With nothing fresh,
+ * the newest reading. Without a clock, the tightest, as before there was one.
  */
 export function planShown(
   standings: readonly PlanStanding[],
   chosen: PlanChoice | null,
+  now?: number,
 ): TightestPlan | null {
   const found = chosen ? standings.find((one) => isChosen(one, chosen)) : undefined
-  return (found ? planOf(found) : null) ?? tightestPlan(standings)
+  const kept = found ? planOf(found) : null
+  if (kept) return kept
+  if (now === undefined) return tightestPlan(standings)
+  const fresh = standings.filter((one) => one.at !== null && !planStale(one.at, now))
+  const used = fresh.filter((one) => one.uses?.newAgents || one.uses?.orchestrator)
+  const best = tightestPlan(used) ?? tightestPlan(fresh)
+  if (best) return best
+  let newest: TightestPlan | null = null
+  for (const standing of standings) {
+    const plan = planOf(standing)
+    if (plan && (newest === null || plan.at > newest.at)) newest = plan
+  }
+  return newest
 }
 
 /**
@@ -364,10 +410,11 @@ export function planShown(
 export function nextPlan(
   standings: readonly PlanStanding[],
   chosen: PlanChoice | null,
+  now?: number,
 ): PlanChoice | null {
   const speaking = standings.filter((one) => planOf(one) !== null)
   if (speaking.length < 2) return null
-  const showing = planShown(standings, chosen)
+  const showing = planShown(standings, chosen, now)
   const at = showing === null ? -1 : speaking.findIndex((one) => isChosen(one, showing))
   const next = speaking[(at + 1) % speaking.length]
   return next ? { harness: next.harness, account: next.account } : null

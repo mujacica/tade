@@ -28,7 +28,7 @@ import {
   modelsSaid,
   noSpend,
   onPlanOf,
-  planLabel,
+  planName,
   planShown,
   planStandings,
   pricedOf,
@@ -261,20 +261,21 @@ export type PlanSlot = { kind: 'plan'; plan: TightestPlan } | { kind: 'key'; key
 
 /**
  * The plan-slot entry to draw. Subscriptions keep their existing default and
- * fallback; keys follow them in the rotation, and the first key is the default
+ * fallback (`planShown`, which with `now` passes over a stale reading); keys follow them in the rotation, and the first key is the default
  * only when no subscription has anything true to say.
  */
 export function planSlotShown(
   standings: readonly PlanStanding[],
   keys: readonly ApiKeyRow[],
   chosen: PlanSlotChoice | null,
+  now?: number,
 ): PlanSlot | null {
   if (chosen && 'apiKey' in chosen) {
     const key = keys.find((one) => one.id === chosen.apiKey)
     if (key) return { kind: 'key', key }
   }
   const planChoice = chosen && !('apiKey' in chosen) ? chosen : null
-  const plan = planShown(standings, planChoice)
+  const plan = planShown(standings, planChoice, now)
   if (plan) return { kind: 'plan', plan }
   const key = keys[0]
   return key ? { kind: 'key', key } : null
@@ -289,6 +290,7 @@ export function nextPlanSlot(
   standings: readonly PlanStanding[],
   keys: readonly ApiKeyRow[],
   chosen: PlanSlotChoice | null,
+  now?: number,
 ): PlanSlotChoice | null {
   const plans = standings.filter((one) => planShown([one], null) !== null)
   const entries: PlanSlotChoice[] = [
@@ -296,7 +298,7 @@ export function nextPlanSlot(
     ...keys.map((one) => ({ apiKey: one.id })),
   ]
   if (entries.length < 2) return null
-  const showing = planSlotShown(standings, keys, chosen)
+  const showing = planSlotShown(standings, keys, chosen, now)
   const at =
     showing?.kind === 'key'
       ? plans.length + keys.findIndex((one) => one.id === showing.key.id)
@@ -636,9 +638,9 @@ function rowOf(of: {
  */
 function signIn(key: string, plan: readonly PlanSource[]): string {
   const at = key.indexOf('@')
-  if (at !== -1) return planLabel({ harness: key.slice(0, at), account: key.slice(at + 1) })
+  if (at !== -1) return planName({ account: key.slice(at + 1) })
   const own = plan.find((one) => one.harness === key && one.account === null)?.ownName
-  return planLabel({ harness: key, account: null, ownName: own ?? null })
+  return planName({ account: null, ownName: own ?? null })
 }
 
 /**
@@ -658,7 +660,7 @@ function planRows(sources: readonly PlanSource[], now: number, report: SpendRepo
     })
     const spent = report.byAccount[bucket] ?? noSpend()
     return {
-      label: planLabel(standing),
+      label: planName(standing),
       windows: standing.windows.map((window) => ({
         label: window.label,
         used: window.used,
