@@ -1113,9 +1113,10 @@ one in the lower pane. It is the only other machine the window draws; no Tade li
   (`Decisions.attend`), the same step the away view and the desk run (`assets/inbox-attention.js`,
   held to core by `inbox-attention-copy.test.ts`); never for Tade's, for what was seen, or while the
   Inbox is open. An arrival rings too (`inboxRing`), at `surfaces.window.inbox_attention` `full`. **The tile
-  shown is open, never barred**: its name and status rows are on selected ground, leaving the top
-  cap row and the divider clear. Widening draws names and a line from `RAIL.named` and counted marks
-  from `RAIL.counted` (`railWidthOf` snaps below `named`). A click stands on a machine (`standOn`, the
+  shown is open, never barred**: its whole tile — both caps, the name and status rows, and the edge —
+  is on selected ground, with only the divider clear. Widening draws names and a line from
+  `RAIL.named` and counted marks from `RAIL.counted` (`railWidthOf` snaps below `named`). A click
+  stands on a machine (`standOn`, the
   servers' `stand:`, which leaves the Inbox) or opens the Inbox (`INBOX_TILE`); a right-click is a
   machine's menu, the edge drags (`sizes.railWidth`), the leader then `0` folds or opens it, a digit
   after the leader a machine by its place. More tiles than rows and it scrolls like every list

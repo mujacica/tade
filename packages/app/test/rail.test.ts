@@ -358,26 +358,25 @@ describe('the tile that is open', () => {
   it('is the Inbox while DECISIONS is open, else the machine you stand on, and stays inside the rail', () => {
     const machines = linked(server('vps'))
     const inbox = { ...world(), side: 'decisions' as const }
-    expect(openIn(inbox, machines)).toEqual([1, 2])
-    expect(openIn(world(), machines)).toEqual([5, 6])
-    expect(openIn(standOn(world(), 'vps', machines.machines), machines)).toEqual([8, 9])
-    // Opened, the name and the line under it are the tile's too.
-    expect(openIn(world(), machines, RAIL.most)).toEqual([5, 6])
+    expect(openIn(inbox, machines)).toEqual([0, 1, 2])
+    expect(openIn(world(), machines)).toEqual([4, 5, 6])
+    expect(openIn(standOn(world(), 'vps', machines.machines), machines)).toEqual([7, 8, 9])
+    // Opened, both caps and the name and line under it are the tile's too.
+    expect(openIn(world(), machines, RAIL.most)).toEqual([4, 5, 6])
     // The divider beside it is a line like every other row's: nothing crosses into the side.
     const drawn = draw(inbox, frame({ ...machines, skin: COLOUR }))
     for (const row of drawn.rows.slice(2, 6))
       expect(stripTerminalSequences(row)[RAIL.boxes]).toMatch(/[│┃]/)
   })
 
-  it('keeps the space between a selected tile and its hovered neighbour unpainted', () => {
-    const input = frame(linked(server('vps')))
-    const rest = renderRail(world(), input, RAIL.most, 20, COLOUR, NO_POINTER)
+  it('covers the whole hovered tile, including its top cap and edge', () => {
+    const input = frame(linked(server('vps'), server('lab')))
     const hover = { ...NO_POINTER, hover: { kind: 'machine' as const, machine: 'vps' } }
     const hovered = renderRail(world(), input, RAIL.most, 20, COLOUR, hover)
-    expect(hovered.rows[6]).toBe(rest.rows[6])
-    expect(hovered.rows[7]).toBe(rest.rows[7])
-    expect(hovered.rows[7]).not.toContain('\u001b[48;')
-    expect(hovered.rows[8]).not.toBe(rest.rows[8])
+    const ground = COLOUR.hovered('|').split('|')[0] ?? '|'
+    for (const at of [7, 8, 9]) expect(hovered.rows[at]?.startsWith(ground)).toBe(true)
+    // The next machine's cap is not part of this row.
+    expect(hovered.rows[10]?.startsWith(ground)).toBe(false)
   })
 })
 

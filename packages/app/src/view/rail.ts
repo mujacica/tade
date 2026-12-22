@@ -48,9 +48,10 @@ import { clockOf, shortened } from './text.ts'
 // nothing about now. A server that is not answering says what it last said,
 // quietly, with when (`lineOf`).
 //
-// **The one shown is laid on the selected row's ground, and only inside the
-// rail**: the divider beside it stays a line, so nothing it draws reaches into
-// the sidebar's columns.
+// **The one shown is laid on the selected ground across its whole tile, and
+// only inside the rail**: both caps, the name and status rows, and the edge are
+// inside it; the divider beside it stays a line, so nothing reaches into the
+// sidebar's columns.
 //
 // Pure, like every region.
 
@@ -228,8 +229,8 @@ interface TileOf {
  * Its first tile is the **Inbox**: amber while nothing waits on you, violet
  * with the count of what does on every machine (`inboxFace`) — and under a
  * rule each machine. The tile that is shown — the Inbox while DECISIONS is
- * open, else the machine you stand on — highlights its name and status rows
- * within the rail's own width.
+ * open, else the machine you stand on — highlights its whole tile within the
+ * rail's own width.
  *
  * More tiles than the rows hold, and it scrolls as every other list does
  * (`paged`, the `rail` area).
@@ -328,9 +329,9 @@ export function renderRail(
         row.space(TILE.after)
         return row
       }
-      // Leave the top cap off the selected/hovered ground: its upper half and
-      // the room around it separate the highlight from the previous tile.
-      rows.push(boxRow('▖', '▄').build())
+      // The cap belongs to the row too: the ground covers the tile and its edge,
+      // not just the words beside them.
+      rows.push(ground(boxRow('▖', '▄').build()))
       const row = boxRow('▌')
       if (named) {
         const wideMarks = tile.marks.map((one) => one.text).join(' ').length
