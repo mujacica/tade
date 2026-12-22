@@ -313,7 +313,13 @@ describe('the real folder', () => {
     const unlinked = (name: string) =>
       name.endsWith('.css') && !linked.has(name) && !/pair\./.test(name)
     expect([...assets.keys()].filter((name) => name.startsWith('next/') && unlinked(name))).toEqual(
-      ['next/agent-head.css', 'next/agent.css', 'next/file-view.css', 'next/picture-view.css'],
+      [
+        'next/agent-head.css',
+        'next/agent.css',
+        'next/file-view.css',
+        'next/picture-view.css',
+        'next/settings.css',
+      ],
     )
     let wire = 0
     let after = 0
@@ -402,6 +408,11 @@ describe('the real folder', () => {
     // where they are said (2026-12-22, asked for by the person): the links
     // (`file-links.js`, about 1.3 KiB), with the viewer read on its first press.
     // 132.6 KiB measured.
+    // The same bound held through Settings' five groups (settings redesign B,
+    // 2026-12-22, asked for by the person): the drawer took the screens that
+    // are not settings (`MORE`) for about 0.35 KiB, the old index's styles left
+    // `plain.css`, and Settings' own sheet is read with it (`settings.css`).
+    // 132.7 KiB measured.
     expect(wire).toBeLessThan(133 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
@@ -431,7 +442,11 @@ describe('the real folder', () => {
     // (`picture-view.js`, `.css`, about 1.7 KiB): 104.2 KiB measured.
     // 106 KiB until a file opened from a path (`file-view.js`, `.css`, about
     // 2.2 KiB, read on the first press): 105.8 KiB measured on 2026-12-22.
-    expect(after).toBeLessThan(106 * 1024)
+    // 107 KiB until Settings' five groups (above): its home, a group's summary
+    // card and fold, one setting's page and its own sheet, read when Settings
+    // is opened (`settings-home.js`, `plain-screen.js`, `settings.css`): about
+    // 0.8 KiB, 106.7 KiB measured.
+    expect(after).toBeLessThan(107 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -534,6 +549,7 @@ describe('the real folder', () => {
     // first press (`picture-view.js`, `.css`): 390.4 KiB measured.
     // 394 KiB with paths opened from where they are said (`file-links.js`,
     // `file-view.js`, `.css`, about 4.3 KiB; 393.6 KiB measured on 2026-12-22).
-    expect(wire).toBeLessThan(394 * 1024)
+    // 395 KiB with Settings' five groups (above): about 1 KiB, 394.6 KiB measured.
+    expect(wire).toBeLessThan(395 * 1024)
   })
 })

@@ -10,6 +10,7 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
 import { extensionsSaid, machineSaid, meteredOf, todaySaid } from './foot.js'
 import { button } from './make.js'
+import { MORE } from './phone-drawer.js'
 import { filtered, filterSaid, HOME, onPlain, pathOf } from './place.js'
 
 /** The key that opens Find and every act: ⌘K where the keyboard has one, else Ctrl K. */
@@ -19,7 +20,8 @@ export const FIND_KEY = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ??
 
 /**
  * The screens: the Inbox, the agents, the conversation with Tade, and
- * Settings — Usage is one of its screens. `also` are the views each is lit on.
+ * Settings, lit on the machine's screens but not on the drawer's others
+ * (`MORE`). `also` are the views each is lit on.
  * The rail down the right has the first three at every size, and stands in a
  * Duo's right strip where there is one (`asideOf`); the drawer has all four.
  */
@@ -184,7 +186,7 @@ function tabsOf(ctx, shown) {
         const on =
           now === tab.key ||
           (tab.also ?? []).includes(now) ||
-          (tab.plain === true && onPlain(view.place))
+          (tab.plain === true && onPlain(view.place) && !MORE.includes(now))
         classOn(link, 'on', on)
         if (on) link.setAttribute('aria-current', 'page')
         else link.removeAttribute('aria-current')

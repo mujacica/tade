@@ -1,0 +1,241 @@
+/* Settings, linked the first time a plain screen opens (`plain-screen.js`): its
+   groups beside what is open where there is room, and the home alone on a phone. */
+.plain-screen .col.is-settings {
+  --col: 72rem;
+}
+.set-side,
+.set-main {
+  display: grid;
+  align-content: start;
+  gap: var(--s3);
+  min-width: 0;
+}
+.col.is-settings .plain-find {
+  padding: 0;
+}
+.col.is-settings .find-in {
+  max-width: none;
+}
+@media (min-width: 900px) {
+  .col.is-settings {
+    grid-template-columns: 19rem minmax(0, 1fr);
+    gap: var(--s6);
+    align-items: start;
+  }
+  .col.is-settings .set-side {
+    position: sticky;
+    top: 0;
+  }
+}
+@media (max-width: 899px) {
+  /* A phone: the home is the page, and a group or a setting opens in its place. */
+  .col.is-settings:not(.is-home) .settings-home {
+    display: none;
+  }
+  .col.is-settings:not(.is-home) .plain-find {
+    display: none;
+  }
+}
+.col:not(.is-settings) .set-side {
+  display: contents;
+}
+
+/* The chips: Changed and Safety, each a filter over every setting. */
+.set-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.set-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: 32px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--dim);
+  font-size: var(--fs2);
+}
+.set-chip:first-child::before,
+.set-dot {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--st-done);
+}
+.set-chip.on {
+  border-color: var(--main);
+  color: var(--ink);
+}
+
+/* The groups: an icon, its name and state, and how many are changed. */
+.set-groups {
+  display: grid;
+  gap: 2px;
+  margin-top: var(--s2);
+}
+.set-group {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: var(--s3);
+  align-items: start;
+  min-height: var(--tap);
+  padding: var(--s3);
+  border-left: 3px solid transparent;
+  border-radius: var(--r);
+}
+.set-group:hover {
+  background: var(--hover);
+}
+.set-group.on {
+  background: var(--sel);
+  border-left-color: var(--main);
+}
+.set-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r);
+  background: var(--raised);
+  color: var(--dim);
+}
+.set-words {
+  display: grid;
+  gap: 2px;
+}
+.set-words b {
+  font-weight: 600;
+}
+.set-words .quiet {
+  font-size: var(--fs2);
+}
+.set-n {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--st-done);
+  font-size: var(--fs2);
+}
+.set-n:not(:empty)::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.set-screens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  margin: var(--s2) 0 0;
+  padding: 0 var(--s3);
+  list-style: none;
+  font-size: var(--fs2);
+}
+.set-screens a {
+  color: var(--dim);
+}
+.theme-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+  margin: var(--s2) 0 0;
+  padding: 0 var(--s3);
+  font-size: var(--fs1);
+}
+.theme-presses .pick-press {
+  min-height: 28px;
+  padding: 0 var(--s1);
+  color: var(--dim);
+}
+.theme-presses .pick-press.is-on {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* A page of Settings: where it is inside of, its name, then its parts. */
+.set-up {
+  font-size: var(--fs2);
+}
+.set-named {
+  margin: 0;
+  font: 700 var(--fs5) / 1.2 var(--ui);
+}
+.set-named + .quiet {
+  margin-top: calc(0px - var(--s2));
+}
+.set-marks {
+  display: inline-flex;
+  gap: var(--s1);
+  vertical-align: middle;
+}
+.set-mark {
+  padding: 1px var(--s2);
+  border-radius: var(--r);
+  background: var(--raised);
+  color: var(--st-need);
+  font: 600 var(--fs1) / 18px var(--ui);
+}
+.set-mark + .set-mark {
+  color: var(--st-here);
+}
+.col.is-settings .plain-part > header h3 {
+  display: inline;
+  margin-right: var(--s2);
+}
+.col.is-settings .plain-part > header h3:empty {
+  display: none;
+}
+/* The summary card, and one setting's control: cards. */
+.col.is-settings .plain-part:is([data-key="card"], [data-key="control"]) {
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  background: var(--card);
+}
+.set-over {
+  margin: 0;
+  font-size: var(--fs1);
+}
+.plain-row.is-changed .plain-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+/* The fold: its title is the press, and what is behind it is hidden until opened. */
+.plain-part.is-folded .plain-rows {
+  display: none;
+}
+.plain-part > header[role="button"] {
+  cursor: pointer;
+}
+.plain-part > header[role="button"] h3::before {
+  content: "▸ ";
+  color: var(--dim);
+}
+.plain-part:not(.is-folded) > header[role="button"] h3::before {
+  content: "▾ ";
+}
+/* Under a search: Ask Tade, with the words. */
+.set-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  padding: var(--s3) var(--s4);
+  border: 1px dashed var(--line2);
+  border-radius: var(--r2);
+}
+.set-ask p {
+  margin: 0;
+}
+.set-ask .btn {
+  color: var(--main);
+  font-weight: 700;
+}

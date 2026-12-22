@@ -1,125 +1,38 @@
-// Settings, in a few sections rather than thirty-odd tabs: every group of
-// settings the machine names (`Settings.rows`, its `tabs`) and every screen
-// that is about the machine rather than the work, each in the section somebody
-// would look for it in. What is not a setting — a new agent, queued work, the
-// notes and chats, words in files — is where it belongs (a project, the
-// conversation, Find) and is not listed here.
+// Settings is found by the five questions `@tade/core`'s `GROUPS` names, the
+// same on every surface. The machine sends them as its page's `tabs`, each
+// with its question, its state at a glance and how many of its rows are
+// changed, so nothing here knows a group by name but its icon. What is not a
+// setting — usage, automations, proposals, templates, evaluations, lessons,
+// branches — is a screen of its own, in the drawer (`DRAWER_SCREENS`).
 //
-// Pure: a group the machine names that no section knows is put in `More`
-// rather than lost, so a new group is never unreachable (`test/desk-settings.test.ts`).
+// Pure: a group the machine names that this file has no icon for is drawn
+// with the plain one rather than lost (`test/desk-inbox.test.ts`).
 
-/** The sections, in order: each one's setting groups and screens, by id. */
-export const SECTIONS = [
-  {
-    key: 'setup',
-    word: 'Set up',
-    groups: [],
-    screens: ['setup'],
-  },
-  {
-    key: 'agents',
-    word: 'Agents and models',
-    groups: ['agents', 'models', 'task-bumps', 'orchestrator'],
-    screens: ['accounts', 'templates', 'evaluations', 'finished'],
-  },
-  {
-    key: 'work',
-    word: 'Work, queue and checks',
-    groups: ['queue', 'checks', 'projects', 'intake'],
-    screens: ['schedules', 'proposals', 'branches', 'folders', 'intake'],
-  },
-  {
-    key: 'reach',
-    word: 'This page, devices and voice',
-    groups: ['away', 'voice', 'window', 'shortcuts'],
-    screens: ['devices'],
-  },
-  {
-    key: 'tade',
-    word: 'Tade itself',
-    groups: ['credentials', 'extension-settings', 'telemetry', 'journal'],
-    screens: ['updates', 'extensions', 'skills', 'usage'],
-  },
-]
-
-/** What each group of settings holds, in a few words, for its row in the index. */
-export const GROUP_SAYS = {
-  agents: 'Where they work, what they commit and push, approvals',
-  models: 'Which model new agents start on',
-  'task-bumps': 'When running agents move up a size, and which detectors fired',
-  orchestrator: 'The one you talk to: its model and account',
-  queue: 'How many run at once, and when queued work starts',
-  checks: 'Which checks run, and when',
-  projects: 'Each project’s own answers',
-  intake: 'Work that arrives from outside this machine',
-  away: 'This page: pairing, the public name, notifications',
-  voice: 'Speech to text, and how Tade talks back',
-  window: 'How the window looks and behaves',
-  shortcuts: 'The keys',
-  credentials: 'The keys and tokens Tade holds for you',
-  'extension-settings': 'What each extension reads',
-  telemetry: 'Where Tade reports its own trouble',
-  journal: 'What is kept, and for how long',
+/** Each group's icon, by its id in `GROUPS`; another is drawn with `more`. */
+const ICONS = {
+  'how-agents-work': 'queue',
+  'models-and-money': 'person',
+  'reaching-you': 'inbox',
+  projects: 'folder',
+  'this-machine': 'settings',
+  'tade-itself': 'more',
+  server: 'lock',
 }
 
-/** The screens that are not settings, and are found elsewhere. */
-export const ELSEWHERE = ['start', 'queued', 'notes', 'chats', 'search']
+/** The icon a group is drawn with. */
+export const iconOf = (at) => ICONS[at] ?? 'more'
 
 /**
- * The index: each section with its links, settings groups first. `tabs` are the
- * machine's own (`{ at, words }`); `words` are the plain screens' names.
+ * The screens Settings' home links to under the groups: the machine's own,
+ * each with doors a row of settings has not (pairing, signing in, turning on).
  */
-export function settingsIndex(tabs, words) {
-  const known = new Set(SECTIONS.flatMap((one) => one.groups))
-  const group = (tab) => ({
-    key: `g:${tab.at}`,
-    kind: 'group',
-    at: tab.at,
-    name: tab.words,
-    said: GROUP_SAYS[tab.at] ?? '',
-  })
-  const screen = (view) => ({
-    key: `s:${view}`,
-    kind: 'screen',
-    view,
-    name: words[view]?.name ?? view,
-    said: words[view]?.said ?? '',
-  })
-  const sections = SECTIONS.map((one) => ({
-    key: one.key,
-    word: one.word,
-    links: [
-      ...one.groups.flatMap((id) => tabs.filter((tab) => tab.at === id).map(group)),
-      ...one.screens.filter((view) => words[view] !== undefined).map(screen),
-    ],
-  }))
-  const more = tabs.filter((tab) => !known.has(tab.at)).map(group)
-  if (more.length > 0) sections.push({ key: 'more', word: 'More', links: more })
-  return sections.filter((one) => one.links.length > 0)
-}
+export const MACHINE_SCREENS = ['setup', 'accounts', 'devices', 'extensions', 'updates']
 
-/** The section a group of settings or a screen is in, by its id; null for none. */
-export function sectionOf(id) {
-  return SECTIONS.find((one) => one.groups.includes(id) || one.screens.includes(id)) ?? null
-}
+/** A group's changed count, as its line says it: nothing where none is. */
+export const changedSaid = (tab) => ((tab.n ?? 0) > 0 ? String(tab.n) : '')
 
-/** The section's name for a screen or group, or the empty string. */
-export const sectionNamed = (id) => sectionOf(id)?.word ?? ''
+/** Where a chip goes: one that is on goes back to the home, so a second press lets go. */
+export const chipAt = (chip) => (chip.on ? '' : chip.at)
 
-/** The groups a section holds, as the machine named them: the tabs a group's page shows. */
-export function siblingsOf(tabs, at) {
-  const section = sectionOf(at)
-  if (section === null)
-    return tabs.filter((tab) => !SECTIONS.some((one) => one.groups.includes(tab.at)))
-  return tabs.filter((tab) => section.groups.includes(tab.at))
-}
-
-/** Whether a screen or group matches what is typed: every word in its name or what it holds. */
-export function linkMatches(link, typed) {
-  const words = typed
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((one) => one !== '')
-  const all = `${link.name} ${link.said}`.toLowerCase()
-  return words.every((word) => all.includes(word))
-}
+/** A chip in words: `Changed · 24`. */
+export const chipSaid = (chip) => `${chip.words} · ${chip.n ?? 0}`

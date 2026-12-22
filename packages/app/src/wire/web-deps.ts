@@ -83,7 +83,7 @@ export interface AwayDeps {
   factory(): FactoryHeld
   /** Three methods of `Settings`, never the subject: the generated key, and the rows and the
    * one door a setting is written by, for a carry and the pages that connect a source. */
-  settings: Pick<Settings, 'rows' | 'reachable' | 'write' | 'writeKey'>
+  settings: Pick<Settings, 'rows' | 'reachable' | 'write' | 'writeKey' | 'changed' | 'history'>
   /** What only a window has of the plain screens: updates, extensions, showing a chat (`web-plain.ts`). */
   plain?: PlainFace
   /** The agents and projects subjects, for stopping and closing from away (`web-lifecycle.ts`). */

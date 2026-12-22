@@ -595,7 +595,7 @@ function railIn(need, now, total) {
   // On this machine's Inbox the pill says every machine, as the Inbox is.
   pill.update(tiles, place.view === 'you' && place.task === null)
   sheet.update(tiles, face, onInbox)
-  drawer.update(drawerTiles)
+  drawer.update(drawerTiles, place.view)
   if (!shown) sheet.close()
   const there = chosen === HERE ? undefined : places.find((one) => one.id === chosen)
   const tile = tiles.find((one) => one.on)

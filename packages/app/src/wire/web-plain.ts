@@ -1,12 +1,14 @@
 import { homedir } from 'node:os'
 import { dirname } from 'node:path'
 import {
+  GROUPS,
   HARNESS_CHOICES,
   previewPublish,
   readDraft,
   readPersonas,
   readPublished,
   readTemplates,
+  type SettingChange,
   workspaceFor,
 } from '@tade/core'
 import {
@@ -49,7 +51,7 @@ import {
   intakePage,
   startPage,
 } from './web-plain-rest.ts'
-import { settingRev, settingsPage } from './web-plain-settings.ts'
+import { settingRev, settingsAt, settingsPage } from './web-plain-settings.ts'
 import { publishAt, publishPage, type TemplateShown, templatesPage } from './web-plain-templates.ts'
 import {
   extensionsPage,
@@ -125,7 +127,7 @@ export interface PlainFace {
 }
 
 export interface PlainOf {
-  settings: Pick<Settings, 'reachable' | 'write'>
+  settings: Pick<Settings, 'reachable' | 'write' | 'changed' | 'history'>
   known(): readonly string[]
   /** The requests, their sources and the runs, as the window holds them. */
   factory(): Pick<SnapshotInput, 'intake' | 'sources' | 'runs'>
@@ -199,9 +201,27 @@ export function plainWired(
 
   const pages: Record<PlainName, (wanted: PlainWanted) => Promise<PlainPage> | PlainPage> = {
     settings: async (wanted) => {
+      // Which rows are changed, and one row's history, from the Settings wire
+      // (`changed`, `history`): the same answers the window's page draws.
+      const at = wanted.find.trim() === '' ? settingsAt(wanted.at) : null
+      const bumps =
+        at?.kind === 'group' && holds(at.id, BUMP_GROUP) ? await readBumps(wire) : undefined
       const history =
-        wanted.at === BUMP_GROUP && wanted.find.trim() === '' ? await readBumps(wire) : undefined
-      return settingsPage(of.settings.reachable(), wanted, history)
+        at?.kind === 'row'
+          ? await inTime<SettingChange[] | 'unavailable'>(
+              of.settings.history(at.path),
+              LOOK_MS,
+              'unavailable',
+            ).catch((err: unknown) => {
+              wire.note(err)
+              return 'unavailable' as const
+            })
+          : undefined
+      return settingsPage(of.settings.reachable(), wanted, bumps, {
+        changed: of.settings.changed(),
+        declared: wire.opts.extensions?.reaches() ?? {},
+        ...(history === undefined ? {} : { history }),
+      })
     },
     usage: (wanted) =>
       usagePage(wanted, (window, by) => usageNow(wire, window, by), wire.opts.config.workers.swap),
@@ -372,6 +392,10 @@ export function plainWired(
     }),
   }
 }
+
+/** Whether the group of `GROUPS` named `id` holds today's group `held`. */
+const holds = (id: string, held: string): boolean =>
+  GROUPS.some((one) => one.id === id && one.holds.includes(held))
 
 /** Whether a project's agents work in its own folder rather than one each. */
 /** The agents of a project that work in a folder of their own, as the last look found them. */

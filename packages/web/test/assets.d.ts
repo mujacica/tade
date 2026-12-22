@@ -1376,6 +1376,7 @@ declare module '*/assets/next/picture-open.js' {
 }
 
 declare module '*/assets/next/phone-drawer.js' {
+  export const MORE: readonly string[]
   export const DRAWER_EDGE: number
   export const DRAWER_SWIPE: number
   export function drawerGestures(
@@ -1390,7 +1391,7 @@ declare module '*/assets/next/phone-drawer.js' {
     close(): void
     screens(tabs: unknown): void
     seat(tabs: unknown, phone: boolean, home: unknown): void
-    update(tiles: readonly unknown[]): void
+    update(tiles: readonly unknown[], view?: string): void
   }
 }
 
@@ -1582,28 +1583,11 @@ declare module '*/assets/tade-mark.js' {
 }
 
 declare module '*/assets/next/settings-groups.js' {
-  export interface Link {
-    key: string
-    kind: string
-    name: string
-    said: string
-    at?: string
-    view?: string
-  }
-  export const SECTIONS: readonly {
-    key: string
-    word: string
-    groups: string[]
-    screens: string[]
-  }[]
-  export const ELSEWHERE: readonly string[]
-  export function settingsIndex(
-    tabs: readonly { at: string; words: string }[],
-    words: Readonly<Record<string, { name: string; said: string }>>,
-  ): { key: string; word: string; links: Link[] }[]
-  export function siblingsOf<T extends { at: string }>(tabs: readonly T[], at: string): T[]
-  export function sectionNamed(id: string): string
-  export function linkMatches(link: Link, typed: string): boolean
+  export function iconOf(at: string): string
+  export const MACHINE_SCREENS: readonly string[]
+  export function changedSaid(tab: { n?: number }): string
+  export function chipAt(chip: { at: string; on: boolean }): string
+  export function chipSaid(chip: { words: string; n?: number }): string
 }
 
 declare module '*/assets/next/talk.js' {

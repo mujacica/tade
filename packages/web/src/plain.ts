@@ -102,6 +102,10 @@ export interface PlainRow {
   /** A file of a project's own folder, opened on the Desk. */
   file: { project: string; path: string } | null
   presses: PlainPress[]
+  /** A quiet line above its name: where it lives, when it is listed away from there. */
+  over?: string
+  /** Not what Tade does on its own: drawn with the changed mark. */
+  changed?: boolean
 }
 
 export interface PlainPart {
@@ -112,21 +116,44 @@ export interface PlainPart {
   blocks: { name: string; words: string; code: boolean }[]
   rows: PlainRow[]
   presses: PlainPress[]
+  /** Short words beside its title, each a badge: `Safety`, `Your words`. */
+  marks?: string[]
+  /** Drawn closed, behind its title: what is rarely worth reading past. */
+  folded?: boolean
 }
 
 export interface PlainPage {
   page: PlainName
   /** Where in it this is: a tab, a name. Opaque to the page. */
   at: string
-  tabs: { at: string; words: string; on: boolean }[]
+  tabs: PlainTab[]
   /** A second row of them, where there are two things to choose. */
-  by: { at: string; words: string; on: boolean }[]
+  by: PlainTab[]
   said: string
   parts: PlainPart[]
   /** Where the next page starts; null at the end. */
   next: string | null
   /** Why there is nothing, or null. */
   why: string | null
+  /** Filters over the whole of it, each with how many it holds: Settings' Changed. */
+  chips?: PlainTab[]
+  /** What this place is inside of, to go back up to. */
+  up?: { at: string; words: string }
+}
+
+/** One of a page's places to go. Settings' groups say more about themselves. */
+export interface PlainTab {
+  at: string
+  words: string
+  on: boolean
+  /** What is in it, in a few words: its state at a glance. */
+  said?: string
+  /** The question it answers. */
+  question?: string
+  /** How many of its rows are changed. */
+  n?: number
+  /** Drawn as a link at the bottom rather than among the rest. */
+  link?: boolean
 }
 
 export const plainNone = (page: PlainName, why: string | null): PlainPage => ({
@@ -270,17 +297,25 @@ export function plainOut(page: PlainPage, known: readonly string[]): PlainPage {
     tade: clean(one.tade),
     asks: one.asks.map(ask),
   })
-  const tab = (one: PlainPage['tabs'][number]) => ({ ...one, words: clean(one.words) })
+  const tab = (one: PlainTab): PlainTab => ({
+    ...one,
+    words: clean(one.words),
+    ...(one.said === undefined ? {} : { said: clean(one.said) }),
+    ...(one.question === undefined ? {} : { question: clean(one.question) }),
+  })
   return {
     ...page,
     tabs: page.tabs.map(tab),
     by: page.by.map(tab),
+    ...(page.chips === undefined ? {} : { chips: page.chips.map(tab) }),
+    ...(page.up === undefined ? {} : { up: { ...page.up, words: clean(page.up.words) } }),
     said: clean(page.said),
     why: page.why === null ? null : clean(page.why),
     parts: page.parts.map((part) => ({
       ...part,
       title: clean(part.title),
       said: clean(part.said),
+      ...(part.marks === undefined ? {} : { marks: part.marks.map(clean) }),
       blocks: part.blocks.map((one) => ({
         ...one,
         name: clean(one.name),
@@ -292,6 +327,7 @@ export function plainOut(page: PlainPage, known: readonly string[]): PlainPage {
         name: clean(row.name),
         said: clean(row.said),
         long: clean(row.long),
+        ...(row.over === undefined ? {} : { over: clean(row.over) }),
         file: row.file !== null && clean(row.file.path) === row.file.path ? row.file : null,
         url: /^https:\/\/[^\s]+$/.test(row.url) && clean(row.url) === row.url ? row.url : '',
         facts: row.facts.map((one) => ({

@@ -200,6 +200,8 @@ async function wiring(
       reachable: () => [],
       write: () => Promise.reject(new Error('this harness writes no settings')),
       writeKey: () => Promise.resolve(),
+      changed: () => [],
+      history: () => Promise.resolve([]),
     },
     // No subjects: this harness is for the panel and the beat, and nothing
     // here stops an agent or closes a project. A call that reached one would

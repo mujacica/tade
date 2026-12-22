@@ -4,7 +4,7 @@
 
 import { reloadAllowed } from '../acts.js'
 import { keyOf } from '../controls.js'
-import { el, into, keyed, textIn } from '../dom.js'
+import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { momentsIn } from '../figures.js'
 import { icon } from '../icons.js'
 import { OFF, ON, PUSH_SAID, pushState, showTest, subscribe, unsubscribe } from '../push.js'
@@ -25,7 +25,6 @@ import {
   reloadWarning,
   toldOf,
 } from './plain-own.js'
-import { siblingsOf } from './settings-groups.js'
 import { settingsHome } from './settings-home.js'
 import { setupBoard } from './setup-board.js'
 
@@ -37,10 +36,15 @@ const fileOf = ({ project, path }) => pathOf(treePlace(HOME, { project, of: '' }
 export function plainScreen(ctx, shell) {
   const tabs = el('nav', { class: 'tree-nav', attrs: { 'aria-label': 'Which part' } })
   const by = el('nav', { class: 'tree-nav plain-by', attrs: { 'aria-label': 'Split by' } })
-  // Every screen is reached from Settings' own sections (`settings-home.js`), and
-  // a group's page shows only the groups of its section: never a wall of tabs.
+  // Settings' groups are its home (`settings-home.js`): the page on a phone, and
+  // beside whatever of Settings is open on a wide screen, as the window keeps its
+  // list. Never a wall of tabs.
   const home = settingsHome()
   shell.head.after(tabs, by)
+  /** Where an open setting or group is inside of: `‹ How agents work`. */
+  const up = el('a', { class: 'set-up quiet' })
+  /** A group's own name over its page: a phone has no list of them beside it. */
+  const named = el('h3', { class: 'set-named' })
   const findBox = el('div', { class: 'plain-find' })
   const find = el('input', {
     class: 'find-in',
@@ -60,7 +64,24 @@ export function plainScreen(ctx, shell) {
   const more = button('Show more', { does: () => void readOn() })
   const came = el('p', { class: 'came', attrs: { role: 'status' } })
   came.hidden = true
-  into(shell.col, findBox, home.node, said, came, why, parts, more)
+  // Under a search: the words, handed to Tade, which reads every setting.
+  const ask = handButtonOf(ctx, 'Ask Tade', { kind: 'bare' })
+  const asking = into(el('div', { class: 'set-ask' }), el('p', { class: 'quiet' }), ask.node)
+  // Settings is drawn in two columns where there is room: its groups, and what is open.
+  const side = into(el('div', { class: 'set-side' }), findBox, home.node)
+  const main = into(
+    el('div', { class: 'set-main' }),
+    up,
+    named,
+    said,
+    came,
+    why,
+    parts,
+    more,
+    asking,
+  )
+  into(shell.col, side, main)
+  stylesOnce()
 
   let place = null
   let page = null
@@ -412,6 +433,8 @@ export function plainScreen(ctx, shell) {
 
   function rowNode() {
     const item = el('li', { class: 'plain-row' })
+    const over = el('p', { class: 'set-over quiet' })
+    item.tadeOver = over
     const head = el('p', { class: 'plain-head' })
     into(head, el('a', { class: 'plain-name' }), el('span', { class: 'plain-said' }))
     const facts = el('dl', { class: 'plain-facts' })
@@ -419,16 +442,24 @@ export function plainScreen(ctx, shell) {
     const out = el('a', { class: 'review-out', attrs: { rel: 'noreferrer', target: '_blank' } })
     const presses = el('div', { class: 'plain-presses' })
     item.tadeLong = long
-    return into(item, head, facts, long.node, out, presses)
+    return into(item, over, head, facts, long.node, out, presses)
   }
 
   function rowIn(item, row) {
-    const [head, facts, , out, presses] = item.children
+    const [, head, facts, , out, presses] = item.children
+    textIn(item.tadeOver, row.over ?? '')
+    item.tadeOver.hidden = (row.over ?? '') === ''
+    classOn(item, 'is-changed', row.changed === true)
     const [name, word] = head.children
     // Changed only at the machine: a mark here, and the reason once above the group.
     const locked = heldAt(row) !== ''
     item.classList.toggle('is-locked', locked)
     textIn(name, row.name)
+    if (row.changed === true)
+      name.prepend(
+        el('span', { class: 'set-dot', attrs: { 'aria-hidden': 'true' } }),
+        el('span', { class: 'sr-only', text: 'Changed: ' }),
+      )
     if (locked)
       name.append(
         ' ',
@@ -478,7 +509,7 @@ export function plainScreen(ctx, shell) {
   function partNode() {
     const node = el('section', { class: 'sec plain-part' })
     const head = el('header')
-    into(head, el('h3'))
+    into(head, el('h3'), el('span', { class: 'set-marks' }))
     const lead = el('p', { class: 'quiet lead' })
     const held = el('ul', { class: 'plain-held' })
     const rows = el('ul', { class: 'plain-rows' })
@@ -489,6 +520,7 @@ export function plainScreen(ctx, shell) {
   function partIn(node, part) {
     const [head, lead, held, blocks, presses, rows] = node.children
     node.classList.toggle('is-half', part.half === true)
+    node.dataset.key = part.key
     const why = [...new Set(part.rows.map(heldAt).filter((one) => one !== ''))]
     keyed(
       held,
@@ -503,7 +535,34 @@ export function plainScreen(ctx, shell) {
     )
     held.hidden = why.length === 0
     textIn(head.firstChild, part.title)
-    head.hidden = part.title === ''
+    const marks = part.marks ?? []
+    keyed(
+      head.lastChild,
+      marks.map((words) => ({ words })),
+      (one) => one.words,
+      () => el('span', { class: 'set-mark' }),
+      (mark, one) => textIn(mark, one.words),
+    )
+    head.hidden = part.title === '' && marks.length === 0
+    // The rarely changed, behind their title: opened by pressing it, and kept open.
+    classOn(node, 'is-folded', part.folded === true && node.tadeOpen !== true)
+    if (part.folded === true && head.tadeFold !== true) {
+      head.tadeFold = true
+      head.setAttribute('role', 'button')
+      head.setAttribute('tabindex', '0')
+      const flip = () => {
+        node.tadeOpen = node.tadeOpen !== true
+        classOn(node, 'is-folded', node.tadeOpen !== true)
+        head.setAttribute('aria-expanded', node.tadeOpen ? 'true' : 'false')
+      }
+      head.addEventListener('click', flip)
+      head.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return
+        event.preventDefault()
+        flip()
+      })
+    }
+    if (part.folded === true) head.setAttribute('aria-expanded', node.tadeOpen ? 'true' : 'false')
     textIn(lead, part.said)
     lead.hidden = part.said === ''
     blocksIn(blocks, part.blocks ?? [])
@@ -552,11 +611,32 @@ export function plainScreen(ctx, shell) {
   function draw() {
     if (page === null || place === null) return
     parts.classList.toggle('away-devices', place.view === 'devices')
-    const onHome = place.view === 'settings' && place.at === ''
-    home.update({ tabs: page.tabs, typed: wanted, on: onHome })
-    const group = page.tabs.find((one) => one.on)?.at ?? place.at.split('/')[0]
-    navIn(tabs, onHome ? [] : place.view === 'settings' ? siblingsOf(page.tabs, group) : page.tabs)
+    const settings = place.view === 'settings'
+    const onHome = settings && place.at === '' && wanted === ''
+    classOn(shell.col, 'is-settings', settings)
+    classOn(shell.col, 'is-home', onHome)
+    home.update({ tabs: page.tabs, chips: page.chips, typed: wanted, on: settings, home: onHome })
+    navIn(tabs, settings ? [] : page.tabs)
     navIn(by, page.by)
+    up.hidden = !settings || (page.up ?? null) === null
+    const group = settings && up.hidden ? page.tabs.find((one) => one.on) : undefined
+    named.hidden = group === undefined || onHome
+    textIn(named, group?.words ?? '')
+    if (!up.hidden) {
+      textIn(up, `‹ ${page.up.words}`)
+      up.setAttribute('href', pathOf({ ...HOME, view: 'settings', at: page.up.at }))
+    }
+    const searched = settings && wanted !== ''
+    asking.hidden = !searched || !handing()
+    if (searched) {
+      textIn(
+        asking.firstChild,
+        `Not what you meant? Tade reads every setting, and changes one only on your words.`,
+      )
+      const at = `plain:settings:${wanted}`
+      ask.update(at, () => `About my settings: ${wanted}`)
+      handed.set(at, () => ask.update(at, () => `About my settings: ${wanted}`))
+    }
     said.hidden = page.said === ''
     why.hidden = page.why === null
     textIn(whySaid, page.why === null ? '' : plainWhy(page.why))
@@ -572,10 +652,9 @@ export function plainScreen(ctx, shell) {
       partIn,
     )
     more.hidden = page.next === null
-    // Settings' first page is its sections: what the machine sent is only its first group.
-    const index = onHome && wanted === ''
-    parts.hidden = index
-    if (index) {
+    // Settings' home is its groups: the machine sends no rows for it.
+    parts.hidden = onHome
+    if (onHome) {
       more.hidden = true
       said.hidden = true
     }
@@ -594,10 +673,14 @@ export function plainScreen(ctx, shell) {
       // What was asked of Tade from here says what came of it, as it comes.
       for (const one of handed.values()) if (!moved) one()
       if (moved) handed.clear()
+      const was = place?.view ?? null
       place = next
       textIn(shell.title, PLAIN_WORDS[next.view].name)
       findBox.hidden = !FINDS.includes(next.view)
-      find.setAttribute('placeholder', next.view === 'settings' ? 'Find a setting' : 'Find here')
+      find.setAttribute(
+        'placeholder',
+        next.view === 'settings' ? 'Find a setting, or say what you want' : 'Find here',
+      )
       if (!moved) {
         if (Math.floor(ctx.now() / 60_000) !== drawnAt) draw()
         return
@@ -607,7 +690,9 @@ export function plainScreen(ctx, shell) {
       wanted = ''
       find.value = ''
       say('', true)
-      page = { ...EMPTY, said: 'Reading…' }
+      // Settings' groups stay beside it while the next of its pages is read.
+      const kept = page !== null && next.view === 'settings' && was === 'settings'
+      page = { ...EMPTY, said: 'Reading…', ...(kept ? { tabs: page.tabs, chips: page.chips } : {}) }
       shown = []
       shell.scroll.scrollTop = 0
       draw()
@@ -617,6 +702,20 @@ export function plainScreen(ctx, shell) {
 }
 
 const EMPTY = { tabs: [], by: [], said: '', parts: [], next: null, why: null }
+
+/**
+ * Settings' own sheet, linked the first time a plain screen opens: a first
+ * visit never pays for it (`test/installable.test.ts`), and a screen drawn
+ * before it arrives is only plainer for a moment.
+ */
+function stylesOnce() {
+  if (document.querySelector?.('.settings-sheet')) return
+  const link = el('link', {
+    class: 'settings-sheet',
+    attrs: { rel: 'stylesheet', href: '/assets/next/settings.css' },
+  })
+  document.head?.append(link)
+}
 
 /**
  * Whether a fact is the machine saying a row is changed only there: the row

@@ -118,7 +118,10 @@ describe('settings from a page', () => {
     })
     const page = () => read(one, 'settings', '?at=task-bumps')
     const shown = await page()
-    expect(shown.tabs).toContainEqual({ at: 'task-bumps', words: 'Task size bumps', on: true })
+    // Today's group is a section of one of the five: an older link lands there.
+    expect(shown.tabs).toContainEqual(
+      expect.objectContaining({ at: 'models-and-money', words: 'Models & money', on: true }),
+    )
     expect(rowIn(shown, 'workers.bump.jev_circles')).toMatchObject({
       said: 'On',
       long: expect.stringContaining('a judge alone cannot move an agent'),
@@ -127,7 +130,7 @@ describe('settings from a page', () => {
       ]),
     })
     expect(rowIn(shown, 'workers.bump.jev_confirmed').said).toBe('Off')
-    expect(shown.parts.at(-1)).toMatchObject({
+    expect(shown.parts.find((part) => part.key === 'bump-history')).toMatchObject({
       rows: [
         {
           name: 'app/retry-slow-request',
@@ -202,7 +205,7 @@ describe('settings from a page', () => {
       },
       known: () => [],
     } as unknown as Parameters<typeof plainActing>[0])
-    const page = () => settingsPage([group(held)], { at: '', find: '', from: 0 })
+    const page = () => settingsPage([group(held)], { at: 'tade-itself', find: '', from: 0 })
     const from = { how: 'remote' as const, device: '00112233445566aa' }
     const set = async (value: string) => {
       const was = rowsOf(page())[0]?.presses[0]?.was ?? ''

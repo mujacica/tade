@@ -1,9 +1,23 @@
 import { createHash } from 'node:crypto'
-import { isAPage, type Setting, type SettingGroup, settingLabel } from '@tade/core'
+import {
+  type DeclaredReaches,
+  GROUPS,
+  inGroups,
+  isChanged,
+  type Setting,
+  type SettingChange,
+  type SettingGroup,
+  type SettingsGroupFilled,
+  SHARED_TITLES,
+  settingLabel,
+  settingReach,
+  settingsSearched,
+} from '@tade/core'
 import {
   askOf,
   isCredential,
   type PlainPage,
+  type PlainPart,
   type PlainPress,
   type PlainRow,
   type PlainWanted,
@@ -45,80 +59,447 @@ export function settingRev(group: Pick<SettingGroup, 'id'>, one: Setting): strin
   return `s${createHash('sha256').update(`${one.path}\n${is}`).digest('hex').slice(0, 12)}`
 }
 
+/** What a settings page is drawn from, beside the rows: who may change each, and what was done to one. */
+export interface SettingsAround {
+  /** The open row's changes, newest first (`Settings.history`); absent where none was read. */
+  history?: readonly SettingChange[] | 'unavailable'
+  /** What the loaded extensions declared about their own settings (`settingReach`). */
+  declared?: DeclaredReaches
+  /** The paths not at what Tade does on its own (`Settings.changed`); each row's `isChanged` where absent. */
+  changed?: readonly string[]
+}
+
+/** Whether a row is somebody's: the ● mark, and the Changed filter. */
+type Mine = (one: Setting) => boolean
+
+/** Where on Settings: its home, a group of `GROUPS`, a project's overrides, one row, or a filter. */
+export type SettingsAt =
+  | { kind: 'home' }
+  | { kind: 'group'; id: string; scope: string }
+  | { kind: 'row'; path: string }
+  | { kind: 'changed' }
+  | { kind: 'safety' }
+
+/**
+ * What `wanted.at` names: `''` the home, a group's id (`how-agents-work`,
+ * `projects/app`), `row/<path>` one setting, `changed` or `safety` a filter.
+ * A group of today's (`agents`, `task-bumps`) is the one of `GROUPS` that
+ * holds it, so an older link still lands where its rows are.
+ */
+export function settingsAt(at: string): SettingsAt {
+  if (at === '') return { kind: 'home' }
+  if (at === 'changed' || at === 'safety') return { kind: at }
+  if (at.startsWith('row/')) return { kind: 'row', path: at.slice('row/'.length) }
+  const [id = '', scope = ''] = at.split('/')
+  const shown = GROUPS.find((one) => one.id === id) ?? GROUPS.find((one) => one.holds.includes(id))
+  return { kind: 'group', id: shown?.id ?? id, scope }
+}
+
+/**
+ * Settings, for a page, as every surface groups it (`GROUPS`, `inGroups`):
+ * its home — each group with what it stands at and how many of its rows are
+ * changed — a group's page, opened by its summary card of the rows that guard
+ * what agents may do and what leaves the machine, then its rows by section
+ * with the rarely-changed behind one fold; a search over every row, best
+ * first; the Changed and Safety filters; and one row's own page.
+ */
 export function settingsPage(
-  groups: readonly SettingGroup[],
+  all: readonly SettingGroup[],
   wanted: PlainWanted,
-  history?: BumpHistory | 'unavailable',
+  bumps?: BumpHistory | 'unavailable',
+  around: SettingsAround = {},
 ): PlainPage {
-  const find = wanted.find.trim().toLowerCase()
-  const first = groups[0]
-  if (first === undefined) return plainNone('settings', null)
-  const [id = '', scope = ''] = wanted.at.split('/')
-  const open = groups.find((one) => one.id === id) ?? first
-  const at = find === '' ? open.id : ''
-  const inGroup = (group: SettingGroup) => {
-    const scopes = group.scoped?.scopes ?? []
-    const on = scopes.find((one) => one.id === scope) ?? scopes[0]
-    return group.settings.filter((one) => one.scope === undefined || one.scope === on?.id)
-  }
-  const shown: { group: SettingGroup; one: Setting }[] =
-    find === ''
-      ? inGroup(open).map((one) => ({ group: open, one }))
-      : groups.flatMap((group) =>
-          group.settings
-            .filter((one) => says(group, one).includes(find))
-            .map((one) => ({ group, one })),
-        )
-  const sections = new Map<string, { group: SettingGroup; one: Setting }[]>()
-  for (const each of shown) {
-    const title = find === '' ? (each.one.section ?? '') : each.group.title
-    sections.set(title, [...(sections.get(title) ?? []), each])
-  }
-  const parts = [...sections].map(([title, all]) =>
-    partOf(title, title, {
-      rows: all.map(({ group, one }) => {
-        const row = settingRow(group, one, find !== '')
-        const detector = at === BUMP_GROUP ? bumpDetector(one) : null
-        if (!detector) return row
-        return {
-          ...row,
-          name: 'Enabled',
-          facts: [
-            {
-              name: BUMP_COUNT_WINDOW,
-              words:
-                history && history !== 'unavailable' ? String(history.counts[detector] ?? 0) : '—',
-              tone: '',
-            },
-            ...row.facts,
-          ],
-        }
-      }),
-    }),
+  const filled = inGroups(all)
+  if (filled.length === 0) return plainNone('settings', null)
+  const rows = filled.flatMap((shown) =>
+    shown.sections.flatMap((group) => group.settings.map((one) => ({ shown, group, one }))),
   )
-  if (at === BUMP_GROUP) parts.push(bumpPart(open.settings, history))
-  const scopes = find === '' ? (open.scoped?.scopes ?? []) : []
+  const held = around.changed === undefined ? null : new Set(around.changed)
+  const mine: Mine = (one) => (held === null ? isChanged(one) : held.has(one.path))
+  const find = wanted.find.trim()
+  const asked = find === '' ? settingsAt(wanted.at) : null
+  const groupId = asked?.kind === 'group' ? asked.id : ''
+  const changed = rows.filter(({ one }) => mine(one))
+  const safety = rows.filter(({ one }) => one.safety === true && one.scope === undefined)
+  const tabs = filled.map((shown) => ({
+    at: shown.id,
+    words: shown.title,
+    on: shown.id === groupId,
+    said: glanceOf(shown, mine),
+    question: shown.question,
+    n: changed.filter((row) => row.shown.id === shown.id).length,
+    ...(shown.link ? { link: true } : {}),
+  }))
+  const chips = [
+    { at: 'changed', words: 'Changed', on: asked?.kind === 'changed', n: changed.length },
+    { at: 'safety', words: 'Safety', on: asked?.kind === 'safety', n: safety.length },
+  ]
+  const base = { ...plainNone('settings', null), tabs, chips }
+  const listed = (title: string, found: typeof rows, said = ''): PlainPage => ({
+    ...base,
+    said,
+    ...plainPaged(
+      found.length === 0
+        ? [partOf('none', '', { said: 'Nothing found.' })]
+        : [partOf('found', title, { rows: found.map((row) => elsewhere(row, rows, mine)) })],
+      wanted.from,
+    ),
+  })
+  if (asked === null) {
+    const found = settingsSearched(
+      rows.map(({ group }) => group).filter((one, at, list) => list.indexOf(one) === at),
+      find,
+    )
+    const byPath = new Map(rows.map((row) => [row.one.path, row]))
+    // A path typed as it is in the file (`agents.instructions`) is that row:
+    // the words of a search split on spaces, and a path has none.
+    const typed = find.toLowerCase()
+    const paths = /^[\w-]+(?:[._][\w-]+)+$/.test(typed)
+      ? rows.filter(({ one }) => one.path.toLowerCase().includes(typed))
+      : []
+    const hits = [...paths, ...found.flatMap((hit) => byPath.get(hit.setting.path) ?? [])].filter(
+      (row, at, all) => all.indexOf(row) === at,
+    )
+    return listed(`${hits.length} ${hits.length === 1 ? 'setting' : 'settings'}, best first`, hits)
+  }
+  if (asked.kind === 'home') return { ...base, ...plainPaged([], 0) }
+  if (asked.kind === 'changed')
+    return { ...listed('Changed from what Tade does on its own', changed), at: 'changed' }
+  if (asked.kind === 'safety')
+    return {
+      ...listed('What agents may do, and what leaves this machine', safety),
+      at: 'safety',
+    }
+  if (asked.kind === 'row') {
+    const row = rows.find(({ one }) => one.path === asked.path)
+    if (row === undefined) return { ...base, why: 'gone' }
+    return {
+      ...base,
+      ...rowPage(row, rows, around, mine),
+      tabs: tabs.map((one) => ({ ...one, on: one.at === row.shown.id })),
+    }
+  }
+  const shown = filled.find((one) => one.id === asked.id)
+  if (shown === undefined) return { ...base, why: 'gone' }
+  return { ...base, ...groupPage(shown, asked.scope, wanted, bumps, mine) }
+}
+
+type Placed = { shown: SettingsGroupFilled; group: SettingGroup; one: Setting }
+
+/**
+ * A group in a few words, for its line on the home: its safety rows' values
+ * first — what a person must see without searching — then its other changed
+ * rows, at most four. Projects says how many there are and how many differ.
+ */
+function glanceOf(shown: SettingsGroupFilled, mine: Mine): string {
+  const all = shown.sections.flatMap((group) => group.settings.map((one) => ({ group, one })))
+  if (shown.id === 'projects') {
+    const scopes = shown.sections.flatMap((group) => group.scoped?.scopes ?? [])
+    const differ = new Set(
+      all.filter(({ one }) => isOverride(one) && mine(one)).map(({ one }) => one.scope),
+    )
+    return `${scopes.length} ${scopes.length === 1 ? 'project' : 'projects'} · ${differ.size} differ from this machine`
+  }
+  const own = all.filter(({ one }) => one.scope === undefined)
+  const picked = [
+    ...own.filter(({ one }) => one.safety),
+    ...own.filter(({ one }) => !one.safety && mine(one)),
+  ]
+  if (picked.length === 0) return shown.question
+  return picked
+    .slice(0, 4)
+    .map(({ group, one }) => `${glanceWord(one)} ${glanceValue(group, one)}`)
+    .join(' · ')
+}
+
+/** The parts of a path that say what kind of thing it is rather than which: `approvals.mode`. */
+const GENERIC = new Set(['mode', 'driver', 'enabled', 'dsn', 'context', 'before', 'on_red'])
+
+/**
+ * A row in a word or two, for a glance: the end of its path, or the part
+ * before where the end only says what kind it is — `push`, `approvals`,
+ * `checks before`.
+ */
+function glanceWord(one: Setting): string {
+  const parts = one.path.split('.')
+  const last = parts.at(-1) ?? ''
+  const words = GENERIC.has(last) ? parts.slice(-2) : [last]
+  return words
+    .filter((word) => word !== 'mode' && word !== 'driver' && word !== 'enabled')
+    .join(' ')
+    .replace(/_/g, ' ')
+}
+
+/** What a row stands at, as short as it says it: the option itself, never a sentence. */
+function glanceValue(group: SettingGroup, one: Setting): string {
+  const now = one.value === '' ? one.fallback : one.value
+  if (isCredential(group, one)) return one.value !== '' ? 'set' : 'not set'
+  if (one.type.kind === 'flag') return now === 'true' ? 'on' : 'off'
+  if (one.type.kind === 'number') {
+    // A fallback is written for a person (`8 wakes, 0 for no cap`): its figure is the glance.
+    const figure = /^-?\d[\d,.]*/.exec(now.trim())?.[0]
+    if (figure === undefined) return now === '' ? 'none' : now.length > 24 ? 'set' : now
+    // And a unit can carry its own explanation (`wakes, 0 for no cap`): its first word is enough.
+    const unit = one.type.unit?.split(/[,;(]/)[0]?.trim() ?? ''
+    return unit === '' ? figure : `${figure} ${unit}`
+  }
+  if (now === '') return 'none'
+  return now.length > 24 ? 'set' : now
+}
+
+/** A project's row that answers what the machine answers too: an override, not a fact of its own. */
+const isOverride = (one: Setting) =>
+  one.scope !== undefined && !/\.(?:root|title|brief)$/.test(one.path)
+
+/** What a row stands at, as its line says it. */
+function nowOf(group: SettingGroup, one: Setting): string {
+  if (isCredential(group, one)) return one.value !== '' ? 'set' : 'not set'
+  const now = shownAs(one, one.value === '' ? one.fallback : one.value)
+  return now === '' ? 'nothing set' : now
+}
+
+function groupPage(
+  shown: SettingsGroupFilled,
+  scope: string,
+  wanted: PlainWanted,
+  bumps: BumpHistory | 'unavailable' | undefined,
+  mine: Mine,
+): Partial<PlainPage> {
+  const scopes = shown.sections.flatMap((group) => group.scoped?.scopes ?? [])
   const on = scopes.find((one) => one.id === scope) ?? scopes[0]
+  const inScope = (one: Setting) => one.scope === undefined || one.scope === on?.id
+  // The card: the safety rows, whatever is folded, each a link to its own page.
+  const card = shown.sections.flatMap((group) =>
+    group.settings
+      .filter((one) => one.safety && inScope(one))
+      .map((one) =>
+        rowOf(one.path, one.title, {
+          said: glanceValue(group, one),
+          to: { page: 'settings', at: `row/${one.path}` },
+          ...(mine(one) ? { changed: true } : {}),
+        }),
+      ),
+  )
+  const parts: PlainPart[] = []
+  if (card.length > 0) parts.push(partOf('card', '', { rows: card, marks: ['Safety'] }))
+  const folded: PlainRow[] = []
+  for (const group of shown.sections) {
+    const sections = new Map<string, PlainRow[]>()
+    for (const one of group.settings.filter(inScope)) {
+      const row = counted(group, one, linked(one, settingRow(group, one, false), mine), bumps)
+      if (one.advanced) {
+        folded.push(row)
+        continue
+      }
+      const title = one.section ?? group.title
+      sections.set(title, [...(sections.get(title) ?? []), row])
+    }
+    for (const [title, rows] of sections)
+      parts.push(partOf(`${group.id}:${title}`, title, { rows }))
+    if (group.id === BUMP_GROUP) parts.push(bumpPart(group.settings, bumps))
+  }
+  if (folded.length > 0)
+    parts.push(partOf('advanced', `Advanced · ${folded.length}`, { rows: folded, folded: true }))
   return {
-    ...plainNone('settings', null),
-    at: find === '' ? (on === undefined ? at : `${at}/${on.id}`) : '',
-    // Shortcuts are the window's keys, changed on its keys sheet: found by search, never a tab.
-    tabs: groups
-      .filter(isAPage)
-      .map((one) => ({ at: one.id, words: one.title, on: one.id === at })),
+    at: on === undefined ? shown.id : `${shown.id}/${on.id}`,
     by: scopes.map((one) => ({
-      at: `${open.id}/${one.id}`,
+      at: `${shown.id}/${one.id}`,
       words: one.title,
       on: one.id === on?.id,
     })),
-    said: find === '' ? open.about : '',
+    said: shown.question,
     ...plainPaged(
       parts.length === 0
-        ? [partOf('none', '', { said: find === '' ? (open.scoped?.none ?? '') : 'Nothing found.' })]
+        ? [
+            partOf('none', '', {
+              said: shown.sections.find((one) => one.scoped)?.scoped?.none ?? '',
+            }),
+          ]
         : parts,
       wanted.from,
     ),
   }
+}
+
+/** A detector's row says how often it fired; the rest are as they are. */
+function counted(
+  group: SettingGroup,
+  one: Setting,
+  row: PlainRow,
+  bumps: BumpHistory | 'unavailable' | undefined,
+): PlainRow {
+  const detector = group.id === BUMP_GROUP ? bumpDetector(one) : null
+  if (!detector) return row
+  return {
+    ...row,
+    // Under its detector's heading it is that detector's switch; in the fold it keeps its name.
+    name: one.advanced ? row.name : 'Enabled',
+    facts: [
+      {
+        name: BUMP_COUNT_WINDOW,
+        words: bumps && bumps !== 'unavailable' ? String(bumps.counts[detector] ?? 0) : '—',
+        tone: '',
+      },
+      ...row.facts,
+    ],
+  }
+}
+
+/** A row that opens its own page, marked where it is somebody's. */
+function linked(one: Setting, row: PlainRow, mine: Mine): PlainRow {
+  return {
+    ...row,
+    to: { page: 'settings', at: `row/${one.path}` },
+    ...(mine(one) ? { changed: true } : {}),
+  }
+}
+
+/** A row listed away from its group: a search's or a filter's, saying where it lives. */
+function elsewhere(row: Placed, rows: readonly Placed[], mine: Mine): PlainRow {
+  const { shown, group, one } = row
+  const differ = overridesOf(one, rows).filter(({ one: two }) => mine(two)).length
+  const where = [shown.title, group.title === shown.title ? '' : group.title].filter(Boolean)
+  return {
+    ...linked(one, settingRow(group, one, true), mine),
+    over: [
+      where.join(' › '),
+      differ === 0 ? '' : `${differ} ${differ === 1 ? 'project differs' : 'projects differ'}`,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  }
+}
+
+/** Every project's row that answers the same question as the machine's `one`, by its shared title. */
+function overridesOf(one: Setting, rows: readonly Placed[]): Placed[] {
+  if (one.scope !== undefined || !(one.path in SHARED_TITLES)) return []
+  return rows.filter(({ one: two }) => two.scope !== undefined && two.title === one.title)
+}
+
+/**
+ * One setting's own page: its control, what it means, what it is when nothing
+ * is set, every project that answers it otherwise, when a change takes
+ * effect, who may change it, what was done to it and where it is in the file.
+ */
+function rowPage(
+  row: Placed,
+  rows: readonly Placed[],
+  around: SettingsAround,
+  mine: Mine,
+): PlainPage {
+  const { shown, group, one } = row
+  const secret = isCredential(group, one)
+  const reach = settingReach(one.path, around.declared)
+  const marks = [
+    ...(one.safety ? ['Safety'] : []),
+    reach.reach === 'open'
+      ? 'Tade may change it'
+      : reach.reach === 'asked'
+        ? 'Your words'
+        : 'Only you',
+  ]
+  const head = settingRow(group, one, false)
+  const control = partOf('control', settingLabel(one), {
+    marks,
+    rows: [
+      {
+        ...head,
+        name: one.scope ? one.scope : 'This machine',
+        ...(mine(one) ? { changed: true } : {}),
+      },
+    ],
+  })
+  const differ = overridesOf(one, rows)
+  const overrides =
+    differ.length === 0
+      ? []
+      : [
+          partOf(
+            'projects',
+            `Projects · ${differ.filter(({ one: two }) => mine(two)).length} differ`,
+            {
+              rows: differ.map(({ group: g, one: two }) => ({
+                ...rowOf(two.path, two.scope ?? '', {
+                  said: two.value === '' ? `as this machine (${nowOf(g, two)})` : nowOf(g, two),
+                  tone: two.value === '' ? ('quiet' as const) : ('' as const),
+                  to: { page: 'settings', at: `row/${two.path}` },
+                }),
+                ...(mine(two) ? { changed: true } : {}),
+              })),
+            },
+          ),
+        ]
+  const history = around.history
+  const changes = history === undefined || history === 'unavailable' ? [] : history
+  const facts = partOf('about', '', {
+    blocks: [
+      { name: 'Means', words: one.means, code: false },
+      ...(one.fallback === '' || secret
+        ? []
+        : [{ name: 'When nothing is set', words: shownAs(one, one.fallback), code: false }]),
+      { name: 'Takes effect', words: one.live ? 'now' : 'on the next restart', code: false },
+      {
+        name: 'Who may change it',
+        words: `you, here or on a paired device · Tade ${
+          reach.reach === 'open'
+            ? 'when asked'
+            : reach.reach === 'asked'
+              ? 'only when your own words name it'
+              : 'never'
+        }${reach.because === '' ? '' : `: ${reach.because}`}`,
+        code: false,
+      },
+      {
+        name: 'In config.yaml',
+        words: `${one.path}: ${secret ? (one.value === '' ? '' : '(set)') : one.value}`.trim(),
+        code: true,
+      },
+    ],
+  })
+  const past = partOf('history', changes.length === 0 ? 'History' : `History · ${changes.length}`, {
+    said:
+      history === 'unavailable'
+        ? 'Its history could not be read.'
+        : changes.length === 0
+          ? 'Never changed through Tade.'
+          : '',
+    rows: changes.slice(0, HISTORY_MOST).map((change, at) =>
+      rowOf(`history:${at}`, changeSaid(change), {
+        said: change.at,
+        long: change.said === undefined ? '' : `On their words: “${change.said}”`,
+        facts: [
+          {
+            name: 'By',
+            words: change.actor ? `${change.by} (${change.actor})` : change.by,
+            tone: '',
+          },
+          ...(change.path === one.path
+            ? []
+            : [{ name: 'As part of', words: change.path, tone: '' as const }]),
+        ],
+      }),
+    ),
+  })
+  return {
+    ...plainNone('settings', null),
+    at: `row/${one.path}`,
+    up: {
+      at: shown.id,
+      words: group.title === shown.title ? shown.title : `${shown.title} › ${group.title}`,
+    },
+    said: '',
+    ...plainPaged([control, ...overrides, facts, past], 0),
+  }
+}
+
+/** The most changes a row's page lists: the rest are in the journal, and `tade config` says them. */
+export const HISTORY_MOST = 50
+
+/** One change, as its line on a row's page says it. */
+function changeSaid(change: SettingChange): string {
+  const was = change.was === '' ? 'not set' : change.was
+  const now = change.now === '' ? 'not set' : change.now
+  return `${was} → ${now}`
 }
 
 function bumpPart(settings: readonly Setting[], history: BumpHistory | 'unavailable' | undefined) {
@@ -139,11 +520,6 @@ function bumpPart(settings: readonly Setting[], history: BumpHistory | 'unavaila
     ),
   })
 }
-
-const says = (group: SettingGroup, one: Setting): string =>
-  [one.title, one.means, one.path, one.scope ?? '', group.title, ...(one.keywords ?? [])]
-    .join('\n')
-    .toLowerCase()
 
 function settingRow(group: SettingGroup, one: Setting, wide: boolean): PlainRow {
   const secret = isCredential(group, one)

@@ -54,6 +54,8 @@ export function settingsDoor(wire: Wiring, writeKey: AwayDeps['settings']['write
     reachable: () => door.reachable(),
     write: (path: string, value: string, by?: string) => door.write(path, value, by),
     writeKey,
+    changed: () => door.changed(),
+    history: (path: string) => door.history(path),
   }
 }
 

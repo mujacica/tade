@@ -1,9 +1,26 @@
 // The drawer Tade's mark opens, at every size: machines, then the projects
 // (a phone's top has no room for their tabs), then the screens — the rail's
-// three and Settings (`frame.js`). The machine pill opens rail.js's own sheet.
+// three and Settings (`frame.js`) — then the screens that are not settings
+// (`MORE`). The machine pill opens rail.js's own sheet.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { button, sheetGestures } from './make.js'
+import { HOME, pathOf } from './place.js'
+import { PLAIN_WORDS } from './plain.js'
+
+/**
+ * The screens that are not settings — a thing to do or to look at, never an
+ * answer kept — so they are here rather than in Settings (settings redesign §3).
+ */
+export const MORE = [
+  'usage',
+  'schedules',
+  'proposals',
+  'templates',
+  'evaluations',
+  'skills',
+  'branches',
+]
 
 /** How near the left edge a finger starts a drawer swipe, and how far it travels. */
 export const DRAWER_EDGE = 24
@@ -157,7 +174,13 @@ export function phoneDrawerOf(ctx) {
   const rows = el('div', { class: 'm-rows drawer-machines' })
   const projects = el('div', { class: 'drawer-projects' })
   const nav = el('div', { class: 'drawer-nav' })
-  into(node, head, rows, projects, nav)
+  const more = el('nav', { class: 'drawer-more', attrs: { 'aria-label': 'More screens' } })
+  for (const view of MORE) {
+    const link = el('a', { text: PLAIN_WORDS[view].name })
+    link.setAttribute('href', pathOf({ ...HOME, view }))
+    more.append(link)
+  }
+  into(node, head, rows, projects, nav, more)
   node.hidden = true
   sheetGestures(node, () => ctx.closeSheet(), { swipe: false })
   drawerGestures(
@@ -165,7 +188,7 @@ export function phoneDrawerOf(ctx) {
     () => ctx.openSheet(),
     () => ctx.closeSheet(),
   )
-  for (const part of [projects, nav])
+  for (const part of [projects, nav, more])
     part.addEventListener('click', (event) => {
       if (event.target?.closest?.('a') != null) ctx.closeSheet()
     })
@@ -201,7 +224,13 @@ export function phoneDrawerOf(ctx) {
       const parent = phone ? projects : home
       if (tabs.parentNode !== parent) parent.append(tabs)
     },
-    update(tiles) {
+    /** `view` the screen open now, lit among the screens that are not settings. */
+    update(tiles, view = '') {
+      for (const [at, link] of [...more.children].entries()) {
+        classOn(link, 'on', MORE[at] === view)
+        if (MORE[at] === view) link.setAttribute('aria-current', 'page')
+        else link.removeAttribute('aria-current')
+      }
       keyed(
         rows,
         tiles,

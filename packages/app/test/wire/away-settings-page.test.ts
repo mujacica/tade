@@ -1,0 +1,173 @@
+import { ConfigSchema, settingsOf } from '@tade/core'
+import type { PlainPage } from '@tade/web'
+import { describe, expect, it } from 'vitest'
+import { HISTORY_MOST, settingsAt, settingsPage } from '../../src/wire/web-plain-settings.ts'
+
+// Settings on a page, grouped as every surface groups it (`GROUPS`): its home,
+// a group's page with the summary card, the Changed and Safety filters, a
+// search, and one row's own page with what was done to it. Over the rows
+// `settingsOf` really builds, so a group or a row moved in core moves here.
+
+const CONFIG = ConfigSchema.parse({
+  agents: { push: 'branch' },
+  projects: { app: { root: '/src/app', push: 'never' }, web: { root: '/src/web' } },
+})
+const ROWS = settingsOf(CONFIG)
+const page = (at = '', find = '', around = {}) =>
+  settingsPage(ROWS, { at, find, from: 0 }, undefined, around)
+const rowsOf = (shown: PlainPage) => shown.parts.flatMap((part) => part.rows)
+
+describe('Settings’ home', () => {
+  it('is the five groups and Tade itself, each with its state and how many are changed', () => {
+    const home = page()
+    expect(home.parts).toEqual([])
+    expect(home.tabs.map((one) => one.words)).toEqual([
+      'How agents work',
+      'Models & money',
+      'Reaching you',
+      'Projects',
+      'This machine',
+      'Tade itself',
+    ])
+    // Nothing that only a server reads is drawn on a laptop.
+    expect(home.tabs.map((one) => one.at)).not.toContain('server')
+    expect(home.tabs.at(-1)).toMatchObject({ at: 'tade-itself', link: true })
+    const agents = home.tabs[0]
+    // The safety rows are said on it, whatever is folded.
+    expect(agents?.said).toContain('push branch')
+    expect(agents?.said).toContain('approvals')
+    // A number is its figure and the first word of its unit, never the unit's own explanation.
+    expect(agents?.said).toContain('unattended turns 8 wakes ·')
+    expect(agents?.n).toBe(1)
+    expect(home.tabs.find((one) => one.at === 'projects')?.said).toBe(
+      '2 projects · 1 differ from this machine',
+    )
+    expect(home.chips).toEqual([
+      expect.objectContaining({ at: 'changed', words: 'Changed', on: false }),
+      expect.objectContaining({ at: 'safety', words: 'Safety', on: false }),
+    ])
+  })
+
+  it('takes an older group’s link to the group that holds it now', () => {
+    expect(settingsAt('task-bumps')).toEqual({ kind: 'group', id: 'models-and-money', scope: '' })
+    expect(settingsAt('projects/app')).toEqual({ kind: 'group', id: 'projects', scope: 'app' })
+    expect(settingsAt('row/agents.push')).toEqual({ kind: 'row', path: 'agents.push' })
+  })
+})
+
+describe('a group’s page', () => {
+  it('opens with its safety rows, then its rows, the rarely changed folded', () => {
+    const agents = page('how-agents-work')
+    expect(agents.said).toBe('what may they do without you?')
+    const [card, ...rest] = agents.parts
+    expect(card?.marks).toEqual(['Safety'])
+    expect(card?.rows.map((one) => one.key)).toEqual(
+      expect.arrayContaining(['agents.push', 'approvals.mode', 'checks.before']),
+    )
+    // Each opens its own page.
+    expect(card?.rows[0]?.to).toEqual({ page: 'settings', at: `row/${card?.rows[0]?.key}` })
+    const fold = rest.at(-1)
+    expect(fold).toMatchObject({ key: 'advanced', folded: true })
+    expect(fold?.title).toMatch(/^Advanced · \d+$/)
+    expect(rest.slice(0, -1).flatMap((part) => part.rows.map((one) => one.key))).not.toContain(
+      'agents.unattended_turns',
+    )
+    expect(rowsOf(agents).find((one) => one.key === 'agents.push')?.changed).toBe(true)
+  })
+
+  it('draws a project’s own answers one project at a time', () => {
+    const projects = page('projects/app')
+    expect(projects.by.map((one) => [one.words, one.on])).toEqual([
+      ['app', true],
+      ['web', false],
+    ])
+    expect(rowsOf(projects).some((one) => one.key === 'projects.web.push')).toBe(false)
+  })
+})
+
+describe('the filters and search', () => {
+  it('lists only what is changed, each saying where it lives', () => {
+    const changed = page('changed')
+    const keys = rowsOf(changed).map((one) => one.key)
+    expect(keys).toContain('agents.push')
+    expect(keys).toContain('projects.app.push')
+    expect(keys).not.toContain('projects.web.push')
+    const push = rowsOf(changed).find((one) => one.key === 'agents.push')
+    expect(push?.over).toBe('How agents work › Agents · 1 project differs')
+  })
+
+  it('answers the window’s own list of what is changed where it is handed one', () => {
+    const changed = page('changed', '', { changed: ['machine.name'] })
+    expect(rowsOf(changed).map((one) => one.key)).toEqual(['machine.name'])
+  })
+
+  it('lists every safety row, and finds a path as it is in the file', () => {
+    expect(rowsOf(page('safety')).map((one) => one.key)).toContain('telemetry.dsn')
+    expect(rowsOf(page('', 'agents.push'))[0]?.key).toBe('agents.push')
+    const found = page('', 'how long are conversations kept')
+    expect(rowsOf(found).length).toBeGreaterThan(0)
+    expect(found.parts[0]?.title).toMatch(/settings?, best first$/)
+  })
+})
+
+describe('one setting’s page', () => {
+  const history = [
+    {
+      at: '2026-12-16T09:00:00.000Z',
+      path: 'agents.push',
+      by: 'orchestrator',
+      was: '',
+      now: 'never',
+      said: 'I don’t want push',
+    },
+    { at: '2026-12-01T09:00:00.000Z', path: 'agents', by: 'cli', was: 'a', now: 'b' },
+  ]
+
+  it('says what it means, who may change it, where it is in the file, and what was done to it', () => {
+    const one = page('row/agents.push', '', { history })
+    expect(one.up).toEqual({ at: 'how-agents-work', words: 'How agents work › Agents' })
+    expect(one.tabs.find((tab) => tab.on)?.at).toBe('how-agents-work')
+    const [control, projects, about, past] = one.parts
+    expect(control?.title).toBe('What agents push')
+    expect(control?.marks).toEqual(['Safety', 'Your words'])
+    expect(control?.rows[0]).toMatchObject({ name: 'This machine', changed: true })
+    expect(control?.rows[0]?.presses.length).toBeGreaterThan(0)
+    expect(projects?.title).toBe('Projects · 1 differ')
+    expect(projects?.rows.map((row) => [row.name, row.said])).toEqual([
+      ['app', 'Nothing of app reaches its remote'],
+      ['web', expect.stringMatching(/^as this machine/)],
+    ])
+    const blocks = Object.fromEntries((about?.blocks ?? []).map((b) => [b.name, b.words]))
+    expect(blocks['In config.yaml']).toBe('agents.push: branch')
+    expect(blocks['Who may change it']).toMatch(/only when your own words name it/)
+    expect(blocks['Takes effect']).toBe('now')
+    expect(past?.title).toBe('History · 2')
+    expect(past?.rows[0]).toMatchObject({
+      name: 'not set → never',
+      said: '2026-12-16T09:00:00.000Z',
+      long: 'On their words: “I don’t want push”',
+    })
+    // A change to the path around it is one of its changes, said as such.
+    expect(past?.rows[1]?.facts).toContainEqual({ name: 'As part of', words: 'agents', tone: '' })
+  })
+
+  it('says a history it could not read, and one there is none of, apart', () => {
+    expect(page('row/agents.push', '', { history: 'unavailable' }).parts.at(-1)?.said).toBe(
+      'Its history could not be read.',
+    )
+    expect(page('row/agents.push', '', { history: [] }).parts.at(-1)?.said).toBe(
+      'Never changed through Tade.',
+    )
+    const many = Array.from({ length: HISTORY_MOST + 5 }, (_, n) => ({
+      ...history[0],
+      at: `2026-12-${String((n % 28) + 1).padStart(2, '0')}T00:00:00.000Z`,
+    }))
+    const past = page('row/agents.push', '', { history: many }).parts.at(-1)
+    expect(past?.title).toBe(`History · ${HISTORY_MOST + 5}`)
+    expect(past?.rows.length).toBe(HISTORY_MOST)
+  })
+
+  it('is gone, and says so, where there is no such setting', () => {
+    expect(page('row/no.such').why).toBe('gone')
+  })
+})

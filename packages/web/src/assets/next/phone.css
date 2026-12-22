@@ -185,6 +185,22 @@
 .phone-drawer .tab .n:empty {
   display: none;
 }
+/* The screens that are not settings, quieter, under the rail's own. */
+.drawer-more {
+  display: grid;
+  margin-top: var(--s2);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--line);
+}
+.drawer-more a {
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r);
+  color: var(--dim);
+}
+.drawer-more a.on {
+  background: var(--sel);
+  color: var(--ink);
+}
 .lh-n {
   flex: none;
   min-width: 24px;

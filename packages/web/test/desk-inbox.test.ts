@@ -23,14 +23,15 @@ import {
 } from '../src/assets/next/inbox.js'
 import { bytesSaid, healthOf, machineView } from '../src/assets/next/machine-screen.js'
 import { documentsFound, findIn, KIND_RANK, settingsFound } from '../src/assets/next/over.js'
+import { MORE } from '../src/assets/next/phone-drawer.js'
 import { HOME, MACHINE, pathOf, placeOf } from '../src/assets/next/place.js'
 import { PLAIN_WORDS } from '../src/assets/next/plain.js'
 import {
-  ELSEWHERE,
-  SECTIONS,
-  sectionNamed,
-  settingsIndex,
-  siblingsOf,
+  changedSaid,
+  chipAt,
+  chipSaid,
+  iconOf,
+  MACHINE_SCREENS,
 } from '../src/assets/next/settings-groups.js'
 import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import { projector } from '../src/reading.ts'
@@ -405,33 +406,28 @@ describe('the Inbox, grouped by the machine’s fold', () => {
   })
 })
 
-describe('Settings, in sections', () => {
-  const tabs = [
-    { at: 'agents', words: 'Agents', on: true },
-    { at: 'away', words: 'Away view', on: false },
-    { at: 'brand-new', words: 'Brand new', on: false },
-  ]
-
-  it('puts every group and machine screen in a section, and loses none it does not know', () => {
-    const index = settingsIndex(tabs, PLAIN_WORDS)
-    const links = index.flatMap((one) => one.links.map((link) => link.key))
-    expect(links).toContain('g:agents')
-    expect(links).toContain('s:devices')
-    expect(index.at(-1)).toMatchObject({ key: 'more', links: [{ at: 'brand-new' }] })
-    // What is not a setting is not in Settings.
-    for (const view of ELSEWHERE) expect(links).not.toContain(`s:${view}`)
-    // Every plain screen is either in a section or found elsewhere.
-    for (const view of Object.keys(PLAIN_WORDS)) {
-      if (view === 'settings') continue
-      const placed = SECTIONS.some((one) => one.screens.includes(view)) || ELSEWHERE.includes(view)
-      expect(placed, view).toBe(true)
-    }
+describe('Settings, in the five groups', () => {
+  it('draws a group the machine names that it has no icon for, rather than losing it', () => {
+    expect(iconOf('how-agents-work')).toBe('queue')
+    expect(iconOf('brand-new')).toBe('more')
+    expect(changedSaid({ n: 3 })).toBe('3')
+    expect(changedSaid({ n: 0 })).toBe('')
+    expect(chipSaid({ words: 'Changed', n: 24 })).toBe('Changed · 24')
+    // A chip that is on lets go of its filter when pressed again.
+    expect(chipAt({ at: 'changed', on: false })).toBe('changed')
+    expect(chipAt({ at: 'changed', on: true })).toBe('')
   })
 
-  it('shows a group’s page with only the groups of its section', () => {
-    expect(siblingsOf(tabs, 'agents').map((one) => one.at)).toEqual(['agents'])
-    expect(siblingsOf(tabs, 'brand-new').map((one) => one.at)).toEqual(['brand-new'])
-    expect(sectionNamed('devices')).toBe('This page, devices and voice')
+  it('finds every plain screen: with Settings, in the drawer, or where it belongs', () => {
+    // What is not a setting is a screen of its own, in the drawer, never under Settings.
+    expect(MORE).toEqual(
+      expect.arrayContaining(['templates', 'evaluations', 'skills', 'usage', 'schedules']),
+    )
+    expect(MORE).toEqual(expect.arrayContaining(['proposals', 'branches']))
+    const elsewhere = ['settings', 'start', 'queued', 'notes', 'chats', 'search', 'folders']
+    const reached = [...MORE, ...MACHINE_SCREENS, ...elsewhere, 'intake', 'finished']
+    for (const view of Object.keys(PLAIN_WORDS)) expect(reached, view).toContain(view)
+    for (const view of MORE) expect(MACHINE_SCREENS).not.toContain(view)
   })
 })
 
