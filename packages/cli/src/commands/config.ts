@@ -1,6 +1,8 @@
 import { configRefused, loadConfig } from '@tade/core/config-file'
 import { defaultConfigPath } from '@tade/core/home'
 import { describeSetting, settingsOf } from '@tade/core/settings'
+import { inGroups } from '@tade/core/settings-groups'
+import { isChanged } from '@tade/core/settings-history'
 import type { Command } from 'commander'
 import { recordFromShell } from '../config-write.ts'
 import { configExit, Exit, type Io } from '../io.ts'
@@ -53,9 +55,11 @@ export function registerConfig(program: Command, io: Io, setExit: (code: number)
       // Printed rather than drawn where there is nothing to draw on: a pipe
       // wants the settings, not an alternate screen it cannot show.
       if (!process.stdin.isTTY || !process.stdout.isTTY) {
-        for (const group of settingsOf(result.config)) {
+        for (const group of inGroups(settingsOf(result.config))) {
           io.out(group.title)
-          for (const setting of group.settings) io.out(`  ${describeSetting(setting)}`)
+          for (const section of group.sections)
+            for (const setting of section.settings)
+              io.out(`  ${isChanged(setting) ? '● ' : '  '}${describeSetting(setting)}`)
         }
         return
       }

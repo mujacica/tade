@@ -26,6 +26,45 @@ describe('tade CLI', () => {
     expect(r.stdout.trim()).toMatch(/^\d+\.\d+\.\d+$/)
   })
 
+  it('config lists the five groups and marks every changed row', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'tade-cli-'))
+    const path = join(dir, 'config.yaml')
+    await writeFile(
+      path,
+      `agents:
+  commit: when-done
+  keep_awake: true
+orchestrator:
+  thinking: high
+surfaces:
+  web:
+    enabled: true
+projects:
+  app:
+    root: /src/app
+`,
+    )
+
+    const r = tade(['config', '--config', path], { TADE_HOME: dir, HOME: dir })
+    expect(r.code).toBe(0)
+    const lines = r.stdout.split('\n')
+    expect(lines.filter((line) => line && !line.startsWith(' '))).toEqual([
+      'How agents work',
+      'Models & money',
+      'Reaching you',
+      'Projects',
+      'This machine',
+      'Tade itself',
+    ])
+    expect(r.stdout).toMatch(/^  ● When agents commit\s+when-done$/m)
+    expect(r.stdout).toMatch(/^  ● Thinking\s+high$/m)
+    expect(r.stdout).toMatch(/^  ● Serve the away view\s+true$/m)
+    expect(r.stdout).toMatch(/^  ● app — Where the repository is\s+\/src\/app$/m)
+    expect(r.stdout).toMatch(/^  ● Keep the machine awake\s+true$/m)
+    expect(r.stdout).toMatch(/^ {4}Where agents work\s+checkout$/m)
+    expect(r.stdout.match(/●/g)).toHaveLength(5)
+  })
+
   it('config --check on a broken YAML names the bad key and exits 2', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'tade-cli-'))
     const path = join(dir, 'config.yaml')
