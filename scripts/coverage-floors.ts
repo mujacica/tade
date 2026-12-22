@@ -363,6 +363,9 @@ export const UNSEEN: Record<string, string> = {
   // Driven for real by every pty test, on the thread the driver starts it on;
   // what it does with an order is `emulator.ts`, which is measured in place.
   'packages/drivers/pty/src/emulator-thread.ts': 'the thread the terminal emulators run on',
+  // Started for real by `workbench/test/journal-away.test.ts`, which reads
+  // through it; the index query and file reader it calls are measured in place.
+  'packages/workbench/src/journal-thread.ts': 'the thread a journal read runs on',
   // Started for real by `cleaning.test.ts`, which holds what it says back to
   // `cleanText` run in place; its three lines are that call.
   'packages/web/src/cleaning-thread.ts': 'the thread a long answer is cleaned on',

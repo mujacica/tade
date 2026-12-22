@@ -66,10 +66,14 @@ export interface IndexedRow {
 
 export class EventIndex {
   private readonly db: Database
-  private readonly insertStmt: Statement
+  private readonly insertStmt: Statement | null
 
-  private constructor(db: Database) {
+  private constructor(db: Database, readonly = false) {
     this.db = db
+    if (readonly) {
+      this.insertStmt = null
+      return
+    }
     // Before any table exists, which is the only time SQLite takes it: a file
     // made without it never hands a freed page back to the disk. See `giveBack`.
     this.db.exec('PRAGMA auto_vacuum = INCREMENTAL;')
@@ -92,8 +96,19 @@ export class EventIndex {
     }
   }
 
+  /** One read on a thread's own read-only connection, without the open-time writes. */
+  static queryReadonly(path: string, filter: EventFilter): TadeEvent[] {
+    const Ctor = require('better-sqlite3') as new (p: string, opts: object) => Database
+    const index = new EventIndex(new Ctor(path, { readonly: true, fileMustExist: true }), true)
+    try {
+      return index.query(filter)
+    } finally {
+      index.close()
+    }
+  }
+
   insert(e: TadeEvent): void {
-    this.insertStmt.run(
+    this.insertStmt!.run(
       e.seq,
       e.ts,
       e.type,

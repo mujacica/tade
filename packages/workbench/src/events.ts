@@ -16,6 +16,7 @@ import { machineLabel } from '@tade/core/machine-name'
 import { JOURNAL_UNCOMPACTED_SAID } from '@tade/core/standing'
 import { type Compaction, compactJournal } from './compact.ts'
 import { EventIndex } from './event-index.ts'
+import { readAway } from './journal-away.ts'
 import { SettingStamps } from './setting-stamps.ts'
 
 // events.jsonl is the truth: append-only, one JSON object per line. The SQLite
@@ -79,6 +80,8 @@ export interface EventStore {
   append(input: EventInput): Promise<TadeEvent>
   /** What the filter matches, oldest first; with a `limit`, the newest that many, oldest first. */
   read(filter?: EventFilter): Promise<TadeEvent[]>
+  /** What `read` answers without blocking the calling thread, where the store can do that. */
+  readAway?(filter?: EventFilter): Promise<TadeEvent[]>
   /** What `read` answers, a page at a time, oldest first. */
   pages(filter?: EventFilter, size?: number): AsyncGenerator<TadeEvent[]>
   /** Every line written from now on that the filter matches; returns the way to stop. */
@@ -104,6 +107,8 @@ export class EventLog implements EventStore {
   private seq: number
   readonly path: string
   readonly index: EventIndex | null
+  /** Where the index is, while there is one: what a read on another thread opens. */
+  private readonly indexAt: string | null
   /** The clock every `config_changed` line is stamped by, caught up with the journal at open. */
   private stamps: SettingStamps
   /**
@@ -118,12 +123,14 @@ export class EventLog implements EventStore {
     fh: FileHandle,
     seq: number,
     index: EventIndex | null,
+    indexAt: string | null,
     queueLimit: number,
   ) {
     this.path = path
     this.fh = fh
     this.seq = seq
     this.index = index
+    this.indexAt = index === null ? null : indexAt
     this.queueLimit = queueLimit
     this.stamps = new SettingStamps(machineLabel())
   }
@@ -201,7 +208,7 @@ export class EventLog implements EventStore {
     // with its write-ahead log and shared memory: SQLite makes those two with
     // the database's own mode, so narrowing all three keeps them narrow.
     if (index && indexPath && unnarrowed === null) unnarrowed = await narrowIndex(indexPath)
-    const log = new EventLog(opts.path, fh, from, index, opts.subscriberQueue ?? 1_000)
+    const log = new EventLog(opts.path, fh, from, index, indexPath, opts.subscriberQueue ?? 1_000)
     log.folded = compacted?.folded ?? 0
     // Before anything is appended, so the first setting changed after an open
     // is stamped later than every one the journal already holds. A journal
@@ -324,6 +331,11 @@ export class EventLog implements EventStore {
   async read(filter: EventFilter = {}): Promise<TadeEvent[]> {
     if (this.index) return this.index.query(filter)
     return readMatching(this.path, filter)
+  }
+
+  /** What `read` answers, with the synchronous index query on a thread of its own. */
+  readAway(filter: EventFilter = {}): Promise<TadeEvent[]> {
+    return readAway({ path: this.path, index: this.indexAt }, filter)
   }
 
   /**
@@ -539,7 +551,7 @@ export async function readJournal(home: string, filter: EventFilter = {}): Promi
 }
 
 /** The lines of a journal that match, read through once and holding only those. */
-async function readMatching(path: string, filter: EventFilter): Promise<TadeEvent[]> {
+export async function readMatching(path: string, filter: EventFilter): Promise<TadeEvent[]> {
   const limit = filter.limit && filter.limit > 0 ? filter.limit : 0
   let out: TadeEvent[] = []
   for await (const e of iterate(path)) {

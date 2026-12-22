@@ -4751,6 +4751,11 @@ export class Workbench {
     return this.log.read(filter)
   }
 
+  /** What `events` answers without blocking the window thread, where the journal can do that. */
+  eventsAway(filter: EventFilter = {}): Promise<TadeEvent[]> {
+    return this.log.readAway ? this.log.readAway(filter) : this.log.read(filter)
+  }
+
   /** What `events` answers, oldest first, a page at a time (`EventLog.pages`). */
   eventPages(filter: EventFilter = {}, size?: number): AsyncIterable<TadeEvent[]> {
     return this.log.pages(filter, size)

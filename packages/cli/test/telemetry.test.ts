@@ -2,6 +2,7 @@ import { utimesSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { ConfigSchema, loadConfig } from '@tade/core'
+import { noReporter } from '@tade/telemetry'
 import { Workbench } from '@tade/workbench'
 import { afterEach, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -135,6 +136,37 @@ it("reports what the journal says about Tade itself, and nothing about anyone's 
   expect(text).toContain('tade.tokens')
   await report.close()
 }, 30_000)
+
+it('reads runtime history without blocking the window thread', async () => {
+  const home = tmp('tade-telemetry-runtime-')
+  window = await Workbench.open({ home })
+  const events = window.events.bind(window)
+  const away = window.eventsAway?.bind(window)
+  let answered!: (read: string) => void
+  const read = new Promise<string>((resolve) => {
+    answered = resolve
+  })
+  window.events = async (filter) => {
+    const found = await events(filter)
+    answered('events')
+    return found
+  }
+  window.eventsAway = async (filter) => {
+    const found = await (away ? away(filter) : events(filter))
+    answered('eventsAway')
+    return found
+  }
+  const stop = reportJournal({ ...noReporter(), on: true }, window)
+
+  await window.log.append({
+    type: 'run_exited',
+    task: 'app/refunds',
+    run: 'app/refunds/agent',
+    detail: {},
+  })
+  expect(await read).toBe('eventsAway')
+  stop()
+})
 
 it('reports a command that ended in a crash, on its way out', async () => {
   const home = tmp('tade-telemetry-crash-')

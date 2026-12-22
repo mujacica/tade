@@ -209,7 +209,7 @@ export function reportJournal(reporter: Reporter, client: Workbench): Unsubscrib
  * not anybody wrote the exit.
  */
 async function reportRuntime(reporter: Reporter, client: Workbench): Promise<void> {
-  const events = await client.events({ types: [...RUNTIME_EVENTS] }).catch(() => [])
+  const events = await client.eventsAway({ types: [...RUNTIME_EVENTS] }).catch(() => [])
   if (events.length === 0) return
   const now = Date.now()
   const ran = runtimeFrom(events, { since: startOfToday(now), now })
