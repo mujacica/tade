@@ -27,6 +27,11 @@
   align-items: center;
   gap: var(--s2);
 }
+/* Its close press is an icon alone: a thumb's width as well as its height. */
+.file-view-head .btn {
+  min-width: 44px;
+  justify-content: center;
+}
 .file-view-path {
   flex: 1;
   min-width: 0;

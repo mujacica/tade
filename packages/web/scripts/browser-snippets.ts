@@ -241,6 +241,8 @@ export function DUO_SHAPE(
     if (r.width === 0 && r.height === 0) continue
     // A link inside somebody's own words is text, not a target.
     if (one.closest('.said') !== null) continue
+    // And a link in drawn markdown's sentences: a path made a press (file-links.js) is still a word.
+    if (one.matches('.ui-md a') && one.closest('pre') === null) continue
     // So is a line of code: what it opens has presses of their full size for the lines beside it.
     const isLine = one.matches('.is-pick .dl[role="option"]')
     if (!isLine && (r.height < TAP - 0.5 || r.width < TAP - 0.5)) {

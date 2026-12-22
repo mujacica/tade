@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import * as page from '../src/assets/next/file-links.js'
 import { shortenPaths } from '../src/command.ts'
@@ -165,5 +166,15 @@ describe('the routes', () => {
       why: 'off',
     })
     expect(asked).toEqual([])
+  })
+})
+
+describe('the viewer under a thumb', () => {
+  // Found by a pass of `scripts/browser-desk*.ts`' harness: its close press, an
+  // icon alone, was 34 pixels wide on a phone.
+  it('gives its close press a thumb’s width', () => {
+    const sheet = readFileSync(new URL('../src/assets/next/file-view.css', import.meta.url), 'utf8')
+    const rule = /\.file-view-head \.btn\s*\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
+    expect(Number(/min-width:\s*(\d+)px/.exec(rule)?.[1] ?? 0)).toBeGreaterThanOrEqual(44)
   })
 })
