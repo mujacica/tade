@@ -11,6 +11,8 @@ describe('devServerPorts', () => {
   it('names the task’s own PORT first when it is listening', () => {
     expect(devServerPorts([3000, 8080, 5173, 3000], 5173)).toEqual([5173, 3000, 8080])
     expect(devServerPorts([3000, 8080], 5173)).toEqual([3000, 8080])
+    // An OS-handed-out port is still a page when Tade explicitly assigned it.
+    expect(devServerPorts([3000, 64_853], 64_853)).toEqual([64_853, 3000])
   })
 
   it('leaves out the system’s ports and the ones an OS hands out', () => {
@@ -24,7 +26,7 @@ describe('devServerPorts', () => {
 
   it('is nothing for nothing, and for what is not a port', () => {
     expect(devServerPorts([])).toEqual([])
-    expect(devServerPorts([Number.NaN, 3000.5, -1])).toEqual([])
+    expect(devServerPorts([Number.NaN, 3000.5, -1, 65_536], 65_536)).toEqual([])
   })
 })
 

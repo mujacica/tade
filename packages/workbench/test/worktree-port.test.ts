@@ -1,18 +1,12 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:net'
 import { join } from 'node:path'
-import { devServerPorts, type LaneId, taskDir } from '@tade/core'
+import { type LaneId, taskDir } from '@tade/core'
 import type { WorkerSpec } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parse, stringify } from 'yaml'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
-import {
-  WORKTREE_PORT_FIRST,
-  WORKTREE_PORT_LAST,
-  withWorktreePort,
-  worktreePortCandidate,
-  worktreePortEnv,
-} from '../src/ports.ts'
+import { withWorktreePort, worktreePortEnv } from '../src/ports.ts'
 import { createTask } from '../src/tasks.ts'
 import { Workbench } from '../src/workbench.ts'
 import { FakeAdapter } from './workers-harness.ts'
@@ -50,10 +44,10 @@ describe('a worktree’s PORT', () => {
     const [first, second] = await Promise.all([made(repo, 'first'), made(repo, 'second')])
     const one = first.prepared?.port
     const two = second.prepared?.port
-    expect(one).toBeGreaterThanOrEqual(WORKTREE_PORT_FIRST)
-    expect(one).toBeLessThanOrEqual(WORKTREE_PORT_LAST)
-    expect(two).toBeGreaterThanOrEqual(WORKTREE_PORT_FIRST)
-    expect(two).toBeLessThanOrEqual(WORKTREE_PORT_LAST)
+    expect(one).toBeGreaterThanOrEqual(1024)
+    expect(one).toBeLessThanOrEqual(65_535)
+    expect(two).toBeGreaterThanOrEqual(1024)
+    expect(two).toBeLessThanOrEqual(65_535)
     expect(two).not.toBe(one)
     expect(fileOf(repo.home, first.id).port).toBe(one)
     expect(fileOf(repo.home, second.id).port).toBe(two)
@@ -62,19 +56,16 @@ describe('a worktree’s PORT', () => {
     await closed(await listening(two!))
   })
 
-  it('walks past a port something is already listening on', async () => {
+  it('asks the OS past a port something is already listening on', async () => {
     const home = tmp('tade-port-busy-')
-    let task = 'app/busy'
-    let candidate = worktreePortCandidate(task)
-    while (devServerPorts([candidate]).length === 0) {
-      task = `${task}x`
-      candidate = worktreePortCandidate(task)
-    }
-    const busy = await listening(candidate)
+    const busy = await listening(0)
+    const occupied = (busy.address() as { port: number }).port
     try {
-      const port = await withWorktreePort(home, task, async (picked) => picked)
-      expect(port).not.toBe(candidate)
-      await closed(await listening(port))
+      for (let attempt = 0; attempt < 10; attempt++) {
+        const port = await withWorktreePort(home, `app/busy-${attempt}`, async (picked) => picked)
+        expect(port).not.toBe(occupied)
+        await closed(await listening(port))
+      }
     } finally {
       await closed(busy)
     }

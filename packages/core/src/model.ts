@@ -50,7 +50,7 @@ export const LaneId = z
 export type LaneId = z.infer<typeof LaneId>
 
 /** The stable `PORT` a prepared worktree's lanes share, never a shared checkout's. */
-export const WorktreePort = z.number().int().min(1024).max(32_767)
+export const WorktreePort = z.number().int().min(1024).max(65_535)
 export type WorktreePort = z.infer<typeof WorktreePort>
 
 /**

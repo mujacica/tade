@@ -7,7 +7,9 @@
 // 1024 is the system's, one from 32768 up is where an OS puts a port nobody
 // asked for (a harness's own socket, a language server), and a few in between
 // are well known for something that is never a page — a database, a broker, a
-// debugger. What is left is drawn as `http://localhost:<port>`, which is where
+// debugger. A task's own explicitly assigned `PORT` is the exception: it is
+// drawn even in that handed-out range. What is left is drawn as
+// `http://localhost:<port>`, which is where
 // a browser on this machine finds it whichever local address it was bound to.
 
 /** Below this a port is the system's. */
@@ -51,10 +53,10 @@ const NOT_A_PAGE: ReadonlySet<number> = new Set([
  * sorted, except that the task's own `PORT` is named first when it is listening.
  */
 export function devServerPorts(ports: readonly number[], own?: number): number[] {
-  const kept = ports.filter(
-    (port) =>
-      Number.isInteger(port) && port >= LOWEST && port < HANDED_OUT && !NOT_A_PAGE.has(port),
-  )
+  const kept = ports.filter((port) => {
+    if (!Number.isInteger(port) || port < LOWEST || port > 65_535) return false
+    return port === own || (port < HANDED_OUT && !NOT_A_PAGE.has(port))
+  })
   return [...new Set(kept)].sort((a, b) => (a === own ? 0 : 1) - (b === own ? 0 : 1) || a - b)
 }
 
