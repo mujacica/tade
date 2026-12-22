@@ -467,7 +467,9 @@ export class Decisions implements Subject {
     this.drawnPulse = pulseKey(inboxPulse)
     if (this.wire.state.side !== 'decisions') return { waiting, inboxPulse }
     this.look(this.waiting())
-    return { waiting, answered: this.answered(), inboxPulse, inboxHeld: this.heldNow() }
+    // Kept by the lines it is folded from (`answeredNow`): folding the week's
+    // answers again every frame was ~30 ms of each while DECISIONS was open.
+    return { waiting, answered: this.answeredNow(), inboxPulse, inboxHeld: this.heldNow() }
   }
 
   /** The held answer as the card draws it, or null once it has said its piece. */

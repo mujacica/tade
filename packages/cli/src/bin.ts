@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { nodeTooOld } from './node.ts'
+import { stopProfilingLeaking } from './node-options.ts'
 import { opensWindow, sayOpening, unsayOpening } from './opening.ts'
 import { endsQuietly } from './pipe.ts'
 import { needsNode } from './version.ts'
@@ -15,6 +16,9 @@ if (tooOld !== null) {
   process.stderr.write(tooOld)
   process.exit(1)
 }
+
+// The window may be profiled; what it starts never is (`node-options.ts`).
+stopProfilingLeaking()
 
 // A reader that stops reading ends a command quietly (`pipe.ts`).
 endsQuietly(process.stdout, () =>
