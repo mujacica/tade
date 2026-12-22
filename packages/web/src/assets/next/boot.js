@@ -28,6 +28,7 @@ import { asker, sentence, stream } from './ask.js'
 import { copyBarOf } from './copy-hidden.js'
 import { docsPaneOf } from './docs-pane.js'
 import { emptyOf, emptyScreen } from './empty.js'
+import { fileLinksOn } from './file-links.js'
 import {
   crossed,
   docsIn,
@@ -903,6 +904,7 @@ function opens(devices) {
     frame.announce,
   )
   wireLinks()
+  fileLinksOn(ctx)
   wireKeys(ctx, { moving, pane, docs, screens, talk, card, onTalk, onScreen })
   roomOn()
   // What is drawn is the screen as it is now, never as the page opened (`aside.js`).

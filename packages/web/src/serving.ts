@@ -13,6 +13,7 @@ import type { WebEarlier } from './earlier.ts'
 import type { MachineRoots } from './fields.ts'
 import type { WebFinding } from './finding.ts'
 import type { WebSaidPicture } from './handed.ts'
+import type { WebOpened } from './opened.ts'
 import type { Streams } from './peers.ts'
 import type { PlaceSource } from './places.ts'
 import type { WebPlain } from './plain.ts'
@@ -109,6 +110,13 @@ export interface ServerOptions {
    * once when the server is made unless a test injects its own set.
    */
   roots?: MachineRoots
+  /**
+   * Whether the machine's paths are shown, under this home folder (spelt `~`),
+   * rather than taken out: a local Tade's own listener, whose every device is
+   * the person's own (`shownUnder`). Absent — a Tade Server's held Tade, a
+   * test — they are taken out as before. Keys are taken out either way.
+   */
+  pathsShown?: string
   /**
    * The projection for one device.
    *
@@ -239,6 +247,8 @@ export interface ServerOptions {
   work?: WebWorkFinding
   /** The documents this machine's work produced (`documents.ts`). Absent, none can be read. */
   documents?: WebDocuments
+  /** A file opened from a path a device was shown (`opened.ts`). Absent, or paths hidden, none is. */
+  opened?: WebOpened
   /** The plain screens: settings, usage, notes and the like (`plain.ts`). Absent, none is read. */
   plain?: WebPlain
   /** This machine's terminals, read (`shells.ts`). Absent, there are none to show. */

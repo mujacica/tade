@@ -37,7 +37,8 @@ import { VERBS } from './verbs.ts'
 //
 // What is **not** here, in any table, matters as much as what is: no route
 // grants anything, no route publishes anything, no route starts an agent, no
-// route takes a path, and no route reaches
+// route takes a path but the three `open` reads (`opened.ts`, the person's own
+// devices, inside the places the window says), and no route reaches
 // the `ToolHost`, and no route reads or writes a setting — a phone changes one
 // in the window's own Settings. A path that is not in
 // the table is a `404` and not a `403` — an off capability is not a thing to
@@ -327,6 +328,19 @@ export const ROUTES: readonly Route[] = [
     method: 'GET',
     path: '/api/document/picture',
     name: 'document picture',
+    needs: 'read',
+    mutates: false,
+  },
+  // **A file opened from a path the person's own device was shown** (`opened.ts`):
+  // the one route that takes a path, answered only where paths are shown at all
+  // (`pathsShown`) and only for a file the window finds, links followed, inside
+  // an open project or a project's documents. Reads, like the documents'.
+  { method: 'GET', path: '/api/open/roots', name: 'open roots', needs: 'read', mutates: false },
+  { method: 'GET', path: '/api/open/read', name: 'open piece', needs: 'read', mutates: false },
+  {
+    method: 'GET',
+    path: '/api/open/picture',
+    name: 'open picture',
     needs: 'read',
     mutates: false,
   },

@@ -1,5 +1,5 @@
 import { isText, printableLines } from '@tade/core'
-import { ELIDED } from './fields.ts'
+import { ELIDED, homeShortened, pathRoots, shownUnder } from './fields.ts'
 import { withoutCredentials } from './screen.ts'
 
 // The command an approval asks about, as it may leave the machine.
@@ -87,6 +87,9 @@ export function commandShown(text: string, most: number): { text: string; notSho
  * part of it. `scheme://` is an address and is left alone, except `file://`.
  */
 export function shortenPaths(text: string, places: Places): string {
+  // The person's own devices see a path whole, its home folder `~` (`shownUnder`).
+  const home = shownUnder(pathRoots())
+  if (home !== null) return homeShortened(text, home)
   return shortened(text, rootsOf(places))
 }
 

@@ -541,3 +541,9 @@ body:has(> .outside) {
     display: none;
   }
 }
+
+/* A path the person was shown that opens in the page (`file-links.js`). */
+a.file-link {
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}

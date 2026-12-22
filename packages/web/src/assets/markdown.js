@@ -633,6 +633,14 @@ function alignIn(cell, align) {
 /** What each container last drew: its text, and each part's source, start and node. */
 const drawn = new WeakMap()
 
+/** What is done to each part once it is drawn: the Desk's file links (`next/file-links.js`). */
+let after = null
+
+/** Do this to every part drawn from now on: one at a time, and nothing by default. */
+export function afterMarkdown(fn) {
+  after = fn
+}
+
 /**
  * Some words, drawn as markdown into a container that holds nothing else.
  *
@@ -657,6 +665,7 @@ export function markdownIn(node, text) {
     }
     const box = el('div')
     box.append(...blockNodes(blocksOf(part.src)))
+    after?.(box)
     if (before !== undefined) before.box.replaceWith(box)
     else node.append(box)
     kept.push({ src: part.src, start: part.start, box })

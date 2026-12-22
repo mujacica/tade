@@ -1,0 +1,122 @@
+// A file opened from a path the person was shown (`file-links.js`), read the
+// first time one is pressed. A Tade document the machine knows of opens in the
+// Desk's own document view, where it can be decided about; a picture in the
+// picture viewer (`picture-view.js`); anything else read-only over the page, a
+// markdown file drawn as markdown, in pieces as a document is. Closed by its
+// button, Escape or a tap on the ground. Nothing here writes anything.
+
+import { el, into, textIn } from '../dom.js'
+import { markdownIn } from '../markdown.js'
+import { button } from './make.js'
+import { docIdOf, HOME } from './place.js'
+
+/** What the page says where there is nothing to show: `opened.ts`'s `OPENED_WHYS`. */
+const WHYS = {
+  off: 'this Tade does not open files',
+  refused: 'Away does not open that file',
+  none: 'there is no such file',
+  moved: 'it was written again',
+  'not text': 'it is not text',
+  'long line': 'one line of it is too long to read here',
+  'too big': 'it is too big to send',
+  unread: 'it could not be read',
+}
+
+const query = (asked) => new URLSearchParams(asked).toString()
+
+/** Where a piece of one is asked for. */
+export const piecePath = (path, from = 0, file = '') =>
+  `/api/open/read?${query({ path, from: String(from), file })}`
+/** Where a picture is: the page's own route, so the viewer draws it as an image. */
+export const picturePath = (path) => `/api/open/picture?${query({ path })}`
+
+/** Its sheet, linked once and waited for. */
+function styled() {
+  if (document.querySelector('.file-view-sheet')) return Promise.resolve()
+  return new Promise((done) => {
+    const link = document.createElement('link')
+    link.setAttribute('class', 'file-view-sheet')
+    link.setAttribute('rel', 'stylesheet')
+    link.setAttribute('href', '/assets/next/file-view.css')
+    link.addEventListener('load', done)
+    link.addEventListener('error', done)
+    document.head.append(link)
+  })
+}
+
+let made = null
+
+function viewer() {
+  if (made !== null) return made
+  const node = el('dialog', { class: 'file-view', attrs: { 'aria-label': 'File' } })
+  const head = el('header', { class: 'file-view-head' })
+  const title = el('h2', { class: 'file-view-path' })
+  const close = button('', { kind: 'bare', icon: 'close', label: 'Close the file' })
+  close.addEventListener('click', () => node.close())
+  into(head, title, close)
+  const body = el('div', {
+    class: 'file-view-body scrolls',
+    attrs: { tabindex: '0', role: 'region', 'aria-label': 'The file' },
+  })
+  const said = el('p', { class: 'quiet', attrs: { role: 'status' } })
+  const more = button('Read more', { kind: 'main' })
+  into(node, head, body, said, more)
+  node.addEventListener('click', (event) => {
+    if (event.target === node) node.close()
+  })
+  node.addEventListener('close', () => {
+    body.replaceChildren()
+    node.remove()
+  })
+  made = { node, title, body, said, more }
+  return made
+}
+
+/** Open the file at `path`, as the machine answers about it. */
+export async function openFile(ctx, path, from = null) {
+  const answer = await ctx.ask('GET', piecePath(path))
+  const got = answer.status === 200 ? answer.body : null
+  if (got?.doc) {
+    ctx.go({ ...HOME, task: docIdOf(got.doc.task, got.doc.name) }, 'push')
+    return
+  }
+  if (got?.kind === 'picture') {
+    const made = await import('./picture-view.js')
+    await made.showPicture(picturePath(path), path, from)
+    return
+  }
+  await styled()
+  const { node, title, body, said, more } = viewer()
+  const home = from?.closest?.('.place-work') ?? document.body
+  if (node.parentNode !== home) home.append(node)
+  textIn(title, path)
+  body.replaceChildren()
+  let next = null
+  let file = ''
+  const draw = (one) => {
+    const page = el('div', { class: one.kind === 'markdown' ? 'ui-md' : 'file-view-text' })
+    if (one.kind === 'markdown') markdownIn(page, one.words)
+    else into(page, el('pre', { text: one.words }))
+    body.append(page)
+    next = one.next
+    file = one.file
+  }
+  const say = (one) => {
+    const why = one === null ? 'the machine did not answer' : one.why === null ? '' : WHYS[one.why]
+    textIn(said, why === '' ? '' : `There is nothing to read here: ${why ?? one.why}.`)
+    said.hidden = why === ''
+    more.hidden = next === null
+  }
+  if (got !== null && got.why === null) draw(got)
+  say(got)
+  more.onclick = async () => {
+    if (next === null) return
+    const again = await ctx.ask('GET', piecePath(path, next, file))
+    const one = again.status === 200 ? again.body : null
+    if (one !== null && one.why === null) draw(one)
+    else next = null
+    say(one)
+  }
+  if (!node.open) node.showModal()
+  body.focus({ preventScroll: true })
+}

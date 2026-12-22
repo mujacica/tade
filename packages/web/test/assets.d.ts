@@ -2611,3 +2611,16 @@ declare module '*/assets/next/make.js' {
   export function sureQuestion(words: string, sure: string | undefined): string
   export function sureMain(words: string, on?: string): string
 }
+
+declare module '*/assets/next/file-links.js' {
+  export const SENSITIVE: readonly RegExp[]
+  export function sensitive(path: string): boolean
+  export function opensAt(
+    path: string,
+    roots: readonly { at: string; documents: boolean }[],
+  ): { at: string; documents: boolean } | null
+  export function pathsIn(
+    text: string,
+    roots: readonly { at: string; documents: boolean }[],
+  ): { from: number; to: number; path: string }[]
+}

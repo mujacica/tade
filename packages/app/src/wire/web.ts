@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import {
   type Arming,
   type Config,
+  expandHome,
   machineLabel,
   nobodyHere,
   type Queued,
@@ -99,7 +100,7 @@ import { Calls } from './web-calls.ts'
 import { CheckRecords } from './web-checks.ts'
 import { connectingFor } from './web-connect.ts'
 import type { AwayDeps } from './web-deps.ts'
-import { documentsFor } from './web-documents.ts'
+import { documentsFor, documentsHeld } from './web-documents.ts'
 import { pagesBack } from './web-earlier.ts'
 import { pictureSaid } from './web-files.ts'
 import { type Finding, findingFor } from './web-finding.ts'
@@ -115,6 +116,7 @@ import {
   isLink,
   isLocalLink,
 } from './web-link.ts'
+import { openedFor } from './web-opened.ts'
 import {
   awayView,
   codeShownOn,
@@ -609,6 +611,12 @@ export class Away implements Subject {
     const server = webServer({
       home: this.wire.opts.home,
       surface,
+      // **The person's own devices see this machine's paths** (`shownUnder`),
+      // and open what they can read from them (`web-opened.ts`). A Tade
+      // Server's held Tade (`scope`) is read by a team: there they stay hidden.
+      ...(this.wire.opts.client.scope === null
+        ? { pathsShown: homedir(), opened: this.openedHalf() }
+        : {}),
       readingFor: (reach) => this.readingFor(reach),
       confirm: (ask) => this.confirm(ask),
       ...halvesFor(surface, {
@@ -1390,6 +1398,29 @@ export class Away implements Subject {
           ),
       }),
     }
+  }
+
+  /** Files opened from a path a device was shown: inside an open project, or its documents. */
+  private openedHalf() {
+    return openedFor({
+      home: homedir(),
+      tade: this.wire.opts.home,
+      places: () => {
+        const config = this.config()
+        const roots = Object.values(config.projects).map((one) => expandHome(one.root))
+        const worktrees = (this.wire.live?.world?.projects ?? []).flatMap((project) =>
+          project.tasks.flatMap((task) => (task.worktree ? [task.worktree] : [])),
+        )
+        return [...new Set([...roots, ...worktrees])]
+      },
+      projects: () => Object.keys(this.config().projects),
+      documents: () => {
+        const events = this.wire.live?.queueFacts().events ?? null
+        return events === null ? null : documentsHeld(events)
+      },
+      known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
+      trouble: (err) => this.wire.note(err),
+    })
   }
 
   /** What a project's work has come to, read and finished from a page. */

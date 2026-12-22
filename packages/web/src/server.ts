@@ -30,7 +30,7 @@ import {
 } from './documents.ts'
 import { chatHere } from './earlier.ts'
 import { bodyOf, type Refusal, refuse, refuseUnread } from './errors.ts'
-import { usePathRoots } from './fields.ts'
+import { usePathRoots, withShown } from './fields.ts'
 import { filesFor } from './files.ts'
 import { findHere, placeHere } from './finding.ts'
 import {
@@ -53,6 +53,7 @@ import { carryLooking } from './looking.ts'
 import { machineRoots } from './machine-roots.ts'
 import { caUrlOf } from './network-listener.ts'
 import { NETWORK_TLS_DIR, networkTls } from './network-tls.ts'
+import { noOpened, openedWanted } from './opened.ts'
 import { carryPairing } from './paired.ts'
 import { wantsParts } from './parts.ts'
 import { Passkeys } from './passkeyed.ts'
@@ -157,10 +158,13 @@ export function webServer(opts: ServerOptions): WebServer {
     tell({ type: 'warning', detail: { message, where } })
 
   usePathRoots(
-    opts.roots ??
-      machineRoots((error) =>
-        warn(`could not read the machine's top-level folders: ${String(error)}`, 'machine-roots'),
-      ),
+    withShown(
+      opts.roots ??
+        machineRoots((error) =>
+          warn(`could not read the machine's top-level folders: ${String(error)}`, 'machine-roots'),
+        ),
+      opts.pathsShown ?? null,
+    ),
   )
   const epoch = randomUUID()
   const streams = opts.streams ?? new Streams()
@@ -502,6 +506,19 @@ export function webServer(opts: ServerOptions): WebServer {
         return documents('piece', req, res)
       case 'document picture':
         return documents('picture', req, res)
+      case 'open roots':
+        return json(res, opened() === null ? { roots: [] } : (opened()?.roots() ?? { roots: [] }))
+      case 'open piece': {
+        const wanted = openedWanted('piece', queryOf(req.url ?? '/'))
+        if (wanted === null) return answer(res, refuse('malformed'))
+        const half = opened()
+        return json(res, half === null ? noOpened(wanted.path, 'off') : await half.piece(wanted))
+      }
+      case 'open picture': {
+        const wanted = openedWanted('picture', queryOf(req.url ?? '/'))
+        if (wanted === null) return answer(res, refuse('malformed'))
+        return pictured(res, (await opened()?.picture(wanted)) ?? null)
+      }
       case 'tree':
         return treeOf(req, res, found.params)
       case 'plain':
@@ -745,6 +762,11 @@ export function webServer(opts: ServerOptions): WebServer {
       (body) => carryShell(body, { shells, ...standing(device, at, () => shells.unlocked()) }),
       ({ task: _task, ...detail }) => ({ type: 'web_did', detail }),
     )
+  }
+
+  /** Files opened from a path: only where the paths themselves are shown. */
+  function opened() {
+    return opts.pathsShown === undefined ? null : (opts.opened ?? null)
   }
 
   /** The documents of this machine's work (`documents.ts`). */

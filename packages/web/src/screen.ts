@@ -1,5 +1,12 @@
 import { isText } from '@tade/core'
-import { ELIDED, type MachineRoots, pathIn, pathRoots } from './fields.ts'
+import {
+  ELIDED,
+  homeShortened,
+  type MachineRoots,
+  pathIn,
+  pathRoots,
+  shownUnder,
+} from './fields.ts'
 
 // One agent's screen, as it may leave the machine.
 //
@@ -196,9 +203,11 @@ export function cleanScreen(
       offset += row.length
     }
   }
+  const home = shownUnder(roots)
   const kept = rows.slice(Math.max(0, rows.length - most))
   let cut = 0
-  const lines = kept.map((row) => {
+  const lines = kept.map((one) => {
+    const row = home === null ? one : homeShortened(one, home)
     const points = [...row]
     if (points.length <= budget.width) return row
     cut += 1
@@ -287,7 +296,12 @@ export function cleanText(
   markKnown(flat, keysOf(known), mask)
   markShapes(flat, mask)
   markPaths(flat, mask, roots)
-  return { text: masked(flat, mask, 0), taken: countRuns(blocked) + runs(mask) }
+  const home = shownUnder(roots)
+  const out = masked(flat, mask, 0)
+  return {
+    text: home === null ? out : homeShortened(out, home),
+    taken: countRuns(blocked) + runs(mask),
+  }
 }
 
 /**
@@ -830,6 +844,8 @@ function markShapes(
 }
 
 function markPaths(flat: string, mask: Uint8Array, roots: MachineRoots): void {
+  // Shown to the person's own devices (`shownUnder`): nothing to mark.
+  if (shownUnder(roots) !== null) return
   for (const word of flat.matchAll(/\S+/g)) {
     const at = pathIn(word[0], roots)
     if (at !== null) mask.fill(1, word.index + at.from, word.index + at.to)

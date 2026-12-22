@@ -219,7 +219,64 @@ export const ELIDED = '…'
  * and they are most of what a warning is for.
  */
 export function withoutPaths(said: string, roots: MachineRoots = pathRoots()): string {
+  const home = shownUnder(roots)
+  if (home !== null) return homeShortened(said, home)
   return said.replace(/\S+/g, (word) => elide(word, roots) ?? word)
+}
+
+/**
+ * **Whether the person's own devices see the machine's paths.** Amir, 22 Dec:
+ * "Yes show file paths. And make them clickable etc for the docs I can read."
+ * A local Tade's away view is read by the person's own devices alone (every
+ * paired device is theirs, behind its passkey off this machine), so its
+ * listener says so (`webServer`'s `pathsShown`) and every cleaner shows a path
+ * as it is, its home folder spelt `~`. Keys still go, everywhere. A Tade
+ * Server's held Tade never says so, and what a local Tade relays up to a server
+ * is elided again on the way (`hidePathsIn`), so a shared or team view never
+ * has one.
+ *
+ * **Carried in the roots**, as one entry no folder can be called (it holds a
+ * NUL), because the roots are already what every thread that cleans is handed
+ * (`cleaning.ts`, `record.ts`, `work.ts`): so no thread can clean one way while
+ * the window cleans another.
+ */
+const SHOWN = '\u0000shown:'
+
+/** The home folder paths are shown under, or null where they are taken out. */
+export function shownUnder(roots: MachineRoots = pathRoots()): string | null {
+  for (const one of roots) if (one.startsWith(SHOWN)) return one.slice(SHOWN.length)
+  return null
+}
+
+/** The same roots, with paths shown under `home` (null: taken out). */
+export function withShown(roots: MachineRoots, home: string | null): MachineRoots {
+  const kept = [...roots].filter((one) => !one.startsWith(SHOWN))
+  const at = (home ?? '').replace(/\/+$/, '')
+  return new Set(home === null || at === '' ? kept : [...kept, `${SHOWN}${at}`])
+}
+
+/** Text with the home folder spelt `~` wherever it begins a path. */
+export function homeShortened(text: string, home: string): string {
+  if (home === '' || !text.includes(home)) return text
+  const escaped = home.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return text.replace(new RegExp(`(?<![\\w.~/-])${escaped}(?=/|$|[^\\w.-])`, 'g'), '~')
+}
+
+/**
+ * Every string in a value with its paths taken out, whatever this process
+ * shows: what leaves for somewhere that is not the person's own device — a
+ * Tade Server's desk, which a team reads (`web-place.ts`). `~/x` is a path
+ * by `pathIn`'s own rule, so a path already shortened goes too.
+ */
+export function hidePathsIn<T>(value: T, roots: MachineRoots = pathRoots()): T {
+  const hidden = withShown(roots, null)
+  const walk = (one: unknown): unknown => {
+    if (typeof one === 'string') return withoutPaths(one, hidden)
+    if (Array.isArray(one)) return one.map(walk)
+    if (typeof one !== 'object' || one === null) return one
+    return Object.fromEntries(Object.entries(one).map(([key, inner]) => [key, walk(inner)]))
+  }
+  return walk(value) as T
 }
 
 /** The machine's top-level folder names, lowercased. */
@@ -282,7 +339,9 @@ export function pathRootsVersion(): number {
 
 /** Set the roots for this process; an unchanged set does not invalidate caches. */
 export function usePathRoots(roots: MachineRoots): void {
-  const next = new Set([...roots].map((root) => root.toLowerCase()))
+  const next = new Set(
+    [...roots].map((root) => (root.startsWith(SHOWN) ? root : root.toLowerCase())),
+  )
   if (next.size === currentRoots.size && [...next].every((root) => currentRoots.has(root))) return
   currentRoots = next
   rootsVersion += 1

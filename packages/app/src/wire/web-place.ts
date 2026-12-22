@@ -5,6 +5,7 @@ import {
   type AgentOut,
   chatRev,
   type From,
+  hidePathsIn,
   type Snapshot,
   type Told,
   type WebActing,
@@ -132,7 +133,8 @@ export function placeOfferFor(deps: PlaceDeps): PlaceOffer {
     report: () => {
       const snapshot = deps.own()
       if (snapshot === null) return null
-      const report = hereReport(snapshot, deps.name())
+      // A server's desk is read by a team: this machine's paths never go up (`hidePathsIn`).
+      const report = hidePathsIn(hereReport(snapshot, deps.name()))
       const labels = deps.labels?.() ?? null
       return labels === null ? report : { ...report, labels: [...labels] }
     },
@@ -155,7 +157,7 @@ export function placeOfferFor(deps: PlaceDeps): PlaceOffer {
     },
     view: async (server, task, seen, by) => {
       try {
-        return { agent: hereView(deps.agent(server, by, task, seen)), refused: null }
+        return { agent: hidePathsIn(hereView(deps.agent(server, by, task, seen))), refused: null }
       } catch (error) {
         // Said here, where somebody can look; the desk is told it could not be read.
         void deps.log({
@@ -168,7 +170,10 @@ export function placeOfferFor(deps: PlaceDeps): PlaceOffer {
     read: async (server, ask, _by) => {
       const gone = AbortSignal.timeout(deps.readMs ?? READ_HERE_MS)
       try {
-        return await readHere(ask, deps.work?.(), gone, READ_HERE_MOST)
+        const read = await readHere(ask, deps.work?.(), gone, READ_HERE_MOST)
+        return read.body === null
+          ? read
+          : { body: JSON.stringify(hidePathsIn(JSON.parse(read.body))), refused: null }
       } catch (error) {
         void deps.log({
           type: 'warning',

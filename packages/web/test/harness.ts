@@ -233,6 +233,9 @@ export async function start(
     home?: string
     /** The machine folders to clean with, rather than the test machine's own. */
     roots?: ServerOptions['roots']
+    /** Paths shown to the person's own devices, under this home (`pathsShown`), and opened. */
+    pathsShown?: ServerOptions['pathsShown']
+    opened?: ServerOptions['opened']
     /** Where the public listener's socket goes, for a test that sets a public name. */
     publicSocket?: string
     /** The server's clock, for a test that has to move it: a passkey's hours, a pairing's minutes. */
@@ -298,6 +301,8 @@ export async function start(
     ...(opts.acting === undefined ? {} : { acting: opts.acting }),
     ...(opts.work === undefined ? {} : { work: opts.work }),
     ...(opts.documents === undefined ? {} : { documents: opts.documents }),
+    ...(opts.pathsShown === undefined ? {} : { pathsShown: opts.pathsShown }),
+    ...(opts.opened === undefined ? {} : { opened: opts.opened }),
     ...(opts.trees === undefined ? {} : { trees: opts.trees }),
     ...(opts.plain === undefined ? {} : { plain: opts.plain }),
     ...(opts.confirmMs === undefined ? {} : { confirmMs: opts.confirmMs }),
