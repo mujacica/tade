@@ -309,33 +309,69 @@ describe('a tool that needs to know where a task works', () => {
 })
 
 describe('cleaning up the agents that are done', () => {
-  it('stops only the ones the journal says are finished, never one that only stopped', async () => {
-    const host = await hostListening()
-    const cli = fakeCli(
+  const status = JSON.stringify({
+    projects: [
+      {
+        tasks: [
+          // Stopped before it finished: its turn is over, which is `review`.
+          { id: 'shop/stopped', state: 'review' },
+          { id: 'shop/said-so', state: 'blocked', finished: { by: 'agent', summary: 'x' } },
+          { id: 'shop/landed', state: 'review', finished: { by: 'rule', summary: '' } },
+          // Finished, then put back to work: working, so not done.
+          { id: 'shop/again', state: 'working', finished: { by: 'agent', summary: '' } },
+          { id: 'shop/broke', state: 'failed' },
+        ],
+      },
+    ],
+  })
+
+  async function cleaning(answers: readonly (string | null)[], looked = status) {
+    const host = await hostListening((call) =>
+      call.method === 'worker/remove' ? answers : { ok: true },
+    )
+    const cli = fakeCli(looked)
+    const { by } = await tools({ TADE_SOCKET: host.path, TADE_CLI: cli.path })
+    return { host, run: () => by('tade_run_cleanup').run({ filter: 'done' }, 'c1', {}) }
+  }
+
+  it('removes only the ones the journal says are finished, in one batch', async () => {
+    const { host, run } = await cleaning([null, null])
+    const said = await run()
+    expect(host.calls).toEqual([
+      { method: 'worker/remove', params: { tasks: ['shop/said-so', 'shop/landed'] } },
+    ])
+    expect(String(said)).toBe('Removed 2 agents: shop/said-so, shop/landed')
+  })
+
+  it('says which one could not be removed beside the ones that went', async () => {
+    const { run } = await cleaning([null, 'git said no'])
+    expect(String(await run())).toBe(
+      'Removed 1 agent: shop/said-so\nCould not remove 1: shop/landed: git said no',
+    )
+  })
+
+  it('fails when none of them could be removed', async () => {
+    const { run } = await cleaning(['busy', 'git said no'])
+    await expect(run()).rejects.toThrow(
+      'Could not remove any agents: shop/said-so: busy; shop/landed: git said no',
+    )
+  })
+
+  it('asks the window for nothing when no agent matches', async () => {
+    const { host, run } = await cleaning(
+      [],
       JSON.stringify({
         projects: [
           {
             tasks: [
-              // Stopped before it finished: its turn is over, which is `review`.
-              { id: 'shop/stopped', state: 'review' },
-              { id: 'shop/said-so', state: 'blocked', finished: { by: 'agent', summary: 'x' } },
-              { id: 'shop/landed', state: 'review', finished: { by: 'rule', summary: '' } },
-              // Finished, then put back to work: working, so not done.
-              { id: 'shop/again', state: 'working', finished: { by: 'agent', summary: '' } },
-              { id: 'shop/broke', state: 'failed' },
+              { id: 'shop/working', state: 'working', finished: { by: 'agent', summary: '' } },
             ],
           },
         ],
       }),
     )
-    const { by } = await tools({ TADE_SOCKET: host.path, TADE_CLI: cli.path })
-
-    const said = await by('tade_run_cleanup').run({ filter: 'done' }, 'c1', {})
-    expect(host.calls).toEqual([
-      { method: 'worker/stop', params: { task: 'shop/said-so' } },
-      { method: 'worker/stop', params: { task: 'shop/landed' } },
-    ])
-    expect(String(said)).toContain('Stopped 2 agents')
+    expect(await run()).toBe('No agents matched filter "done"')
+    expect(host.calls).toEqual([])
   })
 })
 

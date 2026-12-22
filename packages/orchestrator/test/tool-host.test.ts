@@ -991,3 +991,30 @@ describe('a steer that runs as one of its harness’s commands', () => {
     expect(words.result).toEqual({ ok: true })
   })
 })
+
+describe('removing agents for the orchestrator', () => {
+  let host: ToolHost | null = null
+
+  afterEach(async () => {
+    await host?.close()
+    host = null
+  })
+
+  it('says when no window holds the removal path', async () => {
+    const path = join(tmp('tade-tools-'), 'tools.sock')
+    host = await ToolHost.listen({ tade: {} as Workbench, path })
+    const answer = await call(path, 'worker/remove', { tasks: ['app/one'] })
+    expect(answer.error?.message).toBe('removing agents needs the Tade window open')
+  })
+
+  it('refuses a batch that is not a list', async () => {
+    const path = join(tmp('tade-tools-'), 'tools.sock')
+    host = await ToolHost.listen({
+      tade: {} as Workbench,
+      path,
+      removeAgents: async () => [],
+    })
+    const answer = await call(path, 'worker/remove', { tasks: 'app/one' })
+    expect(answer.error?.message).toBe('worker/remove needs a list of tasks')
+  })
+})

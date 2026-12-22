@@ -151,6 +151,10 @@ function holding(asked: Asked, whole = true) {
     queueTools: () => queue,
     configTools: () => settings,
     watchTools: () => recorder(asked, 'watches', ['watches', 'change']),
+    removeAgents: async (tasks: readonly string[]) => {
+      asked.push(['agents.remove', tasks])
+      return [null, 'git said no']
+    },
     awayTools: () => ({
       arm: () => ({ how: 'local' }) as Arm,
       seen: async (arm: Arm) => {
@@ -325,6 +329,18 @@ describe('the orchestrator for whatever holds the home', () => {
     await expect(over(tools, 'extension/call', { tool: 'jev_ask' })).rejects.toThrow(
       'no extension has a tool called jev_ask',
     )
+  })
+
+  it('hands a cleanup batch to the window’s own removal path', async () => {
+    const { tools } = await opening()
+    const asked: Asked = []
+    const it = holding(asked)
+    tools.hold(it.held)
+    expect(await over(tools, 'worker/remove', { tasks: ['app/one', 'app/two'] })).toEqual([
+      null,
+      'git said no',
+    ])
+    expect(asked).toEqual([['agents.remove', ['app/one', 'app/two']]])
   })
 
   it('starts on what holds the home, and everything asked of it goes to the one running', async () => {

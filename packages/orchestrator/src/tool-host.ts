@@ -88,6 +88,8 @@ export interface ToolHostOptions {
    * sentence saying where, and the pictures among them.
    */
   handOff?: (task: string) => Promise<{ note: string; images: readonly WorkerImage[] }>
+  /** Remove a batch through the window's own agent subject: each one's error, or null, in order. */
+  removeAgents?: (tasks: readonly string[]) => Promise<readonly (string | null)[]>
   /**
    * Where everything stands, as the window sees it. Only the process
    * supervising the agents knows which of them are between turns; `tade
@@ -619,6 +621,11 @@ export class ToolHost {
       'worker/stop': async (p) => {
         await tade.stopAgent(String(p.task))
         return { ok: true }
+      },
+      'worker/remove': (p) => {
+        if (!opts.removeAgents) throw new Error('removing agents needs the Tade window open')
+        if (!Array.isArray(p.tasks)) throw new Error('worker/remove needs a list of tasks')
+        return opts.removeAgents(p.tasks.map(String))
       },
       // Allowing a hard command takes the person's phrase: `host-approvals.ts`.
       ...approvalMethods(tade),

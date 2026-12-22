@@ -66,6 +66,7 @@ export type Holding = Pick<
   | 'configTools'
   | 'watchTools'
   | 'awayTools'
+  | 'removeAgents'
   | 'attachThinker'
   | 'keepThinkerModel'
   | 'thinkerMovedTo'
@@ -228,6 +229,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     onTerminal: (terminal) => void held?.holding.showTerminal?.(terminal),
     // Files you attached go to the agents the orchestrator starts in answer.
     handOff: async (task) => (await held?.holding.handOff?.(task)) ?? { note: '', images: [] },
+    removeAgents: (tasks) => part((one) => one.holding.removeAgents, 'removing agents')(tasks),
     queue: {
       describe: async () => queue().describe(),
       change: async (req) => queue().change(req),

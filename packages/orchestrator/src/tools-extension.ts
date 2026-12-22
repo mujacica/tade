@@ -515,14 +515,14 @@ export function orchestratorTools(
 
   tool(
     'tade_run_cleanup',
-    'Stop agents that match a state filter: idle (not actively working), done (finished: the journal says so, by tade_done, its done rule or a person — never an agent that only stopped), failed, or all (any non-working agent). Use when the human asks to clean up finished or failed agents.',
-    object({ filter: string('which agents to stop: idle, done, failed, or all') }, ['filter']),
+    'Remove agents that match a state filter: idle (not actively working), done (finished: the journal says so, by tade_done, its done rule or a person — never an agent that only stopped), failed, or all (any non-working agent). Their tasks go too, with any worktree and branch of their own; a shared checkout stays. They disappear from the list at once and are removed a few at a time. Use when the human asks to clean up finished or failed agents.',
+    object({ filter: string('which agents to remove: idle, done, failed, or all') }, ['filter']),
     async (p) => {
       const filter = String(p.filter).toLowerCase()
       const status = JSON.parse(await runCli(['status', '--json'])) as {
         projects: Array<{ tasks: Array<{ id: string; state: string; finished?: object | null }> }>
       }
-      const toStop: string[] = []
+      const toRemove: string[] = []
       for (const project of status.projects) {
         for (const task of project.tasks) {
           const matches =
@@ -538,21 +538,18 @@ export function orchestratorTools(
                   : filter === 'failed'
                     ? task.state === 'failed'
                     : false
-          if (matches) toStop.push(task.id)
+          if (matches) toRemove.push(task.id)
         }
       }
-      const stopped: string[] = []
-      for (const task of toStop) {
-        try {
-          await rpc('worker/stop', { task })
-          stopped.push(task)
-        } catch {
-          // skip ones that could not be stopped
-        }
-      }
-      return stopped.length === 0
-        ? `No agents matched filter "${filter}"`
-        : `Stopped ${stopped.length} agent${stopped.length === 1 ? '' : 's'}: ${stopped.join(', ')}`
+      if (toRemove.length === 0) return `No agents matched filter "${filter}"`
+      const answers = (await rpc('worker/remove', { tasks: toRemove })) as readonly (
+        | string
+        | null
+      )[]
+      const removed = toRemove.filter((_, i) => answers[i] === null)
+      const failed = answers.flatMap((error, i) => (error ? [`${toRemove[i]}: ${error}`] : []))
+      if (removed.length === 0) throw new Error(`Could not remove any agents: ${failed.join('; ')}`)
+      return `Removed ${removed.length} agent${removed.length === 1 ? '' : 's'}: ${removed.join(', ')}${failed.length === 0 ? '' : `\nCould not remove ${failed.length}: ${failed.join('; ')}`}`
     },
   )
 

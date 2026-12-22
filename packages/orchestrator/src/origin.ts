@@ -404,6 +404,7 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   'memory/remember': never(STEERS),
   'memory/retire': never(DECIDES_FOR_SOMEBODY),
   'worker/stop': never(TIDIES),
+  'worker/remove': never(CONFIRMS),
   'task/park': never(TIDIES),
   'task/create': never(EXECUTES),
   'check/propose': never(EXECUTES),

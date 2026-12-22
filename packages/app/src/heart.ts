@@ -1090,6 +1090,11 @@ export class Heart {
     return this.schedules.tools()
   }
 
+  /** Remove a batch of agents through the same hidden, parallel path as the window. */
+  removeAgents(tasks: readonly string[]): Promise<readonly (string | null)[]> {
+    return this.agents.removeAll(tasks)
+  }
+
   /** What the orchestrator's settings and project tools do, answered here. */
   configTools(): SettingTools & ProjectTools {
     return {

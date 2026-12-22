@@ -910,6 +910,11 @@ export class App {
     return this.heart.watchTools()
   }
 
+  /** Remove a batch of agents through the same hidden, parallel path as the window. */
+  removeAgents(tasks: readonly string[]): Promise<readonly (string | null)[]> {
+    return this.heart.removeAgents(tasks)
+  }
+
   /**
    * What the orchestrator's update and reload tools do, from this window —
    * or, unseen, as a heart with no face answers them (`Heart.updateTools`):
