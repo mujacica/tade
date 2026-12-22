@@ -176,6 +176,47 @@ describe('this machine as a place', () => {
     expect(offer.report()).toBeNull()
   })
 
+  it('reuses a cleaned report until its projection or name moves', () => {
+    let shot = {
+      fresh: { rev: 1 },
+      projects: [],
+      tasks: [],
+      chat: [],
+    } as unknown as Snapshot
+    let name = 'laptop'
+    let labels: readonly string[] | null = null
+    const offer = placeOfferFor({
+      home: tmp('tade-web-place-'),
+      name: () => name,
+      own: () => shot,
+      labels: () => labels,
+      acting: () => acting([]),
+      asking: () => {
+        throw new Error('nothing was said')
+      },
+      log: async () => {},
+      agent: () => {
+        throw new Error('nothing was looked at')
+      },
+      epoch: 'e1',
+      now: () => 1_000,
+    })
+    // The five-second report poll must not project and clean an unchanged snapshot again.
+    const first = offer.report()
+    expect(offer.report()).toBe(first)
+    // Labels are not in the projection's revision, so they are still read every time.
+    labels = ['one']
+    expect(offer.report()).toMatchObject({ labels: ['one'] })
+    labels = ['two']
+    expect(offer.report()).toMatchObject({ labels: ['two'] })
+    labels = null
+    expect(offer.report()).toBe(first)
+    name = 'desktop'
+    expect(offer.report()).toMatchObject({ name: 'desktop' })
+    shot = { ...shot, fresh: { ...shot.fresh, rev: 2 } }
+    expect(offer.report()).toMatchObject({ rev: 2 })
+  })
+
   it('hands the person’s words to its orchestrator as theirs, once per key, and never the words in the journal', async () => {
     const home = tmp('tade-web-place-')
     const told: Told[] = []

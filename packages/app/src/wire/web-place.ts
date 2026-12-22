@@ -15,7 +15,7 @@ import {
 import { readHere } from '@tade/web/reads'
 import { Receipts } from '@tade/web/receipts'
 import { carryRelayed } from '@tade/web/relayed'
-import { hereReport } from '@tade/web/reported'
+import { type HereReport, hereReport } from '@tade/web/reported'
 import { hereView } from '@tade/web/viewed'
 import type { PlaceOffer } from '../servers.ts'
 
@@ -129,14 +129,20 @@ export function placeOfferFor(deps: PlaceDeps): PlaceOffer {
     return receipts
   }
   let acting: WebActing | null = null
+  let reported: { snapshot: Snapshot; name: string; value: HereReport } | null = null
   return {
     report: () => {
       const snapshot = deps.own()
       if (snapshot === null) return null
-      // A server's desk is read by a team: this machine's paths never go up (`hidePathsIn`).
-      const report = hidePathsIn(hereReport(snapshot, deps.name()))
+      const name = deps.name()
+      // The five-second poll gets the same snapshot while nothing moved: do not
+      // project and clean it again. Labels are outside its revision, read below.
+      if (reported === null || reported.snapshot !== snapshot || reported.name !== name) {
+        // A server's desk is read by a team: this machine's paths never go up (`hidePathsIn`).
+        reported = { snapshot, name, value: hidePathsIn(hereReport(snapshot, name)) }
+      }
       const labels = deps.labels?.() ?? null
-      return labels === null ? report : { ...report, labels: [...labels] }
+      return labels === null ? reported.value : { ...reported.value, labels: [...labels] }
     },
     act: async (server, verb, body, by, owner) => {
       acting ??= deps.acting()
