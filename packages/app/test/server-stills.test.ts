@@ -248,6 +248,27 @@ describe('Setup › Models', async () => {
   })
 })
 
+describe('Settings, on its Server page', async () => {
+  const [settings] = await stillsOf(SERVER_REEL.world, [
+    { ...SERVER_REEL.desk, paths: ['/?v=settings'] },
+  ])
+
+  it('draws the five questions and Server, opens on Server, and links its lists as pages', () => {
+    const said = words(settings)
+    for (const title of ['How agents work', 'Models &amp; money', 'Reaching you', 'This machine'])
+      expect(settings?.body).toContain(`>${title}</button>`)
+    expect(settings?.body).toMatch(/data-page="server"[^>]*aria-current="true"/)
+    // Its card: what every box may reach and what a person may spend, never folded away.
+    expect(said).toContain('github.com:443 registry.npmjs.org:443')
+    for (const heading of ['Boxes', 'Money', 'Keeping', 'Intake'])
+      expect(settings?.body).toContain(`data-section="${heading}"`)
+    for (const view of ['intake', 'grants', 'people'])
+      expect(settings?.body).toContain(`data-go="${view}"`)
+    // One source's rows are Intake's own page, never a second copy here.
+    expect(settings?.body).not.toContain('data-path="surfaces.intake.sources.github.accept"')
+  })
+})
+
 describe('a Slack app made before the scopes a press needs', async () => {
   const [lacking] = await stillsOf({ ...SERVER_REEL.world, name: 'SERVER_DESK_SLACK_LACKING' }, [
     { ...SERVER_REEL.desk, paths: ['/?v=setup&s=slack'] },

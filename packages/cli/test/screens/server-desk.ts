@@ -7,7 +7,7 @@ import { type IntakeGrants, intakeRead } from '@tade/server/desk-intake'
 import { deskPlaces } from '@tade/server/desk-places'
 import { placeOfHere, placeOfReport } from '@tade/server/hub'
 import type { McpSignIn } from '@tade/server/mcp-oauth'
-import { deskGroups } from '@tade/server/settings'
+import { deskGroups, deskPages } from '@tade/server/settings'
 import type { SetupFacts } from '@tade/server/setup'
 import { wizardOf } from '@tade/server/wizard'
 import type { ProjectIn, SnapshotInput, TaskIn } from '@tade/web'
@@ -161,6 +161,10 @@ const PLACES = deskPlaces({
 
 const CONFIG = parseConfig(
   [
+    'boxes:',
+    '  allow: [github.com:443, registry.npmjs.org:443]',
+    '  previews: preview.build-box.example.com',
+    '  budgets: { person_day_usd: 40, month_usd: 600 }',
     'surfaces:',
     '  intake:',
     '    enabled: true',
@@ -297,6 +301,16 @@ async function read(path: string): Promise<DeskAnswer> {
         write: () => Promise.reject(new Error('nothing is written in a picture')),
       })
       return answer(got.body, got.status)
+    }
+    case '/v1/settings': {
+      // Settings, as the server answers it: Server's own rows, grouped as every surface groups them.
+      const groups = settingsOf(CONFIGURED, [], {}, null, true)
+      return answer({
+        held: true,
+        groups: deskGroups(groups),
+        pages: deskPages(groups),
+        problem: null,
+      })
     }
     default:
       // A route no screen in these pictures reads: said, never answered as empty.
@@ -436,6 +450,7 @@ export const SERVER_DESK_MODELS: DeskWorld = {
       return answer({
         held: true,
         groups: deskGroups(settingsOf(MODELLED_CONFIG, [], {}, null, true)),
+        pages: deskPages(settingsOf(MODELLED_CONFIG, [], {}, null, true)),
         problem: null,
       })
     return read(path)

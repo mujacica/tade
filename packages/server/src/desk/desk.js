@@ -1122,8 +1122,22 @@ async function deskPage(start = 'tade', task = null, returned = null) {
 
   const settings = settingsScreen({
     h,
+    icon,
     read: settingsRead,
     write: settingsWrite,
+    history: async (path) => {
+      const got = await authed.read(`/v1/settings?history=${encodeURIComponent(path)}`)
+      if (got.status !== 200) throw new Error(got.json?.why ?? `the server answered ${got.status}`)
+      return got.json
+    },
+    // Intake, Grants and People are pages of their own: a list of people is a page, not a row.
+    go: (next) => chosen(next),
+    // Nothing matched: your Tade here is offered the words, typed in its box and not sent.
+    ask: (asked) => {
+      chosen('tade')
+      words.value = asked
+      words.focus()
+    },
     back: () => chosen('setup'),
   })
 

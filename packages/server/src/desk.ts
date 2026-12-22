@@ -63,6 +63,7 @@ import {
   type DeskSettings,
   deskGroups,
   deskHistory,
+  deskPages,
   type HeldSettings,
   NOT_HELD,
   rowAt,
@@ -143,12 +144,21 @@ const DESK_MODULES = new Set([
   'people-view.js',
   'rail.js',
   'rail-view.js',
+  'settings.js',
   'settings-view.js',
   'shown-view.js',
   'setup-flow.js',
   'setup-view.js',
   'sign-in-view.js',
 ])
+
+/**
+ * Core's own Settings search, served to the desk's browser at
+ * `/desk/core/<name>.js` (`settings-view.js`), so a search on the desk finds
+ * what one in the window finds: the module and what it imports, by name from
+ * this list alone. Each has no `node:` import (`pure.ts`).
+ */
+export const CORE_MODULES = new Set(['settings-search', 'settings-shown', 'settings-numbers'])
 
 /**
  * The away view's own work view (`assets/next/agent-work.js`) and every module
@@ -954,6 +964,7 @@ export class Desk {
     send(res, 200, {
       held: here.held !== null,
       groups: deskGroups(here.groups),
+      pages: deskPages(here.groups),
       problem: here.problem ?? (here.held === null ? NOT_HELD : null),
     } satisfies DeskSettings)
     return true
@@ -1478,6 +1489,7 @@ export const DESK_SCRIPTS: readonly string[] = [
   '/desk/setup-row.js',
   '/desk/waiting.js',
   '/desk/client.js',
+  ...[...CORE_MODULES].map((one) => `/desk/core/${one}.js`),
   ...[...AWAY_MODULES].map((one) => `/desk/away/${one}`),
 ]
 
@@ -1516,6 +1528,10 @@ export async function deskScript(path: string): Promise<string | null> {
   if (path === '/desk/waiting.js') return waitingWordsModule()
   // The protocol's own client: the desk and local Tade run one client.
   if (path === '/desk/client.js') return deskClient(require.resolve('@tade/protocol/client'))
+  // Core's Settings search, by name, never a path a browser chose.
+  const core = /^\/desk\/core\/([a-z-]+)\.js$/.exec(path)?.[1]
+  if (core !== undefined && CORE_MODULES.has(core))
+    return deskClient(require.resolve(`@tade/core/${core}`))
   // The away view's own work view and what it imports, by name, never a path a browser chose.
   const away = path.startsWith('/desk/away/') ? path.slice('/desk/away/'.length) : null
   if (away !== null && AWAY_MODULES.has(away)) return readFile(join(awayAssets(), away), 'utf8')
@@ -1608,15 +1624,22 @@ function script(res: ServerResponse, text: string): void {
  * stripper is never printed by a server somebody installed. Only a checkout,
  * where it resolves to the `.ts`, strips it here, once per process.
  */
-let stripped: string | null = null
+const stripped = new Map<string, string>()
 export async function deskClient(resolved: string): Promise<string> {
   if (!resolved.endsWith('.ts')) return readFile(resolved, 'utf8')
-  if (stripped !== null) return stripped
+  const kept = stripped.get(resolved)
+  if (kept !== undefined) return kept
   const { stripTypeScriptTypes } = require('node:module') as {
     stripTypeScriptTypes: (source: string, options: { mode: 'strip' }) => string
   }
-  stripped = stripTypeScriptTypes(await readFile(resolved, 'utf8'), { mode: 'strip' })
-  return stripped
+  // A relative import names the `.ts` beside it, which the desk serves as
+  // `.js`, as release staging rewrites it (`rewrite`, `scripts/release/stage.ts`).
+  const text = stripTypeScriptTypes(await readFile(resolved, 'utf8'), { mode: 'strip' }).replace(
+    /(['"])(\.{1,2}\/[^'"\n]*)\.ts\1/g,
+    '$1$2.js$1',
+  )
+  stripped.set(resolved, text)
+  return text
 }
 
 /**

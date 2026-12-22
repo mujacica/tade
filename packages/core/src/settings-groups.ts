@@ -241,6 +241,11 @@ export const SAFETY: readonly string[] = [
   'surfaces.search.context',
   'orchestrator.learn_you',
   'telemetry.dsn',
+  // A server's: what every box may reach, what its people may spend, and
+  // whether somebody else's words make work there — its card's own lines.
+  'boxes.allow',
+  'boxes.budgets',
+  'surfaces.intake.enabled',
 ]
 
 /**

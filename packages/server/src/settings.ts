@@ -1,12 +1,16 @@
 import { join } from 'node:path'
 import {
   heldSays,
+  inGroups,
   isChanged,
+  type Reach,
   type Setting,
   type SettingChange,
   type SettingGroup,
   type SettingLine,
+  type SettingsGroupId,
   historyOf as settingHistoryOf,
+  settingReach,
   settingsOf,
 } from '@tade/core'
 import { loadConfig } from '@tade/core/config-file'
@@ -58,6 +62,17 @@ export interface DeskSetting {
   set: boolean
   /** Not what Tade does on its own (`isChanged`): the ● mark and the Changed filter. */
   changed: boolean
+  /** The line under its title where `means` would run past it. */
+  short: string | null
+  /** What a person says to name it, which the search reads (`settingsSearched`). */
+  saidAs: readonly string[]
+  saidTogether: readonly (readonly string[])[]
+  /** Behind its page's `Advanced` fold (`ADVANCED`). */
+  advanced: boolean
+  /** On its page's summary card, whatever is folded (`SAFETY`). */
+  safety: boolean
+  /** How far the orchestrator may change it, and why not (`settingReach`): its detail says so. */
+  reach: { reach: Reach; because: string }
   suggestions?: ModelSuggestions
 }
 
@@ -69,10 +84,34 @@ export interface DeskGroup {
   settings: DeskSetting[]
 }
 
+/** One heading of a page: today's group a row was built in, or a server's own heading for it. */
+export interface DeskSection {
+  /** The group the rows were built in (`SettingGroup.id`). */
+  id: string
+  title: string
+  /** The words the group is found by, which every row under it is found by too. */
+  keywords: readonly string[]
+  /** Its rows, by path, each once in `DeskSettings.groups`. */
+  paths: string[]
+}
+
+/** One of core's `GROUPS`, as the desk draws it: the five questions, Tade itself, and Server. */
+export interface DeskPage {
+  id: SettingsGroupId
+  title: string
+  question: string
+  /** Drawn as a link at the foot of the list rather than among the groups (`Tade itself`). */
+  link: boolean
+  sections: DeskSection[]
+}
+
 export interface DeskSettings {
   /** Whether the server's own Tade is running, which is where a change is written. */
   held: boolean
+  /** The rows, as `settingsOf` builds them: what Setup › Models reads, and where a page's paths are found. */
   groups: DeskGroup[]
+  /** The rows as every surface groups them (`GROUPS`): what Settings draws. */
+  pages: DeskPage[]
   /** Why there are no rows: a config that would not load. */
   problem: string | null
 }
@@ -111,10 +150,70 @@ export function deskGroups(groups: readonly SettingGroup[]): DeskGroup[] {
           secret,
           set: secret && one.value !== '',
           changed: isChanged(one),
+          short: one.short ?? null,
+          saidAs: one.saidAs ?? [],
+          saidTogether: one.saidTogether ?? [],
+          advanced: one.advanced === true,
+          safety: one.safety === true,
+          reach: settingReach(one.path),
           ...(!secret && suggestions ? { suggestions } : {}),
         }
       }),
     }))
+}
+
+/**
+ * The headings a server's own rows are drawn under on its page, by path or a
+ * path's start: they are built in Agents, Journal and Intake, which say
+ * nothing about boxes, money or keeping. Only the desk draws the Server page.
+ */
+const SERVER_HEADINGS: readonly (readonly [string, string])[] = [
+  ['boxes', 'Boxes'],
+  ['boxes.budgets', 'Money'],
+  ['transcripts', 'Keeping'],
+]
+
+/** The heading a row is drawn under: a server's own, or the group it was built in. */
+function headingOf(section: SettingGroup, path: string): string {
+  // The longest path that holds it: `boxes.budgets` is Money, the rest of `boxes` Boxes.
+  const own = SERVER_HEADINGS.filter(([at]) => path === at || path.startsWith(`${at}.`)).sort(
+    (a, b) => b[0].length - a[0].length,
+  )[0]
+  return own?.[1] ?? section.title
+}
+
+/**
+ * The pages of the desk's Settings, in `GROUPS`' order (`inGroups`), all but
+ * the keys, which are Setup's. Every row of `deskGroups` is on exactly one,
+ * named by its path. A page with nothing left on it is not drawn.
+ */
+export function deskPages(groups: readonly SettingGroup[]): DeskPage[] {
+  return inGroups(groups.filter((group) => group.id !== CREDENTIALS)).map((page) => {
+    const sections: DeskSection[] = []
+    for (const section of page.sections)
+      for (const row of section.settings) {
+        const title = headingOf(section, row.path)
+        const at = sections.find((one) => one.title === title && one.id === section.id)
+        if (at) at.paths.push(row.path)
+        else
+          sections.push({
+            id: section.id,
+            title,
+            keywords: section.keywords ?? [],
+            paths: [row.path],
+          })
+      }
+    // A server's own headings first, as the page is about them; then the groups they came with.
+    const own = (one: DeskSection) => SERVER_HEADINGS.findIndex(([, title]) => title === one.title)
+    const rank = (one: DeskSection) => (own(one) === -1 ? SERVER_HEADINGS.length : own(one))
+    return {
+      id: page.id,
+      title: page.title,
+      question: page.question,
+      link: page.link === true,
+      sections: page.id === 'server' ? [...sections].sort((a, b) => rank(a) - rank(b)) : sections,
+    }
+  })
 }
 
 /** The rows a server's settings are read from: its held Tade's, or the file's where none runs. */

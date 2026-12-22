@@ -1,14 +1,33 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { loadConfig, parseSetting, settingsOf, writeSetting } from '@tade/core'
+import { loadConfig, parseConfig, parseSetting, settingsOf, writeSetting } from '@tade/core'
 import type { ModelSuggestions } from '@tade/core/model-suggestions'
 import { makeDeviceKey } from '@tade/protocol/keys'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { SoftAuthenticator } from '../../web/test/authenticator.ts'
-import { choiceSaid, choicesOf, nowSaid, settingsFound } from '../src/desk/settings-view.js'
+import {
+  changeSaid,
+  choiceSaid,
+  choicesOf,
+  lineOf,
+  nowSaid,
+  pageRows,
+  pagesFound,
+  rowsByPath,
+  summaryOf,
+  valueSaid,
+  whoMaySaid,
+} from '../src/desk/settings.js'
 import { Server } from '../src/server.ts'
-import { type DeskGroup, type DeskSetting, deskGroups, NOT_HELD } from '../src/settings.ts'
+import {
+  type DeskGroup,
+  type DeskPage,
+  type DeskSetting,
+  deskGroups,
+  deskPages,
+  NOT_HELD,
+} from '../src/settings.ts'
 
 // A Tade Server's own settings on its desk: read by a signed-in desk, grouped
 // as the window's page groups them, and changed only through the held Tade's
@@ -285,7 +304,78 @@ describe('a Tade Server’s settings on its desk', () => {
   })
 })
 
-describe('the desk’s Settings page, sorted', () => {
+describe('the desk’s Settings, as every surface groups it', () => {
+  const rows = (config = '') => {
+    const parsed = parseConfig(config, '<test>', { boxed: true })
+    if (!parsed.ok) throw new Error(parsed.issues[0]?.message)
+    return settingsOf(parsed.config, [], {}, null, true)
+  }
+
+  it('draws the five questions, Server, then Tade itself as a link, and no keys', () => {
+    const pages = deskPages(rows())
+    expect(pages.map((one) => one.title)).toEqual([
+      'How agents work',
+      'Models & money',
+      'Reaching you',
+      'This machine',
+      'Tade itself',
+      'Server',
+    ])
+    expect(pages.filter((one) => one.link).map((one) => one.id)).toEqual(['tade-itself'])
+    const paths = pages.flatMap((one) => one.sections.flatMap((section) => section.paths))
+    // Every row the desk is sent is on exactly one page, but the window's keys (`keysSheet`).
+    const sent = deskGroups(rows().filter((group) => !group.keysSheet)).flatMap((group) =>
+      group.settings.map((row) => row.path),
+    )
+    expect([...paths].sort()).toEqual([...new Set(sent)].sort())
+  })
+
+  it('puts a server’s rows on Server, under headings of its own', () => {
+    const server = deskPages(rows()).find((one) => one.id === 'server')!
+    const under = (title: string) => server.sections.find((one) => one.title === title)?.paths
+    expect(under('Boxes')).toEqual([
+      'boxes.allow',
+      'boxes.previews',
+      'boxes.burst.allowed',
+      'boxes.burst.month_usd',
+    ])
+    expect(under('Money')).toEqual([
+      'boxes.budgets.person_day_usd',
+      'boxes.budgets.month_usd',
+      'boxes.budgets.turn_usd',
+    ])
+    expect(under('Keeping')).toEqual(['transcripts.keep_days'])
+    expect(under('Intake')).toContain('surfaces.intake.enabled')
+  })
+
+  it('opens a page on its summary card: every safety row, then what is changed', () => {
+    const groups = deskGroups(rows('boxes:\n  allow: [github.com:443]\n'))
+    const by = rowsByPath(groups)
+    const pages = deskPages(rows('boxes:\n  allow: [github.com:443]\n'))
+    const page = (id: string) => pageRows(pages.find((one) => one.id === id) as DeskPage, by)
+    const agents = page('how-agents-work')
+    expect(summaryOf(agents).map((row) => row.path)).toEqual(
+      expect.arrayContaining(['approvals.mode', 'agents.push', 'checks.before', 'checks.on_red']),
+    )
+    const server = page('server')
+    expect(summaryOf(server).map((row) => row.path)).toContain('boxes.allow')
+    expect(lineOf(server)).toContain('github.com:443')
+    // The fold holds what nobody changes; a safety row is still on the card.
+    expect(server.advanced).toEqual([])
+    expect(agents.advanced.map((row) => row.path)).toContain('agents.unattended_turns')
+    expect(summaryOf(agents).map((row) => row.path)).toContain('agents.unattended_turns')
+  })
+
+  it('sends each row’s marks and who may change it', () => {
+    const by = rowsByPath(deskGroups(rows()))
+    const allow = by.get('boxes.allow')!.row
+    expect(allow).toMatchObject({ safety: true, advanced: false, reach: { reach: 'never' } })
+    expect(whoMaySaid(allow)).toContain('Never Tade')
+    expect(by.get('checks.full')!.row.advanced).toBe(true)
+  })
+})
+
+describe('the desk’s Settings page, in words', () => {
   const row = (over: Partial<DeskSetting>): DeskSetting => ({
     path: 'boxes.allow',
     title: 'What a server’s boxes may reach',
@@ -299,30 +389,35 @@ describe('the desk’s Settings page, sorted', () => {
     secret: false,
     set: false,
     changed: false,
+    short: null,
+    saidAs: [],
+    saidTogether: [],
+    advanced: false,
+    safety: false,
+    reach: { reach: 'asked', because: '' },
     ...over,
   })
-  const groups: DeskGroup[] = [
-    { id: 'agents', title: 'Agents', about: '', keywords: [], settings: [row({})] },
-    {
-      id: 'look',
-      title: 'Look',
-      about: '',
-      keywords: [],
-      settings: [row({ path: 'theme', title: 'Theme', means: 'colours', keywords: [] })],
-    },
-  ]
 
-  it('finds a row by every word asked, across its title, meaning, path and keywords', () => {
-    expect(settingsFound(groups, '')).toBe(groups)
-    expect(settingsFound(groups, 'egress').map((one) => one.id)).toEqual(['agents'])
-    expect(settingsFound(groups, 'boxes tunnels')[0]!.settings).toHaveLength(1)
-    expect(settingsFound(groups, 'boxes colours')).toEqual([])
+  it('finds the desk’s own pages beside the rows: a list of people is a page', () => {
+    expect(pagesFound(['box']).map((one) => one.view)).toEqual(['nodes'])
+    expect(pagesFound(['invite']).map((one) => one.view)).toEqual(['people'])
+    expect(pagesFound(['grant']).map((one) => one.view)).toEqual(['intake', 'grants'])
+    expect(pagesFound([])).toEqual([])
   })
 
-  it('says what a row is now, and offers unset first among its choices', () => {
+  it('says what a row is now, short in a list and whole on its own', () => {
     expect(nowSaid(row({}))).toBe('not set — none')
+    expect(valueSaid(row({}))).toBe('none')
     expect(nowSaid(row({ value: 'github.com:443' }))).toBe('github.com:443')
     expect(nowSaid(row({ secret: true, set: true }))).toBe('set')
+    expect(valueSaid(row({ type: { kind: 'flag' }, fallback: 'false' }))).toBe('off')
+    expect(valueSaid(row({ type: { kind: 'number', unit: 'days' }, value: '30' }))).toBe('30 days')
+    expect(
+      changeSaid({ at: '2026-12-22T10:00:00Z', by: 'desk', was: '', now: 'a', said: 'go' }),
+    ).toBe('2026-12-22 10:00 · desk · not set → a — “go”')
+  })
+
+  it('offers unset first among its choices', () => {
     const flag = row({ type: { kind: 'flag' }, fallback: 'false' })
     expect(choicesOf(flag)).toEqual(['', 'true', 'false'])
     expect(choiceSaid(flag, '')).toBe('unset (false)')

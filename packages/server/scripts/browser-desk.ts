@@ -1501,20 +1501,30 @@ async function main(): Promise<void> {
       await linked()
       await page.click('button[data-view="setup"]')
       await page.click('[data-all-settings]')
-      await page.waitForSelector('.settings h2:has-text("All settings")', { timeout: WAIT })
+      await page.waitForSelector('.settings h1:has-text("Settings")', { timeout: WAIT })
       // No Tade of the owner's holds the server yet: read, and said why nothing can be changed.
       await shows('its settings are read off config.yaml and nothing can be changed')
-      await page.waitForSelector('details.group summary:has-text("Agents")', { timeout: WAIT })
+      // The five questions and Server, as every surface groups them; Server open first.
+      for (const page_ of ['how-agents-work', 'models-and-money', 'server', 'tade-itself'])
+        await page.waitForSelector(`.settings .row.page[data-page="${page_}"]`, { timeout: WAIT })
+      await page.waitForSelector('[data-page="server"] .sum button.safe', { timeout: WAIT })
+      // Intake, Grants and People are pages of their own, linked from Server.
+      for (const view of ['intake', 'grants', 'people'])
+        await page.waitForSelector(`[data-page="server"] [data-go="${view}"]`, { timeout: WAIT })
       // What Setup kept is a key's: never its value on the page, typed or drawn.
       const drawn = await page.evaluate<string>(
         "document.querySelector('main').innerHTML + [...document.querySelectorAll('main input')].map((one) => one.value).join(' ')",
       )
       for (const kept of ['xapp-1-FAKE', 'xoxb-FAKE', 'FAKE-jev-key'])
         if (drawn.includes(kept)) throw new Error(`a key’s value is on the page: ${kept}`)
-      await page.fill('input[aria-label="Find a setting"]', 'egress')
+      // Core's own search: a question finds the row and the page it is, and offers Tade the rest.
+      await page.fill('input[aria-label="Find a setting"]', 'what can boxes reach')
+      await page.waitForSelector('.found [data-path="boxes.allow"]', { timeout: WAIT })
+      await page.waitForSelector('.found [data-go="nodes"]', { timeout: WAIT })
+      await page.waitForSelector('.found .ask-tade', { timeout: WAIT })
+      await page.click('.found [data-path="boxes.allow"]')
       await page.waitForSelector(boxesAllow, { timeout: WAIT })
-      const rows = await page.evaluate<number>("document.querySelectorAll('.setting').length")
-      if (rows !== 1) throw new Error(`finding “egress” left ${rows} rows`)
+      await shows('Never Tade')
       await page.fill(boxesAllow, 'github.com:443')
       if (!(await page.isDisabled(settingsSave)))
         throw new Error('a setting can be saved while nothing can write it')
@@ -1549,6 +1559,7 @@ async function main(): Promise<void> {
         await page.goto(`${origin}/?v=settings`)
         await linked()
         await page.fill('input[aria-label="Find a setting"]', 'egress')
+        await page.click('.found [data-path="boxes.allow"]')
         await page.waitForSelector(boxesAllow, { timeout: WAIT })
         if (((await page.textContent('main')) ?? '').includes('read off config.yaml'))
           throw new Error('the page still says nothing can be changed')
@@ -1557,7 +1568,13 @@ async function main(): Promise<void> {
         // stays: counted by the reads the page asks for, not by a wait.
         let reads = 0
         page.on('request', (request) => {
-          if (request.method() === 'GET' && new URL(request.url()).pathname === '/v1/settings')
+          const asked = new URL(request.url())
+          // A row's history is its own read, out of the journal, not the page's.
+          if (
+            request.method() === 'GET' &&
+            asked.pathname === '/v1/settings' &&
+            !asked.searchParams.has('history')
+          )
             reads += 1
         })
         await page.click('[data-all-settings]').catch(() => {})
@@ -1565,6 +1582,7 @@ async function main(): Promise<void> {
           throw new Error('opening All settings while it was open wiped what was typed')
         // Nor does a word typed to find: the row is drawn again with what was typed in it.
         await page.fill('input[aria-label="Find a setting"]', 'boxes')
+        await page.click('.found [data-path="boxes.allow"]')
         await page.waitForSelector(boxesAllow, { timeout: WAIT })
         if ((await page.inputValue(boxesAllow)) !== 'github.com:443 registry.npmjs.org:443')
           throw new Error('typing a word to find wiped what was typed in a row')
@@ -1581,6 +1599,7 @@ async function main(): Promise<void> {
             }),
         )
         await page.fill('input[aria-label="Find a setting"]', 'boxes allow')
+        await page.click('.found [data-path="boxes.allow"]')
         await page.waitForSelector(boxesAllow, { timeout: WAIT })
         if (!((await page.textContent(allowSaid)) ?? '').includes('a tunnel is a host name'))
           throw new Error('typing a word to find wiped what a refused write said under its row')

@@ -288,10 +288,41 @@ form.say button.send { width: 34px; min-height: 34px; padding: 0; border-radius:
 .seg { display: inline-flex; border: 1px solid var(--line2); border-radius: var(--r); overflow: hidden; }
 .seg button { padding: 5px 12px; font-size: 13px; color: var(--dim); background: none; border: 0; }
 .seg button.on, .seg button[aria-pressed="true"] { background: var(--sel); color: var(--ink); font-weight: 600; }
-.settings details.group { display: block; padding: 0; border-top: 1px solid var(--line); color: var(--ink); font-size: 15px; letter-spacing: 0; }
-.settings details.group > summary { padding: 14px 0; font-size: 15px; color: var(--ink); font-weight: 600; list-style-position: inside; }
-.settings details.group > summary .n { color: var(--faint); font-weight: 400; font-size: 13px; }
-.settings details.group > p.muted { font-size: 14px; margin-bottom: 4px; }
+/* Settings (`settings-view.js`): the five questions and Server down the list, each
+   a line of what it holds now; a page opens on its summary card — safety rows
+   marked ⛨ — then its rows under their headings, then one Advanced fold. */
+.split.settings { grid-template-columns: 320px minmax(0, 1fr); }
+.settings .list-head .bare { margin-left: -10px; }
+.settings .row.page { grid-template-columns: 30px minmax(0, 1fr) auto; border-top: 0; border-radius: var(--r2); margin: 0 8px; padding: 10px 8px; }
+.settings .row.page[aria-current="true"] { background: var(--sel); box-shadow: inset 3px 0 var(--amber); }
+.settings .row.page .ic { width: 30px; height: 30px; border-radius: 8px; background: var(--raised); display: grid; place-items: center; }
+.settings .row.page .ic svg.i { width: 18px; height: 18px; color: var(--dim); }
+.settings .row.page .line { white-space: normal; font-size: 13px; color: var(--faint); }
+.settings .row.page.link { margin-top: 10px; }
+.settings .changed { color: var(--st-done); }
+.settings .row .age .changed { font-size: 10px; }
+.settings .setting-row { grid-template-columns: 14px minmax(0, 1fr) auto; padding: 11px 12px; }
+.settings .setting-row .g { font-size: 9px; line-height: 22px; }
+.settings .setting-row .what { min-width: 0; display: grid; }
+.settings .setting-row .line { grid-column: auto; }
+.settings .setting-row .age { max-width: 22em; overflow: hidden; text-overflow: ellipsis; color: var(--dim); font-size: 13.5px; }
+.settings .where { font-size: 11.5px; color: var(--faint); letter-spacing: .02em; }
+.settings mark.hit { background: var(--mark); color: var(--amber); border-radius: 3px; padding: 0 2px; }
+.settings .sum { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; border: 1px solid var(--line); border-radius: var(--r3); background: var(--card); padding: 12px 14px; }
+.settings .sum button { border: 0; background: none; padding: 0; text-align: left; font-size: 13px; color: var(--faint); display: grid; gap: 2px; min-width: 0; }
+.settings .sum button b { color: var(--ink); font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings .sum button.safe b::after { content: " ⛨"; color: var(--faint); font-weight: 400; }
+.settings details.advanced > summary { padding: 14px 12px; color: var(--dim); font-size: 13.5px; }
+.settings details.advanced > summary b { color: var(--ink); }
+.settings .row.page-link { grid-template-columns: 22px minmax(0, 1fr) auto; padding: 11px 12px; border: 0; border-top: 1px solid var(--line); background: none; width: 100%; color: inherit; }
+.settings .row.page-link .g svg.i { width: 18px; height: 18px; color: var(--dim); }
+.settings .page-links { display: grid; gap: var(--s2); }
+.settings .page-links .acts { display: flex; gap: var(--s2); flex-wrap: wrap; }
+.settings .marks { display: flex; gap: 6px; flex-wrap: wrap; }
+.settings .ask-tade { border: 1px dashed var(--line2); border-radius: var(--r2); padding: 10px 14px; color: var(--dim); font-size: 13.5px; }
+.settings .ask-tade button.link { min-height: 0; color: var(--amber); text-decoration: none; }
+.settings .facts .history ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.settings .pane-body > section { gap: 0; }
 .setting .now { font-size: 14px; color: var(--dim); overflow-wrap: anywhere; }
 .setting .reason { font-size: 14px; color: var(--dim); }
 .setting .when { font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--mark); color: var(--ink); }

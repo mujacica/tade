@@ -368,7 +368,9 @@ export const SERVER_REEL = {
   about:
     'Tade Server’s desk at build-box: its Inbox with release notes and a GitHub request waiting ' +
     'for approval, a linked Mac Studio’s agents with Allow, Deny and Stop, and the Intake ' +
-    'request’s checks. On a phone: the Inbox, the linked Mac Studio and the conversation with ' +
+    'request’s checks, and Settings open on its Server page — what boxes may reach and spend, ' +
+    'with Intake, Grants and People linked as pages. On a phone: the Inbox, the linked Mac ' +
+    'Studio and the conversation with ' +
     'Tade and its reply box. Dark and light views.',
   width: 1280,
   height: 800,
@@ -385,7 +387,7 @@ export const SERVER_REEL = {
     height: 800,
     pointer: 'fine',
     // The Mac Studio is `MAC_STUDIO` there: the device its Tade linked to build-box as.
-    paths: ['/', '/?m=dev_5c0d1e7a', '/?v=intake'],
+    paths: ['/', '/?m=dev_5c0d1e7a', '/?v=intake', '/?v=settings'],
   } satisfies Visit,
   deskHold: 4,
   phone: {

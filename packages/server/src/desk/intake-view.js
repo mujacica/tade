@@ -25,7 +25,7 @@ import {
   sourceChips,
   startsAs,
 } from '/desk/intake.js'
-import { choiceSaid, choicesOf, nowSaid } from '/desk/settings-view.js'
+import { choiceSaid, choicesOf, nowSaid } from '/desk/settings.js'
 
 /** Put children in an element, leaving out what is not there. */
 const fill = (element, ...children) =>
