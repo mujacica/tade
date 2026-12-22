@@ -19,7 +19,9 @@ import {
   type AnswerIn,
   activityOf,
   agentOf,
+  answeredBefore,
   apiKeysOut,
+  BUDGET,
   type Confirmed,
   type ConnectWhere,
   chatBefore,
@@ -1267,6 +1269,13 @@ export class Away implements Subject {
       // **The conversation as it is now**, not as of the beat: what a look back
       // just read out of the record (`earlier`) is in it.
       chat: (before) => chatBefore(this.talkNow(), before),
+      // What was answered past what the snapshot carries, out of the same fold, as it is now.
+      answered: (mine, after) => {
+        const inbox = this.deps.inbox?.(this.known())
+        return inbox === undefined
+          ? { rows: [], more: false }
+          : answeredBefore(inbox, mine, after, BUDGET)
+      },
       evaluations: () => evaluationsAnswer(this.wire),
     }
   }

@@ -14,6 +14,7 @@ import {
   type WebFinding,
 } from '../src/finding.ts'
 import { COMPANIONS, CSP } from '../src/headers.ts'
+import { AnsweredPageSchema } from '../src/inbox-out.ts'
 import { ChatPageSchema, ChatPlaceSchema, FoundPageSchema } from '../src/protocol.ts'
 import { BODY_MAX, CSRF_HEADER, pathOf, queryOf } from '../src/request.ts'
 import type { Told } from '../src/server.ts'
@@ -153,7 +154,13 @@ describe('what an unauthenticated request can get', () => {
 
   it('is nothing else at all: every data route is a 401', async () => {
     const one = await start()
-    for (const path of ['/api/snapshot', '/api/chat', '/api/devices', '/api/evaluations']) {
+    for (const path of [
+      '/api/snapshot',
+      '/api/chat',
+      '/api/inbox/answered',
+      '/api/devices',
+      '/api/evaluations',
+    ]) {
       const answer = await ask(one, path)
       expect(answer.status, path).toBe(401)
       expect(said(answer).error, path).toBe('no_session')
@@ -366,6 +373,22 @@ describe("one of the orchestrator's calls' whole answer, read when it is opened"
       says: 'not here',
       call: '',
     })
+  })
+})
+
+describe('what was answered past what a snapshot carries', () => {
+  it('is read a page at a time by a paired device, and answers a reading with no Inbox as nothing more', async () => {
+    const one = await start()
+    const paired = await pair(one)
+    for (const path of [
+      '/api/inbox/answered?kind=tade&after=',
+      '/api/inbox/answered?kind=mine',
+      `/api/inbox/answered?kind=tade&after=${'x'.repeat(500)}`,
+    ]) {
+      const got = await ask(one, path, { headers: { cookie: paired.cookie } })
+      expect(got.status, path).toBe(200)
+      expect(AnsweredPageSchema.parse(said(got)), path).toEqual({ rows: [], more: false })
+    }
   })
 })
 

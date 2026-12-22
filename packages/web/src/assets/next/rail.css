@@ -1,9 +1,11 @@
-/* What `rail.js` draws besides the rail itself (`frame.css`): the phone's
-   machine pill and its sheet, and another place's own screen. */
+/* What `rail.js` draws besides the rail itself (`frame.css`): the machine pill
+   and its sheet, and another place's own screen. The pill stands for the rail
+   on a desk window too narrow for one (no touch); on a touch screen
+   the machines are in the drawer Tade's mark opens, and the top is the projects'. */
 .machine-pill {
   display: none;
 }
-@media (max-width: 1100px) {
+@media (max-width: 1100px) and (pointer: fine) {
   body.has-rail .machine-pill:not([hidden]) {
     display: inline-flex;
   }

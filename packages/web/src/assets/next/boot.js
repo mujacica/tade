@@ -498,7 +498,6 @@ function draw() {
     outside: all.need - counts.need,
     agentsAt: agentsAt.at(chosen === HERE),
   })
-  drawer.seat(projectTabs.node, alone, frame.top.slot)
   list.update({
     sections,
     place,

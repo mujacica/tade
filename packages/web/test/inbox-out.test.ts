@@ -1,7 +1,14 @@
 import type { Waiting } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { applyDelta, deltaBetween } from '../src/delta.ts'
-import { INBOX_MOST, type InboxIn, inboxOut } from '../src/inbox-out.ts'
+import {
+  ANSWERED_PAGE,
+  AnsweredPageSchema,
+  answeredBefore,
+  INBOX_MOST,
+  type InboxIn,
+  inboxOut,
+} from '../src/inbox-out.ts'
 import { DeltaSchema, SnapshotSchema } from '../src/protocol.ts'
 import { snapshotOf } from '../src/snapshot.ts'
 import { input, NOW, reach } from './fixtures.ts'
@@ -102,6 +109,31 @@ describe('what waits, on the snapshot', () => {
     expect(out.answered).toHaveLength(INBOX_MOST.answered)
     expect(out.answered.some((row) => row.key === 'asked:mine')).toBe(true)
     expect(out.left).toEqual({ mine: 0, tade: 4 })
+  })
+
+  it('reads every answer the snapshot did not carry, a page at a time, and nothing twice', () => {
+    const one = inbox().answered[0]!
+    const tade = Array.from({ length: INBOX_MOST.answered + ANSWERED_PAGE + 5 }, (_, at) => ({
+      ...one,
+      key: `proposal:x/${at}`,
+    }))
+    const held = inbox({ answered: tade })
+    const sent = new Set(inboxOut(held, { text: 100 }).answered.map((row) => row.key))
+    const read: string[] = []
+    let after = ''
+    for (let page = 0; page < 5; page++) {
+      const got = AnsweredPageSchema.parse(answeredBefore(held, false, after, { text: 100 }))
+      read.push(...got.rows.map((row) => row.key))
+      if (!got.more) break
+      after = got.rows.at(-1)?.key ?? ''
+    }
+    // Every one left out is read, in order, and none the snapshot already had.
+    expect(read).toEqual(tade.map((row) => row.key).filter((key) => !sent.has(key)))
+    expect(read).toHaveLength(ANSWERED_PAGE + 5)
+    // The person's own were all carried: nothing more of theirs.
+    expect(answeredBefore(held, true, '', { text: 100 })).toEqual({ rows: [], more: false })
+    // A key it does not hold is answered as nothing, never as the beginning again.
+    expect(answeredBefore(held, false, 'proposal:nope', { text: 100 }).rows).toEqual([])
   })
 
   it('carries none where the window hands none, as an older Tade’s', () => {

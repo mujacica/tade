@@ -111,11 +111,7 @@ function made() {
   frame.update(view())
   drawer.update(tilesOf(places(), HERE, 2, NOW, []))
   drawer.screens(frame.drawerTabs.node)
-  const projects = document.createElement('nav')
-  projects.className = 'ptabs'
-  drawer.seat(projects, true, frame.top.slot)
   return {
-    projects,
     frame,
     drawer,
     opened: () => opened,
@@ -137,16 +133,14 @@ describe('the phone drawer', () => {
     expect(at.drawer.node.open).toBe(true)
   })
 
-  it('puts machines, then the projects, above the Inbox, Agents, Tade and Settings nav, then the screens that are not settings', () => {
+  it('puts machines above the Inbox, Agents, Tade and Settings nav, then the screens that are not settings, and no projects: they are along the top', () => {
     const at = made()
     const node = at.drawer.node as StillElement
     expect(node.querySelectorAll('.drawer-machine')).toHaveLength(2)
     expect(node.querySelector('.drawer-nav .tabs')).toBe(at.frame.drawerTabs.node)
-    expect(node.querySelector('.drawer-projects .ptabs')).toBe(at.projects)
     expect(node.children.map((one: StillElement) => one.className)).toEqual([
       'drawer-head',
       'm-rows drawer-machines',
-      'drawer-projects',
       'drawer-nav',
       'drawer-more',
     ])
@@ -246,14 +240,6 @@ describe('the phone drawer', () => {
       }),
     )
     expect(at.drawer.node.open).toBe(false)
-  })
-
-  it('puts the project tabs back along the top above the phone breakpoint', () => {
-    const at = made()
-    phone = false
-    at.drawer.seat(at.projects, false, at.frame.top.slot)
-    expect(at.projects.parentNode).toBe(at.frame.top.slot)
-    expect(at.drawer.node.querySelector('.ptabs')).toBeNull()
   })
 })
 

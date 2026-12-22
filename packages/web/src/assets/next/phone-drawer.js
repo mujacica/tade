@@ -1,7 +1,7 @@
-// The drawer Tade's mark opens, at every size: machines, then the projects
-// (a phone's top has no room for their tabs), then the screens — the rail's
-// three and Settings (`frame.js`) — then the screens that are not settings
-// (`MORE`). The machine pill opens rail.js's own sheet.
+// The drawer Tade's mark opens, at every size: machines, then the screens —
+// the rail's three and Settings (`frame.js`) — then the screens that are not
+// settings (`MORE`). The projects are along the top at every size, always in
+// view. The machine pill opens rail.js's own sheet.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { button, sheetGestures } from './make.js'
@@ -172,7 +172,6 @@ export function phoneDrawerOf(ctx) {
     close,
   )
   const rows = el('div', { class: 'm-rows drawer-machines' })
-  const projects = el('div', { class: 'drawer-projects' })
   const nav = el('div', { class: 'drawer-nav' })
   const more = el('nav', { class: 'drawer-more', attrs: { 'aria-label': 'More screens' } })
   for (const view of MORE) {
@@ -180,7 +179,7 @@ export function phoneDrawerOf(ctx) {
     link.setAttribute('href', pathOf({ ...HOME, view }))
     more.append(link)
   }
-  into(node, head, rows, projects, nav, more)
+  into(node, head, rows, nav, more)
   node.hidden = true
   sheetGestures(node, () => ctx.closeSheet(), { swipe: false })
   drawerGestures(
@@ -188,7 +187,7 @@ export function phoneDrawerOf(ctx) {
     () => ctx.openSheet(),
     () => ctx.closeSheet(),
   )
-  for (const part of [projects, nav, more])
+  for (const part of [nav, more])
     part.addEventListener('click', (event) => {
       if (event.target?.closest?.('a') != null) ctx.closeSheet()
     })
@@ -218,11 +217,6 @@ export function phoneDrawerOf(ctx) {
     /** The drawer's own screen links: always here, as the rail is always on the page. */
     screens(tabs) {
       if (tabs.parentNode !== nav) nav.append(tabs)
-    },
-    /** The project tabs in the drawer on a phone, back in the top's `home` on wide screens. */
-    seat(tabs, phone, home) {
-      const parent = phone ? projects : home
-      if (tabs.parentNode !== parent) parent.append(tabs)
     },
     /** `view` the screen open now, lit among the screens that are not settings. */
     update(tiles, view = '') {

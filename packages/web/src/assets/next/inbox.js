@@ -287,8 +287,9 @@ export function followedSaid(followed) {
 /**
  * Answered as sections at the Inbox's foot, folded: the person's own by day —
  * Today, Yesterday, This week — then what Tade decided by itself as one
- * section that says how many. What the machine did not carry is counted in
- * the heading (`left`), so nothing is cut without a number.
+ * section. What the machine did not carry is read on at the section's foot
+ * (`paged`: which kind, the person's or Tade's, `/api/inbox/answered`), never
+ * said as a number nobody can open: every answer can be read here.
  */
 export function answeredSections(done, left = null) {
   const out = []
@@ -304,19 +305,20 @@ export function answeredSections(done, left = null) {
       fresh: 0,
     })
   }
+  // The person's own past the bound are the oldest: read on under the last of their days.
+  if (left?.mine && out.length) Object.assign(out.at(-1), { paged: 'mine', left: left.mine })
   const tade = done.filter((one) => one.mine === false)
   const more = left?.tade ?? 0
   if (tade.length + more > 0) {
     out.push({
       key: 'answered:tade',
-      word: `Tade decided${more > 0 ? ` · ${more} more not shown` : ''}`,
+      word: 'Tade decided',
       open: false,
       rows: tade,
       fresh: 0,
+      paged: more && 'tade',
+      left: more,
     })
-  }
-  if ((left?.mine ?? 0) > 0 && out.length > 0) {
-    out[0] = { ...out[0], word: `${out[0].word} · ${left.mine} older not shown` }
   }
   return out
 }

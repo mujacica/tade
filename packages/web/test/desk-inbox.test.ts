@@ -7,6 +7,7 @@ import { everyRow, type Row } from '../src/assets/next/folds.js'
 import { namedApart } from '../src/assets/next/frame.js'
 import {
   answeredRows,
+  answeredSections,
   askedOf,
   emptySaid,
   foldedRows,
@@ -392,10 +393,29 @@ describe('the Inbox, grouped by the machine’s fold', () => {
       'A · you, through Tade',
     )
     const sections = inboxOf([], HOME, new Map(), NOW, rows, carried.left)
-    expect(sections.map((s) => [s.key, s.word, s.rows.length])).toEqual([
-      ['answered:today', 'Answered · Today', 2],
-      ['answered:yesterday', 'Answered · Yesterday', 1],
-      ['answered:tade', 'Tade decided · 4 more not shown', 1],
+    // Never a number nobody can open: what was not carried is read on at its section's foot.
+    expect(sections.map((s) => [s.key, s.word, s.rows.length, s.paged || null])).toEqual([
+      ['answered:today', 'Answered · Today', 2, null],
+      ['answered:yesterday', 'Answered · Yesterday', 1, null],
+      ['answered:tade', 'Tade decided', 1, 'tade'],
+    ])
+    expect(sections.at(-1)?.left).toBe(4)
+    expect(sections.some((s) => /not shown/.test(s.word))).toBe(false)
+  })
+
+  it('reads the person’s own older answers on under the last of their days', () => {
+    const sections = answeredSections(
+      [
+        { ...row({ key: 'k1', group: 'done' }), mine: true, day: 'today' },
+        { ...row({ key: 'k2', group: 'done' }), mine: true, day: 'week' },
+        { ...row({ key: 'k3', group: 'done' }), mine: false, day: 'today' },
+      ] as never,
+      { mine: 7, tade: 0 },
+    )
+    expect(sections.map((s) => [s.key, s.word, s.paged || null, s.left ?? 0])).toEqual([
+      ['answered:today', 'Answered · Today', null, 0],
+      ['answered:week', 'Answered · This week', 'mine', 7],
+      ['answered:tade', 'Tade decided', null, 0],
     ])
   })
 

@@ -239,6 +239,16 @@ export const ROUTES: readonly Route[] = [
   // of it can be read here. Asking may make the window read its record further back, which
   // is the window's own scrollback and changes nothing about the work.
   { method: 'GET', path: '/api/chat', name: 'chat', needs: 'read', mutates: false },
+  // **What was answered past what the snapshot carries** (`answeredBefore`),
+  // a page at a time as the Inbox's section is read to its end: every answer
+  // can be read here, never a count of what is not shown.
+  {
+    method: 'GET',
+    path: '/api/inbox/answered',
+    name: 'answered page',
+    needs: 'read',
+    mutates: false,
+  },
   // **Something found in the whole of it, and the record read around what was
   // found** (`finding.ts`): the same lines, cleaned the same way, for the same
   // devices. Nothing is held and nothing about the work changes.

@@ -116,6 +116,56 @@ function carried(answered: readonly Answered[]): {
   }
 }
 
+/** How many answered rows one page of the older ones carries (`answeredBefore`). */
+export const ANSWERED_PAGE = 100
+
+export const AnsweredPageSchema = z.strictObject({
+  rows: z.array(AnsweredRowSchema).max(ANSWERED_PAGE),
+  /** Whether there are more of that kind after the last one here. */
+  more: z.boolean(),
+})
+export type AnsweredPage = z.infer<typeof AnsweredPageSchema>
+
+/**
+ * **Everything answered can be read on the phone**: the answered rows of one
+ * kind (`mine` the person's, else Tade's) that the snapshot did not carry,
+ * newest first, after the one `after` names (by key; '' is from the first one
+ * left out). What the Inbox reads as somebody opens a section past its end,
+ * as the conversation does (`earlier.ts`), never a count of what is not shown.
+ */
+export function answeredBefore(
+  inbox: InboxIn,
+  mine: boolean,
+  after: string,
+  budget: Pick<Budget, 'text'>,
+): AnsweredPage {
+  const sent = new Set(carried(inbox.answered).rows)
+  const all = inbox.answered.filter((one) => (one.mine !== false) === mine && !sent.has(one))
+  const from = after === '' ? 0 : all.findIndex((one) => one.key === after) + 1
+  const rows = from === 0 && after !== '' ? [] : all.slice(from, from + ANSWERED_PAGE)
+  return {
+    rows: rows.map((one) => answeredOut(one, budget)),
+    more: from + rows.length < all.length && rows.length > 0,
+  }
+}
+
+/** One answered row as a page reads it. */
+function answeredOut(one: Answered, budget: Pick<Budget, 'text'>): AnsweredRow {
+  return {
+    key: one.key,
+    kind: one.kind,
+    task: one.task,
+    says: textOf(one.says, budget.text),
+    answer: textOf(one.answer, budget.text),
+    by: one.by,
+    device: one.device,
+    at: one.at,
+    mine: one.mine !== false,
+    said: one.said ? textOf(one.said, budget.text) : null,
+    ...followedOut(one.followed),
+  }
+}
+
 /** The fold as a page reads it: every word a `Said` within the text budget. */
 export function inboxOut(inbox: InboxIn, budget: Pick<Budget, 'text'>): InboxOut {
   const sent = carried(inbox.answered)
@@ -143,19 +193,7 @@ export function inboxOut(inbox: InboxIn, budget: Pick<Budget, 'text'>): InboxOut
       later: one.later ?? null,
       returned: one.returned === true,
     })),
-    answered: sent.rows.map((one) => ({
-      key: one.key,
-      kind: one.kind,
-      task: one.task,
-      says: textOf(one.says, budget.text),
-      answer: textOf(one.answer, budget.text),
-      by: one.by,
-      device: one.device,
-      at: one.at,
-      mine: one.mine !== false,
-      said: one.said ? textOf(one.said, budget.text) : null,
-      ...followedOut(one.followed),
-    })),
+    answered: sent.rows.map((one) => answeredOut(one, budget)),
     ...(sent.left.mine + sent.left.tade > 0 ? { left: sent.left } : {}),
   }
 }

@@ -7,7 +7,8 @@
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
-import { cardQueue, itemIdOf, laterWhen } from './inbox.js'
+import { keyOf } from './folds.js'
+import { answeredRows, cardQueue, itemIdOf, laterWhen } from './inbox.js'
 import { laterOf } from './inbox-press.js'
 import { markIn, markOf } from './make.js'
 import { pathOf } from './place.js'
@@ -30,7 +31,21 @@ export function listOf(ctx, opts = {}) {
   into(node, none, held)
   /** Which sections were opened or closed by a press, by their keys. */
   const pressed = new Map()
+  /**
+   * What was answered past what the machine carried, read on a page at a time
+   * at its section's foot (`/api/inbox/answered`), by kind: every answer can be
+   * read here, never a count of what is not shown.
+   */
+  const older = {}
   let drawn = null
+  const readOn = async (kind) => {
+    const had = older[kind] ?? { rows: [] }
+    const after = encodeURIComponent(had.rows.at(-1)?.key ?? '')
+    const page = (await ctx.ask('GET', `/api/inbox/answered?kind=${kind}&after=${after}`)).body
+    // Not read, it stays to be pressed again: the page already says the machine is not answering.
+    older[kind] = { rows: had.rows.concat(page?.rows ?? []), done: page?.more === false }
+    draw()
+  }
 
   function sectionNode() {
     const one = el('section', { class: 'sec' })
@@ -51,7 +66,9 @@ export function listOf(ctx, opts = {}) {
     into(head, fold)
     const list = el('ol', { class: 'grp-rows' })
     const rest = el('button', { class: 'more grp-rest', attrs: { type: 'button' } })
+    // With Tade's rows to show, or (an answered section) older answers to read on.
     rest.addEventListener('click', () => {
+      if (one.paged) return readOn(one.paged)
       const key = `${one.getAttribute('data-key')}:rest`
       pressed.set(key, pressed.get(key) !== true)
       draw()
@@ -66,17 +83,27 @@ export function listOf(ctx, opts = {}) {
     const open = pressed.get(section.key) ?? section.open
     const restOpen = pressed.get(`${section.key}:rest`) === true
     const over = section.rest ?? []
+    const read = older[section.paged] ?? { rows: [] }
+    one.paged = section.paged
+    const more = open && one.paged ? answeredRows({ answered: read.rows }, keyOf) : []
     classOn(one, 'is-closed', !open)
     classOn(one, 'is-project', section.project === true)
     textIn(fold.children[1], section.word)
-    textIn(fold.children[2], String(section.rows.length + over.length))
+    textIn(fold.children[2], String(section.rows.length + over.length + (section.left || 0)))
     // What came since: counted here, at the foot of the group, never pushed in above.
     const fresh = section.fresh ?? 0
     textIn(fold.children[3], fresh === 0 ? '' : `${fresh} new`)
     fold.setAttribute('aria-expanded', open ? 'true' : 'false')
-    rest.hidden = !open || over.length === 0
-    textIn(rest, restOpen ? 'Hide what is with Tade' : `Show ${over.length} with Tade`)
-    const shown = open ? [...section.rows, ...(restOpen ? over : [])] : []
+    rest.hidden = !open || (one.paged ? read.done : !over.length)
+    textIn(
+      rest,
+      one.paged
+        ? 'Show older'
+        : restOpen
+          ? 'Hide what is with Tade'
+          : `Show ${over.length} with Tade`,
+    )
+    const shown = open ? [...section.rows, ...more, ...(restOpen ? over : [])] : []
     keyed(
       list,
       shown,

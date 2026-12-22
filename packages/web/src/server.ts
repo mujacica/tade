@@ -541,6 +541,19 @@ export function webServer(opts: ServerOptions): WebServer {
           res,
           await chatHere(queryOf(req.url ?? '/').get('before'), reachOf(device), opts),
         )
+      case 'answered page': {
+        const query = queryOf(req.url ?? '/')
+        const after = query.get('after') ?? ''
+        const reading = opts.readingFor(reachOf(device))
+        // A key is only ever compared; one that is too long to be one is the beginning.
+        return json(
+          res,
+          reading.answered?.(query.get('kind') === 'mine', after.length > 400 ? '' : after) ?? {
+            rows: [],
+            more: false,
+          },
+        )
+      }
       case 'chat find':
         return json(res, await findHere(queryOf(req.url ?? '/'), opts.finding, goneSignal(res)))
       case 'chat page':

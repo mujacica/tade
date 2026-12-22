@@ -36,13 +36,10 @@
   :root:not(.has-aside) body:has(> .top) > :is(.rail, .grip) {
     display: none;
   }
-  /* The wide frame uses the pill in place of its rail. */
+  /* The wide frame keeps Tade's mark, which opens the drawer with the machines. */
   @media (min-width: 721px) {
     :root:not(.has-aside) body.has-rail .top-here {
       display: flex;
-    }
-    :root:not(.has-aside) body.has-rail .top-here > .machine-pill:not([hidden]) {
-      display: inline-flex;
     }
   }
   :root:not(.has-aside) body:has(> .top) > :is(.list, .side) {
@@ -117,9 +114,6 @@
     }
     :root:not(.keyboard-up) body.has-rail .top-here {
       display: flex;
-    }
-    :root:not(.keyboard-up) body.has-rail .top-here > .machine-pill:not([hidden]) {
-      display: inline-flex;
     }
   }
   :root:not(.keyboard-up) body:has(> .top) > .top {

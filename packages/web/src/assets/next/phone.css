@@ -86,28 +86,6 @@
 .drawer-machines {
   padding-top: var(--s3);
 }
-/* The top's project tabs, one under another. */
-.drawer-projects {
-  margin-top: var(--s3);
-  padding-top: var(--s3);
-  border-top: 1px solid var(--line);
-}
-.drawer-projects:empty {
-  display: none;
-}
-.phone-drawer .ptabs-row {
-  flex-direction: column;
-  overflow: visible;
-}
-.phone-drawer .ptab {
-  width: 100%;
-  height: auto;
-  min-height: 48px;
-  background: none;
-}
-.phone-drawer .ptab.on {
-  background: var(--sel);
-}
 .phone-drawer .drawer-machine {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
@@ -214,13 +192,14 @@
   margin-left: calc(0px - var(--s2));
 }
 
-/* The phone has no foot: the frame keeps the home indicator clear. */
+/* The phone has no foot: what is at the bottom keeps the home indicator clear
+   itself, inside its own padding (`max`), never a band of the body under it. */
 @media (max-width: 720px) {
-  body {
+  :root:not(.keyboard-up) :is(.list, .side, .place-screen) {
     padding-bottom: var(--sab);
   }
-  .keyboard-up body {
-    padding-bottom: 0;
+  :root:not(.keyboard-up) :is(.tade .talk-dock, .pane > .dock) {
+    padding-bottom: max(var(--s2), var(--sab) - var(--s2));
   }
   /* The Inbox's own heading says it: the top keeps the projects to go to. */
   .top > .top-inbox {

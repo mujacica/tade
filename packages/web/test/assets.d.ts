@@ -870,6 +870,9 @@ declare module '*/assets/next/folds.js' {
     open: boolean
     rows: readonly Row[]
     rest?: readonly Row[]
+    /** What was answered and not carried, read on at its foot: whose, and how many. */
+    paged?: 'mine' | 'tade' | 0
+    left?: number
   }
   export function groupOf(task: unknown, queued?: unknown): string
   export function everyRow(store: Store): Row[]
@@ -1396,7 +1399,6 @@ declare module '*/assets/next/phone-drawer.js' {
     open(): void
     close(): void
     screens(tabs: unknown): void
-    seat(tabs: unknown, phone: boolean, home: unknown): void
     update(tiles: readonly unknown[], view?: string): void
   }
 }

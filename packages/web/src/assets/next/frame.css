@@ -69,10 +69,11 @@ body:not(.on-inbox) .list {
   display: none;
 }
 
-/* The screens, Inbox, Agents and Tade, down the right at every size: never a
-   bar along the bottom. Where the device has a strip of its own down the right
-   (`aside.js`, a Duo's) they stand in it, at its foot, clear of what the device
-   keeps at its top, and take no width from the page. */
+/* The screens, Inbox, Agents and Tade, down the right at every size, at its
+   foot where a thumb is, in every view and either way up: never a bar along the
+   bottom. Where the device has a strip of its own down the right (`aside.js`, a
+   Duo's) they stand in it, clear of what the device keeps at its top, and take
+   no width from the page. */
 body > .tabs {
   position: absolute;
   top: 0;
@@ -82,6 +83,7 @@ body > .tabs {
   width: var(--w-nav);
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
   gap: var(--s1);
   padding: calc(var(--sat) + var(--s2)) var(--s1) calc(var(--sab) + var(--s2));
   border-left: 1px solid var(--line);
@@ -93,7 +95,6 @@ body > .tabs {
 :root.has-aside body > .tabs {
   right: 0;
   width: var(--aside, 64px);
-  justify-content: flex-end;
   border-left: 0;
   background: none;
 }
@@ -464,7 +465,8 @@ body.on-inbox .grip-side {
   font-weight: 400;
   color: var(--dim);
 }
-@media (min-width: 721px) {
+/* A touch screen keeps the projects in view on the Inbox too: they are where it goes next. */
+@media (min-width: 721px) and (pointer: fine) {
   body.on-inbox:not(.elsewhere) .top-tabs {
     display: none;
   }

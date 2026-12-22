@@ -1,6 +1,7 @@
 import { AGENT, type AgentIn, activityOf, agentOf, type MomentsIn } from './agent.ts'
 import { revise, tick } from './delta.ts'
 import { type EvaluationsFor, type EvaluationsOut, evaluationsFor } from './evaluations.ts'
+import { type AnsweredPage, answeredBefore } from './inbox-out.ts'
 import type { SnapshotInput } from './input.ts'
 import { BUDGET, type Budget } from './page.ts'
 import type { ActivityOut, AgentOut, ChatPage, Delta, Snapshot } from './protocol.ts'
@@ -58,6 +59,12 @@ export interface WebReading {
    * this.
    */
   chat(before: string): ChatPage
+  /**
+   * What was answered past what the snapshot carries, a page at a time
+   * (`answeredBefore`): the person's own (`mine`) or Tade's, after `after`.
+   * Optional: a reading with no Inbox has nothing more to page.
+   */
+  answered?(mine: boolean, after: string): AnsweredPage
   /**
    * One agent, for a device that has its page open: what it has been doing,
    * and the last rows of its screen.
@@ -157,6 +164,11 @@ export function projector(
     },
     chat(before: string): ChatPage {
       return chatBefore(input.talk, before, budget)
+    },
+    answered(mine: boolean, after: string): AnsweredPage {
+      return input.inbox === undefined
+        ? { rows: [], more: false }
+        : answeredBefore(input.inbox, mine, after, budget)
     },
     agent(task: string, seen: string | null = null): AgentOut {
       return agentOf(input.tasks, task, opts.agent?.(task) ?? null, AGENT, seen)
