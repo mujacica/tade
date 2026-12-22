@@ -6,6 +6,7 @@ import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { type AppState, initialState } from '../../src/model.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { Settings } from '../../src/wire/settings.ts'
+import { until } from './harness.ts'
 
 // Changing a harness, and the two things that have to happen with it.
 //
@@ -22,6 +23,7 @@ function world(over: { extensions?: boolean } = {}) {
     'orchestrator:\n  harness: durable\n  model: kimi-k2.6\n',
   )
   const asked: string[] = []
+  const lines: Array<{ type: string; ts: string; detail: Record<string, unknown> }> = []
   let state: AppState = initialState()
   const wire = {
     opts: {
@@ -33,8 +35,13 @@ function world(over: { extensions?: boolean } = {}) {
         config: null as unknown,
         capabilitiesOf: () => null,
         // Every change is written down as `config_changed`, which is what
-        // makes one findable and undoable; the test only has to not swallow it.
-        log: { append: async () => {} },
+        // makes one findable and undoable; kept, so a row's history reads it.
+        log: {
+          append: async (line: { type: string; detail: Record<string, unknown> }) => {
+            lines.push({ ...line, ts: new Date(1_000 + lines.length).toISOString() })
+          },
+        },
+        events: async () => lines,
       },
       // What the extensions are handed, for a key with no field.
       extensions: over.extensions
@@ -138,6 +145,32 @@ describe('a key with no field, written by the one door', () => {
     await it_.settings.writeKey('orchestrator.account', 'personal', '', { by: 'connect' })
     expect(it_.config()).toContain('account: personal')
     expect(it_.asked).toEqual(['moveThinker afterTurn=false'])
+  })
+
+  it('says which rows are changed, and each one’s history with whose words, a key’s only as set', async () => {
+    const it_ = world()
+    // The file names a model, so that row is somebody's; nothing else is yet.
+    expect(it_.settings.changed()).toEqual(['orchestrator.model'])
+    await it_.settings.write('agents.commit', 'never', 'orchestrator', 'never commit for me')
+    await it_.settings.write('agents.commit', 'own-files')
+    // Back at its fallback is not changed, whatever its history says.
+    expect(it_.settings.changed()).toEqual(['orchestrator.model'])
+    await until(
+      'both written down',
+      async () => (await it_.settings.history('agents.commit')).length === 2,
+    )
+    expect(await it_.settings.history('agents.commit')).toMatchObject([
+      { path: 'agents.commit', by: 'window', was: 'never', now: 'own-files' },
+      { by: 'orchestrator', was: 'own-files', now: 'never', said: 'never commit for me' },
+    ])
+    await it_.settings.writeKey('extensions.intake.github_app_key', 'pem-secret', 'not set')
+    await until(
+      'the key written down',
+      async () => (await it_.settings.history('extensions.intake.github_app_key')).length === 1,
+    )
+    expect(await it_.settings.history('extensions.intake.github_app_key')).toMatchObject([
+      { was: 'not set', now: 'set' },
+    ])
   })
 
   it('lists the GitHub App’s private key where intake is not loaded', () => {

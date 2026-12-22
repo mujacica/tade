@@ -1415,6 +1415,12 @@ export class Server {
       people: () => this.users,
       // The server's own settings, where its user's Tade runs: the window's rows and one write.
       settings: (user) => this.settingsHeld.get(user) ?? null,
+      // A row's history: the `config_changed` lines of the journal that user's Tade reads (`journalFor`).
+      settingLines: (user) =>
+        this.journal.read({
+          types: ['config_changed'],
+          ...(user === this.owner ? {} : { for: user }),
+        }),
       // Each user's own Tade: open while it holds their settings, and started again by its holder.
       tades: {
         running: (user) => this.settingsHeld.has(user),

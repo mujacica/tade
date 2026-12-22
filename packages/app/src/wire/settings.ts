@@ -11,6 +11,8 @@ import {
   GITHUB_APP_IN,
   HARNESS_CHOICES,
   heldSays,
+  historyOf,
+  isChanged,
   loadConfig,
   modelChosen,
   nameThisMachine,
@@ -21,6 +23,7 @@ import {
   providerBeside,
   refusedSays,
   resolveRoute,
+  type SettingChange,
   type SettingGroup,
   secretPath,
   settingsOf,
@@ -418,6 +421,31 @@ export class Settings implements Subject {
     const opened = openedGroup(this.wire.opts.config, names)
     opened.settings = opened.settings.filter((one) => !shown.has(one.path))
     return [...rows, ...(extensions ? [extensions] : []), opened]
+  }
+
+  /**
+   * Every row not at what Tade does on its own (`isChanged`): the Changed
+   * filter and the ● mark, here and on every surface that reads this wire.
+   */
+  changed(): string[] {
+    return this.reachable().flatMap((group) =>
+      group.settings.filter((one) => isChanged(one)).map((one) => one.path),
+    )
+  }
+
+  /**
+   * What was done to the setting at `path`, newest first: who, when and on
+   * whose words (`historyOf`), out of the journal's `config_changed` lines. A
+   * credential's line is said as whether there was one, whatever an old line
+   * carried, because a key is never read back (`KEYS_AND_AGENTS`).
+   */
+  async history(path: string): Promise<SettingChange[]> {
+    const lines = await this.wire.opts.client.events({ types: ['config_changed'] })
+    const changes = historyOf(path, lines)
+    if (!this.secret(path)) return changes
+    // A line written since says `set` or `not set` already, and stays so.
+    const held = (text: string) => (text === 'not set' ? text : heldSays(text))
+    return changes.map((one) => ({ ...one, was: held(one.was), now: held(one.now) }))
   }
 
   /** What the orchestrator may do with the config, and the boundary it is held to (`settingTools`). */

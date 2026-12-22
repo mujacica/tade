@@ -1,5 +1,14 @@
 import { join } from 'node:path'
-import { type Setting, type SettingGroup, settingsOf } from '@tade/core'
+import {
+  heldSays,
+  isChanged,
+  type Setting,
+  type SettingChange,
+  type SettingGroup,
+  type SettingLine,
+  historyOf as settingHistoryOf,
+  settingsOf,
+} from '@tade/core'
 import { loadConfig } from '@tade/core/config-file'
 import type { ModelSuggestions, SuggestedSetting } from '@tade/core/model-suggestions'
 import { isCredential } from '@tade/web/configuring'
@@ -47,6 +56,8 @@ export interface DeskSetting {
   /** A credential: its value is not sent, and `set` says whether there is one. */
   secret: boolean
   set: boolean
+  /** Not what Tade does on its own (`isChanged`): the ● mark and the Changed filter. */
+  changed: boolean
   suggestions?: ModelSuggestions
 }
 
@@ -99,6 +110,7 @@ export function deskGroups(groups: readonly SettingGroup[]): DeskGroup[] {
           scope: one.scope ?? null,
           secret,
           set: secret && one.value !== '',
+          changed: isChanged(one),
           ...(!secret && suggestions ? { suggestions } : {}),
         }
       }),
@@ -137,4 +149,31 @@ export function rowAt(groups: readonly SettingGroup[], path: unknown): Setting |
     if (found) return found
   }
   return null
+}
+
+/** What `/v1/settings?history=<path>` answers: every change to one row, newest first. */
+export interface DeskHistory {
+  path: string
+  changes: SettingChange[]
+}
+
+/**
+ * What was done to the row at `path`, out of the journal's `config_changed`
+ * lines (`historyOf`). A credential's changes say only whether there was one,
+ * whatever an old line carried: its value is never sent from the desk.
+ */
+export function deskHistory(
+  groups: readonly SettingGroup[],
+  path: string,
+  lines: readonly SettingLine[],
+): DeskHistory {
+  const changes = settingHistoryOf(path, lines)
+  const group = groups.find((one) => one.settings.some((row) => row.path === path))
+  const row = group?.settings.find((one) => one.path === path)
+  if (!group || !row || !isCredential(group, row)) return { path, changes }
+  const held = (text: string) => (text === 'not set' ? text : heldSays(text))
+  return {
+    path,
+    changes: changes.map((one) => ({ ...one, was: held(one.was), now: held(one.now) })),
+  }
 }

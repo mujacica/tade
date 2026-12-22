@@ -118,7 +118,23 @@ async function deskOf() {
     (answer.json.groups as DeskGroup[])
       .flatMap((group) => group.settings)
       .find((one) => one.path === 'boxes.allow')
-  return { configPath, read, readModels: () => read(token, true), change, hold, written, allow }
+  const history = async (path: string, as: string | null = token): Promise<Answer> => {
+    const response = await fetch(`${url}/v1/settings?history=${encodeURIComponent(path)}`, {
+      headers: as ? { authorization: `Bearer ${as}` } : {},
+    })
+    return { status: response.status, json: await response.json() }
+  }
+  return {
+    server: s,
+    configPath,
+    read,
+    readModels: () => read(token, true),
+    change,
+    hold,
+    written,
+    allow,
+    history,
+  }
 }
 
 describe('a Tade Server’s settings on its desk', () => {
@@ -187,6 +203,55 @@ describe('a Tade Server’s settings on its desk', () => {
     expect(refused.status).toBe(422)
   })
 
+  it('marks a row changed from its fallback, and answers its history out of the journal', async () => {
+    const { server, read, hold, history, allow } = await deskOf()
+    hold()
+    // `boxes.allow` is set by hand; nothing else in the file is, so it alone of the two is changed.
+    const now = await read()
+    expect(allow(now)!.changed).toBe(true)
+    const rows = (now.json.groups as DeskGroup[]).flatMap((group) => group.settings)
+    expect(rows.find((one) => one.path === 'agents.commit')!.changed).toBe(false)
+
+    await server.append({
+      type: 'config_changed',
+      detail: { path: 'boxes.allow', was: '', now: 'github.com:443', by: 'desk' },
+    })
+    await server.append({
+      type: 'config_changed',
+      detail: { path: 'agents.commit', was: '', now: 'never', by: 'window' },
+    })
+    await server.append({
+      type: 'config_changed',
+      detail: {
+        path: 'boxes.allow',
+        was: 'github.com:443',
+        now: 'github.com:443 registry.npmjs.org:443',
+        by: 'orchestrator',
+        said: 'let the boxes reach npm',
+      },
+    })
+    const said = await history('boxes.allow')
+    expect(said.status).toBe(200)
+    expect(said.json.path).toBe('boxes.allow')
+    expect(
+      (said.json.changes as Array<Record<string, unknown>>).map(({ by, now, said }) => ({
+        by,
+        now,
+        said,
+      })),
+    ).toEqual([
+      {
+        by: 'orchestrator',
+        now: 'github.com:443 registry.npmjs.org:443',
+        said: 'let the boxes reach npm',
+      },
+      { by: 'desk', now: 'github.com:443', said: undefined },
+    ])
+    // Nobody signed in reads nothing, and no row of the page has no history here.
+    expect((await history('boxes.allow', null)).status).toBe(401)
+    expect((await history('mcp.servers.x.command')).status).toBe(404)
+  })
+
   it('sends whether a credential is set, never its value', () => {
     const row = {
       path: 'extensions.sentry.token',
@@ -233,6 +298,7 @@ describe('the desk’s Settings page, sorted', () => {
     scope: null,
     secret: false,
     set: false,
+    changed: false,
     ...over,
   })
   const groups: DeskGroup[] = [

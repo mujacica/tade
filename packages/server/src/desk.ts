@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { TadeEvent } from '@tade/core/events'
+import type { SettingLine } from '@tade/core/settings-history'
 import { WAITING_GROUP_WORDS } from '@tade/core/waiting'
 import { LinkAsk } from '@tade/protocol/frames'
 import { bodyOf, type Device, type LinkServer, send } from '@tade/protocol/serve'
@@ -61,6 +62,7 @@ import { retired } from './retired.ts'
 import {
   type DeskSettings,
   deskGroups,
+  deskHistory,
   type HeldSettings,
   NOT_HELD,
   rowAt,
@@ -315,6 +317,12 @@ export interface DeskOptions {
    * where it is not.
    */
   settings?: (user: string) => HeldSettings | null
+  /**
+   * The journal's `config_changed` lines that are `user`'s, oldest first: what
+   * a row's history (`/v1/settings?history=<path>`, `deskHistory`) is folded
+   * from. None, and every row has none.
+   */
+  settingLines?: (user: string) => Promise<readonly SettingLine[]>
   /**
    * One person's rail (`hub.ts`'s `hub` source): this server, then their own
    * linked local Tades. Only this server's tile where none is given.
@@ -642,6 +650,8 @@ export class Desk {
         return routeMcpCallback(req, res, url, { home: this.opts.home })
       }
       if (path === '/v1/devices') return this.devices(req, res)
+      if (path === '/v1/settings' && url.searchParams.has('history'))
+        return this.settingHistory(req, res, url.searchParams.get('history') ?? '')
       if (path === '/v1/settings')
         return this.settingsRead(req, res, url.searchParams.get('models') === '1')
       if (path === '/v1/me') return this.me(req, res)
@@ -946,6 +956,26 @@ export class Desk {
       groups: deskGroups(here.groups),
       problem: here.problem ?? (here.held === null ? NOT_HELD : null),
     } satisfies DeskSettings)
+    return true
+  }
+
+  /**
+   * What was done to one row, newest first: who, when and on whose words, out
+   * of the journal. For whoever may change the server's settings, because a
+   * line carries the words of the person who asked for it. A path that is no
+   * row of the page is refused, as a write to one is.
+   */
+  private async settingHistory(req: IncomingMessage, res: ServerResponse, path: string) {
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    if (!this.mayAct(user, 'settings'))
+      return deny(res, 403, 'a setting’s history is for whoever may change the server’s settings')
+    const here = await settingsHere(this.opts.home, this.opts.settings?.(user) ?? null)
+    const groups = here.groups.filter((group) => deskGroups([group]).length > 0)
+    if (rowAt(groups, path) === null)
+      return deny(res, 404, `${path || 'that'} is no setting this server's page has`)
+    const lines = (await this.opts.settingLines?.(user)) ?? []
+    send(res, 200, deskHistory(groups, path, lines))
     return true
   }
 
