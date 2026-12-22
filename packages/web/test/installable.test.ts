@@ -550,6 +550,8 @@ describe('the real folder', () => {
     // 394 KiB with paths opened from where they are said (`file-links.js`,
     // `file-view.js`, `.css`, about 4.3 KiB; 393.6 KiB measured on 2026-12-22).
     // 395 KiB with Settings' five groups (above): about 1 KiB, 394.6 KiB measured.
-    expect(wire).toBeLessThan(395 * 1024)
+    // 396 KiB to leave the phone update banners (4dfc14d22) headroom: 404,477
+    // bytes measured, 1,027 below the bound rather than 3.
+    expect(wire).toBeLessThan(396 * 1024)
   })
 })
