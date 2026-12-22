@@ -10,7 +10,15 @@ import {
   SERVER_RUNS_AS_YOU,
   tadeHome,
 } from '@tade/core'
-import { type DeclaredServer, readCache, serverNameProblem } from '@tade/mcp-core'
+import {
+  type DeclaredServer,
+  findMcpOffers,
+  importedSettings,
+  MCP_OFFER_SOURCE_LABELS,
+  type McpImportOffer,
+  readCache,
+  serverNameProblem,
+} from '@tade/mcp-core'
 import { brokerFor } from '@tade/orchestrator'
 import { recordAuthored } from '@tade/workbench'
 import type { Command } from 'commander'
@@ -33,6 +41,12 @@ import { configExit, Exit, type Io } from '../io.ts'
 /** One server as the config schema takes it: the one reader there is, so the one shape. */
 type Declared = NonNullable<Config['mcp']['servers'][string]>
 
+interface OfferOptions {
+  config: string
+  userHome?: string
+  cwd?: string
+}
+
 export function registerMcp(program: Command, io: Io, setExit: (code: number) => void): void {
   const group = program
     .command('mcp')
@@ -47,6 +61,41 @@ export function registerMcp(program: Command, io: Io, setExit: (code: number) =>
     }
     return cfg.config
   }
+
+  const sources = (command: Command): Command =>
+    command
+      .option('--user-home <path>', 'home whose Claude Code and Codex configs are read')
+      .option('--cwd <path>', 'project directory whose .mcp.json is read', process.cwd())
+
+  const offers = (opts: OfferOptions) =>
+    findMcpOffers({
+      ...(opts.userHome ? { userHome: opts.userHome } : {}),
+      cwd: opts.cwd ?? process.cwd(),
+    })
+
+  const problems = (all: readonly string[]) => {
+    for (const problem of all) io.err(printable(problem, 'whole'))
+  }
+
+  const leftBehind = (offer: McpImportOffer) => {
+    for (const credential of offer.credentials) {
+      io.out(
+        printable(
+          `  ${credential.name} left at ${credential.at}${credential.reference ? ` ($${credential.reference} reference only)` : ''}; its value was not copied`,
+          'whole',
+        ),
+      )
+    }
+  }
+
+  const declarationProblem = (config: Config, name: string, written: Declared): string | null =>
+    brokerFor({
+      config: {
+        ...config,
+        mcp: { ...config.mcp, servers: { ...config.mcp.servers, [name]: written } },
+      },
+      home: tadeHome(),
+    }).servers.find((one) => one.declaration.name === name)?.problem ?? null
 
   /** Every server Tade has been told about, the catalogue's among them. */
   const all = async (path: string): Promise<DeclaredServer[] | null> => {
@@ -101,6 +150,96 @@ export function registerMcp(program: Command, io: Io, setExit: (code: number) =>
         )
       }
     })
+
+  sources(
+    group
+      .command('offers')
+      .description('Offer MCP servers found in Claude Code, Codex and .mcp.json — none adopted')
+      .option('--json', 'machine-readable output')
+      .option('-c, --config <path>', 'config file path', defaultConfigPath()),
+  ).action(async (opts: OfferOptions & { json?: boolean }) => {
+    const config = await read(opts.config)
+    if (!config) return
+    const looked = offers(opts)
+    problems(looked.problems)
+    if (opts.json) {
+      io.out(
+        JSON.stringify(
+          looked.offers.map((offer) => ({
+            name: offer.name,
+            foundName: offer.foundName,
+            source: offer.source,
+            path: offer.path,
+            at: offer.at,
+            how: offer.how,
+            settings: offer.settings,
+            credentials: offer.credentials,
+            problem: offer.problem,
+            written: config.mcp.servers[offer.name] !== undefined,
+          })),
+          null,
+          2,
+        ),
+      )
+    } else {
+      for (const offer of looked.offers) {
+        const written = config.mcp.servers[offer.name] !== undefined
+        io.out(
+          `${written ? '●' : '○'} ${offer.name} — ${MCP_OFFER_SOURCE_LABELS[offer.source]}${written ? ' (already written)' : ''}`,
+        )
+        io.out(`  ${printable(offer.how, 'whole')}`)
+        io.out(`  from ${printable(offer.at, 'whole')}`)
+        if (offer.problem) io.out(`  cannot import as it stands: ${offer.problem}`)
+        leftBehind(offer)
+      }
+      if (looked.offers.length === 0) {
+        io.out('No MCP servers found in Claude Code, Codex or .mcp.json.')
+      } else {
+        io.out('')
+        io.out(
+          'review one, then `tade mcp import <name>` writes it down off; `tade mcp enable <name>` is the separate act that turns it on. Keys are never copied.',
+        )
+      }
+    }
+    if (looked.offers.length === 0 && looked.problems.length > 0) setExit(Exit.error)
+  })
+
+  sources(
+    group
+      .command('import <name>')
+      .description('Write an offered server down, off — credential values stay where they are')
+      .option('-c, --config <path>', 'config file path', defaultConfigPath()),
+  ).action(async (name: string, opts: OfferOptions) => {
+    const config = await read(opts.config)
+    if (!config) return
+    const looked = offers(opts)
+    problems(looked.problems)
+    const offer = looked.offers.find((one) => one.name === name)
+    if (!offer) {
+      io.err(`there is no offer called ${name}: \`tade mcp offers\` says which there are`)
+      setExit(looked.problems.length > 0 ? Exit.error : Exit.invalidInput)
+      return
+    }
+    if (config.mcp.servers[name] !== undefined) {
+      io.err(`${name} is already written in this config; an offer never overrides it`)
+      setExit(Exit.invalidInput)
+      return
+    }
+    const written = importedSettings(offer) as Declared
+    const problem = offer.problem ?? declarationProblem(config, name, written)
+    if (problem) {
+      io.err(`${name} cannot be imported as it stands: ${problem}`)
+      setExit(Exit.invalidInput)
+      return
+    }
+    await writeFromShell(opts.config, [{ key: `mcp.servers.${name}`, value: written }], io.err)
+    io.out(
+      `${name} is written down from ${MCP_OFFER_SOURCE_LABELS[offer.source]}, and off — the offer is not adoption.`,
+    )
+    io.out(`  ${printable(offer.how, 'whole')}`)
+    leftBehind(offer)
+    io.out(`review it and add anything it needs, then \`tade mcp enable ${name}\`.`)
+  })
 
   group
     .command('add <name>')
@@ -215,7 +354,7 @@ export function registerMcp(program: Command, io: Io, setExit: (code: number) =>
         const server = servers.find((one) => one.declaration.name === name)
         if (!server) {
           io.err(
-            `there is no server called ${name}: \`tade mcp list\` says which there are, and \`tade mcp add ${name}\` writes one down`,
+            `there is no server called ${name}: \`tade mcp list\` says which there are, \`tade mcp offers\` what could be imported, and \`tade mcp add ${name}\` writes one down`,
           )
           setExit(Exit.invalidInput)
           return

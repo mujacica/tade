@@ -157,6 +157,19 @@ not duplicate something Tade already does better through a port of its own.
   off was never connected, so it has no tools, no version and no "last asked"; one that was on as
   the window opened and was turned off since says it is disconnected (`McpServerView.startedOn`).
 
+## Offers found in other clients
+
+`packages/mcp/core/src/offers.ts` reads `~/.claude.json`, `~/.codex/config.toml` and project
+`.mcp.json` files as **offers, never adoption**. `tade mcp offers` shows each exact command or
+address and its source; `tade mcp import <name>` writes the sanitized declaration **off** through
+`writeFromShell`, and `tade mcp enable <name>` is the person's separate act that turns it on.
+Enabling a name never imports an offer by itself, so a catalogue name cannot silently adopt a
+different command. An existing Tade declaration always wins over an offer.
+Environment and header values are never copied: the offer names their file and key, and only an
+environment-variable *reference* becomes `key_env`. URL userinfo, queries and fragments, and common
+inline credential arguments, are redacted and refuse import rather than risk copying a key. A file
+that cannot be read or parsed is a named problem, never an empty answer.
+
 ## Tools held by a Tade Server (`mcp.server_held`)
 
 A server can lend the servers turned on there to its people's linked local Tades over `tade/1`

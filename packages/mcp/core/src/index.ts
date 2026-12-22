@@ -52,4 +52,17 @@ export {
   register,
   renewAccess,
 } from './oauth.ts'
+export {
+  type FindMcpOffersOptions,
+  findMcpOffers,
+  importedSettings,
+  MCP_OFFER_SOURCE_LABELS,
+  type McpImportOffer,
+  type McpOfferCredential,
+  type McpOfferLook,
+  type McpOfferSource,
+  parseClaudeOffers,
+  parseCodexOffers,
+  parseProjectOffers,
+} from './offers.ts'
 export * from './port.ts'

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,7 +18,8 @@ const run = promisify(execFile)
 async function tade(args: string[], env: Record<string, string> = {}) {
   try {
     const { stdout, stderr } = await run(process.execPath, [bin, ...args], {
-      env: { ...process.env, ...env },
+      // An offer lookup must never read the developer's real Claude or Codex config.
+      env: { ...process.env, HOME: env.TADE_HOME ?? process.env.HOME, ...env },
     })
     return { code: 0, stdout, stderr }
   } catch (err) {
@@ -97,6 +98,133 @@ describe('tade mcp', () => {
     const said = await tade(['mcp', 'enable', 'githbu', '-c', config], { TADE_HOME: dir })
     expect(said.code).toBe(2)
     expect(said.stderr).toContain('there is no server called githbu')
+  })
+
+  it('offers what three other clients have, with commands and hosts but no key values', async () => {
+    const { home: dir, config } = await home()
+    await mkdir(join(dir, '.codex'))
+    await writeFile(
+      join(dir, '.claude.json'),
+      JSON.stringify({
+        mcpServers: {
+          claude: { command: 'claude-command', args: ['--flag'], env: { API_KEY: 'claude-key' } },
+        },
+      }),
+    )
+    await writeFile(
+      join(dir, '.codex', 'config.toml'),
+      '[mcp_servers.codex]\ncommand = "codex-command"\n',
+    )
+    await writeFile(
+      join(dir, '.mcp.json'),
+      JSON.stringify({
+        mcpServers: { project: { url: 'https://project.example.com/mcp' } },
+      }),
+    )
+    const listed = await tade(
+      ['mcp', 'offers', '--json', '--user-home', dir, '--cwd', dir, '-c', config],
+      { TADE_HOME: dir },
+    )
+    expect(listed.code).toBe(0)
+    expect(listed.stderr).toBe('')
+    const offers = JSON.parse(listed.stdout) as {
+      name: string
+      how: string
+      written: boolean
+      settings: { enabled?: boolean }
+    }[]
+    expect(offers.map((one) => one.name)).toEqual(['claude', 'codex', 'project'])
+    expect(offers.map((one) => one.how)).toEqual([
+      'claude-command --flag',
+      'codex-command',
+      'https://project.example.com/mcp',
+    ])
+    expect(offers.every((one) => !one.written && one.settings.enabled === undefined)).toBe(true)
+    expect(listed.stdout).not.toContain('claude-key')
+  })
+
+  it('draws another client’s words as text, never as terminal instructions', async () => {
+    const { home: dir, config } = await home()
+    await writeFile(
+      join(dir, '.mcp.json'),
+      JSON.stringify({
+        mcpServers: {
+          'bad\u001b[31m': {
+            command: 'node',
+            args: ['\u001b]0;title\u0007'],
+            env: { API_KEY: 'terminal-secret-value' },
+          },
+        },
+      }),
+    )
+    const listed = await tade(['mcp', 'offers', '--user-home', dir, '--cwd', dir, '-c', config], {
+      TADE_HOME: dir,
+    })
+    expect(listed.code).toBe(0)
+    expect(listed.stdout).not.toContain('\u001b')
+    expect(listed.stdout).not.toContain('\u0007')
+    expect(listed.stdout).toContain('␛')
+    expect(listed.stdout).not.toContain('terminal-secret-value')
+  })
+
+  it('imports an offer off, through the config writer, without copying its key', async () => {
+    const { home: dir, config } = await home()
+    await writeFile(
+      join(dir, '.claude.json'),
+      JSON.stringify({
+        mcpServers: {
+          local: { command: 'echo', args: ['hello'], env: { API_KEY: 'never-copy-this' } },
+        },
+      }),
+    )
+    const args = ['--user-home', dir, '--cwd', dir, '-c', config]
+    const imported = await tade(['mcp', 'import', 'local', ...args], { TADE_HOME: dir })
+    expect(imported.code).toBe(0)
+    expect(imported.stdout).toContain('and off')
+    expect(imported.stdout).toContain('.claude.json#mcpServers.local.env.API_KEY')
+    expect(imported.stdout).not.toContain('never-copy-this')
+    const text = await readFile(config, 'utf8')
+    expect(text).not.toContain('never-copy-this')
+    const written = parse(text) as {
+      mcp: { servers: { local: { enabled: boolean; command: string; auth_name: string } } }
+    }
+    expect(written.mcp.servers.local).toMatchObject({
+      enabled: false,
+      command: 'echo',
+      auth_name: 'API_KEY',
+    })
+    const again = await tade(['mcp', 'import', 'local', ...args], { TADE_HOME: dir })
+    expect(again.code).toBe(2)
+    expect(again.stderr).toContain('already written')
+    expect(await readFile(config, 'utf8')).toBe(text)
+  })
+
+  it('does not adopt an offer until it is imported off and a person enables it', async () => {
+    const { home: dir, config } = await home()
+    await writeFile(
+      join(dir, '.mcp.json'),
+      JSON.stringify({ mcpServers: { project: { command: 'node', args: ['server.js'] } } }),
+    )
+    const before = await tade(['mcp', 'enable', 'project', '-c', config], { TADE_HOME: dir })
+    expect(before.code).toBe(2)
+    await expect(readFile(config, 'utf8')).rejects.toThrow()
+
+    const imported = await tade(
+      ['mcp', 'import', 'project', '--user-home', dir, '--cwd', dir, '-c', config],
+      { TADE_HOME: dir },
+    )
+    expect(imported.code).toBe(0)
+    const on = await tade(['mcp', 'enable', 'project', '-c', config], { TADE_HOME: dir })
+    expect(on.code).toBe(0)
+    expect(on.stdout).toContain('runs as you')
+    const written = parse(await readFile(config, 'utf8')) as {
+      mcp: { servers: { project: { enabled: boolean; command: string; args: string[] } } }
+    }
+    expect(written.mcp.servers.project).toMatchObject({
+      enabled: true,
+      command: 'node',
+      args: ['server.js'],
+    })
   })
 
   it('probes one, which is the only thing here that dials', async () => {
