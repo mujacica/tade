@@ -166,7 +166,11 @@ describe('the agent phone stylesheet', () => {
     expect(rule('.pane .composer')).toContain('align-items: flex-end')
     expect(rule('.agent-dock-stop .btn-words')).toContain('display: none')
     expect(rule('.agent-dock-stop + .send')).toContain('margin-left: var(--s1)')
-    expect(rule('.pane .composer textarea')).toContain('padding: var(--s1) var(--s2)')
+    // Centred by `.composer`'s one rule (`pane.css`), never a second one here.
+    expect(rule('.pane .composer textarea')).not.toContain('padding:')
+    expect(rule('.pane .composer textarea')).not.toContain('min-height')
+    expect(rule('.pane .composer textarea')).toContain('padding-left: var(--s2)')
+    expect(rule('.pane .composer textarea')).toContain('padding-right: var(--s2)')
     expect(rule('.pane .say-you')).toContain('padding: var(--s2) var(--s3)')
     expect(rule('.wtop .about-body')).toContain('padding: var(--s2) var(--s3)')
   })
