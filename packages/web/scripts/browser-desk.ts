@@ -767,7 +767,8 @@ async function railed(made: Engine, origin: string, state: object): Promise<void
   note('empty open project', 'desk', page.url().includes('v=folders'), page.url())
   await page.goBack()
   await page.waitForTimeout(300)
-  await page.click('.rail-inbox')
+  // The Inbox is the screen rail's first link; the machine rail's Inbox tile is not drawn.
+  await page.click('body > .tabs a.tab:has-text("Inbox")')
   await page.waitForTimeout(300)
   note('inbox again', 'desk', !page.url().includes('v='), page.url())
   // The Inbox holds what needs you and nothing that merely runs, as the window's DECISIONS.

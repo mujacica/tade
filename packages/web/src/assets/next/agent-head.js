@@ -417,7 +417,11 @@ export function mobileHeaderOf({
   now = () => Date.now(),
 }) {
   const name = el('div', { class: 'agent-name' })
-  const vitals = el('div', { class: 'agent-vitals' })
+  // It scrolls sideways on a phone, so a keyboard must be able to reach it.
+  const vitals = el('div', {
+    class: 'agent-vitals',
+    attrs: { role: 'region', tabindex: '0', 'aria-label': 'How this agent is doing' },
+  })
   title.before(name)
   into(name, title, vitals)
   const aboutToggle = button('', {
