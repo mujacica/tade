@@ -639,6 +639,9 @@ async function railed(made: Engine, origin: string, state: object): Promise<void
   const inbox = (await page.evaluate(`(() => {
     const box = (q) => document.querySelector(q)?.getBoundingClientRect() ?? null
     const tabs = document.querySelector('.top-tabs')
+    const nav = document.querySelector('body > .tabs')
+    const navBox = nav?.getBoundingClientRect() ?? null
+    const status = document.querySelector('.footbar')
     const tiles = [...document.querySelectorAll('.rail-tiles .rail-tile')].map((one) => one.getBoundingClientRect())
     const card = document.querySelector('.card-pane:not([hidden]) .icard')?.getBoundingClientRect() ?? null
     const pane = box('.card-pane:not([hidden])')
@@ -650,6 +653,13 @@ async function railed(made: Engine, origin: string, state: object): Promise<void
       foot: box('.footbar')?.left ?? null,
       jev: document.querySelector('.fb-x')?.textContent ?? '',
       machine: document.querySelector('.fb-machine')?.textContent ?? '',
+      width: innerWidth,
+      rail: nav === null || navBox === null ? null : {
+        left: navBox.left, right: navBox.right, direction: getComputedStyle(nav).flexDirection,
+        words: [...nav.querySelectorAll('a.tab')].map((one) => one.children[1]?.textContent ?? ''),
+      },
+      footButtons: status?.querySelectorAll('a.fb-b, button').length ?? 0,
+      footWords: status?.textContent ?? '',
     }
   })()`)) as {
     tabs: boolean
@@ -659,10 +669,30 @@ async function railed(made: Engine, origin: string, state: object): Promise<void
     foot: number | null
     jev: string
     machine: string
+    width: number
+    rail: { left: number; right: number; direction: string; words: string[] } | null
+    footButtons: number
+    footWords: string
   }
   note('inbox tabs', 'desk', !inbox.tabs, inbox.tabs ? 'project tabs drawn' : 'none drawn')
   note('tile room', 'desk', (inbox.gap ?? 0) >= 28, `${inbox.gap} px between two machines' tiles`)
   note('inbox wide', 'desk', (inbox.card ?? 0) > 0.85, `the card is ${inbox.card} of its pane`)
+  note(
+    'screen rail',
+    'desk',
+    inbox.rail !== null &&
+      inbox.rail.direction === 'column' &&
+      inbox.rail.words.join('|') === 'Inbox|Agents|Tade' &&
+      inbox.rail.right >= inbox.width - 1 &&
+      inbox.rail.left > inbox.width / 2,
+    JSON.stringify(inbox.rail),
+  )
+  note(
+    'foot figures',
+    'desk',
+    inbox.footButtons === 0 && !/\b(Extensions|Settings|Usage)\b/.test(inbox.footWords),
+    `${inbox.footButtons} page buttons | ${inbox.footWords}`,
+  )
   note(
     'strip wide',
     'desk',
