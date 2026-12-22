@@ -634,6 +634,7 @@ export class Heart {
     })
     this.away = new Away(this.wire, {
       host: () => this.hereFigures.now(),
+      labels: () => this.inventory.labels(),
       // The machine rail (R1): this machine, then each Tade Server it is linked
       // to, as the window's machine tabs fold them; read on the beat, by when both are here.
       places: placeSourceFor('links', {

@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { makeBundle, pieceOf, tipsOf } from '@tade/core/git-bundle'
+import { OwnLabels } from '@tade/core/machine-labels'
 import { makeScriptedIndex } from '@tade/journal-index-scripted'
 import { describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -19,6 +20,17 @@ const open = (home: string) =>
     secret: () => undefined,
     makeIndex: makeScriptedIndex,
     labels: ['gpu'],
+    // Worked out on a Linux machine with Docker and nothing else, without asking this one.
+    ownLabels: new OwnLabels({
+      platform: 'linux',
+      arch: 'x64',
+      env: {},
+      isDir: async () => false,
+      look: async (command) =>
+        command === 'docker'
+          ? { code: 0, stdout: 'Docker version 28\n', stderr: '', timedOut: false, missing: false }
+          : { code: 127, stdout: '', stderr: '', timedOut: false, missing: true },
+    }),
     maxBoxes: 3,
     version: '0.5.0',
   })
@@ -31,7 +43,8 @@ describe('a node among several', () => {
       const report = await node.report()
       expect(report).toMatchObject({
         provider: { name: 'none', boundary: 'none', billing: 'own-hardware' },
-        labels: ['gpu'],
+        // Set by hand first, then what it worked out about itself.
+        labels: ['gpu', 'os-linux', 'arch-x64', 'docker'],
         maxBoxes: 3,
         boxes: [],
         version: '0.5.0',

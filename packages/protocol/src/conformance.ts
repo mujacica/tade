@@ -1251,6 +1251,33 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       await expect(session.act('park', body, 'phone-1')).rejects.toBeInstanceOf(NotRelayed)
     })
 
+    it('says what its machines are labelled with, a place’s own labels among them, or refuses in words', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device), { hub: true })
+      if (welcome.caps.machines !== true) {
+        expect(welcome.why.machines).toBeTruthy()
+        raw.send({ t: 'machines', id: 'm1' })
+        expect((await raw.next('refused', (frame) => frame.id === 'm1')).why).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      raw.send({ t: 'machines', id: 'm2' })
+      // Read against the schema by the socket: every label one a report may carry.
+      const before = await raw.next('machined', (frame) => frame.id === 'm2')
+      expect(before.machines.machines.some((one) => one.kind === 'server')).toBe(true)
+      const places = server.places
+      if (!places || welcome.caps.hub !== true) return
+      const report = { ...placeReportOf('labelled'), labels: ['os-macos', 'arch-arm64', 'xcode'] }
+      raw.send({ t: 'report', place: report })
+      await until(() => places.reported(welcome.device) !== undefined, 'the report kept')
+      expect(places.reported(welcome.device)?.labels).toEqual(report.labels)
+      raw.send({ t: 'machines', id: 'm3' })
+      const after = await raw.next('machined', (frame) => frame.id === 'm3')
+      expect(after.machines.machines).toContainEqual(
+        expect.objectContaining({ name: 'labelled', kind: 'laptop', labels: report.labels }),
+      )
+    })
+
     it('relays the person’s words down only to a place that takes them, and answers in its words', async () => {
       const hello = async (held: Held, caps: { hub?: true; tells?: true }) => {
         const raw = new Raw(server.url)
@@ -1514,6 +1541,7 @@ export type ClientUnderTest = Pick<
   | 'interrupt'
   | 'look'
   | 'glance'
+  | 'machines'
   | 'peek'
   | 'act'
   | 'tell'
@@ -2100,6 +2128,26 @@ export function clientConformance(name: string, make: ClientMaker): void {
     it('a device that offers no place is never relayed an act', async () => {
       const { device } = await linked()
       expect(server.backend.places.has(device)).toBe(false)
+    })
+
+    it('asks what the server’s machines are labelled with, a place’s own labels among them', async () => {
+      let up: PlaceUplink | null = null
+      const { device } = await linked(undefined, {
+        linked: (given) => {
+          up = given
+        },
+        act: async () => ({ outcome: null, again: false, refused: 'nothing here' }),
+      })
+      await until(() => up !== null, 'told it is a place')
+      expect((up as unknown as PlaceUplink).machines).toBe(true)
+      const report = { ...placeReportOf('client'), labels: ['os-linux', 'docker'] }
+      ;(up as unknown as PlaceUplink).report(report)
+      await until(() => server.backend.placeReports.has(device), 'the report at the server')
+      const said = await client.machines()
+      expect(said.machines.map((one) => one.kind)).toContain('server')
+      expect(said.machines).toContainEqual(
+        expect.objectContaining({ name: 'client', kind: 'laptop', labels: ['os-linux', 'docker'] }),
+      )
     })
 
     it('as a place, hands the person’s words over and answers in its words', async () => {

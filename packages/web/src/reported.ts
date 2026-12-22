@@ -80,6 +80,8 @@ export interface HereReport {
   projectsMore: number
   talk: { who: 'person' | 'tade'; text: string; cut: number; at: string }[]
   talkMore: number
+  /** What this machine is labelled with (`@tade/core`'s `machine-labels.ts`): absent where it has not looked yet. */
+  labels?: string[]
 }
 
 const cut = (text: string, most: number): string =>

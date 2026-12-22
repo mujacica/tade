@@ -8,6 +8,7 @@ import { loadConfig, parseConfig } from '@tade/core/config-file'
 import type { EventInput } from '@tade/core/event-input'
 import type { EventType, TadeEvent } from '@tade/core/events'
 import { HOOK_SOURCES, type HookSource } from '@tade/core/hooks'
+import { OwnLabels } from '@tade/core/machine-labels'
 import { refusalOf } from '@tade/core/refused'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import {
@@ -21,6 +22,7 @@ import {
 } from '@tade/journal'
 import type { JournalIndex } from '@tade/journal-index-core'
 import { TURN_TYPE } from '@tade/protocol/frames'
+import type { MachineSaid } from '@tade/protocol/machines'
 import { LinkServer } from '@tade/protocol/serve'
 import { carriedOf, noReporter, type Reporter } from '@tade/telemetry'
 import {
@@ -334,6 +336,8 @@ export class Server {
   private acts: ServerActs | null = null
   /** The local Tades linked here as places on their owners' rails (`hub.ts`), once devices are listened for. */
   private hub: Hub | null = null
+  /** What the machine this server runs on is labelled with, looked at every so often (`machine-labels.ts`). */
+  private readonly ownLabels = new OwnLabels()
   /** The API and the MCP server (`api.ts`), once it listens for devices. */
   private api: Api | null = null
   /**
@@ -1056,6 +1060,38 @@ export class Server {
   }
 
   /**
+   * What every machine one person may see is labelled with (`tade/1`'s
+   * `machines`): this server's own machine, worked out where it runs
+   * (`machine-labels.ts`); its nodes, as each last reported, for whoever may
+   * start work here — the same rule as Boxes & nodes; and their own linked
+   * local Tades, as each last said.
+   */
+  async machinesFor(user: string): Promise<readonly MachineSaid[] | string> {
+    if (!this.team.may(user, 'read')) return 'you do not use this server now'
+    const own = await this.ownLabels.now()
+    const out: MachineSaid[] = [
+      {
+        name: serverNameOf(this.link?.originNow ?? null),
+        kind: 'server',
+        labels: own.labels,
+        live: true,
+        asOf: null,
+      },
+    ]
+    if (this.team.may(user, 'start') || this.team.may(user, 'manage'))
+      for (const node of this.nodes.labelled())
+        out.push({
+          name: node.name,
+          kind: 'node',
+          labels: [...node.labels],
+          live: node.linked,
+          asOf: node.heardAt,
+        })
+    out.push(...(this.hub?.machinesOf(user, this.link?.devicesOf(user) ?? []) ?? []))
+    return out
+  }
+
+  /**
    * One person's rail (the `hub` source, `hub.ts`): this server, then each of
    * their own linked local Tades that offered itself, drawn from its last
    * report. Null before devices are listened for.
@@ -1134,6 +1170,7 @@ export class Server {
       ...(opts.lanes ? { lanes: opts.lanes } : {}),
       nodes: this.nodes,
       hub,
+      machines: (user) => this.machinesFor(user),
       // A node's journal, given over tade/1: held as its feed, as the local socket hands one in.
       take: (given) => this.take(given),
       noted: (what) => {

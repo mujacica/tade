@@ -9,6 +9,7 @@ import type {
   Session,
 } from './frames.ts'
 import type { Glance } from './glance.ts'
+import type { MachinesNow } from './machines.ts'
 import type {
   Called,
   FeedBatch,
@@ -86,6 +87,10 @@ export const NO_LOOKS =
 
 /** Why a server is not asked what waits on the person: its welcome does not say `glances`. */
 export const NO_GLANCES = 'this server does not say what waits on you or how its queues stand'
+
+/** Why a server is not asked what its machines are labelled: its welcome does not say `machines`. */
+export const NO_MACHINES =
+  'this server does not say what its machines are labelled with: it is older than labels'
 
 /** Why a project's checkout and notes are not asked where a server's welcome does not say `peeks`. */
 export const NO_PEEKS = 'this server does not say what a project’s checkout and notes hold'
@@ -479,6 +484,21 @@ export class LinkClient {
     if (answer.t === 'glanced') return answer.glance
     if (answer.t === 'refused') throw new Error(answer.why)
     throw new Error(`the server answered a glance with ${answer.t}`)
+  }
+
+  /**
+   * What each machine the server knows of is labelled with (`machines.ts`):
+   * the server, its nodes and this person's linked local Tades. Rejects
+   * without asking a server whose welcome does not say `machines`.
+   */
+  async machines(): Promise<MachinesNow> {
+    const welcome = this.welcomed
+    if (welcome !== null && welcome.caps.machines !== true)
+      throw new Error(welcome.why.machines ?? NO_MACHINES)
+    const answer = await this.request({ t: 'machines', id: this.id('m') })
+    if (answer.t === 'machined') return answer.machines
+    if (answer.t === 'refused') throw new Error(answer.why)
+    throw new Error(`the server answered a question about its machines with ${answer.t}`)
   }
 
   /**
@@ -1036,6 +1056,7 @@ export class LinkClient {
       case 'interrupted':
       case 'looked':
       case 'glanced':
+      case 'machined':
       case 'peeked':
       case 'acted':
       case 'told':
@@ -1422,6 +1443,7 @@ export class LinkClient {
         linked({
           report: (report) => this.reportPlace(report),
           tells: frame.caps.tells === true,
+          machines: frame.caps.machines === true,
         }),
       )
     }

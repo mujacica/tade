@@ -262,6 +262,21 @@ function readOf(machine: Machine): Record<string, unknown> {
         ...(agent.cannot.length > 0 ? { cannot: agent.cannot } : {}),
       })),
     })),
+    // Every machine it knows of — itself, its nodes, your linked laptops —
+    // and what each is labelled with: where work that needs a label can go.
+    ...(machine.detail.machines
+      ? {
+          machines: machine.detail.machines.map((one) => ({
+            machine: one.name,
+            kind: one.kind,
+            labels: one.labels,
+            live: one.live,
+            ...(one.asOf === null ? {} : { asOf: new Date(one.asOf).toISOString() }),
+          })),
+        }
+      : machine.detail.machinesSaid
+        ? { machines: `not said: ${machine.detail.machinesSaid}` }
+        : {}),
     ...(machine.detail.schedules
       ? {
           schedules: machine.detail.schedules.map((one) => ({

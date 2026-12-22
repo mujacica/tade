@@ -130,6 +130,21 @@ describe('a server with several nodes', () => {
     expect(started?.detail).toMatchObject({ node: 'd_b', placed: 'b is the least busy that fits' })
   })
 
+  it('says what each node last said it is labelled with, linked or not', async () => {
+    const w = world()
+    const mac = w.fake('mac', { labels: ['os-macos', 'arch-arm64', 'xcode'] })
+    const box = w.fake('box', { labels: ['os-linux', 'arch-x64', 'docker'] })
+    mac.link()
+    box.link()
+    await mac.report()
+    await box.report()
+    expect(w.nodes.labelled().map(({ name, labels }) => ({ name, labels }))).toEqual([
+      { name: 'mac', labels: ['os-macos', 'arch-arm64', 'xcode'] },
+      { name: 'box', labels: ['os-linux', 'arch-x64', 'docker'] },
+    ])
+    expect(w.nodes.labelled().every((one) => typeof one.heardAt === 'string')).toBe(true)
+  })
+
   it('places nothing on a drained node, and says so where nothing fits', async () => {
     const w = world()
     const a = w.fake('a')

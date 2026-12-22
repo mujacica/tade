@@ -6,6 +6,7 @@ import { type WebSocket, WebSocketServer } from 'ws'
 import {
   NO_GLANCES,
   NO_LOOKS,
+  NO_MACHINES,
   NO_PEEKS,
   NO_READS,
   NO_TELLS,
@@ -43,6 +44,7 @@ import {
 } from './frames.ts'
 import type { Glance } from './glance.ts'
 import { fingerprintOf, publicKeyOf, signedBy } from './keys.ts'
+import { fitMachines, type MachineSaid } from './machines.ts'
 import {
   ATTACH_MS,
   type Called,
@@ -185,7 +187,7 @@ export interface NodeSession {
   ): Promise<TerminalSide | string>
 }
 
-export { NO_GLANCES, NO_LOOKS, NO_PEEKS, NO_READS, NO_TELLS, NO_TURNS, NO_VIEWS }
+export { NO_GLANCES, NO_LOOKS, NO_MACHINES, NO_PEEKS, NO_READS, NO_TELLS, NO_TURNS, NO_VIEWS }
 
 /** What a backend says it lacks, by capability. */
 const caps = (backend: LinkBackend): Partial<Record<Capability, string>> => backend.capabilities.why
@@ -211,6 +213,8 @@ export interface BackendCapabilities {
   glances?: boolean
   /** Whether it says what a project's checkout and notes hold (`LinkBackend.peek`). */
   peeks?: boolean
+  /** Whether it says what its machines are labelled with (`LinkBackend.machines`), and reads a place's `labels`. */
+  machines?: boolean
   /**
    * Whether it is a hub (`place.ts`): a local Tade that says `hub` in its
    * hello is handed over as a place (`LinkBackend.place`), and what it reports
@@ -286,6 +290,12 @@ export interface LinkBackend {
    * a frame by whoever answers (`fitGlance`).
    */
   glance?(asker: Asker): Promise<Glance | string>
+  /**
+   * Every machine this user may see and what each is labelled with: the
+   * server, its nodes, their own linked local Tades (`machines.ts`) — or why
+   * not, in words. Only where `capabilities.machines`; cut to a frame here.
+   */
+  machines?(asker: Asker): Promise<readonly MachineSaid[] | string>
   /**
    * What one of this user's projects' checkout and notes hold for the agent
    * named, or the project's own checkout — CHANGES, FILES, GIT and NOTES — or
@@ -1171,6 +1181,7 @@ class Peer {
         turns: caps.turns === true && this.backend.interrupt !== undefined,
         looks: caps.looks === true && this.backend.look !== undefined,
         glances: caps.glances === true && this.backend.glance !== undefined,
+        machines: caps.machines === true && this.backend.machines !== undefined,
         peeks: caps.peeks === true && this.backend.peek !== undefined,
         renew: true,
         background: true,
@@ -1203,6 +1214,9 @@ class Peer {
         ...(this.relaysReads ? {} : { reads: NO_READS }),
         // A backend that cannot say a project's checkout says so, whatever it wrote (R3).
         ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
+        ...(caps.machines === true && this.backend.machines !== undefined
+          ? {}
+          : { machines: NO_MACHINES }),
         ...caps.why,
       },
     })
@@ -1576,6 +1590,18 @@ class Peer {
         if (typeof glanced === 'string')
           return this.out({ t: 'refused', id: frame.id, why: glanced.slice(0, 300) || 'not said' })
         return this.out({ t: 'glanced', id: frame.id, glance: glanced })
+      }
+      case 'machines': {
+        if (!this.backend.capabilities.machines || !this.backend.machines)
+          return this.out({
+            t: 'refused',
+            id: frame.id,
+            why: caps(this.backend).machines ?? NO_MACHINES,
+          })
+        const said = await this.backend.machines(this.asker)
+        if (typeof said === 'string')
+          return this.out({ t: 'refused', id: frame.id, why: said.slice(0, 300) || 'not said' })
+        return this.out({ t: 'machined', id: frame.id, machines: fitMachines(said) })
       }
       case 'peek': {
         if (!this.backend.capabilities.peeks || !this.backend.peek)

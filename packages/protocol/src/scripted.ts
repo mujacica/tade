@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { type ConversationId, type Item, type Outcome, type StreamOf, TURN_TYPE } from './frames.ts'
 import type { Glance } from './glance.ts'
+import type { MachineSaid } from './machines.ts'
 import type { Called, FeedBatch, FeedTaken, LaneDoing, ToolCall } from './node.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
 import type { PlaceReport, PlaceSession, ReadAsk, Readed, Viewed } from './place.ts'
@@ -47,6 +48,7 @@ export class ScriptedBackend implements LinkBackend {
     looks: true,
     glances: true,
     peeks: true,
+    machines: true,
     hub: true,
     tells: true,
     views: true,
@@ -57,6 +59,10 @@ export class ScriptedBackend implements LinkBackend {
   readonly standings = new Map<string, ProjectStanding>()
   /** What waits on the person, as a test sets it: what `glance` answers. Null is a Tade not running. */
   glanced: Glance | null = null
+  /** What the server says of its own machine and its nodes, as a test sets it: `machines` adds each place's own. */
+  readonly ownMachines: MachineSaid[] = [
+    { name: 'scripted', kind: 'server', labels: ['os-linux', 'arch-x64'], live: true, asOf: null },
+  ]
   /** What each project's checkout and notes hold, as a test sets it: what `peek` answers, about whichever agent it asked. */
   readonly peeked = new Map<string, PeekNow>()
   /** The nodes linked in now, by device: what a test asks of each. */
@@ -249,6 +255,22 @@ export class ScriptedBackend implements LinkBackend {
 
   async glance(_asker: Asker): Promise<Glance | string> {
     return this.glanced ?? 'nothing is running here that could say what waits on you'
+  }
+
+  /** Its own machines, then each of this user's places that said its labels. */
+  async machines(asker: Asker): Promise<readonly MachineSaid[] | string> {
+    const places: MachineSaid[] = []
+    for (const [device, report] of this.placeReports) {
+      if (this.placeUsers.get(device) !== asker.user || report.labels === undefined) continue
+      places.push({
+        name: report.name,
+        kind: 'laptop',
+        labels: report.labels,
+        live: this.places.has(device),
+        asOf: null,
+      })
+    }
+    return [...this.ownMachines, ...places]
   }
 
   async peek(_asker: Asker, ask: PeekAsk): Promise<PeekNow | string> {

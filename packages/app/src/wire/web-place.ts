@@ -76,6 +76,12 @@ export interface PlaceDeps {
   name: () => string
   /** This machine's own whole projection, or null before it has one. */
   own: () => Snapshot | null
+  /**
+   * What this machine is labelled with, worked out on it (`@tade/core`'s
+   * `OwnLabels`): never waits, null before its first look. Absent, a report
+   * says no labels, which is not *none*.
+   */
+  labels?: () => readonly string[] | null
   /** The acting half a verb runs on (`Away.serverActing`). */
   acting: () => WebActing
   /**
@@ -125,7 +131,10 @@ export function placeOfferFor(deps: PlaceDeps): PlaceOffer {
   return {
     report: () => {
       const snapshot = deps.own()
-      return snapshot === null ? null : hereReport(snapshot, deps.name())
+      if (snapshot === null) return null
+      const report = hereReport(snapshot, deps.name())
+      const labels = deps.labels?.() ?? null
+      return labels === null ? report : { ...report, labels: [...labels] }
     },
     act: async (server, verb, body, by, owner) => {
       acting ??= deps.acting()

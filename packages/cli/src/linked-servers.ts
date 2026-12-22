@@ -15,7 +15,7 @@ import {
 } from '@tade/app/servers'
 import { serverDir } from '@tade/core/home'
 import { lastingNode } from '@tade/core/lasting-node'
-import type { LinkClient } from '@tade/protocol/client'
+import { type LinkClient, NO_MACHINES } from '@tade/protocol/client'
 import { type ConversationId, type Item, turnOf } from '@tade/protocol/frames'
 import { makeDeviceKey } from '@tade/protocol/keys'
 import {
@@ -81,6 +81,9 @@ export const MOST_TALK = 2_000
 /** How often each project's standing is asked again while nothing about it moved. */
 export const LOOK_EVERY_MS = 30_000
 
+/** How often a linked server is asked what its machines are labelled with, past every link. */
+export const MACHINES_EVERY_MS = 10 * 60_000
+
 /**
  * This program, run again: how a lane here becomes `tade server attach`. A
  * lane's spec is kept and relaunched, so its Node is one an upgrade leaves.
@@ -118,6 +121,8 @@ interface One {
   standing: Map<string, ProjectStanding>
   /** Ask where a project stands; asked again once, after, where one is out. */
   look: (project: string) => void
+  /** What the server last said its machines are labelled with, or why not; absent before it was asked. */
+  machines?: ServerHeld['machines']
   client: LinkClient | null
   close: () => Promise<void>
 }
@@ -233,6 +238,33 @@ export function linkedServers(
       const tasks = [...one.earlier.tasks.keys(), ...one.lines.map((line) => line.task ?? '')]
       for (const project of new Set(tasks.map(projectOf))) one.look(project)
     }
+    // What its machines are labelled with: on every link, and every so often
+    // after, since a label moves only when a tool is installed. Asked only of a
+    // server whose welcome says `machines`; an older one is said to be older.
+    let asking = false
+    const askMachines = () => {
+      const client = one.client
+      if (closed || asking || client === null || one.link !== 'live') return
+      if (client.welcome?.caps.machines !== true) {
+        one.machines = { unsaid: client.welcome?.why.machines ?? NO_MACHINES }
+        return void moved()
+      }
+      asking = true
+      client
+        .machines()
+        .then(
+          (said) => {
+            one.machines = { said: said.machines }
+          },
+          (err: Error) => {
+            one.machines = { unsaid: err.message }
+          },
+        )
+        .finally(() => {
+          asking = false
+          moved()
+        })
+    }
     const keep = (item: Item) => {
       one.lines.push(item)
       if (one.lines.length > MOST_LINES) {
@@ -308,6 +340,7 @@ export function linkedServers(
         if (state === 'open') {
           one.asOf = now()
           lookAll()
+          askMachines()
         }
         moved()
       },
@@ -380,8 +413,11 @@ export function linkedServers(
     ]
     const every = setInterval(lookAll, LOOK_EVERY_MS)
     every.unref?.()
+    const labelled = setInterval(askMachines, MACHINES_EVERY_MS)
+    labelled.unref?.()
     one.close = async () => {
       clearInterval(every)
+      clearInterval(labelled)
       if (reporting !== null) clearInterval(reporting)
       for (const sub of subs) sub.close()
       await client.close()
@@ -482,6 +518,7 @@ export function linkedServers(
           talk: [...one.talk],
           turn: one.turn,
           standing: new Map(one.standing),
+          ...(one.machines === undefined ? {} : { machines: one.machines }),
         }))
       }
       return shown

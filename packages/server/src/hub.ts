@@ -1,5 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import type { MachineSaid } from '@tade/protocol/machines'
 import {
   NotRelayed,
   PlaceReport,
@@ -206,6 +207,31 @@ export class Hub {
   /** The `hub` source for one user: this server, then their own linked local Tades. */
   placesFor(user: string, opts: HubSourceOptions): PlaceSource {
     return new HubPlaces(this, user, opts)
+  }
+
+  /**
+   * What each of one user's own linked local Tades is labelled with, as it
+   * last said: only theirs, only a local Tade, never one revoked, and only one
+   * whose report said labels — an older one that never did is not a machine
+   * labelled with nothing.
+   */
+  machinesOf(user: string, known: readonly Device[]): MachineSaid[] {
+    const out: MachineSaid[] = []
+    for (const device of known) {
+      const one = this.held.get(device.id)
+      if (one === undefined || one.user !== user || device.revoked || device.kind !== 'local')
+        continue
+      const labels = one.report?.labels
+      if (labels === undefined) continue
+      out.push({
+        name: one.report?.name ?? one.label,
+        kind: 'laptop',
+        labels: [...labels],
+        live: one.session !== null,
+        asOf: one.asOf === null ? null : new Date(one.asOf).toISOString(),
+      })
+    }
+    return out
   }
 
   /** The link a local Tade is held by now, as a place; null where it is not linked. */

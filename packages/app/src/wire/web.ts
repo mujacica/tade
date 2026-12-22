@@ -331,6 +331,7 @@ export class Away implements Subject {
       home: this.wire.opts.home,
       name: hereName,
       own: () => this.own(),
+      ...(this.deps.labels ? { labels: this.deps.labels } : {}),
       acting: () => this.serverActing(),
       asking: (server, by) => this.relayedAsking(server, by),
       agent: (server, by, task, seen) => this.relayedLook(server, by, task, seen),

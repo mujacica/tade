@@ -151,6 +151,53 @@ describe('the orchestrator’s tools for a linked server', () => {
     })
   })
 
+  it('reads every machine a server knows of and its labels, and says why where it said none', async () => {
+    const labelled: ServerHeld = {
+      ...IPAX,
+      machines: {
+        said: [
+          {
+            name: 'ipax',
+            kind: 'server',
+            labels: ['os-linux', 'arch-x64'],
+            live: true,
+            asOf: null,
+          },
+          {
+            name: 'mac',
+            kind: 'laptop',
+            labels: ['os-macos', 'arch-arm64', 'xcode'],
+            live: false,
+            asOf: at(9),
+          },
+        ],
+      },
+    }
+    const read = JSON.parse(await tools(source([labelled])).read({ server: null })) as {
+      servers: { machines: unknown }[]
+    }
+    expect(read.servers[0]?.machines).toEqual([
+      { machine: 'ipax', kind: 'server', labels: ['os-linux', 'arch-x64'], live: true },
+      {
+        machine: 'mac',
+        kind: 'laptop',
+        labels: ['os-macos', 'arch-arm64', 'xcode'],
+        live: false,
+        asOf: at(9),
+      },
+    ])
+    const older: ServerHeld = { ...IPAX, machines: { unsaid: 'it is older than labels' } }
+    const said = JSON.parse(await tools(source([older])).read({ server: null })) as {
+      servers: { machines: unknown }[]
+    }
+    expect(said.servers[0]?.machines).toBe('not said: it is older than labels')
+    // A server not asked yet says nothing of its machines, never an empty list.
+    const unasked = JSON.parse(await tools(source([IPAX])).read({ server: null })) as {
+      servers: Record<string, unknown>[]
+    }
+    expect(unasked.servers[0]).not.toHaveProperty('machines')
+  })
+
   it('reads an agent’s conversation there, and the person’s own with the orchestrator there', async () => {
     const t = tools(source([IPAX]))
     expect(await t.conversation({ server: 'ipax', task: 'shop/refund', most: 40 })).toContain(

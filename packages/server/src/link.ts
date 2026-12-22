@@ -5,6 +5,7 @@ import type { Given, Taken } from '@tade/journal'
 import type { Where } from '@tade/journal-index-core'
 import { type ConversationId, type Item, type StreamOf, TURN_TYPE } from '@tade/protocol/frames'
 import type { Glance } from '@tade/protocol/glance'
+import type { MachineSaid } from '@tade/protocol/machines'
 import type {
   Called,
   FeedBatch,
@@ -174,6 +175,8 @@ export interface ServerBackendOptions {
   glances?: Glances
   /** The local Tades linked here that offer themselves as places on their owner's rail (`hub.ts`). */
   hub?: Hub
+  /** What every machine this user may see is labelled with (`Server.machinesFor`). */
+  machines?: (user: string) => Promise<readonly MachineSaid[] | string>
   noted?: LinkBackend['noted']
   /**
    * Hold a batch of a node's journal (`Server.take`): what a node gives over
@@ -207,6 +210,7 @@ export class ServerBackend implements LinkBackend {
       looks: this.opts.looks !== undefined,
       glances: this.opts.glances !== undefined,
       peeks: this.opts.looks !== undefined,
+      machines: this.opts.machines !== undefined,
       hub: this.opts.hub !== undefined,
       // Words go down to a laptop on the person's rail wherever the rail is.
       tells: this.opts.hub !== undefined,
@@ -227,6 +231,12 @@ export class ServerBackend implements LinkBackend {
   place(place: { device: string; name: string; user: string }, session: PlaceSession): () => void {
     if (!this.opts.hub) return () => {}
     return this.opts.hub.join(place, session)
+  }
+
+  /** What every machine this user may see is labelled with: the server, its nodes, their own laptops. */
+  async machines(asker: Asker): Promise<readonly MachineSaid[] | string> {
+    if (!this.opts.machines) return 'this server says nothing of its machines'
+    return this.opts.machines(asker.user)
   }
 
   /** What such a Tade said of itself, kept as its tile (`Hub.reported`). */

@@ -69,7 +69,7 @@ export function serverTools(
 
   tool(
     'tade_servers',
-    'The Tade Servers this machine is linked to (`tade server link`) — ipax, a VPS — and what each has: whether the link is up, every project there, every agent in each with its task id there, its state and why, what is queued and what it waits on, the verbs it may be asked now (`can`) and why not the others (`cannot`), its schedules, and whether its orchestrator is in a turn. Read as the window last read it over the link, with when (`asOf`): a server that went down is said as it last was, never as empty. Use it whenever they ask what is running on a server, or before acting on one. tade_status is this machine only.',
+    'The Tade Servers this machine is linked to (`tade server link`) — ipax, a VPS — and what each has: whether the link is up, every project there, every agent in each with its task id there, its state and why, what is queued and what it waits on, the verbs it may be asked now (`can`) and why not the others (`cannot`), its schedules, whether its orchestrator is in a turn, and every machine it knows of — itself, its nodes and the person’s linked laptops — with what each is labelled with (`machines`: `os-macos`, `arch-arm64`, `xcode`, `docker`, `android-sdk`, `gpu`, and any set by hand), which is where work needing one of those can go. Read as the window last read it over the link, with when (`asOf`): a server that went down is said as it last was, never as empty. Use it whenever they ask what is running on a server, or before acting on one. tade_status is this machine only.',
     object({ server }),
     async (p) => rpc('servers/read', which(p)),
   )

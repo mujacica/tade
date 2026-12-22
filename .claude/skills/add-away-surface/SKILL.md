@@ -1353,6 +1353,17 @@ first.** What breaks quietly:
   `fitPlaceView`. The desk opens it from a row (`rail-view.js`'s `drawAgent`), as text. Several
   questions or picks are answered in the desk's sheet (`sheetOf`, Away's `pickedWith`), and
   `/v1/places` (`deskPlaces`) carries what each agent waits on and every `…More` count.
+- **Every machine says what it is labelled with, worked out on it and never typed**
+  (`core/src/machine-labels.ts`): `os-macos`/`os-linux`, `arch-arm64`/`arch-x64`, and a tool only
+  where a look answered yes (`TOOL_LABELS`: `xcode`, `docker`, `android-sdk`, `gpu`); one that could
+  not be asked is said, never a no. Spelled with a dash, since a report has always refused a colon.
+  Looked at every `LABELS_AGAIN_MS` (`OwnLabels`), never per report. A node puts its hand-set
+  `--label`s first (`labelsTogether`); a laptop's place report carries `labels` **only to a server
+  whose welcome says `machines`** (`withoutLabels` otherwise); and a server answers `machines` →
+  `machined` (`protocol/src/machines.ts`, `Server.machinesFor`): itself, its nodes for whoever may
+  start work, and the asker's own laptops. The CLI asks on every link and every
+  `MACHINES_EVERY_MS`, and `tade_servers` says it (`Machine.detail.machines`); `tade_machines`
+  says this machine's. A new tool is a row in `TOOL_LABELS`, nothing else.
 - **The server's API and MCP server are the same verbs over HTTPS** (`packages/server/src/api.ts`,
   design §6.1, §14.2): `POST /api/v1/tasks` is the `add` verb through `ServerActs.act`, its
   `Idempotency-Key` the act's own key (so its receipts make the work once, and the task it made is

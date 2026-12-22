@@ -766,6 +766,16 @@ export class Nodes implements Lanes {
       await this.fleet.heard(member.device, member.name, { ...member.report, draining }, by)
   }
 
+  /** Every node this server has heard from and what its last report said it is labelled with: no ledger read. */
+  labelled(): { name: string; labels: readonly string[]; linked: boolean; heardAt: string }[] {
+    return this.fleet.all().map((member) => ({
+      name: member.name,
+      labels: member.report.labels,
+      linked: this.held.has(member.device),
+      heardAt: new Date(member.heard).toISOString(),
+    }))
+  }
+
   /**
    * Every node this server has heard from, as Boxes & nodes draws them
    * (`FleetNode`, `/v1/nodes`): each one's last report, what its boxes spent

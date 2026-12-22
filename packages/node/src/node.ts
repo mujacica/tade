@@ -14,6 +14,7 @@ import {
   pieceOf,
   tipsOf,
 } from '@tade/core/git-bundle'
+import { labelsTogether, OwnLabels } from '@tade/core/machine-labels'
 import { providerName } from '@tade/core/providers'
 import { PtyDriver } from '@tade/drivers-pty'
 import {
@@ -210,8 +211,16 @@ export interface NodeOptions {
   signInTakenMs?: number
   /** How long a sign-in's program has to give what it signed in to; `SIGN_IN_TOKEN_MS` unless said. */
   signInTokenMs?: number
-  /** What it is labelled, for work that wants a label (`Want.labels`, design §11): none unless said. */
+  /**
+   * What it is labelled by hand, for work that wants a label (`Want.labels`,
+   * design §11), beside the ones worked out on the machine (`ownLabels`).
+   */
   labels?: readonly string[]
+  /**
+   * The labels worked out on the machine — its OS, architecture and tools
+   * (`machine-labels.ts`) — looked at every so often; a test hands its own.
+   */
+  ownLabels?: OwnLabels
   /** The most boxes it holds at once (`MAX_BOXES` unless said): the router's room. */
   maxBoxes?: number
   /** The Tade it runs, as its reports say: what an upgrade is read from. */
@@ -528,6 +537,10 @@ export class NodeAgent {
   private reporting: ReturnType<typeof setInterval> | null = null
   /** Whether it takes new boxes: read from its home when it opens, kept there when it changes (`drain`). */
   private drained = false
+  /** The labels worked out on its machine, looked at again every so often (`OwnLabels`). */
+  private ownLabels: OwnLabels | null = null
+  /** What its last look at its labels could not ask, said once until it changes. */
+  private labelsUnsaid = ''
   /** What every other node spent, as its master last said (`ledger`): added to its proxy's budget. */
   private spentElsewhere: Elsewhere | null = null
   /** Each box's branch being carried back to its master as a bundle (`bundle`), by box. */
@@ -2710,13 +2723,20 @@ export class NodeAgent {
   /** What this node is and how full it is now (`NodeReport`), as its master is told it. */
   async report(): Promise<NodeReport> {
     const held = this.held()
+    this.ownLabels ??= this.opts.ownLabels ?? new OwnLabels()
+    const own = await this.ownLabels.now()
+    const unsaid = own.unsaid.join('; ')
+    if (unsaid !== this.labelsUnsaid) {
+      this.labelsUnsaid = unsaid
+      if (unsaid !== '') this.say(`some of this node's labels could not be worked out: ${unsaid}`)
+    }
     return reportOf(this.opts.home, {
       provider: {
         name: this.provider.name,
         boundary: this.provider.capabilities.boundary,
         billing: this.provider.capabilities.billing,
       },
-      labels: this.opts.labels ?? [],
+      labels: labelsTogether(this.opts.labels ?? [], own.labels),
       maxBoxes: this.opts.maxBoxes ?? MAX_BOXES,
       boxes: held.map((box) => ({
         box: box.box,

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { Glance } from './glance.ts'
+import { MachinesNow } from './machines.ts'
 import {
   BoxId,
   Called,
@@ -222,6 +223,12 @@ export const CAPABILITIES = [
    * a server that says so, since one that does not know them ends the socket.
    */
   'holds',
+  /**
+   * What each machine is labelled with (`machines.ts`): a server that says it
+   * in its welcome answers `machines`, and reads a place's report with its
+   * `labels`. Only a client that knows the frame asks it, so a hello need not say it.
+   */
+  'machines',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 
@@ -307,6 +314,12 @@ export const ClientFrame = z.discriminatedUnion('t', [
    * server whose welcome says `glances`.
    */
   z.strictObject({ t: z.literal('glance'), id: Id }),
+  /**
+   * What each machine the server knows of is labelled with (`machines.ts`):
+   * answered by `machined`, or `refused` in words. Only to a server whose
+   * welcome says `machines`.
+   */
+  z.strictObject({ t: z.literal('machines'), id: Id }),
   /**
    * What a project's checkout and notes hold for the agent in front of you
    * there, or the project's own checkout with none (`peek.ts`): answered by
@@ -575,6 +588,8 @@ export const ServerFrame = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('looked'), id: Id, standing: ProjectStanding }),
   /** What waits on the person and how each project's queue stands, as a `glance` asked. */
   z.strictObject({ t: z.literal('glanced'), id: Id, glance: Glance }),
+  /** What each machine is labelled with, as a `machines` asked. */
+  z.strictObject({ t: z.literal('machined'), id: Id, machines: MachinesNow }),
   /** What the project's checkout and notes a `peek` named hold now. */
   z.strictObject({ t: z.literal('peeked'), id: Id, peek: PeekNow }),
   z.strictObject({

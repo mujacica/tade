@@ -19,6 +19,12 @@ export interface AwayDeps {
    * before its first look. Absent, the projection names no figures.
    */
   host?: () => Host | null
+  /**
+   * What this machine is labelled with (`Inventories.labels`), never waited
+   * on; null before its first look. What a linked server is told of it in
+   * its place's report. Absent, a report says no labels.
+   */
+  labels?: () => readonly string[] | null
   /** Whether the window owes a reload, from the same fold as its strip (`Updates.facts`). */
   reloadOwed?: () => boolean
   /**

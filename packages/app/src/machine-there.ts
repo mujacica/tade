@@ -21,6 +21,17 @@ export interface ScheduleThere {
   prompt?: string
 }
 
+/** A machine a linked server knows of, and what it is labelled with, as the server last said. */
+export interface MachineLabelled {
+  name: string
+  /** The server itself, a node of it, or a local Tade linked to it. */
+  kind: 'server' | 'node' | 'laptop'
+  labels: readonly string[]
+  live: boolean
+  /** When the server heard it, in this machine's clock; null for the server itself. */
+  asOf: number | null
+}
+
 export interface MachineDetail {
   /**
    * Its schedules, where it sent them — a linked server's, by `look`. Absent
@@ -28,6 +39,14 @@ export interface MachineDetail {
    * `schedulesOf`.
    */
   schedules?: readonly ScheduleThere[]
+  /**
+   * Every machine the server knows of and what each is labelled with — itself,
+   * its nodes, the person's linked laptops — as its `machines` answered.
+   * Absent where it has not, or cannot (an older server), which is not *none*.
+   */
+  machines?: readonly MachineLabelled[]
+  /** Why it did not say its machines, where it was asked and would not. */
+  machinesSaid?: string
 }
 
 /** A machine's schedules, as it last sent them; none before it did. */

@@ -8,6 +8,7 @@ import {
   fitPlaceView,
   type PlaceHandler,
   type ReadAsk,
+  withoutLabels,
   withoutWaiting,
 } from './place.ts'
 
@@ -135,12 +136,16 @@ function fittedPlace(place: PlaceHandler): PlaceHandler {
       : {}),
     linked: (up) =>
       place.linked?.({
-        // What an agent waits on goes only to a server that reads it (`tells`).
-        report: (report) =>
+        // What an agent waits on goes only to a server that reads it (`tells`),
+        // and what this machine is labelled with only to one that reads that (`machines`).
+        report: (report) => {
+          const waits = up.tells === true ? report : withoutWaiting(report)
           up.report(
-            fitPlaceReport(up.tells === true ? report : withoutWaiting(report), PLACE_REPORT_MOST),
-          ),
+            fitPlaceReport(up.machines === true ? waits : withoutLabels(waits), PLACE_REPORT_MOST),
+          )
+        },
         ...(up.tells === undefined ? {} : { tells: up.tells }),
+        ...(up.machines === undefined ? {} : { machines: up.machines }),
       }),
   }
 }

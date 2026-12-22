@@ -5,7 +5,7 @@ import type { HereReport } from '@tade/web/reported'
 import type { HereView } from '@tade/web/viewed'
 import type { FileEntry } from './files.ts'
 import type { Change, NoteShown } from './frame.ts'
-import type { ScheduleThere } from './machine-there.ts'
+import type { MachineDetail, ScheduleThere } from './machine-there.ts'
 import {
   type Machine,
   type MachineLink,
@@ -119,6 +119,21 @@ export interface ServerHeld {
    * nothing was let go of.
    */
   earlier?: ServerFold
+  /**
+   * What each machine the server knows of is labelled with, as it last
+   * answered (`@tade/protocol`'s `machines`), or why not; absent before it was asked.
+   */
+  machines?: { said: readonly MachineLabelledHeld[] } | { unsaid: string }
+}
+
+/** One machine as a server said it is labelled, as it came: read for its words where it is folded. */
+export interface MachineLabelledHeld {
+  name: string
+  kind: 'server' | 'node' | 'laptop'
+  labels: readonly string[]
+  live: boolean
+  /** As ISO; null for the server itself. */
+  asOf: string | null
 }
 
 /**
@@ -620,10 +635,35 @@ export function serverMachine(held: ServerHeld): Machine {
     heard: held.asOf !== null || held.lines.length > 0,
     projects,
     talk: talkOf(held),
-    detail: standing.size === 0 ? NO_DETAIL : { schedules: schedulesIn(standing) },
+    detail: detailOf(held, standing),
   }
   FOLDED.set(held, machine)
   return machine
+}
+
+/** What a server said beside its projects: its schedules, and what its machines are labelled with. */
+function detailOf(held: ServerHeld, standing: ReadonlyMap<string, StandingHeld>): MachineDetail {
+  const said = held.machines
+  if (standing.size === 0 && said === undefined) return NO_DETAIL
+  return {
+    ...(standing.size === 0 ? {} : { schedules: schedulesIn(standing) }),
+    ...(said === undefined
+      ? {}
+      : 'unsaid' in said
+        ? { machinesSaid: text(said.unsaid, SAID_MOST) }
+        : {
+            machines: said.said.map((one) => {
+              const at = one.asOf === null ? Number.NaN : Date.parse(one.asOf)
+              return {
+                name: text(one.name, NAME_MOST),
+                kind: one.kind,
+                labels: one.labels.map((label) => text(label, 40)),
+                live: one.live,
+                asOf: Number.isFinite(at) ? at : null,
+              }
+            }),
+          }),
+  }
 }
 
 /** A fold of its own, of what `from` held: an empty one where there is none. */

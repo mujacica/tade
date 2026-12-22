@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { Outcome } from './frames.ts'
 import { GLANCE_MARKS } from './glance.ts'
+import { MACHINE_LABELS_MOST, MachineLabel } from './machines.ts'
 
 // A local Tade as a place on its Tade Server's rail (the Away spike's R2,
 // "the Server as hub"): what it tells the server of itself (`report`, up) and
@@ -160,6 +161,13 @@ export const PlaceReport = z.strictObject({
   talk: z.array(ReportLine).max(TALK_MOST),
   /** How many lines older than the oldest in `talk` were not sent. */
   talkMore: z.int().nonnegative(),
+  /**
+   * What it is labelled with, worked out on it (`@tade/core`'s
+   * `machine-labels.ts`): where work that needs one can go. Sent only to a
+   * server whose welcome says `machines` — an older one reads it as
+   * malformed — and absent from any other, which is not *none*.
+   */
+  labels: z.array(MachineLabel).max(MACHINE_LABELS_MOST).optional(),
 })
 export type PlaceReport = z.infer<typeof PlaceReport>
 
@@ -428,6 +436,11 @@ export interface PlaceUplink {
    * (`withoutWaiting`).
    */
   readonly tells?: boolean
+  /**
+   * Whether the server's welcome says `machines`: it reads a report's
+   * `labels`. Where not, a report goes without them (`withoutLabels`).
+   */
+  readonly machines?: boolean
 }
 
 /** What a local Tade does as a place on its server's rail. */
@@ -461,6 +474,12 @@ export interface PlaceHandler {
    * here and cut to a frame. Nothing done or kept. With one, the hello says `reads`.
    */
   read?(ask: ReadAsk, by: string): Promise<Readed>
+}
+
+/** A report as a server whose welcome does not say `machines` reads one: without its labels. */
+export function withoutLabels(report: PlaceReport): PlaceReport {
+  const { labels: _labels, ...rest } = report
+  return rest
 }
 
 /**

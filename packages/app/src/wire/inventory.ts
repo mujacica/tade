@@ -15,6 +15,7 @@ import {
   machineLabel,
   resolveCommand,
 } from '@tade/core'
+import { OwnLabels } from '@tade/core/machine-labels'
 import { inTime } from '@tade/web'
 import {
   applyConsolidation,
@@ -64,6 +65,8 @@ export interface InventoryTools {
 export interface InventoriesDeps {
   /** Said with the next thing the person says to the orchestrator (`Orchestrator.note`). */
   news: (said: string) => void
+  /** How this machine's labels are worked out; a test hands its own. */
+  labels?: OwnLabels
 }
 
 export class Inventories {
@@ -82,10 +85,22 @@ export class Inventories {
   private plan: ConsolidationPlan | null = null
   private busy = false
   private said: string | null = null
+  /** What this machine is labelled with, worked out on it every so often (`machine-labels.ts`). */
+  private readonly ownLabels: OwnLabels
 
   constructor(wire: Wiring, deps: InventoriesDeps) {
     this.wire = wire
     this.deps = deps
+    this.ownLabels = deps.labels ?? new OwnLabels()
+  }
+
+  /**
+   * What this machine is labelled with — its OS, architecture and tools —
+   * as last worked out; null before the first look, which this starts. Never
+   * waits: what a linked server is told of this machine (`placeOffer`).
+   */
+  labels(): readonly string[] | null {
+    return this.ownLabels.latest()?.labels ?? null
   }
 
   /** The last look at this machine, or null before the first. Never waits. */
@@ -292,6 +307,7 @@ export class Inventories {
       read: async () => {
         if (this.latestHere === null) await this.look()
         const now = this.wire.now()
+        const labelled = await this.ownLabels.now()
         return JSON.stringify(
           {
             machines: this.columns().map((one) => ({
@@ -299,6 +315,8 @@ export class Inventories {
               asOf: one.asOf === null ? null : new Date(one.asOf).toISOString(),
               said: one.inventory === null ? 'it has not said what it has' : null,
               service: one.inventory?.service ?? null,
+              labels: labelled.labels,
+              ...(labelled.unsaid.length > 0 ? { labelsUnsaid: labelled.unsaid } : {}),
             })),
             items: machineGrid(this.columns(), now).map((row) => ({
               item: row.id,
