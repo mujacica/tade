@@ -57,7 +57,7 @@ describe('the window, under the pointer', () => {
     await until('the first frame', () => terminal.written.includes('refunds'))
     terminal.press('\x1b[44;5u')
     await until('the settings panel', () =>
-      screenOf(terminal.written).some((row) => row.includes('Saved as you change it')),
+      screenOf(terminal.written).some((row) => row.includes('not default ·')),
     )
     /**
      * The form's own column of the panel, row by row: what is between the rule
@@ -81,7 +81,7 @@ describe('the window, under the pointer', () => {
     expect(before.length).toBeGreaterThan(6)
     // One notch over the form, a few rows above its foot.
     const lines = screenOf(terminal.written)
-    const foot = lines.findIndex((row) => row.includes('Saved as you change it'))
+    const foot = lines.findIndex((row) => row.includes('not default ·'))
     expect(foot).toBeGreaterThan(4)
     const at = foot - 3
     const row = lines[at] ?? ''
@@ -90,10 +90,10 @@ describe('the window, under the pointer', () => {
     await until('the form to scroll', () => form().join('\n') !== before.join('\n'))
     // Three rows of the page, which is what a notch on its own is worth —
     // never one row of a list, and never the next setting chosen. Counted from
-    // the third row of the panel, since the heading and the blank under it
-    // stay put, as the two at the foot do.
+    // the fifth row of the panel, since the heading, the group's card and the
+    // blanks between stay put, as the two at the foot do.
     const after = form()
-    expect(after.slice(2, 5)).toEqual(before.slice(2 + NOTCH, 5 + NOTCH))
+    expect(after.slice(4, 7)).toEqual(before.slice(4 + NOTCH, 7 + NOTCH))
   })
 
   // What Ghostty sent for a swipe up or down on a trackpad: the wheel that
@@ -268,9 +268,9 @@ describe('the window, under the pointer', () => {
     await over('Extensions', hand)
     // A box you type a search into is a control and a field at once: a caret.
     terminal.press('\x1b[44;5u')
-    await until('the settings panel', () => terminal.written.includes('search settings'))
-    await over('search settings', caret)
-    await over('Models', hand)
+    await until('the settings panel', () => terminal.written.includes('find a setting'))
+    await over('find a setting', caret)
+    await over('Models & money', hand)
   })
 
   it('moves an agent to where it is dragged in the list, and remembers it there', async () => {

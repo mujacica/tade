@@ -1,20 +1,20 @@
  ▄▀   T A D E      checkout    search    infra      +   
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ ╭─ Settings ───────── ~/.tade/config.yaml · esc ─╮t  
-   │  search sett…   │ Telemetry                    │───
- ▌ │                 │                              │   
- ▌ │  Voice         ▕│ Send to                   ↻ █│ook
-   │                ▕│    $TADE_TELEMETRY_DSN, o…  █│ook
-   │  Window        ▕│                             ▕│rip
-   │                ▕│▌Crashes and warnings      ↻ ▕│   
-   │  Away view     ▕│▌  ────████ on               ▕│   
- ▸ │                █│▌  Tade’s crashes and        ▕│   
- ▸ │  Projects  ● 1 █│▌  warnings as issues, with… ▕│   
- ▾ │                █│▌                            ▕│   
-━  │  Journal       █│ What happened around th…  ↻ ▕│  ━
-   │                █│   ────████ on               ▕│   
-   │▌ Telemetry     ▕│ ● Saved as you change it.    │  ▕
-   │▌               ▕│                      Done    │  ▕
+   │  find a sett…   │ Tade itself                  │───
+ ▌ │ □ Changed only  │                              │   
+ ▌ │                 │  sends to nothing            │ook
+   │                ▕│                              │ook
+   │  Projects  ▲ 1 ▕│ Updates ›                   █│rip
+   │    2 differ f… ▕│                             ▕│   
+   │                ▕│▌Send to                   ↻ ▕│   
+ ▸ │  This mach…  ● ▕│▌   $TADE_TELEMETRY_DSN, o…  ▕│   
+ ▸ │    laptop · a… █│▌  a Sentry DSN of yours,    ▕│   
+ ▾ │                █│▌  from that project’s Clie… ▕│   
+━  │ ┄┄┄┄┄┄┄┄┄┄┄┄┄  █│▌                            ▕│  ━
+   │▌ Tade itse…    █│ Crashes and warnings      ↻ ▕│   
+   │▌   telemetry … █│ ● not default · enter edit…  │  ▕
+   │▌               █│                      Done    │  ▕
  ❯ ╰────────────────────────────────────────────────╯d ▕
 ────────────────────────────────────────────────────────
  Ask Tade anything  type, or hold    ctrl   +   space   

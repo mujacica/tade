@@ -1,31 +1,31 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  search settings            │ Away view                                                                      │────
- ▌ !│                             │                                                                                │    
- ▌  │  Agents             bypass █│▌Serve the away view       ████──── off                                        █│    
-    │                            █│▌                          on: listening while this window is open, with the   █│    
-   ⠋│  Models                    █│▌                          code to pair shown here                             █│    
-    │                            █│▌                                                                              █│    
-    │  Task size bumps           █│ Who can reach it            ◉ loopback     ○ lan                              █│    
- ▸ S│                            █│                                                                               █│    
- ▸ A│  Orchestrator              █│ On your home network      ────████ on                                         █│    
- ▾ C│                            █│                                                                               █│    
-  M │  Queue                     █│ Port                        ‹   7654   ›                                      █│    
-  A │                            █│                                                                               █│    
-  M │  Checks                    █│ Trusted hostnames          none                                               █│    
-    │                            █│                                                                               █│    
- ▾ F│  Voice                     █│ Public name                none                                               █│    
-   ▾│                            █│                                                                               █│    
-    │  Window                    █│ Passkey before acting       ‹   12   ›    hours                               █│    
-    │                            █│                                                                               █│    
-   ▸│▌ Away view                 █│ Notification signing key   generated when it is first needed                  ▕│    
-    │▌                           █│                                                                               ▕│    
-━   │  Projects              ● 1 █│ A PAIRED DEVICE MAY                                                           ▕│   ━
-    │                            █│ Act                       ────████ on                                         ▕│    
-    │  Journal                   █│                                                                               ▕│   ▕
-    │                            ▕│ Talk to Tade              ────████ on                                         ▕│   ▕
-    │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
+    │  find a setting…            │ Reaching you                 how does Tade get your attention, here and away?  │────
+ ▌ !│ □ Changed only           5  │                                                                                │    
+ ▌  │                             │  away off · muted · reach loopback · home network · public none · passkey 1…   │    
+    │  How agents work           ▕│                                                                                │    
+   ⠋│    push never · approvals… ▕│▌Push to talk               ctrl   +   space       Change…                     █│    
+    │                            ▕│▌                        ✓ hold works here                                     █│    
+    │  Models & money            ▕│▌                                                                              █│    
+ ▸ S│    Tade on its default · … ▕│ Mode                      ◉ Hold to talk     ○ Press to start, press to stop  █│    
+ ▸ A│                            ▕│                                                                               █│    
+ ▾ C│▌ Reaching you            ● ▕│ Speech to text           whisper · base.en · on this machine ▾   ↻ on restart █│    
+  M │▌   away off · muted        ▕│                                                                               █│    
+  A │▌                           ▕│ Microphone               MacBook Pro Microphone                ● ↻ on restart █│    
+  M │  Projects              ▲ 1 ▕│                         ▁▁▁▁▁▁▁▁▁▁▁▁▁▁    Test                                ▕│    
+    │    2 differ from machine   ▕│                                                                               ▕│    
+ ▾ F│                            ▕│ Muted                   ────████ on                                           ▕│    
+   ▾│  This machine            ● ▕│                                                                               ▕│    
+    │    laptop · awake          ▕│ Spoken replies          ────████ on                                           ▕│    
+    │                            ▕│                                                                               ▕│    
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Interruptions             ‹   6   ›                              ↻ on restart ▕│    
+    │  Tade itself               ▕│                                                                               ▕│    
+━   │    telemetry · extensions… ▕│ Quiet hours              22:00    to  07:00                    ● ↻ on restart ▕│   ━
+    │                            ▕│                                                                               ▕│    
+    │                            ▕│                                                                               ▕│   ▕
+    │                            ▕│ NOTIFICATIONS                                                                 ▕│   ▕
+    │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -71,8 +71,9 @@ describe('a public name, set up from Settings', () => {
     await until('the first frame', () => terminal.written.includes('Settings'))
     const button = find('Settings ')
     click(button.col + 1, button.row)
-    await until('the settings', () => terminal.written.includes('Away view'))
-    const category = find('Away view')
+    // The away view is under Reaching you.
+    await until('the settings', () => terminal.written.includes('Reaching you'))
+    const category = find('Reaching you')
     click(category.col + 1, category.row)
     await until('the row', () =>
       screenOf(terminal.written).some((row) => row.includes('Public name')),
@@ -207,8 +208,9 @@ describe('a public name, set up from Settings', () => {
     await until('the first frame', () => terminal.written.includes('Settings'))
     const button = find('Settings ')
     click(button.col + 1, button.row)
-    await until('the settings', () => terminal.written.includes('Away view'))
-    const category = find('Away view')
+    // The away view is under Reaching you.
+    await until('the settings', () => terminal.written.includes('Reaching you'))
+    const category = find('Reaching you')
     click(category.col + 1, category.row)
     await until('the row', () =>
       screenOf(terminal.written).some((row) => row.includes('Public name')),
@@ -228,7 +230,7 @@ describe('a public name, set up from Settings', () => {
     // Trusted on its own, so never copied into the trusted hostnames, where it
     // would outlive a change of name.
     expect(saved.config.surfaces.web.trusted_hosts).toEqual(['studio.ts.net'])
-    expect(screenOf(terminal.written).join('\n')).not.toContain('trusted hostname')
+    expect(screenOf(terminal.written).join('\n')).not.toContain('no longer a trusted hostname')
     // Written down, so it can be found and undone.
     await until('in the journal', () =>
       readFileSync(join(home, 'events.jsonl'), 'utf8').includes('"path":"surfaces.web.public"'),
@@ -249,7 +251,18 @@ describe('a public name, set up from Settings', () => {
   })
 
   /** Empty the Trusted hostnames row, type `names` into it as a person would, and leave it with enter. */
-  function typeTrusted(names: string): void {
+  async function typeTrusted(names: string): Promise<void> {
+    // Behind the page's fold: found by its words, and enter goes to it with the fold open.
+    terminal.press('/')
+    for (const key of 'trusted hostnames') terminal.press(key)
+    await until('found', () =>
+      screenOf(terminal.written).some((row) => row.includes('for “trusted hostnames”')),
+    )
+    terminal.press('\r')
+    terminal.press('\r')
+    await until('the fold open', () =>
+      screenOf(terminal.written).some((row) => row.includes('▾ Advanced')),
+    )
     const field = find('Trusted hostnames')
     click(field.col + 30, field.row)
     terminal.press('\x15')
@@ -259,7 +272,7 @@ describe('a public name, set up from Settings', () => {
 
   it('saves the trusted hostnames typed in as the list the config holds', async () => {
     const config = await onThePage({ trusted_hosts: [TAILNET] })
-    typeTrusted(`${TAILNET}, ${MINE}`)
+    await typeTrusted(`${TAILNET}, ${MINE}`)
     await until('saved', () =>
       screenOf(terminal.written).some((row) => row.includes('Saved. It applies now.')),
     )
@@ -280,7 +293,7 @@ describe('a public name, set up from Settings', () => {
       return append(line)
     })
     try {
-      typeTrusted(MINE)
+      await typeTrusted(MINE)
       await until('saved', () =>
         screenOf(terminal.written).some((row) => row.includes('Saved. It applies now.')),
       )

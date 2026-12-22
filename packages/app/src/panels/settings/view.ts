@@ -1,30 +1,26 @@
 import { visibleWidth } from '@earendil-works/pi-tui/dist/utils.js'
 import type { Setting, SettingGroup } from '@tade/core'
 import type { SuggestedSetting } from '@tade/core/model-suggestions'
-import { isAPage, KEYS_AND_AGENTS, printable, settingLabel, windowUsed } from '@tade/core/pure'
-import { BUMP_COUNT_WINDOW, BUMP_GROUP, bumpDetector } from '../../bump-history.ts'
+import {
+  cardOf,
+  changedHere,
+  KEYS_AND_AGENTS,
+  printable,
+  projectOverrides,
+  settingLabel,
+  windowUsed,
+} from '@tade/core/pure'
+import { BUMP_COUNT_WINDOW, bumpDetector } from '../../bump-history.ts'
 import { type Hit, sameTarget, type Target } from '../../hits.ts'
 import { blank, box, NO_POINTER, type Pointer, Row } from '../../ui.ts'
 import { awayLines } from '../away/view.ts'
 import { cap, padTo, sideWidth, withFocus, wrapTo } from '../cells.ts'
 import type { PanelContext, PanelDrawing } from '../context.ts'
-import {
-  BAR,
-  beside,
-  column,
-  itemSpan,
-  type Line,
-  listRow,
-  panelSize,
-  searchRow,
-  TWO_PANE,
-  tabRow,
-} from '../frame.ts'
+import { BAR, beside, column, type Line, panelSize, TWO_PANE, tabRow } from '../frame.ts'
 import { accountActions } from './accounts.ts'
 import { bumpLines } from './bumps.ts'
 import { connectLines, connectsHere } from './connect.ts'
 import {
-  badgeFor,
   capture,
   control,
   controlOf,
@@ -34,9 +30,20 @@ import {
   spellsOut,
   valueTooWide,
 } from './control.ts'
+import { detailLines, detailTitle } from './detail.ts'
 import { domainLines } from './domain.ts'
-import { scopedGroup, scopeHere } from './scopes.ts'
-import { ACCOUNTS, type SettingsPanel, UPDATES, visibleSettings } from './state.ts'
+import { pageGroup, pagesOf } from './page.ts'
+import { scopeHere } from './scopes.ts'
+import { drawSide } from './side.ts'
+import {
+  ACCOUNTS,
+  ASK_TADE,
+  type SettingsPanel,
+  scopedHere,
+  UPDATES,
+  visibleItems,
+  visibleSettings,
+} from './state.ts'
 import { drawUpdates } from './updates.ts'
 
 // How the Settings panel is laid out: the categories down the side, the group
@@ -104,20 +111,6 @@ function roomFor(layout: FormLayout, setting: Setting): number {
 }
 
 /**
- * Which category row the keyboard is on, so the side scrolls to keep it in
- * view. Nothing while a search is on: no category is marked then, so there is
- * nothing for the list to follow.
- */
-function chosenCategory(
-  panel: SettingsPanel,
-  categories: readonly { id: string }[],
-): { from: number; to: number } | null {
-  if (panel.search !== '') return null
-  const at = categories.findIndex((one) => one.id === panel.category)
-  return at < 0 ? null : itemSpan(at)
-}
-
-/**
  * Which of many the page is configuring — a project, an intake source — as a
  * tab each, under the word for them: the shape the projects along the top of
  * the window have, which is what somebody already knows how to use.
@@ -177,64 +170,66 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
   const pointer = ctx.pointer
   const plain = (text: string) => text
 
-  // ── the side: search, then categories ──
-  const asideHead: Line[] = [
-    searchRow(names, ctx, {
-      text: panel.search,
-      says: 'search settings',
-      caret: panel.focus === 'search',
-    }),
-    blank(names),
-  ]
-  const aside: Line[] = []
-  const categories = [
-    // Shortcuts are changed on the keys sheet, F1, and found here by search.
-    ...ctx.settings.filter(isAPage).map((group) => ({ id: group.id, title: group.title })),
-    { id: ACCOUNTS, title: 'Accounts' },
-    { id: UPDATES, title: 'Updates' },
-  ]
-  for (const category of categories) {
-    const on = panel.search === '' && panel.category === category.id
-    const target = { kind: 'control' as const, id: `category:${category.id}` }
-    const pointed = sameTarget(pointer.hover, target)
-    const row = new Row(names, skin, pointer)
-      .marker(on, target)
-      .space()
-      .text(cap(category.title, names - 5), on ? skin.you : pointed ? skin.link : plain, target)
-    row.right((r) => {
-      const badge = badgeFor(category.id, ctx)
-      if (badge) badge(r)
-      r.space()
-    })
-    // Two rows, both of them this category: `listRow` is the one answer to how
-    // tall a row of a panel's list is, and the Extensions list is drawn by it
-    // too.
-    aside.push(...listRow(row.build(), { width: names, target, on, pointed }, skin))
-  }
+  // ── the side: search, the Changed filter, the five groups and Tade itself ──
+  const aside = drawSide(panel, ctx, names)
 
   // ── the head of the form: the heading, and then the settings ──
-  const group = ctx.settings.find((g) => g.id === panel.category)
-  const title = panel.search
-    ? `Matching “${panel.search}”`
-    : panel.category === ACCOUNTS
-      ? 'Accounts'
-      : panel.category === UPDATES
-        ? 'Updates'
-        : (group?.title ?? '')
-  const isBumps = panel.category === BUMP_GROUP && !panel.search
-  const heading = new Row(form, skin, pointer).space().text(cap(title, form - 2), skin.brand)
-  if (panel.category === 'models' && !panel.search && form >= 29) {
-    heading.right((r) =>
-      r.button('Task size bumps', { kind: 'control', id: `category:${BUMP_GROUP}` }).space(),
+  const page = pageGroup(panel.category, ctx.settings)
+  const items = visibleItems(panel, ctx.settings)
+  const own = panel.search === '' && !panel.changed && panel.detail === null
+  const found = items.filter((one) => one.kind === 'setting').length
+  const heading = new Row(form, skin, pointer).space()
+  if (panel.detail !== null) {
+    // Where it lives, then what it is: `Projects › What agents push`.
+    const [where, what] = detailTitle(panel.detail, ctx.settings)
+    if (where) heading.text(`${where} › `, skin.hint)
+    heading.text(cap(what, form - 4), skin.brand)
+    if (form >= 40)
+      heading.right((r) => r.text('esc back', skin.hint, { kind: 'control', id: 'back' }).space())
+  } else if (panel.search) {
+    const many = `${found} setting${found === 1 ? '' : 's'}`
+    heading.text(found === 0 ? 'Nothing' : many, skin.brand)
+    heading.text(
+      cap(` for “${panel.search}”${found > 1 ? ' — best first' : ''}`, form - 14),
+      skin.hint,
     )
+  } else if (panel.changed) {
+    heading.text(`${found} changed`, skin.brand)
+    heading.text(cap(' — not at their default, wherever each lives', form - 14), skin.hint)
+  } else {
+    const title =
+      panel.category === ACCOUNTS
+        ? 'Accounts'
+        : panel.category === UPDATES
+          ? 'Updates'
+          : (page?.title ?? '')
+    heading.text(cap(title, form - 2), skin.brand)
+    const question = page?.question
+    if (question && form - visibleWidth(title) >= visibleWidth(question) + 6)
+      heading.right((r) => r.text(question, skin.hint).space())
   }
   const formHead: Line[] = [heading.build()]
+  // The group's summary card: the state that matters, the safety rows always
+  // among it, on one line the width of the form (settings redesign §3, §4).
+  if (own && page) {
+    const card = cardOf(page)
+      .map((line) => (line.label === '' ? line.said : `${line.label} ${line.said}`))
+      .join(' · ')
+    if (card !== '')
+      formHead.push(
+        blank(form),
+        new Row(form, skin)
+          .space()
+          .text(skin.surface(` ${cap(card, form - 4)} `))
+          .build(),
+      )
+  }
   // A page that is one of many — Projects, Intake — is one at a time, and which
   // one is a row of them above the form: the shape the projects along the top
   // of the window have, and in the head rather than in the body so that it is
   // still on screen when you have scrolled down to that project's checks.
-  const scoped = panel.search ? null : scopedGroup(panel.category, ctx.settings)
-  const chosen = scoped ? scopeHere(panel.scope, panel.category, ctx.settings) : null
+  const scoped = scopedHere(panel, ctx.settings)
+  const chosen = scoped ? scopeHere(panel.scope, scoped.id, ctx.settings) : null
   if (scoped) formHead.push(...scopeRow(panel, ctx, form, scoped, chosen))
   // A heading and then the settings. What a group is about is still written
   // down — `about` is half of what the search box matches on, and `tade
@@ -244,13 +239,12 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
   formHead.push(blank(form))
 
   // ── the form ──
-  const rows =
-    panel.category === ACCOUNTS && !panel.search ? [] : visibleSettings(panel, ctx.settings)
+  const rows = visibleSettings(panel, ctx.settings)
   // Which project a row is about, on the one page that crosses them: a search
   // finds three settings called Brief, and a page of three identical names is
   // a page nobody can use. The Projects page itself says it once, above.
   const labelOf = (setting: Setting) =>
-    panel.search === '' ? setting.title : settingLabel(setting)
+    own || setting.scope === undefined ? setting.title : settingLabel(setting)
   const layout = formLayout(form, rows, labelOf)
   const body: { text: string; hits: Hit[] }[] = []
   /** Where the focused setting's lines begin and end, so it is kept in view. */
@@ -264,7 +258,7 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
    */
   let anchor: { line: number; col: number; setting: Setting } | null = null
 
-  if (panel.category === ACCOUNTS && !panel.search) {
+  if (panel.category === ACCOUNTS && own) {
     const actions = accountActions(ctx.accounts)
     const focused = panel.focus === 'form' ? (actions[panel.row]?.id ?? null) : null
     const named = Math.min(22, Math.max(6, form - 30))
@@ -403,29 +397,65 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
       for (const line of wrapTo(KEYS_AND_AGENTS, form - 4, 4)) {
         body.push(new Row(form, skin).space().text(line, skin.hint).build())
       }
-  } else if (panel.category === UPDATES && !panel.search) {
+  } else if (panel.category === UPDATES && own) {
     drawUpdates(panel, ctx, form, body, (from, to) => {
       focusFrom = from
       focusTo = to
     })
-  } else if (rows.length === 0 && !scoped) {
+  } else if (rows.length === 0 && !scoped && panel.changed) {
     body.push(
       new Row(form, skin)
         .space()
-        .text(cap('Nothing here matches.', form - 2), skin.hint)
+        .text(cap('Everything is at its default.', form - 2), skin.hint)
+        .build(),
+    )
+  } else if (rows.length === 0 && !scoped && !panel.search && panel.detail === null) {
+    body.push(
+      new Row(form, skin)
+        .space()
+        .text(cap('Nothing here.', form - 2), skin.hint)
         .build(),
     )
   }
+  // One setting's detail: what it means, its default, who may change it, its
+  // history and where it is in the file — under its control and every
+  // project's own answer, which are the rows below.
+  const detailed = panel.detail !== null ? detailLines(panel.detail, ctx, form) : null
   // Nothing is said on a page of many with none of them there: the selector
   // has already said it, in the words that are true of it rather than in the
   // ones about a search.
 
-  rows.forEach((setting, at) => {
-    // A heading where the kind of row changes — the away view's capabilities,
-    // under what they are of — and nothing where it does not: a page is a
-    // heading and then controls, and a second heading is only for a second kind.
-    const detector = isBumps ? bumpDetector(setting) : null
-    if (isBumps && detector && rows[at - 1]?.section === undefined) {
+  /** Whether the bumps' own heading has been said: their fires are counted over a week. */
+  let bumpsSaid = false
+  items.forEach((item, at) => {
+    const focusedItem = panel.focus === 'form' && at === panel.row
+    if (item.kind !== 'setting') {
+      const drawn = otherItem(item, focusedItem, ctx, form)
+      if (focusedItem) {
+        focusFrom = body.length
+        focusTo = body.length + drawn.length - 1
+      }
+      body.push(...drawn)
+      return
+    }
+    const setting = item.setting
+    const previous = items[at - 1]
+    const before = previous?.kind === 'setting' ? previous.setting : undefined
+    // A heading where the kind of row changes — the groups a page holds, the
+    // away view's capabilities under what they are of — and nothing where it
+    // does not: a page is a heading and then controls.
+    if (own && item.heading !== null) {
+      if (body.length > 0) body.push(blank(form))
+      body.push(
+        new Row(form, skin)
+          .space()
+          .text(cap(item.heading.toUpperCase(), form - 2), skin.label)
+          .build(),
+      )
+    }
+    const detector = own ? bumpDetector(setting) : null
+    if (detector && !bumpsSaid) {
+      bumpsSaid = true
       body.push(
         new Row(form, skin)
           .space()
@@ -433,14 +463,26 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
           .build(),
       )
     } else if (
-      !isBumps &&
+      own &&
+      !detector &&
       setting.section !== undefined &&
-      setting.section !== rows[at - 1]?.section
+      setting.section !== before?.section
     ) {
       const section = cap(setting.section.toUpperCase(), form - 2)
       body.push(new Row(form, skin).space().text(section, skin.label).build())
     }
-    const focused = panel.focus === 'form' && at === panel.row
+    // In a setting's detail, the machine's row is headed `Machine` and each
+    // project's under `Projects`, named by the project rather than the title.
+    if (panel.detail !== null && at === 0 && setting.scope !== undefined) {
+      body.push(new Row(form, skin).space().text('PROJECTS', skin.label).build())
+    } else if (
+      panel.detail !== null &&
+      setting.scope !== undefined &&
+      before?.scope === undefined
+    ) {
+      body.push(new Row(form, skin).space().text('PROJECTS', skin.label).build())
+    }
+    const focused = focusedItem
     // The focused row's control is drawn as though pointed at, so the keyboard
     // and the pointer say the same thing — the row's own light comes from the
     // real pointer, never from this.
@@ -476,23 +518,42 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
       new Row(form, skin, pointerOf).marker(focused).space(indent - 1)
     // A short list of options is radios, and where they would not fit beside
     // the name they go under it, one to a line, rather than off the edge.
-    const room = layout.stacked ? layout.control : roomFor(layout, setting)
+    // Beside the control: the ● that says it is not at its default, and — for
+    // a setting a project can answer for itself — which projects do, drawn
+    // beside the machine's value rather than as a second copy of the row. The
+    // control gives up the columns they take, so neither is ever cut off.
+    const differ =
+      own && setting.scope === undefined ? projectOverrides(setting.path, ctx.settings) : []
+    const changed = changedHere(setting)
+    const aside = form >= 72 ? differAside(differ) : null
+    const marks = aside ? visibleWidth(aside) + 4 : changed ? 3 : 0
+    const room = Math.max(
+      4,
+      (layout.stacked ? layout.control : roomFor(layout, setting)) - (layout.stacked ? 0 : marks),
+    )
     const beside = !layout.stacked && fitsInline(setting, room)
 
     const line = new Row(form, skin, keys)
     line.marker(focused, rowTarget)
-    line.text(
-      padTo(labelOf(setting), layout.label),
-      focused || pointed ? skin.you : plain,
-      rowTarget,
-    )
+    const named =
+      panel.detail !== null && setting.scope !== undefined ? setting.scope : labelOf(setting)
+    line.text(padTo(named, layout.label), focused || pointed ? skin.you : plain, rowTarget)
     let controlCol = line.used + GAP
     if (beside) {
       line.space(GAP)
       controlCol = line.used
       control(line, setting, panel, ctx, room)
     }
-    if (restart) line.right((r) => r.text(restart, skin.hint).space())
+    if (restart || changed || aside) {
+      line.right((r) => {
+        if (aside) {
+          r.text('● ', skin.done)
+          r.text(aside, skin.hint, { kind: 'control', id: `detail:${setting.path}` })
+          r.space()
+        } else if (changed) r.text('●', skin.done).space()
+        if (restart) r.text(restart, skin.hint).space()
+      })
+    }
     lines.push(line.build())
     if (!beside) {
       if (spellsOut(setting)) {
@@ -560,11 +621,20 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
     // setting means: on a page of options and values, the one you cannot read
     // is worth more than the sentence you have already read.
     const wide = valueTooWide(setting, panel, beside ? room : Math.max(4, form - 4))
-    if (!listOpen && (focused || detector !== null || (talkKey && panel.search === ''))) {
+    const searched = panel.search !== '' || panel.changed
+    if (
+      panel.detail === null &&
+      !listOpen &&
+      (focused || searched || detector !== null || (talkKey && panel.search === ''))
+    ) {
       const history = ctx.bumpHistory
       const fires =
         history && history !== 'unavailable' && detector ? (history.counts[detector] ?? 0) : '—'
-      const description = setting.short ?? setting.means
+      // Found by a search or the filter, a row says where it lives, which is
+      // where enter takes it; the one you are on says what it means as well.
+      const where = searched ? settingWhere(setting, ctx.settings) : ''
+      const means = setting.short ?? setting.means
+      const description = !searched ? means : focused ? `${where} — ${means}` : where
       const note = talkKey
         ? ctx.releases
           ? { mark: '✓', text: 'hold works here', tone: skin.done }
@@ -633,13 +703,15 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
     }
   })
 
-  if (isBumps) body.push(...bumpLines(ctx, form, rows))
+  if (own && panel.advanced && rows.some((one) => bumpDetector(one) !== null))
+    body.push(blank(form), ...bumpLines(ctx, form, rows))
+  if (detailed) body.push(blank(form), ...detailed)
 
   // ── the foot of the form ──
   const foot = new Row(form, skin, pointer).space()
   if (panel.error) foot.text(cap(`▲ ${panel.error}`, form - 2), skin.waiting)
   else if (panel.saved) foot.text('● ', skin.done).text(cap(panel.saved, form - 4), skin.hint)
-  else foot.text('● ', skin.done).text(cap('Saved as you change it.', form - 4), skin.hint)
+  else foot.text('● ', skin.done).text(cap(`not default · ${keysSaid(panel)}`, form - 4), skin.hint)
   const buttons = new Row(form, skin, pointer).right((r) => {
     if (form >= 32) r.button('Open config.yaml', { kind: 'control', id: 'open-file' }).space()
     r.button('Done', { kind: 'control', id: 'done' }, 'primary').space()
@@ -655,12 +727,12 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
   // between.
   const left = column(
     {
-      head: asideHead,
+      head: [...aside.head, blank(names)],
       body: {
-        lines: aside,
+        lines: aside.lines,
         width: names,
         scroll: panel.listScroll,
-        chosen: chosenCategory(panel, categories),
+        chosen: aside.chosen,
         area: 'panel-side',
       },
       rows: tall,
@@ -723,4 +795,81 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
     panel: box('Settings', lines, width, skin, { corner }),
     popups,
   }
+}
+
+/** The keys the page answers to, said under it, for what is open now. */
+function keysSaid(panel: SettingsPanel): string {
+  if (panel.detail !== null) return '←→ choose · enter set · r reset to default · esc back'
+  if (panel.search) return '↑↓ choose · enter go to it · esc clear'
+  return `enter edit · ? meaning · / search · c ${panel.changed ? 'all' : 'changed'}`
+}
+
+/** Which projects answer a machine setting for themselves, as said beside its row: `2 projects: never ›`. */
+function differAside(differ: readonly Setting[]): string | null {
+  if (differ.length === 0) return null
+  const values = new Set(differ.map((one) => one.value))
+  const what = values.size === 1 ? `: ${[...values][0]}` : ' differ'
+  const who = differ.length === 1 ? (differ[0]?.scope ?? '1 project') : `${differ.length} projects`
+  return `${who}${what} ›`
+}
+
+/** Where a row found by a search lives: `This machine › Journal`. */
+function settingWhere(setting: Setting, groups: readonly SettingGroup[]): string {
+  for (const page of pagesOf(groups))
+    for (const section of page.sections)
+      if (section.settings.some((row) => row.path === setting.path))
+        return section.title === page.title ? page.title : `${page.title} › ${section.title}`
+  return ''
+}
+
+/** The fold, a page reached from this one, or the offer to ask: one line each and the row under it. */
+function otherItem(
+  item: Exclude<ReturnType<typeof visibleItems>[number], { kind: 'setting' }>,
+  focused: boolean,
+  ctx: PanelContext,
+  form: number,
+): Line[] {
+  const { skin, pointer } = ctx
+  const target: Target =
+    item.kind === 'fold'
+      ? { kind: 'control', id: 'fold' }
+      : item.kind === 'link'
+        ? { kind: 'control', id: `category:${item.to}` }
+        : { kind: 'control', id: ASK_TADE }
+  const pointed = sameTarget(pointer.hover, target)
+  const lit = focused || pointed
+  const row = new Row(form, skin, pointer).marker(focused, target)
+  const out: Line[] = []
+  if (item.kind === 'fold') {
+    out.push(blank(form))
+    row.text(
+      `${item.open ? '▾' : '▸'} Advanced · ${item.count}`,
+      lit ? skin.you : skin.hint,
+      target,
+    )
+    if (!item.open) row.space(3).text(cap(item.names, Math.max(0, form - 20)), skin.hint, target)
+  } else if (item.kind === 'link') {
+    row.text(`${item.title} ›`, lit ? skin.you : skin.link, target)
+  } else {
+    out.push(
+      blank(form),
+      new Row(form, skin)
+        .space()
+        .text('─'.repeat(Math.max(0, Math.min(72, form - 3))), skin.chrome)
+        .build(),
+    )
+    row.text(item.none ? 'Nothing matches.' : 'Not it?', skin.hint).space(2)
+    row.text('Ask Tade', lit ? skin.you : skin.brand, target)
+    row.text(
+      cap(' — it reads every setting and says which', Math.max(0, form - 22)),
+      skin.hint,
+      target,
+    )
+  }
+  const whole = (line: Line): Line => ({
+    text: focused ? skin.selected(line.text) : pointed ? skin.hovered(line.text) : line.text,
+    hits: [{ row: 0, from: 0, to: form - 1, target }, ...line.hits],
+  })
+  out.push(whole(row.build()), whole(new Row(form, skin).marker(focused, target).build()))
+  return out
 }

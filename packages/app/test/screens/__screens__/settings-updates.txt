@@ -1,32 +1,32 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  search settings            │ Updates                                                                        │────
- ▌ !│                             │                                                                                │    
- ▌  │  Task size bumps           ▕│     Check for updates                                                         █│    
-    │                            ▕│   checked Thu 1 Jan 00:00                                                     █│    
-   ⠋│  Orchestrator              ▕│                                                                               █│    
-    │                            █│ Tade                                                                          █│    
-    │  Queue                     █│   0.1.0 · main · f8d73e1 · a git checkout at ~/src/tade                       █│    
- ▸ S│                            █│   ● origin/main is at 1a2b3c4 and this checkout is on f8d73e1                 █│    
- ▸ A│  Checks                    █│   git -C ~/src/tade pull --ff-only && pnpm install                            █│    
- ▾ C│                            █│     Update Tade…     Reload Tade…                                             █│    
-  M │  Voice                     █│                                                                               █│    
-  A │                            █│ Programs it runs                                                              █│    
-  M │  Window                    █│   git             2.39.5      · cannot tell                                   █│    
-    │                            █│                   the system’s own · /usr/bin/git                             █│    
- ▾ F│  Away view                 █│                   no command · the system updates it — macOS: `xcode-select   █│    
-   ▾│                            █│                   --install`                                                  █│    
-    │  Projects              ● 1 █│                                                                               █│    
-    │                            █│   restic          —           ○ not installed · optional                      █│    
-   ▸│  Journal                   █│                   nothing here needs it                                       █│    
-    │                            █│                   no command · nothing on your PATH answers to `restic`       ▕│    
-━   │  Telemetry                 █│                                                                               ▕│   ━
-    │                            █│   pi              0.85.1      · cannot tell                                   ▕│    
-    │  Accounts              ● 1 █│                   shipped with Tade · ~/src/tade/node_modules/@earendil-work… ▕│   ▕
-    │                            █│                   no command · it comes with Tade, so updating Tade is what   ▕│   ▕
-    │▌ Updates               ● 2 █│ ● Saved as you change it.                                                      │   ▕
-    │▌                           █│                                                   Open config.yaml     Done    │   ▕
+    │  find a setting…            │ Updates                                                                        │────
+ ▌ !│ □ Changed only           5  │                                                                                │    
+ ▌  │                             │     Check for updates                                                         █│    
+    │  How agents work           ▕│   checked Thu 1 Jan 00:00                                                     █│    
+   ⠋│    push never · approvals… ▕│                                                                               █│    
+    │                            ▕│ Tade                                                                          █│    
+    │  Models & money            ▕│   0.1.0 · main · f8d73e1 · a git checkout at ~/src/tade                       █│    
+ ▸ S│    Tade on its default · … ▕│   ● origin/main is at 1a2b3c4 and this checkout is on f8d73e1                 █│    
+ ▸ A│                            ▕│   git -C ~/src/tade pull --ff-only && pnpm install                            █│    
+ ▾ C│  Reaching you            ● ▕│     Update Tade…     Reload Tade…                                             █│    
+  M │    away off · muted        ▕│                                                                               █│    
+  A │                            ▕│ Programs it runs                                                              █│    
+  M │  Projects              ▲ 1 ▕│   git             2.39.5      · cannot tell                                   █│    
+    │    2 differ from machine   ▕│                   the system’s own · /usr/bin/git                             █│    
+ ▾ F│                            ▕│                   no command · the system updates it — macOS: `xcode-select   █│    
+   ▾│  This machine            ● ▕│                   --install`                                                  █│    
+    │    laptop · awake          ▕│                                                                               █│    
+    │                            ▕│   restic          —           ○ not installed · optional                      █│    
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                   nothing here needs it                                       █│    
+    │▌ Tade itself           ● 2 ▕│                   no command · nothing on your PATH answers to `restic`       ▕│    
+━   │▌   telemetry · extensions… ▕│                                                                               ▕│   ━
+    │▌                           ▕│   pi              0.85.1      · cannot tell                                   ▕│    
+    │                            ▕│                   shipped with Tade · ~/src/tade/node_modules/@earendil-work… ▕│   ▕
+    │                            ▕│                   no command · it comes with Tade, so updating Tade is what   ▕│   ▕
+    │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
+    │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                  type, or hold    ctrl   +   space   

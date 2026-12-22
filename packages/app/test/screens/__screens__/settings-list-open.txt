@@ -1,31 +1,31 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  search settings            │ Voice                                                                          │────
- ▌ !│                             │                                                                                │    
- ▌  │  Agents             bypass █│ Push to talk       ctrl   +   space       Change…                             ▕│    
-    │                            █│                 ✓ hold works here                                             ▕│    
-   ⠋│  Models                    █│                                                                               ▕│    
-    │                            █│ Mode              ◉ Hold to talk     ○ Press to start, press to stop          ▕│    
-    │  Task size bumps           █│                                                                               ▕│    
- ▸ S│                            █│▌Speech to text   whisper · base.en · on this machine  ▾          ↻ on restart ▕│    
- ▸ A│  Orchestrator              █│▌                ╭─  ───────────────────────────────────── ▴ ─╮                ▕│    
- ▾ C│                            █│ Language        │  ▏                                         │   ↻ on restart ▕│    
-  M │  Queue                     █│                 │ ON THIS MACHINE            private, no key │                ▕│    
-  A │                            █│ Whisper model   │▌ whisper · base.en · on this machine     ✓ │   ↻ on restart ▕│    
-  M │  Checks                    █│                 │ IN THE CLOUD                   needs a key │                ▕│    
-    │                            █│ Microphone      │  OpenAI · whisper-1                        │   ↻ on restart ▕│    
- ▾ F│▌ Voice                     █│                 │  Groq · whisper-large-v3                   │                ▕│    
-   ▾│▌                           █│                 ╰────────────────────────────────────────────╯                ▕│    
-    │  Window                    █│ Muted           ────████ on                                                   ▕│    
-    │                            █│                                                                               ▕│    
-   ▸│  Away view                 █│ Spoken replies  ────████ on                                                   ▕│    
-    │                            █│                                                                               ▕│    
-━   │  Projects              ● 1 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│   ━
-    │                            █│                                                                               ▕│    
-    │  Journal                   █│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│   ▕
+    │  find a setting…            │ Reaching you                 how does Tade get your attention, here and away?  │────
+ ▌ !│ □ Changed only           5  │                                                                                │    
+ ▌  │                             │  away off · muted · reach loopback · home network · public none · passkey 1…   │    
+    │  How agents work           ▕│                                                                                │    
+   ⠋│    push never · approvals… ▕│ Push to talk               ctrl   +   space       Change…                     █│    
+    │                            ▕│                         ✓ hold works here                                     █│    
+    │  Models & money            ▕│                                                                               █│    
+ ▸ S│    Tade on its default · … ▕│ Mode                      ◉ Hold to talk     ○ Press to start, press to stop  █│    
+ ▸ A│                            ▕│                                                                               █│    
+ ▾ C│▌ Reaching you            ● ▕│▌Speech to text           whisper · base.en · on this machine ▾   ↻ on restart █│    
+  M │▌   away off · muted        ▕│▌                        ╭─  ───────────────────────────────────── ▴ ─╮        █│    
+  A │▌                           ▕│ Microphone              │  ▏                                         │restart █│    
+  M │  Projects              ▲ 1 ▕│                         │ ON THIS MACHINE            private, no key │        ▕│    
+    │    2 differ from machine   ▕│                         │▌ whisper · base.en · on this machine     ✓ │        ▕│    
+ ▾ F│                            ▕│ Muted                   │ IN THE CLOUD                   needs a key │        ▕│    
+   ▾│  This machine            ● ▕│                         │  OpenAI · whisper-1                        │        ▕│    
+    │    laptop · awake          ▕│ Spoken replies          │  Groq · whisper-large-v3                   │        ▕│    
+    │                            ▕│                         ╰────────────────────────────────────────────╯        ▕│    
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Interruptions             ‹   6   ›                              ↻ on restart ▕│    
+    │  Tade itself               ▕│                                                                               ▕│    
+━   │    telemetry · extensions… ▕│ Quiet hours              22:00    to  07:00                    ● ↻ on restart ▕│   ━
+    │                            ▕│                                                                               ▕│    
     │                            ▕│                                                                               ▕│   ▕
-    │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
+    │                            ▕│ NOTIFICATIONS                                                                 ▕│   ▕
+    │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

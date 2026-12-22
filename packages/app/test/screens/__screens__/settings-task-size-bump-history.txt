@@ -1,31 +1,31 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  search settings            │ Task size bumps                                                                │────
- ▌ !│                             │                                                                                │    
- ▌  │  Agents             bypass █│ Confirmed Jev finding    ████──── off                                         ▕│    
-    │                            █│   0 · Use cited, confirmed human or orchestrator verdicts about this task     ▕│    
-   ⠋│  Models                    █│                                                                               ▕│    
-    │                            █│ No progress              ────████ on                                          ▕│    
-    │▌ Task size bumps           █│   0 · Detect fully observed successful turns with no attributable progress    ▕│    
- ▸ S│▌                           █│                                                                               ▕│    
- ▸ A│  Orchestrator              █│ Turns without progress     ‹   6   ›                                          ▕│    
- ▾ C│                            █│                                                                               ▕│    
-  M │  Queue                     █│ Over time                ────████ on                                          ▕│    
-  A │                            █│   0 · Detect active work far past the median for its size                     ▕│    
-  M │  Checks                    █│                                                                               ▕│    
-    │                            █│ Median multiplier          ‹   3   ›    ×                                     █│    
- ▾ F│  Voice                     █│                                                                               █│    
-   ▾│                            █│ Minimum sample size        ‹   10   ›    tasks                                █│    
-    │  Window                    █│                                                                               █│    
-    │                            █│ Minimum active time        ‹   15   ›    min                                  █│    
-   ▸│  Away view                 █│                                                                               █│    
-    │                            █│ Recent bumps                                                                  █│    
-━   │  Projects              ● 1 █│ checkout/retry-stripe                                                         █│   ━
-    │                            █│ openrouter/mistral-small → openrouter/sol                                     █│    
-    │  Journal                   █│ Repeated failure · 2026-09-13 13:34 UTC                                       █│   ▕
-    │                            ▕│                                                                               █│   ▕
-    │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
+    │  find a setting…            │ Models & money                    what do they run on, as whom, for how much?  │────
+ ▌ !│ □ Changed only           5  │                                                                                │    
+ ▌  │                             │  Tade on its default · agents on their default · budget none · tokens none …   │    
+    │  How agents work           ▕│                                                                                │    
+   ⠋│    push never · approvals… ▕│   0 · Use cited, confirmed human or orchestrator verdicts about this task     ▕│    
+    │                            ▕│                                                                               ▕│    
+    │▌ Models & money            ▕│ No progress                     ────████ on                                   ▕│    
+ ▸ S│▌   Tade on its default · … ▕│   0 · Detect fully observed successful turns with no attributable progress    ▕│    
+ ▸ A│▌                           ▕│                                                                               ▕│    
+ ▾ C│  Reaching you            ● ▕│ Turns without progress            ‹   6   ›                                   ▕│    
+  M │    away off · muted        ▕│                                                                               ▕│    
+  A │                            ▕│ Over time                       ────████ on                                   ▕│    
+  M │  Projects              ▲ 1 ▕│   0 · Detect active work far past the median for its size                     ▕│    
+    │    2 differ from machine   ▕│                                                                               ▕│    
+ ▾ F│                            ▕│ Median multiplier                 ‹   3   ›                                   ▕│    
+   ▾│  This machine            ● ▕│                                                                               ▕│    
+    │    laptop · awake          ▕│ Minimum sample size               ‹   10   ›                                  ▕│    
+    │                            ▕│                                                                               ▕│    
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Minimum active time               ‹   15   ›                                  ▕│    
+    │  Tade itself               ▕│                                                                               ▕│    
+━   │    telemetry · extensions… ▕│                                                                               ▕│   ━
+    │                            ▕│ Recent bumps                                                                  █│    
+    │                            ▕│ checkout/retry-stripe                                                         █│   ▕
+    │                            ▕│ openrouter/mistral-small → openrouter/sol                                     █│   ▕
+    │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

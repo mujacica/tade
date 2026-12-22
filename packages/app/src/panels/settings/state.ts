@@ -1,6 +1,6 @@
 import type { Setting, SettingGroup } from '@tade/core'
 import type { SuggestedSetting } from '@tade/core/model-suggestions'
-import { isAPage, settingsSearched, stepped } from '@tade/core/pure'
+import { stepped } from '@tade/core/pure'
 // Type-only, so the pure panel model never loads the driver stack behind it.
 import type { UpdateLook as UpdatesShown } from '@tade/workbench/programs'
 import { normalKey } from '../../keys.ts'
@@ -8,9 +8,19 @@ import type { PanelInputs } from '../../panels.ts'
 import { close, type PanelOutcome, scrolled, stay, typed } from '../outcome.ts'
 import { accountChoice } from './accounts.ts'
 import { LOOK_AGAIN } from './domain.ts'
-import { scopedGroup, scopedRows, scopeHere, scopesOf } from './scopes.ts'
+import {
+  ACCOUNTS,
+  type PageItem,
+  pageItems,
+  pageOf,
+  pageSettings,
+  pagesOf,
+  UPDATES,
+} from './page.ts'
+import { scopedGroup, scopeHere, scopesOf } from './scopes.ts'
 
 export type { UpdatesShown }
+export { ACCOUNTS, UPDATES }
 
 // Settings: every setting there is, grouped, with the accounts agents run as
 // and what is installed on this machine as two pages of their own.
@@ -48,13 +58,19 @@ export function matchingChoices(choices: readonly Choice[], query: string): Choi
 }
 
 /**
- * Settings, over the window: categories down the side, real controls on the
- * right, saved as you change them.
+ * Settings, over the window: the five groups down the side (`page.ts`), real
+ * controls on the right, saved as you change them.
  */
 export interface SettingsPanel {
   kind: 'settings'
-  /** A group id, or `accounts`. */
+  /** One of the groups (`GROUPS`), `accounts` or `updates`. */
   category: string
+  /** Only the rows not at their default, whatever group each is in: `c`, and the box down the side. */
+  changed: boolean
+  /** The page's `Advanced · n` fold is open. */
+  advanced: boolean
+  /** One setting in full, by its path, opened with `?`: null while the page is a page. */
+  detail: string | null
   /** Which row of the category the keyboard is on. */
   row: number
   /** Lines of the form scrolled past: the panel's place in the one scroll area. */
@@ -101,14 +117,6 @@ export interface SettingsPanel {
 
 /** Lines a page key moves the form, which is a screenful of an ordinary terminal. */
 const PAGE = 10
-
-export const ACCOUNTS = 'accounts'
-/**
- * Keeping what Tade runs current: the programs it shells out to, and Tade
- * itself. A category like the others to whoever walks the side, and its own
- * page, because none of it is a value in a config file.
- */
-export const UPDATES = 'updates'
 
 /**
  * One row of the Updates page, in the order the page draws them — which is
@@ -184,7 +192,12 @@ export function updateActions(look: UpdatesShown | null, busy: boolean): UpdateA
 export function settingsPanel(category = 'agents', search = '', scope = ''): SettingsPanel {
   return {
     kind: 'settings',
-    category,
+    category: pageOf(category),
+    changed: false,
+    // A page asked for by a section nobody can see while it is folded, opens
+    // with its fold open: `voice` is the everyday rows, `task-bumps` the fold.
+    advanced: category === 'task-bumps',
+    detail: null,
     row: 0,
     scroll: 0,
     listScroll: 0,
@@ -204,19 +217,32 @@ export function settingsPanel(category = 'agents', search = '', scope = ''): Set
   }
 }
 
-/** The settings a panel is showing: a category's, or everything matching the search. */
+/**
+ * The settings a panel is showing: a page's, a search's, the changed ones, or
+ * one setting's detail — in the order the page draws them (`pageItems`).
+ */
 export function visibleSettings(panel: SettingsPanel, groups: readonly SettingGroup[]): Setting[] {
-  // Ranked, best first, and a setting in two groups once (`settingsSearched`).
-  if (panel.search.trim() !== '') {
-    return settingsSearched(groups, panel.search).map(({ setting }) => setting)
-  }
-  // A page that is one of many is one at a time, behind its selector: the group
-  // holds every project's rows, or every source's, and which of them you are
-  // configuring is the page's own question.
-  if (scopedGroup(panel.category, groups))
-    return scopedRows(panel.scope, panel.category, groups).rows
-  return groups.find((group) => group.id === panel.category)?.settings ?? []
+  return pageSettings(panel, groups)
 }
+
+/** Everything the keyboard can be on: the settings, the fold, the pages reached from here, the offer to ask. */
+export function visibleItems(panel: SettingsPanel, groups: readonly SettingGroup[]): PageItem[] {
+  return pageItems(panel, groups)
+}
+
+/** The scoped group a page is configuring one of at a time — Projects, Intake — or null. */
+export function scopedHere(
+  panel: SettingsPanel,
+  groups: readonly SettingGroup[],
+): SettingGroup | null {
+  if (panel.search !== '' || panel.changed || panel.detail !== null) return null
+  const page = pagesOf(groups).find((one) => one.id === panel.category)
+  const section = page?.sections.find((one) => one.scoped)
+  return section ? scopedGroup(section.id, groups) : null
+}
+
+/** What `ask-tade` hands the window: the words a search did not find. */
+export const ASK_TADE = 'ask-tade'
 
 /**
  * Choices a setting offers in a list: its own options, or the models of the
@@ -353,8 +379,10 @@ function alsoWriting(panel: SettingsPanel, outcome: PanelOutcome, write: string)
  * can open, so a rule here protected nothing and made moving a key to a
  * second machine a retype.
  */
-function copyHere(panel: SettingsPanel, rows: readonly Setting[]): PanelOutcome {
-  const path = panel.editing?.path ?? rows[panel.row]?.path
+function copyHere(panel: SettingsPanel, items: readonly PageItem[]): PanelOutcome {
+  const rows = items.flatMap((one) => (one.kind === 'setting' ? [one.setting] : []))
+  const at = items[panel.row]
+  const path = panel.editing?.path ?? (at?.kind === 'setting' ? at.setting.path : undefined)
   const setting = rows.find((row) => row.path === path)
   if (!setting) return stay(panel)
   const value = panel.editing?.text ?? setting.value
@@ -397,8 +425,10 @@ function settingsPress(
   inputs: PanelInputs,
 ): PanelOutcome {
   const groups = inputs.settings ?? []
-  const rows = visibleSettings(panel, groups)
-  const here = rows[panel.row]
+  const items = visibleItems(panel, groups)
+  const rows = items.flatMap((one) => (one.kind === 'setting' ? [one.setting] : []))
+  const item = items[panel.row]
+  const here = item?.kind === 'setting' ? item.setting : undefined
 
   // Pressing the key you want is the whole of choosing it.
   if (panel.capture) {
@@ -416,7 +446,7 @@ function settingsPress(
   // is a window you have to learn twice.
   if (key !== undefined) {
     const named = normalKey(key)
-    if (named === 'ctrl+shift+c' || named === 'super+c') return copyHere(panel, rows)
+    if (named === 'ctrl+shift+c' || named === 'super+c') return copyHere(panel, items)
   }
 
   if (panel.dropdown) {
@@ -487,16 +517,29 @@ function settingsPress(
     return stay(panel)
   }
 
-  if (key === 'escape') return close
+  // Escape steps back out of what was opened on the page before it closes it:
+  // a setting's detail, then the Changed filter, and only then the page.
+  if (key === 'escape') {
+    if (panel.detail !== null) return back(panel, groups)
+    if (panel.changed) return stay({ ...panel, changed: false, row: 0, scroll: 0 })
+    return close
+  }
   if (key === 'ctrl+f' || data === '/') return stay({ ...panel, focus: 'search' })
+  // Only what is not at its default, wherever it lives — the box down the side.
+  if (data === 'c' && panel.detail === null) return changedOnly(panel, !panel.changed)
+  // What one setting is, in full: its default, who may change it, every project's own answer.
+  if (data === '?' && here && panel.focus === 'form') return detailOf(panel, here.path)
+  if (panel.detail !== null && data === 'r' && here && here.value !== '')
+    return settle(panel, here.path, '')
 
   // The selector at the top of a page that is one of many: ←→ walks them, and
   // ↓ goes into that one's settings. A pane of its own, kept above the form
   // rather than in it, because a selector that scrolls away is one you cannot
   // see the answer of while you read the rows under it.
   if (panel.focus === 'scopes') {
-    const names = scopesOf(panel.category, groups).map((one) => one.id)
-    const here = scopeHere(panel.scope, panel.category, groups) ?? ''
+    const section = scopedHere(panel, groups)?.id ?? ''
+    const names = scopesOf(section, groups).map((one) => one.id)
+    const here = scopeHere(panel.scope, section, groups) ?? ''
     const at = Math.max(0, names.indexOf(here))
     if (key === 'left' || key === 'right') {
       const next = names[(at + (key === 'right' ? 1 : -1) + names.length) % names.length]
@@ -509,11 +552,11 @@ function settingsPress(
   }
 
   if (panel.focus === 'categories') {
-    const ids = [...groups.filter(isAPage).map((group) => group.id), ACCOUNTS, UPDATES]
-    const at = Math.max(0, ids.indexOf(panel.category))
+    const ids: string[] = pagesOf(groups).map((group) => group.id)
+    const at = Math.max(0, ids.indexOf(sideOfPanel(panel)))
     if (key === 'down' || key === 'up') {
       const next = ids[(at + (key === 'down' ? 1 : -1) + ids.length) % ids.length] ?? panel.category
-      return stay({ ...panel, category: next, row: 0, scope: '' })
+      return stay(onPage(panel, next))
     }
     if (key === 'right' || key === 'tab' || key === 'enter')
       return stay({ ...panel, focus: 'form', row: 0 })
@@ -521,13 +564,13 @@ function settingsPress(
   }
 
   // The form.
-  const count = panel.search
-    ? rows.length
-    : panel.category === ACCOUNTS
+  const own = !panel.search && !panel.changed && panel.detail === null
+  const count =
+    own && panel.category === ACCOUNTS
       ? (inputs.accountActions ?? []).length
-      : panel.category === UPDATES
+      : own && panel.category === UPDATES
         ? (inputs.updateActions ?? []).length
-        : rows.length
+        : items.length
   if (key === 'tab' || key === 'shift+tab') return stay({ ...panel, focus: 'categories' })
   // A page key reads on rather than walking: the form goes by a screenful and
   // the keyboard stays where it was, which is the wheel's half of the move
@@ -539,25 +582,126 @@ function settingsPress(
     return stay({ ...panel, row: Math.min(Math.max(0, count - 1), panel.row + 1) })
   if (key === 'up') {
     if (panel.row > 0) return stay({ ...panel, row: panel.row - 1 })
-    const selector = !panel.search && scopedGroup(panel.category, groups) !== null
+    const selector = scopedHere(panel, groups) !== null
     return stay({ ...panel, focus: selector ? 'scopes' : 'search' })
   }
-  if (panel.category === ACCOUNTS && !panel.search) {
+  if (panel.category === ACCOUNTS && own) {
     const action = (inputs.accountActions ?? [])[panel.row]
     return key === 'enter' && action ? accountChoice(panel, action.id) : stay(panel)
   }
-  if (panel.category === UPDATES && !panel.search) {
+  if (panel.category === UPDATES && own) {
     const action = (inputs.updateActions ?? [])[panel.row]
     return key === 'enter' && action
       ? { panel: { ...panel, saved: null, error: null }, submit: true, choice: action.id }
       : stay(panel)
   }
+  if (item?.kind === 'fold')
+    return key === 'enter' || key === 'right' || key === 'left' || key === 'space'
+      ? stay({ ...panel, advanced: !panel.advanced })
+      : stay(panel)
+  if (item?.kind === 'link') return key === 'enter' ? stay(onPage(panel, item.to)) : stay(panel)
+  if (item?.kind === 'ask') return key === 'enter' ? askTade(panel) : stay(panel)
   if (!here) return key === 'left' ? stay({ ...panel, focus: 'categories' }) : stay(panel)
+  // A search finds a setting; enter goes to it, on its own page, where the rows
+  // around it are the ones it belongs with. Its arrows still change it here.
+  if (panel.search && key === 'enter') return goTo(panel, here.path, groups)
   const suggested =
     !panel.search && /^[1-3]$/.test(data)
       ? (here as SuggestedSetting).suggestions?.choices[Number(data) - 1]
       : undefined
   return suggested ? chooseSuggestion(panel, here.path, suggested.value) : operate(panel, here, key)
+}
+
+/** The page `category` is, from its top, nothing filtered and nothing open. */
+function onPage(panel: SettingsPanel, category: string): SettingsPanel {
+  return {
+    ...panel,
+    category,
+    row: 0,
+    scroll: 0,
+    scope: '',
+    search: '',
+    changed: false,
+    detail: null,
+    advanced: false,
+    editing: null,
+    dropdown: null,
+  }
+}
+
+/** The side's row the panel is on: its page's own, or the group it is reached from. */
+function sideOfPanel(panel: SettingsPanel): string {
+  return panel.category === ACCOUNTS
+    ? 'models-and-money'
+    : panel.category === UPDATES
+      ? 'tade-itself'
+      : panel.category
+}
+
+/** The Changed filter, on or off, from the first row. */
+function changedOnly(panel: SettingsPanel, on: boolean): PanelOutcome {
+  return stay({
+    ...panel,
+    changed: on,
+    detail: null,
+    search: '',
+    row: 0,
+    scroll: 0,
+    focus: 'form',
+    editing: null,
+    dropdown: null,
+  })
+}
+
+/** One setting's detail, opened on its first row. */
+function detailOf(panel: SettingsPanel, path: string): PanelOutcome {
+  return stay({
+    ...panel,
+    detail: path,
+    row: 0,
+    scroll: 0,
+    focus: 'form',
+    editing: null,
+    dropdown: null,
+  })
+}
+
+/** Out of a setting's detail, back on the row it was opened from. */
+function back(panel: SettingsPanel, groups: readonly SettingGroup[]): PanelOutcome {
+  const was = { ...panel, detail: null, editing: null, dropdown: null }
+  const at = visibleItems(was, groups).findIndex(
+    (one) => one.kind === 'setting' && one.setting.path === panel.detail,
+  )
+  return stay({ ...was, row: Math.max(0, at), scroll: 0 })
+}
+
+/**
+ * A setting found by a search, on its own page: the group it lives in, the
+ * project it is about, and the fold open where it is behind it.
+ */
+function goTo(panel: SettingsPanel, path: string, groups: readonly SettingGroup[]): PanelOutcome {
+  for (const page of pagesOf(groups)) {
+    for (const section of page.sections) {
+      const setting = section.settings.find((one) => one.path === path)
+      if (!setting) continue
+      const there = {
+        ...onPage(panel, page.id),
+        scope: setting.scope ?? '',
+        advanced: setting.advanced === true,
+        focus: 'form' as const,
+      }
+      const at = visibleItems(there, groups).findIndex(
+        (one) => one.kind === 'setting' && one.setting.path === path,
+      )
+      return stay({ ...there, row: Math.max(0, at) })
+    }
+  }
+  return stay(panel)
+}
+
+/** The words a search did not find, handed to Tade, and the page closed so its answer is seen. */
+function askTade(panel: SettingsPanel): PanelOutcome {
+  return { panel, submit: true, choice: `${ASK_TADE}:${panel.search.trim()}` }
 }
 
 function chooseSuggestion(panel: SettingsPanel, path: string, value: string): PanelOutcome {
@@ -620,12 +764,13 @@ export function settingsClick(
   inputs: PanelInputs,
 ): PanelOutcome {
   const rows = visibleSettings(panel, inputs.settings ?? [])
+  const groups = inputs.settings ?? []
   // Every click but one on the field already open is leaving that field, and
   // leaving a field saves it. Answered once here rather than in each of a
   // dozen cases below, so the next case anybody adds cannot forget it.
   const write =
     panel.editing && control !== `edit:${panel.editing.path}` ? leavingField(panel, rows) : null
-  const outcome = clicked(panel, control, inputs, rows)
+  const outcome = clicked(panel, control, inputs, rows, groups)
   return write === null ? outcome : alsoWriting(panel, outcome, write)
 }
 
@@ -644,6 +789,7 @@ function clicked(
   control: string,
   inputs: PanelInputs,
   rows: readonly Setting[],
+  groups: readonly SettingGroup[],
 ): PanelOutcome {
   const [verb, ...rest] = control.split(':')
   const arg = rest.join(':')
@@ -683,16 +829,21 @@ function clicked(
     case 'search':
       return stay({ ...panel, focus: 'search' })
     case 'category':
-      return stay({
-        ...panel,
-        category: arg,
-        row: 0,
-        scope: '',
-        focus: 'form',
-        search: '',
-        editing: null,
-        dropdown: null,
-      })
+      return stay({ ...onPage(panel, arg), focus: 'form' })
+    case 'changed':
+      return changedOnly(panel, !panel.changed)
+    case 'fold':
+      return stay({ ...panel, advanced: !panel.advanced, focus: 'form' })
+    case 'detail':
+      return detailOf(panel, arg)
+    case 'back':
+      return back(panel, groups)
+    case 'reset':
+      return setting ? settle(panel, setting.path, '') : stay(panel)
+    case ASK_TADE:
+      return askTade(panel)
+    case 'go':
+      return goTo(panel, arg, groups)
     // Which project or source the page is configuring. The page starts again at
     // its first row: the rows are a different one's, so the row the keyboard
     // was on is not a row any more.
@@ -707,14 +858,22 @@ function clicked(
         dropdown: null,
       })
     case 'row': {
-      const at = rows.findIndex((row) => row.path === arg)
+      const at = visibleItems(panel, groups).findIndex(
+        (one) => one.kind === 'setting' && one.setting.path === arg,
+      )
       return stay({ ...panel, row: Math.max(0, at), focus: 'form' })
     }
     case 'suggest': {
       const value = arg.split('=')[1]
       return setting && value !== undefined
         ? chooseSuggestion(
-            { ...panel, row: rows.indexOf(setting), focus: 'form' },
+            {
+              ...panel,
+              row: visibleItems(panel, groups).findIndex(
+                (one) => one.kind === 'setting' && one.setting.path === setting.path,
+              ),
+              focus: 'form',
+            },
             setting.path,
             value,
           )
@@ -738,7 +897,22 @@ function clicked(
       // Clicking into the field you are already typing in is not a reason to
       // start it again: the text you have put there is the text that stays.
       if (panel.editing?.path === setting?.path) return stay(panel)
-      return setting ? typeInto(panel, setting) : stay(panel)
+      // Typing into a field is being on that setting: the line under it is its own.
+      return setting
+        ? typeInto(
+            {
+              ...panel,
+              focus: 'form',
+              row: Math.max(
+                0,
+                visibleItems(panel, groups).findIndex(
+                  (one) => one.kind === 'setting' && one.setting.path === setting.path,
+                ),
+              ),
+            },
+            setting,
+          )
+        : stay(panel)
     case 'drop':
       return setting
         ? stay({

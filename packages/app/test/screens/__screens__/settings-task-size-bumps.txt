@@ -1,31 +1,31 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  search settings            │ Task size bumps                                                                │────
- ▌ !│                             │                                                                                │    
- ▌  │  Agents             bypass █│▌Automatic bumps          ────████ on                                          █│    
-    │                            █│▌                         Automatically move eligible agents up one configured █│    
-   ⠋│  Models                    █│▌                         task size                                            █│    
-    │                            █│▌                                                                              █│    
-    │▌ Task size bumps           █│ Recorded fires · last 7 days                                                  █│    
- ▸ S│▌                           █│ Repeated failure         ────████ on                                          █│    
- ▸ A│  Orchestrator              █│   1 · Detect repeated failures of the same tool and problem                   █│    
- ▾ C│                            █│                                                                               █│    
-  M │  Queue                     █│ Failures to match          ‹   3   ›                                          █│    
-  A │                            █│                                                                               █│    
-  M │  Checks                    █│ Shared evidence window     ‹   15   ›    min                                  █│    
-    │                            █│                                                                               ▕│    
- ▾ F│  Voice                     █│ Failed correction        ────████ on                                          ▕│    
-   ▾│                            █│   0 · Detect the same failure on a new attempt after a delivered correction   ▕│    
-    │  Window                    █│                                                                               ▕│    
-    │                            █│ Same check failing       ────████ on                                          ▕│    
-   ▸│  Away view                 █│   0 · Detect repeated failures of an attributable required check              ▕│    
-    │                            █│                                                                               ▕│    
-━   │  Projects              ● 1 █│ Check failures in a row    ‹   3   ›                                          ▕│   ━
-    │                            █│                                                                               ▕│    
-    │  Journal                   █│ Jev circles              ────████ on                                          ▕│   ▕
-    │                            ▕│   2 · Surface Jev circles notices for a decision; a judge alone cannot move   ▕│   ▕
-    │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
+    │  find a setting…            │ Models & money                    what do they run on, as whom, for how much?  │────
+ ▌ !│ □ Changed only           5  │                                                                                │    
+ ▌  │                             │  Tade on its default · agents on their default · budget none · tokens none …   │    
+    │  How agents work           ▕│                                                                                │    
+   ⠋│    push never · approvals… ▕│                                                                               ▕│    
+    │                            ▕│                                                                               ▕│    
+    │▌ Models & money            ▕│ BUDGETS                                                                       ▕│    
+ ▸ S│▌   Tade on its default · … ▕│ Budget a day                      ‹   no budget   ›           ● checkout: 5 › ▕│    
+ ▸ A│▌                           ▕│                                                                               ▕│    
+ ▾ C│  Reaching you            ● ▕│ Tokens a day                      ‹   no budget   ›                           ▕│    
+  M │    away off · muted        ▕│                                                                               █│    
+  A │                            ▕│                                                                               █│    
+  M │  Projects              ▲ 1 ▕│ TASK SIZE BUMPS                                                               █│    
+    │    2 differ from machine   ▕│ Automatic bumps                 ────████ on                                   ▕│    
+ ▾ F│                            ▕│                                                                               ▕│    
+   ▾│  This machine            ● ▕│                                                                               ▕│    
+    │    laptop · awake          ▕│ ▾ Advanced · 25                                                               ▕│    
+    │                            ▕│                                                                               ▕│    
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │  Tade itself               ▕│ MODELS & MONEY                                                                ▕│    
+━   │    telemetry · extensions… ▕│▌Agent fallback model             no fallback                          ▾       ▕│   ━
+    │                            ▕│▌                                the model new agents move to when a request   ▕│    
+    │                            ▕│▌                                is refused on content policy, from the next … ▕│   ▕
+    │                            ▕│▌                                                                              ▕│   ▕
+    │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -33,8 +33,9 @@ describe('the away view, turned on from Settings', () => {
     await windowOver({ port })
     const button = find('Settings ')
     click(button.col + 1, button.row)
-    await until('the settings', () => terminal.written.includes('Away view'))
-    const category = find('Away view')
+    // The away view is under Reaching you.
+    await until('the settings', () => terminal.written.includes('Reaching you'))
+    const category = find('Reaching you')
     click(category.col + 1, category.row)
     await until('the away page', () => terminal.written.includes('Serve the away view'))
   }
@@ -117,9 +118,11 @@ describe('the away view, turned on from Settings', () => {
 
   it('waits for nothing to start again: no row on the page says it would', async () => {
     await onTheAwayPage(await freePort())
-    const page = screenOf(terminal.written).join('\n')
-    expect(page).toContain('Who can reach it')
-    expect(page).not.toContain('on restart')
+    // The page is Reaching you, whose voice rows do wait; the away view's do not.
+    const rows = screenOf(terminal.written)
+    expect(rows.join('\n')).toContain('Who can reach it')
+    for (const name of ['Serve the away view', 'Who can reach it', 'Public name', 'Passkey'])
+      expect(rows.find((row) => row.includes(name)) ?? '', name).not.toContain('on restart')
   })
 
   it('moves to a port typed on the page while it listens, and the code with it', async () => {
@@ -134,8 +137,19 @@ describe('the away view, turned on from Settings', () => {
     // The number, opened with enter, emptied and typed into as a person would,
     // and left with enter.
     const second = await freePort()
-    const port = find('Port')
-    click(port.col + 1, port.row)
+    // The port is behind the page's fold: found by its word, and enter goes to it.
+    const box = find('find a setting')
+    click(box.col + 1, box.row)
+    for (const key of 'port') terminal.press(key)
+    await until('found', () => screenOf(terminal.written).some((row) => row.includes('for “port”')))
+    // `reports` has `port` in it too, so the row is chosen by name, and enter goes to it.
+    const found = find('Port  ')
+    click(found.col + 1, found.row)
+    terminal.press('\r')
+    await until('the fold open', () =>
+      screenOf(terminal.written).some((row) => row.includes('▾ Advanced')),
+    )
+    // Enter has the keyboard on Port: enter again opens the number.
     terminal.press('\r')
     terminal.press('\x15')
     terminal.press(String(second))

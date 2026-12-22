@@ -1,0 +1,34 @@
+ ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
+    │  find a setting…            │ How agents work                                 what may they do without you?  │────
+ ▌ !│ □ Changed only           5  │                                                                                │    
+ ▌  │                             │  push never · approvals bypass · checks before push · red hold · wakes 8       │    
+    │▌ How agents work           ▕│                                                                                │    
+   ⠋│▌   push never · approvals… ▕│                                                                               ▕│    
+    │▌                           ▕│                                                                               ▕│    
+    │  Models & money            ▕│ HOW AGENTS WORK                                                               ▕│    
+ ▸ S│    Tade on its default · … ▕│▌Wakes in a row with nobody th…    ‹   8   ›                                   ▕│    
+ ▸ A│                            ▕│▌                                how many times in a row an agent that waits   ▕│    
+ ▾ C│  Reaching you            ● ▕│▌                                (tade_wait) is woken by itself with nobody i… ▕│    
+  M │    away off · muted        ▕│▌                                                                              ▕│    
+  A │                            ▕│                                                                               ▕│    
+  M │  Projects              ▲ 1 ▕│ CHECKS                                                                        ▕│    
+    │    2 differ from machine   ▕│ Full run                                                                      ▕│    
+ ▾ F│                            ▕│     ◉ as it comes (batched where the project has test:related)                ▕│    
+   ▾│  This machine            ● ▕│     ○ per-task                                                                ▕│    
+    │    laptop · awake          ▕│     ○ batched                                                                 █│    
+    │                            ▕│                                                                               █│    
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Show what CI says               ────████ on                                   █│    
+    │  Tade itself               ▕│                                                                               █│    
+━   │    telemetry · extensions… ▕│                                                                               █│   ━
+    │                            ▕│ QUEUE                                                                         █│    
+    │                            ▕│ Automated work on a full plan   ────████ on                                   █│   ▕
+    │                            ▕│                                                                               █│   ▕
+    │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
+    │                            ▕│                                                   Open config.yaml     Done    │   ▕
+ ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Extensions     Settings     Mute     Keep awake                    claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 

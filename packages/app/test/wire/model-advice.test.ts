@@ -22,6 +22,7 @@ import {
   settingsClick,
   settingsKey,
   settingsPanel,
+  visibleItems,
   visibleSettings,
 } from '../../src/panels/settings/state.ts'
 import type { Wiring } from '../../src/wire/context.ts'
@@ -84,6 +85,7 @@ describe('model suggestions through the settings and Inbox doors', () => {
       moveThinker: noop,
       openSetup: () => false,
       silence: noop,
+      ask: noop,
       accountAction: nothing,
       updateAction: nothing,
       testMicrophone: nothing,
@@ -128,7 +130,10 @@ describe('model suggestions through the settings and Inbox doors', () => {
     const groups = await w.settings.advisedRows()
     const inputs = w.settings.inputs()
     const rows = visibleSettings(panel, inputs.settings)
-    const row = rows.findIndex((one) => one.path === path)
+    // Where the keys are on it: the page's items, which lead with its link to Accounts.
+    const row = visibleItems(panel, inputs.settings).findIndex(
+      (one) => one.kind === 'setting' && one.setting.path === path,
+    )
     expect(groups.flatMap((one) => one.settings).find((one) => one.path === path)).toMatchObject({
       suggestions: {
         current: old,
@@ -139,7 +144,7 @@ describe('model suggestions through the settings and Inbox doors', () => {
         ],
       },
     })
-    const advised = rows[row] as SuggestedSetting
+    const advised = rows.find((one) => one.path === path) as SuggestedSetting
     expect(advised.suggestions?.current).toBe(old)
     const drawn = drawnAt('models', {
       settings: [{ ...groups.find((one) => one.id === 'models')!, settings: [advised] }],

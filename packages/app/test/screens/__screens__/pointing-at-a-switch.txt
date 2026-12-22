@@ -1,32 +1,32 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  search settings            │ Telemetry                                                                      │────
- ▌ !│                             │                                                                                │    
- ▌  │  Agents             bypass █│▌Send to                     $TADE_TELEMETRY_DSN, or nothing i…   ↻ on restart █│    
-    │                            █│▌                           a Sentry DSN of yours, from that project’s Client  █│    
-   ⠋│  Models                    █│▌                           Keys; it is an ingest endpoint, not a key          █│    
-    │                            █│▌                                                                              █│    
-    │  Task size bumps           █│ Crashes and warnings       ────████ on                           ↻ on restart █│    
- ▸ S│                            █│                                                                               █│    
- ▸ A│  Orchestrator              █│ What happened around them  ────████ on                           ↻ on restart █│    
- ▾ C│                            █│                                                                               █│    
-  M │  Queue                     █│ Numbers                    ────████ on                           ↻ on restart █│    
-  A │                            █│                                                                               █│    
-  M │  Checks                    █│ What agents do             ────████ on                           ↻ on restart █│    
-    │                            █│                                                                               █│    
- ▾ F│  Voice                     █│ How much of Tade is timed    ‹   0.1   ›                         ↻ on restart █│    
-   ▾│                            █│                                                                               █│    
-    │  Window                    █│ Read Sentry back           ────████ on                           ↻ on restart █│    
-    │                            █│                                                                               █│    
-   ▸│  Away view                 █│ Sentry organization         $SENTRY_ORG, or sentry-cli’s default              █│    
-    │                            █│                                                                               ▕│    
-━   │  Projects              ● 1 █│ Sentry projects             each project’s own name                           ▕│   ━
-    │                            █│                                                                               ▕│    
-    │  Journal                   █│ Your own Sentry             https://sentry.io                                 ▕│   ▕
+    │  find a setting…            │ Tade itself           what Tade reports, and the keys and extensions it holds  │────
+ ▌ !│ □ Changed only           5  │                                                                                │    
+ ▌  │                             │  sends to nothing                                                              │    
+    │  How agents work           ▕│                                                                                │    
+   ⠋│    push never · approvals… ▕│▌Updates ›                                                                     █│    
+    │                            ▕│▌                                                                              █│    
+    │  Models & money            ▕│ Send to                     $TADE_TELEMETRY_DSN, or nothing i…   ↻ on restart █│    
+ ▸ S│    Tade on its default · … ▕│                                                                               █│    
+ ▸ A│                            ▕│ Crashes and warnings       ────████ on                           ↻ on restart █│    
+ ▾ C│  Reaching you            ● ▕│                                                                               █│    
+  M │    away off · muted        ▕│ What happened around them  ────████ on                           ↻ on restart █│    
+  A │                            ▕│                                                                               █│    
+  M │  Projects              ▲ 1 ▕│ Numbers                    ────████ on                           ↻ on restart █│    
+    │    2 differ from machine   ▕│                                                                               █│    
+ ▾ F│                            ▕│ What agents do             ────████ on                           ↻ on restart █│    
+   ▾│  This machine            ● ▕│                                                                               █│    
+    │    laptop · awake          ▕│ Read Sentry back           ────████ on                           ↻ on restart █│    
+    │                            ▕│                                                                               █│    
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Sentry organization         $SENTRY_ORG, or sentry-cli’s default              ▕│    
+    │▌ Tade itself               ▕│                                                                               ▕│    
+━   │▌   telemetry · extensions… ▕│ Sentry projects             each project’s own name                           ▕│   ━
+    │▌                           ▕│                                                                               ▕│    
+    │                            ▕│ Your own Sentry             https://sentry.io                                 ▕│   ▕
     │                            ▕│                                                                               ▕│   ▕
-    │▌ Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
-    │▌                           ▕│                                                   Open config.yaml     Done    │   ▕
+    │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
+    │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                  type, or hold    ctrl   +   space   

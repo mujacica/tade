@@ -180,9 +180,10 @@ function settingsFacts(
   server = false,
 ) {
   const config = ConfigSchema.parse({
+    agents: { keep_awake: true },
     projects: {
-      checkout: { root: '~/src/checkout', budget: { usd_per_day: 5 } },
-      search: { root: '~/src/search' },
+      checkout: { root: '~/src/checkout', push: 'never', budget: { usd_per_day: 5 } },
+      search: { root: '~/src/search', push: 'never', checks: { before: 'off' } },
       infra: { root: '~/src/infra' },
     },
     surfaces: {
@@ -230,7 +231,7 @@ export const SETTINGS_SCREENS: Scenario[] = [
   {
     name: 'settings-task-size-bumps',
     about: 'Automatic task size bumps: detector switches, editable thresholds and recorded fires.',
-    state: { ...base(), panel: settingsPanel('task-bumps') },
+    state: { ...base(), panel: { ...settingsPanel('task-bumps'), row: 19 } },
     frame: frame({ panel: bumpFacts }),
   },
   {
@@ -241,8 +242,58 @@ export const SETTINGS_SCREENS: Scenario[] = [
   },
   {
     name: 'settings',
-    about: 'Settings over the window: categories down the side, real controls on the right.',
-    state: { ...base(), panel: { ...settingsPanel('voice'), row: 0 } },
+    about:
+      'Settings over the window: five groups down the side, each with what it says now; a ' +
+      'summary card with the safety rows on it; a ● beside anything not at its default, and ' +
+      'which projects answer differently, beside the machine’s own value.',
+    state: { ...base(), panel: { ...settingsPanel('how-agents-work'), row: 0 } },
+    frame: frame({ panel: settingsFacts() }),
+  },
+  {
+    name: 'settings-advanced',
+    about:
+      'A page’s Advanced fold, opened: the rows nobody needs to read past, under their groups.',
+    state: {
+      ...base(),
+      panel: { ...settingsPanel('how-agents-work'), advanced: true, row: 12, scroll: 40 },
+    },
+    frame: frame({ panel: settingsFacts() }),
+  },
+  {
+    name: 'settings-changed',
+    about: 'Changed only (`c`): every row not at its default, wherever each lives, and where.',
+    state: { ...base(), panel: { ...settingsPanel('how-agents-work'), changed: true, row: 0 } },
+    frame: frame({ panel: settingsFacts() }),
+  },
+  {
+    name: 'settings-detail',
+    about:
+      'One setting in full (`?`): the machine’s value, every project’s own answer under it, ' +
+      'what it means, its default, who may change it, its history and where it is in the file.',
+    state: { ...base(), panel: { ...settingsPanel('how-agents-work'), detail: 'agents.push' } },
+    frame: frame({
+      panel: {
+        ...settingsFacts(),
+        settingHistory: [
+          {
+            at: '2026-12-21T10:00:00.000Z',
+            path: 'projects.search.push',
+            by: 'orchestrator',
+            was: '',
+            now: 'never',
+            said: 'never push search',
+          },
+        ],
+      },
+    }),
+  },
+  {
+    name: 'settings-nothing-found',
+    about: 'A search nothing answers: it says so, and offers to ask Tade in the words typed.',
+    state: {
+      ...base(),
+      panel: { ...settingsPanel('how-agents-work', 'dark theme'), row: 0 },
+    },
     frame: frame({ panel: settingsFacts() }),
   },
   {
@@ -292,9 +343,9 @@ export const SETTINGS_SCREENS: Scenario[] = [
   {
     name: 'settings-searched',
     about:
-      'Words rather than a category: every setting that matches them, whatever page each lives ' +
-      'on, with the project named on the rows that are one project’s own.',
-    state: { ...base(), panel: { ...settingsPanel('agents', 'push'), row: 1 } },
+      'Words rather than a page: every setting that matches them, best first, each saying where ' +
+      'it lives — and, under them, Ask Tade.',
+    state: { ...base(), panel: { ...settingsPanel('agents', 'how long conversations'), row: 0 } },
     frame: frame({ panel: settingsFacts() }),
   },
   {

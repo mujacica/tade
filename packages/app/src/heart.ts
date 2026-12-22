@@ -111,7 +111,7 @@ import { reloadStopsOf } from './wire/window.ts'
 // subject never has to know there is more than one.
 
 /** The Settings page's half: what the accounts, models, sounds and clipboard of a screen answer. */
-export type SettingsFace = Omit<SettingsDeps, 'tellThinking' | 'moveThinker' | 'away'>
+export type SettingsFace = Omit<SettingsDeps, 'tellThinking' | 'moveThinker' | 'away' | 'ask'>
 /** An agent's menu and the line you type on: what a press in front of somebody reaches. */
 export type AgentsFace = Omit<AgentsDeps, 'useConfig' | 'changeQueue' | 'closesWhenDone'>
 /** Where the window was, written down as a project opens or closes. */
@@ -542,6 +542,7 @@ export class Heart {
         face.settings.silence()
       },
       away: () => this.away,
+      ask: (said) => this.orchestrator.say(said),
     })
     this.orchestrator = new Orchestrator(this.wire, {
       ...face.orchestrator,

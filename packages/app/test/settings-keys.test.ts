@@ -9,7 +9,7 @@ import {
   settingsClick,
   settingsKey,
   settingsPanel,
-  visibleSettings,
+  visibleItems,
   writeOf,
 } from '../src/panels/settings/state.ts'
 import { type PanelInputs, panelDismiss } from '../src/panels.ts'
@@ -46,8 +46,11 @@ const settingAt = (path: string) =>
 /** The panel as it stands with the keyboard on one setting, open for editing or not. */
 function on(path: string, over: Partial<SettingsPanel> = {}): SettingsPanel {
   const group = GROUPS.find((one) => one.settings.some((setting) => setting.path === path))
-  const panel = settingsPanel(group?.id ?? '')
-  const row = visibleSettings(panel, GROUPS).findIndex((setting) => setting.path === path)
+  // Its page, with the fold open where it is behind it.
+  const panel = { ...settingsPanel(group?.id ?? ''), advanced: true }
+  const row = visibleItems(panel, GROUPS).findIndex(
+    (item) => item.kind === 'setting' && item.setting.path === path,
+  )
   return { ...panel, row, ...over }
 }
 

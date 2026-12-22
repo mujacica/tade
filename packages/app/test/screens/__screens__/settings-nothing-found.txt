@@ -1,0 +1,34 @@
+ ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
+    │  dark theme                 │ Nothing for “dark theme”                                                       │────
+ ▌ !│ □ Changed only           5  │                                                                                │    
+ ▌  │                             │                                                                               ▕│    
+    │  How agents work           ▕│ ────────────────────────────────────────────────────────────────────────      ▕│    
+   ⠋│    push never · approvals… ▕│▌Nothing matches.  Ask Tade — it reads every setting and says which            ▕│    
+    │                            ▕│▌                                                                              ▕│    
+    │  Models & money            ▕│                                                                               ▕│    
+ ▸ S│    Tade on its default · … ▕│                                                                               ▕│    
+ ▸ A│                            ▕│                                                                               ▕│    
+ ▾ C│  Reaching you            ● ▕│                                                                               ▕│    
+  M │    away off · muted        ▕│                                                                               ▕│    
+  A │                            ▕│                                                                               ▕│    
+  M │  Projects              ▲ 1 ▕│                                                                               ▕│    
+    │    2 differ from machine   ▕│                                                                               ▕│    
+ ▾ F│                            ▕│                                                                               ▕│    
+   ▾│  This machine            ● ▕│                                                                               ▕│    
+    │    laptop · awake          ▕│                                                                               ▕│    
+    │                            ▕│                                                                               ▕│    
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │  Tade itself               ▕│                                                                               ▕│    
+━   │    telemetry · extensions… ▕│                                                                               ▕│   ━
+    │                            ▕│                                                                               ▕│    
+    │                            ▕│                                                                               ▕│   ▕
+    │                            ▕│                                                                               ▕│   ▕
+    │                            ▕│ ● not default · ↑↓ choose · enter go to it · esc clear                         │   ▕
+    │                            ▕│                                                   Open config.yaml     Done    │   ▕
+ ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Extensions     Settings     Mute     Keep awake                    claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 

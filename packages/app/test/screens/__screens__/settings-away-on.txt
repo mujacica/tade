@@ -1,61 +1,61 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  search settings            │ Away view                                                                      │────
- ▌ !│                             │                                                                                │    
- ▌  │  Agents             bypass ▕│▌Serve the away view       ────████ on                                         █│    
-    │                            ▕│▌                          on: listening while this window is open, with the   █│    
-   ⠋│  Models                    ▕│▌                          code to pair shown here                             █│    
-    │                            ▕│▌                                                                              █│    
-    │  Task size bumps           ▕│ ● On — this Mac and your tailnet reach it                           port 7654 █│    
- ▸ S│                            ▕│                                                                               █│    
- ▸ A│  Orchestrator              ▕│ THIS LAPTOP                                                                   █│    
- ▾ C│                            ▕│ http://localhost:7654                                            Open   Copy  █│    
-  M │  Queue                     ▕│ No pairing or passkey needed on this Mac.                                     █│    
-  A │                            ▕│ Also http://127.0.0.1:7654                                                    █│    
-  M │  Checks                    ▕│                                                                               █│    
-    │                            ▕│ PHONE & OTHER DEVICES                                                         █│    
- ▾ F│  Voice                     ▕│ https://studio.yak-bebop.ts.net                                               █│    
-   ▾│                            ▕│ Tailscale · pairing and a passkey are required                                █│    
-    │  Window                    ▕│ PAIR A DEVICE                                                       New code  █│    
+    │  find a setting…            │ Reaching you                 how does Tade get your attention, here and away?  │────
+ ▌ !│ □ Changed only           6  │                                                                                │    
+ ▌  │                             │  away on · muted · reach loopback · home network · public none · passkey 12…   │    
+    │  How agents work           ▕│                                                                                │    
+   ⠋│    push never · approvals… ▕│▌Push to talk               ctrl   +   space       Change…                     █│    
+    │                            ▕│▌                        ✓ hold works here                                     █│    
+    │  Models & money            ▕│▌                                                                              █│    
+ ▸ S│    Tade on its default · … ▕│ Mode                      ◉ Hold to talk     ○ Press to start, press to stop  █│    
+ ▸ A│                            ▕│                                                                               █│    
+ ▾ C│▌ Reaching you            ● ▕│ Speech to text           whisper · base.en · on this machine ▾   ↻ on restart █│    
+  M │▌   away on · muted         ▕│                                                                               █│    
+  A │▌                           ▕│ Microphone               MacBook Pro Microphone                ● ↻ on restart █│    
+  M │  Projects              ▲ 1 ▕│                         ▁▁▁▁▁▁▁▁▁▁▁▁▁▁    Test                                █│    
+    │    2 differ from machine   ▕│                                                                               █│    
+ ▾ F│                            ▕│ Muted                   ────████ on                                           █│    
+   ▾│  This machine            ● ▕│                                                                               █│    
+    │    laptop · awake          ▕│ Spoken replies          ────████ on                                           █│    
     │                            ▕│                                                                               █│    
-   ▸│▌ Away view                 ▕│                                                                               █│    
-    │▌                           ▕│      █▀▀▀▀▀█ ▄█▀█▀▄▀  ██ ▄▄█   █▀▀▀▀▀█                                        █│    
-    │  Projects              ● 1 ▕│      █ ███ █ █ ▄  ▄▄▄▀▄▀ ▀█▄▄█ █ ███ █                                        █│    
-    │                            ▕│      █ ▀▀▀ █  ▄    █ ▀▄█▀▄▄█▀▄ █ ▀▀▀ █                                        █│    
- ▸ N│  Journal                   ▕│      ▀▀▀▀▀▀▀ █ ▀▄█ █ █ █ ▀ █▄▀ ▀▀▀▀▀▀▀                                        █│    
- ▾ G│                            ▕│      ▀▄▄ ▄▄▀ █▄▀▄██▀▄ █▄▄  ▄█▀▀▀ ▄██▀                                         █│    
-   r│  Telemetry                 ▕│      █▀█▀█▀▀█▄▀▀▄█  █▄  ▄ ▀▄ ▀█▀▄█▄█▀                                         █│    
-   b│                            ▕│      ▀█  █ ▀▀▀▄▀▄▀▀▀ ██ ▀▄▄ ▀▀▄▀   ▄██                                        █│    
-   f│  Accounts              ● 1 ▕│      ▀ █▀ ▀▀▄▄▀▄ █  ▀ ▀ ▄█ █▄▀█▀█▄██▀▄                                        █│    
-   w│                            ▕│      ▄ ▄▄▀▀▀▄█▀▀▀▀  █ ▀ █▄ █▄▀█▄▀▀▄▄▄█                                        █│    
-   p│  Updates                   ▕│        ▀ ▀▀▀█▀ ▄ ▄ ██ ▀█▀▄ ▀▀ █▀▀▄██▄█                                        █│    
-    │                            ▕│      █ ▀▄▄█▀█ ▀▄ ▀ ▄█▀▀ █ █▀▄ █ ▄█▀ ▀▀                                        █│    
-    │                            ▕│      █  ██▄▀▀▀▄▄█▀▄▀▀▄ █▄█▀▄▄▄▄▄ ▀██▀▄                                        █│    
-    │                            ▕│      ▀▀▀▀  ▀▀▄▄ ▄▀█▄█▄ ██▀▄ ██▀▀▀█ ▄ ▄                                        █│    
-    │                            ▕│      █▀▀▀▀▀█  ▀▄ ▀ █▀ ▀▄▄█▀▄██ ▀ █▄█ ▄                                        █│    
-    │                            ▕│      █ ███ █  █▄███▀█▀▄ █▀ ▀ ██▀██▀▄█▄                                        █│    
-    │                            ▕│      █ ▀▀▀ █  █▄█▄  █▀ ▄█▄▀█▄▀  ██▀▄▀▀                                        █│    
-    │                            ▕│      ▀▀▀▀▀▀▀ ▀ ▀▀  ▀▀▀▀    ▀ ▀  ▀   ▀                                         █│    
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Interruptions             ‹   6   ›                              ↻ on restart █│    
+    │  Tade itself               ▕│                                                                               █│    
+    │    telemetry · extensions… ▕│ Quiet hours              22:00    to  07:00                    ● ↻ on restart █│    
     │                            ▕│                                                                               █│    
-    │                            ▕│                                                                               █│    
-    │                            ▕│                                                                               █│    
-    │                            ▕│ https://studio.yak-bebop.ts.net/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8   Open   Copy  ▕│    
-    │                            ▕│ Scan it with a phone’s camera, or open the link · 1:24 left                   ▕│    
+ ▸ N│                            ▕│                                                                               █│    
+ ▾ G│                            ▕│ NOTIFICATIONS                                                                 █│    
+   r│                            ▕│ Notifications           ████──── off                                          █│    
+   b│                            ▕│                                                                               █│    
+   f│                            ▕│ Inbox attention           ◉ full     ○ quiet     ○ off                        █│    
+   w│                            ▕│                                                                               █│    
+   p│                            ▕│                                                                               █│    
+    │                            ▕│ AWAY VIEW                                                                     █│    
+    │                            ▕│ Serve the away view     ────████ on                                         ● ▕│    
     │                            ▕│                                                                               ▕│    
-    │                            ▕│ DEVICES  1 paired · 1 connected                                               ▕│    
+    │                            ▕│ ● On — this Mac and your tailnet reach it                           port 7654 ▕│    
     │                            ▕│                                                                               ▕│    
-    │                            ▕│  ● iPhone  connected now                                            Sign out  ▕│    
-    │                            ▕│    phone · from your network · paired Fri 11 Sep 09:12                        ▕│    
+    │                            ▕│ THIS LAPTOP                                                                   ▕│    
+    │                            ▕│ http://localhost:7654                                            Open   Copy  ▕│    
+    │                            ▕│ No pairing or passkey needed on this Mac.                                     ▕│    
+    │                            ▕│ Also http://127.0.0.1:7654                                                    ▕│    
     │                            ▕│                                                                               ▕│    
-    │                            ▕│ an agent on this machine could pair itself            Disconnect everything   ▕│    
+    │                            ▕│ PHONE & OTHER DEVICES                                                         ▕│    
+    │                            ▕│ https://studio.yak-bebop.ts.net                                               ▕│    
+    │                            ▕│ Tailscale · pairing and a passkey are required                                ▕│    
+    │                            ▕│ PAIR A DEVICE                                                       New code  ▕│    
     │                            ▕│                                                                               ▕│    
-    │                            ▕│ Who can reach it            ◉ loopback     ○ lan                              ▕│    
-━   │                            ▕│                                                                               ▕│   ━
-    │                            ▕│ On your home network      ────████ on                                         ▕│    
-    │                            ▕│                                                                               ▕│   ▕
-    │                            ▕│ Port                        ‹   7654   ›                                      ▕│   ▕
-    │                            ▕│ ● Saved as you change it.                                                      │   ▕
+    │                            ▕│                                                                               ▕│    
+    │                            ▕│      █▀▀▀▀▀█ ▄█▀█▀▄▀  ██ ▄▄█   █▀▀▀▀▀█                                        ▕│    
+    │                            ▕│      █ ███ █ █ ▄  ▄▄▄▀▄▀ ▀█▄▄█ █ ███ █                                        ▕│    
+    │                            ▕│      █ ▀▀▀ █  ▄    █ ▀▄█▀▄▄█▀▄ █ ▀▀▀ █                                        ▕│    
+    │                            ▕│      ▀▀▀▀▀▀▀ █ ▀▄█ █ █ █ ▀ █▄▀ ▀▀▀▀▀▀▀                                        ▕│    
+    │                            ▕│      ▀▄▄ ▄▄▀ █▄▀▄██▀▄ █▄▄  ▄█▀▀▀ ▄██▀                                         ▕│    
+━   │                            ▕│      █▀█▀█▀▀█▄▀▀▄█  █▄  ▄ ▀▄ ▀█▀▄█▄█▀                                         ▕│   ━
+    │                            ▕│      ▀█  █ ▀▀▀▄▀▄▀▀▀ ██ ▀▄▄ ▀▀▄▀   ▄██                                        ▕│    
+    │                            ▕│      ▀ █▀ ▀▀▄▄▀▄ █  ▀ ▀ ▄█ █▄▀█▀█▄██▀▄                                        ▕│   ▕
+    │                            ▕│      ▄ ▄▄▀▀▀▄█▀▀▀▀  █ ▀ █▄ █▄▀█▄▀▀▄▄▄█                                        ▕│   ▕
+    │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

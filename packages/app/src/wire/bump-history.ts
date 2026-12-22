@@ -1,5 +1,6 @@
 import { inTime } from '@tade/web'
 import { BUMP_GROUP, BUMP_HISTORY_EVENTS, type BumpHistory, bumpHistory } from '../bump-history.ts'
+import { onSection } from '../panels/settings/page.ts'
 import type { Wiring } from './context.ts'
 
 const AGAIN_MS = 30_000
@@ -61,7 +62,7 @@ export function readBumps(wire: Wiring): Promise<Answer> {
 export function shownBumps(wire: Wiring): Answer | null {
   const look = () => {
     const panel = wire.state.panel
-    if (panel?.kind === 'settings' && panel.category === BUMP_GROUP && !panel.search) {
+    if (panel?.kind === 'settings' && onSection(panel, BUMP_GROUP) && panel.advanced) {
       void readBumps(wire)
     }
   }

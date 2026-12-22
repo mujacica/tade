@@ -1,22 +1,22 @@
  ▄▀   T A D E      checkout    search    infra      +        ctrl   +   space   
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ ╭─ Settings ───────────────────────────────── ~/.tade/config.yaml · esc ─╮tio
-   │  search settin…   │ Telemetry                                          │───
- ▌ │                   │                                                    │new
- ▌ │  Checks          ▕│ Send to                  $TADE_TELEMETRY_DSN…   ↻ █│   
+   │  find a settin…   │ Tade itself                                        │───
+ ▌ │ □ Changed only 5  │                                                    │new
+ ▌ │                   │  sends to nothing                                  │   
+   │  Reaching you  ● ▕│                                                    │   
+   │    away off · m… ▕│ Updates ›                                         █│   
    │                  ▕│                                                   █│   
-   │  Voice           ▕│▌Crashes and warnings    ────████ on             ↻ █│   
-   │                  ▕│▌  Tade’s crashes and warnings as issues, with     █│   
-   │  Window          ▕│▌  source lines from its files, never yours        █│╮  
- ▸ │                  █│▌                                                  ▕││  
- ▸ │  Away view       █│ What happened around …  ────████ on             ↻ ▕││  
- ▾ │                  █│                                                   ▕│╯  
-  M│  Projects    ● 1 █│ Numbers                 ────████ on             ↻ ▕│   
+   │  Projects    ▲ 1 ▕│▌Send to                  $TADE_TELEMETRY_DSN…   ↻ █│╮  
+ ▸ │    2 differ fro… █│▌  a Sentry DSN of yours, from that project’s      ▕││  
+ ▸ │                  █│▌  Client Keys; it is an ingest endpoint, not a k… ▕││  
+ ▾ │  This machine  ● █│▌                                                  ▕│╯  
+  M│    laptop · awa… █│ Crashes and warnings    ────████ on             ↻ ▕│   
 ━  │                  █│                                                   ▕│  ━
-   │  Journal         █│ What agents do          ────████ on             ↻ ▕│   
-   │                  █│                                                   ▕│  ▕
-   │▌ Telemetry       ▕│ ● Saved as you change it.                          │  ▕
-   │▌                 ▕│                       Open config.yaml     Done    │  ▕
+   │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  █│ What happened around …  ────████ on             ↻ ▕│   
+   │▌ Tade itself     █│                                                   ▕│  ▕
+   │▌   telemetry · … █│ ● not default · enter edit · ? meaning · / searc…  │  ▕
+   │▌                 █│                       Open config.yaml     Done    │  ▕
  ❯ ╰────────────────────────────────────────────────────────────────────────╯  ▕
 ────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                          type, or hold    ctrl   +   space   

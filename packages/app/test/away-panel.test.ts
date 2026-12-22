@@ -637,7 +637,9 @@ describe('on the Away page of Settings', () => {
     expect(codeShownOn(settingsPanel('away'))).toBe('settings')
     // A search's rows are every page's, and a code among them would be nobody's.
     expect(codeShownOn(settingsPanel('away', 'serve'))).toBeNull()
-    expect(codeShownOn(settingsPanel('voice'))).toBeNull()
+    // Another page, and the page with the Changed filter on, are not that page.
+    expect(codeShownOn(settingsPanel('checks'))).toBeNull()
+    expect(codeShownOn({ ...settingsPanel('away'), changed: true })).toBeNull()
     expect(codeShownOn(null)).toBeNull()
   })
 

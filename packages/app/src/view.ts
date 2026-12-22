@@ -293,6 +293,7 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     domain: extra.domain ?? null,
     connect: extra.connect ?? null,
     bumpHistory: extra.bumpHistory ?? null,
+    settingHistory: extra.settingHistory ?? null,
   })
   const panelWidth = Math.max(0, ...drawing.panel.rows.map((row) => widthOf(row)))
   // The wheel scrolls whatever panel it is over, anywhere on it: under every

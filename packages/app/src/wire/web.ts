@@ -81,6 +81,7 @@ import type { Frame } from '../frame.ts'
 import { approvalInFront, type ScheduleView } from '../model.ts'
 import { ASKING_FIRST, AWAY_CONTROLS, awayPanel, BEHIND_THE_PANEL } from '../panels/away/state.ts'
 import type { AwayView } from '../panels/away/view.ts'
+import { onSection } from '../panels/settings/page.ts'
 import type { PanelInputs } from '../panels.ts'
 import { scheduleViews } from '../queue.ts'
 import type { PlaceOffer, ServerSource } from '../servers.ts'
@@ -1047,7 +1048,7 @@ export class Away implements Subject {
     // Settings › Intake says where the guided pages that connect a source
     // are, and only this subject knows whether its door is up to serve them.
     const shown = this.wire.state.panel
-    if (shown?.kind === 'settings' && shown.category === 'intake' && shown.search === '') {
+    if (shown?.kind === 'settings' && onSection(shown, 'intake')) {
       return { connect: this.connectHere() }
     }
     if (codeShownOn(this.wire.state.panel) === null) return {}

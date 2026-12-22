@@ -57,7 +57,7 @@ describe('the window, and its settings', () => {
     expect(terminal.written).toContain('Models')
   })
 
-  it('opens size bumps from Models, edits them in place, and scrolls to recent model moves', async () => {
+  it('opens size bumps from Models & money, edits them in place, and scrolls to recent model moves', async () => {
     terminal.resize(138, 38)
     await client.log.append({
       type: 'task_bumped',
@@ -69,24 +69,27 @@ describe('the window, and its settings', () => {
     const settings = find('Settings ')
     click(settings.col + 1, settings.row)
     await until('the settings', () => terminal.written.includes('Where agents work'))
-    const models = find('Models')
-    click(models.col + 1, models.row)
-    await until('the Models shortcut', () =>
-      screenOf(terminal.written).some(
-        (line) => line.includes('Models') && line.lastIndexOf('Task size bumps') > 70,
-      ),
-    )
-    const lines = screenOf(terminal.written)
-    const row = lines.findIndex(
-      (line) => line.includes('Models') && line.lastIndexOf('Task size bumps') > 70,
-    )
-    click((lines[row]?.lastIndexOf('Task size bumps') ?? -1) + 1, row)
+    // Found by its words, and enter goes to it on its own page, Models & money.
+    terminal.press('/')
+    for (const key of 'automatic bumps') terminal.press(key)
+    await until('found', () => shown(terminal).includes('1 setting for'))
+    terminal.press('\r')
+    terminal.press('\r')
+    await until('its page', () => shown(terminal).includes('what do they run on'))
+    // The switch every detector is behind is an everyday row; the detectors are
+    // behind the page's fold, with what each has fired.
+    terminal.press('\r')
+    await until('bumps off', () => !client.config.workers.bump.enabled)
+    // The detectors are behind the page's fold: found by their words, enter
+    // goes to one with the fold open, and the keyboard on it.
+    terminal.press('/')
+    for (const key of 'repeated failure') terminal.press(key)
+    await until('found', () => shown(terminal).includes('for “repeated failure”'))
+    terminal.press('\r')
+    terminal.press('\r')
     await until('the detectors and their counts', () =>
       shown(terminal).includes('1 · Detect repeated failures'),
     )
-    terminal.press('\r')
-    await until('bumps off', () => !client.config.workers.bump.enabled)
-    terminal.press('\x1b[B')
     terminal.press('\r')
     await until('detector off', () => !client.config.workers.bump.repeated_failure)
     terminal.press('\x1b[B')
@@ -137,8 +140,12 @@ describe('the window, and its settings', () => {
     await until('the first frame', () => terminal.written.includes('Settings'))
     const button = find('Settings ')
     click(button.col + 1, button.row)
-    await until('the settings', () => terminal.written.includes('Accounts'))
-    const accounts = find('Accounts')
+    // Accounts is under Models & money, a link at the top of its page.
+    await until('the settings', () => terminal.written.includes('Models & money'))
+    const money = find('Models & money')
+    click(money.col + 1, money.row)
+    await until('the link to Accounts', () => terminal.written.includes('Accounts ›'))
+    const accounts = find('Accounts ›')
     click(accounts.col + 1, accounts.row)
     await until('the account to choose', () => terminal.written.includes('Use for new agents'))
     const use = find('Use for new agents')
@@ -172,8 +179,12 @@ describe('the window, and its settings', () => {
     await until('the first frame', () => terminal.written.includes('Settings'))
     const button = find('Settings ')
     click(button.col + 1, button.row)
-    await until('the settings', () => terminal.written.includes('Accounts'))
-    const accounts = find('Accounts')
+    // Accounts is under Models & money, a link at the top of its page.
+    await until('the settings', () => terminal.written.includes('Models & money'))
+    const money = find('Models & money')
+    click(money.col + 1, money.row)
+    await until('the link to Accounts', () => terminal.written.includes('Accounts ›'))
+    const accounts = find('Accounts ›')
     click(accounts.col + 1, accounts.row)
     await until('the account to remove', () => shown(terminal).includes('Remove'))
     const remove = find('Remove')
@@ -257,8 +268,12 @@ describe('the window, and its settings', () => {
     await until('the first frame', () => terminal.written.includes('Settings'))
     const button = find('Settings ')
     click(button.col + 1, button.row)
-    await until('the settings', () => terminal.written.includes('Accounts'))
-    const accounts = find('Accounts')
+    // Accounts is under Models & money, a link at the top of its page.
+    await until('the settings', () => terminal.written.includes('Models & money'))
+    const money = find('Models & money')
+    click(money.col + 1, money.row)
+    await until('the link to Accounts', () => terminal.written.includes('Accounts ›'))
+    const accounts = find('Accounts ›')
     click(accounts.col + 1, accounts.row)
     await until('both sign-ins', () => screenOf(terminal.written).join('\n').includes('solo@'))
     // Found from the bottom: Pi Durable's, under the other's.
@@ -295,8 +310,12 @@ describe('the window, and its settings', () => {
     await until('the first frame', () => terminal.written.includes('Settings'))
     const button = find('Settings ')
     click(button.col + 1, button.row)
-    await until('the settings', () => terminal.written.includes('Accounts'))
-    const accounts = find('Accounts')
+    // Accounts is under Models & money, a link at the top of its page.
+    await until('the settings', () => terminal.written.includes('Models & money'))
+    const money = find('Models & money')
+    click(money.col + 1, money.row)
+    await until('the link to Accounts', () => terminal.written.includes('Accounts ›'))
+    const accounts = find('Accounts ›')
     click(accounts.col + 1, accounts.row)
     await until('the account to move to', () =>
       terminal.written.includes('Use for the orchestrator'),
@@ -329,8 +348,12 @@ describe('the window, and its settings', () => {
     await until('the first frame', () => terminal.written.includes('Settings'))
     const button = find('Settings ')
     click(button.col + 1, button.row)
-    await until('the settings', () => terminal.written.includes('Accounts'))
-    const accounts = find('Accounts')
+    // Accounts is under Models & money, a link at the top of its page.
+    await until('the settings', () => terminal.written.includes('Models & money'))
+    const money = find('Models & money')
+    click(money.col + 1, money.row)
+    await until('the link to Accounts', () => terminal.written.includes('Accounts ›'))
+    const accounts = find('Accounts ›')
     click(accounts.col + 1, accounts.row)
     await until('the own sign-in to move to', () =>
       terminal.written.includes('Use for the orchestrator'),
@@ -391,8 +414,12 @@ describe('the window, and its settings', () => {
     await until('the first frame', () => terminal.written.includes('Settings'))
     const button = find('Settings ')
     click(button.col + 1, button.row)
-    await until('the settings', () => terminal.written.includes('Accounts'))
-    const accounts = find('Accounts')
+    // Accounts is under Models & money, a link at the top of its page.
+    await until('the settings', () => terminal.written.includes('Models & money'))
+    const money = find('Models & money')
+    click(money.col + 1, money.row)
+    await until('the link to Accounts', () => terminal.written.includes('Accounts ›'))
+    const accounts = find('Accounts ›')
     click(accounts.col + 1, accounts.row)
     await until('the account to move to', () =>
       terminal.written.includes('Use for the orchestrator'),
@@ -510,8 +537,9 @@ describe('the window, and its settings', () => {
     click(button.col + 1, button.row)
     // Every key anything asks for is one group, wherever the thing asking for
     // it lives: it is a key, and that is how people look for it.
-    await until('the settings', () => terminal.written.includes('Keys and tokens'))
-    const category = find('Keys and tokens')
+    // Keys and tokens are under Tade itself, the link row at the bottom.
+    await until('the settings', () => terminal.written.includes('Tade itself'))
+    const category = find('Tade itself')
     click(category.col + 1, category.row)
     await until('the field', () =>
       screenOf(terminal.written).some((row) => row.includes('Weather api key')),
@@ -547,8 +575,8 @@ describe('the window, and its settings', () => {
     await until('the first frame', () => terminal.written.includes('Settings'))
     const reopened = find('Settings ')
     click(reopened.col + 1, reopened.row)
-    await until('the settings', () => terminal.written.includes('Keys and tokens'))
-    const keys = find('Keys and tokens')
+    await until('the settings', () => terminal.written.includes('Tade itself'))
+    const keys = find('Tade itself')
     click(keys.col + 1, keys.row)
     await until('the key', () => terminal.written.includes('wk_0123456789'))
   })
@@ -566,7 +594,8 @@ describe('the window, and its settings', () => {
     const button = find('Settings ')
     click(button.col + 1, button.row)
     await until('the settings', () => terminal.written.includes('Where agents work'))
-    const category = find('Telemetry')
+    // Telemetry is under Tade itself, the link row at the bottom.
+    const category = find('Tade itself')
     click(category.col + 1, category.row)
     await until('the field', () =>
       screenOf(terminal.written).some((row) => row.includes('Send to')),
@@ -599,10 +628,15 @@ describe('the window, and its settings', () => {
     const again = find('Settings ')
     click(again.col + 1, again.row)
     await until('the settings', () => terminal.written.includes('Where agents work'))
-    const telemetry = find('Telemetry')
+    const telemetry = find('Tade itself')
     click(telemetry.col + 1, telemetry.row)
     await until('the field', () =>
       screenOf(terminal.written).some((row) => row.includes('Send to')),
+    )
+    // On it: the page opens on its link to Updates, and Send to is under it.
+    terminal.press('\x1b[B')
+    await until('on the field', () =>
+      screenOf(terminal.written).some((row) => row.includes(DSN.slice(0, 30))),
     )
     // Drawn as itself, and the whole of it: a DSN is an ingest endpoint, not a
     // key, and seventy characters you cannot read are seventy characters you
@@ -648,8 +682,9 @@ describe('the window, and its settings', () => {
     await until('the first frame', () => terminal.written.includes('Settings'))
     const button = find('Settings ')
     click(button.col + 1, button.row)
-    await until('the settings', () => terminal.written.includes('Keys and tokens'))
-    const category = find('Keys and tokens')
+    // Keys and tokens are under Tade itself, the link row at the bottom.
+    await until('the settings', () => terminal.written.includes('Tade itself'))
+    const category = find('Tade itself')
     click(category.col + 1, category.row)
     await until('the field', () =>
       screenOf(terminal.written).some((row) => row.includes('Weather api key')),
@@ -696,8 +731,9 @@ describe('the window, and its settings', () => {
     await until('the first frame', () => terminal.written.includes('Settings'))
     const button = find('Settings ')
     click(button.col + 1, button.row)
-    await until('the settings', () => terminal.written.includes('Keys and tokens'))
-    const category = find('Keys and tokens')
+    // Keys and tokens are under Tade itself, the link row at the bottom.
+    await until('the settings', () => terminal.written.includes('Tade itself'))
+    const category = find('Tade itself')
     click(category.col + 1, category.row)
     await until('the field', () =>
       screenOf(terminal.written).some((row) => row.includes('Weather api key')),
@@ -762,7 +798,8 @@ describe('the window, and its settings', () => {
     const button = find('Settings ')
     click(button.col + 1, button.row)
     await until('the settings', () => terminal.written.includes('Where agents work'))
-    const category = find('Telemetry')
+    // Telemetry is under Tade itself, the link row at the bottom.
+    const category = find('Tade itself')
     click(category.col + 1, category.row)
     await until('the field', () =>
       screenOf(terminal.written).some((row) => row.includes('Sentry projects')),
@@ -801,7 +838,8 @@ describe('the window, and its settings', () => {
     const button = find('Settings ')
     click(button.col + 1, button.row)
     await until('the settings', () => terminal.written.includes('Where agents work'))
-    const category = find('Telemetry')
+    // Telemetry is under Tade itself, the link row at the bottom.
+    const category = find('Tade itself')
     click(category.col + 1, category.row)
     await until('the field', () =>
       screenOf(terminal.written).some((row) => row.includes('Sentry projects')),
@@ -876,7 +914,8 @@ describe('the window, and its settings', () => {
     const button = find('Settings ')
     click(button.col + 1, button.row)
     await until('the settings', () => terminal.written.includes('Where agents work'))
-    const page = find('Orchestrator')
+    // The one you talk to is under Models & money.
+    const page = find('Models & money')
     click(page.col + 1, page.row)
     // The whole screen replayed rather than what changed since, because the
     // fields are found by where they are drawn.
@@ -886,7 +925,7 @@ describe('the window, and its settings', () => {
       const row = rows.findIndex(
         // ` Model ` or, where the keyboard is on it, `▌Model `.
         (line) =>
-          (line.includes(` ${title} `) || line.includes(`▌${title} `)) &&
+          (line.includes(` ${title}  `) || line.includes(`▌${title}  `)) &&
           line.includes('the harness decides'),
       )
       return { row, col: rows[row]?.indexOf('the harness decides') ?? -1 }

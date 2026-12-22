@@ -1,31 +1,31 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  push                       │ Matching “push”                                                                │────
- ▌ !│                             │                                                                                │    
- ▌  │  Agents             bypass █│ What agents push                  never                                ▾      █│    
-    │                            █│                                                                               █│    
-   ⠋│  Models                    █│▌Checks needed before              push                                 ▾      █│    
-    │                            █│▌                                 when a push or commit needs a green run      █│    
-    │  Task size bumps           █│▌                                 behind it — held only under approvals.mode … █│    
- ▸ S│                            █│▌                                                                              █│    
- ▸ A│  Orchestrator              █│ Full run                                                                      █│    
- ▾ C│                            █│     ◉ as it comes (batched where the project has test:related)                █│    
-  M │  Queue                     █│     ○ per-task                                                                █│    
-  A │                            █│     ○ batched                                                                 █│    
-  M │  Checks                    █│                                                                               █│    
-    │                            █│ Push to talk                        ctrl   +   space       Change…            █│    
- ▾ F│  Voice                     █│                                                                               █│    
-   ▾│                            █│ Mode                                                                          ▕│    
-    │  Window                    █│     ◉ Hold to talk                                                            ▕│    
-    │                            █│     ○ Press to start, press to stop                                           ▕│    
-   ▸│  Away view                 █│                                                                               ▕│    
-    │                            █│ Notification signing key          generated when it is first needed           ▕│    
-━   │  Projects              ● 1 █│                                                                               ▕│   ━
-    │                            █│ A PAIRED DEVICE MAY                                                           ▕│    
-    │  Journal                   █│ Act                              ────████ on                                  ▕│   ▕
+    │  how long conversations     │ 1 setting for “how long conversations”                                         │────
+ ▌ !│ □ Changed only           5  │                                                                                │    
+ ▌  │                             │▌Conversations of removed tasks   14 days, 10 GB                               ▕│    
+    │  How agents work           ▕│▌                                This machine › Journal — how long a removed   ▕│    
+   ⠋│    push never · approvals… ▕│▌                                task’s agent conversation is kept compressed… ▕│    
+    │                            ▕│▌                                                                              ▕│    
+    │  Models & money            ▕│                                                                               ▕│    
+ ▸ S│    Tade on its default · … ▕│ ────────────────────────────────────────────────────────────────────────      ▕│    
+ ▸ A│                            ▕│ Not it?  Ask Tade — it reads every setting and says which                     ▕│    
+ ▾ C│  Reaching you            ● ▕│                                                                               ▕│    
+  M │    away off · muted        ▕│                                                                               ▕│    
+  A │                            ▕│                                                                               ▕│    
+  M │  Projects              ▲ 1 ▕│                                                                               ▕│    
+    │    2 differ from machine   ▕│                                                                               ▕│    
+ ▾ F│                            ▕│                                                                               ▕│    
+   ▾│  This machine            ● ▕│                                                                               ▕│    
+    │    laptop · awake          ▕│                                                                               ▕│    
+    │                            ▕│                                                                               ▕│    
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │  Tade itself               ▕│                                                                               ▕│    
+━   │    telemetry · extensions… ▕│                                                                               ▕│   ━
+    │                            ▕│                                                                               ▕│    
     │                            ▕│                                                                               ▕│   ▕
-    │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
+    │                            ▕│                                                                               ▕│   ▕
+    │                            ▕│ ● not default · ↑↓ choose · enter go to it · esc clear                         │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

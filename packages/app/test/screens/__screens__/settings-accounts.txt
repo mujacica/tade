@@ -1,32 +1,32 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  search settings            │ Accounts                                                                       │────
- ▌ !│                             │                                                                                │    
- ▌  │  Models                    ▕│ Your sign-ins                                                                 ▕│    
-    │                            ▕│ ▸ its own sign-in       ● you@example.com · max · 34% of 5h · 3 agents        ▕│    
-   ⠋│  Task size bumps           █│     Sign in again…     Sign out     Name it…                                  ▕│    
-    │                            █│   work                  ○ not signed in yet                                   ▕│    
-    │  Orchestrator              █│                         new agents in infra                                   ▕│    
- ▸ S│                            █│     Sign in…     Use for new agents     Remove                                ▕│    
- ▸ A│  Queue                     █│                                                                               ▕│    
- ▾ C│                            █│     Add an account…     Add an API-key account…                               ▕│    
-  M │  Checks                    █│                                                                               ▕│    
-  A │                            █│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕│    
-  M │  Voice                     █│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕│    
-    │                            █│ them. To keep one out of the file, export its variable instead, which wins    ▕│    
- ▾ F│  Window                    █│ and is never written down, or leave this unset.                               ▕│    
-   ▾│                            █│                                                                               ▕│    
-    │  Away view                 █│                                                                               ▕│    
-    │                            █│                                                                               ▕│    
-   ▸│  Projects              ● 1 █│                                                                               ▕│    
-    │                            █│                                                                               ▕│    
-━   │  Journal                   █│                                                                               ▕│   ━
-    │                            █│                                                                               ▕│    
-    │  Telemetry                 █│                                                                               ▕│   ▕
-    │                            █│                                                                               ▕│   ▕
-    │▌ Accounts              ● 1 █│ ● Saved as you change it.                                                      │   ▕
-    │▌                           ▕│                                                   Open config.yaml     Done    │   ▕
+    │  find a setting…            │ Accounts                                                                       │────
+ ▌ !│ □ Changed only           5  │                                                                                │    
+ ▌  │                             │ Your sign-ins                                                                 ▕│    
+    │  How agents work           ▕│ ▸ its own sign-in       ● you@example.com · max · 34% of 5h · 3 agents        ▕│    
+   ⠋│    push never · approvals… ▕│     Sign in again…     Sign out     Name it…                                  ▕│    
+    │                            ▕│   work                  ○ not signed in yet                                   ▕│    
+    │▌ Models & money            ▕│                         new agents in infra                                   ▕│    
+ ▸ S│▌   Tade on its default · … ▕│     Sign in…     Use for new agents     Remove                                ▕│    
+ ▸ A│▌                           ▕│                                                                               ▕│    
+ ▾ C│  Reaching you            ● ▕│     Add an account…     Add an API-key account…                               ▕│    
+  M │    away off · muted        ▕│                                                                               ▕│    
+  A │                            ▕│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕│    
+  M │  Projects              ▲ 1 ▕│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕│    
+    │    2 differ from machine   ▕│ them. To keep one out of the file, export its variable instead, which wins    ▕│    
+ ▾ F│                            ▕│ and is never written down, or leave this unset.                               ▕│    
+   ▾│  This machine            ● ▕│                                                                               ▕│    
+    │    laptop · awake          ▕│                                                                               ▕│    
+    │                            ▕│                                                                               ▕│    
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │  Tade itself               ▕│                                                                               ▕│    
+━   │    telemetry · extensions… ▕│                                                                               ▕│   ━
+    │                            ▕│                                                                               ▕│    
+    │                            ▕│                                                                               ▕│   ▕
+    │                            ▕│                                                                               ▕│   ▕
+    │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
+    │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                  type, or hold    ctrl   +   space   

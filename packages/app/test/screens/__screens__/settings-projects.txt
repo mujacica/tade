@@ -1,31 +1,31 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  search settings            │ Projects                                                                       │────
- ▌ !│                             │ for   checkout    search    infra                                              │    
- ▌  │  Agents             bypass █│                                                                                │    
-    │                            █│ Where the repository is   ~/src/search                           ↻ on restart █│    
-   ⠋│  Models                    █│                                                                               █│    
-    │                            █│ Shown as                  search                                              █│    
-    │  Task size bumps           █│                                                                               █│    
- ▸ S│                            █│ Brief                     none                                   ↻ on restart █│    
- ▸ A│  Orchestrator              █│                                                                               █│    
- ▾ C│                            █│ Where agents work                                                             █│    
-  M │  Queue                     █│     ◉ as all projects do (checkout)                                           █│    
-  A │                            █│     ○ checkout                                                                █│    
-  M │  Checks                    █│     ○ worktree                                                                █│    
-    │                            █│                                                                               ▕│    
- ▾ F│  Voice                     █│▌What agents push          never                                ▾              ▕│    
-   ▾│                            █│▌                         never: nothing of search reaches its remote; branch: ▕│    
-    │  Window                    █│▌                         agents push the branch they are on; branch-and-revi… ▕│    
-    │                            █│▌                                                                              ▕│    
-   ▸│  Away view                 █│ Worktree setup            what the project says                               ▕│    
-    │                            █│                                                                               ▕│    
-━   │▌ Projects              ● 1 █│ Setup deadline             ‹   10   ›    minutes                              ▕│   ━
-    │▌                           █│                                                                               ▕│    
-    │  Journal                   █│ Agents at once             ‹   as many as are started   ›                     ▕│   ▕
+    │  find a setting…            │ Projects                                what is different about this project?  │────
+ ▌ !│ □ Changed only           5  │ for   checkout    search    infra                                              │    
+ ▌  │                             │                                                                                │    
+    │  How agents work           ▕│ Where the repository is   ~/src/search                           ↻ on restart █│    
+   ⠋│    push never · approvals… ▕│                                                                               █│    
+    │                            ▕│ Shown as                  search                                              █│    
+    │  Models & money            ▕│                                                                               █│    
+ ▸ S│    Tade on its default · … ▕│ Brief                     none                                   ↻ on restart █│    
+ ▸ A│                            ▕│                                                                               █│    
+ ▾ C│  Reaching you            ● ▕│ Where agents work                                                             █│    
+  M │    away off · muted        ▕│     ◉ as all projects do (checkout)                                           █│    
+  A │                            ▕│     ○ checkout                                                                █│    
+  M │▌ Projects              ▲ 1 ▕│     ○ worktree                                                                █│    
+    │▌   2 differ from machine   ▕│                                                                               █│    
+ ▾ F│▌                           ▕│▌What agents push          never                                ▾              █│    
+   ▾│  This machine            ● ▕│▌                         never: nothing of search reaches its remote; branch: ▕│    
+    │    laptop · awake          ▕│▌                         agents push the branch they are on; branch-and-revi… ▕│    
+    │                            ▕│▌                                                                              ▕│    
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Worktree setup            what the project says                               ▕│    
+    │  Tade itself               ▕│                                                                               ▕│    
+━   │    telemetry · extensions… ▕│ Agents at once             ‹   as many as are started   ›                     ▕│   ━
+    │                            ▕│                                                                               ▕│    
+    │                            ▕│ Close agents when done     ◉ as all projects do (off)     ○ on     ○ off      ▕│   ▕
     │                            ▕│                                                                               ▕│   ▕
-    │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
+    │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

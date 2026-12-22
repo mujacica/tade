@@ -40,8 +40,9 @@ describe('a public name, in the window', () => {
     await until('the first frame', () => terminal.written.includes('Settings'))
     const button = find('Settings ')
     click(button.col + 1, button.row)
-    await until('the settings', () => terminal.written.includes('Away view'))
-    const category = find('Away view')
+    // The away view is under Reaching you.
+    await until('the settings', () => terminal.written.includes('Reaching you'))
+    const category = find('Reaching you')
     click(category.col + 1, category.row)
     await until('the link', () => terminal.written.includes('https://tade.example.com/pair#'))
     await until('why nothing listens for Caddy', () =>

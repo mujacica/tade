@@ -36,6 +36,7 @@ import { saidRead } from './said/view.ts'
 import { search } from './search/view.ts'
 import type { AccountShown } from './settings/accounts.ts'
 import type { ConnectView } from './settings/connect.ts'
+import type { HistoryShown } from './settings/detail.ts'
 import type { DomainView } from './settings/domain.ts'
 import type { Choice, UpdatesShown } from './settings/state.ts'
 import { settings } from './settings/view.ts'
@@ -124,6 +125,8 @@ export interface PanelContext {
   settings: readonly SettingGroup[]
   /** Recorded task size bumps and detector fires; absent until the journal answers. */
   bumpHistory?: BumpHistory | 'unavailable' | null
+  /** What was done to the setting whose detail is open, out of the journal. */
+  settingHistory?: HistoryShown | null
   /** Every account agents can run as, each harness's own sign-in first. */
   accounts: readonly AccountShown[]
   /**

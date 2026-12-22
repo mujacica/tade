@@ -17,9 +17,9 @@ describe('the Projects page, which is one project at a time', () => {
     // own: everything that project answers for itself, in one place, written
     // by the same writer. It was three pages — Projects, Checks per project
     // and Budgets — each listing every project.
-    const shown = visibleSettings(settingsPanel(PROJECTS, '', 'checkout'), groups).map(
-      (setting) => setting.path,
-    )
+    // With its fold open: everything it answers, the rarely changed after the rest.
+    const page = { ...settingsPanel(PROJECTS, '', 'checkout'), advanced: true }
+    const shown = visibleSettings(page, groups).map((setting) => setting.path)
     expect(shown).toEqual([
       'projects.checkout.root',
       'projects.checkout.title',
@@ -27,7 +27,6 @@ describe('the Projects page, which is one project at a time', () => {
       'projects.checkout.workspace',
       'projects.checkout.push',
       'projects.checkout.prepare.command',
-      'projects.checkout.prepare.deadline_minutes',
       'projects.checkout.max_parallel',
       'projects.checkout.close_when_done',
       'projects.checkout.sync',
@@ -35,9 +34,11 @@ describe('the Projects page, which is one project at a time', () => {
       'projects.checkout.checks.before',
       'projects.checkout.checks.on_red',
       'projects.checkout.budget.tokens_per_day',
+      'projects.checkout.checks.only',
+      // Behind `Advanced · n`.
+      'projects.checkout.prepare.deadline_minutes',
       'projects.checkout.checks.full',
       'projects.checkout.checks.ci',
-      'projects.checkout.checks.only',
       'projects.checkout.checks.parallel',
     ])
     // And only that project's: the row beside it is somebody else's budget.
@@ -135,9 +136,10 @@ describe('the Intake page, which is one source at a time', () => {
   })
 
   it('shows one source’s own rows, under the surface’s own switch', () => {
-    const shown = visibleSettings(settingsPanel(INTAKE, '', 'linear'), groups).map(
-      (setting) => setting.path,
-    )
+    // The Server page: intake's rows first, then the server's own (boxes, retention).
+    const shown = visibleSettings(settingsPanel(INTAKE, '', 'linear'), groups)
+      .map((setting) => setting.path)
+      .filter((path) => path.startsWith('surfaces.intake'))
     expect(shown).toEqual([
       // On every source's page, because every source is behind it.
       'surfaces.intake.enabled',
@@ -213,8 +215,10 @@ describe('the Accounts page', () => {
     canSignIn: true,
   }
   it('is this machine’s alone: no tabs, and up from the first press goes to the search', () => {
-    const rows = plainRows(drawnAt('accounts', { accounts: [ACCOUNT] }))
-    expect(rows.some((row) => row.includes('laptop'))).toBe(false)
+    const drawn = drawnAt('accounts', { accounts: [ACCOUNT] })
+    expect(
+      drawn.hits.some((hit) => hit.target.kind === 'control' && hit.target.id.startsWith('scope:')),
+    ).toBe(false)
     const up = panelKey(panelFor('accounts', { focus: 'form', row: 0 }), 'up', '', {
       settings: groups,
       accountActions: [],

@@ -1,31 +1,31 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  search settings            │ Intake                                                                         │────
- ▌ !│                             │ from  GitHub    Linear                                                         │    
- ▌  │  Agents             bypass █│                                                                                │    
-    │                            █│ Accept work from outside       ────████ on                                    █│    
-   ⠋│  Models                    █│                                                                               █│    
-    │                            █│ Connect GitHub                                                Open     Copy   █│    
-    │  Task size bumps           █│   http://localhost:7654/connect                                               █│    
- ▸ S│                            █│   here, or from another machine through `ssh -L 7654:localhost:7654`          █│    
- ▸ A│  Orchestrator              █│                                                                               █│    
- ▾ C│                            █│▌Accept requests                ────████ on                                    █│    
-  M │  Queue                     █│▌                               on: requests github hands over may become work █│    
-  A │                            █│▌                               in the projects below; off: they are read and… █│    
-  M │  Checks                    █│▌                                                                              █│    
-    │                            █│ Projects it may make work in    checkout                                      █│    
- ▾ F│  Voice                     █│                                                                               █│    
-   ▾│                            █│ Whose requests count            kim                                           █│    
-    │  Window                    █│                                                                               █│    
-    │                            █│ What an accepted request does    ◉ propose     ○ queue                        █│    
-   ▸│  Away view                 █│                                                                               █│    
-    │                            █│ Template                        github-bug                                    █│    
-━   │▌ Intake                    █│                                                                               █│   ━
-    │▌                           ▕│ Which document it fills         the obvious one                               ▕│    
-    │  Projects              ● 1 ▕│                                                                               ▕│   ▕
-    │                            ▕│ Say a status back              ████──── off                                   ▕│   ▕
-    │  Journal                   ▕│ ● Saved as you change it.                                                      │   ▕
+    │  find a setting…            │ Server                    what a Tade Server lets its boxes and its intake do  │────
+ ▌ !│ □ Changed only          12  │                                                                                │    
+ ▌  │                             │  intake on · what a server’s boxes may reach none · what one person may spe…   │    
+    │  How agents work           ▕│ from  GitHub    Linear                                                         │    
+   ⠋│    push never · approvals… ▕│                                                                                │    
+    │                            ▕│ Accept work from outside                ────████ on                         ● █│    
+    │  Models & money            ▕│                                                                               █│    
+ ▸ S│    Tade on its default · … ▕│ Connect GitHub                                                Open     Copy   █│    
+ ▸ A│                            ▕│   http://localhost:7654/connect                                               █│    
+ ▾ C│  Reaching you            ● ▕│   here, or from another machine through `ssh -L 7654:localhost:7654`          █│    
+  M │    away off · muted        ▕│                                                                               █│    
+  A │                            ▕│▌Accept requests                         ────████ on                         ● █│    
+  M │  Projects              ▲ 1 ▕│▌                                        on: requests github hands over may    █│    
+    │    2 differ from machine   ▕│▌                                        become work in the projects below; o… ▕│    
+ ▾ F│                            ▕│▌                                                                              ▕│    
+   ▾│  This machine            ● ▕│ Projects it may make work in             checkout                           ● ▕│    
+    │    laptop · awake          ▕│                                                                               ▕│    
+    │                            ▕│ Whose requests count                     kim                                ● ▕│    
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │  Tade itself               ▕│ What an accepted request does             ◉ propose     ○ queue               ▕│    
+━   │    telemetry · extensions… ▕│                                                                               ▕│   ━
+    │                            ▕│ Template                                 github-bug                         ● ▕│    
+    │▌ Server                  ● ▕│                                                                               ▕│   ▕
+    │▌   intake on · what a ser… ▕│ Which document it fills                  the obvious one                      ▕│   ▕
+    │▌                           ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

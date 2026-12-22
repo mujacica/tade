@@ -32,14 +32,17 @@ import {
   withoutCopies,
 } from '@tade/core'
 import type { SuggestedSetting } from '@tade/core/model-suggestions'
-import { isCredential } from '@tade/web'
+import { inTime, isCredential } from '@tade/web'
 import { CREDENTIAL, foldConfigChanges } from '@tade/workbench/config-changes'
 import { BUMP_GROUP } from '../bump-history.ts'
 import type { Frame } from '../frame.ts'
 import { checkTalkKey } from '../keys.ts'
 import { withTranscript } from '../model.ts'
+import type { HistoryShown } from '../panels/settings/detail.ts'
 import { LOOK_AGAIN } from '../panels/settings/domain.ts'
+import { onSection, pageOf } from '../panels/settings/page.ts'
 import {
+  ASK_TADE,
   actsOf,
   DONE,
   SET_UP,
@@ -116,6 +119,8 @@ export interface SettingsDeps {
   openSetup(extension: string): boolean
   /** Muted now: cut off what is being said and drop what was queued behind it. */
   silence(): void
+  /** Say this to the orchestrator, as the person: what a search could not find, asked of Tade. */
+  ask(said: string): void
   /** Add, sign into or forget an account, from the Accounts page. */
   accountAction(choice: string): Promise<void>
   /** Install or reload, from the Updates page. */
@@ -151,6 +156,8 @@ export class Settings implements Subject {
   /** A fold under way, so a slow disk never stacks beats; and what last stopped one (`fold`). */
   private folding: Promise<void> | null = null
   private foldTrouble: string | null = null
+  /** What the journal says was done to the setting whose detail is open, by its path. */
+  private historyShown: { path: string; shown: HistoryShown } | null = null
   /** Model thinking levels learned lazily on write when no live `Routes` catalog was supplied. */
   private learnedLevels: Record<string, readonly ThinkingLevel[]> = {}
 
@@ -174,7 +181,7 @@ export class Settings implements Subject {
       return { talkKey: talk.key, talkMode: talk.mode, releases: this.deps.releases() }
     }
     if (panel?.kind !== 'settings') return {}
-    if (panel.category === 'models' || panel.category === 'orchestrator') void this.advisor.look()
+    if (panel.category === pageOf('models')) void this.advisor.look()
     const settings = this.advisor.rows(this.rows(), true)
     return {
       settings,
@@ -183,10 +190,33 @@ export class Settings implements Subject {
       releases: this.deps.releases(),
       budgetWarnings: 0,
       domain: this.domainShown(panel, settings),
-      ...(panel.category === BUMP_GROUP && !panel.search
+      ...(onSection(panel, BUMP_GROUP) && panel.advanced
         ? { bumpHistory: shownBumps(this.wire) }
         : {}),
+      ...(panel.detail !== null ? { settingHistory: this.historyOf(panel.detail) } : {}),
     }
+  }
+
+  /**
+   * What was done to the setting a detail is open on, asked of the journal
+   * once for each one opened and drawn when it answers: a fold over its
+   * `config_changed` lines, never a tally kept here.
+   */
+  private historyOf(path: string): HistoryShown {
+    if (this.historyShown?.path === path) return this.historyShown.shown
+    const asked = { path, shown: 'reading' as HistoryShown }
+    this.historyShown = asked
+    void inTime(this.history(path), HISTORY_MS, null)
+      .then((changes) => {
+        asked.shown = changes ?? 'unavailable'
+      })
+      .catch((err: unknown) => {
+        // Said, and the detail says it could not read the journal.
+        this.wire.note(err)
+        asked.shown = 'unavailable'
+      })
+      .finally(() => this.wire.draw())
+    return asked.shown
   }
 
   /**
@@ -306,6 +336,10 @@ export class Settings implements Subject {
       await this.deps.openFile(this.path)
       return
     }
+    if (choice.startsWith(`${ASK_TADE}:`)) {
+      this.askTade(choice.slice(ASK_TADE.length + 1))
+      return
+    }
     if (choice.startsWith('copy:')) {
       await this.copied(panel, choice.slice('copy:'.length))
       return
@@ -332,6 +366,19 @@ export class Settings implements Subject {
     if (choice === 'mic-test') await this.deps.testMicrophone()
     if (choice === LOOK_AGAIN) this.domain.again()
     if (choice.startsWith('away-')) await this.deps.away().carry(choice)
+  }
+
+  /**
+   * What a search did not find, asked of the orchestrator in the person's own
+   * words — what they typed, said as theirs because it is: the page closes so
+   * its answer is what they see. Its `tade_settings` reads every row and
+   * understands phrasing a search cannot.
+   */
+  private askTade(words: string): void {
+    this.wire.put({ ...this.wire.state, panel: null })
+    this.wire.draw()
+    const said = words === '' ? 'Which setting do I want?' : `Which setting is ${words}?`
+    this.deps.ask(said)
   }
 
   /**
@@ -1043,6 +1090,8 @@ const ACCOUNT_ROW =
 
 /** Which account the orchestrator runs as: a row of its own, and a button on the Accounts page. */
 const OWN_ACCOUNT = 'orchestrator.account'
+/** How long a setting's detail waits for the journal before it says it could not read it. */
+const HISTORY_MS = 2_000
 
 /** A name as two writes of it compare: case, spaces and a final dot aside. */
 function named(name: string): string {

@@ -19,6 +19,7 @@ import {
   type Tickets,
 } from '@tade/web'
 import type { AwayDevice, AwayView } from '../panels/away/view.ts'
+import { onSection } from '../panels/settings/page.ts'
 import type { Panel } from '../panels.ts'
 
 // What the pairing panel draws, and where a phone should go to reach this
@@ -223,7 +224,7 @@ export function publicOf(facts: PanelFacts): AwayView['public'] {
  */
 export function codeShownOn(panel: Panel | null): 'panel' | 'settings' | null {
   if (panel?.kind === 'away') return 'panel'
-  const page = panel?.kind === 'settings' && panel.category === 'away' && panel.search === ''
+  const page = panel?.kind === 'settings' && onSection(panel, 'away')
   return page ? 'settings' : null
 }
 

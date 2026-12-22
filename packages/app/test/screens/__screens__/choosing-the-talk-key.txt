@@ -1,31 +1,31 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  search settings            │ Voice                                                                          │────
- ▌ !│                             │                                                                                │    
- ▌  │  Agents             byp╭─ Push to talk ─────────────────────────────────────── esc ─╮                       ▕│    
-    │                        │                                                            │                       ▕│    
-   ⠋│  Models                │            Press the keys you want to hold to talk.        │                       ▕│    
-    │                        │                                                            │press to stop          ▕│    
-    │  Task size bumps       │                        ctrl   +   r                        │                       ▕│    
- ▸ S│                        │                                                            │          ↻ on restart ▕│    
- ▸ A│  Orchestrator          │ ▲ Pi and most shells search history with ctrl+r.           │                       ▕│    
- ▾ C│                        │   While Tade holds it, your agents never see it.           │          ↻ on restart ▕│    
-  M │  Queue                 │                                                            │                       ▕│    
-  A │                        │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │          ↻ on restart ▕│    
-  M │  Checks                │ Not a key that types a character.                          │                       ▕│    
-    │                        │                                                            │          ↻ on restart ▕│    
- ▾ F│▌ Voice                 │                        Try another     Use ctrl+r anyway   │                       ▕│    
-   ▾│▌                       ╰────────────────────────────────────────────────────────────╯                       ▕│    
-    │  Window                    █│ Muted           ────████ on                                                   ▕│    
-    │                            █│                                                                               ▕│    
-   ▸│  Away view                 █│ Spoken replies  ────████ on                                                   ▕│    
-    │                            █│                                                                               ▕│    
-━   │  Projects              ● 1 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│   ━
-    │                            █│                                                                               ▕│    
-    │  Journal                   █│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│   ▕
+    │  find a setting…            │ Reaching you                 how does Tade get your attention, here and away?  │────
+ ▌ !│ □ Changed only           5  │                                                                                │    
+ ▌  │                        ╭─ Push to talk ─────────────────────────────────────── esc ─╮lic none · passkey 1…   │    
+    │  How agents work       │                                                            │                        │    
+   ⠋│    push never · approva│            Press the keys you want to hold to talk.        │e…                     █│    
+    │                        │                                                            │                       █│    
+    │  Models & money        │                        ctrl   +   r                        │                       █│    
+ ▸ S│    Tade on its default │                                                            │ start, press to stop  █│    
+ ▸ A│                        │ ▲ Pi and most shells search history with ctrl+r.           │                       █│    
+ ▾ C│▌ Reaching you          │   While Tade holds it, your agents never see it.           │chine ▾   ↻ on restart █│    
+  M │▌   away off · muted    │                                                            │                       █│    
+  A │▌                       │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │        ● ↻ on restart █│    
+  M │  Projects              │ Not a key that types a character.                          │                       ▕│    
+    │    2 differ from machin│                                                            │                       ▕│    
+ ▾ F│                        │                        Try another     Use ctrl+r anyway   │                       ▕│    
+   ▾│  This machine          ╰────────────────────────────────────────────────────────────╯                       ▕│    
+    │    laptop · awake          ▕│ Spoken replies          ────████ on                                           ▕│    
+    │                            ▕│                                                                               ▕│    
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Interruptions             ‹   6   ›                              ↻ on restart ▕│    
+    │  Tade itself               ▕│                                                                               ▕│    
+━   │    telemetry · extensions… ▕│ Quiet hours              22:00    to  07:00                    ● ↻ on restart ▕│   ━
+    │                            ▕│                                                                               ▕│    
     │                            ▕│                                                                               ▕│   ▕
-    │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
+    │                            ▕│ NOTIFICATIONS                                                                 ▕│   ▕
+    │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

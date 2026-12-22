@@ -27,6 +27,7 @@ const NOTHING_ELSE: SettingsDeps = {
   setupChanged: () => {},
   openSetup: () => false,
   silence: () => {},
+  ask: () => {},
   accountAction: () => Promise.resolve(),
   updateAction: () => Promise.resolve(),
   testMicrophone: () => Promise.resolve(),

@@ -1,11 +1,12 @@
 import { sliceByColumn, stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui'
-import { ConfigSchema, isAPage, settingsOf } from '@tade/core'
+import { ConfigSchema, inGroups, settingsOf } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { pressable, type Target } from '../src/hits.ts'
 import { cap, sideWidth } from '../src/panels/cells.ts'
 import { drawPanel, type PanelContext } from '../src/panels/context.ts'
 import { ITEM } from '../src/panels/frame.ts'
-import { visibleSettings } from '../src/panels/settings/state.ts'
+import { pageOf, sideOf as sideOfPage } from '../src/panels/settings/page.ts'
+import { visibleItems, visibleSettings } from '../src/panels/settings/state.ts'
 import { formLayout } from '../src/panels/settings/view.ts'
 import type { Drawn } from '../src/ui.ts'
 import { context, drawnAt, GROUPS, panelFor, plainRows, WIDTHS } from './settings-panel.ts'
@@ -17,7 +18,7 @@ import { context, drawnAt, GROUPS, panelFor, plainRows, WIDTHS } from './setting
 // anything, and that everything you can click says so under the pointer.
 // The two pages that are one of many are `settings-scopes.test.ts`.
 
-const CATEGORIES = [...GROUPS.filter(isAPage).map((group) => group.id), 'accounts', 'updates']
+const CATEGORIES = [...inGroups(GROUPS).map((group) => group.id), 'accounts', 'updates']
 
 /** What the Updates page would have read off this machine and the registries. */
 const LOOK = {
@@ -148,12 +149,17 @@ describe('what the menu down the side is', () => {
     const width = visibleWidth(plainRows(drawn)[0] ?? '')
     const side = sideWidth(width - 2)
     for (const category of CATEGORIES) {
+      // The side's own row of it: a page reached from another has a link there too.
       const mine = drawn.hits.filter(
-        (hit) => hit.target.kind === 'control' && hit.target.id === `category:${category}`,
+        (hit) =>
+          hit.target.kind === 'control' &&
+          hit.target.id === `category:${category}` &&
+          hit.from <= side,
       )
       if (mine.length === 0) continue
+      // Its name, the line of what it says now, and the row under them.
       const where = [...new Set(mine.map((hit) => hit.row))]
-      expect(where.length, category).toBe(ITEM)
+      expect(where.length, category).toBe(ITEM + 1)
       // Each of those rows has the whole list under it, so there is no half of
       // an item that does nothing.
       for (const row of where) {
@@ -262,16 +268,16 @@ describe('the settings form at any width', () => {
   })
 
   it('puts the group heading over its settings, with no paragraph between', () => {
-    const drawn = drawnAt('telemetry', { width: 80, height: 26 })
+    const drawn = drawnAt('tade-itself', { width: 80, height: 26 })
     const rows = plainRows(drawn)
     const said = rows
-      .slice(1, 6)
+      .slice(1, 10)
       .map((row) => row.trim())
       .join(' ')
-    // The heading, then the first setting. What the group is about is still
-    // written down — it is half of what the search box matches on — and is
-    // not three lines of prose over every page.
-    expect(said).toContain('Telemetry')
+    // The heading, its card, then the first setting. What the group is about
+    // is still written down — it is half of what the search box matches on —
+    // and is not three lines of prose over every page.
+    expect(said).toContain('Tade itself')
     expect(said).not.toContain('Tade reporting its own trouble')
     expect(said).toContain('Send to')
     // Cut where it has to be, and never past the edge.
@@ -290,7 +296,7 @@ describe('the settings form at any width', () => {
       const drawn = drawnAt(
         'telemetry',
         { width, height: 30 },
-        panelFor('telemetry', { editing: { path: 'telemetry.dsn', text: dsn } }),
+        panelFor('telemetry', { row: 1, editing: { path: 'telemetry.dsn', text: dsn } }),
       )
       const rows = plainRows(drawn)
       const widths = new Set(rows.map((row) => visibleWidth(row)))
@@ -311,8 +317,9 @@ describe('the settings form at any width', () => {
     // The setting you are on writes its value out; the page is not a wall of
     // everybody's values, so standing elsewhere leaves the field saying what a
     // field forty columns wide can say — the end of it, behind an ellipsis.
-    expect(readAcross(at(0), dsn)).toBe(dsn)
-    expect(at(2).join('\n')).not.toContain(dsn.slice(0, 24))
+    // Row 0 is the Updates page it reaches; the DSN is the first setting.
+    expect(readAcross(at(1), dsn)).toBe(dsn)
+    expect(at(3).join('\n')).not.toContain(dsn.slice(0, 24))
     expect(at(2).join('\n')).toContain('sentry.io/4505')
   })
 
@@ -328,16 +335,14 @@ describe('the settings form at any width', () => {
   })
 
   it('follows the row you are on through a group longer than the panel', () => {
-    const models = GROUPS.find((group) => group.id === 'models')
-    if (!models) throw new Error('no models group')
-    const last = models.settings.length - 1
-    const drawn = drawnAt(
-      'models',
-      { height: 18 },
-      panelFor('models', { row: last, focus: 'form' }),
-    )
+    const panel = panelFor('models', { focus: 'form', advanced: true })
+    const items = visibleItems(panel, GROUPS)
+    const last = items.length - 1
+    const item = items[last]
+    if (item?.kind !== 'setting') throw new Error('the page ends on a setting')
+    const drawn = drawnAt('models', { height: 18 }, { ...panel, row: last })
     const shown = plainRows(drawn).join('\n')
-    expect(shown).toContain(cap(models.settings[last]?.title ?? '', 20))
+    expect(shown).toContain(cap(item.setting.title, 20))
   })
 
   it('has no Shortcuts page: the keys sheet changes them, and search still finds them', () => {
@@ -362,8 +367,8 @@ describe('what the pointer says in settings', () => {
       const targets: Target[] = []
       for (const hit of rest.hits) {
         if (!pressable(hit.target) || hit.target.kind !== 'control') continue
-        // The category you are in is already lit, by being the one you are in.
-        if (hit.target.id === `category:${category}`) continue
+        // The group you are in is already lit, by being the one you are in.
+        if (hit.target.id === `category:${sideOfPage(pageOf(category))}`) continue
         if (!targets.some((one) => JSON.stringify(one) === JSON.stringify(hit.target)))
           targets.push(hit.target)
       }
@@ -444,8 +449,8 @@ describe('the list a setting drops', () => {
   /** What a list opened on `path` offers, with the keyboard on another row of the page. */
   const offered = (category: string, path: string, row: number): string[] => {
     const { popups } = drawPanel(
-      panelFor(category, { row, dropdown: { path, query: '', index: 0 } }),
-      context({ settings: groups, choices: models }),
+      panelFor(category, { row, advanced: true, dropdown: { path, query: '', index: 0 } }),
+      context({ settings: groups, choices: models, height: 90 }),
     )
     expect(popups, path).toHaveLength(1)
     return (popups[0]?.drawn.hits ?? []).flatMap(({ target }) =>
@@ -459,7 +464,8 @@ describe('the list a setting drops', () => {
     // There is no Harness row to choose from: one harness, and it is Tade's
     // business. Once there was, and its list was dropped into the model field.
     const rows = visibleSettings(panelFor('orchestrator'), groups).map((one) => one.path)
-    expect(rows[0]).toBe('orchestrator.model')
+    // Under Models & money, the agents' first and then the one you talk to.
+    expect(rows).toContain('orchestrator.model')
     expect(rows).not.toContain('orchestrator.harness')
     expect(offered('orchestrator', 'orchestrator.model', 0)).toEqual(['anthropic/claude-opus-5'])
     expect(offered('orchestrator', 'orchestrator.thinking', 0)).toEqual([...DURABLE])
@@ -469,27 +475,31 @@ describe('the list a setting drops', () => {
     // Agent model and Agent thinking: the same questions for new agents, and
     // the same bug once there was a harness row beside them — thinking dropped the models, and the model
     // field dropped the harnesses once the keyboard had walked down to them.
-    const rows = visibleSettings(panelFor('models'), groups).map((one) => one.path)
-    // One harness, so no other harness's defaults under it.
+    const page = { ...panelFor('models'), advanced: true }
+    const rows = visibleSettings(page, groups)
+      .map((one) => one.path)
+      .filter((path) => path.startsWith('workers.routes') || path.startsWith('workers.s'))
+    // One harness, so no other harness's defaults under it — the everyday rows,
+    // then what the fold holds.
     expect(rows).toEqual([
       'workers.routes.default.model',
-      'workers.routes.default.fallback',
       'workers.routes.default.thinking',
       'workers.sizes.small.model',
       'workers.sizes.small.thinking',
-      'workers.sizes.small.provider',
-      'workers.sizes.small.account',
       'workers.sizes.medium.model',
       'workers.sizes.medium.thinking',
-      'workers.sizes.medium.provider',
-      'workers.sizes.medium.account',
       'workers.sizes.large.model',
       'workers.sizes.large.thinking',
-      'workers.sizes.large.provider',
-      'workers.sizes.large.account',
       // No harness row: there is one, and nobody chooses it.
       // Moving work off a plan running low, drawn before there is a second account.
       'workers.swap.enabled',
+      'workers.routes.default.fallback',
+      'workers.sizes.small.provider',
+      'workers.sizes.small.account',
+      'workers.sizes.medium.provider',
+      'workers.sizes.medium.account',
+      'workers.sizes.large.provider',
+      'workers.sizes.large.account',
       'workers.swap.at',
       'workers.swap.back',
     ])
