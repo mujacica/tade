@@ -329,6 +329,14 @@
     background: var(--line2);
     touch-action: none;
   }
+  /* A confirm's grip is drawn in its existing top padding, not as another flex
+     row above the heading. */
+  .over.confirm[data-sheet-gesture]::before {
+    position: absolute;
+    top: var(--s1);
+    left: calc(50% - 18px);
+    margin: 0;
+  }
   [data-sheet-gesture] > .over-head,
   [data-sheet-gesture] > h2,
   [data-sheet-gesture] .amenu-top {
