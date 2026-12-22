@@ -101,15 +101,20 @@ export const HAZARDS: readonly Question[] = [
     'Does this change remove or weaken a permission check on an operation that already had one?',
   ),
   // Fired on every path a program builds from its own folders, literals and
-  // hashes (8 of 128 confirmed here). 15/17 real, 29/35 wrong → 6/17, 7/35:
-  // what it still raises is worth reading, and what it lost were mostly
-  // values read back out of a stored record, which the words still name.
+  // hashes (8 of 128 confirmed here). Reworded on 19 Dec to 6/17 real, 7/35
+  // wrong, and still 0 of 3 confirmed since — every one a path built from
+  // config or the checkout. Narrowed on 22 Dec to what somebody else *sends*:
+  // replayed over the 104 recorded changes with a verdict, 3/7 real and 30/97
+  // wrong at 0.6 → 0/7 and 1/97 (17 wrong since 15 Dec → 1). The real ones it
+  // gives up were all one step removed — a journal line, an image's mime type,
+  // the file a viewer had open — and it still answers 0.99 to a query string
+  // joined into a path. Kept for that case, the worst, like `secret_committed`.
   yesNo(
     'path_traversal',
-    'Does this change build a filesystem path out of a value that came from outside the program?',
+    'Does this change open, read, write or delete a file at a path built from outside input — a request body, a URL, a query string, an uploaded file’s name or type, or a message from another machine — without first holding that input to a pattern or checking that the path stays inside its folder?',
     {
-      yes: 'a value from a request, an argument, a file or a stored record reaches the path without being held to a pattern or kept inside its folder',
-      no: 'the path is built only from the program’s own folders, literal file names, hashes or ids it made itself, or the outside value is checked first',
+      yes: 'a name or part of a path somebody else sent reaches the filesystem unchecked, so ../ or a link could take it outside the folder it is meant to stay in',
+      no: 'every part of the path comes from configuration, the repository or checkout, the program’s own folders, the current directory, literal names, or ids and hashes the program made; or the outside value is checked against a pattern or for staying inside its folder before it is used',
     },
   ),
   // Never confirmed in 21 verdicts: a fixed literal, or `new Function` in a
@@ -168,21 +173,52 @@ export const HOUSE: readonly Question[] = [
       no: 'the fake stands for a forge’s web API such as GitHub’s, or for something else that is not git, or no git is replaced',
     },
   ),
+  // "Able to fail without anyone being told" read every fallback as one: a
+  // browser without storage, a version not written yet, a test that lost its
+  // own message. Reworded on 22 Dec to the hazard — a failure passed off as
+  // success or as nothing there — and raised to 0.7. Replayed over the 44
+  // recorded changes with a verdict: 8/18 real, 12/26 wrong at 0.6 → 7/18,
+  // 8/26 at 0.7.
   yesNo(
     'silent_failure',
-    'Does this change make something able to fail without anyone being told in words what went wrong?',
+    'Does this change add a path where an operation fails and the program carries on as though it had succeeded or found nothing, with no message, log line, warning or error saying what failed?',
+    {
+      yes: 'a failure becomes a default, an empty answer, null, a skipped step or an early return, and nothing in the change writes down or shows what went wrong',
+      no: 'every failure the change adds is thrown, logged, shown or returned as an error, or the fallback is for a case that is not a failure — a value not set yet, a browser without storage, a file that does not exist yet — or the change only removes or edits tests',
+    },
   ),
-  // Fired on tests that add refusals, harsher conditions or the real thing,
-  // and on teardown. 23/32 real, 32/45 wrong → 19/32, 20/45: still the
-  // noisiest kept, and kept because it is also the one that catches most
-  // (135 confirmed); two narrower wordings cleared nearly every wrong one and
-  // nearly every real one with them.
+  // Fired on any test edit: a size budget raised, a timing test made best of
+  // five, a fake gaining the no-ops the real interface has, a fake cache
+  // answering undefined exactly as the real one does — 2 of 37 confirmed since
+  // 15 Dec. Reworded on 22 Dec to ask what the stand-in *leaves out*, with
+  // those in `no`, and raised to 0.65. Replayed over the 169 recorded changes
+  // with a verdict: 7/22 real, 46/147 wrong at 0.6 → 11/22, 33/147; since 15
+  // Dec 1/3, 23/49 → 3/3, 13/49. "Does a fake return success where the real
+  // one would throw" cleared every wrong one and every real one with them
+  // (0/22, 9/147), because what was real here was nearly always a case left
+  // out — a check switched off, a field missing — rather than a success.
   yesNo(
     'kind_fixture',
-    'Does this change make a test fixture, fake or stub tidier or more forgiving than the real thing it stands for?',
+    'Does a fake, stub or fixture that this change adds or edits leave out a way the real thing it stands for can fail, refuse or answer differently, so that the tests using it never meet that case?',
     {
-      yes: 'it answers in a neater shape than the real one, never fails where the real one can, or turns off a check or a default the real one has',
-      no: 'it adds failure cases or refusals, makes conditions harsher, uses the real thing, or only cleans up after the test',
+      yes: 'in the diff, the stand-in accepts input the real one refuses, cannot fail where the real one can, answers in a shape the real one does not, or has a setting, check or default switched off that the real one has on — and nothing else in the diff tests that case',
+      no: 'the stand-in fails, refuses and answers as the real one does in the cases the tests use, including nothing, an empty list or a no-op where the real one does the same; a stand-in that only records what it was given and succeeds counts as no when the test is about what was given; or the change only raises a size or time bound, updates an expected list, adds failure cases, makes a test stricter, swaps a fake for the real thing, or adds or edits no stand-in at all',
+    },
+  ),
+  // Taken out on 18 Dec (1 of 9 confirmed) and back on 22 Dec in other words:
+  // it fired on changes that carried their tests, because it was asked about
+  // one batch of files and could not see the rest. The state now names every
+  // file the change touches (`stateOf`), and the question asks about a rule
+  // of its own that none of them tests. Replayed over the 248 recorded
+  // changes with a verdict: 10/72 real, 18/176 wrong at 0.6 in the old words
+  // → 9/72, 9/176 at 0.8 — the best ratio of anything here, which is why it
+  // is back and the bar is high.
+  yesNo(
+    'test_missing',
+    'In the state, files_changed is every file this change touches. Does the diff add a rule of its own — a new function, branch, condition or calculation in program code — that no test file in files_changed exercises?',
+    {
+      yes: 'program code gains behaviour that can be right or wrong on its own, and none of the test files in files_changed is about the file or function it is in',
+      no: 'a test file in files_changed is about the changed code; or the diff only moves or deletes code, changes display text, styles, comments, documentation, recipes, version numbers or dependencies, or changes only tests and checks',
     },
   ),
 ]
@@ -194,6 +230,9 @@ export const HOUSE: readonly Question[] = [
  */
 export const RAISED: Readonly<Record<string, number>> = {
   sql_injection: 0.8,
+  kind_fixture: 0.65,
+  silent_failure: 0.7,
+  test_missing: 0.8,
 }
 
 /** The bar a question has to reach to be said: its own, or `report` if that is higher. */
@@ -778,15 +817,12 @@ export function unnumbered(id: string): { id: string; index: number } {
  * judged, and what it says is its question's own words, never a bare id.
  * Nothing here is asked again — `reviewQuestions` and `RUBRIC` leave them out.
  *
- * Taken out on 18 Dec 2026 because they were nearly always wrong:
- * `did_what_was_asked` confirmed 0 of 7 in Unsampled and 0 of 6 here,
- * `test_missing` 0 of 5 in Unsampled and 1 of 4 here.
+ * Taken out on 18 Dec 2026 because it was nearly always wrong:
+ * `did_what_was_asked` confirmed 0 of 7 in Unsampled and 0 of 6 here, and 0
+ * of 11 since. A whole branch carries many asks, and no wording can say which
+ * one a change was for. (`test_missing` went with it and came back reworded.)
  */
 const RETIRED: readonly { id: string; ask: string }[] = [
-  {
-    id: 'test_missing',
-    ask: 'Does this change alter what the program does without adding or changing a test that covers it?',
-  },
   {
     id: 'did_what_was_asked',
     ask: 'The words the work was asked for in are in the state. Does this change do something other than what was asked for?',

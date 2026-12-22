@@ -73,8 +73,14 @@ Everything below is one rule read at different distances: **a judge answers, it 
 **Taking a question out** is the same file: drop it from the pack and `RUBRIC` moves by itself,
 so what it already raised stays filed under the rubric that asked it. Put its id and words in
 `RETIRED`, so `titleOf` still says them about a finding already written, and delete no record.
-`did_what_was_asked` and `test_missing` went that way (0 of 13 and 1 of 9 confirmed), and the task's
-words went out of the state with them — nothing else read them.
+`did_what_was_asked` went that way (0 of 13 confirmed), and the task's words went out of the state
+with it — nothing else read them. `test_missing` went with it and came back reworded, once the state
+named every file of the change rather than one batch's (`stateOf`'s `whole`).
+
+**Rewording or raising one is measured, not argued**: replay the recorded changes that have a verdict
+under the old words and the new, side by side through the same judge, and write the numbers beside
+the question (confirmed still raised, wrong ones raised). A wording that clears every wrong finding
+and every real one with it is a deletion, not a fix. A bar of its own goes in `RAISED`.
 
 ## Rules
 

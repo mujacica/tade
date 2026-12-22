@@ -1168,15 +1168,21 @@ async function sizesAt(
  * What a judge is given about a change: structure, never a blob of prose, and
  * never bulk the questions do not need. The words the work was asked for in
  * went with `did_what_was_asked`, the one question that read them.
+ *
+ * `files_changed` is every file of the change, `whole`, whichever batch the
+ * diff is: `test_missing` asks whether any of them tests what the diff adds,
+ * and asked about one batch it fired on changes that carried their tests in
+ * another. `roomFor` already measures every name into each ask.
  */
 export function stateOf(
   unit: { branch: string; tasks: readonly string[] },
   changes: readonly FileChange[],
+  whole: readonly FileChange[] = changes,
 ): Record<string, unknown> {
   return {
     branch: unit.branch,
     tasks: [...unit.tasks],
-    files_changed: changes.map((change) => change.file),
+    files_changed: whole.map((change) => change.file),
     diff: changes.map((change) => change.patch).join('\n'),
   }
 }

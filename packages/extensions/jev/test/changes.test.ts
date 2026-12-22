@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mkrepo } from '../../../../test/fixtures/mkrepo.ts'
-import { CHARS_PER_TOKEN, cutTo, inBatches, partSaid, whoseWork } from '../src/changes.ts'
+import { CHARS_PER_TOKEN, cutTo, inBatches, partSaid, stateOf, whoseWork } from '../src/changes.ts'
 import { roomFor } from '../src/review.ts'
 import { readReviews } from '../src/reviews.ts'
 import { host, NOW, named, typesafe } from './harness.ts'
@@ -290,6 +290,16 @@ describe('an ask is built to fit, rather than sent to be refused', () => {
     expect(batches.flat().map((one) => one.file)).toEqual(['src/huge.ts', 'src/small.ts'])
   })
 
+  it('names every file of the change in each batch, so a test in another batch is seen', () => {
+    // `test_missing` asks whether any file the change touches tests what the
+    // diff adds; asked of one batch's names, it fired on changes whose tests
+    // were simply in the next batch.
+    const whole = [file('src/refund.ts', 100), file('test/refund.test.ts', 100)]
+    const state = stateOf(unit, [whole[0] as (typeof whole)[number]], whole)
+    expect(state.files_changed).toEqual(['src/refund.ts', 'test/refund.test.ts'])
+    expect(state.diff).toBe('x'.repeat(100))
+  })
+
   it('leaves a change that fits exactly as it was, with nothing cut', () => {
     const { batches, cut } = inBatches([file('a.ts', 100), file('b.ts', 200)], 10_000)
     expect(cut).toBe(0)
@@ -366,7 +376,8 @@ describe('an ask is built to fit, rather than sent to be refused', () => {
       home: repo.home,
       projects: { shop: { root: repo.root } },
       env: { TYPESAFE_API_KEY: 'k' },
-      fetch: refusing(/src\/zrefused\.ts/, typesafe({ error_swallowed: 0.9 })),
+      // By what is in it: every ask names every file of the change (`stateOf`).
+      fetch: refusing(/export const five0 /, typesafe({ error_swallowed: 0.9 })),
     })
     const answer = await loaded.call(
       'jev_review',

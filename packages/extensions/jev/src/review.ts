@@ -154,7 +154,7 @@ export async function readChange(
     options.progress?.(`reading ${batch.map((one) => one.file).join(', ')}`)
     let judged: Awaited<ReturnType<typeof asking.askAll>>
     try {
-      judged = await asking.askAll(stateOf(unit, batch), questions, options.signal)
+      judged = await asking.askAll(stateOf(unit, batch, change.files), questions, options.signal)
     } catch (err) {
       // One batch nobody could read is not a change nobody could read. A whole
       // reading lost to one refused ask reached somebody as a single red line

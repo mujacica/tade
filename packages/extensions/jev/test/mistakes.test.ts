@@ -92,11 +92,11 @@ describe('a mistake made twice', () => {
   })
 
   it('is never a question no linter can ask', () => {
-    // Severity is a level, not a mistake; the questions taken out of the pack
-    // are asked by nothing, so nothing new can be confirmed about them.
+    // Severity is a level, not a mistake; a question taken out of the pack is
+    // asked by nothing, so nothing new can be confirmed about it.
+    // (`test_missing` came back reworded on 22 Dec, and is checkable again.)
     expect(CHECKABLE).not.toContain('severity')
     expect(CHECKABLE).not.toContain('did_what_was_asked')
-    expect(CHECKABLE).not.toContain('test_missing')
   })
 })
 

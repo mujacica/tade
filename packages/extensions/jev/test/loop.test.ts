@@ -387,12 +387,13 @@ describe('the rubric version', () => {
   })
 })
 
-// `did_what_was_asked` and `test_missing` were taken out of the pack on 18 Dec
-// 2026: confirmed 0 of 13 and 1 of 9 between Unsampled and here. Only new
-// reviews stop asking them — what was already raised under them stays a
-// finding somebody can read, account for and judge, in its own words.
+// `did_what_was_asked` was taken out of the pack on 18 Dec 2026: confirmed 0 of
+// 13 between Unsampled and here. Only new reviews stop asking it — what was
+// already raised under it stays a finding somebody can read, account for and
+// judge, in its own words. `test_missing` went with it and came back reworded
+// on 22 Dec, about every file the change touches.
 describe('the questions taken out of the pack', () => {
-  const retired = ['did_what_was_asked', 'test_missing']
+  const retired = ['did_what_was_asked']
 
   it('are not asked by a review, and cannot be asked for by name', () => {
     const ids = reviewQuestions().map((one) => one.id)
@@ -411,7 +412,6 @@ describe('the questions taken out of the pack', () => {
   })
 
   it('keep their words for the findings already written about them', () => {
-    expect(titleOf('test_missing')).toMatch(/without adding or changing a test that covers it\?$/)
     expect(titleOf('did_what_was_asked')).toMatch(/something other than what was asked for\?$/)
   })
 })
@@ -429,12 +429,15 @@ describe('the questions reworded from their verdicts', () => {
     // A fallback keyed on the error naming a missing method, during a rolling deploy.
     expect(no('sniffed_capability')).toMatch(/method it names is missing/)
     expect(no('sniffed_capability')).toMatch(/data record/)
-    // Tests that add refusals or failure cases, and teardown.
-    expect(no('kind_fixture')).toMatch(/failure cases or refusals/)
-    expect(no('kind_fixture')).toMatch(/cleans up/)
-    // A path made of the program's own folders, or of a value already checked.
+    // A size or time bound raised, a fake's no-ops matching the real ones.
+    expect(no('kind_fixture')).toMatch(/size or time bound/)
+    expect(no('kind_fixture')).toMatch(/a no-op where the real one does the same/)
+    expect(no('kind_fixture')).toMatch(/adds failure cases/)
+    // A path made of config, the checkout or the program's own folders.
+    expect(no('path_traversal')).toMatch(/configuration, the repository or checkout/)
     expect(no('path_traversal')).toMatch(/program’s own folders/)
-    expect(no('path_traversal')).toMatch(/checked first/)
+    expect(no('silent_failure')).toMatch(/browser without storage/)
+    expect(no('test_missing')).toMatch(/display text/)
     expect(no('mocked_git')).toMatch(/GitHub/)
     expect(no('secret_committed')).toMatch(/placeholders/)
     expect(no('dead_setting')).toMatch(/deploy or build tool/)
@@ -447,9 +450,6 @@ describe('the questions reworded from their verdicts', () => {
     )
     expect(titleOf('error_swallowed')).toBe(
       'Does this change catch an error and carry on without reporting it anywhere?',
-    )
-    expect(titleOf('silent_failure')).toBe(
-      'Does this change make something able to fail without anyone being told in words what went wrong?',
     )
   })
 
