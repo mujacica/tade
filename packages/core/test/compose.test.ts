@@ -478,6 +478,17 @@ describe('what an agent is told to do with finished work', () => {
       expect(told).not.toMatch(/push/i)
       expect(told).not.toContain(CI_AFTER_PUSH)
     }
+    // The wait tool's examples must not reintroduce the word for an agent
+    // that can wait but has no push mode.
+    expect(
+      composeAgentPrompt({
+        ...base,
+        workspace: 'checkout',
+        commit: 'own-files',
+        push: 'never',
+        canSayDone: true,
+      }),
+    ).not.toMatch(/push/i)
   })
 
   it('tells an agent in a shared checkout that the branch it pushes is everybody’s', () => {
