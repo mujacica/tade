@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { describeEvent } from '../src/attention.ts'
 import type { TadeEvent } from '../src/events.ts'
+import { markOf } from '../src/mark.ts'
+import type { AgentSignal } from '../src/model.ts'
+import { deriveState, IDLE_REASON } from '../src/state.ts'
 import { quietTurns, type TurnFacts, turnEndStep } from '../src/turn-ended.ts'
 import {
   type AgentWaits,
@@ -8,6 +12,7 @@ import {
   noAgentWaits,
   pastUnattended,
   WAKE_SETTLE_MS,
+  waitingFrom,
   waitStep,
   wakesDue,
   wokenSays,
@@ -215,5 +220,72 @@ describe('an agent that waits', () => {
     ])
       turnEndStep(turns, one)
     expect(quietTurns(turns, T + 60_000)).toEqual([])
+  })
+})
+
+// A wait for a time is the agent's own appointment, not a question to the
+// person. On 2026-12-22 one that asked to be woken at 17:12 was drawn as
+// waiting for Amir, and his "still going?" at 16:45 cancelled the wake.
+describe('a wait for a time', () => {
+  const until = T + 60 * 60_000
+
+  it('is still woken at its time after the person says something in its lane', () => {
+    const waits = fold([
+      waiting(T, { for: 'time', what: 'leg A to finish', until }),
+      line('person_answered', T + 30 * 60_000, { words: 'still going?', how: 'lane' }),
+    ])
+    expect(wakesDue(waits, until - 1)).toEqual([])
+    expect(wakesDue(waits, until)[0]).toMatchObject({ by: 'time', wait: { until } })
+    // And the count of unattended wakes starts again all the same.
+    expect(pastUnattended(waits, TASK, 1)).toBe(false)
+  })
+
+  it('reads working, waiting until its time, never waiting for you — and for you once it is over', () => {
+    const lines = [
+      waiting(T, { for: 'time', what: 'leg A to finish', until }),
+      line('person_answered', T + 30 * 60_000, { words: 'still going?', how: 'lane' }),
+    ]
+    const agent = (now: number): AgentSignal => ({
+      source: 'run',
+      provider: 'durable',
+      sessionId: `${TASK}/agent`,
+      alive: true,
+      lastActivityAt: T,
+      turn: 'idle',
+      pendingPermissions: [],
+      ...(waitingFrom(lines, now).has(TASK) ? { waiting: waitingFrom(lines, now).get(TASK) } : {}),
+      consecutiveFailures: 0,
+      exitCode: null,
+    })
+    const at = (now: number) =>
+      deriveState({
+        now,
+        parked: false,
+        git: null,
+        unread: 'x',
+        agents: [agent(now)],
+        tests: 'unknown',
+        shared: true,
+      })
+    const during = at(T + 40 * 60_000)
+    expect(during).toMatchObject({ state: 'working', reason: 'waiting until 11:00 UTC' })
+    expect(markOf(during)).toBe('working')
+    const after = at(until)
+    expect(after).toMatchObject({ state: 'blocked', reason: IDLE_REASON })
+  })
+
+  it('is not open once woken, and says its time where it is told', () => {
+    const wait = waiting(T, { for: 'time', until })
+    expect(waitingFrom([wait], T).get(TASK)).toEqual({ for: 'time', what: 'CI on my push', until })
+    expect(waitingFrom([wait, line('agent_woken', until, { id: wait.detail.id })], T).size).toBe(0)
+    expect(describeEvent(wait)).toBe('is waiting until 11:00 UTC, and is woken then')
+  })
+
+  it('a wait for anything else is still replaced by what the person said', () => {
+    const waits = fold([
+      waiting(T, { for: 'ci', until }),
+      line('person_answered', T + 1_000, { words: 'never mind CI', how: 'lane' }),
+    ])
+    expect(wakesDue(waits, until)).toEqual([])
   })
 })

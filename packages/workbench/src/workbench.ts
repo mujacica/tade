@@ -7,6 +7,7 @@ import { readRunsWithoutTails, type Shell } from '@tade/checks-core'
 import {
   AccountName,
   type AccountSwap,
+  type AgentSignal,
   type Asker,
   accountFor,
   atOnceIn,
@@ -199,6 +200,7 @@ import { type HomeLock, lockHome } from './lock.ts'
 import { ensureMachine, type MachineFile, mintEpoch } from './machine-file.ts'
 import { Memory, type Noted } from './memory.ts'
 import { type RetireRequest, retireNote, settleNotes } from './notes.ts'
+import { OpenWaits } from './open-waits.ts'
 import { notStartable, type ParkedBy, park } from './parked.ts'
 import { personaFor } from './persona-for.ts'
 import { makePlan, type PlanMade } from './plans.ts'
@@ -537,6 +539,8 @@ export class Workbench {
   private readonly plansSaid = new Map<string, PlanSaid>()
   /** Stops keeping `plansSaid` as `plan_said` lines are written (`rememberPlans`). */
   private stopRemembering: Unsubscribe | null = null
+  /** Which agents are in a `tade_wait` (`open-waits.ts`), kept from `rememberWaits` on. */
+  private readonly openWaits = new OpenWaits()
   private readonly bumps: TaskBumps
   private readonly stopBumpWakes: Unsubscribe | null
   private readonly stoppingAgents = new Set<string>()
@@ -945,6 +949,14 @@ export class Workbench {
           type: 'warning',
           detail: {
             message: `no account swap was read back, so new agents run as the accounts the settings name until a plan runs low again: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        }),
+      )
+      await workbench.rememberWaits().catch((err: unknown) =>
+        log.append({
+          type: 'warning',
+          detail: {
+            message: `which agents are waiting (tade_wait) was not read back, so one that waits reads waiting for you until it is woken: ${err instanceof Error ? err.message : String(err)}`,
           },
         }),
       )
@@ -1472,6 +1484,19 @@ export class Workbench {
       types: ['plan_said'],
     })
     this.keepPlans(await this.log.read({ types: ['plan_said'] }))
+  }
+
+  /**
+   * Read back which agents are in a `tade_wait`, and keep each line written
+   * from now on (`OpenWaits`): what `waitingOf` answers the look with.
+   */
+  async rememberWaits(): Promise<void> {
+    await this.openWaits.open(this.log)
+  }
+
+  /** What a task's agent said it waits for with `tade_wait`, still open; undefined for nothing. */
+  waitingOf(task: string, now = Date.now()): AgentSignal['waiting'] | undefined {
+    return this.openWaits.of(task, now)
   }
 
   /** Keep each sign-in's newest reading out of `said`, never an older one over a newer. */
@@ -4935,6 +4960,7 @@ export class Workbench {
     await step(() => this.scratches.close())
     await step(() => this.sweeper.close())
     this.stopRemembering?.()
+    this.openWaits.close()
     await step(() => this.log.close())
     await step(() => this.lock.release())
     if (trouble.length > 0) throw trouble[0]

@@ -1,4 +1,5 @@
 import type { TadeEvent } from './events.ts'
+import type { AgentSignal } from './model.ts'
 
 // An agent that waits instead of polling (`tade_wait`).
 //
@@ -183,12 +184,14 @@ export function waitStep(waits: AgentWaits, event: TadeEvent): void {
       if (task) waits.tasks.delete(task)
       return
     // Somebody was in it: the count starts again, and what the person said
-    // replaces what it was waiting for.
+    // replaces what it was waiting for — except a time it asked to be woken
+    // at, which is still that time: "still going?" answers no clock, and on
+    // 2026-12-22 it cancelled a wake an agent had set for a measurement's end.
     case 'person_answered': {
       const state = task ? waits.tasks.get(task) : undefined
       if (!state) return
       state.unattended = 0
-      state.wait = null
+      if (state.wait?.kind !== 'time') state.wait = null
       return
     }
     case 'question_answered':
@@ -257,6 +260,38 @@ export function ciWaitsOpen(waits: AgentWaits, now: number): { task: string; wai
     if (wait?.kind === 'ci' && wait.id && now < wait.until && !state.ci) {
       out.push({ task, wait: wait.id })
     }
+  }
+  return out
+}
+
+/**
+ * The wait a task's agent is in at `now`, or null: what its state says in
+ * place of "waiting for you" (`AgentSignal.wait`), until it is woken.
+ */
+export function waitOpen(waits: AgentWaits, task: string, now: number): AgentWait | null {
+  const wait = waits.tasks.get(task)?.wait
+  return wait && now < wait.until ? wait : null
+}
+
+/** A wait as an agent's signal carries it (`AgentSignal.waiting`). */
+export function waitingSignal(wait: AgentWait): NonNullable<AgentSignal['waiting']> {
+  return { for: wait.kind, what: wait.what, until: wait.until }
+}
+
+/**
+ * Each task's open wait at `now`, out of the journal's lines (`WAIT_READS`):
+ * for whoever cannot ask the window, as `backgroundFrom` is.
+ */
+export function waitingFrom(
+  events: readonly TadeEvent[],
+  now: number,
+): Map<string, NonNullable<AgentSignal['waiting']>> {
+  const waits = noAgentWaits()
+  for (const event of events) waitStep(waits, event)
+  const out = new Map<string, NonNullable<AgentSignal['waiting']>>()
+  for (const task of waits.tasks.keys()) {
+    const wait = waitOpen(waits, task, now)
+    if (wait) out.set(task, waitingSignal(wait))
   }
   return out
 }

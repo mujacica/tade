@@ -500,6 +500,18 @@ export const AgentSignal = z.object({
    * Absent where its harness cannot say (`WorkerCapabilities.background`).
    */
   background: z.array(BackgroundWork).optional(),
+  /**
+   * What it said it waits for with `tade_wait` (`waits.ts`), until it is woken:
+   * between turns and before `until`, Tade wakes it, so it is not waiting on
+   * you. Absent where it waits for nothing, or whoever looked could not say.
+   */
+  waiting: z
+    .object({
+      for: z.enum(['ci', 'review', 'task', 'time']),
+      what: z.string(),
+      until: z.number(),
+    })
+    .optional(),
   consecutiveFailures: z.number().int().default(0),
   exitCode: z.number().int().nullable().default(null),
   /**

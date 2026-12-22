@@ -347,7 +347,9 @@ export function describeEvent(event: TadeEvent): string {
       return 'was answered by you in its own lane'
     // It waits instead of polling; what woke it is the news.
     case 'agent_waiting':
-      return 'is waiting for something to happen'
+      return event.detail.for === 'time' && Number.isFinite(Number(event.detail.until))
+        ? `is waiting until ${new Date(Number(event.detail.until)).toISOString().slice(11, 16)} UTC, and is woken then`
+        : 'is waiting for something to happen'
     case 'agent_woken':
       return event.detail.held === true
         ? 'was due to be woken again, and waits for you instead'

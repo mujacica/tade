@@ -10,7 +10,9 @@ import {
   TURN_READS,
   tadeHome,
   turnsFrom,
+  WAIT_READS,
   type Workspace,
+  waitingFrom,
 } from '@tade/core'
 import { collectStatus, serverHomeSays } from '@tade/status'
 import { readJournal } from '@tade/workbench/events'
@@ -52,12 +54,16 @@ export function registerStatus(program: Command, io: Io, setExit: (code: number)
       // mid-turn, what it left running past its turn, and which tasks are
       // finished — as the window reads them, or an agent that called tade_done
       // reads `working` here while it is drawn done there.
-      const types = [...new Set([...TURN_READS, ...BACKGROUND_READS, 'task_done' as const])]
+      // And what each agent said it waits for (`tade_wait`), which wakes it.
+      const types = [
+        ...new Set([...TURN_READS, ...BACKGROUND_READS, ...WAIT_READS, 'task_done' as const]),
+      ]
       const journal = await readJournal(tadeHome(), { types })
       const liveness = await laneLivenessFromFile(
         tadeHome(),
         turnsFrom(journal),
         backgroundFrom(journal),
+        waitingFrom(journal, Date.now()),
       )
       const ws = await collectStatus({
         config: cfg.config,

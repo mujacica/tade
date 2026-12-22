@@ -107,6 +107,29 @@ function backgroundReason(a: AgentSignal, now: number): string | null {
     : `waiting on ${running.length} background tasks`
 }
 
+/** What each kind of `tade_wait` is, as the reason it is still working. */
+const WAITS_ON: Record<NonNullable<AgentSignal['waiting']>['for'], string> = {
+  ci: 'waiting on CI',
+  review: 'waiting on its review',
+  task: 'waiting on another task',
+  time: 'waiting',
+}
+
+/**
+ * Why an agent between turns that called `tade_wait` is still working: Tade
+ * wakes it when what it waits for happens or its time comes, so it is not
+ * waiting on you. The time is UTC, as the agent was told it (`wait.ts`), and
+ * read off the wait rather than a clock. Null for none, or one past its time.
+ */
+function waitReason(a: AgentSignal, now: number): string | null {
+  const wait = a.waiting
+  if (!wait || wait.until <= now) return null
+  const at = new Date(wait.until).toISOString().slice(11, 16)
+  return wait.for === 'time'
+    ? `waiting until ${at} UTC`
+    : `${WAITS_ON[wait.for]}, until ${at} UTC at the latest`
+}
+
 const d = (state: TaskState, reason: string, stalled = false): Derived => ({
   state,
   reason,
@@ -167,7 +190,7 @@ export function deriveState(b: ProbeBundle): Derived {
       return d('working', dirty > 0 ? `${dirty} files touched` : 'agent running')
     }
     // Its turn ended with work of its own still running, which wakes it again.
-    const away = backgroundReason(primary, now)
+    const away = backgroundReason(primary, now) ?? waitReason(primary, now)
     if (away) return d('working', away)
     // The agent's turn ended: it is waiting on a human either way.
     if (b.tests === 'fail') return d('blocked', 'turn ended with failing tests')
@@ -220,7 +243,7 @@ function byAgents(b: ProbeBundle, stopped: string): Derived {
       if (silent > Thresholds.stallMs) return d('working', `no output for ${minutes(silent)}`, true)
       return d('working', 'agent running')
     }
-    const away = backgroundReason(primary, b.now)
+    const away = backgroundReason(primary, b.now) ?? waitReason(primary, b.now)
     if (away) return d('working', away)
     if (b.tests === 'fail') return d('blocked', 'turn ended with failing tests')
     return d('blocked', IDLE_REASON)
