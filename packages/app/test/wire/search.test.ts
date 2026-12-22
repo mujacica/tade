@@ -258,8 +258,12 @@ describe('the window, finding things', () => {
       lastOutputAt: null,
     }
     let asking = false
+    // Handed to the said reading alone, by who asks: the window's status beat reads lanes too,
+    // and an ended agent lane it saw would read `failed` and open its agent — its size
+    // picker over the search box — whenever a beat lands between `asking` and the ask.
+    const bySaid = () => new Error().stack?.includes('wire/said.ts') === true
     client.lanes = ((task?: string) =>
-      asking ? [...lanes(task), agent] : lanes(task)) as typeof client.lanes
+      asking && bySaid() ? [...lanes(task), agent] : lanes(task)) as typeof client.lanes
     client.agentWork = async (task: string) =>
       ({ harness: 'durable', task, cwd: repo.root, options: {}, everyMs: 500, can: {} }) as never
     await start({ work: work as never })

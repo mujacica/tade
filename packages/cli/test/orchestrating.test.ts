@@ -545,4 +545,24 @@ describe('the orchestrator for whatever holds the home', () => {
     const unread = 'which conversation it talks in could not be read, so it talks in its first'
     expect((await warned(journal, unread)).filter((one) => one.includes(unread))).toHaveLength(1)
   })
+
+  it('asked what it would be told once the journal has closed, rejects nothing nobody holds', async () => {
+    // The window closing under a refresh (`keeping.ts`): what it is told is read on a journal that
+    // has shut, and the warning that says so cannot be written either. That second refusal, left
+    // to itself, was an unhandled rejection that ended `tade app` with 1 under a plain SIGTERM.
+    const { client, tools } = await opening((home) => harness(home))
+    tools.hold(holding([]).held)
+    await client.close()
+    const loose: unknown[] = []
+    const hold = (reason: unknown) => loose.push(reason)
+    process.on('unhandledRejection', hold)
+    try {
+      await tools.toldNow().catch(() => null)
+      // Past every turn a dropped rejection is reported on.
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    } finally {
+      process.removeListener('unhandledRejection', hold)
+    }
+    expect(loose).toEqual([])
+  })
 })

@@ -164,6 +164,14 @@ interface Held {
 
 export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrating> {
   const { client, home, extensions } = o
+  // Written as it happens and never waited on. The journal shuts with the window, and a line
+  // begun after that is refused (`EventLogClosedError`): said as a warning of Node's, never a
+  // rejection nobody holds — one of those under a plain SIGTERM ended `tade app` with 1.
+  const written = (input: Parameters<typeof client.log.append>[0]): void => {
+    client.log.append(input).catch((err: unknown) => {
+      process.emitWarning(`tade: ${input.type} could not be written: ${String(err)}`)
+    })
+  }
   let held: Held | null = null
   /** A part of what holds the home, or why it cannot be had. */
   const part = <T>(get: (one: Held) => T | undefined, what: string): T => {
@@ -320,7 +328,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
   // first, which is the one a home always had.
   const freshStarts = async (): Promise<FreshStart[]> =>
     readFreshStarts(home).catch((err: unknown) => {
-      void client.log.append({
+      written({
         type: 'warning',
         task: null,
         detail: {
@@ -348,7 +356,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       said: async () =>
         saidLinesOf(await client.events({ types: ['said'], limit: 20_000 }), o.person),
     }).catch((err: unknown) => {
-      void client.log.append({
+      written({
         type: 'warning',
         task: null,
         detail: {
@@ -387,7 +395,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       heardBefore: await client
         .events({ types: ['orchestrator_heard'], limit: 1 })
         .catch((err: unknown) => {
-          void client.log.append({
+          written({
             type: 'warning',
             task: null,
             detail: {
@@ -397,7 +405,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
           return []
         }),
       onHeard: (notes) => {
-        void client.log.append({
+        written({
           type: 'orchestrator_heard',
           task: null,
           detail: { notes: [...notes] },
@@ -428,7 +436,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       // account it runs as, a model it could not place — written down where
       // Tade's own trouble goes, rather than nowhere.
       onWarning: (message) => {
-        void client.log.append({
+        written({
           type: 'warning',
           task: null,
           detail: { message: `${ORCHESTRATOR_SAID}${message}` },
@@ -462,7 +470,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     // is appended, so it is before them without waiting on the write; a write
     // that fails is a promise nobody awaited, reported as one (`watchProcess`),
     // and the earlier start's lines then stay listed rather than the start.
-    void client.log.append({
+    written({
       type: 'orchestrator_started',
       task: null,
       detail: { again: starts++ > 0 },
@@ -561,7 +569,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       // A fresh conversation reads everything again anyway: the one time the
       // profile is counted again for free.
       youFresh = true
-      void client.log.append({
+      written({
         type: 'orchestrator_fresh',
         task: null,
         detail: {
@@ -574,7 +582,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       })
     },
     unsent: (err: unknown) => {
-      void client.log.append({
+      written({
         type: 'warning',
         task: null,
         detail: {
@@ -617,7 +625,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       if (orchestrator !== on || quitting.signal.aborted) return
       await restart()
     })().catch((err: unknown) => {
-      void client.log.append({
+      written({
         type: 'warning',
         task: null,
         detail: {
