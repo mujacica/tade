@@ -27,6 +27,7 @@ import { readTaskFileAt } from '@tade/core/task-file-read'
 import { git, parseStatusV2, resolveBase } from '@tade/status'
 import { parse as parseYaml, stringify } from 'yaml'
 import type { EventStore } from './events.ts'
+import { oneAtATime } from './one-at-a-time.ts'
 import { ensureWorktreePort, withWorktreePort } from './ports.ts'
 import { type Prepared, prepareWorktree } from './prepare.ts'
 import { inScope, type ScheduleScope } from './schedules.ts'
@@ -426,16 +427,142 @@ export async function removeTask(opts: RemoveTaskOptions): Promise<RemoveResult>
     }
   }
 
-  // `--force` unconditionally: the refusals above are Tade's, and passed.
-  const removed = await git(opts.root, ['worktree', 'remove', '--force', opts.worktree], 30_000)
-  if (!removed.ok) throw new Error(`git worktree remove failed: ${firstLine(removed.stderr)}`)
-  if (own) await rm(own, { recursive: true, force: true })
-
-  if (!opts.branch) return { removed: true, branchDeleted: false }
-  // -d refuses to delete unmerged work; -D is only reached when forced.
-  const deleted = await git(opts.root, ['branch', opts.force ? '-D' : '-d', opts.branch])
-  return { removed: true, branchDeleted: deleted.ok }
+  // Past every refusal, and before git touches anything: what is left to do is
+  // written down, so a Tade that stops half way finishes it when it next opens
+  // (`finishRemovals`) — and status lists it no more from here (`removing`).
+  if (!opts.task) return takeAway(opts)
+  const task = opts.task
+  await markRemoving(opts.home, task, opts)
+  try {
+    return await takeAway(opts)
+  } catch (err) {
+    // Not removed after all: listed again, with why, rather than hidden for good.
+    // One whose mark could not be taken off either says both.
+    await unmarkRemoving(opts.home, task).catch((also: unknown) => {
+      throw new Error(
+        `${err instanceof Error ? err.message : String(err)}; and it could not be listed again: ${also instanceof Error ? also.message : String(also)}`,
+      )
+    })
+    throw err
+  }
 }
+
+/**
+ * Each repository's worktree and branch removals, one at a time: git takes a
+ * lock on its admin files and refs, and two removals at once in one repository
+ * fail each other. Different repositories go side by side.
+ */
+const gitRemovals = {}
+
+/**
+ * The part of a removal that takes something away, its refusals passed: the
+ * worktree, the task's folder, and the branch. A worktree already gone — a
+ * removal finished on the next open after git had taken it — is let go of
+ * rather than refused.
+ */
+async function takeAway(opts: RemoveTaskOptions): Promise<RemoveResult> {
+  const own = opts.task ? taskDir(opts.home, opts.task) : ''
+  const deleted = await oneAtATime(gitRemovals, resolve(opts.root), async () => {
+    // `--force` unconditionally: the refusals were Tade's, and passed.
+    const removed = await git(opts.root, ['worktree', 'remove', '--force', opts.worktree], 30_000)
+    if (!removed.ok) {
+      if (existsSync(opts.worktree)) {
+        throw new Error(`git worktree remove failed: ${firstLine(removed.stderr)}`)
+      }
+      await git(opts.root, ['worktree', 'prune'])
+    }
+    if (!opts.branch) return false
+    // -d refuses to delete unmerged work; -D is only reached when forced.
+    return (await git(opts.root, ['branch', opts.force ? '-D' : '-d', opts.branch])).ok
+  })
+  if (own) await rm(own, { recursive: true, force: true })
+  return { removed: true, branchDeleted: deleted }
+}
+
+/** Write down, in the task's file, that its removal has begun and what it takes away. */
+async function markRemoving(home: string, task: string, opts: RemoveTaskOptions): Promise<void> {
+  const path = taskFilePath(home, task)
+  if (!existsSync(path)) return
+  await updateTaskFile(path, (file) => {
+    file.removing = {
+      at: new Date().toISOString(),
+      root: opts.root,
+      worktree: opts.worktree,
+      branch: opts.branch,
+      force: opts.force === true,
+    }
+  })
+}
+
+async function unmarkRemoving(home: string, task: string): Promise<void> {
+  const path = taskFilePath(home, task)
+  if (!existsSync(path)) return
+  await updateTaskFile(path, (file) => {
+    delete file.removing
+  })
+}
+
+/** A removal a Tade that stopped half way had begun, and the next one finished. */
+export interface RemovalFinished {
+  task: string
+  root: string
+  worktree: string
+  branch: string
+  forced: boolean
+}
+
+/**
+ * Finish every removal that was begun and not finished — Tade closed or was
+ * killed between writing it down and taking the folder away — so no task is
+ * left half removed: its worktree gone and its folder not, or the other way
+ * round. Its refusals were passed when it began, so none is asked again. One
+ * that cannot be finished is said and left for the next open.
+ */
+export async function finishRemovals(opts: {
+  home: string
+  config: Config
+  log: Pick<EventStore, 'append'>
+}): Promise<RemovalFinished[]> {
+  const finished: RemovalFinished[] = []
+  for (const project of Object.keys(opts.config.projects)) {
+    const folders = await readdir(join(projectDir(opts.home, project), 'tasks')).catch(
+      (err: NodeJS.ErrnoException) => {
+        if (err.code === 'ENOENT') return []
+        throw err
+      },
+    )
+    for (const folder of folders.sort()) {
+      const file = await readTaskFile(opts.home, `${project}/${folder}`)
+      const removing = file?.removing
+      if (!file || !removing) continue
+      const task = file.id?.startsWith(`${project}/`) ? file.id : `${project}/${folder}`
+      try {
+        const req = {
+          home: opts.home,
+          task,
+          root: removing.root,
+          worktree: removing.worktree,
+          branch: removing.branch,
+          force: removing.force,
+        }
+        if (resolve(req.worktree) === resolve(req.root)) await rm(taskDir(opts.home, task), FOLDER)
+        else await takeAway(req)
+        finished.push({ task, ...removing, forced: removing.force })
+      } catch (err) {
+        await opts.log.append({
+          type: 'warning',
+          task,
+          detail: {
+            message: `${task}'s removal, begun before Tade last closed, could not be finished: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        })
+      }
+    }
+  }
+  return finished
+}
+
+const FOLDER = { recursive: true, force: true } as const
 
 /**
  * A branch name from what the work is called: `Fix the double charge on
@@ -698,7 +825,7 @@ export async function worktreesAgain(tade: {
     for (const folder of folders.sort()) {
       const file = await readTaskFile(tade.home, `${project}/${folder}`)
       // One the disk sweep took once it was done and merged is not to make again.
-      if (!file || file.workspace === 'checkout' || file.swept) continue
+      if (!file || file.workspace === 'checkout' || file.swept || file.removing) continue
       if (!inScope(file, tade.scope ?? null)) continue
       const id = file.id ?? `${project}/${folder}`
       // A restored home is outside input: only a name Tade could have made a

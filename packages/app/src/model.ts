@@ -293,6 +293,12 @@ export interface AppState {
    */
   hidingDone: boolean
   /**
+   * Agents taken off the list and still being removed behind it
+   * (`Agents.removeAll`): drawn as `removing N…` beside AGENTS until the last
+   * has gone, so a list that shrank at once is not one that is finished.
+   */
+  removing: number
+  /**
    * Which list the side draws: the agents, or what waits on somebody
    * (DECISIONS, `@tade/core`'s `waitingItems`). A view, switched only by the
    * person: a list that flipped by itself when something arrived would move
@@ -536,6 +542,7 @@ export function initialState(): AppState {
     folded: [...FOLDED_AT_START],
     opened: [],
     hidingDone: false,
+    removing: 0,
     side: 'agents',
     decision: null,
     ticked: [],

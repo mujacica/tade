@@ -201,6 +201,7 @@ import { type RetireRequest, retireNote, settleNotes } from './notes.ts'
 import { notStartable, type ParkedBy, park } from './parked.ts'
 import { personaFor } from './persona-for.ts'
 import { makePlan, type PlanMade } from './plans.ts'
+import { inTime, Pool } from './pool.ts'
 import { worktreePortEnv } from './ports.ts'
 import {
   BOX_SETUP_LOG,
@@ -254,6 +255,7 @@ import {
   beginBoxedFrom,
   beginFrom,
   createTask,
+  finishRemovals,
   guardName,
   nameTask,
   nameTaskSetup,
@@ -490,6 +492,16 @@ const COMMITS_SEEN = 200
 /** How long a sign-in that has said nothing about its plan has to say it is signed in, before a swap passes it by. */
 const SIGNED_IN_MS = 5_000
 
+/**
+ * Removed tasks' conversations archived at once: each is a copy and a gzip of
+ * a store of up to 14 MB, about a tenth of a second a megabyte, and the
+ * window's own thread does part of it.
+ */
+const ARCHIVING_AT_ONCE = 3
+
+/** How long closing waits for conversations still being archived; the next open finishes the rest. */
+const ARCHIVING_CLOSE_MS = 10_000
+
 export interface RemoveTaskRequest {
   root: string
   worktree: string
@@ -561,6 +573,11 @@ export class Workbench {
   /** The temporary folders of removed tasks, settled one after another (`scratch.ts`). */
   private readonly scratches: Scratches
   private readonly sweeper: DiskSweeper
+  /** Removed tasks' conversations being archived (`settleRunsLater`), a few at a time. */
+  private readonly archiving = new Pool(ARCHIVING_AT_ONCE)
+  private readonly settlingRuns = new Set<Promise<void>>()
+  /** The first thing archiving could not even say, for whoever closes: there is nowhere else to say it. */
+  private archiveTrouble: { err: unknown } | null = null
   /** The look at commits still going, which a second caller joins (`lookAtCommits`). */
   private lookingAtCommits: Promise<void> | null = null
   /** The look at check runs still going, which a second caller joins (`lookAtChecks`). */
@@ -879,8 +896,32 @@ export class Workbench {
         'tools written since Tade was last open',
       )
       await recordAuthored(join(opts.home, 'skills'), 'lessons proposed since Tade was last open')
-      // Before anything looks at the tasks: a restored home has their files and
-      // none of their worktrees, and what was pushed can be put back.
+      // Before anything looks at the tasks: a removal Tade stopped in the middle
+      // of is finished, so none is left half removed.
+      for (const done of await finishRemovals({ home: opts.home, config, log }).catch(
+        (err: unknown) => {
+          void log.append({
+            type: 'warning',
+            detail: {
+              message: `no removal begun before Tade last closed was finished: ${err instanceof Error ? err.message : String(err)}`,
+            },
+          })
+          return []
+        },
+      )) {
+        await log.append({
+          type: 'task_removed',
+          task: done.task,
+          detail: {
+            branch: done.branch,
+            worktree: done.worktree,
+            forced: done.forced,
+            finished: 'on opening, begun before Tade last closed',
+          },
+        })
+      }
+      // A restored home has its tasks' files and none of their worktrees, and
+      // what was pushed can be put back.
       await worktreesAgain({
         home: opts.home,
         config,
@@ -2455,11 +2496,37 @@ export class Workbench {
         ...(req.task ? { task: req.task } : {}),
         detail: { branch: req.branch, worktree: req.worktree, forced: req.force === true, ...lost },
       })
-      if (req.task) await this.settleRunFiles(req.task)
-      // Nobody waits on it: what came of each is a line of the journal.
+      // Nobody waits on either: what came of each is a line of the journal.
+      // Archiving a conversation was most of a removal — 0.1 to 5 s of the
+      // 1 to 6 each of 22 took on 22 Dec, a copy and a gzip of its store —
+      // and the task is gone without it; one a close cuts short is finished
+      // by the next open's `settleRunFiles()`.
+      if (req.task) this.settleRunsLater(req.task)
       if (req.task) this.scratches.settle(req.task, req.root, scratch)
     }
     return result
+  }
+
+  /** A removed task's run files and conversation, taken away a few at a time, off its removal. */
+  private settleRunsLater(task: string): void {
+    // `settleRuns` says its own trouble in the journal and never throws; a
+    // throw past it is a journal that could not be written to, so it is what
+    // closing throws (`doClose`), as a scratch folder's is.
+    const going = this.archiving
+      .run(() => this.settleRunFiles(task))
+      .then(
+        () => {},
+        (err: unknown) => {
+          this.archiveTrouble ??= { err }
+        },
+      )
+    this.settlingRuns.add(going)
+    void going.then(() => this.settlingRuns.delete(going))
+  }
+
+  /** Every removed task's run files and conversation, put away: for a test, and for closing. */
+  async runsSettled(): Promise<void> {
+    while (this.settlingRuns.size > 0) await Promise.allSettled([...this.settlingRuns])
   }
 
   /**
@@ -4853,6 +4920,11 @@ export class Workbench {
     // window closed would stop exactly the work the agent host keeps alive.
     await step(() => this.workers.detach())
     await step(() => this.registry.detach())
+    // Waited for a while: one cut short is finished by the next open.
+    await step(async () => {
+      await inTime(this.runsSettled(), ARCHIVING_CLOSE_MS)
+      if (this.archiveTrouble) throw this.archiveTrouble.err
+    })
     // Stopped rather than waited for, and what was not done is written down.
     await step(() => this.scratches.close())
     await step(() => this.sweeper.close())

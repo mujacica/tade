@@ -64,7 +64,7 @@ import { checksOf, treeAt } from './web-trees.ts'
 // | verb | the door | what makes it safe at the moment of the write |
 // |---|---|---|
 // | `proposal` | `decideProposal` (`tade_proposal_decide`'s) | its own one-at-a-time and its standing re-read |
-// | `finished` | `Agents.removeExactly`, one after another | the finished list read again and compared |
+// | `finished` | `Agents.removeExactly`, all asked at once | the finished list read again and compared |
 // | `schedule` | `Schedules.set` (`tade_schedule`'s) | a name already taken changes that one, as it does there |
 // | `hush` | the window's own `hush` | the trouble read again, never named by the page |
 // | `where` | `Settings.writeKey`, as ACTIONS' `check-here` | the checks page read again |
@@ -411,16 +411,16 @@ export function pressActing(deps: ActingDeps & { presses: PressDoors }): PressAc
     if (now !== call.was) throw new Moved('which agents have finished has changed since', now)
     if (tasks.length === 0) return { did: false, rev: now, said: 'No agent here has finished.' }
     const by = byOf(from)
-    // One after another: git cannot be asked to remove two worktrees of one
-    // repository at once, as the window's own Close finished says.
+    // All asked at once: each is off the list at once, and the window removes
+    // them a few at a time, git's part one at a time per repository (`removeAll`).
     const failed: string[] = []
-    for (const task of tasks) {
-      try {
-        await doors.removeExactly(task, by)
-      } catch (err) {
-        failed.push(`${task}: ${why(err)}`)
-      }
-    }
+    await Promise.all(
+      tasks.map((task) =>
+        doors.removeExactly(task, by).catch((err: unknown) => {
+          failed.push(`${task}: ${why(err)}`)
+        }),
+      ),
+    )
     const closed = tasks.length - failed.length
     const words =
       failed.length === 0

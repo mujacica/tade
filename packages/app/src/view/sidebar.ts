@@ -100,6 +100,10 @@ export function renderSidebar(
             label: 'AGENTS',
             count: tasks.length,
             of: all,
+            // Off the list at once and still going behind it (`removeAll`).
+            ...(state.removing > 0
+              ? { note: `removing ${state.removing}…`, brief: `−${state.removing}…` }
+              : {}),
             actions: [
               ...(done > 0 || state.hidingDone
                 ? [

@@ -219,6 +219,10 @@ export class Live {
   private readonly opts: LiveOptions
   private readonly journal: TadeEvent[] = []
   private snapshots: TaskSnapshot[] = []
+  /** The snapshots less the tasks being removed (`hide`): what every list is handed. */
+  private shown: TaskSnapshot[] = []
+  /** Each task being removed behind the list, and whether its removal has finished. */
+  private readonly hidden = new Map<string, boolean>()
   /**
    * What the last look said, kept whole rather than only taken apart.
    *
@@ -502,7 +506,42 @@ export class Live {
   }
 
   get tasks(): TaskSnapshot[] {
-    return this.snapshots
+    return this.shown
+  }
+
+  /**
+   * Take tasks off every list at once, before their removal has finished: a
+   * look taken while one is going still lists it, and it must not come back.
+   * `removed` says one went, and it stays off until a look no longer lists
+   * it; `unhide` gives back one whose removal failed, to be seen again.
+   */
+  hide(tasks: readonly string[]): void {
+    for (const task of tasks) this.hidden.set(task, false)
+    this.reshow()
+  }
+
+  removed(tasks: readonly string[]): void {
+    for (const task of tasks) if (this.hidden.has(task)) this.hidden.set(task, true)
+  }
+
+  unhide(tasks: readonly string[]): void {
+    for (const task of tasks) this.hidden.delete(task)
+    this.reshow()
+  }
+
+  /** A look that no longer lists one that went is the end of hiding it. */
+  private forgetGone(): void {
+    if (this.hidden.size === 0) return
+    const listed = new Set(this.snapshots.map((one) => one.task))
+    for (const [task, went] of this.hidden) if (went && !listed.has(task)) this.hidden.delete(task)
+  }
+
+  private reshow(): void {
+    this.shown =
+      this.hidden.size === 0
+        ? this.snapshots
+        : this.snapshots.filter((one) => !this.hidden.has(one.task))
+    this.revisions++
   }
 
   /**
@@ -511,7 +550,7 @@ export class Live {
    */
   get efforts(): Effort[] {
     return effortsIn(
-      this.snapshots.map((task) => ({
+      this.shown.map((task) => ({
         id: task.task,
         project: task.task.split('/')[0] ?? task.task,
         state: task.state,
@@ -1426,12 +1465,14 @@ export class Live {
         this.answered = said
         this.revisions++
         this.snapshots = snapshots
+        this.reshow()
         this.trees = treesFrom(workspace, this.trees)
         const warned = saidOnce(this.warned, workspace.warnings)
         this.warned = warned.standing
         for (const warning of warned.fresh) this.opts.onWarning?.(warning)
       }
-      this.opts.onTasks?.(this.snapshots, moved)
+      this.forgetGone()
+      this.opts.onTasks?.(this.shown, moved)
     } catch (err) {
       this.opts.onWarning?.(err instanceof Error ? err.message : String(err))
     }

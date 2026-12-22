@@ -673,6 +673,10 @@ async function taskFilesOf(
   for (const folder of folders.sort()) {
     const read = await readTaskFileAt(join(root, folder, 'task.yaml'))
     if (read.kind === 'absent') continue
+    // Being removed: asked for, past its refusals and going (`removing`), so it
+    // is no longer a task to list — a look taken between git taking its
+    // worktree and its folder going listed it once more, as broken.
+    if (read.kind === 'ok' && read.value.removing) continue
     // A folder that will not read is kept as a folder with nothing in it: the
     // task is still there, and saying nothing would lose it.
     if (read.kind === 'invalid') {

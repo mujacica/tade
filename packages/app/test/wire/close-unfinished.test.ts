@@ -8,6 +8,7 @@ import { panelClick, panelKey } from '../../src/panels.ts'
 import { COLOUR } from '../../src/skin.ts'
 import { Agents, type AgentsDeps } from '../../src/wire/agents.ts'
 import type { Wiring } from '../../src/wire/context.ts'
+import { hiding } from './hiding.ts'
 
 // The `×` beside an agent. An agent stopped before it finished drew the same
 // `✓` as one that had, and a press of its `×` removed it in one go, as if it
@@ -48,14 +49,18 @@ function windowWith(task: Partial<TaskSnapshot>, workspace: 'checkout' | 'worktr
     events: async () => [{ type: 'run_started', task: TASK }],
     resumeOf: () => ({ shown: true }),
   }
-  const live = {
-    factsOf: () => ({ project: 'app', branch: 'tade/refunds', ahead: 0, workspace, links: [] }),
-    worktreeOf: () => (workspace === 'checkout' ? '/repos/app' : '/worktrees/app-refunds'),
-    changes: () => [],
-    events: [],
-    queueFacts: () => ({ finished: new Map() }),
-    refresh: async () => {},
-  }
+  const looked = state.panes.map((pane) => ({ task: pane.task, state: pane.state }) as TaskSnapshot)
+  const live = Object.assign(
+    hiding(() => looked),
+    {
+      factsOf: () => ({ project: 'app', branch: 'tade/refunds', ahead: 0, workspace, links: [] }),
+      worktreeOf: () => (workspace === 'checkout' ? '/repos/app' : '/worktrees/app-refunds'),
+      changes: () => [],
+      events: [],
+      queueFacts: () => ({ finished: new Map() }),
+      refresh: async () => {},
+    },
+  )
   const wire = {
     opts: { client, config: ConfigSchema.parse({ projects: { app: { root: '/repos/app' } } }) },
     get state() {

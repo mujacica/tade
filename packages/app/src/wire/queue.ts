@@ -882,14 +882,24 @@ export class Queue implements Subject {
       .map((one) => one.task)
     const root = this.wire.opts.config.projects[facts.project]?.root
     const removing = async () => {
-      const result = await this.wire.opts.client.removeTask({
-        root: root ? expandHome(root) : worktree,
-        worktree,
-        branch: facts.branch,
-        task,
-        force: true,
-      })
-      if (!result.removed) throw new Error(result.reason)
+      // Off the list at once, as an agent's removal is (`Agents.removeAll`),
+      // and back on it if it could not go.
+      const live = this.wire.live
+      live?.hide([task])
+      try {
+        const result = await this.wire.opts.client.removeTask({
+          root: root ? expandHome(root) : worktree,
+          worktree,
+          branch: facts.branch,
+          task,
+          force: true,
+        })
+        if (!result.removed) throw new Error(result.reason)
+        live?.removed([task])
+      } catch (err) {
+        live?.unhide([task])
+        throw err
+      }
     }
     // Every removal of unstarted work on record was followed by a plan for the
     // same work under a new name, so the orchestrator is told what changes it

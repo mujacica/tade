@@ -205,6 +205,8 @@ describe('a removed task’s run folder', () => {
       branch: 'main',
       task: 'shop/refunds',
     })
+    // Taken away behind the removal, a few at a time (`settleRunsLater`).
+    await client.runsSettled()
     expect(existsSync(folderOf('shop/refunds'))).toBe(false)
     expect(existsSync(launchOf('shop/refunds'))).toBe(false)
     expect(existsSync(folderOf('shop/returns'))).toBe(true)

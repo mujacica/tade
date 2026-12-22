@@ -1,8 +1,15 @@
 import { ConfigSchema, WORKTREE_MISSING } from '@tade/core'
 import { describe, expect, it } from 'vitest'
-import { type AppState, focusTask, initialState, withTasks } from '../../src/model.ts'
+import {
+  type AppState,
+  focusTask,
+  initialState,
+  type TaskSnapshot,
+  withTasks,
+} from '../../src/model.ts'
 import { Agents, type AgentsDeps } from '../../src/wire/agents.ts'
 import type { Wiring } from '../../src/wire/context.ts'
+import { hiding } from './hiding.ts'
 
 // The window opening an agent again by itself — `reopenStopped`, for the agent
 // in front of you that stopped — and the promise beside it: an agent stopped
@@ -73,21 +80,25 @@ function windowWith(
         : [],
   }
   let reopenFails = false
-  const live = {
-    factsOf: () => ({
-      project: 'app',
-      branch: 'tade/refunds',
-      ahead: 0,
-      workspace: 'worktree',
-      links: [],
-    }),
-    worktreeOf: () => '/worktrees/app-refunds',
-    changes: () => [],
-    events: [],
-    queueFacts: () => ({ finished: new Map() }),
-    // The look this hands back is the one already taken: the task still on it.
-    refresh: async () => {},
-  }
+  const looked = state.panes.map((pane) => ({ task: pane.task, state: pane.state }) as TaskSnapshot)
+  const live = Object.assign(
+    hiding(() => looked),
+    {
+      factsOf: () => ({
+        project: 'app',
+        branch: 'tade/refunds',
+        ahead: 0,
+        workspace: 'worktree',
+        links: [],
+      }),
+      worktreeOf: () => '/worktrees/app-refunds',
+      changes: () => [],
+      events: [],
+      queueFacts: () => ({ finished: new Map() }),
+      // The look this hands back is the one already taken: the task still on it.
+      refresh: async () => {},
+    },
+  )
   const wire = {
     opts: {
       client,

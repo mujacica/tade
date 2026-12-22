@@ -15,6 +15,7 @@ import {
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import { slugify } from '@tade/voice-core'
 import { type LaneRecord, lostChats, reopenChat, type Workbench } from '@tade/workbench'
+import { Pool } from '@tade/workbench/pool'
 import { setTaskStartSize } from '@tade/workbench/tasks'
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
@@ -26,6 +27,7 @@ import {
   openCard,
   shownName,
   whichProject,
+  withTasks,
 } from '../model.ts'
 import { type AgentOffers, menuItems, queueMenuItems } from '../panels/menu/state.ts'
 import {
@@ -55,6 +57,14 @@ import { showAgent } from './opening.ts'
 import type { ThereDoor } from './server-agent.ts'
 import { type Waker, wakerOf } from './sleep.ts'
 import { askStartSize, sizeItems, taskStartSizes } from './start-size.ts'
+
+/**
+ * Agents removed at once behind the list. Each is mostly stopping its agent and
+ * a few files; git's part is one at a time per repository whatever this says
+ * (`takeAway`), and conversations are archived a few at a time after
+ * (`settleRunsLater`).
+ */
+const REMOVING_AT_ONCE = 4
 
 // The agents: making one, opening one again, stopping it, answering it, and
 // taking it away. What one *runs on* is `wire/routes.ts`, which its own menu
@@ -142,6 +152,8 @@ export class Agents implements Subject {
   private readonly opening = new Set<string>()
   /** Agents this window has opened again on its own, so it never does it twice. */
   private readonly reopened = new Set<string>()
+  /** The agents being removed behind the list (`removeAll`), a few at a time. */
+  private readonly removals = new Pool(REMOVING_AT_ONCE)
   /** Whether what the last window left working has been sent for: once, on the first look. */
   private lostSentFor = false
   /** Stopped agents in front of you that a full project kept from opening, said once each. */
@@ -482,8 +494,8 @@ export class Agents implements Subject {
       this.wire.draw()
       return
     }
-    await this.removeTask(panel)
     // Nothing to ask about, so nothing to leave open: a failure is said where you look.
+    await this.removeTask(panel)
     if (this.wire.state.panel?.kind === 'confirm-remove' && this.wire.state.panel.error) {
       const error = this.wire.state.panel.error
       this.wire.put(notice({ ...this.wire.state, panel: null }, error, this.wire.now()))
@@ -534,6 +546,28 @@ export class Agents implements Subject {
   }
 
   async removeTask(panel: ConfirmRemovePanel): Promise<void> {
+    // Another machine's agent is that machine's to remove, and its question
+    // stays open while it is checked there.
+    if (isThere(panel.task)) return this.removeThere(panel)
+    // Here, it goes from the list at once and the question with it; what came
+    // of it is said in the strip, and one that could not go comes back.
+    if (
+      this.wire.state.panel?.kind === 'confirm-remove' &&
+      this.wire.state.panel.task === panel.task
+    )
+      this.wire.put({ ...this.wire.state, panel: null })
+    const [error] = await this.removeAll([panel.task])
+    if (error) {
+      notify(this.wire, error)
+      this.wire.draw()
+      return
+    }
+    this.wire.put(acknowledge(this.wire.state, `removed ${panel.task}`, this.wire.now()))
+    this.wire.draw()
+  }
+
+  /** Removing another machine's agent, its question open while that machine answers. */
+  private async removeThere(panel: ConfirmRemovePanel): Promise<void> {
     // The question this is the answer to, while it is still the one open: put
     // away with escape, what came of it is said in the strip instead.
     const asked = () => {
@@ -570,13 +604,49 @@ export class Agents implements Subject {
   /**
    * Remove one agent for a request from away: the menu's Remove agent, said
    * where you look with who asked, and throwing rather than putting a failure
-   * on the notice line nobody away can read.
+   * on the notice line nobody away can read. Off the list at once, here and
+   * on every device, as a press here is.
    */
   async removeExactly(task: string, by: string): Promise<void> {
-    const error = await this.removeOne(task)
+    const [error] = await this.removeAll([task])
     if (error) throw new Error(error)
-    await this.wire.live?.refresh()
     notify(this.wire, `${by} removed ${task} — its worktree and branch with it`)
+    this.wire.draw()
+  }
+
+  /**
+   * Take agents here off the list at once, and remove them behind it, several
+   * at a time (`REMOVING_AT_ONCE`): `removing N…` stands beside AGENTS until
+   * the last has gone. One that could not go comes back, with why — the
+   * answer, in the order asked, is each one's reason or null.
+   *
+   * Removing 22 agents one after another, as this used to, took 75 s on 22
+   * Dec: each waited for the one before to archive its conversation and for a
+   * whole look at status. What must still be one at a time is the workbench's
+   * to say — git's removals in one repository (`takeAway`).
+   */
+  removeAll(tasks: readonly string[]): Promise<(string | null)[]> {
+    const live = this.wire.live
+    live?.hide(tasks)
+    this.hidden(tasks.length)
+    const one = async (task: string): Promise<string | null> => {
+      const error = await this.removals.run(() => this.removeOne(task)).catch(why)
+      if (error) live?.unhide([task])
+      else live?.removed([task])
+      this.hidden(-1)
+      return error
+    }
+    return Promise.all(tasks.map(one)).finally(() => {
+      // Whatever the beat has not caught up with yet, asked for now and never waited on.
+      if (this.wire.state.removing === 0) void live?.refresh().catch((err) => this.wire.note(err))
+    })
+  }
+
+  /** The list again, as `Live` now shows it, and how many are still being removed behind it. */
+  private hidden(more: number): void {
+    const live = this.wire.live
+    const state = live ? withTasks(this.wire.state, live.tasks) : this.wire.state
+    this.wire.put({ ...state, removing: Math.max(0, this.wire.state.removing + more) })
     this.wire.draw()
   }
 
@@ -647,17 +717,26 @@ export class Agents implements Subject {
   }
 
   /**
-   * Close every agent that has finished, one after another: git cannot be
-   * asked to remove two worktrees of the same repository at once. What could
-   * not be closed stays on the list and is said — the rest still went.
+   * Close every agent that has finished: off the list at once, and removed
+   * behind it several at a time (`removeAll`) — another machine's through its
+   * door, one after another. What could not be closed comes back and is said;
+   * the rest still went.
    */
   async closeDone(panel: CloseDonePanel): Promise<void> {
+    this.wire.put({ ...this.wire.state, panel: null })
+    const here = panel.tasks.filter((task) => !isThere(task))
+    const errors = new Map<string, string | null>()
+    const went = this.removeAll(here).then((answers) => {
+      for (const [i, task] of here.entries()) errors.set(task, answers[i] ?? null)
+    })
+    for (const task of panel.tasks.filter(isThere)) errors.set(task, await this.removeOne(task))
+    await went
     const failed: string[] = []
     for (const task of panel.tasks) {
-      const error = await this.removeOne(task)
+      const error = errors.get(task)
       if (error) failed.push(`${task.split('/').at(-1) ?? task}: ${error}`)
     }
-    await this.wire.live?.refresh()
+    if (panel.tasks.some(isThere)) await this.wire.live?.refresh()
     const closed = panel.tasks.length - failed.length
     const said =
       failed.length === 0

@@ -308,6 +308,21 @@ export const TaskFile = z.object({
   swept: z
     .object({ at: z.coerce.date(), branch: z.string().min(1), worktree: z.string().min(1) })
     .optional(),
+  /**
+   * Its removal was begun and passed its refusals (`removeTask`): what to take
+   * away, written before git touches anything, so a Tade that stopped half way
+   * finishes it the next time it opens (`finishRemovals`) rather than leaving a
+   * task whose worktree is gone and whose folder is not.
+   */
+  removing: z
+    .object({
+      at: z.coerce.date(),
+      root: z.string().min(1),
+      worktree: z.string().min(1),
+      branch: z.string(),
+      force: z.boolean(),
+    })
+    .optional(),
 })
 export type TaskFile = z.infer<typeof TaskFile>
 /** The persona a task's agent is told as, as its task file keeps it. */
