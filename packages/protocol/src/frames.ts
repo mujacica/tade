@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { Glance } from './glance.ts'
+import { LentTools, LentUse, LentUsed } from './lent.ts'
 import { MachinesNow } from './machines.ts'
 import {
   BoxId,
@@ -229,6 +230,13 @@ export const CAPABILITIES = [
    * `labels`. Only a client that knows the frame asks it, so a hello need not say it.
    */
   'machines',
+  /**
+   * The MCP servers a server holds, lent to its person's linked local Tades
+   * (`lent.ts`): a server that says it in its welcome answers `tools` and
+   * `use` from a device linked as `local`, while its `mcp.server_held` is on.
+   * Only a client that knows the frames asks them, so a hello need not say it.
+   */
+  'tools',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 
@@ -320,6 +328,18 @@ export const ClientFrame = z.discriminatedUnion('t', [
    * welcome says `machines`.
    */
   z.strictObject({ t: z.literal('machines'), id: Id }),
+  /**
+   * The tools of the MCP servers the server holds that it lends this person's
+   * machine (`lent.ts`): answered by `tooled`, or `refused` in words. Only
+   * from a device linked as `local`, to a server whose welcome says `tools`.
+   */
+  z.strictObject({ t: z.literal('tools'), id: Id }),
+  /**
+   * One call of a lent tool, run by the server's broker at the moment of the
+   * call: answered by `used`, or `refused` in words. Never sent again on a new
+   * socket — a tool is never run twice. Only where `tools` was.
+   */
+  z.strictObject({ t: z.literal('use'), id: Id, use: LentUse }),
   /**
    * What a project's checkout and notes hold for the agent in front of you
    * there, or the project's own checkout with none (`peek.ts`): answered by
@@ -578,7 +598,7 @@ export const ServerFrame = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('caught'), sub: Id, at: Cursor }),
   /** The cursor was of another epoch: forget what the stream held; it starts again from its start. */
   z.strictObject({ t: z.literal('resync'), sub: Id, epoch: z.string() }),
-  /** A `sub`, `say`, `interrupt`, `look`, `glance`, `peek`, `open`, `give` or `call` that was not done, and why, in words. */
+  /** A `sub`, `say`, `interrupt`, `look`, `glance`, `peek`, `tools`, `use`, `open`, `give` or `call` that was not done, and why, in words. */
   z.strictObject({ t: z.literal('refused'), id: Id, why: z.string().min(1).max(300) }),
   /** A say was taken: the journal's line for it, or the first answer again. */
   z.strictObject({ t: z.literal('said'), id: Id, at: Cursor, again: z.boolean() }),
@@ -590,6 +610,10 @@ export const ServerFrame = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('glanced'), id: Id, glance: Glance }),
   /** What each machine is labelled with, as a `machines` asked. */
   z.strictObject({ t: z.literal('machined'), id: Id, machines: MachinesNow }),
+  /** The tools the server lends, as a `tools` asked. */
+  z.strictObject({ t: z.literal('tooled'), id: Id, tools: LentTools }),
+  /** What a lent tool's call came to, as a `use` asked. */
+  z.strictObject({ t: z.literal('used'), id: Id, used: LentUsed }),
   /** What the project's checkout and notes a `peek` named hold now. */
   z.strictObject({ t: z.literal('peeked'), id: Id, peek: PeekNow }),
   z.strictObject({

@@ -175,6 +175,33 @@ function serverRows(name: string, server: Config['mcp']['servers'][string]): Set
 }
 
 /**
+ * Whether a Tade Server lends the MCP servers it holds to your linked
+ * machines, and whether this machine takes what one lends (`mcp.server_held`,
+ * `@tade/protocol`'s `lent.ts`). Off by default, both ends must say yes, and it
+ * is read at every call — so turning it off is at once, either side.
+ */
+export function serverHeldRow(config: Config): Setting {
+  return {
+    path: 'mcp.server_held',
+    title: 'Tools held by a Tade Server',
+    means:
+      'on a Tade Server: lend the MCP servers turned on there to the agents of your machines linked to it, the sign-in kept there for you alone. On a linked machine: offer its agents what a server lends, where none of this machine’s own servers has that name. Both must be on; off on either changes nothing. At once',
+    short: 'a server lends its MCP servers to your linked machines; both ends must be on',
+    value: String(config.mcp.server_held),
+    fallback: 'false',
+    type: { kind: 'flag' },
+    live: true,
+    saidAs: [
+      'server-held tools',
+      'server held tools',
+      'tools held by a tade server',
+      'tools held by the server',
+    ],
+    keywords: ['mcp', 'server', 'linked', 'lend', 'held', 'sign-in', 'connections', 'laptop'],
+  }
+}
+
+/**
  * Turning an extension on or off: its own switch (`extensions.<name>.enabled`),
  * for each one the config or the loaded extensions name. One turned on loads
  * the next time Tade starts, as from the Extensions page; off stops it.

@@ -9,6 +9,7 @@ import type {
   Session,
 } from './frames.ts'
 import type { Glance } from './glance.ts'
+import type { LentTools, LentUse, LentUsed } from './lent.ts'
 import type { MachinesNow } from './machines.ts'
 import type {
   Called,
@@ -91,6 +92,10 @@ export const NO_GLANCES = 'this server does not say what waits on you or how its
 /** Why a server is not asked what its machines are labelled: its welcome does not say `machines`. */
 export const NO_MACHINES =
   'this server does not say what its machines are labelled with: it is older than labels'
+
+/** Why a server is not asked for the tools it holds: its welcome does not say `tools`. */
+export const NO_TOOLS =
+  'this server lends no MCP servers to its machines: it is older than server-held tools'
 
 /** Why a project's checkout and notes are not asked where a server's welcome does not say `peeks`. */
 export const NO_PEEKS = 'this server does not say what a project’s checkout and notes hold'
@@ -364,6 +369,11 @@ export class LinkClient {
     string,
     { resolve: (called: Called) => void; reject: (error: Error) => void }
   >()
+  /** Lent tools called and not yet answered: never sent again, since one may have run. */
+  private readonly using = new Map<
+    string,
+    { resolve: (used: LentUsed) => void; reject: (error: Error) => void }
+  >()
   private welcomed: Extract<ServerFrame, { t: 'welcome' }> | null = null
   private waiters: Array<() => void> = []
 
@@ -499,6 +509,43 @@ export class LinkClient {
     if (answer.t === 'machined') return answer.machines
     if (answer.t === 'refused') throw new Error(answer.why)
     throw new Error(`the server answered a question about its machines with ${answer.t}`)
+  }
+
+  /**
+   * The tools of the MCP servers the server holds that it lends this
+   * person's machine (`lent.ts`). Rejects with why where it lends none —
+   * `mcp.server_held` off there — and without asking a server whose welcome
+   * does not say `tools`.
+   */
+  async lentTools(): Promise<LentTools> {
+    const welcome = this.welcomed
+    if (welcome !== null && welcome.caps.tools !== true)
+      throw new Error(welcome.why.tools ?? NO_TOOLS)
+    const answer = await this.request({ t: 'tools', id: this.id('t') })
+    if (answer.t === 'tooled') return answer.tools
+    if (answer.t === 'refused') throw new Error(answer.why)
+    throw new Error(`the server answered a question about its tools with ${answer.t}`)
+  }
+
+  /**
+   * One call of a lent tool, run by the server's broker: its answer, or a
+   * failed one in the server's words. Only while linked, and never sent again
+   * on a new socket — a link that drops before the answer rejects it, since
+   * the tool may have run, and a tool is never run twice.
+   */
+  useLent(use: LentUse): Promise<LentUsed> {
+    if (this.state !== 'open')
+      return Promise.reject(
+        new Error('the server is not linked right now, so its tools cannot be called'),
+      )
+    const welcome = this.welcomed
+    if (welcome !== null && welcome.caps.tools !== true)
+      return Promise.reject(new Error(welcome.why.tools ?? NO_TOOLS))
+    const id = this.id('u')
+    return new Promise<LentUsed>((resolve, reject) => {
+      this.using.set(id, { resolve, reject })
+      this.raw({ t: 'use', id, use })
+    })
   }
 
   /**
@@ -914,6 +961,12 @@ export class LinkClient {
       this.calling.delete(id)
       one.reject(new Error('the link to the server dropped before the tool answered'))
     }
+    for (const [id, one] of this.using) {
+      this.using.delete(id)
+      one.reject(
+        new Error('the link to the server dropped before the tool answered, so it may have run'),
+      )
+    }
     // Nobody is watching what this node carried any more: let each go, and the lane runs on.
     for (const [channel, side] of this.carried) {
       this.carried.delete(channel)
@@ -943,6 +996,10 @@ export class LinkClient {
     }
     for (const [id, one] of this.calling) {
       this.calling.delete(id)
+      one.reject(error)
+    }
+    for (const [id, one] of this.using) {
+      this.using.delete(id)
       one.reject(error)
     }
     for (const [id, one] of this.pending) {
@@ -1042,6 +1099,12 @@ export class LinkClient {
           calling.reject(new Error(frame.why))
           return
         }
+        const using = this.using.get(frame.id)
+        if (using) {
+          this.using.delete(frame.id)
+          using.reject(new Error(frame.why))
+          return
+        }
         const sub = this.subs.get(frame.id)
         if (sub) {
           this.subs.delete(frame.id)
@@ -1057,6 +1120,7 @@ export class LinkClient {
       case 'looked':
       case 'glanced':
       case 'machined':
+      case 'tooled':
       case 'peeked':
       case 'acted':
       case 'told':
@@ -1071,6 +1135,12 @@ export class LinkClient {
         const giving = this.giving.get(frame.id)
         this.giving.delete(frame.id)
         giving?.resolve(frame.taken)
+        return
+      }
+      case 'used': {
+        const using = this.using.get(frame.id)
+        this.using.delete(frame.id)
+        using?.resolve(frame.used)
         return
       }
       case 'called': {

@@ -1051,6 +1051,16 @@ export const ConfigSchema = z
         servers: z
           .record(z.string().regex(/^[a-z0-9][a-z0-9-]{0,15}$/), McpServerSchema)
           .default({}),
+        /**
+         * Tools held by a Tade Server, lent to your linked machines
+         * (`@tade/protocol`'s `lent.ts`). On a server: the servers turned on
+         * there are lent to the agents of your machines linked to it, the
+         * sign-in kept there for you and nowhere else. On a linked machine:
+         * its agents are offered the tools a server it is linked to lends,
+         * where none of its own servers has that name. Both ends must say yes;
+         * off on either, nothing changes. Read at every call.
+         */
+        server_held: z.boolean().default(false),
       })
       .prefault({}),
     /**

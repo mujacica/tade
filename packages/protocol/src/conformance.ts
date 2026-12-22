@@ -1251,6 +1251,37 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       await expect(session.act('park', body, 'phone-1')).rejects.toBeInstanceOf(NotRelayed)
     })
 
+    it('lends its tools only to a linked Tade, answers a call in words, or refuses in words', async () => {
+      const local = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, local))
+      if (welcome.caps.tools !== true) {
+        expect(welcome.why.tools).toBeTruthy()
+        raw.send({ t: 'tools', id: 'l1' })
+        expect((await raw.next('refused', (frame) => frame.id === 'l1')).why).toBeTruthy()
+        raw.send({ t: 'use', id: 'l2', use: { tool: 'mcp_x_y', input: {}, task: null } })
+        expect((await raw.next('refused', (frame) => frame.id === 'l2')).why).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      // Lent or not now — that is the server's switch — it answers in words.
+      raw.send({ t: 'tools', id: 'l3' })
+      await raw.heard(
+        (frame) => (frame.t === 'tooled' || frame.t === 'refused') && frame.id === 'l3',
+        'an answer about its tools',
+      )
+      raw.send({ t: 'use', id: 'l4', use: { tool: 'mcp_nobody_lends', input: {}, task: null } })
+      const used = await raw.next('used', (frame) => frame.id === 'l4')
+      expect(used.used.ok).toBe(false)
+      expect(used.used.text).toBeTruthy()
+      // A phone is lent nothing, and told so without the socket ending.
+      const phone = await linkDevice(server, 'phone')
+      const other = await socket(await sessionOf(server, phone))
+      expect(other.welcome.caps.tools).toBe(false)
+      other.raw.send({ t: 'tools', id: 'l5' })
+      expect((await other.raw.next('refused', (frame) => frame.id === 'l5')).why).toBeTruthy()
+      expect(other.raw.closed).toBeNull()
+    })
+
     it('says what its machines are labelled with, a place’s own labels among them, or refuses in words', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device), { hub: true })
@@ -1542,6 +1573,8 @@ export type ClientUnderTest = Pick<
   | 'look'
   | 'glance'
   | 'machines'
+  | 'lentTools'
+  | 'useLent'
   | 'peek'
   | 'act'
   | 'tell'
@@ -2128,6 +2161,23 @@ export function clientConformance(name: string, make: ClientMaker): void {
     it('a device that offers no place is never relayed an act', async () => {
       const { device } = await linked()
       expect(server.backend.places.has(device)).toBe(false)
+    })
+
+    it('asks what the server lends, and calls a lent tool through it', async () => {
+      const { device } = await linked()
+      const lent = await client.lentTools()
+      expect(lent.tools.map((one) => one.name)).toEqual(['mcp_linear_search'])
+      const used = await client.useLent({
+        tool: 'mcp_linear_search',
+        input: { words: 'checkout' },
+        task: 'demo/one',
+      })
+      expect(used).toEqual({ ok: true, text: 'mcp_linear_search said checkout' })
+      expect(server.backend.used.at(-1)?.device).toBe(device)
+      server.backend.lent = null
+      await expect(client.lentTools()).rejects.toThrow(/server_held is off/)
+      const refused = await client.useLent({ tool: 'mcp_linear_search', input: {}, task: null })
+      expect(refused.ok).toBe(false)
     })
 
     it('asks what the server’s machines are labelled with, a place’s own labels among them', async () => {

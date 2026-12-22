@@ -41,6 +41,7 @@ import { lookAtUpdates } from '@tade/workbench/programs'
 import type { Command } from 'commander'
 import { agentsWork } from '../agents-work.ts'
 import { configExit, Exit, type Io } from '../io.ts'
+import { lentExtension } from '../lent-extension.ts'
 import { linkedServers } from '../linked-servers.ts'
 import { handOverOpening, unsayOpening } from '../opening.ts'
 import { orchestrating } from '../orchestrating.ts'
@@ -255,12 +256,22 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           callbackUrl: (server: ServerDeclaration) => door.callbackUrl(server),
         },
       })
+      // The Tade Servers this machine is linked to, read over `tade/1`, made
+      // before the extensions so what they lend is one of them: the tools a
+      // server holds, offered only while `mcp.server_held` is on here (read
+      // as the config is now), and loaded only where it was on as Tade
+      // started — off, nothing of it is here (`lent-extension.ts`).
+      let configNow = () => cfg.config
+      const servers = linkedServers(home, { wanted: () => configNow().mcp.server_held })
       const extensions = await loadExtensions({
         config: cfg.config,
         home,
         safe,
         configPath: cfg.path,
         mcp,
+        ...(cfg.config.mcp.server_held && !safe
+          ? { also: [lentExtension({ servers, config: () => configNow() })] }
+          : {}),
       })
       loadingExtensions.end()
       const extensionsFolder = extensionsRoot(home, cfg.config.orchestrator.extensions)
@@ -277,6 +288,9 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           extensions: workbenchExtensions(extensions, home, () => windowForExtensions),
           report,
         })
+        // What lent tools read from here on: the config as Settings keeps it now.
+        const opened = client
+        configNow = () => opened.config
       } catch (err) {
         unsayOpening()
         await looking.close()
@@ -366,7 +380,7 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           // And agents' own records read, for the pages that follow one.
           work,
           // The Tade Servers this machine is linked to, read over `tade/1`.
-          linkedServers: linkedServers(home),
+          linkedServers: servers,
           // The orchestrator's own harness may offer other models than agents'.
           // Before it is up there is nobody to ask, which is said rather than
           // answered with somebody else's list.

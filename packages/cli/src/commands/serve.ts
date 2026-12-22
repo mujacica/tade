@@ -31,6 +31,7 @@ import { changeOf, heldIn, recordConfigChanges } from '@tade/workbench/config-ch
 import type { Command } from 'commander'
 import { agentsWork } from '../agents-work.ts'
 import { configExit, Exit, type Io } from '../io.ts'
+import { lentExtension } from '../lent-extension.ts'
 import { linkedServers } from '../linked-servers.ts'
 import { notifier, takeNotifySocket } from '../notify.ts'
 import { type Orchestrating, orchestrating } from '../orchestrating.ts'
@@ -193,12 +194,22 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
           callbackUrl: (server: ServerDeclaration) => door.callbackUrl(server),
         },
       })
+      // The Tade Servers this machine is linked to, read over `tade/1`, made
+      // before the extensions so what they lend is one of them: the tools a
+      // server holds, offered only while `mcp.server_held` is on here (read
+      // as the config is now), and loaded only where it was on as Tade
+      // started — off, nothing of it is here (`lent-extension.ts`).
+      let configNow = () => cfg.config
+      const servers = linkedServers(home, { wanted: () => configNow().mcp.server_held })
       const extensions = await loadExtensions({
         config: cfg.config,
         home,
         safe,
         configPath: cfg.path,
         mcp,
+        ...(cfg.config.mcp.server_held && !safe
+          ? { also: [lentExtension({ servers, config: () => configNow() })] }
+          : {}),
       })
       let forExtensions: ExtensionWorkbench | null = null
       let client: Workbench
@@ -208,6 +219,9 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
           extensions: workbenchExtensions(extensions, home, () => forExtensions),
           report,
         })
+        // What lent tools read from here on: the config as Settings keeps it now.
+        const opened = client
+        configNow = () => opened.config
       } catch (err) {
         io.err(
           err instanceof HomeBusyError
@@ -309,7 +323,7 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
             // And agents' own records read, for the pages that follow one.
             work,
             // The Tade Servers this machine is linked to, read over `tade/1`.
-            linkedServers: linkedServers(home),
+            linkedServers: servers,
             // The public name's certificate, looked at on the away view's
             // clock: a real window's, and this is one.
             certificate: (name) => lookAtCertificate(name),

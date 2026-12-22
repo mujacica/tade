@@ -176,7 +176,7 @@ export function registerMcp(program: Command, io: Io, setExit: (code: number) =>
         const server = brokerFor({
           config: {
             ...config,
-            mcp: { servers: { ...config.mcp.servers, [name]: written } },
+            mcp: { ...config.mcp, servers: { ...config.mcp.servers, [name]: written } },
           },
           home: tadeHome(),
         }).servers.find((one) => one.declaration.name === name)
@@ -265,7 +265,10 @@ export function registerMcp(program: Command, io: Io, setExit: (code: number) =>
       const mcp = brokerFor({
         config: {
           ...config,
-          mcp: { servers: { [name]: { ...config.mcp.servers[name], enabled: true } } },
+          mcp: {
+            ...config.mcp,
+            servers: { [name]: { ...config.mcp.servers[name], enabled: true } },
+          },
         },
         home,
         onWarning: (message) => io.err(printable(message)),

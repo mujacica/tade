@@ -551,6 +551,15 @@ projects:
     expect(r.ok && r.config.mcp.servers).toEqual({})
   })
 
+  it('lends no server-held tools until somebody turns it on, and takes only a yes or a no', () => {
+    const none = parseConfig('')
+    expect(none.ok && none.config.mcp.server_held).toBe(false)
+    const on = parseConfig('mcp:\n  server_held: true\n')
+    expect(on.ok && on.config.mcp.server_held).toBe(true)
+    const bad = parseConfig('mcp:\n  server_held: sometimes\n')
+    expect(!bad.ok && bad.issues[0]?.path).toBe('mcp.server_held')
+  })
+
   it('takes a server that is written out, and one that leans on the catalogue', () => {
     const r = parseConfig(
       'mcp:\n  servers:\n    linear:\n      enabled: true\n      transport: stdio\n      command: linear-mcp\n      args: ["--stdio"]\n      auth: env\n      auth_name: LINEAR_API_KEY\n      tools: [mcp_linear_search]\n      scope: window\n    sentry: {}\n',

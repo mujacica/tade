@@ -157,6 +157,19 @@ not duplicate something Tade already does better through a port of its own.
   off was never connected, so it has no tools, no version and no "last asked"; one that was on as
   the window opened and was turned off since says it is disconnected (`McpServerView.startedOn`).
 
+## Tools held by a Tade Server (`mcp.server_held`)
+
+A server can lend the servers turned on there to its people's linked local Tades over `tade/1`
+(`tools` → `tooled`, `use` → `used`; `@tade/protocol`'s `lent.ts`, both conformance suites). **Off
+by default, both ends must say yes, and it is read at every call**: the server's held Tade
+(`server-tade.ts`, `LentTools` in `server/src/lent-tools.ts`) refuses while its own is off, and the
+laptop's `mcp` extension (`cli/src/lent-extension.ts`, loaded only where it was on at start)
+offers nothing and refuses every call while its own is off. A call runs through **the asker's own
+Tade there** — its host and broker — so the grant under `users/<id>/` is only ever theirs, and the
+allow-list, a server turned off and a credential gone are answered there, at the call. Only
+`scope: window` servers are lent. **The laptop's own server of the same name wins.** A lent `use`
+is never sent again on a new socket: a dropped link is a failed call that says it may have run.
+
 ## What not to build
 
 Named in the design and still true: no per-harness fan-out; no writing anybody else's MCP config

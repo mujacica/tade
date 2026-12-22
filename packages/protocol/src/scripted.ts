@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { type ConversationId, type Item, type Outcome, type StreamOf, TURN_TYPE } from './frames.ts'
 import type { Glance } from './glance.ts'
+import type { LentTool, LentUse, LentUsed } from './lent.ts'
 import type { MachineSaid } from './machines.ts'
 import type { Called, FeedBatch, FeedTaken, LaneDoing, ToolCall } from './node.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
@@ -49,6 +50,7 @@ export class ScriptedBackend implements LinkBackend {
     glances: true,
     peeks: true,
     machines: true,
+    tools: true,
     hub: true,
     tells: true,
     views: true,
@@ -63,6 +65,17 @@ export class ScriptedBackend implements LinkBackend {
   readonly ownMachines: MachineSaid[] = [
     { name: 'scripted', kind: 'server', labels: ['os-linux', 'arch-x64'], live: true, asOf: null },
   ]
+  /** What it lends a linked Tade, as a test sets it; null is lending none, said in words. */
+  lent: LentTool[] | null = [
+    {
+      name: 'mcp_linear_search',
+      server: 'linear',
+      description: 'Search issues (from the MCP server linear, which nobody here wrote)',
+      parameters: { type: 'object', properties: { words: { type: 'string' } } },
+    },
+  ]
+  /** Each lent call it was asked, with whose device asked. */
+  readonly used: { device: string; use: LentUse }[] = []
   /** What each project's checkout and notes hold, as a test sets it: what `peek` answers, about whichever agent it asked. */
   readonly peeked = new Map<string, PeekNow>()
   /** The nodes linked in now, by device: what a test asks of each. */
@@ -271,6 +284,19 @@ export class ScriptedBackend implements LinkBackend {
       })
     }
     return [...this.ownMachines, ...places]
+  }
+
+  /** What it lends, or why none: its own `lent`. */
+  async lentTools(_asker: Asker): Promise<readonly LentTool[] | string> {
+    return this.lent ?? 'this server lends no tools: its mcp.server_held is off'
+  }
+
+  /** A lent tool, run only where it lends it now, answered by its name and words. */
+  async useLent(asker: Asker, use: LentUse): Promise<LentUsed> {
+    this.used.push({ device: asker.device, use })
+    if (!this.lent?.some((one) => one.name === use.tool))
+      return { ok: false, text: `${use.tool} is not a tool this server lends` }
+    return { ok: true, text: `${use.tool} said ${String(use.input.words)}` }
   }
 
   async peek(_asker: Asker, ask: PeekAsk): Promise<PeekNow | string> {

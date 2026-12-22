@@ -5,6 +5,7 @@ import type { Given, Taken } from '@tade/journal'
 import type { Where } from '@tade/journal-index-core'
 import { type ConversationId, type Item, type StreamOf, TURN_TYPE } from '@tade/protocol/frames'
 import type { Glance } from '@tade/protocol/glance'
+import type { LentTool, LentUse, LentUsed } from '@tade/protocol/lent'
 import type { MachineSaid } from '@tade/protocol/machines'
 import type {
   Called,
@@ -30,6 +31,7 @@ import type { ServerActs } from './acting.ts'
 import { CONVERSATION_TYPES, type Conversations, conversationOf, partsOf } from './conversations.ts'
 import { type Glances, NOBODY_GLANCING } from './glances.ts'
 import type { Hub } from './hub.ts'
+import type { LentTools } from './lent-tools.ts'
 import { type Looks, NOBODY_LOOKING, NOBODY_PEEKING } from './looks.ts'
 import { NO_NODE, type Nodes } from './nodes.ts'
 import { NOBODY_THINKING, type Turns } from './turns.ts'
@@ -177,6 +179,8 @@ export interface ServerBackendOptions {
   hub?: Hub
   /** What every machine this user may see is labelled with (`Server.machinesFor`). */
   machines?: (user: string) => Promise<readonly MachineSaid[] | string>
+  /** What each person's own Tade here lends their linked machines of the MCP servers it holds (`lent-tools.ts`). */
+  lent?: LentTools
   noted?: LinkBackend['noted']
   /**
    * Hold a batch of a node's journal (`Server.take`): what a node gives over
@@ -211,6 +215,7 @@ export class ServerBackend implements LinkBackend {
       glances: this.opts.glances !== undefined,
       peeks: this.opts.looks !== undefined,
       machines: this.opts.machines !== undefined,
+      tools: this.opts.lent !== undefined,
       hub: this.opts.hub !== undefined,
       // Words go down to a laptop on the person's rail wherever the rail is.
       tells: this.opts.hub !== undefined,
@@ -237,6 +242,18 @@ export class ServerBackend implements LinkBackend {
   async machines(asker: Asker): Promise<readonly MachineSaid[] | string> {
     if (!this.opts.machines) return 'this server says nothing of its machines'
     return this.opts.machines(asker.user)
+  }
+
+  /** The MCP servers this person's Tade here lends their machine now, or why none (`LentTools`). */
+  async lentTools(asker: Asker): Promise<readonly LentTool[] | string> {
+    if (!this.opts.lent) return 'this server lends no tools'
+    return this.opts.lent.toolsFor(asker.user)
+  }
+
+  /** One call of a lent tool, by this person's own Tade here, asked again whether it lends. */
+  async useLent(asker: Asker, use: LentUse, signal: AbortSignal): Promise<LentUsed> {
+    if (!this.opts.lent) return { ok: false, text: 'this server lends no tools' }
+    return this.opts.lent.use(asker.user, asker.device, use, signal)
   }
 
   /** What such a Tade said of itself, kept as its tile (`Hub.reported`). */

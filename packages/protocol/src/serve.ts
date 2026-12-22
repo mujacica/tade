@@ -10,6 +10,7 @@ import {
   NO_PEEKS,
   NO_READS,
   NO_TELLS,
+  NO_TOOLS,
   NO_TURNS,
   NO_VIEWS,
   SESSION_REFUSED,
@@ -44,6 +45,7 @@ import {
 } from './frames.ts'
 import type { Glance } from './glance.ts'
 import { fingerprintOf, publicKeyOf, signedBy } from './keys.ts'
+import { fitLent, type LentTool, type LentUse, type LentUsed } from './lent.ts'
 import { fitMachines, type MachineSaid } from './machines.ts'
 import {
   ATTACH_MS,
@@ -187,7 +189,17 @@ export interface NodeSession {
   ): Promise<TerminalSide | string>
 }
 
-export { NO_GLANCES, NO_LOOKS, NO_MACHINES, NO_PEEKS, NO_READS, NO_TELLS, NO_TURNS, NO_VIEWS }
+export {
+  NO_GLANCES,
+  NO_LOOKS,
+  NO_MACHINES,
+  NO_PEEKS,
+  NO_READS,
+  NO_TELLS,
+  NO_TOOLS,
+  NO_TURNS,
+  NO_VIEWS,
+}
 
 /** What a backend says it lacks, by capability. */
 const caps = (backend: LinkBackend): Partial<Record<Capability, string>> => backend.capabilities.why
@@ -215,6 +227,12 @@ export interface BackendCapabilities {
   peeks?: boolean
   /** Whether it says what its machines are labelled with (`LinkBackend.machines`), and reads a place's `labels`. */
   machines?: boolean
+  /**
+   * Whether it lends the MCP servers it holds to its people's linked local
+   * Tades (`LinkBackend.lentTools`, `LinkBackend.useLent`). Whether it does
+   * *now* — its `mcp.server_held` — is asked at each call, never here.
+   */
+  tools?: boolean
   /**
    * Whether it is a hub (`place.ts`): a local Tade that says `hub` in its
    * hello is handed over as a place (`LinkBackend.place`), and what it reports
@@ -296,6 +314,19 @@ export interface LinkBackend {
    * not, in words. Only where `capabilities.machines`; cut to a frame here.
    */
   machines?(asker: Asker): Promise<readonly MachineSaid[] | string>
+  /**
+   * The tools of the MCP servers it holds that it lends this person's linked
+   * machine now, or why none, in words — `mcp.server_held` off, their Tade not
+   * running. Only a device linked as `local` reaches it; cut to a frame here.
+   * Only where `capabilities.tools`.
+   */
+  lentTools?(asker: Asker): Promise<readonly LentTool[] | string>
+  /**
+   * One call of a lent tool, run by this person's Tade here through its
+   * broker, gated at the moment of the call: its answer, or a throw whose
+   * words the agent there reads. Only a device linked as `local` reaches it.
+   */
+  useLent?(asker: Asker, use: LentUse, signal: AbortSignal): Promise<LentUsed>
   /**
    * What one of this user's projects' checkout and notes hold for the agent
    * named, or the project's own checkout — CHANGES, FILES, GIT and NOTES — or
@@ -1047,6 +1078,8 @@ class Peer {
   private asked = 0
   /** Tool calls this socket's node made that are still running, by the call's id: what `uncall` stops. */
   private readonly calls = new Map<string, AbortController>()
+  /** Lent tools this socket's local Tade called that are still running: stopped when it goes. */
+  private readonly uses = new Map<string, AbortController>()
   private left: (() => void) | null = null
   /** What a backend holds of this socket's local Tade as a place, let go of when it ends. */
   private placeLeft: (() => void) | null = null
@@ -1125,6 +1158,8 @@ class Peer {
     // the node has rejected them, so nothing would read what they came to.
     for (const giving of this.calls.values()) giving.abort()
     this.calls.clear()
+    for (const using of this.uses.values()) using.abort()
+    this.uses.clear()
     this.left?.()
     this.left = null
     // A local Tade gone: every verb relayed to it and not answered may have
@@ -1182,6 +1217,7 @@ class Peer {
         looks: caps.looks === true && this.backend.look !== undefined,
         glances: caps.glances === true && this.backend.glance !== undefined,
         machines: caps.machines === true && this.backend.machines !== undefined,
+        tools: this.lendsTools,
         peeks: caps.peeks === true && this.backend.peek !== undefined,
         renew: true,
         background: true,
@@ -1217,6 +1253,12 @@ class Peer {
         ...(caps.machines === true && this.backend.machines !== undefined
           ? {}
           : { machines: NO_MACHINES }),
+        ...(this.lendsTools
+          ? {}
+          : {
+              tools:
+                device.kind === 'local' ? NO_TOOLS : 'only a linked Tade is lent a server’s tools',
+            }),
         ...caps.why,
       },
     })
@@ -1226,6 +1268,16 @@ class Peer {
         { device: device.id, name: device.label, user: device.user },
         this.placeSession(),
       )
+  }
+
+  /** Whether this socket is lent the server's tools: a local Tade, at a backend that lends them. */
+  private get lendsTools(): boolean {
+    return (
+      this.device?.kind === 'local' &&
+      this.backend.capabilities.tools === true &&
+      this.backend.lentTools !== undefined &&
+      this.backend.useLent !== undefined
+    )
   }
 
   /**
@@ -1603,6 +1655,23 @@ class Peer {
           return this.out({ t: 'refused', id: frame.id, why: said.slice(0, 300) || 'not said' })
         return this.out({ t: 'machined', id: frame.id, machines: fitMachines(said) })
       }
+      case 'tools': {
+        if (!this.lendsTools || !this.backend.lentTools)
+          return this.out({
+            t: 'refused',
+            id: frame.id,
+            why:
+              this.device?.kind === 'local'
+                ? (caps(this.backend).tools ?? NO_TOOLS)
+                : 'only a linked Tade is lent a server’s tools',
+          })
+        const lent = await this.backend.lentTools(this.asker)
+        if (typeof lent === 'string')
+          return this.out({ t: 'refused', id: frame.id, why: lent.slice(0, 300) || 'not said' })
+        return this.out({ t: 'tooled', id: frame.id, tools: fitLent(lent, MAX_FRAME - 512) })
+      }
+      case 'use':
+        return this.use(frame)
       case 'peek': {
         if (!this.backend.capabilities.peeks || !this.backend.peek)
           return this.out({ t: 'refused', id: frame.id, why: caps(this.backend).peeks ?? NO_PEEKS })
@@ -1800,6 +1869,36 @@ class Peer {
       const why = (cause instanceof Error ? cause.message : String(cause)).trim().slice(0, 300)
       return this.out({ t: 'refused', id: frame.id, why: why || 'the batch was not taken' })
     }
+  }
+
+  /**
+   * A lent tool a local Tade's agent called, run by the backend: only from a
+   * device linked as `local`, and answered with what the server's Tade said,
+   * or — where it threw — its words as a failed call, which the agent reads.
+   * Stopped where the socket ends first.
+   */
+  private async use(frame: Extract<ClientFrame, { t: 'use' }>): Promise<void> {
+    const useLent = this.backend.useLent
+    if (!this.lendsTools || !useLent)
+      return this.out({
+        t: 'refused',
+        id: frame.id,
+        why:
+          this.device?.kind === 'local'
+            ? (caps(this.backend).tools ?? NO_TOOLS)
+            : 'only a linked Tade is lent a server’s tools',
+      })
+    let used: LentUsed
+    const using = new AbortController()
+    this.uses.set(frame.id, using)
+    try {
+      used = await useLent.call(this.backend, this.asker, frame.use, using.signal)
+    } catch (cause) {
+      used = { ok: false, text: cause instanceof Error ? cause.message : String(cause) }
+    } finally {
+      if (this.uses.get(frame.id) === using) this.uses.delete(frame.id)
+    }
+    return this.out({ t: 'used', id: frame.id, used: { ok: used.ok, text: fitCalled(used.text) } })
   }
 
   /**

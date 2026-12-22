@@ -866,6 +866,50 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       advisedRows: () => heart.settings.advisedRows(),
       write: (path, value, by) => heart.settings.write(path, value, by),
     })
+    // The MCP servers turned on here, lent to this person's linked machines
+    // while their `mcp.server_held` is on (`lent-tools.ts`), asked at each
+    // call. Only a server scoped to the window: one that runs per project runs
+    // in a checkout here, which a laptop's agent has nothing to do with. Each
+    // call goes through this Tade's host and broker, so the allow-list, a
+    // server turned off and a credential gone are answered here, then.
+    const windowServers = () =>
+      new Set(
+        mcp.servers
+          .filter((one) => one.declaration.scope !== 'project')
+          .map((one) => one.declaration.name),
+      )
+    const lentNames = () => {
+      const servers = windowServers()
+      return extensions
+        .specs('agent')
+        .filter((spec) => spec.server !== undefined && servers.has(spec.server))
+    }
+    const unlent = server.lent.hold(user, {
+      lends: () =>
+        client.config.mcp.server_held
+          ? null
+          : 'this server lends no tools: its mcp.server_held is off',
+      tools: () =>
+        lentNames().map((spec) => ({
+          name: spec.name,
+          server: spec.server ?? '',
+          ...(spec.title ? { title: spec.title.slice(0, 200) } : {}),
+          description: spec.description,
+          parameters: spec.parameters,
+        })),
+      use: async (use, device, signal) => {
+        if (!lentNames().some((spec) => spec.name === use.tool))
+          throw new Error(`${use.tool} is not a tool this server lends`)
+        // Called as an agent of the machine that asked: not drawn here, and
+        // no project of this server's, which only a per-project server reads.
+        const task = use.task ?? `${device}/lent`
+        const answered = await extensions.call(use.tool, use.input, {
+          caller: { kind: 'agent', task, project: '', cwd: home },
+          signal,
+        })
+        return answered.text
+      },
+    })
     // The tools its boxed agents call, run here as a host agent's are. A test
     // that scripts the boxes has no node to call them over.
     // Each user's Tade answers its own tasks' agents; the owner's, any other.
@@ -903,6 +947,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unprojected()
         unset()
         unsettled()
+        unlent()
         unqueued()
         unparked()
         unanswered()

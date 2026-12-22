@@ -66,6 +66,7 @@ import {
 } from './home.ts'
 import { Hub } from './hub.ts'
 import { Lending, type NodeAsk } from './lending.ts'
+import { LentTools } from './lent-tools.ts'
 import { type Lanes, ServerBackend } from './link.ts'
 import { Looks } from './looks.ts'
 import { Nodes } from './nodes.ts'
@@ -327,6 +328,8 @@ export class Server {
     // A project restricted to others is not named, counted or queued for this user (`grants.ts`).
     mayRead: (user, project) => mayRead(this.people, this.identityNow.mode, user, project),
   })
+  /** The MCP servers each user's Tade here lends their linked machines, while `mcp.server_held` is on. */
+  readonly lent = new LentTools()
   /** Where its own work is timed; nowhere unless `tade server run` said. */
   readonly report: Reporter
   private people: People
@@ -1171,6 +1174,7 @@ export class Server {
       nodes: this.nodes,
       hub,
       machines: (user) => this.machinesFor(user),
+      lent: this.lent,
       // A node's journal, given over tade/1: held as its feed, as the local socket hands one in.
       take: (given) => this.take(given),
       noted: (what) => {

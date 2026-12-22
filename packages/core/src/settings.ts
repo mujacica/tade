@@ -22,6 +22,7 @@ import { intakeGroup } from './settings-intake.ts'
 import { keepGroup } from './settings-keep.ts'
 import { modelsGroup } from './settings-models.ts'
 import { numberFrom, numberWanted } from './settings-numbers.ts'
+import { serverHeldRow } from './settings-opened.ts'
 import { orchestratorGroup } from './settings-orchestrator.ts'
 import { projectGroups } from './settings-projects.ts'
 import { queueGroup } from './settings-queue.ts'
@@ -304,6 +305,8 @@ export function settingsOf(
           live: false,
           keywords: ['approval', 'approvals', 'ask', 'permission', 'policy', 'bypass', 'gate'],
         },
+        // Both ends of a Tade Server's lent tools (`settings-opened.ts`).
+        serverHeldRow(config),
         {
           // A Tade Server's (`boxes.ts`): read at each box's start, so the
           // server need not restart, but a box already running keeps the list

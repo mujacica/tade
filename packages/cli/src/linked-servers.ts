@@ -18,6 +18,7 @@ import { lastingNode } from '@tade/core/lasting-node'
 import { type LinkClient, NO_MACHINES } from '@tade/protocol/client'
 import { type ConversationId, type Item, turnOf } from '@tade/protocol/frames'
 import { makeDeviceKey } from '@tade/protocol/keys'
+import type { LentTool, LentUse, LentUsed } from '@tade/protocol/lent'
 import {
   clientOf,
   forgetLinked,
@@ -84,6 +85,21 @@ export const LOOK_EVERY_MS = 30_000
 /** How often a linked server is asked what its machines are labelled with, past every link. */
 export const MACHINES_EVERY_MS = 10 * 60_000
 
+/** How often a linked server is asked what tools it lends, past every link, while this machine takes them. */
+export const LENT_EVERY_MS = 60_000
+
+/**
+ * What the linked servers lend this machine of the MCP servers they hold
+ * (`@tade/protocol`'s `lent.ts`): each server's tools as it last said them,
+ * and one call through the server that lent it. Asked only while `wanted`.
+ */
+export interface LentSource {
+  lent(): readonly { server: string; tools: readonly LentTool[] }[]
+  /** Why each server that was asked lends nothing now, in its words or the link's. */
+  unlent(): readonly { server: string; why: string }[]
+  useLent(server: string, use: LentUse): Promise<LentUsed>
+}
+
 /**
  * This program, run again: how a lane here becomes `tade server attach`. A
  * lane's spec is kept and relaunched, so its Node is one an upgrade leaves.
@@ -123,6 +139,10 @@ interface One {
   look: (project: string) => void
   /** What the server last said its machines are labelled with, or why not; absent before it was asked. */
   machines?: ServerHeld['machines']
+  /** What it last said it lends this machine; empty where it lends none or was not asked. */
+  lent: readonly LentTool[]
+  /** Why it lends nothing, where it was asked and said so or could not be asked; null otherwise. */
+  unlentWhy?: string | null
   client: LinkClient | null
   close: () => Promise<void>
 }
@@ -146,6 +166,7 @@ function downRow(name: string, said: string): One {
     conversation: null,
     standing: new Map(),
     look: () => {},
+    lent: [],
     client: null,
     close: async () => {},
   }
@@ -162,8 +183,11 @@ export function linkedServers(
     forgetMs?: number
     /** How a link is asked for and waited on (`tade server link`'s); the protocol's own unless said. */
     linking?: { ask: typeof askToLink; wait: typeof waitToBeLinked }
+    /** Whether this machine takes what a server lends now (`mcp.server_held`); never unless said. */
+    wanted?: () => boolean
   } = {},
-): ServerSource {
+): ServerSource & LentSource {
+  const wanted = opts.wanted ?? (() => false)
   const now = opts.now ?? Date.now
   const self = opts.self ?? SELF
   const list = opts.list ?? listLinked
@@ -198,6 +222,7 @@ export function linkedServers(
       conversation: `orchestrator:${server.user}` as ConversationId,
       standing: new Map(),
       look: () => {},
+      lent: [],
       client: null,
       close: async () => {},
     }
@@ -263,6 +288,36 @@ export function linkedServers(
         .finally(() => {
           asking = false
           moved()
+        })
+    }
+    // What it lends this machine: on every link and every so often, while
+    // this machine takes it. A server that lends none now — its own switch
+    // off — or says nothing of tools is said to lend nothing.
+    let lending = false
+    const askLent = () => {
+      const client = one.client
+      if (closed || lending || client === null || one.link !== 'live') return
+      if (!wanted() || client.welcome?.caps.tools !== true) {
+        one.lent = []
+        one.unlentWhy = wanted() ? (client.welcome?.why.tools ?? 'it lends no tools') : null
+        return
+      }
+      lending = true
+      client
+        .lentTools()
+        .then(
+          (said) => {
+            one.lent = said.tools
+            one.unlentWhy = null
+          },
+          (err: Error) => {
+            // Nothing lent now, and why: kept for the Extensions page to say.
+            one.lent = []
+            one.unlentWhy = err.message
+          },
+        )
+        .finally(() => {
+          lending = false
         })
     }
     const keep = (item: Item) => {
@@ -341,6 +396,7 @@ export function linkedServers(
           one.asOf = now()
           lookAll()
           askMachines()
+          askLent()
         }
         moved()
       },
@@ -415,9 +471,12 @@ export function linkedServers(
     every.unref?.()
     const labelled = setInterval(askMachines, MACHINES_EVERY_MS)
     labelled.unref?.()
+    const lentAgain = setInterval(askLent, LENT_EVERY_MS)
+    lentAgain.unref?.()
     one.close = async () => {
       clearInterval(every)
       clearInterval(labelled)
+      clearInterval(lentAgain)
       if (reporting !== null) clearInterval(reporting)
       for (const sub of subs) sub.close()
       await client.close()
@@ -437,6 +496,21 @@ export function linkedServers(
   }
 
   return {
+    lent() {
+      return all
+        .filter((one) => one.lent.length > 0)
+        .map((one) => ({ server: one.name, tools: one.lent }))
+    },
+    unlent() {
+      return all.flatMap((one) => (one.unlentWhy ? [{ server: one.name, why: one.unlentWhy }] : []))
+    },
+    async useLent(name, use) {
+      const one = all.find((server) => server.name === name)
+      if (!one?.client) throw new Error(`${name} is not a linked server here`)
+      if (one.link !== 'live')
+        throw new Error(`${name} is not linked right now, so the tool it lends cannot be called`)
+      return one.client.useLent(use)
+    },
     offer(place) {
       offered = place
     },
