@@ -1,6 +1,6 @@
 import type { Setting, SettingGroup } from '@tade/core'
 import type { SuggestedSetting } from '@tade/core/model-suggestions'
-import { settingFound, stepped } from '@tade/core/pure'
+import { settingsSearched, stepped } from '@tade/core/pure'
 // Type-only, so the pure panel model never loads the driver stack behind it.
 import type { UpdateLook as UpdatesShown } from '@tade/workbench/programs'
 import { normalKey } from '../../keys.ts'
@@ -206,20 +206,9 @@ export function settingsPanel(category = 'agents', search = '', scope = ''): Set
 
 /** The settings a panel is showing: a category's, or everything matching the search. */
 export function visibleSettings(panel: SettingsPanel, groups: readonly SettingGroup[]): Setting[] {
-  const words = panel.search.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  if (words.length > 0) {
-    // One setting can live in two groups (the talk key is under Voice and Keys);
-    // a search shows it once.
-    const seen = new Set<string>()
-    return groups
-      .flatMap((group) => group.settings.map((setting) => ({ group, setting })))
-      .filter(({ group, setting }) => settingFound(group, setting, words))
-      .map(({ setting }) => setting)
-      .filter((setting) => {
-        if (seen.has(setting.path)) return false
-        seen.add(setting.path)
-        return true
-      })
+  // Ranked, best first, and a setting in two groups once (`settingsSearched`).
+  if (panel.search.trim() !== '') {
+    return settingsSearched(groups, panel.search).map(({ setting }) => setting)
   }
   // A page that is one of many is one at a time, behind its selector: the group
   // holds every project's rows, or every source's, and which of them you are

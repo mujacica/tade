@@ -14,8 +14,8 @@ import {
   rowToAdd,
   type Setting,
   type SettingGroup,
-  settingFound,
   settingReach,
+  settingsSearched,
   spokenAs,
 } from '@tade/core'
 import { isCredential } from '@tade/web'
@@ -92,18 +92,22 @@ function settingsListed(
   find: string,
   declared: DeclaredReaches,
 ): string {
-  const words = find.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const asked = find.trim() !== ''
+  // Ranked as the page ranks them, best first, under the group each is in.
+  const found = asked
+    ? settingsSearched(groups, find)
+    : groups.flatMap((group) => group.settings.map((setting) => ({ group, setting })))
+  // Under each group's heading, the group of the best match first.
+  const byGroup = new Map<SettingGroup, Setting[]>()
+  for (const { group, setting } of found)
+    byGroup.set(group, [...(byGroup.get(group) ?? []), setting])
   const lines: string[] = []
-  for (const group of groups) {
-    const found = group.settings.filter(
-      (one) => words.length === 0 || settingFound(group, one, words),
-    )
-    if (found.length === 0) continue
+  for (const [group, settings] of byGroup) {
     lines.push(`${group.title} — ${group.about}`)
-    for (const setting of found) lines.push(`  ${lineFor(group, setting, declared)}`)
+    for (const setting of settings) lines.push(`  ${lineFor(group, setting, declared)}`)
   }
   if (lines.length === 0) {
-    return words.length === 0
+    return !asked
       ? 'Tade offers no settings at all, which should not happen.'
       : `Nothing matches ${find}. Ask again with fewer words, or with none for all of them.`
   }

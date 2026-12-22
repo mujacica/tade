@@ -154,7 +154,11 @@ export function findableBy(group: SettingGroup, setting: Setting): string {
     .toLowerCase()
 }
 
-/** Whether a search — every word of it — finds this setting. */
+/**
+ * Whether every one of `words` finds this setting: all or nothing, for a caller
+ * that wants an exact answer. The Settings search ranks instead
+ * (`settingsSearched`, `settings-search.ts`).
+ */
 export function settingFound(
   group: SettingGroup,
   setting: Setting,

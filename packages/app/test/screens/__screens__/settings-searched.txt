@@ -14,16 +14,16 @@
   M │  Queue                     █│     ○ per-task                                                                █│    
   A │                            █│     ○ batched                                                                 █│    
   M │  Checks                    █│                                                                               █│    
-    │                            █│ Notification signing key          generated when it is first needed           █│    
- ▾ F│  Voice                     █│                                                                               █│    
-   ▾│                            █│ A PAIRED DEVICE MAY                                                           █│    
-    │  Window                    █│ Act                              ────████ on                                  ▕│    
-    │                            █│                                                                               ▕│    
-   ▸│  Away view                 █│ Get notifications                ────████ on                                  ▕│    
-    │                            █│                                                                               ▕│    
-━   │  Projects              ● 1 █│ Get work names in them           ────████ on                                  ▕│   ━
+    │                            █│ Mode                                                                          █│    
+ ▾ F│  Voice                     █│     ◉ Hold to talk                                                            █│    
+   ▾│                            █│     ○ Press to start, press to stop                                           ▕│    
+    │  Window                    █│                                                                               ▕│    
+    │                            █│ Notification signing key          generated when it is first needed           ▕│    
+   ▸│  Away view                 █│                                                                               ▕│    
+    │                            █│ A PAIRED DEVICE MAY                                                           ▕│    
+━   │  Projects              ● 1 █│ Act                              ────████ on                                  ▕│   ━
     │                            ▕│                                                                               ▕│    
-    │  Journal                   ▕│ checkout — What agents push       never                                ▾      ▕│   ▕
+    │  Journal                   ▕│ Get notifications                ────████ on                                  ▕│   ▕
     │                            ▕│                                                                               ▕│   ▕
     │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
