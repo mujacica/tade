@@ -38,6 +38,7 @@ import { Images } from './wire/images.ts'
 import type { Intake } from './wire/intake.ts'
 import type { InventoryTools } from './wire/inventory.ts'
 import { Keyboard } from './wire/keyboard.ts'
+import { Lag, stalled } from './wire/lag.ts'
 import { Lanes } from './wire/lanes.ts'
 import { Looks, slowLook } from './wire/looks.ts'
 import { Machine } from './wire/machine.ts'
@@ -820,7 +821,13 @@ export class App {
         this.draw()
       })
     void Promise.all([this.keyboard.load(), this.earlier.load()])
-    this.timer = setInterval(() => void this.looks.tick(), this.opts.frameMs ?? FRAME_MS)
+    const every = this.opts.frameMs ?? FRAME_MS
+    // The beat timed against itself: a loop held up is said, whatever held it (`wire/lag.ts`).
+    const lag = new Lag((stall) => stalled(this.opts, stall), every)
+    this.timer = setInterval(() => {
+      lag.beat(Date.now())
+      void this.looks.tick()
+    }, every)
     this.timer.unref?.()
     await this.looks.tick()
   }
