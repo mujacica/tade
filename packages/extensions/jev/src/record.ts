@@ -1,9 +1,10 @@
-import { type TadeEvent, watchedFrom } from '@tade/core'
+import { statSync } from 'node:fs'
+import { type TadeEvent, type Watched, watchedFrom } from '@tade/core'
 import type { ExtensionContext } from '@tade/extensions-core'
 import { readJournalSince } from '@tade/workbench/events'
 import { readSchedules } from '@tade/workbench/schedules'
 import type { Found, Look, ReviewRecord } from './report.ts'
-import { readReviews } from './reviews.ts'
+import { type Review, readReviews, reviewsPath } from './reviews.ts'
 import { whoseInTime } from './whose.ts'
 
 // What Jev knows about itself, folded out of the journal and the review log.
@@ -33,8 +34,34 @@ let lastRead: {
   at: number
   record: ReviewRecord
   readTo: number
-  events: TadeEvent[]
+  /** The events read, by the schedule they name: a watch's fold reads its own and no other's. */
+  bySchedule: Map<string, TadeEvent[]>
+  /** Each watch's fold, and how many of its events it was folded from. */
+  watched: Map<string, { of: number; watched: Watched }>
+  finished: Set<string>
 } | null = null
+
+/**
+ * The review log as last read, and the size and time of the file it was read
+ * from. It is 35 MB on a machine that has reviewed for a month, read and parsed
+ * on the window's thread: ~130 ms of every beat this record is asked on, for a
+ * file that is written a few times an hour. A file of the same size and time is
+ * the same file, and hands back the same list.
+ */
+let reviewsRead: { home: string; size: number; mtimeMs: number; reviews: Review[] } | null = null
+
+function reviewsOf(home: string): Review[] {
+  // No log yet is -1: read as `readReviews` reads it, which is an empty list.
+  // Anything else a stat throws is thrown, as `readFileSync` would.
+  const stat = statSync(reviewsPath(home), { throwIfNoEntry: false })
+  const size = stat?.size ?? -1
+  const mtimeMs = stat?.mtimeMs ?? -1
+  const was = reviewsRead
+  if (was && was.home === home && was.size === size && was.mtimeMs === mtimeMs) return was.reviews
+  const reviews = readReviews(home)
+  reviewsRead = { home, size, mtimeMs, reviews }
+  return reviews
+}
 
 /**
  * What was read a moment ago is no longer what happened: read it again.
@@ -75,13 +102,24 @@ export async function recordOf(ctx: ExtensionContext, keepMs = 0): Promise<Revie
   const had = fresh?.home === ctx.home ? fresh : null
   const since = await readJournalSince(ctx.home, { types: WATCHED }, had?.readTo ?? 0)
   const read = since.events.map(held)
-  const events =
-    since.readFrom === (had?.readTo ?? 0)
-      ? [...(had?.events ?? []), ...read]
-      : // It started over, so what it hands back is the whole journal rather
-        // than a delta — and what was held of a file that is no longer that
-        // file goes with it.
-        read
+  // Appended to what was kept, never copied: on the window's beat this is
+  // ~290,000 events, and copying them was the least of it — every watch's fold
+  // walked all of them for its own few (`watchedFrom` keeps one schedule's), 90
+  // watches over, which was most of a 650 ms freeze every ten seconds.
+  const appended = since.readFrom === (had?.readTo ?? 0) && had !== null
+  const bySchedule = appended ? had.bySchedule : new Map<string, TadeEvent[]>()
+  const kept = appended ? had.watched : new Map<string, { of: number; watched: Watched }>()
+  // It started over, so what it hands back is the whole journal rather than a
+  // delta — and what was held of a file that is no longer that file goes with it.
+  const finished = appended ? had.finished : new Set<string>()
+  for (const event of read) {
+    if (event.type === 'task_done' && event.task) finished.add(event.task)
+    const schedule = event.detail.schedule
+    if (typeof schedule !== 'string') continue
+    const into = bySchedule.get(schedule)
+    if (into) into.push(event)
+    else bySchedule.set(schedule, [event])
+  }
   const looks: Look[] = []
   const findings: Found[] = []
   let schedules: ReturnType<typeof readSchedules> = []
@@ -94,7 +132,11 @@ export async function recordOf(ctx: ExtensionContext, keepMs = 0): Promise<Revie
     if (schedule.does.kind !== 'watch' || !schedule.does.watch.startsWith(`${ctx.extension}.`)) {
       continue
     }
-    const watched = watchedFrom(events, schedule.id)
+    // Folded again only when the watch has a line it was not folded from.
+    const own = bySchedule.get(schedule.id) ?? []
+    const was = kept.get(schedule.id)
+    const watched = was && was.of === own.length ? was.watched : watchedFrom(own, schedule.id)
+    kept.set(schedule.id, { of: own.length, watched })
     looks.push(...watched.looks)
     findings.push(...watched.findings)
   }
@@ -104,14 +146,11 @@ export async function recordOf(ctx: ExtensionContext, keepMs = 0): Promise<Revie
   // last look, so it has to be the newest of all of them, not the first
   // watch's newest.
   looks.sort((a, b) => b.at - a.at)
-  const finished = new Set(
-    events.filter((event) => event.type === 'task_done' && event.task).map((event) => event.task!),
-  )
   const record: ReviewRecord = {
-    reviews: readReviews(ctx.home),
+    reviews: reviewsOf(ctx.home),
     looks,
     findings,
-    finished,
+    finished: new Set(finished),
     now: ctx.now(),
   }
   lastRead = {
@@ -119,7 +158,9 @@ export async function recordOf(ctx: ExtensionContext, keepMs = 0): Promise<Revie
     at: ctx.now(),
     record,
     readTo: since.readTo,
-    events,
+    bySchedule,
+    watched: kept,
+    finished,
   }
   return record
 }

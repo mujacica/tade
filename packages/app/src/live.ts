@@ -215,6 +215,17 @@ function sessionMovesForward(journal: Spend | undefined, session: Spend): boolea
 const NO_SESSIONS: Readonly<Record<string, SessionUsage>> = {}
 const NO_HELD: Readonly<Record<string, readonly TadeEvent[]>> = {}
 
+/** Two spends as one: every count added, and money if either had some. `add` is per event, so this is its sum. */
+function plusSpend(a: Spend, b: Spend): Spend {
+  const out = { ...a } as Record<string, number | boolean>
+  for (const [key, value] of Object.entries(b)) {
+    if (typeof value === 'boolean')
+      out[key] = (a as unknown as Record<string, boolean>)[key] || value
+    else out[key] = ((a as unknown as Record<string, number>)[key] ?? 0) + value
+  }
+  return out as unknown as Spend
+}
+
 export class Live {
   private readonly opts: LiveOptions
   private readonly journal: TadeEvent[] = []
@@ -302,11 +313,24 @@ export class Live {
   private spent: { since: number; of: number; report: SpendReport } | null = null
   /** The last whole-journal fold by task, and the live session totals it was overlaid with. */
   private spentEver: {
-    of: number
+    journal: SpendReport['byTask']
     sessions: Readonly<Record<string, SessionUsage>>
     held: Readonly<Record<string, readonly TadeEvent[]>>
     byTask: SpendReport['byTask']
   } | null = null
+  /**
+   * The journal's own fold by task, apart from what is in flight: what the
+   * count of usage lines and the config it was priced under make it. A line
+   * moves one task's row, so only the tasks a new line named are folded again
+   * (`spendMoved`) — folding all of them was 150–600 ms inside a frame.
+   */
+  private spentByTask: {
+    of: number
+    config: Config
+    byTask: SpendReport['byTask']
+  } | null = null
+  /** The tasks a usage line named since `spentByTask` was folded. */
+  private spendMoved = new Set<string>()
   /** Providers' own figures, cached apart from the status beat that asks for them. */
   private readonly keyReadings: KeyReadings | null
   /** The last API-key fold, and the day, event count and provider readings it was of. */
@@ -455,6 +479,9 @@ export class Live {
   private use(read: Histories): void {
     this.journal.push(...read.recent)
     this.usage = read.usage
+    // A new fold altogether: every task is folded again from it.
+    this.spentByTask = null
+    this.spendMoved = new Set()
     this.finished = finishedFrom(read.told)
     this.closes = closeFactsFrom(read.told)
     this.worked = workedFrom(read.told)
@@ -1129,26 +1156,57 @@ export class Live {
     const workers = this.opts.client.workers
     const sessions = workers?.sessionSpend?.() ?? NO_SESSIONS
     const held = workers?.heldSpend?.() ?? NO_HELD
+    const journal = this.journalSpendByTask()
     const kept = this.spentEver
-    if (kept && kept.of === this.usage.size && kept.sessions === sessions && kept.held === held) {
+    // A live session's total moves several times a second while agents work:
+    // that is an overlay on the journal's fold, never a reason to fold it again.
+    if (kept && kept.journal === journal && kept.sessions === sessions && kept.held === held) {
       return kept.byTask
     }
+    const merged = { ...journal }
     const inFlight = Object.values(held).flat()
-    const { byTask } = spendFrom(
-      inFlight.length === 0 ? this.usage.events : [...this.usage.events, ...inFlight],
-      {
+    if (inFlight.length > 0) {
+      const { byTask: flying } = spendFrom(inFlight, {
         since: 0,
         prices: pricesFrom(this.opts.config.prices),
         accounts: this.opts.config.accounts,
-      },
-    )
-    const merged = { ...byTask }
+      })
+      for (const [task, spend] of Object.entries(flying)) {
+        const was = merged[task]
+        merged[task] = was ? plusSpend(was, spend) : spend
+      }
+    }
     for (const [task, usage] of Object.entries(sessions)) {
       const session = spendInSession(usage)
       if (sessionMovesForward(merged[task], session)) merged[task] = session
     }
-    this.spentEver = { of: this.usage.size, sessions, held, byTask: merged }
+    this.spentEver = { journal, sessions, held, byTask: merged }
     return merged
+  }
+
+  /** The journal's usage folded by task, again only for the tasks a new line named. */
+  private journalSpendByTask(): SpendReport['byTask'] {
+    const kept = this.spentByTask
+    const config = this.opts.config
+    if (kept && kept.of === this.usage.size && kept.config === config) return kept.byTask
+    const window = { since: 0, prices: pricesFrom(config.prices), accounts: config.accounts }
+    let byTask: SpendReport['byTask']
+    if (!kept || kept.config !== config) {
+      byTask = spendFrom(this.usage.events, window).byTask
+    } else {
+      const moved = this.spendMoved
+      const lines = this.usage.events.filter((event) => event.task && moved.has(event.task))
+      const fresh = spendFrom(lines, window).byTask
+      byTask = { ...kept.byTask }
+      for (const task of moved) {
+        const spend = fresh[task]
+        if (spend) byTask[task] = spend
+        else delete byTask[task]
+      }
+    }
+    this.spendMoved = new Set()
+    this.spentByTask = { of: this.usage.size, config, byTask }
+    return byTask
   }
 
   /**
@@ -1538,6 +1596,7 @@ export class Live {
     this.revisions++
     this.journal.push(event)
     this.usage.add(event)
+    if (event.type === 'usage' && event.task) this.spendMoved.add(event.task)
     if ((RUNTIME_READS as readonly string[]).includes(event.type)) {
       this.runtime.add(event)
       this.began.add(event)

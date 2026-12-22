@@ -153,6 +153,9 @@ function pathOf(home: string): string {
   return join(home, DIR, FILE)
 }
 
+/** Where the review log is, for a reader that keeps what it read by the file's size and time. */
+export const reviewsPath = pathOf
+
 /** Write one reading down. Never throws over a record: evidence is not the work. */
 export function recordReview(home: string, review: Review): void {
   append(home, review)
