@@ -70,6 +70,7 @@ import { AccountSwaps } from './wire/swaps.ts'
 import { TaskRequests } from './wire/task-requests.ts'
 import { TurnsEnded } from './wire/turns-ended.ts'
 import { laneForUpdates, Updates, type UpdateTools } from './wire/updates.ts'
+import { AgentWaitsWire } from './wire/waits.ts'
 import { Away, type AwayDeps } from './wire/web.ts'
 import { talkingThrough } from './wire/web-asking.ts'
 import { knownHere } from './wire/web-lanes.ts'
@@ -439,6 +440,8 @@ export class Heart {
   readonly stalls: Stalls
   /** Agents that ended a turn reaching nobody, told with their last words (`turn-ended.ts`). */
   readonly turnsEnded: TurnsEnded
+  /** Agents that wait instead of polling, woken when what they wait for happens (`tade_wait`). */
+  readonly waits: AgentWaitsWire
   /** Work moved off a plan running low, and back (`workers.swap`, `swaps.ts`). */
   readonly swaps: AccountSwaps
   /** What agents that are done left on the disk, swept; and the disk, watched. */
@@ -580,6 +583,7 @@ export class Heart {
     this.batches = new Batches(this.wire, () => this.told)
     this.stalls = new Stalls(this.wire, { comingBack: () => this.agents.comingBack() })
     this.turnsEnded = new TurnsEnded(this.wire, () => this.told)
+    this.waits = new AgentWaitsWire(this.wire)
     this.swaps = new AccountSwaps(this.wire, () => this.orchestrator.followSwap())
     this.disk = new DiskWatch(this.wire, () => this.told)
     this.faults = new Faults(this.wire, () => this.told)
@@ -911,6 +915,7 @@ export class Heart {
         void this.batches.beat()
         this.stalls.beat(this.now())
         this.turnsEnded.beat(this.now())
+        this.waits.beat(this.now())
         this.swaps.beat(this.now())
         this.disk.beat()
         this.faults.beat(this.now())
@@ -978,6 +983,7 @@ export class Heart {
    */
   private heard(event: TadeEvent): void {
     this.turnsEnded.heard(event)
+    this.waits.heard(event)
     this.faults.heard(event)
     const told = this.closing.heard(event) || tellNow(this.wire, this.told, event)
     const news = told ? null : eventNews(event, () => knownHere(this.wire, this.wire.opts.config))

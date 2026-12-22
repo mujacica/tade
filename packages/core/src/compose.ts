@@ -742,6 +742,11 @@ export function composeAgentPrompt(given: AgentPromptInput): string {
     input.canSayDone
       ? 'Never stop just to report progress: a report in your own terminal is read by nobody until somebody looks. Carry on with the work; stop only to finish (tade_done) or to ask (tade_ask).'
       : null,
+    // Looking again and again at CI reads the whole conversation over each
+    // time; a wait costs nothing until it is woken (`waits.ts`).
+    input.canSayDone
+      ? 'When the next step waits on something that takes a while — CI on your push, your review, another task, a time — do not check on it again and again: call tade_wait with what you wait for, end your turn, and you are woken with what happened.'
+      : null,
     // A `settled` task (a boxed one may ask for it) finishes when its review is
     // merged or closed. Told the ordinary sentence, its agent called tade_done
     // on opening the review, which finished the task at once and stopped its

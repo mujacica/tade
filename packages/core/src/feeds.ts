@@ -71,6 +71,9 @@ export const FEED_TYPES: readonly EventType[] = [
   // A question put with tade_ask, and who answered it: the Inbox's trace.
   'question_asked',
   'question_answered',
+  // An agent waiting instead of polling, and what woke it (`waits.ts`).
+  'agent_waiting',
+  'agent_woken',
   'intake_received',
   'intake_refused',
   'intake_accepted',

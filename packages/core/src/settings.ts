@@ -28,6 +28,7 @@ import { queueGroup } from './settings-queue.ts'
 import { findableBy, KEY_BINDINGS, settingFound, settingLabel, stepped } from './settings-shown.ts'
 import { windowGroup } from './settings-window.ts'
 import { KEEP_AWAKE_MEANS } from './sleep.ts'
+import { UNATTENDED_TURNS_DEFAULT, UNATTENDED_TURNS_MEANS } from './waits.ts'
 
 export { rowToAdd } from './settings-models.ts'
 export { findableBy, KEY_BINDINGS, settingFound, settingLabel, stepped }
@@ -507,6 +508,23 @@ export function settingsOf(
             'slow',
             'laggy',
           ],
+        },
+        {
+          path: 'agents.unattended_turns',
+          saidAs: [
+            'unattended turns',
+            'how often a waiting agent is woken',
+            'wakes in a row',
+            'unattended wakes',
+          ],
+          title: 'Wakes in a row with nobody there',
+          means: UNATTENDED_TURNS_MEANS,
+          value: String(config.agents.unattended_turns),
+          fallback: String(UNATTENDED_TURNS_DEFAULT),
+          // From nought, which is no cap, as give_way's off is.
+          type: { kind: 'number', unit: 'wakes, 0 for no cap', from: 0 },
+          live: true,
+          keywords: ['wait', 'woken', 'wake', 'unattended', 'polling', 'loop'],
         },
         {
           // Read wherever this machine is named (`machineLabel`), so it is

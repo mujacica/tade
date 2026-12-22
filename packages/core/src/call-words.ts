@@ -114,6 +114,10 @@ const TOOLS: Record<string, Label> = {
       `Leaving ${what} for the orchestrator`,
     )
   },
+  tade_wait: (i) => {
+    const w = short(str(i.what) || str(i.for), 60)
+    return words('Wait', w, `Waited for ${w}`, `Waiting for ${w}`)
+  },
   tade_document_ready: (i) => {
     const a = short(str(i.ask), 60)
     return words('Document', a, `Handed over the document: ${a}`, `Handing over the document: ${a}`)

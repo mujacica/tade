@@ -478,6 +478,18 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   outside told anything, and a look that finds nothing spending nothing. Its first look is one
   interval away rather than the moment it is written, so opening Tade is never a reading of
   everything.
+- **An agent waits instead of polling, and is woken by what the watches already write**
+  (`tade_wait`, `core/src/waits.ts`, `workbench/src/wait.ts`, `app/src/wire/waits.ts`). Looking at
+  CI again and again reads the whole conversation over each time. So the agent writes
+  `agent_waiting` (what for: `ci`, `review`, `task`, `time`; a deadline of a day at most) and ends
+  its turn. A pure fold wakes it on the lines that already exist: `check_ran` on its work, settled
+  for `WAKE_SETTLE_MS` so one run is one wake; `watch_found` with `told`, which already said it;
+  `review_settled`; the other task's `task_done`; or the deadline. The window writes `agent_woken`
+  **before** it says anything, opens a gone lane again where it left off, and steers it.
+  **`agents.unattended_turns` (8, `asked`) caps wakes in a row**: past it the wake is a
+  `question_asked` to the person, and their answer in the Inbox or in its lane starts the count
+  again. A wait is a reaching line for `turn-ended.ts`, so a wait is never told as a turn that
+  reached nobody. A forge going green is not seen yet (nothing writes it), and the tool says so.
 - **A watch may be woken by what makes its findings true** (`ExtensionWatch.wokenBy`,
   `wire/wakes.ts`): one of its own extension's tools answering, one of its own extension's watches
   finding something, a journal line of a type it names. A wake only calls `Schedules.wake`, as a

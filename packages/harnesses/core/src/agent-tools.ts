@@ -85,6 +85,44 @@ export const ASK_TOOL = {
   },
 } as const
 
+/**
+ * How an agent waits instead of polling (`@tade/core`'s `waits.ts`): it says
+ * what it waits for and ends its turn, and the window wakes it with what
+ * happened — its CI, its review, another task finishing, a time — or at the
+ * deadline. Looking again every minute reads the whole conversation over
+ * each time; this costs nothing until something happens.
+ */
+export const WAIT_TOOL = {
+  name: 'tade_wait',
+  description:
+    'Wait for something instead of checking on it again and again: the checks recorded on your work finishing, or a check going red on the review you opened (ci); something on the review you opened — a comment, a red check, it being merged or closed (review); another task finishing (task); or a time (time). Call it, then end your turn and do nothing more: Tade wakes you with what happened, or at the deadline, at most a day — CI going green on a forge is not seen yet, so a ci wait on that ends at its deadline. Not for a person: for a decision use tade_ask.',
+  parameters: {
+    type: 'object',
+    properties: {
+      for: {
+        type: 'string',
+        enum: ['ci', 'review', 'task', 'time'],
+        description: 'What you wait for.',
+      },
+      what: {
+        type: 'string',
+        description: 'What you wait for, in a line: "CI on my push of the parser fix".',
+      },
+      task: {
+        type: 'string',
+        description: 'For task: the task you wait on, as project/name.',
+      },
+      minutes: {
+        type: 'number',
+        description:
+          'For time: how long from now to be woken. For the rest, the deadline, after which you are woken anyway: an hour for ci, a day otherwise, and never more than 1440.',
+      },
+    },
+    required: ['for', 'what'],
+    additionalProperties: false,
+  },
+} as const
+
 /** The tool an agent reports with before it finishes. */
 export const LEFTOVERS_TOOL = {
   name: 'tade_leftovers',

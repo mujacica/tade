@@ -18,6 +18,7 @@ import { PROJECT_SYNC } from './sync.ts'
 import { TaskSize } from './task-size.ts'
 import { TaskSource } from './task-source.ts'
 import { THINKING_LEVELS, type ThinkingLevel } from './thinking.ts'
+import { UNATTENDED_TURNS_DEFAULT } from './waits.ts'
 
 export { THINKING_LEVELS, type ThinkingLevel }
 
@@ -845,6 +846,13 @@ export const ConfigSchema = z
          * rest of the argument.
          */
         give_way: z.number().int().min(0).max(GIVE_WAY_MAX).default(GIVE_WAY_DEFAULT),
+        /**
+         * How many times in a row an agent that waits (`tade_wait`) is woken
+         * by itself with nobody in between. Past it the wake is put to the
+         * person in the Inbox instead, so wait, wake, wait cannot run all
+         * night on nobody's say (`waits.ts`). 0 is no cap.
+         */
+        unattended_turns: z.number().int().min(0).max(100).default(UNATTENDED_TURNS_DEFAULT),
       })
       .prefault({}),
     /**

@@ -351,6 +351,13 @@ describe('composeAgentPrompt', () => {
     expect(composeAgentPrompt(base)).not.toContain('Never stop just to report progress')
   })
 
+  it('tells every agent that can say it is done to wait with tade_wait rather than look again and again', () => {
+    expect(composeAgentPrompt({ ...base, canSayDone: true })).toContain(
+      'call tade_wait with what you wait for, end your turn',
+    )
+    expect(composeAgentPrompt(base)).not.toContain('tade_wait')
+  })
+
   it('tells an agent whose task finishes when its review settles not to say it is done once it has opened one', () => {
     const told = composeAgentPrompt({ ...base, canSayDone: true, settles: true })
     expect(told).toContain('finishes by itself when the review you open for it is merged or closed')

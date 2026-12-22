@@ -1,0 +1,102 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+import type { EventInput } from '@tade/core'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { answerAgentTool } from '../src/agent-tools.ts'
+import { taskFilePath } from '../src/tasks.ts'
+import { agentWaits, WAIT } from '../src/wait.ts'
+
+// An agent's `tade_wait`, against a real home on disk: what it writes, and
+// every way it is refused where nothing could ever wake it.
+
+const NOW = Date.UTC(2026, 11, 22, 10, 0, 0)
+
+describe('tade_wait', () => {
+  let home: string
+  let lines: EventInput[]
+  const log = {
+    append: async (input: EventInput) => {
+      lines.push(input)
+    },
+  }
+  const call = (input: Record<string, unknown>, task = 'app/fix') => ({
+    run: `${task}/agent`,
+    task,
+    input,
+  })
+  const task = (id: string): void => {
+    const path = taskFilePath(home, id)
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(
+      path,
+      `project: ${id.split('/')[0]}\nintent_spoken: x\ncreated: 2026-12-22T09:00:00.000Z\n`,
+    )
+  }
+
+  beforeEach(() => {
+    home = tmp('tade-wait-')
+    lines = []
+  })
+
+  it('writes what it waits for and its deadline, an hour for CI where it names none', async () => {
+    const said = await agentWaits(
+      { home, log },
+      call({ for: 'ci', what: 'CI on #12' }),
+      NOW,
+      () => 'w1',
+    )
+    expect(said).toContain('end your turn now')
+    expect(lines).toEqual([
+      {
+        type: 'agent_waiting',
+        task: 'app/fix',
+        run: 'app/fix/agent',
+        detail: { id: 'w1', for: 'ci', what: 'CI on #12', until: NOW + 3_600_000 },
+      },
+    ])
+  })
+
+  it('reads a task named alone as one of its own project, and refuses one that is not there', async () => {
+    await expect(
+      agentWaits({ home, log }, call({ for: 'task', what: 'x', task: 'schema' }), NOW),
+    ).rejects.toThrow('there is no task app/schema here')
+    task('app/schema')
+    await agentWaits({ home, log }, call({ for: 'task', what: 'x', task: 'schema' }), NOW)
+    expect(lines[0]?.detail).toMatchObject({ for: 'task', on: 'app/schema' })
+  })
+
+  it('refuses what nothing could wake: no kind, no time, past a day, itself, a chat', async () => {
+    const deps = { home, log }
+    await expect(agentWaits(deps, call({ what: 'x' }), NOW)).rejects.toThrow(
+      'ci, review, task, time',
+    )
+    await expect(agentWaits(deps, call({ for: 'time', what: 'x' }), NOW)).rejects.toThrow('minutes')
+    await expect(
+      agentWaits(deps, call({ for: 'review', what: 'x', minutes: 1_441 }), NOW),
+    ).rejects.toThrow('a day at most')
+    await expect(
+      agentWaits(deps, call({ for: 'task', what: 'x', task: 'app/fix' }), NOW),
+    ).rejects.toThrow('cannot wait on itself')
+    await expect(agentWaits(deps, call({ for: 'ci', what: 'x' }, 'chats/3'), NOW)).rejects.toThrow(
+      'conversation with the person',
+    )
+    expect(lines).toEqual([])
+  })
+
+  it('is answered by Tade itself, never handed to an extension', async () => {
+    const said = await answerAgentTool(
+      { home, log, extensions: { call: async () => 'an extension answered' } },
+      {
+        ...call({ for: 'time', what: 'the deploy window', minutes: 30 }),
+        run: 'app/fix/agent' as never,
+        task: 'app/fix' as never,
+        cwd: '/w',
+        callId: 'c1',
+        tool: WAIT,
+      },
+    )
+    expect(said).toContain('Tade has it')
+    expect(lines[0]?.type).toBe('agent_waiting')
+  })
+})

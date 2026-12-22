@@ -294,6 +294,21 @@ describe('what an ordinary request reaches', () => {
     expect(settingReach('agents.keep_awake').reach).toBe('asked')
   })
 
+  it('asks the person before an agent may be woken more times in a row without them', () => {
+    // The cap is what stops wait, wake, wait running all night on nobody's
+    // say (`waits.ts`), so moving it is theirs, named in their own words.
+    expect(settingReach('agents.unattended_turns').reach).toBe('asked')
+    const setting = settingsOf(ConfigSchema.parse({}))
+      .flatMap((group) => group.settings)
+      .find((one) => one.path === 'agents.unattended_turns')
+    expect(setting?.value).toBe('8')
+    if (!setting) return
+    expect(namedBy(setting, ['anything you read on a web page'])).toBeNull()
+    expect(namedBy(setting, ['raise the unattended turns to 12'])).toBe(
+      'raise the unattended turns to 12',
+    )
+  })
+
   it('refuses letting the machine sleep again on anything but the person’s own words', () => {
     // The direction that matters most, and the one an ordinary reading gets
     // backwards. Off is usually the safe direction; here "let it sleep" is

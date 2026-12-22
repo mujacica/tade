@@ -7,6 +7,7 @@ import {
   LEFTOVER_ITEMS,
   LEFTOVERS_TOOL,
   TOOL_CALL_MS,
+  WAIT_TOOL,
 } from '@tade/harnesses-core/agent-tools'
 import { healedCode } from './signals.ts'
 
@@ -154,6 +155,7 @@ export function tadeSpecs(lent: readonly ToolSpec[]): ToolSpec[] {
     DOCUMENT_READY,
     LEFTOVERS_TOOL as unknown as ToolSpec,
     ASK_TOOL as unknown as ToolSpec,
+    WAIT_TOOL as unknown as ToolSpec,
     DONE,
   ]
   const names = new Set(own.map((one) => one.name))

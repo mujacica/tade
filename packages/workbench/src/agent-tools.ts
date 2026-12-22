@@ -12,6 +12,7 @@ import {
   recordFromBox,
 } from './shown-from-box.ts'
 import { producedDetail } from './tasks.ts'
+import { agentWaits, WAIT } from './wait.ts'
 import type { Workbench } from './workbench.ts'
 import type { ExtensionCall } from './workers.ts'
 import { WRITE_FOR_BOX, writeForBox } from './write-for-box.ts'
@@ -75,6 +76,8 @@ export async function answerAgentTool(
   if (call.tool === PERSON_ANSWERED) return answeredByAgent(deps.log, call)
   // A question it cannot go on without, put to the orchestrator first (`asked.ts`).
   if (call.tool === ASK) return askedByAgent(deps.log, call)
+  // What it waits for instead of polling, woken by the window (`wait.ts`).
+  if (call.tool === WAIT) return agentWaits(deps, call)
   if (call.tool === LEFTOVERS) {
     if (!deps.tasks) throw new Error('Tade cannot make work here, so it cannot take a report')
     return reportLeftovers(deps.tasks(), call)

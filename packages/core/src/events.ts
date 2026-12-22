@@ -375,6 +375,18 @@ export const EventType = z.enum([
    */
   'question_answered',
   /**
+   * An agent ended its turn to wait instead of polling (`tade_wait`,
+   * `waits.ts`): `id`, `for` (`ci`, `review`, `task` or `time`), `on` (the task
+   * it waits on), `what` in its words, and `until` (ms), its deadline.
+   */
+  'agent_waiting',
+  /**
+   * A wait came due (`waits.ts`): `id`, `by` (what woke it), `says` and, with
+   * `held`, that it was past `agents.unattended_turns` and was put to the
+   * person instead of said to the agent.
+   */
+  'agent_woken',
+  /**
    * Somebody looked at the Inbox: `items`, each `key@rev` of what was in view
    * (`seenMark`), `surface` and `by`. One line per look that showed something
    * new. The one thing about an Inbox item that cannot be asked again, so it
@@ -1293,6 +1305,9 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   question_asked: 'blocking',
   // Notable: who answered, which nothing else will say again.
   question_answered: 'notable',
+  // Routine: an agent waiting is not waiting on anybody; what wakes it is told.
+  agent_waiting: 'routine',
+  agent_woken: 'notable',
   // Routine: kept for the record and read back by the fold, never a sound.
   inbox_seen: 'routine',
   // Routine, like a look: who holds an item is the fold's, and never a sound.

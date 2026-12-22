@@ -72,6 +72,7 @@ export const TURN_ENDED_READS = [
   'document_ready',
   'person_answered',
   'message_unsent',
+  'agent_waiting',
   'run_exited',
   'task_removed',
   'agent_closed',
@@ -82,6 +83,8 @@ function reaches(event: TadeEvent): boolean {
   switch (event.type) {
     case 'task_done':
     case 'person_answered':
+    // It said what it waits for, and is woken when that happens (`waits.ts`).
+    case 'agent_waiting':
       return true
     case 'question_asked':
       return event.detail.by === 'agent'

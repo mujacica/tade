@@ -345,6 +345,13 @@ export function describeEvent(event: TadeEvent): string {
     // Their words are the orchestrator's to hear (`eventNews`), not a line's.
     case 'person_answered':
       return 'was answered by you in its own lane'
+    // It waits instead of polling; what woke it is the news.
+    case 'agent_waiting':
+      return 'is waiting for something to happen'
+    case 'agent_woken':
+      return event.detail.held === true
+        ? 'was due to be woken again, and waits for you instead'
+        : 'was woken by what it waited for'
     // Work stopped moving: the whole sentence is the orchestrator's to say.
     case 'stall_found':
       return event.detail.gone === true ? 'is moving again' : 'has stopped moving'
