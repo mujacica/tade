@@ -6,6 +6,7 @@ import {
   GROUPS,
   homeOf,
   inGroups,
+  isAPage,
   SAFETY,
   SERVER_ONLY,
   SHARED_TITLES,
@@ -53,17 +54,27 @@ describe('the five groups', () => {
     expect(new Set(placed).size).toBe(placed.length)
   })
 
-  it('hold every row exactly once', () => {
+  it('hold every row of a page exactly once', () => {
     for (const groups of [laptop, server]) {
       const regrouped = inGroups(groups).flatMap((one) =>
         one.sections.flatMap((section) => section.settings.map((row) => row.path)),
       )
       expect(regrouped.sort()).toEqual(
-        rowsOf(groups)
+        rowsOf(groups.filter(isAPage))
           .map((row) => row.path)
           .sort(),
       )
     }
+  })
+
+  it('draw no page of Shortcuts: the keys sheet is where they are changed', () => {
+    const shortcuts = laptop.find((group) => group.id === 'shortcuts')
+    expect(shortcuts?.keysSheet).toBe(true)
+    expect(isAPage(shortcuts ?? { keysSheet: true })).toBe(false)
+    const sections = inGroups(laptop).flatMap((one) => one.sections.map((section) => section.id))
+    expect(sections).not.toContain('shortcuts')
+    // Still built, so search, `tade config` and the orchestrator find every key.
+    expect(shortcuts?.settings.map((row) => row.path)).toContain('surfaces.window.keys.search')
   })
 
   it('draw no Server group on a laptop, and one on a server', () => {
@@ -167,10 +178,10 @@ describe('one title per setting', () => {
     }
   })
 
-  it('draws the key you hold to talk once, with Tade’s other keys', () => {
+  it('draws the key you hold to talk once, on Voice beside how you talk', () => {
     const talk = server.filter((group) =>
       group.settings.some((row) => row.path === 'surfaces.voice.talk.key'),
     )
-    expect(talk.map((group) => group.id)).toEqual(['shortcuts'])
+    expect(talk.map((group) => group.id)).toEqual(['voice'])
   })
 })

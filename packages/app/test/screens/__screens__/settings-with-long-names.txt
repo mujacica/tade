@@ -22,8 +22,8 @@
    ▸│  Away view                 █│ Which Tade this is          laptop                               ↻ on restart ▕│    
     │                            █│                                                                               ▕│    
 ━   │  Projects              ● 1 █│ Read Sentry back           ────████ on                           ↻ on restart ▕│   ━
-    │                            ▕│                                                                               ▕│    
-    │  Journal                   ▕│ Sentry organization         $SENTRY_ORG, or sentry-cli’s default              ▕│   ▕
+    │                            █│                                                                               ▕│    
+    │  Journal                   █│ Sentry organization         $SENTRY_ORG, or sentry-cli’s default              ▕│   ▕
     │                            ▕│                                                                               ▕│   ▕
     │▌ Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
     │▌                           ▕│                                                   Open config.yaml     Done    │   ▕

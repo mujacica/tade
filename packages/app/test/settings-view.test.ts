@@ -1,5 +1,5 @@
 import { sliceByColumn, stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui'
-import { ConfigSchema, settingsOf } from '@tade/core'
+import { ConfigSchema, isAPage, settingsOf } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { pressable, type Target } from '../src/hits.ts'
 import { cap, sideWidth } from '../src/panels/cells.ts'
@@ -17,7 +17,7 @@ import { context, drawnAt, GROUPS, panelFor, plainRows, WIDTHS } from './setting
 // anything, and that everything you can click says so under the pointer.
 // The two pages that are one of many are `settings-scopes.test.ts`.
 
-const CATEGORIES = [...GROUPS.map((group) => group.id), 'accounts', 'updates']
+const CATEGORIES = [...GROUPS.filter(isAPage).map((group) => group.id), 'accounts', 'updates']
 
 /** What the Updates page would have read off this machine and the registries. */
 const LOOK = {
@@ -328,16 +328,25 @@ describe('the settings form at any width', () => {
   })
 
   it('follows the row you are on through a group longer than the panel', () => {
-    const shortcuts = GROUPS.find((group) => group.id === 'shortcuts')
-    if (!shortcuts) throw new Error('no shortcuts group')
-    const last = shortcuts.settings.length - 1
+    const models = GROUPS.find((group) => group.id === 'models')
+    if (!models) throw new Error('no models group')
+    const last = models.settings.length - 1
     const drawn = drawnAt(
-      'shortcuts',
-      { height: 24 },
-      panelFor('shortcuts', { row: last, focus: 'form' }),
+      'models',
+      { height: 18 },
+      panelFor('models', { row: last, focus: 'form' }),
     )
     const shown = plainRows(drawn).join('\n')
-    expect(shown).toContain(cap(shortcuts.settings[last]?.title ?? '', 40))
+    expect(shown).toContain(cap(models.settings[last]?.title ?? '', 20))
+  })
+
+  it('has no Shortcuts page: the keys sheet changes them, and search still finds them', () => {
+    const drawn = plainRows(drawnAt('agents', { height: 40 }, panelFor('agents'))).join('\n')
+    expect(drawn).not.toMatch(/^\W*Shortcuts/m)
+    const found = plainRows(
+      drawnAt('agents', { height: 40 }, { ...panelFor('agents'), search: 'next waiting' }),
+    ).join('\n')
+    expect(found).toContain('Next waiting agent')
   })
 })
 

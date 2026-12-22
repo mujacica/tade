@@ -1,0 +1,34 @@
+ ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ▾ AGENTS  2  ╭─ Shortcuts ──────────────────────────────────────────────────────────────────────── esc ─╮s-5 ▾     ×   
+              │                                                                                         █│──────────────
+ ▌ ! stripe-v1│ Push to talk                 ctrl   +   space    hold                                   █│              
+ ▌   wants you│ Agent by numb╭─ Next waiting agent ───────────────────────────────── esc ─╮he sidebar   █│              
+              │ Project by nu│                                                            │hat place a… █│              
+   ⠋ refunds  │ Tade from a l│              Press the keys for Next waiting agent.        │n a key here █│              
+     working  │ Search       │                                                            │n nano, vim  █│              
+              │ Next agent   │                        ctrl   +   g                        │             █│              
+ ▸ SMART QUEUE│ Previous agen│                                                            │             █│              
+ ▸ AUTOMATIONS│ Talk to Tade │ ✓ Nothing in pi or your shell uses this.                   │             █│              
+ ▾ CHANGES  3 │▌Next waiting │                                                            │             █│,             
+  M package.js│ New agent    │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │re in        █│              
+  A src/webhoo│ New terminal │ Not a key that types a character.                          │             █│              
+  M src/webhoo│ Open project │                                                            │             █│              
+              │ Mute         │                               Try another     Use ctrl+g   │             █│              
+ ▾ FILES      │ Extensions   ╰────────────────────────────────────────────────────────────╯ff           █│              
+   ▾ src/     │ Settings                     ctrl   +   ,    this panel                                 █│───╮          
+       webhook│ Bottom panel fills window    ctrl   +   shift   +   f    it takes the whole window      █│   │          
+       webhook│ Shortcuts                    F1    the sheet of every shortcut                          █│   │          
+   ▸ test/    │ Plans                        ctrl   +   shift   +   p    every plan, and its graph      █│───╯          
+     package.j│ Reload                       ctrl   +   shift   +   r    restart with your changes      ▕│              
+━   orchestrat│ Allow                        a    allow what an agent asks, while one waits             ▕│   ↑     ↓   ━
+              │ Deny                         d    deny what an agent asks, while one waits              ▕│              
+              │                                                                                         ▕│             ▕
+              │ On the orchestrator line     ↑     ↓      ctrl   +   r    what you said before          ▕│             ▕
+              │                                                                                          │             ▕
+              │ ↑↓ choose · enter changes it · esc closes                                                │             ▕
+ ❯ what you sa╰──────────────────────────────────────────────────────────────────────────────────────────╯             ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Extensions     Settings     Mute     Keep awake                    claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 

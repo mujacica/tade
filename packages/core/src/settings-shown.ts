@@ -21,7 +21,7 @@ export function settingLabel(setting: Pick<Setting, 'title' | 'scope'>): string 
   return setting.scope ? `${setting.scope} — ${setting.title}` : setting.title
 }
 
-/** Every key the window keeps, by what it does: Shortcuts settings and the sheet both read this. */
+/** Every key the window keeps, by what it does: the keys sheet, its settings and search all read this. */
 export const KEY_BINDINGS: readonly {
   key: Exclude<keyof Config['surfaces']['window']['keys'], 'agent_by_number' | 'project_by_number'>
   title: string

@@ -21,7 +21,7 @@
     │                            █│ What an accepted request does    ◉ propose     ○ queue                        █│    
    ▸│  Away view                 █│                                                                               █│    
     │                            █│ Template                        github-bug                                    █│    
-━   │▌ Intake                    ▕│                                                                               █│   ━
+━   │▌ Intake                    █│                                                                               █│   ━
     │▌                           ▕│ Which document it fills         the obvious one                               ▕│    
     │  Projects              ● 1 ▕│                                                                               ▕│   ▕
     │                            ▕│ Say a status back              ████──── off                                   ▕│   ▕

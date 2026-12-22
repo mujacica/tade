@@ -1,7 +1,7 @@
 import { visibleWidth } from '@earendil-works/pi-tui/dist/utils.js'
 import type { Setting, SettingGroup } from '@tade/core'
 import type { SuggestedSetting } from '@tade/core/model-suggestions'
-import { KEYS_AND_AGENTS, printable, settingLabel, windowUsed } from '@tade/core/pure'
+import { isAPage, KEYS_AND_AGENTS, printable, settingLabel, windowUsed } from '@tade/core/pure'
 import { BUMP_COUNT_WINDOW, BUMP_GROUP, bumpDetector } from '../../bump-history.ts'
 import { type Hit, sameTarget, type Target } from '../../hits.ts'
 import { blank, box, NO_POINTER, type Pointer, Row } from '../../ui.ts'
@@ -188,7 +188,8 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
   ]
   const aside: Line[] = []
   const categories = [
-    ...ctx.settings.map((group) => ({ id: group.id, title: group.title })),
+    // Shortcuts are changed on the keys sheet, F1, and found here by search.
+    ...ctx.settings.filter(isAPage).map((group) => ({ id: group.id, title: group.title })),
     { id: ACCOUNTS, title: 'Accounts' },
     { id: UPDATES, title: 'Updates' },
   ]

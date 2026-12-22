@@ -22,8 +22,8 @@
    ▸│  Away view                 █│   0 · Detect repeated failures of an attributable required check              ▕│    
     │                            █│                                                                               ▕│    
 ━   │  Projects              ● 1 █│ Check failures in a row    ‹   3   ›                                          ▕│   ━
-    │                            ▕│                                                                               ▕│    
-    │  Journal                   ▕│ Jev circles              ────████ on                                          ▕│   ▕
+    │                            █│                                                                               ▕│    
+    │  Journal                   █│ Jev circles              ────████ on                                          ▕│   ▕
     │                            ▕│   2 · Surface Jev circles notices for a decision; a judge alone cannot move   ▕│   ▕
     │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕

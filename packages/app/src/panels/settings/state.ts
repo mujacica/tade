@@ -1,6 +1,6 @@
 import type { Setting, SettingGroup } from '@tade/core'
 import type { SuggestedSetting } from '@tade/core/model-suggestions'
-import { settingsSearched, stepped } from '@tade/core/pure'
+import { isAPage, settingsSearched, stepped } from '@tade/core/pure'
 // Type-only, so the pure panel model never loads the driver stack behind it.
 import type { UpdateLook as UpdatesShown } from '@tade/workbench/programs'
 import { normalKey } from '../../keys.ts'
@@ -509,7 +509,7 @@ function settingsPress(
   }
 
   if (panel.focus === 'categories') {
-    const ids = [...groups.map((group) => group.id), ACCOUNTS, UPDATES]
+    const ids = [...groups.filter(isAPage).map((group) => group.id), ACCOUNTS, UPDATES]
     const at = Math.max(0, ids.indexOf(panel.category))
     if (key === 'down' || key === 'up') {
       const next = ids[(at + (key === 'down' ? 1 : -1) + ids.length) % ids.length] ?? panel.category

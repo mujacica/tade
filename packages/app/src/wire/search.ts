@@ -5,6 +5,7 @@ import {
   type Document,
   documentsDir,
   expandHome,
+  isAPage,
   type SettingGroup,
   settingLabel,
 } from '@tade/core'
@@ -721,6 +722,9 @@ export class Search implements Subject {
         this.deps.clicked({ kind: 'remote-project', machine, project: project.join(':') })
         return
       }
+      case 'keys':
+        this.wire.put({ ...this.wire.state, panel: keysPanel(arg) })
+        break
       case 'setting': {
         // `setting:<category>` or `setting:<category>:<project>`: a project's
         // own row opens the page on that project, rather than on whichever it
@@ -866,7 +870,12 @@ export class Search implements Subject {
     for (const group of this.deps.settings()) {
       for (const setting of group.settings) {
         entries.push({
-          id: setting.scope ? `setting:${group.id}:${setting.scope}` : `setting:${group.id}`,
+          // A shortcut opens the keys sheet on it: that is where keys are changed.
+          id: !isAPage(group)
+            ? `keys:${setting.path}`
+            : setting.scope
+              ? `setting:${group.id}:${setting.scope}`
+              : `setting:${group.id}`,
           kind: 'setting',
           // Which project's brief: a list across scopes says which per row, or
           // it is three rows nobody can tell apart.

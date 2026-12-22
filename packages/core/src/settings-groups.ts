@@ -117,6 +117,18 @@ export function homeOf(
   return GROUPS.find((one) => one.holds.includes(group.id))?.id ?? 'tade-itself'
 }
 
+/** The modifiers a number is held with to go to an agent or a project. */
+export const NUMBER_MODIFIERS = ['ctrl', 'alt', 'ctrl+shift', 'ctrl+alt', 'off'] as const
+
+/**
+ * Whether a group is drawn as a page of Settings. The window's keys are not
+ * (`SettingGroup.keysSheet`): they are changed on the keys sheet, F1, where
+ * keys are looked for, and found there by every search.
+ */
+export function isAPage(group: Pick<SettingGroup, 'keysSheet'>): boolean {
+  return group.keysSheet !== true
+}
+
 /**
  * One title for each setting a project can answer for itself, which the
  * machine's row and every project's row both use: the same question was
@@ -282,15 +294,15 @@ export interface SettingsGroupFilled extends SettingsGroupShown {
 }
 
 /**
- * What `settingsOf` built, regrouped as `GROUPS` says: every row exactly once,
- * in its home, under the group it was built in. A group with nothing in it is
- * left out, so a laptop draws no Server.
+ * What `settingsOf` built, regrouped as `GROUPS` says: every row of a page
+ * (`isAPage`) exactly once, in its home, under the group it was built in. A
+ * group with nothing in it is left out, so a laptop draws no Server.
  */
 export function inGroups(groups: readonly SettingGroup[]): SettingsGroupFilled[] {
   return GROUPS.map((shown) => {
     const sections: SettingGroup[] = []
     const add = (group: SettingGroup, settings: Setting[]) => {
-      if (settings.length === 0) return
+      if (settings.length === 0 || !isAPage(group)) return
       const already = sections.find((one) => one.id === group.id)
       if (already) already.settings.push(...settings)
       else sections.push({ ...group, settings })

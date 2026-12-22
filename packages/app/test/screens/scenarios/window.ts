@@ -623,6 +623,18 @@ export const WINDOW_SCREENS: Scenario[] = [
     frame: frame({ panel: { talkKey: 'ctrl+space', talkMode: 'hold', releases: true } }),
   },
   {
+    name: 'changing-a-key-on-the-sheet',
+    about: 'The keys sheet is where a key is changed: enter on one, then the key you want.',
+    state: {
+      ...base(),
+      panel: {
+        ...keysPanel('surfaces.window.keys.next_waiting'),
+        capture: { path: 'surfaces.window.keys.next_waiting', key: 'ctrl+g' },
+      },
+    },
+    frame: frame({ panel: { talkKey: 'ctrl+space', talkMode: 'hold', releases: true } }),
+  },
+  {
     name: 'closing',
     about: 'Closing asks only when it would close terminals, and says agents keep working.',
     state: { ...base(), panel: { kind: 'quit', field: 'cancel', busy: false } },

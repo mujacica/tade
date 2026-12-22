@@ -18,7 +18,7 @@ import { KEYS_AND_AGENTS, SEEN_BY_AGENTS } from './secrets.ts'
 import { awayGroup } from './settings-away.ts'
 import { bumpGroup } from './settings-bump.ts'
 import { withDecimals } from './settings-decimals.ts'
-import { drawnHere, marked, SHARED_TITLES } from './settings-groups.ts'
+import { drawnHere, marked, NUMBER_MODIFIERS, SHARED_TITLES } from './settings-groups.ts'
 import { intakeGroup } from './settings-intake.ts'
 import { keepGroup } from './settings-keep.ts'
 import { modelsGroup } from './settings-models.ts'
@@ -202,6 +202,12 @@ export interface SettingGroup {
    * no scope is the group's own, and on every one of them.
    */
   scoped?: { word: string; scopes: readonly { id: string; title: string }[]; none: string }
+  /**
+   * Changed on the keys sheet (F1) rather than on a page of Settings: where
+   * keys are looked for. Never drawn as a page of its own, and still found by
+   * every search, `tade config` and the orchestrator, through the same write.
+   */
+  keysSheet?: true
 }
 
 /**
@@ -721,9 +727,19 @@ export function settingsOf(
       id: 'voice',
       title: 'Voice',
       about: 'How you talk to Tade, and how it talks back.',
-      // The key you hold to talk is one of Tade's keys, and is set with them
-      // under Shortcuts: it was a row here too, one setting drawn twice.
+      // The key you hold to talk is one of Tade's keys too, and the keys sheet
+      // (F1) changes it with them; here it is beside how you talk, and nowhere
+      // else in Settings.
       settings: [
+        {
+          path: 'surfaces.voice.talk.key',
+          title: 'Push to talk',
+          means: 'the key you hold to talk; never one that types a character',
+          value: voice.talk.key,
+          fallback: 'ctrl+space',
+          type: { kind: 'key' },
+          live: true,
+        },
         {
           path: 'surfaces.voice.talk.mode',
           saidAs: ['talk mode', 'push to talk mode'],
@@ -1106,16 +1122,10 @@ export function settingsOf(
       // “Keys” is what a person types to find this, and what the panel used to
       // be called — but it is also what an API key is, one group above.
       keywords: ['key', 'keys', 'keyboard', 'shortcut', 'binding', 'hotkey', 'sheet'],
+      // Changed where they are listed, on F1, rather than on a page of twenty
+      // rows nobody opened (`settings-redesign.md` §3).
+      keysSheet: true,
       settings: [
-        {
-          path: 'surfaces.voice.talk.key',
-          title: 'Push to talk',
-          means: 'the key you hold to talk; never one that types a character',
-          value: voice.talk.key,
-          fallback: 'ctrl+space',
-          type: { kind: 'key' },
-          live: true,
-        },
         {
           path: 'surfaces.window.keys.agent_by_number',
           title: 'Agent by number',
@@ -1159,9 +1169,6 @@ function keySaidAs(title: string): string[] {
   const does = title.toLowerCase()
   return [`${does} key`, `${does} shortcut`, `key for ${does}`, `shortcut for ${does}`]
 }
-
-/** The modifiers a number is held with to go to an agent or a project. */
-export const NUMBER_MODIFIERS = ['ctrl', 'alt', 'ctrl+shift', 'ctrl+alt', 'off'] as const
 
 /** What a setting wanted instead, when what was typed could not be read as one. */
 export function wantedInstead(setting: Setting): string {

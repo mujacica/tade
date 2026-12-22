@@ -3,27 +3,27 @@
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  search settings            │ Voice                                                                          │────
  ▌ !│                             │                                                                                │    
- ▌  │  Agents             bypass █│▌Mode              ◉ Hold to talk     ○ Press to start, press to stop          ▕│    
-    │                            █│▌                hold needs a terminal that reports key releases; toggle works ▕│    
-   ⠋│  Models                    █│▌                in any                                                        ▕│    
-    │                            █│▌                                                                              ▕│    
-    │  Task size bumps           █│ Speech to text   whisper · base.en · on this machine  ▾          ↻ on restart ▕│    
- ▸ S│                            █│                                                                               ▕│    
- ▸ A│  Orchestrator              █│ Language         the engine guesses                              ↻ on restart ▕│    
- ▾ C│                            █│                                                                               ▕│    
-  M │  Queue                     █│ Whisper model    base.en                                         ↻ on restart ▕│    
-  A │                            █│                                                                               ▕│    
-  M │  Checks                    █│ Microphone       MacBook Pro Microphone                          ↻ on restart ▕│    
-    │                            █│                 ▁▁▁▁▁▁▁▁▁▁▁▁▁▁    Test                                        ▕│    
- ▾ F│▌ Voice                     █│                                                                               ▕│    
-   ▾│▌                           █│ Muted           ────████ on                                                   ▕│    
-    │  Window                    █│                                                                               ▕│    
-    │                            █│ Spoken replies  ────████ on                                                   ▕│    
-   ▸│  Away view                 █│                                                                               ▕│    
-    │                            █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│    
-━   │  Projects              ● 1 █│                                                                               ▕│   ━
-    │                            ▕│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│    
-    │  Journal                   ▕│                                                                               ▕│   ▕
+ ▌  │  Agents             bypass █│▌Push to talk       ctrl   +   space       Change…                             ▕│    
+    │                            █│▌                ✓ hold works here                                             ▕│    
+   ⠋│  Models                    █│▌                                                                              ▕│    
+    │                            █│ Mode              ◉ Hold to talk     ○ Press to start, press to stop          ▕│    
+    │  Task size bumps           █│                                                                               ▕│    
+ ▸ S│                            █│ Speech to text   whisper · base.en · on this machine  ▾          ↻ on restart ▕│    
+ ▸ A│  Orchestrator              █│                                                                               ▕│    
+ ▾ C│                            █│ Language         the engine guesses                              ↻ on restart ▕│    
+  M │  Queue                     █│                                                                               ▕│    
+  A │                            █│ Whisper model    base.en                                         ↻ on restart ▕│    
+  M │  Checks                    █│                                                                               ▕│    
+    │                            █│ Microphone       MacBook Pro Microphone                          ↻ on restart ▕│    
+ ▾ F│▌ Voice                     █│                 ▁▁▁▁▁▁▁▁▁▁▁▁▁▁    Test                                        ▕│    
+   ▾│▌                           █│                                                                               ▕│    
+    │  Window                    █│ Muted           ────████ on                                                   ▕│    
+    │                            █│                                                                               ▕│    
+   ▸│  Away view                 █│ Spoken replies  ────████ on                                                   ▕│    
+    │                            █│                                                                               ▕│    
+━   │  Projects              ● 1 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│   ━
+    │                            █│                                                                               ▕│    
+    │  Journal                   █│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│   ▕
     │                            ▕│                                                                               ▕│   ▕
     │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕

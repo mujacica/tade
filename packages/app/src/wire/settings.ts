@@ -235,8 +235,22 @@ export class Settings implements Subject {
 
   submits(): Submits {
     return {
-      keys: async () => {
-        await this.open('shortcuts')
+      // A key changed on the sheet, through the one write every setting goes
+      // through: refused there as anywhere (`checkTalkKey`), and said on the
+      // sheet either way, which stays open on the key it changed.
+      keys: async (_panel, choice) => {
+        const [path, value] = (choice ?? '').split('\u0000')
+        if (!path || value === undefined) return
+        let said: { saved: string | null; error: string | null }
+        try {
+          said = { saved: await this.write(path, value), error: null }
+        } catch (err) {
+          said = { saved: null, error: why(err) }
+        }
+        const now = this.wire.state.panel
+        // Closed by now, there is nobody to say it to on the sheet.
+        if (now?.kind === 'keys') this.wire.put({ ...this.wire.state, panel: { ...now, ...said } })
+        this.wire.draw()
       },
       // One press can be two acts — what leaving a field saves, and then what
       // the click that left it meant — and they are done in the order they

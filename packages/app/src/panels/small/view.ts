@@ -1,19 +1,15 @@
 import { visibleWidth, wrapTextWithAnsi } from '@earendil-works/pi-tui/dist/utils.js'
-import {
-  KEY_BINDINGS,
-  KEYS_AND_AGENTS,
-  printable,
-  RELOADING_CLOSES,
-  terminalsOpen,
-} from '@tade/core/pure'
+import { KEYS_AND_AGENTS, printable, RELOADING_CLOSES, terminalsOpen } from '@tade/core/pure'
 import { type Hit, sameTarget } from '../../hits.ts'
 import { keyCaps } from '../../keys.ts'
 import { blank, box, type Drawn, Row } from '../../ui.ts'
 import { cap, fitTo, pad, wrapTo } from '../cells.ts'
-import type { PanelContext } from '../context.ts'
+import type { PanelContext, PanelDrawing } from '../context.ts'
 import { BAR, column, type Line, panelSize, rowLook } from '../frame.ts'
+import { captureBox } from '../settings/control.ts'
 import {
   type BranchPanel,
+  boundTo,
   branchChoices,
   type CloseDonePanel,
   type ConfirmPanel,
@@ -32,38 +28,57 @@ import {
   type ReloadPanel,
   removeAnswers,
   removingKeeps,
+  SHEET_KEYS,
 } from './state.ts'
 
 // How each of the one-question panels looks. What a key does to one is beside
 // this in `state.ts`.
 
-export function keysSheet(panel: KeysPanel, ctx: PanelContext): Drawn {
+/**
+ * The keys Tade keeps, as they are set, and the one place they are changed:
+ * each is a row the keyboard walks, and pressing enter on one — or clicking
+ * its caps — waits for the key you want, in the box Settings asks with.
+ */
+export function keysSheet(panel: KeysPanel, ctx: PanelContext): PanelDrawing {
   const { skin } = ctx
   const { width, rows: tall } = panelSize(ctx, { max: 92 })
   // The sheet keeps a column for its bar: it is thirty lines on a terminal
   // that may have fourteen, and the last of them used to be off the bottom
   // with nothing to say so.
   const inner = width - 2 - BAR
-  const label = (text: string) =>
-    new Row(inner, skin, ctx.pointer).space().text(pad(text, 26), skin.label)
+  const label = (text: string, on = false) =>
+    new Row(inner, skin, ctx.pointer).marker(on).text(pad(text, 26), on ? skin.you : skin.label)
   // What a key does, in whatever room its caps leave: capped a column short
   // of the edge, so a long one ends in an ellipsis instead of running into
   // the border of the box it is in.
   const means = (row: Row, text: string) =>
     row.text(cap(text, Math.max(0, inner - row.used - 1)), skin.hint).build()
-  const talk = ctx.talkKey
-  const rows: Line[] = [
-    blank(inner),
-    means(
-      label('Push to talk').keys(keyCaps(talk)).space(2),
-      ctx.releases && ctx.talkMode === 'hold' ? 'hold' : 'press, press again',
-    ),
-  ]
-  // Every other key the window keeps, as it is set now.
-  for (const binding of KEY_BINDINGS) {
-    const bound = ctx.bindings[binding.key] ?? binding.fallback
-    rows.push(means(label(binding.title).keys(keyCaps(bound)).space(2), binding.means))
-  }
+  const rows: Line[] = [blank(inner)]
+  // Every key the window keeps, as it is set now, each a row to change.
+  SHEET_KEYS.forEach((key, at) => {
+    const on = at === panel.row
+    const target = { kind: 'control' as const, id: `capture:${key.path}` }
+    const pointed = sameTarget(ctx.pointer.hover, target)
+    const bound = boundTo(key, ctx.bindings, ctx.talkKey)
+    const said =
+      key.path === 'surfaces.voice.talk.key'
+        ? ctx.releases && ctx.talkMode === 'hold'
+          ? 'hold'
+          : 'press, press again'
+        : key.modifier
+          ? bound === 'off'
+            ? 'off · enter turns it on'
+            : key.means
+          : key.means
+    const caps = key.modifier && bound !== 'off' ? [...keyCaps(bound), '1–9'] : keyCaps(bound)
+    const row = label(key.title, on)
+    if (bound !== 'off') row.keys(caps, target)
+    const built = means(row.space(2), said)
+    rows.push({
+      text: rowLook(built.text, skin, { on, pointed }),
+      hits: [...built.hits, { row: 0, from: 0, to: inner - 1, target }],
+    })
+  })
   rows.push(
     blank(inner),
     means(
@@ -111,22 +126,47 @@ export function keysSheet(panel: KeysPanel, ctx: PanelContext): Drawn {
       .text("Everything else goes to the agent or terminal you're typing at.", skin.hint)
       .build(),
   )
+  // The first row is the blank above the keys.
+  const chosen = panel.following ? { from: panel.row + 1, to: panel.row + 1 } : null
+  const said = panel.error ?? panel.saved
   const drawn = column(
     {
-      body: { lines: rows, width: inner, scroll: panel.scroll },
+      body: { lines: rows, width: inner, scroll: panel.scroll, chosen },
       foot: [
-        blank(inner),
-        new Row(inner, skin, ctx.pointer)
-          .right((r) =>
-            r.button('Change shortcuts…', { kind: 'control', id: 'change-keys' }).space(),
-          )
+        said === null
+          ? blank(inner)
+          : new Row(inner, skin)
+              .space()
+              .text(
+                cap(`${panel.error ? '▲ ' : '✓ '}${printable(said)}`, inner - 2),
+                panel.error ? skin.bad : skin.done,
+              )
+              .build(),
+        new Row(inner, skin)
+          .space()
+          .text(cap('↑↓ choose · enter changes it · esc closes', inner - 2), skin.hint)
           .build(),
       ],
       rows: tall,
     },
     ctx,
   )
-  return box('Shortcuts', drawn.rows, width, skin, { corner: 'esc' })
+  const popups: PanelDrawing['popups'] = []
+  const asking = SHEET_KEYS.find((one) => one.path === panel.capture?.path)
+  if (panel.capture && asking) {
+    const asked = captureBox(
+      {
+        path: asking.path,
+        pressed: panel.capture.key,
+        title: asking.title,
+        printable: asking.printable === true,
+      },
+      ctx,
+    )
+    const askedWidth = Math.max(0, ...asked.rows.map((row) => visibleWidth(row)))
+    popups.push({ drawn: asked, row: 3, col: Math.max(0, Math.floor((width - askedWidth) / 2)) })
+  }
+  return { panel: box('Shortcuts', drawn.rows, width, skin, { corner: 'esc' }), popups }
 }
 
 export function quit(panel: QuitPanel, ctx: PanelContext): Drawn {

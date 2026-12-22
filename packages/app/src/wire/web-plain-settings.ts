@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { type Setting, type SettingGroup, settingLabel } from '@tade/core'
+import { isAPage, type Setting, type SettingGroup, settingLabel } from '@tade/core'
 import {
   askOf,
   isCredential,
@@ -102,7 +102,10 @@ export function settingsPage(
   return {
     ...plainNone('settings', null),
     at: find === '' ? (on === undefined ? at : `${at}/${on.id}`) : '',
-    tabs: groups.map((one) => ({ at: one.id, words: one.title, on: one.id === at })),
+    // Shortcuts are the window's keys, changed on its keys sheet: found by search, never a tab.
+    tabs: groups
+      .filter(isAPage)
+      .map((one) => ({ at: one.id, words: one.title, on: one.id === at })),
     by: scopes.map((one) => ({
       at: `${open.id}/${one.id}`,
       words: one.title,

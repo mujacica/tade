@@ -14,16 +14,16 @@
   M │  Queue                     █│     ○ per-task                                                                █│    
   A │                            █│     ○ batched                                                                 █│    
   M │  Checks                    █│                                                                               █│    
-    │                            █│ Mode                                                                          █│    
- ▾ F│  Voice                     █│     ◉ Hold to talk                                                            █│    
-   ▾│                            █│     ○ Press to start, press to stop                                           ▕│    
-    │  Window                    █│                                                                               ▕│    
-    │                            █│ Notification signing key          generated when it is first needed           ▕│    
+    │                            █│ Push to talk                        ctrl   +   space       Change…            █│    
+ ▾ F│  Voice                     █│                                                                               █│    
+   ▾│                            █│ Mode                                                                          ▕│    
+    │  Window                    █│     ◉ Hold to talk                                                            ▕│    
+    │                            █│     ○ Press to start, press to stop                                           ▕│    
    ▸│  Away view                 █│                                                                               ▕│    
+    │                            █│ Notification signing key          generated when it is first needed           ▕│    
+━   │  Projects              ● 1 █│                                                                               ▕│   ━
     │                            █│ A PAIRED DEVICE MAY                                                           ▕│    
-━   │  Projects              ● 1 █│ Act                              ────████ on                                  ▕│   ━
-    │                            ▕│                                                                               ▕│    
-    │  Journal                   ▕│ Get notifications                ────████ on                                  ▕│   ▕
+    │  Journal                   █│ Act                              ────████ on                                  ▕│   ▕
     │                            ▕│                                                                               ▕│   ▕
     │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕

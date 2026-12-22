@@ -395,8 +395,8 @@ export const SETTINGS_SCREENS: Scenario[] = [
     state: {
       ...base(),
       panel: {
-        // Under Shortcuts, with Tade's other keys: the one row it is.
-        ...settingsPanel('shortcuts'),
+        // On Voice, beside how you talk: the one row of it Settings draws.
+        ...settingsPanel('voice'),
         capture: { path: 'surfaces.voice.talk.key', key: 'ctrl+r' },
       },
     },

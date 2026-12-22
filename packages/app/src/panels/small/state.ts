@@ -1,3 +1,4 @@
+import { KEY_BINDINGS, NUMBER_MODIFIERS } from '@tade/core/pure'
 import { pageBy } from '../frame.ts'
 import { close, type PanelOutcome, scrolled, stay, typed } from '../outcome.ts'
 
@@ -341,16 +342,95 @@ export function branchChoices(
     : found
 }
 
-/** The keys Tade keeps, and the way to change the one that is yours. */
+/**
+ * The keys Tade keeps, and where they are changed: Settings has no page of
+ * them, because a key is looked for where keys are listed (`isAPage`).
+ */
 export interface KeysPanel {
   kind: 'keys'
+  /** Which of `SHEET_KEYS` the keyboard is on. */
+  row: number
   /** Lines of the sheet scrolled past: thirty of them, on a terminal that may have fourteen. */
   scroll: number
+  /** Whether the sheet follows the row the keyboard is on, until you scroll it. */
+  following: boolean
+  /** Waiting for a key to be pressed for the row at `path`, and the one pressed so far. */
+  capture: { path: string; key: string | null } | null
+  /** What the last change did, or why it did not happen. */
+  saved: string | null
+  error: string | null
   busy: false
 }
 
-export function keysPanel(): KeysPanel {
-  return { kind: 'keys', scroll: 0, busy: false }
+/** The sheet, on the key at `path` where one is named: search opens it there. */
+export function keysPanel(path = ''): KeysPanel {
+  return {
+    kind: 'keys',
+    row: Math.max(
+      0,
+      SHEET_KEYS.findIndex((one) => one.path === path),
+    ),
+    scroll: 0,
+    following: path !== '',
+    capture: null,
+    saved: null,
+    error: null,
+    busy: false,
+  }
+}
+
+/** One key the sheet lists and changes. */
+export interface SheetKey {
+  /** The setting it is, written by the one write every setting goes through. */
+  path: string
+  title: string
+  /** What it does, beside its caps; empty where the sheet says it some other way. */
+  means: string
+  fallback: string
+  /** Held with 1–9: a modifier chosen from `NUMBER_MODIFIERS` rather than a key pressed. */
+  modifier?: true
+  /** Claimed only while it means something, so a letter is fine (`KeyBinding.printable`). */
+  printable?: true
+}
+
+const WINDOW_KEYS = 'surfaces.window.keys'
+
+/** Every key the sheet lists, in its order: talking first, then the window's own. */
+export const SHEET_KEYS: readonly SheetKey[] = [
+  { path: 'surfaces.voice.talk.key', title: 'Push to talk', means: '', fallback: 'ctrl+space' },
+  {
+    path: `${WINDOW_KEYS}.agent_by_number`,
+    title: 'Agent by number',
+    means: 'the agent in that place in the sidebar',
+    fallback: 'ctrl',
+    modifier: true,
+  },
+  {
+    path: `${WINDOW_KEYS}.project_by_number`,
+    title: 'Project by number',
+    means: 'the project in that place along the top',
+    fallback: 'ctrl+shift',
+    modifier: true,
+  },
+  ...KEY_BINDINGS.map(
+    (binding): SheetKey => ({
+      path: `${WINDOW_KEYS}.${binding.key}`,
+      title: binding.title,
+      means: binding.means,
+      fallback: binding.fallback,
+      ...(binding.printable ? { printable: true as const } : {}),
+    }),
+  ),
+]
+
+/** What a sheet key is set to now: the window's keys as set, and the talk key beside them. */
+export function boundTo(
+  key: SheetKey,
+  bindings: Readonly<Record<string, string>>,
+  talk: string,
+): string {
+  if (!key.path.startsWith(`${WINDOW_KEYS}.`)) return talk || key.fallback
+  return bindings[key.path.slice(WINDOW_KEYS.length + 1)] || key.fallback
 }
 
 /** Closing, when closing would stop something. */
@@ -556,18 +636,94 @@ export function confirmKey(
   return stay(panel)
 }
 
-/**
- * The shortcuts sheet: nothing to answer, one control that opens the file, and
- * the arrows reading down it — the wheel's own move, said with a key.
- */
-export function keysKey(panel: KeysPanel, key: string | undefined): PanelOutcome {
-  if (key === 'escape' || key === 'enter') return close
-  const by = pageBy(key)
-  return by === null ? stay(panel) : scrolled(panel, by)
+/** A key written from the sheet: the setting and what it is now, for the window to carry out. */
+export function keyWrite(path: string, value: string): string {
+  return `${path}\u0000${value}`
 }
 
-export function keysClick(panel: KeysPanel, control: string): PanelOutcome {
-  return control === 'change-keys' ? { panel, submit: true, choice: 'change-keys' } : stay(panel)
+/** The write the sheet hands the window, and the sheet with nothing open on it. */
+const written = (panel: KeysPanel, path: string, value: string): PanelOutcome => ({
+  panel: { ...panel, capture: null, error: null, saved: null },
+  submit: true,
+  choice: keyWrite(path, value),
+})
+
+/** The modifier one step along from what is held now: ← and → walk them. */
+function nextModifier(now: string, by: number): string {
+  const all: readonly string[] = NUMBER_MODIFIERS
+  const at = Math.max(0, all.indexOf(now))
+  return all[(at + by + all.length) % all.length] ?? now
+}
+
+/**
+ * The shortcuts sheet: ↑↓ walk its keys, enter changes the one you are on —
+ * pressing the key you want is the whole of choosing it, as on every other
+ * key Tade asks for — and page keys read down it, the wheel's own move. Esc
+ * closes it, or puts back a key half chosen.
+ */
+export function keysKey(
+  panel: KeysPanel,
+  key: string | undefined,
+  bindings: Readonly<Record<string, string>> = {},
+): PanelOutcome {
+  if (panel.capture) {
+    if (key === 'escape') return stay({ ...panel, capture: null })
+    if (key === 'enter' && panel.capture.key)
+      return written(panel, panel.capture.path, panel.capture.key)
+    if (key && key !== 'enter') return stay({ ...panel, capture: { ...panel.capture, key } })
+    return stay(panel)
+  }
+  if (key === 'escape') return close
+  const last = SHEET_KEYS.length - 1
+  if (key === 'down' || key === 'up') {
+    const row = Math.max(0, Math.min(last, panel.row + (key === 'down' ? 1 : -1)))
+    return stay({ ...panel, row, following: true })
+  }
+  const here = SHEET_KEYS[panel.row]
+  if (here?.modifier && (key === 'left' || key === 'right' || key === 'enter'))
+    return written(
+      panel,
+      here.path,
+      nextModifier(boundTo(here, bindings, ''), key === 'left' ? -1 : 1),
+    )
+  if (here && key === 'enter')
+    return stay({ ...panel, capture: { path: here.path, key: null }, saved: null, error: null })
+  // Space throws nothing here, so it reads on as it does on every sheet.
+  const by = pageBy(key)
+  return by === null || key === 'down' || key === 'up' ? stay(panel) : scrolled(panel, by)
+}
+
+/** A click on the sheet: a key's caps to change it, and the asking box's own buttons. */
+export function keysClick(
+  panel: KeysPanel,
+  control: string,
+  bindings: Readonly<Record<string, string>> = {},
+): PanelOutcome {
+  const [verb = '', ...rest] = control.split(':')
+  const arg = rest.join(':')
+  switch (verb) {
+    case 'capture': {
+      const row = SHEET_KEYS.findIndex((one) => one.path === arg)
+      const here = SHEET_KEYS[row]
+      if (!here) return stay(panel)
+      const on = { ...panel, row, following: true }
+      return here.modifier
+        ? written(on, here.path, nextModifier(boundTo(here, bindings, ''), 1))
+        : stay({ ...on, capture: { path: here.path, key: null }, saved: null, error: null })
+    }
+    case 'capture-use':
+      return panel.capture?.key
+        ? written(panel, panel.capture.path, panel.capture.key)
+        : stay(panel)
+    case 'capture-suggest':
+      return panel.capture
+        ? stay({ ...panel, capture: { ...panel.capture, key: arg } })
+        : stay(panel)
+    case 'capture-cancel':
+      return stay({ ...panel, capture: null })
+    default:
+      return stay(panel)
+  }
 }
 
 export function quitKey(panel: QuitPanel, key: string | undefined): PanelOutcome {

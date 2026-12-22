@@ -22,8 +22,8 @@
    ▸│  Away view                 █│                                                                               █│    
     │                            █│ Recent bumps                                                                  █│    
 ━   │  Projects              ● 1 █│ checkout/retry-stripe                                                         █│   ━
-    │                            ▕│ openrouter/mistral-small → openrouter/sol                                     █│    
-    │  Journal                   ▕│ Repeated failure · 2026-09-13 13:34 UTC                                       █│   ▕
+    │                            █│ openrouter/mistral-small → openrouter/sol                                     █│    
+    │  Journal                   █│ Repeated failure · 2026-09-13 13:34 UTC                                       █│   ▕
     │                            ▕│                                                                               █│   ▕
     │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕

@@ -22,8 +22,8 @@
    ▸│  Away view                 █│ Worktree setup            what the project says                               ▕│    
     │                            █│                                                                               ▕│    
 ━   │▌ Projects              ● 1 █│ Setup deadline             ‹   10   ›    minutes                              ▕│   ━
-    │▌                           ▕│                                                                               ▕│    
-    │  Journal                   ▕│ Agents at once             ‹   as many as are started   ›                     ▕│   ▕
+    │▌                           █│                                                                               ▕│    
+    │  Journal                   █│ Agents at once             ‹   as many as are started   ›                     ▕│   ▕
     │                            ▕│                                                                               ▕│   ▕
     │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕

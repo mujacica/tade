@@ -3,27 +3,27 @@
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  search settings            │ Voice                                                                          │────
  ▌ !│                             │                                                                                │    
- ▌  │  Agents             bypass █│ Mode              ◉ Hold to talk     ○ Press to start, press to stop          ▕│    
+ ▌  │  Agents             bypass █│ Push to talk       ctrl   +   space       Change…                             ▕│    
+    │                            █│                 ✓ hold works here                                             ▕│    
+   ⠋│  Models                    █│                                                                               ▕│    
+    │                            █│ Mode              ◉ Hold to talk     ○ Press to start, press to stop          ▕│    
+    │  Task size bumps           █│                                                                               ▕│    
+ ▸ S│                            █│▌Speech to text   whisper · base.en · on this machine  ▾          ↻ on restart ▕│    
+ ▸ A│  Orchestrator              █│▌                ╭─  ───────────────────────────────────── ▴ ─╮                ▕│    
+ ▾ C│                            █│ Language        │  ▏                                         │   ↻ on restart ▕│    
+  M │  Queue                     █│                 │ ON THIS MACHINE            private, no key │                ▕│    
+  A │                            █│ Whisper model   │▌ whisper · base.en · on this machine     ✓ │   ↻ on restart ▕│    
+  M │  Checks                    █│                 │ IN THE CLOUD                   needs a key │                ▕│    
+    │                            █│ Microphone      │  OpenAI · whisper-1                        │   ↻ on restart ▕│    
+ ▾ F│▌ Voice                     █│                 │  Groq · whisper-large-v3                   │                ▕│    
+   ▾│▌                           █│                 ╰────────────────────────────────────────────╯                ▕│    
+    │  Window                    █│ Muted           ────████ on                                                   ▕│    
     │                            █│                                                                               ▕│    
-   ⠋│  Models                    █│ Speech to text   whisper · base.en · on this machine  ▾          ↻ on restart ▕│    
-    │                            █│                 ╭─  ───────────────────────────────────── ▴ ─╮                ▕│    
-    │  Task size bumps           █│▌Language        │  ▏                                         │   ↻ on restart ▕│    
- ▸ S│                            █│▌                │ ON THIS MACHINE            private, no key │de; the engine  ▕│    
- ▸ A│  Orchestrator              █│▌                │▌ whisper · base.en · on this machine     ✓ │                ▕│    
- ▾ C│                            █│▌                │ IN THE CLOUD                   needs a key │                ▕│    
-  M │  Queue                     █│ Whisper model   │  OpenAI · whisper-1                        │   ↻ on restart ▕│    
-  A │                            █│                 │  Groq · whisper-large-v3                   │                ▕│    
-  M │  Checks                    █│ Microphone      ╰────────────────────────────────────────────╯   ↻ on restart ▕│    
-    │                            █│                 ▁▁▁▁▁▁▁▁▁▁▁▁▁▁    Test                                        ▕│    
- ▾ F│▌ Voice                     █│                                                                               ▕│    
-   ▾│▌                           █│ Muted           ────████ on                                                   ▕│    
-    │  Window                    █│                                                                               ▕│    
-    │                            █│ Spoken replies  ────████ on                                                   ▕│    
-   ▸│  Away view                 █│                                                                               ▕│    
-    │                            █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│    
-━   │  Projects              ● 1 █│                                                                               ▕│   ━
-    │                            ▕│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│    
-    │  Journal                   ▕│                                                                               ▕│   ▕
+   ▸│  Away view                 █│ Spoken replies  ────████ on                                                   ▕│    
+    │                            █│                                                                               ▕│    
+━   │  Projects              ● 1 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│   ━
+    │                            █│                                                                               ▕│    
+    │  Journal                   █│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│   ▕
     │                            ▕│                                                                               ▕│   ▕
     │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕

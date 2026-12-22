@@ -361,16 +361,36 @@ export function settingsDropdown(
 
 /** Press the keys you want to hold to talk. */
 export function capture(panel: SettingsPanel, ctx: PanelContext): Drawn {
+  const setting = ctx.settings
+    .flatMap((group) => group.settings)
+    .find((one) => one.path === panel.capture?.path)
+  return captureBox(
+    {
+      path: panel.capture?.path ?? '',
+      pressed: panel.capture?.key ?? null,
+      title: setting?.title ?? '',
+      printable: setting?.type.kind === 'key' && setting.type.printable === true,
+    },
+    ctx,
+  )
+}
+
+/**
+ * The box that waits for a key: what was pressed, what it would take away,
+ * and the button that uses it. Settings and the keys sheet both open it.
+ */
+export function captureBox(
+  asked: { path: string; pressed: string | null; title: string; printable: boolean },
+  ctx: PanelContext,
+): Drawn {
   const { skin } = ctx
   // As wide as it was drawn, and never wider than the terminal it opens over.
   const width = Math.min(62, Math.max(30, ctx.width - 8))
   const inner = width - 2
-  const pressed = panel.capture?.key ?? null
-  const setting = ctx.settings
-    .flatMap((group) => group.settings)
-    .find((one) => one.path === panel.capture?.path)
-  const talking = panel.capture?.path === 'surfaces.voice.talk.key'
-  const printable = setting?.type.kind === 'key' && setting.type.printable === true
+  const pressed = asked.pressed
+  const setting = asked.title ? { title: asked.title } : undefined
+  const talking = asked.path === 'surfaces.voice.talk.key'
+  const printable = asked.printable
   const check = pressed ? checkTalkKey(pressed, printable) : null
   const row = () => new Row(inner, skin, ctx.pointer)
   const rows: { text: string; hits: Hit[] }[] = [

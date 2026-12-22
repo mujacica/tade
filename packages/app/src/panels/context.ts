@@ -314,7 +314,7 @@ export function drawPanel(panel: Panel, ctx: PanelContext): PanelDrawing {
     case 'find':
       return { panel: find(panel, ctx), popups: [] }
     case 'keys':
-      return { panel: keysSheet(panel, ctx), popups: [] }
+      return keysSheet(panel, ctx)
     case 'quit':
       return { panel: quit(panel, ctx), popups: [] }
     case 'reload':

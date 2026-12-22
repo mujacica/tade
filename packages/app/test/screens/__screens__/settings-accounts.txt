@@ -3,29 +3,29 @@
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  search settings            │ Accounts                                                                       │────
  ▌ !│                             │                                                                                │    
- ▌  │  Task size bumps           ▕│ Your sign-ins                                                                 ▕│    
+ ▌  │  Models                    ▕│ Your sign-ins                                                                 ▕│    
     │                            ▕│ ▸ its own sign-in       ● you@example.com · max · 34% of 5h · 3 agents        ▕│    
-   ⠋│  Orchestrator              ▕│     Sign in again…     Sign out     Name it…                                  ▕│    
+   ⠋│  Task size bumps           █│     Sign in again…     Sign out     Name it…                                  ▕│    
     │                            █│   work                  ○ not signed in yet                                   ▕│    
-    │  Queue                     █│                         new agents in infra                                   ▕│    
+    │  Orchestrator              █│                         new agents in infra                                   ▕│    
  ▸ S│                            █│     Sign in…     Use for new agents     Remove                                ▕│    
- ▸ A│  Checks                    █│                                                                               ▕│    
+ ▸ A│  Queue                     █│                                                                               ▕│    
  ▾ C│                            █│     Add an account…     Add an API-key account…                               ▕│    
-  M │  Voice                     █│                                                                               ▕│    
+  M │  Checks                    █│                                                                               ▕│    
   A │                            █│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕│    
-  M │  Window                    █│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕│    
+  M │  Voice                     █│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕│    
     │                            █│ them. To keep one out of the file, export its variable instead, which wins    ▕│    
- ▾ F│  Away view                 █│ and is never written down, or leave this unset.                               ▕│    
+ ▾ F│  Window                    █│ and is never written down, or leave this unset.                               ▕│    
    ▾│                            █│                                                                               ▕│    
-    │  Projects              ● 1 █│                                                                               ▕│    
+    │  Away view                 █│                                                                               ▕│    
     │                            █│                                                                               ▕│    
-   ▸│  Journal                   █│                                                                               ▕│    
+   ▸│  Projects              ● 1 █│                                                                               ▕│    
     │                            █│                                                                               ▕│    
-━   │  Telemetry                 █│                                                                               ▕│   ━
+━   │  Journal                   █│                                                                               ▕│   ━
     │                            █│                                                                               ▕│    
-    │  Shortcuts                 █│                                                                               ▕│   ▕
+    │  Telemetry                 █│                                                                               ▕│   ▕
     │                            █│                                                                               ▕│   ▕
-    │▌ Accounts              ● 1 ▕│ ● Saved as you change it.                                                      │   ▕
+    │▌ Accounts              ● 1 █│ ● Saved as you change it.                                                      │   ▕
     │▌                           ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
