@@ -116,6 +116,20 @@ describe('how a pane and a list are laid out', () => {
     expect(ruled('next/frame.css', '.rail-tiles')).toContain('gap: var(--s3)')
   })
 
+  it('stretches a machine row’s tile and edge with its words', () => {
+    expect(ruled('next/rail.css', '.m-row')).toContain('align-items: stretch')
+    const tile = ruled('next/rail.css', '.m-row .rail-tile')
+    expect(tile).toContain('height: auto')
+    expect(tile).toContain('margin-bottom: 0')
+    const edge = ruled('next/rail.css', '.m-row .rail-tile::before')
+    expect(edge).toContain('top: 0')
+    expect(edge).toContain('bottom: 0')
+    expect(edge).toContain('height: auto')
+    expect(edge).toContain('transform: none')
+    expect(ruled('next/rail.css', '.m-row:hover')).toContain('background: var(--hover)')
+    expect(ruled('next/phone.css', '.phone-drawer .rail-tile')).toContain('height: auto')
+  })
+
   it('rings a selected rail tile without moving the tile or its labels', () => {
     const selected = ruled('next/frame.css', '.rail-tile.on')
     expect(selected).toContain('0 0 0 var(--s1) var(--rail)')

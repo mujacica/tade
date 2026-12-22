@@ -111,7 +111,7 @@
 .phone-drawer .drawer-machine {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
-  align-items: center;
+  align-items: stretch;
   gap: var(--s3);
   min-height: 56px;
   padding: var(--s2);
@@ -123,7 +123,8 @@
 }
 .phone-drawer .rail-tile {
   width: 40px;
-  height: 40px;
+  height: auto;
+  min-height: 40px;
   margin-bottom: 0;
 }
 .phone-drawer .rail-tip,

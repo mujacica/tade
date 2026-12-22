@@ -92,7 +92,7 @@
 .m-row {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
-  align-items: center;
+  align-items: stretch;
   gap: var(--s3);
   min-height: 56px;
   padding: var(--s2);
@@ -100,15 +100,36 @@
   color: var(--ink);
   text-decoration: none;
 }
+.m-row:hover {
+  background: var(--hover);
+}
 .m-row.on {
   background: var(--sel);
 }
 .m-row .rail-tile {
   width: 44px;
-  height: 44px;
+  height: auto;
+  min-height: 44px;
+  margin-bottom: 0;
+}
+/* The row owns the selection and hover: the tile and its edge stretch with
+   the words, inside the row's even padding, rather than centring separately. */
+.m-row .rail-tile.on {
+  box-shadow: none;
+}
+.m-row .rail-tile:hover {
+  filter: none;
+}
+.m-row .rail-tile::before {
+  top: 0;
+  bottom: 0;
+  left: calc(-1 * var(--s2));
+  height: auto;
+  transform: none;
 }
 .m-words {
   display: grid;
+  align-content: start;
   min-width: 0;
 }
 .m-words .sub {
