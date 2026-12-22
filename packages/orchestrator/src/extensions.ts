@@ -430,6 +430,10 @@ export function extensionWorkbench(
     settled: async (task, review) => {
       await tade.reviewSettled(task, review)
     },
+    ciWaiting: (project) => tade.ciWaiting(project),
+    ciSettled: async (task, ci) => {
+      await tade.ciSettled(task, ci)
+    },
     async startAgent(request) {
       const base = branchSlug(request.title)
       let slug = base

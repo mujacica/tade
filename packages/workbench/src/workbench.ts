@@ -166,6 +166,12 @@ import { guardBudget } from './budget.ts'
 import { checksQueueWait, externalProblem, stoppedInstruction } from './bump-detectors.ts'
 import { carryPiece, mcpForBox } from './carried.ts'
 import { boxSetup, checksGate, checksTold, sharesCheckout } from './checks.ts'
+import {
+  type CiSettledReport,
+  type CiWaitingTask,
+  ciWaitingIn,
+  recordCiSettled,
+} from './ci-waits.ts'
 import { type KeptWrite, keptIn, recordKept } from './config-kept.ts'
 import {
   documentsFolder,
@@ -4232,6 +4238,16 @@ export class Workbench {
   /** Write down that a task's review was merged or closed, once (`recordSettled`). */
   reviewSettled(task: string, review: SettledReview): Promise<boolean> {
     return recordSettled(this.log, task, review)
+  }
+
+  /** The tasks in a project waiting on CI with their wait still open (`ciWaitingIn`). */
+  ciWaiting(project: string): Promise<CiWaitingTask[]> {
+    return ciWaitingIn(this.log, this.home, project, Date.now(), this.scope)
+  }
+
+  /** Write down that CI on a waiting task's commit finished, once per wait (`recordCiSettled`). */
+  ciSettled(task: string, ci: CiSettledReport): Promise<boolean> {
+    return recordCiSettled(this.log, task, ci)
   }
 
   /** Whether this workbench's agents run in boxes on a server's nodes. */

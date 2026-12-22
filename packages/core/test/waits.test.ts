@@ -3,6 +3,7 @@ import type { TadeEvent } from '../src/events.ts'
 import { quietTurns, type TurnFacts, turnEndStep } from '../src/turn-ended.ts'
 import {
   type AgentWaits,
+  ciWaitsOpen,
   heldQuestion,
   noAgentWaits,
   pastUnattended,
@@ -130,6 +131,40 @@ describe('a wait', () => {
       line('review_settled', T + 1_000, { state: 'merged' }),
     ])
     expect(wakesDue(waits, T + 1_000)[0]?.says).toBe('your review was merged')
+  })
+
+  it('is woken by its forge saying CI on its commit passed, green and not only red', () => {
+    const wait = waiting(T, { for: 'ci', until: T + 3_600_000 })
+    const id = wait.detail.id
+    const waits = fold([
+      wait,
+      line('ci_settled', T + 1_000, { wait: id, state: 'passed', commit: 'a'.repeat(40) }),
+    ])
+    expect(wakesDue(waits, T + 1_000)[0]).toMatchObject({
+      by: 'ci',
+      says: `CI passed on ${'a'.repeat(12)}`,
+      told: false,
+    })
+    const red = fold([
+      wait,
+      line('ci_settled', T + 1_000, { wait: id, state: 'failed', failed: ['tests', 'types'] }),
+    ])
+    expect(wakesDue(red, T + 1_000)[0]?.says).toBe('CI failed: tests, types')
+  })
+
+  it('is not woken by CI settled for an earlier wait, and is no longer open once it is', () => {
+    const wait = waiting(T, { for: 'ci', until: T + 3_600_000 })
+    const stale = fold([wait, line('ci_settled', T + 1_000, { wait: 'other', state: 'passed' })])
+    expect(wakesDue(stale, T + 1_000)).toEqual([])
+    expect(ciWaitsOpen(stale, T + 1_000)).toEqual([{ task: TASK, wait: wait.detail.id }])
+    const done = fold([
+      wait,
+      line('ci_settled', T + 1_000, { wait: wait.detail.id, state: 'passed' }),
+    ])
+    expect(ciWaitsOpen(done, T + 1_000)).toEqual([])
+    // Past its deadline, or a wait for something else, is nothing to ask a forge about.
+    expect(ciWaitsOpen(stale, T + 3_600_000)).toEqual([])
+    expect(ciWaitsOpen(fold([waiting(T, { for: 'review', until: T + 60_000 })]), T)).toEqual([])
   })
 
   it('is over once woken, finished or answered by the person in its lane', () => {

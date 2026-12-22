@@ -74,6 +74,7 @@ export const FEED_TYPES: readonly EventType[] = [
   // An agent waiting instead of polling, and what woke it (`waits.ts`).
   'agent_waiting',
   'agent_woken',
+  'ci_settled',
   'intake_received',
   'intake_refused',
   'intake_accepted',

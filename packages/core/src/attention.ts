@@ -352,6 +352,8 @@ export function describeEvent(event: TadeEvent): string {
       return event.detail.held === true
         ? 'was due to be woken again, and waits for you instead'
         : 'was woken by what it waited for'
+    case 'ci_settled':
+      return event.detail.state === 'passed' ? 'had CI pass on its work' : 'had CI fail on its work'
     // Work stopped moving: the whole sentence is the orchestrator's to say.
     case 'stall_found':
       return event.detail.gone === true ? 'is moving again' : 'has stopped moving'

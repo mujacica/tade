@@ -95,7 +95,7 @@ export const ASK_TOOL = {
 export const WAIT_TOOL = {
   name: 'tade_wait',
   description:
-    'Wait for something instead of checking on it again and again: the checks recorded on your work finishing, or a check going red on the review you opened (ci); something on the review you opened — a comment, a red check, it being merged or closed (review); another task finishing (task); or a time (time). Call it, then end your turn and do nothing more: Tade wakes you with what happened, or at the deadline, at most a day — CI going green on a forge is not seen yet, so a ci wait on that ends at its deadline. Not for a person: for a decision use tade_ask.',
+    'Wait for something instead of checking on it again and again: the checks recorded on your work finishing, or CI on your pushed commit finishing on its forge, green or red (ci); something on the review you opened — a comment, a red check, it being merged or closed (review); another task finishing (task); or a time (time). Call it, then end your turn and do nothing more: Tade wakes you with what happened, or at the deadline, at most a day. Not for a person: for a decision use tade_ask.',
   parameters: {
     type: 'object',
     properties: {

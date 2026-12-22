@@ -387,6 +387,14 @@ export const EventType = z.enum([
    */
   'agent_woken',
   /**
+   * CI on the commit a task waiting on it (`tade_wait` for `ci`) works on
+   * finished, as its forge said (`review.ci-waits`): `state` (`passed` or
+   * `failed`), `commit`, `branch` and `failed`, the names of the checks that
+   * did not pass. A fact, written once per wait and commit, and what wakes the
+   * wait: nothing else writes a forge's green.
+   */
+  'ci_settled',
+  /**
    * Somebody looked at the Inbox: `items`, each `key@rev` of what was in view
    * (`seenMark`), `surface` and `by`. One line per look that showed something
    * new. The one thing about an Inbox item that cannot be asked again, so it
@@ -1308,6 +1316,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Routine: an agent waiting is not waiting on anybody; what wakes it is told.
   agent_waiting: 'routine',
   agent_woken: 'notable',
+  // Routine: what it means is the wake it leads to.
+  ci_settled: 'routine',
   // Routine: kept for the record and read back by the fold, never a sound.
   inbox_seen: 'routine',
   // Routine, like a look: who holds an item is the fold's, and never a sound.

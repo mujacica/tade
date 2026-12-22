@@ -17,6 +17,7 @@ import type { Review, ReviewDetail, ReviewRef } from '@tade/forges-core'
 import { ForgeError } from '@tade/forges-core'
 import { branchChecks } from './branch.ts'
 import { checkoutReview } from './checkout.ts'
+import { ciWaits } from './ci-waits.ts'
 import { reviewConflicts } from './conflicts.ts'
 import {
   asLookFailed,
@@ -1323,6 +1324,7 @@ export const reviewExtension: TadeExtension = {
     toReview,
     reviewFix,
     settled,
+    ciWaits,
     {
       id: 'pushed',
       title: 'Branches pushed with no review',

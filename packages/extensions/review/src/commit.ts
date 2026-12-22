@@ -110,11 +110,21 @@ export async function standingEverywhere(ctx: ExtensionContext, root: string): P
   }
   const rest: Standing[] = []
   for (const branch of branches) {
-    const said = await git(ctx, root, ['log', '-1', '--format=%H%n%s', branch])
-    const [commit, ...subject] = said.out.split('\n')
-    if (commit) rest.push({ branch, commit, subject: subject.join(' ').trim() })
+    const one = await standingAt(ctx, root, branch)
+    if (one) rest.push(one)
   }
   return here ? [here, ...rest] : rest
+}
+
+/** Where one named branch of the repository stands. Null where git knows no such branch. */
+export async function standingAt(
+  ctx: ExtensionContext,
+  root: string,
+  branch: string,
+): Promise<Standing | null> {
+  const said = await git(ctx, root, ['log', '-1', '--format=%H%n%s', `refs/heads/${branch}`])
+  const [commit, ...subject] = said.out.split('\n')
+  return said.ok && commit ? { branch, commit, subject: subject.join(' ').trim() } : null
 }
 
 /** Whether a commit here is on `origin`, as the refs this checkout holds have it. */

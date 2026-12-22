@@ -423,6 +423,18 @@ export interface ExtensionWorkbench {
     review: { state: 'merged' | 'closed'; url: string; number?: number },
   ): Promise<void>
   /**
+   * The tasks in a project waiting on CI (`tade_wait` for `ci`) whose wait is
+   * still open: each with the wait's id and the branch its work is on — null
+   * where it works in the project's own checkout, on whatever that is on.
+   * None is a look that spends nothing.
+   */
+  ciWaiting?(project: string): Promise<readonly CiWaiting[]>
+  /**
+   * That a forge said CI on a waiting task's commit finished, written down once
+   * per wait (`ci_settled`): what wakes the wait. A fact and nothing more.
+   */
+  ciSettled?(task: string, ci: CiSettled): Promise<void>
+  /**
    * A way to run a line in a task's box, in its checkout, through the node
    * that holds it: how a tool does for an agent in a box what it would do in
    * the agent's folder here — run the project's own checks — without the
@@ -430,6 +442,25 @@ export interface ExtensionWorkbench {
    * a window with no boxes may leave it out.
    */
   inBox?(task: string): Promise<BoxShell | null>
+}
+
+/** One task waiting on CI, as `ExtensionWorkbench.ciWaiting` answers. */
+export interface CiWaiting {
+  task: string
+  /** The wait's id, which the line it leads to names. */
+  wait: string
+  /** The branch its work is on, or null for the project's own checkout. */
+  branch: string | null
+}
+
+/** What a forge said CI on one commit came to, once it finished. */
+export interface CiSettled {
+  wait: string
+  state: 'passed' | 'failed'
+  commit: string
+  branch: string
+  /** The checks that did not pass. */
+  failed: readonly string[]
 }
 
 /** A task's box, as a tool may run a line in it (`ExtensionWorkbench.inBox`). */

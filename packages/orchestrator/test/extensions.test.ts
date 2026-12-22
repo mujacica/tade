@@ -226,6 +226,7 @@ describe('an agent an extension starts', () => {
       'review.review-fix': 'repository',
       'review.pushed': 'repository',
       'review.settled': 'repository',
+      'review.ci-waits': 'repository',
       'sentry.new-errors': 'repository',
     })
   })

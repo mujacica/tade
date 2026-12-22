@@ -484,12 +484,14 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   `agent_waiting` (what for: `ci`, `review`, `task`, `time`; a deadline of a day at most) and ends
   its turn. A pure fold wakes it on the lines that already exist: `check_ran` on its work, settled
   for `WAKE_SETTLE_MS` so one run is one wake; `watch_found` with `told`, which already said it;
-  `review_settled`; the other task's `task_done`; or the deadline. The window writes `agent_woken`
+  `review_settled`; `ci_settled`, which `review.ci-waits` writes once per wait when the forge's CI
+  on the waiting task's own commit finished (never an ancestor's); the other task's `task_done`; or
+  the deadline. The window writes `agent_woken`
   **before** it says anything, opens a gone lane again where it left off, and steers it.
   **`agents.unattended_turns` (8, `asked`) caps wakes in a row**: past it the wake is a
   `question_asked` to the person, and their answer in the Inbox or in its lane starts the count
   again. A wait is a reaching line for `turn-ended.ts`, so a wait is never told as a turn that
-  reached nobody. A forge going green is not seen yet (nothing writes it), and the tool says so.
+  reached nobody.
 - **A watch may be woken by what makes its findings true** (`ExtensionWatch.wokenBy`,
   `wire/wakes.ts`): one of its own extension's tools answering, one of its own extension's watches
   finding something, a journal line of a type it names. A wake only calls `Schedules.wake`, as a

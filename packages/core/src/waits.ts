@@ -9,8 +9,10 @@ import type { TadeEvent } from './events.ts'
 // what happened. What wakes it is what the watches and the checks already
 // write: a check run recorded on its work (`check_ran`), a watch handing a
 // finding back to its task (`watch_found` with `told`, which already said it
-// to the agent), its review merged or closed (`review_settled`), the other
-// task's `task_done`. And a deadline, never more than a day, so a wait whose
+// to the agent), its review merged or closed (`review_settled`), CI on its
+// commit finishing on its forge (`ci_settled`, which `review.ci-waits` writes
+// for a task with a ci wait and nothing else does), the other task's
+// `task_done`. And a deadline, never more than a day, so a wait whose
 // thing never comes still ends.
 //
 // **Unattended turns are capped** (`agents.unattended_turns`): each wake is a
@@ -56,6 +58,7 @@ export const WAIT_READS = [
   'check_ran',
   'watch_found',
   'review_settled',
+  'ci_settled',
   'task_done',
   'task_removed',
   'person_answered',
@@ -85,6 +88,8 @@ export interface AgentWaiting {
   found: string | null
   /** Its review was merged or closed since it began waiting. */
   settled: string | null
+  /** What its forge said CI on its commit came to, for this wait (`ci_settled`). */
+  ci: string | null
   /** Wakes in a row with nobody in between. */
   unattended: number
 }
@@ -101,7 +106,7 @@ export const noAgentWaits = (): AgentWaits => ({ tasks: new Map(), finished: new
 export interface AgentWake {
   wait: AgentWait
   /** What woke it: the checks, a watch, the review, the task, the time it asked for, or its deadline. */
-  by: 'checks' | 'watch' | 'review' | 'task' | 'time' | 'deadline'
+  by: 'checks' | 'ci' | 'watch' | 'review' | 'task' | 'time' | 'deadline'
   /** What happened, in a sentence. */
   says: string
   /** Already said to the agent by whatever found it: only written down. */
@@ -120,7 +125,7 @@ function timeOf(event: TadeEvent): number {
 function one(waits: AgentWaits, task: string): AgentWaiting {
   let found = waits.tasks.get(task)
   if (!found) {
-    found = { wait: null, checks: null, found: null, settled: null, unattended: 0 }
+    found = { wait: null, checks: null, found: null, settled: null, ci: null, unattended: 0 }
     waits.tasks.set(task, found)
   }
   return found
@@ -154,6 +159,7 @@ export function waitStep(waits: AgentWaits, event: TadeEvent): void {
       state.checks = null
       state.found = null
       state.settled = null
+      state.ci = null
       return
     }
     case 'agent_woken': {
@@ -220,7 +226,39 @@ export function waitStep(waits: AgentWaits, event: TadeEvent): void {
       state.settled = event.detail.state === 'merged' ? 'merged' : 'closed without merging'
       return
     }
+    // Written for one wait, by its id: CI on an earlier wait's commit wakes nothing.
+    case 'ci_settled': {
+      const state = task ? waits.tasks.get(task) : undefined
+      const wait = state?.wait
+      if (!state || wait?.kind !== 'ci' || text(event.detail.wait) !== wait.id) return
+      const failed = Array.isArray(event.detail.failed)
+        ? event.detail.failed.map(text).filter((one) => one !== '')
+        : []
+      const commit = text(event.detail.commit).slice(0, 12)
+      const on = commit ? ` on ${commit}` : ''
+      state.ci =
+        event.detail.state === 'passed'
+          ? `CI passed${on}`
+          : `CI failed${on}${failed.length > 0 ? `: ${failed.join(', ')}` : ''}`
+      return
+    }
   }
+}
+
+/**
+ * The tasks with a ci wait open at `now`: what a look at a forge is for
+ * (`review.ci-waits`), and none is a look that spends nothing. Each with the
+ * wait's id, which the line it leads to names.
+ */
+export function ciWaitsOpen(waits: AgentWaits, now: number): { task: string; wait: string }[] {
+  const out: { task: string; wait: string }[] = []
+  for (const [task, state] of waits.tasks) {
+    const wait = state.wait
+    if (wait?.kind === 'ci' && wait.id && now < wait.until && !state.ci) {
+      out.push({ task, wait: wait.id })
+    }
+  }
+  return out
 }
 
 /** The waits that are due now, each with what happened. */
@@ -235,6 +273,10 @@ export function wakesDue(waits: AgentWaits, now: number): AgentWake[] {
     }
     if (state.settled) {
       out.push({ wait, by: 'review', says: `your review was ${state.settled}`, told: false })
+      continue
+    }
+    if (state.ci) {
+      out.push({ wait, by: 'ci', says: state.ci, told: false })
       continue
     }
     if (wait.kind === 'task' && wait.on) {
