@@ -165,6 +165,12 @@ export interface AgentStart {
    * (`box_started`'s `from`).
    */
   environment?: string
+  /**
+   * The labels the node it goes on must carry (`TaskFile.needs`): the
+   * router's `Want.labels`, so work that needs `xcode` goes only to a node
+   * that says it has Xcode, and none that does is a refusal naming each.
+   */
+  needs?: readonly string[]
 }
 
 /**
@@ -549,6 +555,17 @@ export class Nodes implements Lanes {
   }
 
   /**
+   * Why no node can take work needing these labels now — the router's own
+   * sentence, each node and what it lacks — or null where one can. What
+   * queued work that needs a label waits with (`BoxedAgents.unmet`).
+   */
+  unmet(needs: readonly string[]): string | null {
+    if (needs.length === 0 || this.held.size === 0) return null
+    const placed = this.placing({ project: '', labels: needs })
+    return placed.device === null ? `it needs ${needs.join(', ')}, and ${placed.why}` : null
+  }
+
+  /**
    * The node environments are built on and boxes started on now: the one
    * linked first, as a start's is (phase 1's single node; the router is phase
    * 5's). Null where none is linked.
@@ -688,6 +705,7 @@ export class Nodes implements Lanes {
       project: agent.task.split('/')[0] ?? '',
       ...(agent.environment ? { environment: agent.environment } : {}),
       ...(agent.repo ? { repo: agent.repo.from } : {}),
+      ...(agent.needs?.length ? { labels: agent.needs } : {}),
     })
     const node = placed.device === null ? undefined : this.held.get(placed.device)
     if (!node) throw new NodeRefused(placed.why)

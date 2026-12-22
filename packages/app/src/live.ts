@@ -555,6 +555,8 @@ export class Live {
       now: this.now(),
       reality: this.realities,
       ...(nowhere ? { nowhere } : {}),
+      // What queued work needs of the machine, asked as each piece is looked at (`needs.ts`).
+      unmet: (needs) => this.opts.client.needsUnmet(needs),
     }
   }
 
@@ -1370,6 +1372,7 @@ export class Live {
               parked: task.parked === true,
               start: task.start,
               ...(task.by ? { by: task.by } : {}),
+              ...(task.needs?.length ? { needs: task.needs } : {}),
               ...(planned ? { planned } : {}),
             })
           }

@@ -1063,6 +1063,18 @@ export class Server {
   }
 
   /**
+   * Which of one person's own linked local Tades say they carry every one of
+   * `needs`, by name, as each last said: the laptops a refusal for want of a
+   * node can point at, since work there is started by that Tade (`needs.ts`).
+   */
+  laptopsWith(user: string, needs: readonly string[]): string[] {
+    const laptops = this.hub?.machinesOf(user, this.link?.devicesOf(user) ?? []) ?? []
+    return laptops
+      .filter((one) => needs.every((label) => one.labels.includes(label)))
+      .map((one) => one.name)
+  }
+
+  /**
    * What every machine one person may see is labelled with (`tade/1`'s
    * `machines`): this server's own machine, worked out where it runs
    * (`machine-labels.ts`); its nodes, as each last reported, for whoever may

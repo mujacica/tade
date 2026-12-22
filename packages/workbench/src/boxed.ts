@@ -90,6 +90,11 @@ export interface BoxedStart {
   budgetUsd?: number
   /** The minutes its agent may work before the proxy refuses its calls (`GIVE_UP`). */
   capMinutes?: number
+  /**
+   * The labels the node it goes on must carry (`TaskFile.needs`): the
+   * router's `Want.labels`. A start no node meets throws the router's sentence.
+   */
+  needs?: readonly string[]
 }
 
 /** A boxed agent as its node last told it: what a host agent's supervisor would say of one. */
@@ -118,6 +123,13 @@ export interface BoxedAgents {
    * Asked on every look, so it must answer from what is held, at once.
    */
   nowhere?(): string | null
+  /**
+   * Why no node can take work that needs these labels now — the router's
+   * sentence, naming each node and what it lacks — or null where one can.
+   * Asked on every look of queued work that needs any, so it answers from what
+   * is held, at once. Absent, nothing here places by label.
+   */
+  unmet?(needs: readonly string[]): string | null
   /** A task's agent brought back to the conversation its box keeps, told nothing. Throws where no box keeps it. */
   reopen?(agent: {
     task: string

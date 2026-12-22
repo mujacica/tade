@@ -33,6 +33,8 @@ export interface Queued {
   start: StartCondition
   /** Who made it, as its task file says (`taskOrigin`): what tells a schedule's work from yours. */
   by?: string
+  /** The labels a machine must carry to run it, as its task file says (`TaskFile.needs`). */
+  needs?: readonly string[]
 }
 
 export interface QueueFacts {
@@ -57,6 +59,14 @@ export interface QueueFacts {
    * agents can start.
    */
   nowhere?: string
+  /**
+   * Why work that needs these labels (`Queued.needs`) cannot start now, or
+   * null where it can: this machine's labels, or on a server the router's
+   * sentence over its nodes (`Workbench.needsUnmet`). Like `nowhere`, it holds
+   * and is never written — nobody's answer makes a machine carry a label —
+   * and the work starts by rule the look after one does. Absent, needs hold nothing.
+   */
+  unmet?: (needs: readonly string[]) => string | null
 }
 
 /**
@@ -565,6 +575,11 @@ function stateOf(item: Queued, given: QueueFacts, tree: boolean): QueueState {
   // throw was written as a failed start nobody but the person could clear.
   if (state.kind === 'ready' && given.nowhere)
     return { kind: 'held', on: null, because: given.nowhere }
+  // And what it needs of the machine: the same kind of hold, said with why.
+  if (state.kind === 'ready' && item.needs?.length && given.unmet) {
+    const because = given.unmet(item.needs)
+    if (because) return { kind: 'held', on: null, because }
+  }
   return state
 }
 

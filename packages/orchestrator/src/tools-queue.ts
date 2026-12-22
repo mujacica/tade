@@ -48,6 +48,15 @@ export const TOUCHES =
   'the files it will change, by path, as you read the code: not whole folders, and not files nearly every change in this project ends up touching (its README pictures, a file-size budget) unless the work is about them. Where agents share one checkout, any listed file somebody has left uncommitted, or any file in a listed folder, holds its start'
 
 /**
+ * What work needs of the machine it runs on, said once for `tade_task_create`,
+ * `tade_plan` and `tade_server_act`. Labels are spelled with dashes, as every
+ * machine says its own (`os-macos`), and the rule is the window's: a start
+ * where they are not met is refused, and queued work waits, with why.
+ */
+export const NEEDS =
+  'the labels a machine must carry to run it, as tade_servers and tade_machines list them — os-macos, os-linux, arch-arm64, arch-x64, xcode, docker, android-sdk, gpu, or one set by hand — with dashes, never colons (os-macos, not os:macos). Only what the work cannot do without: building an iOS app needs xcode, so it runs only on a Mac that has Xcode. A start on a machine without every one is refused, and queued work waits until one has them, with why'
+
+/**
  * A wait for the person's approval as well as for a task to finish: plan, they
  * approve, build. Here beside `TOUCHES` so `tade_plan` and `tade_queue_change`
  * offer it in the same words, and because `tools-extension.ts` is at its budget.

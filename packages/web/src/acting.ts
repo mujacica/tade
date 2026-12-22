@@ -294,6 +294,8 @@ export interface AddCall extends ProjectTarget {
   /** Verbatim and bounded: what the agent is asked, and the task's own words. */
   words: string
   asked: string
+  /** The labels a machine must carry to run it (`TaskFile.needs`); none unless said. */
+  needs?: readonly string[]
 }
 
 /**

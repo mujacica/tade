@@ -120,6 +120,8 @@ export function addOnServer(
   server: string,
   project: string,
   words: string,
+  /** The labels a machine there must carry to run it; sent only where there are any. */
+  needs: readonly string[] = [],
 ): Promise<string> {
   const machine = machines.remotes.find((one) => one.name === server)
   const there = machine?.projects.find((one) => one.name === project)
@@ -137,6 +139,7 @@ export function addOnServer(
     key: pressKey(),
     rev: machine.rev,
     words,
+    ...(needs.length > 0 ? { needs: [...needs] } : {}),
   })
 }
 

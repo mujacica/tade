@@ -1,5 +1,8 @@
 import { stat } from 'node:fs/promises'
+import { LABEL, LABELS_MOST } from './needs.ts'
 import { type RunOptions, type RunResult, runProgram } from './run.ts'
+
+export { LABEL, LABELS_MOST }
 
 // What a machine is labelled with, worked out on the machine and never typed:
 // its OS, its architecture, and the tools work may need that it has — Xcode,
@@ -16,11 +19,8 @@ import { type RunOptions, type RunResult, runProgram } from './run.ts'
 // `os:macos`. A node's report has always refused a label with a colon, and a
 // server that refuses one ends the link as malformed.
 
-/** A label, as every report carries one: what `tade node --label` takes too. */
-export const LABEL = /^[a-z0-9][a-z0-9._-]{0,39}$/
-
-/** The most labels one machine says. */
-export const LABELS_MOST = 32
+// `LABEL` and `LABELS_MOST` are `needs.ts`', which is pure, so the queue's
+// rule holds a task's needs to the same spelling a machine says its labels in.
 
 /** How long one tool is given to answer. */
 export const LABEL_LOOK_MS = 5_000

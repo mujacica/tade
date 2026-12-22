@@ -477,6 +477,34 @@ describe('task and run RPC', () => {
     expect(await client.info()).toMatchObject({ runs: 0, approvals: 'bypass' })
   })
 
+  it('keeps what a task needs of a machine, refuses a label spelled with a colon, and refuses a start where it is not met', async () => {
+    await expect(
+      client.createTask({ project: 'app', slug: 'ios', intent: INTENT, needs: ['os:macos'] }),
+    ).rejects.toThrow(/os-macos/)
+    expect(await client.events({ types: ['task_created'] })).toEqual([])
+    const task = await client.createTask({
+      project: 'app',
+      slug: 'ios',
+      intent: INTENT,
+      workspace: 'worktree',
+      needs: ['no-machine-has-this', 'no-machine-has-this'],
+    })
+    expect(readFileSync(join(taskDir(home, task.id), 'task.yaml'), 'utf8')).toContain(
+      'needs:\n  - no-machine-has-this\n',
+    )
+    const [made] = await client.events({ types: ['task_created'] })
+    expect(made?.detail.needs).toEqual(['no-machine-has-this'])
+    // A rule, whoever asks: nothing starts, and why names the label.
+    await expect(
+      client.startAgent({ task: task.id, cwd: task.worktree, prompt: 'build it' }),
+    ).rejects.toThrow(/cannot start here: it needs no-machine-has-this, and .* is not labelled/)
+    expect(await client.runs()).toEqual([])
+    expect(client.needsUnmet(['no-machine-has-this'])).toMatch(
+      /is not labelled no-machine-has-this/,
+    )
+    expect(client.needsUnmet([])).toBeNull()
+  })
+
   it('starts an agent in a lane in the task worktree, then stops it', async () => {
     const task = await client.createTask({
       project: 'app',

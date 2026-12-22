@@ -5,6 +5,8 @@ import {
   type Config,
   type DoneRule,
   expandHome,
+  needsOf,
+  needsProblem,
   type PrepareConfig,
   producesPath,
   producesProblem,
@@ -121,6 +123,8 @@ export interface CreateTaskOptions {
   persona?: TaskPersona
   /** When it starts, for queued work: kept in the task file until it does. */
   start?: StartCondition
+  /** The labels a machine must carry to run it (`TaskFile.needs`); refused here unless each is one. */
+  needs?: readonly string[]
   /**
    * Made parked: work this queue must never start by rule — what a schedule
    * or a template made, and once queued work on its way to another machine (a
@@ -175,6 +179,10 @@ export async function createTask(opts: CreateTaskOptions): Promise<TaskWorktree>
   // same answer about a document that would not survive its task.
   const bad = opts.produces === undefined ? null : producesProblem(opts.produces)
   if (bad) throw new Error(`${id} cannot produce that: ${bad}`)
+  // Here too, for the same reason: a need no machine could ever say it has
+  // would hold the work for ever, and one with a colon ends a server's link.
+  const unfit = opts.needs === undefined ? null : needsProblem(opts.needs)
+  if (unfit) throw new Error(`${id} cannot need that: ${unfit}`)
   if (opts.workspace === 'checkout') return createSharedTask(opts, id)
 
   const branch = opts.detached ? '' : `${TASK_BRANCH_PREFIX}${opts.slug}`
@@ -251,6 +259,7 @@ async function writeOwnFiles(
       via: opts.via,
       persona: opts.persona,
       start: opts.start,
+      needs: opts.needs,
       parked: opts.parked,
       effort: opts.effort,
       merges: opts.merges,
@@ -335,6 +344,7 @@ async function writeTaskFile(
     | 'via'
     | 'persona'
     | 'start'
+    | 'needs'
     | 'effort'
     | 'merges'
     | 'harness'
@@ -371,6 +381,7 @@ async function writeTaskFile(
       ...(kept.via ? { via: kept.via } : {}),
       ...(kept.persona ? { persona: kept.persona } : {}),
       ...(kept.start ? { start: kept.start } : {}),
+      ...(kept.needs?.length ? { needs: needsOf(kept.needs) } : {}),
       ...(kept.setup ? { setup: kept.setup } : {}),
     }),
   )

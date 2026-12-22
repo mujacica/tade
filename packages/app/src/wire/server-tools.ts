@@ -1,4 +1,4 @@
-import { printable } from '@tade/core/pure'
+import { needsOf, needsProblem, printable } from '@tade/core/pure'
 import { theirLine } from '@tade/workbench'
 import type { Machine, Machines } from '../machines.ts'
 import { type ServerHeld, type ServerSource, serverMachine, serverScreen } from '../servers.ts'
@@ -26,6 +26,8 @@ export interface ServerTools {
     task: string | null
     project: string | null
     words: string
+    /** For `add`: the labels a machine there must carry to run it (`TaskFile.needs`). */
+    needs?: readonly string[]
     said: string
   }): Promise<string>
   say(req: { server: string | null; text: string; said: string }): Promise<string>
@@ -128,7 +130,12 @@ export function serverTools(deps: ServerToolsDeps): ServerTools {
         if (req.project === null)
           throw new Error('add needs the project there whose queue it goes in')
         if (req.words.trim() === '') throw new Error('add needs the work, in their words')
-        return addOnServer(deps2, machinesOf(machine), held.name, req.project, req.words)
+        // What it needs of the machine there, held to the same spelling here
+        // before it goes: a colon would end this machine's link to it.
+        const needs = needsOf(req.needs)
+        const unfit = needsProblem(needs)
+        if (unfit) throw new Error(`add cannot need that: ${unfit}`)
+        return addOnServer(deps2, machinesOf(machine), held.name, req.project, req.words, needs)
       }
       if (req.task === null) throw new Error(`${verb} needs the agent’s task id there`)
       const agent = machine.projects.flatMap((one) => one.agents).find((one) => one.id === req.task)

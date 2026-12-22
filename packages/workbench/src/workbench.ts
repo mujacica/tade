@@ -32,9 +32,14 @@ import {
   type LaneId,
   type LookTrouble,
   loadConfig,
+  machineLabel,
   modelDetail,
   modelLastRunOn,
+  NeedsUnmet,
   type Note,
+  needsOf,
+  needsProblem,
+  needsUnmetHere,
   noRoomSays,
   noSpend,
   OWN_SIGN_IN,
@@ -95,6 +100,7 @@ import {
   workspaceFor,
 } from '@tade/core'
 import { tipsOf } from '@tade/core/git-bundle'
+import { OwnLabels } from '@tade/core/machine-labels'
 import type {
   LaneScreen,
   Piece,
@@ -453,6 +459,12 @@ export interface CreateTaskRequest {
   start?: StartCondition
   /** Made parked, for queued work on its way to another machine (`CreateTaskOptions.parked`). */
   parked?: boolean
+  /**
+   * The labels a machine must carry to run it (`TaskFile.needs`, `needs.ts`):
+   * a start on a machine without them is refused with why, and queued work
+   * waits for one. Refused where any is not a label.
+   */
+  needs?: readonly string[]
   /** Made as a proposal for the orchestrator to decide (`proposals.ts`), called this. */
   proposed?: { title: string }
   /** The press from another device that made it, by its own key: what a press sent again finds it by. */
@@ -581,6 +593,8 @@ export class Workbench {
   private readonly bringing = new Map<string, Promise<void>>()
   /** Each account being removed, which a second removal joins (`removeAccount`): one an account. */
   private readonly removingAccounts = new Map<string, Promise<void>>()
+  /** This machine's labels, once a task needed one (`needsUnmet`). */
+  private labelsHere: OwnLabels | null = null
   /** How a tool an agent calls is run here: Tade's own, or an extension's (`answerAgentTool`). */
   private readonly answerTool: ((call: ExtensionCall) => Promise<string>) | null
 
@@ -1855,6 +1869,9 @@ export class Workbench {
     if (!root) {
       throw new Error(`unknown project "${req.project}": add it to config.yaml or pass a root`)
     }
+    // A need no machine could say it has, refused before anything is made (`needs.ts`).
+    const unfit = req.needs === undefined ? null : needsProblem(req.needs)
+    if (unfit) throw new Error(`${req.project}/${req.slug} cannot need that: ${unfit}`)
     // Refuse a name any task has had: the rule, and the journal it is asked of, are `tasks.ts`'.
     const created = () => this.log.read({ types: ['task_created'] })
     await guardName({ keyOf: this.keyOf(), created }, `${req.project}/${req.slug}`)
@@ -1930,6 +1947,7 @@ export class Workbench {
       ...(persona ? { persona } : {}),
       ...(start ? { start } : {}),
       ...(req.parked ? { parked: true } : {}),
+      ...(req.needs?.length ? { needs: req.needs } : {}),
       ...(req.effort ? { effort: req.effort } : {}),
       ...(req.merges ? { merges: req.merges } : {}),
       harness: req.harness,
@@ -1955,6 +1973,7 @@ export class Workbench {
         ...(req.produces ? { produces: req.produces } : {}),
         ...(req.kind && req.kind !== 'change' ? { kind: req.kind } : {}),
         ...(req.size ? { size: req.size } : {}),
+        ...(req.needs?.length ? { needs: needsOf(req.needs) } : {}),
         ...(req.via ? { via: req.via } : {}),
         ...(persona ? { persona: persona.name } : {}),
         ...(req.proposed ? { proposed: true, title: req.proposed.title } : {}),
@@ -2577,6 +2596,25 @@ export class Workbench {
   }
 
   /**
+   * Why work that needs these labels (`TaskFile.needs`) cannot start here now,
+   * or null where it can: on a server, the router's sentence over its nodes
+   * (`BoxedAgents.unmet`); elsewhere, this machine's own labels as last worked
+   * out (`machine-labels.ts`). Never waits — the queue asks it on every look —
+   * so labels not worked out yet are said as that, and the look is started.
+   */
+  needsUnmet(needs: readonly string[]): string | null {
+    if (needs.length === 0) return null
+    if (this.boxed) return this.boxed.unmet?.(needs) ?? null
+    return needsUnmetHere(needs, machineLabel(), this.ownLabels().latest()?.labels ?? null)
+  }
+
+  /** This machine's labels, worked out on it every so often: made the first time a task needs one. */
+  private ownLabels(): OwnLabels {
+    this.labelsHere ??= new OwnLabels()
+    return this.labelsHere
+  }
+
+  /**
    * Stop an agent that is running but has never been told anything, so a start
    * with an opening instruction can launch it with one — an opening is said
    * at launch (`LaunchSpec.opening`) and not to a running agent. Only if Tade
@@ -2643,6 +2681,18 @@ export class Workbench {
       throw new Error(
         `${req.task} is a question answered from what Tade knows (knowledge_ask), which no agent starts for; make a research task to have an agent read for it`,
       )
+    // What it needs of the machine (`TaskFile.needs`), asked of a new start
+    // whoever asks — a rule, never the model's choice. Coming back to an agent
+    // already here is not asked: it ran here. On a server the router asks it
+    // of the nodes as it places the box (`Want.labels`).
+    if (!this.boxed && req.prompt !== '') {
+      const needs = needsOf((await readTaskFile(this.home, req.task))?.needs)
+      if (needs.length > 0) {
+        const labels = await this.ownLabels().now()
+        const why = needsUnmetHere(needs, machineLabel(), labels.labels)
+        if (why) throw new NeedsUnmet(`${req.task} cannot start here: ${why}`)
+      }
+    }
     if (this.boxed) {
       if (verified) throw new ScheduledRouteHold('the verified credential is not on this node')
       return this.launchBoxed(this.boxed, req, over)
@@ -2827,9 +2877,11 @@ export class Workbench {
     // the boxes asks what it is told once the box is made and before its
     // harness is launched, so this is the one moment between the two.
     const { setup } = repo ? await boxSetup(this.config, project, req.cwd) : {}
+    const needs = needsOf((await readTaskFile(this.home, req.task))?.needs)
     const where = await boxed.start({
       task: req.task,
       harness,
+      ...(needs.length > 0 ? { needs } : {}),
       ...(provider ? { provider } : {}),
       prompt: req.prompt,
       ...(model ? { model: model.id } : {}),

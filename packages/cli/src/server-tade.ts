@@ -333,12 +333,24 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             ...(agent.budgetUsd !== undefined ? { budgetUsd: agent.budgetUsd } : {}),
             ...(agent.capMinutes !== undefined ? { capMinutes: agent.capMinutes } : {}),
             ...(environment ? { environment } : {}),
+            ...(agent.needs?.length ? { needs: agent.needs } : {}),
           })
         },
         stop: (task) => server.nodes.stop(task, person),
         // Asked by the queue on every look, so the handed-over queue a switch
         // brings waits for a node rather than throwing at the first (TADE-16).
         nowhere: () => server.nodes.nowhere(),
+        // Work that needs a label waits with the router's sentence while no node carries it.
+        unmet: (needs) => {
+          const why = server.nodes.unmet(needs)
+          if (why === null) return null
+          // Their own laptops count as places too: one that carries the
+          // labels is named, since work there is that Tade's to start.
+          const there = server.laptopsWith(user, needs)
+          return there.length > 0
+            ? `${why}; ${there.join(', ')} ${there.length === 1 ? 'is' : 'are'} labelled ${needs.join(', ')}: start it there`
+            : why
+        },
         holds: (task) => server.nodes.holds(task),
         reopen: async (agent) =>
           server.nodes.reopen({

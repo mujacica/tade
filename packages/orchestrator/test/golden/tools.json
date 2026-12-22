@@ -771,6 +771,13 @@
                   "large"
                 ],
                 "description": "optional task size, which chooses its model or route when workers.sizes names one: small is one area, a clear cause and a few files; large is cross-cutting, research or design; medium is between them. You decide it when making the task; Tade never guesses."
+              },
+              "needs": {
+                "type": "array",
+                "description": "the labels a machine must carry to run it, as tade_servers and tade_machines list them — os-macos, os-linux, arch-arm64, arch-x64, xcode, docker, android-sdk, gpu, or one set by hand — with dashes, never colons (os-macos, not os:macos). Only what the work cannot do without: building an iOS app needs xcode, so it runs only on a Mac that has Xcode. A start on a machine without every one is refused, and queued work waits until one has them, with why",
+                "items": {
+                  "type": "string"
+                }
               }
             },
             "required": [
@@ -1527,6 +1534,13 @@
           "type": "string",
           "description": "for steer: what to tell the agent; for add: the work, in their words"
         },
+        "needs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "for add: the labels a machine there must carry to run it, as tade_servers lists each machine’s — os-macos, arch-arm64, xcode, docker, android-sdk, gpu, or one set by hand — with dashes, never colons. Its queue there waits until a node of it carries them, and says why"
+        },
         "said": {
           "type": "string",
           "description": "what the person said that asked for this, word for word. Tade checks it against what they actually said, so pass their sentence and never your own summary of it"
@@ -1782,6 +1796,13 @@
             "large"
           ],
           "description": "optional task size, which chooses its model or route when workers.sizes names one: small is one area, a clear cause and a few files; large is cross-cutting, research or design; medium is between them. You decide it when making the task; Tade never guesses."
+        },
+        "needs": {
+          "type": "array",
+          "description": "the labels a machine must carry to run it, as tade_servers and tade_machines list them — os-macos, os-linux, arch-arm64, arch-x64, xcode, docker, android-sdk, gpu, or one set by hand — with dashes, never colons (os-macos, not os:macos). Only what the work cannot do without: building an iOS app needs xcode, so it runs only on a Mac that has Xcode. A start on a machine without every one is refused, and queued work waits until one has them, with why",
+          "items": {
+            "type": "string"
+          }
         },
         "kind": {
           "type": "string",

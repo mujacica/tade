@@ -285,6 +285,15 @@ export const TaskFile = z.object({
   /** When it starts, for work asked for now and started later. */
   start: StartCondition.optional(),
   /**
+   * The labels a machine must carry for its agent to run there (`needs.ts`):
+   * `os-macos`, `xcode`, spelled as machines say them, with dashes. A start
+   * on a machine without every one is refused with why, and queued work waits
+   * with that reason (`QueueFacts.unmet`); on a server they are the router's
+   * `Want.labels`. Plain strings here, so a hand-edited file never stops the
+   * task parsing: `needsProblem` refuses a bad one where a task is made.
+   */
+  needs: z.array(z.string()).optional(),
+  /**
    * What its worktree runs before its first agent starts, as read when it was
    * made — or, for a boxed agent's task that had none, what its box ran (`nameTaskSetup`).
    */
@@ -557,6 +566,8 @@ export const Task = z.object({
   produces: z.string().optional(),
   /** When it starts, when it is queued work. */
   start: StartCondition.optional(),
+  /** The labels a machine must carry to run it, as its task file says (`TaskFile.needs`). */
+  needs: z.array(z.string()).optional(),
   /**
    * How its setup ended, as its worktree's lane or its box's readying wrote it (`SetupEnded`):
    * present once a setup has ended, absent where none ran or one is running.

@@ -145,6 +145,27 @@ describe('a server with several nodes', () => {
     expect(w.nodes.labelled().every((one) => typeof one.heardAt === 'string')).toBe(true)
   })
 
+  it('places work that needs a label only on a node labelled with it, and says why none can take it', async () => {
+    const w = world()
+    const mac = w.fake('mac', { labels: ['os-macos', 'xcode'], load: 7 })
+    const box = w.fake('box', { labels: ['os-linux', 'docker'] })
+    mac.link()
+    box.link()
+    await mac.report()
+    await box.report()
+    // The less busy node is passed over: it has no Xcode.
+    expect((await w.nodes.start({ ...start('app/ios'), needs: ['xcode'] })).node).toBe('d_mac')
+    expect(w.nodes.unmet(['xcode'])).toBeNull()
+    expect(w.nodes.unmet([])).toBeNull()
+    const why = w.nodes.unmet(['gpu'])
+    expect(why).toMatch(/^it needs gpu, and no node can take it: /)
+    expect(why).toContain('mac is not labelled gpu')
+    expect(why).toContain('box is not labelled gpu')
+    await expect(w.nodes.start({ ...start('app/train'), needs: ['gpu'] })).rejects.toThrow(
+      'box is not labelled gpu',
+    )
+  })
+
   it('places nothing on a drained node, and says so where nothing fits', async () => {
     const w = world()
     const a = w.fake('a')

@@ -271,6 +271,7 @@ export class ToolHost {
           ...(p.done ? { done: doneRuleOf(p.done) } : {}),
           ...(p.produces ? { produces: String(p.produces) } : {}),
           ...(p.size ? { size: taskSizeOf(p.size) } : {}),
+          ...(Array.isArray(p.needs) ? { needs: p.needs.map(String) } : {}),
           ...(Array.isArray(p.follows) ? { follows: p.follows.map(String) } : {}),
           ...((TASK_KINDS as readonly unknown[]).includes(p.kind)
             ? { kind: p.kind as TaskKind }
@@ -876,6 +877,9 @@ function planOf(p: Record<string, unknown>): Plan {
         ...(agent.done ? { done: doneRuleOf(agent.done) } : {}),
         ...(agent.produces ? { produces: text(agent.produces) } : {}),
         ...(agent.size ? { size: taskSizeOf(agent.size) } : {}),
+        ...(Array.isArray(agent.needs) && agent.needs.length > 0
+          ? { needs: agent.needs.map(text) }
+          : {}),
         after: (Array.isArray(agent.after) ? agent.after : []).map((dep) => {
           const one = (dep ?? {}) as Record<string, unknown>
           const approved = one.approved === true ? { approved: true } : {}

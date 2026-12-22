@@ -1,5 +1,6 @@
 import { waitThereProblem } from './fleet-waits.ts'
 import type { DoneRule } from './model.ts'
+import { needsProblem } from './needs.ts'
 import { producesProblem } from './produces.ts'
 import { joined, type Wait } from './queue.ts'
 import type { TaskSize } from './task-size.ts'
@@ -78,6 +79,8 @@ export interface PlannedAgent {
   thinking?: string
   /** The size chosen for this task, whose route sits between the project's and its role's. */
   size?: TaskSize
+  /** The labels a machine must carry to run it (`TaskFile.needs`, `needs.ts`). */
+  needs?: string[]
 }
 
 export interface Plan {
@@ -259,6 +262,8 @@ export function checkPlan(plan: Plan, context: PlanContext): PlanCheck {
     }
     const produces = agent.produces === undefined ? null : producesProblem(agent.produces)
     if (produces) problems.push(`${agent.name} cannot produce that: ${produces}`)
+    const unfit = agent.needs === undefined ? null : needsProblem(agent.needs)
+    if (unfit) problems.push(`${agent.name} cannot need that: ${unfit}`)
   }
   problems.push(...placeholdersIn(plan))
   problems.push(...machineProblems(plan))

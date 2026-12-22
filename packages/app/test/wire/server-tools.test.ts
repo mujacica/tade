@@ -243,6 +243,31 @@ describe('the orchestrator’s tools for a linked server', () => {
       said: 'start ship on ipax',
     })
     expect(src.asked[2]).toMatchObject({ verb: 'add', body: { project: 'shop', words: 'ship it' } })
+    // Nothing needed is no field at all, so an older Tade there reads the body it always did.
+    expect(src.asked[2]?.body).not.toHaveProperty('needs')
+    await t.act({
+      server: null,
+      verb: 'add',
+      task: null,
+      project: 'shop',
+      words: 'build the ios app',
+      needs: ['os-macos', 'xcode'],
+      said: 'start ship on ipax',
+    })
+    expect(src.asked[3]).toMatchObject({ verb: 'add', body: { needs: ['os-macos', 'xcode'] } })
+    // A colon would end the link there, so it never leaves this machine.
+    await expect(
+      t.act({
+        server: null,
+        verb: 'add',
+        task: null,
+        project: 'shop',
+        words: 'build it',
+        needs: ['os:macos'],
+        said: 'start ship on ipax',
+      }),
+    ).rejects.toThrow(/os-macos/)
+    expect(src.asked).toHaveLength(4)
   })
 
   it('refuses an act nobody asked for, and asks the server nothing', async () => {

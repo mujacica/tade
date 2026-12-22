@@ -9,6 +9,7 @@ import {
   inWrittenOrder,
   isNoRoom,
   joined,
+  NeedsUnmet,
   NO_NODE,
   orderFirst,
   type Plan,
@@ -16,6 +17,7 @@ import {
   projectsIn,
   QUEUE_CHANGES,
   type Queued,
+  type QueueFacts,
   queueStateOf,
   readyToStart,
   type StartCondition,
@@ -246,6 +248,8 @@ export class Queue implements Subject {
   private readonly waitSaid = new Map<string, string>()
   /** The work whose start was refused for want of a node, said once until it starts (`NO_NODE`). */
   private readonly nodeWaitSaid = new Set<string>()
+  /** What each piece of queued work was last said to wait on for its needs (`needs.ts`): said once a reason. */
+  private readonly needsSaid = new Map<string, string>()
 
   constructor(wire: Wiring, deps: QueueDeps) {
     this.wire = wire
@@ -304,6 +308,28 @@ export class Queue implements Subject {
     return this.advancing
   }
 
+  /**
+   * Work held for what it needs of the machine (`QueueFacts.unmet`) is never
+   * written — no answer of anybody's clears it, a machine with the label does
+   * — so it is said here, on screen and to the orchestrator, once a reason:
+   * its sentence names which labels and which machine lacks them, so it can
+   * put the work where they are (`tade_server_act add`) or tell the person.
+   */
+  private sayNeeds(item: Queued, state: ReturnType<typeof queueStateOf>, facts: QueueFacts): void {
+    const because =
+      state.kind === 'held' && state.on === null && item.needs?.length
+        ? facts.unmet?.(item.needs)
+        : null
+    if (!because || state.kind !== 'held' || state.because !== because) {
+      this.needsSaid.delete(item.task)
+      return
+    }
+    if (this.needsSaid.get(item.task) === because) return
+    this.needsSaid.set(item.task, because)
+    this.said(`${item.task} waits: ${because}`)
+    this.deps.orchestrator().note(`${item.task} waits for a machine: ${because}`)
+  }
+
   private async doAdvance(): Promise<string[]> {
     const live = this.wire.live
     if (!live) return []
@@ -327,6 +353,7 @@ export class Queue implements Subject {
     }
     for (const item of items) {
       const state = queueStateOf(item, facts)
+      this.sayNeeds(item, state, facts)
       if (state.kind !== 'held') continue
       // A start that failed wrote its own hold when it failed; what waits on
       // trouble and what the tree moved under are written here.
@@ -498,6 +525,12 @@ export class Queue implements Subject {
         // look and the start, a hand start beside the queue's — is no failed
         // start either: it is ready, and starts once there is room again.
         if (isNoRoom(why(err))) continue
+        // Refused for what it needs of the machine — its labels went between
+        // the look and the start — is the `unmet` hold's, which the next look
+        // says, and clears by itself once a machine has them (`needs.ts`).
+        const needs = live.queued.find((one) => one.task === task)?.needs ?? []
+        if (err instanceof NeedsUnmet || (needs.length > 0 && live.queueFacts().unmet?.(needs)))
+          continue
         // Held with why, and said: work that silently never starts looks like waiting.
         await this.wire.opts.client.holdQueued(task, why(err), { start: 'failed' }).catch(() => {})
         this.said(`${task} could not start: ${why(err)}`)

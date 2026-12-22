@@ -1,4 +1,4 @@
-import { TaskId, TaskSize, THINKING_LEVELS } from '@tade/core'
+import { LABEL, LABELS_MOST, TaskId, TaskSize, THINKING_LEVELS } from '@tade/core'
 import { z } from 'zod'
 import {
   BOUNDS,
@@ -179,7 +179,16 @@ const OnProject = {
 
 const CloseBody = z.strictObject({ ...OnProject, confirm: z.literal(true) })
 
-const AddBody = z.strictObject({ ...OnProject, words: authored(BOUNDS.words) })
+const AddBody = z.strictObject({
+  ...OnProject,
+  words: authored(BOUNDS.words),
+  /**
+   * The labels a machine must carry to run it (`@tade/core`'s `needs.ts`):
+   * spelled as machines say them, with dashes. Sent only where there are any,
+   * so an older Tade that reads none is never sent the field.
+   */
+  needs: z.array(z.string().regex(LABEL)).max(LABELS_MOST).optional(),
+})
 
 const Turned = z.enum(['pause', 'resume'])
 
@@ -906,14 +915,21 @@ export const ADD: Verb = {
     const call = got.data
     // The words are the payload, so a key is bound to them; the journal's line
     // says only that work was put in, and the words are the task's.
+    const needs = call.needs?.length ? call.needs : null
     return onProjectOf(
       'add',
       call,
-      `words=${call.words}`,
+      `words=${call.words}${needs ? `\nneeds=${needs.join(',')}` : ''}`,
       'put work in the queue',
       (acting, from) =>
         acting.add(
-          { project: call.project, was: call.was, words: call.words, asked: call.key },
+          {
+            project: call.project,
+            was: call.was,
+            words: call.words,
+            asked: call.key,
+            ...(needs ? { needs } : {}),
+          },
           from,
         ),
     )

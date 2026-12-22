@@ -48,6 +48,7 @@ export interface QueueDoors {
     by: string
     asked: string
     start: { after: []; prompt: string; touches: [] }
+    needs?: readonly string[]
   }): Promise<{ id: string }>
   schedules(): readonly (Schedule & { paused: boolean; turned?: { times: number } })[]
   changeSchedule(req: { id: string; change: 'pause' | 'resume'; by: string }): Promise<unknown>
@@ -169,6 +170,8 @@ async function add(
         asked: call.asked,
         // What its agent is told is the person's words and nothing beside them.
         start: { after: [], prompt: call.words, touches: [] },
+        // And where it may run: a machine with these labels, by the queue's rule.
+        ...(call.needs?.length ? { needs: call.needs } : {}),
       })
       return { did: true, rev, said: `is in the queue, as ${made.id}` }
     } catch (err) {

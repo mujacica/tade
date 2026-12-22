@@ -20,6 +20,8 @@ export interface ServersHost {
     task: string | null
     project: string | null
     words: string
+    /** For `add`: the labels a machine there must carry to run it (`TaskFile.needs`). */
+    needs?: readonly string[]
     said: string
   }): Promise<string>
   say(req: { server: string | null; text: string; said: string }): Promise<string>
@@ -48,6 +50,7 @@ export function serverMethods(host: () => ServersHost | undefined): Record<strin
         task: named(p.task),
         project: named(p.project),
         words: String(p.words ?? ''),
+        ...(Array.isArray(p.needs) ? { needs: p.needs.map(String) } : {}),
         said: String(p.said ?? ''),
       }),
     'servers/say': async (p) =>

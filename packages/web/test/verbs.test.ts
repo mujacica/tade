@@ -713,6 +713,16 @@ describe('the Desk\u2019s verbs', () => {
     }
   })
 
+  it('takes what the work needs of a machine, spelled as machines spell their labels', () => {
+    const got = ADD.read({ ...PROJECT, words: 'build the app', needs: ['os-macos', 'xcode'] })
+    // Bound to the key with the words, so other needs under one key are another act.
+    expect(got.ok && got.asked.payload).toBe('words=build the app\nneeds=os-macos,xcode')
+    expect(ADD.read({ ...PROJECT, words: 'do it', needs: [] }).ok).toBe(true)
+    for (const wrong of [['os:macos'], ['Xcode'], [''], 'xcode', Array(33).fill('l')]) {
+      expect(ADD.read({ ...PROJECT, words: 'do it', needs: wrong }).ok, String(wrong)).toBe(false)
+    }
+  })
+
   it('pauses or resumes, and has no third word', () => {
     for (const change of ['start', 'remove', 'order', 'Pause', '', null]) {
       expect(QUEUES.read({ ...PROJECT, change }).ok, String(change)).toBe(false)

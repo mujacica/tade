@@ -14,6 +14,7 @@ import { noteTools } from './tools-notes.ts'
 import { personaTools } from './tools-personas.ts'
 import {
   done,
+  NEEDS,
   PLAN_AFTER,
   PLAN_CONTEXT,
   queueTools,
@@ -217,6 +218,11 @@ export function orchestratorTools(
       'the tasks whose documents this work acts on, like app/audit-scopes, when it waits on none of them: what marks each document acted on. Name every one you queue work from; a wait on a task in after already does. Refused for a task that produced no document.',
   }
 
+  // Where work may run, in the labels machines say they carry (`tade_servers`,
+  // `tade_machines`). Dashes, never colons: a colon is refused, because no
+  // machine can say a label with one and a server ends the link over it.
+  const needs = stringList(NEEDS)
+
   tool(
     'tade_task_create',
     "Create a task: a branch, a worktree, and the human's intent recorded verbatim. Pass the intent exactly as they said it, never paraphrased. Give it the context and links you gathered, so the agent that works on it starts knowing what you know.",
@@ -231,6 +237,7 @@ export function orchestratorTools(
         produces,
         follows,
         size,
+        needs,
         kind: {
           type: 'string',
           // Self-contained, so `TASK_KINDS` and `TASK_KIND_MEANS` (`@tade/core`)
@@ -253,6 +260,7 @@ export function orchestratorTools(
         ...(p.produces ? { produces: String(p.produces) } : {}),
         ...(Array.isArray(p.follows) ? { follows: p.follows.map(String) } : {}),
         ...(p.size ? { size: String(p.size) } : {}),
+        ...(Array.isArray(p.needs) && p.needs.length > 0 ? { needs: p.needs.map(String) } : {}),
         ...(p.kind ? { kind: String(p.kind) } : {}),
       }),
   )
@@ -314,6 +322,7 @@ export function orchestratorTools(
               model: string('the model to start it on, only when the human named one'),
               thinking: string('how hard it thinks: minimal, low, medium, high, xhigh'),
               size,
+              needs,
             },
             ['name', 'said', 'prompt'],
           ),

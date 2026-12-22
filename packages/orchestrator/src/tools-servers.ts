@@ -43,6 +43,14 @@ const said = string(
   'what the person said that asked for this, word for word. Tade checks it against what they actually said, so pass their sentence and never your own summary of it',
 )
 
+/**
+ * What `add` needs of the machine there, as `tools-queue.ts`' `NEEDS` says it
+ * for this machine — written out here, since this file imports nothing it
+ * need not.
+ */
+const NEEDS_THERE =
+  'the labels a machine there must carry to run it, as tade_servers lists each machine’s — os-macos, arch-arm64, xcode, docker, android-sdk, gpu, or one set by hand — with dashes, never colons. Its queue there waits until a node of it carries them, and says why'
+
 /** The verbs `tade_server_act` carries, as the window takes them. */
 export const SERVER_VERBS = ['steer', 'start', 'stop', 'park', 'unpark', 'add'] as const
 
@@ -100,6 +108,11 @@ export function serverTools(
         task: string('the agent’s task id there, as tade_servers names it'),
         project: string('for add: the project there whose queue it goes in'),
         words: string('for steer: what to tell the agent; for add: the work, in their words'),
+        needs: {
+          type: 'array',
+          items: { type: 'string' },
+          description: `for add: ${NEEDS_THERE}`,
+        },
         said,
       },
       ['verb', 'said'],
@@ -111,6 +124,7 @@ export function serverTools(
         task: p.task ? String(p.task) : null,
         project: p.project ? String(p.project) : null,
         words: String(p.words ?? ''),
+        ...(Array.isArray(p.needs) && p.needs.length > 0 ? { needs: p.needs.map(String) } : {}),
         said: String(p.said ?? ''),
       }),
   )
