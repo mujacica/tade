@@ -1,4 +1,4 @@
-import { type EventInput, EXECUTIVE_SUMMARY_MOST } from '@tade/core'
+import type { EventInput } from '@tade/core'
 import { ASK, askedByAgent } from './asked.ts'
 import type { BoxedAgents } from './boxed.ts'
 import { readExecutiveSummary } from './document-summary.ts'
@@ -121,12 +121,11 @@ export async function documentReady(deps: ReadyDeps, call: ReadyCall): Promise<s
       `nothing readable is at ${made.produces} yet: write the document there first, then call this again`,
     )
   }
-  const documentSummary = await readExecutiveSummary(deps.home, call.task, made.produces)
-  if (documentSummary === null) {
-    throw new Error(
-      `Add an opening ## Summary after the optional title: three to six short plain lines (up to ${EXECUTIVE_SUMMARY_MOST} characters total) on what you found, what you recommend, and what the person is deciding, with the options. Then call tade_document_ready again.`,
-    )
+  const checked = await readExecutiveSummary(deps.home, call.task, made.produces)
+  if (!checked.ok) {
+    throw new Error(`${checked.problems.join('; ')}. Then call tade_document_ready again.`)
   }
+  const documentSummary = checked.summary
   await deps.log.append({
     type: 'document_ready',
     task: call.task,

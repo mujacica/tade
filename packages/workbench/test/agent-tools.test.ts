@@ -21,6 +21,13 @@ import { taskFilePath } from '../src/tasks.ts'
 const SUMMARY =
   'The cache is stale.\nRecommend B to avoid downtime.\nDecide: A (fix in place) or B (rebuild nightly).'
 const PLAN = `# The plan\n\n## Summary\n${SUMMARY}\n\n## Findings\n${'Details. '.repeat(4000)}`
+const REPORTED_SUMMARY = [
+  '- Sessions v2 works end to end locally: a row per session, a session id on all telemetry, a nightly digest, and pages and MCP tools.',
+  "- It wins where errors can't answer: cohort rates, hangs, spikes. Claude got 6/6 with it and 0/12 without.",
+  '- Recommendation: ship it as release health v2, not as product analytics (PostHog, Amplitude and Replay own that).',
+  '- Before production: the 100k-session query cap, cost, getsentry billing, a native SDK.',
+  '- Decide: A) a scoped trial as release health v2 (recommended), B) the full Sessions + Users product, C) shelve it.',
+].join('\n')
 
 describe('a document handed over by its agent', () => {
   let home: string
@@ -96,6 +103,18 @@ describe('a document handed over by its agent', () => {
     expect(waitingDocuments([one!], Date.now())).toHaveLength(1)
   })
 
+  it('accepts the reported five-bullet summary ending at a horizontal rule', async () => {
+    task('app/plan', 'plan.md')
+    write(
+      'app/plan',
+      'plan.md',
+      `# Sessions v2\n\n## Summary\n${REPORTED_SUMMARY}\n\n---\n\n**Decision: B.** Amir answered through the Inbox.\n- Later detail.\n- More later detail.\n- Final later detail.`,
+    )
+    await documentReady({ home, log }, call('app/plan', { ask: 'A, B or C?' }))
+    expect(lines).toHaveLength(1)
+    expect(lines[0]?.detail.documentSummary).toBe(REPORTED_SUMMARY)
+  })
+
   it('is worth knowing rather than a wait on anybody when the agent carries on', async () => {
     task('app/plan', 'plan.md')
     write('app/plan', 'plan.md', PLAN)
@@ -122,12 +141,14 @@ describe('a document handed over by its agent', () => {
     expect(lines).toEqual([])
   })
 
-  it('refuses an unbriefed handoff before putting anything in the Inbox', async () => {
+  it('refuses an unbriefed handoff with the exact rule and amount, before the Inbox', async () => {
     task('app/plan', 'plan.md')
-    write('app/plan', 'plan.md', '# Plan\n\nThe cache is stale.\n\n## Summary\nOne line.')
+    write('app/plan', 'plan.md', '# Plan\n\n## Summary\nOne line.\n\n## Findings\nLater.')
     await expect(
       documentReady({ home, log }, call('app/plan', { ask: 'A or B?' })),
-    ).rejects.toThrow('Add an opening ## Summary')
+    ).rejects.toThrow(
+      'the opening ## Summary has 1 non-empty line; it needs at least 3, so add 2 more lines. Then call tade_document_ready again.',
+    )
     expect(lines).toEqual([])
   })
 

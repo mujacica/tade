@@ -9,24 +9,83 @@ const EXCERPT_MOST = 220
 const TITLE = /^#[ \t]+\S[^\n]*\n\s*/
 const SUMMARY = /^##[ \t]+Summary[ \t]*\n/i
 const HEADING = /^ {0,3}#{1,6}[ \t]+/m
+const THEMATIC_BREAK = /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/m
 
-/** An opening `## Summary`, directly after an optional title. Never accept a cut section. */
-export function openingSummary(text: string, complete = true): string | null {
+export type OpeningSummaryCheck = { ok: true; summary: string } | { ok: false; problems: string[] }
+
+/** Check an opening `## Summary`, directly after an optional title, and say every rule it breaks. */
+export function checkOpeningSummary(text: string, complete = true): OpeningSummaryCheck {
   const start = text.replace(/\r\n?/g, '\n').trimStart().replace(TITLE, '')
   const heading = SUMMARY.exec(start)
-  if (!heading) return null
+  if (!heading) {
+    return {
+      ok: false,
+      problems: [
+        'the document does not open with ## Summary directly after an optional # title; add that heading before any other content',
+      ],
+    }
+  }
   const body = start.slice(heading[0].length)
-  const end = body.search(HEADING)
-  if (end < 0 && !complete) return null
+  const end = sectionEnd(body)
+  if (end < 0 && !complete) {
+    return {
+      ok: false,
+      problems: [
+        'the opening ## Summary has no following heading or horizontal rule (---) in the bytes read, so Tade cannot tell where it ends; add one after the summary',
+      ],
+    }
+  }
   const lines = body
     .slice(0, end < 0 ? undefined : end)
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean)
-  if (lines.length < 3 || lines.length > 6) return null
-  if (lines.some((line) => /^(?:```|~~~|<!--)/.test(line))) return null
+  const problems: string[] = []
+  if (lines.length < 3) {
+    const missing = 3 - lines.length
+    problems.push(
+      `the opening ## Summary has ${lines.length} non-empty ${plural(lines.length, 'line')}; it needs at least 3, so add ${missing} more ${plural(missing, 'line')}`,
+    )
+  }
+  if (lines.length > 6) {
+    const extra = lines.length - 6
+    problems.push(
+      `the opening ## Summary has ${lines.length} non-empty lines; it allows at most 6, so move ${extra} ${plural(extra, 'line')} below a following heading or ---`,
+    )
+  }
+  lines.forEach((line, index) => {
+    if (/^(?:```|~~~|<!--)/.test(line)) {
+      problems.push(
+        `line ${index + 1} of the opening ## Summary starts a fenced code block or HTML comment; use plain text or bullet lines instead`,
+      )
+    }
+  })
   const words = lines.join('\n')
-  return words.length <= EXECUTIVE_SUMMARY_MOST ? words : null
+  if (words.length > EXECUTIVE_SUMMARY_MOST) {
+    const extra = words.length - EXECUTIVE_SUMMARY_MOST
+    problems.push(
+      `the opening ## Summary is ${words.length} characters; the limit is ${EXECUTIVE_SUMMARY_MOST}, so shorten it by ${extra} characters`,
+    )
+  }
+  return problems.length > 0 ? { ok: false, problems } : { ok: true, summary: words }
+}
+
+/** An opening `## Summary`, directly after an optional title. Never accept a cut section. */
+export function openingSummary(text: string, complete = true): string | null {
+  const checked = checkOpeningSummary(text, complete)
+  return checked.ok ? checked.summary : null
+}
+
+function sectionEnd(body: string): number {
+  const heading = body.search(HEADING)
+  const rule = body.search(THEMATIC_BREAK)
+  if (heading < 0) return rule
+  if (rule < 0) return heading
+  return Math.min(heading, rule)
+}
+
+function plural(count: number, word: string): string {
+  return count === 1 ? word : `${word}s`
 }
 
 export interface DecisionBriefSource {

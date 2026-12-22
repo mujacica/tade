@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decisionBrief, openingSummary } from '../src/decision-brief.ts'
+import { checkOpeningSummary, decisionBrief, openingSummary } from '../src/decision-brief.ts'
 import type { TadeEvent } from '../src/events.ts'
 import { documentsIn } from '../src/produces.ts'
 import { askedIn, waitingItems } from '../src/waiting.ts'
@@ -28,6 +28,11 @@ describe('a document decision brief', () => {
     expect(decisionBrief({ text })).toContain(`Executive summary\n${SUMMARY}\nAccept approves`)
   })
 
+  it('stops at a horizontal rule instead of pulling later decisions into the summary', () => {
+    const text = `## Summary\n${SUMMARY}\n\n---\n\n**Decision:** B.\n- Later detail.\n\n## Findings\nMore detail.`
+    expect(openingSummary(text)).toBe(SUMMARY)
+  })
+
   it('rejects a late, short, overlong, fenced or truncated summary', () => {
     for (const bad of [
       `First paragraph.\n\n## Summary\n${SUMMARY}`,
@@ -38,6 +43,46 @@ describe('a document decision brief', () => {
     ])
       expect(openingSummary(bad)).toBeNull()
     expect(openingSummary(`## Summary\n${SUMMARY}`, false)).toBeNull()
+  })
+
+  it('says exactly which rules failed and by how much', () => {
+    expect(checkOpeningSummary('## Summary\nOnly one line.')).toEqual({
+      ok: false,
+      problems: [
+        'the opening ## Summary has 1 non-empty line; it needs at least 3, so add 2 more lines',
+      ],
+    })
+    expect(checkOpeningSummary(`## Summary\n${'Another line.\n'.repeat(7)}`)).toEqual({
+      ok: false,
+      problems: [
+        'the opening ## Summary has 7 non-empty lines; it allows at most 6, so move 1 line below a following heading or ---',
+      ],
+    })
+    const overlong = ['x'.repeat(401), 'y'.repeat(401), 'z'.repeat(401)].join('\n')
+    expect(checkOpeningSummary(`## Summary\n${overlong}`)).toEqual({
+      ok: false,
+      problems: [
+        'the opening ## Summary is 1205 characters; the limit is 1200, so shorten it by 5 characters',
+      ],
+    })
+    expect(checkOpeningSummary('## Summary\n<!-- note -->\nFirst.\nSecond.')).toEqual({
+      ok: false,
+      problems: [
+        'line 1 of the opening ## Summary starts a fenced code block or HTML comment; use plain text or bullet lines instead',
+      ],
+    })
+    expect(checkOpeningSummary(`First paragraph.\n\n## Summary\n${SUMMARY}`)).toEqual({
+      ok: false,
+      problems: [
+        'the document does not open with ## Summary directly after an optional # title; add that heading before any other content',
+      ],
+    })
+    expect(checkOpeningSummary(`## Summary\n${SUMMARY}`, false)).toEqual({
+      ok: false,
+      problems: [
+        'the opening ## Summary has no following heading or horizontal rule (---) in the bytes read, so Tade cannot tell where it ends; add one after the summary',
+      ],
+    })
   })
 
   it('labels the first paragraph as a fallback and does not invent a recommendation', () => {
