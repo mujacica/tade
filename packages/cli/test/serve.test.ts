@@ -537,7 +537,8 @@ it('serves the conversation from before it started, a page at a time, to a paire
   expect(said).toEqual(
     Array.from({ length: 200 }, (_, n) => [`question ${n}`, `answer ${n}`]).flat(),
   )
-  // A call that is opened is answered whole, with keys and paths taken out.
+  // A call that is opened is answered whole, with keys taken out. Paths stay:
+  // a local Tade's away view is read by the person's own devices (`shownUnder`).
   const opened = (await read('/api/talk/answer/toolu_disk')) as unknown as {
     says: string
     text: string
@@ -546,7 +547,7 @@ it('serves the conversation from before it started, a page at a time, to a paire
   expect(opened.text.split('\n')).toHaveLength(1_002)
   expect(opened.text).toContain('the last row')
   expect(opened.text).not.toContain('a1B2c3D4')
-  expect(opened.text).not.toContain('/srv/deep')
+  expect(opened.text).toContain('row 999 at /srv/deep/vault/file')
   expect(await read('/api/talk/answer/toolu_none')).toMatchObject({ says: 'unrecorded' })
   // And nobody else: no session is no conversation.
   expect((await fetch(`http://${phone.host}/api/talk/answer/toolu_disk`)).status).toBe(401)
