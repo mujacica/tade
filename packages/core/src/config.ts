@@ -234,6 +234,19 @@ export const ChecksConfigSchema = z.strictObject({
 })
 export type ChecksConfig = z.infer<typeof ChecksConfigSchema>
 
+// `.partial()` leaves a field's default inside its optional wrapper, so a
+// project naming only `before` would still fill every other field and
+// `checksFor` would spread those defaults over the machine's answers.
+const ProjectChecksConfigSchema = ChecksConfigSchema.omit({ suites: true }).extend({
+  before: ChecksConfigSchema.shape.before.unwrap().optional(),
+  on_red: ChecksConfigSchema.shape.on_red.unwrap().optional(),
+  only: ChecksConfigSchema.shape.only.unwrap().optional(),
+  run_here: ChecksConfigSchema.shape.run_here.unwrap().optional(),
+  parallel: ChecksConfigSchema.shape.parallel.unwrap().optional(),
+  keep: ChecksConfigSchema.shape.keep.unwrap().optional(),
+  ci: ChecksConfigSchema.shape.ci.unwrap().optional(),
+})
+
 export const ProjectConfigSchema = z.strictObject({
   /**
    * Where the project's checkout is, absolute once read: `~/vrolta` in the
@@ -292,7 +305,7 @@ export const ProjectConfigSchema = z.strictObject({
   /** What this project may spend in a day, beside what the machine may (`budget.ts`). */
   budget: BudgetSchema.optional(),
   /** This project's own answer to any of the `checks` settings but `suites`, which is the machine's. */
-  checks: ChecksConfigSchema.omit({ suites: true }).partial().optional(),
+  checks: ProjectChecksConfigSchema.optional(),
   /** What a new worktree is given before its agent starts, over what the project says (`prepare.ts`). */
   prepare: PrepareConfigSchema.optional(),
   /**

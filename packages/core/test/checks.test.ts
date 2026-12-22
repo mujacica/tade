@@ -29,16 +29,16 @@ const event = (over: Partial<TadeEvent> & { ts: string }): TadeEvent => ({
 describe('when a project\u2019s checks run', () => {
   it('is the global rule, with the project\u2019s own answer over it', () => {
     const config = ConfigSchema.parse({
-      checks: { before: 'push', on_red: 'hold' },
+      checks: { before: 'push', on_red: 'tell', only: ['types'], parallel: 4, keep: 50, ci: false },
       projects: {
         shop: { root: '/src/shop', checks: { before: 'off' } },
         api: { root: '/src/api' },
       },
     })
-    expect(checksFor(config, 'shop').before).toBe('off')
-    expect(checksFor(config, 'shop').on_red).toBe('hold')
-    expect(checksFor(config, 'api').before).toBe('push')
-    expect(checksFor(config, null).before).toBe('push')
+    expect(config.projects.shop?.checks).toEqual({ before: 'off' })
+    expect(checksFor(config, 'shop')).toEqual({ ...config.checks, before: 'off' })
+    expect(checksFor(config, 'api')).toEqual(config.checks)
+    expect(checksFor(config, null)).toEqual(config.checks)
   })
 
   it('runs before a push unless told otherwise', () => {
