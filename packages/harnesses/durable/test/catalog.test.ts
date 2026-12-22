@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { ModelRuntime } from '@earendil-works/pi-coding-agent'
 import type { TaskId } from '@tade/core'
 import type { RunId } from '@tade/harnesses-core'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { DurableAdapter } from '../src/adapter.ts'
 import {
@@ -17,6 +17,7 @@ import {
   refreshInChild,
   reread,
 } from '../src/catalog.ts'
+import { registerOpenRouter } from '../src/openrouter-catalog.ts'
 import { availableModels } from '../src/pi-models.ts'
 
 // pi's model catalog kept fresh (`catalog.ts`): it stood still from the day it was last written
@@ -362,6 +363,38 @@ describe('OpenRouter’s live catalog, against a remote of the test’s own', ()
       })
     } finally {
       await new Promise((resolve) => server.close(resolve))
+    }
+  })
+
+  it('loads the cached catalog after pi clears an abandoned lock', async () => {
+    const { dir } = piHome(NOW)
+    writeFileSync(join(dir, 'models.json'), '{}')
+    mkdirSync(join(dir, 'models-store.json.lock'))
+    const runtime = await ModelRuntime.create({
+      authPath: join(dir, 'auth.json'),
+      modelsPath: join(dir, 'models.json'),
+      allowModelNetwork: false,
+      refreshOnCreate: false,
+    })
+    vi.useFakeTimers({ now: Date.now() })
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const controller = new AbortController()
+      setTimeout(() => controller.abort(), ms)
+      return controller.signal
+    })
+    try {
+      const registration = registerOpenRouter(runtime).then(
+        () => 'loaded' as const,
+        () => 'timed out' as const,
+      )
+      // Pi's lock becomes stale at 30s. Its retry uses timers/promises, which stays real here;
+      // only the registration deadline and the clock the stale check reads are advanced.
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(await registration).toBe('loaded')
+      expect(runtime.getModel('openrouter', OLD.id)).toMatchObject({ id: OLD.id })
+    } finally {
+      vi.restoreAllMocks()
+      vi.useRealTimers()
     }
   })
 })

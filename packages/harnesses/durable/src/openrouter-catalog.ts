@@ -181,10 +181,13 @@ function liveOpenRouter(restored: () => void, baseUrl = BASE_URL): Provider {
   }
 }
 
-/** Registration starts a cache-only refresh. Wait for its publication before using the catalog. */
+/**
+ * Registration starts a cache-only refresh. Wait for its publication before using the catalog.
+ * Pi clears an abandoned lock after 30s; leave room for that retry before this deadline.
+ */
 export async function registerOpenRouter(
   runtime: Pick<ModelRuntime, 'registerNativeProvider'>,
-  signal = AbortSignal.timeout(30_000),
+  signal = AbortSignal.timeout(60_000),
   baseUrl?: string,
 ): Promise<void> {
   signal.throwIfAborted()
