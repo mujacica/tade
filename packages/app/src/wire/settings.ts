@@ -14,6 +14,7 @@ import {
   historyOf,
   isChanged,
   loadConfig,
+  marked,
   modelChosen,
   nameThisMachine,
   openedGroup,
@@ -32,6 +33,7 @@ import {
   withoutCopies,
 } from '@tade/core'
 import type { SuggestedSetting } from '@tade/core/model-suggestions'
+import { intakeGroup } from '@tade/core/settings-intake'
 import { inTime, isCredential } from '@tade/web'
 import { CREDENTIAL, foldConfigChanges } from '@tade/workbench/config-changes'
 import { BUMP_GROUP } from '../bump-history.ts'
@@ -462,7 +464,19 @@ export class Settings implements Subject {
     // loads them; a window that loads none takes no work from outside, and a
     // page of grants for it would be settings it accepts and ignores.
     const intake = (this.wire.opts.extensions?.watches() ?? []).some((one) => one.intake !== null)
-    return intake ? groups : groups.filter((group) => group.id !== 'intake')
+    if (!intake) return groups.filter((group) => group.id !== 'intake')
+    // Built with no server here (`drawnHere`), intake's rows were dropped as a
+    // server's; a window whose watch reads a source reads them too — a laptop
+    // is where somebody connects GitHub — so they come back, and only they:
+    // boxes and how long transcripts are kept stay a server's.
+    if (groups.some((group) => group.id === 'intake')) return groups
+    const away = groups.findIndex((group) => group.id === 'away')
+    const at = away < 0 ? groups.length : away + 1
+    return [
+      ...groups.slice(0, at),
+      ...marked([intakeGroup(this.wire.opts.config)]),
+      ...groups.slice(at),
+    ]
   }
 
   /**

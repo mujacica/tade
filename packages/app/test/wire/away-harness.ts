@@ -377,6 +377,12 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     changes: () => [],
     vitals: () => null,
     useConfig: () => {},
+    // What `Agents.removeAll` asks of `Live` around a removal. Nothing here is
+    // a list held between looks — the world is read from the files each time,
+    // so one removed is gone from the next look — and there is nothing to hide.
+    hide: () => {},
+    removed: () => {},
+    unhide: () => {},
     refresh: async () => {
       events = await client.events({})
     },

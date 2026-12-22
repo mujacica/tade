@@ -93,6 +93,9 @@ export const FACE_OWN = [
  * - `listening`, `talkingSince`, `hearing`, `levels`, `dictation`, `held`,
  *   `lastInputAt`, `lastKeyAt` and `presses` are the machine's keyboard and
  *   microphone: presence is the person's, wherever they are.
+ * - `removing` is how many agents are still being removed behind a list that
+ *   already left them out (`Agents.removeAll` hides them from `Live`, which
+ *   every face draws): unlike `hidingDone`, not a view, so every face says it.
  */
 export const FACE_SHARED = [
   'panes',
@@ -123,6 +126,7 @@ export const FACE_SHARED = [
   'orchestratorDraft',
   'talkBusy',
   'turnThere',
+  'removing',
 ] as const satisfies readonly (keyof AppState)[]
 
 /** Where one face is looking: its own fields of the state. */

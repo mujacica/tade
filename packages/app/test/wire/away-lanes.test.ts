@@ -81,9 +81,11 @@ describe('a paired device asking for an agent’s screen', () => {
     const next = await get(one.port, `/api/agent/app/migration`)
     const screen = next.body.screen as { lines: string[]; taken: number }
     expect(screen.lines).toContain('  4 files touched')
-    expect(screen.taken).toBe(2)
+    // The key goes, everywhere; a local Tade's own devices see the path
+    // (`pathsShown`, `withoutPaths`), so it is not taken.
+    expect(screen.taken).toBe(1)
+    expect(screen.lines).toContain('  $ cat /Users/testperson/work/app/db/migrate.ts')
     const said = JSON.stringify(next.body)
-    expect(said).not.toContain('testperson')
     expect(said).not.toContain('sk-fake-Zq8wLm4Tn2Rv6Ks9')
   })
 

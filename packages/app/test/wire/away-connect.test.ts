@@ -74,8 +74,8 @@ describe('the connect pages, from Settings › Intake', () => {
     })
     const button = find('Settings ')
     click(button.col + 1, button.row)
-    await until('the settings', () => screen().some((row) => row.includes('Intake')))
-    const category = find('Intake')
+    await until('the settings', () => screen().some((row) => row.includes('Server')))
+    const category = find('Server ')
     click(category.col + 1, category.row)
     await until('the sources', () => screen().some((row) => row.includes('Linear')))
     // The first source is the one the page opens on; pressing its tab again is a press like any other.
