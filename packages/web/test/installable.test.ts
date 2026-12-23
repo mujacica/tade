@@ -445,12 +445,8 @@ describe('the real folder', () => {
     // 107 KiB until Settings' five groups (above): its home, a group's summary
     // card and fold, one setting's page and its own sheet, read when Settings
     // is opened (`settings-home.js`, `plain-screen.js`, `settings.css`): about
-    // 0.8 KiB, 106.7 KiB measured. 108 KiB until Find looked through what every
-    // agent said beside the conversation with Tade (roam-search, asked for by the
-    // person): `/api/said` in `talk-find.js`, and an agent's own search opened on
-    // the words (`agent-find.js`), about 0.3 KiB read with Find's deep look,
-    // 107.1 KiB measured; the first visit stays under its own bound (0.15 KiB).
-    expect(after).toBeLessThan(108 * 1024)
+    // 0.8 KiB, 106.7 KiB measured.
+    expect(after).toBeLessThan(107 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
