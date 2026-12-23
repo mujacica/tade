@@ -1,7 +1,7 @@
 import { existsSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import { batchOf, said, saidIndexConformance } from '@tade/journal-index-core/said-conformance'
+import { batchOf, said, saidIndexConformance } from '@tade/journal-index-core/conformance'
 import { expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { ftsQuery, openSqliteSaidIndex } from '../src/index.ts'

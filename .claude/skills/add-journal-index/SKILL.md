@@ -22,7 +22,7 @@ file and nothing but the journal holds a line's words.
 ## The index of what was said, beside it
 
 A second port in the same packages, `SaidIndex` (`core/src/said.ts`, its suite
-`@tade/journal-index-core/said-conformance`, `makeScriptedSaidIndex`, `openSqliteSaidIndex` over FTS5,
+`core/src/conformance-said.ts`, a part of `@tade/journal-index-core/conformance` so it never ships, `makeScriptedSaidIndex`, `openSqliteSaidIndex` over FTS5,
 `SAID_INDEXES`/`openSaidIndex` in the registry): what was said in a conversation, found again by its
 words. It is the one place Tade keeps words in order to find them, so its rules are its own:
 

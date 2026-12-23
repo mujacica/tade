@@ -1,4 +1,4 @@
-import { batchOf, said, saidIndexConformance } from '@tade/journal-index-core/said-conformance'
+import { batchOf, said, saidIndexConformance } from '@tade/journal-index-core/conformance'
 import { expect, it } from 'vitest'
 import { makeScriptedSaidIndex } from '../src/index.ts'
 

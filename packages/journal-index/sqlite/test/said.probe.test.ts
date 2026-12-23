@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import type { SaidEntry } from '@tade/journal-index-core'
-import { said } from '@tade/journal-index-core/said-conformance'
+import { said } from '@tade/journal-index-core/conformance'
 import { expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { openSqliteSaidIndex } from '../src/index.ts'

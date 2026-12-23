@@ -199,12 +199,9 @@ const ctx = {
   signedOut: () => signedOut(),
   rowPress: (row) => rowPress(ctx, row, () => pane.type()),
   openSaid: (one) => {
-    if (one.task !== undefined) {
-      go({ ...HOME, task: one.task }, 'push')
-      return pane.search(one.looked)
-    }
-    ctx.screen('tade')
-    void one.open()
+    if (one.task !== undefined) go({ ...HOME, task: one.task }, 'push')
+    else ctx.screen('tade')
+    void (one.task !== undefined ? pane.search(one.looked) : one.open())
   },
   /** Choose a place on the machine rail: this machine's Desk, or another's screen. */
   choose: (id) => choose(id),
