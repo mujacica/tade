@@ -440,9 +440,10 @@ function projectNames(projects) {
 function draw() {
   const now = Date.now()
   // Grouped by the machine's own fold where it sends one (`foldedRows`).
-  rows = foldedRows(everyRow(held.store), held.store.inbox, keyOf)
   offered.due(now)
-  rows.push(...offered.rows(rows))
+  const own = everyRow(held.store)
+  // Folded with the rest: a review is in no Inbox group, as in the window's DECISIONS.
+  rows = foldedRows([...own, ...offered.rows(own)], held.store.inbox, keyOf)
   // The Inbox is every machine's: what waits elsewhere wears its machine's tile.
   inbox.rows(rows, held.store.places, now)
   const open = opened()

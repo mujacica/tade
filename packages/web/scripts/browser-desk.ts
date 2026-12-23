@@ -654,10 +654,13 @@ async function railed(made: Engine, origin: string, state: object): Promise<void
       jev: document.querySelector('.fb-x')?.textContent ?? '',
       machine: document.querySelector('.fb-machine')?.textContent ?? '',
       width: innerWidth,
-      rail: nav === null || navBox === null ? null : {
+      // A desk has no screens down the right: they stand there only for a Duo's strip and a thumb.
+      rail: nav === null || navBox === null || !nav.checkVisibility() ? null : {
         left: navBox.left, right: navBox.right, direction: getComputedStyle(nav).flexDirection,
         words: [...nav.querySelectorAll('a.tab')].map((one) => one.children[1]?.textContent ?? ''),
       },
+      inboxTile: document.querySelector('.rail .rail-inbox')?.checkVisibility() ?? false,
+      pageRight: box('.top')?.right ?? null,
       footButtons: status?.querySelectorAll('a.fb-b, button').length ?? 0,
       footWords: status?.textContent ?? '',
     }
@@ -671,21 +674,21 @@ async function railed(made: Engine, origin: string, state: object): Promise<void
     machine: string
     width: number
     rail: { left: number; right: number; direction: string; words: string[] } | null
+    inboxTile: boolean
+    pageRight: number | null
     footButtons: number
     footWords: string
   }
   note('inbox tabs', 'desk', !inbox.tabs, inbox.tabs ? 'project tabs drawn' : 'none drawn')
   note('tile room', 'desk', (inbox.gap ?? 0) >= 28, `${inbox.gap} px between two machines' tiles`)
   note('inbox wide', 'desk', (inbox.card ?? 0) > 0.85, `the card is ${inbox.card} of its pane`)
+  // On a desk the screens are where they were before the one navigation model:
+  // the Inbox's tile on the machine rail, and nothing down the right.
   note(
     'screen rail',
     'desk',
-    inbox.rail !== null &&
-      inbox.rail.direction === 'column' &&
-      inbox.rail.words.join('|') === 'Inbox|Agents|Tade' &&
-      inbox.rail.right >= inbox.width - 1 &&
-      inbox.rail.left > inbox.width / 2,
-    JSON.stringify(inbox.rail),
+    inbox.rail === null && inbox.inboxTile && (inbox.pageRight ?? 0) >= inbox.width - 1,
+    `${JSON.stringify(inbox.rail)}, Inbox tile ${inbox.inboxTile}, the top reaches ${inbox.pageRight} of ${inbox.width}`,
   )
   note(
     'foot figures',
@@ -767,8 +770,8 @@ async function railed(made: Engine, origin: string, state: object): Promise<void
   note('empty open project', 'desk', page.url().includes('v=folders'), page.url())
   await page.goBack()
   await page.waitForTimeout(300)
-  // The Inbox is the screen rail's first link; the machine rail's Inbox tile is not drawn.
-  await page.click('body > .tabs a.tab:has-text("Inbox")')
+  // On a desk the Inbox is the machine rail's own tile, over the machines.
+  await page.click('.rail .rail-inbox')
   await page.waitForTimeout(300)
   note('inbox again', 'desk', !page.url().includes('v='), page.url())
   // The Inbox holds what needs you and nothing that merely runs, as the window's DECISIONS.

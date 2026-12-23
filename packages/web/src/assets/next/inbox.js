@@ -119,7 +119,13 @@ export function foldedRows(rows, inbox, keyOf) {
     }
   }
   const out = rows.map((row) => {
-    if (row.kind === 'ask' || row.kind === 'review') return row
+    // A review that waits on you and is no task's (`review-rows.js`) is the
+    // page's own read of the forge, never an item of the machine's fold: the
+    // window lists it under REVIEWS and on its strip, never in DECISIONS, so it
+    // is in no group here either (`folded: null`) and stays on a project's
+    // overview and its Reviews screen. One list, the fold's, on both.
+    if (row.kind === 'review') return { ...row, folded: null, waiting: null }
+    if (row.kind === 'ask') return row
     const one = row.kind === 'doc' ? byDoc.get(row.id) : byTask.get(row.id)
     const folded = { ...row, folded: one?.group ?? null, waiting: one ?? null }
     // A document somebody asked a question about is one item: the question
