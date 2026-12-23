@@ -11,7 +11,6 @@ import { describe, expect, it } from 'vitest'
 import {
   agentCost,
   agentTokens,
-  ageSaid,
   clockOf,
   duration,
   momentsIn,
@@ -24,6 +23,7 @@ import {
   whenSaid,
   workedElapsed,
 } from '../src/assets/figures.js'
+import { ageSaid } from './uncalled-helpers.ts'
 
 // Every way a figure on this page could be wrong rather than merely ugly.
 //

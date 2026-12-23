@@ -123,6 +123,7 @@
   --term-lost-ink: #f5c26b;
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
+  --home-indicator: 14px;
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
 }
@@ -402,11 +403,6 @@ body:has(> .outside) {
   color: var(--st-fail);
   border-color: color-mix(in srgb, var(--st-fail) 45%, transparent);
 }
-.btn.is-asked {
-  border-color: var(--st-fail);
-  background: var(--bg);
-  color: var(--st-fail);
-}
 /* A state, in words, in its own tone with a dot of it, on a neutral chip: never
    colour alone, and never a tint of the tone, which over grey went brown. */
 .pill {
@@ -441,9 +437,6 @@ body:has(> .outside) {
 }
 .pill.is-done {
   --tone: var(--st-done);
-}
-.pill.is-here {
-  --tone: var(--st-here);
 }
 .pill:empty {
   display: none;
@@ -514,8 +507,7 @@ body:has(> .outside) {
 .mk-review,
 .mk-idle,
 .mk-queue,
-.mk-off,
-.mk-away {
+.mk-off {
   color: var(--st-idle);
 }
 @keyframes turn {

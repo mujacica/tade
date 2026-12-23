@@ -219,38 +219,8 @@ export function pausedSaid(view, now, press) {
   return `${by}${at}${all}. Nothing new starts by itself, and whoever works keeps working. ${press ? 'Press Resume, or tell' : 'Tell'} Tade to resume ${host.project}.`
 }
 
-/** The Queue screen: every project's queue that has anything in it, or is paused. */
-export function queuesOf(store, rows, place, now) {
-  const views = hostsOf(store, place)
-    .map((host) => queueView(host, rows, now))
-    .filter((view) => view.items.length + view.aside.length > 0 || view.paused !== null)
-  const of = (pick) => views.reduce((sum, view) => sum + view[pick].length, 0)
-  return {
-    views,
-    queued: of('items'),
-    aside: of('aside'),
-    // The sum of what each queue under it says, so the two always agree.
-    agents: views.reduce(
-      (sum, { agents }) => ({
-        work: sum.work + agents.work,
-        wait: sum.wait + agents.wait,
-        idle: sum.idle + agents.idle,
-      }),
-      { work: 0, wait: 0, idle: 0 },
-    ),
-  }
-}
-
 const some = (n, word) => (n === 0 ? '' : `${n} ${word}`)
 export const parts = (list) => list.filter((one) => one !== '').join(', ')
-
-/** The Queue screen's counts, in words. */
-export const countsSaid = (all) =>
-  parts([
-    all.queued === 0 ? 'nothing queued' : `${all.queued} queued`,
-    some(all.aside, 'held or parked'),
-    agentsSaid(all.agents),
-  ])
 
 /** How a project's own checks last answered in its checkout, and each check's newest run. */
 export function checksOf(host, now) {

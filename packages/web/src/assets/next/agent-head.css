@@ -1,5 +1,27 @@
 /* An agent drawn as the window draws its lane (`agent-head.js`). */
 
+.steps {
+  border-left: 2px solid var(--line2);
+  padding-left: var(--s3);
+}
+.steps summary {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+  color: var(--dim);
+  min-height: 32px;
+}
+.steps summary:hover {
+  color: var(--ink);
+}
+.steps:not([open]) summary .ic {
+  transform: rotate(-90deg);
+}
+.steps-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .mruns {
   display: flex;
   align-items: center;

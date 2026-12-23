@@ -15,22 +15,8 @@
 
 import { ARRIVAL_MS, inboxAttention, inboxPulseAt, REMINDER_MS } from './inbox-attention.js'
 
-/** How long a new arrival pulses before the Inbox settles to steady violet, in ms. */
-export const PULSE_MS = ARRIVAL_MS
-
 /** The most titles a notification names; more are counted. */
 const NAMED = 3
-
-/**
- * What changed since the last look: the keys that arrived. Nothing on the
- * first look — arriving at the page is not something arriving in the Inbox —
- * and nothing for a key that went and came back within one look.
- */
-export function arrivals(was, now) {
-  if (was === null) return []
-  const before = new Set(was.map((one) => one.key))
-  return now.filter((one) => !before.has(one.key))
-}
 
 /**
  * Where the attention stands after a look: what is held for the next, whether

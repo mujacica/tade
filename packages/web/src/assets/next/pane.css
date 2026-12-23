@@ -60,21 +60,6 @@
   color: var(--dim);
   margin-right: auto;
 }
-/* The persona it runs as: a quiet mark beside its name, never a banner. */
-.persona-mark {
-  display: inline-flex;
-  align-items: center;
-  min-height: 22px;
-  padding: 0 var(--s2);
-  border: 1px dashed var(--line2);
-  border-radius: 11px;
-  color: var(--dim);
-  font-size: var(--fs2);
-  white-space: nowrap;
-}
-.persona-mark[hidden] {
-  display: none;
-}
 .acts {
   display: flex;
   gap: var(--s1);
@@ -105,51 +90,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s4);
 }
-.facts {
-  display: grid;
-  gap: var(--s2);
-  padding-bottom: var(--s4);
-  border-bottom: 1px solid var(--line);
-}
-.state {
-  display: flex;
-  gap: var(--s2);
-  align-items: center;
-}
-.state b {
-  font-weight: 600;
-}
-.facts dl {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s1) var(--s4);
-  font-size: var(--fs2);
-}
-.facts dl > div {
-  display: flex;
-  gap: var(--s1);
-  min-width: 0;
-}
-.facts dt {
-  color: var(--dim);
-  flex: none;
-}
-.facts dd {
-  min-width: 0;
-}
-.facts dd a {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
 .fold {
-  min-width: 0;
-}
-.asked {
-  white-space: pre-wrap;
-  font-size: var(--fs3);
-  font-weight: 500;
-}
-.say-it {
   min-width: 0;
 }
 .doing {
@@ -176,27 +117,6 @@
   .doing::before {
     animation: none;
   }
-}
-.steps {
-  border-left: 2px solid var(--line2);
-  padding-left: var(--s3);
-}
-.steps summary {
-  display: flex;
-  gap: var(--s2);
-  align-items: center;
-  color: var(--dim);
-  min-height: 32px;
-}
-.steps summary:hover {
-  color: var(--ink);
-}
-.steps:not([open]) summary .ic {
-  transform: rotate(-90deg);
-}
-.steps-list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
 }
 .latest {
   position: absolute;
@@ -233,16 +153,6 @@
   border-left: 8px solid var(--st-need);
   padding-left: var(--s3);
   line-height: 1.35;
-}
-.decide .cmdline {
-  flex: 0 1 auto;
-  min-height: 46px;
-  font: 400 var(--fs2) / 1.5 var(--mono);
-  background: var(--side);
-  padding: var(--s3) var(--s4);
-  border-radius: 8px;
-  white-space: pre-wrap;
-  overflow: auto;
 }
 .row-btn {
   display: flex;
@@ -634,7 +544,6 @@
   .send {
     min-width: 44px;
   }
-  .facts dd a,
   .quiet a {
     display: inline-flex;
     align-items: center;

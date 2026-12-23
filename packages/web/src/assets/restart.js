@@ -5,8 +5,6 @@ import { keyOf as mintKey } from './controls.js'
 import { theirsTrouble, troubleSaid, UNKNOWN_TROUBLE } from './trouble.js'
 
 export const RELOAD_PATH = '/api/act/reload'
-/** The original module's name, for an older caller. */
-export const RESTART_PATH = RELOAD_PATH
 
 const FRESH = {
   stops: 0,

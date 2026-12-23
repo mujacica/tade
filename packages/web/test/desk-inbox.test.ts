@@ -4,7 +4,6 @@
 import { describe, expect, it } from 'vitest'
 import { emptyActs, emptyOf } from '../src/assets/next/empty.js'
 import { everyRow, type Row } from '../src/assets/next/folds.js'
-import { namedApart } from '../src/assets/next/frame.js'
 import {
   answeredRows,
   answeredSections,
@@ -38,6 +37,7 @@ import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import { projector } from '../src/reading.ts'
 import { deskInput } from './desk-world.ts'
 import { NOW, reach } from './fixtures.ts'
+import { namedApart } from './uncalled-helpers.ts'
 
 function storeOf() {
   const store = emptyStore()

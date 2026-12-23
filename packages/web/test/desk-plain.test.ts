@@ -14,7 +14,6 @@ import {
   accountsPage,
   devicesPage,
   reloadPart,
-  reloadSaid,
   reloadWarning,
   toldOf,
 } from '../src/assets/next/plain-own.js'
@@ -287,8 +286,7 @@ describe('reloading Tade', () => {
     )
     expect(reloadPart(3, true).said).toContain('3 terminals are open in this window')
     expect(reloadPart(1, true).said).toContain('1 terminal is open in this window')
-    expect(reloadSaid(1)).toBe(reloadWarning(1))
-    expect(reloadSaid(2)).toBe(reloadWarning(2))
+    expect(reloadWarning(2)).toBe(panelWarning(2))
     for (const stops of [0, 1, 3]) expect(reloadWarning(stops)).toBe(panelWarning(stops))
   })
 })

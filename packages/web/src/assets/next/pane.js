@@ -878,11 +878,6 @@ export function pillIn(node, row) {
   node.className = `pill head-state ${PILL_TONES[group] ?? ''}`.trim()
 }
 
-/** A project, and the persona an agent was told as where it has one: `tade · researcher`. */
-export function personaBeside(project, persona) {
-  return persona ? `${project} · ${persona}` : project
-}
-
 export function factsOf(row, now) {
   const list = []
   const add = (key, said, more = {}) => {

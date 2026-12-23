@@ -57,7 +57,6 @@ declare module '*/assets/figures.js' {
   export function onPlanOf(spend: unknown): string
   export function money(spend: unknown): { said: string; mark: string; why: string }
   export function onPlan(spend: unknown): { said: string; floor: boolean; why: string } | null
-  export function ageSaid(at: string | null, asOf: number, frozen?: boolean): string | null
   export function clockOf(at: string): string
   export function shortClockOf(at: string): string
   export function whenSaid(at: string, now: number): string
@@ -89,7 +88,6 @@ declare module '*/assets/inbox-attention.js' {
 }
 
 declare module '*/assets/attention.js' {
-  export const PULSE_MS: number
   type Item = { key: string; title: string }
   type Attending = Item & { rev?: string; seen?: boolean; owner?: 'person' | 'orchestrator' }
   type Held = {
@@ -100,7 +98,6 @@ declare module '*/assets/attention.js' {
     kind: 'arrival' | 'reminder' | null
     came: Item[]
   }
-  export function arrivals(was: readonly Item[] | null, now: readonly Item[]): Item[]
   export function attentionAfter(
     held: Held | null,
     items: readonly Attending[],
@@ -316,7 +313,6 @@ declare module '*/assets/shell-bars.js' {
 
 declare module '*/assets/restart.js' {
   export const RELOAD_PATH: string
-  export const RESTART_PATH: string
   export const GONE_BY_MS: number
   export const DID_NOT_GO: string
   export function restarter(
@@ -705,7 +701,6 @@ declare module '*/assets/next/plain-own.js' {
   // The same parts the machine sends for the others, with a door in each press.
   export function accountsPage(answer: unknown): any
   export function reloadPart(stops: number, armed?: boolean): any
-  export function reloadSaid(stops: number): string
   export function reloadWarning(stops: number): string
   export function devicesPage(
     away: unknown,
@@ -880,7 +875,6 @@ declare module '*/assets/next/folds.js' {
   export function sectionsOf(rows: readonly Row[], place: Place): Section[]
   export function queuedIn(rows: readonly Row[], place: Place): number
   export function docsIn(rows: readonly Row[], place: Place): number
-  export function countOf(rows: readonly Row[], group: string, place?: Place | null): number
   export interface Counted {
     name: string
     need: number
@@ -959,8 +953,6 @@ declare module '*/assets/next/work.js' {
     aside: number
     agents: Agents
   }
-  export function queuesOf(store: Store, rows: readonly Row[], place: Place, now: number): Queues
-  export function countsSaid(all: { queued: number; aside: number; agents: Agents }): string
   export function checksOf(
     host: Host,
     now: number,
@@ -1352,8 +1344,6 @@ declare module '*/assets/next/frame.js' {
     announce: any
     update(view: unknown): void
   }
-  export function namedApart<T extends { key: string; name: string }>(limits: readonly T[]): T[]
-  export const RAIL_SCREENS: readonly string[]
   export const ASIDE_PX: number
   export function asideOf(at?: {
     left?: number
@@ -1503,7 +1493,6 @@ declare module '*/assets/next/inbox-press.js' {
     row: Record<string, any> | null,
     typed: Record<string, unknown>,
   ): Promise<{ ok: boolean; said: string }>
-  export const NOTHING_FOLLOWS: string
   export function unseenOf(
     rows: readonly unknown[],
     sent: Set<string>,

@@ -1,3 +1,81 @@
+/* Rules for the on-demand reading pane, moved from pane.css. */
+.persona-mark {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 var(--s2);
+  border: 1px dashed var(--line2);
+  border-radius: 11px;
+  color: var(--dim);
+  font-size: var(--fs2);
+  white-space: nowrap;
+}
+.persona-mark[hidden] {
+  display: none;
+}
+.facts {
+  display: grid;
+  gap: var(--s2);
+  padding-bottom: var(--s4);
+  border-bottom: 1px solid var(--line);
+}
+.state {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+}
+.state b {
+  font-weight: 600;
+}
+.facts dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  font-size: var(--fs2);
+}
+.facts dl > div {
+  display: flex;
+  gap: var(--s1);
+  min-width: 0;
+}
+.facts dt {
+  color: var(--dim);
+  flex: none;
+}
+.facts dd {
+  min-width: 0;
+}
+.facts dd a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.asked {
+  white-space: pre-wrap;
+  font-size: var(--fs3);
+  font-weight: 500;
+}
+.say-it {
+  min-width: 0;
+}
+.decide .cmdline {
+  flex: 0 1 auto;
+  min-height: 46px;
+  font: 400 var(--fs2) / 1.5 var(--mono);
+  background: var(--side);
+  padding: var(--s3) var(--s4);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow: auto;
+}
+@media (pointer: coarse) {
+  .facts dd a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
 /* An agent's screen: what is known of it, its work, its to-do list, and the
    search and the menu over them. */
 .mh .mtools {
@@ -601,7 +679,6 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 .is-line .head-state,
 .is-line .persona-mark,
 .is-line .todo > summary > .ic,
-.is-line .todo-now,
 .is-line.is-long .mtools .btn:first-child {
   display: none;
 }
@@ -615,12 +692,6 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 }
 .is-line .acts .btn {
   padding: 0 var(--s3);
-}
-.is-line .acts .btn.is-asked {
-  max-width: 104px;
-  padding: 0 var(--s2);
-  white-space: normal;
-  line-height: 1.2;
 }
 .is-line .head-came {
   flex-basis: 100%;
@@ -670,9 +741,6 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   padding: 0 var(--s1);
   border: 1px solid var(--line2);
   border-radius: var(--r);
-}
-.is-line .todo-word {
-  display: block;
 }
 /* What opens is under the line, and the work keeps the rest: at 360px of pane
    (the Duo's large screen under the top bar and the strip) its three lines. */

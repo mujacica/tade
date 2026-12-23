@@ -242,12 +242,6 @@ export function docsIn(rows, place) {
   return rows.filter((row) => row.kind === 'doc' && inFilter(place, row)).length
 }
 
-/** How many rows of a group there are, in the filter or anywhere. */
-export function countOf(rows, group, place = null) {
-  return rows.filter((row) => row.group === group && (place === null || inFilter(place, row)))
-    .length
-}
-
 const none = () => ({ need: 0, work: 0, queue: 0, rows: 0 })
 
 /** Every project anybody has open or has work in, with what needs you and what is working in it. */

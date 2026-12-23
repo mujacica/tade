@@ -149,25 +149,6 @@ export function onPlan(spend) {
 }
 
 /**
- * The age of a moment, and **the moment it is an age at**.
- *
- * `asOf` is the clock to count against: the device's own while the stream is
- * live, and **the server's last word when it is not**. So an unreachable page
- * draws `8m at 11:04` and keeps drawing it, instead of counting a dead
- * snapshot up towards an hour.
- *
- * Null in, null out: a task that has never moved has no age, and `0s` would be
- * a claim that it moved just now.
- */
-export function ageSaid(at, asOf, frozen = false) {
-  if (at === null || at === undefined || at === '') return null
-  const was = Date.parse(at)
-  if (Number.isNaN(was)) return null
-  const said = duration(Math.max(0, asOf - was))
-  return frozen ? `${said} at ${clockOf(new Date(asOf).toISOString())}` : said
-}
-
-/**
  * The time of day out of an ISO moment, in the reader's own zone.
  *
  * **The instant is the server's** — it came off the snapshot — so a phone with

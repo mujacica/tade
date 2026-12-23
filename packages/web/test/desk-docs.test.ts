@@ -18,7 +18,7 @@ import {
   wroteSaid,
 } from '../src/assets/next/docs.js'
 import { docsPaneOf } from '../src/assets/next/docs-pane.js'
-import { countOf, docsIn, everyRow, sectionsOf } from '../src/assets/next/folds.js'
+import { docsIn, everyRow, sectionsOf } from '../src/assets/next/folds.js'
 import { docIdOf, docOf, HOME, pathOf, placeOf } from '../src/assets/next/place.js'
 import { screensOf } from '../src/assets/next/screens.js'
 import { WHYS, whySaid } from '../src/assets/next/words.js'
@@ -38,6 +38,7 @@ import {
 } from './desk-docs-world.ts'
 import { fakeTade, noTade } from './fake-tade.ts'
 import { NOW, reach } from './fixtures.ts'
+import { countOf } from './uncalled-helpers.ts'
 
 // Documents and questions on the Desk: what the page works out, then its nodes
 // in the stand-in document, over the world's own documents. How they look is

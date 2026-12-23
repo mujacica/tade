@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BOUNDS } from '../src/acting.ts'
 import {
-  countOf,
   crossed,
   everyRow,
   GROUPS,
@@ -26,6 +25,7 @@ import type { SnapshotInput } from '../src/input.ts'
 import { projector } from '../src/reading.ts'
 import { deskInput } from './desk-world.ts'
 import { NOW, plan, reach, task } from './fixtures.ts'
+import { countOf } from './uncalled-helpers.ts'
 
 // What the Desk draws, from what the machine really sends: the world is put
 // through the same projection a phone gets, so a field this reads that nothing

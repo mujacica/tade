@@ -635,17 +635,8 @@ body.held .pane .scroll {
   padding: var(--s1) 0;
   border-bottom: 1px solid var(--line);
 }
-.machine-link .mc {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s1);
-  font-size: var(--fs2);
-}
 .machine-link:hover {
   background: var(--hover);
-}
-.machine-link.is-away {
-  color: var(--dim);
 }
 
 /* The machine rail is a column of its own only on a wide window with another
@@ -865,7 +856,7 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
     --h-foot: max(44px, 30px + var(--sab));
   }
   .footbar {
-    padding-bottom: max(0px, var(--sab) - 14px);
+    padding-bottom: max(0px, var(--sab) - var(--home-indicator));
   }
   /* The strip's edge is grabbed inside the strip, never over a row of what is above it. */
   .grip-orch {

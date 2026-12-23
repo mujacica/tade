@@ -9,7 +9,6 @@ import {
   closedWaiting,
   closedWaitingSaid,
   costSaid,
-  countsSaid,
   factsFor,
   finishedOf,
   type Host,
@@ -19,7 +18,6 @@ import {
   projectsView,
   projectView,
   type QueueView,
-  queuesOf,
   queueView,
 } from '../src/assets/next/work.js'
 import { dropOf, pressOn, queueActs, standingOn, waitersOn } from '../src/assets/next/work-acts.js'
@@ -29,6 +27,7 @@ import type { SnapshotInput } from '../src/input.ts'
 import { projector } from '../src/reading.ts'
 import { deskInput, deskQueue } from './desk-world.ts'
 import { checkTree, clock, desk, NOW, project, queued, reach, spend, task } from './fixtures.ts'
+import { countsSaid, queuesOf } from './uncalled-helpers.ts'
 
 // What the Queue, the Projects and a project's screen draw, and what they press:
 // over rows put through the projection a phone gets, so a field read here that

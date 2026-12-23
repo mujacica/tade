@@ -68,9 +68,6 @@ export function pathsIn(text, roots) {
 
 let held = []
 
-/** Where files open, as the machine said: none until it did, and none where it does not. */
-export const openRoots = () => held
-
 /** Ask the machine once where files open, and link what is drawn already. */
 export async function readRoots(ask) {
   const answer = await ask('GET', '/api/open/roots')

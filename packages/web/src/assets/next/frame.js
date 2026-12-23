@@ -37,9 +37,6 @@ const TABS = [
   { key: 'settings', word: 'Settings', icon: 'more', plain: true },
 ]
 
-/** The rail's three, in the order they stand down the right. */
-export const RAIL_SCREENS = TABS.filter((tab) => tab.key !== 'settings').map((tab) => tab.key)
-
 export function frameOf(ctx) {
   const top = topOf(ctx)
   const tabs = tabsOf(
@@ -310,19 +307,6 @@ function footOf() {
       classOn(live, 'is-live', view.isLive === true)
     },
   }
-}
-
-/** Sign-ins with their names told apart: one name twice is numbered. */
-export function namedApart(limits) {
-  const count = new Map()
-  for (const one of limits) count.set(one.name, (count.get(one.name) ?? 0) + 1)
-  const nth = new Map()
-  return limits.map((one) => {
-    if (count.get(one.name) < 2) return one
-    const n = (nth.get(one.name) ?? 0) + 1
-    nth.set(one.name, n)
-    return { ...one, name: `${one.name} (#${n})` }
-  })
 }
 
 /** The bars, rebuilt only when the set of them changes, so a press under a thumb stays. */

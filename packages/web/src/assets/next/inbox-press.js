@@ -84,9 +84,6 @@ export function rowPress(ctx, row, type) {
   return { word: one.word, does: open }
 }
 
-/** What closes a document with nothing to do, as the window's card says it. */
-export const NOTHING_FOLLOWS = 'Nothing follows'
-
 /**
  * What the card in front offers for one item (`inbox-card.js`), the way the
  * window's card does (`waitingAnswers`): `answers`, numbered, each `{ word,

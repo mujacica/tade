@@ -409,9 +409,6 @@ export const reloadWarning = (stops) =>
     ? 'Agents keep working, and the conversation carries on.'
     : `${stops === 1 ? '1 terminal is' : `${stops} terminals are`} open in this window. Reloading closes them. Agents keep working.`
 
-/** The old export, kept for callers of the original Settings part. */
-export const reloadSaid = reloadWarning
-
 /**
  * Reload Tade: the warning before the press, then one confirmation tap on the
  * count the machine answered. The first press only asks; `armed` says the

@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import {
-  arrivals,
-  attentionAfter,
-  iconWith,
-  noticeOf,
-  PULSE_MS,
-  titleSaid,
-} from '../src/assets/attention.js'
+import { attentionAfter, iconWith, noticeOf, titleSaid } from '../src/assets/attention.js'
 import { REMIND_MS } from '../src/assets/inbox-attention.js'
+import { arrivals, PULSE_MS } from './uncalled-helpers.ts'
 
 // The Inbox catching the person's eye: a pulse as something new arrives that
 // then settles, the count in the title and on the icon, and a notification
