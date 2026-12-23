@@ -92,10 +92,17 @@ describe('a touch screen', () => {
     })
   }
 
+  // The inset is kept inside what is at the bottom, never as a band of the body
+  // under it (phone.css), and only while the keyboard is down.
   it('keeps the home indicator clear without the bottom tabs, unless the keyboard is up', () => {
     const sheet = sheetFor({ width: 390, height: 844, pointer: 'coarse', scope: 'f' }, HAS)
-    expect(lastOf(sheet, '.still-body', 'padding-bottom')).toBe('var(--sab)')
-    expect(lastOf(sheet, '.keyboard-up .still-body', 'padding-bottom')).toBe('0')
+    expect(lastOf(sheet, '.still-body', 'padding-bottom')).toBeNull()
+    expect(sheet).toContain(
+      '.still-html.f:not(.keyboard-up) :is(.list, .side, .place-screen){padding-bottom: var(--sab)}',
+    )
+    expect(sheet).toContain(
+      '.still-html.f:not(.keyboard-up) :is(.tade .talk-dock, .pane > .dock){padding-bottom: max(var(--s2), var(--sab) - var(--s2))}',
+    )
   })
 
   it('on its side, inside an agent, gives it the top bar and the strip', () => {
@@ -188,7 +195,9 @@ describe('one navigation model', () => {
   it('stands the screens in a Duo’s strip at its foot, taking no width from the page', () => {
     const sheet = sheetFor({ width: 466, height: 678, pointer: 'coarse', scope: 'f' }, HAS)
     expect(sheet).toContain('.still-html.f.has-aside .still-body{--w-nav: 0px}')
-    expect(sheet).toMatch(/\.has-aside \.still-body > \.tabs\{[^}]*justify-content: flex-end/)
+    // At its foot, as the screens stand at every size, and nothing in the strip moves them.
+    expect(lastOf(sheet, '.still-body > .tabs', 'justify-content')).toBe('flex-end')
+    expect(sheet).not.toMatch(/\.has-aside \.still-body > \.tabs\{[^}]*justify-content/)
   })
 
   it('centres every box’s one line against its presses, in one rule for all of them', () => {
