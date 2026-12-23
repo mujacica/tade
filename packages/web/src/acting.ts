@@ -27,9 +27,11 @@ import type { Scope } from './surface.ts'
 //   decides whether and when an agent begins it — behind a pause, a full
 //   project and every hold. Every paired device is the person's own, and one
 //   could already ask Tade for the same work;
-// - no file path: every verb names a **task id** or a project's name, and the
-//   window works out where that task's own files are, so there is no path on
-//   the wire to contain, no `..` to refuse and no symlink to resolve;
+// - no file path but a file's inside a tree: every verb names a **task id** or
+//   a project's name, and the window works out where that task's own files
+//   are. The two that name a file in it — `save`, which writes all of one, and
+//   `review`, whose comments say which file they are on and only read git's
+//   hunk of it — take a `TreePath`, and the window confines it there again;
 // - no command, so nothing to run;
 // - a check is **run** by the project's name, its own commands and none of a
 //   device's; a red one is **overruled** by a reason that is written down, and
@@ -122,6 +124,35 @@ export interface SteerCall extends Target {
    * away.
    */
   said: string
+}
+
+/**
+ * One comment on a line of a task's change, as the page kept it: where it is,
+ * and what the person wrote there. **No hunk and no line of source**: the
+ * window reads git's own answer for that file again at the act and cuts the
+ * hunk out of it (`comments.ts`'s `hunkFor`), so what an agent is handed as
+ * its own work is what git says, never text a device sent as if git had.
+ */
+export interface ReviewLine {
+  /** The file, inside the task's tree, as git names it (`TreePath`). Read, never written. */
+  path: string
+  line: number
+  /** Which side of the change the number counts on: a line taken out has only the old one. */
+  side: 'new' | 'old'
+  /** The commit it was written on, or `''` for the change as it stands. */
+  commit: string
+  /** Exactly what was typed. */
+  words: string
+}
+
+/**
+ * Every comment written on a task's change, sent to its agent as **one**
+ * message: the Desk's Send all. A message into a running conversation, like
+ * `steer`, and refused where `steer` would be; what the message says is
+ * `@tade/app`'s `comments.ts`, the same as the window's own Send.
+ */
+export interface ReviewCall extends Target {
+  comments: readonly ReviewLine[]
 }
 
 /**
@@ -471,6 +502,8 @@ export interface WebActing extends PressActing {
   park(call: ParkCall, from: From): Promise<Outcome>
   answer(call: AnswerCall, from: From): Promise<Outcome>
   steer(call: SteerCall, from: From): Promise<Outcome>
+  /** Send the comments written on a task's change to its agent, as one message. */
+  review(call: ReviewCall, from: From): Promise<Outcome>
   queue(call: QueueCall, from: From): Promise<Outcome>
   done(call: DoneCall, from: From): Promise<Outcome>
   stop(call: StopAgentCall, from: From): Promise<Outcome>
@@ -788,7 +821,16 @@ export const BOUNDS = {
   reason: 1_000,
   /** A comment on a review. */
   comment: 10_000,
+  /**
+   * Every comment on the lines of one change, sent together (`review`): their
+   * words, all of them. Each is one `said` at most, and there are at most
+   * `REVIEW_MOST` of them, so a review is a few screens and never a brief.
+   */
+  review: 8_000,
 } as const
+
+/** How many lines of one change may be commented on and sent together. */
+export const REVIEW_MOST = 50
 
 /**
  * What a task's own revision is made of: **one field per thing a verb

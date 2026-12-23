@@ -602,6 +602,7 @@ describe('the sentences', () => {
       park: 'hold or release',
       answer: 'answer what an agent is waiting on',
       steer: 'tell one something',
+      review: 'send it your comments on the lines of its change',
       queue: 'queued work',
       done: 'mark work finished',
       stop: 'stop an agent',

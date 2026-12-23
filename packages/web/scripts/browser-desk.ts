@@ -108,6 +108,7 @@ const acting: WebActing = {
   merge: (call) => did('merge', call),
   comment: (call) => did('comment', call),
   save: (call) => did('save', call),
+  review: (call) => did('review', call),
   set: (call) => did('set', call),
   note: (call) => did('note', call),
   tool: (call) => did('tool', call),

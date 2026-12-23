@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { forbidden, keysIn } from '../src/fields.ts'
 import {
   blobOf,
   checksRev,
@@ -267,6 +268,30 @@ describe('the routes', () => {
       headers: { cookie: phone.cookie, origin: made.origin },
     })
     expect(post.status).toBeGreaterThanOrEqual(400)
+  })
+
+  it('answer a task’s change only when it is asked for, and never to be kept', async () => {
+    // The review's reading: what changed and each file's diff are their own
+    // answers, asked when the screen opens, `no-store`, and on no row.
+    const world = treesWorld()
+    const made = await start({}, { trees: { read: (kind, what) => world.read(kind, what) } })
+    const phone = await pair(made)
+    const get = (path: string) => ask(made, path, { headers: { cookie: phone.cookie } })
+    const task = encodeURIComponent('tally-billing/refund-emails')
+    const changes = await get(`/api/tree/changes?project=tally-billing&task=${task}`)
+    expect(changes.status).toBe(200)
+    const path = JSON.parse(changes.text).files[0]?.path
+    expect(typeof path).toBe('string')
+    const diff = await get(
+      `/api/tree/diff?project=tally-billing&task=${task}&path=${encodeURIComponent(path)}`,
+    )
+    expect(diff.status).toBe(200)
+    expect(JSON.parse(diff.text).words).not.toBe('')
+    for (const one of [changes, diff]) expect(one.headers['cache-control']).toBe('no-store')
+    // And a snapshot carries none of it, under any name.
+    const snapshot = await get('/api/snapshot')
+    expect(snapshot.text).not.toContain(JSON.parse(diff.text).words.slice(0, 40))
+    expect(forbidden(keysIn(JSON.parse(snapshot.text)))).toEqual([])
   })
 
   it('say it is not read, where this Tade reads none', async () => {

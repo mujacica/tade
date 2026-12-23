@@ -720,7 +720,26 @@ declare module '*/assets/next/tree-line.js' {
     words: string,
   ): string
   export function commentsName(key: string): string
-  export function commentsSaid(comments: readonly { at: string; words: string }[]): string
+  export const REVIEW_MOST: number
+  export const REVIEW_WORDS_MOST: number
+  export const COMMENT_MOST: number
+  export interface ReviewLine {
+    path: string
+    line: number
+    side: 'new' | 'old'
+    commit: string
+    words: string
+  }
+  export function placeOf(at: string): Omit<ReviewLine, 'words'> | null
+  export function reviewOf(comments: readonly { name?: string; at: string; words: string }[]): {
+    comments: ReviewLine[]
+    names: (string | undefined)[]
+    over: string | null
+  }
+}
+
+declare module '*/assets/next/tree-files.js' {
+  export const WIDE: string
 }
 
 declare module '*/assets/next/tree-edit.js' {
@@ -784,10 +803,17 @@ declare module '*/assets/next/trees.js' {
     now: number | null
   }
   export function freshDiff(): DiffAt
-  export function diffRows(
-    words: string,
-    at: DiffAt,
-  ): { kind: string; old: number | null; now: number | null; words: string; line?: number }[]
+  export function diffRows(words: string, at: DiffAt): DiffRow[]
+  export interface DiffRow {
+    kind: string
+    old: number | null
+    now: number | null
+    words: string
+    line?: number
+  }
+  export function splitRows(
+    rows: readonly DiffRow[],
+  ): ({ old: DiffRow | null; now: DiffRow | null } | { whole: DiffRow })[]
   export function tagSaid(file: Body): string
   export function linesSaid(n: number | null, sign: string): string
   export function changesSaid(page: Body): string

@@ -1,11 +1,14 @@
 import { printable } from '@tade/core/pure'
+import type { DiffLine } from '../../diff.ts'
 import { fileText } from '../../highlight.ts'
+import { shift } from '../../hits.ts'
 import { blank, box, type Drawn, Row } from '../../ui.ts'
 import { TAB } from '../../viewer.ts'
 import { COMMENTED, commentBar, toLabel } from '../comment.ts'
 import type { PanelContext } from '../context.ts'
 import { changesIn } from '../file/inline.ts'
 import { BAR, column, type Line, panelSize } from '../frame.ts'
+import { ONE_SIDE, type SideRow, sidesOf, TWO_SIDES, twoSides } from './sides.ts'
 import { changeAt, type DiffPanel, keptOn } from './state.ts'
 
 // How the patch reader looks: git's answer for one file, the line the keyboard
@@ -13,8 +16,12 @@ import { changeAt, type DiffPanel, keptOn } from './state.ts'
 // where each change is marked on the bar, and under it the comment box or what
 // the marked line's comment says. What a key does is beside this in `state.ts`.
 
-/** How big the patch reader is: as wide as is worth reading, as tall as the window. */
-const SIZE = { max: 96 }
+/**
+ * How big the patch reader is: as wide as is worth reading, as tall as the
+ * window — and twice as wide where the terminal is wide enough for what was
+ * there to stand beside what is (`sides.ts`).
+ */
+const sizeFor = (width: number) => (twoSides(width) ? TWO_SIDES : ONE_SIDE)
 
 /** Its foot: what the marked line says, then the buttons and the keys. */
 const FOOT = 2
@@ -24,12 +31,13 @@ const FOOT = 2
  * keys need the same number, to put a change a few lines down the view.
  */
 export function diffBody(width: number, height: number): number {
-  return Math.max(1, panelSize({ width, height }, SIZE).rows - FOOT)
+  return Math.max(1, panelSize({ width, height }, sizeFor(width)).rows - FOOT)
 }
 
 export function diff(panel: DiffPanel, ctx: PanelContext): Drawn {
   const { skin } = ctx
-  const { width, rows: tall } = panelSize(ctx, SIZE)
+  const two = twoSides(ctx.width)
+  const { width, rows: tall } = panelSize(ctx, sizeFor(ctx.width))
   // The diff keeps a column for its bar: it is the one panel where how far
   // through a file you are is most of what you want to know.
   const inner = width - 2 - BAR
@@ -53,19 +61,15 @@ export function diff(panel: DiffPanel, ctx: PanelContext): Drawn {
     // A changed file's lines are its author's, an agent's as often as not:
     // drawn as text, a tab as wide as the viewer draws one.
     const said = (text: string) => fileText(text).replaceAll('\t', TAB)
-    parsed.lines.forEach((line, at) => {
-      const r = row().space()
-      if (line.kind === 'hunk') {
-        r.text(said(line.text), skin.hint)
-        rows.push(r.build())
-        return
-      }
+    const lines = parsed.lines
+    // One of git's lines as a half of a row, or as all of it: the mark column
+    // (where the keyboard is, else whether a comment is kept here — the same
+    // column, so lighting one moves nothing), its number, its sign and its words.
+    const lineOn = (r: Row, line: DiffLine, at: number) => {
       const on = panel.at === at
       const number = String((line.kind === 'remove' ? line.old : line.new) ?? '').padStart(
         numberWidth,
       )
-      // The mark column: where the keyboard is, else whether a comment is
-      // kept here — the same column, so lighting one moves nothing.
       const mark = on ? '▶' : keptOn(line, here) ? COMMENTED : ' '
       r.text(mark, on || mark === COMMENTED ? skin.signal : skin.hint)
         .text(number, skin.hint)
@@ -73,17 +77,58 @@ export function diff(panel: DiffPanel, ctx: PanelContext): Drawn {
       const sign = line.kind === 'add' ? '+ ' : line.kind === 'remove' ? '- ' : '  '
       const tone =
         line.kind === 'add' ? skin.done : line.kind === 'remove' ? skin.bad : (t: string) => t
-      r.text(`${sign}${said(line.text)}`, tone)
-      const built = r.build()
-      // The whole line is something to press: it is where a comment goes.
-      rows.push({
-        text: on ? skin.selected(built.text) : built.text,
-        hits: [
-          ...built.hits,
-          { row: 0, from: 0, to: inner - 1, target: { kind: 'control', id: `line:${at}` } },
-        ],
-      })
+      return r.text(`${sign}${said(line.text)}`, tone)
+    }
+    // The whole of a line is something to press: it is where a comment goes.
+    const pressed = (at: number, from: number, to: number) => ({
+      row: 0,
+      from,
+      to,
+      target: { kind: 'control' as const, id: `line:${at}` },
     })
+    const heading = (line: DiffLine) => row().space().text(said(line.text), skin.hint).build()
+    if (!two) {
+      lines.forEach((line, at) => {
+        if (line.kind === 'hunk') {
+          rows.push(heading(line))
+          return
+        }
+        const built = lineOn(row().space(), line, at).build()
+        rows.push({
+          text: panel.at === at ? skin.selected(built.text) : built.text,
+          hits: [...built.hits, pressed(at, 0, inner - 1)],
+        })
+      })
+    } else {
+      // Side by side: what was there on the left, what is on the right.
+      const half = Math.floor((inner - 2) / 2)
+      const rest = inner - 2 - half
+      const side = (at: number | null, room: number) => {
+        const line = at === null ? undefined : lines[at]
+        const r = new Row(room, skin, ctx.pointer)
+        return at === null || !line ? r.build() : lineOn(r, line, at).build()
+      }
+      for (const one of sidesOf(lines, true).rows as SideRow[]) {
+        if ('whole' in one) {
+          const line = lines[one.whole]
+          if (line) rows.push(heading(line))
+          continue
+        }
+        const left = side(one.old, half)
+        const right = side(one.new, rest)
+        const text = ` ${left.text}${skin.chrome('│')}${right.text}`
+        const on = panel.at !== null && (panel.at === one.old || panel.at === one.new)
+        rows.push({
+          text: on ? skin.selected(text) : text,
+          hits: [
+            ...shift(left.hits, 0, 1),
+            ...shift(right.hits, 0, half + 2),
+            ...(one.old === null ? [] : [pressed(one.old, 0, half)]),
+            ...(one.new === null ? [] : [pressed(one.new, half + 2, inner - 1)]),
+          ],
+        })
+      }
+    }
   }
   const drafted = ctx.comments?.total ?? 0
   const kept = keptOn(panel.at === null ? undefined : parsed?.lines[panel.at], here)
@@ -94,6 +139,17 @@ export function diff(panel: DiffPanel, ctx: PanelContext): Drawn {
   // the colour a panel says things in, because the press did something other
   // than the one before it did.
   const among = parsed ? changeAt(panel, parsed.lines) : null
+  // Where the line the keyboard is on and every change are among the rows
+  // drawn: git's own lines one under the other, and fewer rows side by side.
+  const placed = sidesOf(parsed && !parsed.binary ? parsed.lines : [], two)
+  const rowAt = panel.at === null ? null : (placed.rowOf[panel.at] ?? panel.at)
+  const rowMarks = two
+    ? changes.map((one) => ({
+        ...one,
+        from: placed.rowOf[one.from] ?? one.from,
+        to: (placed.rowOf[one.to - 1] ?? one.to - 1) + 1,
+      }))
+    : changes
   const position = (r: Row) =>
     among
       ? r.right((on) =>
@@ -135,8 +191,8 @@ export function diff(panel: DiffPanel, ctx: PanelContext): Drawn {
         lines: rows,
         width: inner,
         scroll: panel.scroll,
-        chosen: panel.following && panel.at !== null ? { from: panel.at, to: panel.at } : null,
-        marks: changes,
+        chosen: panel.following && rowAt !== null ? { from: rowAt, to: rowAt } : null,
+        marks: rowMarks,
       },
       foot: [
         said,

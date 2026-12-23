@@ -396,6 +396,17 @@
 .dl.is-del .dl-s {
   color: var(--del);
 }
+/* Side by side on a wide screen: what was there on the left, what is on the right. */
+.dlp {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.dlp > .dl + .dl {
+  border-left: 1px solid var(--line);
+}
+.dl.is-none {
+  background: color-mix(in srgb, var(--dim) 6%, transparent);
+}
 .dl.is-at,
 .dl.is-note {
   display: block;

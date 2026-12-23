@@ -346,6 +346,16 @@ describe('what it caches, and what it will not', () => {
     expect(await worker.ask('https://machine.example/api/stream')).toBeNull()
     expect(await worker.ask('https://machine.example/api/devices')).toBeNull()
     expect(await worker.ask('https://machine.example/api/act/park', { method: 'POST' })).toBeNull()
+    // A task's change, read to review it: source, and never a copy on the phone.
+    expect(
+      await worker.ask('https://machine.example/api/tree/changes?project=a&task=a/b'),
+    ).toBeNull()
+    expect(
+      await worker.ask('https://machine.example/api/tree/diff?project=a&task=a/b&path=x.ts'),
+    ).toBeNull()
+    expect(
+      await worker.ask('https://machine.example/api/act/review', { method: 'POST' }),
+    ).toBeNull()
     expect(await worker.ask('https://elsewhere.example/assets/boot.js')).toBeNull()
     expect(
       await worker.ask('https://machine.example/assets/next/desk.css', { method: 'POST' }),

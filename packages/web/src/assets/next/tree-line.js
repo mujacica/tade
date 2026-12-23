@@ -1,8 +1,8 @@
 // One line of a file or of a change, told to the agent whose work it is: which
 // lines can be pressed, and what is written before it goes in that agent's box —
-// or kept as a comment on that line, with the others on its work, until all of
-// them are sent to it as one message by a press of their own. Nothing else is
-// sent from here: words put in the box wait there until Send is pressed.
+// or kept as a comment on that line, a draft until Send all sends them all as
+// one `review`. Nothing else is sent from here: words put in the box wait
+// there until Send is pressed.
 // Read once there is a line to press (`tree-screen.js`), not with the page.
 
 import { classOn, el, into, textIn } from '../dom.js'
@@ -11,7 +11,11 @@ import { NOT_KEPT } from './composer.js'
 import { button } from './make.js'
 import { dialogOf } from './over.js'
 import { boxesOf, boxName } from './unsent.js'
-import { STEER_MOST } from './words.js'
+
+/** `REVIEW_MOST`, `BOUNDS.review` and `BOUNDS.said`. */
+export const REVIEW_MOST = 50
+export const REVIEW_WORDS_MOST = 8_000
+export const COMMENT_MOST = 2_000
 
 /** What goes in the box: where the line is, and what the person says of it. */
 export function lineSaid({ path, line, removed = false, sha = '' }, words) {
@@ -24,10 +28,34 @@ export function lineSaid({ path, line, removed = false, sha = '' }, words) {
 export const commentsName = (key) => boxName(key, 'comment')
 const commentName = (key, of) => boxName(key, 'comment', lineSaid(of, ''))
 
-/** The one message all of an agent's comments go in, in the order they were made. */
-export function commentsSaid(comments) {
-  const lines = comments.map((one) => `${one.at}${one.words.trim()}`)
-  return `Comments on your work, one a line:\n${lines.join('\n')}`
+/** Where a comment is, out of what it is kept under (`lineSaid` of no words), or null. */
+export function placeOf(at) {
+  const got = /^(.*):(\d+)( \(removed\))?(?: in ([0-9a-f]{7,40}))?: $/s.exec(at)
+  if (got === null || got[1] === '') return null
+  return { path: got[1], line: Number(got[2]), side: got[3] ? 'old' : 'new', commit: got[4] ?? '' }
+}
+
+/** What Send all sends: where each is and the words, never a line; and why not (`over`). */
+export function reviewOf(comments) {
+  const sent = []
+  const names = []
+  for (const one of comments) {
+    const at = placeOf(one.at)
+    if (at === null) continue
+    sent.push({ ...at, words: one.words })
+    names.push(one.name)
+  }
+  const words = sent.reduce((all, one) => all + one.words.length, 0)
+  const long = sent.find((one) => one.words.length > COMMENT_MOST)
+  const over =
+    sent.length > REVIEW_MOST
+      ? `${sent.length - REVIEW_MOST} comments too many: take some out.`
+      : long !== undefined
+        ? `${long.path}:${long.line} is ${long.words.length - COMMENT_MOST} characters too long.`
+        : words > REVIEW_WORDS_MOST
+          ? `${words - REVIEW_WORDS_MOST} characters too long: say less.`
+          : null
+  return { comments: sent, names, over }
 }
 
 /** A kept comment as it is drawn and sent: where it is, from its name, and its words. */
@@ -228,8 +256,8 @@ function lineDialog(ctx) {
 
 /**
  * One agent's comments on its work, over the screen: each where it is, with a
- * press to take it out, and one press that sends all of them as one message
- * (`steer`) where it may be told something now. Sent, they are cleared.
+ * press to take it out, and Send all (`review`) where it may be told something
+ * now. Sent, they are cleared.
  */
 function commentsBar(ctx, boxes) {
   const node = el('section', { class: 'wcomments', attrs: { 'aria-label': 'Your comments' } })
@@ -249,17 +277,19 @@ function commentsBar(ctx, boxes) {
   async function sent() {
     if (at?.can !== true || sending) return
     const comments = all()
-    const said = commentsSaid(comments)
-    if (comments.length === 0 || said.length > STEER_MOST) return
+    const review = reviewOf(comments)
+    if (review.comments.length === 0 || review.over !== null) return
     sending = true
     left = { said: 'Sending…', bad: false }
     draw()
     const { row } = at
-    const got = await press(ctx, row, 'steer', { said })
+    const got = await press(ctx, row, 'review', { comments: review.comments })
     sending = false
     // Only what was sent is cleared: one added while it went stays.
+    const went = new Set(review.names)
     if (got.ok)
-      for (const one of comments) if (boxes.words(one.name) === one.words) boxes.keep(one.name, '')
+      for (const one of comments)
+        if (went.has(one.name) && boxes.words(one.name) === one.words) boxes.keep(one.name, '')
     left = { said: got.said, bad: !got.ok }
     draw()
     ctx.paint?.()
@@ -291,15 +321,13 @@ function commentsBar(ctx, boxes) {
         ),
       ),
     )
-    const over = commentsSaid(comments).length - STEER_MOST
-    textIn(send.querySelector('.btn-words'), `Send them to ${at.row.name}`)
+    const { over } = reviewOf(comments)
+    textIn(send.querySelector('.btn-words'), `Send all to ${at.row.name}`)
     send.hidden = !at.can || comments.length === 0
-    send.disabled = sending || over > 0
+    send.disabled = sending || over !== null
     const said = !at.can
       ? `It cannot be sent them now${at.why === '' ? '' : `: ${at.why}`}.`
-      : over > 0
-        ? `${over} characters too long for one message: take some out, or say less.`
-        : ''
+      : (over ?? '')
     textIn(why, said)
     why.hidden = said === '' || comments.length === 0
     textIn(came, left.said)
@@ -314,7 +342,7 @@ function commentsBar(ctx, boxes) {
       const was = at?.row.key
       if (row === null || row?.task === undefined) at = null
       else {
-        const can = standing(row, 'steer', ctx.session())
+        const can = standing(row, 'review', ctx.session())
         at = { row, can: can.kind === 'yes', why: can.why }
       }
       if (at?.row.key !== was) left = { said: '', bad: false }

@@ -156,6 +156,8 @@ export interface PanelInputs {
   diffRows?: readonly InlineRow[] | null
   /** What git said about the file the patch reader is on: which lines are lines, and which hunks. */
   patch?: ParsedDiff | null
+  /** The patch reader is drawn side by side, so its view counts rows of pairs (`sides.ts`). */
+  sides?: boolean
   /** The comments kept on the file a diff panel is showing, for writing on a line again. */
   comments?: readonly LineComment[]
   /** How many comments the review holds in all: what Send sends. */

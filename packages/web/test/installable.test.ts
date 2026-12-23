@@ -454,7 +454,12 @@ describe('the real folder', () => {
     // read later; the first visit takes only its buttons (`make.js`'s
     // `linkButton`, which reads the rest on the press): about 0.12 KiB there.
     // 107.6 KiB measured.
-    expect(after).toBeLessThan(108 * 1024)
+    // 109 KiB with Review on Away (roam P2, 2026-12-23): a change side by side
+    // on a wide screen (`splitRows`, `tree-files.js`) and Send all as one
+    // `review` act read back from the drafts (`tree-line.js`), about 1 KiB, all
+    // of it read when a change is opened; the first visit takes only the pair's
+    // few lines of `tree.css`. 108.4 KiB measured.
+    expect(after).toBeLessThan(109 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -560,6 +565,7 @@ describe('the real folder', () => {
     // 395 KiB with Settings' five groups (above): about 1 KiB, 394.6 KiB measured.
     // 396 KiB to leave the phone update banners (4dfc14d22) headroom: 404,477
     // bytes measured, 1,027 below the bound rather than 3.
-    expect(wire).toBeLessThan(396 * 1024)
+    // 397 KiB with Review on Away (roam P2, above): about 1 KiB, 396.7 KiB measured.
+    expect(wire).toBeLessThan(397 * 1024)
   })
 })

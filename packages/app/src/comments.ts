@@ -27,7 +27,16 @@ export interface LineComment {
   line: number
   /** Which side of the change that number counts on: a line taken out has only the old one. */
   side: 'new' | 'old'
-  /** The hunk it was written on, as unified lines — or the line alone, where git drew none round it. */
+  /**
+   * The commit it was written on, where it was one commit's lines and not the
+   * change as it stands: a page's Commits screen. Absent or `''` is the change.
+   */
+  commit?: string
+  /**
+   * The hunk it was written on, as unified lines — or the line alone, where git
+   * drew none round it; empty where git could not be asked again for it (a
+   * comment sent from away, whose file has gone), and then nothing is fenced.
+   */
   hunk: readonly string[]
   /** Exactly what was typed. Never trimmed inside, never reworded. */
   words: string
@@ -66,17 +75,27 @@ export function hunkFor(
   return [...heading, ...lines.slice(from, to + 1).map((one) => `${signs[one.kind]}${one.text}`)]
 }
 
-/** Where a comment is, as somebody would type it: `path:line`, and which side where it is the old. */
-export function anchorOf(comment: Pick<LineComment, 'path' | 'line' | 'side'>): string {
-  return `${comment.path}:${comment.line}${comment.side === 'old' ? ' (a line taken out)' : ''}`
+/**
+ * Where a comment is, as somebody would type it: `path:line`, which side where
+ * it is the old, and the commit where it was one commit's.
+ */
+export function anchorOf(comment: Pick<LineComment, 'path' | 'line' | 'side' | 'commit'>): string {
+  const side = comment.side === 'old' ? ' (a line taken out)' : ''
+  const commit = comment.commit ? ` in ${comment.commit.slice(0, 7)}` : ''
+  return `${comment.path}:${comment.line}${side}${commit}`
 }
 
+type Place = Pick<LineComment, 'task' | 'path' | 'line' | 'side' | 'commit'>
+
 /** Whether two places in one review are the same line, so one comment stands for it. */
-export function sameLine(
-  a: Pick<LineComment, 'task' | 'path' | 'line' | 'side'>,
-  b: Pick<LineComment, 'task' | 'path' | 'line' | 'side'>,
-): boolean {
-  return a.task === b.task && a.path === b.path && a.line === b.line && a.side === b.side
+export function sameLine(a: Place, b: Place): boolean {
+  return (
+    a.task === b.task &&
+    a.path === b.path &&
+    a.line === b.line &&
+    a.side === b.side &&
+    (a.commit ?? '') === (b.commit ?? '')
+  )
 }
 
 /**
@@ -133,12 +152,21 @@ export function forTade(comments: readonly LineComment[]): { about: string; word
   return { about, words: comments.map((comment, at) => `${mark(at)}${comment.words}`).join('\n') }
 }
 
+/** Where comments were written: the window here, or the Desk from a device (`review`). */
+export type CommentedIn = 'window' | 'desk'
+
+const IN: Record<CommentedIn, string> = { window: 'in Tade’s window', desk: 'on Tade’s Desk' }
+
 /**
  * What an agent is told for comments sent straight to it: each anchor, its
  * hunk, and the words under it as they were written. A comment on another
  * agent's change says whose, because it is not the work this one did.
  */
-export function forAgent(comments: readonly LineComment[], agent: string): string {
+export function forAgent(
+  comments: readonly LineComment[],
+  agent: string,
+  where: CommentedIn = 'window',
+): string {
   const many = comments.length > 1
   const each = comments.map((comment) =>
     [
@@ -148,7 +176,7 @@ export function forAgent(comments: readonly LineComment[], agent: string): strin
     ].join('\n'),
   )
   return [
-    `The person reviewing your work commented on ${many ? `${comments.length} lines` : 'a line'} of a diff in Tade’s window. Their words are under each hunk, as they wrote them.`,
+    `The person reviewing your work commented on ${many ? `${comments.length} lines` : 'a line'} of a diff ${IN[where]}. Their words are under each hunk, as they wrote them.`,
     ...each,
   ].join('\n\n')
 }
@@ -161,8 +189,10 @@ export function saidOf(comments: readonly LineComment[]): string {
 /**
  * Lines in a code fence that none of them can close: one backtick longer than
  * the longest run in them, because a hunk of Markdown has fences of its own.
+ * No lines are no fence.
  */
 function fenced(lines: readonly string[]): string[] {
+  if (lines.length === 0) return []
   const longest = Math.max(0, ...lines.map((line) => Math.max(0, ...runsOf(line))))
   const fence = '`'.repeat(Math.max(3, longest + 1))
   return [`${fence}diff`, ...lines, fence]

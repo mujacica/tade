@@ -22,6 +22,7 @@ import { type Lifecycle, lifecycleActing, projectSeen } from './web-lifecycle.ts
 import type { PlainActing } from './web-plain-acts.ts'
 import { type PressDoors, pressActing } from './web-presses.ts'
 import { queueActing } from './web-queue.ts'
+import { reviewActing } from './web-review.ts'
 import { saveActing } from './web-save.ts'
 import { withStartSizes } from './web-start-size.ts'
 
@@ -186,6 +187,8 @@ function actingFor(deps: Halving): ServerOptions['acting'] {
     ...finishActing(deps.finish),
     // A file edited on a page, written over the same trees the page read it from.
     ...saveActing(deps.finish),
+    // Comments on a change's lines, said with the hunks read out of those trees again.
+    ...reviewActing({ ...doors, held: deps.finish.held }),
     ...deps.plain,
     ...pressActing({ ...doors, presses: deps.presses }),
   }

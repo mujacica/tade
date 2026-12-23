@@ -15,6 +15,7 @@ import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
 import { selectAgent } from '../machines.ts'
 import { atOffset, shownName, toggleFolder, viewLane } from '../model.ts'
+import { twoSides } from '../panels/diff/sides.ts'
 import { type DiffPanel, diffPanel } from '../panels/diff/state.ts'
 import { diffBody } from '../panels/diff/view.ts'
 import {
@@ -138,7 +139,11 @@ export class Files implements Subject {
       branches: this.branchRows,
       ...(panel?.kind === 'file' ? { diffRows: this.viewed.rows(panel.edit) } : {}),
       ...(panel?.kind === 'diff'
-        ? { patch: this.diff, body: diffBody(this.deps.size().columns, this.deps.size().rows) }
+        ? {
+            patch: this.diff,
+            body: diffBody(this.deps.size().columns, this.deps.size().rows),
+            sides: twoSides(this.deps.size().columns),
+          }
         : {}),
       ...(file ? { body: file.rows, columns: file.columns } : {}),
     }

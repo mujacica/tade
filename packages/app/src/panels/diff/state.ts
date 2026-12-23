@@ -5,6 +5,7 @@ import { type Composing, composeKey, composeOn, nextTo } from '../comment.ts'
 import { changesIn } from '../file/inline.ts'
 import { pageBy } from '../frame.ts'
 import { close, type PanelOutcome, scrolled, stay } from '../outcome.ts'
+import { lineAtRow, sidesOf } from './sides.ts'
 
 // The patch reader: a task's changed files, read-only, one at a time — and the
 // one line of it the keyboard is on, which is what a comment is written on.
@@ -72,13 +73,13 @@ export function diffKey(
     // The first press lands on the first change in view; after that, a line at a time.
     const at =
       panel.at === null
-        ? firstChanged(lines, panel.scroll)
+        ? firstChanged(lines, topLine(lines, panel.scroll, inputs))
         : stepLine(lines, panel.at, key === 'up' ? -1 : 1)
     return stay(at === null ? panel : { ...panel, at, following: true, wrapped: null })
   }
   if (key === 'n' || key === 'ctrl+n' || key === 'p' || key === 'ctrl+p') {
     const back = key === 'p' || key === 'ctrl+p'
-    return stay(toChange(panel, lines, back, inputs.body))
+    return stay(toChange(panel, lines, back, inputs.body, inputs.sides === true))
   }
   if (key === 'c' || key === 'ctrl+r') return stay(writeOn(panel, lines, panel.at, inputs))
   if (key === 's' && (inputs.drafted ?? 0) > 0) {
@@ -150,7 +151,7 @@ function writeOn(
   asked: number | null,
   inputs: PanelInputs,
 ): DiffPanel {
-  const at = asked ?? firstChanged(lines, panel.scroll)
+  const at = asked ?? firstChanged(lines, topLine(lines, panel.scroll, inputs))
   const line = at === null ? undefined : lines[at]
   if (at === null || !line || line.kind === 'hunk') return panel
   const side = line.kind === 'remove' ? 'old' : 'new'
@@ -165,6 +166,11 @@ function writeOn(
       inputs.commentTo?.[0]?.to,
     ),
   }
+}
+
+/** The first of git's lines on the row at the top of the view: the row itself, one under the other. */
+function topLine(lines: readonly DiffLine[], scroll: number, inputs: PanelInputs): number {
+  return inputs.sides === true ? lineAtRow(sidesOf(lines, true), scroll) : scroll
 }
 
 /** The next line that is a line, one way or the other, or null at either end. */
@@ -198,13 +204,19 @@ function toChange(
   lines: readonly DiffLine[],
   back: boolean,
   body: number | undefined,
+  two = false,
 ): DiffPanel {
   const changes = changesIn(lines)
   if (changes.length === 0) return panel
-  const room = Math.max(1, body ?? lines.length)
-  const top = Math.max(0, Math.min(panel.scroll, lines.length - room))
+  // The view is rows of the drawing, which are git's lines where they are one
+  // under the other and fewer where they are side by side.
+  const sides = sidesOf(lines, two)
+  const total = sides.rows.length
+  const room = Math.max(1, body ?? total)
+  const top = Math.max(0, Math.min(panel.scroll, total - room))
+  const first = lineAtRow(sides, top)
   // From the top of the view, a change on its first line is the next one.
-  const here = panel.at ?? (back ? top : top - 1)
+  const here = panel.at ?? (back ? first : first - 1)
   let index = back
     ? changes.findLastIndex((one) => one.from < here)
     : changes.findIndex((one) => one.from > here)
@@ -212,7 +224,7 @@ function toChange(
   if (wrapped) index = back ? changes.length - 1 : 0
   const at = changes[index]?.from ?? 0
   const lead = Math.min(3, Math.floor((room - 1) / 2))
-  const scroll = Math.max(0, Math.min(at - lead, lines.length - room))
+  const scroll = Math.max(0, Math.min((sides.rowOf[at] ?? at) - lead, total - room))
   return { ...panel, at, following: true, scroll, wrapped: wrapped ? at : null }
 }
 

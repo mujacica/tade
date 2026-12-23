@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { From, Outcome, ParkCall, WebActing } from '../src/acting.ts'
-import { BOUNDS, projectRev, taskRev } from '../src/acting.ts'
+import { BOUNDS, projectRev, REVIEW_MOST, taskRev } from '../src/acting.ts'
 import { clockRev, queueRev } from '../src/desk.ts'
 import { BODY_MAX } from '../src/request.ts'
 import {
@@ -30,6 +30,8 @@ import {
   QUEUES,
   REMOVE,
   RENAME,
+  REVIEW,
+  REVIEW_BODY_MOST,
   SAVE,
   SAVE_BODY_MOST,
   START,
@@ -119,6 +121,13 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   merge: { ...PROJECT, review: 412, confirm: true },
   comment: { ...PROJECT, review: 412, thread: 'PRRT_x', as: 'mona', words: 'the words typed' },
   save: { ...PROJECT, task: '', path: 'src/a.ts', text: 'the file typed\n', was: 'b'.repeat(40) },
+  review: {
+    ...EVERY,
+    comments: [
+      { path: 'src/a.ts', line: 3, side: 'new', commit: '', words: 'the comment typed' },
+      { path: 'src/a.ts', line: 2, side: 'old', commit: 'abc1234', words: 'and another' },
+    ],
+  },
   set: { ...MACHINE, setting: 'workers.harness', value: 'the value typed' },
   note: { ...MACHINE, change: 'add', note: '', words: 'the note typed', scope: '' },
   tool: { ...MACHINE, kind: 'server', name: 'linear', on: false },
@@ -308,6 +317,8 @@ describe('the verb table', () => {
         ['comment', 'projects'],
         // A project's files are what everybody's work is made of.
         ['save', 'projects'],
+        // Comments on a change are one message into a running conversation, as `steer` is.
+        ['review', 'steer'],
         // About this machine, and two more about a project.
         ['set', 'projects'],
         ['note', 'steer'],
@@ -770,15 +781,74 @@ describe('the Desk\u2019s verbs', () => {
     )
   })
 
-  it('takes a body as long as all of a file, and only for a save', () => {
+  it('takes a body as long as all of a file only for a save, and every comment of a review', () => {
     const route = ACTS.find((one) => one.verb === 'save')
     expect(route?.most).toBe(SAVE_BODY_MOST)
     // Every byte of a file escaped, at its longest, still fits.
     expect(JSON.stringify({ text: '\u0001'.repeat(SOURCE_MOST) }).length).toBeLessThan(
       SAVE_BODY_MOST,
     )
-    for (const one of ACTS) if (one.verb !== 'save') expect(one.most, one.name).toBeUndefined()
+    expect(ACTS.find((one) => one.verb === 'review')?.most).toBe(REVIEW_BODY_MOST)
+    for (const one of ACTS)
+      if (one.verb !== 'save' && one.verb !== 'review') expect(one.most, one.name).toBeUndefined()
     expect(SAVE_BODY_MOST).toBeGreaterThan(BODY_MAX)
+    // Every comment there may be, each with as long a path and as many words as it may have.
+    const most = {
+      ...BODIES.review,
+      comments: Array.from({ length: REVIEW_MOST }, (_, n) => ({
+        path: `${'d/'.repeat(999)}${n}`,
+        line: 9_999_999,
+        side: 'old',
+        commit: 'f'.repeat(40),
+        words: n === 0 ? '\u0001'.repeat(BOUNDS.review) : '',
+      })),
+    }
+    expect(JSON.stringify(most).length).toBeLessThan(REVIEW_BODY_MOST)
+  })
+
+  it('sends a review’s comments where each is and as typed, and says only how many', () => {
+    const body = bodyFor(REVIEW)
+    const got = REVIEW.read(body)
+    if (!got.ok) throw new Error('a review was refused')
+    expect(got.asked.verb).toBe('review')
+    expect(got.asked.task).toBe(EVERY.task)
+    expect(got.asked.said).toBe('sent its agent 2 comments on its change')
+    expect(got.asked.said).not.toContain('typed')
+    const calls: unknown[] = []
+    void got.asked.run(
+      actingStub({
+        review: (call) => {
+          calls.push(call)
+          return Promise.resolve({ did: true, rev: 'r', said: 'sent' })
+        },
+      }),
+      { how: 'remote', device: '00112233445566aa' },
+    )
+    expect(calls).toEqual([{ task: EVERY.task, was: EVERY.was, comments: body.comments }])
+    // Other words are another act; the same words in another order of keys are not.
+    const other = REVIEW.read({
+      ...body,
+      comments: [{ ...(body.comments as object[])[0], words: 'x' }],
+    })
+    expect(other.ok && boundTo('00112233445566aa', other.asked)).not.toBe(
+      boundTo('00112233445566aa', got.asked),
+    )
+    const comment = (over: object) => ({ ...(body.comments as object[])[0], ...over })
+    const refused = [
+      [],
+      [comment({ line: 0 })],
+      [comment({ side: 'both' })],
+      [comment({ commit: 'HEAD' })],
+      [comment({ path: '../outside.ts' })],
+      [comment({ path: '.git/config' })],
+      [comment({ words: '   ' })],
+      [comment({ hunk: ['+source'] })],
+      // One comment a line: two on one are one changed, as the window keeps them.
+      [comment({}), comment({ words: 'again' })],
+      Array.from({ length: REVIEW_MOST + 1 }, (_, n) => comment({ line: n + 1 })),
+      Array.from({ length: 5 }, (_, n) => comment({ line: n + 1, words: 'w'.repeat(BOUNDS.said) })),
+    ]
+    for (const comments of refused) expect(REVIEW.read({ ...body, comments }).ok).toBe(false)
   })
 
   it('writes a comment as it was typed, bound to its review, conversation and account', () => {
@@ -984,6 +1054,7 @@ describe('the route table', () => {
       '/api/act/merge',
       '/api/act/comment',
       '/api/act/save',
+      '/api/act/review',
       '/api/act/set',
       '/api/act/note',
       '/api/act/tool',
