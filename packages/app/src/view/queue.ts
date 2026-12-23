@@ -9,6 +9,7 @@ import {
   chainOf,
   glyph,
   MARK_TONES,
+  markGlyph,
   markOf,
   planOf,
   type QueuedView,
@@ -85,11 +86,11 @@ function queueLook(
     case 'held':
       return { glyph: '!', tone: skin.waiting, when: 'held', whenTone: skin.waiting }
     case 'ready':
-      return { glyph: '◌', tone: skin.busy, when: 'next', whenTone: skin.busy }
+      return { glyph: markGlyph('queued'), tone: skin.busy, when: 'next', whenTone: skin.busy }
     case 'waiting': {
       const ahead = queued.state.on.length
       return {
-        glyph: '◌',
+        glyph: markGlyph('queued'),
         tone: skin.hint,
         when: front && ahead > 0 ? `${ahead} ahead` : '',
         whenTone: skin.hint,
@@ -103,7 +104,7 @@ function queueLook(
         whenTone: skin.hint,
       }
     case 'paused':
-      return { glyph: '‖', tone: skin.faded, when: 'paused', whenTone: skin.faded }
+      return { glyph: markGlyph('parked'), tone: skin.faded, when: 'paused', whenTone: skin.faded }
   }
 }
 
@@ -708,14 +709,14 @@ export function renderQueued(
         const on = queued.state.on.map(name)
         line((r) =>
           r
-            .text('◌', skin.hint)
+            .text(look.glyph, skin.hint)
             .space()
             .text(said(`Waits on ${on.join(', ')}.`)),
         )
         break
       }
       case 'ready':
-        line((r) => r.text('◌', skin.busy).space().text(said('Waiting for room.')))
+        line((r) => r.text(look.glyph, skin.busy).space().text(said('Waiting for room.')))
         break
       case 'scheduled': {
         const at = queued.state.at
@@ -728,7 +729,7 @@ export function renderQueued(
         break
       }
       case 'paused':
-        line((r) => r.text('‖', skin.faded).space().text(said('Paused.')))
+        line((r) => r.text(look.glyph, skin.faded).space().text(said('Paused.')))
         break
     }
     if (queued.planned) {

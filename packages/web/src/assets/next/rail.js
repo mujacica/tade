@@ -18,7 +18,7 @@ import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { inboxCounts, inboxParts, machineCounts, machineParts, railText } from '../rail-said.js'
 import { deliver } from './acts.js'
-import { groupOf, MARK_WORDS } from './folds.js'
+import { groupOf, MARK_WORDS, rowMark } from './folds.js'
 import { inboxGroupOf, needCount, thereRows } from './inbox.js'
 import { button, markIn, markOf, sheetGestures, sureButton } from './make.js'
 import { agoSaid } from './words.js'
@@ -830,7 +830,7 @@ export function placeScreenOf(ctx) {
               if (row.selected) item.setAttribute('aria-current', 'true')
               else item.removeAttribute('aria-current')
               if (row.selected && moved) item.scrollIntoView?.({ block: 'nearest' })
-              markIn(mark, row.group)
+              markIn(mark, rowMark(row))
               textIn(first.firstChild, row.name)
               textIn(first.lastChild, row.ago)
               textIn(what, row.what === MARK_WORDS[row.group] ? '' : row.what)

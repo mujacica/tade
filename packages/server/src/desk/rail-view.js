@@ -528,7 +528,8 @@ export function mountRail({
   }
 
   function rowOf(place, agent, live, opens = true) {
-    const mark = markOf(agent.queued ? 'idle' : agent.mark)
+    const parked = agent.parked === true || agent.mark === 'parked'
+    const mark = markOf(parked ? 'parked' : agent.queued ? 'idle' : agent.mark)
     const said = h('p', { class: 'said dim', role: 'status' })
     const presses = pressesOf(agent).map((press) => {
       const button = h(
@@ -559,7 +560,11 @@ export function mountRail({
       h('span', { class: `g ${mark.tone}`, 'aria-hidden': 'true' }, mark.glyph),
       h('span', { class: 'title' }, agent.title ?? agent.task),
       h('span', { class: 'age' }, ago(agent.movedAt)),
-      h('span', { class: 'line' }, `${agent.queued ? 'queued' : mark.words} · ${agent.reason}`),
+      h(
+        'span',
+        { class: 'line' },
+        `${agent.queued && !parked ? 'queued' : mark.words} · ${agent.reason}`,
+      ),
       ...waitingOf(agent),
       presses.length > 0 ? h('div', { class: 'acts' }, ...presses) : null,
       steerOf(place, agent, live),

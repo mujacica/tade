@@ -290,6 +290,39 @@ describe('the smart queue down the side', () => {
     expect(at('↻ perf night')).toBeGreaterThan(at('AUTOMATIONS'))
   })
 
+  it('draws parked work with the pause sign and waiting work with the dotted circle', () => {
+    const tasks: TaskSnapshot[] = [
+      {
+        task: 'checkout/parked',
+        state: 'queued',
+        queued: {
+          state: { kind: 'paused', all: false, parked: true },
+          after: [],
+          prompt: '',
+          touches: [],
+          at: null,
+        },
+      },
+      {
+        task: 'checkout/waiting',
+        state: 'queued',
+        queued: {
+          state: { kind: 'waiting', on: [] },
+          after: [],
+          prompt: '',
+          touches: [],
+          at: null,
+        },
+      },
+    ]
+    const state = queued({
+      panes: withTasks(withProjects(initialState(), ['checkout']), tasks).panes,
+    })
+    const rows = renderApp(state, frame({ width: 100, height: 40 })).map(plain)
+    expect(rows.some((row) => row.includes('‖ parked'))).toBe(true)
+    expect(rows.some((row) => row.includes('◌ waiting'))).toBe(true)
+  })
+
   it('says what each piece waits on and why, and the first line it will be told', () => {
     const wide = { sizes: { sidebarWidth: 90 } }
     const rows = renderApp(queued(wide), frame({ width: 160, height: 60 })).map(plain)

@@ -7,7 +7,7 @@
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
-import { keyOf } from './folds.js'
+import { keyOf, rowMark } from './folds.js'
 import { answeredRows, cardQueue, itemIdOf, laterWhen } from './inbox.js'
 import { laterOf } from './inbox-press.js'
 import { markIn, markOf } from './make.js'
@@ -158,7 +158,7 @@ export function listOf(ctx, opts = {}) {
     const [link, press, choices] = item.children
     const [mark, first, time, said] = link.children
     // Filed under stuck, so it holds still rather than spinning (`inboxGroupOf`).
-    markIn(mark, row.group === 'work' && row.task?.stalled === true ? 'stall' : row.group)
+    markIn(mark, rowMark(row))
     const [tile, name, pj] = first.children
     textIn(tile, row.mono ?? '')
     tile.hidden = !row.mono

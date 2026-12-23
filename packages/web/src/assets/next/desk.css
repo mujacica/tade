@@ -507,7 +507,8 @@ body:has(> .outside) {
 .mk-review,
 .mk-idle,
 .mk-queue,
-.mk-off {
+.mk-off,
+.mk-parked {
   color: var(--st-idle);
 }
 @keyframes turn {

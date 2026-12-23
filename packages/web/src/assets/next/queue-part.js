@@ -6,6 +6,7 @@
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { press } from './acts.js'
+import { rowMark } from './folds.js'
 import { button, sureButton } from './make.js'
 import { HOME, pathOf } from './place.js'
 import { pausedSaid } from './work.js'
@@ -217,7 +218,7 @@ export function queuePart(ctx) {
   function rowIn(item, one) {
     const [n, main] = item.children
     const [first, why] = main.children
-    textIn(n, one.n === null ? '' : String(one.n))
+    textIn(n, one.n === null ? (rowMark(one.row) === 'parked' ? '‖' : '') : String(one.n))
     textIn(first.firstChild, one.row.name)
     textIn(first.lastChild, one.next ? 'next' : '')
     first.lastChild.hidden = !one.next

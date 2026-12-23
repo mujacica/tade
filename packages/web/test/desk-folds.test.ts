@@ -12,6 +12,7 @@ import {
   projectsIn,
   queuedIn,
   type Row,
+  rowMark,
   sectionsOf,
   shareSaid,
 } from '../src/assets/next/folds.js'
@@ -123,10 +124,24 @@ describe('a group', () => {
     expect(groupOf({ mark: 'done', review: { state: 'merged' } })).toBe('done')
   })
 
+  it('draws parked rows with the pause sign, and waiting rows with the dotted circle', () => {
+    expect(
+      rowMark({ group: 'queue', task: { mark: 'stopped' }, queued: { state: { kind: 'paused' } } }),
+    ).toBe('parked')
+    expect(
+      rowMark({
+        group: 'queue',
+        task: { mark: 'stopped' },
+        queued: { state: { kind: 'waiting' } },
+      }),
+    ).toBe('queue')
+    expect(rowMark({ group: 'off', task: { mark: 'parked' }, queued: null })).toBe('parked')
+  })
+
   it('has a word for its mark, each its own', () => {
-    // No group: `stall` is working
-    // that went quiet (filed as stuck), `pass` a check that passed.
-    const BESIDE = ['stall', 'pass']
+    // No group: `stall` is working that went quiet (filed as stuck), `pass` a
+    // check that passed, and `parked` a row filed with the queue or stopped work.
+    const BESIDE = ['stall', 'pass', 'parked']
     expect(
       Object.keys(MARK_WORDS)
         .filter((key) => !BESIDE.includes(key))

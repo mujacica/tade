@@ -157,6 +157,21 @@ describe('the top heading, on a phone and beside the list', () => {
     expect(talk.node.textContent).toContain('this may have been done already')
   })
 
+  it('draws parked queue and agent rows with the tab’s pause sign', () => {
+    const side = agentsSideOf()
+    side.update(agentsView(store, rows, 'parcel-api', HOME, NOW))
+    const node = side.node as StillElement
+    const glyph = (selector: string, name: string) => {
+      const row = [...node.querySelectorAll(selector)].find((one) =>
+        one.textContent?.includes(name),
+      )
+      return row?.querySelector('.mk-g')?.textContent ?? row?.querySelector('.mk')?.textContent
+    }
+    expect(glyph('a.qi', 'old-sdk')).toBe('‖')
+    expect(glyph('a.qi', 'rate-limit-headers')).toBe('◌')
+    expect(glyph('a.ag', 'audit-log-export')).toBe('‖')
+  })
+
   it('names each agent down the side by the words shown, nothing spoken over them', () => {
     const side = agentsSideOf()
     side.update(agentsView(store, rows, 'parcel-api', HOME, NOW))

@@ -20,6 +20,7 @@ export const MARK_GLYPHS = {
   queue: '◌',
   done: '✓',
   off: '○',
+  parked: '‖',
   stall: '⣿',
   pass: '✓',
 }

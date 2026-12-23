@@ -82,12 +82,13 @@ describe('what may be pressed', () => {
 
   it('draws every state the window draws with the window’s own glyph, and its word beside it', () => {
     expect(Object.keys(MARK_GLYPHS).sort()).toEqual(Object.keys(MARK_WORDS).sort())
-    expect([MARK_GLYPHS.need, MARK_GLYPHS.work, MARK_GLYPHS.queue, MARK_GLYPHS.done]).toEqual([
-      '!',
-      '⠿',
-      '◌',
-      '✓',
-    ])
+    expect([
+      MARK_GLYPHS.need,
+      MARK_GLYPHS.work,
+      MARK_GLYPHS.queue,
+      MARK_GLYPHS.done,
+      MARK_GLYPHS.parked,
+    ]).toEqual(['!', '⠿', '◌', '✓', '‖'])
   })
 
   it('is nothing for a device that may not act', () => {

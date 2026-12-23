@@ -38,6 +38,7 @@ export const MARK_WORDS = {
   queue: 'waiting in the queue',
   done: 'finished',
   off: 'not running',
+  parked: 'set aside',
   stall: 'quiet for a while',
   pass: 'passed',
 }
@@ -63,6 +64,17 @@ export function groupOf(task, queued = null) {
     return 'review'
   }
   return said
+}
+
+/** A row's mark, which can differ from the section it is filed in. */
+export function rowMark(row) {
+  const task = row.task ?? row.agent
+  if (
+    (row.group === 'queue' || row.group === 'off') &&
+    (task?.mark === 'parked' || row.agent?.parked === true || row.queued?.state?.kind === 'paused')
+  )
+    return 'parked'
+  return row.group === 'work' && task?.stalled === true ? 'stall' : row.group
 }
 
 /** The last part of a task's id, which is what a person calls it. */

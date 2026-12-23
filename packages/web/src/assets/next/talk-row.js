@@ -18,6 +18,7 @@ import {
   TALK_MARKS,
   thinkingSaid,
 } from '../talk-words.js'
+import { rowMark } from './folds.js'
 import { button, foldable, markIn, markOf, sureButton } from './make.js'
 import { lostSaid } from './outbox.js'
 import { opensPicture } from './picture-open.js'
@@ -241,7 +242,7 @@ function refIn(node, rows) {
     (link, row) => {
       const [mark, name, what] = link.children
       link.setAttribute('href', pathOf({ ...HOME, task: row.id }))
-      markIn(mark, row.group)
+      markIn(mark, rowMark(row))
       textIn(name, row.name)
       textIn(what, row.what)
     },

@@ -9,8 +9,8 @@ import { icon } from '../icons.js'
 import { standing } from './acts.js'
 import { finishedAgent, hidesFinished, keepFinishedFilter, showsAgent } from './agent-lifecycle.js'
 import { rowActions } from './agent-row-actions.js'
-import { sorted } from './folds.js'
-import { button, markIn, markOf } from './make.js'
+import { rowMark, sorted } from './folds.js'
+import { button, MARK_GLYPHS, markIn, markOf } from './make.js'
 import { HOME, pathOf, treePlace } from './place.js'
 import { clocksOf, hostsOf, queueView } from './work.js'
 
@@ -349,7 +349,7 @@ export function agentsSideOf(ctx, pane) {
       (item, one) => {
         const link = item.firstChild
         const [mark, top, what] = link.children
-        markIn(mark, one.group)
+        markIn(mark, one.group === 'done' ? 'done' : rowMark(one.row))
         textIn(top.firstChild, one.name)
         textIn(top.lastChild, one.tokens)
         textIn(what.firstChild, one.what)
@@ -395,7 +395,11 @@ export function agentsSideOf(ctx, pane) {
           const link = el('a', { class: 'qi' })
           into(
             link,
-            el('span', { class: 'mk mk-queue', text: '◌', attrs: { 'aria-hidden': 'true' } }),
+            el('span', {
+              class: 'mk mk-queue',
+              text: MARK_GLYPHS.queue,
+              attrs: { 'aria-hidden': 'true' },
+            }),
             el('b'),
             el('span', { class: 'qi-why' }),
           )
@@ -403,6 +407,9 @@ export function agentsSideOf(ctx, pane) {
         },
         (item, one) => {
           const link = item.firstChild
+          const group = rowMark(one.row) === 'parked' ? 'parked' : 'queue'
+          textIn(link.children[0], MARK_GLYPHS[group])
+          link.children[0].className = `mk mk-${group}`
           textIn(link.children[1], one.name)
           textIn(link.children[2], one.why)
           if (link.getAttribute('href') !== one.href) link.setAttribute('href', one.href)

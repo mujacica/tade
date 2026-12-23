@@ -18,7 +18,7 @@ import { menuTrigger } from './agent-row-actions.js'
 import { agentWork } from './agent-work.js'
 import { askFormOf, isOne, pressable } from './asking.js'
 import { NOT_KEPT } from './composer.js'
-import { GROUPS, MARK_WORDS } from './folds.js'
+import { GROUPS, MARK_WORDS, rowMark } from './folds.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
 import { handButtonOf, handLineOf } from './hand-line.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
@@ -628,7 +628,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
   into(facts, factList)
 
   function factsIn() {
-    markIn(stateMark, row.group)
+    markIn(stateMark, rowMark(row))
     textIn(stateWord, stateSaid(row, view.now))
     const list = factsOf(row, view.now)
     keyed(
@@ -872,7 +872,7 @@ const PILL_TONES = {
 
 /** Its state in a word, on its tone (`MARK_WORDS`), or nothing for a row with none. */
 export function pillIn(node, row) {
-  const group = row.group === 'work' && row.task?.stalled === true ? 'stall' : row.group
+  const group = rowMark(row)
   const word = MARK_WORDS[group] ?? ''
   textIn(node, word === '' ? '' : word.charAt(0).toUpperCase() + word.slice(1))
   node.className = `pill head-state ${PILL_TONES[group] ?? ''}`.trim()

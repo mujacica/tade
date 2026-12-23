@@ -870,6 +870,7 @@ declare module '*/assets/next/folds.js' {
     left?: number
   }
   export function groupOf(task: unknown, queued?: unknown): string
+  export function rowMark(row: Row): string
   export function everyRow(store: Store): Row[]
   export function keyOf(id: string): string
   export function sectionsOf(rows: readonly Row[], place: Place): Section[]
