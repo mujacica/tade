@@ -85,8 +85,9 @@ export const FLOOR: Record<string, number> = {
   // 83 -> 87 at 88.7%, as the ratchet asked once agents running as a Unix
   // user of their own had taken 117 lines out of `src` (9b6725f6).
   // Not measured when it came in (its tests were written, not run, under the rule that agents
-  // run none): the first full run sets it — at or just under what it reads.
-  'packages/harnesses/durable': 75,
+  // run none): the first full run sets it — at or just under what it reads. 75 -> 78 at 79.3%,
+  // as the ratchet asked on CI.
+  'packages/harnesses/durable': 78,
   'packages/extensions/sentry': 84,
   // Went up when `checks_propose` went: what a project checks is read from its
   // own CI and its own hook, so the tool that wrote it down had nothing left to
@@ -414,7 +415,8 @@ export const LOADED: Record<string, number> = {
   'packages/cli/src/commands/eval.ts': 1,
   'packages/cli/src/commands/host.ts': 1,
   'packages/cli/src/commands/lanes.ts': 1,
-  'packages/cli/src/commands/mcp.ts': 1,
+  // Its `sources` too, which puts the offer commands' options on as they are registered.
+  'packages/cli/src/commands/mcp.ts': 2,
   'packages/cli/src/commands/node.ts': 1,
   'packages/cli/src/commands/notes.ts': 1,
   'packages/cli/src/commands/proposals.ts': 2,
