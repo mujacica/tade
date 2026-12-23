@@ -240,6 +240,19 @@ export function saidIndexConformance(
       expect(ns(await index.search({ words: ['budget'], limit: 10 }))).toEqual([4, 3, 2, 1])
     })
 
+    it('names every project something held was said in, once each, in name order', async () => {
+      const index = await fresh()
+      expect(await index.projects()).toEqual([])
+      await index.put(batchOf([said(1, 'one'), said(2, 'two')]))
+      await index.put(batchOf([said(1, 'x', { conversation: 'agent:ops/x', project: 'ops' })]))
+      await index.put(
+        batchOf([said(1, 'mine', { conversation: 'orchestrator:u_1', project: null })]),
+      )
+      expect(await index.projects()).toEqual(['ops', 'pay'])
+      await index.forget({ conversation: 'agent:ops/x' })
+      expect(await index.projects()).toEqual(['pay'])
+    })
+
     it('narrows to some conversations or some projects', async () => {
       const index = await fresh()
       await index.put(batchOf([said(1, 'retry the build')]))
@@ -296,6 +309,7 @@ export function saidIndexConformance(
       await expect(index.put(batchOf([said(2, 'more')]))).rejects.toBeInstanceOf(SaidClosedError)
       await expect(index.read('agent:pay/fix')).rejects.toBeInstanceOf(SaidClosedError)
       await expect(index.forget('everything')).rejects.toBeInstanceOf(SaidClosedError)
+      await expect(index.projects()).rejects.toBeInstanceOf(SaidClosedError)
       await index.close()
     })
 

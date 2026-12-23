@@ -591,7 +591,7 @@ export class Heart {
     this.stalls = new Stalls(this.wire, { comingBack: () => this.agents.comingBack() })
     this.turnsEnded = new TurnsEnded(this.wire, () => this.told)
     this.waits = new AgentWaitsWire(this.wire)
-    this.saidReading = saidThrough(this.wire, opts.work)
+    this.saidReading = opts.said ?? saidThrough(this.wire, opts.work)
     // The workbench answers agents' tools and the orchestrator's: it searches through this.
     opts.client.useSaid?.(this.saidReading?.search ?? null)
     this.swaps = new AccountSwaps(this.wire, () => this.orchestrator.followSwap())

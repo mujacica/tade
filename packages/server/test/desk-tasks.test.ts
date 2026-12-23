@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { until } from '@tade/integrations-core/conformance'
+import type { ConversationId } from '@tade/protocol/frames'
 import { makeDeviceKey } from '@tade/protocol/keys'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -297,5 +298,30 @@ describe('the history of finished work', () => {
 
     expect((await history('', null)).status).toBe(401)
     expect((await history('', 'x'.repeat(40))).status).toBe(401)
+
+    // Past conversations, found by their words as the signed-in person may see them.
+    await server.conversations.say('agent:pay/fix-refunds' as ConversationId, 'round the refund', {
+      user: 'u_1',
+      surface: 'desk',
+      key: 'said-refund',
+    })
+    const said = async (search: string, as: string | null = token) => {
+      const got = await fetch(`${url}/v1/said${search}`, {
+        headers: as ? { authorization: `Bearer ${as}` } : {},
+      })
+      // biome-ignore lint/suspicious/noExplicitAny: a JSON answer, read field by field
+      return { status: got.status, json: (await got.json()) as any }
+    }
+    const refund = await until('the line said, found', async () => {
+      const got = await said('?q=REFUND')
+      return got.json.found?.length === 1 ? got : null
+    })
+    expect(refund.json).toMatchObject({
+      found: [{ conversation: 'agent:pay/fix-refunds', task: 'pay/fix-refunds', kind: 'sent' }],
+      why: null,
+    })
+    expect(refund.json.found[0].said).toBe('round the refund')
+    expect((await said('?q=')).json).toEqual({ found: [], why: null })
+    expect((await said('?q=refund', null)).status).toBe(401)
   })
 })

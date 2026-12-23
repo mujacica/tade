@@ -51,6 +51,7 @@ import { heldIntake } from './server-intake.ts'
 import { serverKnowledge } from './server-knowledge.ts'
 import { peeker } from './server-peek.ts'
 import { reviewOfTask } from './server-reviews.ts'
+import { saidOnServer } from './server-said.ts'
 import { standingOf, startSizesOf } from './server-standing.ts'
 
 // Your Tade, on a server (design §4): today's whole Tade with no screen — the
@@ -572,6 +573,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         config,
         home,
         cwd: home,
+        // What agents said, out of the server's one index, inside what this person may see.
+        said: saidOnServer(server, user),
         status: looking,
         extensions,
         extensionWorkbench: forExtensions,

@@ -93,6 +93,13 @@ export function makeScriptedSaidIndex(): ScriptedSaidIndex {
         .slice(0, query.limit)
         .map((one) => hitOf(one, query.words))
     },
+    async projects() {
+      calls.push('projects')
+      open()
+      const names = new Set<string>()
+      for (const one of entries.values()) if (one.project !== null) names.add(one.project)
+      return [...names].sort()
+    },
     async forget(scope) {
       calls.push('forget')
       open()

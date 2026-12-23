@@ -38,8 +38,11 @@ export interface SaidFound {
 export interface SaidAnswer {
   found: SaidFound[]
   unread: { task: string; why: string }[]
-  /** How many agents' records were looked in. */
-  searched: number
+  /**
+   * How many agents' records were looked in; null where that is not counted — a Tade Server
+   * searches one index of every conversation the person may see.
+   */
+  searched: number | null
   /**
    * The agents whose record is not all read into the index of what was said yet: what was read of
    * it is found, and the rest is read at the next ask.
@@ -92,7 +95,10 @@ export function saidKind(found: Pick<SaidFound, 'kind' | 'tool'>): string {
 export function saidText(answer: SaidAnswer, words: readonly string[]): string {
   const asked = words.map((one) => `"${one}"`).join(', ')
   const lines: string[] = []
-  const where = `${answer.searched} agent${answer.searched === 1 ? '' : 's'}`
+  const where =
+    answer.searched === null
+      ? 'the agents you may see'
+      : `${answer.searched} agent${answer.searched === 1 ? '' : 's'}`
   if (answer.found.length === 0) {
     lines.push(`Nothing any of ${where} said or did has all of ${asked}.`)
   } else {

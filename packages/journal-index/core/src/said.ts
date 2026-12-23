@@ -142,6 +142,11 @@ export interface SaidIndex {
   read(conversation: string): Promise<SaidRead | null>
   /** What has every word, newest first: by `at`, then conversation, then number, all descending. */
   search(query: SaidQuery): Promise<SaidHit[]>
+  /**
+   * Every project something held was said in, in name order: what a server
+   * narrows to the ones a person may read to make their `SaidSeen`.
+   */
+  projects(): Promise<string[]>
   /** Forget what `scope` names, and for a conversation how far it was read. */
   forget(scope: SaidForget): Promise<void>
   close(): Promise<void>

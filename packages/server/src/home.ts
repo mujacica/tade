@@ -10,6 +10,7 @@ import { z } from 'zod'
 //   /var/lib/tade-server
 //   ├─ journal/          the one journal, in sealed segments (`@tade/journal`)
 //   ├─ journal.db        its index: derived, deletable
+//   ├─ said.db           what was said in every conversation, to search: derived, deletable
 //   ├─ machines/<node>/  each node's journal, held as a feed
 //   ├─ users/<id>/       what is one user's alone: memory.jsonl, orchestrator/, documents/
 //   ├─ memory.jsonl      the project, organisation and task notes
@@ -31,6 +32,7 @@ export function serverHome(env: NodeJS.ProcessEnv = process.env): string {
 
 export const journalDir = (home: string) => join(home, 'journal')
 export const indexPath = (home: string) => join(home, 'journal.db')
+export const saidPath = (home: string) => join(home, 'said.db')
 export const machinesDir = (home: string) => join(home, 'machines')
 export const usersDir = (home: string) => join(home, 'users')
 export const socketPath = (home: string) => join(home, 'run', 'server.sock')

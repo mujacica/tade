@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS said (
   UNIQUE (conversation, n)
 );
 CREATE INDEX IF NOT EXISTS said_author ON said(author);
+CREATE INDEX IF NOT EXISTS said_project ON said(project);
 CREATE VIRTUAL TABLE IF NOT EXISTS said_words USING fts5(
   text, content = 'said', content_rowid = 'id', tokenize = 'unicode61 remove_diacritics 0'
 );
@@ -238,6 +239,14 @@ class SqliteSaidIndex implements SaidIndex {
     const text = `SELECT ${COLUMNS} FROM said_words JOIN said s ON s.id = said_words.rowid WHERE ${sql.join(' AND ')} ORDER BY s.at DESC, s.conversation DESC, s.n DESC LIMIT ?`
     const found = this.statement(text).all(...params, query.limit) as Stored[]
     return found.map(({ for_, ...rest }) => hitOf({ ...rest, for: for_ }, query.words))
+  }
+
+  async projects(): Promise<string[]> {
+    this.open()
+    const found = this.statement(
+      'SELECT DISTINCT project FROM said WHERE project IS NOT NULL ORDER BY project',
+    ).all() as { project: string }[]
+    return found.map((one) => one.project)
   }
 
   async forget(scope: SaidForget): Promise<void> {

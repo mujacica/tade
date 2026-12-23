@@ -13,14 +13,16 @@ import { refusalOf } from '@tade/core/refused'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import {
   DEFAULT_INDEX,
+  DEFAULT_SAID_INDEX,
   type Given,
   HeldFeeds,
   Journal,
   type JournalOptions,
   openIndex,
+  openSaidIndex,
   type Taken,
 } from '@tade/journal'
-import type { JournalIndex } from '@tade/journal-index-core'
+import type { JournalIndex, SaidHit, SaidIndex } from '@tade/journal-index-core'
 import { TURN_TYPE } from '@tade/protocol/frames'
 import type { MachineSaid } from '@tade/protocol/machines'
 import { LinkServer } from '@tade/protocol/serve'
@@ -61,6 +63,7 @@ import {
   makeHome,
   type People,
   type ServerFile,
+  saidPath,
   socketPath,
   USER_ID,
 } from './home.ts'
@@ -74,6 +77,7 @@ import { ServerNotes } from './notes.ts'
 import { PREVIEW_LINES, Previews } from './previews.ts'
 import { Recordings } from './recordings.ts'
 import { finishedBefore, sweepTranscripts } from './retention.ts'
+import { type SaidAsked, ServerSaid } from './said.ts'
 import type { HeldSettings } from './settings.ts'
 import type { SetupOptions } from './setup.ts'
 import { shownRoute } from './shown.ts'
@@ -163,6 +167,8 @@ export interface ServerOptions {
   index?: string
   /** A made index, for a test: used as it is, and closed with the server. */
   makeIndex?: () => JournalIndex
+  /** A made index of what was said, for a test: used as it is, and closed with the server. */
+  makeSaidIndex?: () => SaidIndex
   /** Listen on the local socket; on unless a test says not. */
   socket?: boolean
   /** Listen for devices over tade/1, and serve the desk. Off unless said. */
@@ -277,6 +283,12 @@ export class Server {
   readonly index: JournalIndex
   /** Every conversation: the orchestrators', the agents', the tasks' threads (§8.5). */
   readonly conversations: Conversations
+  /**
+   * Every conversation read into the index of what was said, and searched
+   * there inside what a person may see (`said.ts`); null where it could not
+   * be opened, which the journal says.
+   */
+  said: ServerSaid | null = null
   /** The nodes linked in over tade/1, which run agents in boxes and keep their lanes. */
   readonly nodes: Nodes
   /**
@@ -774,6 +786,8 @@ export class Server {
     return this.team.erase(by, user, async () => {
       const redacted = await this.journal.redact((event) => blankedFor(user, event))
       const files = await eraseFiles(this.home, user)
+      // Nothing they said is found by a search once they are gone.
+      await this.said?.forgetPerson(user)
       let devices = 0
       for (const device of this.link?.devicesOf(user) ?? []) {
         if (device.revoked) continue
@@ -814,7 +828,10 @@ export class Server {
       if (page.length < 5_000) break
       after = page.at(-1)!.seq
     }
-    const swept = await sweepTranscripts(this.home, finishedBefore(done, now, keepDays))
+    const due = finishedBefore(done, now, keepDays)
+    const swept = await sweepTranscripts(this.home, due)
+    // Words let go of are not found by a search either.
+    for (const task of due) await this.said?.forgetTask(task)
     if (swept.files > 0)
       await this.append({
         type: 'retention_swept',
@@ -822,6 +839,21 @@ export class Server {
         detail: { ...swept, keep_days: keepDays },
       })
     return swept
+  }
+
+  /**
+   * What one person finds in past conversations with these words, newest
+   * first: their own with their orchestrator, and every task's in a project
+   * they may read now (`said.ts`). Null where search is off, which the journal
+   * said when it opened.
+   */
+  async findSaid(user: string, asked: SaidAsked): Promise<SaidHit[] | null> {
+    if (this.said === null) return null
+    return this.said.search(
+      user,
+      (project) => mayRead(this.people, this.identityNow.mode, user, project),
+      asked,
+    )
   }
 
   /**
@@ -978,6 +1010,8 @@ export class Server {
       )
       server.surfaces.start()
       opened.unshift(() => server.surfaces.close())
+      server.said = await openSaid(server, opts, (one) => journal.follow(one), trouble)
+      opened.unshift(async () => server.said?.close())
       if (opts.link) await server.listenForDevices(opts.link, clock)
       if (opts.socket !== false) {
         server.listener = await listen(socketPath(opts.home), {
@@ -1462,6 +1496,8 @@ export class Server {
       finished: (limit) =>
         this.journal.range({ where: { types: ['task_done'] }, order: 'desc', limit }),
       sees: (user, project) => mayRead(this.people, this.identityNow.mode, user, project),
+      // Past conversations, as one person may see them (`said.ts`).
+      findSaid: (user, asked) => this.findSaid(user, asked),
       // The Inbox's Node lost: each lost node's boxes and where they went.
       lost: () => this.nodes.lost(),
       // Boxes & nodes: the fleet as it stands, Drain as whoever pressed, and each project's environment.
@@ -2063,6 +2099,8 @@ export class Server {
             `the journal would not take the line saying the server closed: ${words(cause)}`,
           ),
         )
+      // What it was reading of the journal into the index of what was said, before the journal.
+      await this.said?.close()
       try {
         await this.journal.close()
         await this.feeds.close()
@@ -2112,4 +2150,45 @@ export function serverNameOf(origin: string | null): string {
   const host = origin !== null && URL.canParse(origin) ? new URL(origin).hostname : ''
   const first = host.split('.')[0] ?? ''
   return first === '' || /^\d+$/.test(first) ? 'this server' : first
+}
+
+/**
+ * The index of what was said, read from the journal and followed (`said.ts`):
+ * one that will not open is built again, being derived, and one that still
+ * will not leaves search off, said in the journal, rather than the server shut.
+ */
+async function openSaid(
+  server: Server,
+  opts: ServerOptions,
+  follow: (one: Parameters<Journal['follow']>[0]) => { close(): void },
+  trouble: (message: string) => void,
+): Promise<ServerSaid | null> {
+  const open = () =>
+    opts.makeSaidIndex?.() ?? openSaidIndex(DEFAULT_SAID_INDEX, { path: saidPath(opts.home) })
+  let index: SaidIndex
+  try {
+    index = open()
+  } catch (first) {
+    for (const end of ['', '-wal', '-shm'])
+      await rm(`${saidPath(opts.home)}${end}`, { force: true })
+    try {
+      index = open()
+    } catch (again) {
+      await server.append({
+        type: 'warning',
+        actor: 'system',
+        detail: {
+          message: `past conversations cannot be searched: the index of what was said would not open (${words(first)}), nor once made again (${words(again)})`,
+        },
+      })
+      return null
+    }
+  }
+  return ServerSaid.start({
+    index,
+    follow,
+    messageOf: (event) => server.conversations.messageOf(event),
+    epoch: () => server.identity.epoch.id,
+    trouble,
+  })
 }

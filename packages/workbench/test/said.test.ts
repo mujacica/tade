@@ -84,6 +84,12 @@ describe('the words looked for', () => {
     )
   })
 
+  it('say where they looked without a count, where nobody counted', () => {
+    expect(saidText({ found: [], unread: [], searched: null }, ['x1'])).toContain(
+      'Nothing any of the agents you may see said or did has all of "x1".',
+    )
+  })
+
   it('say whose record is not all read in yet, so asking again finds the rest', () => {
     const one = saidText({ found: [], unread: [], searched: 1, behind: ['shop/a'] }, ['x1'])
     expect(one).toContain('Not all of what shop/a said is read in yet')

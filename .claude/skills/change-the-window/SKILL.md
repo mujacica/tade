@@ -1358,10 +1358,13 @@ the window's.
   they pasted it and it is still in the box above, where the answer is the half nobody could have
   known.
 - **What agents said and did is a group of its own, and never what a command printed** (`AGENTS SAID`,
-  `wire/said.ts`): what each was told, said, thought, ran and asked, out of its own record through
-  `WorkerAdapter.findWork`, on the thread agents' records are read on (`work-door.ts`) — a store is
-  SQLite, read synchronously — a moment after typing stops, and cleaned there as the away view
-  cleans (`workFound`). Output is long and where secrets turn up, so `FOUND_KINDS` leaves results out
+  `wire/said.ts`): what each was told, said, thought and asked, read into the index of what was
+  said (`<home>/said.db`, `work-said.ts`; the `add-journal-index` recipe) on the thread agents'
+  records are read on (`work-door.ts`) — a store is SQLite, read synchronously — a moment after
+  typing stops, cleaned there as the away view cleans (`workSaid`) before it is held, each record
+  from where it was last read to and for at most `READ_MS` an ask; what is not all read in yet is
+  `behind`, and search looks again for the same words. A thread that cannot open the index searches
+  each record whole (`findWork`, `workFound`), calls included, and says why once. Output is long and where secrets turn up, so `FOUND_KINDS` leaves results out
   at the store and the row it opens (`panels/said`) says only whether a call worked. The same search
   is an agent's `tade_search_said` (its own project only, `@tade/workbench`'s `said.ts`) and the
   orchestrator's, both through the workbench's `said`, which the window fills in.
