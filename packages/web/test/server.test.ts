@@ -142,6 +142,21 @@ describe('what an unauthenticated request can get', () => {
       expect(answer.text.toLowerCase(), leak).not.toContain(leak)
   })
 
+  it('is an address led to the Desk’s own place for it, out of its path alone', async () => {
+    const one = await start()
+    for (const [path, to] of [
+      ['/t/tade/fix', '/?t=tade/fix'],
+      ['/i/held%3Atade%2Ffix', '/?i=tade/fix'],
+      ['/d/tade/plan/notes%2Fone.md', '/?t=doc:tade/plan:notes/one.md'],
+      ['/t/nothing', '/'],
+    ]) {
+      const answer = await ask(one, path ?? '', { headers: { 'sec-fetch-site': 'none' } })
+      expect(answer.status, path).toBe(302)
+      expect(answer.headers.location, path).toBe(to)
+      expect(answer.text, path).toBe('')
+    }
+  })
+
   it('is the assets, and no data is in them either', async () => {
     const one = await start()
     for (const path of ['/assets/next/boot.js', '/assets/next/desk.css', '/assets/store.js']) {

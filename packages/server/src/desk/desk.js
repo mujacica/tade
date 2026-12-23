@@ -953,6 +953,8 @@ async function deskPage(start = 'tade', task = null, returned = null) {
     ago: (at) => agoOf(at),
     // The laptop chosen is in the address (`?m=`), so a reload and a shared link keep it.
     initial: place.machine,
+    // And the agent a link named on it (`/t/<task>?m=`, led here as `?a=`), opened there once.
+    agent: new URLSearchParams(location.search).get('a') || null,
     moved: (id) => {
       place = { ...place, machine: id === 'here' ? null : id }
       const path = view === 'agents' ? location.pathname : '/'

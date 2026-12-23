@@ -1,3 +1,5 @@
+import { addressedBy, findingAbout } from '@tade/core/addresses'
+
 // A task's own page on the desk (design §8.3, §8.4): `<origin>/desk/tasks/<project>/<task>`,
 // the desk opened on that task's agent's conversation. A boxed commit names it
 // as `Tade-Session:` (`server-github.ts`); the desk serves its page there and
@@ -35,6 +37,46 @@ export function taskOfDeskPath(path: string): string | null {
   if (decoded.some((part) => part === '' || part === '.' || part === '..' || /[/\\\0]/.test(part)))
     return null
   return decoded.join('/')
+}
+
+/** A place's id on the rail, as `@tade/web`'s `PLACE_ID` and the desk's `MACHINE_ID` spell one. */
+const PLACE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+
+/**
+ * Where an address (`@tade/core`'s `addresses.ts`, roam P1) leads on the desk,
+ * or null where the path is not one: a task, a document or a finding about a
+ * task to that task's page (`taskOnDesk`), an Inbox item to the Inbox, a
+ * finding about a whole project to that project's screen. With `m` — a
+ * linked laptop's id, which a link a laptop handed out names — to that
+ * laptop on the rail, with its agent opened there (`a`, `rail-view.js`).
+ *
+ * **A document and a finding open their task, not themselves**: the desk reads
+ * neither (it has no documents or findings screen), and a laptop's are on that
+ * laptop, which the hub carries no reading of. The page they land on is the
+ * task's, behind the desk's own sign-in, and nothing is read by the path here.
+ */
+export function deskOfAddress(path: string, machine: string | null): string | null {
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(path)
+  } catch (err) {
+    if (err instanceof URIError) return null
+    throw err
+  }
+  const of = addressedBy(decoded)
+  if (of === null) return null
+  const m = machine !== null && PLACE_ID.test(machine) && machine !== 'here' ? machine : null
+  const desk = (asked: Record<string, string>): string => {
+    const query = new URLSearchParams(asked)
+    if (m !== null) query.set('m', m)
+    const said = query.toString().replaceAll('%2F', '/')
+    return said === '' ? '/' : `/?${said}`
+  }
+  if (of.kind === 'inbox') return desk({})
+  const about = of.kind === 'finding' ? findingAbout(of.key) : { task: of.task, project: '' }
+  if (about === null) return desk({})
+  if (about.task === '') return desk({ v: 'project', name: about.project })
+  return m === null ? taskOnDesk('', about.task) : desk({ a: about.task })
 }
 
 // The desk's history (`GET /v1/history`): the tasks the journal says are

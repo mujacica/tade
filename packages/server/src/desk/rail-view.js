@@ -69,7 +69,8 @@ const EVERY_MS = 10_000
  * again, `moved` is told the place chosen so the address says it, and
  * `initial` is the one the address named. What it hands back takes the page's
  * own Inbox count (`here`) for this server's badge, and chooses a place the
- * address moved to (`choose`).
+ * address moved to (`choose`). `agent` is the task a link named on that place
+ * (`address.js`), opened once the place is chosen.
  */
 export function mountRail({
   h,
@@ -85,6 +86,7 @@ export function mountRail({
   ago,
   moved = () => {},
   initial = null,
+  agent = null,
 }) {
   let places = []
   let chosen = HERE
@@ -593,6 +595,9 @@ export function mountRail({
       const one = wanted
       wanted = null
       choose(one, false)
+      // And the agent a link named there (`/t/<task>?m=`), opened once.
+      if (agent !== null) openAgent(agent)
+      agent = null
       return
     }
     // A row being pressed keeps its words until its answer is said, and a box being typed in its place.

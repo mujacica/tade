@@ -1,5 +1,5 @@
 import type { Document } from '@tade/core'
-import { printable, waitingDocuments } from '@tade/core/pure'
+import { type Addressed, printable, waitingDocuments } from '@tade/core/pure'
 import type { Match, SearchRoot } from './finder.ts'
 import {
   groupsOf,
@@ -68,7 +68,16 @@ export interface SearchEntry {
    * row then shows, so it says why it is there.
    */
   about?: string
+  /**
+   * Its address, where it has one (roam P1): an agent, a document, what waits
+   * on you — what ctrl+l puts on the clipboard (`wire/links.ts`), at the
+   * linked server's own where it is on one (`server`).
+   */
+  address?: { of: Addressed; server?: string }
 }
+
+/** What a search's choice is, where ctrl+l asked for a result's link: this, and its id. */
+export const LINK_CHOICE = 'link\u0000'
 
 /** The groups results are shown in, in this order, and what each is called. */
 export const GROUPS: readonly { kind: SearchKind; title: string }[] = [
@@ -542,6 +551,8 @@ export function documentEntry(
     ...(document.waits ? { tone: 'waiting' as const } : {}),
     ...(said ? { note: said } : {}),
     complete: label,
+    // Its name is its path below its task's folder, which is what its address names.
+    ...(task ? { address: { of: { kind: 'document' as const, task, name: document.label } } } : {}),
   }
 }
 

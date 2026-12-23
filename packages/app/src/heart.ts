@@ -53,6 +53,7 @@ import { requireHighlighter } from './wire/highlighter.ts'
 import { type HereFigures, hereFiguresFor } from './wire/host-figures.ts'
 import { Intake } from './wire/intake.ts'
 import { Inventories, type InventoryTools } from './wire/inventory.ts'
+import { Links } from './wire/links.ts'
 import { Orchestrator, type OrchestratorDeps } from './wire/orchestrator.ts'
 import { OwnCode } from './wire/own-code.ts'
 import { nodeGoneSays, OwnNode } from './wire/own-node.ts'
@@ -113,7 +114,10 @@ import { reloadStopsOf } from './wire/window.ts'
 /** The Settings page's half: what the accounts, models, sounds and clipboard of a screen answer. */
 export type SettingsFace = Omit<SettingsDeps, 'tellThinking' | 'moveThinker' | 'away' | 'ask'>
 /** An agent's menu and the line you type on: what a press in front of somebody reaches. */
-export type AgentsFace = Omit<AgentsDeps, 'useConfig' | 'changeQueue' | 'closesWhenDone'>
+export type AgentsFace = Omit<
+  AgentsDeps,
+  'useConfig' | 'changeQueue' | 'closesWhenDone' | 'copyLink'
+>
 /** Where the window was, written down as a project opens or closes. */
 export type ProjectsFace = Pick<ProjectsDeps, 'rememberWindow'>
 /** The conversation's screen: where it is scrolled, what is said aloud, the line it was typed on. */
@@ -496,6 +500,11 @@ export class Heart {
    * reads them.
    */
   readonly servers: Servers
+  /**
+   * Where a link handed out here goes, and Copy link (roam P1): the linked
+   * Server's address where there is one, else this machine's away view.
+   */
+  readonly links: Links
   /** Each project's branch kept in step with origin (`project-sync.ts`). */
   readonly sync: ProjectSync
   /** What this machine has, and what each of the person's others said it has (`inventory.ts`). */
@@ -548,6 +557,8 @@ export class Heart {
       ...face.orchestrator,
       useConfig: (config) => this.settings.use(config),
       nobodyHere: () => this.away.nobodyHere(),
+      // News about a task ends with its link, so what the orchestrator says can carry it.
+      linkOf: (task) => this.links.here({ kind: 'task', task }),
       // What the person handed from the Inbox goes with their words, and comes
       // back when the turn that heard them leaves it unsettled.
       sent: (said, device, keys) => this.decisions.handedWith(said, device, keys),
@@ -604,8 +615,15 @@ export class Heart {
       writeSetting: (path, value) => this.settings.write(path, value),
       openSettings: (page, find, project) => this.settings.open(page, find, project),
     })
+    // Read at the press, by when the servers and the away view are both here.
+    this.links = new Links(this.wire, {
+      servers: () => this.servers.linked(),
+      away: () => this.away.address(),
+      copy: (text) => face.agents.copyToClipboard(text),
+    })
     this.agents = new Agents(this.wire, {
       ...face.agents,
+      copyLink: (task) => this.links.copy({ kind: 'task', task }),
       useConfig: (config) => this.settings.use(config),
       changeQueue: (task, change) => this.queue.change(task, change),
       closesWhenDone: (task) => this.closing.owes(task),
@@ -645,6 +663,7 @@ export class Heart {
       machines: () => withoutHidden(this.servers.machines(), this.wire.state.there),
       there: () => face.agents.there(),
       known: () => knownHere(this.wire, this.wire.opts.config),
+      copyLink: (of) => this.links.copy(of),
     })
     this.away = new Away(this.wire, {
       host: () => this.hereFigures.now(),
@@ -662,6 +681,11 @@ export class Heart {
       theirs: () => this.earlier.said(),
       inbox: (known) => this.decisions.forAway(known),
       reloadOwed: () => this.facelessUpdates().facts().updates?.reload === true,
+      // Where a link copied on a page goes, where that is a linked Server's.
+      link: () => {
+        const at = this.links.at()
+        return at?.server == null ? null : { base: at.base, m: at.machine }
+      },
       ...face.away,
       plain: {
         // With no screen, the Desk's Updates page is this heart's own: an
@@ -720,7 +744,14 @@ export class Heart {
       accounts: this.accounts,
     })
     // What a linked server found stuck is told the orchestrator here too.
-    this.servers = serversFor(this.wire, face.servers, (words) => this.told.note(words))
+    this.servers = serversFor(
+      this.wire,
+      {
+        ...face.servers,
+        copyLink: (server, task) => this.links.copy({ kind: 'task', task }, server),
+      },
+      (words) => this.told.note(words),
+    )
   }
 
   /**

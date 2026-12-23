@@ -46,6 +46,7 @@ import {
 } from './desk-records.ts'
 import {
   type DoneLine,
+  deskOfAddress,
   HISTORY_LINES,
   historyAskOf,
   historyOf,
@@ -675,6 +676,17 @@ export class Desk {
       if (path === '/v1/nodes') return this.nodesAsked(req, res, path)
       if (path === '/v1/records' || path === '/v1/records/chain')
         return this.recordsAsked(req, res, path, url)
+      // An address (roam P1: `/t`, `/d`, `/i`, `/f`), led to the desk's own place for it.
+      const led = deskOfAddress(path, url.searchParams.get('m'))
+      if (led !== null) {
+        res.writeHead(302, {
+          location: led,
+          'cache-control': 'no-store',
+          'referrer-policy': 'no-referrer',
+        })
+        res.end()
+        return true
+      }
       return path === '/v1/proposals' ? this.waiting(req, res) : this.page(path, res)
     }
     if (method !== 'POST') return false

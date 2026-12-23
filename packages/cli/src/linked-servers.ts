@@ -583,6 +583,7 @@ export function linkedServers(
         shown = all.map((one) => ({
           name: one.name,
           ...(kept.has(one.name) ? { url: kept.get(one.name)?.url } : {}),
+          ...(kept.has(one.name) ? { device: kept.get(one.name)?.device } : {}),
           link: one.link,
           said: one.said,
           asOf: one.asOf,

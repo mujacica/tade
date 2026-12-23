@@ -139,6 +139,8 @@ self.addEventListener('push', (event) => {
       icon: '/assets/icon-192.png',
       badge: '/assets/icon-192.png',
       requireInteraction: false,
+      // Where a tap goes: the address of the one piece of work it names, or `/`.
+      data: { open: said.open },
     }),
   )
 })
@@ -159,7 +161,13 @@ function read(event) {
     title: text(sent.title, fallback.title, 60),
     body: text(sent.body, fallback.body, 160),
     tag: text(sent.tag, fallback.tag, 40),
+    open: pathIn(sent.open),
   }
+}
+
+/** A path on this page's own origin (`Notice.opens`), or `/` for anything else. */
+function pathIn(value) {
+  return typeof value === 'string' && /^\/(?![/\\])/.test(value) ? value.slice(0, 500) : '/'
 }
 
 /** One field: a string, bounded, or the floor. */
@@ -167,21 +175,26 @@ function text(value, floor, most) {
   return typeof value === 'string' && value !== '' ? value.slice(0, most) : floor
 }
 
-/** A tap: the open page of ours focused, or `/` — there is no path in a payload. */
+/**
+ * A tap: the open page of ours taken to where it points and focused, or a new
+ * one there. A notification points at one piece of work only where it names
+ * it (`push_details`); otherwise at `/`, where what wants you is.
+ */
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   // So a Declarative Web Push browser (`payloadOf`) does not open one of its own.
   event.preventDefault()
-  event.waitUntil(open())
+  event.waitUntil(open(pathIn(event.notification.data?.open)))
 })
 
-async function open() {
-  const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-  for (const page of pages) {
-    if (new URL(page.url).origin !== self.location.origin) continue
-    if ('focus' in page) return page.focus()
-  }
-  return self.clients.openWindow('/')
+async function open(path) {
+  const ours = (page) => new URL(page.url).origin === self.location.origin
+  // Only a page this worker controls may be taken somewhere else; any of ours is focused for `/`.
+  const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: path === '/' })
+  const page = pages.find(ours)
+  if (page === undefined) return self.clients.openWindow(path)
+  const there = path === '/' ? page : await page.navigate(path)
+  return (there ?? page).focus()
 }
 
 self.addEventListener('message', (event) => {

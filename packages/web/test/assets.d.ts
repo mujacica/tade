@@ -2272,6 +2272,29 @@ declare module '*/assets/next/talk-row.js' {
   }
 }
 
+declare module '*/assets/next/link-copy.js' {
+  export type Addressed =
+    | { kind: 'task'; task: string }
+    | { kind: 'document'; task: string; name: string }
+    | { kind: 'inbox'; key: string }
+    | { kind: 'finding'; key: string }
+  export function addressOf(of: Addressed): string
+  export function linkOf(
+    store: { you?: { link?: { base: string; m: string | null } } } | null,
+    of: Addressed,
+    origin?: string,
+  ): string
+  export function itemOf(row: {
+    id: string | null
+    key: string
+    waiting?: { key: string } | null
+  }): Addressed
+  export function copyLink(
+    ctx: { store(): unknown; announce(said: string): void },
+    of: Addressed,
+  ): Promise<void>
+}
+
 declare module '*/assets/next/docs.js' {
   export function docPath(kind: string, asked: Record<string, string>): string
   export function decidedSaid(doc: unknown, now: number): string

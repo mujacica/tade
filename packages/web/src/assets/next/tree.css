@@ -121,6 +121,10 @@
 .finding b {
   overflow-wrap: anywhere;
 }
+/* The one a link named (`/f/<key>`). */
+.finding.is-linked {
+  box-shadow: inset 3px 0 0 var(--main);
+}
 
 /* How its checks stand. */
 .aside-checks {

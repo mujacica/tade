@@ -75,11 +75,15 @@ describe('the shape of the table', () => {
     expect(worker[0]?.path.split('/').length).toBe(2)
   })
 
-  it('has only the assets owning everything under them', () => {
-    // Everything under it is Tade's own source, the same for everybody, and
-    // anything it draws comes from a route that needs a session.
+  it('has only the assets and the four addresses owning everything under them', () => {
+    // Everything under the files is Tade's own source, the same for everybody,
+    // and anything it draws comes from a route that needs a session. An
+    // address is led to the Desk out of its path alone (`addresses.ts`), and
+    // reads nothing by it.
     const under = ROUTES.filter((route) => route.under === true)
-    expect(under.map((route) => route.path)).toEqual(['/assets'])
+    expect(under.map((route) => route.path)).toEqual(['/t', '/d', '/i', '/f', '/assets'])
+    for (const route of under)
+      expect(route.leads === true, route.name).toBe(route.path !== '/assets')
     for (const route of under) {
       expect(route.method, route.name).toBe('GET')
       expect(route.public, route.name).toBe(true)

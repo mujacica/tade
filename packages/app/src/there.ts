@@ -344,6 +344,8 @@ export function thereItems(
     const across = notAcross(item.id, machine.name)
     if (across !== null) return { ...item, off: across }
     if (item.off) return item
+    // Its address is that server's own, whether or not the link is up now.
+    if (item.id === 'copy-link') return item
     if (down !== null) return { ...item, off: down }
     // What it says cannot be done to it now is off with its sentence, as an
     // item here is off by what is true of the agent. Everything else is

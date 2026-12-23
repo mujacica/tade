@@ -264,6 +264,8 @@ describe('the real folder', () => {
       // Only loaded when a path is opened (`file-links.js`).
       'next/file-view.js',
       'next/findable.js',
+      // Only loaded when Copy link is pressed, or with what draws it.
+      'next/link-copy.js',
       'next/machine-screen.js',
       'next/pane.js',
       // Only loaded when a picture is opened whole.
@@ -446,7 +448,11 @@ describe('the real folder', () => {
     // card and fold, one setting's page and its own sheet, read when Settings
     // is opened (`settings-home.js`, `plain-screen.js`, `settings.css`): about
     // 0.8 KiB, 106.7 KiB measured.
-    expect(after).toBeLessThan(107 * 1024)
+    // 108 KiB with Copy link (roam P1, 2026-12-23, asked for by the person):
+    // the address written again for the page (`link-copy.js`), a finding's own
+    // link and the one its address names (`tree-findings.js`), about 0.9 KiB,
+    // read later; the first visit takes only its buttons. 107.6 KiB measured.
+    expect(after).toBeLessThan(108 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })

@@ -244,6 +244,11 @@ export class Servers implements Subject {
   }
 
   /** Whether a machine is a linked server, whose verbs are asked over `tade/1` (`server-acts.ts`). */
+  /** Every linked server as it is held, in the window's order: where a link is handed out at (`wire/links.ts`). */
+  linked(): readonly ServerHeld[] {
+    return this.deps.linkedServers?.held() ?? []
+  }
+
   isServer(machine: string): boolean {
     return this.deps.linkedServers?.held().some((one) => one.name === machine) ?? false
   }
@@ -657,6 +662,8 @@ export function serversFor(
   subjects: {
     /** The window's viewer, for a server's passkey page; absent where nothing draws (`tade serve`). */
     files?: () => { openLink(url: string): Promise<void> }
+    /** A server's agent's address there, on the clipboard (`wire/links.ts`). */
+    copyLink?: (server: string, task: string) => Promise<void>
   } = {},
   /** This machine's orchestrator's news: what a linked server found stuck. */
   news?: (words: string) => void,
@@ -712,6 +719,7 @@ export function serversFor(
           serverAct: (machine, verb, body) => servers.serverAct(machine, verb, body),
           serverNote: (machine, project, words) => servers.serverNote(machine, project, words),
           serverPress: (machine, press) => servers.serverPress(machine, press),
+          ...(subjects.copyLink ? { copyLink: subjects.copyLink } : {}),
         }),
     )
     .withHere(

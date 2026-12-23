@@ -118,10 +118,13 @@ describe('an agent there, as a row here', () => {
     expect(off('copy-branch')).toBe('vps sent none')
   })
 
-  it('offers nothing but says why while its link is down', () => {
+  it('offers nothing but its link, saying why, while its link is down', () => {
     const one = machine([row()], DOWN)
     const items = thereItems(one.projects[0]!.agents[0]!, one.projects[0]!, one)
-    expect(items.every((item) => typeof item.off === 'string' && item.off !== '')).toBe(true)
+    // Its address is that server's own, whether the link is up or not.
+    const carried = items.filter((item) => item.id !== 'copy-link')
+    expect(carried.every((item) => typeof item.off === 'string' && item.off !== '')).toBe(true)
+    expect(items.find((item) => item.id === 'copy-link')?.off).toBeUndefined()
     expect(items.find((item) => item.id === 'park')?.off).toBe('vps is not linked right now')
   })
 

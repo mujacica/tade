@@ -40,6 +40,7 @@ const treeFiles = () => [
   import('./tree-files.js'),
   import('./tree-findings.js'),
   import('./tree-reviews.js'),
+  import('./link-copy.js'),
 ]
 const readProject = async () =>
   (await Promise.all([import('./project-screen.js'), import('./queue-part.js'), ...treeFiles()]))[0]

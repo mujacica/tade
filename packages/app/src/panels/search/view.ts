@@ -105,7 +105,10 @@ export function search(panel: SearchPanel, ctx: PanelContext): Drawn {
         blank(inner),
         new Row(inner, skin)
           .space()
-          .text('↑↓ move · tab completes · enter opens · esc closes', skin.hint)
+          .text(
+            `↑↓ move · tab completes · enter opens${chosen?.address ? ' · ctrl+l copies its link' : ''} · esc closes`,
+            skin.hint,
+          )
           .build(),
       ],
       rows: tall,

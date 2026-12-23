@@ -809,7 +809,7 @@ describe('the changes screen', () => {
 describe('what the automatic review raised', () => {
   const said = (all: ReturnType<typeof page>) => all.one('.findings-said')?.textContent ?? ''
 
-  it('is beside the checks: the question, its agent’s answer, the verdict, and no press', async () => {
+  it('is beside the checks: the question, its agent’s answer, the verdict, and no press but its link', async () => {
     const all = page()
     await all.at()
     const rows = all.all('.tree-changes .finding')
@@ -820,7 +820,9 @@ describe('what the automatic review raised', () => {
     expect(rows[2]?.textContent).toContain('it is real')
     expect(said(all)).toContain('It read 5 files')
     expect(all.one('.tree-changes .findings')?.textContent).not.toMatch(/0\.\d|%/)
-    expect(rows.flatMap((one) => [...one.querySelectorAll('button')])).toHaveLength(0)
+    // Nothing answers or judges it here: the one press on a row copies its address.
+    const presses = rows.flatMap((one) => [...one.querySelectorAll('button')])
+    expect(presses.map((one) => one.textContent)).toEqual(['Copy link', 'Copy link', 'Copy link'])
     all.press('Show 1 more')
     await all.at()
     const last = all.all('.tree-changes .finding')[3]

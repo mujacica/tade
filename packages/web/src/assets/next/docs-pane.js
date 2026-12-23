@@ -43,7 +43,12 @@ export function docsPaneOf(ctx) {
   const acts = el('div', { class: 'acts' })
   const agent = el('a', { class: 'btn', text: 'Open its agent' })
   const all = el('a', { class: 'btn to-all', text: 'All documents' })
-  into(acts, agent, all)
+  const link = button('Copy link', {
+    does: () =>
+      doc() &&
+      import('./link-copy.js').then((got) => got.copyLink(ctx, { ...doc(), kind: 'document' })),
+  })
+  into(acts, agent, link, all)
   into(head, back, title, sub, acts)
   const scroll = el('div', {
     class: 'scroll',

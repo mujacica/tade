@@ -87,6 +87,8 @@ export interface ServerAgentDeps {
   serverNote(machine: string, project: string, words: string): Promise<string>
   /** How a lane on a linked server is a terminal here, or why not: null where it is no server. */
   serverTerminal(machine: string, lane: string): ServerTerminal | string | null
+  /** Its address at that server's own, on the clipboard and said (`wire/links.ts`). */
+  copyLink?(machine: string, task: string): Promise<void>
 }
 
 /**
@@ -446,6 +448,8 @@ export class ServerAgents implements Subject, ThereDoor {
         this.wire.put({ ...this.wire.state, panel: confirmRemovePanel(id) })
         this.wire.draw()
         return
+      case 'copy-link':
+        return this.deps.copyLink?.(machine.name, refOf(id).id)
       case 'queue-retell':
         return this.prompt(
           // Its words where that server said them, to be changed rather than typed again.

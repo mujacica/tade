@@ -1,6 +1,7 @@
 import { access, constants, stat } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import {
+  type Addressed,
   DOCUMENT_EVENTS,
   type Document,
   documentsDir,
@@ -26,6 +27,7 @@ import { type PlanRow, standingOf } from '../plans.ts'
 import {
   documentEntry,
   type FoundDocument,
+  LINK_CHOICE,
   looksLikePath,
   type PathLook,
   parseOpenId,
@@ -112,6 +114,8 @@ const PROBE_MS = 500
 export interface SearchDeps {
   /** Every setting there is, so one can be found by its name. */
   settings(): SettingGroup[]
+  /** A result's address on the clipboard, and said (`wire/links.ts`). */
+  copyLink(of: Addressed, server: string | null): Promise<void>
   /** Open a file in the viewer, at a line. */
   openFile(path: string, line: number | null): void
   /** Find text in a terminal's scrollback. */
@@ -671,6 +675,12 @@ export class Search implements Subject {
 
   /** Where a search result goes. */
   async from(id: string): Promise<void> {
+    // ctrl+l: the chosen result's link on the clipboard, and search left open.
+    if (id.startsWith(LINK_CHOICE)) {
+      const entry = this.entries().find((one) => one.id === id.slice(LINK_CHOICE.length))
+      if (entry?.address) await this.deps.copyLink(entry.address.of, entry.address.server ?? null)
+      return
+    }
     const place = parseOpenId(id)
     if (place) {
       this.deps.openFile(place.path, place.line)
@@ -776,6 +786,7 @@ export class Search implements Subject {
           mark: '▲',
           tone: 'waiting',
           ...about(happening.tasks.get(pane.task)),
+          address: { of: { kind: 'task', task: pane.task } },
         })
       }
     }
@@ -801,6 +812,7 @@ export class Search implements Subject {
         complete: `@${pane.name}`,
         ...(pane.waiting ? { note: 'waiting on you' } : {}),
         ...about(happening.tasks.get(pane.task)),
+        address: { of: { kind: 'task', task: pane.task } },
       })
     }
     const action = (id: string, label: string, mark = '›') =>
@@ -863,6 +875,7 @@ export class Search implements Subject {
             detail: `in ${project.name} on ${machine.name}`,
             mark: markGlyph(agent.mark),
             tone: MARK_TONES[agent.mark],
+            address: { of: { kind: 'task', task: agent.id }, server: machine.name },
           })
         }
       }

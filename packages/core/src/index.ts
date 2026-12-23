@@ -1,3 +1,4 @@
+export * from './addresses.ts'
 export * from './attachments.ts'
 export * from './attention.ts'
 export * from './away.ts'

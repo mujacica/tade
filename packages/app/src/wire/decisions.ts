@@ -1,4 +1,5 @@
 import {
+  type Addressed,
   type Answered,
   answeredFrom,
   answeredSince,
@@ -25,6 +26,7 @@ import {
   TaskSize,
   WAITING_GROUPS,
   type Waiting,
+  waitingAddressed,
   waitingCounts,
   waitingDocuments,
   waitingItems,
@@ -146,6 +148,8 @@ export interface DecisionsDeps {
   readBrief?(one: Document): Promise<string | null>
   /** Every credential value the window knows, for cleaning that read. */
   known?(): readonly string[]
+  /** An item's address on the clipboard, and said (`wire/links.ts`). */
+  copyLink?(of: Addressed): Promise<void>
 }
 
 export class Decisions implements Subject {
@@ -694,6 +698,14 @@ export class Decisions implements Subject {
         })
       },
       [DECISIONS_ACTIONS.untick]: () => put({ ticked: [] }),
+      // Its address — a document's own, else the item's — and never another machine's here.
+      [DECISIONS_ACTIONS.link]: (key) => {
+        const item = this.item(key)
+        if (item === undefined || key.startsWith('there:')) return
+        const named = (task: string, path: string) =>
+          documentName(this.wire.opts.home, { task, path })
+        void this.deps.copyLink?.(waitingAddressed(item, named))
+      },
       [DECISIONS_ACTIONS.open]: (key) => {
         const item = this.item(key)
         // A document's card opens the document: its agent is the doors' Open agent.

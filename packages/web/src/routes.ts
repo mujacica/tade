@@ -147,6 +147,14 @@ export interface Route {
   /** Whether its document may ask for the microphone: the Desk's alone, for a spoken message. */
   hears?: true
   /**
+   * Whether it is an address (`@tade/core`'s `addresses.ts`): a task, a
+   * document, an Inbox item or a finding, answered by leading the browser to
+   * the Desk's own place for it (`addresses.ts` here). Public and the same for
+   * everybody: the answer is made out of the path alone, reads nothing, and
+   * the Desk it leads to asks its routes for everything it draws.
+   */
+  leads?: true
+  /**
    * The document this path is answered with, a file under `assets/`: the Desk's
    * or pairing's. Public and the same bytes for everybody.
    */
@@ -162,6 +170,18 @@ function pageAt(path: string, name: string, page: string): Route {
 const deskAt = (path: string, name: string): Route => ({
   ...pageAt(path, name, 'next/index.html'),
   hears: true,
+})
+
+/** An address, led to the Desk: one `GET`, public, owning what is under it, carrying no data. */
+const addressAt = (path: string, name: string): Route => ({
+  method: 'GET',
+  path,
+  name,
+  needs: 'read',
+  mutates: false,
+  public: true,
+  under: true,
+  leads: true,
 })
 
 export const ROUTES: readonly Route[] = [
@@ -183,6 +203,16 @@ export const ROUTES: readonly Route[] = [
   // Where the full view was, as its links and bookmarks were written: `/draw/?agent=…`.
   deskAt('/draw', 'full view before'),
   deskAt('/draw/', 'full view, its own address'),
+  // **An address for everything**: `/t/<project>/<task>`, `/d/<project>/<task>/<name>`,
+  // `/i/<inbox key>` and `/f/<finding key>`, each led to the Desk's own place
+  // for it. They own what is under them, as the files do, because an Inbox key,
+  // a finding key and a document under a folder each hold `/` once decoded; what
+  // the rest is is read by `addressedBy`, which names nothing for a path that
+  // is not one, and nothing is looked up by it here.
+  addressAt('/t', 'task address'),
+  addressAt('/d', 'document address'),
+  addressAt('/i', 'inbox address'),
+  addressAt('/f', 'finding address'),
   // The service worker, at the root because that is what decides its scope: a
   // worker is only allowed to control paths under the folder it was served
   // from, so one served out of `/assets/` could never answer for `/`. Public

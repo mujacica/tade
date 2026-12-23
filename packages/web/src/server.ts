@@ -5,6 +5,7 @@ import { AWAY_REQUEST_SAID, publicSocket, routesOf } from '@tade/core'
 import { accountsHere } from './accounts.ts'
 import { carryOut, type Did } from './acted.ts'
 import { activityHere, activityWanted } from './activity.ts'
+import { deskAt } from './addresses.ts'
 import { type MenuStanding, menuHere } from './agent-menu.ts'
 import { answerHere } from './answering.ts'
 import { carryAsk } from './asked.ts'
@@ -394,6 +395,17 @@ export function webServer(opts: ServerOptions): WebServer {
     // `404`, which is deliberate — `/assets/sw.js` is not a thing to register.
     if (found.route.name === 'worker') {
       if (!(await files.worker(req, res))) answer(res, refuse('no_such'))
+      return
+    }
+    // **An address** (`addresses.ts`): led to the Desk's own place for it,
+    // made out of the path alone. The Desk there is behind the doors it is
+    // always behind, so this answer opens nothing by itself.
+    if (found.route.leads === true) {
+      res.writeHead(302, {
+        ...headersFor('api', 'text/plain; charset=utf-8'),
+        location: deskAt(path),
+      })
+      res.end()
       return
     }
     if (found.route.public === true && !found.route.mutates) {

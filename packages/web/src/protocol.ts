@@ -781,6 +781,13 @@ export const YouSchema = z.strictObject({
     .nullable(),
   /** Whether this device is shown Reload; the act gate asks again at the press. */
   reloadOwed: z.boolean().optional(),
+  /**
+   * Where a link copied here goes (roam P1, `next/link-copy.js`): the linked
+   * Tade Server's address, and this machine's id there (`?m=`) for its desk to
+   * open it on this machine's tile. Absent where no Server is linked, and the
+   * page hands out its own address.
+   */
+  link: z.strictObject({ base: z.string().max(300), m: z.string().max(100).nullable() }).optional(),
 })
 export type You = z.infer<typeof YouSchema>
 

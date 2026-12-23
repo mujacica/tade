@@ -128,6 +128,8 @@ export const DECISIONS_ACTIONS = {
   thread: 'decisions-thread:',
   /** The last answer taken back while held, or handed to Tade to undo once sent. */
   undo: 'decisions-undo',
+  /** Followed by the item's key: its address on the clipboard (roam P1, `wire/links.ts`). */
+  link: 'decisions-link:',
 } as const
 
 /** The glyph a kind is known by, the same on every surface. */
@@ -997,6 +999,7 @@ export function footKeys(
   parts.push(`${k.next}/${k.previous} next`)
   if (!there) parts.push(`${k.later} later`, `${k.hand} hand to Tade`)
   if (item.task) parts.push(`${k.open} open`)
+  if (!there) parts.push(`${k.link} link`)
   parts.push(`${k.tick} tick`)
   if (!there && wordsFor(item.key) === 'answer') parts.push('type to answer')
   return parts.join(' · ')

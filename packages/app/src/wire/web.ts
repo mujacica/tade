@@ -127,6 +127,7 @@ import {
   localOf,
   mintPairing,
   type PanelFacts,
+  remoteOf,
 } from './web-panel.ts'
 import { placeOfferFor, relayedId } from './web-place.ts'
 import { plainWired } from './web-plain.ts'
@@ -1060,6 +1061,16 @@ export class Away implements Subject {
   }
 
   /** The strip's chip (`Frame.remote`): what is listening, and how many devices are reading. */
+  /**
+   * Where this machine's away view answers a link handed out here
+   * (`wire/links.ts`): the phone's https door where there is one, else this
+   * laptop's own, as the panel draws them; null while nothing listens.
+   */
+  address(): string | null {
+    const facts = this.panelFacts()
+    return remoteOf(facts)?.url ?? localOf(facts)?.url ?? null
+  }
+
   facts(): Partial<Frame> {
     const on = this.server !== null && this.server.bound.length > 0
     this.readers = on ? this.streams.listening().length : 0
@@ -1598,6 +1609,8 @@ export class Away implements Subject {
     return {
       ...parts,
       reloadOwed: this.deps.reloadOwed?.() ?? false,
+      // Where a link copied on a page goes, where that is a linked Tade Server's.
+      ...linkOf(this.deps.link?.() ?? null),
       // **Raised here and nowhere else**, because whether this device may send a message is a fact
       // about *this* device and the collections are built once for everybody. `mine` arrives
       // `false` from `talkIn`, so a wiring change that forgot this line leaves every phone reading
@@ -1725,3 +1738,6 @@ export class Away implements Subject {
     return this.wire.opts.config
   }
 }
+
+/** A link's place on the snapshot: there only where a Server is linked. */
+const linkOf = (at: { base: string; m: string | null } | null) => (at === null ? {} : { link: at })

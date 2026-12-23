@@ -28,6 +28,12 @@ export interface AwayDeps {
   /** Whether the window owes a reload, from the same fold as its strip (`Updates.facts`). */
   reloadOwed?: () => boolean
   /**
+   * Where a link copied on the page goes, where it is a linked Tade Server's
+   * (`Links.at`): its address and this machine's id there. Null or absent, the
+   * page hands out its own address.
+   */
+  link?: () => { base: string; m: string | null } | null
+  /**
    * What the extensions keep in the window's foot (`Frame.statuses`): Jev's
    * reviews and their cost, the machine's resources. Cleaned in the projection
    * with the keys known here (`footOut`). Absent, a page's foot says none.

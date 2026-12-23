@@ -808,10 +808,10 @@ function outside(lead, under, href, word) {
   document.body.replaceChildren(node)
 }
 
-/** No session: pairing, whatever address was asked for. */
+/** No session: pairing, then the place the address asked for. */
 function unpaired() {
   forgetUnsent()
-  location.replace('/pair')
+  location.replace(`/pair${location.search}`)
 }
 
 /** Off this machine's door with no login that holds: the passkey and nothing else (`login.js`). */

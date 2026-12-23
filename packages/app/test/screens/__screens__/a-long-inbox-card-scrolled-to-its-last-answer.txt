@@ -19,7 +19,7 @@
       │     checkout                             █│    Read it    Open agent    Hand to Tade    Later              █│                                           
       │                                          █│                                                                █│                                           
       │ ▾ RED CHECKS  1                          ▕│   1–3 pick · y recommended · j/k next · l later                █│                                           
-      │                                          ▕│   t hand to Tade · o open · x tick · type to answer            █│                                           
+      │                                          ▕│   t hand to Tade · o open · c link · x tick · type to answer   █│                                           
       │   ✗ refunds                        25m   ▕│                                                                █│                                           
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 

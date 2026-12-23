@@ -634,6 +634,8 @@ export function menuItems(
     },
     { id: 'editor', label: 'Open in editor' },
     { id: 'copy-branch', label: 'Copy branch name' },
+    // Its address (`/t/<task>`), at the linked Server's where there is one (`links.ts`).
+    { id: 'copy-link', label: 'Copy link' },
     {
       id: 'park',
       label: task.state === 'parked' ? 'Pick up again' : 'Park',

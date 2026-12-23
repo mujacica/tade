@@ -335,6 +335,7 @@ export class App {
     this.heart.decisions.reads = (path) => this.files.openFile(path)
     this.search = new Search(this.wire, {
       settings: () => this.settings.rows(),
+      copyLink: (of, server) => this.heart.links.copy(of, server),
       openFile: (path, line) => this.files.openFile(path, line),
       openFind: (id, query, index) => this.lanes.openFind(id, query, index),
       clicked: (target) => this.mouse.clicked(target),

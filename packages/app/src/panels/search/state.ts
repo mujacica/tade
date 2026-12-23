@@ -1,4 +1,4 @@
-import { completed, SCOPES, type SearchEntry } from '../../search.ts'
+import { completed, LINK_CHOICE, SCOPES, type SearchEntry } from '../../search.ts'
 import { close, type PanelOutcome, stay, typed } from '../outcome.ts'
 
 // Search: what `ctrl+k` opens, and what a key or a click does to it.
@@ -67,6 +67,13 @@ export function searchKey(
   if (key === 'enter') {
     const entry = entries[panel.index]
     return entry ? { panel, submit: true, choice: entry.id } : stay(panel)
+  }
+  // ctrl+l: the chosen result's link, where it has an address; search stays open.
+  if (key === 'ctrl+l') {
+    const entry = entries[panel.index]
+    return entry?.address
+      ? { panel, submit: true, choice: `${LINK_CHOICE}${entry.id}` }
+      : stay(panel)
   }
   if (key === 'backspace')
     return stay({

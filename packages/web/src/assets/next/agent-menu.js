@@ -7,6 +7,7 @@ import { actionList } from './agent-action-list.js'
 import { removeQuestion } from './agent-lifecycle.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
 import { askInTime, readSaid } from './in-time.js'
+import { copyLink } from './link-copy.js'
 import { button, confirmAct } from './make.js'
 import { dialogOf } from './over.js'
 import { HOME, pathOf, treePlace } from './place.js'
@@ -23,6 +24,7 @@ const STYLE = {
   changes: [1, 'diff'],
   files: [1, 'file'],
   'copy-branch': [1, 'copy'],
+  'copy-link': [1, 'copy'],
   rename: [2, 'edit'],
   model: [2, 'settings'],
   thinking: [2, 'thought'],
@@ -161,6 +163,8 @@ export function agentMenuOf(ctx, on) {
       case 'choose':
         return { ...line, pick: () => choosing(row, item) }
       case 'page':
+        if (act.does === 'copy-link')
+          return { ...line, pick: () => void copyLink(ctx, { kind: 'task', task: row.id }) }
         return act.does === 'copy-branch'
           ? { ...line, pick: () => void copied(row.task?.branch ?? '') }
           : {

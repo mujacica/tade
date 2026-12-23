@@ -26,7 +26,7 @@
           │                                                                                                 ▕│         ▕
           │                                                                                                 ▕│         ▕
           │                                                                                                  │         ▕
-          │ ↑↓ move · tab completes · enter opens · esc closes                                               │         ▕
+          │ ↑↓ move · tab completes · enter opens · ctrl+l copies its link · esc closes                      │         ▕
  ❯ what yo╰──────────────────────────────────────────────────────────────────────────────────────────────────╯         ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                  type, or hold    ctrl   +   space   

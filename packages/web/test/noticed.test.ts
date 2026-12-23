@@ -165,6 +165,27 @@ describe('what a notification is allowed to say', () => {
     expect(decided.notice.body).not.toContain('acme-private/')
   })
 
+  it('opens the one piece of work it names, and only where it names it', () => {
+    const changes = changesBetween(before(secret), [{ ...secret, waiting: true }])
+    const named = noticeFor(changes, noticing({ details: true }))
+    if (!named.send) throw new Error('nothing was sent')
+    // Its address, which carries its id: what turning details on says it adds.
+    expect(named.notice.opens).toBe('/t/acme-private/rotate-the-signing-key')
+    const generic = noticeFor(changes, noticing())
+    if (!generic.send) throw new Error('nothing was sent')
+    expect(generic.notice.opens).toBeUndefined()
+    const was = before(task({ id: 'a/one' }), task({ id: 'a/two' }))
+    const several = noticeFor(
+      changesBetween(was, [
+        task({ id: 'a/one', waiting: true }),
+        task({ id: 'a/two', waiting: true }),
+      ]),
+      noticing({ details: true }),
+    )
+    if (!several.send) throw new Error('nothing was sent')
+    expect(several.notice.opens).toBeUndefined()
+  })
+
   it('stays generic with details on where the work has no name', () => {
     const unnamed = task({ title: '' })
     const changes = changesBetween(before(unnamed), [{ ...unnamed, waiting: true }])
@@ -309,6 +330,17 @@ describe('the bytes a notification is sent as', () => {
     })
     // Never `mutable`: a phone that reads it draws it with no worker at all.
     expect(JSON.stringify(sent)).not.toContain('mutable')
+  })
+
+  it('carries the work’s address where the notice names it, for the worker and the phone', () => {
+    const named = { ...notice, opens: '/t/tade/fix' }
+    expect(payloadOf(named, null)).toEqual({ ...notice, open: '/t/tade/fix' })
+    const sent = payloadOf(named, 'https://tade.example.com/')
+    expect(sent.notification).toEqual({
+      ...notice,
+      navigate: 'https://tade.example.com/t/tade/fix',
+      silent: false,
+    })
   })
 
   it('opens the root of the host the device paired on, never a project', () => {

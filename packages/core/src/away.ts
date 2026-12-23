@@ -348,7 +348,8 @@ export const PUSH_SAYS_NOTHING =
   'A notification says how many pieces of work want you and nothing else: no project, no task, ' +
   'no title, no words of yours, nothing an agent wrote and no code. Details add the name of the ' +
   'work — to something a push service keeps until the phone takes it and a lock screen draws ' +
-  'without being unlocked.'
+  'without being unlocked — and its address, which names its project and task, to what the ' +
+  'push service keeps.'
 
 /** The short clause, for the one line a control gets. */
 export const PUSH_SAYS_NOTHING_SHORT = 'a count and no text at all unless details are on'

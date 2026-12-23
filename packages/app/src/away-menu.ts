@@ -121,6 +121,9 @@ function itemOf(item: MenuItem, extras: MenuExtras): MenuItemIn {
       return { ...base, note: null, act: { kind: 'page', does: 'open' } }
     case 'copy-branch':
       return { ...base, act: { kind: 'page', does: 'copy-branch' } }
+    case 'copy-link':
+      // The page copies its own: the Server's address where one is linked (`you.link`).
+      return { ...base, act: { kind: 'page', does: 'copy-link' } }
     case 'changes':
       // Its own screen on a phone: every file and its diff, on `lanes`.
       return { ...base, act: { kind: 'page', does: 'changes' } }

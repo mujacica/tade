@@ -79,6 +79,12 @@ export interface ServerHeld {
   name: string
   /** Where it is, as it was linked: its desk's address. Absent where that is not known. */
   url?: string
+  /**
+   * This machine's device there: the id its desk names this machine by on
+   * its rail (`?m=`), so a link to work here handed out at its address
+   * (`wire/links.ts`) opens this machine's. Absent where that is not known.
+   */
+  device?: string
   link: MachineLink
   /** Why it is down, revoked or refused, as its client said it. Null while it is up. */
   said: string | null
