@@ -40,6 +40,11 @@ export interface SaidAnswer {
   unread: { task: string; why: string }[]
   /** How many agents' records were looked in. */
   searched: number
+  /**
+   * The agents whose record is not all read into the index of what was said yet: what was read of
+   * it is found, and the rest is read at the next ask.
+   */
+  behind?: string[]
 }
 
 /** What is asked: the words, and where. */
@@ -100,6 +105,12 @@ export function saidText(answer: SaidAnswer, words: readonly string[]): string {
     }
   }
   for (const one of answer.unread) lines.push(`Could not read ${one.task}: ${one.why}`)
+  const behind = answer.behind ?? []
+  if (behind.length > 0) {
+    lines.push(
+      `Not all of what ${behind.length === 1 ? behind[0] : `${behind.length} agents`} said is read in yet: ask again in a moment for the rest.`,
+    )
+  }
   lines.push('What commands printed is never searched.')
   return lines.join('\n')
 }

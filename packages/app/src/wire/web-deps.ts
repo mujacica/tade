@@ -1,5 +1,6 @@
 import type { FootIn, Host, InboxIn, PlaceSource, WebAccounts } from '@tade/web'
 import type { Waking } from './doorbell.ts'
+import type { SaidReading } from './said.ts'
 import type { Settings } from './settings.ts'
 import type { Talking } from './web-asking.ts'
 import type { FactoryHeld } from './web-beat.ts'
@@ -72,6 +73,12 @@ export interface AwayDeps {
   earlier?: () => Promise<boolean>
   /** What the person is known to have said (`Earlier.said`), to tell their lines from Tade's. */
   theirs?: () => Promise<ReadonlySet<string>>
+  /**
+   * What agents said, searched out of the index of what was said (`wire/said.ts`): Find's
+   * "Search the conversations" on a page. Absent or null, it searches the conversation with
+   * Tade alone.
+   */
+  said?: () => SaidReading | null
   /**
    * The factory floor, as the subject that folds the inbox already holds it.
    *

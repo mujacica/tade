@@ -660,6 +660,7 @@ export class Heart {
       }),
       earlier: () => this.earlier.more(),
       theirs: () => this.earlier.said(),
+      said: () => this.saidReading,
       inbox: (known) => this.decisions.forAway(known),
       reloadOwed: () => this.facelessUpdates().facts().updates?.reload === true,
       ...face.away,

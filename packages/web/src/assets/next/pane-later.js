@@ -121,7 +121,15 @@ export function paneLater(ctx) {
     },
     allow: () => pane?.allow(),
     deny: () => pane?.deny(),
-    search: () => pane?.search(),
+    /** With `words`: looked for in the agent just gone to, once it is drawn. */
+    search(words) {
+      if (words === undefined) return pane?.search()
+      void load().then((made) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => view?.row && !node.hidden && made?.search(words)),
+        ),
+      )
+    },
     menu: () => pane?.menu(),
     type() {
       if (pane !== null) pane.type()

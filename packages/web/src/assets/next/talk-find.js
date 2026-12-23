@@ -1,7 +1,8 @@
 // Find's look through the whole conversation with Tade, read the first time
 // Find looks there (`talk.js`'s `search`): what was said before the lines a
 // page holds, asked of the machine a page at a time (`/api/chat/find`), and a
-// line found opened where it was said, reading the record it is in.
+// line found opened where it was said, reading the record it is in; and what
+// agents said (`/api/said`), each opening its agent.
 
 import { toolNamed } from '../glyphs.js'
 import { briefSaid } from './talk-items.js'
@@ -17,6 +18,13 @@ const waited = (ms) => new Promise((done) => setTimeout(done, ms))
 
 /** Whose line it is, in Find. */
 const NAMED = { asked: 'You', tool: 'Step' }
+/** What an agent's line was, after its name: what it said back is just its name. */
+const AGENT_SAID = {
+  sent: ', told',
+  thought: ', thought',
+  question: ', asked',
+  answered: ', answered',
+}
 
 /**
  * `on`: `ask`, `lines` (`talk-lines.js`), `good(answer)`, `draw()`,
@@ -40,8 +48,33 @@ export function finderOf(on) {
     let going = false
     let done = before === null
     let bad = false
+    let agents = []
     const tell = () => {
-      if (!quit.signal.aborted) heard({ rows, going, done, failed: bad, to })
+      if (!quit.signal.aborted)
+        heard({
+          rows: [...agents, ...rows].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? '')),
+          going,
+          done,
+          failed: bad,
+          to,
+        })
+    }
+    async function lookInAgents() {
+      const got = await ask(
+        'GET',
+        `/api/said?q=${encodeURIComponent(typed)}`,
+        undefined,
+        quit.signal,
+      )
+      if (got.body?.v !== 1) return
+      agents = got.body.found.map((row) => ({
+        ...row,
+        key: row.task + row.n,
+        name: row.task.split('/')[1],
+        group: 'Said',
+        looked: typed,
+      }))
+      tell()
     }
     async function one() {
       const query = new URLSearchParams({ q: typed, before })
@@ -74,6 +107,7 @@ export function finderOf(on) {
       going = false
       tell()
     }
+    void lookInAgents()
     void more()
     return { more, stop: () => quit.abort() }
   }

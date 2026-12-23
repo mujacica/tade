@@ -671,6 +671,34 @@ export const FoundPageSchema = z.strictObject({
 })
 export type FoundPage = z.infer<typeof FoundPageSchema>
 
+/**
+ * One thing an agent said, found across every agent's conversation (`said-find.ts`): what it was
+ * told, said, thought, asked or was answered, never a call or what it printed, cleaned before it
+ * was kept.
+ */
+export const SaidFoundSchema = z.strictObject({
+  /** The agent's task: what opening it goes to. */
+  task: z.string(),
+  /** Its number in the agent's record. */
+  n: z.number().int(),
+  at: z.string().nullable(),
+  kind: z.enum(['sent', 'reply', 'thought', 'question', 'answered']),
+  /** Words around what was found. */
+  said: z.string(),
+})
+export type SaidFoundRow = z.infer<typeof SaidFoundSchema>
+
+/** What one search across agents' conversations found, newest first. */
+export const SaidPageSchema = z.strictObject({
+  v: z.literal(PROTOCOL_VERSION),
+  found: z.array(SaidFoundSchema),
+  /** How many agents' conversations are not all read in yet: asking again finds more. */
+  behind: z.number().int(),
+  /** `off`: this Tade cannot search agents' conversations; `unread` and `busy` are worth asking again. */
+  why: z.enum(['off', 'unread', 'busy']).nullable(),
+})
+export type SaidPage = z.infer<typeof SaidPageSchema>
+
 /** A stretch of the record, oldest first, and the places just before and after it. */
 export const ChatPlaceSchema = z.strictObject({
   v: z.literal(PROTOCOL_VERSION),

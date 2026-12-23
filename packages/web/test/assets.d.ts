@@ -1592,6 +1592,13 @@ declare module '*/assets/next/talk.js' {
   export function talkScreen(ctx: unknown): { node: any; update(view: unknown): void }
 }
 
+declare module '*/assets/next/talk-find.js' {
+  export function finderOf(on: unknown): {
+    search(typed: string, heard: (said: any) => void): { more(): void; stop(): void }
+    busy(): boolean
+  }
+}
+
 declare module '*/assets/next/later.js' {
   interface LaterScreen {
     node: any

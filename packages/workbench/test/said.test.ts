@@ -83,4 +83,14 @@ describe('the words looked for', () => {
       'Nothing any of 1 agent said or did has all of "x1".',
     )
   })
+
+  it('say whose record is not all read in yet, so asking again finds the rest', () => {
+    const one = saidText({ found: [], unread: [], searched: 1, behind: ['shop/a'] }, ['x1'])
+    expect(one).toContain('Not all of what shop/a said is read in yet')
+    const two = saidText({ found: [], unread: [], searched: 3, behind: ['a/b', 'c/d'] }, ['x1'])
+    expect(two).toContain('Not all of what 2 agents said is read in yet')
+    expect(saidText({ found: [], unread: [], searched: 1, behind: [] }, ['x1'])).not.toContain(
+      'read in yet',
+    )
+  })
 })

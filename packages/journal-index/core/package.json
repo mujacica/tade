@@ -6,7 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./conformance": "./src/conformance.ts"
+    "./conformance": "./src/conformance.ts",
+    "./said-conformance": "./src/said-conformance.ts"
   },
   "dependencies": {
     "vitest": "^5.1.2"

@@ -180,6 +180,17 @@ export function machineFile(home: string): string {
 }
 
 /**
+ * The index of what was said in agents' conversations (`@tade/journal`'s
+ * `openSaidIndex`): what each was told, said, thought, asked and was answered,
+ * cleaned, so ctrl+k, the away view's Find and `tade_search_said` find it by
+ * its words. Derived from the agents' own records and deletable: deleted, the
+ * next search reads them in again.
+ */
+export function saidIndexFile(home: string): string {
+  return join(home, 'said.db')
+}
+
+/**
  * What was pasted to the orchestrator: a picture taken off the clipboard at
  * its line, kept in the orchestrator's own folder (`runDir`) beside what its
  * harness keeps there. It went to the temp folder, where nothing ever took one

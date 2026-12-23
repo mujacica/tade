@@ -106,6 +106,30 @@ export function workFound(
   return { n: out.n, at: out.at, kind: out.kind, tool, said: passage(said, first) }
 }
 
+/**
+ * The kinds of event that are something said (`@tade/journal-index-core`'s `SAID_KINDS`): what an
+ * index of what was said holds, and never a call or what it printed.
+ */
+const SAID: ReadonlySet<WorkIn['kind']> = new Set([
+  'sent',
+  'reply',
+  'thought',
+  'question',
+  'answered',
+])
+
+/**
+ * Everything an event says, cleaned as it is sent out and whole where it was shortened to be sent:
+ * what an index of what was said holds of it. Null for a kind that is not something said.
+ */
+export function workSaid(one: WorkIn, cleaning: WorkCleaning): string | null {
+  if (!SAID.has(one.kind)) return null
+  const out = workOut(one, cleaning)
+  return textsOf(out, (text) =>
+    text.more === 0 ? text.words : (workText(one, text.text, cleaning) ?? text.words),
+  ).join('\n')
+}
+
 /** Every word an event shows, in the order it shows them. */
 function textsOf(one: WorkOut, whole: (text: WorkText) => string): string[] {
   const of = (...texts: (WorkText | string | null)[]) =>

@@ -147,8 +147,12 @@ export class Search implements Subject {
   private grepped: { text: string; matches: Match[] } = { text: '', matches: [] }
   private grepping: string | null = null
   private grepTimer: NodeJS.Timeout | null = null
-  /** What agents said and did with the text being searched for, and which text it was. */
-  private saidFound: { text: string; rows: SaidRow[] } = { text: '', rows: [] }
+  /**
+   * What agents said and did with the text being searched for, and which text it was; `behind`
+   * where some agent's record was not all read into the index of what was said yet, so the same
+   * text is looked for again a moment later and finds the rest.
+   */
+  private saidFound: { text: string; rows: SaidRow[]; behind?: boolean } = { text: '', rows: [] }
   private saying: string | null = null
   private sayTimer: NodeJS.Timeout | null = null
   /** The event a search result opened, read in place with what came either side of it. */
@@ -492,7 +496,7 @@ export class Search implements Subject {
     const text = query.text
     if (query.scope === 'actions' || text.length < TEXT_MIN || query.line) return
     if (looksLikePath(panel.query)) return
-    if (text === this.saidFound.text || text === this.saying) return
+    if ((text === this.saidFound.text && !this.saidFound.behind) || text === this.saying) return
     if (this.sayTimer) clearTimeout(this.sayTimer)
     this.sayTimer = setTimeout(() => {
       this.saying = text
@@ -502,7 +506,7 @@ export class Search implements Subject {
         .then(
           (answer) => {
             if (this.saying !== text) return
-            this.saidFound = { text, rows: answer.found }
+            this.saidFound = { text, rows: answer.found, behind: (answer.behind ?? []).length > 0 }
             for (const one of answer.unread) {
               notify(this.wire, `Search could not read what ${one.task} said: ${one.why}`)
             }
@@ -518,6 +522,8 @@ export class Search implements Subject {
           this.saying = null
           this.results = null
           this.wire.draw()
+          // Some records are not all read in yet: they are read on while the same text is there.
+          if (this.saidFound.text === text && this.saidFound.behind) this.lookInWhatWasSaid()
         })
     }, SAID_AFTER_MS)
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { WORK_INLINE, type WorkIn } from '../src/work.ts'
-import { noFound, workFindWanted, workFound } from '../src/work-find.ts'
+import { noFound, workFindWanted, workFound, workSaid } from '../src/work-find.ts'
 
 // Finding something in one agent's whole work: what may be asked, what is
 // matched, and that nothing cleaning takes out is ever found.
@@ -82,5 +82,18 @@ describe('looking for something in an agent’s work', () => {
       expect(asked(bad), bad).toBeNull()
     }
     expect(noFound('busy')).toMatchObject({ found: [], next: null, why: 'busy' })
+  })
+
+  it('says what an event said, cleaned and whole, and nothing of a call or what it printed', () => {
+    const said = (one: WorkIn) => workSaid(one, cleaning)
+    const kinds = EVERY.filter((one) => said(one) !== null).map((one) => one.kind)
+    expect(kinds).toEqual(['sent', 'sent', 'thought', 'question', 'answered'])
+    expect(said(of('reply', { message: null, text: `it is ${KEY} there`, part: null }))).toBe(
+      'it is … there',
+    )
+    const long = `${'filler words here '.repeat(WORK_INLINE)} the end`
+    expect(said(of('reply', { message: null, text: long, part: null }))?.endsWith('the end')).toBe(
+      true,
+    )
   })
 })
