@@ -15,7 +15,7 @@ import { colourWith } from './highlight.ts'
 import { agentEnded, eventNews } from './inbox.ts'
 import type { LayoutPrefs } from './layout.ts'
 import { Live } from './live.ts'
-import { withoutHidden } from './machines.ts'
+import { keptThere, withoutHidden } from './machines.ts'
 import {
   type AppState,
   initialState,
@@ -746,7 +746,8 @@ export class Heart {
   /** The only writer, for the face as for the work; what was said goes to `said`, if anything hears. */
   put(next: AppState): void {
     const was = this.current.transcript.entries
-    this.current = next
+    // Where you stand on another machine is kept in its view, whichever door moved it.
+    this.current = keptThere(next)
     if (this.said) for (const line of saidSince(was, next.transcript.entries)) this.said(line)
   }
 
@@ -825,7 +826,7 @@ export class Heart {
 
   /** A write as an attached face: where it looks stays its own, and the facts are every face's. */
   private putAs(guest: Guest, next: AppState): void {
-    guest.own = ownOf(next)
+    guest.own = ownOf(keptThere(next))
     this.put(sharedFrom(next, this.current))
   }
 
