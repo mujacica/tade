@@ -261,6 +261,36 @@ describe.each(['none', 'gvisor'])('a boxed agent on the server, in a %s box', (p
     expect(tade.client.runs().map((run) => run.task)).toContain(task)
 
     const laptop = await link('local')
+    // Acted on through the relay as a device acts on it, by the away view's own
+    // verb and the `was` the server's Tade gives it — never "nothing here
+    // called" a task its queue started in a box, as ipax answered on 23 Dec.
+    const glanced = async () =>
+      (await laptop.glance()).tasks.find((one) => one.task === task)?.rev ?? null
+    await until(
+      'the started box task glanced, with its revision',
+      async () => (await glanced()) !== null,
+    )
+    const parked = await laptop.act('park', {
+      task,
+      was: (await glanced())!,
+      parked: true,
+      key: 'k_boxed_park_1',
+      rev: 0,
+    })
+    expect(parked.refused).toBeNull()
+    expect(parked.outcome).toMatchObject({ did: true })
+    await until(
+      'its park seen',
+      async () => (await laptop.glance()).tasks.find((one) => one.task === task)?.parked === true,
+    )
+    const back = await laptop.act('park', {
+      task,
+      was: (await glanced())!,
+      parked: false,
+      key: 'k_boxed_park_2',
+      rev: 0,
+    })
+    expect(back.outcome).toMatchObject({ did: true })
     let shown = ''
     const lane = await laptop.open(`${task}/agent`, 'take', {
       bytes: (data) => (shown += new TextDecoder().decode(data)),

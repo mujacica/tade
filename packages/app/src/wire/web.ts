@@ -236,6 +236,8 @@ export class Away implements Subject {
    */
   private readonly upSince: number | null = upSinceOf()
   private held: AwayHeld | null = null
+  /** When the collections held were built: what lets them go with no listener's beat. */
+  private heldAt = 0
   /** Agents' screens, read only while a device granted them is looking. */
   private readonly lanes: Lanes
   /** The terminals open on a page, while the listener is up. */
@@ -898,8 +900,17 @@ export class Away implements Subject {
    * rows and its own freshness, which the page draws as *nothing read yet*.
    */
   private collections(): AwayHeld {
+    // With no listener there is no beat to let go of them (a Tade Server's
+    // held Tade, whose away view is off), so they are held for the same while
+    // `own` is: otherwise its first answer was the world for ever, and a task
+    // queued and started since was "nothing here" to every act on it.
+    if (this.server === null && this.held !== null) {
+      const now = this.wire.now()
+      if (now - this.heldAt >= OWN_EVERY_MS) this.held = null
+    }
     const held = this.held
     if (held !== null) return held
+    this.heldAt = this.wire.now()
     const live = this.wire.live
     const world = live?.world ?? null
     const made =
