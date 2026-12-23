@@ -9,7 +9,7 @@ import { decidedSaid, docPath, readerOf, startsOf, wroteSaid } from './docs.js'
 import { nameOf } from './folds.js'
 import { handedFrom } from './hand.js'
 import { handLineOf } from './hand-line.js'
-import { button, foldable, sureButton, topHeading } from './make.js'
+import { button, foldable, linkButton, sureButton, topHeading } from './make.js'
 import { opensPicture } from './picture-open.js'
 import { HOME, pathOf } from './place.js'
 import { whySaid } from './words.js'
@@ -43,11 +43,7 @@ export function docsPaneOf(ctx) {
   const acts = el('div', { class: 'acts' })
   const agent = el('a', { class: 'btn', text: 'Open its agent' })
   const all = el('a', { class: 'btn to-all', text: 'All documents' })
-  const link = button('Copy link', {
-    does: () =>
-      doc() &&
-      import('./link-copy.js').then((got) => got.copyLink(ctx, { ...doc(), kind: 'document' })),
-  })
+  const link = linkButton(ctx, () => doc() && { ...doc(), kind: 'document' })
   into(acts, agent, link, all)
   into(head, back, title, sub, acts)
   const scroll = el('div', {

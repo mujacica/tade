@@ -19,8 +19,11 @@ export function linkOf(store, of, origin = location.origin) {
   return `${at?.base ?? origin}${addressOf(of)}${at?.m ? `?m=${part(at.m)}` : ''}`
 }
 
+/** `of` is an address, or `{ row }` for an Inbox row (`itemOf`); another machine's has none here. */
 export async function copyLink(ctx, of) {
-  const link = linkOf(ctx.store(), of)
+  if (of.row && itemIdOf(of.row).startsWith('there:'))
+    return ctx.announce('Its link is on the machine it is on: open it there.')
+  const link = linkOf(ctx.store(), of.row ? itemOf(of.row) : of)
   try {
     await navigator.clipboard.writeText(link)
     ctx.announce('Link copied.')

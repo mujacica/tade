@@ -26,7 +26,7 @@ import {
   upNextOf,
 } from './inbox.js'
 import { cardActsOf, handDraft, laterOf } from './inbox-press.js'
-import { button } from './make.js'
+import { button, linkButton } from './make.js'
 import { HOME, pathOf, placeOf } from './place.js'
 import { agoSaid, STEER_MOST } from './words.js'
 
@@ -111,10 +111,7 @@ export function inboxCardOf(ctx, opts) {
   const later = button('Later', {
     does: () => (view?.row?.waiting?.later ? leave('back') : laterUp(!choosing)),
   })
-  const link = button('Copy link', {
-    does: () =>
-      view?.row && import('./link-copy.js').then((got) => got.copyLink(ctx, got.itemOf(view.row))),
-  })
+  const link = linkButton(ctx, () => view?.row && view)
   into(doors, main, open, hand, later, link)
   // Later's choices, under its door while it is up: a press each, or its number.
   const whens = el('div', { class: 'icard-later', attrs: { role: 'group', 'aria-label': 'Later' } })
@@ -468,8 +465,6 @@ export function inboxCardOf(ctx, opts) {
     classOn(later, 'main', choosing)
     whens.hidden = !choosing || away
     hand.hidden = !handing() || away
-    // Another machine's item has its own address there, and none here.
-    link.hidden = itemIdOf(row).startsWith('there:')
     foot.hidden = globalThis.matchMedia?.('(pointer: fine)').matches !== true
     textIn(foot, keysSaid(acts, row, leaves, choosing, threadTakes().length))
     // A document with a question on it reads by this link, the open door above saying Read it.

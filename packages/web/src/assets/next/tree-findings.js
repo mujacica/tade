@@ -4,8 +4,7 @@
 // copies its address. No probability is drawn: it is not a reason.
 
 import { el, into, keyed, textIn } from '../dom.js'
-import { copyLink } from './link-copy.js'
-import { button, markIn, markOf } from './make.js'
+import { button, linkButton, markIn, markOf } from './make.js'
 import { HOME, pathOf, treePlace } from './place.js'
 import { answerSaid, listReader, raisedSaid, readingSaid, verdictSaid } from './trees.js'
 
@@ -64,10 +63,8 @@ export function findingsPart(ctx, whole = true) {
             el('span', { class: 'finding-answer' }),
             el('span', { class: 'q2' }),
           )
-          const link = button('Copy link', {
-            kind: 'bare',
-            does: () => void copyLink(ctx, { kind: 'finding', key: link.tadeKey }),
-          })
+          const link = linkButton(ctx, () => ({ kind: 'finding', key: link.tadeKey }))
+          link.classList.add('bare')
           return into(el('li', { class: 'ck finding' }), markOf('idle'), words, link)
         },
         (item, one) => {

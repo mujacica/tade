@@ -808,7 +808,7 @@ function outside(lead, under, href, word) {
   document.body.replaceChildren(node)
 }
 
-/** No session: pairing, then the place the address asked for. */
+/** No session: pairing, and back to the address asked for. */
 function unpaired() {
   forgetUnsent()
   location.replace(`/pair${location.search}`)

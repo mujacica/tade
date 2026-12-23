@@ -451,7 +451,9 @@ describe('the real folder', () => {
     // 108 KiB with Copy link (roam P1, 2026-12-23, asked for by the person):
     // the address written again for the page (`link-copy.js`), a finding's own
     // link and the one its address names (`tree-findings.js`), about 0.9 KiB,
-    // read later; the first visit takes only its buttons. 107.6 KiB measured.
+    // read later; the first visit takes only its buttons (`make.js`'s
+    // `linkButton`, which reads the rest on the press): about 0.12 KiB there.
+    // 107.6 KiB measured.
     expect(after).toBeLessThan(108 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)

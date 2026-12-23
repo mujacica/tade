@@ -1,6 +1,6 @@
 import { type Addressed, addressPath } from '@tade/core/addresses'
 import { describe, expect, it } from 'vitest'
-import { addressOf, itemOf, linkOf } from '../src/assets/next/link-copy.js'
+import { addressOf, copyLink, itemOf, linkOf } from '../src/assets/next/link-copy.js'
 
 // Copy link on the Desk: the page writes an address again in JavaScript, so
 // here it is held to `@tade/core`'s own, path for path.
@@ -42,5 +42,12 @@ describe('Copy link on the Desk', () => {
       kind: 'inbox',
       key: 'asked:q1',
     })
+  })
+
+  it('copies no link for another machine’s Inbox item, and says where its link is', async () => {
+    const said: string[] = []
+    const ctx = { store: () => ({}), announce: (words: string) => said.push(words) }
+    await copyLink(ctx, { row: { id: null, key: 'there:vps:tade/fix' } } as never)
+    expect(said).toEqual(['Its link is on the machine it is on: open it there.'])
   })
 })
