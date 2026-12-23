@@ -199,6 +199,8 @@ export const AWAY_MODULES = new Set([
   'next/folds.js',
   'next/in-time.js',
   'next/inbox.js',
+  // Copy link, read on its press (`make.js`'s `linkButton`).
+  'next/link-copy.js',
   'next/make.js',
   'next/outbox.js',
   'next/over.js',
