@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { TadeEvent } from '@tade/core/events'
 import type { SaidHit } from '@tade/journal-index-core'
@@ -167,6 +167,36 @@ describe('past conversations on a server', () => {
     ])
     await one.said?.forgetPerson('u_1')
     expect(await found(one, 'u_1', ['plan'], 0)).toEqual([])
+  })
+
+  it('never answers with a key the server holds, kept before the line or after it', async () => {
+    const home = tmp('tade-said-server-')
+    const one = await server(home)
+    let written = 0
+    const key = (value: string) => {
+      const path = join(home, 'config.yaml')
+      writeFileSync(
+        path,
+        ['extensions:', '  intake:', `    slack_bot_token: ${value}`, ''].join('\n'),
+      )
+      // Each write a second apart, so it is read again however fast the two came.
+      written += 1
+      utimesSync(path, written * 1_000, written * 1_000)
+    }
+    // Held after the line was kept: taken out of what is answered all the same.
+    await said(one, 'agent:web/login', 'the lantern key is lanternquiet4471 for now')
+    expect(await found(one, 'u_1', ['lantern'], 1)).toHaveLength(1)
+    key('lanternquiet4471')
+    const [late] = await found(one, 'u_1', ['lantern'], 1)
+    expect(late?.passage).toBe('the lantern key is … for now')
+    // Held before: never kept, so the key itself finds nothing.
+    key('harbourtide9902')
+    await said(one, 'agent:web/login', 'the harbour key is harbourtide9902 today')
+    const [early] = await found(one, 'u_1', ['harbour'], 1)
+    expect(early?.passage).toBe('the harbour key is … today')
+    expect(await one.findSaid('u_1', { words: ['harbourtide9902'], limit: 5 })).toEqual([])
+    // A key once held stays held: taken out of the file, it may still be in what was said.
+    expect(one.knownKeys()).toEqual(expect.arrayContaining(['lanternquiet4471', 'harbourtide9902']))
   })
 
   it('stays open with search off where the index of what was said cannot be had, and says why', async () => {

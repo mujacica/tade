@@ -26,7 +26,7 @@ import type { JournalIndex, SaidHit, SaidIndex } from '@tade/journal-index-core'
 import { TURN_TYPE } from '@tade/protocol/frames'
 import type { MachineSaid } from '@tade/protocol/machines'
 import { LinkServer } from '@tade/protocol/serve'
-import { carriedOf, noReporter, type Reporter } from '@tade/telemetry'
+import { carriedOf, heldIn, noReporter, type Reporter } from '@tade/telemetry'
 import {
   HookDoor,
   pairKeyOf,
@@ -40,6 +40,7 @@ import type { PlaceSource } from '@tade/web/places'
 import { peerOf } from '@tade/web/proxied'
 import { type HomeLock, lockHome } from '@tade/workbench/lock'
 import { readTaskFile } from '@tade/workbench/tasks'
+import { parseDocument } from 'yaml'
 import { ServerActs, type Standing, signInDoor } from './acting.ts'
 import { Api, type HeldTasks } from './api.ts'
 import { AUDIT_KINDS, AUDITED, type Audited, type AuditKind, audited } from './audit.ts'
@@ -318,6 +319,8 @@ export class Server {
     previews: '',
     passkeyHours: 12,
   }
+  /** Every key `config.yaml` and the environment have held while this server ran (`knownKeys`). */
+  private keysRead: { mtime: number; keys: readonly string[] } | null = null
   /**
    * Where people talk to their Tade from outside it — Slack, and Linear next —
    * over the integrations handed to it (`surfaces.add`, design §8.1).
@@ -900,6 +903,35 @@ export class Server {
         : { ...this.configRead, mtime }
     }
     return this.configRead
+  }
+
+  /**
+   * Every key the server holds, for what it shows to be cleaned of exactly:
+   * each credential its `config.yaml` keeps and every variable of its
+   * environment named like one (`heldIn`) — the list its reporter scrubs
+   * what it sends with (`heldBy`, the CLI's `telemetry.ts`), as Away cleans
+   * with the keys its Tade knows (`knownHere`). The file is read again only
+   * when it changed, and a key once held stays on the list — a key taken out
+   * of the file was a key, and may still be in what was said — while a file
+   * that cannot be read keeps the last answer.
+   */
+  knownKeys(): readonly string[] {
+    const path = join(this.home, 'config.yaml')
+    let mtime = -1
+    try {
+      mtime = statSync(path).mtimeMs
+    } catch (err) {
+      // No config is the environment's keys alone, and every one held before.
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+    }
+    if (this.keysRead !== null && this.keysRead.mtime === mtime) return this.keysRead.keys
+    const read = mtime === -1 ? null : parseDocument(readFileSync(path, 'utf8'))
+    // A config mid-write is not a reason to show a key: the last answer, and asked again next time.
+    if (read !== null && read.errors.length > 0)
+      return this.keysRead?.keys ?? heldIn(null, process.env)
+    const now = heldIn(read?.toJS() ?? null, process.env)
+    this.keysRead = { mtime, keys: [...new Set([...(this.keysRead?.keys ?? []), ...now])] }
+    return this.keysRead.keys
   }
 
   /** Where a task's recording plays: its task's page on the desk, at the recording. */
@@ -2189,6 +2221,7 @@ async function openSaid(
     follow,
     messageOf: (event) => server.conversations.messageOf(event),
     epoch: () => server.identity.epoch.id,
+    known: () => server.knownKeys(),
     trouble,
   })
 }

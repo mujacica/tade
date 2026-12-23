@@ -1,5 +1,5 @@
 import type { SaidEntry, SaidIndex } from '@tade/journal-index-core'
-import { usePathRoots, type WorkCleaning, workSaid } from '@tade/web'
+import { cleanText, usePathRoots, type WorkCleaning, workSaid } from '@tade/web'
 import type { SaidFound, WorkSource } from '@tade/workbench'
 import type { WorkAdapter, WorkReading } from './work.ts'
 
@@ -127,13 +127,20 @@ export async function saidIndexed(
     limit: job.limit,
     conversations: job.sources.map((one) => agentConversation(one.source.task)),
   })
-  const found = hits.map((hit) => ({
-    task: hit.task ?? hit.conversation.slice('agent:'.length),
-    n: hit.n,
-    at: hit.at > 0 ? new Date(hit.at).toISOString() : null,
-    kind: hit.kind,
-    tool: null,
-    said: hit.passage,
-  }))
+  // Cleaned again as it is answered, with the keys Tade knows now: a key it came to know after a
+  // line was held is taken out of it all the same.
+  const cleanings = new Map(job.sources.map((one) => [one.source.task, one.cleaning]))
+  const found = hits.map((hit) => {
+    const task = hit.task ?? hit.conversation.slice('agent:'.length)
+    const cleaning = cleanings.get(task)
+    return {
+      task,
+      n: hit.n,
+      at: hit.at > 0 ? new Date(hit.at).toISOString() : null,
+      kind: hit.kind,
+      tool: null,
+      said: cleanText(hit.passage, cleaning?.known ?? [], cleaning?.roots).text,
+    }
+  })
   return { found, unread, behind }
 }

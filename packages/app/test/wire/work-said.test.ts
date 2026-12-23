@@ -162,6 +162,24 @@ describe('reading an agent’s record into the index of what was said', () => {
     expect(later.found).toHaveLength(11)
   })
 
+  it('never answers with a key Tade came to know after the line was held', async () => {
+    const it = records()
+    const index = makeScriptedSaidIndex()
+    const late = 'lanternquiet4471'
+    it.held.set('shop/a', { record: 'r1', events: [reply(0, `the lantern key is ${late} now`)] })
+    const before = { source: source('shop/a'), cleaning }
+    await readInto(index, before, it.adapter, it.reading, 1e9, () => false)
+    expect(await search(index, [late])).toEqual([['shop/a', 0]])
+    const knowing = { source: source('shop/a'), cleaning: { ...cleaning, known: [KEY, late] } }
+    const out = await saidIndexed(
+      index,
+      { sources: [knowing], words: ['lantern'], limit: 5 },
+      it.reading,
+      () => false,
+    )
+    expect(out.found.map((one) => one.said)).toEqual(['the lantern key is … now'])
+  })
+
   it('says an agent whose record could not be read, and still finds the others', async () => {
     const it = records()
     const index = makeScriptedSaidIndex()

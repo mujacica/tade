@@ -46,7 +46,7 @@ export interface ServerSaidOptions {
   messageOf(event: TadeEvent): Promise<Message | undefined>
   /** The journal's epoch now: a new one is a journal begun again. */
   epoch(): string
-  /** The keys the server knows, taken out of every text before it is kept. */
+  /** The keys the server knows (`Server.knownKeys`), taken out of every text kept and every passage found. */
   known?(): readonly string[]
   /** Something that went wrong, in words, where somebody will read it. */
   trouble(words: string): void
@@ -165,13 +165,17 @@ export class ServerSaid {
   ): Promise<SaidHit[]> {
     const projects = (await this.opts.index.projects()).filter((one) => sees(one))
     const narrow = asked.project ? projects.filter((one) => one === asked.project) : projects
-    return this.opts.index.search({
+    const hits = await this.opts.index.search({
       words: asked.words,
       seen: { person: user, projects },
       ...(asked.tasksOnly || asked.project ? { projects: narrow } : {}),
       ...(asked.task ? { conversations: [`agent:${asked.task}`, `thread:${asked.task}`] } : {}),
       limit: Math.min(SAID_MOST, asked.limit),
     })
+    // Cleaned again as it is answered: a key the server came to hold after a
+    // line was kept is taken out of it all the same.
+    const known = this.opts.known?.() ?? []
+    return hits.map((hit) => ({ ...hit, passage: cleanText(hit.passage, known).text }))
   }
 
   /** Everything one person said, and their conversation with their orchestrator: an erasure. */
