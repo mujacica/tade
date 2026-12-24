@@ -332,6 +332,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             ...(allow.length ? { allow } : {}),
             ...(agent.budgetUsd !== undefined ? { budgetUsd: agent.budgetUsd } : {}),
             ...(agent.capMinutes !== undefined ? { capMinutes: agent.capMinutes } : {}),
+            ...(agent.calls !== undefined ? { calls: agent.calls } : {}),
             ...(environment ? { environment } : {}),
             ...(agent.needs?.length ? { needs: agent.needs } : {}),
           })
@@ -361,8 +362,9 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             ...(agent.fallback ? { fallback: agent.fallback } : {}),
             ...(agent.told ? { told: agent.told } : {}),
           }),
-        steer: (task, message) => server.nodes.steer(task, message),
+        steer: (task, message, opts) => server.nodes.steer(task, message, opts),
         budget: (task, budgetUsd) => server.nodes.budget(task, budgetUsd),
+        calls: (task, calls) => server.nodes.calls(task, calls),
         doingOf: (task) => {
           const now = server.nodes.doingOf(task)
           return now ? boxedDoing(now) : null
@@ -387,6 +389,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
           })
         },
         workdirOf: (task) => server.nodes.workdirOf(task),
+        // Its own work and older history, read where its record is: on its node.
+        work: (task, ask) => server.nodes.work(task, ask),
         // From a node on another machine, whose checkout is not on this disk: over the link.
         carryBack: (task, branch, have, file) => server.nodes.carryBack(task, branch, have, file),
         // A project's own checks, run in the box its agent works in (`tade/1`'s `run`),
@@ -725,6 +729,15 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     })
     // And where each project stands past its tasks — its queued work, schedules
     // and checks, each with the `was` those verbs compare — asked by `look`.
+    // Its agents' work, older history and all, for a machine linked to the server (`work`).
+    const reads = heart.away.readsHere()
+    const unread = server.holdReads(user, (ask) => reads(ask))
+    // **Its Away, at the server's own address** (Away replaces the desk at `/`,
+    // 23 Dec): this Tade's own page, drawn by the same parts as a laptop's,
+    // for this user's devices by their tade/1 session (`linked-door.ts`).
+    const awayDoor = server.awayDoor(user)
+    const unaway =
+      awayDoor === null ? () => {} : server.holdAway(user, heart.away.serveLinked(awayDoor))
     const standing = heart.away.standingDoors()
     const unlooked = server.looks.hold(user, (project) =>
       standingOf(standing, project, () =>
@@ -878,6 +891,49 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       advisedRows: () => heart.settings.advisedRows(),
       write: (path, value, by) => heart.settings.write(path, value, by),
     })
+    // The server updating and restarting itself, from this person's orchestrator
+    // as from the desk's Settings › Updates (`self-update.ts`): only the owner's
+    // or an admin's, read off `people.yaml` at the call, never from the words;
+    // the person's own words asking for it are checked by `Updates` first.
+    const mayUpdate = () => {
+      const role = server.team.user(user)?.role ?? null
+      if (role !== 'owner' && role !== 'admin')
+        throw new Error(
+          'Only the server’s owner or an admin updates or restarts it: ask one of them.',
+        )
+    }
+    const unupdating = heart.holdServerUpdates({
+      state: () => server.selfUpdate.state(),
+      update: async () => {
+        mayUpdate()
+        const { run, done } = await server.selfUpdate.update(user)
+        void done.catch((cause: unknown) =>
+          trouble(
+            `the server's update failed: ${cause instanceof Error ? cause.message : String(cause)}`,
+          ),
+        )
+        return `Updating the server from Tade ${run.from}: \`${run.command}\`, the command its install says, running now with nobody at a terminal. What it printed is kept on the desk, in Settings › Updates. Where it moves Tade, the server starts itself again onto it, says so to everyone using it, and this conversation carries on after.`
+      },
+      restart: async () => {
+        mayUpdate()
+        return server.selfUpdate.restart(user)
+      },
+    })
+    // What this Tade runs in the server's own process, which a restart ends:
+    // its terminals, and an agent in a lane here rather than in a box.
+    const uninterrupted = server.holdInterrupts(user, () =>
+      client
+        .lanes()
+        .filter((lane) => lane.alive && lane.pid !== null)
+        .map((lane) =>
+          lane.kind === 'agent'
+            ? {
+                kind: 'agent' as const,
+                what: `${lane.task}’s agent, which runs on the server itself`,
+              }
+            : { kind: 'terminal' as const, what: `the terminal ${lane.title || lane.id}` },
+        ),
+    )
     // The MCP servers turned on here, lent to this person's linked machines
     // while their `mcp.server_held` is on (`lent-tools.ts`), asked at each
     // call. Only a server scoped to the window: one that runs per project runs
@@ -951,6 +1007,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unlooked()
         unglanced()
         unpeeked()
+        unread()
+        unaway()
         unrung()
         untaken()
         unreviewed()
@@ -959,6 +1017,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unprojected()
         unset()
         unsettled()
+        unupdating()
+        uninterrupted()
         unlent()
         unqueued()
         unparked()

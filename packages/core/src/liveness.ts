@@ -22,6 +22,12 @@ export interface LivenessProbe {
    * state's reason (`refusedFrom`); null where they are not.
    */
   refused?(task: TaskId): Promise<string | null>
+  /**
+   * Why its agent cannot get on, though nothing is wrong with its lane: Tade stopped it at a cap,
+   * or its saved conversation cannot be resumed (`stuckFrom`), as its state's reason; null where
+   * neither is so.
+   */
+  stuck?(task: TaskId): Promise<string | null>
 }
 
 export const noLanes: LivenessProbe = {
@@ -41,7 +47,7 @@ export const noLanes: LivenessProbe = {
  */
 export type LivenessTable = Record<
   string,
-  { lanes: AgentSignal[]; records: Lane[]; wrote?: Wrote[]; refused?: string }
+  { lanes: AgentSignal[]; records: Lane[]; wrote?: Wrote[]; refused?: string; stuck?: string }
 >
 
 /** A probe that answers out of a table: the same answers, asked again. */
@@ -61,6 +67,9 @@ export function livenessOf(table: LivenessTable): LivenessProbe {
     },
     async refused(task) {
       return of(task)?.refused ?? null
+    },
+    async stuck(task) {
+      return of(task)?.stuck ?? null
     },
   }
 }

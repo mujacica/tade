@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appKey, forLane, normalKey, pasteKey } from '../src/keys.ts'
+import { appKey, forLane, normalKey, pasteKey, sendsNow } from '../src/keys.ts'
 
 // The shell claims as little as possible. Anything it names here is a key the
 // focused agent will never see, so each one has to earn its place.
@@ -232,5 +232,19 @@ describe('ctrl+v and Cmd+V, as two terminals send them', () => {
     expect(forLane('\x1b[27;5;99~')).toBe('\x03')
     expect(forLane('\x1b[27;3;98~')).toBe('\x1bb')
     expect(forLane('\x1b[27;2;65~')).toBe('A')
+  })
+})
+
+describe('the key that sends an answer box to be read now', () => {
+  it('is ctrl+enter where the terminal tells it from enter, and ctrl+s everywhere', () => {
+    // kitty's CSI-u, and xterm's modifyOtherKeys.
+    expect(sendsNow('\x1b[13;5u')).toBe(true)
+    expect(sendsNow('\x1b[27;5;13~')).toBe(true)
+    expect(sendsNow('\x13')).toBe(true)
+    expect(sendsNow('\x1b[115;5u')).toBe(true)
+    // Enter, shift+enter and a plain s send as they always did.
+    for (const other of ['\r', '\x1b[13;2u', 's', '\x1b[115;3u']) {
+      expect(sendsNow(other), JSON.stringify(other)).toBe(false)
+    }
   })
 })

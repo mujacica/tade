@@ -181,6 +181,31 @@ describe('the window, starting and ending agents', () => {
     )
   })
 
+  it('starts an agent fresh from its menu, as a person asked, and says so', async () => {
+    // The workbench's own `startFresh` is held by `start-fresh.test.ts`; this is the press.
+    const asked: Parameters<Workbench['startFresh']>[0][] = []
+    client.startFresh = async (req) => {
+      asked.push(req)
+      return {} as Awaited<ReturnType<Workbench['startFresh']>>
+    }
+    await start()
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    const task = find(' refunds')
+    terminal.press(`\x1b[<2;${task.col + 2};${task.row + 1}M`)
+    terminal.press(`\x1b[<2;${task.col + 2};${task.row + 1}m`)
+    await until('the menu', () => terminal.written.includes('Start fresh'))
+    // No server's box holds it here, so there is no cap to raise, and the menu says why.
+    expect(terminal.written).toContain('no cap here')
+    const item = find('Start fresh')
+    click(item.col + 1, item.row)
+    await until('it asked', () => asked.length === 1)
+    expect(asked[0]).toMatchObject({ task: 'app/refunds', by: 'you', pastLimit: true })
+    expect(asked[0]?.cwd).toContain('refunds')
+    await until('it said so', () =>
+      screenOf(terminal.written).some((row) => row.includes('fresh conversation')),
+    )
+  })
+
   // Answering is Tade's to decide, so the card goes when it is pressed, before
   // the workbench has heard — and a look that still sees it waiting does not
   // put it back. A second press finds no card, and is told rather than ignored.

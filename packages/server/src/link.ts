@@ -223,6 +223,8 @@ export class ServerBackend implements LinkBackend {
       views: this.opts.hub !== undefined,
       // And a read of a laptop's own halves, its agents' work, wherever the rail is.
       reads: this.opts.hub !== undefined,
+      // And of the server's own agents' work, which its own Tade answers.
+      work: true,
       why: terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES },
     }
   }

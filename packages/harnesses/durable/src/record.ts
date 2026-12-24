@@ -83,6 +83,43 @@ export async function archiveConversation(runDir: string, task: string): Promise
   return forgetConversation(runDir, task)
 }
 
+/** Where a conversation a task was started fresh from is kept: beside the archive of removed ones. */
+export function asideDir(runDir: string): string {
+  return join(archiveDir(runDir), 'aside')
+}
+
+/**
+ * Set a task's conversation aside so its next start opens a new store (`setAside`): one
+ * consistent copy (`VACUUM INTO`, so what is still in its `-wal` is in it) kept whole in
+ * `archive/aside/`, named by its key and the moment, and then its store taken away. Never
+ * deleted unkept: a copy that could not be made throws with the store left where it was. The
+ * name it was kept as; null where there was no store.
+ */
+export async function setConversationAside(
+  runDir: string,
+  task: string,
+  now = Date.now(),
+): Promise<string | null> {
+  const store = storePath(runDir, task)
+  if (!(await exists(store))) return null
+  await mkdir(asideDir(runDir), { recursive: true })
+  const to = join(asideDir(runDir), `${conversationKey(task)}.${now}.sqlite`)
+  const part = `${to}.${process.pid}.part`
+  try {
+    const one = new Store(store)
+    try {
+      one.db.exec(`VACUUM INTO '${part.replaceAll("'", "''")}'`)
+    } finally {
+      one.close()
+    }
+    await rename(part, to)
+  } finally {
+    await rm(part, { force: true })
+  }
+  await Promise.all(conversationFiles(runDir, task).map((path) => rm(path, { force: true })))
+  return to
+}
+
 /** Where archives are kept decompressed while they are read: Tade's own, never the system's temp. */
 export function openedDir(runDir: string): string {
   return join(archiveDir(runDir), 'open')

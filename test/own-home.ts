@@ -1,5 +1,5 @@
 import { ChildProcess } from 'node:child_process'
-import { mkdtempSync, realpathSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -183,6 +183,9 @@ const OWN_CHECKOUT = real(fileURLToPath(new URL('..', import.meta.url)))
 const PERSONS_PI =
   process.env.PI_CODING_AGENT_DIR || (process.env.HOME && join(process.env.HOME, '.pi', 'agent'))
 
+/** Claude Code's folder as the person has it, read before anything here moves it: the live test's sign-in. */
+const PERSONS_CLAUDE = process.env.CLAUDE_CONFIG_DIR
+
 /** The person's Tade home as `LIVE` would name it, read before anything here moves it. */
 const PERSONS_HOME = process.env.TADE_HOME ?? (process.env.HOME && join(process.env.HOME, '.tade'))
 
@@ -203,6 +206,14 @@ if (process.env.TADE_LIVE !== '1') {
     process.env.PI_CODING_AGENT_SESSION_DIR = join(process.env.HOME, '.pi', 'agent', 'sessions')
   }
   if (PERSONS_HOME) process.env.TADE_LIVE_HOME = PERSONS_HOME
+  // The one test with a real model signs in as the person: Claude Code's folder where they set
+  // one, and on macOS the login keychain it keeps its token in, which an empty home has not got.
+  if (PERSONS_CLAUDE) process.env.CLAUDE_CONFIG_DIR = PERSONS_CLAUDE
+  const keychains = join(passwdHome() ?? '', 'Library', 'Keychains')
+  if (process.platform === 'darwin' && existsSync(keychains)) {
+    mkdirSync(join(process.env.HOME, 'Library'), { recursive: true })
+    symlinkSync(keychains, join(process.env.HOME, 'Library', 'Keychains'))
+  }
 }
 
 /** The home the account database gives, which no variable moves; none on a uid without an entry. */

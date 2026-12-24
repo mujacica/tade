@@ -316,6 +316,12 @@ export function describeEvent(event: TadeEvent): string {
       return event.detail.draining === true
         ? `is draining node ${String(event.detail.node ?? '?')}: it takes no new box`
         : `takes boxes on node ${String(event.detail.node ?? '?')} again`
+    case 'server_updated':
+      return event.detail.ok === true
+        ? `updated the server to ${String(event.detail.to ?? 'its newest')}`
+        : 'could not update the server'
+    case 'server_restarted':
+      return 'started the server again'
     case 'environment_built':
       return event.detail.ok === true
         ? 'had its environment built, its tests passing'

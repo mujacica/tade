@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { compositeTuiLine as theirs } from '@earendil-works/pi-tui'
+import { compositeTuiLine as ours } from '@tade/input'
 import { describe, expect, it } from 'vitest'
-import { compositeTuiLine as ours } from '../src/composite.ts'
 
 // `composite.ts` is pi-tui's `compositeTuiLine`, copied because pi-tui keeps it
 // in the file that brings Node with it. A copy is only worth keeping while it

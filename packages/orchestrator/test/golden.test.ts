@@ -57,6 +57,7 @@ describe('the tools the orchestrator has', () => {
     // Adding or removing a verb changes what Tade can be asked to do.
     expect(toolSurface().map((t) => t.name)).toEqual([
       'tade_agent_account',
+      'tade_agent_calls',
       'tade_agent_model',
       'tade_agent_rename',
       'tade_agent_thinking',
@@ -64,6 +65,7 @@ describe('the tools the orchestrator has', () => {
       'tade_approvals',
       'tade_approve',
       'tade_ask',
+      'tade_ask_withdraw',
       'tade_chat_list',
       'tade_chat_open',
       'tade_chat_reopen',

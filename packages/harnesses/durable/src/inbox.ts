@@ -29,6 +29,8 @@ interface Owed {
   whenBusy: 'steer' | 'followUp'
   /** Admitted to the store: null while it waits for the conversation, or is being admitted. */
   submission: Submission | null
+  /** How many times it was taken back to make way for words said now (`now`). */
+  again: number
 }
 
 export class Inbox {
@@ -39,6 +41,8 @@ export class Inbox {
   private saying: Promise<void> = Promise.resolve()
   private looking: Promise<void> | null = null
   private again = false
+  /** Words said now before the conversation was open: said first, its turn stopped, by `open`. */
+  private pending: string | null = null
 
   private readonly says: InboxSays
   private readonly context: Context
@@ -52,16 +56,79 @@ export class Inbox {
   say(words: string, whenBusy: 'steer' | 'followUp', id?: string): void {
     if (!words.trim()) return
     const key = id ?? `here-${++this.keys}`
-    const one: Owed = { id: id ?? null, words, whenBusy, submission: null }
+    const one: Owed = { id: id ?? null, words, whenBusy, submission: null, again: 0 }
     this.owed.set(key, one)
     if (id) this.says.received(id, words)
     if (this.root) this.admit(key, one)
+  }
+
+  /**
+   * Words the agent must read now, not at the turn's next boundary. A `steer` waits in
+   * `pi.inbox` until the run reaches a boundary — the end of a model request or a tool call —
+   * so behind a test run or a long stretch of thinking it sat unread for minutes. So the turn
+   * is stopped, as Escape stops it (a running tool ends interrupted), and these words start the
+   * next one. Stopping withdraws whatever else is queued in the store, so what this inbox still
+   * owes is taken back first and said again after these words, in the order it came: nothing is
+   * lost, and nothing jumps ahead of what came before it but these. Idle, it is a plain steer.
+   */
+  now(words: string, id?: string): void {
+    if (!words.trim()) return
+    const key = id ?? `here-${++this.keys}`
+    const one: Owed = { id: id ?? null, words, whenBusy: 'steer', submission: null, again: 0 }
+    // First in line: whatever else is owed is said after it.
+    const rest = [...this.owed]
+    this.owed.clear()
+    this.owed.set(key, one)
+    for (const [k, v] of rest) this.owed.set(k, v)
+    if (id) this.says.received(id, words)
+    // Not open yet: `open` stops whatever its conversation is running, and says these first.
+    if (this.root) this.first(this.root, key, one)
+    else this.pending = key
+  }
+
+  /** The turn stopped, and `one` said before everything else owed (`now`). */
+  private first(root: Conversation, key: string, one: Owed): void {
+    const rest = [...this.owed].filter(([k]) => k !== key)
+    this.saying = this.saying.then(async () => {
+      const taken: [string, Owed][] = []
+      for (const [k, v] of rest) {
+        const submission = v.submission
+        if (!submission || this.owed.get(k) !== v) continue
+        // Out of `check`'s reach while it is taken back: withdrawn is not lost.
+        v.submission = null
+        let took: Awaited<ReturnType<Submission['abort']>> | null = null
+        try {
+          took = await submission.abort(this.context)
+        } catch (err) {
+          this.says.unsure?.((err as Error).message)
+        }
+        if (took === 'aborted') v.again++
+        // Placed already, or settled: `check` says which.
+        else v.submission = submission
+      }
+      try {
+        await root.abort(this.context)
+      } catch (err) {
+        // Said anyway, as a steer into the turn that would not stop.
+        this.says.unsure?.(`could not stop the turn: ${(err as Error).message}`)
+      }
+      await this.submit(root, key, one)
+      for (const [k, v] of rest) if (!v.submission) taken.push([k, v])
+      for (const [k, v] of taken) await this.submit(root, k, v)
+    })
   }
 
   /** The conversation is open, and its opening said: what waited goes now, in order. */
   open(root: Conversation): void {
     if (this.root) return
     this.root = root
+    const pending = this.pending
+    this.pending = null
+    const said = pending ? this.owed.get(pending) : undefined
+    if (pending && said) {
+      this.first(root, pending, said)
+      return
+    }
     for (const [key, one] of this.owed) if (!one.submission) this.admit(key, one)
   }
 
@@ -102,26 +169,29 @@ export class Inbox {
   private admit(key: string, one: Owed): void {
     const root = this.root
     if (!root) return
-    this.saying = this.saying.then(async () => {
-      if (this.owed.get(key) !== one) return
-      try {
-        one.submission = await root.submit(
-          {
-            type: 'input',
-            content: one.words,
-            whenBusy: one.whenBusy,
-            // Said once, whatever says it again: the same request finds the same input.
-            ...(one.id ? { requestId: `tade-${one.id}` } : {}),
-          },
-          this.context,
-        )
-      } catch (err) {
-        this.owed.delete(key)
-        this.says.lost(one.id, one.words, (err as Error).message)
-        return
-      }
-      await this.check(key, one)
-    })
+    this.saying = this.saying.then(() => this.submit(root, key, one))
+  }
+
+  private async submit(root: Conversation, key: string, one: Owed): Promise<void> {
+    if (this.owed.get(key) !== one) return
+    try {
+      one.submission = await root.submit(
+        {
+          type: 'input',
+          content: one.words,
+          whenBusy: one.whenBusy,
+          // Said once, whatever says it again: the same request finds the same input. Taken
+          // back for words said now (`now`), it is a new request: the old one is settled.
+          ...(one.id ? { requestId: `tade-${one.id}${one.again > 0 ? `~${one.again}` : ''}` } : {}),
+        },
+        this.context,
+      )
+    } catch (err) {
+      this.owed.delete(key)
+      this.says.lost(one.id, one.words, (err as Error).message)
+      return
+    }
+    await this.check(key, one)
   }
 
   private async check(key: string, one: Owed): Promise<void> {

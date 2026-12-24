@@ -21,6 +21,7 @@ export const VIEWS = [
   'terminals',
   'machine',
   'timeline',
+  'server',
 ]
 
 /** The screens of one tree's work: a project's checkout, or a task's own. */
@@ -63,6 +64,12 @@ export const HOME = Object.freeze({
   item: null,
   projects: Object.freeze([]),
   byProject: false,
+  /**
+   * The machine on the rail it is on (`?m=`, `rail.js`): `here` is this one.
+   * Every address the page writes keeps it, so moving inside another machine
+   * never lands back on this one (`places.ts`, one page for every machine).
+   */
+  machine: 'here',
 })
 
 /** Whether a place has an Inbox item's card in front, rather than an agent or a screen. */
@@ -91,12 +98,26 @@ export function placeOf(search) {
     view: [VIEWS, TREE_VIEWS, PLAIN_VIEWS].some((all) => all.includes(view)) ? view : 'you',
     project,
     of: tree || timeline || (shells && project !== null) ? (query.get('w') ?? '') : '',
-    at: tree || shells || PLAIN_VIEWS.includes(asked) ? (query.get('at') ?? '') : '',
+    at:
+      tree || shells || asked === 'server' || PLAIN_VIEWS.includes(asked)
+        ? (query.get('at') ?? '')
+        : '',
     task: task === null || task === '' ? null : task,
     item: item === null || item === '' ? null : item,
     projects: uniq(query.getAll('p').filter((one) => one !== '')),
     byProject: query.get('by') === 'project',
+    machine: machineIn(query.getAll('m')),
   }
+}
+
+/**
+ * The machine an address is on: one `m=` naming a place as `PLACE_ID` reads
+ * one (`places.ts`), else this one. An older address's `m=~` and `m=` given
+ * twice filtered several machines, which no place is.
+ */
+function machineIn(named) {
+  if (named.length !== 1) return 'here'
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(named[0]) ? named[0] : 'here'
 }
 
 /**
@@ -127,6 +148,7 @@ export function placeAt(pathname, search) {
 /** The address of a place: the same place, written one way. */
 export function pathOf(place) {
   const query = new URLSearchParams()
+  if (place.machine && place.machine !== 'here') query.set('m', place.machine)
   if (place.view !== 'you') query.set('v', place.view)
   const tree = onTree(place)
   const shells = onShells(place)
@@ -146,7 +168,8 @@ export function pathOf(place) {
       if (held !== undefined && held !== '') query.set(name, held)
     }
   }
-  if ((onPlain(place) || shells) && place.at !== '') query.set('at', place.at)
+  if ((onPlain(place) || shells || place.view === 'server') && place.at !== '')
+    query.set('at', place.at)
   for (const one of uniq(place.projects)) query.append('p', one)
   if (place.byProject) query.set('by', 'project')
   if (place.task !== null) query.set('t', place.task)

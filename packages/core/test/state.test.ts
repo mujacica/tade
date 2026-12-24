@@ -69,10 +69,12 @@ interface Case {
   stalled?: boolean
   unread?: string
   refused?: string
+  stuck?: string
   swept?: boolean
 }
 
 const REFUSED = 'model calls refused: the anthropic route has no key on this node'
+const STUCK = 'Tade stopped its model calls: this task has made 400 model calls'
 
 const cases: Case[] = [
   // --- model calls refused for want of a credential: busy-looking, and stuck (ipax, 12 Dec 2026)
@@ -95,6 +97,13 @@ const cases: Case[] = [
     git: git({ mergedIntoBase: true }),
     refused: REFUSED,
     want: 'merged',
+  },
+  {
+    name: 'a running agent whose liveness says it is stuck waits on a person',
+    agents: [lane({ turn: 'running' })],
+    stuck: STUCK,
+    want: 'blocked',
+    reason: /^Tade stopped its model calls: this task has made 400 model calls$/,
   },
   // --- no agent ever attached
   { name: 'fresh worktree, nothing happened', want: 'queued' },
@@ -567,6 +576,13 @@ describe('a task sharing the checkout', () => {
     expect(deriveState(shared({ parked: true, refused })).state).toBe('parked')
   })
 
+  it('reads a stuck agent as blocked in a shared checkout too', () => {
+    expect(deriveState(shared({ agents: [lane()], stuck: STUCK }))).toMatchObject({
+      state: 'blocked',
+      reason: STUCK,
+    })
+  })
+
   it('is where its agent is, never what the shared files say', () => {
     expect(deriveState(shared({})).state).toBe('queued')
     expect(deriveState(shared({ agents: [lane({ turn: 'running' })] }))).toMatchObject({
@@ -626,6 +642,7 @@ describe('deriveState', () => {
       tests: c.tests ?? 'unknown',
       ...(c.unread !== undefined ? { unread: c.unread } : {}),
       ...(c.refused !== undefined ? { refused: c.refused } : {}),
+      ...(c.stuck !== undefined ? { stuck: c.stuck } : {}),
       ...(c.swept !== undefined ? { swept: c.swept } : {}),
     }
     const got = deriveState(bundle)

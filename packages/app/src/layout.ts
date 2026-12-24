@@ -469,14 +469,26 @@ function thereViews(value: unknown): Record<string, ThereView> {
     const projects = Array.isArray(raw.projects)
       ? raw.projects.filter((project): project is string => typeof project === 'string')
       : []
+    const at = atOf(raw.at)
     const view: ThereView = {
       ...(raw.closed === true ? { closed: true } : {}),
       ...(hidden.length > 0 ? { hidden } : {}),
       ...(projects.length > 0 ? { projects } : {}),
+      ...(at ? { at } : {}),
     }
     if (Object.keys(view).length > 0) out[machine] = view
   }
   return out
+}
+
+/** Where you last stood on a machine, as written: a project, and its agent where one was open. */
+function atOf(value: unknown): ThereView['at'] {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const raw = value as Record<string, unknown>
+  if (typeof raw.project !== 'string' || raw.project === '') return undefined
+  return typeof raw.agent === 'string' && raw.agent !== ''
+    ? { project: raw.project, agent: raw.agent }
+    : { project: raw.project }
 }
 
 /**

@@ -336,7 +336,7 @@ export class Agents implements Subject {
           if (pane?.queued) return queueMenuItems(pane.queued)
           return pane
             ? menuItems(
-                pane,
+                { ...pane, capped: this.wire.opts.client.boxes },
                 this.wire.live?.changes(subject.task).length ?? 0,
                 this.deps.routes().offersFor(subject.task) ?? undefined,
               )
@@ -417,6 +417,37 @@ export class Agents implements Subject {
         break
       case 'stop':
         await this.stopAgent(task)
+        break
+      case 'fresh':
+        // The same call the Away view's `start` with `fresh` makes (`agent-doors.ts`).
+        if (!worktree) break
+        try {
+          await this.wire.opts.client.startFresh({
+            task,
+            cwd: worktree,
+            why: 'a person asked for a fresh start',
+            by: 'you',
+            pastLimit: true,
+          })
+          flash(this.wire, `${task} started in a fresh conversation; its old one is kept`)
+          this.wire.draw()
+          await this.wire.live?.refresh()
+        } catch (err) {
+          notify(this.wire, why(err))
+        }
+        break
+      case 'calls':
+        try {
+          const raised = await this.wire.opts.client.raiseCalls(task, 'you')
+          flash(
+            this.wire,
+            `${task} may make ${raised.calls} model calls in all${
+              raised.running ? ', its running agent from its next call' : ' from its next start'
+            }`,
+          )
+        } catch (err) {
+          notify(this.wire, why(err))
+        }
         break
       case 'changes':
         await this.deps.openChanges(task)

@@ -292,6 +292,22 @@ describe('the watcher', () => {
     expect(failed.said[0]).toHaveProperty('reason')
   })
 
+  it('says what a refused call answered as why its turn ended, word for word', () => {
+    // As roam-search's every turn ended on ipax: its box's way out refused the call at its cap.
+    const watcher = new Watcher({ now: () => 1 })
+    watcher.step(idle([], { run: { taskId: 't', inputs: [], turns: 0 } }))
+    const said =
+      'Tade: this task has made 400 model calls, and 400 is where Tade stops one. Commit and push what you have, say where you got to and what is left, and stop.'
+    const failed = watcher.step(
+      idle([], { runFailure: { taskId: 't', inputs: [], reason: 'model_error', detail: said } }),
+    )
+    expect(failed.said[0]).toEqual({
+      type: 'turn_done',
+      status: 'error',
+      reason: `model_error: ${said}`,
+    })
+  })
+
   it('says a stopped turn as aborted', () => {
     const watcher = new Watcher({ now: () => 1 })
     watcher.step(idle([], { run: { taskId: 't', inputs: [], turns: 0 } }))

@@ -260,6 +260,7 @@ export async function start(
       | 'shellActs'
       | 'voice'
       | 'previews'
+      | 'linked'
     >
     /** The window's half of the connect pages, for a test of connecting a source. */
     connecting?: ServerOptions['connecting']

@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { extensionConformance } from '../src/conformance.ts'
 import { folderFiles } from '../src/folders.ts'
@@ -78,11 +78,17 @@ function weather(overrides: Partial<TadeExtension> = {}): TadeExtension {
 }
 
 const projects = { shop: { root: '/src/shop' } }
+const listTade = {
+  pid: 1,
+  lanes: () => [],
+  agents: () => [],
+  startAgent: async () => ({ task: 'x/y', worktree: '/tmp' }),
+}
 
 async function host(
   settings: Record<string, unknown> = { city: 'Vienna' },
   extra: Partial<TadeExtension> = {},
-  more: { env?: Record<string, string | undefined>; readyMs?: number } = {},
+  more: { env?: Record<string, string | undefined>; readyMs?: number; now?: () => number } = {},
 ) {
   return ExtensionHost.load({
     builtin: [weather(extra)],
@@ -90,6 +96,7 @@ async function host(
     home: '/home',
     ...(more.env ? { env: more.env } : {}),
     ...(more.readyMs === undefined ? {} : { readyMs: more.readyMs }),
+    ...(more.now === undefined ? {} : { now: more.now }),
   })
 }
 
@@ -917,6 +924,128 @@ describe('changing extensions while the window is open', () => {
     })
     expect(section?.rows).toEqual([])
     expect(section?.problem).toBe('the sky could not be reached')
+    expect(section?.goodAt).toBeNull()
+  })
+
+  it('keeps the last good rows through failed asks, and clears the problem on recovery', async () => {
+    let now = 1_000_000
+    let failure: string | null = null
+    let asked = 0
+    const loaded = await host(
+      { city: 'Vienna' },
+      {
+        lists: [
+          {
+            id: 'warnings',
+            title: 'WEATHER',
+            every: '60s',
+            async rows() {
+              asked += 1
+              if (failure !== null) throw new Error(failure)
+              return [{ id: 'rain', title: `Rain, answer ${asked}` }]
+            },
+          },
+        ],
+      },
+      { now: () => now },
+    )
+    const [good] = await loaded.lists(listTade)
+    const goodAt = now
+    const rows = good?.rows
+    expect(good?.goodAt).toBe(goodAt)
+
+    now += 60_000
+    failure = 'the sky could not be reached'
+    const [stale] = await loaded.lists(listTade)
+    expect(stale?.rows).toEqual(rows)
+    expect(stale?.problem).toBe(failure)
+    expect(stale?.goodAt).toBe(goodAt)
+    expect(stale?.at).toBe(now)
+
+    // A failed answer never replaces the good copy with its own empty rows.
+    now += 60_000
+    const [stillStale] = await loaded.lists(listTade)
+    expect(stillStale?.rows).toEqual(rows)
+    expect(stillStale?.goodAt).toBe(goodAt)
+
+    now += 60_000
+    failure = null
+    const [recovered] = await loaded.lists(listTade)
+    expect(recovered?.problem).toBeNull()
+    expect(recovered?.goodAt).toBe(now)
+    expect(recovered?.rows[0]?.title).toBe(`Rain, answer ${asked}`)
+  })
+
+  it('keeps a good answer for each filter, and never lends rows to another filter', async () => {
+    let now = 1_000_000
+    let failure = false
+    const loaded = await host(
+      { city: 'Vienna' },
+      {
+        lists: [
+          {
+            id: 'warnings',
+            title: 'WEATHER',
+            every: '60s',
+            filters: [
+              { id: 'all', title: 'all' },
+              { id: 'mine', title: 'mine' },
+            ],
+            async rows(_ctx, filter) {
+              if (failure) throw new Error('the sky could not be reached')
+              return [{ id: filter, title: filter }]
+            },
+          },
+        ],
+      },
+      { now: () => now },
+    )
+    await loaded.lists(listTade, { filters: { 'weather.warnings': 'all' } })
+    const goodAt = now
+    now += 60_000
+    failure = true
+    const [mine] = await loaded.lists(listTade, {
+      filters: { 'weather.warnings': 'mine' },
+    })
+    expect(mine?.rows).toEqual([])
+    expect(mine?.goodAt).toBeNull()
+    const [all] = await loaded.lists(listTade, { filters: { 'weather.warnings': 'all' } })
+    expect(all?.rows[0]?.title).toBe('all')
+    expect(all?.goodAt).toBe(goodAt)
+  })
+
+  it('honours a list’s own timeout', async () => {
+    const loaded = await host(
+      { city: 'Vienna' },
+      {
+        lists: [
+          {
+            id: 'warnings',
+            title: 'WEATHER',
+            every: '60s',
+            timeoutMs: 20,
+            rows: () => new Promise<never>(() => {}),
+          },
+        ],
+      },
+    )
+    vi.useFakeTimers()
+    try {
+      let settled = false
+      const asking = loaded.lists(listTade).then((sections) => {
+        settled = true
+        return sections
+      })
+      await vi.advanceTimersByTimeAsync(19)
+      expect(settled).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(settled).toBe(true)
+      const [section] = await asking
+      expect(section?.problem).toBe('weather.warnings did not answer in time')
+      expect(section?.goodAt).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('refuses a list that would be asked oftener than every half minute', async () => {
