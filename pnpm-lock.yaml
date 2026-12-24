@@ -216,8 +216,8 @@ importers:
   packages/app:
     dependencies:
       '@earendil-works/pi-tui':
-        specifier: 1.10.0
-        version: 1.10.0
+        specifier: 1.11.0
+        version: 1.11.0
       '@tade/checks-core':
         specifier: workspace:*
         version: link:../checks/core
@@ -741,8 +741,8 @@ importers:
         specifier: 1.10.0
         version: 1.10.0
       '@earendil-works/pi-tui':
-        specifier: 1.10.0
-        version: 1.10.0
+        specifier: 1.11.0
+        version: 1.11.0
       '@tade/core':
         specifier: workspace:*
         version: link:../../core
@@ -1604,6 +1604,10 @@ packages:
 
   '@earendil-works/pi-tui@1.10.0':
     resolution: {integrity: sha512-EGXnXCExtIJ8Zl0VjSyeFz64rJ7Zu4Myheknr53R2AsfcPOrnoKbC1NlrNFK5H92B8S9SInXbOQVCMOWcsPIdg==}
+    engines: {node: '>=22.19.0'}
+
+  '@earendil-works/pi-tui@1.11.0':
+    resolution: {integrity: sha512-9o02tJbfWlCpbwZUo/6F/r51kTbqIeM5VirJo2qA7mwbJiM1E6rwsBh465t81JD8vCPdRMSQo98Y3N3Wj/rAfg==}
     engines: {node: '>=22.19.0'}
 
   '@esbuild/aix-ppc64@0.28.2':
@@ -3465,6 +3469,12 @@ snapshots:
   '@earendil-works/pi-telemetry@1.10.0': {}
 
   '@earendil-works/pi-tui@1.10.0':
+    dependencies:
+      get-east-asian-width: 1.6.0
+      marked: 18.0.11
+      marked-cjk-friendly: 0.1.2(marked@18.0.11)
+
+  '@earendil-works/pi-tui@1.11.0':
     dependencies:
       get-east-asian-width: 1.6.0
       marked: 18.0.11
