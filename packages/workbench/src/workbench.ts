@@ -4132,7 +4132,7 @@ export class Workbench {
     if (this.boxed) {
       // Through the node holding its box, whose supervision says it into its turn.
       if (!this.boxed.steer) throw new Error(`steering ${task}'s agent in its box ${NOT_FROM_HERE}`)
-      return this.boxed.steer(task, message)
+      return this.boxed.steer(task, message, opts.now ? { now: true } : {})
     }
     const lane = `${task}/agent` as LaneId
     if (!this.registry.get(lane)?.alive) throw new Error(`no agent running on ${task}`)

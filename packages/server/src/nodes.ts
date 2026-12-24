@@ -1485,11 +1485,14 @@ export class Nodes implements Lanes {
     await node.ask('calls', { box: boxFor(task), calls })
   }
 
-  /** Words said to a task's agent in its box, into its turn by its harness (`steer`). */
-  async steer(task: string, message: string): Promise<void> {
+  /**
+   * Words said to a task's agent in its box, into its turn by its harness
+   * (`steer`); `now`, its turn stopped and the words read at once.
+   */
+  async steer(task: string, message: string, opts: { now?: boolean } = {}): Promise<void> {
     const node = await this.holding(task)
     if (!node) throw new Error(`no node holds ${task}'s agent`)
-    await node.ask('steer', { lane: agentLane(task), message })
+    await node.ask('steer', { lane: agentLane(task), message, ...(opts.now ? { now: true } : {}) })
   }
 
   /**

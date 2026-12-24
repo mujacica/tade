@@ -1902,11 +1902,11 @@ export class NodeAgent {
     return { run, held }
   }
 
-  /** Words said to a lane's agent, into its turn, by its harness's own adapter. */
-  async steer(lane: string, message: string): Promise<void> {
+  /** Words said to a lane's agent, into its turn, by its harness's own adapter; `now`, read at once. */
+  async steer(lane: string, message: string, opts: { now?: boolean } = {}): Promise<void> {
     const { run, held } = this.runOn(lane)
     await this.awake(held.start.id, 'steer')
-    await held.supervision.steer(run, message)
+    await held.supervision.steer(run, message, opts)
   }
 
   /**

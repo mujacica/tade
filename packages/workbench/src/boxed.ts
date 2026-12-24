@@ -145,8 +145,8 @@ export interface BoxedAgents {
    * come back to (`reopen`) rather than told its instruction a second time.
    */
   holds?(task: string): Promise<boolean>
-  /** Words said to a task's agent, into its turn. */
-  steer?(task: string, message: string): Promise<void>
+  /** Words said to a task's agent, into its turn; `now`, read at once (`steerAgent`). */
+  steer?(task: string, message: string, opts?: { now?: boolean }): Promise<void>
   /**
    * What a task's running agent may now spend in its whole life, handed to
    * its box's proxy (design §12.4's "+$10"). Throws where nothing holds its box.

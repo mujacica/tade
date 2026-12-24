@@ -188,8 +188,8 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
           return { lane, request }
         }
         case 'steer': {
-          const { lane, message } = NODE_BODIES.steer.parse(body)
-          await node.steer(lane, message)
+          const { lane, message, now } = NODE_BODIES.steer.parse(body)
+          await node.steer(lane, message, now ? { now: true } : {})
           return { lane }
         }
         case 'answer':

@@ -362,7 +362,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             ...(agent.fallback ? { fallback: agent.fallback } : {}),
             ...(agent.told ? { told: agent.told } : {}),
           }),
-        steer: (task, message) => server.nodes.steer(task, message),
+        steer: (task, message, opts) => server.nodes.steer(task, message, opts),
         budget: (task, budgetUsd) => server.nodes.budget(task, budgetUsd),
         calls: (task, calls) => server.nodes.calls(task, calls),
         doingOf: (task) => {
