@@ -1,4 +1,5 @@
 import {
+  sliceByColumn,
   stripTerminalSequences,
   truncateToWidth,
   visibleWidth,
@@ -149,6 +150,14 @@ export interface Typed {
   cursor: { row: number; col: number }
   above: number
   below: number
+  /** A search back through what was said (ctrl+r), while one is under way: drawn on the rule. */
+  search?: { query: string; missing: boolean }
+  /**
+   * What is selected, row by row: the cells of each row it covers (`@tade/input`'s `cellsOf`),
+   * one past the end where it runs over a line break; null for a row it does not touch. Absent
+   * while nothing is selected.
+   */
+  selected?: ({ from: number; to: number } | null)[]
 }
 
 export const NOTHING_TYPED: Typed = { rows: [''], cursor: { row: 0, col: 0 }, above: 0, below: 0 }
@@ -186,6 +195,12 @@ export interface Screen {
   entries: Entry[]
   /** How many entries are printed for good, above the part still drawn again. */
   printed: number
+  /**
+   * How many lines of the entry at `printed` are printed for good already: a reply taller than
+   * the live rows has its finished lines printed while it streams, and the rest goes on growing
+   * in place under them (`frame`).
+   */
+  part: number
   /** When the turn under way started, while it is. */
   thinking: number | null
   /** A tool call waiting on Tade to allow it: the line read back before approving. */
@@ -225,6 +240,7 @@ export function emptyScreen(cwd = '', named?: Readonly<Record<string, string>>):
   return {
     entries: [],
     printed: 0,
+    part: 0,
     thinking: null,
     held: null,
     typed: NOTHING_TYPED,
@@ -472,7 +488,7 @@ export function withStatus(screen: Screen, status: Status): Screen {
 
 /** Every call laid out, or folded again: the whole of it is printed anew (`lane.ts`). */
 export function toggled(screen: Screen): Screen {
-  return { ...screen, expanded: !screen.expanded, printed: 0 }
+  return { ...screen, expanded: !screen.expanded, printed: 0, part: 0 }
 }
 
 /** The banner at the top of the conversation, drawn in place until `bannerSettled` prints it. */
@@ -669,7 +685,9 @@ export function signalled(screen: Screen, said: Said, now: number): Screen {
       // What it only announced since the last call is part of this stretch, not an update.
       let end = settled.entries.length
       const announced: string[] = []
-      while (end - 1 >= settled.printed) {
+      // Never words partly printed already (`part`): what is on the terminal cannot be folded.
+      const fixed = settled.printed + (settled.part > 0 ? 1 : 0)
+      while (end - 1 >= fixed) {
         const one = settled.entries[end - 1]
         if (one?.kind !== 'said' || one.streaming || !chatter(one.text)) break
         announced.unshift(one.text.trim())
@@ -1264,6 +1282,8 @@ export interface Frame {
   print: string[]
   /** How many entries that prints, counted from the first. */
   printed: number
+  /** How many lines of the entry after those are printed for good too (`Screen.part`). */
+  part: number
   /** The lines drawn again in place at the bottom. */
   live: string[]
   /** Where the cursor goes: on the line you type on, after what is typed. */
@@ -1294,19 +1314,45 @@ export function frame(
   let printed = screen.printed
   while (printed < count && !moving(screen.entries[printed] as Entry, printed >= tail, working))
     printed++
+  // The lines of entries `from` to `to`, past those of the entry at `screen.printed` that are
+  // printed already (`part`).
   const linesOf = (from: number, to: number) =>
-    screen.entries
-      .slice(from, to)
-      .flatMap((_entry, i) => spaced(screen, from + i, width, paint, now))
+    screen.entries.slice(from, to).flatMap((_entry, i) => {
+      const lines = spaced(screen, from + i, width, paint, now)
+      return from + i === screen.printed ? lines.slice(screen.part) : lines
+    })
+  let part = printed === screen.printed ? screen.part : 0
   let live = linesOf(printed, count)
   while (live.length + footer.lines.length > room && printed < count) {
+    // Words still arriving are never printed whole: the next part of them would have nothing to
+    // join, and be drawn as a reply of its own under a cursor left behind for good (`- s▍`, then
+    // `● essions.html`). Their finished lines are printed, and the rest goes on growing in place.
+    const entry = screen.entries[printed] as Entry
+    if (entry.kind === 'said' && entry.streaming) {
+      const all = spaced(screen, printed, width, paint, now)
+      const over = live.length + footer.lines.length - room
+      // Never its last line, which is still growing and carries the cursor.
+      const cut = Math.min(part + over, all.length - 1)
+      if (cut > part) {
+        part = cut
+        live = [...all.slice(part), ...linesOf(printed + 1, count)]
+      }
+      break
+    }
     printed++
+    part = 0
     live = linesOf(printed, count)
   }
-  const print = linesOf(screen.printed, printed)
+  const partOf = (from: number) =>
+    part > from ? spaced(screen, printed, width, paint, now).slice(from, part) : []
+  const print =
+    printed === screen.printed
+      ? partOf(screen.part)
+      : [...linesOf(screen.printed, printed), ...partOf(0)]
   return {
     print,
     printed,
+    part,
     live: [...live, ...footer.lines],
     cursor: { row: live.length + footer.cursor, col: footer.col },
   }
@@ -1423,9 +1469,38 @@ function statusLines(screen: Screen, width: number, paint: Paint, now: number): 
   return [line(who, ''), line(figures, key)]
 }
 
-/** The keys said on the rule over the box, as the orchestrator's line says them (`view/line.ts`). */
-const KEYS_EMPTY = 'enter sends · shift+enter new line · esc stops'
-const KEYS_TYPED = 'enter sends · shift+enter new line · ctrl+c clears'
+/**
+ * The keys said on the rule over the box, as the orchestrator's line says them (`view/line.ts`):
+ * the most that fits first, a stretch of rule left before them so the box still reads as one.
+ * Empty, what was said before is a key away (↑ walks it, ctrl+r searches it: `input.ts`); with
+ * something typed, ctrl+c is what throws it away. While a turn runs there is a key that sends
+ * what is typed now (`sendsNow` in `terminal.ts`), where Enter waits for the turn's next boundary.
+ */
+function keysForms(busy: boolean, typed: boolean): string[] {
+  const history = typed ? [] : ['↑ ctrl+r history']
+  const last = typed ? 'ctrl+c clears' : 'esc stops'
+  const said = (...keys: string[]) => ['enter sends', ...keys, last].join(' · ')
+  if (!busy)
+    return [said('shift+enter new line', ...history), ...(typed ? [] : [said(...history), said()])]
+  return [
+    said('ctrl+enter or ctrl+s now', 'shift+enter new line', ...history),
+    said('ctrl+enter now', 'shift+enter new line', ...history),
+    ...(typed ? [] : [said('ctrl+enter now', ...history)]),
+    said('ctrl+enter now'),
+  ]
+}
+
+/** The keys over the box, the longest form that fits the lane's width. */
+function keysOver(busy: boolean, typed: boolean, width: number): string {
+  const forms = keysForms(busy, typed)
+  return forms.find((form) => visibleWidth(form) + 12 <= width) ?? (forms.at(-1) as string)
+}
+
+/** A search back through what was said, on the rule over the box, as the orchestrator's line says it. */
+function searchSaid(search: { query: string; missing: boolean }): string {
+  const found = search.missing ? 'nothing said like that · ' : ''
+  return `search: ${search.query}▏ · ${found}ctrl+r older · enter sends · → keeps · esc`
+}
 
 /**
  * A rule the width of the lane with words on its right — the keys over the box, `↓ 2 more` under
@@ -1457,15 +1532,38 @@ function boxLines(
   const lit = screen.focused !== false
   const tone = lit ? paint.busy : paint.rule
   const something = typed.rows.some((row) => row.trim() !== '')
-  const keys = typed.above > 0 ? `↑ ${typed.above} more` : something ? KEYS_TYPED : KEYS_EMPTY
+  const keys = typed.search
+    ? searchSaid(typed.search)
+    : typed.above > 0
+      ? `↑ ${typed.above} more`
+      : keysOver(screen.thinking !== null, something, width)
   const lines = [ruleWith(lit ? keys : '', width, tone, paint)]
   typed.rows.forEach((row, i) => {
     const lead = i === 0 ? `${paint.you('❯')} ` : '  '
-    lines.push(`${lead}${paint.you(row)}`)
+    lines.push(`${lead}${selectedIn(row, typed.selected?.[i] ?? null, paint)}`)
   })
   lines.push(ruleWith(typed.below > 0 ? `↓ ${typed.below} more` : '', width, paint.rule, paint))
   return { lines, cursor: { row: 1 + typed.cursor.row, col: 2 + typed.cursor.col } }
 }
+
+/**
+ * A row of what is typed, with what is selected in it in reverse video — the terminal's own
+ * selection look, so it reads on any ground and with no colour at all. A selection over the line
+ * break at its end takes the cell after it, so an empty line inside one is visible.
+ */
+function selectedIn(row: string, cells: { from: number; to: number } | null, paint: Paint): string {
+  if (!cells || cells.to <= cells.from) return paint.you(row)
+  const width = visibleWidth(row)
+  const padded = cells.to > width ? row + ' '.repeat(cells.to - width) : row
+  const before = sliceByColumn(padded, 0, cells.from)
+  const under = sliceByColumn(padded, cells.from, cells.to - cells.from)
+  const after = sliceByColumn(padded, cells.to, visibleWidth(padded) - cells.to)
+  return `${paint.you(before)}${REVERSE}${under}${UNREVERSE}${paint.you(after)}`
+}
+
+/** Reverse video on, and off again without touching any other attribute. */
+const REVERSE = '\x1b[7m'
+const UNREVERSE = '\x1b[27m'
 
 function footerLines(
   screen: Screen,

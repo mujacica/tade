@@ -225,6 +225,8 @@ export class ServerBackend implements LinkBackend {
       reads: this.opts.hub !== undefined,
       // And a laptop's shares are kept, and a reader's read of one goes down, wherever the rail is.
       shares: this.opts.hub !== undefined,
+      // And of the server's own agents' work, which its own Tade answers.
+      work: true,
       why: terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES },
     }
   }

@@ -44,8 +44,15 @@ describe('Slack’s socket', () => {
     fake.dm('last')
     await until('the last message', () => texts().includes('last'))
     expect(texts()).toEqual(['before', 'during', 'after', 'last'])
-    // Every envelope was acknowledged, and none had to be sent again.
-    expect(fake.envelopes.every((one) => one.ackedAt !== null && one.retries === 0)).toBe(true)
+    // Every envelope was acknowledged, and none sent on a socket that stayed had
+    // to be sent again. The one sent while the old socket drained may be: its
+    // acknowledgement races the fake closing that socket `drainMs` after the
+    // new hello, and Slack sends it again on the new one — read once, above.
+    expect(fake.envelopes.every((one) => one.ackedAt !== null)).toBe(true)
+    const during = fake.envelopes.findIndex((one) => JSON.stringify(one.payload).includes('during'))
+    expect(fake.envelopes.filter((_, i) => i !== during).every((one) => one.retries === 0)).toBe(
+      true,
+    )
   })
 
   it('hears once an envelope Slack sent again because its acknowledgement was lost', async () => {

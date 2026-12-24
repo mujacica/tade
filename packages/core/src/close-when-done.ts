@@ -18,6 +18,9 @@ export const CLOSE_READS = [
   'task_done',
   'task_removed',
   'run_started',
+  // A boxed agent's start, and coming back to it: a server writes these and never `run_started`.
+  'box_started',
+  'box_reopened',
   'turn_started',
   'turn_done',
   'document_ready',
@@ -90,7 +93,11 @@ export function closeStep(facts: Map<string, CloseFacts>, event: TadeEvent): voi
       one.turn = 'idle'
       one.quietSince = Math.max(one.quietSince, at)
       break
+    // Started again, or come back to in its box: nothing is owed until it finishes again. Reading
+    // only `run_started`, a boxed agent opened again after its close was still owed one.
     case 'run_started':
+    case 'box_started':
+    case 'box_reopened':
       one.turn = 'unknown'
       one.done = null
       break

@@ -1,6 +1,6 @@
 import { sliceByColumn, stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui'
+import { wordAt } from '@tade/input'
 import type { ScrollArea } from './hits.ts'
-import { wordAt } from './input.ts'
 
 // Selecting text by dragging over it, and copying what was covered.
 //

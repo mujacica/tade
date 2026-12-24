@@ -1,4 +1,4 @@
-import { devServerUrl, printable } from '@tade/core/pure'
+import { devServerUrl, duration, printable } from '@tade/core/pure'
 import { type FileEntry, folderMark } from '../files.ts'
 import type { Change, Frame, ListSectionView, NoteShown } from '../frame.ts'
 import { type Hit, pointingIn, rowHit, sameTarget, type Target } from '../hits.ts'
@@ -604,18 +604,31 @@ function listSections(
     // Its rows are tabs, like the agents and the schedules above them: the
     // section was the one list down the side drawing a row as a line.
     banded: true,
-    rows: (row: () => Row) =>
-      section.problem !== null && rows.length === 0
-        ? [
-            row()
-              .space(3)
-              .text(shortened(section.problem, Math.max(1, width - 5)), skin.hint)
-              .build(),
-          ]
-        : tabList(
-            rows.map((one) => listItem(width, skin, pointer, one, now)),
-            width,
-          ),
+    rows: (row: () => Row) => {
+      const problem =
+        section.problem === null
+          ? null
+          : section.goodAt === undefined
+            ? section.problem
+            : `as of ${duration(Math.max(0, now - section.goodAt))} ago: ${section.problem}`
+      const notice =
+        problem === null
+          ? []
+          : [
+              row()
+                .space(3)
+                .text(shortened(problem, Math.max(1, width - 5)), skin.hint)
+                .build(),
+            ]
+      if (rows.length === 0) return notice
+      return [
+        ...notice,
+        ...tabList(
+          rows.map((one) => listItem(width, skin, pointer, one, now)),
+          width,
+        ),
+      ]
+    },
   }))
 }
 

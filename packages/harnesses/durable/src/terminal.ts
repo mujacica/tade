@@ -1,5 +1,6 @@
 import { matchesKey } from '@earendil-works/pi-tui/dist/keys.js'
 import { StdinBuffer } from '@earendil-works/pi-tui/dist/stdin-buffer.js'
+import { copyText } from '@tade/input/clipboard'
 import {
   animating,
   CLEARED,
@@ -27,6 +28,16 @@ import { LaneInput } from './input.ts'
 // which lane has its keyboard the same way (`WorkspaceDriver.keyboard`), so the rule over the box
 // is amber exactly while what you type goes here.
 
+/**
+ * The key that sends what is typed now: ctrl+enter where the terminal tells it from Enter — the
+ * kitty protocol's `ESC [ 13 ; 5 u`, which Tade's window hands a lane, or xterm's modifyOtherKeys —
+ * and ctrl+s in every terminal, where ctrl+enter is only Enter. Raw mode turns flow control off,
+ * so ctrl+s arrives as itself.
+ */
+export function sendsNow(data: string): boolean {
+  return matchesKey(data, 'ctrl+enter') || matchesKey(data, 'ctrl+s')
+}
+
 /** Focus reports, and bracketed paste, asked of the terminal; and both handed back on the way out. */
 const ASK = '\x1b[?1004h\x1b[?2004h'
 const UNASK = '\x1b[?2004l\x1b[?1004l'
@@ -34,8 +45,16 @@ const FOCUS_IN = '\x1b[I'
 const FOCUS_OUT = '\x1b[O'
 
 export interface Keys {
-  /** Enter, with what was typed. */
+  /**
+   * Enter, with what was typed: idle, it starts a turn; mid-turn it is a steer, which Pi Durable
+   * places at the turn's next boundary — the end of a model request or a tool call.
+   */
   send(text: string): void
+  /**
+   * ctrl+enter (or ctrl+s), with what was typed: read now. The turn is stopped as Escape stops it
+   * and the words start the next one (`Inbox.now`); idle, it is the same as Enter.
+   */
+  now(text: string): void
   /** Escape: stop the turn. */
   stop(): void
 }
@@ -52,6 +71,8 @@ export class LaneTerminal {
   private paused = false
   /** What is typed: pi's editor, once `listen` has been called. */
   private input: LaneInput | null = null
+  /** What this agent was sent, told before there was a line to put it on. */
+  private said: string[] = []
 
   constructor(screen: Screen, out: NodeJS.WriteStream = process.stdout) {
     this.out = out
@@ -77,7 +98,7 @@ export class LaneTerminal {
     // Laid out at the width the box gives it, past the `❯ ` before each row.
     if (this.input) this.screen = { ...this.screen, typed: this.input.typed(width - 2) }
     const next = frame(this.screen, width, rows, this.paint, Date.now())
-    this.screen = { ...this.screen, printed: next.printed }
+    this.screen = { ...this.screen, printed: next.printed, part: next.part }
     if (!this.tty) {
       // Not a terminal: what is finished, as lines, and nothing drawn again.
       for (const line of next.print) this.out.write(`${line}\n`)
@@ -116,7 +137,7 @@ export class LaneTerminal {
 
   /** The screen and its scrollback cleared, and the conversation printed again from the top. */
   reprint(): void {
-    this.screen = { ...this.screen, printed: 0 }
+    this.screen = { ...this.screen, printed: 0, part: 0 }
     this.painter.reset()
     // Cleared inside the same synchronized update the frame is drawn in, so a terminal that
     // knows DEC 2026 never shows the empty screen between.
@@ -142,15 +163,21 @@ export class LaneTerminal {
   /**
    * The line you type on: pi's editor, with the keys that are the lane's taken first — Escape
    * stops the turn, ctrl+c throws away what was typed, ctrl+e (or ctrl+o) unfolds, ctrl+l prints
-   * everything again. Enter sends; everything else is the editor's.
+   * everything again. Enter sends; ctrl+enter or ctrl+s sends now (`sendsNow`); ↑ and ↓ walk what
+   * was said and ctrl+r searches it (`input.ts`); everything else is the editor's.
    */
   listen(keys: Keys): void {
     if (!process.stdin.isTTY) return
     const input = new LaneInput(
       () => (this.tty ? this.out.rows || 24 : 24),
       (text) => keys.send(text),
+      // What is selected and copied goes where the window's own selection goes: the system's
+      // clipboard tool, or OSC 52 to whichever terminal draws this lane.
+      (text) => void copyText(text, (data) => this.out.write(data)),
     )
     this.input = input
+    input.remember(this.said)
+    this.said = []
     process.stdin.setRawMode(true)
     this.out.write(ASK)
     const buffer = new StdinBuffer()
@@ -161,8 +188,15 @@ export class LaneTerminal {
     buffer.on('data', (data) => {
       if (data === FOCUS_IN || data === FOCUS_OUT) {
         this.screen = { ...this.screen, focused: data === FOCUS_IN }
-      } else if (matchesKey(data, 'escape')) keys.stop()
-      else if (matchesKey(data, 'ctrl+c')) input.clear()
+      } else if (input.searching && (matchesKey(data, 'escape') || matchesKey(data, 'ctrl+c')))
+        // A search back through what was said ends on escape, putting back what was typed, as
+        // on the orchestrator's line: the turn is not what escape is about while one is open.
+        input.key(data)
+      else if (matchesKey(data, 'escape')) keys.stop()
+      else if (sendsNow(data)) {
+        const text = input.take()
+        if (text) keys.now(text)
+      } else if (matchesKey(data, 'ctrl+c')) input.clear()
       // ctrl+e in the window, where ctrl+o is Tade's own; ctrl+o too, where nothing takes it.
       else if (matchesKey(data, 'ctrl+e') || matchesKey(data, 'ctrl+o')) {
         this.screen = toggled(this.screen)
@@ -180,6 +214,15 @@ export class LaneTerminal {
     })
     process.stdin.on('data', (chunk) => buffer.process(chunk))
     this.out.on('resize', () => this.redraw())
+  }
+
+  /**
+   * What this agent was sent, oldest first — out of its record, and as it arrives — for ↑, ↓ and
+   * ctrl+r on the line you type on: each agent's own, as the orchestrator's line has its own.
+   */
+  remember(lines: readonly string[]): void {
+    if (this.input) this.input.remember(lines)
+    else this.said.push(...lines)
   }
 
   /** Tade's window is round the lane, or is not: the line under the box says less while it is. */

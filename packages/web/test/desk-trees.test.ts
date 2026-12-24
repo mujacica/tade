@@ -529,6 +529,31 @@ describe('the readers', () => {
     expect(list.held()).toBeNull()
   })
 
+  it('keeps the last good first page beside a new why, and clears it on recovery', async () => {
+    const all = page()
+    const list = listReader(all.ctx as never, 'reviews', 'reviews', () => {})
+    list.open(OWN)
+    await settled()
+    const rows = list.held()?.reviews
+    const goodAt = list.goodAt()
+    expect(rows.length).toBeGreaterThan(0)
+    expect(goodAt).toBe(NOW)
+
+    all.world.why = { reviews: 'gh is not signed in' }
+    list.again()
+    await settled()
+    expect(list.held()?.reviews).toEqual(rows)
+    expect(list.held()?.why).toBe('gh is not signed in')
+    expect(list.goodAt()).toBe(goodAt)
+
+    all.world.why = {}
+    all.later(LIST_MS)
+    list.again()
+    await settled()
+    expect(list.held()?.why).toBeNull()
+    expect(list.goodAt()).toBe(NOW + LIST_MS)
+  })
+
   it('never draw what was asked before something else was opened', async () => {
     const all = page()
     const list = listReader(all.ctx as never, 'commits', 'commits', () => {})
@@ -1172,6 +1197,31 @@ describe('the reviews screen', () => {
     expect(thread?.textContent).toContain('<img src=x')
   })
 
+  it('keeps the last good reviews marked as of through failures, and clears it on recovery', async () => {
+    const all = page()
+    const place = treePlace(HOME, OWN, 'reviews')
+    await all.at(place)
+    expect(all.words()).toContain('#412')
+
+    all.later(2 * 60_000)
+    all.world.why = { reviews: 'gh is not signed in' }
+    await all.at()
+    expect(all.words()).toContain('#412')
+    expect(all.words()).toContain('As of 2 min ago: Gh is not signed in.')
+
+    all.world.why = {}
+    all.later(LIST_MS)
+    await all.at()
+    expect(all.words()).toContain('#412')
+    expect(all.words()).not.toContain('As of')
+
+    all.falls(true)
+    all.later(2 * 60_000)
+    await all.at()
+    expect(all.words()).toContain('#412')
+    expect(all.words()).toContain('As of 2 min ago: The machine did not answer.')
+  })
+
   it('says none are open, what the forge said, and what nobody knows', async () => {
     const all = page()
     all.world.reviews = []
@@ -1183,6 +1233,7 @@ describe('the reviews screen', () => {
     other.world.why = { reviews: 'gh is not signed in' }
     await other.at(treePlace(HOME, OWN, 'reviews'))
     expect(other.words()).toContain('Gh is not signed in.')
+    expect(other.words()).not.toContain('As of')
     other.world.review = { verdicts: [], checks: [], threads: [], all: 0, files: [] }
     await other.at(treePlace(HOME, OWN, 'reviews', '412'))
     expect(other.words()).toContain('None have run on it, so Tade does not know.')
@@ -1191,6 +1242,7 @@ describe('the reviews screen', () => {
     down.falls(true)
     await down.at(treePlace(HOME, OWN, 'reviews'))
     expect(down.words()).toContain('The machine did not answer.')
+    expect(down.words()).not.toContain('As of')
     await down.at(treePlace(HOME, OWN, 'reviews', '412'))
     down.falls(false)
     down.press('Try again')

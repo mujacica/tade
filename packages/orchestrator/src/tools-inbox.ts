@@ -17,6 +17,11 @@ import type { OrchestratorTool } from './tools-extension.ts'
 // they own, something that spends their money or time. A proposal you cannot
 // decide is passed the same way, with `about`.
 //
+// **Its own question it takes back, never answers** (`tade_ask_withdraw`): one
+// it decided itself, or that went moot, leaves the Inbox with a reason, and
+// nothing is written as the person's answer. An agent's question it passed on
+// is not its to take back.
+//
 // Like everything pi loads, this file imports nothing from the Tade workspace.
 
 const object = (
@@ -79,7 +84,7 @@ export function inboxTools(
       name: 'tade_answer',
       label: 'tade: answer a question',
       description:
-        'Answer a question an agent put with tade_ask, when the answer is yours to give: it is written down as yours and told to that agent. If it is the person’s to decide, pass it to them with tade_ask and pass instead. Also how you carry out what the person said about a question they handed you from the Inbox: answer it with their choice, and pass said, their line word for word, so it is recorded as theirs.',
+        'Answer a question an agent put with tade_ask, when the answer is yours to give: it is written down as yours and told to that agent. If it is the person’s to decide, pass it to them with tade_ask and pass instead. Also how you carry out what the person said about a question in their Inbox — one they handed you, or your own: answer it with their choice, and pass said, their line word for word, so it is recorded as theirs. Your own question to them is never answered without their words: take it back with tade_ask_withdraw instead.',
       parameters: object(
         {
           id: string('the question’s id, as tade_inbox or the message about it names it'),
@@ -101,6 +106,20 @@ export function inboxTools(
           ...(typeof p.picked === 'number' ? { picked: p.picked } : {}),
           ...(typeof p.said === 'string' ? { said: p.said } : {}),
         }),
+    },
+    {
+      name: 'tade_ask_withdraw',
+      label: 'tade: withdraw a question',
+      description:
+        'Take back a question you put to the person with tade_ask that no longer needs them — you decided it yourself, it went moot, it is stale or was asked twice — so it leaves their Inbox. Give the reason in a sentence: it is written down as why it left. It records no answer and no decision as theirs; if they had said what to do, use tade_answer with their words in said instead. Refused for an agent’s question, including one you passed on to them, which is theirs to answer. Ask again if it still needs them later.',
+      parameters: object(
+        {
+          id: string('the question’s id, as tade_inbox names it'),
+          reason: string('why it no longer needs the person, in a sentence of your own'),
+        },
+        ['id', 'reason'],
+      ),
+      run: (p) => rpc('inbox/withdraw', { id: String(p.id ?? ''), reason: String(p.reason ?? '') }),
     },
     {
       name: 'tade_inbox',

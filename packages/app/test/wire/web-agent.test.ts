@@ -30,6 +30,8 @@ function windowOf(lane: 'none' | 'running' | 'stopped', starts = 1, queue = '') 
     thinking: door('thinking', 'high') as AgentMenuDoors['thinking'],
     account: door('account', 'runs as work') as AgentMenuDoors['account'],
     budget: door('budget', 'may spend $20.00 in all') as AgentMenuDoors['budget'],
+    calls: door('calls', 'may make 800 model calls in all') as AgentMenuDoors['calls'],
+    fresh: door('fresh', 'started in a fresh conversation') as AgentMenuDoors['fresh'],
     menu: () => Promise.resolve(null),
   }
   const deps = {
@@ -72,6 +74,22 @@ describe('each verb of an agent’s menu, at the window', () => {
       expect(made.calls, verb).toEqual([
         { door: verb, args: [TASK, ...args, 'device 00112233445566aa'] },
       ])
+    }
+  })
+
+  it('raises its call cap through its own door, never its budget, when the device asks for calls', async () => {
+    const made = windowOf('running')
+    const said = await made.acting.budget({ task: TASK, was: made.was, calls: true }, DEVICE)
+    expect(said.said).toBe('it may make 800 model calls in all')
+    expect(made.calls).toEqual([{ door: 'calls', args: [TASK, 'device 00112233445566aa'] }])
+  })
+
+  it('starts it fresh through its own door, running or not: a stuck agent may still be running', async () => {
+    for (const lane of ['running', 'stopped'] as const) {
+      const made = windowOf(lane)
+      const said = await made.acting.start({ task: TASK, was: made.was, fresh: true }, DEVICE)
+      expect(said.did, lane).toBe(true)
+      expect(made.calls, lane).toEqual([{ door: 'fresh', args: [TASK, 'device 00112233445566aa'] }])
     }
   })
 

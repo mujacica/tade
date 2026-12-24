@@ -77,6 +77,7 @@ function world(
         filter: '',
         rows: over.rows ?? [row()],
         problem: null,
+        goodAt: null,
         summarises: over.summarises !== false,
         at: 0,
       },

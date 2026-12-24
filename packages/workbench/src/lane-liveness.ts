@@ -96,6 +96,11 @@ export interface RunningWork {
    * credential, and its state's reason (`refusedFrom`, `refusedReason`).
    */
   refusals?(): Promise<ReadonlyMap<string, string>>
+  /**
+   * Every task whose agent cannot get on though its lane looks fine — stopped at a cap, or a saved
+   * conversation that cannot be resumed — and its state's reason (`stuckFrom`).
+   */
+  stucks?(): ReadonlyMap<string, string>
 }
 
 export function livenessFrom(work: RunningWork): LivenessProbe {
@@ -136,12 +141,21 @@ export function livenessFrom(work: RunningWork): LivenessProbe {
       refusals ??= refusalsOf(work)
       return (await refusals).get(task) ?? null
     },
+
+    async stuck(task: TaskId): Promise<string | null> {
+      return stucksOf(work).get(task) ?? null
+    },
   }
 }
 
 /** Every task's refusal; none where the work does not say. */
 async function refusalsOf(work: RunningWork): Promise<ReadonlyMap<string, string>> {
   return (await work.refusals?.()) ?? new Map()
+}
+
+/** Every task's stuck reason; none where the work does not say. Never throws. */
+function stucksOf(work: RunningWork): ReadonlyMap<string, string> {
+  return safely(() => work.stucks?.() ?? new Map(), new Map<string, string>())
 }
 
 /** What every task's agent wrote, or nothing where the work cannot say. Never throws. */
@@ -159,6 +173,7 @@ export async function livenessTableFrom(work: RunningWork): Promise<LivenessTabl
   const probe = livenessFrom(work)
   const wrote = wroteBy(work)
   const refused = await refusalsOf(work)
+  const stuck = stucksOf(work)
   const tasks = new Set([
     ...safely(() => work.lanes(), [] as LaneRecord[]).map((lane) => lane.task),
     ...safely(() => work.runs(), [] as WorkerHandle[]).map((run) => run.task),
@@ -166,16 +181,20 @@ export async function livenessTableFrom(work: RunningWork): Promise<LivenessTabl
     ...wrote.keys(),
     // An agent a node would not launch has no lane, and is held all the same.
     ...refused.keys(),
+    // So is one stuck, whose lane may have gone.
+    ...stuck.keys(),
   ])
   const table: LivenessTable = {}
   for (const task of tasks) {
     const files = wrote.get(task) ?? []
     const why = refused.get(task)
+    const stuckWhy = stuck.get(task)
     table[task] = {
       lanes: await probe.lanes(task),
       records: (await probe.records?.(task)) ?? [],
       ...(files.length > 0 ? { wrote: [...files] } : {}),
       ...(why ? { refused: why } : {}),
+      ...(stuckWhy ? { stuck: stuckWhy } : {}),
     }
   }
   return table

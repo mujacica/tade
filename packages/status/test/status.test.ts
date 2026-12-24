@@ -122,6 +122,46 @@ describe('collectStatus', () => {
     expect(ws.projects[0]?.untracked).toEqual([])
   })
 
+  it('warns when stuck liveness cannot be read, and says nothing without a stuck probe', async () => {
+    const r = mkrepo()
+    r.addTask('stuck', { project: 'app' })
+    const run = {
+      source: 'run' as const,
+      provider: 'durable',
+      sessionId: 'app/stuck/agent',
+      alive: true,
+      lastActivityAt: NOW,
+      turn: 'running' as const,
+      pendingPermissions: [],
+      consecutiveFailures: 0,
+      exitCode: null,
+    }
+    const liveness = { lanes: async () => [run], records: async () => [] }
+    const broken = await collectStatus(
+      opts({
+        config: config({ app: r.root }),
+        tadeHome: r.home,
+        liveness: {
+          ...liveness,
+          stuck: async () => {
+            throw new Error('closed')
+          },
+        },
+      }),
+    )
+    // The failed look is named; it neither invents a stuck reason nor erases the live lane.
+    expect(broken.warnings).toEqual([
+      'app/stuck: whether its agent is stuck could not be read: closed',
+    ])
+    expect(task(broken, 'app/stuck')).toMatchObject({ state: 'working', reason: 'agent running' })
+
+    const without = await collectStatus(
+      opts({ config: config({ app: r.root }), tadeHome: r.home, liveness }),
+    )
+    expect(without.warnings).toEqual([])
+    expect(task(without, 'app/stuck')).toMatchObject({ state: 'working', reason: 'agent running' })
+  })
+
   it('finds an agent that has no branch yet, and keeps its id once it has one', async () => {
     const r = mkrepo()
     const wt = join(r.root, '..', 'agent-1')

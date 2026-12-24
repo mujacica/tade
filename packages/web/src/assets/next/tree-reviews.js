@@ -10,6 +10,7 @@ import { button, kbd, markIn, markOf, sureButton } from './make.js'
 import { pathOf, treePlace } from './place.js'
 import { filesPart } from './tree-files.js'
 import { listReader, readySaid, reviewGroup, reviewSaid, whySaid } from './trees.js'
+import { agoSaid } from './words.js'
 import { momentSaid } from './work.js'
 import { pressOn, standingOn } from './work-acts.js'
 
@@ -156,6 +157,7 @@ export function reviewsPart(ctx) {
       one.close()
       const page = reviews.held()
       const rows = page?.reviews ?? []
+      const trouble = reviews.failed() || (page?.why ?? null) !== null
       const said = reviews.failed()
         ? 'The machine did not answer.'
         : page === null
@@ -165,8 +167,11 @@ export function reviewsPart(ctx) {
             : rows.length === 0
               ? `No ${page.one} is open.`
               : ''
-      textIn(none, said)
-      none.hidden = said === ''
+      const goodAt = reviews.goodAt()
+      const ago = trouble && goodAt > 0 ? agoSaid(goodAt, now) : ''
+      const note = ago === '' ? said : `As of ${ago === 'now' ? 'just now' : `${ago} ago`}: ${said}`
+      textIn(none, note)
+      none.hidden = note === ''
       keyed(
         list,
         rows,

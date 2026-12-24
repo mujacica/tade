@@ -158,6 +158,8 @@ export interface AgentStart {
   budgetUsd?: number
   /** The minutes its agent may work (`BoxStart.capMinutes`); the node's own cap unless said. */
   capMinutes?: number
+  /** The model calls its agent may make in its whole life, where a person raised the cap (`BoxStart.calls`). */
+  calls?: number
   /**
    * The project's environment its box is made from (`Environments.readyFor`):
    * its snapshot and its checkout with the dependencies installed. The node
@@ -304,6 +306,8 @@ export class Nodes implements Lanes {
    */
   private readonly answering: { answer: AnswerTool; owns: ((task: string) => boolean) | null }[] =
     []
+  /** The tools boxed agents wait on now, by call: what a restart of the server would cut off (`calling`). */
+  private readonly callsOpen = new Map<string, { task: string; tool: string }>()
   private readonly joining = new Set<(device: string) => void>()
   /** Each claimer, and whose Tade it answers for: null for the owner's (`claim`). */
   private readonly claimers = new Map<Claimer, string | null>()
@@ -522,6 +526,8 @@ export class Nodes implements Lanes {
         ok: false,
         text: `this server was never told that ${call.run} runs on ${call.lane}, so it runs no tool for it`,
       }
+    const open = `${device}:${call.run}:${call.callId}`
+    this.callsOpen.set(open, { task: call.task, tool: call.tool })
     try {
       // Whose Tade answers is asked inside: a task file nobody could read is a failed call in words.
       const answering = this.answererOf(call.task)
@@ -530,7 +536,14 @@ export class Nodes implements Lanes {
       return { ok: true, text: await answering(call, signal) }
     } catch (cause) {
       return { ok: false, text: cause instanceof Error ? cause.message : String(cause) }
+    } finally {
+      this.callsOpen.delete(open)
     }
+  }
+
+  /** The tools boxed agents are waiting on the server for now, each with its task. */
+  calling(): { task: string; tool: string }[] {
+    return [...this.callsOpen.values()]
   }
 
   /** The node a device is, while it is linked; null where it is not. */
@@ -1222,6 +1235,7 @@ export class Nodes implements Lanes {
       ...(agent.repo ? { repo: agent.repo } : {}),
       ...(agent.budgetUsd !== undefined ? { budgetUsd: agent.budgetUsd } : {}),
       ...(agent.capMinutes !== undefined ? { capMinutes: agent.capMinutes } : {}),
+      ...(agent.calls !== undefined ? { calls: agent.calls } : {}),
       ...(agent.environment ? { environment: agent.environment } : {}),
     }
     // A clone of a repository takes as long as its history.
@@ -1443,6 +1457,22 @@ export class Nodes implements Lanes {
   }
 
   /**
+   * One page of a boxed agent's own work, read on the node holding its box
+   * out of its record there (`tade/1`'s `work`): the JSON a local agent's
+   * record would answer, so its older history pages the same way. Throws, in
+   * words, where no node holds the box, or its node is older than the verb.
+   */
+  async work(
+    task: string,
+    ask: { record: string | null; before: number | null; after: number | null; limit: number },
+  ): Promise<string> {
+    const node = await this.holding(task)
+    if (!node) throw new Error(`no node holds ${task}'s box, so its work cannot be read`)
+    const answer = await node.ask('work', { box: boxFor(task), task, ...ask })
+    return answer.page
+  }
+
+  /**
    * What a task's running agent may now spend in its whole life, handed to
    * the box on whichever node holds it (`tade/1`'s `budget`, design §12.4's
    * "+$10"): its proxy holds the agent's next call to it, the box not started
@@ -1455,11 +1485,25 @@ export class Nodes implements Lanes {
     await node.ask('budget', { box: boxFor(task), budgetUsd })
   }
 
-  /** Words said to a task's agent in its box, into its turn by its harness (`steer`). */
-  async steer(task: string, message: string): Promise<void> {
+  /**
+   * How many model calls a task's running agent may make in its whole life, handed to the box on
+   * whichever node holds it (`tade/1`'s `calls`): a person let it go past the give-up cap. Throws
+   * where no node holds the task's box, or the node refused.
+   */
+  async calls(task: string, calls: number): Promise<void> {
+    const node = await this.holding(task)
+    if (!node) throw new Error(`no node holds ${task}'s box, so its call cap cannot be changed`)
+    await node.ask('calls', { box: boxFor(task), calls })
+  }
+
+  /**
+   * Words said to a task's agent in its box, into its turn by its harness
+   * (`steer`); `now`, its turn stopped and the words read at once.
+   */
+  async steer(task: string, message: string, opts: { now?: boolean } = {}): Promise<void> {
     const node = await this.holding(task)
     if (!node) throw new Error(`no node holds ${task}'s agent`)
-    await node.ask('steer', { lane: agentLane(task), message })
+    await node.ask('steer', { lane: agentLane(task), message, ...(opts.now ? { now: true } : {}) })
   }
 
   /**

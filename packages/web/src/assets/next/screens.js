@@ -13,22 +13,12 @@ import { PLAIN_VIEWS, PLAIN_WORDS } from './plain.js'
 import { closedWaiting, closedWaitingSaid, parts, projectsView } from './work.js'
 import { pressOn } from './work-acts.js'
 
-/** The screens drawn here, by their word in the address. */
-export const PANE_VIEWS = [
-  'projects',
-  'project',
-  'docs',
-  'terminals',
-  'machine',
-  'timeline',
-  ...TREE_VIEWS,
-  ...PLAIN_VIEWS,
-]
-
-/** The screen that draws each: a tree's five are one, and so are the plain ones. */
-const DRAWN = ['projects', 'project', 'docs', 'terminals', 'machine', 'timeline', 'tree', 'plain']
 /** Read when they are opened. */
-const LATER = ['project', 'terminals', 'machine', 'timeline', 'tree', 'plain']
+const LATER = ['project', 'terminals', 'machine', 'timeline', 'server', 'tree', 'plain']
+const DRAWN = ['projects', 'docs', ...LATER]
+
+/** By their word in the address. */
+export const PANE_VIEWS = [...DRAWN.slice(0, -2), ...TREE_VIEWS, ...PLAIN_VIEWS]
 const drawnBy = (view) =>
   TREE_VIEWS.includes(view) ? 'tree' : PLAIN_VIEWS.includes(view) ? 'plain' : view
 
@@ -82,6 +72,12 @@ export function screensOf(ctx) {
     terminals: later('terminals-screen', 'Shells', readShells, () => 'Shells'),
     machine: later('machine-screen', '', readMachine, () => 'This machine'),
     timeline: later('timeline-screen', 'Timeline', readTimeline, () => 'Timeline'),
+    server: later(
+      'server-screen',
+      '',
+      async () => (await import('./server-screen.js')).serverScreen,
+      () => '',
+    ),
     tree: later('tree-screen', '', readTree, (place) => place.project),
     plain: later('plain-screen', '', readPlain, (place) => PLAIN_WORDS[place.view].name),
   }

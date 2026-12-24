@@ -54,8 +54,7 @@ body.on-screen .grip-side {
 .list {
   grid-area: side;
 }
-.pane,
-.place-screen {
+.pane {
   grid-area: main;
 }
 .tade {

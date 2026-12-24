@@ -14,6 +14,7 @@ import {
   NO_TOOLS,
   NO_TURNS,
   NO_VIEWS,
+  NO_WORK_HERE,
   SESSION_REFUSED,
 } from './client.ts'
 import {
@@ -110,6 +111,9 @@ import type { ProjectStanding } from './standing.ts'
 // - **Backpressure**: a socket that is behind loses `trace` lines first; one
 //   far behind is closed, and its client resumes by cursor, so a `blocking`
 //   line is never dropped.
+
+/** The place a read names to mean this server's own (`@tade/web`'s `HERE`). */
+const HERE_PLACE = 'here'
 
 /** A device as the server knows it. */
 export interface Device {
@@ -231,6 +235,8 @@ export interface BackendCapabilities {
   glances?: boolean
   /** Whether it says what a project's checkout and notes hold (`LinkBackend.peek`). */
   peeks?: boolean
+  /** Whether it answers a `read` naming its own place (`work`): its own agents' work. */
+  work?: boolean
   /** Whether it says what its machines are labelled with (`LinkBackend.machines`), and reads a place's `labels`. */
   machines?: boolean
   /**
@@ -807,11 +813,17 @@ export class LinkServer {
     }
   }
 
-  private mintSession(device: Device): { token: string; until: string } {
+  private mintSession(
+    device: Device,
+    through: number | null = null,
+  ): { token: string; until: string } {
     const token = randomBytes(32).toString('base64url')
     // Never past the device's login, where one decides it: the session ends with it.
     const login = this.opts.loginUntil?.(device) ?? null
-    const until = Math.min(this.clock() + (this.opts.sessionMs ?? SESSION_MS), login ?? Infinity)
+    const until =
+      through !== null
+        ? through
+        : Math.min(this.clock() + (this.opts.sessionMs ?? SESSION_MS), login ?? Infinity)
     for (const [key, session] of this.sessions)
       if (this.clock() >= session.until) this.sessions.delete(key)
     this.sessions.set(digest(token), { device: device.id, user: device.user, until })
@@ -966,8 +978,24 @@ export class LinkServer {
   }
 
   private async session(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const parsed = SessionAsk.safeParse(await bodyOf(req))
-    if (!parsed.success) return send(res, 400, { why: 'malformed' })
+    const minted = this.mintFrom(await bodyOf(req))
+    if ('refused' in minted) return send(res, minted.status, { why: minted.refused })
+    send(res, 201, { token: minted.token, until: new Date(minted.until).toISOString() })
+  }
+
+  /**
+   * A session from a device's fresh proof — `/v1/sessions`' body — or why
+   * not, in its words and status. **The one place a session is minted from a
+   * proof**: `/v1/sessions` answers with it, and a server's Away
+   * (`@tade/web`'s `linked-door.ts`) sets its cookie from it, so the passkey
+   * login, the nonce and the signature are asked once, the same way, for both.
+   */
+  mintFrom(
+    ask: unknown,
+    lasting: 'session' | 'login' = 'session',
+  ): { token: string; until: number } | { refused: string; status: number } {
+    const parsed = SessionAsk.safeParse(ask)
+    if (!parsed.success) return { refused: 'malformed', status: 400 }
     const { device: id, nonce, signature } = parsed.data
     const device = this.byId.get(id)
     const held = this.nonces.get(id)
@@ -976,19 +1004,28 @@ export class LinkServer {
     if (held?.size === 0) this.nonces.delete(id)
     // Said apart, because only a device that is gone is the end of its client: a nonce lost to a
     // restart, or lapsed, is asked for again.
-    if (!device || device.revoked) return send(res, 404, { why: SESSION_REFUSED.device })
+    if (!device || device.revoked) return { refused: SESSION_REFUSED.device, status: 404 }
     if (until === undefined || this.clock() >= until)
-      return send(res, 401, { why: SESSION_REFUSED.nonce })
+      return { refused: SESSION_REFUSED.nonce, status: 401 }
     if (!signedBy(device.key, sessionProof(this.origin, id, nonce), signature)) {
       this.refused.set(id, this.clock())
-      return send(res, 401, { why: SESSION_REFUSED.signature })
+      return { refused: SESSION_REFUSED.signature, status: 401 }
     }
     this.refused.delete(id)
     // A key that signs is not a login: a browser's ran out, and only its passkey mints again.
     const login = this.opts.loginUntil?.(device) ?? null
     if (login !== null && this.clock() >= login)
-      return send(res, 401, { why: SESSION_REFUSED.login })
-    send(res, 201, this.mintSession(device))
+      return { refused: SESSION_REFUSED.login, status: 401 }
+    // A page's cookie lasts its passkey login (`lasting: 'login'`): the page
+    // cannot read it to mint again, and every request asks it again here, so
+    // a revoke still ends it at the next one.
+    const minted = this.mintSession(device, lasting === 'login' ? login : null)
+    return { token: minted.token, until: Date.parse(minted.until) }
+  }
+
+  /** One session dropped, as signing out of a page does: the device keeps its link. */
+  endSession(token: string): void {
+    this.sessions.delete(digest(token))
   }
 
   /**
@@ -1056,6 +1093,7 @@ export class LinkServer {
           reads: frame.caps.reads === true,
           shares: frame.caps.shares === true,
           startSizes: frame.caps.startSizes === true,
+          asks: frame.caps.asks === true,
         })
       }
       if (frame.t === 'hello') return peer.bye('malformed')
@@ -1120,6 +1158,8 @@ class Peer {
   private sharesComing: PlaceShare[] = []
   /** Older clients read size choices on a strict `looked` frame as malformed. */
   private readsStartSizes = false
+  /** Older clients read the questions on a strict `glanced` frame as malformed (`asks`). */
+  private readsAsks = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
   private readonly relaying = new Map<
     string,
@@ -1222,6 +1262,7 @@ class Peer {
       reads?: boolean
       shares?: boolean
       startSizes?: boolean
+      asks?: boolean
     } = {
       place: false,
       tells: false,
@@ -1235,6 +1276,7 @@ class Peer {
     this.offersReads = offers.reads === true
     this.offersShares = offers.shares === true
     this.readsStartSizes = offers.startSizes === true
+    this.readsAsks = offers.asks === true
     const caps = this.backend.capabilities
     this.expireAt(until)
     this.out({
@@ -1264,6 +1306,7 @@ class Peer {
         views: this.relaysViews,
         reads: this.relaysReads,
         shares: this.keepsShares,
+        work: this.readsOwnWork,
         holds: true,
       },
       why: {
@@ -1287,6 +1330,7 @@ class Peer {
         ...(this.relaysViews ? {} : { views: NO_VIEWS }),
         ...(this.relaysReads ? {} : { reads: NO_READS }),
         ...(this.keepsShares ? {} : { shares: NO_SHARES }),
+        ...(this.readsOwnWork ? {} : { work: NO_WORK_HERE }),
         // A backend that cannot say a project's checkout says so, whatever it wrote (R3).
         ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
         ...(caps.machines === true && this.backend.machines !== undefined
@@ -1414,6 +1458,17 @@ class Peer {
       })
       this.out({ t: 'share', id, ask, by })
     })
+  }
+
+  /**
+   * Whether a `read` naming this server's own place is answered (`work`): a
+   * backend that reads its own agents' work, for any device that is not a
+   * node. Nothing is relayed: the server's own Tade answers it.
+   */
+  private get readsOwnWork(): boolean {
+    return (
+      this.backend.capabilities.work === true && this.backend.read !== undefined && !this.isNode
+    )
   }
 
   /** A read relayed down this socket, answered by its own id, never waited on past `ms`. */
@@ -1723,7 +1778,8 @@ class Peer {
         const glanced = await this.backend.glance(this.asker)
         if (typeof glanced === 'string')
           return this.out({ t: 'refused', id: frame.id, why: glanced.slice(0, 300) || 'not said' })
-        return this.out({ t: 'glanced', id: frame.id, glance: glanced })
+        const { asked: _asked, askedMore: _more, ...older } = glanced
+        return this.out({ t: 'glanced', id: frame.id, glance: this.readsAsks ? glanced : older })
       }
       case 'machines': {
         if (!this.backend.capabilities.machines || !this.backend.machines)
@@ -1856,6 +1912,16 @@ class Peer {
         })
       }
       case 'read': {
+        // The server's own agents' work, which its own Tade answers: from any device but a node.
+        if (frame.place === HERE_PLACE && this.readsOwnWork && this.backend.read) {
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
         if (!this.relaysReads || this.device?.kind === 'local' || !this.backend.read)
           return this.out({
             t: 'readed',

@@ -134,22 +134,46 @@ export function withAgents(ask, search) {
   return (typed, heard) => {
     const quit = new AbortController()
     let agents = []
-    let said = { rows: [] }
-    const tell = () => quit.signal.aborted || heard({ ...said, rows: [...agents, ...said.rows] })
-    ask('GET', `/api/said?q=${encodeURIComponent(typed)}`, undefined, quit.signal).then((got) => {
-      agents = (got.body?.found ?? []).map((row) => ({
-        ...row,
-        key: row.task + row.n,
-        name: row.task,
-        group: 'Said',
-        looked: typed,
-      }))
+    let said = { rows: [], going: true, done: false, failed: false, to: null }
+    /** `asking`, `done`, `more` (not all read in) or `failed`. */
+    let now
+    const tell = () =>
+      quit.signal.aborted ||
+      heard({
+        ...said,
+        rows: [...agents, ...said.rows],
+        going: said.going || now === 'asking',
+        done: said.done && now === 'done',
+        failed: said.failed || now === 'failed',
+        agents: now === 'failed',
+      })
+    const look = () => {
+      now = 'asking'
+      tell()
+      ask('GET', `/api/said?q=${encodeURIComponent(typed)}`, undefined, quit.signal).then((got) => {
+        const body = got.status === 200 ? got.body : null
+        agents = (body?.found ?? agents).map((row) => ({
+          ...row,
+          key: row.task + row.n,
+          name: row.task,
+          group: 'Said',
+          looked: typed,
+        }))
+        now = !body || /unread|busy/.test(body.why) ? 'failed' : body.behind > 0 ? 'more' : 'done'
+        tell()
+      })
+    }
+    look()
+    const inner = search(typed, (next) => {
+      said = next
       tell()
     })
-    const inner = search(typed, (now) => {
-      said = now
-      tell()
-    })
-    return { more: inner.more, stop: () => quit.abort(inner.stop()) }
+    return {
+      more() {
+        if (now === 'failed' || now === 'more') look()
+        inner.more()
+      },
+      stop: () => quit.abort(inner.stop()),
+    }
   }
 }

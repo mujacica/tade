@@ -87,7 +87,13 @@ export function feedOf(opts) {
     if (page.why !== null && page.why !== undefined) {
       if (PASSES.includes(page.why)) return again(start, page.why)
       // Nothing to read, and asking often changes nothing: an agent may start, so now and then.
-      meta = { ...meta, can: page.can ?? {}, harness: page.harness ?? null }
+      // Another machine says why in a sentence of its own (`said`): an older server's, say.
+      meta = {
+        ...meta,
+        can: page.can ?? {},
+        harness: page.harness ?? null,
+        said: page.said ?? null,
+      }
       why = page.why
       read = true
       timer = later(start, AGAIN_MOST)

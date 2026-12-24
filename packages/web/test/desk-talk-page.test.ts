@@ -313,11 +313,16 @@ describe('the box', () => {
   const ctx = { ask: () => Promise.resolve({ status: 200, body: {} }), sentence: () => '' }
   const talk = { rev: 'b0', busy: false, whose: null, since: null, mine: true, earlier: false }
 
-  function box(keeps = true) {
+  function box(keeps = true, history: readonly string[] = []) {
     const sent: string[] = []
     const keep = vi.fn((_words: string, _files: number) => keeps)
     const stopped = vi.fn(() => Promise.resolve({ ok: true, said: 'Stopped.' }))
-    const made = composerOf(ctx, { keep, send: (words) => sent.push(words), stop: stopped })
+    const made = composerOf(ctx, {
+      keep,
+      send: (words) => sent.push(words),
+      stop: stopped,
+      history: () => history,
+    })
     made.update(talk)
     const node = made.node as StillElement
     const input = node.querySelector('textarea') as StillElement
@@ -341,6 +346,30 @@ describe('the box', () => {
     expect(at.input.value).toBe('')
     at.enter()
     expect(at.sent).toEqual(['hello'])
+  })
+
+  it('walks what was said with ↑ and ↓, and searches it with ctrl+r, as the window’s line does', () => {
+    const at = box(true, ['park refunds', 'run the tests', 'park billing'])
+    const key = (name: string, over: object = {}) =>
+      at.input.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: name, ...over }))
+    key('ArrowUp')
+    expect(at.input.value).toBe('park billing')
+    key('ArrowUp')
+    expect(at.input.value).toBe('run the tests')
+    key('ArrowDown')
+    key('ArrowDown')
+    expect(at.input.value).toBe('')
+    at.type('draft')
+    key('r', { ctrlKey: true })
+    for (const letter of 'park') key(letter)
+    key('r', { ctrlKey: true })
+    expect(at.input.value).toBe('park refunds')
+    key('Escape')
+    expect(at.input.value).toBe('draft')
+    key('r', { ctrlKey: true })
+    for (const letter of 'tests') key(letter)
+    key('Enter')
+    expect(at.sent).toEqual(['run the tests'])
   })
 
   it('never sends on Enter on a phone, where it is the only new line', () => {
