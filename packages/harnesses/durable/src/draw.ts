@@ -149,6 +149,8 @@ export interface Typed {
   cursor: { row: number; col: number }
   above: number
   below: number
+  /** A search back through what was said (ctrl+r), while one is under way: drawn on the rule. */
+  search?: { query: string; missing: boolean }
 }
 
 export const NOTHING_TYPED: Typed = { rows: [''], cursor: { row: 0, col: 0 }, above: 0, below: 0 }
@@ -1485,6 +1487,12 @@ function keysOver(busy: boolean, typed: boolean, width: number): string {
   return forms.find((form) => visibleWidth(form) + 12 <= width) ?? (forms.at(-1) as string)
 }
 
+/** A search back through what was said, on the rule over the box, as the orchestrator's line says it. */
+function searchSaid(search: { query: string; missing: boolean }): string {
+  const found = search.missing ? 'nothing said like that · ' : ''
+  return `search: ${search.query}▏ · ${found}ctrl+r older · enter sends · → keeps · esc`
+}
+
 /**
  * A rule the width of the lane with words on its right — the keys over the box, `↓ 2 more` under
  * it — in the rule's own tone, or amber over the box while the lane has the keyboard.
@@ -1515,8 +1523,11 @@ function boxLines(
   const lit = screen.focused !== false
   const tone = lit ? paint.busy : paint.rule
   const something = typed.rows.some((row) => row.trim() !== '')
-  const keys =
-    typed.above > 0 ? `↑ ${typed.above} more` : keysOver(screen.thinking !== null, something, width)
+  const keys = typed.search
+    ? searchSaid(typed.search)
+    : typed.above > 0
+      ? `↑ ${typed.above} more`
+      : keysOver(screen.thinking !== null, something, width)
   const lines = [ruleWith(lit ? keys : '', width, tone, paint)]
   typed.rows.forEach((row, i) => {
     const lead = i === 0 ? `${paint.you('❯')} ` : '  '

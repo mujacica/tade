@@ -135,6 +135,7 @@ function fromStore<T>(what: string, read: () => T, none: T): T {
 
 // What was said before, out of its store, so a lane opened again reads as it did, under the banner.
 const history = fromStore('its conversation back', () => replayInStore(launch.store, 400), [])
+term.remember(history.flatMap((line) => (line.type === 'sent' ? [line.text] : [])))
 term.screen = withBanner(replayed(term.screen, history), {
   harness: BANNER_SAYS,
   task: process.env[WORKER_ENV.task] || null,
@@ -380,6 +381,7 @@ function heard(call: WatchCall<unknown>): void {
   const view = call.value as { docs: Readonly<Record<string, unknown>> }
   const step = watcher.step(call.value as never)
   for (const text of step.sent) show({ kind: 'you', text })
+  term.remember(step.sent)
   for (const said of step.said) say(said)
   // Whether what Tade said is in the conversation now: told as it lands.
   void inbox.look()

@@ -70,6 +70,8 @@ export class LaneTerminal {
   private paused = false
   /** What is typed: pi's editor, once `listen` has been called. */
   private input: LaneInput | null = null
+  /** What this agent was sent, told before there was a line to put it on. */
+  private said: string[] = []
 
   constructor(screen: Screen, out: NodeJS.WriteStream = process.stdout) {
     this.out = out
@@ -160,8 +162,8 @@ export class LaneTerminal {
   /**
    * The line you type on: pi's editor, with the keys that are the lane's taken first — Escape
    * stops the turn, ctrl+c throws away what was typed, ctrl+e (or ctrl+o) unfolds, ctrl+l prints
-   * everything again. Enter sends; ctrl+enter or ctrl+s sends now (`sendsNow`); everything else
-   * is the editor's.
+   * everything again. Enter sends; ctrl+enter or ctrl+s sends now (`sendsNow`); ↑ and ↓ walk what
+   * was said and ctrl+r searches it (`input.ts`); everything else is the editor's.
    */
   listen(keys: Keys): void {
     if (!process.stdin.isTTY) return
@@ -170,6 +172,8 @@ export class LaneTerminal {
       (text) => keys.send(text),
     )
     this.input = input
+    input.remember(this.said)
+    this.said = []
     process.stdin.setRawMode(true)
     this.out.write(ASK)
     const buffer = new StdinBuffer()
@@ -180,7 +184,11 @@ export class LaneTerminal {
     buffer.on('data', (data) => {
       if (data === FOCUS_IN || data === FOCUS_OUT) {
         this.screen = { ...this.screen, focused: data === FOCUS_IN }
-      } else if (matchesKey(data, 'escape')) keys.stop()
+      } else if (input.searching && (matchesKey(data, 'escape') || matchesKey(data, 'ctrl+c')))
+        // A search back through what was said ends on escape, putting back what was typed, as
+        // on the orchestrator's line: the turn is not what escape is about while one is open.
+        input.key(data)
+      else if (matchesKey(data, 'escape')) keys.stop()
       else if (sendsNow(data)) {
         const text = input.take()
         if (text) keys.now(text)
@@ -202,6 +210,15 @@ export class LaneTerminal {
     })
     process.stdin.on('data', (chunk) => buffer.process(chunk))
     this.out.on('resize', () => this.redraw())
+  }
+
+  /**
+   * What this agent was sent, oldest first — out of its record, and as it arrives — for ↑, ↓ and
+   * ctrl+r on the line you type on: each agent's own, as the orchestrator's line has its own.
+   */
+  remember(lines: readonly string[]): void {
+    if (this.input) this.input.remember(lines)
+    else this.said.push(...lines)
   }
 
   /** Tade's window is round the lane, or is not: the line under the box says less while it is. */

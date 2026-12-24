@@ -24,6 +24,7 @@ import { handButtonOf, handLineOf } from './hand-line.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
 import { paneFrame } from './pane-later.js'
 import { HOME, pathOf, shellPlace, timelinePlace, treePlace } from './place.js'
+import { historyOf, saidKeysOf } from './said-keys.js'
 import { boxesOf, boxName } from './unsent.js'
 import { agoSaid, STEER_MOST } from './words.js'
 
@@ -407,12 +408,24 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     stopSeat = el('span', { class: 'agent-dock-stop' })
     stopSeat.hidden = true
     into(field, input, stopSeat, send)
+    // What this agent was sent, back on ↑, ↓ and ctrl+r, as on Tade's box and the window's line.
+    const said = saidKeysOf(input, {
+      history: () => historyOf(work.said()),
+      put: (words) => {
+        input.value = words
+        if (row !== null) boxes.keep(boxName(row.key), input.value)
+        loose()
+        tell()
+        fit()
+      },
+      send: () => void go(),
+    })
     const loosely = el('p', { class: 'quiet', text: NOT_KEPT, attrs: { role: 'status' } })
     const loose = () => {
       loosely.hidden = !boxes.isLoose(boxName(row?.key))
     }
     const foot = el('p', { class: 'dock-foot' })
-    into(box, field, long, came, loosely, why, foot)
+    into(box, field, said.node, long, came, loosely, why, foot)
     dockRoomOn(box)
     const draftOf = (key) => boxes.words(boxName(key))
     const fit = () => {
@@ -458,6 +471,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       void go()
     })
     input.addEventListener('input', () => {
+      said.typed()
       if (row !== null) boxes.keep(boxName(row.key), input.value)
       loose()
       tell()
@@ -469,6 +483,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       classOn(send, 'is-quiet', !can.goes)
     }
     input.addEventListener('keydown', (event) => {
+      if (said.key(event)) return
       // Enter sends where there is a shift to hold; on a phone it is a new line.
       const keyboard = globalThis.matchMedia?.('(pointer: fine)').matches === true
       if (event.key !== 'Enter' || event.shiftKey || event.isComposing || !keyboard) return

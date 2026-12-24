@@ -706,6 +706,42 @@ describe('a message to it', () => {
     expect(new Set(keys).size).toBe(3)
   })
 
+  it('walks what this agent was sent with ↑ and ↓, and back to what was typed', async () => {
+    const page = pane({ [WORKING]: deskWork() })
+    await page.open('refill-limiter')
+    const key = (name: string, over: object = {}) =>
+      page.input.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: name, ...over }))
+    await page.send('use the other one')
+    page.input.value = 'half'
+    page.input.dispatchEvent(new StillEvent('input'))
+    Object.assign(page.input, { selectionStart: 0, selectionEnd: 0 })
+    // Newest first: what was sent from here, then what its record says it was sent.
+    key('ArrowUp')
+    expect(page.input.value).toBe('use the other one')
+    key('ArrowUp')
+    expect(page.input.value).toBe('Go on')
+    key('ArrowUp')
+    expect(page.input.value).toBe('Can you keep the change small?')
+    key('ArrowDown')
+    key('ArrowDown')
+    expect(page.input.value).toBe('use the other one')
+    key('ArrowDown')
+    expect(page.input.value).toBe('half')
+    // ctrl+r searches it, and enter sends what it found.
+    key('r', { ctrlKey: true })
+    for (const letter of 'small') key(letter)
+    expect(page.input.value).toBe('Can you keep the change small?')
+    expect(page.saidIn('.said-search')).toContain('search: small')
+    key('Enter')
+    await settled()
+    expect(page.posts().at(-1)?.body).toMatchObject({ said: 'Can you keep the change small?' })
+    // Another agent's box never offers what this one was sent.
+    await page.open('camera-crash')
+    page.input.value = ''
+    key('ArrowUp')
+    expect(page.input.value).not.toBe('use the other one')
+  })
+
   it('is kept for each agent, and one too long is never sent', async () => {
     const page = pane({ [WORKING]: deskWork() })
     await page.open('refill-limiter')

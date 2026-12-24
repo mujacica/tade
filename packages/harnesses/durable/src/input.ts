@@ -1,7 +1,9 @@
 // By file rather than from the package's root, which loads all of pi-tui: a lane starts lighter.
 import { Editor } from '@earendil-works/pi-tui/dist/components/editor.js'
+import { parseKey } from '@earendil-works/pi-tui/dist/keys.js'
 import { CURSOR_MARKER } from '@earendil-works/pi-tui/dist/tui.js'
 import { stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui/dist/utils.js'
+import { type HistorySearch, remembered, searchStep, startSearch } from '@tade/core/pure'
 import type { Typed } from './draw.ts'
 
 // The box you type in, in a lane Tade draws itself: pi's own editor, the one behind the
@@ -16,6 +18,11 @@ import type { Typed } from './draw.ts'
 // on them), and the cursor is the terminal's own, put where the editor's marker was. So this
 // hands the drawing what the editor laid out — its rows, where the cursor is, and how much is out
 // of view — and nothing of how the editor would have painted it.
+//
+// **What was said before comes back as it does on the orchestrator's line**: ↑ and ↓ walk it (the
+// editor's own history, as there), and ctrl+r searches back through it — the window's rule, shared
+// (`@tade/core`'s `said-history.ts`). It is this agent's: what its record says it was sent
+// (`remember`), and what is sent from here.
 
 /** The least the editor is drawn: what it is handed is the lane's width less the `❯ ` before it. */
 const LEAST = 8
@@ -25,9 +32,15 @@ const MORE = /([↑↓]) (\d+) more/
 
 export class LaneInput {
   private readonly editor: Editor
+  /** What was said to this agent, oldest first: what ctrl+r searches. */
+  private history: string[] = []
+  /** A search back through it, while one is under way. */
+  private search: HistorySearch | null = null
+  private readonly submit: (text: string) => void
 
   /** `rows` is the terminal's height, which is what the editor grows against. */
   constructor(rows: () => number, submit: (text: string) => void) {
+    this.submit = submit
     // The editor asks its TUI two things: how tall the terminal is, and to draw again. The lane
     // draws after every key it is handed anyway, so the second is nothing.
     const tui = {
@@ -52,12 +65,57 @@ export class LaneInput {
     // Focused, so it marks where the cursor is (`CURSOR_MARKER`).
     this.editor.focused = true
     this.editor.onSubmit = (text) => {
-      if (text.trim()) submit(text)
+      if (!text.trim()) return
+      this.remember([text])
+      submit(text)
     }
+  }
+
+  /**
+   * What was said to this agent before, oldest first, for ↑, ↓ and ctrl+r. A line said again moves
+   * to the newest, as the editor's own history keeps it, so a record replayed again when a view
+   * reaches its host again adds nothing.
+   */
+  remember(lines: readonly string[]): void {
+    for (const line of lines) {
+      const said = line.trim()
+      if (!said) continue
+      this.history = remembered(
+        this.history.filter((one) => one !== said),
+        said,
+      )
+      this.editor.addToHistory(said)
+    }
+  }
+
+  /** Whether a search back through what was said has the keys. */
+  get searching(): HistorySearch | null {
+    return this.search
   }
 
   /** A key, as the terminal sent it: one whole sequence. */
   key(data: string): void {
+    const key = parseKey(data)
+    if (this.search) {
+      const step = searchStep(this.search, this.history, this.editor.getText(), key, data)
+      this.search = step.search
+      this.editor.setText(step.line)
+      if (step.send) {
+        const text = this.editor.getExpandedText().trim()
+        this.editor.setText('')
+        if (text) {
+          this.remember([text])
+          this.submit(text)
+        }
+      }
+      return
+    }
+    if (key === 'ctrl+r') {
+      const started = startSearch(this.history, this.editor.getText())
+      this.search = started.search
+      this.editor.setText(started.line)
+      return
+    }
     this.editor.handleInput(data)
   }
 
@@ -69,6 +127,7 @@ export class LaneInput {
     const text = this.editor.getExpandedText().trim()
     if (!text) return null
     this.editor.setText('')
+    this.remember([text])
     return text
   }
 
@@ -79,6 +138,7 @@ export class LaneInput {
 
   /** Everything typed thrown away. */
   clear(): void {
+    this.search = null
     this.editor.setText('')
   }
 
@@ -106,6 +166,9 @@ export class LaneInput {
       cursor,
       above: more(drawn[0]),
       below: bottom < 0 ? 0 : more(drawn[bottom]),
+      ...(this.search
+        ? { search: { query: this.search.query, missing: this.search.missing } }
+        : {}),
     }
   }
 }

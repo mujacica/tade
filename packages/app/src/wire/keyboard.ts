@@ -11,6 +11,7 @@ import {
   type TuiInputListenerResult,
 } from '@earendil-works/pi-tui'
 import type { LaneId } from '@tade/core'
+import { remembered, SAID_MOST } from '@tade/core/pure'
 import { matchActions } from '../commands.ts'
 import type { Frame } from '../frame.ts'
 import type { ScrollArea } from '../hits.ts'
@@ -87,7 +88,7 @@ import { doIntent, type IntentTargets, type SearchOr } from './intents.ts'
 // the keys a person would press, never by reaching into the editor's state.
 
 /** How much of what you said up and ctrl+r reach back through. */
-const HISTORY_MAX = 1_000
+const HISTORY_MAX = SAID_MOST
 
 /**
  * The column of ground pi's editor leaves either side of the line's text.
@@ -910,9 +911,8 @@ export class Keyboard implements Subject {
    * journal so the next window has it too.
    */
   remember(said: string, at?: number): void {
-    if (this.history.at(-1) !== said) this.history.push(said)
+    this.history = remembered(this.history, said, HISTORY_MAX)
     this.editor.addToHistory(said)
-    if (this.history.length > HISTORY_MAX) this.history.splice(0, this.history.length - HISTORY_MAX)
     void this.wire.opts.client.log
       .append({ type: 'said', task: null, detail: saidDetail(said, at) })
       .catch(() => {})

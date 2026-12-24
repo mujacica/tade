@@ -414,7 +414,11 @@ describe('the real folder', () => {
     // are not settings (`MORE`) for about 0.35 KiB, the old index's styles left
     // `plain.css`, and Settings' own sheet is read with it (`settings.css`).
     // 132.7 KiB measured.
-    expect(wire).toBeLessThan(133 * 1024)
+    // 135 KiB until both boxes went back through what was said on ↑, ↓ and
+    // ctrl+r, as the window's lines do (2026-12-24, asked for by the person):
+    // a generated copy of `@tade/core`'s `said-history.ts` and its keys
+    // (`said-history.js`, `said-keys.js`), about 2.8 KiB; 134.2 KiB measured.
+    expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -450,7 +454,9 @@ describe('the real folder', () => {
     // 108 KiB with a Tade Server's own screens in Away (`server-screen.js`, read
     // when one is first opened; the screens are the server's own files, never
     // this folder's): about 1.1 KiB, 107.7 KiB measured on 2026-12-24.
-    expect(after).toBeLessThan(108 * 1024)
+    // 109 KiB with ↑, ↓ and ctrl+r in an agent's box (`pane.js`, `agent-work.js`):
+    // 108.0 KiB measured on 2026-12-24.
+    expect(after).toBeLessThan(109 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -559,6 +565,7 @@ describe('the real folder', () => {
     // 397 KiB with a Tade Server's own screens in Away (`server-screen.js`, read
     // when one is opened; the screens themselves are the server's, never this
     // folder's): 405,507 bytes measured on 2026-12-24, asked for by the person.
-    expect(wire).toBeLessThan(397 * 1024)
+    // 400 KiB with ↑, ↓ and ctrl+r in both boxes (above): 408,045 bytes measured.
+    expect(wire).toBeLessThan(400 * 1024)
   })
 })
