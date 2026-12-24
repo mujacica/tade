@@ -4,6 +4,7 @@ import { type EventType, type ReadableEventType, type TadeEvent, typeNow } from 
 import type { StartCondition, TaskState } from '../src/model.ts'
 import {
   AT_WORK_READS,
+  agentBack,
   agentStarted,
   atOnceIn,
   atWorkFrom,
@@ -971,6 +972,22 @@ describe('an agent in a box on a server’s node', () => {
     expect(agentStarted(event('run_started', 'shop/a'))).toBe(true)
     expect(agentStarted(event('box_reopened', 'shop/a'))).toBe(false)
     expect(agentStarted(event('task_created', 'shop/a'))).toBe(false)
+  })
+
+  it('is back from a start or reopening, and from no ending or unrelated line', () => {
+    for (const type of ['run_started', 'box_started', 'box_reopened'] as const) {
+      expect(agentBack(event(type, 'shop/a')), type).toBe(true)
+    }
+    for (const type of [
+      'run_exited',
+      'box_stopped',
+      'agent_closed',
+      'task_done',
+      'task_created',
+      'turn_done',
+    ] as const) {
+      expect(agentBack(event(type, 'shop/a')), type).toBe(false)
+    }
   })
 
   it('is up from its start or coming back until it is stopped, ends or its task goes', () => {

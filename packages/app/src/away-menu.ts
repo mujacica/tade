@@ -140,6 +140,11 @@ function itemOf(item: MenuItem, extras: MenuExtras): MenuItemIn {
       return { ...base, act: { kind: 'verb', verb: item.id } }
     case 'queue-remove':
       return { ...base, act: { kind: 'verb', verb: 'remove' } }
+    // `tade/1`'s own: `start` in a new conversation, and `budget` past the call cap (`verbs.ts`).
+    case 'fresh':
+      return { ...base, act: { kind: 'verb', verb: 'start', with: { fresh: 'true' } } }
+    case 'calls':
+      return { ...base, act: { kind: 'verb', verb: 'budget', with: { calls: 'true' } } }
     case 'mark-done':
       return { ...base, act: { kind: 'verb', verb: 'done' } }
     case 'rename':

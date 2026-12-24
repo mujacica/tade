@@ -2,24 +2,24 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
- ▌╭─ stripe-v15 ────────────────╮0k tok   █│                                                                            
- ▌│▌ Open                enter ▕│30m 00s  █│                                                                            
-  │  Start agent       running ▕│         █│                                                                            
-  │  Stop agent                ▕│0k tok   █│                                                                            
-  │  Mark finished             ▕│· $0.62  █│                                                                            
-  │  Show changes      3 files ▕│         █│                                                                            
- ▸│  Rename…                   ▕│s queued █│                                                                            
- ▸│  Change model…             ▕│ a clock █│                                                                            
- ▾│  Run as account…           ▕│ vs main █│  ● Upgrading stripe to v15. The webhook signature API changed,             
-  │  Open in editor            ▕│   +2 −1 █│    so src/webhooks.ts needs the new constructEvent signature.              
-  │  Copy branch name          ▕│     +48 █│                                                                            
-  │  Copy link                 ▕│  +12 −4 █│  ▸ Read src/webhooks.ts                                                    
-  │────────────────────────────▕│         ▕│  ▸ Edit src/webhooks.ts  +12 −4                                            
- ▾│  Park                      ▕│         ▕│  ▸ bash npm i stripe@15                                                    
-  │  Remove agent…             ▕│         ▕│  ╭─ wants approval ─────────────────────────────────────────────╮          
-  ╰─────────────────────────────╯         ▕│  │ bash  npm i stripe@15                                        │          
-       webhooks.ts                        ▕│  │   Allow once     Deny                                        │          
-   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯          
+ ▌╭─ stripe-v15 ─────────────────╮k tok   █│                                                                            
+ ▌│▌ Open                 enter ▕│0m 00s  █│                                                                            
+  │  Start agent        running ▕│        █│                                                                            
+  │  Stop agent                 ▕│k tok   █│                                                                            
+  │  Start fresh                ▕│ $0.62  █│                                                                            
+  │  Raise call cap no cap here ▕│        █│                                                                            
+ ▸│  Mark finished              ▕│ queued █│                                                                            
+ ▸│  Show changes       3 files ▕│a clock █│                                                                            
+ ▾│  Rename…                    ▕│vs main █│  ● Upgrading stripe to v15. The webhook signature API changed,             
+  │  Change model…              ▕│  +2 −1 █│    so src/webhooks.ts needs the new constructEvent signature.              
+  │  Run as account…            ▕│    +48 █│                                                                            
+  │  Open in editor             ▕│ +12 −4 █│  ▸ Read src/webhooks.ts                                                    
+  │  Copy branch name           ▕│        ▕│  ▸ Edit src/webhooks.ts  +12 −4                                            
+ ▾│  Copy link                  ▕│        ▕│  ▸ bash npm i stripe@15                                                    
+  │─────────────────────────────▕│        ▕│  ╭─ wants approval ─────────────────────────────────────────────╮          
+  │  Park                       ▕│        ▕│  │ bash  npm i stripe@15                                        │          
+  │  Remove agent…              ▕│        ▕│  │   Allow once     Deny                                        │          
+  ╰──────────────────────────────╯        ▕│  ╰──────────────────────────────────────────────────────────────╯          
      package.json                         ▕│                                                                            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         

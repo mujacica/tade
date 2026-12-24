@@ -722,6 +722,36 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
 .rail-rule {
   display: none;
 }
+/* A desk: a window wider than 1100px with a mouse. The screens are where they
+   were before the one navigation model (a82b3f645) moved them down the right,
+   which was for a Duo's strip and a phone's thumb: the rail down the left holds
+   the Inbox's tile — every machine's — over the machines, with one machine as
+   well as several, the projects are the tabs along the top and Tade is the strip
+   under the work. Nothing stands down the right, and the page takes its width.
+   Tade's mark stays along the top, where it opens the drawer and Settings.
+   Held by `desk-touch.test.ts`'s desk. */
+@media (min-width: 1101px) and (pointer: fine) {
+  body {
+    --w-nav: 0px;
+    /* biome-ignore lint/complexity/noImportantStyles: beats `:not(.has-rail)`'s, which a desk never wants. */
+    --w-rail: 64px !important;
+  }
+  body > .tabs {
+    display: none;
+  }
+  body:not(.has-rail) .rail {
+    display: flex;
+  }
+  body:not(.has-rail) .grip-rail {
+    display: block;
+  }
+  .rail-inbox {
+    display: grid;
+  }
+  .rail-rule {
+    display: block;
+  }
+}
 
 /* A phone: the same parts, stacked. Tade's mark, the machine and the project
    tabs one row along the top, the tabs scrolling sideways past it; one screen

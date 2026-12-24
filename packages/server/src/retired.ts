@@ -15,6 +15,14 @@ import type { ServerResponse } from 'node:http'
 // bytes, which every browser fetches on a navigation and which the old page
 // asks for itself (`install.js`'s `reg.update()`) — and opens the desk in
 // every page it held. And the old page's own addresses lead to the desk.
+//
+// **Only while no Tade serves Away here.** Since Away replaced the desk at a
+// server's `/` (Amir, 23 Dec), a server whose Tade serves it answers `/sw.js`,
+// `/next` and `/draw` with Away's own (`awayAt`, before the desk is asked), so
+// none of this runs: the page a phone kept is Away's, updated in place, and
+// `/pair` is the server's sign-in. What is here is the path for a server that
+// serves no Away — its Tade not up yet, or `--no-orchestrator` — where the old
+// page still goes to the desk.
 
 /**
  * The worker served at `/sw.js`. It takes over at once, deletes every cache

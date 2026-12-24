@@ -11,7 +11,10 @@ import { beatOver, partsIn } from './talk-lines.js'
  * machine wants the passkey again, and `held.ended` when this session is over.
  */
 export function asker(held) {
-  return async function ask(method, path, body, signal) {
+  return async function ask(method, given, asked, signal) {
+    // On another place chosen on the rail (`held.place`), everything asked is
+    // that place's (`placed`): one page, whichever machine it draws.
+    const { path, body } = placed(held.place?.() ?? 'here', method, given, asked)
     const headers = {}
     if (body !== undefined) headers['content-type'] = 'application/json'
     const csrf = held.session?.csrf
@@ -41,6 +44,25 @@ export function asker(held) {
   }
 }
 
+/**
+ * What the paths this machine's page carries to another place: an act's body
+ * gets `place` (`places.ts`' `bodyPlace`), which the machine carries there; a
+ * read gets `m=`, which the machine answers out of what that place said, or
+ * refuses in words. The session's own routes — who this device is, its
+ * passkey, its notifications — are this machine's whichever place is drawn.
+ */
+export function placed(place, method, path, body) {
+  if (place === 'here' || !OF_A_PLACE.test(path)) return { path, body }
+  if (method === 'POST' && path.startsWith('/api/act/') && body && typeof body === 'object')
+    return { path, body: { ...body, place } }
+  if (method !== 'GET') return { path, body }
+  return { path: `${path}${path.includes('?') ? '&' : '?'}m=${encodeURIComponent(place)}`, body }
+}
+
+/** The routes whose answers are a machine's work, not this device's session. */
+const OF_A_PLACE =
+  /^\/api\/(act|agent|tree|plain|documents|document|chat|inbox|talk|evaluations|shells)\b/
+
 /** What a refusal says, for a line under a press. */
 export function sentence(answer) {
   if (answer.status === 0) return 'The machine is not answering.'
@@ -54,6 +76,11 @@ export function sentence(answer) {
  */
 export function stream(store, ask, on) {
   let source = null
+  /**
+   * The place it follows (`?m=`, `places.ts`): this machine where `here`,
+   * another's projection where its id — one stream per place, never moved.
+   */
+  const place = on.place?.() ?? 'here'
   let timer = null
   const state = { open: false, lastAt: Date.now(), ended: null, tries: 0 }
 
@@ -82,7 +109,9 @@ export function stream(store, ask, on) {
   function open() {
     source?.close()
     // Words as they are written, between two beats (`src/parts.ts`).
-    const mine = new EventSource('/api/stream?parts=1')
+    const mine = new EventSource(
+      place === 'here' ? '/api/stream?parts=1' : `/api/stream?m=${encodeURIComponent(place)}`,
+    )
     source = mine
     mine.addEventListener('open', () => {
       alive()
@@ -161,6 +190,13 @@ export function stream(store, ask, on) {
   return {
     state,
     open,
+    /** Stop following: what a page that chose another machine does with that machine's stream. */
+    close() {
+      clearTimeout(timer)
+      source?.close()
+      source = null
+      state.open = false
+    },
     /** A page looked at again, or a press to try now: no waiting for the clock. */
     now() {
       if (source !== null && source.readyState !== 2 && state.open) return

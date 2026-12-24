@@ -1,0 +1,17 @@
+{
+  "name": "@tade/input",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@earendil-works/pi-tui": "1.11.0"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
+}

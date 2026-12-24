@@ -363,6 +363,16 @@ make_user() {
   run install -d -o "$USER_NAME" -g "$USER_NAME" -m 0750 /var/lib/tade-server
   run install -d -o "$USER_NAME" -g "$USER_NAME" -m 0700 /var/lib/tade-node
   run install -d -o "$USER_NAME" -g "$USER_NAME" -m 0755 /var/lib/tade-server/.config/systemd/user
+  own_node
+}
+
+# The server's own Node, and everything npm installed into it, is the server's
+# user's, so the server updates itself from its desk and its orchestrator
+# (`self-update.ts`: its install's own `npm install --global --prefix=$OPT/node
+# tade-sh@latest`) with no root and no sudo. A box binds it read-only
+# (`sandboxes/gvisor`'s image), so no agent can write it.
+own_node() {
+  run chown -R "$USER_NAME:$USER_NAME" "$OPT/node"
 }
 
 # The slice its user manager runs in, so the boxes — scopes of that manager —

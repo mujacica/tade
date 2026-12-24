@@ -82,6 +82,12 @@ export interface World {
   /** Every device that can get in, each with its name. */
   devices: readonly Device[]
   input: (reach: Reach) => SnapshotInput
+  /**
+   * Another place's projection, as the window makes it from what that place
+   * said (`places.ts`: one page for every machine): what a page that chose it
+   * follows on its own stream. Absent, a place has nothing to draw.
+   */
+  placeInput?: (place: string, reach: Reach) => SnapshotInput | null
   agent: (task: string) => AgentIn | null
   /** The newest page of one agent's own words, where the world has any. */
   work?: (task: string) => WorkPageOut | null

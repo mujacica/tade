@@ -1107,6 +1107,13 @@ export async function setTaskBudget(home: string, id: string, usd: number): Prom
   })
 }
 
+/** How many model calls a task's agent may make in its whole life (`TaskFile.calls`). */
+export async function setTaskCalls(home: string, id: string, calls: number): Promise<void> {
+  await updateTaskFile(taskFilePath(home, id), (file) => {
+    file.calls = calls
+  })
+}
+
 /**
  * Name the setup a box ran in its task's file, where it names none
  * (`Workbench.readyBox`): a box's task in the project's checkout was made with

@@ -33,6 +33,12 @@ export interface ProbeBundle {
    */
   refused?: string
   /**
+   * Why its agent cannot get on though its lane looks fine (`LivenessProbe.stuck`): Tade stopped it
+   * at a cap, or its saved conversation cannot be resumed. It does nothing until somebody acts, so
+   * it is blocked, with the cap or the error as the reason.
+   */
+  stuck?: string
+  /**
    * The disk sweep took its worktree once it was done and merged, its branch
    * kept (`TaskFile.swept`): no worktree is then what finished looks like,
    * never one gone missing.
@@ -162,6 +168,7 @@ export function deriveState(b: ProbeBundle): Derived {
 
   if (b.parked) return d('parked', 'parked by you')
   if (b.refused) return d('blocked', b.refused)
+  if (b.stuck) return d('blocked', b.stuck)
 
   // A look that could not see is not a worktree that is gone: with nothing
   // git said to go on, the task is where its agent is, as a shared one is.
@@ -222,6 +229,7 @@ export function deriveState(b: ProbeBundle): Derived {
 function deriveShared(b: ProbeBundle): Derived {
   if (b.parked) return d('parked', 'parked by you')
   if (b.refused) return d('blocked', b.refused)
+  if (b.stuck) return d('blocked', b.stuck)
   // Only a checkout that is not there. One git could not read — LFS filtering
   // a thousand files past the budget — said this of every task in vrolta on
   // 2026-10-21, and held everything queued behind them.

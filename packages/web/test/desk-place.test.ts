@@ -65,6 +65,20 @@ describe('the Desk’s address', () => {
     })
   })
 
+  it('keeps the machine on the rail it is on, so moving there stays there', () => {
+    const there = placeOf('?m=ipax&v=agents&j=tade&t=tade/roam')
+    expect(there).toEqual({
+      ...HOME,
+      view: 'agents',
+      project: 'tade',
+      task: 'tade/roam',
+      machine: 'ipax',
+    })
+    expect(pathOf(there)).toBe('/?m=ipax&v=agents&j=tade&t=tade/roam')
+    expect(pathOf({ ...there, view: 'notes', project: null, task: null })).toBe('/?m=ipax&v=notes')
+    expect(placeOf('?m=../x')).toEqual(HOME)
+  })
+
   it('is one address for one filter, whatever order it was ticked in', () => {
     const one = pathOf({ ...HOME, projects: ['b', 'a'] })
     expect(one).toBe(pathOf({ ...HOME, projects: toggled(['a'], 'b') }))

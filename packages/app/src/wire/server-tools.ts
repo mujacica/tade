@@ -190,10 +190,11 @@ export function serverTools(deps: ServerToolsDeps): ServerTools {
 }
 
 /** The verbs, as the tool offers them. */
-const VERBS = ['steer', 'start', 'stop', 'park', 'unpark', 'add'] as const
+const VERBS = ['steer', 'start', 'fresh', 'stop', 'park', 'unpark', 'add'] as const
 
-/** The away view's verb for each: `unpark` is `park` the other way. */
+/** The away view's verb for each: `unpark` is `park` the other way, `fresh` a `start`. */
 function verbOf(verb: string): string {
+  if (verb === 'fresh') return 'start'
   return verb === 'unpark' ? 'park' : verb
 }
 
@@ -203,6 +204,8 @@ function extraOf(verb: string, words: string): Record<string, unknown> {
   if (verb === 'stop') return { confirm: true }
   if (verb === 'park') return { parked: true }
   if (verb === 'unpark') return { parked: false }
+  // "Start fresh": the server's own `start`, in a new conversation, its old one kept.
+  if (verb === 'fresh') return { fresh: true }
   return {}
 }
 

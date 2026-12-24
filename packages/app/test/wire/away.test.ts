@@ -488,6 +488,28 @@ describe('what it costs when nobody is looking', () => {
   })
 })
 
+// A Tade Server's held Tade has its away view off, so no beat lets its
+// collections go: before this, the world of its first answer was the world for
+// ever, and work queued and started there since — ipax's boxed roam agents on
+// 23 Dec — was "nothing here called …" to every act relayed to it.
+describe('as a Tade Server’s held Tade, with no listener', () => {
+  it('knows a task started after its first answer, so an act on it is answered', async () => {
+    const held = heldState({ tasks: 1 })
+    let now = 1_000
+    const { away } = await wiring({ live: held.live, clock: () => now })
+    expect(away.taskRevOf('shop/task-0')).not.toBeNull()
+    expect(away.taskRevOf('shop/task-1')).toBeNull()
+    // The queue starts one, boxed: the world has it from the next look.
+    const world = (held.live as unknown as { world: { projects: { tasks: unknown[] }[] } }).world
+    const first = world.projects[0]?.tasks[0] as Record<string, unknown>
+    world.projects[0]?.tasks.push({ ...first, id: 'shop/task-1', branch: 'tade/task-1' })
+    // Within the same moment, the same answer: built at most once a while.
+    expect(away.taskRevOf('shop/task-1')).toBeNull()
+    now += 1_000
+    expect(away.taskRevOf('shop/task-1')).not.toBeNull()
+  })
+})
+
 describe('letting a device in', () => {
   it('answers no agent from behind a panel while nothing is asking, and says why', async () => {
     const { away, at, decided } = await wiring({ web: { enabled: true } })

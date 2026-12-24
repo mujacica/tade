@@ -30,8 +30,8 @@ export const LaneToHost = z.discriminatedUnion('type', [
     /** The opening instruction: said once, whatever opens the agent again (`openingId`). */
     opening: z.string(),
   }),
-  /** Words a person typed on the lane's own line. */
-  z.object({ type: z.literal('typed'), text: z.string() }),
+  /** Words a person typed on the lane's own line; `now`, to be read now (`Inbox.now`). */
+  z.object({ type: z.literal('typed'), text: z.string(), now: z.boolean().optional() }),
   /** Escape: stop the turn under way. */
   z.object({ type: z.literal('stop') }),
   /**
