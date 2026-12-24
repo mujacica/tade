@@ -48,23 +48,6 @@ const removal: MenuItemIn = {
   },
 }
 
-/** The machine's answer to Share: one link made, read and comment, a week left. */
-const SHARED = {
-  enabled: true,
-  days: 7,
-  comments: true,
-  most: 200,
-  cannot: null,
-  made: { id: '0123456789abcdef', link: `https://m.local/shared#${'a'.repeat(32)}` },
-  shares: [
-    {
-      id: '0123456789abcdef',
-      comments: true,
-      until: new Date(NOW + 7 * 86_400_000).toISOString(),
-    },
-  ],
-}
-
 afterEach(() => vi.unstubAllGlobals())
 
 const key = (node: StillElement, name: string) =>
@@ -100,7 +83,8 @@ function face(items: MenuItemIn[], phone = false) {
     ask: async (method: string, path: string, body: Record<string, unknown>) => {
       if (method === 'POST') {
         sent.push({ path, body })
-        return { status: 200, body: path === '/api/shares' ? SHARED : { said: 'done' } }
+        if (path === '/api/shares') return { status: 200, body: SHARED }
+        return { status: 200, body: { said: 'done' } }
       }
       if (path.endsWith('/menu')) return { status: 200, body: { items } }
       if (!path.includes('/work')) return { status: 200, body: {} }
@@ -182,6 +166,23 @@ function face(items: MenuItemIn[], phone = false) {
       await settle()
     },
   }
+}
+
+/** The machine's answer to Share: one link made, read and comment, a week left. */
+const SHARED = {
+  enabled: true,
+  days: 7,
+  comments: true,
+  most: 200,
+  cannot: null,
+  made: { id: '0123456789abcdef', link: `https://m.local/shared#${'a'.repeat(32)}` },
+  shares: [
+    {
+      id: '0123456789abcdef',
+      comments: true,
+      until: new Date(NOW + 7 * 86_400_000).toISOString(),
+    },
+  ],
 }
 
 describe('Away agent actions', () => {
@@ -275,6 +276,17 @@ describe('Away agent actions', () => {
   })
 
   it('shares its changes in one press: the link made, copied and drawn in the menu', async () => {
+    // On fake timers, as a pane's work asks again on intervals nothing clears (`agent-work.js`):
+    // on real ones they outlive the stubbed `document` and throw after teardown.
+    vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout', 'clearTimeout', 'clearInterval'] })
+    try {
+      await sharesInOnePress()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  async function sharesInOnePress() {
     const page = face([verb('share', 'Share its changes', { kind: 'page', does: 'share' })])
     const copied: string[] = []
     vi.stubGlobal('location', { origin: 'https://m.local' })
@@ -309,7 +321,7 @@ describe('Away agent actions', () => {
     // Put away, the menu goes with it rather than staying open on nothing.
     page.dialog.querySelector('[aria-label="Put this away"]')?.click()
     expect(page.dialog).toBeNull()
-  })
+  }
 
   it('opens from a row with the arrow keys, wraps across sections, and dismisses without acting', async () => {
     const page = face([
