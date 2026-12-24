@@ -289,7 +289,8 @@ const inbox = new Inbox(
 function obey(command: WorkerCommand): void {
   switch (command.type) {
     case 'steer':
-      inbox.say(command.message, 'steer', command.id)
+      if (command.now) inbox.now(command.message, command.id)
+      else inbox.say(command.message, 'steer', command.id)
       return
     case 'queue':
       inbox.say(command.message, 'followUp', command.id)
@@ -506,6 +507,11 @@ term.listen({
     show({ kind: 'typed', text })
     link?.send({ type: 'typed_in_lane', run: RUN, at: Date.now(), words: text })
     inbox.say(text, 'steer')
+  },
+  now(text) {
+    show({ kind: 'typed', text })
+    link?.send({ type: 'typed_in_lane', run: RUN, at: Date.now(), words: text })
+    inbox.now(text)
   },
   stop() {
     void root?.abort(context).catch((err: Error) => trouble('could not stop the turn', err))

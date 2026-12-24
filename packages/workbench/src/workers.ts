@@ -551,10 +551,11 @@ export class WorkerSupervisor {
     return (task ? all.filter((p) => p.task === task) : all).sort((a, b) => a.at - b.at)
   }
 
-  async steer(run: RunId, message: string): Promise<void> {
+  /** `now`: the turn stopped and the words said at once (`WorkerAdapter.steer`). */
+  async steer(run: RunId, message: string, opts: { now?: boolean } = {}): Promise<void> {
     this.require(run)
     this.told(run, message)
-    await this.adapterOf(run).steer(run, message)
+    await this.adapterOf(run).steer(run, message, opts.now ? { now: true } : undefined)
     await this.sent(run, 'steer', message)
   }
 

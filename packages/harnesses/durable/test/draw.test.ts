@@ -553,6 +553,26 @@ describe('the banner, the box and the line under it', () => {
     expect(plainOf(empty.live)[0]).toContain('enter sends · shift+enter new line · esc stops')
   })
 
+  it('says the key that sends now while a turn runs, as much of it as fits', () => {
+    const working: Screen = { ...play([]), thinking: 0, typed: NOTHING_TYPED }
+    const over = (width: number, screen = working) =>
+      plainOf(frame(screen, width, 40, plain, 0).live).find((line) => line.startsWith('─')) ?? ''
+    expect(over(120)).toContain(
+      'enter sends · ctrl+enter or ctrl+s now · shift+enter new line · esc stops',
+    )
+    expect(over(80)).toContain('enter sends · ctrl+enter now · shift+enter new line · esc stops')
+    expect(over(50)).toContain('enter sends · ctrl+enter now · esc stops')
+    const typed = { rows: ['x'], cursor: { row: 0, col: 1 }, above: 0, below: 0 }
+    expect(over(80, { ...working, typed })).toContain(
+      'ctrl+enter now · shift+enter new line · ctrl+c clears',
+    )
+    // Idle, there is no turn to stop: Enter is all there is.
+    expect(over(120, { ...working, thinking: null })).toContain(
+      'enter sends · shift+enter new line · esc stops',
+    )
+    expect(over(120, { ...working, thinking: null })).not.toContain('now')
+  })
+
   it('says how much of what is typed is out of view, on the rules', () => {
     const typed = { rows: ['c', 'd'], cursor: { row: 1, col: 1 }, above: 2, below: 1 }
     const text = plainOf(frame({ ...play([]), typed }, 70, 40, plain, 0).live)

@@ -27,6 +27,16 @@ import { LaneInput } from './input.ts'
 // which lane has its keyboard the same way (`WorkspaceDriver.keyboard`), so the rule over the box
 // is amber exactly while what you type goes here.
 
+/**
+ * The key that sends what is typed now: ctrl+enter where the terminal tells it from Enter — the
+ * kitty protocol's `ESC [ 13 ; 5 u`, which Tade's window hands a lane, or xterm's modifyOtherKeys —
+ * and ctrl+s in every terminal, where ctrl+enter is only Enter. Raw mode turns flow control off,
+ * so ctrl+s arrives as itself.
+ */
+export function sendsNow(data: string): boolean {
+  return matchesKey(data, 'ctrl+enter') || matchesKey(data, 'ctrl+s')
+}
+
 /** Focus reports, and bracketed paste, asked of the terminal; and both handed back on the way out. */
 const ASK = '\x1b[?1004h\x1b[?2004h'
 const UNASK = '\x1b[?2004l\x1b[?1004l'
@@ -34,8 +44,16 @@ const FOCUS_IN = '\x1b[I'
 const FOCUS_OUT = '\x1b[O'
 
 export interface Keys {
-  /** Enter, with what was typed. */
+  /**
+   * Enter, with what was typed: idle, it starts a turn; mid-turn it is a steer, which Pi Durable
+   * places at the turn's next boundary — the end of a model request or a tool call.
+   */
   send(text: string): void
+  /**
+   * ctrl+enter (or ctrl+s), with what was typed: read now. The turn is stopped as Escape stops it
+   * and the words start the next one (`Inbox.now`); idle, it is the same as Enter.
+   */
+  now(text: string): void
   /** Escape: stop the turn. */
   stop(): void
 }
@@ -142,7 +160,8 @@ export class LaneTerminal {
   /**
    * The line you type on: pi's editor, with the keys that are the lane's taken first — Escape
    * stops the turn, ctrl+c throws away what was typed, ctrl+e (or ctrl+o) unfolds, ctrl+l prints
-   * everything again. Enter sends; everything else is the editor's.
+   * everything again. Enter sends; ctrl+enter or ctrl+s sends now (`sendsNow`); everything else
+   * is the editor's.
    */
   listen(keys: Keys): void {
     if (!process.stdin.isTTY) return
@@ -162,7 +181,10 @@ export class LaneTerminal {
       if (data === FOCUS_IN || data === FOCUS_OUT) {
         this.screen = { ...this.screen, focused: data === FOCUS_IN }
       } else if (matchesKey(data, 'escape')) keys.stop()
-      else if (matchesKey(data, 'ctrl+c')) input.clear()
+      else if (sendsNow(data)) {
+        const text = input.take()
+        if (text) keys.now(text)
+      } else if (matchesKey(data, 'ctrl+c')) input.clear()
       // ctrl+e in the window, where ctrl+o is Tade's own; ctrl+o too, where nothing takes it.
       else if (matchesKey(data, 'ctrl+e') || matchesKey(data, 'ctrl+o')) {
         this.screen = toggled(this.screen)

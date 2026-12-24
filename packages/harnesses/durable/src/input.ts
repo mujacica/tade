@@ -61,6 +61,17 @@ export class LaneInput {
     this.editor.handleInput(data)
   }
 
+  /**
+   * What is typed, taken out of the box and handed on as it would be sent — a paste whole — for
+   * the key that sends it now (`terminal.ts`); null, and the box left as it is, where it is empty.
+   */
+  take(): string | null {
+    const text = this.editor.getExpandedText().trim()
+    if (!text) return null
+    this.editor.setText('')
+    return text
+  }
+
   /** Text pasted, all of it at once, as pi takes a paste. */
   paste(text: string): void {
     this.editor.handleInput(`\x1b[200~${text}\x1b[201~`)

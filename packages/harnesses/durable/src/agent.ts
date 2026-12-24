@@ -267,10 +267,10 @@ export class Agent {
   }
 
   /** Words typed on a lane's own line: Tade is told they were typed there (`capabilities.typed`). */
-  typed(text: string): void {
+  typed(text: string, now = false): void {
     this.view?.send({ type: 'drawn', kind: 'typed', text })
     this.link?.send({ type: 'typed_in_lane', run: this.run, at: Date.now(), words: text })
-    void this.said(text, 'steer')
+    void this.said(text, now ? 'now' : 'steer')
   }
 
   /**
@@ -278,7 +278,7 @@ export class Agent {
    * words said to a conversation parked on a question would otherwise wait behind it for ever —
    * else said to its conversation. Tade is told the words landed either way.
    */
-  private async said(words: string, how: 'steer' | 'followUp', id?: string): Promise<void> {
+  private async said(words: string, how: 'steer' | 'followUp' | 'now', id?: string): Promise<void> {
     this.routeEpoch++
     if (words.trim()) this.retuneStopped = false
     if (this.harness && this.root && words.trim()) {
@@ -295,7 +295,8 @@ export class Agent {
         this.trouble('could not hand the question its answer', err as Error)
       }
     }
-    this.inbox.say(words, how, id)
+    if (how === 'now') this.inbox.now(words, id)
+    else this.inbox.say(words, how, id)
   }
 
   /** Escape on a lane. */
@@ -409,7 +410,7 @@ export class Agent {
   private obey(command: WorkerCommand): void {
     switch (command.type) {
       case 'steer':
-        void this.said(command.message, 'steer', command.id)
+        void this.said(command.message, command.now ? 'now' : 'steer', command.id)
         return
       case 'queue':
         void this.said(command.message, 'followUp', command.id)

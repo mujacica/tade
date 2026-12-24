@@ -4124,8 +4124,11 @@ export class Workbench {
    * the turn. Failing that — an agent adopted from a window that has since
    * closed, whose extension has nowhere to reconnect yet — type it at the
    * terminal, which is what you would do yourself.
+   *
+   * `now`: read now rather than at the turn's next boundary — its turn is
+   * stopped and the words start the next one, where its harness can do that.
    */
-  async steerAgent(task: string, message: string): Promise<void> {
+  async steerAgent(task: string, message: string, opts: { now?: boolean } = {}): Promise<void> {
     if (this.boxed) {
       // Through the node holding its box, whose supervision says it into its turn.
       if (!this.boxed.steer) throw new Error(`steering ${task}'s agent in its box ${NOT_FROM_HERE}`)
@@ -4134,7 +4137,7 @@ export class Workbench {
     const lane = `${task}/agent` as LaneId
     if (!this.registry.get(lane)?.alive) throw new Error(`no agent running on ${task}`)
     try {
-      await this.workers.steer(lane as RunId, message)
+      await this.workers.steer(lane as RunId, message, opts.now ? { now: true } : {})
     } catch (err) {
       // Words its harness would not type are not typed past it either.
       if (err instanceof WorkerRefusedError) throw err

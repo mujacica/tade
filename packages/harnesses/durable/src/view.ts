@@ -165,6 +165,10 @@ term.listen({
     if (socket) tellHost(socket, { type: 'typed', text })
     else show({ kind: 'problem', text: 'not sent: the agent host is not reachable yet' })
   },
+  now(text) {
+    if (socket) tellHost(socket, { type: 'typed', text, now: true })
+    else show({ kind: 'problem', text: 'not sent: the agent host is not reachable yet' })
+  },
   stop() {
     if (socket) tellHost(socket, { type: 'stop' })
   },

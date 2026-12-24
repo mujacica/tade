@@ -641,7 +641,9 @@ export class ToolHost {
       'worker/steer': async (p) => {
         const task = String(p.task)
         const message = String(p.message)
-        await tade.steerAgent(task, message).catch(async (err: unknown) => {
+        // `now`: its turn stopped and the words read at once (`steerAgent`).
+        const opts = p.now === true ? { now: true } : {}
+        await tade.steerAgent(task, message, opts).catch(async (err: unknown) => {
           throw (await notStartedYet(tade, task)) ?? err
         })
         return { ok: true, ...(await ranAsCommand(tade, task, message)) }

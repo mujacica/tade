@@ -178,6 +178,8 @@ interface Words {
   id: string
   type: 'steer' | 'queue'
   message: string
+  /** A steer to be read now: the turn stopped for it (`Inbox.now`). */
+  now: boolean
   /** Written to the lane's socket. */
   posted: boolean
   /** The lane said it has them: owed until it says they are in the conversation. */
@@ -864,8 +866,13 @@ export class DurableAdapter implements WorkerAdapter {
     await this.tell(entry, opts.whenBusy === 'queue' ? 'queue' : 'steer', words)
   }
 
-  async steer(run: RunId, message: string): Promise<void> {
-    await this.tell(this.require(run), 'steer', steeredWords(message, this.capabilities))
+  async steer(run: RunId, message: string, opts: { now?: boolean } = {}): Promise<void> {
+    await this.tell(
+      this.require(run),
+      'steer',
+      steeredWords(message, this.capabilities),
+      opts.now === true,
+    )
   }
 
   async queue(run: RunId, message: string): Promise<void> {
@@ -895,9 +902,9 @@ export class DurableAdapter implements WorkerAdapter {
    * for the lane to say `received` — and throws, said in words, when it does not. A lane that
    * never says `received` is one started before lanes did: told as before, and trusted.
    */
-  private tell(entry: Run, type: 'steer' | 'queue', message: string): Promise<void> {
+  private tell(entry: Run, type: 'steer' | 'queue', message: string, now = false): Promise<void> {
     if (entry.child) {
-      this.send(entry, { type, message })
+      this.send(entry, type === 'steer' && now ? { type, message, now } : { type, message })
       return Promise.resolve()
     }
     const id = `${Date.now().toString(36)}-${entry.words.size}-${Math.random().toString(36).slice(2, 8)}`
@@ -905,6 +912,7 @@ export class DurableAdapter implements WorkerAdapter {
       id,
       type,
       message,
+      now,
       posted: false,
       received: false,
       settle: null,
@@ -923,7 +931,11 @@ export class DurableAdapter implements WorkerAdapter {
 
   private post(entry: Run, one: Words): void {
     one.posted = true
-    entry.channel?.send({ type: one.type, message: one.message, id: one.id })
+    entry.channel?.send(
+      one.type === 'steer' && one.now
+        ? { type: one.type, message: one.message, id: one.id, now: true }
+        : { type: one.type, message: one.message, id: one.id },
+    )
   }
 
   /** Words whose lane never said it has them, given up and said why. */

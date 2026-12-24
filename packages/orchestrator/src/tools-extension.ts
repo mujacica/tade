@@ -517,12 +517,21 @@ export function orchestratorTools(
 
   tool(
     'tade_steer',
-    'Tell the agent working on a task something, without stopping it. It is for an agent that is running: queued work has no agent yet, so what it will be told when it starts is changed with tade_queue_change retell.',
-    object({ task: string('task id, like checkout/refunds'), message: string('what to tell it') }, [
-      'task',
-      'message',
-    ]),
-    (p) => rpc('worker/steer', { task: String(p.task), message: String(p.message) }),
+    'Tell the agent working on a task something, without stopping it: it reads it at the next step of its turn. now: true stops its turn and says it at once instead, for what must be read before the step it is in ends — a long run going the wrong way. It is for an agent that is running: queued work has no agent yet, so what it will be told when it starts is changed with tade_queue_change retell.',
+    object(
+      {
+        task: string('task id, like checkout/refunds'),
+        message: string('what to tell it'),
+        now: { type: 'boolean', description: 'stop its turn and say it at once' },
+      },
+      ['task', 'message'],
+    ),
+    (p) =>
+      rpc('worker/steer', {
+        task: String(p.task),
+        message: String(p.message),
+        ...(p.now === true ? { now: true } : {}),
+      }),
   )
 
   tool(

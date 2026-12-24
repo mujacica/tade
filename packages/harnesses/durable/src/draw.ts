@@ -1465,6 +1465,27 @@ const KEYS_EMPTY = 'enter sends · shift+enter new line · esc stops'
 const KEYS_TYPED = 'enter sends · shift+enter new line · ctrl+c clears'
 
 /**
+ * The keys while a turn runs, the most that fits first: there is a key then that sends what is
+ * typed now (`sendsNow` in `terminal.ts`), where Enter waits for the turn's next boundary.
+ */
+function keysBusy(last: string): string[] {
+  return [
+    `enter sends · ctrl+enter or ctrl+s now · shift+enter new line · ${last}`,
+    `enter sends · ctrl+enter now · shift+enter new line · ${last}`,
+    `enter sends · ctrl+enter now · ${last}`,
+  ]
+}
+
+/** The keys over the box: while a turn runs, the longest form that fits the lane's width. */
+function keysOver(busy: boolean, typed: boolean, width: number): string {
+  const last = typed ? 'ctrl+c clears' : 'esc stops'
+  if (!busy) return typed ? KEYS_TYPED : KEYS_EMPTY
+  const forms = keysBusy(last)
+  // Room left for a stretch of rule before the words, so the box still reads as a box.
+  return forms.find((form) => visibleWidth(form) + 12 <= width) ?? (forms.at(-1) as string)
+}
+
+/**
  * A rule the width of the lane with words on its right — the keys over the box, `↓ 2 more` under
  * it — in the rule's own tone, or amber over the box while the lane has the keyboard.
  */
@@ -1494,7 +1515,8 @@ function boxLines(
   const lit = screen.focused !== false
   const tone = lit ? paint.busy : paint.rule
   const something = typed.rows.some((row) => row.trim() !== '')
-  const keys = typed.above > 0 ? `↑ ${typed.above} more` : something ? KEYS_TYPED : KEYS_EMPTY
+  const keys =
+    typed.above > 0 ? `↑ ${typed.above} more` : keysOver(screen.thinking !== null, something, width)
   const lines = [ruleWith(lit ? keys : '', width, tone, paint)]
   typed.rows.forEach((row, i) => {
     const lead = i === 0 ? `${paint.you('❯')} ` : '  '
