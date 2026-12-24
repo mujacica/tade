@@ -1,7 +1,6 @@
-// The reading pane: one agent, queued task or request, whole, and the presses.
-// What an agent did and says is `agent-work.js`. A command waiting to be allowed
-// is drawn whole above its presses, and where any of it was left out the page
-// says how much and only offers Deny.
+// The reading pane: one agent, queued task or request, whole, and the presses. What an agent did
+// and says is `agent-work.js`. A command waiting to be allowed is drawn whole above its presses,
+// and where any of it was left out the page says how much and only offers Deny.
 
 import { shownWhole } from '../acts.js'
 import { keyOf } from '../controls.js'
@@ -24,7 +23,7 @@ import { handButtonOf, handLineOf } from './hand-line.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
 import { paneFrame } from './pane-later.js'
 import { HOME, pathOf, shellPlace, timelinePlace, treePlace } from './place.js'
-import { historyOf, saidKeysOf } from './said-keys.js'
+import { historyOf, saidKeysOf, sendsNow } from './said-keys.js'
 import { boxesOf, boxName } from './unsent.js'
 import { agoSaid, STEER_MOST } from './words.js'
 
@@ -485,18 +484,12 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     }
     input.addEventListener('keydown', (event) => {
       if (said.key(event)) return
-      // ctrl+enter, or ctrl+s, sends it to be read now, as in the agent's lane in the window.
-      const ctrl = event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing
-      if (ctrl && (event.key === 'Enter' || event.key.toLowerCase() === 's')) {
-        event.preventDefault()
-        void go(true)
-        return
-      }
-      // Enter sends where there is a shift to hold; on a phone it is a new line.
-      const keyboard = globalThis.matchMedia?.('(pointer: fine)').matches === true
-      if (event.key !== 'Enter' || event.shiftKey || event.isComposing || !keyboard) return
+      // Enter sends where there is a shift to hold (on a phone a new line); ctrl+enter, read now.
+      const fine = globalThis.matchMedia?.('(pointer: fine)').matches === true
+      const now = sendsNow(event)
+      if (!now && (event.key !== 'Enter' || event.shiftKey || event.isComposing || !fine)) return
       event.preventDefault()
-      void go()
+      void go(now)
     })
     return {
       node: box,

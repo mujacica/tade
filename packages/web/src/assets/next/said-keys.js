@@ -37,6 +37,12 @@ export function keyName(event) {
   }[event.key]
 }
 
+/** Whether a key sends the box to be read now: ctrl+enter, or ctrl+s, as in an agent's lane in the window. */
+export function sendsNow(event) {
+  if (!event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return false
+  return event.key === 'Enter' || String(event.key ?? '').toLowerCase() === 's'
+}
+
 /** Lines said, oldest first, as one history: never the same line twice in a row, nothing empty. */
 export function historyOf(lines) {
   let out = []
