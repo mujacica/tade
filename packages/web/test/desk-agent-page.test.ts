@@ -742,6 +742,28 @@ describe('a message to it', () => {
     expect(page.input.value).not.toBe('use the other one')
   })
 
+  it('sends it to be read now on ctrl+enter or ctrl+s, as its lane in the window does', async () => {
+    const page = pane({ [WORKING]: deskWork() })
+    await page.open('refill-limiter')
+    const key = (name: string, over: object = {}) =>
+      page.input.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: name, ...over }))
+    const typed = (words: string) => {
+      page.input.value = words
+      page.input.dispatchEvent(new StillEvent('input'))
+    }
+    typed('stop that')
+    key('Enter', { ctrlKey: true })
+    await settled()
+    expect(page.posts().at(-1)?.body).toMatchObject({ said: 'stop that', now: true })
+    typed('and this')
+    key('s', { ctrlKey: true })
+    await settled()
+    expect(page.posts().at(-1)?.body).toMatchObject({ said: 'and this', now: true })
+    // Enter, at the turn's next boundary: no `now`.
+    await page.send('then that')
+    expect(page.posts().at(-1)?.body).not.toHaveProperty('now')
+  })
+
   it('is kept for each agent, and one too long is never sent', async () => {
     const page = pane({ [WORKING]: deskWork() })
     await page.open('refill-limiter')

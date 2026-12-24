@@ -215,7 +215,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
    * Words of the box `name` are written down there first, so a page closed before
    * the answer still knows they may have gone, and by which key.
    */
-  async function told(words, where, name, done = '') {
+  async function told(words, where, name, done = '', now = false) {
     const to = row
     const kept = boxes.of(name)
     const typed = boxes.words(name)
@@ -228,7 +228,8 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     if (typed !== '' && kept.keys()?.has(key) === false) kept.add(one)
     const mark = work.mark()
     inAir.add(key)
-    const got = await does('steer', { said: words }, where, key)
+    // `now`: read at once, its turn stopped (ctrl+enter or ctrl+s in the box).
+    const got = await does('steer', now ? { said: words, now } : { said: words }, where, key)
     inAir.delete(key)
     // Handed to Tade, it is the conversation's to say, and never waited for in its record.
     if (got.handed !== undefined) {
@@ -439,7 +440,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       const can = standing(row, 'steer', ctx.session())
       return can.kind !== 'yes' && can.why !== '' ? can.why : null
     }
-    const go = async () => {
+    const go = async (now = false) => {
       const words = input.value
       if (!steerSaid(words).goes || send.disabled || row === null) return
       const to = row
@@ -457,7 +458,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
         return
       }
       send.disabled = true
-      const got = await told(words, came, boxName(to.key))
+      const got = await told(words, came, boxName(to.key), '', now)
       send.disabled = false
       if (!got.ok) return
       if (row?.key === to.key && input.value === words) {
@@ -484,6 +485,13 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     }
     input.addEventListener('keydown', (event) => {
       if (said.key(event)) return
+      // ctrl+enter, or ctrl+s, sends it to be read now, as in the agent's lane in the window.
+      const ctrl = event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing
+      if (ctrl && (event.key === 'Enter' || event.key.toLowerCase() === 's')) {
+        event.preventDefault()
+        void go(true)
+        return
+      }
       // Enter sends where there is a shift to hold; on a phone it is a new line.
       const keyboard = globalThis.matchMedia?.('(pointer: fine)').matches === true
       if (event.key !== 'Enter' || event.shiftKey || event.isComposing || !keyboard) return

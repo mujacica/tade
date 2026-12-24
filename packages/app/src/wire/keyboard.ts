@@ -41,6 +41,7 @@ import {
   inboxKeyOf,
   normalKey,
   pasteKey,
+  sendsNow,
 } from '../keys.ts'
 import { resolveLayout } from '../layout.ts'
 import {
@@ -414,6 +415,7 @@ export class Keyboard implements Subject {
     if (box !== null) {
       if (isKeyRelease(data)) return { consume: true }
       if (parseKey(data) === 'enter') this.sendBox(box)
+      else if (sendsNow(data)) this.sendBox(box, true)
       else this.typeBox(box, data)
       return { consume: true }
     }
@@ -558,13 +560,14 @@ export class Keyboard implements Subject {
    * Enter at the answer box: its words go through the Inbox's own door, which
    * answers a question or a document with them and empties the box. Anything
    * else is handed to Tade there, and the words are said here, as the
-   * person's own line, which is what settles it.
+   * person's own line, which is what settles it. `now` (ctrl+enter, or ctrl+s,
+   * as in a durable agent's lane): an agent told the answer reads it now.
    */
-  private sendBox(key: string): void {
+  private sendBox(key: string, now = false): void {
     this.syncBox(key)
     const words = this.box.getExpandedText().trim()
     if (words === '') return
-    this.deps.run(`${DECISIONS_ACTIONS.say}${key}\n${words}`)
+    this.deps.run(`${now ? DECISIONS_ACTIONS.sayNow : DECISIONS_ACTIONS.say}${key}\n${words}`)
     if (wordsFor(key) === 'hand') this.deps.say(words)
   }
 

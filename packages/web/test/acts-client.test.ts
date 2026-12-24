@@ -195,6 +195,20 @@ describe('what a press sends', () => {
     expect(verbFor('budget')?.read(calls).ok).toBe(true)
   })
 
+  it('sends a steer to be read now with `now`, a plain one without, and the verb reads both apart', () => {
+    const now = bodyFor('steer', ROW, 'k'.repeat(8), 0, { said: 'stop', now: true })
+    const plain = bodyFor('steer', ROW, 'k'.repeat(8), 0, { said: 'stop' })
+    expect(now).toMatchObject({ said: 'stop', now: true })
+    expect(plain).not.toHaveProperty('now')
+    const read = (body: unknown) => {
+      const got = verbFor('steer')?.read(body)
+      if (!got?.ok) throw new Error('not read')
+      return got.asked
+    }
+    // Read now or at the turn's next boundary are two acts, never one.
+    expect(read(now).payload).not.toBe(read(plain).payload)
+  })
+
   it('toggles the park the way the row says it is', () => {
     expect(bodyFor('park', { ...ROW, parked: false }, 'k'.repeat(8), 0, {}).parked).toBe(true)
     expect(bodyFor('park', { ...ROW, parked: true }, 'k'.repeat(8), 0, {}).parked).toBe(false)

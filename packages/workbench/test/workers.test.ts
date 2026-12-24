@@ -1236,6 +1236,17 @@ describe('WorkerSupervisor', () => {
     expect(adapter.steered).toEqual([{ run: 'r1', message: 'also update the docs' }])
   })
 
+  it('hands the adapter `now` for a steer to be read now, and nothing for a plain one', async () => {
+    const { log, adapter, supervisor } = await setup('bypass')
+    close = () => log.close()
+    await supervisor.steer('r1', 'stop that', { now: true })
+    await supervisor.steer('r1', 'and then this')
+    expect(adapter.steered).toEqual([
+      { run: 'r1', message: 'stop that', now: true },
+      { run: 'r1', message: 'and then this' },
+    ])
+  })
+
   // Scenarios the build plan named and nobody had written. Each is a thing
   // that happens to real agents, and each used to be answered by hoping.
 

@@ -132,8 +132,8 @@ export interface DecisionsDeps {
   note(text: string): void
   /** Tell the orchestrator now, after whatever turn it is on. */
   tell(text: string): Promise<void>
-  /** Say something to a task's running agent. */
-  steer(task: string, message: string): Promise<void>
+  /** Say something to a task's running agent; `now`, read at once (`steerAgent`). */
+  steer(task: string, message: string, opts?: { now?: boolean }): Promise<void>
   /**
    * The linked machines, less what is hidden here: their agents that ask or
    * failed are listed beside this machine's (`waitingItemsThere`). None where
@@ -769,6 +769,7 @@ export class Decisions implements Subject {
       },
       [DECISIONS_ACTIONS.pick]: (rest) => this.pick(rest),
       [DECISIONS_ACTIONS.say]: (rest) => this.said(rest),
+      [DECISIONS_ACTIONS.sayNow]: (rest) => this.said(rest, true),
       // The answer box pressed: the keyboard leaves the line and a terminal for it,
       // and the card leaves key mode — the caret is in the box at once, as typing
       // a word puts it there. Another machine's card is answered there: no box,
@@ -1233,7 +1234,7 @@ export class Decisions implements Subject {
    * the words as the person's own line (`wordsFor`). Words that could not go
    * stay in the box, and why is said.
    */
-  private async said(rest: string): Promise<void> {
+  private async said(rest: string, now = false): Promise<void> {
     const cut = rest.indexOf('\n')
     const key = cut < 0 ? rest : rest.slice(0, cut)
     const words = cut < 0 ? '' : rest.slice(cut + 1).trim()
@@ -1257,7 +1258,7 @@ export class Decisions implements Subject {
     }
     const following = this.nextAfter(key)
     // Held, as a pressed answer is: the box empties and the next is in front.
-    this.hold(`“${words}”`, [{ item, answer: words }], () => this.sayWords(item, words))
+    this.hold(`“${words}”`, [{ item, answer: words }], () => this.sayWords(item, words, now))
     this.wire.put({
       ...this.wire.state,
       inboxWords: withoutWords(this.wire.state, key),
@@ -1268,7 +1269,7 @@ export class Decisions implements Subject {
   }
 
   /** The person's own words, carried out as the answer to an item: a question's, or a document's. */
-  private async sayWords(item: Waiting, words: string): Promise<string> {
+  private async sayWords(item: Waiting, words: string, now = false): Promise<string> {
     const far = askedThere(item.asked)
     if (far !== null) return this.answerThere(far, null, words)
     const said =
@@ -1279,6 +1280,7 @@ export class Decisions implements Subject {
             words,
             'you',
             await this.settleDocument(item, words),
+            now,
           )
         : await this.decideDocument(item, 'answer', words)
     if (item.kind === 'document' && item.task) {
@@ -1414,6 +1416,8 @@ export class Decisions implements Subject {
     by: string,
     /** What else the answer settled, said after it: a document it decided. */
     also = '',
+    /** Its agent reads it now rather than at its turn's next boundary (ctrl+enter, ctrl+s). */
+    now = false,
   ): Promise<string> {
     const id = item.id
     if (modelQuestion(id)) {
@@ -1437,7 +1441,7 @@ export class Decisions implements Subject {
       // that could not be told is the orchestrator's to deal with, said why.
       const task = item.task
       await this.deps
-        .steer(task, said)
+        .steer(task, said, now ? { now: true } : {})
         .then(() => this.deps.note(`${said}${also}`))
         .catch((err: unknown) =>
           this.deps.note(

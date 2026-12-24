@@ -660,7 +660,7 @@ export class Heart {
       decideProposal: (req) => this.queue.tools().decide(req),
       note: (text) => this.told.note(text),
       tell: (text) => this.told.tell(text),
-      steer: (task, message) => this.wire.opts.client.steerAgent(task, message),
+      steer: (task, message, opts) => this.wire.opts.client.steerAgent(task, message, opts),
       // Read on the beat, by when the servers are here; less what is hidden here.
       machines: () => withoutHidden(this.servers.machines(), this.wire.state.there),
       there: () => face.agents.there(),

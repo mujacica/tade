@@ -103,6 +103,8 @@ export const DECISIONS_ACTIONS = {
    * Tade, and the keyboard says the words as the person's own (`wordsFor`).
    */
   say: 'decision-say:',
+  /** As `say`, sent with ctrl+enter or ctrl+s: an agent told the answer reads it now. */
+  sayNow: 'decision-say-now:',
   /** The answer box pressed: the keyboard comes to it. */
   box: 'decision-box',
   /** Followed by the item's key: its agent, in front. */

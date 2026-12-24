@@ -57,6 +57,8 @@ function windowWith(
   const told: string[] = []
   const answered: unknown[] = []
   const steered: [string, string][] = []
+  /** The steers that asked to be read now (`now`), by task. */
+  const steeredNow: string[] = []
   const decided: unknown[] = []
   const wire = {
     opts: {
@@ -130,8 +132,9 @@ function windowWith(
     tell: async (text) => {
       told.push(text)
     },
-    steer: async (task, said) => {
+    steer: async (task, said, opts) => {
       steered.push([task, said])
+      if (opts?.now === true) steeredNow.push(task)
     },
     ...(linked.machines ? { machines: () => linked.machines as Machines } : {}),
     ...(linked.there ? { there: () => linked.there ?? null } : {}),
@@ -146,6 +149,7 @@ function windowWith(
     told,
     answered,
     steered,
+    steeredNow,
     decided,
     get state() {
       return state
@@ -511,11 +515,31 @@ describe('answering', () => {
     expect(w.steered).toEqual([
       ['sentry/spacing', 'The person answered "Which spacing?" from the Inbox: neither\nquite.'],
     ])
+    // Sent with enter, it is read at its turn's next boundary.
+    expect(w.steeredNow).toEqual([])
     // Answered: the box is emptied, nothing modal was ever opened, and with
     // nothing after it no card holds the keys.
     expect(w.state.inboxWords).toEqual({})
     expect(w.state.panel).toBeNull()
     expect(w.state.decision).toBeNull()
+  })
+
+  it('tells its agent the answer to read now when the box is sent with ctrl+enter or ctrl+s', async () => {
+    const asked = line(1, 'question_asked', {
+      id: 'q3',
+      question: 'Which spacing?',
+      options: ['one row'],
+      to: 'person',
+      by: 'agent',
+    })
+    asked.task = 'sentry/spacing'
+    const w = windowWith([], [asked])
+    w.set({ side: 'decisions', decision: 'asked:q3', inboxWords: { 'asked:q3': 'two' } })
+    await w.decisions.actions()[DECISIONS_ACTIONS.sayNow]?.('asked:q3\ntwo')
+    expect(w.steered).toEqual([
+      ['sentry/spacing', 'The person answered "Which spacing?" from the Inbox: two.'],
+    ])
+    expect(w.steeredNow).toEqual(['sentry/spacing'])
   })
 
   it('sends nothing for an empty box', async () => {
