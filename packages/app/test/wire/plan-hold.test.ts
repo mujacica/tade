@@ -112,7 +112,7 @@ describe('scheduled work on a full plan', () => {
     // it (`withNews`), and the watch's own look has some.
     expect(said.split('\n')).toContainEqual(
       expect.stringMatching(
-        /^Nobody has been at a keyboard of theirs since systemd started this window/,
+        /^Nobody has been at a keyboard of theirs or said anything to you since systemd started this window/,
       ),
     )
     // Above Tade's own words, never mistaken for the person's.

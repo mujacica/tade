@@ -274,6 +274,7 @@ describe('the real folder', () => {
       'next/question-sheet.js',
       'next/queue-graph.js',
       'next/queue-part.js',
+      'next/server-screen.js',
       'next/settings-groups.js',
       'next/settings-home.js',
       'next/setup-board.js',
@@ -446,7 +447,10 @@ describe('the real folder', () => {
     // card and fold, one setting's page and its own sheet, read when Settings
     // is opened (`settings-home.js`, `plain-screen.js`, `settings.css`): about
     // 0.8 KiB, 106.7 KiB measured.
-    expect(after).toBeLessThan(107 * 1024)
+    // 108 KiB with a Tade Server's own screens in Away (`server-screen.js`, read
+    // when one is first opened; the screens are the server's own files, never
+    // this folder's): about 1.1 KiB, 107.7 KiB measured on 2026-12-24.
+    expect(after).toBeLessThan(108 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -552,6 +556,9 @@ describe('the real folder', () => {
     // 395 KiB with Settings' five groups (above): about 1 KiB, 394.6 KiB measured.
     // 396 KiB to leave the phone update banners (4dfc14d22) headroom: 404,477
     // bytes measured, 1,027 below the bound rather than 3.
-    expect(wire).toBeLessThan(396 * 1024)
+    // 397 KiB with a Tade Server's own screens in Away (`server-screen.js`, read
+    // when one is opened; the screens themselves are the server's, never this
+    // folder's): 405,507 bytes measured on 2026-12-24, asked for by the person.
+    expect(wire).toBeLessThan(397 * 1024)
   })
 })

@@ -21,6 +21,7 @@ export const VIEWS = [
   'terminals',
   'machine',
   'timeline',
+  'server',
 ]
 
 /** The screens of one tree's work: a project's checkout, or a task's own. */
@@ -97,7 +98,10 @@ export function placeOf(search) {
     view: [VIEWS, TREE_VIEWS, PLAIN_VIEWS].some((all) => all.includes(view)) ? view : 'you',
     project,
     of: tree || timeline || (shells && project !== null) ? (query.get('w') ?? '') : '',
-    at: tree || shells || PLAIN_VIEWS.includes(asked) ? (query.get('at') ?? '') : '',
+    at:
+      tree || shells || asked === 'server' || PLAIN_VIEWS.includes(asked)
+        ? (query.get('at') ?? '')
+        : '',
     task: task === null || task === '' ? null : task,
     item: item === null || item === '' ? null : item,
     projects: uniq(query.getAll('p').filter((one) => one !== '')),
@@ -164,7 +168,8 @@ export function pathOf(place) {
       if (held !== undefined && held !== '') query.set(name, held)
     }
   }
-  if ((onPlain(place) || shells) && place.at !== '') query.set('at', place.at)
+  if ((onPlain(place) || shells || place.view === 'server') && place.at !== '')
+    query.set('at', place.at)
   for (const one of uniq(place.projects)) query.append('p', one)
   if (place.byProject) query.set('by', 'project')
   if (place.task !== null) query.set('t', place.task)

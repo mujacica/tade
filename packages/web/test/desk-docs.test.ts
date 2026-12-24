@@ -280,8 +280,13 @@ describe('reading one', () => {
 })
 
 /** The pane with one document open. */
-async function paneWith(id: string, over: object = {}) {
+async function paneWith(
+  id: string,
+  over: object = {},
+  go: (to: unknown, how: string) => void = () => {},
+) {
   const here = machine()
+  Object.assign(here.ctx, { go })
   const rows = everyRow(here.store)
   const pane = docsPaneOf(here.ctx)
   const node = pane.node as StillElement
@@ -432,9 +437,15 @@ describe('a document that is open', () => {
     expect(one.button('Close, nothing to do')?.hidden).toBe(false)
     const gone = await paneWith('doc:pantry-app/old:old.md')
     expect(gone.text()).toContain('its file was deleted')
-    const none = await paneWith('doc:pantry-app/none:none.md')
-    expect(none.text()).toContain('there is no such document')
-    expect(none.node.querySelector('.decide')?.hidden).toBe(true)
+  })
+
+  it('the machine has no record of is gone: its list, as a gone agent is', async () => {
+    const went: unknown[] = []
+    const none = await paneWith('doc:pantry-app/none:none.md', {}, (to, how) =>
+      went.push([to, how]),
+    )
+    expect(went).toEqual([[{ ...HOME, view: 'docs', task: null, item: null }, 'replace']])
+    expect(none.text()).not.toContain('there is no such document')
   })
 
   it('written again since is read again before it is decided', async () => {

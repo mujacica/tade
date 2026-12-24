@@ -2,7 +2,8 @@ import { sessionProof } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { awayAt, Server } from '../src/server.ts'
+import { awayScreensStyle } from '../src/desk.ts'
+import { awayAt, awayListener, Server } from '../src/server.ts'
 
 // **Away at a Tade Server's own address** (Amir, 23 Dec: Away replaces the
 // desk at `/`): a user's Tade hands the server its Away (`holdAway`), the
@@ -30,19 +31,13 @@ const base = (one: Server) => one.linked?.originNow ?? ''
 
 describe('Away’s paths on a server', () => {
   it('are its page, files and its own api — never the server’s api, the desk’s or its old pages', () => {
-    for (const path of [
-      '/',
-      '/sw.js',
-      '/pair',
-      '/next',
-      '/draw/',
-      '/assets/next/boot.js',
-      '/api/snapshot',
-    ])
+    for (const path of ['/', '/sw.js', '/next', '/draw/', '/assets/next/boot.js', '/api/snapshot'])
       expect(awayAt(path), path).toBe(true)
     for (const path of [
       '/api/v1/tasks',
       '/v1/me',
+      // The server's own sign-in: one way in.
+      '/pair',
       '/desk/desk.js',
       '/setup',
       '/people',
@@ -180,5 +175,75 @@ describe('the door a server hands its Away', () => {
     })
     await fetch(`${base(one)}/api/snapshot`, { headers: { cookie: `tade_session=${token}` } })
     expect(whose).toEqual(['owner'])
+  })
+})
+
+describe('the server’s own screens, asked by Away’s page', () => {
+  async function owned(one: Server) {
+    const device = await one.linked!.enrol(one.owner, {
+      key: makeDeviceKey().publicKey,
+      label: 'Amir’s laptop browser',
+      kind: 'local',
+    })
+    return one.linked!.sessionFor(device.id).token
+  }
+
+  it('take the session in Away’s cookie from this origin’s own page alone', async () => {
+    const one = await opened()
+    const token = await owned(one)
+    const cookie = `tade_session=${token}`
+    const me = (headers: Record<string, string>) => fetch(`${base(one)}/v1/me`, { headers })
+    expect((await me({ cookie, 'sec-fetch-site': 'same-origin' })).status).toBe(200)
+    // Another site's page, or one that says nothing of where it is, spends none of it.
+    expect((await me({ cookie, 'sec-fetch-site': 'cross-site' })).status).toBe(401)
+    expect((await me({ cookie })).status).toBe(401)
+  })
+
+  it('refuse a press carrying the cookie from another origin', async () => {
+    const one = await opened()
+    const token = await owned(one)
+    const press = (origin: string) =>
+      fetch(`${base(one)}/v1/proposals/answer`, {
+        method: 'POST',
+        headers: {
+          cookie: `tade_session=${token}`,
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+          origin,
+        },
+        body: JSON.stringify({ id: 'p-1', yes: true }),
+      })
+    expect((await press('https://evil.example')).status).toBe(401)
+    // Its own origin is signed in, and the server answers the press itself.
+    expect((await press(base(one))).status).not.toBe(401)
+  })
+})
+
+describe('which of Away’s doors a request on the server’s port is', () => {
+  const req = (remoteAddress: string, host: string) =>
+    ({ socket: { remoteAddress }, headers: { host } }) as never
+
+  it('is this machine’s own only from a loopback socket naming a loopback host', () => {
+    expect(awayListener(req('127.0.0.1', '127.0.0.1:7480'))).toBe('loopback')
+    expect(awayListener(req('::1', '[::1]:7480'))).toBe('loopback')
+    expect(awayListener(req('::ffff:127.0.0.1', 'localhost:7480'))).toBe('loopback')
+    // Caddy on the same box: a loopback socket naming the public host is the public door.
+    expect(awayListener(req('127.0.0.1', 'ipax.example'))).toBe('public')
+    // Another machine saying loopback is believed by nobody.
+    expect(awayListener(req('192.168.1.9', 'localhost:7480'))).toBe('public')
+  })
+})
+
+describe('the desk’s rules for its screens inside Away', () => {
+  it('are scoped to the server box, leave the desk page’s own frame out, and keep its keyframes outside', async () => {
+    const css = await awayScreensStyle()
+    const [outside, inside = ''] = css.split('@scope (.server-box) {')
+    expect(outside).toContain('@keyframes')
+    // The desk page's own frame is left out at the top level; inside `@media` a
+    // rule of it may stay, matching nothing, since the box holds none of it.
+    expect(inside).not.toMatch(/^(\.side|\.nav|\.tabbar|main)\b/m)
+    expect(inside).toContain('.split')
+    // The desk's columns shown inside Away, whose own page rules would hide them.
+    expect(css).toContain('.server-box .split > .list')
   })
 })

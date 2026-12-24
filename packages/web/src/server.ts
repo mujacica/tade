@@ -632,6 +632,7 @@ export function webServer(opts: ServerOptions): WebServer {
             linkedDevice !== undefined
               ? linkedStanding(linkedDevice.until, opts.surface)
               : passkeyStanding(device, verdict.origin, opts.surface, now()),
+            linkedDevice !== undefined,
           ),
         )
       case 'sign out':

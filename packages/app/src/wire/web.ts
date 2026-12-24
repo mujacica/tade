@@ -467,8 +467,14 @@ export class Away implements Subject {
    * built again (`builtFrom`), with a certificate for the new name.
    */
   private surface(): Surface {
+    // Behind a Tade Server the surface is the server's address (`serveLinked`),
+    // never this home's `surfaces.web`, which a server's held Tade leaves off.
+    if (this.behindSurface !== null) return this.behindSurface
     return surfaceOf(this.config().surfaces.web, this.localName, this.tailnet.name)
   }
+
+  /** The surface Away is served on behind a Tade Server (`serveLinked`); null on a laptop. */
+  private behindSurface: Surface | null = null
 
   /**
    * The tailnet asked again (`tailnetFor`), serving the away view on it where
@@ -803,6 +809,7 @@ export class Away implements Subject {
       })
     const host = new URL(opts.origin).host
     const surface = linkedSurface(host, opts.passkeyHours, this.config().surfaces.web.port)
+    this.behindSurface = surface
     this.linkedDevices = () =>
       opts.devices().map((one) => ({
         id: one.id,
@@ -1264,7 +1271,12 @@ export class Away implements Subject {
       home: this.wire.opts.home,
       now: () => this.wire.now(),
       listening: () => this.streams.listening(),
-      read: async () => (await this.readList())?.devices ?? null,
+      // A Tade Server's own devices with a session are devices too (`linkedNow`):
+      // a stream of theirs ends when its session does, never for not being in this file.
+      read: async () => {
+        const read = (await this.readList())?.devices ?? null
+        return read === null ? null : [...read, ...this.linkedNow()]
+      },
       unread: () => this.unread !== null,
       endStreams: () => this.streams.endQuietly(),
       letGo: (device, why) => {
