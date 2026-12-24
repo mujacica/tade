@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { lookedSaid } from '../src/assets/next/over.js'
 import { withAgents } from '../src/assets/next/talk-find.js'
 
 // Find's look through the conversations: beside the conversation with Tade, what every agent said,
@@ -74,4 +75,50 @@ describe('Find looking through what agents said', () => {
     it.tell({ rows: [{ key: 'said:b' }], going: false, done: true, failed: false, to: null })
     expect(it.heard.at(-1)?.rows).toEqual([])
   })
+})
+
+// A look at agents that could not be had is said, never drawn as nothing found: the fake answers
+// as the page's `ask` (`ask.js`) does — status 0 for a network failure, a refusal's status with
+// its error body, and a 200 whose `why` says the records could not be read or were busy.
+describe('Find saying what agents said could not be read', () => {
+  const DONE = { going: false, done: true, failed: false, to: null }
+  const unread = { ...FOUND, found: [], why: 'unread' }
+  for (const [what, failed] of [
+    ['the network fails', { status: 0, body: null }],
+    ['the machine refuses', { status: 500, body: { error: 'internal', said: 'broke' } }],
+    ['agents are unread', { status: 200, body: unread }],
+    ['agents are busy', { status: 200, body: { ...unread, why: 'busy' } }],
+  ] as const)
+    it(`says so where ${what}, and Try again asks again`, async () => {
+      const answers: { status: number; body: unknown }[] = [failed, { status: 200, body: FOUND }]
+      const asked: string[] = []
+      const heard: Record<string, unknown>[] = []
+      const inner: string[] = []
+      let told: (said: unknown) => void = () => {}
+      const look = withAgents(
+        async (_method, path) => {
+          asked.push(path)
+          return answers[asked.length - 1] ?? { status: 0, body: null }
+        },
+        (_typed, tell) => {
+          told = tell
+          return { more: () => inner.push('more'), stop: () => inner.push('stop') }
+        },
+      )('token', (said) => heard.push(said as Record<string, unknown>))
+      // Still looking while agents are asked, even once Tade's conversation is looked through.
+      told({ rows: [], ...DONE })
+      expect(heard.at(-1)).toMatchObject({ going: true, done: false })
+      await new Promise((done) => setTimeout(done, 0))
+      expect(heard.at(-1)).toMatchObject({ failed: true, agents: true, done: false, rows: [] })
+      expect(lookedSaid(heard.at(-1) as never)).toBe('What agents said could not be read just now.')
+      look.more()
+      await new Promise((done) => setTimeout(done, 0))
+      expect(asked).toHaveLength(2)
+      expect(inner).toEqual(['more'])
+      expect(heard.at(-1)).toMatchObject({
+        failed: false,
+        done: true,
+        rows: [{ key: 'shop/refunds7' }],
+      })
+    })
 })

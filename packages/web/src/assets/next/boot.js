@@ -408,9 +408,7 @@ const live = () => standing() === 'live'
  * on the Inbox, what waits is on the card (`inbox-held.js`), and with nothing
  * waiting the pane says where things stand (`standingOf` in `machine-screen.js`).
  */
-function opened() {
-  return openedIn(rows, place)
-}
+const opened = () => openedIn(rows, place)
 
 /**
  * The document that is open: an undecided one is a row like any other, and any

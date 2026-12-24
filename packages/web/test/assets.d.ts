@@ -1377,6 +1377,8 @@ declare module '*/assets/next/over.js' {
     done: boolean
     failed: boolean
     to: string | null
+    /** What agents said could not be read (`withAgents`). */
+    agents?: boolean
   }
   export function lookedSaid(far: Looked | null): string
   export function dateSaid(at: string, now?: number): string
