@@ -4,11 +4,11 @@
 
 .share-made {
   display: grid;
-  gap: 0.5rem;
-  padding: 0.75rem;
-  margin: 0 1rem 0.5rem;
-  border-radius: 8px;
-  background: color-mix(in srgb, currentColor 6%, transparent);
+  gap: var(--s2);
+  padding: var(--s3);
+  margin: 0 var(--s4) var(--s2);
+  border-radius: var(--r2);
+  background: var(--raised);
 }
 
 .share-top,
@@ -16,7 +16,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: var(--s2);
   flex-wrap: wrap;
 }
 
@@ -27,10 +27,12 @@
 .share-link {
   width: 100%;
   min-width: 0;
-  font: 0.8125rem / 1.4 var(--mono, ui-monospace, monospace);
-  padding: 0.4rem 0.5rem;
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  font-family: var(--mono);
+  font-size: var(--fs2);
+  line-height: 1.4;
+  padding: var(--s1) var(--s2);
+  border-radius: var(--r);
+  border: 1px solid var(--line2);
   background: transparent;
   color: inherit;
 }
@@ -38,5 +40,5 @@
 .share-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: var(--s1);
 }

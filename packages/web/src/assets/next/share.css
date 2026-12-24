@@ -9,14 +9,14 @@ body {
 .shared {
   max-width: 46rem;
   margin: 0 auto;
-  padding: 1.5rem 1rem 4rem;
+  padding: var(--s5) var(--s4) 4rem;
   display: grid;
-  gap: 1.5rem;
+  gap: var(--s5);
 }
 
 .shared-head h1 {
-  margin: 0.25rem 0;
-  font-size: 1.5rem;
+  margin: var(--s1) 0;
+  font-size: var(--fs5);
   overflow-wrap: anywhere;
 }
 
@@ -25,7 +25,7 @@ body {
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.5rem;
+  gap: var(--s2);
 }
 
 .shared-files details > summary {
@@ -34,47 +34,49 @@ body {
 }
 
 .shared-diff {
-  margin: 0.5rem 0 0;
-  padding: 0.5rem;
+  margin: var(--s2) 0 0;
+  padding: var(--s2);
   overflow-x: auto;
-  font: 0.8125rem / 1.45 var(--mono, ui-monospace, monospace);
+  font-family: var(--mono);
+  font-size: var(--fs2);
+  line-height: 1.45;
   white-space: pre;
-  border-radius: 6px;
-  background: color-mix(in srgb, currentColor 6%, transparent);
+  border-radius: var(--r);
+  background: var(--code);
 }
 
 .shared-diff .is-add {
-  color: var(--good, #2f8f4e);
+  color: var(--st-done);
 }
 
 .shared-diff .is-del {
-  color: var(--bad, #c0392b);
+  color: var(--st-fail);
 }
 
 .shared-say {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--s3);
 }
 
 .shared-say label {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--s1);
 }
 
 .shared-say input,
 .shared-say textarea {
   font: inherit;
-  padding: 0.5rem;
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  padding: var(--s2);
+  border-radius: var(--r);
+  border: 1px solid var(--line2);
   background: transparent;
   color: inherit;
 }
 
 .shared-passage {
   margin: 0;
-  padding-left: 0.75rem;
-  border-left: 3px solid color-mix(in srgb, currentColor 30%, transparent);
+  padding-left: var(--s3);
+  border-left: 3px solid var(--line2);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 8rem;
