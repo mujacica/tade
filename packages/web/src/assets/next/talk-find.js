@@ -12,9 +12,6 @@ const FOUND_PAGE = 20
 const BUSY_MS = 1_000
 const BUSY_TRIES = 5
 
-/** Wait this long. */
-const waited = (ms) => new Promise((done) => setTimeout(done, ms))
-
 /** Whose line it is, in Find. */
 const NAMED = { asked: 'You', tool: 'Step' }
 
@@ -49,7 +46,7 @@ export function finderOf(on) {
       for (let tries = 0; ; tries += 1) {
         const got = await ask('GET', `/api/chat/find?${query}`, undefined, quit.signal)
         if (got.body?.why !== 'busy' || tries === BUSY_TRIES || quit.signal.aborted) return got
-        await waited(BUSY_MS)
+        await new Promise((done) => setTimeout(done, BUSY_MS))
       }
     }
     async function more() {
@@ -126,30 +123,44 @@ export function finderOf(on) {
   }
 
   // What agents said comes before it, read with this file rather than the page (`withAgents`).
-  return { search: withAgents(ask, search), busy: () => finding !== null }
+  return { search: withAgents(ask, search, good), busy: () => finding !== null }
 }
 
-/** Find's deep look, with what agents said (`/api/said`) before it: each opens its agent's own. */
-export function withAgents(ask, search) {
+/**
+ * Find's deep look, with what agents said (`/api/said`) before it: each opens its agent's own. One
+ * `good` refuses failed the look — never nothing found — and Try again asks again (`lookedSaid`'s
+ * words: the first visit has no room for more). A line's key keeps task and number apart.
+ */
+export function withAgents(ask, search, good) {
   return (typed, heard) => {
     const quit = new AbortController()
     let agents = []
     let said = { rows: [] }
-    const tell = () => quit.signal.aborted || heard({ ...said, rows: [...agents, ...said.rows] })
-    ask('GET', `/api/said?q=${encodeURIComponent(typed)}`, undefined, quit.signal).then((got) => {
-      agents = (got.body?.found ?? []).map((row) => ({
-        ...row,
-        key: row.task + row.n,
-        name: row.task,
-        group: 'Said',
-        looked: typed,
-      }))
-      tell()
-    })
+    let bad
+    const tell = () =>
+      quit.signal.aborted ||
+      heard({
+        ...said,
+        rows: [...agents, ...said.rows],
+        ...(bad && { done: false, failed: true }),
+      })
+    const look = () =>
+      ask('GET', `/api/said?q=${encodeURIComponent(typed)}`, undefined, quit.signal).then((got) => {
+        bad = !good(got)
+        agents = (got.body?.found ?? agents).map((row) => ({
+          ...row,
+          key: `${row.task}:${row.n}`,
+          name: row.task,
+          group: 'Said',
+          looked: typed,
+        }))
+        tell()
+      })
+    look()
     const inner = search(typed, (now) => {
       said = now
       tell()
     })
-    return { more: inner.more, stop: () => quit.abort(inner.stop()) }
+    return { more: () => inner.more(bad && look()), stop: () => quit.abort(inner.stop()) }
   }
 }
