@@ -192,7 +192,10 @@ and that record.
   passed, full run pending" — on the ACTIONS heading, in `checks_list` and in `tade checks`, never a
   green. **A selection that is most of the suite stands aside** rather than run under the
   related name: the script exits 77 with its reason last (`related-aside.ts`; a lockfile ran 40
-  minutes in the batch tree and timed out), the local runner records a `related` check's 77 as
+  minutes in the batch tree and timed out). Most is by files or by time, and the time is vitest's
+  results cache here or, in a checkout with none (every agent's box), the committed
+  `scripts/related-took.json` that `pnpm coverage --took` writes from a passing full run
+  (`tookOf`) — refresh it when the suite's heavy files move. The local runner records a `related` check's 77 as
   `skipped` (`STANDS_ASIDE`, `stoodAside`, `asideSaid`) and anything else's as red, `quickLook`
   lets the commit through on the hook, bring-together goes to the full checks, and it is said as
   *related tests stood aside, full run pending*. `paths`, each `shellQuote`d and nothing that starts with `-`, narrow the related check, and

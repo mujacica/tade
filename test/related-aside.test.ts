@@ -1,7 +1,16 @@
 import { spawnSync } from 'node:child_process'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { STANDS_ASIDE, standsAside, timeShare, tookFrom } from '../scripts/related-aside.ts'
+import {
+  STANDS_ASIDE,
+  standsAside,
+  timeShare,
+  tookFrom,
+  tookFromRecord,
+  tookOf,
+  tookRecord,
+} from '../scripts/related-aside.ts'
 
 // When the tests a change touches are most of the suite, `pnpm test:related`
 // stands aside for the full checks rather than run them under the related name
@@ -101,6 +110,59 @@ describe('what the tests took', () => {
     expect([...tookFrom([cache, '{ not json', 'null', '{"projects":3}'])]).toEqual([
       ['test/a.test.ts', 1200.5],
     ])
+  })
+
+  // A box is a fresh checkout and has no results cache, so the time rule
+  // weighed nothing there: a change reaching the suite's heaviest tenth ran
+  // 37 minutes. The committed record is what it weighs by instead.
+  it('weighs by the committed record where vitest has recorded nothing here', () => {
+    const suite = tests(90)
+    const heavy = suite.slice(0, 30)
+    const record = tookRecord(
+      {
+        testResults: suite.map((test) => ({
+          name: join(ROOT, test),
+          startTime: 1_000,
+          endTime: 1_000 + (heavy.includes(test) ? 9_000 : 500),
+        })),
+      },
+      ROOT,
+    )
+    const took = tookOf([], record)
+    expect(standsAside({ all: undefined, related: heavy, named: [], tests: suite, took })).toMatch(
+      /took 90% of the suite's time when they last ran/,
+    )
+    // vitest's own record here wins whole, never mixed with another machine's.
+    const cache = JSON.stringify({ projects: { '': { files: { [suite[0]!]: { duration: 5 } } } } })
+    expect([...tookOf([cache], record)]).toEqual([[suite[0], 5]])
+    expect(tookOf([], undefined).size).toBe(0)
+  })
+
+  it('writes the record sorted, in whole milliseconds, and leaves out what was not timed', () => {
+    const record = tookRecord(
+      {
+        testResults: [
+          { name: join(ROOT, 'test/b.test.ts'), startTime: 10, endTime: 1_210.6 },
+          { name: join(ROOT, 'test/a.test.ts'), startTime: 0, endTime: 40 },
+          { name: join(ROOT, 'test/c.test.ts'), startTime: 5 },
+          { startTime: 0, endTime: 1 },
+        ],
+      },
+      ROOT,
+    )
+    expect(record).toBe('{\n  "test/a.test.ts": 40,\n  "test/b.test.ts": 1201\n}\n')
+    expect([...tookFromRecord(record)]).toEqual([
+      ['test/a.test.ts', 40],
+      ['test/b.test.ts', 1201],
+    ])
+    expect(tookRecord({}, ROOT)).toBe('{}\n')
+  })
+
+  it('reads nothing out of a record not in its shape', () => {
+    for (const text of [undefined, '', '{ not json', 'null', '[1]', '7']) {
+      expect(tookFromRecord(text).size).toBe(0)
+    }
+    expect([...tookFromRecord('{"a": 3, "b": "slow", "c": -1, "d": null}')]).toEqual([['a', 3]])
   })
 })
 

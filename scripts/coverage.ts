@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process'
-import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gate, REPORT_NAME } from './coverage-report.ts'
+import { TOOK_RECORD, tookRecord } from './related-aside.ts'
 import {
   BLOBS,
   blobName,
@@ -17,6 +18,10 @@ import {
 //
 //   pnpm coverage            the suite with coverage, then the floors
 //   pnpm coverage --table    …and print every package, not just what is wrong
+//   pnpm coverage --took     …and, when it passed, write what each test file
+//                            took to `scripts/related-took.json`, which is what
+//                            a related run weighs by where vitest has no record
+//                            of its own (`related-aside.ts`): commit it
 //
 // And in CI, split (`scripts/shards.ts` says how and why):
 //
@@ -26,7 +31,8 @@ import {
 //                            floors is red for reasons that are not a change
 //   node scripts/coverage.ts --merge <dir>
 //                            the shards' blobs merged, every file's duration,
-//                            then the floors on the merged coverage
+//                            then the floors on the merged coverage (and
+//                            `--took` writes the record from the merge)
 //
 // This is what the `tests` check runs, so coverage is measured wherever the
 // gate is: on your machine, in `pnpm check`, and in CI. It costs nothing —
@@ -44,6 +50,7 @@ const REPORT = `coverage/${REPORT_NAME}`
 
 const args = process.argv.slice(2)
 const showTable = args.includes('--table')
+const writeTook = args.includes('--took')
 const vitest = fileURLToPath(new URL('../node_modules/vitest/vitest.mjs', import.meta.url))
 // `fileURLToPath` and not `.pathname`, which percent-encodes: a checkout in a
 // folder with a space in it would look for a report nothing wrote.
@@ -53,6 +60,22 @@ const report = fileURLToPath(new URL(`../${REPORT}`, import.meta.url))
 function suite(vitestArgs: string[], then: (code: number) => void): void {
   const child = spawn(process.execPath, [vitest, ...vitestArgs], { cwd: ROOT, stdio: 'inherit' })
   child.on('exit', (code, signal) => then(signal === null ? (code ?? 1) : 1))
+}
+
+// Beside the blobs and not in `coverage/`, which a run with coverage empties first.
+const durations = join(ROOT, `${BLOBS}-durations.json`)
+
+/**
+ * Write the record of what each file took, from a whole suite that passed:
+ * a failed run's times are its timeouts. Asked for by `--took` only, because a
+ * run that rewrote a committed file would change the tree it was a run about.
+ */
+function recordTook(read: JsonReport): void {
+  if (!writeTook || read.success === false) return
+  writeFileSync(join(ROOT, TOOK_RECORD), tookRecord(read, ROOT))
+  process.stdout.write(
+    `\nWrote what each of ${read.testResults?.length ?? 0} test files took to ${TOOK_RECORD}: commit it, and a related run where vitest has no record weighs by it.\n`,
+  )
 }
 
 // `--report <path>` gates an existing report instead of running the suite,
@@ -75,8 +98,6 @@ if (given >= 0) {
     process.stdout.write(`\nNothing merged from ${dir}: ${problem}\n\n`)
     process.exit(1)
   }
-  // Beside the blobs and not in `coverage/`, which the merge empties first.
-  const durations = join(ROOT, `${BLOBS}-durations.json`)
   // An earlier merge's report read as this one's would name the wrong times.
   rmSync(durations, { force: true })
   suite(
@@ -97,6 +118,7 @@ if (given >= 0) {
       if (read) process.stdout.write(`\n${durationLines(read, ROOT).join('\n')}\n`)
       // Either saying a test failed is enough: the merge's exit, or its report.
       if (code !== 0 || read?.success === false) process.exit(code || 1)
+      if (read) recordTook(read)
       process.exitCode = gate(ROOT, report, showTable)
     },
   )
@@ -104,6 +126,8 @@ if (given >= 0) {
   process.stdout.write(`\n${shard}\n\n`)
   process.exit(1)
 } else if (shard) {
+  if (writeTook)
+    process.stdout.write('\nA shard times a quarter of the suite, so --took waits for --merge.\n')
   mkdirSync(join(ROOT, BLOBS), { recursive: true })
   suite(
     [
@@ -117,10 +141,25 @@ if (given >= 0) {
     (code) => process.exit(code),
   )
 } else {
-  suite(['run', '--coverage.enabled'], (code) => {
+  if (writeTook) rmSync(durations, { force: true })
+  const timed = writeTook
+    ? ['--reporter=default', '--reporter=json', `--outputFile.json=${durations}`]
+    : []
+  suite(['run', '--coverage.enabled', ...timed], (code) => {
     // A coverage number off a suite that did not pass is a number about which
     // tests ran, so it is not reported at all: the failures above are the news.
     if (code !== 0) process.exit(code)
+    if (writeTook) {
+      let read: JsonReport | null = null
+      try {
+        read = JSON.parse(readFileSync(durations, 'utf8')) as JsonReport
+      } catch {
+        process.stdout.write(
+          `\nNo record of what each file took: vitest wrote no report at ${durations}.\n`,
+        )
+      }
+      if (read) recordTook(read)
+    }
     process.exitCode = gate(ROOT, report, showTable)
   })
 }
