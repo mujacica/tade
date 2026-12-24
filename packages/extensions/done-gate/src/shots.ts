@@ -35,6 +35,27 @@ export function runnerInstall(dir: string): string {
   return `npm install --prefix ${dir} playwright@${PLAYWRIGHT_AT} axe-core@${AXE_CORE} && ${dir}/node_modules/.bin/playwright install chromium`
 }
 
+/**
+ * Everything a run needs in the runner folder, as one command: the pinned
+ * Playwright and axe-core that shoot, the pinned Playwright MCP the checker's
+ * browser is, and each one's Chromium — Playwright's, and the headless shell
+ * the MCP starts, which is its own Playwright's and a different build. What
+ * the Install Playwright button types, in front of somebody.
+ */
+export function wholeInstall(dir: string, mcpAt: string): string {
+  const at = shellWord(dir)
+  return [
+    `npm install --prefix ${at} playwright@${PLAYWRIGHT_AT} axe-core@${AXE_CORE} @playwright/mcp@${mcpAt}`,
+    `${shellWord(join(dir, 'node_modules', '.bin', 'playwright'))} install chromium`,
+    `${shellWord(join(dir, 'node_modules', '.bin', 'playwright-mcp'))} install-browser --only-shell chromium`,
+  ].join(' && ')
+}
+
+/** A path as one word in sh, bash, zsh and fish: as it is where it needs no quoting. */
+export function shellWord(path: string): string {
+  return /^[\w@%+=:,./~-]+$/.test(path) ? path : `'${path.replace(/'/g, `'\\''`)}'`
+}
+
 /** Tade's own harness, where a project is Tade. */
 export const TADE_HARNESS = 'packages/web/scripts/browser-desk.ts'
 

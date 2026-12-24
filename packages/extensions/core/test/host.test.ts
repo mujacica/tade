@@ -1060,6 +1060,62 @@ describe('changing extensions while the window is open', () => {
   })
 })
 
+describe('a setup fixed on this machine, while the window is open', () => {
+  // `ready()` reads files: a program installed since it was last asked — by
+  // the extension's own install button or by hand — is a setup no longer
+  // missing, and nothing that reads it may go on saying it is.
+  const look = { project: 'shop', input: {}, since: null, turnedOn: '2026-09-15T08:00:00.000Z' }
+  const installedAt = () => {
+    let there = false
+    return {
+      install: () => {
+        there = true
+      },
+      extra: {
+        ready: () => (there ? null : 'the forecast program is not installed'),
+        install: () => (there ? null : { title: 'Install it', command: 'echo installing' }),
+      } satisfies Partial<TadeExtension>,
+    }
+  }
+
+  it('offers its install command only while it needs setting up', async () => {
+    const machine = installedAt()
+    const loaded = await host({ city: 'Vienna' }, machine.extra)
+    expect(loaded.list()[0]).toMatchObject({
+      state: 'needs setup',
+      install: { title: 'Install it', command: 'echo installing' },
+    })
+    expect((await host({ city: 'Vienna' })).list()[0]?.install).toBeNull()
+  })
+
+  it('is ready once asked again, without a start or a change of settings', async () => {
+    const machine = installedAt()
+    const loaded = await host({ city: 'Vienna' }, machine.extra)
+    machine.install()
+    // Stale until asked: nothing polls it.
+    expect(loaded.list()[0]?.state).toBe('needs setup')
+    await loaded.askReady('weather')
+    expect(loaded.list()[0]).toMatchObject({ state: 'ready', problem: null, install: null })
+    expect(loaded.watches()[0]?.problem).toBeNull()
+  })
+
+  it('asks again before a look, so a watch whose program was installed by hand looks', async () => {
+    const machine = installedAt()
+    const loaded = await host({ city: 'Vienna', raining: true }, machine.extra)
+    await expect(loaded.look('weather.rain', look)).rejects.toThrow(/not installed/)
+    machine.install()
+    await expect(loaded.look('weather.rain', look)).resolves.toMatchObject({
+      found: [{ key: 'rain-shop' }],
+    })
+  })
+
+  it('leaves what is off as it is: asking again is not turning on', async () => {
+    const loaded = await host({ city: 'Vienna', enabled: false })
+    await loaded.askReady()
+    expect(loaded.list()[0]?.state).toBe('off')
+  })
+})
+
 describe('a key an extension asks for', () => {
   it('is read from the environment first, whatever is written down', async () => {
     const loaded = await host({ city: 'Vienna', key: 'pasted' }, withKey(), {

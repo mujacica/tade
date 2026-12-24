@@ -30,13 +30,16 @@ export interface WatchTurning {
  */
 export function watchTools(wire: Wiring, schedules: WatchTurning): WatchTools {
   return {
-    watches: async (find) =>
-      watchesListed({
+    watches: async (find) => {
+      // Asked again first: a program installed since is a watch that can look.
+      await wire.opts.extensions?.askReady()
+      return watchesListed({
         offers: wire.opts.extensions?.watches() ?? [],
         projects: Object.keys(wire.opts.config.projects),
         watching: (watch, project) => schedules.watching(watch, project),
         find,
-      }),
+      })
+    },
     change: async (req) => askedWatch(wire, schedules, req),
   }
 }

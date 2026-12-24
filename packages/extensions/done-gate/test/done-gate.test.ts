@@ -11,7 +11,13 @@ import { mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { askOf, askWords } from '../src/ask.ts'
 import { accountDir, accountName, claudeSaid, promptOf } from '../src/checker.ts'
 import { copyPoints, wordsIn } from '../src/copy.ts'
-import { doneGateExtension, finishedIn, goingNow, watchesProject } from '../src/extension.ts'
+import {
+  doneGateExtension,
+  finishedIn,
+  goingNow,
+  INSTALL_TITLE,
+  watchesProject,
+} from '../src/extension.ts'
 import { CHECK, runGate } from '../src/gate.ts'
 import { DIGESTS, detect, engineProblem, tellsOf } from '../src/impeccable.ts'
 import { forgetJournals, journalLines } from '../src/journal.ts'
@@ -26,7 +32,15 @@ import {
   startsFor,
   startsSince,
 } from '../src/record.ts'
-import { chosen, previewOf, shoot, shootCommand, sizeOf } from '../src/shots.ts'
+import {
+  chosen,
+  previewOf,
+  shellWord,
+  shoot,
+  shootCommand,
+  sizeOf,
+  wholeInstall,
+} from '../src/shots.ts'
 import { globRegExp, patternsOf, UI_PATTERNS, uiFiles } from '../src/ui.ts'
 import {
   checkOf,
@@ -153,6 +167,71 @@ describe('on and off', () => {
     expect(watchesProject({ projects: [] }, 'shop')).toBe(true)
     expect(watchesProject({ projects: ['site'] }, 'shop')).toBe(false)
     expect(watchesProject({ projects: ['site', 'shop'] }, 'shop')).toBe(true)
+  })
+})
+
+describe('setting it up: the runner, installed from a button', () => {
+  // Turned on with `claude` on PATH and no runner: what is missing is the
+  // runner, which one pinned command installs, so the page offers a button.
+  const home = tmp('tade-dg-setup-')
+  fakeClaude(join(home, 'bin'), { points: [] })
+  const env = { PATH: `${join(home, 'bin')}:/usr/bin:/bin` }
+  const dir = join(home, 'the runner')
+  const load = () =>
+    ExtensionHost.load({
+      builtin: [doneGateExtension],
+      config: { extensions: { 'done-gate': { enabled: true, runner: dir } }, projects: {} },
+      home,
+      env,
+    })
+
+  it('needs setting up while the runner is missing, and offers the whole pinned install', async () => {
+    const host = await load()
+    const [loaded] = host.list()
+    expect(loaded?.state).toBe('needs setup')
+    expect(loaded?.install).toEqual({ title: INSTALL_TITLE, command: wholeInstall(dir, '0.0.88') })
+    // What it says points at the button, with the line the button types.
+    expect(loaded?.problem).toContain(INSTALL_TITLE)
+    expect(loaded?.problem).toContain(loaded?.install?.command)
+    // The watch says the same, rather than a bare command to type.
+    expect(host.watches()[0]?.problem).toContain(INSTALL_TITLE)
+  })
+
+  it('installs the MCP, Playwright and both Chromiums into the folder, quoted as one word', () => {
+    const line = wholeInstall(dir, '0.0.88')
+    expect(line).toContain(
+      `--prefix ${shellWord(dir)} playwright@1.64.1 axe-core@4.14.0 @playwright/mcp@0.0.88`,
+    )
+    expect(line).toContain(
+      `${shellWord(join(dir, 'node_modules', '.bin', 'playwright'))} install chromium`,
+    )
+    // The headless shell the MCP starts is its own Playwright's build, so the MCP installs it.
+    expect(line).toContain("playwright-mcp' install-browser --only-shell chromium")
+    expect(shellWord('/plain/path')).toBe('/plain/path')
+    expect(shellWord("/it's here")).toBe(`'/it'\\''s here'`)
+  })
+
+  it('is ready once the runner is there, asked again — no new start, no new settings', async () => {
+    const host = await load()
+    expect(host.list()[0]?.state).toBe('needs setup')
+    mkdirSync(join(dir, 'node_modules', '.bin'), { recursive: true })
+    writeFileSync(join(dir, 'node_modules', '.bin', 'playwright-mcp'), '#!/bin/sh\n')
+    // Installed by hand, behind the window's back: what it says is stale until asked.
+    expect(host.list()[0]?.state).toBe('needs setup')
+    await host.askReady('done-gate')
+    expect(host.list()[0]).toMatchObject({ state: 'ready', problem: null, install: null })
+    expect(host.watches()[0]?.problem).toBeNull()
+  })
+
+  it('offers no install where what is missing is Claude Code, which no command here fixes', async () => {
+    const host = await ExtensionHost.load({
+      builtin: [doneGateExtension],
+      config: { extensions: { 'done-gate': { enabled: true, runner: dir } }, projects: {} },
+      home,
+      env: { PATH: '/nonexistent' },
+    })
+    expect(host.list()[0]).toMatchObject({ state: 'needs setup', install: null })
+    expect(host.list()[0]?.problem).toMatch(/claude/)
   })
 })
 

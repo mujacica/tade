@@ -62,7 +62,13 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
   because a check proposed by a judge changes how a project checks itself. It may only ever **hold**
   — there is no value that hurries work a watch would otherwise have made.
 - **`ready()` never touches the network** — it runs before the window opens. Return what to do
-  ("set $SENTRY_AUTH_TOKEN…"), not that something failed.
+  ("set $SENTRY_AUTH_TOKEN…"), not that something failed. It reads files, so it is **asked
+  again** (`askReady`) before every look, when the Extensions page or `tade_watches` reads it, and
+  after an install — a program installed by hand stops being reported missing without a restart.
+- **What a command installs is a button, not a sentence to copy** (`install()`): while it needs
+  setting up, return the one pinned command; the window types it in a terminal in front of the
+  person (`Machine.runWatched`), reads how it ended and asks `ready()` again. Null where no command
+  fixes it (a sign-in). The done-gate's runner is the example.
 - **Say how it is used, in `workflow`.** A few lines for a person, each one way it is actually
   reached for, in the order somebody would meet them — shown on its page in Extensions, unedited.
   `description` is one sentence and `orchestrator()` / `agents()` are written for models; this is

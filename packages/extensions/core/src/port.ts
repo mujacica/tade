@@ -268,6 +268,18 @@ export interface ExtensionSetup {
 }
 
 /**
+ * The one command that puts on this machine what an extension is missing, for
+ * a button beside its setup. Never run behind anybody's back: the window types
+ * it into a terminal put in front of somebody, as an update is.
+ */
+export interface ExtensionInstall {
+  /** As the button says it: "Install Playwright". */
+  title: string
+  /** Exactly what is typed, shown before it is pressed. */
+  command: string
+}
+
+/**
  * A tool call an agent is held at, offered for a second reading.
  *
  * Tade has already made up its own mind about it — `decided` is what its rules
@@ -785,6 +797,12 @@ export interface TadeExtension {
    * a program to install. Null when it can. Never throws.
    */
   ready?(ctx: ExtensionContext): Promise<string | null> | string | null
+  /**
+   * Where what `ready()` says is missing is a program a command installs: that
+   * command, offered as a button while it needs setting up. Null when what is
+   * missing is not something a command fixes. Files looked at, never the network.
+   */
+  install?(ctx: ExtensionContext): ExtensionInstall | null
   tools?: readonly ExtensionTool[]
   actions?: readonly ExtensionAction[]
   /** Work it can watch for, on a clock. Offered; nothing is watched until someone turns one on. */

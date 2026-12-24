@@ -13,7 +13,7 @@ import {
 } from '@tade/extensions-core'
 import { askOf } from './ask.ts'
 import { changedFiles } from './changes.ts'
-import { accountName, mcpBin, mcpInstall } from './checker.ts'
+import { accountName, mcpBin, PLAYWRIGHT_MCP_AT } from './checker.ts'
 import { type GateRun, recordRow, runGate } from './gate.ts'
 import { assetFor, ENGINE, enginePath, installLine } from './impeccable.ts'
 import { journalLines } from './journal.ts'
@@ -28,7 +28,7 @@ import {
   startsSince,
   writeLine,
 } from './record.ts'
-import { runnerDir, runnerInstall } from './shots.ts'
+import { runnerDir, wholeInstall } from './shots.ts'
 import { patternsOf, uiFiles } from './ui.ts'
 import { overruledCheck, type Point, pointsOf, wanting, wantingLines } from './verdict.ts'
 
@@ -245,9 +245,24 @@ export function readyProblem(ctx: ExtensionContext): string | null {
   }
   const runner = runnerDir(ctx)
   if (!existsSync(mcpBin(runner))) {
-    return `the pinned Playwright MCP is not installed: ${mcpInstall(runner)}`
+    return `the pinned Playwright MCP is not installed in ${runner}: press ${INSTALL_TITLE} on the Done-gate's page in Extensions, which runs \`${wholeInstall(runner, PLAYWRIGHT_MCP_AT)}\` in a terminal in front of you`
   }
   return null
+}
+
+/** What the button says. */
+export const INSTALL_TITLE = 'Install Playwright'
+
+/**
+ * The button beside the setup, while what is missing is the runner: the whole
+ * pinned install into the runner folder. Claude Code missing is not something
+ * a command here fixes — it is signed in as your agents are — so it offers none.
+ */
+export function installOf(ctx: ExtensionContext): { title: string; command: string } | null {
+  const runner = runnerDir(ctx)
+  if (!located('claude', ctx.env).includes('/')) return null
+  if (existsSync(mcpBin(runner))) return null
+  return { title: INSTALL_TITLE, command: wholeInstall(runner, PLAYWRIGHT_MCP_AT) }
 }
 
 export const doneGateExtension: TadeExtension = {
@@ -367,6 +382,7 @@ export const doneGateExtension: TadeExtension = {
     },
   ],
   ready: (ctx) => readyProblem(ctx),
+  install: (ctx) => installOf(ctx),
   tools: [
     {
       name: 'done_gate_status',
@@ -488,7 +504,7 @@ export const doneGateExtension: TadeExtension = {
     guide: [
       'It runs on this machine: Claude Code as the account your agents use, and two pinned programs under Tade’s home.',
       `Impeccable’s free detector, engine ${ENGINE}, checked against its digest before every run: \`${installLine(enginePath(ctx), assetFor(process.platform, process.arch) ?? 'impeccable-darwin-arm64')}\``,
-      `Playwright and Playwright MCP: \`${runnerInstall(runnerDir(ctx))} && ${mcpInstall(runnerDir(ctx))}\``,
+      `Playwright, Playwright MCP and their Chromium, into the runner folder — ${INSTALL_TITLE} runs it in a terminal in front of you: \`${wholeInstall(runnerDir(ctx), PLAYWRIGHT_MCP_AT)}\``,
       'Each project needs a way to shoot itself into $DONE_GATE_SHOTS; Tade’s own is found by itself.',
     ],
     fields: [

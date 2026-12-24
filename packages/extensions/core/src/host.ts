@@ -24,6 +24,7 @@ import type {
   ExecResult,
   ExtensionAction,
   ExtensionContext,
+  ExtensionInstall,
   ExtensionSetting,
   ExtensionWorkbench,
   JsonSchema,
@@ -96,6 +97,11 @@ export interface LoadedExtension {
   problem: string | null
   tools: { name: string; description: string; for: readonly Audience[] }[]
   actions: readonly ExtensionAction[]
+  /**
+   * The command that installs what it is missing, while it needs setting up
+   * and says one (`TadeExtension.install`); null otherwise.
+   */
+  install?: ExtensionInstall | null
   /** Keys under `extensions.<name>` it does not read: a typo, most likely. */
   unknownSettings: string[]
 }
@@ -467,6 +473,7 @@ export class ExtensionHost {
           for: tool.for,
         })),
         actions: extension?.actions ?? [],
+        install: null,
         unknownSettings: extension ? unknownSettings(extension, settings) : [],
       }
       if (!extension) {
@@ -514,6 +521,7 @@ export class ExtensionHost {
       unknownSettings: unknownSettings(extension, settings),
       state: 'ready' as ExtensionState,
       problem: null,
+      install: null,
     }
     // A brokered one was only ever handed over because a person turned its server on: one switch,
     // and it is `mcp.servers.<name>.enabled`, which is `useServers`'s to read. Asking a second
@@ -540,7 +548,31 @@ export class ExtensionHost {
       `${extension.name} did not say whether it is ready, so it is treated as not`,
       stopAt(undefined),
     ).catch((err: unknown) => why(err))
-    entry.loaded = needs ? { ...base, state: 'needs setup', problem: needs } : base
+    entry.loaded = needs
+      ? {
+          ...base,
+          state: 'needs setup',
+          problem: needs,
+          install: safely(() => extension.install?.(entry.ctx) ?? null, null),
+        }
+      : base
+  }
+
+  /**
+   * Ask whether it is ready again, with the settings it already has: what
+   * `ready()` reads is files on this machine, and a program installed since —
+   * by its install button or by hand — is a setup that is no longer missing.
+   * Only what was ready or needed setting up moves: off, broken and not
+   * imported are each a start away. Asked before a look, after an install and
+   * when the page or the orchestrator reads it, never on a clock.
+   */
+  async askReady(name?: string): Promise<void> {
+    for (const entry of this.entries) {
+      if (name !== undefined && entry.extension.name !== name) continue
+      if (!entry.imported) continue
+      if (entry.loaded.state !== 'ready' && entry.loaded.state !== 'needs setup') continue
+      await this.evaluate(entry, entry.ctx.settings)
+    }
   }
 
   /**
@@ -1085,6 +1117,10 @@ export class ExtensionHost {
       rang?: readonly string[]
     },
   ): Promise<Looked> {
+    // Asked again first: a program installed since the last answer is a watch
+    // that can look now, and one gone is a look that would fail for a reason.
+    const called = this.watchCalled(id)
+    if (!('problem' in called)) await this.askReady(called.entry.extension.name)
     const one = this.watchingWith(id, request)
     const { since, turnedOn } = request
     const rang = request.rang === undefined ? {} : { rang: request.rang }
