@@ -138,6 +138,9 @@ declare module '*/assets/said-history.js' {
 declare module '*/assets/next/said-keys.js' {
   export function searchSaid(search: { query: string; missing: boolean } | null): string
   export function keyName(event: unknown): string | undefined
+  export const DOCK_KEYS: string
+  export function dockSendOn(input: unknown, send: unknown): void
+  export function sendsNow(event: unknown): boolean
   export function historyOf(lines: readonly unknown[]): string[]
   export function saidKeysOf(
     input: unknown,

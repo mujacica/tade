@@ -764,6 +764,16 @@ describe('a message to it', () => {
     expect(page.posts().at(-1)?.body).not.toHaveProperty('now')
   })
 
+  it('says its keys where somebody asks: on its send press and to a screen reader', async () => {
+    const page = pane({ [WORKING]: deskWork() })
+    await page.open('refill-limiter')
+    const send = page.node.querySelector('.dock button[type="submit"]') as StillElement
+    expect(send.getAttribute('title')).toBe(
+      'Send (Enter) · read it now, stopping its turn (Ctrl+Enter or Ctrl+S) · new line (Shift+Enter)',
+    )
+    expect(page.input.getAttribute('aria-keyshortcuts')).toBe('Enter Control+Enter Control+S')
+  })
+
   it('is kept for each agent, and one too long is never sent', async () => {
     const page = pane({ [WORKING]: deskWork() })
     await page.open('refill-limiter')

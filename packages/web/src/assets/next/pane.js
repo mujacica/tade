@@ -23,7 +23,7 @@ import { handButtonOf, handLineOf } from './hand-line.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
 import { paneFrame } from './pane-later.js'
 import { HOME, pathOf, shellPlace, timelinePlace, treePlace } from './place.js'
-import { historyOf, saidKeysOf, sendsNow } from './said-keys.js'
+import { dockSendOn, historyOf, saidKeysOf, sendsNow } from './said-keys.js'
 import { boxesOf, boxName } from './unsent.js'
 import { agoSaid, STEER_MOST } from './words.js'
 
@@ -400,7 +400,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       attrs: { rows: '1', 'aria-label': 'Say something to this agent', enterkeyhint: 'send' },
     })
     const send = button('', { kind: 'send', icon: 'send', label: 'Send' })
-    send.setAttribute('type', 'submit')
+    dockSendOn(input, send)
     const came = el('p', { class: 'came', attrs: { role: 'status' } })
     came.hidden = true
     const long = el('p', { class: 'came', attrs: { role: 'status' } })

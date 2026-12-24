@@ -37,6 +37,21 @@ export function keyName(event) {
   }[event.key]
 }
 
+/** An agent's box's keys, in words: on its send press, where a pointer rests (`pane.js`). */
+export const DOCK_KEYS =
+  'Send (Enter) · read it now, stopping its turn (Ctrl+Enter or Ctrl+S) · new line (Shift+Enter)'
+
+/**
+ * An agent's box's send press, the form's own, with the box's keys said where somebody asks — a
+ * pointer resting on the press, and a screen reader on the box — and nowhere drawn: nothing else
+ * on the page would tell of ctrl+enter.
+ */
+export function dockSendOn(input, send) {
+  send.setAttribute('type', 'submit')
+  input.setAttribute('aria-keyshortcuts', 'Enter Control+Enter Control+S')
+  send.setAttribute('title', DOCK_KEYS)
+}
+
 /** Whether a key sends the box to be read now: ctrl+enter, or ctrl+s, as in an agent's lane in the window. */
 export function sendsNow(event) {
   if (!event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return false
