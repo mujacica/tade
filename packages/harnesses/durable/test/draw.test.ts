@@ -588,14 +588,52 @@ describe('a long answer printed while it streamed', () => {
       (s) => signalled(s, { type: 'message_delta', text: head }, 1),
     ])
     const first = frame(screen, 80, 20, plain, 2)
-    expect(first.printed).toBeGreaterThan(1)
-    screen = { ...screen, printed: first.printed }
+    expect(first.print.length).toBeGreaterThan(0)
+    screen = { ...screen, printed: first.printed, part: first.part }
     screen = signalled(screen, { type: 'message', text: `${head} it on as a leftover.` }, 3)
     screen = signalled(screen, { type: 'turn_done', status: 'ok' }, 4)
     const after = frame(screen, 80, 20, plain, 5)
     const lines = plainOf([...first.print, ...after.print, ...after.live])
     expect(lines.join('\n')).toContain('it on as a leftover.')
     expect(lines.filter((line) => line.includes('Line 0.'))).toHaveLength(1)
+  })
+
+  it('goes on growing in place, as one reply with its cursor at the end, when a word is split', () => {
+    // Amir's lane: the reply overflowed the live rows mid-stream, and the delta after it began
+    // inside a word. Printing the streaming reply whole left `- s▍` behind for good and drew
+    // `● essions-v2-cto-brief.html` as a reply of its own.
+    const head = `${Array.from({ length: 30 }, (_, i) => `Line ${i}.`).join('\n\n')}\n\nFiles:\n- brief.md\n- s`
+    let screen = play([
+      (s) => drawn(s, { kind: 'you', text: 'go' }),
+      (s) => signalled(s, { type: 'turn_started' }, 0),
+    ])
+    const out: string[] = []
+    const draw = (now: number) => {
+      const next = frame(screen, 80, 20, plain, now)
+      screen = { ...screen, printed: next.printed, part: next.part }
+      out.push(...plainOf(next.print))
+      return next
+    }
+    screen = signalled(screen, { type: 'message_delta', text: head }, 1)
+    draw(1)
+    // Bookkeeping between the two halves of the word.
+    screen = signalled(screen, { type: 'usage', input: 10, output: 2 }, 2)
+    draw(2)
+    screen = signalled(screen, { type: 'message_delta', text: 'essions-v2-cto-brief.html' }, 3)
+    const growing = draw(3)
+    expect(plainOf(growing.live).join('\n')).toContain('- sessions-v2-cto-brief.html▍')
+    screen = signalled(screen, { type: 'message', text: `${head}essions-v2-cto-brief.html` }, 4)
+    screen = signalled(screen, { type: 'turn_done', status: 'ok' }, 5)
+    const last = draw(5)
+    const lines = [...out, ...plainOf(last.live)]
+    expect(screen.entries.filter((entry) => entry.kind === 'said')).toHaveLength(1)
+    expect(lines.filter((line) => line.startsWith('●'))).toHaveLength(1)
+    expect(lines.filter((line) => line.includes('Line 0.'))).toHaveLength(1)
+    expect(lines).toContain('  - sessions-v2-cto-brief.html')
+    expect(lines.join('\n')).not.toContain('▍')
+    // And it reads the same as the reply drawn from nothing, as a reopened lane draws it.
+    const whole = frame({ ...screen, printed: 0, part: 0 }, 80, 1_000, plain, 5)
+    expect(lines.slice(0, out.length)).toEqual(plainOf(whole.print).slice(0, out.length))
   })
 })
 

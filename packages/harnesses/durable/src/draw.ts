@@ -186,6 +186,12 @@ export interface Screen {
   entries: Entry[]
   /** How many entries are printed for good, above the part still drawn again. */
   printed: number
+  /**
+   * How many lines of the entry at `printed` are printed for good already: a reply taller than
+   * the live rows has its finished lines printed while it streams, and the rest goes on growing
+   * in place under them (`frame`).
+   */
+  part: number
   /** When the turn under way started, while it is. */
   thinking: number | null
   /** A tool call waiting on Tade to allow it: the line read back before approving. */
@@ -225,6 +231,7 @@ export function emptyScreen(cwd = '', named?: Readonly<Record<string, string>>):
   return {
     entries: [],
     printed: 0,
+    part: 0,
     thinking: null,
     held: null,
     typed: NOTHING_TYPED,
@@ -472,7 +479,7 @@ export function withStatus(screen: Screen, status: Status): Screen {
 
 /** Every call laid out, or folded again: the whole of it is printed anew (`lane.ts`). */
 export function toggled(screen: Screen): Screen {
-  return { ...screen, expanded: !screen.expanded, printed: 0 }
+  return { ...screen, expanded: !screen.expanded, printed: 0, part: 0 }
 }
 
 /** The banner at the top of the conversation, drawn in place until `bannerSettled` prints it. */
@@ -669,7 +676,9 @@ export function signalled(screen: Screen, said: Said, now: number): Screen {
       // What it only announced since the last call is part of this stretch, not an update.
       let end = settled.entries.length
       const announced: string[] = []
-      while (end - 1 >= settled.printed) {
+      // Never words partly printed already (`part`): what is on the terminal cannot be folded.
+      const fixed = settled.printed + (settled.part > 0 ? 1 : 0)
+      while (end - 1 >= fixed) {
         const one = settled.entries[end - 1]
         if (one?.kind !== 'said' || one.streaming || !chatter(one.text)) break
         announced.unshift(one.text.trim())
@@ -1264,6 +1273,8 @@ export interface Frame {
   print: string[]
   /** How many entries that prints, counted from the first. */
   printed: number
+  /** How many lines of the entry after those are printed for good too (`Screen.part`). */
+  part: number
   /** The lines drawn again in place at the bottom. */
   live: string[]
   /** Where the cursor goes: on the line you type on, after what is typed. */
@@ -1294,19 +1305,45 @@ export function frame(
   let printed = screen.printed
   while (printed < count && !moving(screen.entries[printed] as Entry, printed >= tail, working))
     printed++
+  // The lines of entries `from` to `to`, past those of the entry at `screen.printed` that are
+  // printed already (`part`).
   const linesOf = (from: number, to: number) =>
-    screen.entries
-      .slice(from, to)
-      .flatMap((_entry, i) => spaced(screen, from + i, width, paint, now))
+    screen.entries.slice(from, to).flatMap((_entry, i) => {
+      const lines = spaced(screen, from + i, width, paint, now)
+      return from + i === screen.printed ? lines.slice(screen.part) : lines
+    })
+  let part = printed === screen.printed ? screen.part : 0
   let live = linesOf(printed, count)
   while (live.length + footer.lines.length > room && printed < count) {
+    // Words still arriving are never printed whole: the next part of them would have nothing to
+    // join, and be drawn as a reply of its own under a cursor left behind for good (`- s▍`, then
+    // `● essions.html`). Their finished lines are printed, and the rest goes on growing in place.
+    const entry = screen.entries[printed] as Entry
+    if (entry.kind === 'said' && entry.streaming) {
+      const all = spaced(screen, printed, width, paint, now)
+      const over = live.length + footer.lines.length - room
+      // Never its last line, which is still growing and carries the cursor.
+      const cut = Math.min(part + over, all.length - 1)
+      if (cut > part) {
+        part = cut
+        live = [...all.slice(part), ...linesOf(printed + 1, count)]
+      }
+      break
+    }
     printed++
+    part = 0
     live = linesOf(printed, count)
   }
-  const print = linesOf(screen.printed, printed)
+  const partOf = (from: number) =>
+    part > from ? spaced(screen, printed, width, paint, now).slice(from, part) : []
+  const print =
+    printed === screen.printed
+      ? partOf(screen.part)
+      : [...linesOf(screen.printed, printed), ...partOf(0)]
   return {
     print,
     printed,
+    part,
     live: [...live, ...footer.lines],
     cursor: { row: live.length + footer.cursor, col: footer.col },
   }
