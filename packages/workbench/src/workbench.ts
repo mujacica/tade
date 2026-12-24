@@ -626,6 +626,8 @@ export class Workbench {
   private readonly stoppingBoxes = new Set<string>()
   /** Each boxed task's last bringing back, which the next waits for (`bringBack`): one a task. */
   private readonly bringing = new Map<string, Promise<void>>()
+  /** Each boxed task's last word on why its work was not brought back, said once until it changes (`bringingBack`). */
+  private readonly leftSaid = new Map<string, string>()
   /** Each account being removed, which a second removal joins (`removeAccount`): one an account. */
   private readonly removingAccounts = new Map<string, Promise<void>>()
   /** This machine's labels, once a task needed one (`needsUnmet`). */
@@ -3222,8 +3224,16 @@ export class Workbench {
     } catch (cause) {
       why = `${task}'s work in its box was not brought back: ${cause instanceof Error ? cause.message : String(cause)}`
     }
+    // Said once, not after every turn it stays so — nine identical lines in two
+    // minutes for one stuck task — and again once it was brought back between.
+    if (!why) {
+      this.leftSaid.delete(task)
+      return
+    }
+    if (this.leftSaid.get(task) === why) return
     // A journal that will not take it is a rejection: reported where nobody awaits it (`watchProcess`).
-    if (why) await this.log.append({ type: 'warning', task, detail: { message: why } })
+    await this.log.append({ type: 'warning', task, detail: { message: why } })
+    this.leftSaid.set(task, why)
   }
 
   /** `bringBack`'s fetch: null where it was brought back or there is nothing to bring, and otherwise why not. */

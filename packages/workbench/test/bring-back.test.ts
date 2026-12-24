@@ -155,6 +155,22 @@ describe('a boxed agent’s work', () => {
     expect(said[0]).toContain(`It is still in its box, at ${box}`)
   })
 
+  it('says why once, not after every turn it stays so, and again once it was brought back between', async () => {
+    runGit(repo.root, 'checkout', '-q', '-b', BRANCH)
+    commitInBox('one.txt')
+    await client.bringBack(TASK)
+    await client.bringBack(TASK)
+    await client.bringBack(TASK)
+    expect(await warnings()).toHaveLength(1)
+    // Brought back in between: the same trouble after is news again.
+    runGit(repo.root, 'checkout', '-q', 'main')
+    await client.bringBack(TASK)
+    runGit(repo.root, 'checkout', '-q', BRANCH)
+    commitInBox('two.txt')
+    await client.bringBack(TASK)
+    expect(await warnings()).toHaveLength(2)
+  })
+
   it('follows a branch its agent moved onto other work, where nothing would be lost by it', async () => {
     // The repository moves on, and the task's branch is made there: what it has is main's.
     const main = repo.commit('main moves on')
