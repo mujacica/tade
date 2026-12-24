@@ -916,9 +916,13 @@ a shell with `vim` open in it is the same situation as an agent that draws its o
     same comment — to an agent over `steerAgent`, the one whose change it is first; one a line,
     kept per review in memory and sent together. **The hunk is an agent's text**, so Tade is handed
     it above `THEIR_WORDS` (`ask`'s `about`) and only the words go under it and into `said`, where
-    `namedBy` reads authority. What could not be delivered stays kept and is said. The away view
-    sends its own as one `review` act, which the window says with the same `forAgent`
-    (`add-away-surface`).
+    `namedBy` reads authority. What could not be delivered stays kept and is said. **To an agent
+    that has stopped**, finished work too, Send opens it again where it left off and tells it then
+    (`Agents.tellReopening`, the away view's door too) — but only one told something before
+    (`toldAnything`): one never told anything keeps them and says why, because they would be its
+    first instruction. Send says it first (`sendSays`: `Send 2, reopening`, from the page's own
+    `reopen` in `ableOn`). The away view sends its own as one `review` act, which the window says
+    with the same `forAgent` (`add-away-surface`).
   - **A document a task produced is commented on by passage** (`Files.documentAt`, by the path the
     journal says it was handed over at, gives `Shown.document`): what is selected — or the line —
     is the passage (`selectedPassage`), the box says its first words (`commentWhere`), and every

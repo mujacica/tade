@@ -17,8 +17,10 @@ const DOC: Shown = {
   document: { task: 'app/plan', name: 'plan.md' },
 }
 
+type Came = 'told' | 'reopened' | 'untold' | 'nowhere' | 'busy'
+
 /** The window as `Comments` reaches it, with a file open and what its agent was told. */
-function windowWith(shown: Shown | null, refuse: Error | null = null) {
+function windowWith(shown: Shown | null, refuse: Error | null = null, came: Came = 'told') {
   let state: AppState = { ...initialState(), panel: filePanel(PATH, null, true) }
   const steered: { task: string; message: string }[] = []
   const asked: string[] = []
@@ -31,14 +33,6 @@ function windowWith(shown: Shown | null, refuse: Error | null = null) {
     },
     draw: () => {},
     now: () => 0,
-    opts: {
-      client: {
-        steerAgent: async (task: string, message: string) => {
-          if (refuse !== null) throw refuse
-          steered.push({ task, message })
-        },
-      },
-    },
   } as unknown as Wiring
   const comments = new Comments(wire, {
     shown: () => shown,
@@ -48,6 +42,13 @@ function windowWith(shown: Shown | null, refuse: Error | null = null) {
     },
     listening: () => true,
     remember: () => {},
+    // The door that opens a stopped agent again (`Agents.tellReopening`), as it answers.
+    tell: async (task, message) => {
+      if (refuse !== null) throw refuse
+      if (came === 'told' || came === 'reopened') steered.push({ task, message })
+      return came
+    },
+    reopens: (task, verb) => came === 'reopened' && task === 'app/plan' && verb === 'annotate',
   })
   /** The box written on a passage, kept as a press keeps it. */
   async function keep(text: string, line: number, words: string) {
@@ -104,5 +105,26 @@ describe('comments on a document, in the window', () => {
     await w.comments.send(reviewOf(DOC))
     expect(w.comments.count(reviewOf(DOC))).toBe(1)
     expect(JSON.stringify(w.state())).toContain('no agent running on app/plan')
+  })
+
+  it('open a stopped agent that was told before again, and say so before and after', async () => {
+    const w = windowWith(DOC, null, 'reopened')
+    await w.keep('Use SQLite for the index.', 3, 'Why?')
+    // Send says it opens it, before it is pressed.
+    expect(w.comments.panel()?.comments).toMatchObject({ total: 1, reopens: true })
+    await w.comments.send(reviewOf(DOC))
+    expect(w.steered).toHaveLength(1)
+    expect(w.comments.count(reviewOf(DOC))).toBe(0)
+    expect(JSON.stringify(w.state())).toContain('opened again where it left off')
+  })
+
+  it('keep them for an agent that was never told anything, which comments do not start', async () => {
+    const w = windowWith(DOC, null, 'untold')
+    await w.keep('Use SQLite for the index.', 3, 'Why?')
+    expect(w.comments.panel()?.comments).not.toHaveProperty('reopens')
+    await w.comments.send(reviewOf(DOC))
+    expect(w.steered).toEqual([])
+    expect(w.comments.count(reviewOf(DOC))).toBe(1)
+    expect(JSON.stringify(w.state())).toContain('never told anything')
   })
 })

@@ -722,6 +722,7 @@ declare module '*/assets/next/tree-line.js' {
     words: string,
   ): string
   export function commentsName(key: string): string
+  export function reopens(at: { agent: string; how?: string }): string
   export const REVIEW_MOST: number
   export const REVIEW_WORDS_MOST: number
   export const COMMENT_MOST: number

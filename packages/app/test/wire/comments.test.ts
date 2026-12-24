@@ -118,10 +118,22 @@ describe('the window, and a comment on a line of a change', () => {
   it('sends one straight to the agent whose change it is, chosen on the comment', async () => {
     const asked: string[] = []
     const steered: { task: string; message: string }[] = []
+    const opened: string[] = []
     client.steerAgent = async (task: string, message: string) => {
       steered.push({ task, message })
     }
+    // Its agent ran, was told what to do and has stopped: Send opens it again
+    // where it left off, and then tells it — never a start carrying the words.
+    client.reopenAgent = async (req) => {
+      opened.push(req.task)
+      return {} as never
+    }
     await openChange(asked)
+    await client.log.append({
+      type: 'run_started',
+      task: 'app/ledger',
+      detail: { adapter: 'durable', told: true },
+    })
 
     terminal.press('c')
     await until('the box', () => terminal.written.includes('On line 1'))
@@ -136,6 +148,7 @@ describe('the window, and a comment on a line of a change', () => {
     terminal.press('s')
 
     await until('the agent told', () => steered.length === 1)
+    expect(opened).toEqual(['app/ledger'])
     expect(steered[0]?.task).toBe('app/ledger')
     expect(steered[0]?.message).toContain('ledger.ts:1\n```diff')
     expect(steered[0]?.message).toContain('```\nuse the constant')
@@ -144,10 +157,12 @@ describe('the window, and a comment on a line of a change', () => {
     expect(await client.events({ types: ['said'] })).toEqual([])
   })
 
-  it('keeps a comment an agent could not be told, and says why', async () => {
+  it('keeps a comment for an agent never told anything, which it does not start, and says why', async () => {
     const asked: string[] = []
-    client.steerAgent = async (task: string) => {
-      throw new Error(`no agent running on ${task}`)
+    const opened: string[] = []
+    client.reopenAgent = async (req) => {
+      opened.push(req.task)
+      return {} as never
     }
     await openChange(asked)
     terminal.press('c')
@@ -160,8 +175,9 @@ describe('the window, and a comment on a line of a change', () => {
     // The reason in the conversation, which the panel was over.
     terminal.press('\x1b')
     await until('the reason', () =>
-      screenOf(terminal.written).some((row) => row.includes('no agent running on app/ledger')),
+      screenOf(terminal.written).some((row) => row.includes('never told anything')),
     )
+    expect(opened).toEqual([])
     // And still there to send, because nothing typed is lost to an agent that
     // stopped: the change opened again has it.
     expect(screenOf(terminal.written).some((one) => one.includes('Send 1'))).toBe(false)

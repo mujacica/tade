@@ -148,8 +148,10 @@ export interface ReviewLine {
 /**
  * Every comment written on a task's change, sent to its agent as **one**
  * message: the Desk's Send all. A message into a running conversation, like
- * `steer`, and refused where `steer` would be; what the message says is
- * `@tade/app`'s `comments.ts`, the same as the window's own Send.
+ * `steer` — or, where its agent has stopped and was told something before, the
+ * message it is opened again with, where it left off (`reopen`); never the
+ * first thing an agent is told. What the message says is `@tade/app`'s
+ * `comments.ts`, the same as the window's own Send.
  */
 export interface ReviewCall extends Target {
   comments: readonly ReviewLine[]
@@ -170,8 +172,8 @@ export interface Passage {
 /**
  * Every comment written on the passages of one document, sent to the task that
  * wrote it as **one** message: the document pane's Send all. A message into a
- * running conversation, like `steer` and `review`, and refused where `steer`
- * would be. The document is named as its row names it, and `written` is the
+ * running conversation, or the one a stopped agent is opened again with, as
+ * `review` is. The document is named as its row names it, and `written` is the
  * writing the page was showing (`DocumentIn.at`): written again since, the
  * passages may not be in it, and the act is refused.
  */
@@ -798,8 +800,12 @@ export class NotOffered extends Error {
  * does not borrow it (R2): the window maps one onto the other, so a harness
  * gaining a fifth kind of support is a change in one place and not a new word
  * on the wire.
+ *
+ * `reopen` is the one that is not a harness's: what is sent opens a stopped
+ * agent again where it left off, as its message — said of the comments a
+ * person sends a task whose agent was told something before (`ableOn`).
  */
-export const HOWS = ['now', 'next-turn', 'restart'] as const
+export const HOWS = ['now', 'next-turn', 'restart', 'reopen'] as const
 export type How = (typeof HOWS)[number]
 
 /** One verb this task can be asked for, and when it would take effect. */

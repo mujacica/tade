@@ -20,6 +20,10 @@ let told: { task: string; message: string }[]
 let facts = { ...noFacts(), agents: 1 }
 let how: 'now' | 'next-turn' | null
 let refuse: Error | null
+/** What the door that opens a stopped agent again answers, and what it was asked. */
+let opens: 'told' | 'reopened' | 'untold' | 'nowhere' | 'busy'
+let reopened: { task: string; message: string; by: string | null }[]
+let lane: { id: string; alive: boolean }[]
 
 beforeEach(() => {
   lines = []
@@ -27,6 +31,9 @@ beforeEach(() => {
   facts = { ...noFacts(), agents: 1 }
   how = 'now'
   refuse = null
+  opens = 'reopened'
+  reopened = []
+  lane = [{ id: `${TASK}/agent`, alive: true }]
 })
 
 function say(type: string, detail: Record<string, unknown>, task = TASK) {
@@ -44,6 +51,17 @@ const acting = () =>
         if (refuse !== null) throw refuse
         told.push({ task, message })
       },
+      lanes: () => lane,
+      events: async () => [],
+    },
+    lifecycle: {
+      agents: () =>
+        ({
+          async tellReopening(task: string, message: string, by: string | null) {
+            reopened.push({ task, message, by })
+            return opens
+          },
+        }) as never,
     },
     work: {
       home: HOME,
@@ -107,8 +125,40 @@ describe('comments on a document sent from its pane', () => {
     ).toBe('sent its agent 1 comment, next-turn')
     refuse = new Error('the agent stopped')
     await expect(acting().annotate(call(), FROM)).rejects.toBeInstanceOf(Moved)
-    facts = { ...facts, agents: 0 }
-    await expect(acting().annotate(call(), FROM)).rejects.toThrow('no agent is running')
+    // Running, and its harness takes no message: nothing is opened either.
+    how = null
+    await expect(acting().annotate(call(), FROM)).rejects.toThrow('takes no message')
     expect(told).toHaveLength(1)
+    expect(reopened).toEqual([])
+  })
+
+  it('open a stopped agent again where it left off with them as its message, never one never told', async () => {
+    say('document_ready', { produces: PATH })
+    // Finished, its lane gone: what `agents === 0` was refused for before.
+    facts = { ...facts, agents: 0, finished: true, lane: 'stopped', starts: 1 }
+    lane = [{ id: `${TASK}/agent`, alive: false }]
+    how = null
+    const sent = call()
+    const got = await acting().annotate(sent, FROM)
+    expect(got.said).toBe('opened its agent where it left off, and sent it 2 comments')
+    expect(reopened).toEqual([
+      {
+        task: TASK,
+        message: forDocument(sent.passages, 'plan.md', 'desk'),
+        by: `device ${FROM.device}`,
+      },
+    ])
+    // Nothing went past the door: it is what steers, once the agent is open.
+    expect(told).toEqual([])
+    // One never told anything is not started by comments, and nothing goes.
+    opens = 'untold'
+    await expect(acting().annotate(call(), FROM)).rejects.toThrow('never told anything')
+    opens = 'nowhere'
+    await expect(acting().annotate(call(), FROM)).rejects.toBeInstanceOf(NotThere)
+    opens = 'busy'
+    await expect(acting().annotate(call(), FROM)).rejects.toBeInstanceOf(Moved)
+    // Running by the time it got there: the door told it, and says so plainly.
+    opens = 'told'
+    expect((await acting().annotate(call(), FROM)).said).toBe('sent its agent 2 comments')
   })
 })

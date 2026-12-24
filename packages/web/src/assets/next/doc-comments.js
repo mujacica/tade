@@ -11,6 +11,7 @@ import { NOT_KEPT } from './composer.js'
 import { button } from './make.js'
 import { dialogOf } from './over.js'
 import { shareButton } from './shares.js'
+import { reopens } from './tree-line.js'
 import { boxesOf, boxName } from './unsent.js'
 
 /** `REVIEW_MOST`, `BOUNDS.said` and `ANNOTATE_MOST`. */
@@ -222,7 +223,7 @@ export function docComments(ctx, parts) {
     send.hidden = !at.can || comments.length === 0
     send.disabled = sending || over !== null
     const no = !at.can ? `It cannot be sent them now${at.why === '' ? '' : `: ${at.why}`}.` : ''
-    const reason = no || (over ?? '')
+    const reason = no || over || reopens(at)
     textIn(why, reason)
     why.hidden = reason === '' || comments.length === 0
     textIn(came, left.said)
@@ -259,6 +260,7 @@ export function docComments(ctx, parts) {
           written: Date.parse(doc.at) || 0,
           can: can.kind === 'yes',
           why: can.why,
+          how: can.how,
         }
       }
       if ((at === null ? null : `${at.key}\u001f${at.name}`) !== was) {

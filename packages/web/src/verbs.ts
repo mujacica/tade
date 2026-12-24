@@ -552,10 +552,12 @@ export const STEER: Verb = {
  * Every comment written on the lines of a task's change, sent to its agent as
  * one message: the Desk's Send all.
  *
- * `steer`, and refused wherever `steer` is: it is a message into a
- * conversation that is already running, and never one that starts work. What
- * it carries is **where** each comment is and the person's words — no hunk and
- * no source. The window reads git's answer for each file again at the act and
+ * `steer`'s kind of act: a message into its agent's conversation — running, or
+ * stopped and opened again where it left off with this as its message, where
+ * it was told something before (`reopen` in its row's `can`). Never the first
+ * thing an agent is told, so never one that starts work, and a share's reader
+ * has no door to it. What it carries is **where** each comment is and the
+ * person's words — no hunk and no source. The window reads git's answer for each file again at the act and
  * says it with `@tade/app`'s `comments.ts`, the very words its own Send uses,
  * so a hunk an agent is shown as its own work is git's and never a device's.
  *
@@ -594,8 +596,9 @@ export const REVIEW: Verb = {
  * Every comment written on the passages of a document, sent to the task that
  * wrote it as one message: the document pane's Send all.
  *
- * `steer`, and refused wherever `steer` is, as `review` is: a message into a
- * conversation already running, never one that starts work. What it carries
+ * `steer`'s kind of act, as `review` is: a message into its agent's
+ * conversation, running or opened again where it left off, never the first
+ * thing it is told and never one that starts work. What it carries
  * is the document's name, the writing the page showed, and each passage as the
  * person selected it with their words: the window finds the document in the
  * journal again, refuses one written since, and says all of it with

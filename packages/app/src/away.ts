@@ -100,6 +100,11 @@ export interface TaskExtra {
   steering: Steering
   /** How many times an agent was started on it, out of `run_started` (`startsOf`). */
   starts: number
+  /**
+   * Whether its agent was ever told anything (`toldOf`): what lets comments
+   * sent to it open it again where it left off. Absent is not told.
+   */
+  told?: boolean
   /** When its agent began the state it is in (`sinceOf`), or null where nothing says. */
   since?: number | null
   /** Its agent's newest tool call the window saw, cleaned as a command is (`doingFrom`). */
@@ -200,11 +205,24 @@ export function ableOn(task: AbleFacts): { can: Can[]; cannot: Cannot[] } {
   if (task.approval) yes('answer')
   else no('answer', 'nothing is waiting on an answer')
 
-  // Comments on its change or its document go as one message to it, so by the same rule.
-  for (const verb of ['steer', 'review', 'annotate'] as const) {
-    if (task.agents === 0) no(verb, notSteerable().why)
-    else if (task.steering.how === null) no(verb, task.steering.why)
-    else yes(verb, task.steering.how)
+  // Comments on its change or its document go as one message to it, so by the
+  // same rule while it runs. Where it has stopped they are the message it is
+  // opened again with, where it left off (`reopen`), as answering its document
+  // in the Inbox has one opened again and told — but only an agent that was told something before, and only where
+  // opening it is no other act's (`reopens`): one never told anything would
+  // take them for its first instruction and start the work, which is a start's.
+  if (task.agents === 0) no('steer', notSteerable().why)
+  else if (task.steering.how === null) no('steer', task.steering.why)
+  else yes('steer', task.steering.how)
+  // A stopped agent has no run to ask how it is told (`steeringFor`), and
+  // `agents` still counts its stopped lane: its own lane says (`reopens`). It
+  // is told once it is open again, and a harness that will not take it says so.
+  const shut = reopens(task)
+  for (const verb of ['review', 'annotate'] as const) {
+    if (task.agents > 0 && task.steering.how !== null) yes(verb, task.steering.how)
+    else if (shut === null) yes(verb, 'reopen')
+    // One there that cannot be told says why in its harness's words; one stopped, in ours.
+    else no(verb, task.agents > 0 && task.lane !== 'stopped' ? task.steering.why : shut)
   }
 
   if (task.queue === '') no('queue', 'it is not queued work')
@@ -260,6 +278,28 @@ export function ableOn(task: AbleFacts): { can: Can[]; cannot: Cannot[] } {
 /** Why there is no agent to stop or to open again: none ever ran. */
 const NEVER_RAN = 'no agent has run on it: Start starts one'
 
+/**
+ * Why comments sent to a task whose agent is not running cannot open it again,
+ * or null where they can: its agent was told something before, and opening it
+ * is nobody else's act — not queued work's, whose own Start now starts it, and
+ * not a stranger's request nobody has approved.
+ */
+export function reopens(
+  task: Pick<AbleFacts, 'told' | 'queue' | 'origin' | 'parked' | 'finished' | 'lane'>,
+): string | null {
+  if (task.lane === 'running') return 'its agent is running'
+  if (task.told !== true) return NEVER_TOLD
+  if (task.queue !== '') return 'it is queued work: Start now in its queue starts it'
+  if (task.origin === 'intake' && task.parked && !task.finished) {
+    return 'it came from outside this machine: approving it is its own act, with its own checks'
+  }
+  return null
+}
+
+/** Why comments cannot open an agent nobody told anything: they would be its first instruction. */
+export const NEVER_TOLD =
+  'its agent was never told anything, so comments do not start it: Start starts it'
+
 /** What `ableOn` reads. Named, so a test can build one without a `Task`. */
 export interface AbleFacts {
   parked: boolean
@@ -271,6 +311,8 @@ export interface AbleFacts {
   steering: Steering
   /** Its agent's own lane, out of `agentLaneOf`. */
   lane: AgentLane
+  /** Whether its agent was ever told anything (`TaskExtra.told`). */
+  told?: boolean
 }
 
 /** What a run was on, as the journal recorded it. Never guessed from a name. */
@@ -429,6 +471,7 @@ export function taskIn(task: Task, extra: TaskExtra, pending: number): TaskIn {
       queue: extra.queue,
       steering: extra.steering,
       lane: agentLaneOf(task),
+      told: extra.told === true,
     }),
     spend: extra.spend ?? noSpendAt(),
     checks: checksIn(extra.work, extra.overridden),

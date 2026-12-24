@@ -1,4 +1,12 @@
-import { Moved, NotOffered, NotThere, noFacts, type ReviewCall, taskRev } from '@tade/web'
+import {
+  Moved,
+  NotOffered,
+  NotThere,
+  noFacts,
+  type ReviewCall,
+  type TaskFacts,
+  taskRev,
+} from '@tade/web'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { mkrepo, type Repo } from '../../../../test/fixtures/mkrepo.ts'
 import type { Steering } from '../../src/away.ts'
@@ -18,11 +26,16 @@ let held: TreesHeld
 /** The task's own tree, made by `begin` after what it branches from is committed. */
 let tree: string | null
 let told: { task: string; message: string }[]
-let facts = { ...noFacts(), agents: 1, lane: 'running' as const, starts: 1 }
+let facts: TaskFacts = { ...noFacts(), agents: 1, lane: 'running', starts: 1 }
 let steering: Steering
 let refuse: Error | null
+/** What the door that opens a stopped agent again answers, and what it was asked. */
+let opens: 'told' | 'reopened' | 'untold' | 'nowhere' | 'busy'
+let reopened: { task: string; message: string }[]
 
 beforeEach(() => {
+  opens = 'untold'
+  reopened = []
   repo = mkrepo()
   told = []
   facts = { ...noFacts(), agents: 1, lane: 'running', starts: 1 }
@@ -55,6 +68,17 @@ const acting = () =>
         if (refuse !== null) throw refuse
         told.push({ task, message })
       },
+      lanes: () => [{ id: `${TASK}/agent`, alive: facts.lane === 'running' }],
+      events: async () => [],
+    },
+    lifecycle: {
+      agents: () =>
+        ({
+          async tellReopening(task: string, message: string) {
+            reopened.push({ task, message })
+            return opens
+          },
+        }) as never,
     },
   })
 const call = (comments: ReviewCall['comments'], over: Partial<ReviewCall> = {}): ReviewCall => ({
@@ -142,8 +166,25 @@ describe('comments sent from a page', () => {
     )
     refuse = new Error('the agent stopped')
     await expect(acting().review(call(one), FROM)).rejects.toBeInstanceOf(Moved)
-    facts = { ...facts, agents: 0 }
+    // Stopped, and never told anything: comments do not start it.
+    facts = { ...facts, agents: 0, lane: 'stopped' }
     await expect(acting().review(call(one), FROM)).rejects.toBeInstanceOf(NotOffered)
     expect(told).toHaveLength(1)
+  })
+
+  it('open a stopped agent that was told before again, with them as its message', async () => {
+    repo.commit('start', { 'totals.ts': 'one\n' })
+    begin()
+    const one = [line({ line: 1 })]
+    // Its run finished and its lane stopped, which still counts as one signal.
+    facts = { ...facts, agents: 1, finished: true, lane: 'stopped' }
+    steering = { how: null, why: 'no agent is running on it' }
+    opens = 'reopened'
+    const got = await acting().review(call(one), FROM)
+    expect(got.said).toBe('opened its agent where it left off, and sent it 1 comment')
+    expect(reopened).toEqual([
+      { task: TASK, message: forAgent(await withHunks({ held }, call(one)), TASK, 'desk') },
+    ])
+    expect(told).toEqual([])
   })
 })

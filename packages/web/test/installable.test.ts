@@ -489,7 +489,11 @@ describe('the real folder', () => {
     // through what agents said (roam P5's `withAgents`) read with Find's own
     // file (`talk-find.js`) rather than the page, so the first visit, which
     // P4 and P5 together had taken past its bound, is back under it. 113.9 KiB measured.
-    expect(after).toBeLessThan(114 * 1024)
+    // 115 KiB with Send all opening a stopped agent again (2026-12-24, asked for by
+    // the person): the sentence that says so before the press, once in
+    // `tree-line.js` and read from there by `doc-comments.js`, about 0.1 KiB;
+    // the first visit takes none of it. 114.1 KiB measured.
+    expect(after).toBeLessThan(115 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })

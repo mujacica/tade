@@ -1,3 +1,4 @@
+import { NEVER_TOLD } from '../away.ts'
 import {
   byDestination,
   forAgent,
@@ -25,7 +26,10 @@ import { flash, notify, type Subject, type Wiring, why } from './context.ts'
 // quoting each passage (`forDocument`).
 //
 // Where each goes was chosen on the comment itself: Tade by default, as a turn
-// of the person's own, or straight to an agent over `steer`. What each is told
+// of the person's own, or straight to an agent over `steer` — and to one that
+// has stopped, finished work included, as the message it is opened again with
+// where it left off, if it was told something before (`Agents.tellReopening`,
+// the same door as Send all on a page). What each is told
 // is `comments.ts`'s, and the one rule that matters is kept there: only the
 // words are the person's, so only the words go under their heading and into
 // `said`.
@@ -67,6 +71,16 @@ export interface CommentsDeps {
   listening(): boolean
   /** Their words, written down as they said them (`said`). */
   remember(words: string): void
+  /**
+   * Say a message to a task's agent, opening a stopped one again where it left
+   * off first, if it was told something before (`Agents.tellReopening`).
+   */
+  tell(task: string, message: string): Promise<'told' | 'reopened' | 'untold' | 'nowhere' | 'busy'>
+  /**
+   * Whether sending to this task's agent opens it again: the page's own answer
+   * (`ableOn`'s `reopen`), so the window and the Desk say the same. Absent, never.
+   */
+  reopens?(task: string, verb: 'review' | 'annotate'): boolean
 }
 
 /** A review's comments as a panel is handed them, kept by identity between frames. */
@@ -99,6 +113,7 @@ export class Comments implements Subject {
         here: this.here(all, shown.path),
         total: all.length,
         ...(shown.document ? { passages: true } : {}),
+        ...(this.reopening(all, shown) ? { reopens: true } : {}),
       },
       commentTo: this.choices(shown),
     }
@@ -114,6 +129,14 @@ export class Comments implements Subject {
       commentTo: this.choices(shown),
       ...(shown.document ? { passages: true } : {}),
     }
+  }
+
+  /** Whether Send opens an agent again: one the kept comments go to has stopped and was told before. */
+  private reopening(all: readonly LineComment[], shown: Shown): boolean {
+    const reopens = this.deps.reopens
+    if (all.length === 0 || reopens === undefined) return false
+    const verb = shown.document ? 'annotate' : 'review'
+    return byDestination(all).some((one) => one.to !== 'tade' && reopens(one.to.agent, verb))
   }
 
   /** How many are kept on a review (its task): what its Send would send. */
@@ -212,8 +235,14 @@ export class Comments implements Subject {
               name,
             )
       try {
-        await this.wire.opts.client.steerAgent(agent, message)
-        told.push(`${count} to ${this.nameOf(agent)}`)
+        const came = await this.deps.tell(agent, message)
+        if (came === 'told' || came === 'reopened') {
+          const again = came === 'reopened' ? ', opened again where it left off' : ''
+          told.push(`${count} to ${this.nameOf(agent)}${again}`)
+          continue
+        }
+        left.push(...group.comments)
+        notify(this.wire, `${this.nameOf(agent)} was not told ${count}: ${notToldSays(came)}`)
       } catch (err) {
         left.push(...group.comments)
         notify(this.wire, `${this.nameOf(agent)} was not told ${count}: ${why(err)}`)
@@ -261,7 +290,8 @@ export class Comments implements Subject {
     }
     const project = task ? task.split('/')[0] : this.wire.state.project
     // The change's own agent whether or not it is running: it is the one the
-    // person means, and one that has stopped says so when it is sent to.
+    // person means, and one that has stopped is opened again by Send where it
+    // was told something before, and says why not where it was not.
     const own = panes.filter((pane) => pane.task === task)
     const rest = panes.filter(
       (pane) => pane.task !== task && pane.lane !== null && pane.project === project,
@@ -281,6 +311,13 @@ export class Comments implements Subject {
 }
 
 const NONE: readonly LineComment[] = []
+
+/** Why an agent that has stopped was not opened again to be told. */
+function notToldSays(came: 'untold' | 'nowhere' | 'busy'): string {
+  if (came === 'untold') return NEVER_TOLD
+  if (came === 'nowhere') return 'where it works is not known'
+  return 'it is being opened already'
+}
 
 function boxOf(panel: FilePanel): Composing | null {
   return panel.asking?.kind === 'comment' ? panel.asking.box : null
