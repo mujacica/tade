@@ -186,6 +186,15 @@ describe('what a press sends', () => {
     }
   })
 
+  it('starts fresh and raises the call cap from a menu item’s `with`, and the verbs read them', () => {
+    const fresh = bodyFor('start', ROW, 'k'.repeat(8), 0, { fresh: 'true' })
+    expect(fresh).toMatchObject({ task: ROW.id, fresh: true })
+    expect(verbFor('start')?.read(fresh).ok).toBe(true)
+    const calls = bodyFor('budget', ROW, 'k'.repeat(8), 0, { calls: 'true' })
+    expect(calls).toMatchObject({ task: ROW.id, calls: true })
+    expect(verbFor('budget')?.read(calls).ok).toBe(true)
+  })
+
   it('toggles the park the way the row says it is', () => {
     expect(bodyFor('park', { ...ROW, parked: false }, 'k'.repeat(8), 0, {}).parked).toBe(true)
     expect(bodyFor('park', { ...ROW, parked: true }, 'k'.repeat(8), 0, {}).parked).toBe(false)

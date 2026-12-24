@@ -112,6 +112,12 @@ describe('an agent’s menu, from away', () => {
     expect(off.thinking).toBe('not running')
   })
 
+  it('starts it fresh and raises its call cap through `start` and `budget`, as `tade/1` has them', () => {
+    const acts = Object.fromEntries(awayMenuOf(running(), EXTRAS).map((one) => [one.id, one.act]))
+    expect(acts.fresh).toEqual({ kind: 'verb', verb: 'start', with: { fresh: 'true' } })
+    expect(acts.calls).toEqual({ kind: 'verb', verb: 'budget', with: { calls: 'true' } })
+  })
+
   it('offers the "+$10" only where a box holds it to a budget, saying what it may spend now', () => {
     expect(awayMenuOf(running(), EXTRAS).some((one) => one.id === 'budget')).toBe(false)
     const items = awayMenuOf(running(), { ...EXTRAS, budgetUsd: 11.5 })

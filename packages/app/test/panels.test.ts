@@ -1407,6 +1407,15 @@ describe("an agent's menu, as its harness offers it", () => {
     expect(modelItem(null)?.off).toBeUndefined()
   })
 
+  it('offers a fresh start always, and a raised call cap only where a cap holds it', () => {
+    const item = (id: string, task: Parameters<typeof menuItems>[0]) =>
+      menuItems(task, 0).find((one) => one.id === id)
+    expect(item('fresh', running)).toEqual({ id: 'fresh', label: 'Start fresh' })
+    expect(item('fresh', { lane: null, state: 'failed' })?.off).toBeUndefined()
+    expect(item('calls', running)).toMatchObject({ label: 'Raise call cap', off: 'no cap here' })
+    expect(item('calls', { ...running, capped: true })?.off).toBeUndefined()
+  })
+
   it('offers to resume one that stopped before it finished, and to start any other', () => {
     const start = (task: Parameters<typeof menuItems>[0]) =>
       menuItems(task, 0).find((item) => item.id === 'start')

@@ -124,7 +124,7 @@ export async function press(ctx, row, verb, typed = {}, key = undefined) {
   if (verb === 'answer' && typed.allow === true && !shownWhole(row.task))
     return { ok: false, said: NOT_WHOLE }
   const queued = verb === 'queue' && typed.change === 'start'
-  const first = verb === 'start' && row.task?.lane !== 'stopped'
+  const first = verb === 'start' && row.task?.lane !== 'stopped' && typed.fresh !== 'true'
   if ((queued || first) && typed.size === undefined) {
     const { sizeForStart } = await import('./start-size.js')
     const picked = await sizeForStart(ctx, row, queued)
