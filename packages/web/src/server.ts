@@ -66,28 +66,20 @@ import {
   carryPreview,
   carryPreviewUpgrade,
   isPreviewPath,
+  navigates,
   PREVIEW_PREFIX,
   type PreviewAt,
   previewAt,
   previewReferred,
+  previewRouteFor,
   refuseUpgrade,
 } from './previews.ts'
 import { carryPush } from './pushed.ts'
 import { Receipts } from './receipts.ts'
 import { followAssets, isServerCode, SETTLE_MS, serverDir, watchFolder } from './reloading.ts'
-import {
-  askingOf,
-  goneSignal,
-  header,
-  navigates,
-  pathOf,
-  queryOf,
-  readBody,
-  type Upgrade,
-  wentAway,
-} from './request.ts'
+import { askingOf, goneSignal, header, pathOf, queryOf, readBody, wentAway } from './request.ts'
 import { restartHere } from './restarted.ts'
-import { PREVIEW, previewRouteFor, type Route, routeFor, routesFor } from './routes.ts'
+import { type Route, routeFor, routesFor } from './routes.ts'
 import { sentPictureHere, sentPictureWanted } from './sent-picture.ts'
 import {
   CONFIRM_MS,
@@ -240,7 +232,7 @@ export function webServer(opts: ServerOptions): WebServer {
   const states = new ConnectStates()
   // The WebSockets a preview carries, which no server's own close reaches: ended with it.
   const tunnels = new Set<Duplex>()
-  const upgrading: Upgrade = (req, socket, head, listener) =>
+  const upgrading = (req: IncomingMessage, socket: Duplex, head: Buffer, listener: Listener) =>
     void upgrade(req, socket, head, listener)
 
   async function handle(req: IncomingMessage, res: Res, listener: Listener): Promise<void> {
@@ -537,7 +529,7 @@ export function webServer(opts: ServerOptions): WebServer {
         : renewedCookie(asking.cookie, verdict.origin, opts.surface, until - used)
     if (moved !== null) res.setHeader('set-cookie', moved)
 
-    if (found.route.previews === true) return preview(req, res, asking, verdict.origin)
+    if (found.route.previews === true) return preview(req, res, asking, found.route, verdict.origin)
 
     const at: At = { req, origin: verdict.origin, request }
     // What a door that reads its own body comes to: its answer, or its refusal.
@@ -713,10 +705,16 @@ export function webServer(opts: ServerOptions): WebServer {
   }
 
   /** One request to an agent's dev server, carried (`previews.ts`). */
-  function preview(req: IncomingMessage, res: Res, asking: Asking, origin: Origin): void {
+  function preview(
+    req: IncomingMessage,
+    res: Res,
+    asking: Asking,
+    route: Route,
+    origin: Origin,
+  ): void {
     const to = previewTo(req.url ?? '/')
     if ('refusal' in to) {
-      said(asking, PREVIEW, to.refusal)
+      said(asking, route, to.refusal)
       answer(res, refuse('no_such'))
       return
     }

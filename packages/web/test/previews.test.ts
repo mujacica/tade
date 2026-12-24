@@ -10,9 +10,10 @@ import {
   previewReferred,
   previewRequestHeaders,
   previewResponseHeaders,
+  previewRouteFor,
   withoutOurCookie,
 } from '../src/previews.ts'
-import { PREVIEW, previewRouteFor, ROUTES, routesFor } from '../src/routes.ts'
+import { PREVIEW, ROUTES, routesFor } from '../src/routes.ts'
 import { actingStub, ask, BASE, closeAll, pair, type Running, start } from './harness.ts'
 
 // An agent's dev server, carried to the person's own device (`previews.ts`):

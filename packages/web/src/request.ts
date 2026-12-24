@@ -108,18 +108,6 @@ export function header(req: IncomingMessage, name: string): string | null {
   return null
 }
 
-/**
- * Whether a request is a browser opening a page — a tab, a link, the bar —
- * rather than a page fetching something: what the browser says
- * (`Sec-Fetch-Mode`), or, from one that says nothing, a `GET` that takes HTML.
- */
-export function navigates(req: IncomingMessage): boolean {
-  if ((req.method ?? 'GET') !== 'GET') return false
-  const mode = header(req, 'sec-fetch-mode')
-  if (mode !== null) return mode === 'navigate'
-  return (header(req, 'accept') ?? '').includes('text/html')
-}
-
 /** The path out of a URL, or null for one that is not a path. */
 export function pathOf(url: string): string | null {
   const at = url.search(/[?#]/)

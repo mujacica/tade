@@ -2,6 +2,8 @@ import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:
 import { request } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { COMPANIONS } from './headers.ts'
+import { header } from './request.ts'
+import type { Route } from './routes.ts'
 import { COOKIE, HOST_COOKIE } from './sessions.ts'
 
 // An agent's dev server, opened from the person's own device (roam P3):
@@ -87,6 +89,32 @@ function decoded(text: string): string | null {
 /** The path a task's preview of one port is at, with its last slash. */
 export function previewPath(task: string, port: number): string {
   return `${PREVIEW_PREFIX}/${task.split('/').map(encodeURIComponent).join('/')}/${port}/`
+}
+
+/**
+ * The preview route for a path in this table, whatever the method (the
+ * method is the dev server's); null where the path is not a preview's or the
+ * table has none, which is acting off.
+ */
+export function previewRouteFor(
+  path: string,
+  routes: readonly Route[],
+): { route: Route; params: Record<string, string> } | null {
+  if (!isPreviewPath(path)) return null
+  const route = routes.find((one) => one.previews === true)
+  return route === undefined ? null : { route, params: {} }
+}
+
+/**
+ * Whether a request is a browser opening a page — a tab, a link, the bar —
+ * rather than a page fetching something: what the browser says
+ * (`Sec-Fetch-Mode`), or, from one that says nothing, a `GET` that takes HTML.
+ */
+export function navigates(req: IncomingMessage): boolean {
+  if ((req.method ?? 'GET') !== 'GET') return false
+  const mode = header(req, 'sec-fetch-mode')
+  if (mode !== null) return mode === 'navigate'
+  return (header(req, 'accept') ?? '').includes('text/html')
 }
 
 /** Whether a path, as the listener decoded it, is a preview's. */

@@ -709,7 +709,7 @@ export const SHELL: readonly Route[] = [
  * whatever the method, and its WebSockets. Built only where acting is on, since a
  * dev server takes posts as well as giving pages, and asked what acting asks
  * (`steer`); never public, so no link, code or share opens one. Matched by
- * `previewRouteFor` rather than `routeFor`, because the method is the dev server's.
+ * `previewRouteFor` (`previews.ts`) rather than `routeFor`, because the method is the dev server's.
  */
 export const PREVIEW: Route = {
   method: 'GET',
@@ -719,16 +719,6 @@ export const PREVIEW: Route = {
   mutates: false,
   under: true,
   previews: true,
-}
-
-/** The preview route for a path in this table, whatever the method; null where there is none. */
-export function previewRouteFor(
-  path: string,
-  routes: readonly Route[],
-): { route: Route; params: Record<string, string> } | null {
-  if (!path.startsWith(`${PREVIEW.path}/`)) return null
-  const route = routes.find((one) => one.previews === true)
-  return route === undefined ? null : { route, params: {} }
 }
 
 /**
