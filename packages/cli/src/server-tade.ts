@@ -333,6 +333,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             ...(allow.length ? { allow } : {}),
             ...(agent.budgetUsd !== undefined ? { budgetUsd: agent.budgetUsd } : {}),
             ...(agent.capMinutes !== undefined ? { capMinutes: agent.capMinutes } : {}),
+            ...(agent.calls !== undefined ? { calls: agent.calls } : {}),
             ...(environment ? { environment } : {}),
             ...(agent.needs?.length ? { needs: agent.needs } : {}),
           })
@@ -364,6 +365,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
           }),
         steer: (task, message) => server.nodes.steer(task, message),
         budget: (task, budgetUsd) => server.nodes.budget(task, budgetUsd),
+        calls: (task, calls) => server.nodes.calls(task, calls),
         doingOf: (task) => {
           const now = server.nodes.doingOf(task)
           return now ? boxedDoing(now) : null
@@ -388,6 +390,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
           })
         },
         workdirOf: (task) => server.nodes.workdirOf(task),
+        // Its own work and older history, read where its record is: on its node.
+        work: (task, ask) => server.nodes.work(task, ask),
         // From a node on another machine, whose checkout is not on this disk: over the link.
         carryBack: (task, branch, have, file) => server.nodes.carryBack(task, branch, have, file),
         // A project's own checks, run in the box its agent works in (`tade/1`'s `run`),
@@ -728,6 +732,15 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     })
     // And where each project stands past its tasks — its queued work, schedules
     // and checks, each with the `was` those verbs compare — asked by `look`.
+    // Its agents' work, older history and all, for a machine linked to the server (`work`).
+    const reads = heart.away.readsHere()
+    const unread = server.holdReads(user, (ask) => reads(ask))
+    // **Its Away, at the server's own address** (Away replaces the desk at `/`,
+    // 23 Dec): this Tade's own page, drawn by the same parts as a laptop's,
+    // for this user's devices by their tade/1 session (`linked-door.ts`).
+    const awayDoor = server.awayDoor(user)
+    const unaway =
+      awayDoor === null ? () => {} : server.holdAway(user, heart.away.serveLinked(awayDoor))
     const standing = heart.away.standingDoors()
     const unlooked = server.looks.hold(user, (project) =>
       standingOf(standing, project, () =>
@@ -954,6 +967,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unlooked()
         unglanced()
         unpeeked()
+        unread()
+        unaway()
         unrung()
         untaken()
         unreviewed()

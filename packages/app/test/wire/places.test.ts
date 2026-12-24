@@ -106,6 +106,46 @@ describe('the links source', () => {
     expect(tile.verbs).toEqual(['add', 'park', 'stop'])
   })
 
+  // A server's own orchestrator's questions (its glance's `asked`, cbbba8d39)
+  // are on its tile, counted beside its agents, so the tile and its Inbox rows
+  // agree; an agent that asked is its question, never counted twice.
+  it('carries the questions its orchestrator put and counts them on its tile', () => {
+    const ipax = threePlaces().others[0] as WorldPlace
+    const machine = machineOf(ipax)
+    const asking = machine.projects[0]?.agents.find((one) => one.mark === 'needs-you')
+    const without = placeOfMachine(machine).inbox ?? 0
+    const asked = [
+      {
+        id: 'q-1',
+        question: 'Ship tonight?',
+        options: ['Yes', 'No'],
+        recommended: 0,
+        project: 'shop',
+        task: null,
+        since: 1,
+      },
+      ...(asking
+        ? [
+            {
+              id: 'q-2',
+              question: 'Which branch?',
+              options: [],
+              recommended: null,
+              project: 'shop',
+              task: asking.id,
+              since: 1,
+            },
+          ]
+        : []),
+    ]
+    const tile = placeOfMachine({ ...machine, detail: { asked } })
+    expect(tile.asked?.map((one) => one.id)).toEqual(asked.map((one) => one.id))
+    // Each question is one item; the agent that asked is its question, not a second.
+    expect(tile.inbox).toBe(without + asked.length - (asking ? 1 : 0))
+    // A server that said nothing of its questions carries none, and is not counted as none.
+    expect(placeOfMachine(machine).asked).toBeUndefined()
+  })
+
   it('never lists a server linked under this place’s own id as a second this', () => {
     const world = threePlaces()
     world.others.push({ ...(world.others[0] as WorldPlace), id: 'here', name: 'here' })

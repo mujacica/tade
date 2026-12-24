@@ -133,9 +133,12 @@ const DoneBody = z.strictObject({
 
 const StopBody = z.strictObject({ ...Every, confirm: z.literal(true) })
 
-const StartBody = z.strictObject({ ...Every, size: TaskSize.optional() })
+const StartBody = z
+  .strictObject({ ...Every, size: TaskSize.optional(), fresh: z.literal(true).optional() })
+  // A fresh conversation is started on what its task already says: no size to choose again.
+  .refine((body) => !(body.fresh && body.size))
 
-const BudgetBody = z.strictObject({ ...Every })
+const BudgetBody = z.strictObject({ ...Every, calls: z.literal(true).optional() })
 
 const RemoveBody = z.strictObject({ ...Every, confirm: z.literal(true) })
 
@@ -722,7 +725,8 @@ function onTaskOf(
 export const START: Verb = {
   name: 'start',
   needs: 'agents',
-  about: 'start a task’s agent, saying nothing to it: where it left off if it ran before',
+  about:
+    'start a task’s agent, saying nothing to it: where it left off if it ran before, or in a fresh conversation (`fresh`) where its saved one cannot be resumed',
   on: 'task',
   read(body) {
     const got = StartBody.safeParse(body)
@@ -731,11 +735,16 @@ export const START: Verb = {
     return onTaskOf(
       'start',
       call,
-      call.size ? `size=${call.size}` : 'start',
-      'started its agent',
+      call.fresh ? 'fresh' : call.size ? `size=${call.size}` : 'start',
+      call.fresh ? 'started its agent in a fresh conversation' : 'started its agent',
       (acting, from) =>
         acting.start(
-          { task: call.task, was: call.was, ...(call.size ? { size: call.size } : {}) },
+          {
+            task: call.task,
+            was: call.was,
+            ...(call.size ? { size: call.size } : {}),
+            ...(call.fresh ? { fresh: true as const } : {}),
+          },
           from,
         ),
     )
@@ -851,7 +860,8 @@ export const ACCOUNT: Verb = {
 export const RAISE_BUDGET: Verb = {
   name: 'budget',
   needs: 'agents',
-  about: 'let a task’s agent spend $10 more in its whole life',
+  about:
+    'let a task’s agent spend $10 more in its whole life, or make more model calls past its cap (`calls`)',
   on: 'task',
   read(body) {
     const got = BudgetBody.safeParse(body)
@@ -860,9 +870,13 @@ export const RAISE_BUDGET: Verb = {
     return onTaskOf(
       'budget',
       call,
-      `raise=${RAISE_USD}`,
-      `raised its budget by $${RAISE_USD}`,
-      (acting, from) => acting.budget({ task: call.task, was: call.was }, from),
+      call.calls ? 'calls' : `raise=${RAISE_USD}`,
+      call.calls ? 'raised its model-call cap' : `raised its budget by $${RAISE_USD}`,
+      (acting, from) =>
+        acting.budget(
+          { task: call.task, was: call.was, ...(call.calls ? { calls: true as const } : {}) },
+          from,
+        ),
     )
   },
 }

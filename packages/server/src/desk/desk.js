@@ -523,9 +523,59 @@ function taskOfPage(path) {
   }
 }
 
+/**
+ * Where a desk view is in Away, now that Away is this server's page at `/`
+ * (Amir, 23 Dec): the server's own screens under `?v=server&at=…`, and the rest
+ * — the Inbox, Tade, Agents, Projects — Away's own.
+ */
+function awayPathOf(start, task = null, step = null) {
+  if (task !== null) return `/?t=${encodeURIComponent(task)}`
+  const server = { setup: 'setup', people: 'people', me: 'you', you: 'you', nodes: 'nodes' }
+  Object.assign(server, {
+    records: 'records',
+    grants: 'grants',
+    intake: 'intake',
+    settings: 'settings',
+  })
+  if (Object.hasOwn(server, start)) {
+    const query = new URLSearchParams({ v: 'server', at: server[start] })
+    if (step) query.set('s', step)
+    return `/?${query}`
+  }
+  if (start === 'tade' || start === 'agents' || start === 'projects') return `/?v=${start}`
+  return '/'
+}
+
+/**
+ * Whether Away is this server's page now (`/api/session` answers there), and if
+ * so, this browser into it: its key signs one nonce, the server sets the cookie,
+ * and the page goes to where the desk would have been. False where Away is not
+ * served here (an older server), and the desk is drawn as before.
+ */
+async function intoAway(me, start, task, step = null) {
+  const asked = await post('/v1/sessions/challenge', { device: me.device })
+  if (asked.status !== 200) return false
+  const proof = `tade/1 session\n${location.origin}\n${me.device}\n${asked.json.nonce}`
+  const set = await post('/api/session', {
+    device: me.device,
+    nonce: asked.json.nonce,
+    signature: await signWith(me, proof),
+  })
+  if (set.status === 404) return false
+  if (set.status !== 204) {
+    if (set.json?.said === 'login_lapsed') lapsed()
+    return set.json?.said === 'login_lapsed'
+  }
+  location.replace(awayPathOf(start, task, step))
+  return true
+}
+
 async function deskPage(start = 'tade', task = null, returned = null) {
   const me = await held('get')
   if (!me) return signInPage()
+  // Away is this server's page where it serves one: the desk hands over to it.
+  // A return from GitHub, Slack or OpenRouter is finished here first (`returned`).
+  if (returned === null && (await intoAway(me, start, task))) return
   nav.hidden = false
   // The server's own name, at the head of the sidebar and the More sheet: this page knows only itself.
   for (const at of document.querySelectorAll('#place, #more-place'))

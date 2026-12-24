@@ -27,6 +27,10 @@ export const WORK_TOTAL = 16
 /** One page following one agent. */
 export class WorkPeer implements Peer {
   readonly device: string
+  /** It follows no projection: its own device's, which nothing pushes to. */
+  get key(): string {
+    return this.device
+  }
   until: number
   open = true
   wroteAt: number

@@ -8,7 +8,10 @@ import {
   type PlaceActed,
   type PlaceAgent,
   type PlaceProject,
+  type PlaceReadAsk,
+  type PlaceReaded,
   type PlaceSource,
+  type PlaceSourceCapabilities,
   type PlaceState,
   VERBS,
 } from '@tade/web'
@@ -43,6 +46,14 @@ export interface PlaceSourceOptions {
   machines: () => Machines
   /** One verb carried to a linked server (`Servers.placeAct`). */
   act: (machine: string, verb: string, body: Record<string, unknown>) => Promise<PlaceActed>
+  /**
+   * One read of an agent's work on a linked server (`ServerSource.read`): its
+   * away view's own route's JSON, or why none. Absent, none is read.
+   */
+  read?: (
+    machine: string,
+    ask: PlaceReadAsk,
+  ) => Promise<{ body: string | null; refused: string | null }>
 }
 
 /** Every place source by its name: a call site asks this, and never makes one itself. */
@@ -113,6 +124,8 @@ export function placeOfMachine(machine: Machine): Place {
     for (const agent of project.agents) for (const verb of agent.can) verbs.add(verb)
   }
   const state = stateOf(machine.link)
+  // The questions its own orchestrator put, as its glance said them; absent where it said none.
+  const asked = machine.detail.asked
   return {
     id: machine.name,
     name: machine.name,
@@ -120,7 +133,10 @@ export function placeOfMachine(machine: Machine): Place {
     state,
     asOf: machine.asOf,
     said: state === 'live' ? null : (machine.said ?? (state === 'stale' ? 'linking' : 'down')),
-    inbox: inboxThere(machine.heard, projects),
+    inbox: inboxThere(machine.heard, projects, asked ?? []),
+    ...(asked === undefined
+      ? {}
+      : { asked: asked.map((one) => ({ ...one, options: [...one.options] })) }),
     rev: machine.rev,
     verbs: [...verbs].sort(),
     projects,
@@ -135,20 +151,9 @@ export function placeOfMachine(machine: Machine): Place {
  */
 export class LinksPlaces implements PlaceSource {
   readonly name = 'links'
-  readonly capabilities = {
-    acts: true,
-    tells: false,
-    views: false,
-    reads: false,
-    why: {
-      // A linked server's conversation is its own tab's, said over `tade/1`'s `say`.
-      tells: 'a linked Tade Server is talked to in its own conversation, never relayed',
-      // A linked server's agents are opened in its own tab, over `tade/1`'s own streams.
-      views: 'a linked Tade Server’s agents are opened in its own tab, never relayed',
-      // And their work is read there over `tade/1`'s own streams, never relayed.
-      reads: 'a linked Tade Server’s agents’ work is read in its own tab, never relayed',
-    },
-  }
+  readonly capabilities: PlaceSourceCapabilities
+  /** Read by the page's own work view, older history and all (`tade/1`'s `read`, `work`). */
+  private readonly readsOn: boolean
   private readonly opts: PlaceSourceOptions
   private held: {
     machines: Machines
@@ -158,6 +163,44 @@ export class LinksPlaces implements PlaceSource {
 
   constructor(opts: PlaceSourceOptions) {
     this.opts = opts
+    this.readsOn = opts.read !== undefined
+    if (this.readsOn) this.read = (place, ask, from) => this.readThere(place, ask, from)
+    this.capabilities = {
+      acts: true,
+      tells: false,
+      views: false,
+      reads: this.readsOn,
+      why: {
+        // A linked server's conversation is its own tab's, said over `tade/1`'s `say`.
+        tells: 'a linked Tade Server is talked to in its own conversation, never relayed',
+        // A linked server's agents are drawn by this page's own view: their work is read (`read`).
+        views: 'a linked Tade Server’s agents are drawn by their work, read over the link',
+        ...(this.readsOn ? {} : { reads: 'this window reads no linked Tade Server’s work' }),
+      },
+    }
+  }
+
+  /** Present only where it reads (`capabilities.reads`): one with no reader is never declared. */
+  read?: (place: string, ask: PlaceReadAsk, from: From) => Promise<PlaceReaded>
+
+  private async readThere(place: string, ask: PlaceReadAsk, _from: From): Promise<PlaceReaded> {
+    const there = place === HERE ? undefined : this.places().find((one) => one.id === place)
+    if (there === undefined) throw new NoSuchPlace(place)
+    const read = this.opts.read
+    if (read === undefined)
+      return { kind: 'not', said: 'this window reads no linked Tade Server’s work' }
+    if (there.state !== 'live')
+      return {
+        kind: 'not',
+        said: `${there.name} is not linked right now, so its agents’ work cannot be read`,
+      }
+    const readed = await read(place, ask).catch((err: Error) => ({
+      body: null,
+      refused: err.message,
+    }))
+    return readed.body === null
+      ? { kind: 'not', said: readed.refused ?? `${there.name} said nothing of it` }
+      : { kind: 'read', body: readed.body }
   }
 
   places(): readonly Place[] {

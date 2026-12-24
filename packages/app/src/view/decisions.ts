@@ -20,7 +20,7 @@ import { INBOX_KEYS } from '../keys.ts'
 import { DEFAULTS } from '../layout.ts'
 import { type AppState, initialState } from '../model.ts'
 import type { Band, Look, Skin } from '../skin.ts'
-import { refOf } from '../there.ts'
+import { isAskedThere, itemThere, refOf } from '../there.ts'
 import { blank, type Drawn, fit, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
 import { countedThere } from './machine-view.ts'
@@ -43,7 +43,7 @@ import { shortened, wrapWords } from './text.ts'
  * said as the person's own line.
  */
 export function wordsFor(key: string): 'answer' | 'hand' {
-  return key.startsWith('asked:') || key.startsWith('doc:') ? 'answer' : 'hand'
+  return key.startsWith('asked:') || key.startsWith('doc:') || isAskedThere(key) ? 'answer' : 'hand'
 }
 
 /** What the answer box says while nothing is typed in it, by what its words do. */
@@ -188,9 +188,10 @@ export function waitingTitle(
  * not already its name — never one name twice, and never "Tade" for nothing.
  */
 export function waitingUnder(
-  item: Pick<Waiting, 'task' | 'kind' | 'project' | 'asked' | 'says' | 'group'>,
+  item: Pick<Waiting, 'task' | 'kind' | 'project' | 'asked' | 'says' | 'group'> & { key?: string },
 ): string {
-  const project = item.project ? projectOf(item) : ''
+  // Another machine's is marked with its name, even where it is about no project there.
+  const project = item.project ? projectOf(item) : (machineOf(item) ?? '')
   const title = waitingTitle(item)
   const name = item.task ? waitingName(item) : ''
   const agent = name !== '' && name !== title && name !== item.project ? name : ''
@@ -255,23 +256,26 @@ export function threadTakes(thread: readonly Waiting[]): { item: Waiting; answer
 }
 
 /** The linked machine an item is on (`waitingItemsThere`), or null for this machine's. */
-export function machineOf(item: Pick<Waiting, 'task'>): string | null {
-  return item.task ? refOf(item.task).machine : null
+export function machineOf(item: Pick<Waiting, 'task'> & { key?: string }): string | null {
+  return itemThere(item)
 }
 
 /** The project an item is of, with the machine in front where it is another's: `vps · tade`. */
-function projectOf(item: Pick<Waiting, 'task' | 'project'>): string {
+function projectOf(item: Pick<Waiting, 'task' | 'project'> & { key?: string }): string {
   const machine = machineOf(item)
   const project = item.project || 'Tade'
   return machine === null ? project : `${machine} · ${project}`
 }
 
 /** Where an item came from, as its rows and its card say it: `project › agent`. */
-export function cameFrom(item: Pick<Waiting, 'task' | 'kind' | 'project'>): {
+export function cameFrom(item: Pick<Waiting, 'task' | 'kind' | 'project'> & { key?: string }): {
   project: string
   agent: string
 } {
-  return { project: item.project ? projectOf(item) : '', agent: waitingName(item) }
+  return {
+    project: item.project ? projectOf(item) : (machineOf(item) ?? ''),
+    agent: waitingName(item),
+  }
 }
 
 /**
@@ -858,7 +862,8 @@ function cardRows(
   // Their own words, under the answers: typed here, never on a line elsewhere.
   // An agent on another machine is answered there.
   const machine = machineOf(item)
-  if (machine === null) rows.push(...boxRows(frame, item, width, skin), blank(width))
+  if (machine === null || isAskedThere(item.key))
+    rows.push(...boxRows(frame, item, width, skin), blank(width))
   // The doors, a second group: smaller, quieter, apart from the answers —
   // reading the document, its agent, handing it to Tade (this machine's, so
   // not for an agent on another, which is answered there), and Later.

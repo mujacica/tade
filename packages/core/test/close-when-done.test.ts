@@ -128,6 +128,15 @@ describe('what a close waits on', () => {
     expect(closeWaitsOn(facts(line('task_done'), line('task_removed')), clear)).toBe('finished')
   })
 
+  it('owes no close to a boxed agent come back to, or started again, in its box', () => {
+    // A server writes `box_reopened` and `box_started`, never `run_started`: reading only that, a
+    // reopened agent stayed owed a close and was told closed while it worked (ipax, 24 Dec).
+    for (const back of ['box_reopened', 'box_started']) {
+      const reopened = facts(line('task_done'), line('turn_done'), line(back), line('turn_done'))
+      expect(closeWaitsOn(reopened, clear), back).toBe('finished')
+    }
+  })
+
   it('reads only its own lines, and only that task’s', () => {
     const other = closeFactsFrom([line('task_done', {}, 'app/other'), line('said', {})])
     expect(other.has(T)).toBe(false)

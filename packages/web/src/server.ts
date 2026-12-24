@@ -48,6 +48,13 @@ import {
 import { carryFile, pictureHere, type SaidPicture } from './handed.ts'
 import { headersFor } from './headers.ts'
 import { keepingOf } from './installable.ts'
+import {
+  linkedAsAway,
+  linkedCookie,
+  linkedCookieCleared,
+  linkedStanding,
+  linkedTokenIn,
+} from './linked-door.ts'
 import { listenAll, listenPublic } from './listeners.ts'
 import { carryLooking } from './looking.ts'
 import { machineRoots } from './machine-roots.ts'
@@ -59,8 +66,10 @@ import { wantsParts } from './parts.ts'
 import { Passkeys } from './passkeyed.ts'
 import { passkeyStanding } from './passkeys.ts'
 import { type Sink, Streams } from './peers.ts'
+import { HERE, PLACE_ID } from './places.ts'
 import { isPlain, plainNone, plainWanted } from './plain.ts'
 import { carryPush } from './pushed.ts'
+import { projectionKey } from './reach.ts'
 import { Receipts } from './receipts.ts'
 import { followAssets, isServerCode, SETTLE_MS, serverDir, watchFolder } from './reloading.ts'
 import { askingOf, goneSignal, header, pathOf, queryOf, readBody, wentAway } from './request.ts'
@@ -143,6 +152,9 @@ const STREAMS = new Set(['stream', 'agent work stream', 'shell stream'])
 const taskIn = (params: Record<string, string>): string =>
   `${params.project ?? ''}/${params.task ?? ''}`
 
+/** The routes of an agent's work that another place answers itself (`PlaceSource.read`). */
+const WORK_ROUTES = new Set(['agent work', 'agent work text', 'agent work find'])
+
 export function webServer(opts: ServerOptions): WebServer {
   const now = opts.now ?? (() => Date.now())
   const confirmMs = opts.confirmMs ?? CONFIRM_MS
@@ -174,7 +186,7 @@ export function webServer(opts: ServerOptions): WebServer {
   // is a restart (there is no route until there is), and turning it off is
   // read at every act (`acting.unlocked()`). Asymmetric in the direction that
   // takes authority away.
-  const table = routesFor(opts.surface)
+  const table = routesFor(opts.surface, opts.linked !== undefined)
   // Receipts exist whether or not anything can act, so that a window whose
   // setting was turned off still *reads* what the last one did — a repeat of a
   // key from before is then an answer out of the record rather than a `404`
@@ -280,11 +292,22 @@ export function webServer(opts: ServerOptions): WebServer {
     // where no session was offered** (`mayBeSession`): the file only grows,
     // and a request with no cookie — or junk in one — is anybody's, as often
     // as they like; every such request is `no_session` whatever the file says.
-    const needed = !(
-      found.route.public === true ||
-      found.route.connects === 'back' ||
-      !mayBeSession(asking.cookie)
-    )
+    // A Tade Server's own device, by its tade/1 session in its cookie
+    // (`linked-door.ts`): asked of the server's sessions at every request, so a
+    // revoke or a lapse is seen on the next one.
+    const linkedToken = opts.linked === undefined ? null : linkedTokenIn(asking.cookie)
+    const linkedHeld = linkedToken === null ? null : (opts.linked?.sessionOf(linkedToken) ?? null)
+    const linkedNow =
+      linkedToken === null || linkedHeld === null
+        ? null
+        : linkedAsAway(linkedToken, linkedHeld, asking.host ?? '', now())
+    const needed =
+      linkedNow === null &&
+      !(
+        found.route.public === true ||
+        found.route.connects === 'back' ||
+        !mayBeSession(asking.cookie)
+      )
     let devices = NO_DEVICES
     let unread = false
     if (needed) {
@@ -319,7 +342,11 @@ export function webServer(opts: ServerOptions): WebServer {
       // of them, and is this machine's own door — the terminal — as loopback is.
       own: Object.values(interfaces).flatMap((each) => (each ?? []).map((one) => one.address)),
       session:
-        host === null ? null : sessionOf(asking.cookie, devices.devices, asking.host ?? '', now()),
+        host === null
+          ? null
+          : (sessionOf(asking.cookie, devices.devices, asking.host ?? '', now()) ??
+            linkedNow?.session ??
+            null),
       now: now(),
       // What a press on this machine's own door carries in place of a session
       // (`connect-tickets.ts`): read for a press alone, and only where a token
@@ -422,7 +449,12 @@ export function webServer(opts: ServerOptions): WebServer {
       })
     }
 
-    const device = devices.devices.find((one) => one.id === verdict.device)
+    // The server's own login: minted here from a fresh proof, or ended.
+    if (found.route.name === 'linked session' || found.route.name === 'linked end')
+      return linkedDoor(found.route.name, req, res, verdict.origin, linkedToken)
+
+    const linkedDevice = linkedNow?.device.id === verdict.device ? linkedNow.device : undefined
+    const device = linkedDevice ?? devices.devices.find((one) => one.id === verdict.device)
     if (device === undefined) return answer(res, refuse('no_session'))
 
     // The sliding expiry, written down. Bounded to once a day by `renewal`, so this is a file
@@ -431,7 +463,8 @@ export function webServer(opts: ServerOptions): WebServer {
     // never signed out by a write that had not landed yet. One moment for all of it, so the
     // cookie's `Max-Age` is the line's term to the second rather than a second short of it.
     const used = now()
-    const until = renewal(device, used)
+    // A server's device renews by minting again inside its login, never here.
+    const until = linkedDevice === undefined ? renewal(device, used) : null
     if (until !== null) {
       await appendDevice(opts.home, {
         kind: 'renewed',
@@ -450,18 +483,30 @@ export function webServer(opts: ServerOptions): WebServer {
     // whatever the device list says (`renewedCookie`). Otherwise a session from
     // before `__Host-`, used over `https`, moves under it here.
     const moved =
-      until === null
-        ? renamed(asking.cookie, verdict.origin, device.until - used)
-        : renewedCookie(asking.cookie, verdict.origin, opts.surface, until - used)
+      linkedDevice !== undefined
+        ? null
+        : until === null
+          ? renamed(asking.cookie, verdict.origin, device.until - used)
+          : renewedCookie(asking.cookie, verdict.origin, opts.surface, until - used)
     if (moved !== null) res.setHeader('set-cookie', moved)
 
     const at: At = { req, origin: verdict.origin, request }
     // What a door that reads its own body comes to: its answer, or its refusal.
     const carried = (said: { body: object } | { refusal: Refusal }) =>
       'refusal' in said ? answer(res, said.refusal) : json(res, said.body)
+    // An agent of another place on the rail: its work read there, by the same
+    // route's query, and answered with the JSON its route answers.
+    if (WORK_ROUTES.has(found.route.name)) {
+      const place = placeAsked(req.url ?? '/')
+      if (place === null) return answer(res, refuse('no_such'))
+      if (place !== HERE) return jsonText(res, await readThere(place, found, req))
+    }
     switch (found.route.name) {
-      case 'snapshot':
-        return json(res, opts.readingFor(reachOf(device)).snapshot())
+      case 'snapshot': {
+        const place = placeAsked(req.url ?? '/')
+        if (place === null) return answer(res, refuse('no_such'))
+        return json(res, opts.readingFor(reachOf(device, place)).snapshot())
+      }
       case 'stream':
         return stream(req, res, device)
       case 'agent': {
@@ -585,10 +630,19 @@ export function webServer(opts: ServerOptions): WebServer {
             // older one — a home-screen app's copy across a reload of Tade —
             // knows it is behind (`install.js`'s `servedVersion`).
             { ...keepingOf(opts.surface, asked(opts.vapid, '')), version: await files.version() },
-            passkeyStanding(device, verdict.origin, opts.surface, now()),
+            // A server's own device is logged in by the server's passkey, and
+            // holds until its session — its login — ends.
+            linkedDevice !== undefined
+              ? linkedStanding(linkedDevice.until, opts.surface)
+              : passkeyStanding(device, verdict.origin, opts.surface, now()),
+            linkedDevice !== undefined,
           ),
         )
       case 'sign out':
+        // A server's own device signs out of this page alone: its session ends
+        // and its cookie goes, and its link — the server's to revoke — stays.
+        if (linkedDevice !== undefined)
+          return linkedDoor('linked end', req, res, verdict.origin, linkedToken)
         return signOut(res, verdict.origin, device, found.params.id ?? '')
       case 'looking':
         return carried(await carryLooking(req, device, now(), opts.looking))
@@ -637,12 +691,127 @@ export function webServer(opts: ServerOptions): WebServer {
    *   open; what keeps it alive is the socket, and what closes it is the
    *   beat, a revocation or the client going away.
    */
+  /**
+   * The place a read names (`?m=`): this machine where it names none, another
+   * where the rail lists it, and null for one it does not — which is never
+   * read, as a path nobody built is not.
+   */
+  function placeAsked(url: string): string | null {
+    const at = url.indexOf('?')
+    const named = at === -1 ? null : new URLSearchParams(url.slice(at + 1)).get('m')
+    if (named === null || named === '' || named === HERE) return HERE
+    if (!PLACE_ID.test(named)) return null
+    return opts.places?.places().some((one) => one.id === named && one.id !== HERE) === true
+      ? named
+      : null
+  }
+
+  /**
+   * The server's own login (`linked-door.ts`). `linked session` mints a
+   * session from the body `/v1/sessions` takes, by its checks and its
+   * `mintSession`, and sets the cookie carrying it — `204`, the token never in a
+   * body. `linked end` drops the session it carries and clears the cookie.
+   * Rate-limited per address by the refusals window, as every refusal is.
+   */
+  async function linkedDoor(
+    name: string,
+    req: IncomingMessage,
+    res: Res,
+    origin: Origin,
+    token: string | null,
+  ): Promise<void> {
+    const door = opts.linked
+    if (door === undefined) return answer(res, refuse('no_such'))
+    const secure = origin.scheme === 'https'
+    if (name === 'linked end') {
+      await readBody(req)
+      if (token !== null) door.end(token)
+      res.writeHead(204, {
+        ...headersFor('api', 'application/json; charset=utf-8'),
+        'set-cookie': linkedCookieCleared(secure),
+      })
+      res.end()
+      return
+    }
+    const read = await readBody(req)
+    if (!read.read) return answer(res, read.refusal)
+    // The exact `Origin` the guard held to this listener's host, port and all:
+    // what the device's proof was signed over (`sessionProof`).
+    const minted = await door.mint(
+      read.body,
+      header(req, 'origin') ?? `${origin.scheme}://${origin.host}`,
+    )
+    if ('refused' in minted) {
+      tell({ type: 'web_refused', detail: { from: 'linked', why: minted.refused } })
+      return json(res, { error: 'no_session', said: minted.refused }, minted.status)
+    }
+    res.writeHead(204, {
+      ...headersFor('api', 'application/json; charset=utf-8'),
+      'set-cookie': linkedCookie(minted.token, minted.until, now(), secure),
+    })
+    res.end()
+  }
+
+  /**
+   * One read of an agent's work at another place (`PlaceSource.read`): the
+   * JSON its own route answers, or a page with nothing in it that says why —
+   * an older server sends none, a server not linked now cannot be asked —
+   * never an empty page that reads as an agent who said nothing.
+   */
+  async function readThere(
+    place: string,
+    found: { route: Route; params: Readonly<Record<string, string>> },
+    req: IncomingMessage,
+  ): Promise<string> {
+    const task = taskIn(found.params)
+    const query = queryOf(req.url ?? '/')
+    query.delete('m')
+    const name =
+      found.route.name === 'agent work text'
+        ? 'work text'
+        : found.route.name === 'agent work find'
+          ? 'work find'
+          : 'work'
+    const n = name === 'work text' ? Number(found.params.n ?? '') : null
+    // Where the place answers why in words — an older server sends none — it
+    // is `off`, asked again only now and then; where nothing came, `unread`.
+    const none = (why: 'unread' | 'off' = 'unread') =>
+      JSON.stringify(
+        name === 'work find' ? noFound(why) : name === 'work text' ? noPiece(why) : noWork(why),
+      )
+    const read = opts.places?.read?.bind(opts.places)
+    if (read === undefined || (n !== null && !Number.isSafeInteger(n))) return none()
+    try {
+      const readed = await read(
+        place,
+        { name, task, n, query: query.toString() },
+        { how: 'remote', device: '' },
+      )
+      if (readed.kind === 'read') return readed.body
+      return JSON.stringify({ ...JSON.parse(none('off')), said: readed.said })
+    } catch (error) {
+      // Said where somebody reads it, and to the page in its words: never an empty page.
+      const said = `${place} could not be asked for ${task}'s work: ${error instanceof Error ? error.message : String(error)}`
+      tell({ type: 'warning', detail: { message: said } })
+      return JSON.stringify({ ...JSON.parse(none()), said })
+    }
+  }
+
   function stream(req: IncomingMessage, res: ServerResponse, device: Device): void {
     if (streams.full) {
       answer(res, refuse('busy', { after: 5 }))
       return
     }
-    const reading = opts.readingFor(reachOf(device))
+    // The place on the rail it follows (`?m=`): this machine, or another the
+    // rail lists, whose projection is made here from what it said. A place
+    // not on the rail is not a stream anybody may follow.
+    const place = placeAsked(req.url ?? '/')
+    if (place === null) {
+      answer(res, refuse('no_such'))
+      return
+    }
+    const reach = reachOf(device, place)
+    const reading = opts.readingFor(reach)
     res.writeHead(200, headersFor('stream', 'text/event-stream; charset=utf-8'))
     // A seventeen-byte keep-alive that waits for a full packet is a keep-alive
     // that arrives when the next one does, so the liveness line on the phone
@@ -660,11 +829,13 @@ export function webServer(opts: ServerOptions): WebServer {
     }
     const opened = streams.open({
       device: device.id,
+      key: projectionKey(reach),
       until: device.until,
       cursor: cursorOf(header(req, 'last-event-id')),
       sink,
       snapshot: () => reading.snapshot(),
-      parts: wantsParts(req.url ?? '/'),
+      // What is written between beats is this machine's conversation's: not another place's.
+      parts: place === HERE && wantsParts(req.url ?? '/'),
       rev: reading.rev,
       now: now(),
     })

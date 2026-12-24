@@ -77,7 +77,7 @@ export class LaneTerminal {
     // Laid out at the width the box gives it, past the `❯ ` before each row.
     if (this.input) this.screen = { ...this.screen, typed: this.input.typed(width - 2) }
     const next = frame(this.screen, width, rows, this.paint, Date.now())
-    this.screen = { ...this.screen, printed: next.printed }
+    this.screen = { ...this.screen, printed: next.printed, part: next.part }
     if (!this.tty) {
       // Not a terminal: what is finished, as lines, and nothing drawn again.
       for (const line of next.print) this.out.write(`${line}\n`)
@@ -116,7 +116,7 @@ export class LaneTerminal {
 
   /** The screen and its scrollback cleared, and the conversation printed again from the top. */
   reprint(): void {
-    this.screen = { ...this.screen, printed: 0 }
+    this.screen = { ...this.screen, printed: 0, part: 0 }
     this.painter.reset()
     // Cleared inside the same synchronized update the frame is drawn in, so a terminal that
     // knows DEC 2026 never shows the empty screen between.

@@ -45,6 +45,7 @@ export const NODE_VERBS = [
   'lend',
   'allow',
   'budget',
+  'calls',
   'prepare',
   'environments',
   'forget-environment',
@@ -57,6 +58,7 @@ export const NODE_VERBS = [
   'seed',
   'mirror',
   'take',
+  'work',
 ] as const
 export type NodeVerb = (typeof NODE_VERBS)[number]
 
@@ -210,6 +212,12 @@ export const BoxStart = z.strictObject({
     .positive()
     .max(24 * 60)
     .optional(),
+  /**
+   * The model calls its agent may make in its whole life, where a person raised it past the
+   * give-up cap (`TaskFile.calls`). Sent only where raised, so a node older than the field is
+   * asked nothing it would refuse.
+   */
+  calls: z.int().positive().max(100_000).optional(),
 })
 export type BoxStart = z.infer<typeof BoxStart>
 
@@ -238,6 +246,14 @@ export const BoxBudget = z.strictObject({
   budgetUsd: z.number().positive().max(1_000),
 })
 export type BoxBudget = z.infer<typeof BoxBudget>
+
+/**
+ * How many model calls a box's task may make in its whole life (design §12.6's give-up cap,
+ * `GIVE_UP.calls`), changed while it runs: a person let a task that reached the cap go on, without
+ * its box started again. A node older than this verb refuses it, and its box keeps the cap.
+ */
+export const BoxCalls = z.strictObject({ box: BoxId, calls: z.int().positive().max(100_000) })
+export type BoxCalls = z.infer<typeof BoxCalls>
 
 /** A harness launched on a terminal of its own in a box: the agent's lane. */
 export const Launch = z.strictObject({
@@ -700,6 +716,32 @@ export const Take = z.strictObject({
 })
 export type Take = z.infer<typeof Take>
 
+/** The most events one page of a boxed agent's work asks for: the away view's own page. */
+export const WORK_PAGE_MOST = 200
+
+/**
+ * One page of a boxed agent's own work, read out of its Pi Durable store
+ * beside the host that writes it on the node (`work-pages`): the newest, the
+ * events before a number, or after one — the very page a local agent's record
+ * answers (`@tade/harnesses-core`'s `WorkAsk`), so older history is paged the
+ * same way wherever the agent runs.
+ */
+export const WorkAskBody = z.strictObject({
+  box: BoxId,
+  task: Task,
+  record: z.string().max(200).nullable(),
+  before: z.int().min(-1).max(Number.MAX_SAFE_INTEGER).nullable(),
+  after: z.int().min(-1).max(Number.MAX_SAFE_INTEGER).nullable(),
+  limit: z.int().min(1).max(WORK_PAGE_MOST),
+})
+export type WorkAskBody = z.infer<typeof WorkAskBody>
+
+/**
+ * The most of one page of work as it rides back, as JSON text: inside a frame
+ * with room for what is around it. A node cuts a page to it (`fitWorkPage`).
+ */
+export const WORK_PAGE_BYTES = 48 * 1024
+
 /** The tips of the node's mirror of a repository, as a start names it: what a seed may stop at. */
 export const Mirror = z.strictObject({ from: z.string().min(2).max(4_096) })
 
@@ -736,6 +778,7 @@ export const NODE_BODIES = {
   lend: Lend,
   allow: BoxAllow,
   budget: BoxBudget,
+  calls: BoxCalls,
   prepare: Prepare,
   environments: z.strictObject({}),
   'forget-environment': ForgetEnvironment,
@@ -748,6 +791,7 @@ export const NODE_BODIES = {
   seed: Seed,
   mirror: Mirror,
   take: Take,
+  work: WorkAskBody,
 } as const satisfies Record<NodeVerb, z.ZodType>
 
 /** Each verb's answer, read by the server before it believes one. */
@@ -825,6 +869,7 @@ export const NODE_ANSWERS = {
   }),
   allow: z.strictObject({ box: BoxId }),
   budget: z.strictObject({ box: BoxId, budgetUsd: z.number().positive() }),
+  calls: z.strictObject({ box: BoxId, calls: z.int().positive() }),
   prepare: z.strictObject({
     environment: EnvironmentHash,
     /** Whether its tests passed and it was kept. */
@@ -867,6 +912,12 @@ export const NODE_ANSWERS = {
     offset: z.int().min(0),
     base64: z.string().max(CARRY_CHUNK),
   }),
+  /**
+   * A page of a boxed agent's work: the JSON its record's page is
+   * (`WorkPage`), whole and checked by whoever reads it, cut to
+   * `WORK_PAGE_BYTES` by its far end.
+   */
+  work: z.strictObject({ page: z.string().max(WORK_PAGE_BYTES) }),
 } as const satisfies Record<NodeVerb, z.ZodType>
 
 export type NodeAnswer<V extends NodeVerb> = z.infer<(typeof NODE_ANSWERS)[V]>

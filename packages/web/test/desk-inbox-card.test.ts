@@ -422,6 +422,43 @@ describe('every machine’s Inbox', () => {
     expect(new Set(twice.map((one) => one.key)).size).toBe(2)
   })
 
+  // A server's own orchestrator asks the person with `tade_ask` (cbbba8d39): its
+  // questions reach this page as rows of this machine's own fold (`forAway`),
+  // answered there. Its rail rows and its tile count the same: an agent that
+  // asked is its question, never a second row, and the tile counts each once.
+  it('lists an agent that asked as its question alone, and counts what the rows are on its tile', async () => {
+    const { thereRows } = await import('../src/assets/next/inbox.js')
+    const { inboxThere } = await import('../src/places.ts')
+    const asked = [
+      {
+        id: 'q-7',
+        question: 'Ship the release tonight, or wait for the Windows run?',
+        options: ['Tonight', 'Wait'],
+        recommended: 1,
+        project: 'shop',
+        task: null,
+        since: Date.parse(at),
+      },
+      {
+        id: 'q-8',
+        question: 'Which branch should the fix go on?',
+        options: [],
+        recommended: null,
+        project: 'shop',
+        task: 'shop/a',
+        since: Date.parse(at),
+      },
+    ]
+    const place = { ...ipax([agent('shop/a', 'needs-you'), agent('shop/c', 'failed')]), asked }
+    // The agent that asked is its question (a row of the fold), not a rail row beside it.
+    const rows = thereRows([here, place], keyOf, mono)
+    expect(rows.map((one) => one.name)).toEqual(['c'])
+    // The tile counts the questions and the rail rows, each once: what the Inbox shows.
+    expect(inboxThere(true, place.projects as never, asked)).toBe(asked.length + rows.length)
+    // A server that said nothing of its questions is counted by its agents alone.
+    expect(inboxThere(true, place.projects as never)).toBe(2)
+  })
+
   it('says what another machine’s agent asks, as that place let it out', async () => {
     const { thereRows } = await import('../src/assets/next/inbox.js')
     const approval = { id: 'ap1', tool: 'bash', command: 'npm i', notShown: 0 }

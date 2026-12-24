@@ -1,5 +1,6 @@
 import {
   type Arm,
+  AWAY_MS,
   answersAnything,
   bothAreOpen,
   type Config,
@@ -176,6 +177,12 @@ export class Orchestrator implements Subject {
   private answeringDevice = false
   /** When its words last arrived: a line keeps when it began, and a command can begin to wait in between. */
   private spokeAt = 0
+  /**
+   * When the person's own words last came from a device of theirs (`askRemote`
+   * with `theirs`): somebody is here though no key was pressed at this window,
+   * which on a Tade Server nobody ever presses (`nobodyHere`).
+   */
+  private theirsAt: number | null = null
   /** This turn is being read out loud as it streams. */
   private speakingTurn = false
   /** Waiting for its answer gave up while the turn went on: it is read out until its `idle`. */
@@ -700,6 +707,7 @@ export class Orchestrator implements Subject {
     if (!thinker || !askFrom || cannot) {
       throw new Error(cannot ?? 'this Tade cannot answer a paired device')
     }
+    if (arm.how === 'owner' && arm.theirs === true) this.theirsAt = this.wire.now()
     // Shown before the words are handed over, so a turn Tade is already on is
     // never a spinner with nothing above it.
     this.wire.put(
@@ -945,8 +953,10 @@ export class Orchestrator implements Subject {
     const thinker = this.thinker
     if (!thinker) throw new Error('no orchestrator is running')
     // Whether anybody is here goes above Tade's words as where they stand goes
-    // above theirs: a fact of this turn, derived now and never remembered.
-    const above = this.deps.nobodyHere?.() ?? null
+    // above theirs: a fact of this turn, derived now and never remembered. Their
+    // own words from a device of theirs, lately, are somebody here too.
+    const lately = this.theirsAt !== null && this.wire.now() - this.theirsAt < AWAY_MS
+    const above = lately ? null : (this.deps.nobodyHere?.() ?? null)
     const message = withNews(text, this.newsWaiting, clockOf, TADE_WORDS, above)
     const carried = this.newsWaiting
     this.newsWaiting = []

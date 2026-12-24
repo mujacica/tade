@@ -158,7 +158,7 @@ function taskRow(task: TaskIn, budget: Budget): TaskRow {
     // from at the moment of a write.** Every fact in it is one some verb
     // assumes, so a screen is refused exactly when what it was looking at has
     // moved and not when some figure did.
-    rev: taskRev(factsOf(task)),
+    rev: task.rev ?? taskRev(factsOf(task)),
     wantsYou: wantsYou(task),
     question: task.question,
     approval:
@@ -832,7 +832,7 @@ function projectRow(
     title: textOf(project.title, budget.text),
     open: project.open,
     // The same rule the window builds it by at the act, out of the same row.
-    rev: projectRev(projectFactsOf(project)),
+    rev: project.rev ?? projectRev(projectFactsOf(project)),
     can: project.can.map((one) => ({ verb: one.verb, how: one.how })),
     cannot: project.cannot.map((one) => ({ verb: one.verb, why: one.why })),
     counts: {

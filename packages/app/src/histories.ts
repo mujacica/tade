@@ -86,6 +86,7 @@ export const QUEUE_READS = [
   'proposal_decided',
   'question_asked',
   'question_answered',
+  'question_withdrawn',
   'inbox_seen',
   'inbox_handed',
   'inbox_back',

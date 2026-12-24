@@ -3,7 +3,7 @@ import type { Waking } from './doorbell.ts'
 import type { SaidReading } from './said.ts'
 import type { Settings } from './settings.ts'
 import type { Talking } from './web-asking.ts'
-import type { FactoryHeld } from './web-beat.ts'
+import type { AwayHeld, FactoryHeld } from './web-beat.ts'
 import type { Lifecycle } from './web-lifecycle.ts'
 import type { PlainFace } from './web-plain.ts'
 import type { PressDoors } from './web-presses.ts'
@@ -40,6 +40,13 @@ export interface AwayDeps {
    * page is this machine's alone and a verb naming another place is no such place.
    */
   places?: PlaceSource
+  /**
+   * Another place on the rail as this machine's own projection is built from
+   * (`away-there.ts`'s `placeCollections`): what a page that chose it draws,
+   * by the very components. Null for a place this machine cannot project —
+   * not one of its linked servers — which is never followed.
+   */
+  placeParts?: (place: string) => AwayHeld | null
   /**
    * What waits on the person and what was answered (`wire/decisions.ts`),
    * every word cleaned with the keys known here: the fold the page's Inbox is

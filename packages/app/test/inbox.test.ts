@@ -10,6 +10,7 @@ import {
   eventTell,
   NEWS_MAX,
   refusalTold,
+  stillUp,
   TADE_WORDS,
   THEIR_WORDS,
   taskNews,
@@ -169,6 +170,20 @@ describe('news for the orchestrator', () => {
     ).toBe(
       'app/scope-audit finished (its rule, idle, was met). It said it would produce /h/.tade/projects/app/tasks/scope-audit/a.md and did not write it',
     )
+  })
+
+  it('never says an agent is gone while its lane is alive, or its box runs it', () => {
+    // ipax, 24 Dec: roam-search was told "finished, closed by itself" at 00:17 while it worked,
+    // reopened 24s after its close. A gone line read after it came back is not news.
+    const lane = (alive: boolean | null) => (alive === null ? undefined : { alive })
+    const client = (alive: boolean | null, runs: string[] = []) => ({
+      lane: () => lane(alive),
+      runs: () => runs.map((task) => ({ task })),
+    })
+    expect(stillUp(client(true), 'app/refunds')).toBe(true)
+    expect(stillUp(client(null, ['app/refunds']), 'app/refunds')).toBe(true)
+    expect(stillUp(client(false), 'app/refunds')).toBe(false)
+    expect(stillUp(client(null, ['app/other']), 'app/refunds')).toBe(false)
   })
 
   it('says an agent is gone however it went', () => {

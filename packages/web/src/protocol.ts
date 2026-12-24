@@ -920,6 +920,24 @@ export const PlaceRowSchema = z.strictObject({
       }),
     )
     .max(200),
+  /**
+   * The questions its orchestrator put, waiting on the person there
+   * (`Place.asked`). Absent where it has not said, which is not none.
+   */
+  asked: z
+    .array(
+      z.strictObject({
+        id: z.string().max(200),
+        question: z.string().max(2_000),
+        options: z.array(z.string().max(300)).max(16),
+        recommended: z.int().nonnegative().nullable(),
+        project: z.string().max(200),
+        task: z.string().max(300).nullable(),
+        since: z.string().max(40).nullable(),
+      }),
+    )
+    .max(64)
+    .optional(),
 })
 export type PlaceRow = z.infer<typeof PlaceRowSchema>
 

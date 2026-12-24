@@ -2421,7 +2421,10 @@ export function inboxInFront(state: AppState): boolean {
  */
 export function inboxBoxIn(state: AppState): string | null {
   const key = inboxCardIn(state)
-  return key !== null && state.inboxMode === 'box' && !key.startsWith('there:') ? key : null
+  // Another machine's card has no box here, but for a question it put
+  // (`isAskedThere`'s shape, spelt here because `there.ts` reads this file).
+  const there = key?.startsWith('there:') === true && !key.includes(':asked:')
+  return key !== null && state.inboxMode === 'box' && !there ? key : null
 }
 
 /**

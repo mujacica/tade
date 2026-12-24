@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { answeredFrom, type Document, type EventInput, type TadeEvent } from '@tade/core'
-import { itemRev, Moved, type WebActing } from '@tade/web'
+import { itemRev, Moved, type PlaceActed, type WebActing } from '@tade/web'
 import { describe, expect, it, vi } from 'vitest'
 import { blocked, task } from '../../../web/test/fixtures.ts'
 import { type Machines, NO_DETAIL } from '../../src/machines.ts'
@@ -47,6 +47,8 @@ function windowWith(
     readBrief?: (one: Document) => Promise<string | null>
     /** How long an answer is held; 0, sent at once, unless a test is about the hold. */
     holdMs?: number
+    /** A verb carried to a linked machine (`placeAct`), as that machine answers it. */
+    actThere?: (machine: string, verb: string, body: Record<string, unknown>) => Promise<PlaceActed>
   } = {},
 ) {
   let state: AppState = initialState()
@@ -134,6 +136,7 @@ function windowWith(
     ...(linked.machines ? { machines: () => linked.machines as Machines } : {}),
     ...(linked.there ? { there: () => linked.there ?? null } : {}),
     ...(linked.readBrief ? { readBrief: linked.readBrief } : {}),
+    ...(linked.actThere ? { actThere: linked.actThere } : {}),
     holdMs: linked.holdMs ?? 0,
   })
   return {
@@ -259,6 +262,125 @@ describe('what waits on a linked machine', () => {
     w.set({ decision: 'there:vps:tade/asking' })
     w.decisions.actions()[DECISIONS_ACTIONS.hand]?.('')
     expect(w.noted).toEqual([])
+  })
+})
+
+// ipax's orchestrator put its questions in ipax's own Inbox, which the person
+// never saw from the laptop: a linked server's questions are this Inbox's too.
+describe('a question a linked server put', () => {
+  const route = {
+    id: 'q-route',
+    question: 'Which model route?',
+    options: ['A', 'B'],
+    recommended: 0,
+    project: '',
+    task: null,
+    since: NOW - 60_000,
+  }
+  const ipax = (asked: readonly (typeof route)[]): Machines => ({
+    here: 'laptop',
+    remotes: [
+      {
+        name: 'ipax',
+        link: 'live',
+        rev: 3,
+        said: null,
+        asOf: NOW,
+        heard: true,
+        projects: [],
+        talk: null,
+        detail: { asked },
+      },
+    ],
+  })
+
+  it('is listed here, marked with its server, answered there as the person’s, and gone once settled there', async () => {
+    let machines = ipax([route])
+    const carried: [string, string, Record<string, unknown>][] = []
+    const w = windowWith([], [], '/nowhere', {
+      get machines() {
+        return machines
+      },
+      actThere: async (machine, verb, body) => {
+        carried.push([machine, verb, body])
+        return { kind: 'did', outcome: { did: true, rev: 'answered', said: 'ipax: Answered: A' } }
+      },
+    })
+    w.set({ side: 'decisions' })
+    const [item] = w.decisions.facts().waiting ?? []
+    expect(item).toMatchObject({
+      key: 'there:ipax:asked:q-route',
+      kind: 'asked',
+      owner: 'person',
+      says: 'Which model route?',
+      options: ['A', 'B'],
+    })
+    expect(waitingAnswers(item!)).toEqual(['A', 'B'])
+    expect(wordsFor(item!.key)).toBe('answer')
+    // Never this machine's own count, nor written down as seen here.
+    expect(w.decisions.count()).toBe(0)
+    // And on Away, with the server in front of where it is from.
+    expect(w.decisions.forAway([]).waiting).toEqual([
+      expect.objectContaining({ key: 'there:ipax:asked:q-route', project: 'ipax', task: null }),
+    ])
+    // Its option, by number: carried to ipax as the away view's `question` verb.
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`0 ${item!.key}`)
+    expect(carried).toEqual([
+      [
+        'ipax',
+        'question',
+        expect.objectContaining({
+          machine: 'here',
+          id: 'q-route',
+          picked: 0,
+          words: '',
+          was: 'open',
+        }),
+      ],
+    ])
+    // Nothing of it in this machine's journal: the answer is ipax's to write down.
+    expect(w.appended).toEqual([])
+    // In the person's own words, from the box.
+    await w.decisions.actions()[DECISIONS_ACTIONS.say]?.(`${item!.key}\nB, and keep it cheap`)
+    expect(carried[1]?.[2]).toMatchObject({
+      id: 'q-route',
+      picked: null,
+      words: 'B, and keep it cheap',
+    })
+    // Answered or withdrawn there, the next glance leaves it out: gone here too.
+    machines = ipax([])
+    expect(w.decisions.facts().waiting ?? []).toEqual([])
+    expect(w.decisions.forAway([]).waiting).toEqual([])
+  })
+
+  it('is answered from a phone’s Inbox by the same verb, carried there', async () => {
+    const carried: Record<string, unknown>[] = []
+    const w = windowWith([], [], '/nowhere', {
+      machines: ipax([route]),
+      actThere: async (_machine, _verb, body) => {
+        carried.push(body)
+        return { kind: 'did', outcome: { did: true, rev: 'answered', said: 'ipax: Answered: B' } }
+      },
+    })
+    const done = await w.decisions.answerAsked(
+      { was: 'open', id: 'there:ipax:q-route', picked: 1, words: '' },
+      'device d1',
+    )
+    expect(done).toMatchObject({ did: true, said: 'ipax: Answered: B' })
+    expect(carried).toEqual([expect.objectContaining({ id: 'q-route', picked: 1 })])
+  })
+
+  it('says why, where the server would not take the answer', async () => {
+    const w = windowWith([], [], '/nowhere', {
+      machines: ipax([route]),
+      actThere: async () => ({ kind: 'not', said: 'ipax: that question was withdrawn: moot' }),
+    })
+    await expect(
+      w.decisions.answerAsked(
+        { was: 'open', id: 'there:ipax:q-route', picked: 0, words: '' },
+        'you',
+      ),
+    ).rejects.toThrow('withdrawn')
   })
 })
 

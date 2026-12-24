@@ -629,6 +629,7 @@ declare module '*/assets/next/place.js' {
     item: string | null
     projects: readonly string[]
     byProject: boolean
+    machine?: string
   }
   export const DESK: string
   export const HOME: Place
@@ -1367,8 +1368,10 @@ declare module '*/assets/next/agents-at.js' {
   export function agentsAtHeld(): {
     at(here?: boolean): string | null
     seen(place: unknown, here?: boolean): void
-    back(fallback: unknown): any
+    back(fallback: unknown, from?: unknown): any
   }
+  export function goneTo(place: unknown, open: unknown, had: boolean): any
+  export function backToList(place: unknown): boolean
 }
 
 declare module '*/assets/next/picture-view.js' {
@@ -2468,21 +2471,7 @@ declare module '*/assets/next/rail.js' {
     said: string
     href: string
   }
-  export interface PlaceSection {
-    key: string
-    name: string
-    selected: boolean
-    rows: {
-      key: string
-      agent: PlaceAgentRow
-      group: string
-      name: string
-      what: string
-      ago: string
-      presses: { verb: string; word: string; sure: boolean }[]
-      selected: boolean
-    }[]
-  }
+
   export function placesIn(places: unknown): PlaceRow[]
   export function railShown(places: unknown): boolean
   export function chosenOf(search: string, places: unknown): string
@@ -2555,11 +2544,6 @@ declare module '*/assets/next/rail.js' {
     agent: PlaceAgentRow,
     key: string,
   ): Record<string, unknown> | null
-  export function placeView(
-    place: PlaceRow,
-    now: number,
-    selected?: { project: string | null; task: string | null } | null,
-  ): PlaceSection[]
   export function nthPlace(places: unknown, n: number): string | null
   export function whereOn(machine: string, where: string | undefined): string
   export function actsThere(
@@ -2611,4 +2595,25 @@ declare module '*/assets/next/file-links.js' {
     text: string,
     roots: readonly { at: string; documents: boolean }[],
   ): { from: number; to: number; path: string }[]
+}
+
+declare module '*/assets/next/machine-at.js' {
+  type Place = import('*/assets/next/place.js').Place
+  export function keptOn(place: Place): boolean
+  export function machineAtIn(kept: unknown): Map<string, string>
+  export function machineAtHeld(): {
+    seen(place: Place): void
+    back(id: string, fallback?: Place): Place
+  }
+  export function storesFor(): { store: unknown; own: unknown; stores: Map<string, unknown> }
+  export function chosenPlace(
+    at: { back(id: string, fallback?: Place): Place },
+    id: string,
+    agent: { project: string; task: string } | null,
+    now: Place,
+    history: () => { pushState(state: unknown, title: string, path: string): void },
+  ): Place
+  export function followIn(held: unknown, place: Place, open: unknown): void
+  export function onMachine(next: Place, now: Place): Place
+  export const QUIET: Readonly<Record<string, unknown>>
 }

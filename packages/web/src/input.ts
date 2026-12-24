@@ -353,6 +353,12 @@ export interface TaskIn {
   cannot: readonly Cannot[]
   /** The fold. Already a pure value in `@tade/core`: no paths, no ids. */
   spend: Spend
+  /**
+   * Its revision as **the machine that holds it** said it, where that is
+   * another (`placeSnapshot`): echoed as `was` and compared there, by its own
+   * rule. Absent here, where it is `taskRev` of the facts above.
+   */
+  rev?: string
   checks: ChecksIn
   /** The review this branch is out for. `url` is carried only with `reviews`. */
   review: { state: ReviewState; url: string } | null
@@ -458,6 +464,8 @@ export interface ProjectIn {
   queued?: number
   /** Where its tab is in the window's own row, from 0. Metadata. Absent: after every one placed. */
   order?: number
+  /** Its revision as the machine that holds it said it, where that is another: `TaskIn.rev`'s rule. */
+  rev?: string
 }
 
 /** The facts a project's revision is built from, out of its projected row: `factsOf`'s rule. */

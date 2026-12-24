@@ -5,7 +5,7 @@ import type { HereReport } from '@tade/web/reported'
 import type { HereView } from '@tade/web/viewed'
 import type { FileEntry } from './files.ts'
 import type { Change, NoteShown } from './frame.ts'
-import type { MachineDetail, ScheduleThere } from './machine-there.ts'
+import type { AskedThere, MachineDetail, ScheduleThere } from './machine-there.ts'
 import {
   type Machine,
   type MachineLink,
@@ -124,6 +124,75 @@ export interface ServerHeld {
    * answered (`@tade/protocol`'s `machines`), or why not; absent before it was asked.
    */
   machines?: { said: readonly MachineLabelledHeld[] } | { unsaid: string }
+  /**
+   * What waits on the person there and how each queue stands, as the server's
+   * own Tade last answered a glance (`@tade/protocol`'s `glance.ts`, its away
+   * view's own projection): when, and why a newer one would not come, where
+   * it would not. Or why none has. Absent before it was asked.
+   */
+  glance?: { said: GlanceHeld; at: number; why?: string } | { unsaid: string }
+}
+
+/**
+ * What a server's glance says, in the fields the window reads (`@tade/protocol`'s
+ * `Glance`, which the window does not import: it speaks no `tade/1`). Every
+ * string is what that server's away view projected, cleaned there, and is
+ * reduced to text again where it is drawn.
+ */
+export interface GlanceHeld {
+  projects: readonly {
+    name: string
+    open: boolean
+    tasks: number
+    wantsYou: number
+    working: number
+    queued: number
+    limit: number | null
+    paused: { by: string; at: string; everywhere: boolean } | null
+    rev?: string
+  }[]
+  projectsMore: number
+  tasks: readonly {
+    task: string
+    project: string
+    title: string | null
+    mark: AgentMark
+    reason: string
+    wantsYou: boolean
+    question: boolean
+    stalled: boolean
+    parked: boolean
+    checks: 'pass' | 'fail' | 'unknown'
+    approval: {
+      id: string
+      tool: string
+      since: string
+      command: string | null
+      notShown: number
+    } | null
+    movedAt: string | null
+    rev: string
+  }[]
+  tasksMore: number
+  queue: readonly {
+    task: string
+    project: string
+    state: { kind: string } & Record<string, unknown>
+    order: number | null
+    place: number | null
+    waitsOn: readonly { task: string; why: string | null }[]
+  }[]
+  queueMore: number
+  /** The questions waiting on the person there (`Glance.asked`); absent from a server that sends none. */
+  asked?: readonly {
+    id: string
+    question: string
+    options: readonly string[]
+    recommended: number | null
+    project: string
+    task: string | null
+    since: string | null
+  }[]
 }
 
 /** One machine as a server said it is labelled, as it came: read for its words where it is folded. */
@@ -302,6 +371,14 @@ export interface ServerSource {
    * why where it does not say, or nothing could be asked.
    */
   peek(server: string, ask: PeekAskThere): Promise<PeekThere>
+  /**
+   * One read of an agent's work on the server named, by name and its route's
+   * query (`@tade/protocol`'s `read` naming the server's own place, `work`):
+   * the JSON its away view's own route answers, older history and all. Answers
+   * why there is none in words — an older server says it sends none — and
+   * rejects only where nothing could be asked. Absent on a source that reads none.
+   */
+  read?(server: string, ask: PlaceReadAsk): Promise<PlaceRead>
   /**
    * This machine as a place on each linked server's rail (the Server as hub,
    * R2): what it reports of itself, and how it runs a verb a server relays
@@ -641,12 +718,38 @@ export function serverMachine(held: ServerHeld): Machine {
   return machine
 }
 
+/**
+ * The questions waiting on the person there, as its newest glance said them,
+ * every word reduced to text here; null where no glance said any (an older
+ * server, or none answered yet), which is not *none*.
+ */
+function askedIn(held: ServerHeld): AskedThere[] | null {
+  const glance = held.glance
+  if (glance === undefined || !('said' in glance) || glance.said.asked === undefined) return null
+  return glance.said.asked.map((one) => {
+    const since = one.since === null ? Number.NaN : Date.parse(one.since)
+    const options = one.options.map((option) => text(option, SAID_MOST))
+    return {
+      id: one.id,
+      question: text(one.question, TOLD_MOST),
+      options,
+      recommended:
+        one.recommended !== null && one.recommended < options.length ? one.recommended : null,
+      project: text(one.project, NAME_MOST),
+      task: one.task === null ? null : text(one.task, NAME_MOST),
+      since: Number.isFinite(since) ? since : null,
+    }
+  })
+}
+
 /** What a server said beside its projects: its schedules, and what its machines are labelled with. */
 function detailOf(held: ServerHeld, standing: ReadonlyMap<string, StandingHeld>): MachineDetail {
   const said = held.machines
-  if (standing.size === 0 && said === undefined) return NO_DETAIL
+  const asked = askedIn(held)
+  if (standing.size === 0 && said === undefined && asked === null) return NO_DETAIL
   return {
     ...(standing.size === 0 ? {} : { schedules: schedulesIn(standing) }),
+    ...(asked === null ? {} : { asked }),
     ...(said === undefined
       ? {}
       : 'unsaid' in said

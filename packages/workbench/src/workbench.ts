@@ -78,6 +78,7 @@ import {
   type SetupEnded,
   type SinceSaid,
   type StartCondition,
+  type Stuck,
   signInChosen,
   signsInAs,
   sinceLastLook,
@@ -139,6 +140,7 @@ import {
   type WorkerModel,
   WorkerNotFoundError,
   WorkerRefusedError,
+  type WorkPage,
 } from '@tade/harnesses-core'
 import { git, readCommits } from '@tade/status'
 import type { Reporter } from '@tade/telemetry'
@@ -161,6 +163,7 @@ import { answerAgentTool } from './agent-tools.ts'
 import { type WorkSource, workCan, workOptions } from './agent-work.ts'
 import { recordAuthored } from './authored.ts'
 import { budgetOf, raiseBudget } from './box-budget.ts'
+import { raiseCalls } from './box-calls.ts'
 import {
   type BoxedAgents,
   type BoxedDoing,
@@ -193,6 +196,7 @@ import { finishedAlready } from './done-once.ts'
 import { chooseDriver, troubleSaid } from './driver-choice.ts'
 import { EventLog, type EventStore } from './events.ts'
 import { type FoundWork, fireAgentSchedule, makeFoundWork } from './found.ts'
+import { FRESH_READ_MS, freshWords, withinMs } from './fresh.ts'
 import {
   accountKey,
   adapterKey,
@@ -246,6 +250,7 @@ import {
   RECORD_FROM_BOX_TOOL,
 } from './shown-from-box.ts'
 import { continueRun as continueAgent } from './sleep.ts'
+import { Stucks } from './stucks.ts'
 import { balanceAccounts, type RunningAgent, swappedHere } from './swaps.ts'
 import { DiskSweeper, type Swept } from './sweep.ts'
 import {
@@ -547,6 +552,8 @@ export class Workbench {
   private stopRemembering: Unsubscribe | null = null
   /** Which agents are in a `tade_wait` (`open-waits.ts`), kept from `rememberWaits` on. */
   private readonly openWaits = new OpenWaits()
+  /** Where each task's agent stands against Tade's caps and its own conversation (`stucks.ts`). */
+  private readonly stuckFacts = new Stucks()
   private readonly bumps: TaskBumps
   private readonly stopBumpWakes: Unsubscribe | null
   private readonly stoppingAgents = new Set<string>()
@@ -971,6 +978,14 @@ export class Workbench {
           type: 'warning',
           detail: {
             message: `which agents are waiting (tade_wait) was not read back, so one that waits reads waiting for you until it is woken: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        }),
+      )
+      await workbench.rememberStucks().catch((err: unknown) =>
+        log.append({
+          type: 'warning',
+          detail: {
+            message: `which agents are stopped at a cap or cannot resume was not read back, so status says neither until one happens again: ${err instanceof Error ? err.message : String(err)}`,
           },
         }),
       )
@@ -1506,6 +1521,24 @@ export class Workbench {
    */
   async rememberWaits(): Promise<void> {
     await this.openWaits.open(this.log)
+  }
+
+  /**
+   * Read back where each agent stands against Tade's caps and its own conversation, and keep each
+   * line written from now on (`stucks.ts`): what `stucks` answers the look with.
+   */
+  async rememberStucks(): Promise<void> {
+    await this.stuckFacts.open(this.log)
+  }
+
+  /** Every task whose agent cannot get on though its lane looks fine, and why (`stuckFrom`). */
+  stucks(): ReadonlyMap<string, string> {
+    return this.stuckFacts.reasons()
+  }
+
+  /** Where one task's agent stands: fine, held to a cap, or a conversation that will not resume. */
+  stuckOf(task: string): Stuck {
+    return this.stuckFacts.of(task)
   }
 
   /** What a task's agent said it waits for with `tade_wait`, still open; undefined for nothing. */
@@ -2694,6 +2727,80 @@ export class Workbench {
   }
 
   /**
+   * "Start fresh": a task's agent started again in a new conversation, on the same task, branch
+   * and work, for a saved conversation that cannot be resumed (`stuckFrom`). Its agent is stopped,
+   * its old conversation set aside whole by its harness (`setAside`, never deleted; a server's box
+   * keeps it in the box, which a stop takes, so there it is the stop), and it is started told why,
+   * what the task is for, what is committed on its branch and the last words the old one can still
+   * give (`freshWords`). `fresh` on the journal says what was done and who asked (`by`); throws
+   * why not, with nothing started.
+   */
+  async startFresh(
+    req: { task: string; cwd: string; why: string; by: string; pastLimit?: boolean },
+    how: 'started' | 'offered' = 'offered',
+  ): Promise<LaneRecord & { over?: PastLimit }> {
+    const file = await readTaskFile(this.home, req.task)
+    if (file === null) throw new Error(`there is no task ${req.task}`)
+    // Its last words, read before anything is set aside: after, there is nothing to read. One that
+    // could not be read is said in the brief as nothing read back, and here, why.
+    const items = await withinMs(
+      this.agentHistory(req.task, { limit: 40 }).then((page) => page.items),
+      FRESH_READ_MS,
+    ).catch(async (err: unknown) => {
+      await this.log.append({
+        type: 'warning',
+        task: req.task,
+        detail: {
+          message: `its last words could not be read for its fresh start: ${err instanceof Error ? err.message : String(err)}`,
+        },
+      })
+      return []
+    })
+    await this.stopAgent(req.task)
+    let kept: string | null = null
+    if (!this.boxed) {
+      const adapter = this.adapterFor(await this.harnessOf(req.task))
+      if (!adapter.setAside)
+        throw new Error(`${req.task}'s harness cannot start it over without its conversation`)
+      kept = await adapter.setAside(req.task as TaskId)
+    }
+    const prompt = await freshWords({
+      intent: file.intent_spoken,
+      why: req.why,
+      cwd: req.cwd,
+      base: file.base,
+      items,
+    })
+    const lane = await this.startAgent({
+      task: req.task as TaskId,
+      cwd: req.cwd,
+      prompt,
+      ...(req.pastLimit ? { pastLimit: true } : {}),
+    })
+    await this.log.append({
+      type: 'conversation_unresumable',
+      task: req.task,
+      detail: { fresh: how, why: req.why, by: req.by, ...(kept ? { kept } : {}) },
+    })
+    return lane
+  }
+
+  /**
+   * A person letting a task's agent make `RAISE_CALLS` more model calls past the give-up cap,
+   * handed to its running box and kept in its task file (`box-calls.ts`), and written down with
+   * who asked (`calls_raised`). Throws why not.
+   */
+  async raiseCalls(task: string, by: string): Promise<{ calls: number; running: boolean }> {
+    const raised = await raiseCalls(this.home, this.boxed, task)
+    await this.log.append({
+      type: 'calls_raised',
+      task,
+      detail: { calls: raised.calls, by, running: raised.running },
+    })
+    return raised
+  }
+
+  /**
    * Why no agent can start here now, where none can: a server's boxes with no
    * node linked to make them on (`BoxedAgents.nowhere`). Null on a machine
    * whose agents run in its own lanes.
@@ -2984,7 +3091,9 @@ export class Workbench {
     // the boxes asks what it is told once the box is made and before its
     // harness is launched, so this is the one moment between the two.
     const { setup } = repo ? await boxSetup(this.config, project, req.cwd) : {}
-    const needs = needsOf((await readTaskFile(this.home, req.task))?.needs)
+    const file = await readTaskFile(this.home, req.task)
+    const needs = needsOf(file?.needs)
+    const calls = file?.calls
     const where = await boxed.start({
       task: req.task,
       harness,
@@ -3002,6 +3111,8 @@ export class Workbench {
       budgetUsd: taskBudgetUsd({ kind, budget }),
       // And how long it may work, by its kind (design §12.6).
       capMinutes: GIVE_UP.minutes[kind ?? 'change'],
+      // And how many calls, where a person raised it past the give-up cap (`raiseCalls`).
+      ...(calls !== undefined ? { calls } : {}),
     })
     const at = Date.now()
     this.inBoxes.set(req.task, boxedHandle(req.task, where.lane, harness, at))
@@ -3550,6 +3661,23 @@ export class Workbench {
       everyMs: adapter.capabilities.work.everyMs,
       can: workCan(adapter),
     }
+  }
+
+  /**
+   * One page of a boxed agent's own work, read where its record is — on the
+   * node beside its box (`BoxedAgents.work`) — or null for a task whose agent
+   * is not in a box this workbench started, whose record is here. Throws, in
+   * words, where its node cannot be asked: never an empty page, which would
+   * read as an agent that said nothing.
+   */
+  async boxedWork(
+    task: string,
+    ask: { record: string | null; before: number | null; after: number | null; limit: number },
+  ): Promise<WorkPage | null> {
+    if (!this.inBoxes.has(task)) return null
+    const work = this.boxed?.work
+    if (!work) throw new Error(`${task}'s agent is in a box, and nothing here reads its work there`)
+    return JSON.parse(await work.call(this.boxed, task, ask)) as WorkPage
   }
 
   /**
@@ -4974,6 +5102,7 @@ export class Workbench {
     await step(() => this.scratches.close())
     await step(() => this.sweeper.close())
     this.stopRemembering?.()
+    this.stuckFacts.close()
     this.openWaits.close()
     await step(() => this.log.close())
     await step(() => this.lock.release())

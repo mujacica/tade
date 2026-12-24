@@ -375,6 +375,16 @@ export const EventType = z.enum([
    */
   'question_answered',
   /**
+   * A question the orchestrator put with `tade_ask` taken back by it
+   * (`tade_ask_withdraw`): `id`, and `withdrawing`, its reason in its own
+   * words — never `why` or `because`, which telemetry keeps (`KEPT`). It ends
+   * the item and is **never an answer**: no `answer`, no `picked`, no `said`,
+   * so nothing reads it as the person's (`theirWords`, `answeredFrom`'s
+   * `mine`). Only for a question the orchestrator asked itself, never one an
+   * agent asked and it passed on (`host-inbox.ts`).
+   */
+  'question_withdrawn',
+  /**
    * An agent ended its turn to wait instead of polling (`tade_wait`,
    * `waits.ts`): `id`, `for` (`ci`, `review`, `task` or `time`), `on` (the task
    * it waits on), `what` in its words, and `until` (ms), its deadline.
@@ -600,6 +610,22 @@ export const EventType = z.enum([
    * refusal (`refusedFrom`) where its node's `usage` lines are not read.
    */
   'egress_mended',
+  /**
+   * A durable agent's saved conversation could not be resumed: its last turns
+   * (`turns`) each errored at once with nothing said, and Tade's own refusals
+   * (a cap, a budget) were not why (`stuckFrom`, `stuck.ts`). `why` is the
+   * error its last turn ended on, scrubbed and cut; `fresh` is what was done —
+   * `started` (Tade started it fresh by itself, once), `asked` (a fresh start
+   * failed the same way, so a person is asked) or `offered`. The old
+   * conversation is archived, never deleted.
+   */
+  'conversation_unresumable',
+  /**
+   * A person let a task's agent make more model calls than the give-up cap
+   * (`GIVE_UP.calls`) allows: `calls`, what it may make in its whole life now,
+   * and who asked (`by`). Handed to its running box where one holds it.
+   */
+  'calls_raised',
   /**
    * A Tade Server started a task's agent in a box on one of its nodes
    * (`@tade/server`'s `Nodes.start`, design §6.2): which node (`node`), the
@@ -1313,6 +1339,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   question_asked: 'blocking',
   // Notable: who answered, which nothing else will say again.
   question_answered: 'notable',
+  // Notable: an item left the person's Inbox, and why, which nothing else says.
+  question_withdrawn: 'notable',
   // Routine: an agent waiting is not waiting on anybody; what wakes it is told.
   agent_waiting: 'routine',
   agent_woken: 'notable',
@@ -1383,6 +1411,9 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // earcon, and the writer bounds how many there are, not the urgency.
   egress_refused: 'notable',
   egress_mended: 'notable',
+  // Blocking only once a person is asked; notable while Tade healed it itself.
+  conversation_unresumable: 'notable',
+  calls_raised: 'notable',
   // Routine: an agent starting or stopping is said by its own lines (`run_started`,
   // `queue_started`); these say where, which is read back, not announced.
   box_started: 'routine',

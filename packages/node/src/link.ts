@@ -148,6 +148,7 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
             ...(start.repo ? { repo: start.repo } : {}),
             ...(start.budgetUsd !== undefined ? { budgetUsd: start.budgetUsd } : {}),
             ...(start.capMinutes !== undefined ? { capMinutes: start.capMinutes } : {}),
+            ...(start.calls !== undefined ? { calls: start.calls } : {}),
             ...(start.environment ? { environment: start.environment } : {}),
             // The server's trace, gone on with where the box is made.
             ...(start.trace ? { trace: start.trace } : {}),
@@ -220,6 +221,11 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
           await node.budget(box, budgetUsd)
           return { box, budgetUsd }
         }
+        case 'calls': {
+          const { box, calls } = NODE_BODIES.calls.parse(body)
+          await node.calls(box, calls)
+          return { box, calls }
+        }
         case 'prepare':
           return node.environments.prepare(NODE_BODIES.prepare.parse(body))
         case 'environments':
@@ -251,6 +257,8 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
           return node.seed(NODE_BODIES.seed.parse(body))
         case 'take':
           return node.take(NODE_BODIES.take.parse(body))
+        case 'work':
+          return node.work(NODE_BODIES.work.parse(body))
         default:
           // A verb the protocol has and this node does not do yet is refused in words, never answered empty.
           throw new Error(`this node does not do ${verb} yet`)

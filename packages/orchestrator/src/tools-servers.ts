@@ -52,7 +52,7 @@ const NEEDS_THERE =
   'the labels a machine there must carry to run it, as tade_servers lists each machine’s — os-macos, arch-arm64, xcode, docker, android-sdk, gpu, or one set by hand — with dashes, never colons. Its queue there waits until a node of it carries them, and says why'
 
 /** The verbs `tade_server_act` carries, as the window takes them. */
-export const SERVER_VERBS = ['steer', 'start', 'stop', 'park', 'unpark', 'add'] as const
+export const SERVER_VERBS = ['steer', 'start', 'fresh', 'stop', 'park', 'unpark', 'add'] as const
 
 export function serverTools(
   rpc: (method: string, params: Record<string, unknown>) => Promise<unknown>,
@@ -100,7 +100,7 @@ export function serverTools(
 
   tool(
     'tade_server_act',
-    'Do something to the work on a linked server, as the person’s window would: `steer` says `words` to a running agent there; `start` starts a task’s agent there (where it left off if it ran); `stop` stops it; `park` sets it aside and `unpark` picks it back up; `add` puts `words` in a project’s queue there, which starts an agent on them by that server’s own queue rule — the way to start new work on a server. Name the agent by `task` (its id there) or, for `add`, the `project`. The server decides: a verb it says the agent may not be asked now is refused with its reason, and the answer is the server’s own sentence. Refused unless they asked for this in their own words — pass their sentence in `said`. Never for work on this machine: that is tade_steer, tade_run_start and the rest.',
+    'Do something to the work on a linked server, as the person’s window would: `steer` says `words` to a running agent there; `start` starts a task’s agent there (where it left off if it ran); `fresh` starts it there in a new conversation on the same task and branch, its old one kept — for an agent whose saved conversation cannot be resumed, never one stopped at a cap; `stop` stops it; `park` sets it aside and `unpark` picks it back up; `add` puts `words` in a project’s queue there, which starts an agent on them by that server’s own queue rule — the way to start new work on a server. Name the agent by `task` (its id there) or, for `add`, the `project`. The server decides: a verb it says the agent may not be asked now is refused with its reason, and the answer is the server’s own sentence. Refused unless they asked for this in their own words — pass their sentence in `said`. Never for work on this machine: that is tade_steer, tade_run_start and the rest.',
     object(
       {
         server,

@@ -22,7 +22,9 @@ import { HERE, noWork, workOut } from '@tade/web'
 import type { World } from '../../../../web/scripts/still.ts'
 import { ableOn } from '../../../src/away.ts'
 import { awayMenuOf } from '../../../src/away-menu.ts'
+import { placeCollections } from '../../../src/away-there.ts'
 import { queueMenuItems } from '../../../src/panels/menu/state.ts'
+import type { GlanceHeld, ServerHeld, ServerLine } from '../../../src/servers.ts'
 import { NOW } from './fixtures.ts'
 
 // The world the README's pictures of the away view are drawn against.
@@ -1018,10 +1020,96 @@ const REFUND_FLOW_MENU = awayMenuOf(queueMenuItems({ state: { kind: 'waiting' } 
       },
 )
 
+/**
+ * build-box, as this Mac holds it: what its stream and its own Tade's glance
+ * said of its projects and agents — the same as its rail tile — folded by the
+ * window's own fold (`placeCollections`), so choosing it draws its page by the
+ * very components this Mac's is, as the window does.
+ */
+function buildBoxHeld(): ServerHeld {
+  const box = PLACES.find((one) => one.id === 'build-box')
+  const agents = (box?.projects ?? []).flatMap((project) => project.agents)
+  const lines: ServerLine[] = agents.flatMap((agent, at) => [
+    {
+      seq: at * 2 + 1,
+      ts: new Date((agent.movedAt ?? NOW) - 60_000).toISOString(),
+      type: 'task_created',
+      task: agent.task,
+      detail: { title: agent.title ?? '' },
+    },
+    {
+      seq: at * 2 + 2,
+      ts: new Date(agent.movedAt ?? NOW).toISOString(),
+      type:
+        agent.mark === 'needs-you'
+          ? 'permission_request'
+          : agent.mark === 'done'
+            ? 'task_done'
+            : 'turn_started',
+      task: agent.task,
+      detail: {},
+    },
+  ])
+  const glance: GlanceHeld = {
+    projects: (box?.projects ?? []).map((project) => ({
+      name: project.name,
+      open: true,
+      tasks: project.agents.length,
+      wantsYou: project.agents.filter((one) => one.mark === 'needs-you').length,
+      working: project.agents.filter((one) => one.mark === 'working').length,
+      queued: 0,
+      limit: null,
+      paused: null,
+      ...(project.rev ? { rev: project.rev } : {}),
+    })),
+    projectsMore: 0,
+    tasks: agents
+      .filter((one) => one.mark !== 'done')
+      .map((agent) => ({
+        task: agent.task,
+        project: agent.task.split('/')[0] ?? '',
+        title: agent.title,
+        mark: agent.mark,
+        reason: agent.reason,
+        wantsYou: agent.mark === 'needs-you',
+        question: agent.mark === 'needs-you',
+        stalled: false,
+        parked: agent.parked,
+        checks: 'unknown' as const,
+        approval: null,
+        movedAt: agent.movedAt === null ? null : new Date(agent.movedAt).toISOString(),
+        rev: agent.rev ?? 'r0',
+      })),
+    tasksMore: 0,
+    queue: [],
+    queueMore: 0,
+  }
+  return {
+    name: 'build-box',
+    link: 'live',
+    said: null,
+    asOf: NOW,
+    lines,
+    glance: { said: glance, at: NOW },
+  }
+}
+
+const BUILD_BOX = buildBoxHeld()
+
 export const PAGE_WORLD: World = {
   now: NOW,
   devices: [DESK, PHONE, AWAY_PHONE],
   input,
+  placeInput: (place, reach) =>
+    place !== 'build-box'
+      ? null
+      : {
+          ...placeCollections(BUILD_BOX, NOW),
+          plans: [],
+          places: PLACES,
+          reach,
+          lifetime: { epoch: '0f9e1c2a-0000-4000-8000-000000000000', rev: 1, openedAt: ago(180) },
+        },
   agent: (id) => (id === 'checkout/stripe-v15' ? STRIPE : null),
   work: (id) => (id === 'checkout/stripe-v15' ? STRIPE_WORK : null),
   menus: {

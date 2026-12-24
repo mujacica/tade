@@ -89,7 +89,7 @@
   },
   {
     "name": "tade_answer",
-    "description": "Answer a question an agent put with tade_ask, when the answer is yours to give: it is written down as yours and told to that agent. If it is the person’s to decide, pass it to them with tade_ask and pass instead. Also how you carry out what the person said about a question they handed you from the Inbox: answer it with their choice, and pass said, their line word for word, so it is recorded as theirs.",
+    "description": "Answer a question an agent put with tade_ask, when the answer is yours to give: it is written down as yours and told to that agent. If it is the person’s to decide, pass it to them with tade_ask and pass instead. Also how you carry out what the person said about a question in their Inbox — one they handed you, or your own: answer it with their choice, and pass said, their line word for word, so it is recorded as theirs. Your own question to them is never answered without their words: take it back with tade_ask_withdraw instead.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -190,6 +190,28 @@
       },
       "required": [
         "question"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "tade_ask_withdraw",
+    "description": "Take back a question you put to the person with tade_ask that no longer needs them — you decided it yourself, it went moot, it is stale or was asked twice — so it leaves their Inbox. Give the reason in a sentence: it is written down as why it left. It records no answer and no decision as theirs; if they had said what to do, use tade_answer with their words in said instead. Refused for an agent’s question, including one you passed on to them, which is theirs to answer. Ask again if it still needs them later.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "the question’s id, as tade_inbox names it"
+        },
+        "reason": {
+          "type": "string",
+          "description": "why it no longer needs the person, in a sentence of your own"
+        }
+      },
+      "required": [
+        "id",
+        "reason"
       ],
       "additionalProperties": false
     }

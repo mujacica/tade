@@ -57,6 +57,13 @@ export interface AgentMenuDoors {
   account(task: string, account: string, by: Asker): Promise<string>
   /** Let it spend `RAISE_USD` more in its whole life (design §12.4): what came of it, in words. */
   budget(task: string, by: Asker): Promise<string>
+  /** Let it make more model calls past the give-up cap (`raiseCalls`): what came of it, in words. */
+  calls(task: string, by: Asker): Promise<string>
+  /**
+   * "Start fresh": its agent in a new conversation on the same task and branch, the old one kept
+   * whole (`startFresh`): what came of it, in words.
+   */
+  fresh(task: string, by: Asker): Promise<string>
   /** Its menu, as the window's row would draw it, for a device. Null where there is no such task. */
   menu(task: string): Promise<AgentMenuIn | null>
 }
@@ -145,6 +152,27 @@ export function agentMenuDoors(wire: Wiring, parts: AgentMenuParts): AgentMenuDo
       const words = `may spend $${raised.budgetUsd.toFixed(2)} in all${
         raised.running ? ', its running agent from its next call' : ' from its next start'
       }`
+      said(`${by}: ${task} ${words}`)
+      return words
+    },
+    calls: async (task, by) => {
+      const raised = await client.raiseCalls(task, String(by))
+      const words = `may make ${raised.calls} model calls in all${
+        raised.running ? ', its running agent from its next call' : ' from its next start'
+      }`
+      said(`${by}: ${task} ${words}`)
+      return words
+    },
+    fresh: async (task, by) => {
+      await client.startFresh({
+        task,
+        cwd: where(task),
+        why: 'a person asked for a fresh start',
+        by: String(by),
+        pastLimit: true,
+      })
+      await wire.live?.refresh()
+      const words = 'started in a fresh conversation; its old one is kept'
       said(`${by}: ${task} ${words}`)
       return words
     },
