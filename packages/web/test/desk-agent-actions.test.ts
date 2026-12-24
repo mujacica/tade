@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import type { MenuItemIn } from '../src/agent-menu.ts'
 import { positionOf } from '../src/assets/next/agent-action-list.js'
@@ -48,7 +48,15 @@ const removal: MenuItemIn = {
   },
 }
 
-afterEach(() => vi.unstubAllGlobals())
+// A pane's work asks again on intervals nothing clears, as a page that lives as long as it does
+// (`agent-work.js`); on real timers they outlive the stubbed `document` and throw after teardown.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout', 'clearTimeout', 'clearInterval'] })
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 const key = (node: StillElement, name: string) =>
   node.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: name, target: node }))
