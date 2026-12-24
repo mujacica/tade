@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type Asked, waitingItems } from '@tade/core/pure'
 import type { Outcome, WebActing } from '../src/acting.ts'
@@ -364,6 +364,7 @@ async function run(): Promise<void> {
     // The first-visit budget can be checked without visiting every layout.
     if (process.argv.includes('--weight-only')) return await timed(made, origin, state)
     const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : SIZES
+    const loaded: { file: string; look: string; loads: string[] }[] = []
     for (const size of only) {
       for (const dark of size.touch && size.name !== 'phone' && size.name !== 'duo-large'
         ? [true]
@@ -406,9 +407,9 @@ async function run(): Promise<void> {
             }
             if (shots !== null) {
               await mkdir(shots, { recursive: true })
-              await page.screenshot({
-                path: join(shots, `${look.name}-${size.name}-${dark ? 'dark' : 'light'}.png`),
-              })
+              const file = `${look.name}-${size.name}-${dark ? 'dark' : 'light'}.png`
+              await page.screenshot({ path: join(shots, file) })
+              loaded.push({ file, look: look.name, loads: await loadsOf(page) })
             }
             await uncut(page, where)
             await named(page, where)
@@ -432,6 +433,10 @@ async function run(): Promise<void> {
         await context.close()
       }
     }
+    // What each shot loaded, for whoever picks among them (the done-gate's `screens.ts`).
+    if (shots !== null) {
+      await writeFile(join(shots, 'loads.json'), `${JSON.stringify(loaded, null, 1)}\n`)
+    }
     await judged(made, origin, state)
     await themed(made, origin, state)
     await railed(made, origin, state)
@@ -442,6 +447,23 @@ async function run(): Promise<void> {
     await server.close()
     await rm(home, { recursive: true, force: true })
   }
+}
+
+/**
+ * The repository files a screen loaded: its page, and every stylesheet and
+ * module under `/assets/`, as `packages/web/src/assets/<name>`.
+ */
+async function loadsOf(page: Page): Promise<string[]> {
+  const urls = (await page.evaluate(
+    `[...performance.getEntriesByType('resource').map((one) => one.name),
+      ...[...document.styleSheets].map((one) => one.href ?? ''),
+      ...[...document.scripts].map((one) => one.src)]`,
+  )) as string[]
+  const names = urls
+    .map((url) => (url ? new URL(url).pathname : ''))
+    .filter((path) => path.startsWith('/assets/'))
+    .map((path) => `packages/web/src${path}`)
+  return [...new Set(['packages/web/src/assets/next/index.html', ...names])].sort()
 }
 
 /**

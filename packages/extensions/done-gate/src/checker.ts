@@ -41,6 +41,8 @@ export interface CheckInput {
   shots: readonly Shot[]
   /** Why there are no shots, where there are none. */
   noShots: string | null
+  /** Which shots these are and why those (`picked`), where shooting said. */
+  picked?: string | null
   preview: string | null
   tells: readonly Tell[] | null
   /** Why the detector could not look, where it could not. */
@@ -83,6 +85,7 @@ export function promptOf(input: CheckInput): string {
     '',
     'Screenshots of the result at a 390 px phone and a 1440 px desktop, taken after the agent finished. Open each with the Read tool and look at it at full size:',
     shots,
+    ...(input.picked ? [`Why these shots: ${input.picked}`] : []),
     input.preview
       ? `You also have a browser (the pw tools). The work is served at ${input.preview}: open it at 390 and 1440 wide where a screenshot does not show what a point needs.`
       : 'You also have a browser (the pw tools), but nothing is served: rely on the screenshots.',

@@ -75,7 +75,12 @@ export async function runGate(
     const ask = askOf(gate.task, await journalLines(ctx.home))
     words = askWords(ask)
     if (words.trim() === '') throw new Error(`the journal holds no words ${gate.task} was asked in`)
-    shots = await shoot(ctx, { project: gate.project, root: gate.root, out: join(folder, 'shots') })
+    shots = await shoot(ctx, {
+      project: gate.project,
+      root: gate.root,
+      out: join(folder, 'shots'),
+      changed: gate.uiFiles,
+    })
     detected = await detect(ctx, gate.root, gate.uiFiles)
     const checked: Checked = await check(
       ctx,
@@ -85,6 +90,7 @@ export async function runGate(
         folder,
         shots: shots.shots,
         noShots: shots.why,
+        picked: shots.picked ?? null,
         preview: previewOf(ctx.settings, gate.project),
         tells: detected.ran ? detected.tells : null,
         noTells: detected.ran ? null : detected.why,
@@ -120,6 +126,7 @@ export async function runGate(
         why,
         shots: shots.shots,
         noShots: shots.why,
+        picked: shots.picked ?? null,
         impeccable: detected,
         usd,
         versions: { impeccable: ENGINE, playwright: PLAYWRIGHT_AT },

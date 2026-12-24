@@ -289,6 +289,13 @@ export const doneGateExtension: TadeExtension = {
       reach: { reach: 'never', because: 'it is a command run on this machine as you' },
     },
     {
+      key: 'screens',
+      kind: 'map',
+      means:
+        'which screens each UI file draws, as project:glob=screen+screen (* for every screen); Tade’s own for Tade, else what each shot loaded',
+      reach: { reach: 'asked', because: 'it decides which shots the checker is shown' },
+    },
+    {
       key: 'preview',
       kind: 'map',
       means: 'the address the checker may open for each project, where one is served',

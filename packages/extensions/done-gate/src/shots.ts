@@ -1,7 +1,10 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readdir } from 'node:fs/promises'
+import { mkdir, readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ExtensionContext } from '@tade/extensions-core'
+import { loadsIn, MOST, picked, screensSaid, sizeOf, TADE_SCREENS } from './screens.ts'
+
+export { sizeOf }
 
 // The screenshots a run is graded on: the task's work, rendered at phone
 // (390 px) and desktop (1440 px), by the project's own way of shooting itself.
@@ -70,32 +73,31 @@ export interface Shot {
   /** `phone` or `desk`, read off the name the harness gave it, or `other`. */
   size: 'phone' | 'desk' | 'other'
 }
-export type Shots = { shots: Shot[]; why: string | null }
+/** `picked` says which shots were handed over and why those (`screens.ts`). */
+export type Shots = { shots: Shot[]; why: string | null; picked?: string }
 
-/** The size a shot is for, out of its file name. */
-export function sizeOf(file: string): Shot['size'] {
-  if (/(^|[-_])(phone|mobile|390)([-_.]|$)/i.test(file)) return 'phone'
-  if (/(^|[-_])(desk|desktop|1440)([-_.]|$)/i.test(file)) return 'desk'
-  return 'other'
-}
+/** Where a harness writes down what each shot loaded (`screens.ts`'s `Loaded`). */
+export const LOADS_FILE = 'loads.json'
 
 /**
- * Which shots are handed over: the light ones where a harness drew both
- * themes, phone and desk first. The checker opens what it needs of them, and
- * a list of ninety is a list it reads instead of looking.
+ * Which shots are handed over, where nothing says what the work changed: the
+ * light ones, phone and desk of each screen, at most `most` (`picked`).
  */
-export function chosen(files: readonly string[], most = 40): Shot[] {
-  const png = files.filter((file) => /\.png$/i.test(file)).sort()
-  const light = png.filter((file) => !/-dark\.png$/i.test(file))
-  const list = (light.length > 0 ? light : png).map((file) => ({ file, size: sizeOf(file) }))
-  const rank = { phone: 0, desk: 1, other: 2 }
-  return list.sort((a, b) => rank[a.size] - rank[b.size]).slice(0, most)
+export function chosen(files: readonly string[], most = MOST): Shot[] {
+  return picked(files, { most }).shots
 }
 
 /** Shoot the task's work into `out`. Never throws: no shots is said, with why. */
 export async function shoot(
   ctx: Pick<ExtensionContext, 'home' | 'settings' | 'exec'>,
-  opts: { project: string; root: string; out: string; signal?: AbortSignal },
+  opts: {
+    project: string
+    root: string
+    out: string
+    /** The UI files the work changed: their screens are handed over first. */
+    changed?: readonly string[]
+    signal?: AbortSignal
+  },
 ): Promise<Shots> {
   const line = shootCommand(ctx.settings, opts.project, opts.root)
   if (line === null) {
@@ -123,8 +125,16 @@ export async function shoot(
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [] as string[]
     throw err
   })
-  const shots = chosen(files)
-  if (shots.length > 0) return { shots, why: null }
+  const loads = files.includes(LOADS_FILE)
+    ? loadsIn(await readFile(join(opts.out, LOADS_FILE), 'utf8'))
+    : null
+  const unread = files.includes(LOADS_FILE) && loads === null ? ` ${LOADS_FILE} did not read.` : ''
+  const mapped =
+    screensSaid(ctx.settings, opts.project) ??
+    (existsSync(join(opts.root, TADE_HARNESS)) ? TADE_SCREENS : null)
+  const choice = picked(files, { changed: opts.changed ?? [], screens: mapped, loads })
+  const shots = choice.shots
+  if (shots.length > 0) return { shots, why: null, picked: `${choice.said}${unread}` }
   return {
     shots: [],
     why: `shooting wrote no picture (it answered ${ran.code}: ${(ran.stderr || ran.stdout).trim().slice(-200)})`,

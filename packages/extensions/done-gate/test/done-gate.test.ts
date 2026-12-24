@@ -684,7 +684,7 @@ describe('shots', () => {
       }),
       { project: 'shop', root: repo.root, out },
     )
-    expect(drew).toEqual({
+    expect(drew).toMatchObject({
       shots: [
         { file: 'home-phone.png', size: 'phone' },
         { file: 'home-desk.png', size: 'desk' },
