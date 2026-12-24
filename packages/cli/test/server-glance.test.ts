@@ -183,3 +183,88 @@ it('says what waits on the person and how the queue stands, off the projection t
   })
   expect(GlanceSchema.parse(said)).toEqual(said)
 })
+
+// ipax's orchestrator put its questions in ipax's own Inbox, which the person
+// never saw from the laptop: its glance carries them, and a question it took
+// back is gone from the next one.
+it('carries the questions waiting on the person, and drops one its orchestrator withdrew', async () => {
+  const repo = mkrepo()
+  repo.commit('first')
+  const home = tmp('tade-server-asked-')
+  const standIn: StandIn = await startStandIn()
+  closing.push(() => standIn.close())
+  const piDir = tmp('tade-server-asked-pi-')
+  writeStandInModels(piDir, standIn.url)
+  vi.stubEnv('PI_CODING_AGENT_DIR', piDir)
+  closing.push(async () => vi.unstubAllEnvs())
+  writeFileSync(
+    join(home, 'config.yaml'),
+    [
+      'projects:',
+      `  ${PROJECT}:`,
+      `    root: ${repo.root}`,
+      'orchestrator:',
+      `  model: ${STAND_IN.provider}/${STAND_IN.model}`,
+      '',
+    ].join('\n'),
+  )
+  const server = await Server.open({
+    home,
+    socket: false,
+    journal: { batch: { events: 64, ms: 1 } },
+    link: { port: 0 },
+  })
+  closing.push(() => server.close())
+  const key = makeDeviceKey()
+  const device = await server.linked!.enrol(server.owner, {
+    key: key.publicKey,
+    label: 'the laptop',
+    kind: 'local',
+  })
+  const laptop = new LinkClient({
+    url: `http://127.0.0.1:${server.port}`,
+    device: device.id,
+    sign: (text) => signWith(key.privateKey, text),
+  })
+  closing.push(() => laptop.close())
+  laptop.connect()
+  await laptop.ready()
+  const boxes: BoxedAgents = {
+    start: async () => {
+      throw new Error('no agent is started here')
+    },
+    stop: async () => true,
+  }
+  const tade: ServerTade = await openServerTade({ server, agents: boxes, trouble: () => {} })
+  closing.push(() => tade.close())
+  await tade.client.log.append({
+    type: 'question_asked',
+    urgency: 'blocking',
+    detail: {
+      id: 'q-route',
+      question: 'Which model route?',
+      options: ['A', 'B'],
+      recommended: 0,
+      to: 'person',
+      by: 'orchestrator',
+    },
+  })
+  const asked = await until('the question', async () => {
+    await tade.heart.live?.refresh()
+    const glance = await laptop.glance()
+    return glance.asked?.some((one) => one.id === 'q-route') ? glance : null
+  })
+  expect(GlanceSchema.parse(asked)).toEqual(asked)
+  expect(asked.asked).toEqual([
+    expect.objectContaining({ id: 'q-route', question: 'Which model route?', options: ['A', 'B'] }),
+  ])
+  await tade.client.log.append({
+    type: 'question_withdrawn',
+    detail: { id: 'q-route', withdrawing: 'decided it: A' },
+  })
+  await until('the question gone', async () => {
+    await tade.heart.live?.refresh()
+    const glance = await laptop.glance()
+    return glance.asked?.length === 0 ? glance : null
+  })
+})

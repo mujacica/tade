@@ -3,7 +3,7 @@ import {
   stripTerminalSequences,
   truncateToWidth,
 } from '@earendil-works/pi-tui/dist/utils.js'
-import { compositeTuiLine } from './composite.ts'
+import { compositeTuiLine } from '@tade/input'
 import { type Hit, rowHit, sameTarget, shift, type Target } from './hits.ts'
 import type { Regions } from './selection.ts'
 import { type IconState, type Look, markLabel, type Skin, type SwitchState } from './skin.ts'

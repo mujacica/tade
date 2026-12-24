@@ -150,11 +150,17 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
   sprite.setAttribute('class', 'sprite')
   doc.body.append(sprite)
   const win = new Listening()
-  const streams: (Listening & { readyState: number; close: () => void })[] = []
+  const streams: (Listening & { readyState: number; place: string; close: () => void })[] = []
   const at = { pathname: '/', hash: '', search: '' }
   // What the system says, light or dark: the page follows it, as it follows a device's.
   const theme = visit.theme ?? 'dark'
   const store = new Map<string, string>()
+
+  /** Another place's projection, made by the same projector over what the world says it said. */
+  const placeSnapshot = (place: string) => {
+    const input = world.placeInput?.(place, reachOf(device, place))
+    return input ? projector(input, world.now, { agent: world.agent }).snapshot() : null
+  }
 
   /** What the server answers each `GET` the page makes, out of the same functions. */
   const fetched = (path: string, init: { method?: string } = {}) => {
@@ -203,8 +209,11 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
 
   class Stream extends Listening {
     readyState = 0
-    constructor() {
+    /** The place it follows (`?m=`): this machine where none, whose projection is `reading`. */
+    readonly place: string
+    constructor(url = '') {
       super()
+      this.place = new URL(url, 'http://still.invalid').searchParams.get('m') ?? 'here'
       streams.push(this)
     }
     close() {
@@ -327,14 +336,20 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
     },
     /** The stream opens and its first frame is the snapshot, as the server sends it. */
     connect() {
-      const stream = streams[streams.length - 1]
-      if (stream === undefined) {
+      const open = streams.filter((one) => one.readyState !== 2)
+      if (open.length === 0) {
         const said = doc.body.textContent.replace(/\s+/g, ' ').trim().slice(0, 160)
         throw new Error(`the page opened no stream; it says: ${said}`)
       }
-      stream.readyState = 1
-      stream.dispatchEvent(new StillEvent('open'))
-      stream.dispatchEvent(new StillEvent('snapshot', JSON.stringify(reading.snapshot())))
+      // Each stream is answered as the server answers it: this machine's
+      // projection, or the place's it follows, made as the window makes one.
+      for (const stream of open) {
+        const snapshot = stream.place === 'here' ? reading.snapshot() : placeSnapshot(stream.place)
+        if (snapshot === null) continue
+        stream.readyState = 1
+        stream.dispatchEvent(new StillEvent('open'))
+        stream.dispatchEvent(new StillEvent('snapshot', JSON.stringify(snapshot)))
+      }
     },
     /** Every answer the page is waiting on, delivered, and every paint after it. */
     async settle() {

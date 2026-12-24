@@ -27,7 +27,7 @@ function holding(nodes: Nodes, budget: (body: unknown) => unknown) {
             },
           ],
         }
-      if (verb === 'budget') return budget(body)
+      if (verb === 'budget' || verb === 'calls') return budget(body)
       throw new Error(`asked ${verb}, which raising a budget never asks`)
     }) as NodeSession['ask'],
     attach: async () => 'not here',
@@ -57,5 +57,19 @@ describe('a running box’s budget', () => {
       throw new Error('unknown verb budget')
     })
     await expect(old.budget(TASK, 20)).rejects.toThrow('unknown verb budget')
+  })
+})
+
+describe('a running box’s call cap', () => {
+  it('is handed to the node that holds it, and refused where none does', async () => {
+    const nodes = new Nodes({ append: async () => {} })
+    const asked = holding(nodes, (body) => body)
+    await nodes.calls(TASK, 800)
+    expect(asked.filter((one) => one.verb === 'calls')).toEqual([
+      { verb: 'calls', body: { box: boxFor(TASK), calls: 800 } },
+    ])
+    await expect(new Nodes({ append: async () => {} }).calls(TASK, 800)).rejects.toThrow(
+      `no node holds ${TASK}'s box, so its call cap cannot be changed`,
+    )
   })
 })

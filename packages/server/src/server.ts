@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Server as NetServer } from 'node:net'
 import { join } from 'node:path'
 import { passkeyHoursOf } from '@tade/core/away'
@@ -11,6 +12,7 @@ import { HOOK_SOURCES, type HookSource } from '@tade/core/hooks'
 import { OwnLabels } from '@tade/core/machine-labels'
 import { refusalOf } from '@tade/core/refused'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
+import { capOf } from '@tade/core/stuck'
 import {
   DEFAULT_INDEX,
   DEFAULT_SAID_INDEX,
@@ -23,12 +25,16 @@ import {
   type Taken,
 } from '@tade/journal'
 import type { JournalIndex, SaidHit, SaidIndex } from '@tade/journal-index-core'
-import { TURN_TYPE } from '@tade/protocol/frames'
+import { type ConversationId, TURN_TYPE } from '@tade/protocol/frames'
 import type { MachineSaid } from '@tade/protocol/machines'
+import type { ReadAsk, Readed } from '@tade/protocol/place'
 import { LinkServer } from '@tade/protocol/serve'
 import { carriedOf, heldIn, noReporter, type Reporter } from '@tade/telemetry'
 import {
   HookDoor,
+  type LinkedDoor,
+  linkedTokenIn,
+  loopbackHost,
   pairKeyOf,
   bodyOf as refusalBody,
   type WebActing,
@@ -42,7 +48,7 @@ import { type HomeLock, lockHome } from '@tade/workbench/lock'
 import { readTaskFile } from '@tade/workbench/tasks'
 import { parseDocument } from 'yaml'
 import { ServerActs, type Standing, signInDoor } from './acting.ts'
-import { Api, type HeldTasks } from './api.ts'
+import { API_PREFIX, Api, type HeldTasks } from './api.ts'
 import { AUDIT_KINDS, AUDITED, type Audited, type AuditKind, audited } from './audit.ts'
 import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
 import { Desk } from './desk.ts'
@@ -77,8 +83,10 @@ import { Nodes } from './nodes.ts'
 import { ServerNotes } from './notes.ts'
 import { PREVIEW_LINES, Previews } from './previews.ts'
 import { Recordings } from './recordings.ts'
+import { restartSelf } from './restart.ts'
 import { finishedBefore, sweepTranscripts } from './retention.ts'
 import { type SaidAsked, ServerSaid } from './said.ts'
+import { type Interrupted, SelfUpdate, type SelfUpdateOptions } from './self-update.ts'
 import type { HeldSettings } from './settings.ts'
 import type { SetupOptions } from './setup.ts'
 import { shownRoute } from './shown.ts'
@@ -89,6 +97,7 @@ import { type Review, SURFACE_TYPES, Surfaces, TURN_SURFACE_TYPES } from './surf
 import { Team } from './team.ts'
 import { peopleAsk } from './team-asks.ts'
 import { Turns } from './turns.ts'
+import { restartHow, SERVER_UNIT_NAME, unitHere } from './unit.ts'
 
 // `tade server`'s core: a Tade home with people in it, held by one process.
 //
@@ -127,6 +136,96 @@ export interface HeldIntake {
   retry(ask: { item: string }): Promise<Record<string, unknown>>
 }
 
+/**
+ * A user's Away as their Tade serves it (`holdAway`): Away's own handler, told
+ * the request is the server's public listener's, since a server's address is
+ * never this machine's own door.
+ */
+export type AwayHandler = (
+  req: IncomingMessage,
+  res: ServerResponse,
+  listener: 'loopback' | 'public',
+) => Promise<void>
+
+/** How long a held Tade may take to answer Away before the server says it is unavailable. */
+const AWAY_ANSWER_MS = 10_000
+
+/** A plain answer for a held Tade that let go, threw, or did not answer in time. */
+function awayUnavailable(res: ServerResponse): void {
+  if (!res.headersSent)
+    res.writeHead(503, {
+      'content-type': 'text/plain; charset=utf-8',
+      'cache-control': 'no-store',
+    })
+  if (!res.writableEnded)
+    res.end('Away is unavailable: the Tade serving it is down or did not answer.')
+}
+
+const unavailableAway: AwayHandler = async (_req, res) => awayUnavailable(res)
+
+/** Answer through one held Tade, with a deadline and a warning where it failed. */
+async function answerAway(
+  away: AwayHandler,
+  req: IncomingMessage,
+  res: ServerResponse,
+  listener: 'loopback' | 'public',
+  ms: number,
+  tell: (message: string) => void,
+): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const expired = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), ms)
+  })
+  const outcome = await Promise.race([
+    Promise.resolve()
+      .then(() => away(req, res, listener))
+      .then(
+        () => 'answered' as const,
+        (cause: unknown) => {
+          tell(`Away's held Tade failed: ${String(cause).slice(0, 200)}`)
+          return 'failed' as const
+        },
+      ),
+    expired,
+  ]).finally(() => {
+    if (timer !== null) clearTimeout(timer)
+  })
+  if (outcome === 'answered') return
+  if (outcome === 'timeout') tell(`Away's held Tade did not answer within ${ms}ms`)
+  awayUnavailable(res)
+}
+
+/**
+ * Which of Away's doors a request on the server's port is
+ * (`@tade/web`'s `Listener`): **this machine's own** only where its socket is
+ * TCP from a loopback address and its `Host` names loopback — a browser on the
+ * server's own machine, which is its terminal (16 Dec: "on local device it
+ * just works"). Everything else is the public door, Caddy's socket above all,
+ * whose peer is Caddy and never the person: a passkey login there.
+ */
+export function awayListener(req: IncomingMessage): 'loopback' | 'public' {
+  const peer = req.socket.remoteAddress ?? ''
+  const tcpLoopback = peer === '127.0.0.1' || peer === '::1' || peer === '::ffff:127.0.0.1'
+  const host = (req.headers.host ?? '').toLowerCase()
+  const named = host.startsWith('[') ? host.slice(0, host.indexOf(']') + 1) : host.split(':')[0]
+  return tcpLoopback && loopbackHost(named ?? '') ? 'loopback' : 'public'
+}
+
+/**
+ * Whether a path is Away's on a server's address: its page, its worker, its
+ * files and its own `/api/…` — never the server's `/api/v1/…`, its desk's
+ * `/v1/…` and `/desk/…`, nor the desk's pages that have not moved in yet.
+ * The away view's old addresses (`/pair`, `/next`, `/draw`) are Away's again.
+ */
+export function awayAt(path: string): boolean {
+  // Not `/pair`: a server's Away has one way in, its own login (`desk.js`'s
+  // sign-in page, which hands the page its cookie), never a pairing code.
+  if (path === '/' || path === '/sw.js' || path === '/next') return true
+  if (path === '/draw' || path === '/draw/') return true
+  if (path.startsWith('/assets/')) return true
+  return path.startsWith('/api/') && !path.startsWith(API_PREFIX)
+}
+
 export interface LinkOptions {
   /** 7480 unless said; nought for any free port, which a test asks for. */
   port?: number
@@ -145,6 +244,8 @@ export interface LinkOptions {
   public?: string
   /** What runs lanes, for a test; the nodes that link in otherwise. */
   lanes?: Lanes
+  /** How long a held Tade may take to answer Away; a test asks for a short deadline. */
+  awayTimeoutMs?: number
   /**
    * The wizard's steps on the desk (`setup.ts`): this machine's node's home,
    * where its model keys go (null where the server knows of none), the forge
@@ -190,12 +291,66 @@ export interface ServerOptions {
    * `tade server run` opens from the home's config; sends nothing unless said.
    */
   report?: Reporter
+  /**
+   * How the server updates and restarts itself (`self-update.ts`), for a test:
+   * what reads how Tade is installed, runs its command and asks systemd. The
+   * machine's own unless said; `look` is required for one to update at all.
+   */
+  selfUpdate?: Partial<SelfUpdateOptions>
 }
 
 /** How often the nodes are looked over for one silent past `LOST_MS`. */
 const LOOK_LOST_MS = 10_000
 
 const words = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
+
+/** The node's unit beside the server's (`@tade/node`'s `UNIT_NAME`), started again first after an update. */
+const NODE_UNIT_NAME = 'tade-node.service'
+
+/**
+ * How the server updates and restarts itself on this machine (`self-update.ts`):
+ * Tade's own look at how it was installed, `systemd-run` from outside its unit
+ * (`restartSelf`) only under the install's unit, and the node beside it started
+ * again first after an update. A test hands in its own for any of them.
+ */
+function selfUpdateOf(server: Server, given: Partial<SelfUpdateOptions> = {}): SelfUpdateOptions {
+  const cgroup = () => readFileSync('/proc/self/cgroup', 'utf8')
+  let restarter: Promise<(() => Promise<void>) | null> | null = null
+  // `unitHere` answers null for no `/proc` (not Linux); anything else it throws is said.
+  const unit = () => {
+    try {
+      return unitHere(cgroup)
+    } catch (cause) {
+      server
+        .selfUpdateParts()
+        .trouble(`which unit runs the server could not be read: ${words(cause)}`)
+      return null
+    }
+  }
+  const how = restartHow(unit(), unit() === SERVER_UNIT_NAME ? (process.env.USER ?? '') : '')
+  return {
+    ...server.selfUpdateParts(),
+    look: async (ask) => {
+      const { lookAtTade } = await import('@tade/workbench/programs')
+      return lookAtTade({ ask })
+    },
+    restarter: () => {
+      restarter ??= restartSelf(unit(), SERVER_UNIT_NAME)
+      return restarter
+    },
+    restartNode: async () => {
+      if (unit() !== SERVER_UNIT_NAME) return
+      const { restartUnit, runProgram } = await import('@tade/core')
+      await restartUnit(NODE_UNIT_NAME, (command, args) =>
+        runProgram(command, args, { timeoutMs: 10_000 }),
+      )
+    },
+    restartBy: how.run
+      ? `start it again as root on its machine with \`${how.run}\``
+      : 'it was started by hand (`tade server run`), so stop it and start it again the same way',
+    ...given,
+  }
+}
 
 /**
  * A boxed agent's own lines, written by its supervisor on its node
@@ -347,6 +502,13 @@ export class Server {
   readonly lent = new LentTools()
   /** Where its own work is timed; nowhere unless `tade server run` said. */
   readonly report: Reporter
+  /**
+   * The server updating itself and starting again (`self-update.ts`): the
+   * desk's Settings › Updates and its owner's or an admin's orchestrator.
+   */
+  readonly selfUpdate: SelfUpdate
+  /** What each user's Tade runs in the server's own process, which a restart would end. */
+  private readonly interruptsHeld = new Map<string, () => Interrupted[]>()
   private people: People
   private link: LinkServer | null = null
   private desk: Desk | null = null
@@ -408,6 +570,7 @@ export class Server {
     lock: HomeLock
     trouble: (message: string) => void
     report: Reporter
+    selfUpdate?: Partial<SelfUpdateOptions>
   }) {
     this.home = parts.home
     this.identityNow = parts.identity
@@ -450,6 +613,7 @@ export class Server {
     this.notes = new ServerNotes(parts.home, () => this.people)
     this.conversations = new Conversations(parts.home, (input) => this.append(input))
     this.turns = new Turns((input) => this.append(input), parts.trouble)
+    this.selfUpdate = new SelfUpdate(selfUpdateOf(this, parts.selfUpdate))
     this.previews = new Previews({
       domain: () => this.previewsAt(),
       urlOf: (host) => previewUrl(this.link?.originNow ?? null, host),
@@ -1000,6 +1164,7 @@ export class Server {
         lock,
         trouble,
         report: opts.report ?? noReporter(),
+        ...(opts.selfUpdate ? { selfUpdate: opts.selfUpdate } : {}),
       })
       for (const message of said)
         await journal.append({ type: 'warning', actor: 'system', detail: { message } })
@@ -1401,6 +1566,20 @@ export class Server {
         )
           return true
         if (await api.route(req, res, url)) return true
+        // Away, where a user's Tade serves it here (`holdAway`): its page at
+        // `/`, its files and its own `/api/…`, for whoever the session is.
+        const away = awayAt(url.pathname) ? this.awayFor(req, url.pathname) : null
+        if (away !== null) {
+          await answerAway(
+            away,
+            req,
+            res,
+            awayListener(req),
+            opts.awayTimeoutMs ?? AWAY_ANSWER_MS,
+            tell,
+          )
+          return true
+        }
         return desk ? desk.route(req, res, url) : false
       },
       // A preview's host is its own origin, taken before any route of the desk's or the protocol's.
@@ -1435,6 +1614,8 @@ export class Server {
       origin: link.originNow,
       link: () => link,
       clock,
+      // Away at this address, while a Tade serves it: its sign-in is the desk's `/pair`.
+      away: () => this.aways.size > 0,
       // The person's rail: this server, then their own linked local Tades (R2).
       places: (user) => this.placesFor(user),
       // A browser's passkey login lasts the server's `passkey_hours`, read as the file says now.
@@ -1481,6 +1662,8 @@ export class Server {
       people: () => this.users,
       // The server's own settings, where its user's Tade runs: the window's rows and one write.
       settings: (user) => this.settingsHeld.get(user) ?? null,
+      // Settings › Updates: the server updating itself and starting again (`self-update.ts`).
+      updates: this.selfUpdate,
       // A row's history: the `config_changed` lines of the journal that user's Tade reads (`journalFor`).
       settingLines: (user) =>
         this.journal.read({
@@ -1718,6 +1901,85 @@ export class Server {
   }
 
   /**
+   * A user's own Tade says what it runs in the server's own process — its
+   * terminals, an agent not in a box — which a restart would end
+   * (`self-update.ts`). Answers the way to let go.
+   */
+  holdInterrupts(user: string, what: () => Interrupted[]): () => void {
+    this.interruptsHeld.set(user, what)
+    return () => {
+      if (this.interruptsHeld.get(user) === what) this.interruptsHeld.delete(user)
+    }
+  }
+
+  /**
+   * What a restart of the server would interrupt now: every orchestrator's
+   * turn in flight, every tool a boxed agent waits on here, and what each
+   * user's Tade runs in this process. Agents in boxes are on the nodes, and
+   * keep working.
+   */
+  interrupts(): Interrupted[] {
+    const out: Interrupted[] = []
+    for (const conversation of this.turns.busy()) {
+      const user = conversation.slice('orchestrator:'.length)
+      out.push({ kind: 'turn', what: `${this.called(user)}’s Tade, mid-answer` })
+    }
+    for (const call of this.nodes.calling())
+      out.push({ kind: 'call', what: `${call.task}’s ${call.tool}, which its agent waits on` })
+    for (const [user, what] of this.interruptsHeld) {
+      try {
+        out.push(...what())
+      } catch (cause) {
+        out.push({
+          kind: 'agent',
+          what: `whatever ${this.called(user)}’s Tade runs here (${words(cause)})`,
+        })
+      }
+    }
+    return out
+  }
+
+  /** What a person is called, as Records calls them. */
+  private called(user: string): string {
+    const person = this.people.users.find((one) => one.id === user)
+    return person?.name ?? (person?.role === 'owner' ? 'the owner' : user)
+  }
+
+  /** Words said in a person's conversation with their Tade, by the server; everybody's where nobody is named. */
+  private async tellPeople(text: string, to?: string): Promise<void> {
+    const users = to === undefined ? this.users.users.map((one) => one.id) : [to]
+    for (const user of users)
+      await this.conversations
+        .reply(`orchestrator:${user}` as ConversationId, text, {
+          author: 'system',
+          for: user,
+          surface: 'server',
+        })
+        .catch((cause: unknown) =>
+          this.trouble(`what the server said to ${user} was not written down: ${words(cause)}`),
+        )
+  }
+
+  /** What `selfUpdateOf` reaches of a server: the parts of it a self-update speaks through. */
+  selfUpdateParts() {
+    return {
+      append: (input: EventInput) => this.append(input),
+      lastLine: async () =>
+        (
+          await this.journal.range({
+            where: { types: ['server_updated'] },
+            order: 'desc',
+            limit: 1,
+          })
+        )[0] ?? null,
+      interrupts: () => this.interrupts(),
+      tell: (text: string, to?: string) => this.tellPeople(text, to),
+      nameOf: (user: string) => this.called(user),
+      trouble: this.trouble,
+    }
+  }
+
+  /**
    * A user's own Tade changes their queued work for them, asked over the
    * socket — `tade queue` by whoever is the server's Unix user, which is the
    * owner at the shell — with every check its other doors go through. Answers
@@ -1786,6 +2048,127 @@ export class Server {
   }
 
   /**
+   * A user's Tade serves its own Away (`@tade/web`'s `webServer`, its
+   * `linked` door this server's sessions) at the server's own address
+   * (design: Away replaces the desk at `/`, 23 Dec): every request a session
+   * of theirs makes for one of Away's paths is handed to it, as a laptop's own
+   * listener would answer it. Returns the way to let go, for when it closes.
+   */
+  holdAway(user: string, away: AwayHandler): () => void {
+    this.aways.set(user, away)
+    return () => {
+      if (this.aways.get(user) === away) this.aways.delete(user)
+    }
+  }
+
+  /**
+   * What a user's Away is handed to admit their devices (`@tade/web`'s
+   * `LinkedDoor`): this server's own sessions, theirs alone. A session is
+   * minted by `LinkServer.mintFrom` — the checks `/v1/sessions` asks — and
+   * lasts its passkey login, since a page cannot read its cookie to mint again;
+   * every request asks it again, so a revoke ends it at the next. Null before
+   * the server listens. With the server's origin and `passkey_hours` as they
+   * are now, and the person's own linked browsers, for whom Away projects.
+   */
+  awayDoor(user: string): {
+    door: LinkedDoor
+    devices: () => { id: string; label: string; until: number }[]
+    origin: string
+    passkeyHours: number
+  } | null {
+    const link = this.link
+    if (link === null) return null
+    const theirs = (token: string) => {
+      const held = link.sessionOf(token)
+      return held !== null && held.device.user === user ? held : null
+    }
+    const live = new Map<string, number>()
+    const door: LinkedDoor = {
+      sessionOf: (token) => {
+        const held = theirs(token)
+        if (held === null) return null
+        live.set(held.device.id, Math.max(live.get(held.device.id) ?? 0, held.until))
+        return {
+          device: {
+            id: held.device.id,
+            label: held.device.label,
+            kind: held.device.kind,
+            user: held.device.user,
+            revoked: held.device.revoked,
+          },
+          until: held.until,
+        }
+      },
+      mint: async (ask) => {
+        // Theirs alone: a device of somebody else's is refused before a nonce is spent on it.
+        const device =
+          typeof (ask as { device?: unknown })?.device === 'string'
+            ? link.devicesOf(user).find((one) => one.id === (ask as { device: string }).device)
+            : undefined
+        if (device === undefined || device.kind === 'node')
+          return { refused: 'device', status: 404 }
+        const minted = link.mintFrom(ask, 'login')
+        if (!('refused' in minted)) live.set(device.id, minted.until)
+        return minted
+      },
+      end: (token) => link.endSession(token),
+    }
+    const devices = () => {
+      const now = Date.now()
+      const out: { id: string; label: string; until: number }[] = []
+      for (const one of link.devicesOf(user)) {
+        const until = live.get(one.id)
+        if (until === undefined || until <= now || one.revoked || one.kind === 'node') {
+          live.delete(one.id)
+          continue
+        }
+        out.push({ id: one.id, label: one.label, until })
+      }
+      return out
+    }
+    return {
+      door,
+      devices,
+      origin: link.originNow,
+      passkeyHours: this.configNow().passkeyHours,
+    }
+  }
+
+  /** Each user's Away, while their Tade holds the server (`holdAway`). */
+  private readonly aways = new Map<string, AwayHandler>()
+
+  /**
+   * Whose Away answers a request: the session its cookie carries, by its
+   * user's (`LINKED_COOKIE`); with none — the page itself, its files, a
+   * first visit — the owner's, which hands out nothing but the page and its
+   * refusals. A signed-in user whose Tade let go gets “unavailable”, never
+   * another user's data; only the owner's shell may carry a member's first
+   * pages while that member's Tade is down. Null with no session and no
+   * owner's Away, and the desk answers as before.
+   */
+  private awayFor(req: IncomingMessage, path: string): AwayHandler | null {
+    const token = linkedTokenIn(req.headers.cookie ?? null)
+    const user = token === null ? null : (this.link?.sessionOf(token)?.device.user ?? null)
+    const own = user === null ? undefined : this.aways.get(user)
+    if (own !== undefined) return own
+    if (user !== null) {
+      if (user !== this.owner && !path.startsWith('/api/'))
+        return this.aways.get(this.owner) ?? unavailableAway
+      return unavailableAway
+    }
+    return this.aways.get(this.owner) ?? null
+  }
+
+  /**
+   * A user's Tade answers reads of its own agents' work, older history and
+   * all (`tade/1`'s `read` naming this place, the `work` capability): its away
+   * view's own halves, as a laptop's answers for itself.
+   */
+  holdReads(user: string, reads: (ask: ReadAsk, by: string) => Promise<Readed>): () => void {
+    return this.acts?.holdReads(user, reads) ?? (() => {})
+  }
+
+  /**
    * Write one line. Its actor and owner are checked, because the journal is
    * what "whose was this" is read from: an actor is somebody a line may name,
    * and a line is for a user this server has.
@@ -1851,9 +2234,13 @@ export class Server {
       const event = JSON.parse(line) as TadeEvent
       if (!event?.task || typeof event.detail !== 'object' || event.detail === null) continue
       const wanted = event.type === 'egress_refused' ? refusalOf(event) : null
+      // A cap or a budget Tade's own way out held it to: the first of each, never every retry
+      // (`times` is the proxy's own count of the ones it bounded). Copied only for credentials,
+      // a task stopped at its call cap read as a broken conversation for hours (ipax, 24 Dec).
+      const capped = event.type === 'egress_refused' && capOf(event) !== null && !event.detail.times
       const said = agentOwn(event.type)
       const told = event.type === 'egress_mended' || event.type === 'agent_continued'
-      if (!said && !told && (!wanted || wanted.again)) continue
+      if (!said && !told && !capped && (!wanted || wanted.again)) continue
       await this.hear(given.node, event)
     }
   }

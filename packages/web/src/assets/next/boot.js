@@ -18,11 +18,11 @@ import { restarter } from '../restart.js'
 import { roomOn } from '../room.js'
 import { barsFor, endingBar } from '../shell.js'
 import { shellBars } from '../shell-bars.js'
-import { emptyStore, projectsOf, talkOf } from '../store.js'
+import { projectsOf, talkOf } from '../store.js'
 import { untouched } from '../switch.js'
 import { forgetUnsent } from '../unsent.js'
 import { agentsSideOf, agentsView, projectNow, projectTabsOf, tabsView } from './agents.js'
-import { agentsAtHeld } from './agents-at.js'
+import { agentsAtHeld, backToList, goneTo } from './agents-at.js'
 import { layoutOn, SPLIT } from './aside.js'
 import { asker, sentence, stream } from './ask.js'
 import { copyBarOf } from './copy-hidden.js'
@@ -47,6 +47,7 @@ import { rowPress } from './inbox-press.js'
 import { wireKeys } from './keys.js'
 import { listOf } from './list.js'
 import { loginScreen } from './login.js'
+import { chosenPlace, followIn, machineAtHeld, onMachine, QUIET, storesFor } from './machine-at.js'
 import { confirmsOn } from './make.js'
 import { filterOf, findOf } from './over.js'
 import { paneLater } from './pane-later.js'
@@ -66,14 +67,13 @@ import {
   placeOf,
 } from './place.js'
 import {
+  alone,
   chosenOf,
   HERE,
   hereAgentsOf,
   inboxFace,
   monogramOf,
   pillOf,
-  placePath,
-  placeScreenOf,
   placesIn,
   railOf,
   railShown,
@@ -89,11 +89,19 @@ import { talkScreen } from './talk.js'
 import { themeKept, themeOn } from './theme.js'
 import { unreached } from './unreached.js'
 
-/** Everything this page holds. */
-const held = { session: null, shell: null, store: emptyStore(), unproven: () => void freshen() }
+/** Everything this page holds: the chosen machine's store, and each kept (`machine-at.js`). */
+const held = {
+  session: null,
+  shell: null,
+  unproven: () => void freshen(),
+  place: () => place.machine,
+}
+Object.assign(held, storesFor())
 let place = placeAt(location.pathname, location.search)
 /** Where the agents were last left on this device: Agents goes back there (`agents-at.js`). */
 const agentsAt = agentsAtHeld()
+/** Where each machine on the rail was last left on this device (`machine-at.js`). */
+const machineAt = machineAtHeld()
 // An old address is this page's own from here on: another page's, or the Queue
 // screen's that went (`queueIs`), which a project's overview or the Projects took.
 const oldAddress =
@@ -143,12 +151,12 @@ const ctx = {
   byProject: () => go({ ...place, byProject: !place.byProject }, 'replace'),
   screen: (view) => {
     const next = { ...place, view, task: null, item: null }
-    go(view === 'agents' ? agentsAt.back(next) : next, 'push')
+    go(view === 'agents' ? agentsAt.back(next, place) : next, 'push')
   },
   /** The Inbox's tile on the rail: every machine's Inbox, on this machine's page. */
   inbox: () => go({ ...HOME, projects: place.projects, byProject: place.byProject }, 'push'),
   back: () => {
-    if (history.state?.opened === true) history.back()
+    if (history.state?.opened === true && !backToList(place)) history.back()
     else if (place.item !== null) go({ ...place, item: null }, 'replace')
     else if (place.task !== null) go({ ...place, task: null }, 'replace')
     else if (onTree(place)) go(outOf(place), 'replace')
@@ -202,6 +210,10 @@ const ctx = {
     if (one.task !== undefined) go({ ...HOME, task: one.task }, 'push')
     else ctx.screen('tade')
     void (one.task !== undefined ? pane.search(one.looked) : one.open())
+  },
+  // An agent's work is followed on a stream on this machine; another's is asked again.
+  get streams() {
+    return (place.machine ?? HERE) === HERE
   },
   /** Choose a place on the machine rail: this machine's Desk, or another's screen. */
   choose: (id) => choose(id),
@@ -291,30 +303,37 @@ const sheet = sheetOf(ctx)
 const drawer = phoneDrawerOf(ctx)
 const sheets = sheetsOf([drawer, frame.top.logo], [sheet, pill.node])
 drawer.screens(frame.drawerTabs.node)
-const placeScreen = placeScreenOf(ctx)
 /** The place on the rail that is chosen: this machine unless the address says another. */
 let chosen = HERE
-
-/**
- * Choose a place, in the address so a reload and Back land there. This machine is its agents,
- * never the Inbox (every machine's, its own tile): from it the same address, a press that did nothing.
- */
+/** Choose a machine: where it was left, drawn from its own store (`machine-at.js`). */
 function choose(id, agent = null) {
-  if (id === HERE && place.view === 'you') place = { ...HOME, view: 'agents' }
-  const path = id === HERE ? pathOf(place) : placePath(id, agent)
-  if (`${location.pathname}${location.search}` !== path) {
-    history.pushState({}, '', path)
-    if (agent !== null) place = placeOf(path.slice(path.indexOf('?')))
-  }
+  place = chosenPlace(machineAt, id, agent, place, () => history)
+  follow()
   paint()
 }
+const follow = () =>
+  followIn(held, place, (id, store) => {
+    const there = stream(store, ask, {
+      ...QUIET,
+      place: () => id,
+      changed: () => paint(),
+      broke: (said) => {
+        broke = said
+      },
+      signedOut: () => void signedOut(),
+    })
+    there.open()
+    return there
+  })
 
 // ── where we are ────────────────────────────────────────────────────────────
 
 /** Go somewhere: a screen or an agent opened is a step back can undo, a filter is not. */
-function go(next, how) {
+function go(asked, how) {
+  const next = onMachine(asked, place)
   const path = pathOf(next)
   place = next
+  follow()
   const opened =
     next.task !== null ||
     onCard(next) ||
@@ -369,6 +388,7 @@ function wireLinks() {
   })
   addEventListener('popstate', () => {
     place = placeOf(location.search)
+    follow()
     paint()
   })
 }
@@ -441,12 +461,18 @@ function projectNames(projects) {
 function draw() {
   const now = Date.now()
   // Grouped by the machine's own fold where it sends one (`foldedRows`).
-  rows = foldedRows(everyRow(held.store), held.store.inbox, keyOf)
   offered.due(now)
-  rows.push(...offered.rows(rows))
-  // The Inbox is every machine's: what waits elsewhere wears its machine's tile.
-  inbox.rows(rows, held.store.places, now)
+  const own = everyRow(held.store)
+  // Folded with the rest: a review is in no Inbox group, as in the window's DECISIONS.
+  rows = foldedRows([...own, ...offered.rows(own)], held.store.inbox, keyOf)
+  // The Inbox is every machine's, and this machine's page holds it: what waits
+  // elsewhere wears its machine's tile, whichever machine is drawn.
+  const here =
+    held.store === held.own ? rows : foldedRows(everyRow(held.own), held.own.inbox, keyOf)
+  inbox.rows(here, held.own.places, now)
   const open = opened()
+  const gone = goneTo(place, open, held.store.had)
+  if (gone !== null) return void go(gone, 'replace')
   const how = standing()
   const screen = onScreen()
   const read = screen || onTalk() ? null : docOpen(open)
@@ -540,6 +566,7 @@ function draw() {
   talk.update({ store: held.store, rows, now, on: onTalk(), alone })
   titleIn()
   agentsAt.seen(place, chosen === HERE)
+  machineAt.seen(place)
   // The Inbox in front of somebody is looked at, as the window's is (`inbox_seen`).
   if (place.view === 'you' && held.store.had && document.visibilityState === 'visible') inbox.look()
   keep(now)
@@ -550,38 +577,19 @@ function draw() {
  * where one is chosen: this machine's badge is its own Inbox count (`need`).
  */
 function railIn(need, now, total) {
-  const places = placesIn(held.store.places)
+  const places = placesIn(held.own.places)
   chosen = chosenOf(location.search, places)
   const shown = railShown(places)
   const onInbox = place.view === 'you' && chosen === HERE
-  const tiles = tilesOf(places, onInbox ? '' : chosen, need, now, hereAgentsOf(rows))
+  // This machine's tile counts its own agents, whichever machine is drawn.
+  const ownAgents = hereAgentsOf(held.store === held.own ? rows : everyRow(held.own))
+  const tiles = tilesOf(places, onInbox ? '' : chosen, need, now, ownAgents)
   // One machine has no wide rail, but the phone's drawer still names it above the screens.
   const drawerTiles =
-    tiles.length > 0
-      ? tiles
-      : tilesOf(
-          [
-            {
-              id: HERE,
-              name: 'This machine',
-              kind: 'this',
-              state: 'live',
-              asOf: null,
-              said: null,
-              inbox: need,
-              rev: null,
-              verbs: [],
-              projects: [],
-            },
-          ],
-          onInbox ? '' : chosen,
-          need,
-          now,
-          hereAgentsOf(rows),
-        )
+    tiles.length > 0 ? tiles : tilesOf([alone(need)], onInbox ? '' : chosen, need, now, ownAgents)
   document.body.classList.toggle('has-rail', shown)
   // What waits on you on every machine, the window's tile's own face (`inboxFace`).
-  const waiting = held.store.inbox?.waiting ?? null
+  const waiting = held.own.inbox?.waiting ?? null
   const unseen =
     waiting === null
       ? total
@@ -598,14 +606,12 @@ function railIn(need, now, total) {
   drawer.update(drawerTiles, place.view)
   if (!shown) sheet.close()
   const there = chosen === HERE ? undefined : places.find((one) => one.id === chosen)
-  const tile = tiles.find((one) => one.on)
   // An act you cannot undo says which machine it is on, where the rail names one.
   confirmsOn(places.find((one) => one.id === chosen)?.name ?? '')
+  // Another machine is drawn by this page's own parts, from its own store: the
+  // body says only that it is another's, for what that machine is drawn as of.
   document.body.classList.toggle('elsewhere', there !== undefined)
-  placeScreen.node.hidden = there === undefined
-  if (there !== undefined && tile !== undefined)
-    placeScreen.update({ place: there, tile, now, selected: place })
-  else placeScreen.rest()
+  document.body.classList.toggle('there-stale', there !== undefined && there.state !== 'live')
   // The phone's pill is beside the machine's name along the top.
   if (pill.node.parentNode !== frame.top.here) frame.top.here.append(pill.node)
 }
@@ -680,9 +686,7 @@ function noneSaid() {
 }
 
 function noPaneSaid() {
-  if (!held.store.had) return ''
-  if (place.task !== null) return `${place.task} is not here now. It may have been closed.`
-  return 'Pick something to read it here.'
+  return held.store.had ? 'Pick something to read it here.' : ''
 }
 
 function liveSaid(how) {
@@ -734,8 +738,6 @@ function barsNow(how, now) {
   )
 }
 
-// ── the session and the stream ──────────────────────────────────────────────
-
 function tookDevices(body) {
   held.session = body.you
   held.shell = body.shell ?? null
@@ -766,7 +768,7 @@ async function signedOut() {
   location.replace('/pair')
 }
 
-const link = stream(held.store, ask, {
+const link = stream(held.own, ask, {
   changed: () => paint(),
   broke: (said) => {
     broke = said
@@ -801,7 +803,6 @@ const link = stream(held.store, ask, {
   },
 })
 
-/** One sentence and one way on, in place of the page. */
 function outside(lead, under, href, word) {
   const node = el('main', { class: 'outside' })
   node.append(el('h1', { text: lead }), el('p', { text: under }))
@@ -809,7 +810,6 @@ function outside(lead, under, href, word) {
   document.body.replaceChildren(node)
 }
 
-/** No session: pairing, and back to the address asked for. */
 function unpaired() {
   forgetUnsent()
   location.replace(`/pair${location.search}`)
@@ -892,7 +892,6 @@ function opens(devices) {
     emptyPane.node,
     docs.node,
     screens.node,
-    placeScreen.node,
     talk.node,
     frame.foot.node,
     frame.tabs.node,
@@ -933,6 +932,8 @@ function opens(devices) {
   })
   paint()
   link.open()
+  // A page opened on another machine's address follows that machine's store from the start.
+  follow()
   void installed()
   void resend(held.shell, ask)
   looking(held.shell, ask)

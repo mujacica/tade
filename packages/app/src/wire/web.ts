@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
 import {
   type Arming,
@@ -32,14 +33,19 @@ import {
   DevicesUnread,
   factsOf,
   footOut,
+  hidePathsIn,
+  type LinkedDoor,
+  linkedSurface,
   localNameAtOnce,
   localNameHere,
   PARTS_EVERY_MS,
   PARTS_OF,
   type PairingAsk,
   Parts,
+  type PlaceReadAsk,
   type Places,
   type Projector,
+  projectionKey,
   projector,
   projectRev,
   pusher,
@@ -77,6 +83,7 @@ import {
   withCalls,
   withoutCredentials,
 } from '@tade/web'
+import { readHere } from '@tade/web/reads'
 import type { ChecksPage } from '@tade/web/trees'
 import { keptHere, lastUpdates } from '@tade/workbench/programs'
 import { awayCollections, chatLines } from '../away.ts'
@@ -131,7 +138,7 @@ import {
   type PanelFacts,
   remoteOf,
 } from './web-panel.ts'
-import { placeOfferFor, relayedId } from './web-place.ts'
+import { placeOfferFor, READ_HERE_MOST, READ_HERE_MS, relayedId } from './web-place.ts'
 import { plainWired } from './web-plain.ts'
 import { pressDoorsFor } from './web-presses.ts'
 import { PublicHealth } from './web-public.ts'
@@ -180,6 +187,15 @@ const PUBLIC_AGAIN_MS = 15_000
 // line. With it on and nobody connected, `beat` builds **no projection**: `streams.projected()` is
 // empty, so there is nothing to project for.
 // `test/away.test.ts` asserts that as a count of calls rather than as a sentence.
+
+/**
+ * The reach a followed projection is for: the device, and the place after its
+ * `@` where it is another's (`projectionKey`).
+ */
+function reachOfKey(device: Device, key: string): Reach {
+  const at = key.indexOf('@')
+  return reachOf(device, at === -1 ? undefined : key.slice(at + 1))
+}
 
 /** How often this machine's own projection is built while its listener is off and nothing beats it. */
 const OWN_EVERY_MS = 500
@@ -240,6 +256,8 @@ export class Away implements Subject {
    */
   private readonly upSince: number | null = upSinceOf()
   private held: AwayHeld | null = null
+  /** When the collections held were built: what lets them go with no listener's beat. */
+  private heldAt = 0
   /** Agents' screens, read only while a device granted them is looking. */
   private readonly lanes: Lanes
   /** The terminals open on a page, while the listener is up. */
@@ -453,8 +471,14 @@ export class Away implements Subject {
    * built again (`builtFrom`), with a certificate for the new name.
    */
   private surface(): Surface {
+    // Behind a Tade Server the surface is the server's address (`serveLinked`),
+    // never this home's `surfaces.web`, which a server's held Tade leaves off.
+    if (this.behindSurface !== null) return this.behindSurface
     return surfaceOf(this.config().surfaces.web, this.localName, this.tailnet.name)
   }
+
+  /** The surface Away is served on behind a Tade Server (`serveLinked`); null on a laptop. */
+  private behindSurface: Surface | null = null
 
   /**
    * The tailnet asked again (`tailnetFor`), serving the away view on it where
@@ -475,6 +499,7 @@ export class Away implements Subject {
 
   /** The listener made to match the config as a setting changes (`Settings.use`, `web-follow.ts`). */
   follow(): void {
+    if (this.behindServer) return
     this.followName()
     const want = builtFrom(this.surface())
     const was = this.wanted
@@ -562,6 +587,22 @@ export class Away implements Subject {
     return acting
   }
 
+  /**
+   * This machine's own agents' work, answered as its away view's own route
+   * answers a paired phone (`readHere`), for a machine linked to it: what a
+   * Tade Server's held Tade answers a laptop paging one of its agents, older
+   * history and all. Paths elided as a relayed read's are (`hidePathsIn`).
+   */
+  readsHere(): (ask: PlaceReadAsk) => Promise<{ body: string | null; refused: string | null }> {
+    return async (ask) => {
+      const gone = AbortSignal.timeout(READ_HERE_MS)
+      const read = await readHere(ask, this.workHalf().work, gone, READ_HERE_MOST)
+      return read.body === null
+        ? read
+        : { body: JSON.stringify(hidePathsIn(JSON.parse(read.body))), refused: null }
+    }
+  }
+
   /** A task's revision as this window's rows have it: what a device's `was` is compared against. */
   taskRevOf(task: string): string | null {
     const facts = this.factsOn(task)
@@ -607,15 +648,47 @@ export class Away implements Subject {
    * know whether anything was reachable at all.
    */
   async open(): Promise<void> {
+    if (this.behindServer) return
     const [name] = await Promise.all([localNameHere(), this.askTailnet()])
     this.localName = name
     const surface = this.surface()
     this.wanted = builtFrom(surface)
     if (!surface.enabled || this.server !== null) return
     this.problem = null
+    const server = this.build(surface, {})
+    this.server = server
+    const bound = await server.listen()
+    this.health.up(server.public === null ? null : surface.publicName)
+    await this.log({
+      type: 'web_enabled',
+      detail: {
+        enabled: true,
+        bind: surface.bind,
+        port: surface.port,
+        bound: bound.join(' '),
+        public: server.public === null ? '' : (surface.publicName ?? ''),
+      },
+    })
+    if (bound.length === 0) {
+      // Every address refused the bind. Named, never a quiet success: a URL in
+      // somebody's hand that goes nowhere is worse than a surface that said it
+      // could not come up. The per-address reason is already a `warning`.
+      this.problem = `nothing could listen on port ${surface.port}`
+      this.deps.news(`the away view could not listen on port ${surface.port}`)
+    }
+    await this.readList()
+    await this.push.open()
+  }
+
+  /**
+   * Away's server as this window holds it: the whole of what it answers, for
+   * a listener of its own (`open`) or behind a Tade Server's address
+   * (`serveLinked`), which hands it its door.
+   */
+  private build(surface: Surface, extra: { linked?: LinkedDoor }): WebServer {
     const trees = this.treesHalf()
     const plain = this.plainHalf()
-    const server = webServer({
+    return webServer({
       home: this.wire.opts.home,
       surface,
       // **The person's own devices see this machine's paths** (`shownUnder`),
@@ -714,29 +787,59 @@ export class Away implements Subject {
         () => this.reread(),
       ),
       now: () => this.wire.now(),
+      ...extra,
     })
+  }
+
+  /**
+   * Serve Away behind a Tade Server's own address (design: Away replaces the
+   * desk at the server's `/`, 23 Dec): no listener of this window's, the
+   * server's door (`linked-door.ts`) admitting its own devices by their tade/1
+   * session, and `devices` — the server's, asked now — counted as this
+   * view's for as long as each session holds. Built at once and kept; the
+   * server says which door each request is (`awayListener`). With acting and the
+   * orchestrator on, as every one of a person's own devices may.
+   */
+  serveLinked(opts: {
+    door: LinkedDoor
+    devices: () => readonly { id: string; label: string; until: number }[]
+    origin: string
+    passkeyHours: number
+  }): (
+    req: IncomingMessage,
+    res: ServerResponse,
+    listener: 'loopback' | 'public',
+  ) => Promise<void> {
+    // The one slot is the server's from here on: a listener of this window's
+    // own that `surfaces.web` started is closed, and `open`/`follow` stand aside.
+    this.behindServer = true
+    const was = this.server
+    this.server = null
+    if (was !== null)
+      void was.close().catch((err: unknown) => {
+        this.deps.news(`the away view's own listener did not close: ${String(err)}`)
+      })
+    const host = new URL(opts.origin).host
+    const surface = linkedSurface(host, opts.passkeyHours, this.config().surfaces.web.port)
+    this.behindSurface = surface
+    this.linkedDevices = () =>
+      opts.devices().map((one) => ({
+        id: one.id,
+        label: one.label,
+        digest: '',
+        host,
+        csrf: '',
+        until: one.until,
+        pairedAt: 0,
+        clear: false,
+        from: 'linked',
+        revoked: null,
+        owner: false,
+        passkey: null,
+      }))
+    const server = this.build(surface, { linked: opts.door })
     this.server = server
-    const bound = await server.listen()
-    this.health.up(server.public === null ? null : surface.publicName)
-    await this.log({
-      type: 'web_enabled',
-      detail: {
-        enabled: true,
-        bind: surface.bind,
-        port: surface.port,
-        bound: bound.join(' '),
-        public: server.public === null ? '' : (surface.publicName ?? ''),
-      },
-    })
-    if (bound.length === 0) {
-      // Every address refused the bind. Named, never a quiet success: a URL in
-      // somebody's hand that goes nowhere is worse than a surface that said it
-      // could not come up. The per-address reason is already a `warning`.
-      this.problem = `nothing could listen on port ${surface.port}`
-      this.deps.news(`the away view could not listen on port ${surface.port}`)
-    }
-    await this.readList()
-    await this.push.open()
+    return (req, res, listener) => server.handle(req, res, listener)
   }
 
   /** When the public listener was last tried again, and whether a try is under way. */
@@ -823,15 +926,16 @@ export class Away implements Subject {
     const now = this.wire.now()
     this.held = null
     this.beatAt = now
-    for (const device of this.streams.projected()) {
-      const held = this.trusted().find((one) => one.id === device)
+    for (const followed of this.streams.followed()) {
+      const held = this.trusted().find((one) => one.id === followed.device)
       if (held === undefined) continue
-      const delta = this.projectorFor(reachOf(held)).beat(this.inputFor(reachOf(held)), now)
+      const reach = reachOfKey(held, followed.key)
+      const delta = this.projectorFor(reach).beat(this.inputFor(reach), now)
       // Marked as caught up, so a request arriving between beats answers from
       // what this beat built rather than building a second projection for the
       // same input to be told nothing changed.
-      this.caughtUp.set(device, now)
-      if (delta !== null) this.streams.push(device, delta, now)
+      this.caughtUp.set(followed.key, now)
+      if (delta !== null) this.streams.push(followed.key, delta, now)
     }
     // Heartbeats, clients that stopped reading, sessions that ran out: all of
     // it on this beat and nowhere else, which is what "no unbounded timers"
@@ -910,8 +1014,17 @@ export class Away implements Subject {
    * rows and its own freshness, which the page draws as *nothing read yet*.
    */
   private collections(): AwayHeld {
+    // With no listener there is no beat to let go of them (a Tade Server's
+    // held Tade, whose away view is off), so they are held for the same while
+    // `own` is: otherwise its first answer was the world for ever, and a task
+    // queued and started since was "nothing here" to every act on it.
+    if (this.server === null && this.held !== null) {
+      const now = this.wire.now()
+      if (now - this.heldAt >= OWN_EVERY_MS) this.held = null
+    }
     const held = this.held
     if (held !== null) return held
+    this.heldAt = this.wire.now()
     const live = this.wire.live
     const world = live?.world ?? null
     const made =
@@ -990,14 +1103,29 @@ export class Away implements Subject {
 
   /** The devices somebody may act on: none while the list cannot be read. */
   private trusted(): readonly Device[] {
-    return this.unread === null ? this.devices : []
+    return this.unread === null ? [...this.devices, ...this.linkedNow()] : []
   }
 
   /** The same for a request, which is told why instead. */
   private mustKnow(): readonly Device[] {
     if (this.unread !== null) throw this.unread
-    return this.devices
+    return [...this.devices, ...this.linkedNow()]
   }
+
+  /**
+   * A Tade Server's own devices with a session on its Away now
+   * (`serveLinked`): each a device of this view's, for as long as its session
+   * — so the beat projects for it, its words arm, and a revoke is gone from
+   * the next read. None on a laptop.
+   */
+  private linkedNow(): readonly Device[] {
+    return this.linkedDevices?.() ?? []
+  }
+
+  private linkedDevices: (() => readonly Device[]) | null = null
+
+  /** Whether Away is served behind a Tade Server's address (`serveLinked`): no listener of its own. */
+  private behindServer = false
 
   /**
    * A paired device's name, for a sentence about something it did (a start,
@@ -1165,7 +1293,12 @@ export class Away implements Subject {
       home: this.wire.opts.home,
       now: () => this.wire.now(),
       listening: () => this.streams.listening(),
-      read: async () => (await this.readList())?.devices ?? null,
+      // A Tade Server's own devices with a session are devices too (`linkedNow`):
+      // a stream of theirs ends when its session does, never for not being in this file.
+      read: async () => {
+        const read = (await this.readList())?.devices ?? null
+        return read === null ? null : [...read, ...this.linkedNow()]
+      },
       unread: () => this.unread !== null,
       endStreams: () => this.streams.endQuietly(),
       letGo: (device, why) => {
@@ -1186,8 +1319,10 @@ export class Away implements Subject {
    */
   private forget(id: string): void {
     this.streams.revoke(id, 'signed out')
-    this.projectors.delete(id)
-    this.caughtUp.delete(id)
+    // Its own projection, and each place's it followed (`projectionKey`).
+    for (const held of [this.projectors, this.caughtUp])
+      for (const key of [...held.keys()])
+        if (key === id || key.startsWith(`${id}@`)) held.delete(key)
     this.lanes.forget(id)
   }
 
@@ -1565,6 +1700,14 @@ export class Away implements Subject {
         places: (task) => this.placesOf(task),
         trouble: (task, err) =>
           this.wire.note(new Error(`the away view could not read ${task}'s work: ${err.message}`)),
+        // A boxed agent's record is on its node, which a Tade Server's held Tade asks.
+        boxed: (task, ask) =>
+          this.wire.opts.client.boxedWork?.(task, {
+            record: ask.record,
+            before: ask.before,
+            after: ask.after,
+            limit: ask.limit,
+          }) ?? Promise.resolve(null),
       }),
     }
   }
@@ -1597,17 +1740,19 @@ export class Away implements Subject {
   }
 
   private catchUp(reach: Reach, held: Projector): void {
-    if (this.caughtUp.get(reach.device) === this.beatAt) return
-    this.caughtUp.set(reach.device, this.beatAt)
+    const key = projectionKey(reach)
+    if (this.caughtUp.get(key) === this.beatAt) return
+    this.caughtUp.set(key, this.beatAt)
     const delta = held.beat(this.inputFor(reach), this.wire.now())
-    if (delta !== null) this.streams.push(reach.device, delta, this.wire.now())
+    if (delta !== null) this.streams.push(key, delta, this.wire.now())
   }
 
   private projectorFor(reach: Reach): Projector {
-    const held = this.projectors.get(reach.device)
+    const key = projectionKey(reach)
+    const held = this.projectors.get(key)
     if (held !== undefined) return held
     const made = projector(this.inputFor(reach), this.wire.now())
-    this.projectors.set(reach.device, made)
+    this.projectors.set(key, made)
     return made
   }
 
@@ -1636,6 +1781,7 @@ export class Away implements Subject {
 
   /** The collections, with this device's reach and the server's own lifetime. */
   private inputFor(reach: Reach): SnapshotInput {
+    if (reach.place !== undefined) return this.placeInput(reach, reach.place)
     const parts = this.collections()
     const apiKeys = this.wire.live?.apiKeySpend() ?? []
     return {
@@ -1671,7 +1817,35 @@ export class Away implements Subject {
         // projection, told another machine while its page is off — one of
         // this window's own, which no page here ever reads.
         epoch: this.server?.epoch ?? this.offEpoch,
-        rev: this.projectors.get(reach.device)?.rev ?? 0,
+        rev: this.projectors.get(projectionKey(reach))?.rev ?? 0,
+        openedAt: this.wire.openedAt,
+      },
+    }
+  }
+
+  /**
+   * Another place's projection input (`away-there.ts`): its collections as
+   * folded from what it said, the rail beside them as this machine draws it,
+   * its own projector's revision, and this listener's epoch, since the page
+   * follows it through this listener. A place nothing here can project is
+   * drawn as nothing heard yet, never as this machine.
+   */
+  private placeInput(reach: Reach, place: string): SnapshotInput {
+    const parts = this.deps.placeParts?.(place) ?? nothingYet()
+    const key = projectionKey(reach)
+    return {
+      ...parts,
+      talk:
+        parts.talk === null
+          ? null
+          : { ...parts.talk, mine: parts.talk.mine && this.mayAsk(reach.device) },
+      host: null,
+      spendToday: null,
+      ...(this.deps.places ? { places: this.deps.places.places() } : {}),
+      reach,
+      lifetime: {
+        epoch: this.server?.epoch ?? this.offEpoch,
+        rev: this.projectors.get(key)?.rev ?? 0,
         openedAt: this.wire.openedAt,
       },
     }

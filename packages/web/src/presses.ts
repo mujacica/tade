@@ -188,8 +188,9 @@ export interface QuestionCall {
   words: string
 }
 
-/** What a question's `was` is: whether anybody has answered it yet. */
-export function questionRev(asked: { answered: unknown }): string {
+/** What a question's `was` is: whether anybody has answered it yet, or it was taken back. */
+export function questionRev(asked: { answered: unknown; withdrawn?: unknown }): string {
+  if (asked.withdrawn !== null && asked.withdrawn !== undefined) return 'withdrawn'
   return asked.answered === null || asked.answered === undefined ? 'open' : 'answered'
 }
 

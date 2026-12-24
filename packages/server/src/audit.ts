@@ -37,6 +37,8 @@ export const AUDITED: readonly EventType[] = [
   'node_drained',
   'environment_retried',
   'intake_answered',
+  'server_updated',
+  'server_restarted',
 ]
 
 /**
@@ -62,7 +64,13 @@ export const AUDIT_KINDS = {
   grants: ['grant_changed', 'access_checked'],
   intake: ['intake_answered'],
   devices: ['web_paired', 'web_revoked', 'web_denied'],
-  settings: ['config_changed', 'retention_swept', 'journal_compacted'],
+  settings: [
+    'config_changed',
+    'retention_swept',
+    'journal_compacted',
+    'server_updated',
+    'server_restarted',
+  ],
   nodes: ['node_drained', 'environment_retried'],
   refused: ['access_checked', 'web_denied'],
 } as const satisfies Record<string, readonly EventType[]>
@@ -138,6 +146,12 @@ export function whatOf(event: TadeEvent): string {
         : `took node ${str(d.node)} back into use`
     case 'environment_retried':
       return `built ${str(d.project)}’s environment again after it failed`
+    case 'server_updated':
+      return d.ok === true
+        ? `updated the server from ${str(d.from)} to ${str(d.to)}`
+        : `tried to update the server: ${str(d.command)} failed`
+    case 'server_restarted':
+      return `started the server again${d.why === 'update' ? ' onto its update' : ''}`
     case 'intake_answered': {
       const tasks = Array.isArray(d.tasks) && d.tasks.length > 0 ? ` (${d.tasks.join(', ')})` : ''
       return `${INTAKE_DONE[str(d.act)] ?? str(d.act)} ${str(d.item)}${tasks}`

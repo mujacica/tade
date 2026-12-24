@@ -21,7 +21,6 @@ import {
   type PlaceRow,
   pillSaid,
   placePath,
-  placeView,
   pressesThere,
   pressThere,
   railShown,
@@ -190,26 +189,11 @@ describe('the machine rail', () => {
 })
 
 describe('another place, chosen', () => {
-  it('draws what needs you first, with the presses its place said it may be asked', () => {
-    const ipax = places()[1] as PlaceRow
-    const [shop] = placeView(ipax, NOW)
-    expect(shop?.name).toBe('Shop')
-    expect(shop?.rows.map((row) => [row.key, row.group, row.ago])).toEqual([
-      ['shop/a', 'need', '10 min'],
-      ['shop/b', 'work', '10 min'],
-    ])
-    expect(shop?.rows[0]?.presses.map((one) => one.verb)).toEqual(['park', 'stop'])
+  it('offers the presses its place said it may be asked, and no other', () => {
     expect(pressesThere(agent('x/y', 'idle', { can: ['merge'] }))).toEqual([])
-  })
-
-  it('marks the project and agent an open address selected', () => {
-    const ipax = places()[1] as PlaceRow
-    const [shop] = placeView(ipax, NOW, { project: 'shop', task: 'shop/b' })
-    expect(shop?.selected).toBe(true)
-    expect(shop?.rows.map((row) => [row.key, row.selected])).toEqual([
-      ['shop/a', false],
-      ['shop/b', true],
-    ])
+    expect(
+      pressesThere(agent('x/y', 'idle', { can: ['stop', 'park'] })).map((one) => one.verb),
+    ).toEqual(['park', 'stop'])
   })
 
   it('carries the place, its target, `was` and revision on every press', () => {

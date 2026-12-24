@@ -7,7 +7,7 @@ import {
   placeOf,
   type Span,
   spanOf,
-} from '../../input.ts'
+} from '@tade/input'
 import { normalKey } from '../../keys.ts'
 import type { PanelInputs } from '../../panels.ts'
 import {

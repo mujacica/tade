@@ -169,7 +169,12 @@ describe('the three tables a setting turns on', () => {
   })
 
   it('builds a reader’s door only where shares are handed over, and it reads one thing', () => {
-    expect(routesFor(OFF, true)).toEqual([...ROUTES, ...SHARED, ...MACHINE, ...CONNECTS])
+    expect(routesFor(OFF, { sharing: true })).toEqual([
+      ...ROUTES,
+      ...SHARED,
+      ...MACHINE,
+      ...CONNECTS,
+    ])
     // The page is the one public route, and carries no data; the rest are a
     // reader's, asked a live share in place of a session — and the one that
     // writes is the comment, which waits for the person.

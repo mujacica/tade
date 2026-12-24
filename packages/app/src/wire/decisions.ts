@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   type Addressed,
   type Answered,
@@ -44,6 +45,7 @@ import {
   NotThere,
   type Outcome,
   type PersonaCall,
+  type PlaceActed,
   personaRev,
   type QuestionCall,
   questionRev,
@@ -60,7 +62,7 @@ import type { Frame } from '../frame.ts'
 import type { Machines } from '../machines.ts'
 import { type AppState, leaveLine } from '../model.ts'
 import { orchestratorTabOf, showTalk } from '../talk-tab.ts'
-import { isThere, waitingItemsThere } from '../there.ts'
+import { askedThere, isAskedThere, isThere, itemThere, waitingItemsThere } from '../there.ts'
 import {
   DECISIONS_ACTIONS,
   threadOf,
@@ -135,8 +137,8 @@ export interface DecisionsDeps {
   note(text: string): void
   /** Tell the orchestrator now, after whatever turn it is on. */
   tell(text: string): Promise<void>
-  /** Say something to a task's running agent. */
-  steer(task: string, message: string): Promise<void>
+  /** Say something to a task's running agent; `now`, read at once (`steerAgent`). */
+  steer(task: string, message: string, opts?: { now?: boolean }): Promise<void>
   /**
    * The linked machines, less what is hidden here: their agents that ask or
    * failed are listed beside this machine's (`waitingItemsThere`). None where
@@ -145,6 +147,12 @@ export interface DecisionsDeps {
   machines?(): Machines
   /** Where an agent there is opened (`there.ts`); null where the window links nothing. */
   there?(): ThereDoor | null
+  /**
+   * One of the away view's verbs carried to a linked machine (`placeAct`):
+   * how a question put there is answered from here, recorded there as the
+   * person's. Absent where the window links nothing.
+   */
+  actThere?(machine: string, verb: string, body: Record<string, unknown>): Promise<PlaceActed>
   /** How long an answer on the card is held before it is sent (`UNDO_HOLD_MS`); 0 sends at once. */
   holdMs?: number
   /** A bounded local read for a document's brief; injectable for tests. */
@@ -422,8 +430,22 @@ export class Decisions implements Subject {
   forAway(known: readonly string[]): InboxIn {
     const clean = (text: string): string => cleanText(text, known).text
     const docs = documentsHeld(this.events())
+    // And the questions a linked machine put, each marked with it: answered from
+    // the page by the same `question` verb, which carries them there.
+    const machines = this.deps.machines?.()
+    // A page names no task by this window's id for one there: the machine is
+    // said in front of its project instead.
+    const asked =
+      machines === undefined
+        ? []
+        : waitingItemsThere(machines).flatMap((one) => {
+            const far = askedThere(one.asked)
+            if (far === null) return []
+            const project = one.project ? `${far.machine} · ${one.project}` : far.machine
+            return [{ ...one, task: null, project }]
+          })
     return {
-      waiting: this.waiting().map((one) => {
+      waiting: [...this.waiting(), ...asked].map((one) => {
         const doc =
           one.kind === 'document'
             ? docs.findLast((each) => `doc:${each.task}:${each.path}` === one.key)
@@ -748,7 +770,7 @@ export class Decisions implements Subject {
         const key = this.wire.state.decision
         const item = key === null ? undefined : this.item(key)
         if (!item) return
-        if (isThere(item.task ?? '')) {
+        if (itemThere(item) !== null) {
           notify(this.wire, 'That one is on another machine: leave it for later there.')
           this.wire.draw()
           return
@@ -776,16 +798,21 @@ export class Decisions implements Subject {
       },
       [DECISIONS_ACTIONS.pick]: (rest) => this.pick(rest),
       [DECISIONS_ACTIONS.say]: (rest) => this.said(rest),
+      [DECISIONS_ACTIONS.sayNow]: (rest) => this.said(rest, true),
       // The answer box pressed: the keyboard leaves the line and a terminal for it,
       // and the card leaves key mode — the caret is in the box at once, as typing
-      // a word puts it there. Another machine's card is answered there: no box.
+      // a word puts it there. Another machine's card is answered there: no box,
+      // but for a question it put, whose words are carried to it.
       [DECISIONS_ACTIONS.box]: () => {
         const card = this.wire.state.decision
         put({
           ...leaveLine(this.wire.state),
           keyboard: 'pane',
           panel: null,
-          ...(card !== null && !card.startsWith('there:') ? { inboxMode: 'box' as const } : {}),
+          // A question there is answered in words from here, carried to it.
+          ...(card !== null && (!card.startsWith('there:') || isAskedThere(card))
+            ? { inboxMode: 'box' as const }
+            : {}),
         })
       },
       [DECISIONS_ACTIONS.digit]: (rest) => this.digit(rest),
@@ -848,7 +875,7 @@ export class Decisions implements Subject {
       return one ? [one] : []
     })
     // One on a linked machine is that machine's orchestrator's, not this one's.
-    const items = chosen.filter((one) => !isThere(one.task ?? ''))
+    const items = chosen.filter((one) => itemThere(one) === null)
     if (items.length === 0) {
       if (chosen.length > 0) {
         notify(
@@ -973,7 +1000,7 @@ export class Decisions implements Subject {
     const choice = LATER_CHOICES[Number(rest.slice(0, space)) - 1]
     const key = rest.slice(space + 1)
     const item = this.item(key)
-    if (choice === undefined || !item || isThere(item.task ?? '')) return
+    if (choice === undefined || !item || itemThere(item) !== null) return
     const following = this.nextAfter(key)
     try {
       await this.laterWrite(item, choice, 'window', 'you')
@@ -1096,6 +1123,9 @@ export class Decisions implements Subject {
       if (rev === null) throw new Error(`${task} is not in view any more`)
       return rev
     }
+    // A question another machine put is answered there, as the person's.
+    const far = askedThere(item.asked)
+    if (far !== null) return this.answerThere(far, n < item.options.length ? n : null, answer)
     // A question with its own options is answered by those options, and
     // whoever asked is told; a document it is about is decided by the same
     // answer. A document question without options falls through to Accept or
@@ -1245,7 +1275,7 @@ export class Decisions implements Subject {
    * the words as the person's own line (`wordsFor`). Words that could not go
    * stay in the box, and why is said.
    */
-  private async said(rest: string): Promise<void> {
+  private async said(rest: string, now = false): Promise<void> {
     const cut = rest.indexOf('\n')
     const key = cut < 0 ? rest : rest.slice(0, cut)
     const words = cut < 0 ? '' : rest.slice(cut + 1).trim()
@@ -1269,7 +1299,7 @@ export class Decisions implements Subject {
     }
     const following = this.nextAfter(key)
     // Held, as a pressed answer is: the box empties and the next is in front.
-    this.hold(`“${words}”`, [{ item, answer: words }], () => this.sayWords(item, words))
+    this.hold(`“${words}”`, [{ item, answer: words }], () => this.sayWords(item, words, now))
     this.wire.put({
       ...this.wire.state,
       inboxWords: withoutWords(this.wire.state, key),
@@ -1280,7 +1310,9 @@ export class Decisions implements Subject {
   }
 
   /** The person's own words, carried out as the answer to an item: a question's, or a document's. */
-  private async sayWords(item: Waiting, words: string): Promise<string> {
+  private async sayWords(item: Waiting, words: string, now = false): Promise<string> {
+    const far = askedThere(item.asked)
+    if (far !== null) return this.answerThere(far, null, words)
     const said =
       item.asked !== null
         ? await this.answerQuestion(
@@ -1289,6 +1321,7 @@ export class Decisions implements Subject {
             words,
             'you',
             await this.settleDocument(item, words),
+            now,
           )
         : await this.decideDocument(item, 'answer', words)
     if (item.kind === 'document' && item.task) {
@@ -1310,7 +1343,7 @@ export class Decisions implements Subject {
     const n = Number(d) - 1
     if (item && waitingAnswers(item)[n] !== undefined) return this.pick(`${n} ${key}`)
     // Another machine's is answered there; a digit it does not offer is typed, as a word.
-    if (isThere(item?.task ?? '')) return
+    if (item && itemThere(item) !== null && !isAskedThere(item.key)) return
     const words = this.wire.state.inboxWords
     this.wire.put({
       ...this.wire.state,
@@ -1327,11 +1360,26 @@ export class Decisions implements Subject {
    * journal by its number, never taken from the page's words.
    */
   async answerAsked(call: QuestionCall, by: string): Promise<Outcome> {
+    // One a linked machine put, from this machine's Inbox on a phone: carried
+    // there, where the option is read again and the answer is the person's.
+    const far = askedThere(call.id)
+    if (far !== null) {
+      return {
+        did: true,
+        rev: 'answered',
+        said: await this.answerThere(far, call.picked, call.words),
+      }
+    }
     const asked = askedIn(this.events()).find((one) => one.id === call.id)
     if (asked === undefined) throw new NotThere(`there is no question ${call.id} here`)
     const now = questionRev(asked)
     if (now !== call.was) {
-      throw new Moved(`that question was answered already: ${asked.answered?.answer ?? ''}`, now)
+      throw new Moved(
+        asked.withdrawn
+          ? `that question was withdrawn: ${asked.withdrawn.why}`
+          : `that question was answered already: ${asked.answered?.answer ?? ''}`,
+        now,
+      )
     }
     const answer = call.picked === null ? call.words.trim() : asked.options[call.picked]
     if (answer === undefined || answer === '') {
@@ -1347,6 +1395,34 @@ export class Decisions implements Subject {
       rev: 'answered',
       said: modelQuestion(call.id) ? told : `Answered: ${answer}`,
     }
+  }
+
+  /**
+   * A question put on a linked machine, answered from this Inbox: the
+   * `question` verb carried there with `place` (`placeAct`), which that
+   * machine runs through its own acts, `was` check and receipts and writes
+   * down as the person's — this window's device there, `device <id>`. By an
+   * option's number, read again there, or in the person's own words.
+   */
+  private async answerThere(
+    far: { machine: string; id: string },
+    picked: number | null,
+    words: string,
+  ): Promise<string> {
+    const carry = this.deps.actThere
+    if (carry === undefined) throw new Error(`${far.machine} is not linked from this window`)
+    const acted = await carry(far.machine, 'question', {
+      machine: 'here',
+      id: far.id,
+      picked,
+      words: picked === null ? words : '',
+      was: 'open',
+      key: randomUUID().replace(/-/g, ''),
+      rev: 0,
+    })
+    this.both = null
+    if (acted.kind === 'did') return acted.outcome.said
+    throw new Error(acted.said)
   }
 
   /** A persona the orchestrator proposed, used or left from a paired device (the `persona` verb). */
@@ -1381,6 +1457,8 @@ export class Decisions implements Subject {
     by: string,
     /** What else the answer settled, said after it: a document it decided. */
     also = '',
+    /** Its agent reads it now rather than at its turn's next boundary (ctrl+enter, ctrl+s). */
+    now = false,
   ): Promise<string> {
     const id = item.id
     if (modelQuestion(id)) {
@@ -1404,7 +1482,7 @@ export class Decisions implements Subject {
       // that could not be told is the orchestrator's to deal with, said why.
       const task = item.task
       await this.deps
-        .steer(task, said)
+        .steer(task, said, now ? { now: true } : {})
         .then(() => this.deps.note(`${said}${also}`))
         .catch((err: unknown) =>
           this.deps.note(

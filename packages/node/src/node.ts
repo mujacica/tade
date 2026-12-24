@@ -40,6 +40,8 @@ import {
 import type { PermissionDecision, RunId } from '@tade/harnesses-core'
 import { installBoxEnv, MODEL_CREDENTIAL } from '@tade/harnesses-durable/box-env'
 import { BOX_ENV, type Boxed, type BoxedRoute } from '@tade/harnesses-durable/boxed'
+import { storePath } from '@tade/harnesses-durable/record'
+import { workInStore } from '@tade/harnesses-durable/store-read'
 import { DEFAULT_INDEX, FeedServer, type Given, Journal, openIndex } from '@tade/journal'
 import type { JournalIndex } from '@tade/journal-index-core'
 import type { NodeTerminal, NodeUplink } from '@tade/protocol/client'
@@ -57,6 +59,8 @@ import {
   TAKE_MOST,
   type Take,
   ToolCall,
+  WORK_PAGE_BYTES,
+  type WorkAskBody,
 } from '@tade/protocol/node'
 import {
   execStoppable,
@@ -270,6 +274,8 @@ export interface BoxStart {
   budgetUsd?: number
   /** The minutes its agent may work before its calls are refused (`BoxStart.capMinutes` on the wire). */
   capMinutes?: number
+  /** The model calls its agent may make in its whole life, where a person raised the cap (`BoxStart.calls`). */
+  calls?: number
   /**
    * The project's environment to make the box from (`environments.ts`): its
    * snapshot, and a copy of its checkout as the task's. One this node does not
@@ -1096,6 +1102,7 @@ export class NodeAgent {
       trace: () => this.traces.get(spec.id) ?? null,
       ...(spec.budgetUsd !== undefined ? { taskUsd: spec.budgetUsd } : {}),
       ...(spec.capMinutes !== undefined ? { capMinutes: spec.capMinutes } : {}),
+      ...(spec.calls !== undefined ? { calls: spec.calls } : {}),
     }
   }
 
@@ -1639,6 +1646,16 @@ export class NodeAgent {
     await this.budgetedNow(held, budgetUsd)
   }
 
+  /** A box's task let make `calls` model calls in its whole life, from its next one (`tade/1`'s `calls`). */
+  async calls(box: string, calls: number): Promise<void> {
+    const held = this.boxes.get(box)
+    if (!held) throw new Error(`there is no box ${box} on this node`)
+    if (held.start.calls === calls) return
+    held.start = { ...held.start, calls }
+    this.proxy.calling(held.socket, calls)
+    await this.keep(held.start.id)
+  }
+
   /**
    * A held box handed a budget where it is not what it was started with: a
    * start of a box already held (a budget said on it is the one that holds
@@ -1885,11 +1902,11 @@ export class NodeAgent {
     return { run, held }
   }
 
-  /** Words said to a lane's agent, into its turn, by its harness's own adapter. */
-  async steer(lane: string, message: string): Promise<void> {
+  /** Words said to a lane's agent, into its turn, by its harness's own adapter; `now`, read at once. */
+  async steer(lane: string, message: string, opts: { now?: boolean } = {}): Promise<void> {
     const { run, held } = this.runOn(lane)
     await this.awake(held.start.id, 'steer')
-    await held.supervision.steer(run, message)
+    await held.supervision.steer(run, message, opts)
   }
 
   /**
@@ -2867,6 +2884,27 @@ export class NodeAgent {
     }
   }
 
+  /**
+   * One page of a boxed agent's own work, out of its Pi Durable store beside
+   * the host that writes it here (`run/durable` in the box's folder): the page
+   * a local agent's record answers, so the server pages older history the way
+   * a laptop does. A box this node does not hold is said, never answered empty;
+   * a store not written yet is a page with nothing in it.
+   */
+  async work(ask: WorkAskBody): Promise<NodeAnswer<'work'>> {
+    const held = this.boxes.get(ask.box)
+    if (!held || held.start.task !== ask.task)
+      throw new Error(`there is no box ${ask.box} for ${ask.task} on this node`)
+    const store = storePath(join(supervisionFolder(this.opts.home, ask.box), 'run'), ask.task)
+    const page = workInStore(store, {
+      record: ask.record,
+      before: ask.before,
+      after: ask.after,
+      limit: ask.limit,
+    })
+    return { page: fitWork(page, ask.after !== null) }
+  }
+
   /** The tips of this node's mirror of a repository, as a start names it; none where it holds none. */
   async mirror(from: string): Promise<string[]> {
     const dir = mirrorFolder(this.opts.home, from)
@@ -3030,4 +3068,31 @@ async function ensureNodeFile(home: string, name: string): Promise<NodeFile> {
   }
   await writeFile(path, `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600, flag: 'wx' })
   return file
+}
+
+/**
+ * A page of work as JSON cut to `WORK_PAGE_BYTES` by its far end — the oldest
+ * events of a page read back, the newest of one read on — so `earlier` or
+ * `next` says where to carry on: a page is only ever shorter, never wrong. One
+ * event alone past it is left out and the page says where it is.
+ */
+export function fitWork(
+  page: { events: { n: number }[]; earlier: number | null; next: number; more: boolean },
+  forth: boolean,
+): string {
+  const size = (one: unknown) => Buffer.byteLength(JSON.stringify(one))
+  let events = page.events
+  while (events.length > 1 && size({ ...page, events }) > WORK_PAGE_BYTES)
+    events = forth
+      ? events.slice(0, Math.ceil(events.length / 2))
+      : events.slice(Math.floor(events.length / 2))
+  if (size({ ...page, events }) > WORK_PAGE_BYTES) events = []
+  if (events.length === page.events.length) return JSON.stringify(page)
+  const first = events[0]?.n
+  const last = events.at(-1)?.n
+  return JSON.stringify(
+    forth
+      ? { ...page, events, next: last ?? page.next, more: true }
+      : { ...page, events, earlier: first ?? page.earlier },
+  )
 }

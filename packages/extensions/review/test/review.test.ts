@@ -40,6 +40,8 @@ function load(
     projects?: Record<string, { root: string }>
     /** Other extensions loaded beside it: one that holds an act, say. */
     beside?: TadeExtension[]
+    /** The poll and host clock, moved by a test between asks. */
+    now?: () => number
   } = {},
 ) {
   const replay = githubReplay(options)
@@ -58,7 +60,7 @@ function load(
       fetch: replay.fetch,
       exec: async (command: string, args: readonly string[]) =>
         command === 'gh' ? replay.exec(command, args) : reallyExec(command, args),
-      now: () => NOW,
+      now: options.now ?? (() => NOW),
     }),
   }
 }
@@ -78,6 +80,10 @@ beforeEach(() => forget())
 extensionConformance(() => reviewExtension, { env, settings: {} })
 
 describe('what is open', () => {
+  it('gives the forge 45 seconds before keeping the last good rows with a timeout', () => {
+    expect(reviewExtension.lists?.find((list) => list.id === 'open')?.timeoutMs).toBe(45_000)
+  })
+
   it('lists what is ours and what waits on us, from one poll', async () => {
     const { host: loading, replay } = load()
     const host = await loading
@@ -210,8 +216,32 @@ describe('what is open', () => {
   it('says why it could not read them, as one quiet row, and never as nothing', async () => {
     const { host } = load({ limited: true })
     const [section] = await (await host).lists(tade)
-    expect(section?.rows).toHaveLength(1)
-    expect(section?.rows[0]?.title).toContain('rate limiting')
+    expect(section?.rows).toEqual([])
+    expect(section?.problem).toContain('rate limiting')
+    expect(section?.goodAt).toBeNull()
+  })
+
+  it('keeps the last good reviews through a failed refresh, and clears the problem on recovery', async () => {
+    let now = NOW
+    const options: ReplayOptions & { now?: () => number } = { now: () => now }
+    const loaded = await load(options).host
+    const [good] = await loaded.lists(tade)
+    const rows = good?.rows ?? []
+    expect(rows.length).toBeGreaterThan(0)
+
+    now += 61_000
+    options.limited = true
+    const [stale] = await loaded.lists(tade)
+    expect(stale?.rows).toEqual(rows)
+    expect(stale?.problem).toContain('rate limiting')
+    expect(stale?.goodAt).toBe(NOW)
+
+    now += 61_000
+    options.limited = false
+    const [recovered] = await loaded.lists(tade)
+    expect(recovered?.problem).toBeNull()
+    expect(recovered?.goodAt).toBe(now)
+    expect(recovered?.rows.length).toBeGreaterThan(0)
   })
 
   it('needs nothing set up beyond a credential, and says how to get one', async () => {
@@ -755,6 +785,7 @@ describe('a watch that finds the same thing twice', () => {
     const first = await loaded.call('review_list', {}, { caller: { kind: 'orchestrator' } })
     const after = asked()
     expect(first.text).toContain('rate limiting')
+    expect(first.problem).toContain('rate limiting')
     const second = await loaded.call('review_list', {}, { caller: { kind: 'orchestrator' } })
     expect(asked()).toBe(after)
     expect(second.text).toBe(first.text)
