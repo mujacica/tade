@@ -139,6 +139,54 @@ export type AwayHandler = (
   listener: 'loopback' | 'public',
 ) => Promise<void>
 
+/** How long a held Tade may take to answer Away before the server says it is unavailable. */
+const AWAY_ANSWER_MS = 10_000
+
+/** A plain answer for a held Tade that let go, threw, or did not answer in time. */
+function awayUnavailable(res: ServerResponse): void {
+  if (!res.headersSent)
+    res.writeHead(503, {
+      'content-type': 'text/plain; charset=utf-8',
+      'cache-control': 'no-store',
+    })
+  if (!res.writableEnded)
+    res.end('Away is unavailable: the Tade serving it is down or did not answer.')
+}
+
+const unavailableAway: AwayHandler = async (_req, res) => awayUnavailable(res)
+
+/** Answer through one held Tade, with a deadline and a warning where it failed. */
+async function answerAway(
+  away: AwayHandler,
+  req: IncomingMessage,
+  res: ServerResponse,
+  listener: 'loopback' | 'public',
+  ms: number,
+  tell: (message: string) => void,
+): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const expired = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), ms)
+  })
+  const outcome = await Promise.race([
+    Promise.resolve()
+      .then(() => away(req, res, listener))
+      .then(
+        () => 'answered' as const,
+        (cause: unknown) => {
+          tell(`Away's held Tade failed: ${String(cause).slice(0, 200)}`)
+          return 'failed' as const
+        },
+      ),
+    expired,
+  ]).finally(() => {
+    if (timer !== null) clearTimeout(timer)
+  })
+  if (outcome === 'answered') return
+  if (outcome === 'timeout') tell(`Away's held Tade did not answer within ${ms}ms`)
+  awayUnavailable(res)
+}
+
 /**
  * Which of Away's doors a request on the server's port is
  * (`@tade/web`'s `Listener`): **this machine's own** only where its socket is
@@ -188,6 +236,8 @@ export interface LinkOptions {
   public?: string
   /** What runs lanes, for a test; the nodes that link in otherwise. */
   lanes?: Lanes
+  /** How long a held Tade may take to answer Away; a test asks for a short deadline. */
+  awayTimeoutMs?: number
   /**
    * The wizard's steps on the desk (`setup.ts`): this machine's node's home,
    * where its model keys go (null where the server knows of none), the forge
@@ -1385,9 +1435,16 @@ export class Server {
         if (await api.route(req, res, url)) return true
         // Away, where a user's Tade serves it here (`holdAway`): its page at
         // `/`, its files and its own `/api/…`, for whoever the session is.
-        const away = awayAt(url.pathname) ? this.awayFor(req) : null
+        const away = awayAt(url.pathname) ? this.awayFor(req, url.pathname) : null
         if (away !== null) {
-          await away(req, res, awayListener(req))
+          await answerAway(
+            away,
+            req,
+            res,
+            awayListener(req),
+            opts.awayTimeoutMs ?? AWAY_ANSWER_MS,
+            tell,
+          )
           return true
         }
         return desk ? desk.route(req, res, url) : false
@@ -1868,12 +1925,22 @@ export class Server {
    * Whose Away answers a request: the session its cookie carries, by its
    * user's (`LINKED_COOKIE`); with none — the page itself, its files, a
    * first visit — the owner's, which hands out nothing but the page and its
-   * refusals. Null where no Tade serves one, and the desk answers as before.
+   * refusals. A signed-in user whose Tade let go gets “unavailable”, never
+   * another user's data; only the owner's shell may carry a member's first
+   * pages while that member's Tade is down. Null with no session and no
+   * owner's Away, and the desk answers as before.
    */
-  private awayFor(req: IncomingMessage): AwayHandler | null {
+  private awayFor(req: IncomingMessage, path: string): AwayHandler | null {
     const token = linkedTokenIn(req.headers.cookie ?? null)
     const user = token === null ? null : (this.link?.sessionOf(token)?.device.user ?? null)
-    return (user === null ? null : this.aways.get(user)) ?? this.aways.get(this.owner) ?? null
+    const own = user === null ? undefined : this.aways.get(user)
+    if (own !== undefined) return own
+    if (user !== null) {
+      if (user !== this.owner && !path.startsWith('/api/'))
+        return this.aways.get(this.owner) ?? unavailableAway
+      return unavailableAway
+    }
+    return this.aways.get(this.owner) ?? null
   }
 
   /**
