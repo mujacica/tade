@@ -1,5 +1,6 @@
 import { matchesKey } from '@earendil-works/pi-tui/dist/keys.js'
 import { StdinBuffer } from '@earendil-works/pi-tui/dist/stdin-buffer.js'
+import { copyText } from '@tade/input/clipboard'
 import {
   animating,
   CLEARED,
@@ -170,6 +171,9 @@ export class LaneTerminal {
     const input = new LaneInput(
       () => (this.tty ? this.out.rows || 24 : 24),
       (text) => keys.send(text),
+      // What is selected and copied goes where the window's own selection goes: the system's
+      // clipboard tool, or OSC 52 to whichever terminal draws this lane.
+      (text) => void copyText(text, (data) => this.out.write(data)),
     )
     this.input = input
     input.remember(this.said)

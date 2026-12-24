@@ -12,26 +12,21 @@ import {
 } from '@earendil-works/pi-tui'
 import type { LaneId } from '@tade/core'
 import { remembered, SAID_MOST } from '@tade/core/pure'
-import { matchActions } from '../commands.ts'
-import type { Frame } from '../frame.ts'
-import type { ScrollArea } from '../hits.ts'
-import { filePaths, imagePaths, pasted } from '../images.ts'
 import {
   asPaste,
   caretOf,
   clickedSpan,
-  cutSpan,
-  type LineKey,
-  lineKey,
+  clipboardKey,
+  LineSelection,
+  printable,
   putCaret,
-  type RowStart,
   rowStarts,
-  type Selection,
-  type Span,
-  sequenceFor,
-  spanOf,
   withSelection,
-} from '../input.ts'
+} from '@tade/input'
+import { matchActions } from '../commands.ts'
+import type { Frame } from '../frame.ts'
+import type { ScrollArea } from '../hits.ts'
+import { filePaths, imagePaths, pasted } from '../images.ts'
 import { keyOutcome } from '../keymap.ts'
 import {
   afterLeader,
@@ -98,11 +93,6 @@ const HISTORY_MAX = SAID_MOST
  */
 const INPUT_PAD = 1
 
-/** A printable key, which is somebody starting to type rather than a shortcut. */
-function printable(data: string): boolean {
-  return data.length === 1 && data >= ' ' && data !== '\x7f'
-}
-
 /** What this subject needs from the rest of the window. */
 export interface KeyboardDeps {
   /** The window's own TUI: pi's editor is a component of it. */
@@ -167,19 +157,12 @@ export class Keyboard implements Subject {
   /** pi's own editor, for the orchestrator's line. */
   private readonly editor: Editor
   /**
-   * What is selected on that line: where the selection was started, and where
-   * the caret has since taken it. The editor holds the text and the caret —
-   * this is the one thing it has no idea about, so the head is read back out
-   * of it rather than remembered, and only the anchor is kept.
+   * What is selected on that line (`@tade/input`'s `LineSelection`, the
+   * durable lane's box's too): where the selection was started, and the rows
+   * it was last drawn as. The editor holds the text and the caret — this is
+   * the one thing it has no idea about, so the head is read back out of it.
    */
-  private anchor: number | null = null
-  /**
-   * The line's rows as they were last drawn, and where each starts in the
-   * text: what a click on a row and a selection up or down a row are counted
-   * in. Read back out of what was drawn, because the editor wraps and scrolls
-   * the text its own way.
-   */
-  private inputRows: RowStart[] = []
+  private readonly selection: LineSelection
   /** What you said to Tade, oldest first. */
   private history: string[] = []
   /**
@@ -210,6 +193,7 @@ export class Keyboard implements Subject {
       },
       { paddingX: INPUT_PAD },
     )
+    this.selection = new LineSelection(this.editor)
     // The box grows to a third of the pane and then scrolls. The editor caps
     // itself at three tenths of the terminal's rows, so it is handed rows
     // that come to the cap wanted (`boxMost`).
@@ -379,7 +363,7 @@ export class Keyboard implements Subject {
         // Tab on a command being typed finishes it, as a shell would.
         const [best] = matchActions(this.wire.state, this.wire.state.dictation ?? '')
         if (best) {
-          this.anchor = null
+          this.selection.letGo()
           this.editor.setText(`${best.name} `)
           this.wire.put(setDictation(this.wire.state, `${best.name} `))
           this.wire.draw()
@@ -388,7 +372,7 @@ export class Keyboard implements Subject {
       }
       case 'leave-line':
         // Only ever reached with nothing on the line, so nothing is lost.
-        this.anchor = null
+        this.selection.letGo()
         this.wire.put(setListening(leaveLine(this.wire.state), false))
         this.wire.draw()
         return { consume: true }
@@ -690,14 +674,14 @@ export class Keyboard implements Subject {
       this.wire.put(searched.state)
       if (!this.wire.state.historySearch) {
         this.editor.setText(this.wire.state.dictation ?? '')
-        this.anchor = null
+        this.selection.letGo()
       }
       if (searched.send) this.submit()
       else this.wire.draw()
       return
     }
     if (key === 'ctrl+r') {
-      this.anchor = null
+      this.selection.letGo()
       this.wire.put(
         startHistorySearch(setDictation(this.wire.state, this.editor.getText()), this.history),
       )
@@ -720,8 +704,7 @@ export class Keyboard implements Subject {
       // A letter, or a line break: what is selected is what it replaces.
       // Anything else the editor has its own mind about, and a selection
       // nobody can see the point of any more is let go of.
-      if (printable(data) || key === 'shift+enter' || key === 'alt+enter') this.removeSelection()
-      else this.anchor = null
+      this.selection.beforeTyping(data, key ?? null)
       this.editor.handleInput(data)
     }
     this.wire.put(setDictation(this.wire.state, this.editor.getText()))
@@ -730,31 +713,26 @@ export class Keyboard implements Subject {
 
   /**
    * The keys a selection changes the meaning of, answered against what is
-   * selected. True when the key was spent here and the editor must not also
-   * see it.
+   * selected (`LineSelection.key`). True when the key was spent here and the
+   * editor must not also see it.
    */
   private selectionKey(key: string | null): boolean {
-    const what: LineKey | null = lineKey(key === null ? null : normalKey(key))
-    if (!what) return false
-    const text = this.editor.getText()
-    const selected = this.selectionSpan()
-    switch (what.do) {
-      case 'select all':
-        this.anchor = 0
-        this.moveCaretTo(text.length)
-        return true
-      case 'delete':
-        // With nothing selected it is the editor's own backspace, a grapheme
-        // or a whole paste marker at a time.
-        if (!selected) {
-          this.anchor = null
-          return false
-        }
-        this.removeSelection()
-        return true
-      case 'move':
-        return this.moveOrExtend(what, selected, text)
-    }
+    return this.selection.key(key === null ? null : normalKey(key))
+  }
+
+  /** Take out what is selected, if anything is. */
+  private removeSelection(): boolean {
+    return this.selection.remove()
+  }
+
+  /** Where the editor's caret is, as one offset into the text. */
+  private caretOffset(): number {
+    return caretOf(this.editor)
+  }
+
+  /** Put the editor's caret at an offset, by the keys that move it. */
+  private moveCaretTo(offset: number): void {
+    putCaret(this.editor, offset)
   }
 
   /**
@@ -777,103 +755,6 @@ export class Keyboard implements Subject {
   }
 
   /**
-   * An arrow, home or end, with or without shift. Shift takes the selection
-   * with the caret; without it a selection is let go of, and collapses to the
-   * end the caret was sent towards rather than moving on from where it was.
-   */
-  private moveOrExtend(
-    what: Extract<LineKey, { do: 'move' }>,
-    selected: Span | null,
-    text: string,
-  ): boolean {
-    if (!what.extend) {
-      this.anchor = null
-      if (!selected || what.by !== 'char') return false
-      this.moveCaretTo(what.back ? selected.from : selected.to)
-      return true
-    }
-    if (this.anchor === null) this.anchor = this.caretOffset()
-    if (what.by === 'row') {
-      this.moveCaretTo(this.rowStep(what.back, text))
-      return true
-    }
-    // A page is more than this line has, however many rows it wraps to: it
-    // reaches the end it was sent towards, which is what a text box shorter
-    // than a page does.
-    if (what.by === 'page') {
-      this.moveCaretTo(what.back ? 0 : text.length)
-      return true
-    }
-    const key =
-      what.by === 'word'
-        ? what.back
-          ? 'alt+left'
-          : 'alt+right'
-        : what.by === 'line'
-          ? what.back
-            ? 'home'
-            : 'end'
-          : what.back
-            ? 'left'
-            : 'right'
-    // The move itself is the editor's: it knows what a word is to it, and
-    // where its own lines wrap.
-    this.editor.handleInput(sequenceFor(key))
-    return true
-  }
-
-  /**
-   * Where the caret lands a row up or down: the same column of the row
-   * before or after the one it is on, counted in the rows the line was last
-   * drawn as — past the first is the very start, past the last is the very
-   * end, which is what a text box does. The editor's own up and down are not
-   * used here: on the first row up is how you reach what you said last, and
-   * shift held is no reason to go looking through the history.
-   */
-  private rowStep(back: boolean, text: string): number {
-    const at = this.caretOffset()
-    const rows = this.inputRows.filter((row) => row.at !== null)
-    let index = -1
-    rows.forEach((row, i) => {
-      if ((row.at ?? 0) <= at) index = i
-    })
-    const to = rows[index + (back ? -1 : 1)]
-    if (index < 0 || !to || to.at === null) return back ? 0 : text.length
-    const column = at - (rows[index]?.at ?? 0)
-    return Math.min(to.at + column, to.at + to.length)
-  }
-
-  /** Where the editor's caret is, as one offset into the text. */
-  private caretOffset(): number {
-    return caretOf(this.editor)
-  }
-
-  /** What is selected on the line, in reading order, or nothing. */
-  private selectionSpan(): Span | null {
-    if (this.anchor === null) return null
-    const length = this.editor.getText().length
-    const selection: Selection = {
-      anchor: Math.max(0, Math.min(this.anchor, length)),
-      head: this.caretOffset(),
-    }
-    return spanOf(selection)
-  }
-
-  /** Put the editor's caret at an offset, by the keys that move it. */
-  private moveCaretTo(offset: number): void {
-    putCaret(this.editor, offset)
-  }
-
-  /** Take out what is selected, if anything is. */
-  private removeSelection(): boolean {
-    const selected = this.selectionSpan()
-    this.anchor = null
-    if (!selected) return false
-    cutSpan(this.editor, selected)
-    return true
-  }
-
-  /**
    * The caret where the pointer is, and the selection with it: a press starts
    * one where it landed, shift held reaches there from where the caret
    * already was, and every drag after the press takes it further.
@@ -881,8 +762,8 @@ export class Keyboard implements Subject {
   selectTo(line: number, cell: number, extend: boolean, drag: boolean): void {
     const was = this.caretOffset()
     this.caretAt(line, cell)
-    if (drag) this.anchor = this.anchor ?? was
-    else this.anchor = extend ? (this.anchor ?? was) : this.caretOffset()
+    if (drag) this.selection.anchor = this.selection.anchor ?? was
+    else this.selection.anchor = extend ? (this.selection.anchor ?? was) : this.caretOffset()
   }
 
   /**
@@ -952,7 +833,7 @@ export class Keyboard implements Subject {
    * press counted.
    */
   private discard(): void {
-    this.anchor = null
+    this.selection.letGo()
     this.editor.setText('')
     // Emptied, never closed: only ever reached with the line open, and the
     // keyboard stays on it.
@@ -975,7 +856,7 @@ export class Keyboard implements Subject {
     this.sync()
     const said = this.editor.getExpandedText().trim()
     this.editor.setText('')
-    this.anchor = null
+    this.selection.letGo()
     // Emptied where it was open. Closed only where it never was: push-to-talk
     // that ends with nothing to transcribe comes through here too, and that
     // is not you typing.
@@ -1049,8 +930,8 @@ export class Keyboard implements Subject {
     // Where the line's rows are, for a click on it: the machine's own window's,
     // which is the one this keyboard and mouse are. Another face's frame at
     // another width would move them under a click here (`FaceCapabilities.fronts`).
-    if (this.wire.face.fronts) this.inputRows = rowStarts(body, text, INPUT_PAD)
-    const selected = this.selectionSpan()
+    if (this.wire.face.fronts) this.selection.rows = rowStarts(body, text, INPUT_PAD)
+    const selected = this.selection.span()
     if (!selected) return { input: { lines: drawn } }
     const lit = withSelection(body, text, selected, this.deps.skin, INPUT_PAD, width)
     return { input: { lines: [drawn[0] ?? '', ...lit, ...drawn.slice(body.length + 1)] } }
@@ -1063,7 +944,7 @@ export class Keyboard implements Subject {
     // Text put there by something else — a transcript, a command finished for
     // you — is a new line, and nothing of the old one is still selected.
     this.editor.setText(wanted)
-    this.anchor = null
+    this.selection.letGo()
   }
 
   /**
@@ -1071,9 +952,7 @@ export class Keyboard implements Subject {
    * as a drag anywhere else on the window is.
    */
   selectedText(): string | null {
-    const selected = this.selectionSpan()
-    if (!selected) return null
-    return this.editor.getText().slice(selected.from, selected.to)
+    return this.selection.text()
   }
 
   /**
@@ -1084,8 +963,7 @@ export class Keyboard implements Subject {
   private copied(data: string): boolean {
     if (isKeyRelease(data)) return false
     const key = parseKey(data)
-    const named = key === undefined ? null : normalKey(key)
-    if (named !== 'super+c' && named !== 'ctrl+shift+c') return false
+    if (clipboardKey(key) !== 'copy') return false
     const text =
       this.deps.litText() ?? (this.wire.state.dictation !== null ? this.selectedText() : null)
     if (text === null || text.trim() === '') return false
@@ -1101,7 +979,7 @@ export class Keyboard implements Subject {
   clickedOn(line: number, cell: number, clicks: number): void {
     this.caretAt(line, cell)
     const taken = clickedSpan(this.editor.getText(), this.caretOffset(), clicks)
-    this.anchor = taken.to > taken.from ? taken.from : null
+    this.selection.anchor = taken.to > taken.from ? taken.from : null
     if (taken.to > taken.from) this.moveCaretTo(taken.to)
   }
 }

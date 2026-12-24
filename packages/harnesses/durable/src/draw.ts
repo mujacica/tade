@@ -1,4 +1,5 @@
 import {
+  sliceByColumn,
   stripTerminalSequences,
   truncateToWidth,
   visibleWidth,
@@ -151,6 +152,12 @@ export interface Typed {
   below: number
   /** A search back through what was said (ctrl+r), while one is under way: drawn on the rule. */
   search?: { query: string; missing: boolean }
+  /**
+   * What is selected, row by row: the cells of each row it covers (`@tade/input`'s `cellsOf`),
+   * one past the end where it runs over a line break; null for a row it does not touch. Absent
+   * while nothing is selected.
+   */
+  selected?: ({ from: number; to: number } | null)[]
 }
 
 export const NOTHING_TYPED: Typed = { rows: [''], cursor: { row: 0, col: 0 }, above: 0, below: 0 }
@@ -1533,11 +1540,30 @@ function boxLines(
   const lines = [ruleWith(lit ? keys : '', width, tone, paint)]
   typed.rows.forEach((row, i) => {
     const lead = i === 0 ? `${paint.you('❯')} ` : '  '
-    lines.push(`${lead}${paint.you(row)}`)
+    lines.push(`${lead}${selectedIn(row, typed.selected?.[i] ?? null, paint)}`)
   })
   lines.push(ruleWith(typed.below > 0 ? `↓ ${typed.below} more` : '', width, paint.rule, paint))
   return { lines, cursor: { row: 1 + typed.cursor.row, col: 2 + typed.cursor.col } }
 }
+
+/**
+ * A row of what is typed, with what is selected in it in reverse video — the terminal's own
+ * selection look, so it reads on any ground and with no colour at all. A selection over the line
+ * break at its end takes the cell after it, so an empty line inside one is visible.
+ */
+function selectedIn(row: string, cells: { from: number; to: number } | null, paint: Paint): string {
+  if (!cells || cells.to <= cells.from) return paint.you(row)
+  const width = visibleWidth(row)
+  const padded = cells.to > width ? row + ' '.repeat(cells.to - width) : row
+  const before = sliceByColumn(padded, 0, cells.from)
+  const under = sliceByColumn(padded, cells.from, cells.to - cells.from)
+  const after = sliceByColumn(padded, cells.to, visibleWidth(padded) - cells.to)
+  return `${paint.you(before)}${REVERSE}${under}${UNREVERSE}${paint.you(after)}`
+}
+
+/** Reverse video on, and off again without touching any other attribute. */
+const REVERSE = '\x1b[7m'
+const UNREVERSE = '\x1b[27m'
 
 function footerLines(
   screen: Screen,

@@ -2,10 +2,10 @@ import { accessSync, chmodSync, constants, mkdirSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import { ConfigSchema, documentsDir, type TaskId } from '@tade/core'
 import { ExtensionHost, type MeantRequest } from '@tade/extensions-core'
+import { asPaste } from '@tade/input'
 import type { PendingApproval } from '@tade/workbench/workers'
 import { describe, expect, it } from 'vitest'
 import { stringify } from 'yaml'
-import { asPaste } from '../../src/input.ts'
 import {
   type FakeTerminal,
   type Repo,

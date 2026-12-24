@@ -555,6 +555,28 @@ describe('the banner, the box and the line under it', () => {
     )
   })
 
+  it('draws what is selected in the box in reverse video, and the rest as it was', () => {
+    const typed = {
+      rows: ['one', 'two'],
+      cursor: { row: 1, col: 3 },
+      above: 0,
+      below: 0,
+      selected: [{ from: 1, to: 4 }, null],
+    }
+    const screen = { ...play([runs]), framed: true, typed }
+    const box = (paint: ReturnType<typeof paintFor>) => {
+      const drawn = frame(screen, 70, 40, paint, 0)
+      const at = drawn.live.findIndex((line) => line.includes('❯'))
+      return drawn.live.slice(at, at + 2)
+    }
+    // Without colour as with it: reverse video is the terminal's own, and needs none.
+    const [first, second] = box(plain)
+    expect(first).toBe('❯ o\x1b[7mne \x1b[27m')
+    expect(second).toBe('  two')
+    expect(plainOf(box(paintFor(true)))).toEqual(['❯ one', '  two'])
+    expect(box(paintFor(true))[0]).toContain('\x1b[7mne \x1b[27m')
+  })
+
   it('says the key that sends now while a turn runs, as much of it as fits', () => {
     const working: Screen = { ...play([]), thinking: 0, typed: NOTHING_TYPED }
     const over = (width: number, screen = working) =>

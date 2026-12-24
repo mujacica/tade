@@ -113,6 +113,10 @@ export const FLOOR: Record<string, number> = {
   'packages/journal-index/scripted': 99,
   'packages/journal-index/sqlite': 96,
   'packages/journal': 95,
+  // The text you type and select — the orchestrator's line, the file viewer,
+  // a durable agent's box — moved out of packages/app whole; what is left is
+  // `clipboard.ts`, which starts the system's clipboard tool.
+  'packages/input': 93,
   'packages/server': 91,
   // The knowledge layer (server phase 3): its mirrors, graph, pages, search,
   // `knowledge.git` and the two-way sync, each driven against real git and a

@@ -1,6 +1,6 @@
 import type { PlanSource, TadeEvent } from '@tade/core'
+import { textOf } from '@tade/input'
 import { describe, expect, it } from 'vitest'
-import { textOf } from '../src/input.ts'
 import { dragFileBy, initialState, panelMoved } from '../src/model.ts'
 import {
   extensionSetupPanel,
