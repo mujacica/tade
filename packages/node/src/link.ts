@@ -148,6 +148,7 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
             ...(start.repo ? { repo: start.repo } : {}),
             ...(start.budgetUsd !== undefined ? { budgetUsd: start.budgetUsd } : {}),
             ...(start.capMinutes !== undefined ? { capMinutes: start.capMinutes } : {}),
+            ...(start.calls !== undefined ? { calls: start.calls } : {}),
             ...(start.environment ? { environment: start.environment } : {}),
             // The server's trace, gone on with where the box is made.
             ...(start.trace ? { trace: start.trace } : {}),
@@ -219,6 +220,11 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
           const { box, budgetUsd } = NODE_BODIES.budget.parse(body)
           await node.budget(box, budgetUsd)
           return { box, budgetUsd }
+        }
+        case 'calls': {
+          const { box, calls } = NODE_BODIES.calls.parse(body)
+          await node.calls(box, calls)
+          return { box, calls }
         }
         case 'prepare':
           return node.environments.prepare(NODE_BODIES.prepare.parse(body))

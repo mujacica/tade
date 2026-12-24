@@ -611,6 +611,22 @@ export const EventType = z.enum([
    */
   'egress_mended',
   /**
+   * A durable agent's saved conversation could not be resumed: its last turns
+   * (`turns`) each errored at once with nothing said, and Tade's own refusals
+   * (a cap, a budget) were not why (`stuckFrom`, `stuck.ts`). `why` is the
+   * error its last turn ended on, scrubbed and cut; `fresh` is what was done —
+   * `started` (Tade started it fresh by itself, once), `asked` (a fresh start
+   * failed the same way, so a person is asked) or `offered`. The old
+   * conversation is archived, never deleted.
+   */
+  'conversation_unresumable',
+  /**
+   * A person let a task's agent make more model calls than the give-up cap
+   * (`GIVE_UP.calls`) allows: `calls`, what it may make in its whole life now,
+   * and who asked (`by`). Handed to its running box where one holds it.
+   */
+  'calls_raised',
+  /**
    * A Tade Server started a task's agent in a box on one of its nodes
    * (`@tade/server`'s `Nodes.start`, design §6.2): which node (`node`), the
    * box (`box`), the lane its agent is in (`lane`), its harness and its route.
@@ -1395,6 +1411,9 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // earcon, and the writer bounds how many there are, not the urgency.
   egress_refused: 'notable',
   egress_mended: 'notable',
+  // Blocking only once a person is asked; notable while Tade healed it itself.
+  conversation_unresumable: 'notable',
+  calls_raised: 'notable',
   // Routine: an agent starting or stopping is said by its own lines (`run_started`,
   // `queue_started`); these say where, which is read back, not announced.
   box_started: 'routine',

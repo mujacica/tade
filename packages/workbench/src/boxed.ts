@@ -90,6 +90,8 @@ export interface BoxedStart {
   budgetUsd?: number
   /** The minutes its agent may work before the proxy refuses its calls (`GIVE_UP`). */
   capMinutes?: number
+  /** The model calls its agent may make in its whole life, where a person raised the cap (`TaskFile.calls`). */
+  calls?: number
   /**
    * The labels the node it goes on must carry (`TaskFile.needs`): the
    * router's `Want.labels`. A start no node meets throws the router's sentence.
@@ -150,6 +152,11 @@ export interface BoxedAgents {
    * its box's proxy (design §12.4's "+$10"). Throws where nothing holds its box.
    */
   budget?(task: string, budgetUsd: number): Promise<void>
+  /**
+   * How many model calls a task's running agent may make in its whole life, handed to its box's
+   * proxy (`calls_raised`). Throws where nothing holds its box.
+   */
+  calls?(task: string, calls: number): Promise<void>
   /** A task's agent as its node last told it; null where none told. */
   doingOf?(task: string): BoxedDoing | null
   /** Every boxed agent as its node last told it. */

@@ -98,6 +98,22 @@ export function agentEnded(event: TadeEvent): Ended | null {
 }
 
 /**
+ * Whether a task's agent is up now, by its lane as the driver hands it back, or by its box on a
+ * server (`runs`): an ended line read after the agent came back must not say it is gone. A close
+ * was told as "finished, closed by itself" for an agent the orchestrator had reopened at once.
+ */
+export function stillUp(
+  client: {
+    lane(id: never): { alive: boolean } | null | undefined
+    runs(): readonly { task: string }[]
+  },
+  task: string,
+): boolean {
+  if (client.lane(`${task}/agent` as never)?.alive === true) return true
+  return client.runs().some((run) => run.task === task)
+}
+
+/**
  * What one of them reads as on its own, and in the transcript. Never "the task
  * ended", which is what `task_done` means and this is not: the work may be
  * half done, and all that is known is that nothing is working on it.

@@ -1125,6 +1125,14 @@ export interface WorkerAdapter {
    */
   forgetRecord(task: TaskId, how?: { archive: boolean }): Promise<boolean>
   /**
+   * Set a task's saved conversation aside so its next start opens a new one: kept whole beside
+   * the others, readable and never deleted, under a name of its own (what it answers), while the
+   * task keeps its branch and work. What "Start fresh" is, for a conversation that cannot be
+   * resumed. Null where there was none to set aside. Absent where the harness keeps its own
+   * conversations and cannot start a task over without them.
+   */
+  setAside?(task: TaskId): Promise<string | null>
+  /**
    * Every conversation of a removed task this harness keeps archived, for the
    * disk sweep to let go of by age and size. Absent where it archives none.
    */

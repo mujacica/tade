@@ -45,6 +45,7 @@ export const NODE_VERBS = [
   'lend',
   'allow',
   'budget',
+  'calls',
   'prepare',
   'environments',
   'forget-environment',
@@ -211,6 +212,12 @@ export const BoxStart = z.strictObject({
     .positive()
     .max(24 * 60)
     .optional(),
+  /**
+   * The model calls its agent may make in its whole life, where a person raised it past the
+   * give-up cap (`TaskFile.calls`). Sent only where raised, so a node older than the field is
+   * asked nothing it would refuse.
+   */
+  calls: z.int().positive().max(100_000).optional(),
 })
 export type BoxStart = z.infer<typeof BoxStart>
 
@@ -239,6 +246,14 @@ export const BoxBudget = z.strictObject({
   budgetUsd: z.number().positive().max(1_000),
 })
 export type BoxBudget = z.infer<typeof BoxBudget>
+
+/**
+ * How many model calls a box's task may make in its whole life (design §12.6's give-up cap,
+ * `GIVE_UP.calls`), changed while it runs: a person let a task that reached the cap go on, without
+ * its box started again. A node older than this verb refuses it, and its box keeps the cap.
+ */
+export const BoxCalls = z.strictObject({ box: BoxId, calls: z.int().positive().max(100_000) })
+export type BoxCalls = z.infer<typeof BoxCalls>
 
 /** A harness launched on a terminal of its own in a box: the agent's lane. */
 export const Launch = z.strictObject({
@@ -763,6 +778,7 @@ export const NODE_BODIES = {
   lend: Lend,
   allow: BoxAllow,
   budget: BoxBudget,
+  calls: BoxCalls,
   prepare: Prepare,
   environments: z.strictObject({}),
   'forget-environment': ForgetEnvironment,
@@ -853,6 +869,7 @@ export const NODE_ANSWERS = {
   }),
   allow: z.strictObject({ box: BoxId }),
   budget: z.strictObject({ box: BoxId, budgetUsd: z.number().positive() }),
+  calls: z.strictObject({ box: BoxId, calls: z.int().positive() }),
   prepare: z.strictObject({
     environment: EnvironmentHash,
     /** Whether its tests passed and it was kept. */

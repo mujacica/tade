@@ -274,6 +274,8 @@ export interface BoxStart {
   budgetUsd?: number
   /** The minutes its agent may work before its calls are refused (`BoxStart.capMinutes` on the wire). */
   capMinutes?: number
+  /** The model calls its agent may make in its whole life, where a person raised the cap (`BoxStart.calls`). */
+  calls?: number
   /**
    * The project's environment to make the box from (`environments.ts`): its
    * snapshot, and a copy of its checkout as the task's. One this node does not
@@ -1100,6 +1102,7 @@ export class NodeAgent {
       trace: () => this.traces.get(spec.id) ?? null,
       ...(spec.budgetUsd !== undefined ? { taskUsd: spec.budgetUsd } : {}),
       ...(spec.capMinutes !== undefined ? { capMinutes: spec.capMinutes } : {}),
+      ...(spec.calls !== undefined ? { calls: spec.calls } : {}),
     }
   }
 
@@ -1641,6 +1644,16 @@ export class NodeAgent {
     const held = this.boxes.get(box)
     if (!held) throw new Error(`there is no box ${box} on this node`)
     await this.budgetedNow(held, budgetUsd)
+  }
+
+  /** A box's task let make `calls` model calls in its whole life, from its next one (`tade/1`'s `calls`). */
+  async calls(box: string, calls: number): Promise<void> {
+    const held = this.boxes.get(box)
+    if (!held) throw new Error(`there is no box ${box} on this node`)
+    if (held.start.calls === calls) return
+    held.start = { ...held.start, calls }
+    this.proxy.calling(held.socket, calls)
+    await this.keep(held.start.id)
   }
 
   /**

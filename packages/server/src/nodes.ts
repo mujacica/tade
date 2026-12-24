@@ -158,6 +158,8 @@ export interface AgentStart {
   budgetUsd?: number
   /** The minutes its agent may work (`BoxStart.capMinutes`); the node's own cap unless said. */
   capMinutes?: number
+  /** The model calls its agent may make in its whole life, where a person raised the cap (`BoxStart.calls`). */
+  calls?: number
   /**
    * The project's environment its box is made from (`Environments.readyFor`):
    * its snapshot and its checkout with the dependencies installed. The node
@@ -1222,6 +1224,7 @@ export class Nodes implements Lanes {
       ...(agent.repo ? { repo: agent.repo } : {}),
       ...(agent.budgetUsd !== undefined ? { budgetUsd: agent.budgetUsd } : {}),
       ...(agent.capMinutes !== undefined ? { capMinutes: agent.capMinutes } : {}),
+      ...(agent.calls !== undefined ? { calls: agent.calls } : {}),
       ...(agent.environment ? { environment: agent.environment } : {}),
     }
     // A clone of a repository takes as long as its history.
@@ -1469,6 +1472,17 @@ export class Nodes implements Lanes {
     const node = await this.holding(task)
     if (!node) throw new Error(`no node holds ${task}'s box, so its budget cannot be changed`)
     await node.ask('budget', { box: boxFor(task), budgetUsd })
+  }
+
+  /**
+   * How many model calls a task's running agent may make in its whole life, handed to the box on
+   * whichever node holds it (`tade/1`'s `calls`): a person let it go past the give-up cap. Throws
+   * where no node holds the task's box, or the node refused.
+   */
+  async calls(task: string, calls: number): Promise<void> {
+    const node = await this.holding(task)
+    if (!node) throw new Error(`no node holds ${task}'s box, so its call cap cannot be changed`)
+    await node.ask('calls', { box: boxFor(task), calls })
   }
 
   /** Words said to a task's agent in its box, into its turn by its harness (`steer`). */

@@ -332,6 +332,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             ...(allow.length ? { allow } : {}),
             ...(agent.budgetUsd !== undefined ? { budgetUsd: agent.budgetUsd } : {}),
             ...(agent.capMinutes !== undefined ? { capMinutes: agent.capMinutes } : {}),
+            ...(agent.calls !== undefined ? { calls: agent.calls } : {}),
             ...(environment ? { environment } : {}),
             ...(agent.needs?.length ? { needs: agent.needs } : {}),
           })
@@ -363,6 +364,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
           }),
         steer: (task, message) => server.nodes.steer(task, message),
         budget: (task, budgetUsd) => server.nodes.budget(task, budgetUsd),
+        calls: (task, calls) => server.nodes.calls(task, calls),
         doingOf: (task) => {
           const now = server.nodes.doingOf(task)
           return now ? boxedDoing(now) : null

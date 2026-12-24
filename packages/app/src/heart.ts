@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { type Arming, loadConfig, printable, type TadeEvent, titlesOf } from '@tade/core'
+import { type Arming, agentBack, loadConfig, printable, type TadeEvent, titlesOf } from '@tade/core'
 import { machineWatch } from '@tade/extension-resources'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import { placeCollections } from './away-there.ts'
@@ -13,7 +13,7 @@ import {
   sharedFrom,
 } from './faces.ts'
 import { colourWith } from './highlight.ts'
-import { agentEnded, eventNews } from './inbox.ts'
+import { agentEnded, eventNews, stillUp } from './inbox.ts'
 import type { LayoutPrefs } from './layout.ts'
 import { Live } from './live.ts'
 import { keptThere, withoutHidden } from './machines.ts'
@@ -68,6 +68,7 @@ import { type ServerTools, serverTools } from './wire/server-tools.ts'
 import { type Servers, serversFor } from './wire/servers.ts'
 import { Settings, type SettingsDeps, type SettingTools } from './wire/settings.ts'
 import { Stalls } from './wire/stalls.ts'
+import { Stucks } from './wire/stuck.ts'
 import { AccountSwaps } from './wire/swaps.ts'
 import { TaskRequests } from './wire/task-requests.ts'
 import { TurnsEnded } from './wire/turns-ended.ts'
@@ -442,6 +443,11 @@ export class Heart {
   readonly stalls: Stalls
   /** Agents that ended a turn reaching nobody, told with their last words (`turn-ended.ts`). */
   readonly turnsEnded: TurnsEnded
+  /**
+   * Agents whose saved conversation cannot be resumed, started fresh once by themselves, and agents
+   * Tade itself stopped at a cap, said with what lifts it (`wire/stuck.ts`).
+   */
+  readonly stucks: Stucks
   /** Agents that wait instead of polling, woken when what they wait for happens (`tade_wait`). */
   readonly waits: AgentWaitsWire
   /**
@@ -591,6 +597,19 @@ export class Heart {
     this.batches = new Batches(this.wire, () => this.told)
     this.stalls = new Stalls(this.wire, { comingBack: () => this.agents.comingBack() })
     this.turnsEnded = new TurnsEnded(this.wire, () => this.told)
+    this.stucks = new Stucks(this.wire, {
+      orchestrator: () => this.told,
+      of: (task) => this.wire.opts.client.stuckOf(task),
+      startFresh: async (task, why) => {
+        const cwd = this.wire.live?.worktreeOf(task)
+        if (!cwd) throw new Error(`the window does not know where ${task} works`)
+        await this.wire.opts.client.startFresh(
+          { task, cwd, why, by: 'tade', pastLimit: true },
+          'started',
+        )
+        await this.wire.live?.refresh()
+      },
+    })
     this.waits = new AgentWaitsWire(this.wire)
     this.saidReading = saidThrough(this.wire, opts.work)
     // The workbench answers agents' tools and the orchestrator's: it searches through this.
@@ -940,6 +959,7 @@ export class Heart {
         void this.batches.beat()
         this.stalls.beat(this.now())
         this.turnsEnded.beat(this.now())
+        this.stucks.beat()
         this.waits.beat(this.now())
         this.swaps.beat(this.now())
         this.disk.beat()
@@ -990,6 +1010,10 @@ export class Heart {
     })
     this.looked = live
     void live.looked.then(() => this.agents.reopenLost())
+    // Every task stuck as the window opens was acted on by whoever was there: not healed again.
+    void live.looked.then(() => {
+      for (const task of this.wire.opts.client.stucks().keys()) this.stucks.seen(task)
+    })
     // Only where a person turned it on: off, nothing is constructed and no socket exists.
     await this.away.open()
     return live
@@ -1008,14 +1032,18 @@ export class Heart {
    */
   private heard(event: TadeEvent): void {
     this.turnsEnded.heard(event)
+    this.stucks.heard(event)
     this.waits.heard(event)
     this.faults.heard(event)
     const told = this.closing.heard(event) || tellNow(this.wire, this.told, event)
     const news = told ? null : eventNews(event, () => knownHere(this.wire, this.wire.opts.config))
     if (news) this.orchestrator.note(news)
+    // Gone only where its lane is: an agent whose lane is alive again — reopened before this line
+    // was heard, as roam-search was 24s after its close on ipax — is not told gone (`stillUp`).
     const ended = agentEnded(event)
-    if (ended) this.orchestrator.noteEnded(ended)
-    if (event.type === 'run_started' && event.task) this.orchestrator.noteStarted(event.task)
+    if (ended && !stillUp(this.wire.opts.client, ended.task)) this.orchestrator.noteEnded(ended)
+    // Up again — a run, or a box started or come back to — and so not gone (`agentBack`).
+    if (agentBack(event) && event.task) this.orchestrator.noteStarted(event.task)
   }
 
   /**

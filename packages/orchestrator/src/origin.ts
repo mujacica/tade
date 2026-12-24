@@ -233,6 +233,7 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   // Moves a checkout's branch on this machine: git run here, as you.
   tade_project_sync: { kind: 'local', because: EXECUTES },
   tade_agent_model: { kind: 'local', because: GRANTS },
+  tade_agent_calls: { kind: 'local', because: GRANTS },
   tade_task_bump: { kind: 'local', because: GRANTS },
   tade_agent_thinking: { kind: 'local', because: GRANTS },
   tade_agent_account: { kind: 'local', because: GRANTS },
@@ -454,6 +455,8 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   'worker/account': never(GRANTS),
   'orchestrator/model': never(GRANTS),
   'worker/start': never(EXECUTES),
+  'worker/fresh': never(EXECUTES),
+  'worker/calls': never(GRANTS),
   'updates/read': never(PUBLISHES),
   'updates/run': never(EXECUTES),
   'window/reload': never(EXECUTES),

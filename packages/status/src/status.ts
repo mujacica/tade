@@ -423,12 +423,14 @@ async function buildTask(
   ]
 
   const refused = await refusedOf(liveness, id, warnings)
+  const stuck = await stuckOf(liveness, id, warnings)
   const derived = deriveState({
     now: opts.now,
     parked: tf?.parked ?? false,
     git: g.snapshot,
     ...(g.unread !== undefined ? { unread: g.unread } : {}),
     ...(refused ? { refused } : {}),
+    ...(stuck ? { stuck } : {}),
     agents,
     // Only counts for the commit it ran against; anything older is unknown.
     tests: await verifiedAt(wt.path, g.snapshot?.head ?? null, {
@@ -516,12 +518,14 @@ async function sharedTasks(
     }
     const agents = await liveness.lanes(id)
     const refused = await refusedOf(liveness, id, warnings)
+    const stuck = await stuckOf(liveness, id, warnings)
     const derived = deriveState({
       now: opts.now,
       parked: tf.parked,
       git: g.snapshot,
       ...(g.unread !== undefined ? { unread: g.unread } : {}),
       ...(refused ? { refused } : {}),
+      ...(stuck ? { stuck } : {}),
       agents,
       tests: 'unknown',
       shared: true,
@@ -752,6 +756,25 @@ async function refusedOf(
   } catch (err) {
     warnings.push(
       `${id}: whether its model calls are refused could not be read: ${err instanceof Error ? err.message : String(err)}`,
+    )
+    return null
+  }
+}
+
+/**
+ * Why a task's agent cannot get on — a cap Tade holds it to, a conversation that cannot be resumed —
+ * where its liveness can say. A look that could not be had is a warning, never a task that is fine.
+ */
+async function stuckOf(
+  liveness: LivenessProbe,
+  id: TaskId,
+  warnings: string[],
+): Promise<string | null> {
+  try {
+    return (await liveness.stuck?.(id)) ?? null
+  } catch (err) {
+    warnings.push(
+      `${id}: whether its agent is stuck could not be read: ${err instanceof Error ? err.message : String(err)}`,
     )
     return null
   }

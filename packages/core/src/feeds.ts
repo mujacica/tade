@@ -98,6 +98,9 @@ export const FEED_TYPES: readonly EventType[] = [
   'usage',
   'egress_refused',
   'egress_mended',
+  // A conversation started fresh, and a cap raised: what the person's laptop hears of a server's agent.
+  'conversation_unresumable',
+  'calls_raised',
   'box_started',
   'box_reopened',
   'box_stopped',

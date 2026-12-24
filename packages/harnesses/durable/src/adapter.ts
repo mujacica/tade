@@ -89,6 +89,7 @@ import {
   DURABLE,
   forgetConversation,
   readableStore,
+  setConversationAside,
   storePath,
 } from './record.ts'
 import { askStartCredential } from './start-credential.ts'
@@ -593,6 +594,15 @@ export class DurableAdapter implements WorkerAdapter {
     return how.archive
       ? archiveConversation(this.opts.runDir, task)
       : forgetConversation(this.opts.runDir, task)
+  }
+
+  /**
+   * Its store kept whole in `archive/aside/` and taken away, so its next start opens a new
+   * conversation on the same task and branch ("Start fresh"). An agent still holding it is the
+   * caller's to stop first: the host is its one writer.
+   */
+  setAside(task: string): Promise<string | null> {
+    return setConversationAside(this.opts.runDir, task)
   }
 
   /** Each removed task's conversation kept in `archive/`, beside the stores. */

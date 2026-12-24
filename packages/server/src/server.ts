@@ -11,6 +11,7 @@ import { HOOK_SOURCES, type HookSource } from '@tade/core/hooks'
 import { OwnLabels } from '@tade/core/machine-labels'
 import { refusalOf } from '@tade/core/refused'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
+import { capOf } from '@tade/core/stuck'
 import {
   DEFAULT_INDEX,
   type Given,
@@ -1793,9 +1794,13 @@ export class Server {
       const event = JSON.parse(line) as TadeEvent
       if (!event?.task || typeof event.detail !== 'object' || event.detail === null) continue
       const wanted = event.type === 'egress_refused' ? refusalOf(event) : null
+      // A cap or a budget Tade's own way out held it to: the first of each, never every retry
+      // (`times` is the proxy's own count of the ones it bounded). Copied only for credentials,
+      // a task stopped at its call cap read as a broken conversation for hours (ipax, 24 Dec).
+      const capped = event.type === 'egress_refused' && capOf(event) !== null && !event.detail.times
       const said = agentOwn(event.type)
       const told = event.type === 'egress_mended' || event.type === 'agent_continued'
-      if (!said && !told && (!wanted || wanted.again)) continue
+      if (!said && !told && !capped && (!wanted || wanted.again)) continue
       await this.hear(given.node, event)
     }
   }

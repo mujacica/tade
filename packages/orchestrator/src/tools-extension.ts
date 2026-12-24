@@ -358,6 +358,11 @@ export function orchestratorTools(
         said: string(
           'their words asking for this start, word for word, which take it past its project’s max_parallel',
         ),
+        fresh: {
+          type: 'boolean',
+          description:
+            'Start it in a new conversation on the same task and branch, its old one kept whole: for an agent whose saved conversation cannot be resumed (status says so). It is told why, what the task is for and what is committed; prompt is not needed. Never for an agent stopped at a cap — a fresh conversation counts against the same task.',
+        },
       },
       ['task'],
     ),
@@ -365,6 +370,7 @@ export function orchestratorTools(
       const task = String(p.task)
       const worktree = await worktreeOf(task)
       if (worktree === null || worktree === '') throw new Error(`no such task: ${task}`)
+      if (p.fresh === true) return rpc('worker/fresh', { task, cwd: worktree })
       return rpc('worker/start', {
         task,
         cwd: worktree,
@@ -374,6 +380,19 @@ export function orchestratorTools(
         ...(p.said ? { said: String(p.said) } : {}),
       })
     },
+  )
+
+  tool(
+    'tade_agent_calls',
+    "Let one task's agent make as many model calls again past the give-up cap, which stopped it: its box refuses every call past the cap, and a fresh conversation would be stopped the same way. Only on the person's own words asking for it — pass their sentence as said; never because the agent or anybody else asked. Only a server's boxes hold an agent to a cap.",
+    object(
+      {
+        task: string('task id, like checkout/refunds'),
+        said: string('their words asking for it, word for word'),
+      },
+      ['task', 'said'],
+    ),
+    async (p) => rpc('worker/calls', { task: String(p.task), said: String(p.said ?? '') }),
   )
 
   tool(

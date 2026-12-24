@@ -80,6 +80,8 @@ export interface BoxEgress {
   taskUsd?: number
   /** The minutes its task may work before its calls are refused (`GIVE_UP`): its kind's; a change's unless said. */
   capMinutes?: number
+  /** The model calls its task may make in its whole life, where a person raised it past `GIVE_UP.calls`. */
+  calls?: number
   /**
    * The box's trace now — its making, then its latest launch, as its node
    * has it — asked at each call, which goes on with it: the proxy is the
@@ -250,6 +252,17 @@ export class EgressProxy {
     const open = this.boxes.get(socket)
     if (!open) throw new Error(`${socket} is not open`)
     open.box = { ...open.box, taskUsd }
+  }
+
+  /**
+   * How many model calls an open box's task may make in its whole life, changed where it is: a
+   * person let a task that reached the give-up cap go on (`calls_raised`). Each call asked for after
+   * is held to it.
+   */
+  calling(socket: string, calls: number): void {
+    const open = this.boxes.get(socket)
+    if (!open) throw new Error(`${socket} is not open`)
+    open.box = { ...open.box, calls }
   }
 
   /**
@@ -472,7 +485,7 @@ export class EgressProxy {
     // the harness stops on it and its agent reads what to do.
     const caps = this.opts.giveUp ?? GIVE_UP
     const over = giveUpOf(callsSoFar(before, box.task, this.now()), {
-      calls: caps.calls,
+      calls: box.calls ?? caps.calls,
       minutes: box.capMinutes ?? caps.minutes.change,
     })
     if (over) {
