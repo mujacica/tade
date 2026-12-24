@@ -123,6 +123,15 @@ const STARTS: ReadonlySet<EventType> = new Set(AGENT_STARTS)
 export const agentStarted = (event: { type: string }): boolean => STARTS.has(typeNow(event.type))
 
 /**
+ * Whether a line says a task's agent is up again: started, or come back to in the box that keeps
+ * its conversation (`box_reopened`). What makes "its agent is gone" untrue: on a server an agent
+ * reopened 24 seconds after `close_when_done` closed it was still told as "finished, closed by
+ * itself" hours later (ipax, 24 Dec), since only `run_started` took that back.
+ */
+export const agentBack = (event: { type: string }): boolean =>
+  agentStarted(event) || typeNow(event.type) === 'box_reopened'
+
+/**
  * What says whether a task's agent is up in its box on a server's node
  * (`boxStep`): started or come back to, and stopped, ended by itself, or its
  * task removed.

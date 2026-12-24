@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { homedir } from 'node:os'
 import {
   type Approval,
   type ApprovalSettings,
@@ -32,7 +33,7 @@ import {
   WorkerNotFoundError,
   type WorkerSignal,
 } from '@tade/harnesses-core'
-import { type AgentTurns, agentTurns, noReporter, type Reporter } from '@tade/telemetry'
+import { type AgentTurns, agentTurns, noReporter, type Reporter, scrub } from '@tade/telemetry'
 import { checksQueueWait, externalProblem } from './bump-detectors.ts'
 import { type Doing, Doings, type TurnEnd } from './doing.ts'
 import { finishedAlready } from './done-once.ts'
@@ -550,10 +551,11 @@ export class WorkerSupervisor {
     return (task ? all.filter((p) => p.task === task) : all).sort((a, b) => a.at - b.at)
   }
 
-  async steer(run: RunId, message: string): Promise<void> {
+  /** `now`: the turn stopped and the words said at once (`WorkerAdapter.steer`). */
+  async steer(run: RunId, message: string, opts: { now?: boolean } = {}): Promise<void> {
     this.require(run)
     this.told(run, message)
-    await this.adapterOf(run).steer(run, message)
+    await this.adapterOf(run).steer(run, message, opts.now ? { now: true } : undefined)
     await this.sent(run, 'steer', message)
   }
 
@@ -947,6 +949,11 @@ export class WorkerSupervisor {
               status: signal.status,
               at: signal.at,
               ...(infrastructure ? { infrastructure } : {}),
+              // Why it failed, as its provider said: without it a turn that errors every time is
+              // undiagnosable from the journal (`turnWhy`).
+              ...(signal.status === 'error' && signal.reason
+                ? { why: turnWhy(signal.reason, homedir()) }
+                : {}),
             },
           }),
         ])
@@ -1676,4 +1683,17 @@ function factsDetail(facts: RunState['facts'] | undefined): Record<string, unkno
     ...(facts.account ? { account: facts.account } : {}),
     ...(facts.provider ? { provider: facts.provider } : {}),
   }
+}
+
+/** How much of a turn's error is kept on its `turn_done`: a provider's line, never a page of it. */
+export const TURN_WHY_MOST = 300
+
+/**
+ * Why a turn ended in error, as it is written down and shown: one line, keys and this machine's
+ * paths taken out (`scrub`), cut to `TURN_WHY_MOST`. A provider's words can carry a request id
+ * or a key it echoed back; the journal is read by people and sent nowhere, and still never holds one.
+ */
+export function turnWhy(reason: string, home: string): string {
+  const line = scrub(reason, home).replace(/\s+/g, ' ').trim()
+  return line.length > TURN_WHY_MOST ? `${line.slice(0, TURN_WHY_MOST - 1)}…` : line
 }

@@ -16,6 +16,10 @@
 // the row in its own words. A credential's value is never sent here: its row
 // says whether one is set, and a new one may be typed over it.
 //
+// **Updates** is a page of its own beside them (`updates-view.js`), for the
+// server's owner and its admins alone: the version running and the newest,
+// Update and Restart, the last run's output and what a restart interrupts.
+//
 // Read when it is opened and after every change, never on a clock of its own,
 // and not again for its tab pressed while it is already open. What is typed in
 // a row and not yet saved is kept across a redraw — a word typed to find, or
@@ -37,6 +41,7 @@ import {
   valueSaid,
   whoMaySaid,
 } from '/desk/settings.js'
+import { updatesPart } from '/desk/updates-view.js'
 
 /** Each page's icon, out of the desk's sprite. */
 const ICONS = {
@@ -55,13 +60,28 @@ const SERVER_LINKS = ['intake', 'grants', 'people']
 /** A row's name where it is one of several scopes' (a project, an intake source). */
 const labelOf = (row) => (row.scope ? `${row.scope} · ${row.title}` : row.title)
 
+/** The page Updates is in Settings' list, beside core's `GROUPS`. */
+const UPDATES = 'updates'
+
 /**
  * The Settings screen. `read` answers `/v1/settings`; `write(path, value)`
  * makes the change and answers what it means, or throws why not; `history(path)`
  * answers `/v1/settings?history=`. `go(view)` opens one of the desk's own pages
- * and `ask(words)` hands words to Tade on this server.
+ * and `ask(words)` hands words to Tade on this server. `updates`, where given,
+ * is `/v1/updates` read and pressed as `{ status, json }` and the confirm
+ * sheet: the Updates page.
  */
-export function settingsScreen({ h, icon, read, write, history, go, ask, back = null }) {
+export function settingsScreen({
+  h,
+  icon,
+  read,
+  write,
+  history,
+  go,
+  ask,
+  back = null,
+  updates: updating = null,
+}) {
   const find = h('input', {
     type: 'search',
     class: 'find',
@@ -101,6 +121,16 @@ export function settingsScreen({ h, icon, read, write, history, go, ask, back = 
   const typed = new Map()
   /** A row's history, by path, read when it is opened. */
   const histories = new Map()
+  /** Settings › Updates, where the desk hands over its reads; drawn again as it moves. */
+  const updates = updating
+    ? updatesPart({
+        h,
+        read: updating.read,
+        press: updating.press,
+        confirm: updating.confirm,
+        redraw: () => draw(),
+      })
+    : null
 
   find.addEventListener('input', () => {
     open = null
@@ -594,8 +624,33 @@ export function settingsScreen({ h, icon, read, write, history, go, ask, back = 
         h('span', { class: 'line' }, one.link ? one.question : lineOf(filled)),
       )
     }
+    const updatesRow =
+      updates?.shown() === true
+        ? h(
+            'div',
+            {
+              class: 'row page',
+              'data-page': UPDATES,
+              'aria-current':
+                page === UPDATES && find.value.trim() === '' && only === null ? 'true' : null,
+              onclick: () => {
+                page = UPDATES
+                open = null
+                only = null
+                picked = true
+                find.value = ''
+                draw()
+              },
+            },
+            h('span', { class: 'g ic', 'aria-hidden': 'true' }, icon('box')),
+            h('button', { class: 'title', type: 'button' }, 'Updates'),
+            h('span', { class: 'age' }, ''),
+            h('span', { class: 'line' }, updates.line()),
+          )
+        : null
     groups.replaceChildren(
       ...held.pages.filter((one) => !one.link).map(pageRow),
+      ...(updatesRow ? [updatesRow] : []),
       ...held.pages.filter((one) => one.link).map(pageRow),
     )
   }
@@ -603,7 +658,8 @@ export function settingsScreen({ h, icon, read, write, history, go, ask, back = 
   function draw() {
     if (held === null) return
     said.textContent = held.problem ?? ''
-    if (page === null || !held.pages.some((one) => one.id === page))
+    const onUpdates = page === UPDATES && updates?.shown() === true
+    if (!onUpdates && (page === null || !held.pages.some((one) => one.id === page)))
       page = (held.pages.find((one) => one.id === 'server') ?? held.pages[0])?.id ?? null
     view.classList.toggle('picked', picked)
     drawList()
@@ -615,9 +671,11 @@ export function settingsScreen({ h, icon, read, write, history, go, ask, back = 
         ? detail(row)
         : asked !== '' || only !== null
           ? foundView(asked)
-          : one
-            ? pageView(one)
-            : [h('div', { class: 'pane-empty' }, 'There is no setting to show.')]),
+          : onUpdates && updates
+            ? updates.view(backButton())
+            : one
+              ? pageView(one)
+              : [h('div', { class: 'pane-empty' }, 'There is no setting to show.')]),
     )
   }
 
@@ -642,6 +700,7 @@ export function settingsScreen({ h, icon, read, write, history, go, ask, back = 
         open = null
         picked = false
         void load()
+        void updates?.load()
       }
       return view
     },

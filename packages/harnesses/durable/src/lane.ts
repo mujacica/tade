@@ -135,6 +135,7 @@ function fromStore<T>(what: string, read: () => T, none: T): T {
 
 // What was said before, out of its store, so a lane opened again reads as it did, under the banner.
 const history = fromStore('its conversation back', () => replayInStore(launch.store, 400), [])
+term.remember(history.flatMap((line) => (line.type === 'sent' ? [line.text] : [])))
 term.screen = withBanner(replayed(term.screen, history), {
   harness: BANNER_SAYS,
   task: process.env[WORKER_ENV.task] || null,
@@ -289,7 +290,8 @@ const inbox = new Inbox(
 function obey(command: WorkerCommand): void {
   switch (command.type) {
     case 'steer':
-      inbox.say(command.message, 'steer', command.id)
+      if (command.now) inbox.now(command.message, command.id)
+      else inbox.say(command.message, 'steer', command.id)
       return
     case 'queue':
       inbox.say(command.message, 'followUp', command.id)
@@ -379,6 +381,7 @@ function heard(call: WatchCall<unknown>): void {
   const view = call.value as { docs: Readonly<Record<string, unknown>> }
   const step = watcher.step(call.value as never)
   for (const text of step.sent) show({ kind: 'you', text })
+  term.remember(step.sent)
   for (const said of step.said) say(said)
   // Whether what Tade said is in the conversation now: told as it lands.
   void inbox.look()
@@ -506,6 +509,11 @@ term.listen({
     show({ kind: 'typed', text })
     link?.send({ type: 'typed_in_lane', run: RUN, at: Date.now(), words: text })
     inbox.say(text, 'steer')
+  },
+  now(text) {
+    show({ kind: 'typed', text })
+    link?.send({ type: 'typed_in_lane', run: RUN, at: Date.now(), words: text })
+    inbox.now(text)
   },
   stop() {
     void root?.abort(context).catch((err: Error) => trouble('could not stop the turn', err))

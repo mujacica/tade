@@ -275,7 +275,8 @@ describe('a linked server in the project list', () => {
     expect(servers.asked).toEqual([])
     await until(said('the view written down'), async () => {
       const file = await readFile(join(wired.home, 'window.json'), 'utf8').catch(() => '{}')
-      return JSON.stringify(JSON.parse(file).there ?? {}) === '{"next":{"hidden":["shop/refund"]}}'
+      // Only what was hidden: where you stood there is written down beside it.
+      return JSON.stringify(JSON.parse(file).there?.next?.hidden) === '["shop/refund"]'
     })
 
     // Its name's menu shows it again, and closes its tabs.
@@ -311,7 +312,8 @@ describe('a linked server in the project list', () => {
     expect(servers.asked).toEqual([])
     await until(said('the view written down'), async () => {
       const file = await readFile(join(wired.home, 'window.json'), 'utf8').catch(() => '{}')
-      return JSON.stringify(JSON.parse(file).there ?? {}) === '{"next":{"projects":["shop"]}}'
+      // Only what was hidden: where you stood there is written down beside it.
+      return JSON.stringify(JSON.parse(file).there?.next?.projects) === '["shop"]'
     })
 
     await machineMenu()

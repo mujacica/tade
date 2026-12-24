@@ -1,4 +1,11 @@
-import { askedIn, documentsIn, type EventInput, type TadeEvent, waitingItems } from '@tade/core'
+import {
+  answeredFrom,
+  askedIn,
+  documentsIn,
+  type EventInput,
+  type TadeEvent,
+  waitingItems,
+} from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { inboxMethods } from '../src/host-inbox.ts'
@@ -298,6 +305,77 @@ describe('what a question is about', () => {
     line('said', null, { text: 'Fold it please, and keep it small' })
     await methods['inbox/answer']!({ id: 'q9', answer: 'fold', said: 'fold it please' })
     expect(lines.at(-1)?.detail).toMatchObject({ said: 'Fold it please, and keep it small' })
+  })
+  // ipax's orchestrator could not close its own stale questions: it had no way
+  // but answering them, which would have written an answer onto an item the
+  // trace counts as the person's.
+  describe('taking its own question back', () => {
+    const own = async () => {
+      await methods['inbox/ask']!({ question: 'Which model route?', options: ['A', 'B'] })
+      return String(askedIn(lines).at(-1)?.id)
+    }
+
+    it('withdraws its own question with a reason, recording no answer as anybody’s', async () => {
+      const id = await own()
+      const said = await methods['inbox/withdraw']!({ id, reason: 'decided it myself: A' })
+      expect(said).toContain('left the person’s Inbox')
+      expect(lines.at(-1)).toMatchObject({
+        type: 'question_withdrawn',
+        detail: { id, withdrawing: 'decided it myself: A' },
+      })
+      // No answer, no pick, no said: nothing reads it as theirs.
+      expect(lines.at(-1)?.detail).not.toHaveProperty('answer')
+      expect(lines.at(-1)?.detail).not.toHaveProperty('said')
+      expect(lines.some((one) => one.type === 'question_answered')).toBe(false)
+      const [one] = askedIn(lines)
+      expect(one?.answered).toBeNull()
+      expect(one?.withdrawn).toMatchObject({ why: 'decided it myself: A' })
+      expect(waitingItems({ tasks: [], ...folded(lines), now: NOW })).toEqual([])
+      expect(answeredFrom(lines)).toEqual([])
+      expect(await methods['inbox/list']!({})).toContain('No question waits on the person.')
+      await expect(methods['inbox/withdraw']!({ id, reason: 'again' })).rejects.toThrow(
+        'withdrawn already',
+      )
+      await expect(methods['inbox/answer']!({ id, answer: 'B' })).rejects.toThrow('withdrawn')
+    })
+
+    it('needs a reason', async () => {
+      const id = await own()
+      await expect(methods['inbox/withdraw']!({ id, reason: '  ' })).rejects.toThrow('say why')
+      expect(askedIn(lines)[0]?.withdrawn ?? null).toBeNull()
+    })
+
+    it('refuses an agent’s question, passed on to the person or not', async () => {
+      line('question_asked', 'app/x', {
+        id: 'q1',
+        question: 'Fold?',
+        to: 'orchestrator',
+        by: 'agent',
+      })
+      await expect(methods['inbox/withdraw']!({ id: 'q1', reason: 'moot' })).rejects.toThrow(
+        'answer it with tade_answer',
+      )
+      line('question_asked', 'app/x', { id: 'q1', to: 'person', by: 'orchestrator' })
+      await expect(methods['inbox/withdraw']!({ id: 'q1', reason: 'moot' })).rejects.toThrow(
+        'theirs to answer, never yours to take back',
+      )
+      // And a withdrawal line written anyway is never read as one.
+      line('question_withdrawn', 'app/x', { id: 'q1', withdrawing: 'forged' })
+      expect(askedIn(lines)[0]?.answered).toBeNull()
+      expect(askedIn(lines)[0]?.withdrawn).toBeUndefined()
+      expect(waitingItems({ tasks: [], ...folded(lines), now: NOW })).toHaveLength(1)
+    })
+
+    it('never answers its own question to the person without their words', async () => {
+      const id = await own()
+      await expect(methods['inbox/answer']!({ id, answer: 'A', picked: 0 })).rejects.toThrow(
+        'tade_ask_withdraw',
+      )
+      expect(askedIn(lines)[0]?.answered).toBeNull()
+      line('said', null, { text: 'go with A' })
+      await methods['inbox/answer']!({ id, answer: 'A', picked: 0, said: 'go with A' })
+      expect(askedIn(lines)[0]?.answered).toMatchObject({ answer: 'A', by: 'orchestrator' })
+    })
   })
 })
 

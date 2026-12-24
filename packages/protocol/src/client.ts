@@ -115,6 +115,10 @@ export const READ_ANSWER_MOST = 56 * 1024
 /** Why another place's halves are not read where a server's welcome does not say `reads`. */
 export const NO_READS = 'this server relays no read of another machine’s agents’ work'
 
+/** Why an agent's work on a server is not read from here: it is older than the `work` read. */
+export const NO_WORK_HERE =
+  'that Tade Server is older than this machine and sends none of its agents’ history: update it to 0.6.0'
+
 /** The constructor of a WebSocket, as the platform has it. */
 export type SocketMaker = new (url: string) => WebSocket
 
@@ -592,8 +596,10 @@ export class LinkClient {
    */
   async read(place: string, ask: ReadAsk): Promise<Readed> {
     const welcome = this.welcomed
-    if (welcome !== null && welcome.caps.reads !== true)
-      throw new Error(welcome.why.reads ?? NO_READS)
+    // The server's own agents' work is its `work`; another place's, a relayed `reads`.
+    const own = place === 'here'
+    if (welcome !== null && (own ? welcome.caps.work !== true : welcome.caps.reads !== true))
+      throw new Error(own ? (welcome.why.work ?? NO_WORK_HERE) : (welcome.why.reads ?? NO_READS))
     const answer = await this.request({ t: 'read', id: this.id('d'), place, ask })
     if (answer.t === 'readed') return { body: answer.body, refused: answer.refused }
     if (answer.t === 'refused') return { body: null, refused: answer.why }
@@ -911,6 +917,8 @@ export class LinkClient {
         session: session.token,
         caps: {
           startSizes: true,
+          // It reads a glance's open questions (`Glance.asked`).
+          asks: true,
           ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),
           ...(this.opts.node ? { node: true } : {}),
           ...(this.opts.place ? { hub: true } : {}),

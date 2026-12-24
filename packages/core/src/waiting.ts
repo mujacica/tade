@@ -165,6 +165,16 @@ export interface Asked {
   executive?: { words: string; at: number }
   at: number
   answered: AskedAnswer | null
+  /**
+   * Taken back by the orchestrator that asked it (`question_withdrawn`): its
+   * reason and when. Closed like an answered one, and never an answer.
+   */
+  withdrawn?: { why: string; at: number } | null
+}
+
+/** Whether a question still waits: neither answered nor withdrawn. */
+export function askedOpen(one: Pick<Asked, 'answered' | 'withdrawn'>): boolean {
+  return one.answered === null && (one.withdrawn ?? null) === null
 }
 
 export interface AskedAnswer {
@@ -210,13 +220,25 @@ export function askedIn(events: readonly TadeEvent[]): Asked[] {
       }
       continue
     }
-    if (event.type !== 'question_asked' && event.type !== 'question_answered') continue
+    if (
+      event.type !== 'question_asked' &&
+      event.type !== 'question_answered' &&
+      event.type !== 'question_withdrawn'
+    )
+      continue
     const id = text(event.detail.id)
     if (!id) continue
     const at = timeOf(event.ts)
+    if (event.type === 'question_withdrawn') {
+      // Only the orchestrator's own, and only while it waits: never an answer.
+      const one = all.get(id)
+      if (!one || !askedOpen(one) || one.by !== 'orchestrator') continue
+      one.withdrawn = { why: text(event.detail.withdrawing), at }
+      continue
+    }
     if (event.type === 'question_answered') {
       const one = all.get(id)
-      if (!one || one.answered) continue
+      if (!one || !askedOpen(one)) continue
       const picked = event.detail.picked
       one.answered = {
         answer: text(event.detail.answer),
@@ -232,7 +254,7 @@ export function askedIn(events: readonly TadeEvent[]): Asked[] {
     // Asked again under the same id is the orchestrator passing it on: it is
     // the same question, now for somebody else, and its first time stands.
     if (was) {
-      if (was.answered) continue
+      if (!askedOpen(was)) continue
       was.to = to
       was.why = text(event.detail.passing) || was.why
       was.about = text(event.detail.about) || was.about
@@ -275,7 +297,7 @@ export function askedIn(events: readonly TadeEvent[]): Asked[] {
  * the one in front of them; an older one still open stays open, rather than
  * being closed by words that were never about it.
  */
-function laneAnswered<T extends Pick<Asked, 'id' | 'task' | 'about' | 'answered'>>(
+function laneAnswered<T extends Pick<Asked, 'id' | 'task' | 'about' | 'answered' | 'withdrawn'>>(
   asked: Iterable<T>,
   event: TadeEvent,
 ): T | undefined {
@@ -291,7 +313,7 @@ function laneAnswered<T extends Pick<Asked, 'id' | 'task' | 'about' | 'answered'
     }
     return one.task
   }
-  return all.reverse().find((one) => one.answered === null && taskOf(one) === event.task)
+  return all.reverse().find((one) => askedOpen(one) && taskOf(one) === event.task)
 }
 
 /**
@@ -589,7 +611,7 @@ export function waitingItems(input: {
   // asked it while that document waits — what is linked, never a guess from text.
   const about = new Map<string, Asked>()
   for (const asked of input.asked ?? []) {
-    if (asked.answered) continue
+    if (!askedOpen(asked)) continue
     const target = asked.about
       ? aboutIn(items, asked.about)
       : asked.by === 'agent' && asked.task
@@ -903,7 +925,7 @@ export function answeredFrom(events: readonly TadeEvent[], since = 0): Answered[
   // one it answers by the one rule (`laneAnswered`), and whom each was put to.
   const open = new Map<
     string,
-    Pick<Asked, 'id' | 'question' | 'task' | 'by' | 'answered' | 'to' | 'about'>
+    Pick<Asked, 'id' | 'question' | 'task' | 'by' | 'answered' | 'withdrawn' | 'to' | 'about'>
   >()
   /** The person's words on each key they handed Tade, while Tade has not settled it. */
   const handed = new Map<string, string>()
@@ -934,7 +956,7 @@ export function answeredFrom(events: readonly TadeEvent[], since = 0): Answered[
           about: text(event.detail.about) || null,
           answered: null,
         })
-      } else if (!was.answered) {
+      } else if (askedOpen(was)) {
         // Passed on: the same question, now the person's.
         was.to = event.detail.to === 'orchestrator' ? 'orchestrator' : 'person'
         was.about = text(event.detail.about) || was.about
@@ -946,9 +968,17 @@ export function answeredFrom(events: readonly TadeEvent[], since = 0): Answered[
       }
       continue
     }
+    // Withdrawn by the orchestrator that asked it: closed, and in no trace of
+    // answers — nobody answered it, and least of all the person.
+    if (event.type === 'question_withdrawn') {
+      const one = open.get(id)
+      if (one && askedOpen(one) && one.by === 'orchestrator')
+        one.withdrawn = { why: text(event.detail.withdrawing), at: timeOf(event.ts) }
+      continue
+    }
     const settled = event.type === 'question_answered' ? open.get(id) : undefined
     const wasPut = settled?.to
-    if (settled && !settled.answered) {
+    if (settled && askedOpen(settled)) {
       settled.answered = { answer: text(event.detail.answer), picked: null, by: '', at: 0 }
     }
     if (event.type === 'question_asked' || event.type === 'inbox_back') continue
@@ -1196,6 +1226,7 @@ export function followedOf(
 export const WAITING_EVENTS = [
   'question_asked',
   'question_answered',
+  'question_withdrawn',
   'inbox_seen',
   'permission_granted',
   'permission_denied',

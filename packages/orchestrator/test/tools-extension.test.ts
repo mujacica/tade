@@ -375,6 +375,21 @@ describe('cleaning up the agents that are done', () => {
   })
 })
 
+describe('steering an agent', () => {
+  it('sends `now` on worker/steer only when it was asked to be read now', async () => {
+    const host = await hostListening()
+    const { by } = await tools({ TADE_SOCKET: host.path })
+    await by('tade_steer').run({ task: 'shop/refunds', message: 'stop', now: true }, 'c1', {})
+    await by('tade_steer').run({ task: 'shop/refunds', message: 'then this' }, 'c2', {})
+    await by('tade_steer').run({ task: 'shop/refunds', message: 'and', now: false }, 'c3', {})
+    expect(host.calls).toEqual([
+      { method: 'worker/steer', params: { task: 'shop/refunds', message: 'stop', now: true } },
+      { method: 'worker/steer', params: { task: 'shop/refunds', message: 'then this' } },
+      { method: 'worker/steer', params: { task: 'shop/refunds', message: 'and' } },
+    ])
+  })
+})
+
 describe('moving an agent to another model or thinking level', () => {
   it('moves that agent alone, and says new agents keep the default, which is a setting', async () => {
     const host = await hostListening((call) =>

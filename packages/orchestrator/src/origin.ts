@@ -233,6 +233,7 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   // Moves a checkout's branch on this machine: git run here, as you.
   tade_project_sync: { kind: 'local', because: EXECUTES },
   tade_agent_model: { kind: 'local', because: GRANTS },
+  tade_agent_calls: { kind: 'local', because: GRANTS },
   tade_task_bump: { kind: 'local', because: GRANTS },
   tade_agent_thinking: { kind: 'local', because: GRANTS },
   tade_agent_account: { kind: 'local', because: GRANTS },
@@ -290,6 +291,8 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   // who decides it: from away, both are decisions the person never saw waiting.
   tade_ask: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
   tade_answer: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
+  // Takes an item out of the person's Inbox, which from away is one they never saw go.
+  tade_ask_withdraw: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
   // An agent's own words, and what was answered: wider than a device's view.
   tade_inbox: { kind: 'local', because: READS_WIDE },
   // Takes the person's own words out of what every agent is told, on a line of
@@ -418,6 +421,7 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   'documents/triage': never(DECIDES_FOR_SOMEBODY),
   'inbox/ask': never(DECIDES_FOR_SOMEBODY),
   'inbox/answer': never(DECIDES_FOR_SOMEBODY),
+  'inbox/withdraw': never(DECIDES_FOR_SOMEBODY),
   'inbox/list': never(READS_WIDE),
   'documents/delete': never(CONFIRMS),
   'documents/cleanup': never(CONFIRMS),
@@ -451,6 +455,8 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   'worker/account': never(GRANTS),
   'orchestrator/model': never(GRANTS),
   'worker/start': never(EXECUTES),
+  'worker/fresh': never(EXECUTES),
+  'worker/calls': never(GRANTS),
   'updates/read': never(PUBLISHES),
   'updates/run': never(EXECUTES),
   'window/reload': never(EXECUTES),

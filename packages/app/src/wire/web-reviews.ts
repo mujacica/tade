@@ -37,7 +37,7 @@ const KEPT = 12
 export interface ReviewsHeld {
   config(): { extensions: Record<string, unknown> }
   /** One of the extensions' tools, run as it runs for the orchestrator. Throws in words. */
-  call(tool: string, input: Record<string, unknown>): Promise<{ data?: unknown }>
+  call(tool: string, input: Record<string, unknown>): Promise<{ data?: unknown; problem?: string }>
   known(): readonly string[]
   now(): number
 }
@@ -93,6 +93,9 @@ export class ReviewReads {
   async reviews({ project }: TreeWanted<'reviews'>): Promise<ReviewsPage> {
     try {
       const got = await this.held.call('review_list', { who: 'both', project })
+      // The browser's reader keeps its last good page beside this why, marked
+      // as of when that page answered. A problem is never an empty good list.
+      if (got.problem !== undefined) return NOTHING.reviews(this.clean(got.problem))
       const rows = (got.data as (Review & { project: string | null })[]) ?? []
       return {
         ...NOTHING.reviews(null),
