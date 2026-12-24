@@ -167,6 +167,79 @@ describe('a server updating itself', () => {
     expect((await w.updates.state()).running).toBeNull()
   })
 
+  it('says a command that ran out of time as a failed update, and restarts nothing', async () => {
+    const w = world({
+      run: async () => ({
+        code: 143,
+        stdout: 'added 1 package\n',
+        stderr: '',
+        timedOut: true,
+        missing: false,
+      }),
+    })
+    const { done } = await w.updates.update('u_1')
+    w.setVersion('0.9.1')
+    const said = await done
+    await settle()
+    expect(said).toContain('ran out of time')
+    expect(said).toContain('Nothing restarted')
+    expect(w.told.at(-1)).toMatchObject({ to: 'u_1' })
+    expect(w.restarted).toEqual([])
+    expect(w.lines.map((one) => one.type)).toEqual(['server_updated'])
+    expect(w.lines[0]?.detail).toMatchObject({ ok: false, code: 143 })
+    expect((await w.updates.state()).running).toBeNull()
+  })
+
+  it('says a command nothing answers to as a failed update, and restarts nothing', async () => {
+    const w = world({
+      run: async () => ({
+        code: 127,
+        stdout: '',
+        stderr: 'sh: npm: not found',
+        timedOut: false,
+        missing: true,
+      }),
+    })
+    const { done } = await w.updates.update('u_1')
+    const said = await done
+    expect(said).toContain('exited 127')
+    expect(said).toContain('npm: not found')
+    expect(w.restarted).toEqual([])
+    expect(w.lines[0]?.detail).toMatchObject({ ok: false, code: 127 })
+  })
+
+  it('says and writes down a restart that fails after a good update, with how to start it by hand', async () => {
+    const troubles: string[] = []
+    const w = world({
+      restarter: async () => async () => {
+        throw new Error('systemctl: Access denied')
+      },
+      trouble: (message) => troubles.push(message),
+    })
+    const { done } = await w.updates.update('u_1')
+    w.setVersion('0.9.1')
+    w.finish(0)
+    expect(await done).toContain('Updated the server from Tade 0.9.0 to 0.9.1.')
+    await settle()
+    await settle()
+    const failed = w.told.at(-1)
+    expect(failed?.to).toBe('u_1')
+    expect(failed?.words).toContain('could not start itself again: systemctl: Access denied')
+    expect(failed?.words).toContain('The update to Tade 0.9.1 is on disk')
+    expect(failed?.words).toContain('To start it by hand: start it again as root')
+    expect(w.lines.map((one) => one.type)).toEqual([
+      'server_updated',
+      'server_restarted',
+      'warning',
+    ])
+    expect(w.lines[0]?.detail).toMatchObject({ ok: true, to: '0.9.1' })
+    expect(String(w.lines[2]?.detail?.message)).toContain('systemctl: Access denied')
+    expect(troubles.join('\n')).toContain('could not start itself again')
+    // The node was still started again first, and the server may be asked to restart again.
+    expect(w.restarted).toEqual(['node'])
+    await expect(w.updates.restart('u_1')).resolves.toContain('starting again')
+  })
+
   it('runs nothing where the install says no command, and never one handed in', async () => {
     const w = world({ look: async () => lookAt('0.9.0', { cannot: 'you ran it with npx' }) })
     await expect(w.updates.update('u_1')).rejects.toThrow('you ran it with npx')

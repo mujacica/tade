@@ -358,8 +358,19 @@ export class SelfUpdate {
       })
       .catch((cause: unknown) => {
         this.restarting = false
+        // The `server_restarted` line above was written before it was tried: this one says it was not.
+        const kept =
+          why === 'update'
+            ? ` The update to Tade ${to ?? 'its newest'} is on disk; it runs the one it started on until it starts again.`
+            : ''
+        const words = `The server could not start itself again: ${wordsOf(cause)}.${kept} To start it by hand: ${this.opts.restartBy}.`
         this.opts.trouble(`the server could not start itself again: ${wordsOf(cause)}`)
-        void this.say(`The server could not start itself again: ${wordsOf(cause)}`, by)
+        void this.opts
+          .append({ type: 'warning', actor: 'system', detail: { message: words } })
+          .catch((failed: unknown) =>
+            this.opts.trouble(`${words} (and the journal would not take it: ${wordsOf(failed)})`),
+          )
+        void this.say(words, by)
       })
     return said
   }
