@@ -26,7 +26,9 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
   `enabled: true`, and one that is off is *never imported* — it is listed by its folder name and
   the first comment line of its file, and nothing in it runs. Turning one on takes effect the next
   time Tade starts (`tade extensions enable <name>`, Extensions, or the setup wizard's last
-  question); the host says so rather than loading it mid-session. `extensionEnabled` in
+  question); the host says so rather than loading it mid-session. One of Tade's own that spends
+  the person's plan or money every time it runs says `offByDefault: true` and is off until turned
+  on, as one of yours is (`done-gate`). `extensionEnabled` in
   `packages/core` is the one rule, and `--safe` overrides all of it.
 - **One of yours calls itself what its folder is called**, or it is listed as broken: the folder is
   what is turned on and what `extensions.<name>` configures, so two names would mean setting it up

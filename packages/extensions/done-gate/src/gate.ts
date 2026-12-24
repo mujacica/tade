@@ -1,0 +1,227 @@
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { type CheckLog, writeRun } from '@tade/checks-core'
+import { recordsDir, taskDir } from '@tade/core'
+import type { ExtensionContext } from '@tade/extensions-core'
+import { askOf, askWords } from './ask.ts'
+import { addedLines } from './changes.ts'
+import { type Checked, check, MODEL } from './checker.ts'
+import { copyPoints } from './copy.ts'
+import { type Detected, detect, ENGINE } from './impeccable.ts'
+import { journalLines } from './journal.ts'
+import { PER_RUN_USD } from './plan.ts'
+import { type Finished, writeLine } from './record.ts'
+import { PLAYWRIGHT_AT, previewOf, runnerDir, shoot } from './shots.ts'
+import { checkOf, noteFor, type Point } from './verdict.ts'
+
+// One run of the gate on one finished task, start to end: the ask out of the
+// journal, the shots, the detector, the checker, Jev's copy questions, and
+// then where it lands — the run's folder beside the task, a check row
+// (`done-gate`), and the line in the gate's record. Long (minutes), so it is
+// never run inside a watch's look, which has one: the look starts it and the
+// next look reports it.
+//
+// Everything it does is a look. It writes nothing in the project, commits
+// nothing, and the only state it can give a check row is failed, skipped or
+// cancelled (`checkOf`).
+
+/** The check's id, beside the project's own. */
+export const CHECK = 'done-gate'
+
+/** What a run needs that is not in the settings. */
+export interface GateRun {
+  task: string
+  project: string
+  /** Where the task's work is: its worktree, or the project's checkout. */
+  root: string
+  /** Whether that is the project's own checkout, which every task in it shares. */
+  shared: boolean
+  uiFiles: readonly string[]
+  /** The commit its work began from, where the journal said. */
+  base: string | null
+  run: string
+  /** Say a few words to the task's agent, where one is there; false where none was. */
+  tell?: (task: string, words: string) => Promise<boolean>
+}
+
+/** The folder a run's evidence is kept in: beside the task, in Tade's home. */
+export function runFolder(home: string, task: string, run: string): string {
+  return join(taskDir(home, task), 'done-gate', run)
+}
+
+const numberOf = (value: unknown, fallback: number): number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback
+
+/** The run, from the ask to the record. Never throws: a run that could not look says why in its row. */
+export async function runGate(
+  ctx: Pick<
+    ExtensionContext,
+    'home' | 'settings' | 'routing' | 'exec' | 'env' | 'now' | 'fetch'
+  > & {
+    secret?: ExtensionContext['secret']
+  },
+  gate: GateRun,
+): Promise<Finished> {
+  const startedAt = ctx.now()
+  const folder = runFolder(ctx.home, gate.task, gate.run)
+  let points: Point[] | null = null
+  let why: string | null = null
+  let usd: number | null = null
+  let detected: Detected | null = null
+  let words = ''
+  let shots: Awaited<ReturnType<typeof shoot>> = { shots: [], why: null }
+  try {
+    await mkdir(folder, { recursive: true })
+    const ask = askOf(gate.task, await journalLines(ctx.home))
+    words = askWords(ask)
+    if (words.trim() === '') throw new Error(`the journal holds no words ${gate.task} was asked in`)
+    shots = await shoot(ctx, { project: gate.project, root: gate.root, out: join(folder, 'shots') })
+    detected = await detect(ctx, gate.root, gate.uiFiles)
+    const checked: Checked = await check(
+      ctx,
+      {
+        task: gate.task,
+        ask: words,
+        folder,
+        shots: shots.shots,
+        noShots: shots.why,
+        preview: previewOf(ctx.settings, gate.project),
+        tells: detected.ran ? detected.tells : null,
+        noTells: detected.ran ? null : detected.why,
+        uiFiles: gate.uiFiles,
+      },
+      {
+        runner: runnerDir(ctx),
+        budgetUsd: numberOf(ctx.settings.budget_usd, PER_RUN_USD),
+        model:
+          typeof ctx.settings.model === 'string' && ctx.settings.model ? ctx.settings.model : MODEL,
+      },
+    )
+    usd = checked.usd
+    if (checked.ok) {
+      // Jev's copy questions, where Jev can be asked: only ever more points
+      // that look wrong, never one taken away.
+      points = [...checked.points, ...(await wordsPoints(ctx, gate))]
+    } else why = checked.why
+  } catch (err) {
+    why = err instanceof Error ? err.message : String(err)
+  }
+  const said = checkOf(points, why)
+  const commit = await headOf(ctx, gate.root)
+  await writeFile(
+    join(folder, 'verdict.json'),
+    `${JSON.stringify(
+      {
+        task: gate.task,
+        run: gate.run,
+        commit,
+        ask: words,
+        points,
+        why,
+        shots: shots.shots,
+        noShots: shots.why,
+        impeccable: detected,
+        usd,
+        versions: { impeccable: ENGINE, playwright: PLAYWRIGHT_AT },
+      },
+      null,
+      2,
+    )}\n`,
+    { mode: 0o600 },
+  ).catch((err: unknown) => {
+    why = `${why ? `${why}; ` : ''}its verdict could not be kept: ${String(err)}`
+  })
+  if (commit) await recordRow(ctx, gate, commit, said, startedAt)
+  const finished: Finished = {
+    kind: 'finished',
+    at: ctx.now(),
+    task: gate.task,
+    run: gate.run,
+    state: said.state,
+    summary: said.summary,
+    usd,
+    folder,
+  }
+  await writeLine(ctx.home, finished)
+  if (points && gate.tell && ctx.settings.tell !== false && said.state === 'failed') {
+    await gate.tell(gate.task, noteFor(gate.task, points, folder)).catch((err: unknown) => {
+      // Not told is not lost: the Inbox has it either way. Said in the record.
+      return writeLine(ctx.home, {
+        kind: 'skipped',
+        at: ctx.now(),
+        task: gate.task,
+        why: `its agent could not be told: ${String(err)}`,
+        final: true,
+      })
+    })
+  }
+  return finished
+}
+
+/**
+ * Jev's points about the words the task added. A look at the words that could
+ * not be read is a point that could not be told, never a run thrown away: the
+ * checker's points stand whatever happens here.
+ */
+async function wordsPoints(
+  ctx: Pick<ExtensionContext, 'env' | 'home' | 'fetch' | 'settings' | 'exec'>,
+  gate: GateRun,
+): Promise<Point[]> {
+  if (ctx.settings.copy === false) return []
+  let added: string
+  try {
+    added = await addedLines(ctx, gate.root, gate.task, gate.base, gate.shared, gate.uiFiles)
+  } catch (err) {
+    return [
+      {
+        id: 'copy',
+        point: 'the words on the screen',
+        grade: "can't tell",
+        evidence:
+          `what it added could not be read: ${err instanceof Error ? err.message : String(err)}`.slice(
+            0,
+            200,
+          ),
+      },
+    ]
+  }
+  return copyPoints(ctx, added)
+}
+
+/** The commit the work is at, or null where git could not say. */
+async function headOf(ctx: Pick<ExtensionContext, 'exec'>, root: string): Promise<string | null> {
+  const ran = await ctx.exec('git', ['rev-parse', 'HEAD'], { cwd: root, timeoutMs: 10_000 })
+  const sha = ran.stdout.trim()
+  return ran.code === 0 && /^[0-9a-f]{40}$/.test(sha) ? sha : null
+}
+
+/** The run's row beside the project's own checks: never required, never passed. */
+export async function recordRow(
+  ctx: Pick<ExtensionContext, 'home'>,
+  gate: Pick<GateRun, 'task' | 'project' | 'shared' | 'run'>,
+  commit: string,
+  said: { state: CheckLog['state']; summary: string },
+  startedAt: number,
+  now = Date.now(),
+): Promise<void> {
+  const records = recordsDir(ctx.home, gate.project, gate.shared ? null : gate.task)
+  await writeRun(
+    records,
+    {
+      id: `${commit}:${CHECK}:here:${gate.run}`,
+      check: CHECK,
+      commit,
+      state: said.state,
+      where: { kind: 'here', runner: CHECK, host: '' },
+      required: false,
+      startedAt: new Date(startedAt).toISOString(),
+      finishedAt: new Date(now).toISOString(),
+      code: null,
+      // Whose it is, in a checkout every task shares, is said in its words.
+      summary: `${gate.task}: ${said.summary}`,
+      by: `${CHECK}:${gate.task}`,
+      tail: '',
+    },
+    { home: ctx.home },
+  )
+}

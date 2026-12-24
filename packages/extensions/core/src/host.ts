@@ -522,9 +522,11 @@ export class ExtensionHost {
     const off =
       entry.loaded.source === 'mcp'
         ? this.serversOff.get(extension.name)
-        : extensionEnabled(settings, entry.loaded.source)
+        : extensionEnabled(settings, entry.loaded.source, extension.offByDefault === true)
           ? undefined
-          : 'turned off'
+          : settings.enabled === false || extension.offByDefault !== true
+            ? 'turned off'
+            : 'not turned on'
     if (off) {
       entry.loaded = { ...base, state: 'off', problem: off }
       return
@@ -1593,6 +1595,8 @@ function asExtension(tade: ExtensionWorkbench, name: string): ExtensionWorkbench
     ...(tade.ciWaiting ? { ciWaiting: tade.ciWaiting.bind(tade) } : {}),
     ...(tade.ciSettled ? { ciSettled: tade.ciSettled.bind(tade) } : {}),
     ...(tade.inBox ? { inBox: tade.inBox.bind(tade) } : {}),
+    ...(tade.tell ? { tell: tade.tell.bind(tade) } : {}),
+    ...(tade.ask ? { ask: tade.ask.bind(tade) } : {}),
   }
 }
 

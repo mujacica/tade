@@ -444,6 +444,24 @@ export interface ExtensionWorkbench {
    * a window with no boxes may leave it out.
    */
   inBox?(task: string): Promise<BoxShell | null>
+  /**
+   * Say a few words to a task's agent where it is running, as Tade's own and
+   * never the person's: false where no agent is there to read them. Material
+   * for the agent, never an order; a window with no agents may leave it out.
+   */
+  tell?(task: string, words: string): Promise<boolean>
+  /**
+   * Put a question in the person's Inbox (`question_asked`, `by: tade`): an
+   * id that stays the same for the same thing, so asking twice is one item.
+   * Their answer goes to the orchestrator, never back to the extension, so
+   * nothing an extension asks can act on the answer by itself.
+   */
+  ask?(question: {
+    id: string
+    task: string | null
+    question: string
+    options: readonly string[]
+  }): Promise<void>
 }
 
 /** One task waiting on CI, as `ExtensionWorkbench.ciWaiting` answers. */
@@ -754,6 +772,11 @@ export interface TadeExtension {
    * where whoever is choosing it reads them.
    */
   workflow?: readonly string[]
+  /**
+   * One of Tade's own that is off until somebody turns it on, as one of yours
+   * is: for one that spends the person's plan or money each time it runs.
+   */
+  offByDefault?: boolean
   /** Its own folder, for the harness pieces it ships. */
   root?: string
   settings?: readonly ExtensionSetting[]

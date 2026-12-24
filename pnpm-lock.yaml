@@ -537,6 +537,31 @@ importers:
         specifier: ^2.9.1
         version: 2.9.1
 
+  packages/extensions/done-gate:
+    dependencies:
+      '@tade/checks-core':
+        specifier: workspace:*
+        version: link:../../checks/core
+      '@tade/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@tade/extension-jev':
+        specifier: workspace:*
+        version: link:../jev
+      '@tade/extensions-core':
+        specifier: workspace:*
+        version: link:../core
+      '@tade/judges-core':
+        specifier: workspace:*
+        version: link:../../judges/core
+      '@tade/workbench':
+        specifier: workspace:*
+        version: link:../../workbench
+    devDependencies:
+      '@tade/judge-scripted':
+        specifier: workspace:*
+        version: link:../../judges/scripted
+
   packages/extensions/intake:
     dependencies:
       '@tade/core':
@@ -1057,6 +1082,9 @@ importers:
       '@tade/extension-deps':
         specifier: workspace:*
         version: link:../extensions/deps
+      '@tade/extension-done-gate':
+        specifier: workspace:*
+        version: link:../extensions/done-gate
       '@tade/extension-jev':
         specifier: workspace:*
         version: link:../extensions/jev

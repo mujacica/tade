@@ -708,6 +708,38 @@ export const GETTING_NOWHERE: Question = yesNo(
   'Below is what an agent has done, oldest first, and how many of its last turns in a row wrote no file and got no failed call working. Is it going over the same ground without getting closer to a change, rather than reading its way towards one?',
 )
 
+// ── The words on a screen ────────────────────────────────────────────────────────
+//
+// Asked by the done-gate of the text a finished UI task added to a page, beside
+// what Claude Code and Impeccable say about the pictures. The one-week test
+// (24 Dec 2026, the prove-it's-done research §10.4) found both of those blind
+// to the two complaints a person makes most — "too much text" and "AI-y" —
+// and they are questions about words, which is what a judge reads cheaply.
+// The state is the added lines and nothing else; the length is counted in code
+// and put in it, because a judge cannot count.
+
+/** What a copy question has to reach to be said: as high as the noisiest review questions'. */
+export const COPY_AT = 0.7
+
+export const COPY: readonly Question[] = [
+  yesNo(
+    'copy_generated',
+    'In the state, added_text is the text a change put on a screen a person reads. Does it read as written by a language model rather than by a person who knows the product — stock phrases, hype, empty superlatives, sentences that could be on any product?',
+    {
+      yes: 'phrases like "seamless", "supercharge", "unlock", "effortless", "take it to the next level", or sentences that say nothing specific to this product',
+      no: 'the words are plain and specific to what the screen does, or there are no words a person reads — only code, class names, identifiers or numbers',
+    },
+  ),
+  yesNo(
+    'copy_too_much',
+    'In the state, added_text is the text a change put on a screen and words is how many words it has. Is there more explanation here than a person using the screen needs — a paragraph where a label would do, or a sentence that repeats what the screen already shows?',
+    {
+      yes: 'a heading followed by a paragraph saying the same, a caveat true of every row, a description of a control beside the control',
+      no: 'each sentence tells the person something they need and the screen does not already show, or the text is labels and values',
+    },
+  ),
+]
+
 /**
  * What to say about an agent, from what was answered: the sentence somebody
  * reads, or nothing. `nearly_there` is the one that takes a finding away
@@ -838,6 +870,7 @@ const TITLES = new Map<string, string>(
     ...REQUEST_QUESTIONS,
     UNNAMED_WORK,
     BEYOND_THE_REQUEST,
+    ...COPY,
   ].map((one) => [one.id, one.ask]),
 )
 

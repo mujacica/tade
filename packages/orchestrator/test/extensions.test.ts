@@ -157,6 +157,7 @@ describe('an agent an extension starts', () => {
     expect(BUILTIN_EXTENSIONS.map((one) => one.name)).toEqual([
       'checks',
       'deps',
+      'done-gate',
       'jev',
       'models',
       'review',
@@ -174,6 +175,8 @@ describe('an agent an extension starts', () => {
     expect(host.list().map((one) => [one.name, one.state])).toEqual([
       ['checks', 'ready'],
       ['deps', 'ready'],
+      // Off until somebody turns it on: every run spends their plan.
+      ['done-gate', 'off'],
       ['jev', 'needs setup'],
       ['models', 'ready'],
       // No `gh` and no token in this environment: it says what to do and
@@ -211,6 +214,8 @@ describe('an agent an extension starts', () => {
     expect(Object.fromEntries(about)).toEqual({
       'deps.vulnerabilities': 'repository',
       'deps.updates': 'repository',
+      // It reads this machine's journal and work, and shoots it here.
+      'done-gate.finished': 'machine',
       // A judge reaches a model somewhere else, and reads this machine's agents.
       'jev.review': 'machine',
       'jev.circles': 'machine',

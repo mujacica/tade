@@ -212,6 +212,10 @@ export const FLOOR: Record<string, number> = {
   // most apps actually get. What is left is the half a hand-edited spool file
   // reaches.
   'packages/extensions/intake': 95,
+  // New on 24 Dec at 91.0. What is left is a real run of Impeccable's engine
+  // and Claude Code, neither of which a test installs or signs in to: both are
+  // stood in for at the program's edge (a script on PATH, a missing binary).
+  'packages/extensions/done-gate': 89,
   // Both CI runners read 97.1 after the model and routing changes.
   'packages/extensions/models': 96,
   'packages/extensions/deps': 94,
