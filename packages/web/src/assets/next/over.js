@@ -172,7 +172,7 @@ export function lookedSaid(far) {
   return `${far.going ? 'Looking through the conversation…' : 'There is more of the conversation.'}${to}`
 }
 
-/** Find's deep look, what agents said (`/api/said`) before it: each opens its agent's own. */
+/** Find's deep look, with what agents said (`/api/said`) before it: each opens its agent's own. */
 export function withAgents(ask, search) {
   return (typed, heard) => {
     const quit = new AbortController()
@@ -197,7 +197,7 @@ export function withAgents(ask, search) {
         const body = got.status === 200 ? got.body : null
         agents = (body?.found ?? agents).map((row) => ({
           ...row,
-          key: `${row.task}#${row.n}`,
+          key: row.task + row.n,
           name: row.task,
           group: 'Said',
           looked: typed,

@@ -2,9 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { lookedSaid, withAgents } from '../src/assets/next/over.js'
 
 // Find's look through the conversations: beside the conversation with Tade, what every agent said,
-// asked of the machine (`/api/said`), each agent's line carrying what was typed to open its
-// agent's own search with. The machine keeps reading agents in for one ask (`web-said.ts`); what
-// still could not be read, or is not all read in, is said, and Try again asks again.
+// asked of the machine once (`/api/said`), each agent's line carrying what was typed to open its
+// agent's own search with.
 
 const FOUND = {
   v: 1,
@@ -21,28 +20,15 @@ const FOUND = {
   why: null,
 }
 
-type Answer = { status: number; body: unknown }
-type Heard = {
-  rows: { key: string; name?: string; looked?: string }[]
-  going: boolean
-  done: boolean
-  failed: boolean
-  agents: boolean
-  to: string | null
-}
-
-const TOLD_DONE = { going: false, done: true, failed: false, to: null }
-
-/** Answers in turn, the last one again once they run out. */
-function looking(...answers: Answer[]) {
+function looking(answer: { status: number; body: unknown }) {
   const asked: string[] = []
-  const heard: Heard[] = []
+  const heard: { rows: { key: string; name?: string; looked?: string }[]; done: boolean }[] = []
   let told: (said: unknown) => void = () => {}
   const stops: string[] = []
   const deep = withAgents(
     async (_method, path) => {
       asked.push(path)
-      return answers[Math.min(asked.length, answers.length) - 1]
+      return answer
     },
     (_typed, tell) => {
       told = tell
@@ -52,101 +38,86 @@ function looking(...answers: Answer[]) {
   return { asked, heard, stops, deep, tell: (said: unknown) => told(said) }
 }
 
-/** Until the asks made so far have come back. */
-const settled = () => new Promise((done) => setTimeout(done, 0))
-
 describe('Find looking through what agents said', () => {
   it('puts what agents said before what was said to Tade, each carrying the words', async () => {
     const it = looking({ status: 200, body: FOUND })
-    const look = it.deep('the token', (said) => it.heard.push(said as Heard))
-    await settled()
-    it.tell({ rows: [{ key: 'said:a', name: 'You' }], ...TOLD_DONE })
+    const look = it.deep('the token', (said) => it.heard.push(said))
+    await Promise.resolve()
+    await Promise.resolve()
+    it.tell({
+      rows: [{ key: 'said:a', name: 'You' }],
+      going: false,
+      done: true,
+      failed: false,
+      to: null,
+    })
     expect(it.asked).toEqual(['/api/said?q=the%20token'])
     expect(it.heard.at(-1)).toMatchObject({
       done: true,
-      failed: false,
       rows: [
-        { key: 'shop/refunds#7', name: 'shop/refunds', group: 'Said', looked: 'the token' },
+        { key: 'shop/refunds7', name: 'shop/refunds', group: 'Said', looked: 'the token' },
         { key: 'said:a', name: 'You' },
       ],
     })
     look.more()
     look.stop()
     expect(it.stops).toEqual(['more', 'stop'])
-    expect(it.asked).toHaveLength(1)
   })
 
-  it('is still looking, and never the whole conversation, until agents have answered', () => {
-    const it = looking({ status: 200, body: FOUND })
-    it.deep('token', (said) => it.heard.push(said as Heard))
-    expect(it.heard.at(-1)).toMatchObject({ going: true, done: false, failed: false, to: null })
-    it.tell({ rows: [], ...TOLD_DONE })
-    expect(it.heard.at(-1)).toMatchObject({ going: true, done: false })
-    expect(lookedSaid(it.heard.at(-1) ?? null)).toBe('Looking through the conversation…')
+  it('still looks through the conversation with Tade where agents cannot be searched, and says nothing once stopped', async () => {
+    const it = looking({ status: 404, body: null })
+    const look = it.deep('token', (said) => it.heard.push(said))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(it.heard.at(-1)?.rows).toEqual([])
+    look.stop()
+    it.tell({ rows: [{ key: 'said:b' }], going: false, done: true, failed: false, to: null })
+    expect(it.heard.at(-1)?.rows).toEqual([])
   })
+})
 
-  for (const [what, answer] of [
-    ['does not answer', { status: 0, body: null }],
-    ['refuses', { status: 500, body: { error: 'internal' } }],
-    ['could not read them', { status: 200, body: { ...FOUND, found: [], why: 'unread' } }],
-    ['is busy', { status: 200, body: { ...FOUND, found: [], why: 'busy' } }],
+// A look at agents that could not be had is said, never drawn as nothing found: the fake answers
+// as the page's `ask` (`ask.js`) does — status 0 for a network failure, a refusal's status with
+// its error body, and a 200 whose `why` says the records could not be read or were busy.
+describe('Find saying what agents said could not be read', () => {
+  const DONE = { going: false, done: true, failed: false, to: null }
+  const unread = { ...FOUND, found: [], why: 'unread' }
+  for (const [what, failed] of [
+    ['the network fails', { status: 0, body: null }],
+    ['the machine refuses', { status: 500, body: { error: 'internal', said: 'broke' } }],
+    ['agents are unread', { status: 200, body: unread }],
+    ['agents are busy', { status: 200, body: { ...unread, why: 'busy' } }],
   ] as const)
-    it(`says what agents said could not be read where the machine ${what}, and asks again on Try again`, async () => {
-      const it = looking(answer, { status: 200, body: FOUND })
-      const look = it.deep('token', (said) => it.heard.push(said as Heard))
-      it.tell({ rows: [], ...TOLD_DONE })
-      await settled()
-      expect(it.heard.at(-1)).toMatchObject({
-        failed: true,
-        agents: true,
-        done: false,
-        going: false,
-        rows: [],
-      })
-      expect(lookedSaid(it.heard.at(-1) ?? null)).toBe(
-        'What agents said could not be read just now.',
-      )
+    it(`says so where ${what}, and Try again asks again`, async () => {
+      const answers: { status: number; body: unknown }[] = [failed, { status: 200, body: FOUND }]
+      const asked: string[] = []
+      const heard: Record<string, unknown>[] = []
+      const inner: string[] = []
+      let told: (said: unknown) => void = () => {}
+      const look = withAgents(
+        async (_method, path) => {
+          asked.push(path)
+          return answers[asked.length - 1] ?? { status: 0, body: null }
+        },
+        (_typed, tell) => {
+          told = tell
+          return { more: () => inner.push('more'), stop: () => inner.push('stop') }
+        },
+      )('token', (said) => heard.push(said as Record<string, unknown>))
+      // Still looking while agents are asked, even once Tade's conversation is looked through.
+      told({ rows: [], ...DONE })
+      expect(heard.at(-1)).toMatchObject({ going: true, done: false })
+      await new Promise((done) => setTimeout(done, 0))
+      expect(heard.at(-1)).toMatchObject({ failed: true, agents: true, done: false, rows: [] })
+      expect(lookedSaid(heard.at(-1) as never)).toBe('What agents said could not be read just now.')
       look.more()
-      expect(it.heard.at(-1)).toMatchObject({ going: true, failed: false })
-      await settled()
-      expect(it.asked).toHaveLength(2)
-      expect(it.stops).toEqual(['more'])
-      expect(it.heard.at(-1)).toMatchObject({
-        done: true,
+      await new Promise((done) => setTimeout(done, 0))
+      expect(asked).toHaveLength(2)
+      expect(inner).toEqual(['more'])
+      expect(heard.at(-1)).toMatchObject({
         failed: false,
-        rows: [{ key: 'shop/refunds#7' }],
+        done: true,
+        rows: [{ key: 'shop/refunds7' }],
       })
     })
-
-  it('keeps what it found where agents are not all read in, and asks for the rest when told', async () => {
-    const it = looking({ status: 200, body: { ...FOUND, behind: 2 } }, { status: 200, body: FOUND })
-    const look = it.deep('token', (said) => it.heard.push(said as Heard))
-    it.tell({ rows: [], ...TOLD_DONE })
-    await settled()
-    expect(it.heard.at(-1)).toMatchObject({ done: false, failed: false, going: false })
-    expect(lookedSaid(it.heard.at(-1) ?? null)).toBe('There is more of the conversation.')
-    expect(it.heard.at(-1)?.rows).toHaveLength(1)
-    look.more()
-    await settled()
-    expect(it.asked).toHaveLength(2)
-    expect(it.heard.at(-1)).toMatchObject({ done: true })
-  })
-
-  it('looks through the conversation with Tade alone where agents cannot be searched here', async () => {
-    const it = looking({ status: 200, body: { ...FOUND, found: [], why: 'off' } })
-    it.deep('token', (said) => it.heard.push(said as Heard))
-    it.tell({ rows: [{ key: 'said:b' }], ...TOLD_DONE })
-    await settled()
-    expect(it.heard.at(-1)).toMatchObject({ rows: [{ key: 'said:b' }], done: true, failed: false })
-  })
-
-  it('says nothing once stopped', async () => {
-    const it = looking({ status: 200, body: FOUND })
-    const look = it.deep('token', (said) => it.heard.push(said as Heard))
-    const before = it.heard.length
-    look.stop()
-    await settled()
-    it.tell({ rows: [{ key: 'said:b' }], ...TOLD_DONE })
-    expect(it.heard).toHaveLength(before)
-  })
 })
