@@ -1,5 +1,6 @@
 import { checksExtension } from '@tade/extension-checks'
 import { depsExtension } from '@tade/extension-deps'
+import { doneGateExtension } from '@tade/extension-done-gate'
 import { JEV_TABS, jevExtension, jevPage, RUBRIC, type Whose } from '@tade/extension-jev'
 import { chart, type Group, History, type Proc, sampleOf } from '@tade/extension-resources'
 import { sentryExtension } from '@tade/extension-sentry'
@@ -214,6 +215,9 @@ function extensionFacts() {
           { key: 'org', label: 'Organization', value: '', have: '', secret: false },
         ],
       }),
+      // Built in and off until somebody turns it on, as it ships: a second look
+      // spends their plan, so being there is not being on.
+      extensionShown(doneGateExtension, { state: 'off', problem: 'not turned on' }),
       {
         name: 'standup',
         title: 'standup',

@@ -11,19 +11,19 @@
  ▸ S│▌                           ▕│                                                                               █│    
  ▸ A│ ◐ Sentry                 ! ▕│ HOW IT IS USED                                                                █│    
  ▾ C│                            ▕│ · Reads branches that go quiet against the review pack, once its watch is     █│    
-  M │ ✗ standup                ! ▕│   on.                                                                         ▕│    
+  M │ ○ Done-gate                ▕│   on.                                                                         ▕│    
   A │                            ▕│ · Hands what it flagged to the agent that wrote it, which answers with        ▕│    
-  M │ ● GitHub                   ▕│   jev_account.                                                                ▕│    
+  M │ ✗ standup                ! ▕│   jev_account.                                                                ▕│    
     │                            ▕│ · Sweeps what nobody answered to the orchestrator, which writes the verdict   ▕│    
- ▾ F│ ○ release-notes            ▕│   (jev_verdict).                                                              ▕│    
+ ▾ F│ ● GitHub                   ▕│   (jev_verdict).                                                              ▕│    
    ▾│                            ▕│ · Says which questions earn their place, and why each open finding is still   ▕│    
-    │ · Written by Tade        1 ▕│   open.                                                                       ▕│    
+    │ ○ release-notes            ▕│   open.                                                                       ▕│    
     │                            ▕│ · Proposes a check, parked for you, once a question is confirmed real twice   ▕│    
-   ▸│ · MCP servers            4 ▕│   in a project.                                                               ▕│    
+   ▸│ · Written by Tade        1 ▕│   in a project.                                                               ▕│    
     │                            ▕│ · Judges anything in front of you (jev_ask): a diff, a log, something         ▕│    
-━   │ · Agents' own            2 ▕│   pasted.                                                                     ▕│   ━
+━   │ · MCP servers            4 ▕│   pasted.                                                                     ▕│   ━
     │                            ▕│ · Reads things back before somebody guesses: a request, a plan, a queue       ▕│    
-    │                            ▕│   order.                                                                      ▕│   ▕
+    │ · Agents' own            2 ▕│   order.                                                                      ▕│   ▕
     │                            ▕│ · Answers a sentence typed into search that matched no letters.               ▕│   ▕
     │                            ▕│                                                                                │   ▕
     │                            ▕│ tab moves · ↑↓ reads · enter presses                                   Done    │   ▕

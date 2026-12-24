@@ -273,6 +273,9 @@ importers:
       '@tade/extension-deps':
         specifier: workspace:*
         version: link:../extensions/deps
+      '@tade/extension-done-gate':
+        specifier: workspace:*
+        version: link:../extensions/done-gate
       '@tade/extension-jev':
         specifier: workspace:*
         version: link:../extensions/jev
