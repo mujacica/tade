@@ -16,7 +16,7 @@ import {
   PUSH_SAYS_NOTHING,
   passkeyHoursOf,
 } from '@tade/core'
-import type { Reach } from './reach.ts'
+import { type Reach, reachFor } from './reach.ts'
 
 // The sentences about the away view are **declared in `@tade/core`'s `away.ts`**
 // and
@@ -447,6 +447,6 @@ export function sameHost(a: string, b: string): boolean {
 }
 
 /** A device's reading: every paired device reads everything (`reach.ts`). */
-export function reachOf(device: { id: string }): Reach {
-  return { device: device.id }
+export function reachOf(device: { id: string }, place?: string): Reach {
+  return reachFor(device.id, place)
 }

@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { type Arming, loadConfig, printable, type TadeEvent, titlesOf } from '@tade/core'
 import { machineWatch } from '@tade/extension-resources'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
+import { placeCollections } from './away-there.ts'
 import {
   type FaceCapabilities,
   type FaceOwn,
@@ -657,7 +658,18 @@ export class Heart {
         here: () => ({ name: hereName(), inbox: this.decisions.count() }),
         machines: () => this.servers.machines(),
         act: (machine, verb, body) => this.servers.placeAct(machine, verb, body),
+        read: (machine, ask) =>
+          this.wire.opts.linkedServers?.read?.(machine, ask) ??
+          Promise.resolve({
+            body: null,
+            refused: 'this window reads no linked Tade Server’s work',
+          }),
       }),
+      // Another place, chosen on the rail: drawn as this machine is, from what it said.
+      placeParts: (place) => {
+        const held = this.wire.opts.linkedServers?.held().find((one) => one.name === place)
+        return held === undefined ? null : placeCollections(held, this.now())
+      },
       earlier: () => this.earlier.more(),
       theirs: () => this.earlier.said(),
       inbox: (known) => this.decisions.forAway(known),

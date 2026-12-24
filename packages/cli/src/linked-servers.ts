@@ -79,6 +79,13 @@ export const MOST_LINES = 20_000
 /** The most messages of the person's conversation held in memory per server. */
 export const MOST_TALK = 2_000
 
+/** The least time between two glances a stream of lines asks for. */
+export const GLANCE_EVERY_MS = 2_000
+
+/** Why nothing is glanced at on a server that does not say `glances`. */
+export const NO_GLANCES_THERE =
+  'that Tade Server is older than this machine and does not say what waits there'
+
 /** How often each project's standing is asked again while nothing about it moved. */
 export const LOOK_EVERY_MS = 30_000
 
@@ -135,6 +142,12 @@ interface One {
   conversation: ConversationId | null
   /** Where each project stands past its tasks, as its newest look answered. */
   standing: Map<string, ProjectStanding>
+  /**
+   * What waits on the person and how each queue stands, as the server's own
+   * Tade said it (`glance`): its away view's own projection there, so the page
+   * draws that machine as it draws this one. Absent before one was answered.
+   */
+  glance?: ServerHeld['glance']
   /** Ask where a project stands; asked again once, after, where one is out. */
   look: (project: string) => void
   /** What the server last said its machines are labelled with, or why not; absent before it was asked. */
@@ -262,6 +275,47 @@ export function linkedServers(
     const lookAll = () => {
       const tasks = [...one.earlier.tasks.keys(), ...one.lines.map((line) => line.task ?? '')]
       for (const project of new Set(tasks.map(projectOf))) one.look(project)
+    }
+    // What waits on the person there and how each queue stands (`glance`):
+    // on every link, after a line about its tasks — at most every
+    // `GLANCE_EVERY_MS`, since a busy agent writes many — and with the looks.
+    // A server that does not say `glances` is said to be older.
+    let glancing = false
+    let glanceDue: ReturnType<typeof setTimeout> | null = null
+    const glance = () => {
+      const client = one.client
+      if (closed || glancing || client === null || one.link !== 'live') return
+      if (client.welcome?.caps.glances !== true) {
+        one.glance = { unsaid: client.welcome?.why.glances ?? NO_GLANCES_THERE }
+        return void moved()
+      }
+      glancing = true
+      client
+        .glance()
+        .then(
+          (said) => {
+            one.glance = { said, at: now() }
+          },
+          (err: Error) => {
+            // What it last said stays, as of when; why it would not now beside it.
+            one.glance =
+              one.glance && 'said' in one.glance
+                ? { ...one.glance, why: err.message }
+                : { unsaid: err.message }
+          },
+        )
+        .finally(() => {
+          glancing = false
+          moved()
+        })
+    }
+    const glanceSoon = () => {
+      if (glanceDue !== null) return
+      glanceDue = setTimeout(() => {
+        glanceDue = null
+        glance()
+      }, GLANCE_EVERY_MS)
+      glanceDue.unref?.()
     }
     // What its machines are labelled with: on every link, and every so often
     // after, since a label moves only when a tool is installed. Asked only of a
@@ -395,6 +449,7 @@ export function linkedServers(
         if (state === 'open') {
           one.asOf = now()
           lookAll()
+          glance()
           askMachines()
           askLent()
         }
@@ -453,7 +508,10 @@ export function linkedServers(
           one.earlier = copyFold()
         },
         'its tasks',
-        (item) => one.look(projectOf(item.task ?? '')),
+        (item) => {
+          one.look(projectOf(item.task ?? ''))
+          glanceSoon()
+        },
       ),
       follow(
         talkStream,
@@ -467,7 +525,10 @@ export function linkedServers(
         'your conversation there',
       ),
     ]
-    const every = setInterval(lookAll, LOOK_EVERY_MS)
+    const every = setInterval(() => {
+      lookAll()
+      glance()
+    }, LOOK_EVERY_MS)
     every.unref?.()
     const labelled = setInterval(askMachines, MACHINES_EVERY_MS)
     labelled.unref?.()
@@ -477,6 +538,7 @@ export function linkedServers(
       clearInterval(every)
       clearInterval(labelled)
       clearInterval(lentAgain)
+      if (glanceDue !== null) clearTimeout(glanceDue)
       if (reporting !== null) clearInterval(reporting)
       for (const sub of subs) sub.close()
       await client.close()
@@ -592,6 +654,7 @@ export function linkedServers(
           talk: [...one.talk],
           turn: one.turn,
           standing: new Map(one.standing),
+          ...(one.glance === undefined ? {} : { glance: one.glance }),
           ...(one.machines === undefined ? {} : { machines: one.machines }),
         }))
       }
@@ -630,6 +693,17 @@ export function linkedServers(
         throw new Error(`${name} is not a linked server here`)
       if (one.link !== 'live') throw new Error(`${name} is not linked right now`)
       await one.client.interrupt(one.conversation, turn)
+    },
+    async read(name, ask) {
+      const one = all.find((server) => server.name === name)
+      if (!one?.client) throw new Error(`${name} is not a linked server here`)
+      if (one.link !== 'live') return { body: null, refused: `${name} is not linked right now` }
+      try {
+        return await one.client.read('here', { ...ask })
+      } catch (err) {
+        // An older server says it sends none: its own words, never an empty page.
+        return { body: null, refused: (err as Error).message }
+      }
     },
     async peek(name, ask) {
       const one = all.find((server) => server.name === name)

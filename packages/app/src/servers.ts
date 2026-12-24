@@ -124,6 +124,65 @@ export interface ServerHeld {
    * answered (`@tade/protocol`'s `machines`), or why not; absent before it was asked.
    */
   machines?: { said: readonly MachineLabelledHeld[] } | { unsaid: string }
+  /**
+   * What waits on the person there and how each queue stands, as the server's
+   * own Tade last answered a glance (`@tade/protocol`'s `glance.ts`, its away
+   * view's own projection): when, and why a newer one would not come, where
+   * it would not. Or why none has. Absent before it was asked.
+   */
+  glance?: { said: GlanceHeld; at: number; why?: string } | { unsaid: string }
+}
+
+/**
+ * What a server's glance says, in the fields the window reads (`@tade/protocol`'s
+ * `Glance`, which the window does not import: it speaks no `tade/1`). Every
+ * string is what that server's away view projected, cleaned there, and is
+ * reduced to text again where it is drawn.
+ */
+export interface GlanceHeld {
+  projects: readonly {
+    name: string
+    open: boolean
+    tasks: number
+    wantsYou: number
+    working: number
+    queued: number
+    limit: number | null
+    paused: { by: string; at: string; everywhere: boolean } | null
+    rev?: string
+  }[]
+  projectsMore: number
+  tasks: readonly {
+    task: string
+    project: string
+    title: string | null
+    mark: AgentMark
+    reason: string
+    wantsYou: boolean
+    question: boolean
+    stalled: boolean
+    parked: boolean
+    checks: 'pass' | 'fail' | 'unknown'
+    approval: {
+      id: string
+      tool: string
+      since: string
+      command: string | null
+      notShown: number
+    } | null
+    movedAt: string | null
+    rev: string
+  }[]
+  tasksMore: number
+  queue: readonly {
+    task: string
+    project: string
+    state: { kind: string } & Record<string, unknown>
+    order: number | null
+    place: number | null
+    waitsOn: readonly { task: string; why: string | null }[]
+  }[]
+  queueMore: number
 }
 
 /** One machine as a server said it is labelled, as it came: read for its words where it is folded. */
@@ -302,6 +361,14 @@ export interface ServerSource {
    * why where it does not say, or nothing could be asked.
    */
   peek(server: string, ask: PeekAskThere): Promise<PeekThere>
+  /**
+   * One read of an agent's work on the server named, by name and its route's
+   * query (`@tade/protocol`'s `read` naming the server's own place, `work`):
+   * the JSON its away view's own route answers, older history and all. Answers
+   * why there is none in words — an older server says it sends none — and
+   * rejects only where nothing could be asked. Absent on a source that reads none.
+   */
+  read?(server: string, ask: PlaceReadAsk): Promise<PlaceRead>
   /**
    * This machine as a place on each linked server's rail (the Server as hub,
    * R2): what it reports of itself, and how it runs a verb a server relays

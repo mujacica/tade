@@ -59,8 +59,10 @@ import { wantsParts } from './parts.ts'
 import { Passkeys } from './passkeyed.ts'
 import { passkeyStanding } from './passkeys.ts'
 import { type Sink, Streams } from './peers.ts'
+import { HERE, PLACE_ID } from './places.ts'
 import { isPlain, plainNone, plainWanted } from './plain.ts'
 import { carryPush } from './pushed.ts'
+import { projectionKey } from './reach.ts'
 import { Receipts } from './receipts.ts'
 import { followAssets, isServerCode, SETTLE_MS, serverDir, watchFolder } from './reloading.ts'
 import { askingOf, goneSignal, header, pathOf, queryOf, readBody, wentAway } from './request.ts'
@@ -141,6 +143,9 @@ const STREAMS = new Set(['stream', 'agent work stream', 'shell stream'])
 /** The task two segments of a path name. Looked up in what the window holds, never a path. */
 const taskIn = (params: Record<string, string>): string =>
   `${params.project ?? ''}/${params.task ?? ''}`
+
+/** The routes of an agent's work that another place answers itself (`PlaceSource.read`). */
+const WORK_ROUTES = new Set(['agent work', 'agent work text', 'agent work find'])
 
 export function webServer(opts: ServerOptions): WebServer {
   const now = opts.now ?? (() => Date.now())
@@ -458,9 +463,19 @@ export function webServer(opts: ServerOptions): WebServer {
     // What a door that reads its own body comes to: its answer, or its refusal.
     const carried = (said: { body: object } | { refusal: Refusal }) =>
       'refusal' in said ? answer(res, said.refusal) : json(res, said.body)
+    // An agent of another place on the rail: its work read there, by the same
+    // route's query, and answered with the JSON its route answers.
+    if (WORK_ROUTES.has(found.route.name)) {
+      const place = placeAsked(req.url ?? '/')
+      if (place === null) return answer(res, refuse('no_such'))
+      if (place !== HERE) return jsonText(res, await readThere(place, found, req))
+    }
     switch (found.route.name) {
-      case 'snapshot':
-        return json(res, opts.readingFor(reachOf(device)).snapshot())
+      case 'snapshot': {
+        const place = placeAsked(req.url ?? '/')
+        if (place === null) return answer(res, refuse('no_such'))
+        return json(res, opts.readingFor(reachOf(device, place)).snapshot())
+      }
       case 'stream':
         return stream(req, res, device)
       case 'agent': {
@@ -634,12 +649,81 @@ export function webServer(opts: ServerOptions): WebServer {
    *   open; what keeps it alive is the socket, and what closes it is the
    *   beat, a revocation or the client going away.
    */
+  /**
+   * The place a read names (`?m=`): this machine where it names none, another
+   * where the rail lists it, and null for one it does not — which is never
+   * read, as a path nobody built is not.
+   */
+  function placeAsked(url: string): string | null {
+    const at = url.indexOf('?')
+    const named = at === -1 ? null : new URLSearchParams(url.slice(at + 1)).get('m')
+    if (named === null || named === '' || named === HERE) return HERE
+    if (!PLACE_ID.test(named)) return null
+    return opts.places?.places().some((one) => one.id === named && one.id !== HERE) === true
+      ? named
+      : null
+  }
+
+  /**
+   * One read of an agent's work at another place (`PlaceSource.read`): the
+   * JSON its own route answers, or a page with nothing in it that says why —
+   * an older server sends none, a server not linked now cannot be asked —
+   * never an empty page that reads as an agent who said nothing.
+   */
+  async function readThere(
+    place: string,
+    found: { route: Route; params: Readonly<Record<string, string>> },
+    req: IncomingMessage,
+  ): Promise<string> {
+    const task = taskIn(found.params)
+    const query = queryOf(req.url ?? '/')
+    query.delete('m')
+    const name =
+      found.route.name === 'agent work text'
+        ? 'work text'
+        : found.route.name === 'agent work find'
+          ? 'work find'
+          : 'work'
+    const n = name === 'work text' ? Number(found.params.n ?? '') : null
+    // Where the place answers why in words — an older server sends none — it
+    // is `off`, asked again only now and then; where nothing came, `unread`.
+    const none = (why: 'unread' | 'off' = 'unread') =>
+      JSON.stringify(
+        name === 'work find' ? noFound(why) : name === 'work text' ? noPiece(why) : noWork(why),
+      )
+    const read = opts.places?.read?.bind(opts.places)
+    if (read === undefined || (n !== null && !Number.isSafeInteger(n))) return none()
+    try {
+      const readed = await read(
+        place,
+        { name, task, n, query: query.toString() },
+        { how: 'remote', device: '' },
+      )
+      if (readed.kind === 'read') return readed.body
+      return JSON.stringify({ ...JSON.parse(none('off')), said: readed.said })
+    } catch (error) {
+      // Said where somebody reads it, and to the page in its words: never an empty page.
+      const said = `${place} could not be asked for ${task}'s work: ${error instanceof Error ? error.message : String(error)}`
+      tell({ type: 'warning', detail: { message: said } })
+      return JSON.stringify({ ...JSON.parse(none()), said })
+    }
+  }
+
   function stream(req: IncomingMessage, res: ServerResponse, device: Device): void {
     if (streams.full) {
       answer(res, refuse('busy', { after: 5 }))
       return
     }
-    const reading = opts.readingFor(reachOf(device))
+    // The place on the rail it follows (`?m=`): this machine, or another the
+    // rail lists, whose projection is made here from what it said. A place
+    // not on the rail is not a stream anybody may follow.
+    const place = placeAsked(req.url ?? '/')
+    if (place === null) {
+      answer(res, refuse('no_such'))
+      return
+    }
+    const reach = reachOf(device, place)
+    const reading = opts.readingFor(reach)
     res.writeHead(200, headersFor('stream', 'text/event-stream; charset=utf-8'))
     // A seventeen-byte keep-alive that waits for a full packet is a keep-alive
     // that arrives when the next one does, so the liveness line on the phone
@@ -657,11 +741,13 @@ export function webServer(opts: ServerOptions): WebServer {
     }
     const opened = streams.open({
       device: device.id,
+      key: projectionKey(reach),
       until: device.until,
       cursor: cursorOf(header(req, 'last-event-id')),
       sink,
       snapshot: () => reading.snapshot(),
-      parts: wantsParts(req.url ?? '/'),
+      // What is written between beats is this machine's conversation's: not another place's.
+      parts: place === HERE && wantsParts(req.url ?? '/'),
       rev: reading.rev,
       now: now(),
     })

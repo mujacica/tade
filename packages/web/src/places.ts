@@ -23,6 +23,42 @@ import type { HereView } from './viewed.ts'
 // when that was (`asOf`), never as nothing: an empty tile reads as "nothing is
 // running there" about a machine whose agents may be working perfectly well.
 //
+// ## One page for every machine, whoever you came in as
+//
+// Choosing a place on the rail swaps the **whole** page to it: its project
+// tabs, agents, queue, automations, Work, Inbox, notes and chats. It is drawn
+// by the very components this machine's own is, from the very shapes, because
+// a place is read as a `Snapshot` (`protocol.ts`) and its halves by the same
+// routes' answers. So there is no second, poorer view of another machine, and
+// none can drift from this one.
+//
+// A place is three things, the same whoever serves it:
+//
+// - **its projection** — a `Snapshot`, streamed as snapshot and deltas;
+// - **its reads** — an agent, its work and history, a tree, a plain page, by
+//   the away view's own routes and answered with their JSON;
+// - **its acts** — the away view's verbs, run by that machine's own table,
+//   `was` check and receipts, with its own `can`/`cannot` on every row.
+//
+// Who serves it is the only difference, and it is a difference of door:
+//
+// - **This machine** serves its own: the window's projection and halves.
+// - **A Tade Server reached over a machine link** (`links`, R1) is served by
+//   the laptop on its behalf: the projection made here from what its `tade/1`
+//   streams, looks, glances and peeks say (`placeSnapshot`), its reads carried
+//   by `read` and `view`, its acts by `act` — each over the laptop's device
+//   key, the link the person made.
+// - **The same Tade Server reached directly**, at its own address, with the
+//   person's passkey login, serves the same three from its held Tade: the
+//   projection is that Tade's own away view's (`Away.own`), its reads its
+//   routes, its acts its acting half. The page is the same page; only the login
+//   differs — a machine link from a laptop, a person's passkey on the server.
+//
+// So a place's page is addressed `?m=<place>` and every read and act names the
+// place (`place` on a body, `/api/place/<place>/…` for a read), and the page
+// never asks which of the three it is talking to. Choosing a machine never
+// clears the one left: each keeps its own selection on this device.
+//
 // Pure: no `node:` import, so the page's words and the window's fold both
 // read it. Every implementation passes `conformance-places.ts`.
 

@@ -41,6 +41,7 @@ import {
   type PlaceReadAsk,
   type Places,
   type Projector,
+  projectionKey,
   projector,
   projectRev,
   pusher,
@@ -179,6 +180,15 @@ const PUBLIC_AGAIN_MS = 15_000
 // line. With it on and nobody connected, `beat` builds **no projection**: `streams.projected()` is
 // empty, so there is nothing to project for.
 // `test/away.test.ts` asserts that as a count of calls rather than as a sentence.
+
+/**
+ * The reach a followed projection is for: the device, and the place after its
+ * `@` where it is another's (`projectionKey`).
+ */
+function reachOfKey(device: Device, key: string): Reach {
+  const at = key.indexOf('@')
+  return reachOf(device, at === -1 ? undefined : key.slice(at + 1))
+}
 
 /** How often this machine's own projection is built while its listener is off and nothing beats it. */
 const OWN_EVERY_MS = 500
@@ -832,15 +842,16 @@ export class Away implements Subject {
     const now = this.wire.now()
     this.held = null
     this.beatAt = now
-    for (const device of this.streams.projected()) {
-      const held = this.trusted().find((one) => one.id === device)
+    for (const followed of this.streams.followed()) {
+      const held = this.trusted().find((one) => one.id === followed.device)
       if (held === undefined) continue
-      const delta = this.projectorFor(reachOf(held)).beat(this.inputFor(reachOf(held)), now)
+      const reach = reachOfKey(held, followed.key)
+      const delta = this.projectorFor(reach).beat(this.inputFor(reach), now)
       // Marked as caught up, so a request arriving between beats answers from
       // what this beat built rather than building a second projection for the
       // same input to be told nothing changed.
-      this.caughtUp.set(device, now)
-      if (delta !== null) this.streams.push(device, delta, now)
+      this.caughtUp.set(followed.key, now)
+      if (delta !== null) this.streams.push(followed.key, delta, now)
     }
     // Heartbeats, clients that stopped reading, sessions that ran out: all of
     // it on this beat and nowhere else, which is what "no unbounded timers"
@@ -1194,8 +1205,10 @@ export class Away implements Subject {
    */
   private forget(id: string): void {
     this.streams.revoke(id, 'signed out')
-    this.projectors.delete(id)
-    this.caughtUp.delete(id)
+    // Its own projection, and each place's it followed (`projectionKey`).
+    for (const held of [this.projectors, this.caughtUp])
+      for (const key of [...held.keys()])
+        if (key === id || key.startsWith(`${id}@`)) held.delete(key)
     this.lanes.forget(id)
   }
 
@@ -1592,17 +1605,19 @@ export class Away implements Subject {
   }
 
   private catchUp(reach: Reach, held: Projector): void {
-    if (this.caughtUp.get(reach.device) === this.beatAt) return
-    this.caughtUp.set(reach.device, this.beatAt)
+    const key = projectionKey(reach)
+    if (this.caughtUp.get(key) === this.beatAt) return
+    this.caughtUp.set(key, this.beatAt)
     const delta = held.beat(this.inputFor(reach), this.wire.now())
-    if (delta !== null) this.streams.push(reach.device, delta, this.wire.now())
+    if (delta !== null) this.streams.push(key, delta, this.wire.now())
   }
 
   private projectorFor(reach: Reach): Projector {
-    const held = this.projectors.get(reach.device)
+    const key = projectionKey(reach)
+    const held = this.projectors.get(key)
     if (held !== undefined) return held
     const made = projector(this.inputFor(reach), this.wire.now())
-    this.projectors.set(reach.device, made)
+    this.projectors.set(key, made)
     return made
   }
 
@@ -1631,6 +1646,7 @@ export class Away implements Subject {
 
   /** The collections, with this device's reach and the server's own lifetime. */
   private inputFor(reach: Reach): SnapshotInput {
+    if (reach.place !== undefined) return this.placeInput(reach, reach.place)
     const parts = this.collections()
     const apiKeys = this.wire.live?.apiKeySpend() ?? []
     return {
@@ -1664,7 +1680,35 @@ export class Away implements Subject {
         // projection, told another machine while its page is off — one of
         // this window's own, which no page here ever reads.
         epoch: this.server?.epoch ?? this.offEpoch,
-        rev: this.projectors.get(reach.device)?.rev ?? 0,
+        rev: this.projectors.get(projectionKey(reach))?.rev ?? 0,
+        openedAt: this.wire.openedAt,
+      },
+    }
+  }
+
+  /**
+   * Another place's projection input (`away-there.ts`): its collections as
+   * folded from what it said, the rail beside them as this machine draws it,
+   * its own projector's revision, and this listener's epoch, since the page
+   * follows it through this listener. A place nothing here can project is
+   * drawn as nothing heard yet, never as this machine.
+   */
+  private placeInput(reach: Reach, place: string): SnapshotInput {
+    const parts = this.deps.placeParts?.(place) ?? nothingYet()
+    const key = projectionKey(reach)
+    return {
+      ...parts,
+      talk:
+        parts.talk === null
+          ? null
+          : { ...parts.talk, mine: parts.talk.mine && this.mayAsk(reach.device) },
+      host: null,
+      spendToday: null,
+      ...(this.deps.places ? { places: this.deps.places.places() } : {}),
+      reach,
+      lifetime: {
+        epoch: this.server?.epoch ?? this.offEpoch,
+        rev: this.projectors.get(key)?.rev ?? 0,
         openedAt: this.wire.openedAt,
       },
     }
