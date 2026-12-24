@@ -14,6 +14,16 @@ import type { ExecOptions, Executed, Sandbox } from './port.ts'
 // `sh`, `sleep` — so the mark is also in the arguments of a shell the program
 // runs under (`RUN_MARKED`), which `ps` always shows, and what that shell
 // started, and its process group, are stopped with it.
+//
+// **A program that runs past its deadline is stopped the same way.** A box's
+// `exec` keeps its deadline inside the box with `timeout -s KILL`, and the
+// `timeout` a box has is not always GNU's: uutils' (0.10, in the gVisor boxes
+// agents work in) kills only the program it started with `-s KILL`. A related
+// run past its forty minutes was written down `timed out` while its `vitest`
+// and every worker went on in the box for hours, and what they held open kept
+// the `exec` from answering until its own outer limit. So a deadline that
+// ended it is followed by the same stop, and one it has not answered a moment
+// after (`LATE_MS`) is stopped then; either way it answers once that is done.
 
 /** The variable a stoppable program, and everything it starts, carries. */
 export const LINE_MARK = 'TADE_LINE'
@@ -108,6 +118,13 @@ const STOP_ARGS = 'TADE_STOP_ARGS'
 /** How long a stop is given to find and kill what carries the mark. */
 const STOP_MS = 30_000
 
+/**
+ * How long past its deadline a program's own `exec` is given to answer before
+ * what carries its mark is stopped: the box's deadline goes first, so that it
+ * is what says it timed out, and this only ends what that left behind.
+ */
+const LATE_MS = 2_000
+
 export interface StoppableOptions extends ExecOptions {
   /** What this run is marked with: unique among what runs in the box. */
   mark: string
@@ -122,9 +139,9 @@ export interface ExecutedStoppable extends Executed {
 
 /**
  * `argv` run to its end in `box`, as `exec` runs it, and killed — with
- * everything it started there — when `signal` is aborted. Rejects where the
- * stop itself could not be made, rather than waiting on a program that runs
- * on until its own limit.
+ * everything it started there — when `signal` is aborted, or when it runs past
+ * `timeoutMs`. Rejects where the stop itself could not be made, rather than
+ * waiting on a program that runs on until its own limit.
  */
 export function execStoppable(
   box: Sandbox,
@@ -134,41 +151,68 @@ export function execStoppable(
   const { mark, signal, ...exec } = options
   const marked = `${LINE_MARK}=${mark}`
   let stopped = false
+  /** Every process carrying the mark killed; rejects where that could not be done. */
+  const stopMarked = () =>
+    box
+      .exec(['sh', '-c', STOP_MARKED, 'stop'], {
+        timeoutMs: STOP_MS,
+        cwd: '/',
+        env: { [STOP_ENV]: marked, [STOP_ARGS]: `${RUN_MARKED} ${marked}` },
+      })
+      .then(
+        (ran) => {
+          if (ran.code !== 0) {
+            throw new Error(
+              `what was running in ${box.info.id} could not all be stopped: ${said(ran)}`,
+            )
+          }
+        },
+        (cause: Error) => {
+          throw new Error(
+            `what was running in ${box.info.id} could not be stopped: ${cause.message}`,
+          )
+        },
+      )
   return new Promise<ExecutedStoppable>((resolve, reject) => {
     const stop = () => {
       stopped = true
-      box
-        .exec(['sh', '-c', STOP_MARKED, 'stop'], {
-          timeoutMs: STOP_MS,
-          cwd: '/',
-          env: { [STOP_ENV]: marked, [STOP_ARGS]: `${RUN_MARKED} ${marked}` },
-        })
-        .then(
-          (ran) => {
-            if (ran.code !== 0) {
-              reject(
-                new Error(
-                  `what was running in ${box.info.id} could not all be stopped: ${said(ran)}`,
-                ),
-              )
-            }
-          },
-          (cause: Error) =>
-            reject(
-              new Error(
-                `what was running in ${box.info.id} could not be stopped: ${cause.message}`,
-              ),
-            ),
-        )
+      stopMarked().catch(reject)
     }
     signal?.addEventListener('abort', stop, { once: true })
+    // Past its deadline and a moment, and still not answered: what it started
+    // is holding the box's output open, so it is stopped here (the top of this
+    // file), and it is the deadline's, never a failure of its own.
+    let late = false
+    const deadline = exec.timeoutMs
+    const lateTimer =
+      deadline === undefined
+        ? null
+        : setTimeout(() => {
+            if (stopped) return
+            late = true
+            stopMarked().catch(reject)
+          }, deadline + LATE_MS)
+    lateTimer?.unref?.()
     box
       .exec(['sh', '-c', RUN_MARKED, marked, ...argv], {
         ...exec,
         env: { ...exec.env, [LINE_MARK]: mark },
       })
-      .then((ran) => resolve({ ...ran, stopped }), reject)
-      .finally(() => signal?.removeEventListener('abort', stop))
+      .then(async (ran) => {
+        if (lateTimer) clearTimeout(lateTimer)
+        signal?.removeEventListener('abort', stop)
+        const timedOut = ran.timedOut || late
+        // Ended by its deadline with nothing holding the output, what it left
+        // in the background may still run: stopped before it is answered,
+        // unless a stop already made did it.
+        if (timedOut && !stopped && !late) await stopMarked()
+        return { ...ran, code: timedOut ? null : ran.code, timedOut, stopped }
+      })
+      .then(resolve, reject)
+      .finally(() => {
+        if (lateTimer) clearTimeout(lateTimer)
+        signal?.removeEventListener('abort', stop)
+      })
     if (signal?.aborted) stop()
   })
 }

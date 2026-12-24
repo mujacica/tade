@@ -653,6 +653,35 @@ export function testSandboxProvider(
       expect(ran).toMatchObject({ code: null, timedOut: true })
     })
 
+    it('ends what a program started when it runs past its time (execStoppable)', async (ctx) => {
+      skipUnlessReady(ctx)
+      const b = await box()
+      // Found by its mark in /proc, and put out of its process group by
+      // `setsid`: where either is missing, what left the group cannot be told
+      // from anything else running, and is not asked about.
+      const can = await b.exec(['sh', '-c', 'test -r /proc/self/environ && command -v setsid'])
+      if (can.code !== 0) ctx.skip()
+      const mark = `conformance-late-${b.info.id}`
+      // The background sleep is in a session of its own, out of reach of a
+      // deadline that ends a group — as out of reach as everything is of a
+      // `timeout` that ends only the program it started.
+      const ran = await execStoppable(
+        b,
+        ['sh', '-c', 'setsid sleep 600 & echo $! > background; sleep 600'],
+        { mark, timeoutMs: 2_000 },
+      )
+      expect(ran).toMatchObject({ code: null, timedOut: true, stopped: false })
+      expect((await b.exec(['test', '-s', 'background'])).code).toBe(0)
+      const left = await b.exec([
+        'sh',
+        '-c',
+        'grep -lzxF -e "$1" /proc/[0-9]*/environ 2>/dev/null; true',
+        'left',
+        `${LINE_MARK}=${mark}`,
+      ])
+      expect(left.stdout).toBe('')
+    })
+
     it('stops a program when asked, with what it left running in the background (execStoppable)', async (ctx) => {
       skipUnlessReady(ctx)
       const b = await box()
