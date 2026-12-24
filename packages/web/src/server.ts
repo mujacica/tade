@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { networkInterfaces } from 'node:os'
-import { AWAY_REQUEST_SAID, publicSocket, routesOf } from '@tade/core'
+import type { Duplex } from 'node:stream'
+import { AWAY_REQUEST_SAID, addressPath, publicSocket, routesOf } from '@tade/core'
 import { accountsHere } from './accounts.ts'
 import { carryOut, type Did } from './acted.ts'
 import { activityHere, activityWanted } from './activity.ts'
@@ -61,12 +62,32 @@ import { Passkeys } from './passkeyed.ts'
 import { passkeyStanding } from './passkeys.ts'
 import { type Sink, Streams } from './peers.ts'
 import { isPlain, plainNone, plainWanted } from './plain.ts'
+import {
+  carryPreview,
+  carryPreviewUpgrade,
+  isPreviewPath,
+  PREVIEW_PREFIX,
+  type PreviewAt,
+  previewAt,
+  previewReferred,
+  refuseUpgrade,
+} from './previews.ts'
 import { carryPush } from './pushed.ts'
 import { Receipts } from './receipts.ts'
 import { followAssets, isServerCode, SETTLE_MS, serverDir, watchFolder } from './reloading.ts'
-import { askingOf, goneSignal, header, pathOf, queryOf, readBody, wentAway } from './request.ts'
+import {
+  askingOf,
+  goneSignal,
+  header,
+  navigates,
+  pathOf,
+  queryOf,
+  readBody,
+  type Upgrade,
+  wentAway,
+} from './request.ts'
 import { restartHere } from './restarted.ts'
-import { type Route, routeFor, routesFor } from './routes.ts'
+import { PREVIEW, previewRouteFor, type Route, routeFor, routesFor } from './routes.ts'
 import { sentPictureHere, sentPictureWanted } from './sent-picture.ts'
 import {
   CONFIRM_MS,
@@ -217,6 +238,10 @@ export function webServer(opts: ServerOptions): WebServer {
   const passkeys = new Passkeys({ home: opts.home, surface: opts.surface, now, tell })
   // The one-time words a connect press mints, in this window's memory alone.
   const states = new ConnectStates()
+  // The WebSockets a preview carries, which no server's own close reaches: ended with it.
+  const tunnels = new Set<Duplex>()
+  const upgrading: Upgrade = (req, socket, head, listener) =>
+    void upgrade(req, socket, head, listener)
 
   async function handle(req: IncomingMessage, res: Res, listener: Listener): Promise<void> {
     const request = randomUUID()
@@ -242,33 +267,21 @@ export function webServer(opts: ServerOptions): WebServer {
     }
   }
 
-  async function route(
-    req: IncomingMessage,
-    res: Res,
-    request: string,
+  /**
+   * What the guard says of one request to one route, with what it was asked
+   * with: the device list where a session is needed, the addresses, the
+   * session. One function, so a WebSocket a preview carries is asked exactly
+   * what its page was (`upgrade`).
+   */
+  async function admit(
+    asking: Asking,
+    route: Route,
     listener: Listener,
-  ): Promise<void> {
-    if (stopping) return answer(res, refuse('closing'))
-
-    const asking = askingOf(req, listener)
-    // A path with a query on it is routed by its path: no route reads a query
-    // parameter at all, which is the rule that keeps a ticket out of one.
-    const path = pathOf(req.url ?? '/')
-    if (path === null) return answer(res, refuse('malformed'))
-
-    const found = routeFor(req.method ?? 'GET', path, table)
-    if (found === null) {
-      // **One answer for four different things**, deliberately: a path nothing
-      // was ever built at, a path that exists under another method, a
-      // capability that is turned off, and a file that is not there. All
-      // `404`. A `405` would say "that path exists"; a `403 locked` with the
-      // name of a setting would say "there is a diff route and it is called
-      // this" — both to whoever is probing, who is the only one asking. The
-      // person who needs to know reads what is on in their own snapshot,
-      // which they already have.
-      return answer(res, refuse('no_such'))
-    }
-
+  ): Promise<{
+    verdict: Verdict
+    guarding: Guarding
+    devices: { devices: readonly Device[]; skipped: number }
+  }> {
     // **The device list is read only where a session is needed.** A public
     // route has no session to look up, so the shell and the two files it pulls
     // cost no disk read at all — which matters because they are the one thing
@@ -281,8 +294,8 @@ export function webServer(opts: ServerOptions): WebServer {
     // and a request with no cookie — or junk in one — is anybody's, as often
     // as they like; every such request is `no_session` whatever the file says.
     const needed = !(
-      found.route.public === true ||
-      found.route.connects === 'back' ||
+      route.public === true ||
+      route.connects === 'back' ||
       !mayBeSession(asking.cookie)
     )
     let devices = NO_DEVICES
@@ -325,18 +338,63 @@ export function webServer(opts: ServerOptions): WebServer {
       // (`connect-tickets.ts`): read for a press alone, and only where a token
       // in a ticket's shape was offered.
       ticketed:
-        found.route.connects === 'press' &&
-        (await connectTicketHolds(opts.home, asking.token, now())),
+        route.connects === 'press' && (await connectTicketHolds(opts.home, asking.token, now())),
     }
 
     // **A list that could not be read lets nothing through**, and says which it
     // is: `no_session` would be a claim about a file nobody read. What the guard
     // refused for any other reason it still refuses for that one.
-    const guarded = allowed(asking, found.route, guarding)
+    const guarded = allowed(asking, route, guarding)
     const verdict: Verdict =
       unread && (guarded.ok || guarded.refusal.error === 'no_session')
         ? { ok: false, refusal: refuseUnread(), why: LIST_UNREAD }
         : guarded
+    return { verdict, guarding, devices }
+  }
+
+  async function route(
+    req: IncomingMessage,
+    res: Res,
+    request: string,
+    listener: Listener,
+  ): Promise<void> {
+    if (stopping) return answer(res, refuse('closing'))
+
+    const asking = askingOf(req, listener)
+    // A path with a query on it is routed by its path: no route reads a query
+    // parameter at all, which is the rule that keeps a ticket out of one.
+    const path = pathOf(req.url ?? '/')
+    if (path === null) return answer(res, refuse('malformed'))
+
+    // **A dev server's page asking for something from its root** (`previewReferred`):
+    // led back into its own preview, before anything is looked up. Made out of
+    // the request's own headers alone, so it opens nothing by itself.
+    if (!isPreviewPath(path) && previewRouteFor(`${PREVIEW_PREFIX}/`, table) !== null) {
+      const from = previewReferred(header(req, 'referer'), asking.host)
+      if (from !== null) {
+        res.writeHead(307, {
+          ...headersFor('api', 'text/plain; charset=utf-8'),
+          location: `${from}${req.url ?? '/'}`,
+        })
+        res.end()
+        return
+      }
+    }
+
+    const found = previewRouteFor(path, table) ?? routeFor(req.method ?? 'GET', path, table)
+    if (found === null) {
+      // **One answer for four different things**, deliberately: a path nothing
+      // was ever built at, a path that exists under another method, a
+      // capability that is turned off, and a file that is not there. All
+      // `404`. A `405` would say "that path exists"; a `403 locked` with the
+      // name of a setting would say "there is a diff route and it is called
+      // this" — both to whoever is probing, who is the only one asking. The
+      // person who needs to know reads what is on in their own snapshot,
+      // which they already have.
+      return answer(res, refuse('no_such'))
+    }
+
+    const { verdict, guarding, devices } = await admit(asking, found.route, listener)
     if (!verdict.ok) {
       said(asking, found.route, verdict.why)
       // **A verb or a message refused at the door is written down too.** Everything else
@@ -370,6 +428,19 @@ export function webServer(opts: ServerOptions): WebServer {
       // long as the phone is awake. Every other route answers `401` normally.
       if (STREAMS.has(found.route.name) && verdict.refusal.error === 'no_session') {
         res.writeHead(204, headersFor('api', 'application/json; charset=utf-8'))
+        res.end()
+        return
+      }
+      // **A preview opened where it cannot be** — no session, no login yet,
+      // a link followed from elsewhere — is led to its agent on the Desk,
+      // which asks for whatever is missing and has the press that opens it.
+      // Made out of the path alone, like an address.
+      const at = found.route.previews === true ? previewAt(req.url ?? '/') : null
+      if (at !== null && navigates(req)) {
+        res.writeHead(302, {
+          ...headersFor('api', 'text/plain; charset=utf-8'),
+          location: deskAt(addressPath({ kind: 'task', task: at.task })),
+        })
         res.end()
         return
       }
@@ -465,6 +536,8 @@ export function webServer(opts: ServerOptions): WebServer {
         ? renamed(asking.cookie, verdict.origin, device.until - used)
         : renewedCookie(asking.cookie, verdict.origin, opts.surface, until - used)
     if (moved !== null) res.setHeader('set-cookie', moved)
+
+    if (found.route.previews === true) return preview(req, res, asking, verdict.origin)
 
     const at: At = { req, origin: verdict.origin, request }
     // What a door that reads its own body comes to: its answer, or its refusal.
@@ -622,6 +695,85 @@ export function webServer(opts: ServerOptions): WebServer {
           return notify(res, found.route.notifies, device, at)
         }
         return answer(res, refuse('no_such'))
+    }
+  }
+
+  /**
+   * Where an admitted preview goes, or why nowhere: a port that agent's lanes
+   * listen on a page from, as the window last looked, and no other.
+   */
+  function previewTo(url: string): { at: PreviewAt } | { refusal: string } {
+    const at = previewAt(url)
+    if (at === null) return { refusal: 'that is not an agent and a port' }
+    const ports = opts.previews?.portsOf(at.task) ?? []
+    if (!ports.includes(at.port)) {
+      return { refusal: `${at.task} does not listen on port ${at.port} for a page` }
+    }
+    return { at }
+  }
+
+  /** One request to an agent's dev server, carried (`previews.ts`). */
+  function preview(req: IncomingMessage, res: Res, asking: Asking, origin: Origin): void {
+    const to = previewTo(req.url ?? '/')
+    if ('refusal' in to) {
+      said(asking, PREVIEW, to.refusal)
+      answer(res, refuse('no_such'))
+      return
+    }
+    // Its relative links are read against the slash after the port.
+    if (to.at.bare) {
+      res.writeHead(308, {
+        ...headersFor('api', 'text/plain; charset=utf-8'),
+        location: `${to.at.prefix}/${to.at.rest.slice(1)}`,
+      })
+      res.end()
+      return
+    }
+    carryPreview(req, res, to.at, `${origin.scheme}://${asking.host ?? ''}`)
+  }
+
+  /**
+   * A connection that asked to upgrade: a preview's WebSocket, asked
+   * everything its page was by the same guard, and carried to the same port.
+   * Anything else is the `404` of a path nobody built.
+   */
+  async function upgrade(
+    req: IncomingMessage,
+    socket: Duplex,
+    head: Buffer,
+    listener: Listener,
+  ): Promise<void> {
+    socket.on('error', () => socket.destroy())
+    // Held from the first byte, so closing the away view ends one still being asked about.
+    tunnels.add(socket)
+    socket.on('close', () => tunnels.delete(socket))
+    try {
+      const path = pathOf(req.url ?? '/')
+      const found = path === null ? null : previewRouteFor(path, table)
+      if (stopping || found === null) return refuseUpgrade(socket, 404, 'Not found.')
+      const asking = askingOf(req, listener)
+      const { verdict } = await admit(asking, found.route, listener)
+      if (!verdict.ok) {
+        said(asking, found.route, verdict.why)
+        return refuseUpgrade(socket, verdict.refusal.status, verdict.refusal.said)
+      }
+      const to = previewTo(req.url ?? '/')
+      if ('refusal' in to) {
+        said(asking, found.route, to.refusal)
+        return refuseUpgrade(socket, 404, 'Not found.')
+      }
+      if (stopping) return refuseUpgrade(socket, 503, 'Tade is closing.')
+      carryPreviewUpgrade(
+        req,
+        socket,
+        head,
+        to.at,
+        `${verdict.origin.scheme}://${asking.host ?? ''}`,
+        tunnels,
+      )
+    } catch (error) {
+      warn(`${AWAY_REQUEST_SAID}${String(error).slice(0, 200)}`, 'preview')
+      socket.destroy()
     }
   }
 
@@ -1141,7 +1293,7 @@ export function webServer(opts: ServerOptions): WebServer {
       if (publicAt !== null) return true
       if (stopping || publicTrouble === null || servers.length === 0) return false
       const socket = opts.publicSocket ?? publicSocket()
-      const up = await listenPublic(handle, socket, (said) => warn(said, socket))
+      const up = await listenPublic(handle, socket, (said) => warn(said, socket), upgrading)
       if (stopping) {
         if (typeof up !== 'string') up.close()
         return false
@@ -1198,6 +1350,7 @@ export function webServer(opts: ServerOptions): WebServer {
         warn,
         tls,
         opts.networkAt,
+        upgrading,
       )
       servers.push(...up.servers)
       bound.push(...up.bound)
@@ -1257,6 +1410,8 @@ export function webServer(opts: ServerOptions): WebServer {
       // awaited: there is no acknowledgement worth waiting for from a phone in
       // a drawer, and `App.stop()` may not hang on one.
       streams.closeAll('closing')
+      for (const tunnel of tunnels) tunnel.destroy()
+      tunnels.clear()
       await Promise.all(
         servers.map(
           (server) =>

@@ -60,7 +60,8 @@ export interface MenuChoiceIn {
  *   an answer too (waiting on nothing);
  * - `choose` — a list, and the act carries the chosen `id`;
  * - `page` — the page's own: open the agent's screen or its changes, copy
- *   its branch, or show all of handing it to a machine (`to`);
+ *   its branch, or show all of handing it to a machine (`to`); or open its
+ *   dev server on `port` (`preview`, `previews.ts`), which only acting builds;
  * - `here` — only at the machine (an editor on its screen), so drawn off with
  *   the window's reason and never sent; `asks` where the page may ask Tade for
  *   it in words instead (`hand.js`), which an older Tade leaves out.
@@ -77,6 +78,7 @@ export type MenuAct =
     }
   | { kind: 'choose'; verb: string; choices: MenuChoiceIn[]; why: string | null }
   | { kind: 'page'; does: 'open' | 'copy-branch' | 'copy-link' | 'changes' | 'files' }
+  | { kind: 'page'; does: 'preview'; port: number }
   | { kind: 'here'; asks?: boolean }
 
 /** One item, as the window's menu has it, and what it does from away. */
@@ -130,6 +132,8 @@ export interface MenuStanding {
 export function menuFor(items: readonly MenuItemIn[], standing: MenuStanding): MenuItemIn[] {
   const kept = items.filter((item) => {
     const act = item.act
+    // A preview is carried only by the acting table (`PREVIEW`): with acting off, no press leads to one.
+    if (act.kind === 'page' && act.does === 'preview') return standing.acting
     if (act.kind === 'page' || act.kind === 'here') return true
     const verb = verbFor(act.verb)
     return verb !== null && standing.acting

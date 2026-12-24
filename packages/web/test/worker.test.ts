@@ -366,6 +366,21 @@ describe('what it caches, and what it will not', () => {
     }
   })
 
+  it('leaves an agent’s dev server to the machine, never the Desk in its place', async () => {
+    // A preview (`previews.ts`) is the dev server's page: not answered, so a
+    // port that went is the machine's own answer and never a Desk at `/p/…`.
+    const { shell, caches } = machineServing(FIRST)
+    const worker = run(shell, caches)
+    await worker.install()
+    const alone = run(shell, caches, true)
+    for (const path of ['/p/a/b/5173/', '/p/a/b/5173/assets/next/desk.css', '/p/a/b/5173/sw.js']) {
+      const at = `https://machine.example${path}`
+      expect(await worker.ask(at, { mode: 'navigate' }), path).toBeNull()
+      expect(await alone.ask(at, { mode: 'navigate' }), path).toBeNull()
+      expect(await worker.ask(at), path).toBeNull()
+    }
+  })
+
   it('falls back to the network for a file the browser evicted', async () => {
     const { shell, caches } = machineServing(FIRST)
     const worker = run(shell, caches)

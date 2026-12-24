@@ -1146,6 +1146,25 @@ describe('its menu', () => {
     expect(page.node.querySelector('.to-changes')?.hidden).toBe(true)
   })
 
+  it('opens its dev server in a tab of its own, at its preview', async () => {
+    // `previews.ts`: the port in the address, the task's two parts encoded, and
+    // a new tab with no opener, so the Desk stays where it was.
+    const preview = item(
+      'preview:5173',
+      'Open preview',
+      { kind: 'page', does: 'preview', port: 5173 },
+      { note: ':5173' },
+    )
+    const { dialog } = await menu({ items: [preview], why: null })
+    const link = dialog
+      .querySelectorAll('a')
+      .find((one) => one.textContent?.includes('Open preview'))
+    expect(link?.getAttribute('href')).toBe('/p/parcel-api/refill-limiter/5173/')
+    expect(link?.getAttribute('target')).toBe('_blank')
+    expect(link?.getAttribute('rel')).toBe('noopener noreferrer')
+    expect(dialog.textContent).toContain(':5173')
+  })
+
   it('goes to what happened to it, on its Timeline, from its menu', async () => {
     const { page, dialog } = await menu()
     const link = () => dialog.querySelectorAll('a').find((one) => one.textContent === 'Timeline')

@@ -451,7 +451,19 @@ export function allowed(asking: Asking, route: Route, guarding: Guarding): Verdi
   // — `same-origin` is what the browser sends, so the check is exact there and
   // catches the same-site subdomain case `Origin` cannot see.
   const navigation = (route.public === true || route.connects === 'page') && !route.mutates
-  if (!navigation && asking.site !== null && asking.site !== '' && asking.site !== 'same-origin') {
+  // **A preview is this origin's, or a typed address's** (`none`, which only the
+  // browser's own bar, a bookmark or the home screen sends): never another
+  // site's, and never a sibling's — `same-site` is a page on another port of
+  // this very name, which `SameSite=Strict` lets the cookie go with, and which
+  // must not open one agent's dev server from another's.
+  const typed = route.previews === true && asking.site === 'none'
+  if (
+    !navigation &&
+    !typed &&
+    asking.site !== null &&
+    asking.site !== '' &&
+    asking.site !== 'same-origin'
+  ) {
     return no('bad_origin', `Sec-Fetch-Site said ${quoted(asking.site)}`)
   }
 
@@ -517,7 +529,9 @@ export function allowed(asking: Asking, route: Route, guarding: Guarding): Verdi
   const acts = route.needs !== 'read' || away
   const what = route.needs === 'read' ? route.name : route.needs
   const read =
-    route.connects === 'page' ? { ...origin, scheme: readScheme(asking, host, guarding) } : origin
+    route.connects === 'page' || route.previews === true
+      ? { ...origin, scheme: readScheme(asking, host, guarding) }
+      : origin
   // **Paired in the clear, it never acts** (`Device.clear`): its credential
   // crossed a network anybody on it could read, and the origin it is asked
   // from now does not make that cookie a secret again.
@@ -544,7 +558,9 @@ export function allowed(asking: Asking, route: Route, guarding: Guarding): Verdi
     return no('unproven', `${route.name} from ${origin.host} with no passkey login lately`)
   }
 
-  return { ok: true, device: session.device, origin }
+  // A preview's page is served over the scheme it was read over, which a
+  // navigation's missing `Origin` cannot say (`readScheme`).
+  return { ok: true, device: session.device, origin: route.previews === true ? read : origin }
 }
 
 /**

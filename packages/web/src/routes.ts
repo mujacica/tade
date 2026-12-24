@@ -155,6 +155,14 @@ export interface Route {
    */
   leads?: true
   /**
+   * Whether it is an agent's dev server, carried (`previews.ts`): every method
+   * and a WebSocket, to a port that agent's lanes listen on, for the person's
+   * own device alone. Not a mutation in the guard's sense — a dev server's
+   * form posts are its own — but asked what acting is (`needs`), and its
+   * `Sec-Fetch-Site` is this origin's or a typed address's, never another's.
+   */
+  previews?: true
+  /**
    * The document this path is answered with, a file under `assets/`: the Desk's
    * or pairing's. Public and the same bytes for everybody.
    */
@@ -697,6 +705,33 @@ export const SHELL: readonly Route[] = [
 ]
 
 /**
+ * An agent's dev server, carried (`previews.ts`): `/p/<project>/<task>/<port>/…`,
+ * whatever the method, and its WebSockets. Built only where acting is on, since a
+ * dev server takes posts as well as giving pages, and asked what acting asks
+ * (`steer`); never public, so no link, code or share opens one. Matched by
+ * `previewRouteFor` rather than `routeFor`, because the method is the dev server's.
+ */
+export const PREVIEW: Route = {
+  method: 'GET',
+  path: '/p',
+  name: 'preview',
+  needs: 'steer',
+  mutates: false,
+  under: true,
+  previews: true,
+}
+
+/** The preview route for a path in this table, whatever the method; null where there is none. */
+export function previewRouteFor(
+  path: string,
+  routes: readonly Route[],
+): { route: Route; params: Record<string, string> } | null {
+  if (!path.startsWith(`${PREVIEW.path}/`)) return null
+  const route = routes.find((one) => one.previews === true)
+  return route === undefined ? null : { route, params: {} }
+}
+
+/**
  * The table this listener answers from, which is a fact about the config.
  *
  * Built once, when the server is made, which is why turning any of the
@@ -709,7 +744,7 @@ export const SHELL: readonly Route[] = [
 export function routesFor(surface: Surface): readonly Route[] {
   return [
     ...ROUTES,
-    ...(surface.acting ? [...ACTS, ...SHELL] : []),
+    ...(surface.acting ? [...ACTS, ...SHELL, PREVIEW] : []),
     ...(surface.talking ? ASKS : []),
     ...(surface.pushing ? PUSHES : []),
     ...MACHINE,

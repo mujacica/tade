@@ -17,6 +17,7 @@ import type { WebOpened } from './opened.ts'
 import type { Streams } from './peers.ts'
 import type { PlaceSource } from './places.ts'
 import type { WebPlain } from './plain.ts'
+import type { WebPreviews } from './previews.ts'
 import type { WebPushing } from './pushing.ts'
 import type { Reach } from './reach.ts'
 import type { WebReading } from './reading.ts'
@@ -251,6 +252,13 @@ export interface ServerOptions {
   opened?: WebOpened
   /** The plain screens: settings, usage, notes and the like (`plain.ts`). Absent, none is read. */
   plain?: WebPlain
+  /**
+   * Which ports each agent's dev servers listen on, as the window last looked
+   * (`previews.ts`): the only ports a preview is carried to. Absent — a Tade
+   * Server's held Tade, a test — there is none, and every preview is the
+   * `404` of an agent that listens on nothing.
+   */
+  previews?: WebPreviews
   /** This machine's terminals, read (`shells.ts`). Absent, there are none to show. */
   shells?: WebShells
   /** The one act on them. Absent, or with acting off, there is no such route. */

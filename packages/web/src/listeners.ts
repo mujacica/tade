@@ -5,7 +5,7 @@ import { type DirSeen, publicDirProblem } from '@tade/core'
 import type { NetworkTls } from './certificates.ts'
 import { networkServer } from './network-listener.ts'
 import { readsProxyHeaders } from './proxied.ts'
-import { codeOf, serverFor } from './request.ts'
+import { codeOf, serverFor, type Upgrade } from './request.ts'
 import { type Listener, listenerAt, listenOn, type Surface } from './surface.ts'
 
 // The sockets one away view listens on: the TCP addresses `listenOn` names,
@@ -47,6 +47,7 @@ export async function listenAll(
   warn: (message: string, where: string) => void,
   tls: NetworkTls | null = null,
   networkAt: readonly string[] = NETWORK_AT,
+  upgrade?: Upgrade,
 ): Promise<Listening> {
   const out: Listening = {
     servers: [],
@@ -57,7 +58,7 @@ export async function listenAll(
     trouble: null,
   }
   for (const host of listenOn(surface)) {
-    const server = serverFor(listenerAt(host), handle)
+    const server = serverFor(listenerAt(host), handle, upgrade)
     const failed = await listening(server, { host, port: surface.port, ipv6Only: host === '::' })
     if (failed !== null) {
       server.close()
@@ -80,7 +81,7 @@ export async function listenAll(
     // certificate that could not be made is said where it was made
     // (`server.ts`), so nothing here listens without one.
     for (const host of networkAt) {
-      const server = networkServer(handle, tls, network)
+      const server = networkServer(handle, tls, network, upgrade)
       const failed = await listening(server, { host, port: network.port, ipv6Only: host === '::' })
       if (failed !== null) {
         server.close()
@@ -105,7 +106,7 @@ export async function listenAll(
     const up =
       out.servers.length === 0
         ? 'nothing listens on this machine, so the public listener does not come up alone'
-        : await listenPublic(handle, socket, (said) => warn(said, socket))
+        : await listenPublic(handle, socket, (said) => warn(said, socket), upgrade)
     if (typeof up === 'string') {
       out.trouble = up
       warn(up, socket)
@@ -138,8 +139,9 @@ export function listenPublic(
   handle: Handle,
   socket: string,
   warn: (said: string) => void,
+  upgrade?: Upgrade,
 ): Promise<Server | string> {
-  return listenProxied(serverFor('public', handle), socket, warn)
+  return listenProxied(serverFor('public', handle, upgrade), socket, warn)
 }
 
 /** Whose listener it is, in what it says: the away view's unless said. */

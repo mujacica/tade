@@ -253,6 +253,7 @@ export class App {
           prefill: (line) => this.keyboard.prefill(line),
           openChanges: (task) => this.files.openChanges(task),
           openPlace: (target) => this.files.openPlace(target),
+          openLink: (url) => this.files.openLink(url),
           copyToClipboard: (text) => this.toClipboard(text),
           routes: () => this.routes,
           there: () => this.servers.there(),

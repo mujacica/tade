@@ -1,5 +1,5 @@
 import { type MenuChoiceIn, type MenuItemIn, RAISE_USD } from '@tade/web'
-import type { AgentOffers, MenuItem } from './panels/menu/state.ts'
+import { type AgentOffers, type MenuItem, previewPortOf } from './panels/menu/state.ts'
 
 // One agent's menu for a device: the window's own `menuItems`, each item told
 // what a press on it does from away.
@@ -115,6 +115,9 @@ function itemOf(item: MenuItem, extras: MenuExtras): MenuItemIn {
   const queue = QUEUE[item.id]
   if (queue !== undefined)
     return { ...base, act: { kind: 'verb', verb: 'queue', with: { change: queue } } }
+  // Its dev server, carried to this device by the away view itself (`previews.ts`).
+  const port = previewPortOf(item.id)
+  if (port !== null) return { ...base, act: { kind: 'page', does: 'preview', port } }
   switch (item.id) {
     case 'open':
       // On a phone, opening it is its page: its screen, timeline and controls.

@@ -61,6 +61,22 @@ describe('an agent’s menu, from away', () => {
     expect(acts.account).toMatchObject({ kind: 'choose', verb: 'account' })
   })
 
+  it('opens each dev server an agent listens on, on the page, and offers none where it serves nothing', () => {
+    // The window's item a port, carried to the page as its own press: the
+    // away view's preview of that port (`previews.ts`), never a verb.
+    const serving = menuItems(
+      { lane: 'app/one/agent', state: 'working', servers: [5173, 8080] },
+      0,
+      null,
+    )
+    const previews = awayMenuOf(serving, EXTRAS).filter((one) => one.id.startsWith('preview:'))
+    expect(previews.map((one) => [one.label, one.note, one.act])).toEqual([
+      ['Open preview', ':5173', { kind: 'page', does: 'preview', port: 5173 }],
+      ['Open preview', ':8080', { kind: 'page', does: 'preview', port: 8080 }],
+    ])
+    expect(running().some((one) => one.id.startsWith('preview:'))).toBe(false)
+  })
+
   it('marks the one each list is on as a field, and keeps the window’s word for one it cannot take', () => {
     const items = awayMenuOf(running(), EXTRAS)
     const choices = (id: string) => {

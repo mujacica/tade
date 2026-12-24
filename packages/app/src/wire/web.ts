@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import {
   type Arming,
   type Config,
+  devServerPorts,
   expandHome,
   machineLabel,
   nobodyHere,
@@ -65,6 +66,7 @@ import {
   type WebEarlier,
   type WebFinding,
   type WebHooks,
+  type WebPreviews,
   type WebReading,
   type WebRestarting,
   type WebSentPicture,
@@ -619,7 +621,7 @@ export class Away implements Subject {
       // and open what they can read from them (`web-opened.ts`). A Tade
       // Server's held Tade (`scope`) is read by a team: there they stay hidden.
       ...(this.wire.opts.client.scope === null
-        ? { pathsShown: homedir(), opened: this.openedHalf() }
+        ? { pathsShown: homedir(), opened: this.openedHalf(), previews: this.previewsHalf() }
         : {}),
       readingFor: (reach) => this.readingFor(reach),
       confirm: (ask) => this.confirm(ask),
@@ -1454,6 +1456,27 @@ export class Away implements Subject {
   }
 
   /** This machine's terminals, and the one act on them (`web-shells.ts`). */
+  /**
+   * Which ports each agent's dev servers listen on, out of the world the
+   * window last looked at (`previews.ts`): the very ports its row offers an
+   * Open preview for, and no other. Asked at each request, never kept.
+   */
+  private previewsHalf(): WebPreviews {
+    return {
+      portsOf: (task) => {
+        for (const project of this.wire.live?.world?.projects ?? []) {
+          const found = project.tasks.find((one) => one.id === task)
+          if (found !== undefined)
+            return devServerPorts(
+              found.lanes.flatMap((lane) => lane.ports ?? []),
+              found.port,
+            )
+        }
+        return []
+      },
+    }
+  }
+
   private shellsHalf(): { shells: Shells; shellActs: Shells } {
     const { client } = this.wire.opts
     const shells = new Shells({

@@ -25,12 +25,17 @@ const STYLE = {
   files: [1, 'file'],
   'copy-branch': [1, 'copy'],
   'copy-link': [1, 'copy'],
+  preview: [1, 'forward'],
   rename: [2, 'edit'],
   model: [2, 'settings'],
   thinking: [2, 'thought'],
   account: [2, 'person'],
   remove: [3, 'close'],
 }
+
+/** Where a task's dev server on `port` opens: `/p/<project>/<task>/<port>/`. */
+export const previewOf = (task, port) =>
+  `/p/${task.split('/').map(encodeURIComponent).join('/')}/${port}/`
 
 /** `on`: `report(said, verb, row, ok)` once the machine answers. */
 export function agentMenuOf(ctx, on) {
@@ -163,6 +168,8 @@ export function agentMenuOf(ctx, on) {
       case 'choose':
         return { ...line, pick: () => choosing(row, item) }
       case 'page':
+        // Its dev server, in a tab of its own (`previews.ts`): the Desk stays where it was.
+        if (act.does === 'preview') return { ...line, href: previewOf(row.id, act.port), out: true }
         if (act.does === 'copy-link')
           return { ...line, pick: () => void copyLink(ctx, { kind: 'task', task: row.id }) }
         return act.does === 'copy-branch'

@@ -82,6 +82,8 @@ self.addEventListener('fetch', (event) => {
   if (asked.method !== 'GET') return
   const url = new URL(asked.url)
   if (url.origin !== self.location.origin) return
+  // An agent's dev server (`/p/`) is its own, never the Desk's shell.
+  if (url.pathname.startsWith('/p/')) return
   const navigates = asked.mode === 'navigate'
   const wanted = navigates && DESKS.includes(url.pathname) ? '/' : url.pathname
   if (SHELL.files.includes(wanted)) {

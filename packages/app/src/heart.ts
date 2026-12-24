@@ -330,6 +330,7 @@ export function screenless(heart: () => Beating): Face {
       prefill: () => {},
       openChanges: async () => false,
       openPlace: nothing,
+      openLink: nothing,
       copyToClipboard: async () => false,
       routes: () => ({ offersFor: () => null, openModels: nothing, openAccount: nothing }),
       there: () => null,
